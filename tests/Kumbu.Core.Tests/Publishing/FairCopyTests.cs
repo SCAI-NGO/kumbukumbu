@@ -32,6 +32,30 @@ public class FairCopyTests
         Assert.Equal("1. x", copy.Markdown);
     }
 
+    [Theory]
+    [InlineData("# A", "A")]
+    [InlineData("# A #", "A")]
+    [InlineData("# A   ##  ", "A")]
+    [InlineData("# A \t#\t", "A")]
+    [InlineData("#\tA", "A")]
+    [InlineData("   # A", "A")]
+    [InlineData("# A#b", "A#b")]
+    [InlineData("# A # b", "A # b")]
+    [InlineData("# A b #c", "A b")]
+    [InlineData("# #", "#")]
+    [InlineData("    # A", "Questions")]
+    [InlineData("#A", "Questions")]
+    public void The_title_drops_the_heading_marks(string heading, string title) => Assert.Equal(title, Copy(heading + "\n\nx").Title);
+
+    [Fact]
+    public void A_long_run_of_spaces_in_the_title_is_kept_inside_and_trimmed_at_the_end()
+    {
+        var run = new string(' ', 2_000);
+        Assert.Equal("A", Copy("# A" + run + "\n\nx").Title);
+        Assert.Equal("A", Copy("# A" + run + "##" + run + "\n\nx").Title);
+        Assert.Equal("A" + run + "b", Copy("# A" + run + "b" + run + "\n\nx").Title);
+    }
+
     [Fact]
     public void Without_a_heading_the_title_is_the_file_name()
     {
