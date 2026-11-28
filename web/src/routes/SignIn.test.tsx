@@ -215,7 +215,7 @@ describe("safeNext", () => {
 describe("back online", () => {
   it("with changes waiting and nobody signed in, the form signs in with Kumbu²", async () => {
     const header = { copy: "c1", user: "u1", slot: { id: "s1", token: "tok-1" } } as unknown as CopyHeader;
-    useOfflineCopy.getState().set(header, { header, locked: false, waiting: () => 2, lock() {} } as unknown as SealedMirror);
+    useOfflineCopy.getState().set(header, { header, locked: false, waiting: () => 2, held: () => [], lock() {} } as unknown as SealedMirror);
     useOfflineMode.getState().failed();
     useOfflineMode.getState().waitingChanged();
     let signedIn = false;
