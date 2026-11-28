@@ -107,6 +107,81 @@ describe("coming back", () => {
   });
 });
 
+describe("with nobody signed in", () => {
+  test("a request that reaches Kumbu² ends offline mode after the hold, with no socket", () => {
+    const { m, last } = machine();
+    m.apply({ type: "session", tab: "a", state: "nobody" });
+    m.apply({ type: "failed" });
+    expect(last()).toMatchObject({ offline: true, phase: "offline" });
+    vi.advanceTimersByTime(5_000);
+    m.apply({ type: "reached" });
+    expect(last().offline).toBe(true);
+    vi.advanceTimersByTime(HOLD_MS - 5_001);
+    expect(last().offline).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(last()).toMatchObject({ offline: false, phase: "online" });
+  });
+
+  test("and no network, offline mode stays", () => {
+    const { m, last } = machine();
+    m.apply({ type: "session", tab: "a", state: "nobody" });
+    m.apply({ type: "failed" });
+    vi.advanceTimersByTime(60_000);
+    expect(last()).toMatchObject({ offline: true, phase: "offline" });
+  });
+
+  test("and changes waiting, Kumbu² reached asks to sign in", () => {
+    const { m, last } = machine();
+    m.apply({ type: "waiting", count: 2 });
+    m.apply({ type: "session", tab: "a", state: "nobody" });
+    m.apply({ type: "failed" });
+    m.apply({ type: "reached" });
+    vi.advanceTimersByTime(60_000);
+    expect(last()).toMatchObject({ offline: true, phase: "signIn" });
+  });
+
+  test("signed in, a request that reaches Kumbu² still waits for a socket", () => {
+    const { m, last } = machine();
+    m.apply({ type: "session", tab: "a", state: "signedIn" });
+    m.apply({ type: "failed" });
+    m.apply({ type: "reached" });
+    vi.advanceTimersByTime(60_000);
+    expect(last()).toMatchObject({ offline: true, phase: "offline" });
+    m.apply({ type: "socket", tab: "a", up: true });
+    expect(last()).toMatchObject({ offline: false, phase: "online" });
+  });
+
+  test("a tab left on the sign-in page doesn't change the rule of a signed-in tab", () => {
+    const { m, last } = machine();
+    m.apply({ type: "session", tab: "a", state: "nobody" });
+    m.apply({ type: "session", tab: "b", state: "signedIn" });
+    m.apply({ type: "failed" });
+    m.apply({ type: "reached" });
+    vi.advanceTimersByTime(60_000);
+    expect(last().offline).toBe(true);
+  });
+
+  test("a page still loading counts as no one known", () => {
+    const { m, last } = machine();
+    m.apply({ type: "session", tab: "a", state: "unknown" });
+    m.apply({ type: "failed" });
+    m.apply({ type: "reached" });
+    vi.advanceTimersByTime(60_000);
+    expect(last().offline).toBe(true);
+  });
+
+  test("once the sign-in page's tab closes, an answer alone no longer ends offline mode", () => {
+    const { m, last } = machine();
+    m.apply({ type: "session", tab: "a", state: "nobody" });
+    m.apply({ type: "session", tab: "b", state: "unknown" });
+    m.apply({ type: "failed" });
+    m.apply({ type: "gone", tab: "a" });
+    m.apply({ type: "reached" });
+    vi.advanceTimersByTime(60_000);
+    expect(last().offline).toBe(true);
+  });
+});
+
 describe("no flicker", () => {
   test("a mode holds for 15 seconds, then follows what is true then", () => {
     const { m, last } = machine();
@@ -300,6 +375,20 @@ describe("tabs", () => {
     tabs[1]!.send({ type: "waiting", count: 0 });
     await vi.advanceTimersByTimeAsync(0);
     expect(last(1)).toMatchObject({ offline: false, done: { uploaded: 5 } });
+  });
+
+  test("a new lead tab hears what each tab knows of its session", async () => {
+    const { tabs, last } = await browser(3);
+    tabs[2]!.send({ type: "session", tab: "tab2", state: "nobody" });
+    tabs[1]!.send({ type: "failed" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(last(1)?.offline).toBe(true);
+    tabs[0]!.stop();
+    await vi.advanceTimersByTimeAsync(0);
+    tabs[1]!.send({ type: "reached" });
+    await vi.advanceTimersByTimeAsync(HOLD_MS);
+    expect(last(1)?.offline).toBe(false);
+    expect(last(2)?.offline).toBe(false);
   });
 
   test("what a tab saw before any tab led reaches the first to lead", async () => {

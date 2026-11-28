@@ -4,7 +4,7 @@
 // the copy. Contacts with the mirror slot happen here too: at sign-in, on every socket (re)connect and on each
 // `mirror` frame (§4.6).
 import { AuthError, OfflineError } from "eidolon-core/engine/ports";
-import { initialMode, type Conflict, type ModeInput, type ModeState } from "eidolon-core/mode/mode";
+import { initialMode, type Conflict, type ModeInput, type ModeState, type SessionKnown } from "eidolon-core/mode/mode";
 import { SharedMode, type ModeChannel, type ModePorts } from "eidolon-core/mode/shared";
 import { IdleLock } from "eidolon-core/store/idle";
 import { IDLE_MS, MirrorCopies, REMEMBERED_IDLE_MS, type SealedMirror } from "eidolon-core/store/mirror";
@@ -29,6 +29,8 @@ interface OfflineModeState extends ModeState {
   waitingChanged(): void;
   sessionLost(): void;
   signedIn(): void;
+  /** The sign-in page is shown, or left: only there is it known that nobody is signed in in this tab. */
+  signInShown(shown: boolean): void;
   conflict(c: Conflict): void;
   /** The done line or the conflicts were seen. */
   seen(): void;
@@ -68,6 +70,20 @@ function send(input: ModeInput) {
   shared.send(input);
 }
 
+/**
+ * What this tab knows of its session, for the mode: with nobody signed in no socket can come, so an answer from Kumbu²
+ * is enough to go online. A page still asking for its session reads no user too, which is no one known yet.
+ */
+let signInPage = false;
+let toldSession: SessionKnown = "unknown";
+
+function tellSession() {
+  const state: SessionKnown = useSession.getState().user !== null ? "signedIn" : signInPage ? "nobody" : "unknown";
+  if (state === toldSession) return;
+  toldSession = state;
+  send({ type: "session", tab, state });
+}
+
 export const useOfflineMode = create<OfflineModeState>()((set) => ({
   ...initialMode,
   purged: null,
@@ -91,6 +107,10 @@ export const useOfflineMode = create<OfflineModeState>()((set) => ({
   },
   sessionLost: () => send({ type: "sessionLost" }),
   signedIn: () => send({ type: "signedIn" }),
+  signInShown: (shown) => {
+    signInPage = shown;
+    tellSession();
+  },
   conflict: (conflict) => send({ type: "conflict", conflict }),
   seen: () => send({ type: "seen" }),
   dismissPurged: () => set({ purged: null }),
@@ -390,6 +410,7 @@ onSessionEnd((how) => {
   forget();
   void (how === "wipe" ? removeCopy() : lockCopy(how === "lockEverywhere"));
 });
+useSession.subscribe(tellSession);
 useSession.subscribe((s, before) => {
   // Someone else signed in where another person's session was; the same person's offline sign-in confirmed is no change.
   if (s.user !== null && before.user !== null && s.user.username.toLowerCase() !== before.user.username.toLowerCase()) forget();
@@ -405,6 +426,7 @@ export function resetOfflineMode() {
   idle?.stop();
   idle = null;
   failing = false;
+  toldSession = "unknown";
   opening = null;
   copies = null;
   useOfflineMode.setState({ ...initialMode, purged: null });

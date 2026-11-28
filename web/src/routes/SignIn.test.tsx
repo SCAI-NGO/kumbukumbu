@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { CopyHeader, SealedMirror } from "eidolon-core/store/mirror";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { useOfflineCopy } from "../offline/copy";
+import { useOfflineMode } from "../offline/mode";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
 import { fakeApi, json, renderApp, user } from "../test/app";
@@ -12,6 +15,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   useSession.getState().reset();
   useEditor.getState().reset();
+  useOfflineCopy.getState().clear();
 });
 
 const path = (router: ReturnType<typeof renderApp>) => {
@@ -205,5 +209,35 @@ describe("safeNext", () => {
     ["/notes/a", "/notes/a"],
   ])("%s → %s", (next, expected) => {
     expect(safeNext(next)).toBe(expected);
+  });
+});
+
+describe("back online", () => {
+  it("with changes waiting and nobody signed in, the form signs in with Kumbu²", async () => {
+    const header = { copy: "c1", user: "u1", slot: { id: "s1", token: "tok-1" } } as unknown as CopyHeader;
+    useOfflineCopy.getState().set(header, { header, locked: false, waiting: () => 2, lock() {} } as unknown as SealedMirror);
+    useOfflineMode.getState().failed();
+    useOfflineMode.getState().waitingChanged();
+    let signedIn = false;
+    const fetch = fakeApi({
+      "GET /api/session": () => (signedIn ? json(200, { user, previousSignInAt: null }) : json(401, { error: "Sign in first." })),
+      "POST /api/session": () => {
+        signedIn = true;
+        return json(200, { user, previousSignInAt: null });
+      },
+      "GET /api/vaults": () => json(200, []),
+    });
+    renderApp("/signin");
+    expect(await screen.findByText("You're offline. Signing in opens the notes kept on this device.")).toBeInTheDocument();
+    // A request reaches Kumbu² again.
+    useOfflineMode.getState().reached();
+    await waitFor(() => expect(useOfflineMode.getState()).toMatchObject({ offline: true, phase: "signIn" }));
+    expect(screen.queryByText("You're offline. Signing in opens the notes kept on this device.")).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "Keep me signed in on this device" })).toBeInTheDocument();
+    // The bar offers its own Sign in now; this is the form's.
+    await userEvent.type(screen.getByLabelText("Username"), "ada");
+    await userEvent.type(screen.getByLabelText("Password"), "correct horse battery");
+    await userEvent.click(screen.getAllByRole("button", { name: "Sign in" }).find((b) => b.getAttribute("type") === "submit")!);
+    await waitFor(() => expect(fetch.mock.calls.some(([r]) => r.method === "POST" && new URL(r.url).pathname === "/api/session")).toBe(true));
   });
 });
