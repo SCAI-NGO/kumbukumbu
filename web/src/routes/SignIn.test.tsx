@@ -234,10 +234,11 @@ describe("back online", () => {
     await waitFor(() => expect(useOfflineMode.getState()).toMatchObject({ offline: true, phase: "signIn" }));
     expect(screen.queryByText("You're offline. Signing in opens the notes kept on this device.")).toBeNull();
     expect(screen.getByRole("checkbox", { name: "Keep me signed in on this device" })).toBeInTheDocument();
-    // The bar offers its own Sign in now; this is the form's.
-    await userEvent.type(screen.getByLabelText("Username"), "ada");
-    await userEvent.type(screen.getByLabelText("Password"), "correct horse battery");
-    await userEvent.click(screen.getAllByRole("button", { name: "Sign in" }).find((b) => b.getAttribute("type") === "submit")!);
+    await signIn();
     await waitFor(() => expect(fetch.mock.calls.some(([r]) => r.method === "POST" && new URL(r.url).pathname === "/api/session")).toBe(true));
+    // Signed in, a socket decides as before: once one is up, the changes upload.
+    await waitFor(() => expect(useSession.getState().user).not.toBeNull());
+    useOfflineMode.getState().socket(true);
+    await waitFor(() => expect(useOfflineMode.getState().phase).toBe("uploading"));
   });
 });

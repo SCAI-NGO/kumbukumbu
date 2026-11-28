@@ -426,6 +426,7 @@ export function resetOfflineMode() {
   idle?.stop();
   idle = null;
   failing = false;
+  signInPage = false;
   toldSession = "unknown";
   opening = null;
   copies = null;

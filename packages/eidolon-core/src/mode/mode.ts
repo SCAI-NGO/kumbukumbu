@@ -142,9 +142,9 @@ export class ModeMachine {
 
   private evaluate(): void {
     const up = this.sockets.size > 0;
-    // A 401 came from Kumbu², so it is reachable; with nothing waiting the host's usual sign-in takes over. With nobody
-    // signed in no socket can come, so an answer is enough; one tab on the sign-in page doesn't lift the socket rule of
-    // a signed-in one, as the mode is shared.
+    // A 401 came from Kumbu², so it is reachable; with nothing waiting the host's usual sign-in takes over. With
+    // nobody signed in no socket can come, so an answer is enough; one tab on the sign-in page doesn't lift the socket
+    // rule of a signed-in one, as the mode is shared.
     const known = [...this.sessions.values()];
     const nobody = known.includes("nobody") && !known.includes("signedIn") && !this.failing;
     const reachable = up || this.sessionLost || nobody;
