@@ -89,7 +89,7 @@ export default function Consent() {
   });
 
   if (id === "") return <ConsentError code="invalid_request" />;
-  // The consent page is where an app's sign-in starts the app: still the start screen.
+  // Reached from an app's sign-in, this page is where Kumbu² starts: the start screen until the request is read, not a blank.
   if (request.isPending) return <Opening />;
   if (request.isError) {
     // The server's 404 for a request that names another account's connection: signing in as its owner helps.
