@@ -1132,3 +1132,33 @@ test("gaps #18: the sign-in page goes online again once Kumbu² answers, and sig
     await context.close();
   }
 });
+
+test("gaps #19: after an offline start on a phone, the vault overview lists the vaults kept here and opens them @offline", async ({ page, aliceApi, folder }) => {
+  test.setTimeout(240_000);
+  const plan = `/Work/${folder}/Plan.md`;
+  await aliceApi.putNote(plan, "# Plan\n\nKept on this phone.\n");
+  const net = await quietNetwork(page.context());
+  await turnOn(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  // Wi-Fi off, with no event, then the app opened again and signed in offline: the vault list was never read.
+  await net.lose();
+  await expect(bar(page)).toContainText("You're offline.", { timeout: 45_000 });
+  await unlockAt(page, "/");
+  const vaults = page.getByRole("list", { name: "Your vaults" });
+  const work = vaults.getByRole("button", { name: /^Work/ });
+  await expect(work, "the vaults kept here, from the copy").toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("No vault yet")).toHaveCount(0);
+  // Nothing the copy doesn't know: no count.
+  await expect(work).toHaveText("Work");
+
+  // A tap opens its tree, read from the copy, and a note in it opens.
+  await work.click();
+  const drawer = page.getByRole("dialog", { name: "File tree" });
+  await expect(drawer.getByRole("heading", { name: "Work" })).toBeVisible();
+  // A folder's row names its count of notes too.
+  await drawer.getByRole("button", { name: new RegExp(`^${folder}`) }).click();
+  await drawer.getByRole("button", { name: /^Plan/ }).click();
+  await expect(article(page)).toContainText("Kept on this phone.");
+  await net.restore();
+});
