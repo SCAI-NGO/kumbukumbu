@@ -406,21 +406,32 @@ describe("a note deleted or moved in Kumbu²", () => {
     expect(server.calls.length).toBe(calls);
   });
 
-  test("a deletion made here whose base goes while Kumbu² lists a newer version there keeps that version listed, after a reopen too", async () => {
+  test("a note edited here, then trashed here, leaves the copy once both are in Kumbu², after a reopen too", async () => {
     const { browser, copies, mirror, servers, engines } = await setup([work]);
-    await servers.get("Work")!.seed("Old.md", "old text\n");
+    const server = servers.get("Work")!;
+    await server.seed("a.md", "text of a\n");
     await engines.start();
-    await vi.waitFor(() => expect(mirror.vault(work.id)?.unchanged("Old.md")).toBe(true));
-    await engines.stop();
+    await vi.waitFor(() => expect(mirror.vault(work.id)?.unchanged("a.md")).toBe(true));
     const vault = mirror.vault(work.id)!;
-    const newer = { path: "Old.md", remote: { version: "v2-other" } };
-    await vault.change(["Old.md"], () => Promise.resolve({ entry: { ...newer, deleted: true }, body: null }));
-    const state = await vault.stateStore().load();
-    delete state.bases["Old.md"];
-    await vault.stateStore().save(state);
+    // The upload moves the base on; the last version list still names the old version.
+    expect(await vault.files().writeIf("a.md", vault.entry("a.md")!.local!.version, "edited here\n")).toBe(true);
+    engines.localChanged(work.id, "a.md");
+    await vi.waitFor(() => {
+      expect(server.notes.get("a.md")?.content).toBe("edited here\n");
+      expect(vault.unchanged("a.md")).toBe(true);
+    }, { timeout: 5000 });
+    expect(await vault.files().trashIf("a.md", vault.entry("a.md")!.local!.version)).toBe(true);
+    engines.localChanged(work.id, "a.md");
+    await vi.waitFor(() => {
+      expect(server.notes.has("a.md")).toBe(false);
+      expect(mirror.waiting()).toBe(0);
+    });
+    expect(vault.list()).toEqual([]);
+    expect(treeOf(vault, "Work").root.notes).toEqual([]);
+    await engines.stop();
 
-    expect(vault.entry("Old.md")).toEqual(newer);
-    const reopened = (await new MirrorCopies(browser.tab()).unlockOnline((await copies.forUser(signIn.userId))!)) as SealedMirror;
-    expect(reopened.vault(work.id)!.entry("Old.md")).toEqual(newer);
+    const reopened = ((await new MirrorCopies(browser.tab()).unlockOnline((await copies.forUser(signIn.userId))!)) as SealedMirror).vault(work.id)!;
+    expect(reopened.list()).toEqual([]);
+    expect(treeOf(reopened, "Work").root.notes).toEqual([]);
   });
 });
