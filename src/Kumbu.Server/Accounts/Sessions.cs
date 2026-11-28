@@ -112,11 +112,10 @@ public sealed class Sessions(IMongoDatabase db, TimeProvider time)
     /// and 12 hours at most, and its window is always open; a remembered one ends after 7 days idle and 30 days at
     /// most, and its window is open for 30 minutes idle and 12 hours at most since the password was last given
     /// (<see cref="OpenWindowAsync"/>). Without <paramref name="touch"/> the request doesn't count as the session's use
-    /// and moves no clock: only a person's requests do (<see cref="Auth.SessionUse"/>), so what the web app sends by
-    /// itself (a poll, a refetch on reconnect) never keeps a session or its window going that nobody uses. The
-    /// first touching request after 30 minutes without one (only a remembered session lives that long) begins a visit:
-    /// the user's <c>lastSignInAt</c> moves to now, and the returned user carries it. <c>Discreet</c> says whether the
-    /// session shows the user's discreet vaults now.
+    /// and moves no clock: only a person's requests do (<see cref="Auth.SessionUse"/>). The first touching request
+    /// after 30 minutes without one (only a remembered session lives that long) begins a visit: the user's
+    /// <c>lastSignInAt</c> moves to now, and the returned user carries it. <c>Discreet</c> says whether the session
+    /// shows the user's discreet vaults now.
     /// </summary>
     public async Task<(User User, byte[] UserKey, DateTime CredentialReadAt, bool WindowOpen, SessionDiscreet Discreet)?> ResolveAsync(string secret, CancellationToken ct, bool touch = true)
     {

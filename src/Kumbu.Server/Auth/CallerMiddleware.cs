@@ -20,7 +20,8 @@ public sealed class BackgroundMetadata
 
 /// <summary>
 /// The web app's word on which requests a person made: only those count as a session's use, which keeps the session
-/// and its password window going. A write is a person's unless the app sends it as its own (<see cref="BackgroundHeader"/>);
+/// and its password window going. A write from Kumbu²'s own pages is a person's unless the app sends it as its own
+/// (<see cref="BackgroundHeader"/>);
 /// a read only when the app marks it (<see cref="UseHeader"/>, on a request that starts shortly after the person's
 /// own input in the tab) or the browser says a person started the navigation (<c>Sec-Fetch-User: ?1</c>, which no
 /// script can set). The app's refetches on reconnect, on focus or on an interval carry neither.
@@ -538,14 +539,15 @@ public sealed class CallerMiddleware(
         context.Response.Headers.WWWAuthenticate = DavChallenge;
     }
 
-    /// <summary>Whether a session's request is a person's (<see cref="SessionUse"/>).</summary>
-    private static bool CountsAsUse(HttpContext context)
+    /// <summary>Whether a session's request is a person's (<see cref="SessionUse"/>): a write only from Kumbu²'s own
+    /// pages, as only those may write (<see cref="Api.Security.UseCallerRules"/>, which refuses the others later on).</summary>
+    private bool CountsAsUse(HttpContext context)
     {
         var request = context.Request;
         if (context.GetEndpoint()?.Metadata.GetMetadata<BackgroundMetadata>() is not null || request.Headers.ContainsKey(SessionUse.BackgroundHeader))
             return false;
         var safe = HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method) || HttpMethods.IsOptions(request.Method);
-        return !safe || request.Headers[SessionUse.UseHeader] == "1" || request.Headers["Sec-Fetch-User"] == "?1";
+        return (!safe && Api.Security.FromOwnPages(context, _ownOrigin)) || request.Headers[SessionUse.UseHeader] == "1" || request.Headers["Sec-Fetch-User"] == "?1";
     }
 
     private static bool NeedsCaller(HttpContext context)

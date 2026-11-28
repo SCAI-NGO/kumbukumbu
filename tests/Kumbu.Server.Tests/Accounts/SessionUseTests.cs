@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Net;
+using System.Text;
 using Kumbu.Server.Accounts;
+using Kumbu.Server.Auth;
 using Kumbu.Server.Tests.Api;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -91,6 +93,21 @@ public sealed class SessionUseTests(KumbuAppFactory app)
         {
             using var written = await user.SendAsync(HttpMethod.Put, user.Url("a.md"), new { content = "a" });
             Assert.True(written.IsSuccessStatusCode);
+        }));
+
+    [Fact]
+    public async Task A_write_from_another_origin_is_not_use() =>
+        Assert.Equal(HttpStatusCode.Unauthorized, await GuardedAfterAsync(async user =>
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Put, user.Url("a.md"))
+            {
+                Content = new StringContent("{\"content\":\"a\"}", Encoding.UTF8, "application/json"),
+            };
+            request.Headers.Add("Cookie", $"{CallerMiddleware.SessionCookie}={user.Session}");
+            request.Headers.Add("Origin", "https://other.example");
+            using var client = user.Api.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false, BaseAddress = new Uri("https://localhost") });
+            using var written = await client.SendAsync(request, Ct);
+            Assert.Equal(HttpStatusCode.Forbidden, written.StatusCode);
         }));
 
     [Fact]
