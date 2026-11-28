@@ -1145,7 +1145,7 @@ test("gaps #19: after an offline start on a phone, the vault overview lists the 
   await net.lose();
   await expect(bar(page)).toContainText("You're offline.", { timeout: 45_000 });
   await unlockAt(page, "/");
-  const vaults = page.getByRole("list", { name: "Your vaults" });
+  const vaults = page.getByRole("list", { name: "On this device" });
   const work = vaults.getByRole("button", { name: /^Work/ });
   await expect(work, "the vaults kept here, from the copy").toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("No vault yet")).toHaveCount(0);
@@ -1156,7 +1156,7 @@ test("gaps #19: after an offline start on a phone, the vault overview lists the 
   await work.click();
   const drawer = page.getByRole("dialog", { name: "File tree" });
   await expect(drawer.getByRole("heading", { name: "Work" })).toBeVisible();
-  // A folder's row names its count of notes too.
+  // The folder's row ends in its count of notes, hence the prefix match.
   await drawer.getByRole("button", { name: new RegExp(`^${folder}`) }).click();
   await drawer.getByRole("button", { name: /^Plan/ }).click();
   await expect(article(page)).toContainText("Kept on this phone.");

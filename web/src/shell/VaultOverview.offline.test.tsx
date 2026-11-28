@@ -72,7 +72,10 @@ describe("after an offline start, the list never read", () => {
   it("the phone's overview lists the vaults kept here, with no count, owner or member line, and a tap opens the tree", async () => {
     const { fetch, queryClient } = await withCopy(true, refused);
     renderApp("/", queryClient);
-    const list = await overview();
+    // Not under "Your vaults": the copy doesn't know whose they are.
+    const list = await screen.findByRole("list", { name: "On this device" });
+    expect(screen.getByRole("heading", { level: 1, name: "On this device" })).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Your vaults" })).toBeNull();
     // The one never named is left out; Team says it is read only, Work nothing the copy doesn't know.
     expect(entries(list)).toEqual(["Team" + "Read only", "Work"]);
     expect(screen.queryByText(/notes?$/)).toBeNull();
@@ -88,6 +91,25 @@ describe("after an offline start, the list never read", () => {
     // Read from the copy: no tree asked of the server, and the list's cache, which the discreet vaults follow, untouched.
     expect(asked(fetch).filter((k) => k.endsWith("/tree"))).toEqual([]);
     expect(queryClient.getQueryData(["vaults"])).toBeUndefined();
+  });
+
+  it("the first vault kept here is the active one, and the file tree names it", async () => {
+    const { queryClient } = await withCopy(true, refused);
+    renderApp("/", queryClient);
+    await waitFor(() => expect(useEditor.getState().activeVault).toBe("Team"));
+    await userEvent.click(screen.getByRole("button", { name: "Files" }));
+    const drawer = await screen.findByRole("dialog", { name: "File tree" });
+    expect(within(drawer).getByRole("heading", { name: "Team" })).toBeInTheDocument();
+    expect(within(drawer).queryByText("No vault yet")).toBeNull();
+  });
+
+  it("on a wide screen, the docked file tree names the first vault kept here", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(min-width: 64rem)", media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+    const { queryClient } = await withCopy(true, refused);
+    renderApp("/", queryClient);
+    const sidebar = await screen.findByRole("complementary", { name: "File tree" });
+    expect(await within(sidebar).findByRole("heading", { name: "Team" })).toBeInTheDocument();
+    expect(within(sidebar).queryByText("No vault yet")).toBeNull();
   });
 
   it("a read-only vault kept here stays read", async () => {

@@ -111,9 +111,10 @@ function VaultOverview({ onNewVault }: { onNewVault(): void }) {
       </div>
     );
   }
-  // The copy's vaults, after an offline start, in one list: it doesn't know whose they are.
+  // The copy's vaults, after an offline start, in one list, not as hers: it doesn't know whose they are.
   const { own, shared } = groupVaults(vaults.data.filter((v): v is VaultView => !v.fromCopy));
   const kept = vaults.data.filter((v) => v.fromCopy);
+  const title = kept.length > 0 ? "On this device" : "Your vaults";
   const item = (v: ShownVault) => (
     <li key={v.name}>
       <button
@@ -127,7 +128,9 @@ function VaultOverview({ onNewVault }: { onNewVault(): void }) {
         <span className="truncate font-medium">{v.name}</span>
         <span className="flex-none font-mono text-[12px] text-dim">
           {v.fromCopy
-            ? v.level === "read" && "Read only"
+            ? v.level === "read"
+              ? "Read only"
+              : null
             : v.pending
               ? "Being re-encrypted"
               : levelOf(v) === "read"
@@ -141,13 +144,13 @@ function VaultOverview({ onNewVault }: { onNewVault(): void }) {
   );
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-[22px] pt-[22px] pb-7">
-      <h1 className="text-[28px] leading-tight font-bold text-text">Your vaults</h1>
+      <h1 className="text-[28px] leading-tight font-bold text-text">{title}</h1>
       {notice && (
         <p role="status" className="mt-2 text-text-body">
           {notice}
         </p>
       )}
-      <ul aria-label="Your vaults" className="mt-4 flex flex-col gap-2">
+      <ul aria-label={title} className="mt-4 flex flex-col gap-2">
         {[...own, ...kept].map(item)}
       </ul>
       <button type="button" onClick={onNewVault} className={`${secondaryButtonClass} mt-4`}>
@@ -221,6 +224,8 @@ export default function MobileShell() {
     })),
   );
   const vaults = useVaults();
+  // After an offline start, the vaults the copy holds: one of them is the active vault until the list is read.
+  const shown = useShownVaults();
   const dockLevel = useLevel(activeVault);
   const createUntitled = useCreateUntitled();
   const navigate = useNavigate();
@@ -455,8 +460,9 @@ export default function MobileShell() {
   // Skills sorts before Welcome, where a new user should start: the Skills vault only when there is no other.
   // The store's own value, not the render's: the effect above may have just opened a note in another vault (a deep link).
   useEffect(() => {
-    if (!useEditor.getState().activeVault && vaults.data?.length && !keptLoading) setActiveVault(keptVault ?? (vaults.data.find((v) => v.kind !== "skills") ?? vaults.data[0]).name);
-  }, [activeVault, vaults.data, setActiveVault, keptVault, keptLoading]);
+    if (!useEditor.getState().activeVault && shown.data?.length && !keptLoading)
+      setActiveVault(keptVault ?? (shown.data.find((v) => v.fromCopy || v.kind !== "skills") ?? shown.data[0]).name);
+  }, [activeVault, shown.data, setActiveVault, keptVault, keptLoading]);
 
   // A note the caller can't change (any more: her role was lowered) is only read (`useNoteAccess`; each pane ends Write
   // mode in it). The top bar's Write is the focused pane's, the split view's start the left one's.
