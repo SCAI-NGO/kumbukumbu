@@ -7,8 +7,9 @@ export const AUTOSAVE_DELAY = 800;
 
 /** The note as the server has it after a write by someone else: what a 409 answered. */
 export type Conflict = { content: string; version: string };
-/** `keepalive`: the page is going away, and the request has to outlive it. */
-export type SaveOptions = { keepalive: boolean };
+/** `keepalive`: the page is going away, and the request has to outlive it. `background`: the editor sends a failed
+ * save again by itself (back online), not the person. */
+export type SaveOptions = { keepalive: boolean; background?: true };
 export type AutosaveStatus = "saved" | "pending" | "saving" | "conflict" | "error";
 
 /**
@@ -47,7 +48,7 @@ export function useAutosave(
     stopped: false,
   }).current;
 
-  const run = useCallback((keepalive = false): Promise<void> => {
+  const run = useCallback((keepalive = false, background = false): Promise<void> => {
     if (keepalive) s.keepalive = true;
     clearTimeout(s.timer);
     s.timer = undefined;
@@ -62,7 +63,7 @@ export function useAutosave(
       return Promise.resolve();
     }
     const content = s.text;
-    const options = { keepalive: s.keepalive };
+    const options: SaveOptions = background ? { keepalive: s.keepalive, background } : { keepalive: s.keepalive };
     s.keepalive = false;
     s.failed = false;
     setStatus("saving");
@@ -92,7 +93,7 @@ export function useAutosave(
           setStatus("conflict");
         } else if (s.failed && online && !s.stopped) {
           s.failed = false;
-          void run();
+          void run(false, true);
         } else if (s.failed) setStatus("error");
         else if (again) void run();
         else setStatus(s.text === s.saved ? "saved" : "pending");
@@ -214,7 +215,7 @@ export function useAutosave(
       if (s.inFlight) s.online = true;
       if (!s.failed || s.stopped) return;
       s.failed = false;
-      void run();
+      void run(false, true);
     };
     window.addEventListener("online", online);
     return () => window.removeEventListener("online", online);

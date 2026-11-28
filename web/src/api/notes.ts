@@ -3,6 +3,7 @@ import { notifyManager, useMutation, useQuery, useQueryClient, type Query, type 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useDiscreet } from "../discreet/state";
 import { api, call, HttpError, type RefusalCode } from "./client";
+import { background } from "./use";
 import { addToFirstColumn } from "./board";
 import { isNotFound, isVaultBusy } from "./error-text";
 import { folderOf, inVault, isAttachment, untitledName, vaultOf, type FileAt, type FileKind } from "./paths";
@@ -378,7 +379,7 @@ export function useSaveNote(path: string) {
     // be sent later with that old text (after a reveal has ended even, as the one late save allowed), and every later
     // save would wait behind it. Failing at once, the editor keeps the text and saves the latest when it can.
     networkMode: "always",
-    mutationFn: async ({ content, version, keepalive = false }: { content: string; version: string; keepalive?: boolean }): Promise<SaveResult> => {
+    mutationFn: async ({ content, version, keepalive = false, background: own = false }: { content: string; version: string; keepalive?: boolean; background?: boolean }): Promise<SaveResult> => {
       // Offline, into the copy on this device: the engine uploads it once online (offline/writing.ts).
       if (offlineWrites()) {
         const answer = await saveOffline(path, content, version);
@@ -388,7 +389,8 @@ export function useSaveNote(path: string) {
       }
       const body = { content, version };
       const small = new TextEncoder().encode(JSON.stringify(body)).length <= KEEPALIVE_LIMIT;
-      const { data, error, response } = await api.PUT("/api/notes/{vault}/{path}", { params: params(path), body, keepalive: keepalive && small });
+      // A save the editor sends again by itself (`own`) is the app's own write.
+      const { data, error, response } = await api.PUT("/api/notes/{vault}/{path}", { params: params(path), body, keepalive: keepalive && small, ...(own ? { headers: background } : {}) });
       if (response.status === 409 && error && "current" in error) return { conflict: error.current };
       return { saved: await call(Promise.resolve({ data, error, response })) };
     },

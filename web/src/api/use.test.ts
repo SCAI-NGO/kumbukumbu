@@ -88,6 +88,16 @@ describe("which requests are a person's", () => {
     expect(sent(fetch).map(marked)).toEqual([null]);
   });
 
+  it("with the clock set back past the person's last input, a request isn't theirs", async () => {
+    const fetch = fakeApi({ "GET /api/vaults": () => json(200, vaults) });
+    noteInput({ isTrusted: true } as Event);
+    const at = Date.now();
+    vi.setSystemTime(at - 60_000);
+    await api.GET("/api/vaults");
+    vi.setSystemTime(at + 1_000);
+    expect(sent(fetch).map(marked)).toEqual([null]);
+  });
+
   it("an event a script dispatched is not a person's input", async () => {
     const fetch = fakeApi({ "GET /api/vaults": () => json(200, vaults) });
     window.dispatchEvent(new Event("pointerdown"));
@@ -122,6 +132,42 @@ describe("the page's load", () => {
   afterEach(() => sessionStorage.clear());
 
   it("a load is the person's: its first requests carry the use mark", async () => {
+    vi.resetModules();
+    const { api: fresh } = await import("./client");
+    const fetch = fakeApi({ "GET /api/vaults": () => json(200, vaults) });
+    await fresh.GET("/api/vaults");
+    expect(sent(fetch).map(marked)).toEqual(["1"]);
+  });
+
+  it("listens for the person's pointer, keys, touch, wheel and back and forward", async () => {
+    const listened = vi.spyOn(window, "addEventListener");
+    vi.resetModules();
+    const { noteInput: fresh } = await import("./use");
+    const types = listened.mock.calls.filter(([, listener, options]) => listener === fresh && (options as AddEventListenerOptions)?.capture).map(([type]) => type);
+    listened.mockRestore();
+    expect(types.sort()).toEqual(["keydown", "pointerdown", "popstate", "touchstart", "wheel"]);
+  });
+
+  it("the time carried over a reload is never later than the load", async () => {
+    const { keepUseAcrossReload, noteInput: input } = await import("./use");
+    input({ isTrusted: true } as Event);
+    const at = Date.now();
+    vi.setSystemTime(at - 60 * 60_000);
+    keepUseAcrossReload();
+    vi.resetModules();
+    const { api: fresh } = await import("./client");
+    const fetch = fakeApi({ "GET /api/vaults": () => json(200, vaults) });
+    await fresh.GET("/api/vaults");
+    vi.setSystemTime(Date.now() + 30_001);
+    await fresh.GET("/api/vaults");
+    vi.setSystemTime(at + 1_000);
+    expect(sent(fetch).map(marked)).toEqual(["1", null]);
+  });
+
+  it("a time carried for a reload that didn't happen soon after is forgotten: the load is the person's", async () => {
+    const { keepUseAcrossReload } = await import("./use");
+    keepUseAcrossReload();
+    vi.setSystemTime(Date.now() + 11_000);
     vi.resetModules();
     const { api: fresh } = await import("./client");
     const fetch = fakeApi({ "GET /api/vaults": () => json(200, vaults) });
