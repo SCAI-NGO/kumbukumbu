@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
+import { keepUseAcrossReload } from "../api/use";
 import { showsDiscreet } from "../discreet/neutralWindow";
 import { useEditor, type Mode } from "../state/editor";
 import { refreshShell } from "./serviceWorker";
@@ -114,6 +115,7 @@ export async function tryReload(reason: "auto" | "button", reload = () => page.r
   write(reloadedKey, full(available));
   // Only from a note's page: the URL says which note, this says where in it. Anywhere else nothing is restored.
   write(restoreKey, scrollTop ? JSON.stringify({ mode, scrollTop: Math.max(0, Math.round(scrollTop())) } satisfies Restore) : null);
+  keepUseAcrossReload();
   reload();
   return true;
 }

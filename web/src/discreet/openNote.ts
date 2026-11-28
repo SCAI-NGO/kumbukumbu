@@ -2,6 +2,7 @@
 import { useEffect, useRef } from "react";
 import { api } from "../api/client";
 import { inVault, vaultOf } from "../api/paths";
+import { background } from "../api/use";
 import { editedPath, useEditor } from "../state/editor";
 import { useDiscreet } from "./state";
 
@@ -26,6 +27,7 @@ export function useTellOpenNote() {
     if (open === told.current || useDiscreet.getState().hiding) return;
     told.current = open;
     const body = open ? { vault: vaultOf(open), path: inVault(open) } : { vault: null };
-    void api.PUT("/api/account/discreet/open-note", { body }).catch(() => {});
+    // Follows the editor, whatever moved it (a rename elsewhere, a hide): the app's own request.
+    void api.PUT("/api/account/discreet/open-note", { body, headers: background }).catch(() => {});
   }, [revealed, open]);
 }

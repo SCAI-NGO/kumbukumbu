@@ -108,6 +108,8 @@ describe("applying an update", () => {
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
     expect(atReload).toEqual({ mode: "read", scrollTop: 0 });
     expect(sessionStorage.getItem("kumbu.update.reloadedFor")).toBe(NEWER);
+    // The load after it goes on from the person's last input, not as a load of theirs.
+    expect(sessionStorage.getItem("kumbu.lastUse")).toMatch(/^\d+$/);
   });
 
   it("reloads when the page becomes visible again", async () => {

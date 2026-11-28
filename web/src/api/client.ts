@@ -8,6 +8,7 @@ import { usePasswordPrompt } from "../state/passwordPrompt";
 import { useSession } from "../state/session";
 import { useUpdate } from "../update/store";
 import type { paths } from "./schema";
+import { BACKGROUND_HEADER, inUse, USE_HEADER } from "./use";
 
 /**
  * A refusal or fault from the API; `message` is the server's sentence for the user, if it sent one, `type` its
@@ -122,6 +123,14 @@ const versionWatch: Middleware = {
   },
 };
 
+/** A request starting shortly after the person's own input is theirs (`use.ts`), unless the app said it is its own. */
+const marking: Middleware = {
+  onRequest({ request }) {
+    if (!request.headers.has(BACKGROUND_HEADER) && inUse()) request.headers.set(USE_HEADER, "1");
+    return request;
+  },
+};
+
 /** What the middleware hears of every answer, for a request sent without openapi-fetch (an upload with progress). */
 export async function heard(key: string, response: Response) {
   if (unreachable(response)) useOfflineMode.getState().failed();
@@ -187,9 +196,11 @@ export const api = createClient<paths>({
   fetch: (request) => globalThis.fetch(request),
 });
 api.use(reachWatch);
+api.use(marking);
 api.use(sessionEnds);
 api.use(versionWatch);
-// After the two above: openapi-fetch hands answers to the last one first, so they see the repeated answer.
+// After the others: openapi-fetch hands answers to the last one first, so they see the repeated answer; and the request
+// it keeps to send again already carries the headers they set.
 api.use(passwordWindow);
 
 /** The data of an openapi-fetch call, or an HttpError with the server's `{ error }` sentence. */

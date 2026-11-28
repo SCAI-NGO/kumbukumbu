@@ -7,6 +7,7 @@ import type { OfflineChoice } from "eidolon-core/store/choice";
 import { MirrorEngines } from "eidolon-core/store/engines";
 import type { SealedMirror } from "eidolon-core/store/mirror";
 import { api, call, carriesToken, isMirrorWipe } from "../api/client";
+import { background } from "../api/use";
 import { useOfflineCopy } from "./copy";
 import { useSession, type SessionView } from "../state/session";
 import { deviceLabel } from "./deviceLabel";
@@ -30,11 +31,12 @@ export function listenToEngines(events: EngineEvents): () => void {
 
 /**
  * The engines' HTTP: same origin, the session cookie with it, and the copy's token as the API client sends it, so an
- * answer that the slot is gone removes the copy here too (§4.11).
+ * answer that the slot is gone removes the copy here too (§4.11). The engines work by themselves (a backlog uploaded on
+ * reconnect, say): their requests are the app's own, never the person's use of the session.
  */
 export const mirrorHttp: HttpFn = async (r) => {
   const header = useOfflineCopy.getState().header;
-  const sent = { ...r.headers };
+  const sent: Record<string, string> = { ...r.headers, ...background };
   if (header !== null && (await carriesToken(header, `${r.method} ${new URL(r.url).pathname}`))) sent["Kumbu-Mirror"] = header.slot.token;
   const response = await fetch(r.url, { method: r.method, headers: sent, body: r.body, credentials: "same-origin" });
   if (await isMirrorWipe(response)) void wipeCopy(sent["Kumbu-Mirror"] ?? null);

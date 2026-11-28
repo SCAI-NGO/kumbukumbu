@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Component, useEffect, type ReactNode } from "react";
 import { useRouteError } from "react-router-dom";
+import { keepUseAcrossReload } from "../api/use";
 import { AuthScreen, primaryButtonClass, secondaryButtonClass } from "./form";
 
 /** Indirect, so tests can watch it: jsdom's `location.reload` can't be replaced. */
@@ -43,7 +44,10 @@ export function RouteError() {
   const error = useRouteError();
 
   useEffect(() => {
-    if (isChunkMissing(error) && reloadOnce()) page.reload();
+    if (isChunkMissing(error) && reloadOnce()) {
+      keepUseAcrossReload();
+      page.reload();
+    }
   }, [error]);
 
   return (
