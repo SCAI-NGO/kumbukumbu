@@ -8,7 +8,7 @@ import { isNotFound, isVaultBusy } from "./error-text";
 import { folderOf, inVault, isAttachment, untitledName, vaultOf, type FileAt, type FileKind } from "./paths";
 import { textOrder } from "./textOrder";
 import { copyName, copyText } from "../note/duplicate";
-import { createOffline, createUntitledOffline, offlineWrites, saveOffline, trashOffline } from "../offline/writing";
+import { createOffline, createUntitledOffline, offlineWrites, saveOffline, trashOffline, useKeptWritable } from "../offline/writing";
 import type { FlagName } from "../flags/api";
 import type { components } from "./schema";
 import { offlineSource } from "../offline/source";
@@ -80,9 +80,16 @@ export const othersWrite = (vault: VaultView) => (vault.owner == null ? vault.sh
 /** Her own vault that nobody else reaches. */
 export const isPrivate = (vault: VaultView) => vault.owner == null && !vault.shared;
 
-/** The caller's level in the vault named `vault`, from the vault list. */
+/**
+ * The caller's level in the vault named `vault`, from the vault list. Offline before the list was read (a reload), a
+ * vault kept here takes what the copy knows: `write` where it may write, else `read`; never more, so the board's
+ * structure and the owner's actions wait for the list. A list read without the vault (removed, or discreet and hidden)
+ * gives nothing more.
+ */
 export function useLevel(vault: string | null): Level {
   const vaults = useVaults();
+  const kept = useKeptWritable(vault);
+  if (vaults.data === undefined && kept !== null) return kept ? "write" : "read";
   return levelOf(vaults.data?.find((v) => v.name === vault));
 }
 
