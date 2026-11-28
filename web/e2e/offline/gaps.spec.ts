@@ -107,8 +107,12 @@
 // #11 take steps off the 0.7.0 hand-test list: A4, A12, A6 with A10, and A1; #12a, #12b and #13 its B19a (a trash
 // against an edit, both ways) and B19b (an upload cut off halfway, finding F-15). #16 takes §2's names, looked up again
 // on every reconnect: two vaults that swap names while the device is away keep their notes apart, also with the
-// look-up held for a while after the reconnect.
-import type { Page, Route } from "@playwright/test";
+// look-up held for a while after the reconnect. #17 takes the faults of 0.7.0-pre.5's hand tests (fixes spec
+// 2026-11-28-fixes-0-7-0-pre-5 §4), with a quiet loss as #15 has it: notes named from their heading online leave no
+// ghost of their untitled name in the copy (F-17), Done offline names nothing and says nothing (F-18), after an offline
+// reload a note can still be trashed and what needs a connection is dimmed (F-20), and the note made offline is named
+// at its first Done online (F-19).
+import type { Locator, Page, Route } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { crc32, deflateSync } from "node:zlib";
 import { dismissInstallHint, notePage } from "../calendar/helpers";
@@ -990,4 +994,106 @@ test("gaps #16: two vaults that swap names while the device is offline keep thei
       await aliceApi.json("POST", `/api/vaults/${encodeURIComponent(vault.name)}/delete`, { password: secrets().passwords.alice, confirm: vault.name });
     }
   }
+});
+
+test("gaps #17: a note named from its heading online leaves no ghost offline, Done offline names nothing, and after a reload a note can still be trashed @offline", async ({ page, aliceApi, folder }) => {
+  test.setTimeout(300_000);
+  const untitled = [`/Work/${folder}/Untitled.md`, `/Work/${folder}/Untitled 2.md`];
+  const plan = `/Work/${folder}/Plan.md`;
+  await aliceApi.putNote(untitled[0], "# Ghost one\n\nNamed online.\n");
+  await aliceApi.putNote(untitled[1], "# Ghost two\n\nNamed online too.\n");
+  await aliceApi.putNote(plan, "# Plan\n\nTrashed offline.\n");
+  const net = await quietNetwork(page.context());
+  // The copy's engine reads each note's text on its own: both untitled notes are on this device before they are named.
+  const read = (path: string) =>
+    page.waitForResponse((r) => r.request().method() === "GET" && r.ok() && decodeURIComponent(new URL(r.url()).pathname) === `/api/notes${path}`, { timeout: 120_000 });
+  const downloaded = Promise.all(untitled.map(read));
+  await turnOn(page);
+  await downloaded;
+
+  // Online, each is named from its heading at Done; the copy is told of the old path as deleted (F-17).
+  for (const [i, name] of ["Ghost one", "Ghost two"].entries()) {
+    await page.goto(notePage(untitled[i]));
+    await expect(article(page)).toContainText("Named online");
+    const told = page.waitForResponse(
+      async (r) => r.url().includes("/api/vaults/Work/versions") && r.url().includes("since=") && (await r.text().catch(() => "")).includes(`${folder}/${name}.md`),
+      { timeout: 60_000 },
+    );
+    await page.getByRole("button", { name: "Write" }).click();
+    await expect(source(page)).toBeVisible();
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);
+    await expect.poll(async () => (await aliceApi.send("GET", `/api/notes/${encodePath(`/Work/${folder}/${name}.md`)}`)).status(), { message: `named ${name}` }).toBe(200);
+    await told;
+  }
+  // The new name's text read and sealed after the delta that named it.
+  await page.waitForTimeout(3_000);
+
+  // Wi-Fi off, with no event: the heartbeat notices.
+  await net.lose();
+  await expect(bar(page)).toContainText("You're offline.", { timeout: 45_000 });
+  const tree = page.getByRole("complementary", { name: "File tree" });
+  const row = (title: string) => tree.getByRole("button", { name: `Actions for ${title}`, exact: true });
+  for (const title of ["Ghost one", "Ghost two", "Plan"]) await expect(row(title), `${title} in the copy's tree`).toHaveCount(1);
+  await expect(tree.getByRole("button", { name: /^Actions for Untitled/ }), "F-17: no ghost of the old names").toHaveCount(0);
+
+  // A new note, written and done offline: it keeps its untitled name, and nothing says it couldn't be named (F-18).
+  await expect(async () => {
+    if (!(await source(page).isVisible())) {
+      await page.getByRole("button", { name: "New", exact: true }).click();
+      await page.getByRole("menuitem", { name: "New note" }).click({ timeout: 2_000 });
+    }
+    await expect(source(page)).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 20_000 });
+  await source(page).fill("# Offline new\n\nWritten offline.\n");
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);
+  const created = decodeURIComponent(new URL(page.url()).pathname.replace(/^\/notes/, ""));
+  expect(created).toMatch(new RegExp(`^/Work/${folder}/Untitled( \\d+)?\\.md$`));
+  await expect(bar(page)).toContainText("1 change will upload when you're back.");
+  // A rename tried offline fails at once (its request is refused): by now it would have said so.
+  await page.waitForTimeout(3_000);
+  await expect(page.getByText(/Couldn't name the note from its heading/), "F-18: no rename tried offline").toHaveCount(0);
+  await expect(row("Ghost one"), "F-18: the tree stays").toHaveCount(1);
+
+  // Reloaded offline and unlocked: what needs a connection is dimmed, Delete note is there (F-20).
+  await unlockAt(page, notePage(plan));
+  await expect(article(page)).toContainText("Trashed offline.");
+  await expect(bar(page)).toContainText("1 change will upload when you're back.");
+  const offers = async (menu: Locator) => {
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Delete note", exact: true }), "F-20: Delete note after a reload").toBeEnabled();
+    const rename = menu.getByRole("menuitem", { name: /^Rename or move/ });
+    await expect(rename, "F-20: Rename or move dimmed after a reload").toBeDisabled();
+    await expect(rename).toContainText("Needs a connection");
+    await page.keyboard.press("Escape");
+  };
+  await row("Plan").click();
+  await offers(page.getByRole("menu", { name: "Actions for Plan" }));
+  await page.getByRole("button", { name: "Note actions" }).click();
+  await offers(page.getByRole("menu", { name: "Note actions" }));
+  const noteBar = page.getByRole("group", { name: "This note" });
+  await expect(noteBar.getByRole("button", { name: "Delete note" }), "F-20: the bar's Delete after a reload").toBeEnabled();
+  await expect(noteBar.getByRole("button", { name: "Rename or move" }), "F-20: the bar's Rename dimmed offline").toBeDisabled();
+  await expect(noteBar.getByRole("button", { name: "Rename or move" })).toHaveAttribute("title", "Needs a connection");
+  await page.getByRole("button", { name: "Note actions" }).click();
+  await page.getByRole("menuitem", { name: "Delete note", exact: true }).click();
+  await page.getByRole("dialog", { name: "Delete Plan?" }).getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(bar(page)).toContainText("2 changes will upload when you're back.");
+
+  // Wi-Fi on, again with no event: both changes upload.
+  await net.restore();
+  await expect(bar(page)).toHaveCount(0, { timeout: 90_000 });
+  await expect.poll(async () => (await aliceApi.send("GET", `/api/notes/${encodePath(created)}`)).status(), { message: "the new note uploaded", timeout: 30_000 }).toBe(200);
+  expect((await aliceApi.getNote(created)).content).toBe("# Offline new\n\nWritten offline.\n");
+  await expect.poll(async () => (await aliceApi.send("GET", `/api/notes/${encodePath(plan)}`)).status(), { message: "Plan trashed", timeout: 30_000 }).toBe(404);
+
+  // Online, the note made offline is named from its heading at its first Done (F-19).
+  await page.goto(notePage(created));
+  await expect(article(page)).toContainText("Written offline.");
+  await write(page, "# Offline new\n\nWritten offline.\n");
+  await expect
+    .poll(async () => (await aliceApi.send("GET", `/api/notes/${encodePath(`/Work/${folder}/Offline new.md`)}`)).status(), { message: "F-19: named Offline new", timeout: 30_000 })
+    .toBe(200);
+  expect((await aliceApi.send("GET", `/api/notes/${encodePath(created)}`)).status(), "the untitled name is gone").toBe(404);
 });
