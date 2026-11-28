@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -63,7 +63,7 @@ describe("opening a note at a block or a line", () => {
   it("an unknown block opens at the top with a notice", async () => {
     planApi();
     renderApp({ pathname: planUrl, state: { block: "contoller" } satisfies NoteAt });
-    expect(await screen.findByRole("status")).toHaveTextContent("There is no block ^contoller in this note.");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("There is no block ^contoller in this note."));
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
@@ -154,7 +154,7 @@ describe("opening a note at a block or a line", () => {
     it("an unknown heading opens at the top with a notice", async () => {
       planApi();
       renderApp({ pathname: planUrl, state: { heading: "Roadmap" } satisfies NoteAt });
-      expect(await screen.findByRole("status")).toHaveTextContent("There is no heading Roadmap in this note.");
+      await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("There is no heading Roadmap in this note."));
       expect(scrollIntoView).not.toHaveBeenCalled();
     });
   });
