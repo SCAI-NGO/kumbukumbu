@@ -1580,10 +1580,50 @@ describe("Offline after a reload, in a vault kept here", () => {
     editorApi([ok], undefined, unreadList);
     renderApp(planUrl);
     expect(await screen.findByRole("button", { name: "Write" })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: /write the roadmap/ })).toBeDisabled();
     expect(screen.queryByRole("group", { name: "This note" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
     expect(screen.queryByRole("menuitem", { name: /^Delete note/ })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: /^Rename or move/ })).toBeNull();
+  });
+
+  /** The plan note's row menu in the file tree. */
+  async function rowMenu() {
+    await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Actions for plan" }));
+  }
+
+  it("offers Delete note in the tree's row menu too, Rename or move dimmed with Needs a connection", async () => {
+    await reloadedOffline();
+    editorApi([ok], undefined, unreadList);
+    renderApp(planUrl);
+    await screen.findByRole("button", { name: "Write" });
+    await rowMenu();
+    expect(screen.getByRole("menuitem", { name: "Delete note" })).toBeEnabled();
+    const rename = screen.getByRole("menuitem", { name: /^Rename or move/ });
+    expect(rename).toBeDisabled();
+    expect(rename).toHaveTextContent("Needs a connection");
+  });
+
+  it("gives a read-only member no change actions in the tree's row menu", async () => {
+    await reloadedOffline((vaults) => vaults.Team!);
+    editorApi([ok], undefined, unreadList);
+    renderApp(planUrl);
+    await screen.findByRole("button", { name: "Write" });
+    await rowMenu();
+    expect(screen.getByRole("menuitem", { name: "Copy file path" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /^Delete note/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /^Rename or move/ })).toBeNull();
+  });
+
+  it("opens Add property… where the copy may write", async () => {
+    await reloadedOffline();
+    editorApi([ok], undefined, unreadList);
+    renderApp(planUrl);
+    await screen.findByRole("button", { name: "Write" });
+    await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Add property…" }));
+    expect(await screen.findByRole("dialog", { name: "Add property" })).toBeInTheDocument();
   });
 
   it("gives no change actions in a vault the list was read without", async () => {
