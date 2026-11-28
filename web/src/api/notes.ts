@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { notifyManager, useMutation, useQuery, useQueryClient, type Query, type QueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { notifyManager, useMutation, useQuery, useQueryClient, type Query, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useDiscreet } from "../discreet/state";
 import { api, call, HttpError, type RefusalCode } from "./client";
 import { background } from "./use";
@@ -13,6 +13,8 @@ import { createOffline, createUntitledOffline, offlineWrites, saveOffline, trash
 import type { FlagName } from "../flags/api";
 import type { components } from "./schema";
 import { offlineSource } from "../offline/source";
+import { useOfflineCopy } from "../offline/copy";
+import { useOfflineMode } from "../offline/mode";
 import { mediaTypeOf } from "eidolon-core/links/formats";
 
 type Gen = components["schemas"];
@@ -160,6 +162,40 @@ export const useVaults = ({ passive = false }: { passive?: boolean } = {}) => {
     refetchInterval: (query) => (!passive && query.state.data?.some((v) => v.pending) ? 5000 : false),
   });
 };
+
+/**
+ * A vault as the screens that list the vaults show it: the server's, or one the copy on this device holds (`fromCopy`),
+ * which knows its name and whether it may write, nothing the server alone knows (owner, members, counts, embeddings).
+ */
+export type ShownVault =
+  | (VaultView & { fromCopy?: undefined })
+  | { id: string; name: string; level: "write" | "read"; canWrite: boolean; discreet: false; pending: false; fromCopy: true };
+
+/**
+ * The vault list for the screens that list the vaults (the phone's overview, the switcher). Offline before the list
+ * was read (an offline start), the vaults the unlocked copy holds, by the name the list last gave them; one it never
+ * learnt the name of is left out, as offline paths can't name it either. Derived, never written into the list's cache:
+ * the discreet vaults' names follow that cache, and an answer made up there would forget hidden ones.
+ */
+export function useShownVaults(): UseQueryResult<ShownVault[]> | { data: ShownVault[]; isPending: false; isError: false; error: null } {
+  const vaults = useVaults();
+  const offline = useOfflineMode((s) => s.offline);
+  const mirror = useOfflineCopy((s) => s.mirror);
+  const held = useMemo(
+    () =>
+      offline && mirror !== null && !mirror.locked
+        ? mirror
+            .held()
+            .flatMap((v): ShownVault[] =>
+              v.name === undefined ? [] : [{ id: v.id, name: v.name, level: v.canWrite ? "write" : "read", canWrite: v.canWrite, discreet: false, pending: false, fromCopy: true }],
+            )
+            .sort((a, b) => textOrder(a.name, b.name))
+        : null,
+    [offline, mirror],
+  );
+  if (vaults.data !== undefined || held === null) return vaults;
+  return { data: held, isPending: false, isError: false, error: null };
+}
 
 /** The provider of the person's own TensorX key (BYOK). */
 export const byokProvider = "tensorx-byok";

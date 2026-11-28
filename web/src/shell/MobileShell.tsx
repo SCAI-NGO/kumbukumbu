@@ -5,7 +5,7 @@ import { useLocation, useMatch, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
 import { errorText } from "../api/error-text";
 import { onRefusal } from "../api/client";
-import { atLeast, groupVaults, levelOf, refusalOf, useCreateUntitled, useLevel, useNote, useNoteLoaded, useNoteMissing, useTree, useVaults, type VaultView } from "../api/notes";
+import { atLeast, groupVaults, levelOf, refusalOf, useCreateUntitled, useLevel, useNote, useNoteLoaded, useNoteMissing, useShownVaults, useTree, useVaults, type ShownVault, type VaultView } from "../api/notes";
 import { besideOf, folderOf, noteUrl, paneUrl, pathFromRoute, vaultOf } from "../api/paths";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
 import { primaryButtonClass, secondaryButtonClass } from "../components/form";
@@ -89,7 +89,7 @@ function SearchLoadFailed({ onClose }: { onClose(): void }) {
 
 /** `/` without a last note, or asked for ("All vaults" in the switcher): the vaults, or the way to the first one. */
 function VaultOverview({ onNewVault }: { onNewVault(): void }) {
-  const vaults = useVaults();
+  const vaults = useShownVaults();
   // Why the shell came here, when a vault went from under a window (`useLeaveGoneVault`).
   const notice = (useLocation().state as { notice?: string } | null)?.notice;
   const activeVault = useEditor((s) => s.activeVault);
@@ -111,8 +111,10 @@ function VaultOverview({ onNewVault }: { onNewVault(): void }) {
       </div>
     );
   }
-  const { own, shared } = groupVaults(vaults.data);
-  const item = (v: VaultView) => (
+  // The copy's vaults, after an offline start, in one list: it doesn't know whose they are.
+  const { own, shared } = groupVaults(vaults.data.filter((v): v is VaultView => !v.fromCopy));
+  const kept = vaults.data.filter((v) => v.fromCopy);
+  const item = (v: ShownVault) => (
     <li key={v.name}>
       <button
         type="button"
@@ -124,7 +126,15 @@ function VaultOverview({ onNewVault }: { onNewVault(): void }) {
       >
         <span className="truncate font-medium">{v.name}</span>
         <span className="flex-none font-mono text-[12px] text-dim">
-          {v.pending ? "Being re-encrypted" : levelOf(v) === "read" ? "Read only" : v.notes === 1 ? "1 note" : `${v.notes} notes`}
+          {v.fromCopy
+            ? v.level === "read" && "Read only"
+            : v.pending
+              ? "Being re-encrypted"
+              : levelOf(v) === "read"
+                ? "Read only"
+                : v.notes === 1
+                  ? "1 note"
+                  : `${v.notes} notes`}
         </span>
       </button>
     </li>
@@ -138,7 +148,7 @@ function VaultOverview({ onNewVault }: { onNewVault(): void }) {
         </p>
       )}
       <ul aria-label="Your vaults" className="mt-4 flex flex-col gap-2">
-        {own.map(item)}
+        {[...own, ...kept].map(item)}
       </ul>
       <button type="button" onClick={onNewVault} className={`${secondaryButtonClass} mt-4`}>
         New vault
