@@ -147,11 +147,12 @@ describe("renameFromHeading", () => {
     await renameFromHeading(queryClient, UNTITLED, "# Offline new\n");
     expect(fetch).not.toHaveBeenCalled();
     expect(useEditor.getState().renameProblem).toBeNull();
+    expect(useEditor.getState().renaming).toEqual([]);
     expect(queryClient.getQueryData(["tree", "Home"])).toEqual(tree);
     expect(queryClient.getQueryState(["tree", "Home"])?.error).toBeNull();
   });
 
-  it("an untitled note written offline is named from its heading at its first Done online", async () => {
+  it("an untitled note given a Done offline is named from its heading at its first Done online", async () => {
     const queryClient = client();
     offline();
     await renameFromHeading(queryClient, UNTITLED, "# Offline new\n");
