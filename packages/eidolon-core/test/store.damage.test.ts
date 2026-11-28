@@ -302,6 +302,26 @@ describe("older records put back in their place", () => {
     expect(new TextDecoder().decode((await mirror.vault(work.id)!.bytes("a.md"))!)).toBe("the new text, written elsewhere");
   });
 
+  test("an older state put back under a deletion waiting to upload: the deletion is kept, not taken for a settled one", async () => {
+    const { browser, copies } = await synced();
+    const mirror = await reload(browser, copies);
+    const vault = mirror.vault(work.id)!;
+    const older = new Map([...browser.storage.records].filter(([k]) => k.endsWith("/s")).map(([k, v]) => [k, v.slice()]));
+    await vault.stateStore().save(await vault.stateStore().load());
+    await vault.files().trashToLocal("a.md");
+    mirror.lock();
+    putBack(browser, older);
+
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const reloaded = (await reload(browser, copies)).vault(work.id)!;
+    warn.mockRestore();
+    expect(reloaded.entry("a.md")).toMatchObject({ path: "a.md", deleted: true });
+    // Kept in storage too: a further open still holds it.
+    const warnAgain = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect((await reload(browser, copies)).vault(work.id)!.entry("a.md")).toMatchObject({ path: "a.md", deleted: true });
+    warnAgain.mockRestore();
+  });
+
   test("a change made here and not uploaded yet still goes up after a reload", async () => {
     const { browser, copies, server, enginesOf } = await synced();
     let mirror = await reload(browser, copies);

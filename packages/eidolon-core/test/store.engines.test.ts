@@ -402,6 +402,25 @@ describe("a note deleted or moved in Kumbu²", () => {
     await vi.waitFor(() => expect(vault.list()).toEqual([]));
     // Gone from storage: a further open doesn't see it either.
     expect((await reopen()).vault(work.id)!.list()).toEqual([]);
+    // The healing is the open's alone, with no engine in the reopened tabs: no check of Kumbu² was needed for it.
     expect(server.calls.length).toBe(calls);
+  });
+
+  test("a deletion made here whose base goes while Kumbu² lists a newer version there keeps that version listed, after a reopen too", async () => {
+    const { browser, copies, mirror, servers, engines } = await setup([work]);
+    await servers.get("Work")!.seed("Old.md", "old text\n");
+    await engines.start();
+    await vi.waitFor(() => expect(mirror.vault(work.id)?.unchanged("Old.md")).toBe(true));
+    await engines.stop();
+    const vault = mirror.vault(work.id)!;
+    const newer = { path: "Old.md", remote: { version: "v2-other" } };
+    await vault.change(["Old.md"], () => Promise.resolve({ entry: { ...newer, deleted: true }, body: null }));
+    const state = await vault.stateStore().load();
+    delete state.bases["Old.md"];
+    await vault.stateStore().save(state);
+
+    expect(vault.entry("Old.md")).toEqual(newer);
+    const reopened = (await new MirrorCopies(browser.tab()).unlockOnline((await copies.forUser(signIn.userId))!)) as SealedMirror;
+    expect(reopened.vault(work.id)!.entry("Old.md")).toEqual(newer);
   });
 });

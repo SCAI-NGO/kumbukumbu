@@ -187,18 +187,15 @@ export class VaultMirror {
         }
         return;
       }
-      const read: [string, Entry][] = [];
-      for (const [key, sealed] of entries) {
-        const entry = v.current(head, await r.openJson<Stamped<"entry", Entry>>(key, sealed));
-        if (entry !== undefined) read.push([key, entry]);
-      }
       const state = await v.readState(head);
       v.state = state ?? emptyState();
-      // A deletion made here that is settled, its entry left behind by a version before the state save dropped it
-      // (see stateStore): it goes now. Only against a state read: a missing one has no bases, and every deletion
-      // waiting to upload would look settled.
+      // A deletion made here that is settled, its entry left behind by an earlier Kumbu², whose state save dropped
+      // the base but not the entry (see stateStore): it goes now. Only against a state read: a missing one has no
+      // bases, and every deletion waiting to upload would look settled.
       const ghosts: [string, Entry][] = [];
-      for (const [key, entry] of read) {
+      for (const [key, sealed] of entries) {
+        const entry = v.current(head, await r.openJson<Stamped<"entry", Entry>>(key, sealed));
+        if (entry === undefined) continue;
         if (state !== null && settled(entry, state.bases)) ghosts.push([key, entry]);
         else v.remember(entry);
       }
@@ -328,35 +325,48 @@ export class VaultMirror {
       save: async (state) => {
         this.assertHeld();
         // A check that went through to the end has every note's text here: the small attachments' turn (design §3a).
-        const pruned: string[] = [];
+        const settledNow = new Map<string, Entry | null>();
         const notesNowDone = await this.r.p.locks.run(this.r.lockName, async () => {
           this.assertHeld();
           const head = await this.headNow();
           // A deletion made here whose base this save drops is settled: its entry goes with the base, or it would
-          // stay listed for good. Unless Kumbu² lists another version there now: something new at that path.
+          // stay listed for good. Unless Kumbu² lists another version there now: something new at that path, which
+          // stays listed as one never downloaded, the mark of the deletion taken off.
           const before = (await this.readState(head)) ?? this.state;
+          const put: [string, Bytes][] = [];
           const remove: string[] = [];
           for (const [p, base] of Object.entries(before.bases)) {
             if (state.bases[p] !== undefined) continue;
             const entry = await this.readEntry(head, p);
-            if (entry === undefined || !settled(entry, state.bases) || (entry.remote !== undefined && entry.remote.version !== base)) continue;
-            remove.push(await this.entryKey(p));
-            delete head.seqs[p];
-            pruned.push(p);
+            if (entry === undefined || !settled(entry, state.bases)) continue;
+            const key = await this.entryKey(p);
+            if (entry.remote !== undefined && entry.remote.version !== base) {
+              const listed = gone(entry, p, false);
+              head.seqs[p] = ++head.g;
+              put.push(await this.r.sealJson(key, { g: head.g, e: this.meta.epoch, entry: listed }));
+              settledNow.set(p, listed);
+            } else {
+              remove.push(key);
+              delete head.seqs[p];
+              settledNow.set(p, null);
+            }
           }
           head.state = ++head.g;
           this.state = clone(state);
-          const put = [await this.r.sealJson(this.stateKey, { g: head.g, e: this.meta.epoch, state })];
+          put.push(await this.r.sealJson(this.stateKey, { g: head.g, e: this.meta.epoch, state }));
           const done = !this.meta.notesDone && state.lastSyncAt !== null;
           if (done) {
             this.meta = { ...this.meta, notesDone: true };
             put.push(await this.r.sealJson(this.keys.meta, this.meta));
           }
           await this.writeWithHead(head, put, remove);
-          for (const p of pruned) this.entries.delete(p);
+          for (const [p, entry] of settledNow) {
+            if (entry === null) this.entries.delete(p);
+            else this.entries.set(p, entry);
+          }
           return done;
         });
-        this.r.channel.post({ type: "changed", vault: this.id, paths: pruned });
+        this.r.channel.post({ type: "changed", vault: this.id, paths: [...settledNow.keys()] });
         if (notesNowDone) this.onNotesDone?.();
       },
     };
