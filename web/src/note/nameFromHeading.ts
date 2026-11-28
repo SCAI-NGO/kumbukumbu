@@ -4,6 +4,7 @@ import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
 import { findFolder, levelOf, mayChange, moveNote, type TreeFolder, type VaultView } from "../api/notes";
 import { folderOf, inVault, vaultOf } from "../api/paths";
+import { offlineWrites } from "../offline/writing";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
 import { presenceKey, useSyncStatus } from "../state/sync";
@@ -151,7 +152,8 @@ export function resetRenames() {
 /**
  * Names an untitled note from the heading of `saved`, the text its editor last saved, once Write mode has ended with
  * everything saved (spec §2): through the move, which rewrites the links to it. Nothing is sent without such a
- * heading; nor without write permission or a session, while anyone else edits the note (renamed under them, it would
+ * heading; nor without write permission or a session, while offline writes are on (renaming needs a connection: the
+ * note's heading names it at its next Done online), while anyone else edits the note (renamed under them, it would
  * be gone for them), or once the note is no longer where it was (moved by hand meanwhile). Queued behind any rename
  * under way; Write mode waits for it. The open note, the recent notes and the URL follow it at once, also when the
  * editor's page is gone by then. A failure is said and left as it is: not tried again by itself.
@@ -166,7 +168,7 @@ export function renameFromHeading(queryClient: QueryClient, path: string, saved:
 }
 
 async function renameNow(queryClient: QueryClient, path: string, saved: string) {
-  if (!useSession.getState().user || useEditor.getState().refused?.path === path) return;
+  if (offlineWrites() || !useSession.getState().user || useEditor.getState().refused?.path === path) return;
   const vault = vaultOf(path);
   if (!mayChange(levelOf(queryClient.getQueryData<VaultView[]>(["vaults"])?.find((v) => v.name === vault)), path)) return;
   if (useSyncStatus.getState().editors[presenceKey(vault, inVault(path))]?.length) return;
