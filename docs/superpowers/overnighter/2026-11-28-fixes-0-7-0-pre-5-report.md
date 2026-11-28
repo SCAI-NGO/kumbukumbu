@@ -122,7 +122,7 @@ Core suite with the fix: 32 files, 833 passed; build clean.
 - **"offline: a quiet network loss shows the bar within 20 seconds without a click, and a quiet return takes it away"** (`web/e2e/offline/offline.spec.ts:228`, Firefox): the bar stayed for 60 s after the return. Alone: **6 of 6 passed**.
 - **"offline: an edit, a new note and a trashed note upload when back, and the bar counts them, the network lost with the browser's events"** (`web/e2e/offline/offline.spec.ts:183`, desktop): its first Done left "Not saved — retry"; the trace shows the save sent to the server (`PUT … -1`) while the bar already said offline, so offline writes weren't on yet. Alone: 1 of 3 failed in desktop, 3 of 3 passed in Firefox. **On `master` (`f4c8b500`), 15 runs: 6 failed** the same way; on the branch 9 of 15. Not this branch's: nothing here changes when the copy opens or where a save goes. Likely the test cutting the network before the tab has unlocked its copy online (it doesn't wait for that after loading the note). In `open-items.md`; not fixed here (no item of this run).
 
-CI on the pull request: see the pull request's checks.
+CI on the pull request, at `9f94d4c`: every job green, the WebDAV `litmus` job and both image builds included, after one rerun of **Web app**, which had failed in `src/note/MarkdownEditor.test.tsx > Offline in a vault this device doesn't keep > keeps text written when the connection went, and leaving asks Discard or Stay` (4,664 of 4,665 passed; the page showed "This didn't load" instead of the Discard dialog). That is the test the brief's Known state names, failing the same way in CI on `master`; on the branch the file passed 89 of 89 alone five times. Said so on the pull request.
 
 ## The Eidolon core's sync part
 
