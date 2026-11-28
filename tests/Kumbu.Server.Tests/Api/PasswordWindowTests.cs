@@ -48,9 +48,11 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         Assert.Equal(HttpStatusCode.NoContent, confirmed.StatusCode);
     }
 
-    private static async Task<bool> WindowOpenAsync(RestClient user)
+    /// <summary>Whether the window is open, as the session reads it; <paramref name="person"/>: as the person's request,
+    /// which counts as the session's use.</summary>
+    private static async Task<bool> WindowOpenAsync(RestClient user, bool person = false)
     {
-        using var session = await user.GetAsync("/api/session");
+        using var session = await user.SendAsync(HttpMethod.Get, "/api/session", headers: person ? new Dictionary<string, string> { [SessionUse.UseHeader] = "1" } : null);
         Assert.Equal(HttpStatusCode.OK, session.StatusCode);
         return (await RestClient.JsonAsync(session))["passwordWindowOpen"]!.GetValue<bool>();
     }
@@ -502,7 +504,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         for (var minutes = 20; minutes <= 12 * 60; minutes += 20)
         {
             _time.Advance(TimeSpan.FromMinutes(20));
-            Assert.Equal(minutes < 12 * 60, await WindowOpenAsync(user));
+            Assert.Equal(minutes < 12 * 60, await WindowOpenAsync(user, person: true));
         }
 
         using (var refused = await CreateKeyAsync(user)) await AssertPasswordRequiredAsync(refused);

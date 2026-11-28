@@ -10,11 +10,25 @@ using Microsoft.Extensions.Options;
 
 namespace Kumbu.Server.Auth;
 
-/// <summary>Marks an endpoint the web app polls in the background (the open note's version, the open board): with a
-/// session, it doesn't count as the session's use, so the idle timeout still ends a session left alone.</summary>
+/// <summary>Marks an endpoint the web app calls in the background (the open note's version, the open board, the
+/// socket's ticket): with a session, it never counts as the session's use, so the idle timeout still ends a session
+/// left alone. A request elsewhere counts only when it is a person's: see <see cref="SessionUse"/>.</summary>
 public sealed class BackgroundMetadata
 {
     public static readonly BackgroundMetadata Instance = new();
+}
+
+/// <summary>
+/// The web app's word on which requests a person made: only those count as a session's use, which keeps the session
+/// and its password window going. A write is a person's unless the app sends it as its own (<see cref="BackgroundHeader"/>);
+/// a read only when the app marks it (<see cref="UseHeader"/>, on a request that starts shortly after the person's
+/// own input in the tab) or the browser says a person started the navigation (<c>Sec-Fetch-User: ?1</c>, which no
+/// script can set). The app's refetches on reconnect, on focus or on an interval carry neither.
+/// </summary>
+public static class SessionUse
+{
+    public const string UseHeader = "Kumbu-Use";
+    public const string BackgroundHeader = "Kumbu-Background";
 }
 
 /// <summary>
@@ -128,7 +142,7 @@ public sealed class CallerMiddleware(
             // page on a sibling subdomain (same site, so SameSite=Strict doesn't stop it) post a blind no-cors
             // tools/call with the user's session.
             if (context.Request.Cookies.TryGetValue(SessionCookie, out var secret)
-                && await sessions.ResolveAsync(secret, context.RequestAborted, touch: context.GetEndpoint()?.Metadata.GetMetadata<BackgroundMetadata>() is null)
+                && await sessions.ResolveAsync(secret, context.RequestAborted, touch: CountsAsUse(context))
                     is var (user, userKey, readAt, windowOpen, discreet))
             {
                 if (await LateSaveAsync(context, secret, user.Id, userKey, discreet) is { } taken)
@@ -522,6 +536,16 @@ public sealed class CallerMiddleware(
     {
         context.Response.StatusCode = StatusCodes.Status401Unauthorized;
         context.Response.Headers.WWWAuthenticate = DavChallenge;
+    }
+
+    /// <summary>Whether a session's request is a person's (<see cref="SessionUse"/>).</summary>
+    private static bool CountsAsUse(HttpContext context)
+    {
+        var request = context.Request;
+        if (context.GetEndpoint()?.Metadata.GetMetadata<BackgroundMetadata>() is not null || request.Headers.ContainsKey(SessionUse.BackgroundHeader))
+            return false;
+        var safe = HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method) || HttpMethods.IsOptions(request.Method);
+        return !safe || request.Headers[SessionUse.UseHeader] == "1" || request.Headers["Sec-Fetch-User"] == "?1";
     }
 
     private static bool NeedsCaller(HttpContext context)
