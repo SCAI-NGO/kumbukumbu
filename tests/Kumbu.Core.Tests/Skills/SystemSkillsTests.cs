@@ -181,6 +181,35 @@ public class SystemSkillsTests
     }
 
     [Fact]
+    public void Answer_questions_only_lists_the_open_ones_and_offers_to_go_through_them_when_asked_which_are_open()
+    {
+        var text = Skill("answer-questions");
+        Assert.Contains("offer to go through them together, one at a time. Don't answer any yet.", text);
+        Assert.Contains("write it only once the user agrees", text);
+    }
+
+    [Fact]
+    public void Answer_questions_answers_others_questions_in_a_shared_vault_only_when_asked() =>
+        Assert.Contains("answer only questions the user wrote, unless they ask for the others' too", Skill("answer-questions"));
+
+    [Fact]
+    public async Task Answer_questions_search_finds_the_open_questions_and_not_the_answered_ones()
+    {
+        // The search line the skill gives, run as it stands there: open is `[!question]` or `[!question]+`, answered is folded.
+        var line = Skill("answer-questions").Split('\n').Select(l => l.Trim()).First(l => l.StartsWith("`rg -n -i \"^>", StringComparison.Ordinal)).Trim('`');
+        var store = new InMemoryNoteStore(
+            ("/Work/Kitchen.md", "# Kitchen\n\n> [!question] Why didn't the can boil dry?\n\n> [!Question]+ Which flour for rye?\n"),
+            ("/Work/Done.md", "# Done\n\n> [!question]- Answered already\n\n> [!answer]- Yes\n> Because.\n"),
+            ("/Work/Other.md", "# Other\n\n> [!questions] Not this type\n\n[!question] Lost its quote mark\n"));
+        var time = new FakeTimeProvider(InMemoryNoteStore.Seeded.AddDays(1));
+        var sh = new Shell(store, new NoteWriter(store, time, new FixedCaller(Writers.Dev)), new NoteMover(store, time, new FixedCaller(Writers.Dev)));
+
+        var found = (await sh.RunAsync(line.Replace("<path>", "/Work"), CancellationToken.None)).Output;
+
+        Assert.Equal(["/Work/Kitchen.md:3", "/Work/Kitchen.md:5"], found.Split('\n').Select(l => string.Join(':', l.Split(':').Take(2))));
+    }
+
+    [Fact]
     public void System_skills_name_no_organisation()
     {
         foreach (var s in SystemSkills.All)
