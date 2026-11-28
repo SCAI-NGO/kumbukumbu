@@ -49,6 +49,10 @@ function gone(entry: Entry, path: string, deleted: boolean): Entry {
   return { path, ...(entry.remote ? { remote: entry.remote } : {}), ...(deleted ? { deleted: true as const } : {}) };
 }
 
+/** Deleted here, and that deletion is settled (no base): nothing of it is left to show or upload. */
+const settled = (entry: Entry, bases: Record<string, string>) =>
+  entry.local === undefined && entry.deleted === true && bases[entry.path] === undefined;
+
 /** A record that should be here doesn't open, or is missing: damage on the device, never a deletion made on it. */
 export class DamagedRecordError extends Error {
   constructor(path: string) { super(`The offline copy of ${path} is damaged on this device; it is left as it is in Kumbu².`); }
@@ -183,11 +187,27 @@ export class VaultMirror {
         }
         return;
       }
+      const read: [string, Entry][] = [];
       for (const [key, sealed] of entries) {
         const entry = v.current(head, await r.openJson<Stamped<"entry", Entry>>(key, sealed));
-        if (entry !== undefined) v.remember(entry);
+        if (entry !== undefined) read.push([key, entry]);
       }
-      v.state = (await v.readState(head)) ?? emptyState();
+      const state = await v.readState(head);
+      v.state = state ?? emptyState();
+      // A deletion made here that is settled, its entry left behind by a version before the state save dropped it
+      // (see stateStore): it goes now. Only against a state read: a missing one has no bases, and every deletion
+      // waiting to upload would look settled.
+      const ghosts: [string, Entry][] = [];
+      for (const [key, entry] of read) {
+        if (state !== null && settled(entry, state.bases)) ghosts.push([key, entry]);
+        else v.remember(entry);
+      }
+      if (ghosts.length > 0) {
+        for (const [, entry] of ghosts) delete head.seqs[entry.path];
+        // A write that only removes keeps the generation, as change() does.
+        await v.writeWithHead(head, [], ghosts.map(([key]) => key));
+        r.channel.post({ type: "changed", vault: meta.id, paths: ghosts.map(([, entry]) => entry.path) });
+      }
     });
     return v;
   }
@@ -308,9 +328,22 @@ export class VaultMirror {
       save: async (state) => {
         this.assertHeld();
         // A check that went through to the end has every note's text here: the small attachments' turn (design §3a).
+        const pruned: string[] = [];
         const notesNowDone = await this.r.p.locks.run(this.r.lockName, async () => {
           this.assertHeld();
           const head = await this.headNow();
+          // A deletion made here whose base this save drops is settled: its entry goes with the base, or it would
+          // stay listed for good. Unless Kumbu² lists another version there now: something new at that path.
+          const before = (await this.readState(head)) ?? this.state;
+          const remove: string[] = [];
+          for (const [p, base] of Object.entries(before.bases)) {
+            if (state.bases[p] !== undefined) continue;
+            const entry = await this.readEntry(head, p);
+            if (entry === undefined || !settled(entry, state.bases) || (entry.remote !== undefined && entry.remote.version !== base)) continue;
+            remove.push(await this.entryKey(p));
+            delete head.seqs[p];
+            pruned.push(p);
+          }
           head.state = ++head.g;
           this.state = clone(state);
           const put = [await this.r.sealJson(this.stateKey, { g: head.g, e: this.meta.epoch, state })];
@@ -319,10 +352,11 @@ export class VaultMirror {
             this.meta = { ...this.meta, notesDone: true };
             put.push(await this.r.sealJson(this.keys.meta, this.meta));
           }
-          await this.writeWithHead(head, put);
+          await this.writeWithHead(head, put, remove);
+          for (const p of pruned) this.entries.delete(p);
           return done;
         });
-        this.r.channel.post({ type: "changed", vault: this.id, paths: [] });
+        this.r.channel.post({ type: "changed", vault: this.id, paths: pruned });
         if (notesNowDone) this.onNotesDone?.();
       },
     };

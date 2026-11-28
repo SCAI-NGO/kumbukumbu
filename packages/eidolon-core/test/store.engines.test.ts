@@ -2,9 +2,11 @@
 // The engines of an unlocked copy (offline mode design §3, §6): the vaults chosen, attachments opened online within
 // the budget, and the copy's other tabs' writes.
 import { describe, expect, test, vi } from "vitest";
-import { OfflineError, VaultChangedError, type ListedVault } from "../src/engine/ports";
+import { OfflineError, VaultChangedError, type ListedVault, type SyncState } from "../src/engine/ports";
+import { treeOf } from "../src/read/tree";
 import { MirrorEngines } from "../src/store/engines";
 import { IDLE_MS, MirrorCopies, type SealedMirror } from "../src/store/mirror";
+import type { Records, VaultMirror } from "../src/store/vault";
 import { FakeServer } from "./fakes/fakeServer";
 import { delivered, FakeBrowser, realClock } from "./fakeStore";
 
@@ -313,5 +315,93 @@ describe("a vault the vault list leaves out, in a copy unlocked offline", () => 
     await engines.refresh();
     expect(mirror.vault(team.id)).toBeUndefined();
     await engines.stop();
+  });
+});
+
+/**
+ * The state written without a path's base, past the pruning the state save does now: the ghost the code before it
+ * left in copies on people's devices. Through the mirror's private members, the same calls the save makes.
+ */
+async function saveStateOnly(vault: VaultMirror, state: SyncState) {
+  type Head = { g: number; state: number | null };
+  const m = vault as unknown as {
+    r: Records; stateKey: string; headNow(): Promise<Head>; writeWithHead(head: Head, put: [string, Uint8Array<ArrayBuffer>][]): Promise<void>;
+  };
+  const head = await m.headNow();
+  head.state = ++head.g;
+  await m.writeWithHead(head, [await m.r.sealJson(m.stateKey, { g: head.g, e: vault.epoch, state })]);
+}
+
+describe("a note deleted or moved in Kumbu²", () => {
+  test("a note moved in Kumbu² leaves no ghost of its old name in the copy", async () => {
+    const { mirror, servers, engines } = await setup([work]);
+    await servers.get("Work")!.seed("Untitled.md", "# Ghost\n");
+    await engines.start();
+    await vi.waitFor(async () => {
+      await engines.refresh(true);
+      expect(mirror.vault(work.id)!.entry("Untitled.md")?.local).toBeDefined();
+    });
+    await servers.get("Work")!.move("Untitled.md", "Ghost.md");
+    await vi.waitFor(async () => {
+      await engines.refresh(true);
+      expect(mirror.vault(work.id)!.entry("Ghost.md")?.local).toBeDefined();
+    });
+    const vault = mirror.vault(work.id)!;
+    expect(treeOf(vault, "Work").root.notes.map((n) => n.name)).toEqual(["Ghost.md"]);
+    expect(vault.list().map((e) => e.path)).toEqual(["Ghost.md"]);
+    expect(mirror.waiting()).toBe(0);
+    await engines.stop();
+  });
+
+  test("a note trashed here leaves the copy once the deletion is in Kumbu², in the copy's other tabs too", async () => {
+    const { browser, copies, mirror, servers, engines } = await setup([work]);
+    await servers.get("Work")!.seed("a.md", "text of a\n");
+    await engines.start();
+    await vi.waitFor(() => expect(mirror.vault(work.id)?.entry("a.md")?.local).toBeDefined());
+    const other = (await new MirrorCopies(browser.tab()).unlockOnline((await copies.forUser(signIn.userId))!)) as SealedMirror;
+    await delivered();
+    expect(other.vault(work.id)!.list().map((e) => e.path)).toEqual(["a.md"]);
+
+    const vault = mirror.vault(work.id)!;
+    expect(await vault.files().trashIf("a.md", vault.entry("a.md")!.local!.version)).toBe(true);
+    // The other tab has heard of the trash before the upload, so only the upload's own word can take it out there.
+    await vi.waitFor(() => expect(other.vault(work.id)!.entry("a.md")?.deleted).toBe(true));
+    engines.localChanged(work.id, "a.md");
+    await vi.waitFor(() => {
+      expect(servers.get("Work")!.notes.has("a.md")).toBe(false);
+      expect(mirror.waiting()).toBe(0);
+    });
+    expect(treeOf(vault, "Work").root.notes.map((n) => n.name)).toEqual([]);
+    expect(vault.list()).toEqual([]);
+    await vi.waitFor(() => expect(other.vault(work.id)!.list()).toEqual([]));
+    await engines.stop();
+  });
+
+  test("a copy that holds the ghost of a deleted note drops it when it opens, asking Kumbu² nothing", async () => {
+    const { browser, copies, mirror, servers, engines } = await setup([work]);
+    const server = servers.get("Work")!;
+    await server.seed("Old.md", "old text\n");
+    await engines.start();
+    await vi.waitFor(() => expect(mirror.vault(work.id)?.unchanged("Old.md")).toBe(true));
+    await engines.stop();
+    const vault = mirror.vault(work.id)!;
+    // As the code before the fix left it: the mark of a deletion made here, kept while the base is there...
+    await vault.change(["Old.md"], () => Promise.resolve({ entry: { path: "Old.md", deleted: true }, body: null }));
+    expect(vault.entry("Old.md")).toEqual({ path: "Old.md", deleted: true });
+    // ...and then the base dropped.
+    const state = await vault.stateStore().load();
+    delete state.bases["Old.md"];
+    await saveStateOnly(vault, state);
+
+    const calls = server.calls.length;
+    const reopen = async () => (await new MirrorCopies(browser.tab()).unlockOnline((await copies.forUser(signIn.userId))!)) as SealedMirror;
+    const reopened = (await reopen()).vault(work.id)!;
+    expect(reopened.list()).toEqual([]);
+    expect(treeOf(reopened, "Work").root.notes).toEqual([]);
+    expect(reopened.waiting()).toBe(0);
+    await vi.waitFor(() => expect(vault.list()).toEqual([]));
+    // Gone from storage: a further open doesn't see it either.
+    expect((await reopen()).vault(work.id)!.list()).toEqual([]);
+    expect(server.calls.length).toBe(calls);
   });
 });
