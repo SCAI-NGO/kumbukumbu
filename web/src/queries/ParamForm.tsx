@@ -204,7 +204,7 @@ function Segmented({ id, param, value, onPick, a11y }: { id: string; param: Quer
 function ChipInput({ id, values, onChange, onLeave, a11y }: { id: string; values: string[]; onChange(v: string[]): void; onLeave(): void; a11y: object }) {
   const [text, setText] = useState("");
   return (
-    <div className={`${field} flex w-64 flex-wrap items-center gap-1 py-1`}>
+    <div data-chip-input className={`${field} flex w-64 flex-wrap items-center gap-1 py-1`}>
       {values.map((v, i) => (
         <span key={`${v}-${i}`} className="inline-flex items-center gap-0.5 rounded-[4px] bg-surface-2 py-0.5 pr-0.5 pl-1.5 text-[12px] text-text-body">
           {v}
