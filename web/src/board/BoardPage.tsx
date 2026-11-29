@@ -12,6 +12,7 @@ import { useDesktop } from "../hooks/useDesktop";
 import CardTile, { DRAG_TYPE, type CardActions } from "./CardTile";
 import DueTagsDialog from "./DueTagsDialog";
 import Lane from "./Lane";
+import NeedsConnection from "../offline/NeedsConnection";
 import MoveToSheet from "./MoveToSheet";
 import ReasonDialog from "./ReasonDialog";
 import RenameColumnDialog from "./RenameColumnDialog";
@@ -51,28 +52,30 @@ export default function BoardPage() {
         <h1 className="min-w-0 flex-1 truncate px-2 text-[20px] font-bold text-text">{board.data?.title ?? vault}</h1>
       </header>
 
-      {board.isPending && <p className="p-4 text-sm text-muted">Loading …</p>}
-      {/* A later poll that failed: the board below is the last one read. */}
-      {board.isError && board.data && (
-        <p role="status" className="flex-none bg-red-700 px-4 py-2 text-sm text-white [overflow-wrap:anywhere]">
-          The board can't be read right now: {errorText(board.error)}
-        </p>
-      )}
-      {board.isError && !board.data && (
-        <div className="flex max-w-md flex-col gap-3 p-4">
-          <p className="text-text">{errorText(board.error)}</p>
-          {missing && !checkpoint && (
-            <>
-              <p className="text-sm text-muted">A board keeps cards, one note each, in columns: the folder Board of this vault, from a template you can change.</p>
-              <button type="button" disabled={create.isPending} onClick={() => create.mutate({ kind: "create" })} className={primaryButtonClass}>
-                Create board
-              </button>
-              {create.isError && <FormError>{errorText(create.error)}</FormError>}
-            </>
-          )}
-        </div>
-      )}
-      {board.data && <Board vault={vault} checkpoint={checkpoint} view={board.data} />}
+      <NeedsConnection sentence="The board needs a connection. It's back when you are.">
+        {board.isPending && <p className="p-4 text-sm text-muted">Loading …</p>}
+        {/* A later poll that failed: the board below is the last one read. */}
+        {board.isError && board.data && (
+          <p role="status" className="flex-none bg-red-700 px-4 py-2 text-sm text-white [overflow-wrap:anywhere]">
+            The board can't be read right now: {errorText(board.error)}
+          </p>
+        )}
+        {board.isError && !board.data && (
+          <div className="flex max-w-md flex-col gap-3 p-4">
+            <p className="text-text">{errorText(board.error)}</p>
+            {missing && !checkpoint && (
+              <>
+                <p className="text-sm text-muted">A board keeps cards, one note each, in columns: the folder Board of this vault, from a template you can change.</p>
+                <button type="button" disabled={create.isPending} onClick={() => create.mutate({ kind: "create" })} className={primaryButtonClass}>
+                  Create board
+                </button>
+                {create.isError && <FormError>{errorText(create.error)}</FormError>}
+              </>
+            )}
+          </div>
+        )}
+        {board.data && <Board vault={vault} checkpoint={checkpoint} view={board.data} />}
+      </NeedsConnection>
     </div>
   );
 }

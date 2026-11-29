@@ -10,6 +10,7 @@ import MarkdownView from "../note/MarkdownView";
 import { Properties } from "../note/NoteView";
 import { section } from "../note/outline";
 import { splitFrontmatter } from "../note/properties";
+import NeedsConnection from "../offline/NeedsConnection";
 import WindowFrame from "../windows/WindowFrame";
 import { useCloseWindow } from "../windows/context";
 import { complete, type Completion } from "./complete";
@@ -199,105 +200,107 @@ export default function ConsolePage() {
 
   return (
     <WindowFrame kind="console" title="Console" actions={<SchemeSwitch scheme={scheme} onChoose={choose} />}>
-      {/* Only the inside glows, a screen in a case: the title bar and the border keep the app's look. */}
-      <div
-        data-crt={crt ? "" : undefined}
-        style={crt ? ({ "--crt-fg": phosphor[scheme].fg, "--crt-bg": phosphor[scheme].bg, "--crt-dim": phosphor[scheme].dim, color: "var(--crt-fg)", backgroundColor: "var(--crt-bg)", textShadow: "0 0 6px color-mix(in srgb, var(--crt-fg) 55%, transparent)" } as CSSProperties) : undefined}
-        className="relative flex h-full flex-col gap-4 px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]"
-      >
-        <div className="relative min-h-0 flex-1">
-          <div
-            ref={log}
-            role="log"
-            data-scheme={scheme}
-            aria-label="Console output"
-            aria-busy={running !== null}
-            onScroll={(event) => {
-              const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
-              following.current = scrollHeight - scrollTop - clientHeight < 8;
-            }}
-            // A click in the output goes on typing, unless it selected something to copy.
-            onClick={() => !window.getSelection()?.toString() && input.current?.focus()}
-            // The chips sit over the output's foot: it grows by their height and a scrollbar's, so they never cover its last line.
-            className={`h-full overflow-y-auto font-mono text-sm ${crt ? "" : "text-text"} ${chips.length > 0 ? "pb-16" : ""}`}
-          >
-            <p className={`mb-4 ${crt ? "" : "text-text-body"} ${wrap}`}>{welcome}</p>
-            {entries.map((entry, i) => (
-              <EntryView key={entry.id} entry={entry} withPath={i === 0 || entries[i - 1].cwd !== entry.cwd} crt={crt} onImage={follow} />
-            ))}
-            {running && <EntryView entry={running} withPath={entries.length === 0 || entries[entries.length - 1].cwd !== running.cwd} crt={crt} onImage={follow} />}
-          </div>
-          {crt && (
+      <NeedsConnection sentence="The console needs a connection. It's back when you are.">
+        {/* Only the inside glows, a screen in a case: the title bar and the border keep the app's look. */}
+        <div
+          data-crt={crt ? "" : undefined}
+          style={crt ? ({ "--crt-fg": phosphor[scheme].fg, "--crt-bg": phosphor[scheme].bg, "--crt-dim": phosphor[scheme].dim, color: "var(--crt-fg)", backgroundColor: "var(--crt-bg)", textShadow: "0 0 6px color-mix(in srgb, var(--crt-fg) 55%, transparent)" } as CSSProperties) : undefined}
+          className="relative flex h-full flex-col gap-4 px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]"
+        >
+          <div className="relative min-h-0 flex-1">
             <div
-              data-scanlines
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-10 opacity-[0.06]"
-              style={{ backgroundImage: "repeating-linear-gradient(to bottom, transparent 0 2px, var(--crt-fg) 2px 3px)" }}
-            />
-          )}
-          {chips.length > 0 && (
-            <div role="group" aria-label="Suggestions" className={`absolute inset-x-0 bottom-0 z-20 flex gap-2 overflow-x-auto ${crt ? "bg-(--crt-bg)" : "bg-surface"}`}>
-              {chips.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  // The input keeps the focus, so the keyboard stays up.
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => void take(name)}
-                  className={`min-h-12 shrink-0 rounded-[10px] border px-3 font-mono text-sm whitespace-pre ${crt ? "border-(--crt-fg) bg-(--crt-bg)" : "border-line bg-surface-2 text-text"}`}
-                >
-                  {name}
-                </button>
+              ref={log}
+              role="log"
+              data-scheme={scheme}
+              aria-label="Console output"
+              aria-busy={running !== null}
+              onScroll={(event) => {
+                const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
+                following.current = scrollHeight - scrollTop - clientHeight < 8;
+              }}
+              // A click in the output goes on typing, unless it selected something to copy.
+              onClick={() => !window.getSelection()?.toString() && input.current?.focus()}
+              // The chips sit over the output's foot: it grows by their height and a scrollbar's, so they never cover its last line.
+              className={`h-full overflow-y-auto font-mono text-sm ${crt ? "" : "text-text"} ${chips.length > 0 ? "pb-16" : ""}`}
+            >
+              <p className={`mb-4 ${crt ? "" : "text-text-body"} ${wrap}`}>{welcome}</p>
+              {entries.map((entry, i) => (
+                <EntryView key={entry.id} entry={entry} withPath={i === 0 || entries[i - 1].cwd !== entry.cwd} crt={crt} onImage={follow} />
               ))}
+              {running && <EntryView entry={running} withPath={entries.length === 0 || entries[entries.length - 1].cwd !== running.cwd} crt={crt} onImage={follow} />}
             </div>
-          )}
-        </div>
-        <form aria-label="Command line" onSubmit={submit} className={`rounded-md font-mono text-sm ${bell ? "k-bell" : ""}`}>
-          <PathLine cwd={cwd} crt={crt} />
-          <div className="flex items-center gap-2">
-            <span aria-hidden className={crt ? "text-(--crt-dim)" : "text-muted"}>
-              &gt;
-            </span>
-            <div className="relative min-w-0 flex-1 overflow-hidden">
-              <input
-                ref={input}
-                aria-label="Command"
-                data-autofocus
-                value={value}
-                onChange={(event) => {
-                  lastTab.current = null;
-                  setValue(event.target.value);
-                }}
-                onKeyDown={onKeyDown}
-                onKeyUp={markCaret}
-                onSelect={markCaret}
-                onClick={markCaret}
-                onScroll={markCaret}
-                onFocus={() => setFocused(true)}
-                onBlur={() => setFocused(false)}
-                disabled={running !== null}
-                autoComplete="off"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                enterKeyHint="go"
-                // 16 px so iOS doesn't zoom in. In the phosphor schemes the real caret is hidden behind a drawn block.
-                style={crt ? { caretColor: "transparent" } : undefined}
-                className={`min-h-11 w-full bg-transparent font-mono text-base focus:outline-none disabled:opacity-60 ${crt ? "" : "text-text"}`}
+            {crt && (
+              <div
+                data-scanlines
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-10 opacity-[0.06]"
+                style={{ backgroundImage: "repeating-linear-gradient(to bottom, transparent 0 2px, var(--crt-fg) 2px 3px)" }}
               />
-              {crt && focused && running === null && (
-                // Monospace, so the caret's column is its width in characters. Steady under reduced motion, blinking otherwise.
-                <span
-                  data-cursor
-                  aria-hidden="true"
-                  style={{ left: `calc(${caret.column}ch - ${caret.scrolled}px)`, backgroundColor: "var(--crt-fg)" }}
-                  className="pointer-events-none absolute top-1/2 h-[1.2em] w-[1ch] -translate-y-1/2 font-mono text-base motion-safe:animate-[k-blink_1s_steps(1)_infinite]"
-                />
-              )}
-            </div>
+            )}
+            {chips.length > 0 && (
+              <div role="group" aria-label="Suggestions" className={`absolute inset-x-0 bottom-0 z-20 flex gap-2 overflow-x-auto ${crt ? "bg-(--crt-bg)" : "bg-surface"}`}>
+                {chips.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    // The input keeps the focus, so the keyboard stays up.
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => void take(name)}
+                    className={`min-h-12 shrink-0 rounded-[10px] border px-3 font-mono text-sm whitespace-pre ${crt ? "border-(--crt-fg) bg-(--crt-bg)" : "border-line bg-surface-2 text-text"}`}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
-        </form>
-      </div>
+          <form aria-label="Command line" onSubmit={submit} className={`rounded-md font-mono text-sm ${bell ? "k-bell" : ""}`}>
+            <PathLine cwd={cwd} crt={crt} />
+            <div className="flex items-center gap-2">
+              <span aria-hidden className={crt ? "text-(--crt-dim)" : "text-muted"}>
+                &gt;
+              </span>
+              <div className="relative min-w-0 flex-1 overflow-hidden">
+                <input
+                  ref={input}
+                  aria-label="Command"
+                  data-autofocus
+                  value={value}
+                  onChange={(event) => {
+                    lastTab.current = null;
+                    setValue(event.target.value);
+                  }}
+                  onKeyDown={onKeyDown}
+                  onKeyUp={markCaret}
+                  onSelect={markCaret}
+                  onClick={markCaret}
+                  onScroll={markCaret}
+                  onFocus={() => setFocused(true)}
+                  onBlur={() => setFocused(false)}
+                  disabled={running !== null}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="go"
+                  // 16 px so iOS doesn't zoom in. In the phosphor schemes the real caret is hidden behind a drawn block.
+                  style={crt ? { caretColor: "transparent" } : undefined}
+                  className={`min-h-11 w-full bg-transparent font-mono text-base focus:outline-none disabled:opacity-60 ${crt ? "" : "text-text"}`}
+                />
+                {crt && focused && running === null && (
+                  // Monospace, so the caret's column is its width in characters. Steady under reduced motion, blinking otherwise.
+                  <span
+                    data-cursor
+                    aria-hidden="true"
+                    style={{ left: `calc(${caret.column}ch - ${caret.scrolled}px)`, backgroundColor: "var(--crt-fg)" }}
+                    className="pointer-events-none absolute top-1/2 h-[1.2em] w-[1ch] -translate-y-1/2 font-mono text-base motion-safe:animate-[k-blink_1s_steps(1)_infinite]"
+                  />
+                )}
+              </div>
+            </div>
+          </form>
+        </div>
+      </NeedsConnection>
     </WindowFrame>
   );
 }
