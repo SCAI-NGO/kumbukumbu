@@ -163,7 +163,7 @@ export function blocksAt(source: string, from: number, to = from): Block[] {
 export const blockAt = (source: string, from: number, to = from): Block | null => blocksAt(source, from, to).at(-1) ?? null;
 
 /** The block's text as its editor gets it: without the prefix its lines share. */
-export const blockText = (source: string, { start, end, prefix }: Block) =>
+export const blockText = (source: string, { start, end, prefix }: Pick<Block, "start" | "end" | "prefix">) =>
   source
     .slice(start, end)
     .split("\n")
