@@ -13,3 +13,9 @@ export function Moved({ to }: { to: string }) {
   const { search, hash } = useLocation();
   return <Navigate to={`/settings/${to}/${tab}${search}${hash}`} replace />;
 }
+
+/** A page that moved into a window's tab (`/whats-on` → `/me/whats-on`): its query, anchor and state go along. */
+export function MovedTo({ to }: { to: string }) {
+  const { search, hash, state } = useLocation();
+  return <Navigate to={`${to}${search}${hash}`} state={state} replace />;
+}

@@ -12,7 +12,7 @@ export type CameFrom = { label: "Calendar" | "What's on"; to: string; tag?: stri
 const load = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Math.random()}`.slice(2);
 
 const calendarTo = /^\/calendar\/([^/?#]+)(?:[?#]|$)/;
-const whatsOnTo = /^\/whats-on(?:[?#]|$)/;
+const whatsOnTo = /^\/me\/whats-on(?:[?#]|$)/;
 
 /** A vault's week or month (with its `?tag=` and anchor) or What's on, with the tag `kept` on its page; anywhere else, none. */
 export function cameFromHere({ pathname, search, hash }: { pathname: string; search: string; hash: string }, kept?: string): CameFrom | null {

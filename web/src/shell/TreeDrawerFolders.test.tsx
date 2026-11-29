@@ -721,14 +721,14 @@ describe("leaving the vault from its menu", () => {
     api({ "GET /api/session": () => json(200, { user: { ...user, role: "admin" }, previousSignInAt: null, publishEnabled: true }) });
     await openDrawer();
     const account = within(drawer()).getByRole("navigation", { name: "Account" });
-    await within(account).findByRole("link", { name: "Admin" });
+    await within(account).findByRole("link", { name: "Console" });
     act(() => useOfflineMode.setState({ offline: true }));
-    for (const name of ["What's on", "Skills", "Access", "Published", "Console", "Admin"]) {
+    for (const name of ["What's on", "Me", "Console"]) {
       const link = within(account).getByRole("link", { name: new RegExp(`^${name}`) });
       expect(link).toHaveAttribute("aria-disabled", "true");
       expect(link).toHaveAttribute("title", "Needs a connection");
     }
     // Settings opens on its Offline page, which works offline.
-    expect(within(account).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings/offline");
+    expect(within(account).getByRole("link", { name: "Settings …" })).toHaveAttribute("href", "/settings/offline");
   });
 });

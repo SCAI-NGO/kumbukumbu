@@ -66,7 +66,7 @@ describe("offline, a page that needs a connection says so in its pane", () => {
   });
 
   it("what's on", async () => {
-    await dropsAndComesBack("/whats-on", "What's on needs a connection. It's back when you are.");
+    await dropsAndComesBack("/me/whats-on", "What's on needs a connection. It's back when you are.");
   });
 
   it("the board, under its header with the way back", async () => {

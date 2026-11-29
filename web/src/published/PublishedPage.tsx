@@ -14,7 +14,6 @@ import { ConfirmWithdraw } from "../note/PublicationBar";
 import { useNoteHref } from "../shell/openInPane";
 import { useSession } from "../state/session";
 import { useInWindow } from "../windows/context";
-import WindowFrame from "../windows/WindowFrame";
 const PublishDialog = lazy(() => import("../shell/PublishDialog"));
 const CompareCopy = lazy(() => import("../note/CompareCopy"));
 
@@ -27,7 +26,7 @@ const snapshotTime = new Intl.DateTimeFormat("en-GB", {
 });
 
 /**
- * Everything she has published from her own vaults, in a window of its own as Recent (publish spec §3.11; Published
+ * Everything she has published from her own vaults, a tab of the Me window (publish spec §3.11; Published
  * overview design, F1: publishing is a first-class use, notes are written to be published): each
  * note with its copy's state, green when up to date, yellow when the note or a note or file of its bundle changed
  * since, and the bar's own actions, Update copy and Unpublish, through the same hooks and dialogs. The overview never
@@ -39,8 +38,6 @@ export default function PublishedPage() {
   const list = publications.data;
   const older = list?.filter((p) => p.older).length ?? 0;
   return (
-    <WindowFrame kind="light" title="Published">
-      <div className="px-3 py-3 lg:px-4">
         <div className="mx-auto flex max-w-2xl flex-col gap-3">
           <p className="text-text-body">
             The notes of your vaults that anyone with their link can read, as
@@ -75,8 +72,6 @@ export default function PublishedPage() {
             </>
           )}
         </div>
-      </div>
-    </WindowFrame>
   );
 }
 

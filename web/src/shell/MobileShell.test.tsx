@@ -498,33 +498,34 @@ describe("the shell", () => {
     expect(useEditor.getState().activeVault).toBe("Home");
   });
 
-  it("links to access, settings and the console, and to admin only for admins", async () => {
-    signedInApi();
+  it.each([
+    ["a user", user],
+    ["an admin", { ...user, role: "admin" }],
+    ["a primary admin", { ...user, role: "primary_admin" }],
+  ])("shows %s exactly What's on, Me, Settings and the utility row of Console and Sign out", async (_, who) => {
+    signedInApi({ "GET /api/session": () => json(200, { user: who, previousSignInAt: null, publishEnabled: true }) }, who);
     renderApp("/notes/Work/inbox.md");
     const account = within(await openDrawer()).getByRole("navigation", { name: "Account" });
-    expect(within(account).getByRole("link", { name: "Skills" })).toHaveAttribute("href", "/settings/skills/installed");
-    expect(within(account).getByRole("link", { name: "Access" })).toHaveAttribute("href", "/settings/access/keys");
-    expect(within(account).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings/appearance");
-    expect(within(account).getByRole("link", { name: "Console" })).toHaveAttribute("href", "/console");
-    expect(within(account).queryByRole("link", { name: "Admin" })).not.toBeInTheDocument();
-    // Publishing isn't on in this session: the Published window stays off the drawer.
-    expect(within(account).queryByRole("link", { name: "Published" })).not.toBeInTheDocument();
-  });
-
-  it("links to what she published while the server publishes", async () => {
-    signedInApi({ "GET /api/session": () => json(200, { user, previousSignInAt: null, publishEnabled: true }) });
-    renderApp("/notes/Work/inbox.md");
-    const account = within(await openDrawer()).getByRole("navigation", { name: "Account" });
-    expect(await within(account).findByRole("link", { name: "Published" })).toHaveAttribute("href", "/published");
+    expect(within(account).getAllByRole("link").map((l) => [l.textContent, l.getAttribute("href")])).toEqual([
+      ["What's on", "/me/whats-on"],
+      ["Me …", "/me/whats-on"],
+      ["Settings …", "/settings/appearance"],
+      ["Console", "/console"],
+    ]);
+    const utility = within(account).getByRole("group", { name: "Console and sign-out" });
+    expect(within(utility).getByRole("link", { name: "Console" })).toBeInTheDocument();
+    expect(within(utility).getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+    // Their homes are the Settings and Me windows now.
+    for (const name of ["Skills", "Access", "Admin", "Published", "Callouts"]) expect(within(account).queryByRole("link", { name })).not.toBeInTheDocument();
   });
 
   it.each([
-    ["Access", "Settings"],
-    ["Settings", "Settings"],
+    ["What's on", "Me"],
+    ["Me …", "Me"],
+    ["Settings …", "Settings"],
     ["Console", "Console"],
-    ["Admin", "Admin"],
-  ] as const)("closes the drawer when %s is followed, so the way back finds it shut", async (link, title) => {
-    signedInApi({ "GET /api/admin/*": () => json(200, []) }, { ...user, role: "admin" });
+  ] as const)("closes the drawer when %s is followed, and ✕ hands the focus back to the file tree's button", async (link, title) => {
+    signedInApi();
     renderApp("/notes/Work/inbox.md");
     const account = within(await openDrawer()).getByRole("navigation", { name: "Account" });
     await userEvent.click(within(account).getByRole("link", { name: link }));
@@ -533,15 +534,17 @@ describe("the shell", () => {
     expect(useEditor.getState().overlay).toBe("none");
 
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
-    await screen.findByRole("button", { name: "Open file tree" });
+    expect(await screen.findByRole("button", { name: "Open file tree" })).toHaveFocus();
     expect(screen.queryByRole("dialog", { name: "File tree" })).not.toBeInTheDocument();
   });
 
-  it.each(["admin", "primary_admin"])("shows the admin link to a %s", async (role) => {
-    signedInApi({}, { ...user, role });
-    renderApp("/notes/Work/inbox.md");
-    const account = within(await openDrawer()).getByRole("navigation", { name: "Account" });
-    expect(within(account).getByRole("link", { name: "Admin" })).toHaveAttribute("href", "/admin/users");
+  it("opens the console with Ctrl+`, not while a dialog is open", async () => {
+    signedInApi();
+    const router = renderApp("/notes/Work/inbox.md");
+    await screen.findByRole("button", { name: "Open file tree" });
+    await userEvent.keyboard("{Control>}`{/Control}");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/console"));
+    expect(await screen.findByRole("dialog", { name: "Console" }, { timeout: 5_000 })).toBeInTheDocument();
   });
 
   it("signs out and forgets the last note", async () => {
@@ -843,7 +846,7 @@ describe("the calendar in the phone's dock", () => {
     expect(tree).not.toHaveClass("mr-1.5");
 
     await userEvent.click(calendar);
-    await waitFor(() => expect(router.state.location.pathname).toBe("/whats-on"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/me/whats-on"));
   });
 
   it("lets Search's mode give way before its word where the field is narrow", async () => {
@@ -865,7 +868,7 @@ describe("the calendar in the phone's dock", () => {
     expect(calendar).not.toHaveAttribute("aria-describedby");
     act(() => useEditor.getState().setOverlay("tree"));
     act(() => calendar.click());
-    await waitFor(() => expect(router.state.location.pathname).toBe("/whats-on"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/me/whats-on"));
     expect(useEditor.getState().overlay).toBe("none");
   });
 

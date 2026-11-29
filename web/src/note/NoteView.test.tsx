@@ -539,9 +539,9 @@ describe("the note view", () => {
 describe("the way back", () => {
   it("leads a note opened from What's on back to it", async () => {
     noteApi();
-    renderApp({ pathname: planUrl, state: withCameFrom(undefined, { label: "What's on", to: "/whats-on" }) });
+    renderApp({ pathname: planUrl, state: withCameFrom(undefined, { label: "What's on", to: "/me/whats-on" }) });
     const back = await screen.findByRole("link", { name: "Back to What's on" });
-    expect(back).toHaveAttribute("href", "/whats-on");
+    expect(back).toHaveAttribute("href", "/me/whats-on");
     expect(back).toHaveTextContent("What's on");
     expect(back).toHaveClass("min-h-12");
     expect(screen.getByRole("navigation", { name: "Back" })).toContainElement(back);
@@ -560,9 +560,9 @@ describe("the way back", () => {
 
   it("takes What's on's tag back with it, in the history's state and not the address", async () => {
     noteApi({ "GET /api/calendar/whats-on": () => json(200, { items: [], count: 0, overdue: false, vaults: [], couldntRead: 0, couldntReadVaults: [] }) });
-    const router = renderApp({ pathname: planUrl, state: withCameFrom(undefined, { label: "What's on", to: "/whats-on", tag: "kumbu" }) });
+    const router = renderApp({ pathname: planUrl, state: withCameFrom(undefined, { label: "What's on", to: "/me/whats-on", tag: "kumbu" }) });
     await userEvent.click(await screen.findByRole("link", { name: "Back to What's on" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/whats-on"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/me/whats-on"));
     expect(router.state.location.search).toBe("");
     expect(keptTagOf(router.state.location.state)).toBe("kumbu");
   });
@@ -577,7 +577,7 @@ describe("the way back", () => {
 
   it("shows no way back in Write mode", async () => {
     noteApi();
-    renderApp({ pathname: planUrl, state: withCameFrom(undefined, { label: "What's on", to: "/whats-on" }) });
+    renderApp({ pathname: planUrl, state: withCameFrom(undefined, { label: "What's on", to: "/me/whats-on" }) });
     await screen.findByRole("link", { name: "Back to What's on" });
     await userEvent.click(screen.getByRole("button", { name: "Write" }));
     await screen.findByRole("textbox", { name: "Markdown source" });
