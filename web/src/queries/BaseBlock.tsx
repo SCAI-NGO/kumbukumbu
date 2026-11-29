@@ -11,6 +11,7 @@ import type { BlockRequest, QueryRun, RunFailure, RunHandle, RunRequest, RunWarn
 import { useDeviceState } from "./deviceState";
 import { countText, parseDate, toCsv, toMarkdown } from "./format";
 import ResultTable from "./ResultTable";
+import { useBlockCellEditing } from "./edit/useCellEditing";
 import { useRunner } from "./fakeRunner";
 import type { Blocked } from "./useQueryArgs";
 
@@ -123,6 +124,7 @@ export default function BaseBlock(props: BaseBlockProps) {
   const run = useBlockRun({ ...props.request, view, rows: shownAll ?? BLOCK_ROWS, ...(sort ? { sort } : {}) }, refresh, blocked === null);
   const copied = useCopied("mt-2");
   const result = run.result;
+  const editCell = useBlockCellEditing(props.request.path);
 
   const cut = shownAll ?? Math.min(result?.limit ?? Infinity, BLOCK_ROWS);
   const rows = result ? result.rows.slice(0, cut) : [];
@@ -235,6 +237,7 @@ export default function BaseBlock(props: BaseBlockProps) {
           onSort={(column) => setSort(sort?.column !== column ? { column, direction: "ASC" } : sort.direction === "ASC" ? { column, direction: "DESC" } : null)}
           collapsed={collapsed}
           onToggleGroup={(label) => setCollapsed(collapsed.includes(label) ? collapsed.filter((c) => c !== label) : [...collapsed, label])}
+          editCell={editCell}
         />
       ) : null}
       {copied.status}

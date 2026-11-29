@@ -309,6 +309,9 @@ export function useDuplicateNote() {
   });
 }
 
+/** The note as `useNote` reads it: from the copy on this device when offline, else from the server. */
+export const readNote = (path: string) => offlineSource()?.note(path) ?? call(api.GET("/api/notes/{vault}/{path}", { params: params(path) }));
+
 /**
  * The note as the server has it. Not read again by itself when the page comes back into view or online: that would
  * replace the text under the reader's eye. A change made elsewhere is shown instead (`useChangedElsewhere`), and
@@ -319,7 +322,7 @@ export function useDuplicateNote() {
 export const useNote = (path: string | null, { refetchOnMount = true, cached = false }: { refetchOnMount?: boolean; cached?: boolean } = {}) =>
   useQuery({
     queryKey: ["note", path],
-    queryFn: () => offlineSource()?.note(path!) ?? call(api.GET("/api/notes/{vault}/{path}", { params: params(path!) })),
+    queryFn: () => readNote(path!),
     enabled: path !== null,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
