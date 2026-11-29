@@ -110,7 +110,7 @@ const grouped = () => {
 };
 
 describe("groups and summaries (5.4)", () => {
-  it("shows a header row per group, which collapses with its summary, remembered on this device", async () => {
+  it("shows a header row per group, which collapses its rows, remembered on this device", async () => {
     const { runner, calls } = manual();
     const first = show(runner);
     await answer(calls[0], grouped());
@@ -122,7 +122,6 @@ describe("groups and summaries (5.4)", () => {
     await userEvent.click(activeGroup);
     expect(activeGroup).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("rowheader", { name: "A" })).not.toBeInTheDocument();
-    expect(screen.getAllByRole("rowheader", { name: "Summary" })).toHaveLength(1);
     first.unmount();
     show(runner);
     await answer(calls.at(-1)!, grouped());
@@ -136,6 +135,19 @@ describe("groups and summaries (5.4)", () => {
     const all = screen.getByRole("rowheader", { name: "All rows" }).closest("tr")!;
     expect(all).toHaveTextContent(/Average\s*15\s*· 1 skipped/);
     expect(screen.getAllByRole("rowheader", { name: "Summary" })).toHaveLength(2);
+  });
+});
+
+describe("a collapsed group's summary", () => {
+  it("moves into its header row, so it stays in sight", async () => {
+    const { runner, calls } = manual();
+    show(runner);
+    await answer(calls[0], grouped());
+    const header = () => screen.getByRole("button", { name: "status active, 2 rows" }).closest("tr")!;
+    expect(header()).not.toHaveTextContent("Average");
+    await userEvent.click(screen.getByRole("button", { name: "status active, 2 rows" }));
+    expect(header()).toHaveTextContent(/Average\s*15/);
+    expect(screen.getAllByRole("rowheader", { name: "Summary" })).toHaveLength(1);
   });
 });
 

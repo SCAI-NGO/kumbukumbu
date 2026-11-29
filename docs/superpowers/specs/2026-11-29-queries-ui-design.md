@@ -129,7 +129,7 @@ Obsidian 1.15.1, driven over CDP (Kumbu² note `/SWE/Kumbu/0.8.0/Obsidian oracle
 - The group header row sticks to the left when scrolling sideways, like the name column.
 
 **Summaries (in 0.8.0, engine and UI).**
-- A summary row under the table; with groups, one under each group plus "All rows" at the end. Collapsing a group hides its summary.
+- A summary row under the table; with groups, one under each group's rows plus "All rows" at the end. A collapsed group takes its summary into its header row, in the summarised columns' cells (decided 2026-11-29: the rows go out of sight, what they add up to stays, so collapsing groups gives a compact overview of the groups' figures).
 - Built-ins as in Obsidian (Average, Sum, Min, Max, Checked, Unique, Filled, …) and custom summary formulas.
 - **Empty values don't count** (0 and no value are different values). **Error values are left out and shown** ("Average 41.5 · 1 skipped"); left-out empties are not mentioned.
 - **One summary per column**, as Obsidian's format (a map column → function) allows. The editor never lets two summaries share a column (see 5.5).
