@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// A list item's checkbox, behind any quote markers and indentation: `- [ ]`, `* [x]`, `1. [X]`, `> - [ ]`.
-const task = /^((?:\s*>)*\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/;
+// A list item's checkbox, behind any quote markers and indentation: `- [ ]`, `* [x]`, `1. [X]`, `> - [ ]`, and behind
+// lists nested on the same line, as a numbered list of tasks writes them: `1. - [ ]`.
+const task = /^((?:\s*>)*\s*(?:(?:[-*+]|\d+[.)])\s+)+\[)([ xX])(\])/;
 
 /**
  * The source with the task on 1-based `line` ticked or unticked, every other byte unchanged (MOBILE_EDITOR §1:

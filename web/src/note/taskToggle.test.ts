@@ -29,4 +29,11 @@ describe("taskToggle", () => {
   it("finds the task behind a quote marker", () => {
     expect(taskToggle("> - [ ] quoted", 1)).toBe("> - [x] quoted");
   });
+
+  it("finds the task of a list nested on the same line, as in a numbered test list (`1. - [ ]`)", () => {
+    expect(taskToggle("1. - [X] **Step.** Passes.", 1)).toBe("1. - [ ] **Step.** Passes.");
+    expect(taskToggle("12. * [ ] step", 1)).toBe("12. * [x] step");
+    expect(taskToggle("> 1. - [ ] quoted", 1)).toBe("> 1. - [x] quoted");
+    expect(taskToggle("- 1. [ ] reversed", 1)).toBe("- 1. [x] reversed");
+  });
 });

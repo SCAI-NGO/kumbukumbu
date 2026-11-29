@@ -262,6 +262,15 @@ describe("MarkdownView", () => {
     expect(onToggleTask).toHaveBeenLastCalledWith(4);
   });
 
+  it("toggles a task of a list nested on the same line (`1. - [ ]`) by its line", async () => {
+    const onToggleTask = vi.fn();
+    show("# Tests\n\n1. - [X] **First.** Passes.\n2. - [ ] **Second.** Passes.", [], { onToggleTask });
+    const second = screen.getAllByRole("checkbox")[1];
+    expect(second).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(second);
+    expect(onToggleTask).toHaveBeenCalledWith(4);
+  });
+
   it("shows raw HTML as text and never renders it", () => {
     show('<script>alert(1)</script>\n\nA <b onclick="x()">bold</b> word');
     expect(document.querySelector("script, b")).toBeNull();
