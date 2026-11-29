@@ -365,3 +365,23 @@ describe("formats in the table editor", () => {
     expect(screen.getByRole("button", { name: "Format of column B, now text" })).toBeDisabled();
   });
 });
+
+describe("the table editor's chart view (chart preview spec §2)", () => {
+  it("switches to the chart and back, a chart choice a step of Undo", async () => {
+    const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+    const onChange = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <TableEditor text={"| k | v |\n|---|---|\n| a | 1 |"} onChange={onChange} />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Chart" }));
+    expect(screen.getByRole("img", { name: "Bar chart" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "Pie" }));
+    expect(onChange.mock.lastCall?.[0]).toContain("  type: pie\n");
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(onChange.mock.lastCall?.[0]).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Table" }));
+    expect(screen.getByRole("textbox", { name: "A1" })).toHaveValue("k");
+  });
+});

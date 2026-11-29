@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { describe, expect, it } from "vitest";
+import { guessChart, PALETTE, plotOf } from "./chartData";
+import { parseTable } from "./tableModel";
+
+const table = (settings: string, rows: string) => parseTable(`<!-- kumbu:table\n${settings}\n-->\n${rows}`);
+
+describe("a chart's data from its table", () => {
+  const sales = "| Month | Sales | Cost |\n|---|---|---|\n| Jan | 3 | 1 |\n| Feb | n/a | 2.5 |\n| Mar | 5 |  |";
+
+  it("takes a bar or line chart's categories from x, and a series' values from its raw cells, a value that isn't one as a gap", () => {
+    const t = table('formats:\n  Sales: currency:EUR\nchart:\n  type: bar\n  title: Q1\n  x: Month\n  series:\n    Sales: "#123456"\n    Cost: ""', sales);
+    expect(plotOf(t)).toEqual({
+      type: "bar",
+      title: "Q1",
+      x: { name: "Month", format: "" },
+      categories: ["Jan", "Feb", "Mar"],
+      series: [
+        { name: "Sales", colour: "#123456", format: "currency:EUR", values: [3, null, 5] },
+        { name: "Cost", colour: PALETTE[1], format: "", values: [1, 2.5, null] },
+      ],
+    });
+  });
+
+  it("numbers the rows where no column is x", () => {
+    const t = table('chart:\n  type: line\n  series:\n    Sales: ""', sales);
+    expect(plotOf(t)).toMatchObject({ categories: ["1", "2", "3"], x: { name: "Row", format: "" } });
+  });
+
+  it("gives an xy chart points sorted by x, dates as their time, rows without both values left out", () => {
+    const rows = "| When | Temp |\n|---|---|\n| 2026-03-10 | 4.5 |\n| 2026-03-01 | 2 |\n| later | 7 |\n| 2026-03-02 | |";
+    const t = table('formats:\n  When: date\nchart:\n  type: xy\n  x: When\n  series:\n    Temp: ""', rows);
+    expect(plotOf(t)).toEqual({
+      type: "xy",
+      title: "",
+      x: { name: "When", format: "date" },
+      series: [{ name: "Temp", colour: PALETTE[0], format: "", points: [[Date.UTC(2026, 2, 1), 2], [Date.UTC(2026, 2, 10), 4.5]] }],
+    });
+  });
+
+  it("makes a pie of its first series' positive values (in column order), the slices named by x and coloured in the palette's order", () => {
+    const t = table('chart:\n  type: pie\n  x: Month\n  series:\n    Cost: "#000000"\n    Sales: ""', sales.replace("| 3 |", "| -3 |"));
+    expect(plotOf(t)).toEqual({
+      type: "pie",
+      title: "",
+      x: { name: "Month", format: "" },
+      series: { name: "Sales", format: "" },
+      slices: [{ label: "Mar", value: 5, colour: PALETTE[0] }],
+    });
+  });
+
+  it("folds a pie's slices past the eighth into Other", () => {
+    const rows = "| k | v |\n|---|---|\n" + Array.from({ length: 10 }, (_, i) => `| s${i} | 1 |`).join("\n");
+    const plot = plotOf(table('chart:\n  type: pie\n  x: k\n  series:\n    v: ""', rows));
+    expect(plot.type === "pie" && plot.slices.map((s) => s.label)).toEqual(["s0", "s1", "s2", "s3", "s4", "s5", "s6", "Other"]);
+    expect(plot.type === "pie" && plot.slices[7]).toEqual({ label: "Other", value: 3, colour: PALETTE[7] });
+  });
+});
+
+describe("a first chart for a table without one", () => {
+  it("takes the first column that isn't numbers as x, and every numeric column as a series", () => {
+    const t = parseTable("| n | Month | Sales | Note |\n|---|---|---|---|\n| 1 | Jan | 3.5 | ok |\n| 2 | Feb | -1 | |");
+    const g = guessChart(t);
+    expect(g.chart).toEqual({ type: "bar", title: "" });
+    expect(g.columns.map((c) => c.chart)).toEqual(["#257de0", "x", "#f47230", undefined]);
+  });
+});

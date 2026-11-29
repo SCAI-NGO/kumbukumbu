@@ -30,7 +30,7 @@ const unquote = (v: string) => {
 };
 
 /** `  name: value`, indented, the name plain (up to its first `: `) or quoted; null for any other line. */
-function entryOf(line: string): [string, string] | null {
+export function entryOf(line: string): [string, string] | null {
   if (!/^[ \t]/.test(line)) return null;
   const t = line.trim();
   const q = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*')[ \t]*:(?:[ \t]+|$)/.exec(t);
@@ -68,20 +68,26 @@ export function readSettings(body: string[]): Settings | null {
 }
 
 /** A column's name as a key: plain where YAML reads it back as the same text, else double-quoted. */
-function key(name: string) {
+export function key(name: string) {
   const plain = /^[A-Za-z_][\w .()/-]*$/.test(name) && !/[ ]$/.test(name) && !/^(true|false|null|yes|no|on|off|y|n|~)$/i.test(name);
   return plain ? name : `"${name.replace(/["\\]/g, "\\$&")}"`;
 }
 
 /**
- * The comment's body with `formats` as given (text formats left out), the other sections as they were; null where no
- * section is left, and the table has no comment.
+ * The comment's body with `formats` as given (text formats left out), and the `chart` section's lines where given (null
+ * takes it out, undefined keeps it as it was), the other sections as they were; null where no section is left, and the
+ * table has no comment.
  */
-export function writeSettings(old: Settings | null, formats: [string, string][]): string[] | null {
+export function writeSettings(old: Settings | null, formats: [string, string][], chart?: string[] | null): string[] | null {
   const own = formats.filter(([, e]) => e !== "" && e !== "text");
   const section = own.length ? { key: "formats", lines: ["formats:", ...own.map(([n, e]) => `  ${key(n)}: ${e}`)] } : null;
-  const sections = (old?.sections ?? []).flatMap((s) => (s.key === "formats" ? (section ? [section] : []) : [s]));
+  const chartSection = chart ? { key: "chart", lines: chart } : null;
+  let sections = (old?.sections ?? []).flatMap((s) => (s.key === "formats" ? (section ? [section] : []) : [s]));
   if (section && !sections.includes(section)) sections.unshift(section);
+  if (chart !== undefined) {
+    sections = sections.flatMap((s) => (s.key === "chart" ? (chartSection ? [chartSection] : []) : [s]));
+    if (chartSection && !sections.includes(chartSection)) sections.push(chartSection);
+  }
   if (!sections.some((s) => s.key !== "")) return null;
   return sections.flatMap((s) => s.lines);
 }

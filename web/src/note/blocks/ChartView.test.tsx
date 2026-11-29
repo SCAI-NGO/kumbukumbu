@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import ChartView from "./ChartView";
+import { parseTable, serialiseTable, type Table } from "./tableModel";
+
+const put = vi.hoisted(() => vi.fn());
+vi.mock("../../upload/putFile", () => ({ putFile: put }));
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+const source = "| Month | Sales | Cost |\n|---|---|---|\n| Jan | 3 | 1 |\n| Feb | 4 | 2 |";
+
+function open(text = source) {
+  const seen: Table[] = [];
+  function Host() {
+    const [table, setTable] = useState(() => parseTable(text));
+    return (
+      <ChartView
+        table={table}
+        name="Budget"
+        path="/Work/plans/Budget.md"
+        onChange={(t) => {
+          seen.push(t);
+          setTable(t);
+        }}
+      />
+    );
+  }
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Host />
+    </QueryClientProvider>,
+  );
+  return { last: () => serialiseTable(seen[seen.length - 1]), changes: () => seen.length };
+}
+
+describe("the chart view", () => {
+  it("shows a first guess without writing it, as a picture with a text alternative", () => {
+    const { changes } = open();
+    expect(changes()).toBe(0);
+    expect(screen.getByRole("img", { name: "Bar chart" })).toBeInTheDocument();
+    const data = screen.getByRole("table", { name: "Chart data" });
+    expect(within(data).getAllByRole("row").map((r) => r.textContent)).toEqual(["MonthSalesCost", "Jan31", "Feb42"]);
+  });
+
+  it("writes the chart into the table's settings once something is chosen", async () => {
+    const { last } = open();
+    await userEvent.click(screen.getByRole("radio", { name: "Line" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Cost" }));
+    expect(last()).toBe('<!-- kumbu:table\nchart:\n  type: line\n  x: Month\n  series:\n    Sales: "#257de0"\n-->\n' + source);
+    expect(screen.getByRole("img", { name: "Line chart" })).toBeInTheDocument();
+  });
+
+  it("takes a title and an x column", async () => {
+    const { last } = open();
+    await userEvent.type(screen.getByRole("textbox", { name: "Title" }), "Q1");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "X axis" }), "Row number");
+    expect(last()).toContain("  title: Q1\n");
+    expect(last()).not.toContain("  x:");
+    expect(screen.getByRole("checkbox", { name: "Month" })).not.toBeChecked();
+  });
+
+  it("removes the chart", async () => {
+    const { last } = open('<!-- kumbu:table\nchart:\n  type: pie\n  x: Month\n  series:\n    Sales: "#257de0"\n-->\n' + source);
+    await userEvent.click(screen.getByRole("button", { name: "Remove chart" }));
+    expect(last()).toBe(source);
+  });
+
+  it("saves the SVG next to the note, and asks before replacing one that is there", async () => {
+    put.mockResolvedValueOnce({ kind: "conflict", current: { version: "7" } }).mockResolvedValueOnce({ kind: "replaced", state: {} });
+    open();
+    await userEvent.click(screen.getByRole("button", { name: "Save SVG next to note" }));
+    expect(put).toHaveBeenCalledWith("Work", "plans/Budget chart.svg", expect.anything());
+    const svg = new TextDecoder().decode(put.mock.calls[0][2] as Uint8Array);
+    expect(svg).toMatch(/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
+    await userEvent.click(await screen.findByRole("button", { name: "Replace" }));
+    expect(put).toHaveBeenLastCalledWith("Work", "plans/Budget chart.svg", expect.anything(), "7");
+    expect(await screen.findByText("Saved as Budget chart.svg")).toBeInTheDocument();
+  });
+});
