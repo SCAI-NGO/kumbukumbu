@@ -18,6 +18,8 @@ import {
   serialiseTable,
   setAlign,
   setCell,
+  setChart,
+  setColumnChart,
   setFormat,
   tableFromRows,
   tableRows,
@@ -302,5 +304,40 @@ describe("a table's formats (spec §4.7)", () => {
   it("writes a decimal comma for CSV in numeric columns only, the header as it is", () => {
     const t = parseTable("<!-- kumbu:table\nformats:\n  n.b: number\n-->\n| n.b | t |\n|---|---|\n| 1.5 | 1.5 |");
     expect(tableRows(t, true)).toEqual([["n.b", "t"], ["1,5", "1.5"]]);
+  });
+});
+
+describe("a table's chart (chart preview spec §3)", () => {
+  const charted = '<!-- kumbu:table\nformats:\n  Sales: number\nchart:\n  type:  line\n  x: Month\n  series:\n    Sales: "#257de0"\n-->\n| Month | Sales | Cost |\n|---|---|---|\n| Jan | 3 | 1 |';
+
+  it("reads the chart onto its columns, and keeps its lines byte for byte while it is unchanged", () => {
+    const t = parseTable(charted);
+    expect(t.chart).toEqual({ type: "line", title: "" });
+    expect(t.columns.map((c) => c.chart ?? "")).toEqual(["x", "#257de0", ""]);
+    expect(serialiseTable(setCell(t, 1, 1, "4"))).toBe(charted.replace("| 3 |", "| 4 |"));
+  });
+
+  it("writes the chart new when a series is added, and follows a renamed or moved column", () => {
+    let t = setColumnChart(parseTable(charted), 2, "#f47230");
+    t = setCell(t, 0, 0, "Period");
+    t = moveColumn(t, 2, 1);
+    expect(serialiseTable(t)).toContain('chart:\n  type: line\n  x: Period\n  series:\n    Cost: "#f47230"\n    Sales: "#257de0"\n-->');
+  });
+
+  it("has one x column: choosing another moves it", () => {
+    const t = setColumnChart(parseTable(charted), 2, "x");
+    expect(t.columns.map((c) => c.chart ?? "")).toEqual(["", "#257de0", "x"]);
+  });
+
+  it("drops a deleted column's series, and the whole section with the chart, keeping the formats", () => {
+    const t = parseTable(charted);
+    expect(serialiseTable(deleteColumn(t, 1))).toContain("chart:\n  type: line\n  x: Month\n-->");
+    expect(serialiseTable(setChart(t, null))).toBe("<!-- kumbu:table\nformats:\n  Sales: number\n-->\n| Month | Sales | Cost |\n|---|---|---|\n| Jan | 3 | 1 |");
+  });
+
+  it("gives a table without settings a comment for a new chart", () => {
+    const plain = "| a | b |\n|---|---|\n| x | 2 |";
+    const t = setColumnChart(setColumnChart(setChart(parseTable(plain), { type: "bar", title: "Totals" }), 0, "x"), 1, "#257de0");
+    expect(serialiseTable(t)).toBe('<!-- kumbu:table\nchart:\n  type: bar\n  title: Totals\n  x: a\n  series:\n    b: "#257de0"\n-->\n' + plain);
   });
 });

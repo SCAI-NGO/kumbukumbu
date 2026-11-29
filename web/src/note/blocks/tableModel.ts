@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Block } from "./blockAt";
 import { csvValue, parseFormat } from "./columnFormats";
+import { readChart, writeChart, type ChartType } from "./chartSettings";
 import { CLOSE, isClose, isOpen, OPEN, readSettings, writeSettings, type Settings } from "./tableSettings";
 
 /**
@@ -23,8 +24,14 @@ export type Row = {
   cr: boolean;
 };
 
-/** A column: the column it was read as (null for one the editor added), its alignment, and its format's entry ("" for text). */
-export type Column = { origin: number | null; align: Align; format: string };
+/**
+ * A column: the column it was read as (null for one the editor added), its alignment, its format's entry ("" for text),
+ * and its part in the chart: "x", a series' colour (`#rrggbb`, or "" for its palette colour), or none (undefined).
+ */
+export type Column = { origin: number | null; align: Align; format: string; chart?: string };
+
+/** A table's chart beyond its columns' parts (chart preview spec §3). */
+export type Chart = { type: ChartType; title: string };
 
 type Line = { body: string; cr: boolean };
 
@@ -33,7 +40,9 @@ export type Table = {
    * The settings comment above the header (spec §4.7): its lines as read, what they say, and the columns' formats as
    * they opened (by name); null where the table has none.
    */
-  settings: { lines: Line[]; read: Settings; opened: [string, string][] } | null;
+  settings: { lines: Line[]; read: Settings; opened: [string, string][]; openedChart: string[] | null } | null;
+  /** The chart, its columns marked on `columns`; null where the table has none. */
+  chart: Chart | null;
   /** The header first, then the body. */
   rows: Row[];
   columns: Column[];
@@ -113,9 +122,22 @@ export function parseTable(text: string): Table {
   };
   const rows = [lines[0], ...lines.slice(2)].map(row);
   const formatOf = (i: number) => read?.formats.find(([name]) => name === rows[0].cells[i].trim())?.[1] ?? "";
-  const columns = aligns.map((align, origin) => ({ origin, align, format: formatOf(origin) }));
+  const chartLines = read?.sections.find((s) => s.key === "chart")?.lines;
+  const chart = chartLines ? readChart(chartLines) : null;
+  const names = rows[0].cells.map((c) => c.trim());
+  const chartOf = (i: number) => {
+    // A part is a column's whose name is its own: the first with the name.
+    if (!chart || names[i] === "" || names.indexOf(names[i]) !== i) return undefined;
+    return chart.x === names[i] ? "x" : chart.series.find(([n]) => n === names[i])?.[1];
+  };
+  const columns: Column[] = aligns.map((align, origin) => {
+    const part = chartOf(origin);
+    return part === undefined ? { origin, align, format: formatOf(origin) } : { origin, align, format: formatOf(origin), chart: part };
+  });
+  const own = chart ? { type: chart.type, title: chart.title } : null;
   return {
-    settings: read ? { lines: settingsLines, read, opened: namedFormats({ rows, columns }) } : null,
+    settings: read ? { lines: settingsLines, read, opened: namedFormats({ rows, columns }), openedChart: chartWritten({ rows, columns, chart: own }) } : null,
+    chart: own,
     rows,
     columns,
     delimiter: { source: lines[1].body, cr: lines[1].cr, aligns },
@@ -128,7 +150,7 @@ export function parseTable(text: string): Table {
 /** Insert table's start (spec §4.3): a header of three empty columns and two empty rows, no alignment. */
 export function newTable(): Table {
   const row = (): Row => ({ cells: ["", "", ""], extra: [], source: null, opened: [], cr: false });
-  return { settings: null, rows: [row(), row(), row()], columns: [0, 1, 2].map(() => ({ origin: null, align: "none", format: "" })), delimiter: null, lead: true, trail: true, cr: false };
+  return { settings: null, chart: null, rows: [row(), row(), row()], columns: [0, 1, 2].map(() => ({ origin: null, align: "none", format: "" })), delimiter: null, lead: true, trail: true, cr: false };
 }
 
 /** Whether every cell is empty: a new table left so inserts nothing. */
@@ -156,11 +178,31 @@ const sameCells = (a: string[], b: string[]) => a.length === b.length && a.every
 
 const samePairs = (a: [string, string][], b: [string, string][]) => a.length === b.length && a.every(([n, e], i) => n === b[i][0] && e === b[i][1]);
 
-/** The settings comment's lines: as read while the formats are as they opened, else written new (spec §4.7). */
+/** The chart's section as written now: its columns by name, a name once; null without a chart. */
+function chartWritten(t: Pick<Table, "rows" | "columns" | "chart">): string[] | null {
+  if (!t.chart) return null;
+  const seen = new Set<string>();
+  let x: string | null = null;
+  const series: [string, string][] = [];
+  t.columns.forEach((c, i) => {
+    const name = t.rows[0].cells[i].trim();
+    if (name === "" || seen.has(name)) return;
+    seen.add(name);
+    if (c.chart === "x") x = name;
+    else if (c.chart !== undefined) series.push([name, c.chart]);
+  });
+  return writeChart({ ...t.chart, x, series });
+}
+
+const sameLines = (a: string[] | null, b: string[] | null) => (a === null || b === null ? a === b : a.length === b.length && a.every((l, i) => l === b[i]));
+
+/** The settings comment's lines: as read while the formats and the chart are as they opened, else written new (spec §4.7). */
 function settingsLines(t: Table): Line[] {
   const now = namedFormats(t);
-  if (t.settings && samePairs(now, t.settings.opened)) return t.settings.lines;
-  const body = writeSettings(t.settings?.read ?? null, now);
+  const chart = chartWritten(t);
+  if (t.settings && samePairs(now, t.settings.opened) && sameLines(chart, t.settings.openedChart)) return t.settings.lines;
+  if (!t.settings && !now.length && !chart) return [];
+  const body = writeSettings(t.settings?.read ?? null, now, chart);
   return body ? [OPEN, ...body, CLOSE].map((b) => ({ body: b, cr: t.cr })) : [];
 }
 
@@ -224,6 +266,21 @@ export function setFormat(t: Table, c: number, entry: string): Table {
   return { ...t, columns: t.columns.map((col, i) => (i === c ? { ...col, format: entry, align: numeric && col.align === "none" ? "right" : col.align } : col)) };
 }
 
+/** The table's chart set, or taken away (null) with every column's part in it. */
+export const setChart = (t: Table, chart: Chart | null): Table =>
+  chart ? { ...t, chart } : { ...t, chart: null, columns: t.columns.map(({ chart: _, ...col }) => col) };
+
+/** Column `c`'s part in the chart: "x" (which no other column keeps), a series' colour, or none (undefined). */
+export const setColumnChart = (t: Table, c: number, part: string | undefined): Table => ({
+  ...t,
+  columns: t.columns.map((col, i) => {
+    const next = i === c ? part : part === "x" && col.chart === "x" ? undefined : col.chart;
+    if (next === col.chart) return col;
+    const { chart: _, ...rest } = col;
+    return next === undefined ? rest : { ...rest, chart: next };
+  }),
+});
+
 /** An empty row at index `at`, below the header. */
 export const insertRow = (t: Table, at: number): Table => ({
   ...t,
@@ -260,6 +317,7 @@ export function tableFromRows(rows: string[][], old: Table): Table {
   const width = Math.max(...rows.map((r) => r.length));
   return {
     settings: old.settings,
+    chart: old.chart,
     rows: rows.map((r) => ({ cells: [...r, ...Array<string>(width - r.length).fill("")], extra: [], source: null, opened: [], cr: old.cr })),
     columns: Array.from({ length: width }, () => ({ origin: null, align: "none" as const, format: "" })),
     delimiter: null,

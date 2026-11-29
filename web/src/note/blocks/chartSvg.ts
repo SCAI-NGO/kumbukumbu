@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { formatCell, parseFormat } from "./columnFormats";
+import type { Plot } from "./chartData";
+
+/**
+ * A chart as an SVG document (chart preview spec §5): the same text is shown in the editor and exported, so it draws on
+ * its own light surface with fixed inks, and every text in it is escaped. Thin marks, a recessive grid, a legend for two
+ * series or more, a marker shape per series besides its colour, a native tooltip (`<title>`) on every mark.
+ */
+
+const INK = { text: "#191919", muted: "#666666", grid: "#e5e5e5", axis: "#bdbdbd", surface: "#ffffff" };
+const SHAPES = ["circle", "square", "triangle", "diamond"] as const;
+const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+const n = (v: number) => String(Math.round(v * 100) / 100);
+
+/** Round ticks spanning `min` to `max`, about six of them. */
+export function niceTicks(min: number, max: number): number[] {
+  if (min === max) return [min - 1, min, min + 1];
+  const rough = (max - min) / 6;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const f = rough / power;
+  const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * power;
+  const digits = Math.max(0, -Math.floor(Math.log10(step)) + 1);
+  const ticks: number[] = [];
+  for (let i = Math.floor(min / step + 1e-9); i <= Math.ceil(max / step - 1e-9); i++) ticks.push(Number((i * step).toFixed(digits)));
+  return ticks;
+}
+
+/** A value as its column shows it. */
+function show(v: number, entry: string, locale: string) {
+  if (parseFormat(entry).kind === "date") return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(v));
+  const raw = String(v);
+  return formatCell(raw, entry, locale) ?? new Intl.NumberFormat(locale, { maximumFractionDigits: 6 }).format(v);
+}
+
+/** A tick's label: its column's kind, with no more digits than the ticks need. */
+function tickLabel(v: number, entry: string, locale: string, digits: number) {
+  const f = parseFormat(entry);
+  if (f.kind === "date") return show(v, entry, locale);
+  if (f.kind === "percent") return new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: Math.max(0, digits - 2) }).format(v);
+  if (f.kind === "currency") {
+    try {
+      return new Intl.NumberFormat(locale, { style: "currency", currency: f.code, minimumFractionDigits: 0, maximumFractionDigits: digits }).format(v);
+    } catch {
+      // A code Intl doesn't know: the number.
+    }
+  }
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(v);
+}
+
+const digitsOf = (ticks: number[]) => Math.max(0, ...ticks.map((t) => String(t).split(".")[1]?.length ?? 0));
+
+const typeName = { bar: "Bar chart", line: "Line chart", xy: "XY chart", pie: "Pie chart" };
+
+const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+
+/** The chart in one sentence, for its `<desc>` and for a screen reader. */
+export function describePlot(p: Plot): string {
+  if (p.type === "pie") return p.series ? `${typeName.pie} of ${p.series.name} by ${p.x.name}, ${p.slices.length} slices.` : `${typeName.pie} without a series.`;
+  const names = list(p.series.map((s) => s.name));
+  if (p.type === "xy") return `${typeName.xy} of ${names} over ${p.x.name}, ${Math.max(0, ...p.series.map((s) => s.points.length))} points.`;
+  return `${typeName[p.type]} of ${names} by ${p.x.name}, ${p.categories.length} categories.`;
+}
+
+function marker(shape: (typeof SHAPES)[number], x: number, y: number, colour: string, tip: string) {
+  const r = 4;
+  const attrs = `data-mark="point" data-shape="${shape}" data-x="${n(x)}" fill="${colour}" stroke="${INK.surface}" stroke-width="2"`;
+  const title = `<title>${esc(tip)}</title>`;
+  if (shape === "circle") return `<circle ${attrs} cx="${n(x)}" cy="${n(y)}" r="${r}">${title}</circle>`;
+  if (shape === "square") return `<rect ${attrs} x="${n(x - r)}" y="${n(y - r)}" width="${2 * r}" height="${2 * r}">${title}</rect>`;
+  const pts = shape === "triangle" ? [[x, y - r - 1], [x + r + 1, y + r], [x - r - 1, y + r]] : [[x, y - r - 1], [x + r + 1, y], [x, y + r + 1], [x - r - 1, y]];
+  return `<polygon ${attrs} points="${pts.map(([a, b]) => `${n(a)},${n(b)}`).join(" ")}">${title}</polygon>`;
+}
+
+export type RenderOptions = { width?: number; height?: number; locale: string };
+
+/** The plot as a standalone SVG document. */
+export function renderChart(p: Plot, { width = 720, height = 420, locale }: RenderOptions): string {
+  const parts: string[] = [];
+  const text = (x: number, y: number, s: string, extra = "") => `<text x="${n(x)}" y="${n(y)}"${extra}>${esc(s)}</text>`;
+  let top = 16;
+  if (p.title) {
+    parts.push(text(16, 28, p.title, ` font-size="16" font-weight="600" fill="${INK.text}"`));
+    top = 44;
+  }
+  const empty = p.type === "pie" ? p.slices.length === 0 : p.series.every((s) => ("values" in s ? s.values.every((v) => v === null) : s.points.length === 0));
+  if (empty) parts.push(text(width / 2, height / 2, "No numbers to draw", ` text-anchor="middle" font-size="14" fill="${INK.muted}"`));
+  else if (p.type === "pie") pie(p, parts, top, width, height, locale);
+  else {
+    const series = p.series;
+    if (series.length > 1) {
+      let x = 16;
+      for (const s of series) {
+        parts.push(`<rect x="${x}" y="${top}" width="10" height="10" rx="2" fill="${s.colour}"/>`);
+        parts.push(text(x + 14, top + 9, s.name, ` data-legend="" font-size="12" fill="${INK.text}"`));
+        x += 14 + s.name.length * 7 + 18;
+      }
+      top += 24;
+    }
+    axes(p, parts, { left: 0, right: width - 24, top: top + 8, bottom: height - 44 }, locale);
+  }
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" font-family="${esc(FONT)}">`,
+    `<title>${esc(p.title || typeName[p.type])}</title>`,
+    `<desc>${esc(describePlot(p))}</desc>`,
+    `<rect width="${width}" height="${height}" fill="${INK.surface}"/>`,
+    ...parts,
+    "</svg>",
+  ].join("\n");
+}
+
+type Box = { left: number; right: number; top: number; bottom: number };
+
+function axes(p: Exclude<Plot, { type: "pie" }>, parts: string[], box: Box, locale: string) {
+
+  const ys = p.type === "xy" ? p.series.flatMap((s) => s.points.map((pt) => pt[1])) : p.series.flatMap((s) => s.values.filter((v): v is number => v !== null));
+  // Bars stand on zero; lines and points span their values.
+  const [lo, hi] = p.type === "bar" ? [Math.min(0, ...ys), Math.max(0, ...ys)] : [Math.min(...ys), Math.max(...ys)];
+  const yTicks = niceTicks(lo, hi);
+  const [y0, y1] = [yTicks[0], yTicks[yTicks.length - 1]];
+  const yAt = (v: number) => box.bottom - ((v - y0) / (y1 - y0)) * (box.bottom - box.top);
+  const yFormat = p.series[0]?.format ?? "";
+  const yLabels = yTicks.map((t) => tickLabel(t, yFormat, locale, digitsOf(yTicks)));
+  // Room for the longest label (about 6.5 px a character at 11 px).
+  box = { ...box, left: 24 + Math.max(...yLabels.map((l) => l.length)) * 6.5 };
+  const yAxis = yTicks.map(
+    (t, i) =>
+      `<line x1="${box.left}" x2="${box.right}" y1="${n(yAt(t))}" y2="${n(yAt(t))}" stroke="${t === 0 ? INK.axis : INK.grid}" stroke-width="1"/>` +
+      `<text x="${box.left - 8}" y="${n(yAt(t) + 4)}" text-anchor="end" font-size="11" fill="${INK.muted}">${esc(yLabels[i])}</text>`,
+  );
+  parts.push(`<g data-axis="y">${yAxis.join("")}</g>`);
+
+  const xLabel = (x: number, s: string) => `<text x="${n(x)}" y="${box.bottom + 18}" text-anchor="middle" font-size="11" fill="${INK.muted}">${esc(s)}</text>`;
+  const axisName = `<text x="${n((box.left + box.right) / 2)}" y="${box.bottom + 36}" text-anchor="middle" font-size="12" fill="${INK.text}">${esc(p.x.name)}</text>`;
+
+  if (p.type === "xy") {
+    const xs = p.series.flatMap((s) => s.points.map((pt) => pt[0]));
+    const date = parseFormat(p.x.format).kind === "date";
+    let [x0, x1] = [Math.min(...xs), Math.max(...xs)];
+    let xTicks: number[];
+    if (date) {
+      if (x0 === x1) [x0, x1] = [x0 - 86400000, x1 + 86400000];
+      xTicks = [0, 1, 2, 3, 4].map((i) => x0 + ((x1 - x0) * i) / 4);
+      // A little room either side, so the first and last points and their labels aren't on the edge.
+      const pad = (x1 - x0) * 0.04;
+      [x0, x1] = [x0 - pad, x1 + pad];
+    } else {
+      xTicks = niceTicks(x0, x1);
+      [x0, x1] = [xTicks[0], xTicks[xTicks.length - 1]];
+    }
+    const xAt = (v: number) => box.left + ((v - x0) / (x1 - x0)) * (box.right - box.left);
+    parts.push(`<g data-axis="x">${xTicks.map((t) => xLabel(xAt(t), tickLabel(t, p.x.format, locale, digitsOf(xTicks)))).join("")}${axisName}</g>`);
+    p.series.forEach((s, i) => {
+      const path = s.points.map(([x, y], j) => `${j ? "L" : "M"}${n(xAt(x))} ${n(yAt(y))}`).join(" ");
+      parts.push(`<path data-mark="line" d="${path}" fill="none" stroke="${s.colour}" stroke-width="2" stroke-linejoin="round"/>`);
+      for (const [x, y] of s.points) parts.push(marker(SHAPES[i % SHAPES.length], xAt(x), yAt(y), s.colour, `${s.name}, ${show(x, p.x.format, locale)}: ${show(y, s.format, locale)}`));
+    });
+    return;
+  }
+
+  const count = p.categories.length;
+  const band = (box.right - box.left) / Math.max(1, count);
+  const every = Math.max(1, Math.ceil((count * 64) / (box.right - box.left)));
+  parts.push(`<g data-axis="x">${p.categories.map((c, i) => (i % every ? "" : xLabel(box.left + band * (i + 0.5), c))).join("")}${axisName}</g>`);
+  if (p.type === "bar") {
+    const inner = band * 0.8;
+    const width = inner / p.series.length;
+    p.series.forEach((s, j) =>
+      s.values.forEach((v, i) => {
+        if (v === null) return;
+        const x = box.left + band * i + (band - inner) / 2 + width * j;
+        const [a, b] = [yAt(Math.max(0, v)), yAt(Math.min(0, v))];
+        parts.push(
+          `<rect data-mark="bar" x="${n(x + 1)}" y="${n(a)}" width="${n(Math.max(1, width - 2))}" height="${n(Math.max(1, b - a))}" rx="2" fill="${s.colour}"><title>${esc(`${s.name}, ${p.categories[i]}: ${show(v, s.format, locale)}`)}</title></rect>`,
+        );
+      }),
+    );
+    return;
+  }
+  p.series.forEach((s, j) => {
+    let path = "";
+    let pen = false;
+    s.values.forEach((v, i) => {
+      if (v === null) return void (pen = false);
+      path += `${path ? " " : ""}${pen ? "L" : "M"}${n(box.left + band * (i + 0.5))} ${n(yAt(v))}`;
+      pen = true;
+    });
+    parts.push(`<path data-mark="line" d="${path}" fill="none" stroke="${s.colour}" stroke-width="2" stroke-linejoin="round"/>`);
+    s.values.forEach((v, i) => {
+      if (v !== null) parts.push(marker(SHAPES[j % SHAPES.length], box.left + band * (i + 0.5), yAt(v), s.colour, `${s.name}, ${p.categories[i]}: ${show(v, s.format, locale)}`));
+    });
+  });
+}
+
+function pie(p: Extract<Plot, { type: "pie" }>, parts: string[], top: number, width: number, height: number, locale: string) {
+  const total = p.slices.reduce((t, s) => t + s.value, 0);
+  const r = Math.min((height - top - 16) / 2, width / 3);
+  const [cx, cy] = [16 + r, top + (height - top) / 2];
+  let angle = -Math.PI / 2;
+  const share = (v: number) => new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(v / total);
+  p.slices.forEach((s, i) => {
+    const sweep = (s.value / total) * 2 * Math.PI;
+    const tip = `<title>${esc(`${s.label}: ${show(s.value, p.series?.format ?? "", locale)} (${share(s.value)})`)}</title>`;
+    if (p.slices.length === 1) parts.push(`<circle data-mark="slice" cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="${s.colour}">${tip}</circle>`);
+    else {
+      const [x1, y1] = [cx + r * Math.cos(angle), cy + r * Math.sin(angle)];
+      const [x2, y2] = [cx + r * Math.cos(angle + sweep), cy + r * Math.sin(angle + sweep)];
+      parts.push(
+        `<path data-mark="slice" d="M${n(cx)} ${n(cy)} L${n(x1)} ${n(y1)} A${n(r)} ${n(r)} 0 ${sweep > Math.PI ? 1 : 0} 1 ${n(x2)} ${n(y2)} Z" fill="${s.colour}" stroke="${INK.surface}" stroke-width="2">${tip}</path>`,
+      );
+    }
+    angle += sweep;
+    const ly = top + 8 + i * 22;
+    parts.push(`<rect x="${n(cx + r + 32)}" y="${ly}" width="10" height="10" rx="2" fill="${s.colour}"/>`);
+    parts.push(`<text data-legend="" x="${n(cx + r + 48)}" y="${ly + 9}" font-size="12" fill="${INK.text}">${esc(`${s.label} ${share(s.value)}`)}</text>`);
+  });
+}

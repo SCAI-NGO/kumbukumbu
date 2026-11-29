@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Banknote, CalendarDays, Download, FileUp, GripVertical, Hash, Highlighter, Minus, Percent, Plus, Redo2, Type, TextAlignCenter, TextAlignEnd, TextAlignStart, Undo2, X } from "lucide-react";
+import { Banknote, CalendarDays, ChartColumn, Grid3x3, Download, FileUp, GripVertical, Hash, Highlighter, Minus, Percent, Plus, Redo2, Type, TextAlignCenter, TextAlignEnd, TextAlignStart, Undo2, X } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { isMac } from "../../palette/usePaletteShortcut";
 import type { BlockEditorProps } from "./BlockOverlay";
 import { isRawValue, parseFormat, type Format } from "./columnFormats";
+import ChartView, { download } from "./ChartView";
 import CsvImport from "./CsvImport";
 import FormatMenu from "./FormatMenu";
 import { delimiterName, delimiters, writeCsv, type Delimiter } from "./csv";
@@ -73,21 +74,8 @@ function writeCsvDelimiter(d: Delimiter) {
 }
 
 /** The table as a CSV file, saved by the browser. */
-function downloadCsv(rows: string[][], delimiter: Delimiter, name: string) {
-  const url = URL.createObjectURL(new Blob([writeCsv(rows, delimiter)], { type: "text/csv;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `${name} table.csv`;
-  // In the document: Firefox ignores a click on a link outside it.
-  document.body.append(link);
-  try {
-    link.click();
-  } finally {
-    link.remove();
-  }
-  // Not in the same tick: Safari can lose the download when the URL goes before it started.
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+const downloadCsv = (rows: string[][], delimiter: Delimiter, name: string) =>
+  download(new Blob([writeCsv(rows, delimiter)], { type: "text/csv;charset=utf-8" }), `${name} table.csv`);
 
 /** A, B, …, Z, AA, AB, …: a column's name in the strip and in the cells' addresses. */
 function columnName(index: number) {
@@ -144,7 +132,7 @@ function Station({ label, onClick, place }: { label: string; onClick(): void; pl
  * letters above it and of row numbers beside it with the controls, + stations on every boundary, its own Undo and
  * Redo. The Markdown side is `tableModel`; this is its first view.
  */
-export default function TableEditor({ text, name, onChange }: BlockEditorProps) {
+export default function TableEditor({ text, name, path, onChange }: BlockEditorProps) {
   // No text is Insert table's: a new table (a blank line it goes on counts as none).
   const isNew = text.trim() === "";
   const [history, setHistory] = useState<History>(() => ({ past: [], present: isNew ? newTable() : parseTable(text), future: [] }));
@@ -154,6 +142,7 @@ export default function TableEditor({ text, name, onChange }: BlockEditorProps) 
   const [importing, setImporting] = useState(false);
   const [formatting, setFormatting] = useState<number | null>(null);
   const [csvDelimiter, setCsvDelimiter] = useState(readCsvDelimiter);
+  const [view, setView] = useState<"table" | "chart">("table");
   const grid = useRef<HTMLDivElement>(null);
   // The cell being edited: its typing is one step of Undo until the focus leaves it.
   const session = useRef<string | null>(null);
@@ -287,6 +276,19 @@ export default function TableEditor({ text, name, onChange }: BlockEditorProps) 
         <button type="button" aria-label="Redo" title={`Redo (${mod}+Shift+Z)`} disabled={history.future.length === 0} onClick={redo} className="flex size-8 items-center justify-center rounded-[8px] text-muted hover:text-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent">
           <Redo2 size={16} aria-hidden />
         </button>
+        <div role="group" aria-label="View" className="ml-2 flex gap-1">
+          {(["table", "chart"] as const).map((v) => {
+            const Icon = v === "table" ? Grid3x3 : ChartColumn;
+            return (
+              <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={`flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-accent ${view === v ? "bg-accent/15 text-text" : "text-muted hover:text-text"}`}>
+                <Icon size={14} aria-hidden />
+                {v === "table" ? "Table" : "Chart"}
+              </button>
+            );
+          })}
+        </div>
+        {view === "table" && (
+          <>
         <button type="button" onClick={() => setImporting(true)} className={`${barButton} ml-auto`}>
           <FileUp size={14} aria-hidden />
           From CSV…
@@ -324,8 +326,11 @@ export default function TableEditor({ text, name, onChange }: BlockEditorProps) 
           <Highlighter size={14} aria-hidden />
           Highlight header
         </button>
+          </>
+        )}
       </div>
-      <div className="min-h-0 flex-1 overflow-auto px-4 py-3">
+      {view === "chart" && <ChartView table={table} name={name} path={path} onChange={(next) => commit(next)} />}
+      <div hidden={view !== "table"} className="min-h-0 flex-1 overflow-auto px-4 py-3">
         <div ref={grid} className="group/grid relative inline-grid gap-px border border-line bg-line" style={{ gridTemplateColumns: `auto repeat(${columns}, auto)` }}>
           <div className="bg-surface-2" />
           {table.columns.map((column, c) => {

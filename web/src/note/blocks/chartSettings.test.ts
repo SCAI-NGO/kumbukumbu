@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { describe, expect, it } from "vitest";
+import { readChart, writeChart } from "./chartSettings";
+
+describe("a table's chart settings", () => {
+  it("reads the type, title, x column and series with their colours by column name", () => {
+    const lines = ["chart:", "  type: xy", "  title: Weight over time", "  x: Date", "  series:", '    Weight: "#257de0"', '    "Body: fat": "#f47230"'];
+    expect(readChart(lines)).toEqual({ type: "xy", title: "Weight over time", x: "Date", series: [["Weight", "#257de0"], ["Body: fat", "#f47230"]] });
+  });
+
+  it("takes an unknown type as bar, a colour that isn't #rrggbb as none, and keeps going without a title or x", () => {
+    const lines = ["chart:", "  type: radar", "  series:", "    A: red", '    B: "#00B894"'];
+    expect(readChart(lines)).toEqual({ type: "bar", title: "", x: null, series: [["A", ""], ["B", "#00b894"]] });
+  });
+
+  it("ignores blank lines and comments", () => {
+    expect(readChart(["chart:", "  # pie", "", "  type: pie", "  x: Fruit", "  series:", "    # one", '    Count: "#257de0"'])).toEqual({
+      type: "pie",
+      title: "",
+      x: "Fruit",
+      series: [["Count", "#257de0"]],
+    });
+  });
+
+  it("writes what it reads, colours quoted as YAML would otherwise take them for a comment", () => {
+    const chart = { type: "line" as const, title: "Sales: 2026", x: "Month", series: [["Revenue", "#257de0"], ["yes", "#f47230"]] as [string, string][] };
+    const lines = writeChart(chart);
+    expect(lines).toEqual(["chart:", "  type: line", '  title: "Sales: 2026"', "  x: Month", "  series:", '    Revenue: "#257de0"', '    "yes": "#f47230"']);
+    expect(readChart(lines)).toEqual(chart);
+  });
+
+  it("leaves out an empty title and a missing x", () => {
+    expect(writeChart({ type: "bar", title: "", x: null, series: [] })).toEqual(["chart:", "  type: bar"]);
+  });
+});
