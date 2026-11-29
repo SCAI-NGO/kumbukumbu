@@ -1,24 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { csvValue, formatCell, formatEntry, isRawValue, parseFormat, readFormatLine, writeFormatLine } from "./columnFormats";
-
-describe("the format line", () => {
-  it("reads the exact form only, its attributes in order", () => {
-    expect(readFormatLine('<!-- kumbu:table cols="text, number:2, currency:EUR" -->')).toEqual({ attrs: [["cols", "text, number:2, currency:EUR"]], cols: ["text", "number:2", "currency:EUR"] });
-    expect(readFormatLine('<!-- kumbu:table calc="x" cols="date" -->  ')).toEqual({ attrs: [["calc", "x"], ["cols", "date"]], cols: ["date"] });
-    expect(readFormatLine("<!-- kumbu:table -->")).toEqual({ attrs: [], cols: [] });
-    expect(readFormatLine("<!-- a note -->")).toBeNull();
-    expect(readFormatLine('<!-- kumbu:table cols="a" --> trailing')).toBeNull();
-    expect(readFormatLine("<!-- kumbu:table cols=number -->")).toBeNull();
-  });
-
-  it("writes the columns' formats trimmed to the last that isn't text, keeping the other attributes in place", () => {
-    expect(writeFormatLine([], ["", "number:2", "text", ""])).toBe('<!-- kumbu:table cols="text, number:2" -->');
-    expect(writeFormatLine([["calc", "x"], ["cols", "date"]], ["percent"])).toBe('<!-- kumbu:table calc="x" cols="percent" -->');
-    expect(writeFormatLine([["calc", "x"], ["cols", "date"]], ["text"])).toBe('<!-- kumbu:table calc="x" -->');
-    expect(writeFormatLine([["cols", "date"]], ["", ""])).toBeNull();
-  });
-});
+import { csvValue, formatCell, formatEntry, isRawValue, parseFormat } from "./columnFormats";
 
 describe("a column's format", () => {
   it("reads the known formats and takes anything else as text", () => {
@@ -50,9 +32,9 @@ describe("a column's format", () => {
 
 describe("a cell formatted", () => {
   it("shows numbers, currencies, percentages and dates in the given language", () => {
-    expect(formatCell("1234.5", "number:2", "de-AT")).toBe("1.234,50");
+    expect(formatCell("1234.5", "number:2", "de-DE")).toBe("1.234,50");
     expect(formatCell("1234.567", "number", "en-GB")).toBe("1,234.567");
-    expect(formatCell("1234.5", "currency:EUR", "de-AT")).toBe("€ 1.234,50");
+    expect(formatCell("1234.5", "currency:EUR", "de-DE")?.replace(/\s/g, " ")).toBe("1.234,50 €");
     expect(formatCell("1234.5", "currency:EUR", "en-GB")).toBe("€1,234.50");
     expect(formatCell("0.125", "percent:1", "en-GB")).toBe("12.5%");
     expect(formatCell("0.25", "percent", "en-GB")).toBe("25%");

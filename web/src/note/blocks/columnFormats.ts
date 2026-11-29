@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /**
- * A table's formats per column (block editors spec §4.7, ADR 0052): the line `<!-- kumbu:table cols="…" -->` above
- * the header, an entry per column, and the raw values its cells hold. No React; Read mode and the editor share it.
+ * A table's formats per column (block editors spec §4.7, ADR 0052): a column's entry (`number:2`, `currency:EUR`,
+ * `percent:1`, `date`), and the raw values its cells hold. No React; Read mode and the editor share it.
  */
 
 export type Format =
@@ -11,46 +11,6 @@ export type Format =
   | { kind: "currency"; code: string; decimals?: number }
   | { kind: "percent"; decimals?: number }
   | { kind: "date" };
-
-export type FormatLine = { attrs: [string, string][]; cols: string[] };
-
-const lineForm = /^<!--[ \t]+kumbu:table((?:[ \t]+[a-z][a-z0-9-]*="[^"]*")*)[ \t]*-->[ \t\r]*$/;
-const attrForm = /([a-z][a-z0-9-]*)="([^"]*)"/g;
-
-/** The format line's attributes and its columns' entries, or null for any other line (an ordinary comment). */
-export function readFormatLine(content: string): FormatLine | null {
-  const match = lineForm.exec(content);
-  if (!match) return null;
-  const attrs = [...match[1].matchAll(attrForm)].map((m): [string, string] => [m[1], m[2]]);
-  const cols = attrs.find(([name]) => name === "cols")?.[1];
-  return { attrs, cols: cols === undefined ? [] : cols.split(",").map((e) => e.trim()) };
-}
-
-const isText = (entry: string) => parseFormat(entry).kind === "text";
-
-/**
- * The format line for `cols`, its entries trimmed to the last that isn't text, the other attributes kept in their
- * places; null where nothing is left to write.
- */
-export function writeFormatLine(attrs: [string, string][], cols: string[]): string | null {
-  const last = cols.findLastIndex((e) => !isText(e));
-  const value = cols
-    .slice(0, last + 1)
-    .map((e) => (isText(e) ? "text" : e))
-    .join(", ");
-  const kept: [string, string][] = attrs.filter(([name]) => name !== "cols");
-  if (last >= 0) {
-    const at = attrs.findIndex(([name]) => name === "cols");
-    kept.splice(at === -1 ? kept.length : at, 0, ["cols", value]);
-  }
-  return kept.length ? `<!-- kumbu:table${kept.map(([n, v]) => ` ${n}="${v}"`).join("")} -->` : null;
-}
-
-/** Whether two columns' formats say the same: what a line holds, not how it spells it. */
-export const sameFormats = (a: string[], b: string[]) => {
-  const norm = (cols: string[]) => cols.map((e) => (isText(e) ? "" : e)).join("\0").replace(/\0*$/, "");
-  return norm(a) === norm(b);
-};
 
 const decimalsOf = (d: string | undefined) => (d === undefined ? undefined : /^[0-6]$/.test(d) ? Number(d) : null);
 
