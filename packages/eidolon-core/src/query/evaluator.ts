@@ -836,7 +836,7 @@ export class Evaluator {
           case "unique": {
             const seen = new Set<string>();
             return listValue(items.filter((i) => {
-              const k = key(i);
+              const k = uniqueKey(i);
               return !seen.has(k) && seen.add(k) !== undefined;
             }));
           }
@@ -1260,15 +1260,16 @@ export function rank(v: Value): number {
   }
 }
 
-// What makes two items of list.unique() the same: their type and value, without the conversions == makes, so 1 and "1"
-// stay two, as a JavaScript Set keeps them. A text has its length before it, so no text can end where another part begins.
-function key(v: Value): string {
+/** What makes two items of list.unique() the same, and two rows one group: their type and value, without the
+ * conversions == makes, so 1 and "1" stay two, as a JavaScript Set keeps them. A text has its length before it, so no
+ * text can end where another part begins. */
+export function uniqueKey(v: Value): string {
   const prefixed = (kind: string, text: string) => `${kind}${text.length}:${text}`;
   switch (v.kind) {
     case "text": return prefixed("t", v.text);
     case "number": return `n${v.number === 0 ? "0" : formatNumber(v.number)}`;
-    case "list": return `[${v.items.map(key).join(",")}]`;
-    case "object": return `{${[...v.values].map(([k, value]) => prefixed("", k) + key(value)).join(",")}}`;
+    case "list": return `[${v.items.map(uniqueKey).join(",")}]`;
+    case "object": return `{${[...v.values].map(([k, value]) => prefixed("", k) + uniqueKey(value)).join(",")}}`;
     case "file":
     case "noteRef": return prefixed("f", v.note.path);
     case "link": return prefixed("l", v.path);

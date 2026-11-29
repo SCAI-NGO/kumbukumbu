@@ -179,12 +179,19 @@ public class ConformanceTests
         }
     }
 
-    // A run's total, where the case gives one, and the run as the app receives it, where the case gives that: its JSON, in
+    // A run's total and its groups, where the case gives them, and the run as the app receives it, where the case gives that: its JSON, in
     // which a "*" stands for any text (an error's message, which the cells already check).
     private static void TotalAndContract(YamlMappingNode run, QueryResult result, IReadOnlyList<string> views, IReadOnlyDictionary<string, QueryNote> notes)
     {
         if (run.Children.TryGetValue("total", out var total))
             Assert.True(Text(total) == result.Total.ToString(CultureInfo.InvariantCulture), $"The total of {result.View}: expected {Text(total)}, got {result.Total}.");
+        if (run.Children.TryGetValue("groups", out var groups))
+        {
+            var wanted = ((YamlSequenceNode)groups).Children.Cast<YamlSequenceNode>().ToList();
+            var got = (result.Groups ?? []).Select((g, i) => $"{(i < wanted.Count && Matches(wanted[i][0], g.Value) ? Describe(wanted[i][0]) : Describe(g.Value))} | {g.Count}");
+            Assert.Equal(string.Join("\n", wanted.Select(g => $"{Describe(g[0])} | {Text(g[1])}")), string.Join("\n", got));
+        }
+        else Assert.True(result.Groups is null, $"{result.View} has no groupBy.");
         if (!run.Children.TryGetValue("contract", out var contract)) return;
         var expected = JsonNode.Parse(Text(contract))!;
         var actual = JsonSerializer.SerializeToNode(QueryRun.From(result, views, notes.ContainsKey), new JsonSerializerOptions(JsonSerializerDefaults.Web))!;

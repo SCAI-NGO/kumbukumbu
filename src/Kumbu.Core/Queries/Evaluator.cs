@@ -937,7 +937,7 @@ public sealed partial class Evaluator
             (ListValue l, "reverse") => new ListValue(l.Items.Reverse().ToList()),
             (ListValue l, "slice") => Slice(l.Items.Count, Argument(0), Argument(1)) is (var from, var to) ? new ListValue(l.Items.Take(from..to).ToList()) : NullValue.Instance,
             (ListValue l, "sort") => new ListValue(l.Items.Order(Comparer<Value>.Create(Sorted)).ToList()),
-            (ListValue l, "unique") => new ListValue(l.Items.DistinctBy(Key, StringComparer.Ordinal).ToList()),
+            (ListValue l, "unique") => new ListValue(l.Items.DistinctBy(UniqueKey, StringComparer.Ordinal).ToList()),
             (NumberValue n, "abs") => new NumberValue(Math.Abs(n.Number)),
             (NumberValue n, "floor") => new NumberValue(Math.Floor(n.Number)),
             (NumberValue n, "ceil") => new NumberValue(Math.Ceiling(n.Number)),
@@ -1444,14 +1444,14 @@ public sealed partial class Evaluator
         return Rank(a).CompareTo(Rank(b));
     }
 
-    // What makes two items of list.unique() the same: their type and value, without the conversions == makes, so 1 and
-    // "1" stay two, as a JavaScript Set keeps them.
-    private static string Key(Value v) => v switch
+    /// <summary>What makes two items of list.unique() the same, and two rows one group: their type and value, without
+    /// the conversions == makes, so 1 and "1" stay two, as a JavaScript Set keeps them.</summary>
+    public static string UniqueKey(Value v) => v switch
     {
         TextValue t => Prefixed("t", t.Text),
         NumberValue n => "n" + (n.Number == 0 ? "0" : n.Number.ToString("R", CultureInfo.InvariantCulture)),
-        ListValue l => "[" + string.Join(",", l.Items.Select(Key)) + "]",
-        ObjectValue o => "{" + string.Join(",", o.Values.Select(e => Prefixed("", e.Key) + Key(e.Value))) + "}",
+        ListValue l => "[" + string.Join(",", l.Items.Select(UniqueKey)) + "]",
+        ObjectValue o => "{" + string.Join(",", o.Values.Select(e => Prefixed("", e.Key) + UniqueKey(e.Value))) + "}",
         FileValue f => Prefixed("f", f.Note.Path),
         NoteRefValue r => Prefixed("f", r.Note.Path),
         LinkValue l => Prefixed("l", l.Path),

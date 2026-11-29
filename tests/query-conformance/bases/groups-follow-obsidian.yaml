@@ -1,0 +1,81 @@
+description: A view groups its rows by one property, its groups ordered by value (ASC unless direction says DESC), the group without a value last in both directions; within a group the rows keep the view's sort, and limit cuts the sorted rows before they are grouped, so a group can vanish behind it.
+source: obsidian 1.15.1
+notes:
+  Items/Alpha.md: |
+    ---
+    status: active
+    price: 10
+    done: true
+    ---
+  Items/Beta.md: |
+    ---
+    status: active
+    price: 20
+    done: false
+    ---
+  Items/Gamma.md: |
+    ---
+    status: waiting
+    price: 0
+    done: true
+    ---
+  Items/Delta.md: |
+    ---
+    status: waiting
+    done: false
+    ---
+  Items/Epsilon.md: |
+    ---
+    status: done
+    price: cheap
+    done: true
+    ---
+  Items/Zeta.md: |
+    ---
+    price: 30
+    done: false
+    ---
+base: |
+  filters: file.inFolder("Items")
+  views:
+    - type: table
+      name: Up
+      groupBy: { property: status, direction: ASC }
+      order: [file.name]
+    - type: table
+      name: Down
+      groupBy: { property: status, direction: DESC }
+      order: [file.name]
+    - type: table
+      name: Three
+      groupBy: { property: status, direction: ASC }
+      order: [file.name]
+      limit: 3
+    - type: table
+      name: Dearest three
+      groupBy: { property: status, direction: ASC }
+      order: [file.name]
+      sort:
+        - { property: price, direction: DESC }
+      limit: 3
+runs:
+  - view: Up
+    total: 6
+    columns: [file.name]
+    rows: [[text Alpha], [text Beta], [text Epsilon], [text Delta], [text Gamma], [text Zeta]]
+    groups: [[text active, "2"], [text done, "1"], [text waiting, "2"], [null, "1"]]
+  - view: Down
+    total: 6
+    columns: [file.name]
+    rows: [[text Delta], [text Gamma], [text Epsilon], [text Alpha], [text Beta], [text Zeta]]
+    groups: [[text waiting, "2"], [text done, "1"], [text active, "2"], [null, "1"]]
+  - view: Three
+    total: 6
+    columns: [file.name]
+    rows: [[text Alpha], [text Beta], [text Delta]]
+    groups: [[text active, "2"], [text waiting, "1"]]
+  - view: Dearest three
+    total: 6
+    columns: [file.name]
+    rows: [[text Beta], [text Epsilon], [text Zeta]]
+    groups: [[text active, "1"], [text done, "1"], [null, "1"]]

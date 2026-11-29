@@ -121,6 +121,21 @@ public class QueryCommandTests
     }
 
     [Fact]
+    public async Task Execute_names_each_row_s_group()
+    {
+        _store.AddTextFile("/V/Lists/By kind.base", "filters: file.inFolder(\"People\")\nviews:\n  - type: table\n    name: By kind\n    groupBy: { property: kind, direction: DESC }\n    order: [file.basename]\n");
+
+        Assert.Equal(ShellResult.Ok("""
+            By kind: 3 rows in 2 groups
+            | path | group: kind | file.basename |
+            | --- | --- | --- |
+            | /V/People/Ann.md | friend | Ann |
+            | /V/People/Cleo.md | friend | Cleo |
+            | /V/People/Dora.md | family | Dora |
+            """), await Run("query execute '/V/Lists/By kind.base'"));
+    }
+
+    [Fact]
     public async Task Execute_holds_the_rows_to_the_view_s_filters()
     {
         var result = await Run("query execute /V/Queries/Birthdays.md --param month=11 --param kind=family");

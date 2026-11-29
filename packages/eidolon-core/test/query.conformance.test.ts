@@ -242,10 +242,15 @@ function bases(root: Case): void {
   }
 }
 
-// A run's total, where the case gives one, and the run as the app receives it, where the case gives that: its JSON, in which
+// A run's total and its groups, where the case gives them, and the run as the app receives it, where the case gives that: its JSON, in which
 // a "*" stands for any text (an error's message, which the cells already check).
 function totalAndContract(run: Case, result: QueryResult, views: readonly string[], notes: ReadonlyMap<string, unknown>): void {
   if (run.total !== undefined) expect(String(result.total), `The total of ${result.view}.`).toBe(text(run.total));
+  if (run.groups !== undefined) {
+    const expected = list(run.groups).map(list);
+    const actual = (result.groups ?? []).map((g, i) => `${shown(expected[i]?.[0], g.value)} | ${g.count}`).join("\n");
+    expect(actual, `The groups of ${result.view}.`).toBe(expected.map((g) => `${describeExpected(g[0]!)} | ${text(g[1]!)}`).join("\n"));
+  } else expect(result.groups, `${result.view} has no groupBy.`).toBeNull();
   if (run.contract === undefined) return;
   const expected = JSON.parse(text(run.contract)) as unknown;
   const actual = JSON.parse(JSON.stringify(toRun(result, views, (path) => notes.has(path)))) as unknown;
