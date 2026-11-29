@@ -1,7 +1,7 @@
 # 0035. A note's `summary` and `description` are embedded in every vault
 
 - **Date:** 2026-11-25
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by [0054](0054-any-text-property-can-be-semantic.md) in which properties are embedded
 - **Decided by:** Claude, under Chris's go-ahead to work 0.8.0 ahead (2026-11-25)
 - **Spec:** [Embeddable properties](../superpowers/specs/2026-11-25-embeddable-properties-design.md)
 
