@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Code, Ellipsis, FilePlus, LoaderCircle, RefreshCw, Sheet, Table, Terminal } from "lucide-react";
+import { Code, Ellipsis, SlidersHorizontal, FilePlus, LoaderCircle, RefreshCw, Sheet, Table, Terminal } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 import { titleOf } from "../api/paths";
@@ -92,6 +92,8 @@ export interface BaseBlockProps {
   onShowCode?(position: number | null): void;
   /** A block in a note that isn't a query: its way into one (Q7). */
   onMakeIntoQuery?(): void;
+  /** Opens the "Edit query" dialog on this block (C6); only for people who may write the note. */
+  onEditQuery?(): void;
   /** A warning's position in the code, for the caret in Write (F7). */
   onGoTo?(position: number): void;
   /** Writes a header's sort into the view's `sort:` (R2); only for people who may write the note. */
@@ -133,6 +135,7 @@ export default function BaseBlock(props: BaseBlockProps) {
 
   const menu: MenuItem[] = [
     { label: "Refresh", icon: RefreshCw, onSelect: () => setRefresh((n) => n + 1) },
+    ...(props.onEditQuery ? [{ label: "Edit query…", icon: SlidersHorizontal, onSelect: props.onEditQuery }] : []),
     ...(props.onShowCode ? [{ label: "Show code", icon: Code, onSelect: () => props.onShowCode!(null) }] : []),
     ...(props.onMakeIntoQuery ? [{ label: "Make into query", icon: FilePlus, onSelect: props.onMakeIntoQuery }] : []),
     ...(props.command ? [{ label: "Copy as command", icon: Terminal, onSelect: () => copied.copy(props.command!) }] : []),

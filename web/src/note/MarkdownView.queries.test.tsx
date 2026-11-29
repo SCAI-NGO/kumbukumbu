@@ -23,13 +23,13 @@ afterEach(() => {
 
 const twoBlocks = ["# Review", "", "```base", "views:", "  - type: table", "    name: First", "```", "", "Between.", "", "```base", "views:", "  - type: table", "    name: Second", "```", ""].join("\n");
 
-function show(content: string, { runner, links = [], at = "/", onWriteAt }: { runner: Runner | null; links?: LinkView[]; at?: string; onWriteAt?(offset: number): void }) {
+function show(content: string, { runner, links = [], at = "/", onWriteAt, onEditQuery }: { runner: Runner | null; links?: LinkView[]; at?: string; onWriteAt?(offset: number): void; onEditQuery?(index: number): void }) {
   const { body } = splitFrontmatter(content);
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[at]}>
         <RunnerContext.Provider value={runner}>
-          <NoteQuery path={NOTE} content={content} body={body} inUrl onWriteAt={onWriteAt}>
+          <NoteQuery path={NOTE} content={content} body={body} inUrl onWriteAt={onWriteAt} onEditQuery={onEditQuery}>
             <MarkdownView source={body} links={links} tasksDisabled={false} onToggleTask={vi.fn()} onCreateMissing={vi.fn()} path={NOTE} />
           </NoteQuery>
         </RunnerContext.Provider>
@@ -49,6 +49,22 @@ function recording(fixtures: Record<string, Fixture>) {
 const tables = { views: { First: viewRun(projects) } } satisfies Fixture;
 
 describe("base blocks in a note (5.1, E6)", () => {
+  it("offer Edit query… on the block they are, only where the note may be written (C6)", async () => {
+    const onEditQuery = vi.fn();
+    const user = userEvent.setup();
+    const { runner } = recording({ [NOTE]: { views: { First: viewRun(projects), Second: viewRun(projects) } } });
+    show(twoBlocks, { runner, onEditQuery });
+    await screen.findAllByRole("table");
+    await user.click(screen.getAllByRole("button", { name: "Block menu" })[1]!);
+    await user.click(screen.getByRole("menuitem", { name: "Edit query…" }));
+    expect(onEditQuery).toHaveBeenCalledWith(1);
+    cleanup();
+    show(twoBlocks, { runner });
+    await screen.findAllByRole("table");
+    await user.click(screen.getAllByRole("button", { name: "Block menu" })[0]!);
+    expect(screen.queryByRole("menuitem", { name: "Edit query…" })).not.toBeInTheDocument();
+  });
+
   it("stay their code while the app has no runner", () => {
     show(twoBlocks, { runner: null });
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
