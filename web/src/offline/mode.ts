@@ -62,7 +62,7 @@ const ports: ModePorts = {
 };
 
 let shared: SharedMode | null = null;
-/** This tab sent a failure and nothing has reached Kumbu² since: only then is "reached" worth telling. */
+/** This tab sent a failure and nothing has reached Kumbu² since: then, or while the mode is offline, "reached" is worth telling. */
 let failing = false;
 
 function send(input: ModeInput) {
@@ -96,7 +96,9 @@ export const useOfflineMode = create<OfflineModeState>()((set) => ({
     send({ type: "lost" });
   },
   reached: () => {
-    if (!failing) return;
+    // Also while the mode is offline by another tab's failure: a tab leading after that one closed starts from its
+    // state, and without this tab's word nothing ever tells the mode that Kumbu² answers.
+    if (!failing && !shared?.state.offline) return;
     failing = false;
     send({ type: "reached" });
   },
