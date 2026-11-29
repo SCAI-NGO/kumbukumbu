@@ -118,7 +118,29 @@ Added on the maintainer's request on 2026-11-29: tables arrive from spreadsheets
 - **Formula injection:** a cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return and isn't a plain number is written with a leading `'`, so a spreadsheet shows it as text instead of running it (OWASP's advice for CSV export). *Why:* a note may hold text an agent or a shared vault's member wrote; a plain number like `-5` stays a number.
 - **Offline:** both work offline; nothing leaves the browser.
 
-### 4.7 Not in this editor
+### 4.7 Formats per column
+
+Added on the maintainer's request on 2026-11-29 (ADR 0052). A table here is not a freeform spreadsheet: **one table is one kind of thing, each row one record of it, each column one field**. So a format belongs to a column, never to a cell.
+
+- **Where it lives:** one HTML comment on the line directly above the header row, in the table's prefix (quote markers, indentation):
+
+  ```markdown
+  <!-- kumbu:table cols="text, number:2, currency:EUR, percent:1, date" -->
+  | Item | Weight | Price | Discount | Bought |
+  |---|--:|--:|--:|---|
+  | Tea | 0.25 | 3.5 | 0.1 | 2026-11-29 |
+  ```
+
+  `cols` lists the columns' formats in order; an empty entry or one left off at the end is `text`. *Why a comment:* GitHub, Obsidian, Pandoc and every CommonMark renderer hide it, it travels with the table when the lines are copied, and the note stays plain Markdown (rule 1). Front matter would separate the format from its table and break on two tables; a `%% … %%` comment shows as text outside Obsidian; Pandoc's `{…}` attributes aren't GFM. *Why by position and not by column name:* a renamed column would lose its format, and the editor moves a column's format with it; a hand edit that reorders columns elsewhere has to move the entry too, which is the cost.
+- **The cells hold raw values** (the maintainer, 2026-11-29): a number with a dot as the decimal mark and no grouping (`1234.5`, `-0.75`), a percent as its fraction (`0.1` is 10 %), a date as ISO 8601 (`2026-11-29`). *Why:* raw values read the same in every locale and are what viewing a table as data, a chart and later formulas compute with; a formatted text (`1.234,50 €`) would have to be parsed back by guessing its locale. *Why the fraction for percent:* a formula multiplies by it as it is, as spreadsheets store it. The cost: outside Kumbu² the table shows the raw values.
+- **The formats:** `text` (as before); `number[:d]` with `d` decimals (0 to 6; without, as many as the value has); `currency:XXX[:d]` with an ISO 4217 code (three capital letters) and the currency's own decimals unless `d` is given; `percent[:d]`; `date`. An unknown format or a malformed entry is shown as `text` and kept as it was written. *Why so few:* these are the ones a table of records needs; a time, a duration or a boolean can join later as entries of the same list.
+- **Shown formatted** in Read mode, in the presentation and in the editor's preview: in the browser's language (`de-AT` shows `1.234,50 €`, `en-GB` `€1,234.50`), with `Intl.NumberFormat` and `Intl.DateTimeFormat` (medium date). The header row is never formatted. A cell that isn't a raw value of its column's format (empty aside) is shown as written. *Why the browser's language and not the app's English:* numbers and dates are read in the reader's own conventions, while the UI's words stay English.
+- **In the editor:** each column's strip gets a format control beside the alignment control, its glyph the format (`T`, `#`, the currency's sign, `%`, a calendar), opening a small menu: Text, Number, Currency (with the code, `EUR` first), Percent, Date, and the decimals where they apply. The cells keep showing and taking the raw value (they are its source); a cell that isn't a raw value of its column's format is underlined dotted, its title saying what the column expects ("Not a number: write 1234.5"). Choosing a number, currency or percent format sets the column's alignment to right where it was none, in the same step of Undo. Format changes are steps of the editor's Undo like any other.
+- **Writing it back:** the comment is a line of the block (`blockAt` takes it into the table's block when it stands directly above the header, in the same prefix). It is **untouched unless a format changes** (rule 2: no phantom diff); then it is written new as `<!-- kumbu:table cols="…" -->` with its entries trimmed to the last column that isn't `text`, its other attributes kept as they were. A table whose formats are all `text` again loses the line, unless it holds other attributes. *Why keep unknown attributes:* the comment is the table's metadata line, which later features (formulas among them) extend; an older editor must not drop what a newer one wrote.
+- **CSV:** From CSV… replaces the table and with it the formats (they are reset to `text`; nothing is guessed). To CSV writes the raw values; with the semicolon as delimiter, the decimal mark of number, currency and percent columns is a comma (`1234,5`), as Excel reads it in this region. *Why:* Excel with `;` reads `3.5` as a date.
+- **Robustness:** the comment is read only in its exact form (one line, `kumbu:table`, attributes as `name="value"`); anything else is an ordinary comment, left alone. Currency codes are checked against `/^[A-Z]{3}$/` and `Intl` itself; a code `Intl` refuses falls back to the number.
+
+### 4.8 Not in this editor
 
 No sorting, no formulas in cells, no merged cells, no paste of a spreadsheet's range straight into several cells (From CSV… takes a pasted range), no rendered cells. *Why:* each is its own decision about what a Markdown table is for; the first editor makes tables pleasant to write, it isn't a spreadsheet. 
 
