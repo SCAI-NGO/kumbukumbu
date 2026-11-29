@@ -333,3 +333,35 @@ describe("CSV in the table editor", () => {
     expect(localStorage.getItem("kumbu.csvDelimiter")).toBe(",");
   });
 });
+
+describe("formats in the table editor", () => {
+  it("sets a column's format from its strip, as one step of Undo, aligned right and written into the settings comment", async () => {
+    const { last } = open("| Item | Price |\n|---|---|\n| Tea | 3.5 |");
+    await userEvent.click(screen.getByRole("button", { name: "Format of column B, now text" }));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Format" }), "Currency");
+    expect(screen.getByRole("textbox", { name: "Currency code" })).toHaveValue("EUR");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Decimals" }), "2 decimals");
+    await userEvent.click(screen.getByRole("button", { name: "Set format" }));
+    expect(last()).toBe("<!-- kumbu:table\nformats:\n  Price: currency:EUR:2\n-->\n| Item | Price |\n| --- | ---: |\n| Tea | 3.5 |");
+    expect(screen.getByRole("button", { name: "Format of column B, now currency" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(last()).toBeNull();
+  });
+
+  it("keeps the format as it was on Escape", async () => {
+    const { last } = open("| Item | Price |\n|---|---|\n| Tea | 3.5 |");
+    await userEvent.click(screen.getByRole("button", { name: "Format of column B, now text" }));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Format" }), "Date");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(last()).toBeNull();
+  });
+
+  it("marks a cell that isn't a raw value of its column's format, and offers no format to a column without a name", () => {
+    open("<!-- kumbu:table\nformats:\n  On: date\n-->\n| On | |\n|---|---|\n| 29.11.2026 | x |\n| 2026-11-29 | y |");
+    expect(cell("A2")).toHaveAttribute("aria-invalid", "true");
+    expect(cell("A2")).toHaveAttribute("title", "Not a date: write 2026-11-29");
+    expect(cell("A3")).not.toHaveAttribute("aria-invalid");
+    expect(screen.getByRole("button", { name: "Format of column B, now text" })).toBeDisabled();
+  });
+});

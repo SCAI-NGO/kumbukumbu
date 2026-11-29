@@ -3,6 +3,7 @@ import { isDelimiterRow } from "../blocks";
 import { maskComments } from "../comments";
 import { frontmatterEnd } from "../frontmatterText";
 import { containerPrefix, prepareMath, type Formula } from "../prepareMath";
+import { isClose, isOpen, MAX_LINES, readSettings } from "./tableSettings";
 
 /**
  * A block an editor can open (spec §3.2): a table's lines, or a formula's LaTeX between its dollars or fences.
@@ -136,8 +137,22 @@ function find(source: string): Found[] {
       if (depthOf(row.prefix) !== depth || row.content.trim() === "" || heading.test(row.content) || listItem.test(row.content) || codeFence.test(row.content)) break;
     }
     if (end > i + 2 && blockId.test(split(end - 1).content)) end--;
-    const prefix = sharedPrefix(lines.slice(i, end));
-    if (prefix !== null) found.push({ block: { kind: "table", start: starts[i] + prefix.length, end: lineEnd(end - 1), prefix }, from: starts[i], to: lineEnd(end - 1) });
+    // Its settings comment, ending on the line above, in the same quote and indentation (spec §4.7).
+    let first = i;
+    if (i > 0 && !code[i - 1] && !inMaths[i - 1] && split(i - 1).prefix === header.prefix && isClose(split(i - 1).content)) {
+      for (let j = i - 2; j >= Math.max(0, i - MAX_LINES); j--) {
+        // Its YAML is indented past the prefix, which the lines share.
+        const line = split(j);
+        if (code[j] || inMaths[j] || !lines[j].startsWith(header.prefix) || depthOf(line.prefix) !== depth || isClose(line.content)) break;
+        if (isOpen(line.content)) {
+          if (line.prefix !== header.prefix) break;
+          if (readSettings(lines.slice(j + 1, i - 1).map((l) => l.slice(header.prefix.length).replace(/\r$/, ""))) !== null) first = j;
+          break;
+        }
+      }
+    }
+    const prefix = sharedPrefix(lines.slice(first, end));
+    if (prefix !== null) found.push({ block: { kind: "table", start: starts[first] + prefix.length, end: lineEnd(end - 1), prefix }, from: starts[first], to: lineEnd(end - 1) });
     i = end - 1;
   }
 

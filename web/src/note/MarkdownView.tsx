@@ -10,6 +10,7 @@ import { fileKindOf, fileUrl, inVault, isAttachment, namesKnownFormat, titleOf, 
 import { fileKindIcon } from "../components/fileKindIcon";
 import { download } from "../data/exportUrl";
 import { useErrorTextFor } from "../discreet/errorText";
+import { remarkTableFormats } from "./blocks/remarkTableFormats";
 import { remarkHideBlockIds } from "../reader/blockIds";
 import { drawing } from "../reader/diagramSize";
 import MermaidDiagram from "../reader/MermaidDiagram";
@@ -659,6 +660,8 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
     () =>
       [
         remarkGfm,
+        // Before the wiki links, which show raw HTML as text: a table's settings comment shows nothing.
+        remarkTableFormats,
         // The prepared source keeps the original's offsets and lines, so positions, links and tags hold.
         ...(math ? [math.remarkMath, [remarkRestoreDollars, { original: source }]] : []),
         // Before the tags, which would take the mask for a tag's character.

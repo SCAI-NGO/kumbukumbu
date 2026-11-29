@@ -482,12 +482,10 @@ public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZo
                 stored is null ? null : Local(NoteCreation.Of(stored).At), stored is null ? null : Local(stored.LastWriteAt))] = note.Path;
         }
 
-        // An attachment's oldest state known is when it came into being; the store keeps no other record of that.
         foreach (var file in await StoreAttachments.UnderAsync(notes, vault, ct))
         {
             if (!InObsidian(file.Path)) continue;
-            var created = file.History.Count > 0 ? file.History[^1].WrittenAt : file.LastWriteAt;
-            all[new QueryNote(InVault(file.Path), "", NoProperties, file.Current.Size, Local(created), Local(file.LastWriteAt))] = file.Path;
+            all[new QueryNote(InVault(file.Path), "", NoProperties, file.Current.Size, Local(NoteCreation.Of(file)), Local(file.LastWriteAt))] = file.Path;
         }
 
         return all;

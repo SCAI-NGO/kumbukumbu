@@ -18,6 +18,7 @@ import {
   serialiseTable,
   setAlign,
   setCell,
+  setFormat,
   tableFromRows,
   tableRows,
   tableInsertion,
@@ -261,5 +262,45 @@ describe("a table from rows and back", () => {
 
   it("gives the cells as the grid shows them", () => {
     expect(tableRows(parseTable("| a | b \\| c |\n|---|---|\n| 1 |"))).toEqual([["a", "b | c"], ["1", ""]]);
+  });
+});
+
+describe("a table's formats (spec §4.7)", () => {
+  const withSettings = "<!-- kumbu:table\r\nformats:\r\n  Price:   currency:EUR\r\nsummaries:\r\n  Price: Sum\r\n-->\r\n| Item | Price |\r\n|---|--:|\r\n| Tea | 3.5 |";
+
+  it("reads a column's format by its name, and keeps the comment byte for byte while no format changes", () => {
+    const t = parseTable(withSettings);
+    expect(t.columns.map((c) => c.format)).toEqual(["", "currency:EUR"]);
+    expect(serialiseTable(setCell(t, 1, 0, "Coffee"))).toBe(withSettings.replace("| Tea |", "| Coffee |"));
+    expect(serialiseTable(moveColumn(t, 1, 0)).split("\r\n").slice(0, 6)).toEqual(withSettings.split("\r\n").slice(0, 6));
+  });
+
+  it("writes the comment new when a format changes, keeping the other sections, and aligns a number right", () => {
+    const t = setFormat(parseTable(withSettings), 0, "number:2");
+    expect(serialiseTable(t)).toBe(
+      "<!-- kumbu:table\r\nformats:\r\n  Item: number:2\r\n  Price: currency:EUR\r\nsummaries:\r\n  Price: Sum\r\n-->\r\n| Item | Price |\r\n| ---: | ---: |\r\n| Tea | 3.5 |",
+    );
+  });
+
+  it("keeps a format with its column when the column is renamed, and drops it with the column", () => {
+    const t = parseTable(withSettings);
+    expect(serialiseTable(setCell(t, 0, 1, "Cost"))).toContain("formats:\r\n  Cost: currency:EUR\r\n");
+    expect(serialiseTable(deleteColumn(t, 1))).toBe("<!-- kumbu:table\r\nsummaries:\r\n  Price: Sum\r\n-->\r\n| Item |\r\n| --- |\r\n| Tea |");
+  });
+
+  it("gives a table without settings its comment, and takes it away once every format is text again", () => {
+    const plain = "| a | b |\n|---|---|\n| 1 | 2 |";
+    const dated = setFormat(parseTable(plain), 1, "date");
+    expect(serialiseTable(dated)).toBe("<!-- kumbu:table\nformats:\n  b: date\n-->\n" + plain);
+    expect(serialiseTable(setFormat(parseTable(serialiseTable(dated)), 1, ""))).toBe(plain);
+  });
+
+  it("takes an ordinary comment as no settings, and as no line of the table", () => {
+    expect(parseTable("| a |\n|---|").settings).toBeNull();
+  });
+
+  it("writes a decimal comma for CSV in numeric columns only, the header as it is", () => {
+    const t = parseTable("<!-- kumbu:table\nformats:\n  n.b: number\n-->\n| n.b | t |\n|---|---|\n| 1.5 | 1.5 |");
+    expect(tableRows(t, true)).toEqual([["n.b", "t"], ["1,5", "1.5"]]);
   });
 });

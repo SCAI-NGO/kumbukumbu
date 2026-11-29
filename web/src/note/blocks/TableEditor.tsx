@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Download, FileUp, GripVertical, Highlighter, Minus, Plus, Redo2, TextAlignCenter, TextAlignEnd, TextAlignStart, Undo2, X } from "lucide-react";
+import { Banknote, CalendarDays, Download, FileUp, GripVertical, Hash, Highlighter, Minus, Percent, Plus, Redo2, Type, TextAlignCenter, TextAlignEnd, TextAlignStart, Undo2, X } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { isMac } from "../../palette/usePaletteShortcut";
 import type { BlockEditorProps } from "./BlockOverlay";
+import { isRawValue, parseFormat, type Format } from "./columnFormats";
 import CsvImport from "./CsvImport";
+import FormatMenu from "./FormatMenu";
 import { delimiterName, delimiters, writeCsv, type Delimiter } from "./csv";
 import {
   addColumnsForExtras,
@@ -20,6 +22,7 @@ import {
   serialiseTable,
   setAlign,
   setCell,
+  setFormat,
   tableFromRows,
   tableRows,
   type Align,
@@ -97,6 +100,17 @@ const nextAlign: Record<Align, Align> = { none: "left", left: "centre", centre: 
 const alignIcon = { none: Minus, left: TextAlignStart, centre: TextAlignCenter, right: TextAlignEnd };
 const alignText: Record<Align, string> = { none: "", left: "text-left", centre: "text-center", right: "text-right" };
 
+const formatIcon: Record<Format["kind"], typeof Type> = { text: Type, number: Hash, currency: Banknote, percent: Percent, date: CalendarDays };
+
+// What a cell that isn't a raw value of its column's format should hold (spec §4.7).
+const expected: Record<Format["kind"], string> = {
+  text: "",
+  number: "Not a number: write 1234.5",
+  currency: "Not an amount: write 1234.5",
+  percent: "Not a fraction: write 0.25 for 25 %",
+  date: "Not a date: write 2026-11-29",
+};
+
 type History = { past: Table[]; present: Table; future: Table[] };
 type Drag = { axis: "col" | "row"; from: number; to: number; at: number };
 
@@ -138,6 +152,7 @@ export default function TableEditor({ text, name, onChange }: BlockEditorProps) 
   const [highlight, setHighlight] = useState(readHighlight);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [importing, setImporting] = useState(false);
+  const [formatting, setFormatting] = useState<number | null>(null);
   const [csvDelimiter, setCsvDelimiter] = useState(readCsvDelimiter);
   const grid = useRef<HTMLDivElement>(null);
   // The cell being edited: its typing is one step of Undo until the focus leaves it.
@@ -188,7 +203,7 @@ export default function TableEditor({ text, name, onChange }: BlockEditorProps) 
   // Ctrl/⌘+Z and Ctrl/⌘+Shift+Z are the editor's outside a cell; in one they are the cell's own.
   const onKeyDown = (e: KeyboardEvent) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== "z") return;
-    if (importing || (e.target as HTMLElement).dataset.cell !== undefined) return;
+    if (importing || formatting !== null || (e.target as HTMLElement).dataset.cell !== undefined) return;
     e.preventDefault();
     if (e.shiftKey) redo();
     else undo();
@@ -276,7 +291,7 @@ export default function TableEditor({ text, name, onChange }: BlockEditorProps) 
           <FileUp size={14} aria-hidden />
           From CSV…
         </button>
-        <button type="button" onClick={() => downloadCsv(tableRows(table), csvDelimiter, name ?? "Note")} className={barButton}>
+        <button type="button" onClick={() => downloadCsv(tableRows(table, csvDelimiter === ";"), csvDelimiter, name ?? "Note")} className={barButton}>
           <Download size={14} aria-hidden />
           To CSV
         </button>
@@ -316,6 +331,11 @@ export default function TableEditor({ text, name, onChange }: BlockEditorProps) 
           {table.columns.map((column, c) => {
             const name = columnName(c);
             const AlignIcon = alignIcon[column.align];
+            const format = parseFormat(column.format);
+            const FormatIcon = formatIcon[format.kind];
+            // A format is kept by the column's name (spec §4.7): one without a name, or with another's, can't have one.
+            const header = table.rows[0].cells[c].trim();
+            const unnamed = header === "" ? "Name the column to give it a format" : table.rows[0].cells.some((h, i) => i !== c && h.trim() === header) ? "Another column has this name" : null;
             return (
               <div key={c} data-col={c} className="relative flex h-5 items-center gap-0.5 bg-surface-2 px-1 text-[11px] text-dim">
                 {c === 0 && <Station label="Insert column before A" place="left-0 top-1/2 -translate-x-1/2 -translate-y-1/2" onClick={() => commit(insertColumn(table, 0), cellSelector(0, 0))} />}
@@ -323,6 +343,16 @@ export default function TableEditor({ text, name, onChange }: BlockEditorProps) 
                   <GripVertical size={12} aria-hidden />
                 </button>
                 <span className="flex-1 text-center font-medium">{name}</span>
+                <button
+                  type="button"
+                  aria-label={`Format of column ${name}, now ${format.kind}`}
+                  title={unnamed ?? `Format of column ${name}: ${format.kind}`}
+                  disabled={unnamed !== null}
+                  onClick={() => setFormatting(c)}
+                  className={`${control} disabled:opacity-40`}
+                >
+                  <FormatIcon size={12} aria-hidden />
+                </button>
                 <button type="button" aria-label={`Align column ${name}, now ${column.align}`} title={`Align column ${name}: ${column.align}`} onClick={() => commit(setAlign(table, c, nextAlign[column.align]))} className={control}>
                   <AlignIcon size={12} aria-hidden />
                 </button>
@@ -353,6 +383,8 @@ export default function TableEditor({ text, name, onChange }: BlockEditorProps) 
               </div>
               {row.cells.map((value, c) => {
                 const header = r === 0 && highlight;
+                const kind = parseFormat(table.columns[c].format).kind;
+                const wrong = r > 0 && !isRawValue(value.trim(), table.columns[c].format);
                 return (
                   <div key={c} data-highlight={header || undefined} className={`grid min-w-16 ${header ? "bg-accent/10 font-semibold text-text" : "bg-bg text-text-body"}`}>
                     <span aria-hidden className="invisible col-start-1 row-start-1 whitespace-pre px-2 py-1 text-[16px] leading-normal">
@@ -361,6 +393,8 @@ export default function TableEditor({ text, name, onChange }: BlockEditorProps) 
                     <input
                       aria-label={`${columnName(c)}${r + 1}`}
                       data-cell={`${r}:${c}`}
+                      aria-invalid={wrong || undefined}
+                      title={wrong ? expected[kind] : undefined}
                       data-autofocus={r === 0 && c === 0 ? "" : undefined}
                       value={value}
                       spellCheck={false}
@@ -368,7 +402,7 @@ export default function TableEditor({ text, name, onChange }: BlockEditorProps) 
                       onBlur={() => (session.current = null)}
                       onKeyDown={onCellKey(r, c)}
                       onPaste={onPaste(r, c)}
-                      className={`col-start-1 row-start-1 w-full min-w-0 bg-transparent px-2 py-1 text-[16px] leading-normal caret-accent outline-none focus:outline-2 focus:-outline-offset-2 focus:outline-accent ${alignText[table.columns[c].align]}`}
+                      className={`col-start-1 row-start-1 w-full min-w-0 bg-transparent px-2 py-1 text-[16px] leading-normal caret-accent outline-none focus:outline-2 focus:-outline-offset-2 focus:outline-accent ${alignText[table.columns[c].align]} ${wrong ? "underline decoration-dotted underline-offset-4" : ""}`}
                     />
                   </div>
                 );
@@ -385,6 +419,18 @@ export default function TableEditor({ text, name, onChange }: BlockEditorProps) 
           )}
         </div>
       </div>
+      {formatting !== null && (
+        <FormatMenu
+          column={columnName(formatting)}
+          entry={table.columns[formatting].format}
+          onClose={() => setFormatting(null)}
+          onDone={(entry) => {
+            const c = formatting;
+            setFormatting(null);
+            commit(setFormat(table, c, entry));
+          }}
+        />
+      )}
       {importing && (
         <CsvImport
           onClose={() => setImporting(false)}

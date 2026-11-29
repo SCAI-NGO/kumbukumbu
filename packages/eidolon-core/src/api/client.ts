@@ -59,6 +59,8 @@ export class KumbuApi implements RemoteApi {
     const entries: RemoteEntry[] = view.notes.map((n) => ({
       path: fromApiPath(this.vault, n.path), version: n.version, ...(n.kind === undefined ? {} : { kind: n.kind }),
       ...(typeof n.size === "number" ? { size: n.size } : {}),
+      ...(typeof n.createdAt === "string" ? { createdAt: n.createdAt } : {}),
+      ...(typeof n.writtenAt === "string" ? { writtenAt: n.writtenAt } : {}),
     }));
     if (!view.full) for (const p of view.deleted ?? []) entries.push({ path: fromApiPath(this.vault, p), version: null });
     return {
