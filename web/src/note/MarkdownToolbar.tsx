@@ -32,7 +32,7 @@ const blockButtons = [
  * Write mode's bottom bar (MOBILE_EDITOR §4): insert or wrap at the caret, a table's and a formula's editor (block
  * editors spec §3.4: "Edit …" and highlighted where the caret is in one, `here`, else "Insert …"), Insert template
  * (workspace spec §4), and Done. It sits above the keyboard; the row scrolls where its buttons don't fit. On a
- * desktop the editor toolbar above the text has the formats (`tools` false), and this bar keeps the rest.
+ * desktop the editor toolbar above the text has the formats, the table and the formula (`tools` false), and this bar keeps the rest.
  */
 export default function MarkdownToolbar({
   textarea,
@@ -84,7 +84,8 @@ export default function MarkdownToolbar({
             {tool.label}
           </button>
         ))}
-        {blockButtons.map(({ kind, noun, Icon }) => {
+        {withTools &&
+          blockButtons.map(({ kind, noun, Icon }) => {
           const label = `${here[kind] ? "Edit" : "Insert"} ${noun}`;
           return (
             <button

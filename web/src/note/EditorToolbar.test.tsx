@@ -8,14 +8,26 @@ import EditorToolbar from "./EditorToolbar";
 
 afterEach(cleanup);
 
-function Harness({ initial, onAttach = null, onFocus = () => {} }: { initial: string; onAttach?: (() => void) | null; onFocus?: () => void }) {
+function Harness({
+  initial,
+  onAttach = null,
+  onFocus = () => {},
+  here = { table: false, formula: false },
+  onBlock = () => {},
+}: {
+  initial: string;
+  onAttach?: (() => void) | null;
+  onFocus?: () => void;
+  here?: Record<"table" | "formula", boolean>;
+  onBlock?: (kind: "table" | "formula") => void;
+}) {
   const [value, setValue] = useState(initial);
   const ref = useRef<HTMLTextAreaElement>(null);
   const keys = useRef<((e: KeyboardEvent) => void) | null>(null);
   const onKeys = useCallback((h: (e: KeyboardEvent) => void) => (keys.current = h), []);
   return (
     <>
-      <EditorToolbar textarea={ref} onChange={setValue} onAttach={onAttach} focus={{ on: false, toggle: onFocus }} onRead={() => {}} onKeys={onKeys} />
+      <EditorToolbar textarea={ref} onChange={setValue} onAttach={onAttach} focus={{ on: false, toggle: onFocus }} onRead={() => {}} onKeys={onKeys} here={here} onBlock={onBlock} />
       <textarea aria-label="Markdown source" ref={ref} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => keys.current?.(e)} />
     </>
   );
@@ -31,16 +43,34 @@ function editor(text: string, start: number, end = start, props: Partial<Paramet
 }
 
 describe("the editor toolbar", () => {
-  it("has the groups in the brief's order, and no table or formula button", () => {
+  it("has the groups in the brief's order, Table and Formula last in Insert", () => {
     editor("", 0);
     const bar = screen.getByRole("toolbar", { name: "Formatting" });
     expect(within(bar).getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual(["History", "Heading", "Inline", "Blocks", "Insert", "Cleanup"]);
-    expect(within(bar).queryByRole("button", { name: /table|formula|underline/i })).toBeNull();
+    const insert = within(within(bar).getByRole("group", { name: "Insert" })).getAllByRole("button");
+    expect(insert.map((b) => b.getAttribute("aria-label"))).toEqual(["Code block", "Insert table", "Insert formula"]);
+    expect(within(bar).queryByRole("button", { name: /underline/i })).toBeNull();
   });
 
   it("names every button's shortcut in its tooltip", () => {
     editor("", 0, 0, { onAttach: () => {} });
-    for (const button of within(screen.getByRole("toolbar")).getAllByRole("button")) expect(button.title).toMatch(/\((Ctrl|⌘)[^)]*\)$/);
+    for (const button of within(screen.getByRole("toolbar")).getAllByRole("button")) {
+      if (/^Insert (table|formula)$/.test(button.getAttribute("aria-label") ?? "")) expect(button.title).toBe(button.getAttribute("aria-label"));
+      else expect(button.title).toMatch(/\((Ctrl|⌘)[^)]*\)$/);
+    }
+  });
+
+  it("turns Table and Formula into Edit, highlighted and with Alt+Enter, where the caret is in one, and opens its editor", async () => {
+    const onBlock = vi.fn();
+    editor("", 0, 0, { here: { table: true, formula: false }, onBlock });
+    const table = screen.getByRole("button", { name: "Edit table" });
+    expect(table).toHaveAttribute("aria-pressed", "true");
+    expect(table).toHaveAttribute("aria-keyshortcuts", "Alt+Enter");
+    expect(table.title).toBe("Edit table (Alt+Enter)");
+    expect(screen.getByRole("button", { name: "Insert formula" })).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(table);
+    await userEvent.click(screen.getByRole("button", { name: "Insert formula" }));
+    expect(onBlock.mock.calls).toEqual([["table"], ["formula"]]);
   });
 
   it("lists every button's shortcut in the app's list of shortcuts", () => {

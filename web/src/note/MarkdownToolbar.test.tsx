@@ -12,8 +12,10 @@ function Harness({
   onDone = () => {},
   onBlock = () => {},
   here = { table: false, formula: false },
+  tools = true,
 }: {
   initial: string;
+  tools?: boolean;
   onDone?: () => void;
   onBlock?: (kind: "table" | "formula") => void;
   here?: { table: boolean; formula: boolean };
@@ -23,7 +25,7 @@ function Harness({
   return (
     <>
       <textarea aria-label="Markdown source" ref={ref} value={value} onChange={(e) => setValue(e.target.value)} />
-      <MarkdownToolbar textarea={ref} onChange={setValue} onDone={onDone} onTemplates={() => {}} templatesOpen={false} here={here} onBlock={onBlock} />
+      <MarkdownToolbar textarea={ref} onChange={setValue} onDone={onDone} onTemplates={() => {}} templatesOpen={false} here={here} onBlock={onBlock} tools={tools} />
     </>
   );
 }
@@ -109,6 +111,12 @@ describe("the Markdown toolbar", () => {
     }
     await userEvent.click(screen.getByRole("button", { name: "Insert formula" }));
     expect(onBlock).toHaveBeenCalledWith("formula");
+  });
+
+  it("leaves Table and Formula to the editor toolbar on a desktop, as the formats", () => {
+    render(<Harness initial="" tools={false} />);
+    const names = [...screen.getByRole("toolbar", { name: "Markdown" }).querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? b.textContent);
+    expect(names).toEqual(["Insert template", "Done"]);
   });
 
   it("offers to edit the block the caret is in, highlighted, its title naming Alt+Enter", async () => {

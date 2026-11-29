@@ -25,14 +25,17 @@ import {
   Quote,
   Redo2,
   RemoveFormatting,
+  Sigma,
   SquareCode,
   Strikethrough,
+  Table,
   Undo2,
   type LucideIcon,
 } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Menu, type MenuItem, type MenuSection } from "../components/Menu";
 import { isMac } from "../palette/usePaletteShortcut";
+import type { BlockKind } from "./blocks/BlockOverlay";
 import { calloutIcon, calloutName } from "./calloutIcons";
 import { calloutTypes } from "./callouts";
 import { clearFormatting, formatState, setHeading, toggleBlock, toggleCallout, toggleCodeBlock, toggleInline, toggleLink, type Block, type Inline } from "./format";
@@ -107,6 +110,33 @@ function ToolButton({ name, keys, icon: Icon, active, onClick }: { name: string;
   );
 }
 
+/** Alt+Enter (⌥+Enter), which opens the table's or formula's editor at the caret: the editor's own key, not a Ctrl one. */
+const editBlockText = () => `${isMac() ? "⌥" : "Alt"}+Enter`;
+
+/** Table and Formula (block editors spec §3.4): "Edit …" and highlighted where the caret is in one, else "Insert …". */
+const blockButtons = [
+  { kind: "table", noun: "table", icon: Table },
+  { kind: "formula", noun: "formula", icon: Sigma },
+] as const;
+
+function BlockButton({ name, here, icon: Icon, onClick }: { name: string; here: boolean; icon: LucideIcon; onClick(): void }) {
+  return (
+    <button
+      type="button"
+      aria-label={name}
+      title={here ? `${name} (${editBlockText()})` : name}
+      aria-keyshortcuts={here ? "Alt+Enter" : undefined}
+      aria-pressed={here}
+      onPointerDown={keepFocus}
+      onMouseDown={keepFocus}
+      onClick={onClick}
+      className={`${buttonClass} ${here ? "bg-accent/15" : ""}`}
+    >
+      <Icon size={17} strokeWidth={1.9} aria-hidden />
+    </button>
+  );
+}
+
 /** The shortcut, at the end of a menu item. */
 const Kbd = ({ keys }: { keys: Keys }) => <kbd className="font-sans text-xs text-muted">{keysText(keys)}</kbd>;
 
@@ -123,6 +153,8 @@ export default function EditorToolbar({
   focus,
   onRead,
   onKeys,
+  here,
+  onBlock,
 }: {
   textarea: RefObject<HTMLTextAreaElement | null>;
   onChange(value: string): void;
@@ -133,6 +165,9 @@ export default function EditorToolbar({
   onRead(): void;
   /** Hands the editor the toolbar's shortcuts, for the textarea's keydown. */
   onKeys(handler: (e: ReactKeyboardEvent) => void): void;
+  /** Whether the caret is in a table or a formula, and opening its editor (or a new one's). */
+  here: Record<BlockKind, boolean>;
+  onBlock(kind: BlockKind): void;
 }) {
   // The state at the caret is read on every render: a caret move, a selection or a change renders again.
   const [, refresh] = useReducer((n: number) => n + 1, 0);
@@ -239,6 +274,12 @@ export default function EditorToolbar({
       items: [
         ...(onAttach ? [{ label: "Attachment", icon: Paperclip, onSelect: onAttach, needsConnection: true, after: <Kbd keys={attachKeys} /> }] : []),
         { label: "Code block" + on(state?.codeBlock), icon: SquareCode, onSelect: () => change(toggleCodeBlock), after: <Kbd keys={codeBlockKeys} /> },
+        ...blockButtons.map((b) => ({
+          label: `${here[b.kind] ? "Edit" : "Insert"} ${b.noun}`,
+          icon: b.icon,
+          onSelect: () => onBlock(b.kind),
+          after: here[b.kind] ? <kbd className="font-sans text-xs text-muted">{editBlockText()}</kbd> : undefined,
+        })),
       ],
     },
     cleanup: { heading: "Cleanup", items: [{ label: "Clear formatting", icon: RemoveFormatting, onSelect: () => change(clearFormatting), after: <Kbd keys={clearKeys} /> }] },
@@ -301,6 +342,9 @@ export default function EditorToolbar({
       <>
         {onAttach && <ToolButton name="Attachment" keys={attachKeys} icon={Paperclip} onClick={onAttach} />}
         <ToolButton name="Code block" keys={codeBlockKeys} icon={SquareCode} active={!!state?.codeBlock} onClick={() => change(toggleCodeBlock)} />
+        {blockButtons.map((b) => (
+          <BlockButton key={b.kind} name={`${here[b.kind] ? "Edit" : "Insert"} ${b.noun}`} here={here[b.kind]} icon={b.icon} onClick={() => onBlock(b.kind)} />
+        ))}
       </>
     ),
     cleanup: <ToolButton name="Clear formatting" keys={clearKeys} icon={RemoveFormatting} onClick={() => change(clearFormatting)} />,
