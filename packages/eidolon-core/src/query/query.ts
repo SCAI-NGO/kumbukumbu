@@ -210,7 +210,8 @@ export function baseBlockLines(content: string): Array<{ readonly open: number; 
 
 function blocksOf(content: string): string[] {
   const lines = splitLines(content);
-  return baseBlockLines(content).map((b) => lines.slice(b.open + 1, b.end).join("\n"));
+  // A CRLF note's lines end in "\r"; the YAML library would keep the last one's in its value, which YamlDotNet doesn't.
+  return baseBlockLines(content).map((b) => lines.slice(b.open + 1, b.end).map((l) => (l.endsWith("\r") ? l.slice(0, -1) : l)).join("\n"));
 }
 
 function closes(line: string, fence: string): boolean {

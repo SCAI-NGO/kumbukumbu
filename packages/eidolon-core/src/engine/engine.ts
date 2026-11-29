@@ -3,7 +3,7 @@
 import { conflictCopyText } from "./conflict";
 import { decide, type Action } from "./decide";
 import { makePlan, type Choice, type FirstSyncSummary, type MergePlan } from "./firstSync";
-import { attachmentKind, conflictCopyPath, eligibility, isMarker, MARKER } from "./paths";
+import { attachmentKind, conflictCopyPath, eligibility, isMarker, MARKER, TYPES_FILE } from "./paths";
 import {
   AuthError, OfflineError, RejectedError, VaultChangedError, VaultGoneError,
   type CameBack, type Clock, type FetchPolicy, type FileStat, type MoveResult, type VersionsAnswer, type ConnectionMode, type LocalFiles, type NotSynced, type RemoteApi,
@@ -29,6 +29,12 @@ export interface EngineOptions {
   onFirstSyncCancelled?(): void;
   /** Without one, every attachment under the limit is downloaded. */
   fetchPolicy?: FetchPolicy;
+  /**
+   * The vault's .obsidian/types.json comes down too, so a query here converts values as the server's does (ADR 0053).
+   * Only ever downloaded: Kumbu²'s copy replaces or removes the one here, and nothing of it is sent. The web app's
+   * copy asks for it; the Obsidian plugin doesn't, as Obsidian keeps its own.
+   */
+  typesFile?: boolean;
 }
 
 /** 15 MB per PDF or image, as the server takes them; notes keep their 1 MiB (MAX_BYTES). */
@@ -76,7 +82,13 @@ type Content = string | ArrayBuffer;
  * A PDF, an image or a folder marker: its bytes go through the binary ports. Its version is of the bytes, but a
  * marker's is always MARKER_VERSION: it holds nothing, so only whether it exists counts.
  */
-const isFile = (path: string) => attachmentKind(path) !== null || isMarker(path);
+const isFile = (path: string) => attachmentKind(path) !== null || isMarker(path) || path === TYPES_FILE;
+
+/** The types file's decision: Kumbu²'s copy, whatever is here. Nothing is ever sent. */
+function comeDown(local: Version | null, remote: Version | null): Action {
+  if (remote === null) return local === null ? { kind: "nothing" } : { kind: "trashLocal" };
+  return local === remote ? { kind: "recordBase", version: remote } : { kind: "download" };
+}
 
 export class SyncEngine {
   private readonly o: EngineOptions;
@@ -223,9 +235,13 @@ export class SyncEngine {
     };
   }
 
+  private eligibility(path: string): ReturnType<typeof eligibility> {
+    return eligibility(path, this.supportsAttachments, this.o.typesFile === true);
+  }
+
   localChanged(path: string): void {
     if (this.stopped) return;
-    const kind = eligibility(path, this.supportsAttachments);
+    const kind = this.eligibility(path);
     if (kind === "ignored") return;
     if (kind === "attachment") {
       this.attachments.add(path);
@@ -244,7 +260,7 @@ export class SyncEngine {
 
   localDeleted(path: string): void {
     if (this.stopped) return;
-    const kind = eligibility(path, this.supportsAttachments);
+    const kind = this.eligibility(path);
     if (kind === "attachment") {
       this.attachments.delete(path);
       this.emit();
@@ -258,8 +274,8 @@ export class SyncEngine {
 
   localRenamed(from: string, to: string): void {
     if (this.stopped) return;
-    const fromSync = eligibility(from, this.supportsAttachments) === "sync";
-    const toSync = eligibility(to, this.supportsAttachments) === "sync";
+    const fromSync = this.eligibility(from) === "sync";
+    const toSync = this.eligibility(to) === "sync";
     if (!fromSync || !toSync || isFile(from) !== isFile(to)) {
       // In or out of what syncs (a dot folder, an extension change), or a note becoming a file: a delete and a create.
       this.localDeleted(from);
@@ -469,8 +485,9 @@ export class SyncEngine {
     // A server without attachments lists notes only. With them, a deleted path comes without a kind (the server's
     // `deleted` is a list of paths): its extension says what it was, so syncPath treats it as notes' deletions are.
     const kinds = new Set([undefined, "note", ...(answer.attachments ? ["image", "pdf", "folder"] : [])]);
+    // The types file is listed as a file, a kind left alone otherwise.
     const entries = answer.entries
-      .filter((e) => kinds.has(e.kind))
+      .filter((e) => kinds.has(e.kind) || (this.o.typesFile === true && answer.attachments && keyOf(e.path) === TYPES_FILE))
       .map((e) => ({ key: keyOf(e.path), version: e.version, size: e.size }))
       .sort((a, b) => cmp(a.key, b.key));
     if (isFull) this.remoteSizes.clear();
@@ -562,7 +579,7 @@ export class SyncEngine {
     const sides = new Map<string, { local: Version | null; remote: Version | null }>();
     for (const key of keys) {
       // A marker is never shown, nor asked about (both sides' is the same): the normal decision below syncs it.
-      if (this.state.bases[key] !== undefined || isMarker(key)) continue;
+      if (this.state.bases[key] !== undefined || isMarker(key) || key === TYPES_FILE) continue;
       if (this.leftInKumbu(key, remote.get(key) ?? null)) continue;
       const local = await this.localVersion(key, this.localPathOf.get(key) ?? key);
       // Stays as it is whatever the choice, so it is no part of the question: syncPath lists it.
@@ -663,8 +680,10 @@ export class SyncEngine {
     if (full) this.attachments.clear();
     // Markers are dot files, so in no list: looked for only by a full check, and only where they sync.
     const markers = full && this.supportsAttachments ? await this.o.local.listMarkers() : [];
-    for (const path of [...(await this.o.local.list()), ...markers]) {
-      const kind = eligibility(path, this.supportsAttachments);
+    // A dot file too, in no list: looked at by its path.
+    const types = this.eligibility(TYPES_FILE) === "sync" && (await this.o.local.stat(TYPES_FILE)) !== null ? [TYPES_FILE] : [];
+    for (const path of [...(await this.o.local.list()), ...markers, ...types]) {
+      const kind = this.eligibility(path);
       if (kind === "attachment") this.attachments.add(path);
       if (kind !== "sync") continue;
       const key = keyOf(path);
@@ -680,7 +699,7 @@ export class SyncEngine {
   private async syncPath(key: string, remote: Version | null, damagedPossible: boolean): Promise<void> {
     // Decided now; set again below if Kumbu² still can't hand it over.
     this.unserved.delete(key);
-    if (eligibility(key, this.supportsAttachments) !== "sync" || this.caseClashes.has(key)) {
+    if (this.eligibility(key) !== "sync" || this.caseClashes.has(key)) {
       this.dirty.delete(key);
       return;
     }
@@ -710,7 +729,7 @@ export class SyncEngine {
       // Gone here: nothing left that could be too large.
       if (local === null) this.tooLarge.delete(key);
       const base = this.state.bases[key] ?? null;
-      const action = decide({ local, remote, base, remoteDamagedPossible: damagedPossible });
+      const action = key === TYPES_FILE ? comeDown(local, remote) : decide({ local, remote, base, remoteDamagedPossible: damagedPossible });
       // A change of this device's the server refused is not sent again until the file changes again, the rights change
       // (retryRefused) or the retry's timer comes round.
       const outgoing = action.kind === "upload" || action.kind === "reupload" || action.kind === "deleteRemote";
