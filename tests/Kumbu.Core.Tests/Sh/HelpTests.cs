@@ -60,7 +60,7 @@ public class HelpTests
         Assert.Matches(@"\n  (-a, )?--archive ", details);
         // The tool description keeps its lines short; the help list shows every option.
         Assert.Contains($"\n  {manualUsage} ", Manual.ToolDescription);
-        Assert.Contains($"\n  {listUsage} ", (await Run("help")).Output);
+        Assert.Matches($"\n  {System.Text.RegularExpressions.Regex.Escape(listUsage)}[ \n]", (await Run("help")).Output);
     }
 
     /// <summary>A fragment of the synopsis is in a synopsis line of <c>help command</c> and in the command's line of
@@ -316,12 +316,16 @@ public class HelpTests
     }
 
     [Fact]
-    public async Task No_usage_is_longer_than_graphs()
+    public async Task A_long_usage_stands_on_its_own_line_and_every_summary_in_one_column()
     {
-        // help pads every row to the longest Usage: a longer one would push every summary to the right.
+        // Padding every row to the longest usage (graph's, 118 characters) pushed every summary past an 80-column terminal.
         var graph = new Kumbu.Core.Sh.Commands.GraphCommand(new InMemoryNoteStore());
+        var help = new Kumbu.Core.Sh.Commands.Help(new Dictionary<string, Kumbu.Core.Sh.ICommand>());
+        var output = (await Run("help")).Output;
+        var indent = new string(' ', 2 + Kumbu.Core.Sh.Commands.Help.UsageColumn);
 
-        Assert.Contains($"\n  {graph.Usage}  {graph.Summary}\n", (await Run("help")).Output);
+        Assert.Contains($"\n  {graph.Usage}\n{indent}{graph.Summary}\n", output);
+        Assert.Contains($"\n  {help.Usage.PadRight(Kumbu.Core.Sh.Commands.Help.UsageColumn)}{help.Summary}\n", output);
     }
 
     [Fact]
@@ -347,7 +351,7 @@ public class HelpTests
     public async Task Help_calendar_names_the_vault_of_notifications_and_the_write_forms()
     {
         var row = (await Run("help")).Output.Split('\n').Single(l => l.StartsWith("  calendar ", StringComparison.Ordinal));
-        Assert.StartsWith("  calendar <vault> [--week W|--month M|--from D --to D] [--tag T] | notifications [--tag T] [vault] | set|move|… <note>  ", row);
+        Assert.Equal("  calendar <vault> [--week W|--month M|--from D --to D] [--tag T] | notifications [--tag T] [vault] | set|move|… <note>", row);
         Assert.Contains("\ncalendar notifications [--tag <tag>] [vault]\n", (await Run("help calendar")).Output);
     }
 

@@ -24,7 +24,7 @@ public sealed class ToolMetricsTests(KumbuAppFactory app)
 
         var text = Assert.IsType<TextContentBlock>(help.Content[0]).Text;
         var names = text.Split('\n').SkipWhile(l => l != "Commands:").Skip(1).TakeWhile(l => l.StartsWith("  ", StringComparison.Ordinal))
-            .Select(l => l.Trim().Split(' ')[0]).ToList();
+            .Where(l => l[2] != ' ').Select(l => l.Trim().Split(' ')[0]).ToList();
         Assert.True(new HashSet<string>(names).SetEquals(KumbuMetrics.KnownCommands), string.Join(' ', names));
     }
 

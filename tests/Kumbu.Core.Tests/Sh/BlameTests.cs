@@ -287,7 +287,7 @@ public class BlameTests
     public async Task Its_help_says_who_wrote_what()
     {
         Assert.StartsWith("blame [--lines] <path>[#section]\n  Who wrote what:", (await Run("help blame")).Output);
-        Assert.Matches(@"\n  blame \[--lines\] <path>\[#section\] +who wrote what", (await Run("help")).Output);
+        Assert.Matches(@"\n  blame \[--lines\] <path>\[#section\][ \n]+who wrote what", (await Run("help")).Output);
         Assert.Contains("\n  blame [--lines] <path>          who wrote what", Manual.ToolDescription);
     }
 

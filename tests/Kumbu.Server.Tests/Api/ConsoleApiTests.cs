@@ -324,7 +324,7 @@ public sealed class ConsoleApiTests(KumbuAppFactory app)
         var help = Text(await ConsoleAsync(user, "help"));
 
         var names = help.Split('\n').SkipWhile(l => l != "Commands:").Skip(1).TakeWhile(l => l.StartsWith("  ", StringComparison.Ordinal))
-            .Select(l => l.Trim().Split(' ')[0]).ToList();
+            .Where(l => l[2] != ' ').Select(l => l.Trim().Split(' ')[0]).ToList();
         Assert.NotEmpty(names);
         Assert.All(names.Concat(KumbuMetrics.KnownCommands), n => Assert.True(ConsoleApi.Allowed.Contains(n) ^ ConsoleApi.Refused.Contains(n), n));
         Assert.All(ConsoleApi.Allowed.Concat(ConsoleApi.Refused), n => Assert.Contains(n, KumbuMetrics.KnownCommands));
