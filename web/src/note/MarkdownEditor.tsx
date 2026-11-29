@@ -179,7 +179,7 @@ export default function MarkdownEditor({
     });
   };
   // The block editors (their spec §3): the toolbar follows the caret once it rests; a press or Alt+Enter asks afresh.
-  const blockEditor = useBlockEditor(textarea, change);
+  const blockEditor = useBlockEditor(textarea, change, titleOf(path));
   const [here, setHere] = useState<Record<BlockKind, boolean>>({ table: false, formula: false });
   const blockPause = useRef<ReturnType<typeof setTimeout>>(undefined);
   const followBlocks = useCallback(() => {

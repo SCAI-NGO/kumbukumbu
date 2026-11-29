@@ -9,8 +9,11 @@ import { formulaEditor } from "./FormulaEditor";
 import FormulaPopover from "./FormulaPopover";
 import TableEditor from "./TableEditor";
 
-/** What an editor plugs in with (spec §3.1): the block's text, and its new text as it changes, null while it is unchanged. */
-export type BlockEditorProps = { text: string; onChange(next: string | null): void };
+/**
+ * What an editor plugs in with (spec §3.1): the block's text, and its new text as it changes, null while it is unchanged;
+ * the note's title, for a file the editor saves.
+ */
+export type BlockEditorProps = { text: string; name?: string; onChange(next: string | null): void };
 
 export type BlockKind = "table" | "formula";
 
@@ -35,6 +38,7 @@ function BlockOverlay({
   target,
   around,
   editor: Editor,
+  name,
   onChange,
   onClose,
 }: {
@@ -43,6 +47,7 @@ function BlockOverlay({
   target: Target;
   around?: Around;
   editor: ComponentType<BlockEditorProps>;
+  name?: string;
   onChange(value: string): void;
   onClose(caret: [number, number]): void;
 }) {
@@ -73,7 +78,7 @@ function BlockOverlay({
   return (
     <WindowFrame kind={kind === "table" ? "navigated" : "light"} robust title={titles[kind]} onClose={cancel}>
       <div onKeyDown={onKeyDown} className="flex h-full min-h-0 flex-col">
-        <Editor text={text} onChange={setNext} />
+        <Editor text={text} name={name} onChange={setNext} />
         {changed && (
           <p role="alert" className="mx-4 mb-2 rounded-[12px] border border-line bg-surface-2 px-3.5 py-2 text-sm text-text">
             This {kind} changed in the note meanwhile, so it isn't written. Cancel, and open it again.
@@ -103,11 +108,11 @@ function BlockOverlay({
 }
 
 /**
- * The block editor of a textarea: `edit` opens it on a block, `overlay` is what to render. Once it has closed the
+ * The block editor of a textarea (of the note `name`): `edit` opens it on a block, `overlay` is what to render. Once it has closed the
  * focus is back in the textarea, the caret where the overlay said: after the dialog's own focus return, which goes to
  * whatever opened it.
  */
-export function useBlockEditor(textarea: RefObject<HTMLTextAreaElement | null>, onChange: (value: string) => void) {
+export function useBlockEditor(textarea: RefObject<HTMLTextAreaElement | null>, onChange: (value: string) => void, name?: string) {
   const [open, setOpen] = useState<{ kind: BlockKind; target: Target; editor: ComponentType<BlockEditorProps>; around?: Around } | null>(null);
   const back = useRef<[number, number] | null>(null);
   useEffect(() => {
@@ -129,7 +134,7 @@ export function useBlockEditor(textarea: RefObject<HTMLTextAreaElement | null>, 
       open.kind === "formula" && open.target.kind === "math-inline" ? (
         <FormulaPopover textarea={area} target={open.target} onChange={onChange} onClose={close} />
       ) : (
-        <BlockOverlay textarea={area} kind={open.kind} target={open.target} around={open.around} editor={open.editor} onChange={onChange} onClose={close} />
+        <BlockOverlay textarea={area} kind={open.kind} target={open.target} around={open.around} editor={open.editor} name={name} onChange={onChange} onClose={close} />
       )
     ) : null;
   const edit = (kind: BlockKind, target: Target, around?: Around) =>

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { GripVertical, Highlighter, Minus, Plus, Redo2, TextAlignCenter, TextAlignEnd, TextAlignStart, Undo2, X } from "lucide-react";
+import { Download, FileUp, GripVertical, Highlighter, Minus, Plus, Redo2, TextAlignCenter, TextAlignEnd, TextAlignStart, Undo2, X } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { isMac } from "../../palette/usePaletteShortcut";
 import type { BlockEditorProps } from "./BlockOverlay";
+import CsvImport from "./CsvImport";
+import { delimiterName, delimiters, writeCsv, type Delimiter } from "./csv";
 import {
   addColumnsForExtras,
   deleteColumn,
@@ -18,6 +20,8 @@ import {
   serialiseTable,
   setAlign,
   setCell,
+  tableFromRows,
+  tableRows,
   type Align,
   type Table,
 } from "./tableModel";
@@ -45,6 +49,43 @@ function writeHighlight(on: boolean) {
   }
 }
 
+const csvKey = "kumbu.csvDelimiter";
+
+// To CSV's delimiter is this browser's choice (spec §4.6), semicolon unless changed.
+function readCsvDelimiter(): Delimiter {
+  try {
+    const stored = localStorage.getItem(csvKey);
+    return delimiters.find((d) => d === stored) ?? ";";
+  } catch {
+    return ";";
+  }
+}
+
+function writeCsvDelimiter(d: Delimiter) {
+  try {
+    localStorage.setItem(csvKey, d);
+  } catch {
+    // Not remembered; it holds while the editor is open.
+  }
+}
+
+/** The table as a CSV file, saved by the browser. */
+function downloadCsv(rows: string[][], delimiter: Delimiter, name: string) {
+  const url = URL.createObjectURL(new Blob([writeCsv(rows, delimiter)], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${name} table.csv`;
+  // In the document: Firefox ignores a click on a link outside it.
+  document.body.append(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+  }
+  // Not in the same tick: Safari can lose the download when the URL goes before it started.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 /** A, B, …, Z, AA, AB, …: a column's name in the strip and in the cells' addresses. */
 function columnName(index: number) {
   let name = "";
@@ -60,6 +101,8 @@ type History = { past: Table[]; present: Table; future: Table[] };
 type Drag = { axis: "col" | "row"; from: number; to: number; at: number };
 
 const cellSelector = (r: number, c: number) => `[data-cell="${r}:${c}"]`;
+
+const barButton = "flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-sm text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent";
 
 // A strip's small control: a glyph in text-dim, its ring inside it.
 const control = "flex size-4 flex-none items-center justify-center rounded-[4px] hover:text-text focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-accent";
@@ -87,13 +130,15 @@ function Station({ label, onClick, place }: { label: string; onClick(): void; pl
  * letters above it and of row numbers beside it with the controls, + stations on every boundary, its own Undo and
  * Redo. The Markdown side is `tableModel`; this is its first view.
  */
-export default function TableEditor({ text, onChange }: BlockEditorProps) {
+export default function TableEditor({ text, name, onChange }: BlockEditorProps) {
   // No text is Insert table's: a new table (a blank line it goes on counts as none).
   const isNew = text.trim() === "";
   const [history, setHistory] = useState<History>(() => ({ past: [], present: isNew ? newTable() : parseTable(text), future: [] }));
   const table = history.present;
   const [highlight, setHighlight] = useState(readHighlight);
   const [drag, setDrag] = useState<Drag | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [csvDelimiter, setCsvDelimiter] = useState(readCsvDelimiter);
   const grid = useRef<HTMLDivElement>(null);
   // The cell being edited: its typing is one step of Undo until the focus leaves it.
   const session = useRef<string | null>(null);
@@ -143,7 +188,7 @@ export default function TableEditor({ text, onChange }: BlockEditorProps) {
   // Ctrl/⌘+Z and Ctrl/⌘+Shift+Z are the editor's outside a cell; in one they are the cell's own.
   const onKeyDown = (e: KeyboardEvent) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== "z") return;
-    if ((e.target as HTMLElement).dataset.cell !== undefined) return;
+    if (importing || (e.target as HTMLElement).dataset.cell !== undefined) return;
     e.preventDefault();
     if (e.shiftKey) redo();
     else undo();
@@ -219,14 +264,39 @@ export default function TableEditor({ text, onChange }: BlockEditorProps) {
   };
 
   return (
-    <div onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-none items-center gap-1 border-b border-line px-4 py-1.5">
+    <div onKeyDown={onKeyDown} className="relative flex min-h-0 flex-1 flex-col">
+      <div className="flex flex-none flex-wrap items-center gap-1 border-b border-line px-4 py-1.5">
         <button type="button" aria-label="Undo" title={`Undo (${mod}+Z)`} disabled={history.past.length === 0} onClick={undo} className="flex size-8 items-center justify-center rounded-[8px] text-muted hover:text-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent">
           <Undo2 size={16} aria-hidden />
         </button>
         <button type="button" aria-label="Redo" title={`Redo (${mod}+Shift+Z)`} disabled={history.future.length === 0} onClick={redo} className="flex size-8 items-center justify-center rounded-[8px] text-muted hover:text-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent">
           <Redo2 size={16} aria-hidden />
         </button>
+        <button type="button" onClick={() => setImporting(true)} className={`${barButton} ml-auto`}>
+          <FileUp size={14} aria-hidden />
+          From CSV…
+        </button>
+        <button type="button" onClick={() => downloadCsv(tableRows(table), csvDelimiter, name ?? "Note")} className={barButton}>
+          <Download size={14} aria-hidden />
+          To CSV
+        </button>
+        <select
+          aria-label="CSV delimiter"
+          title="CSV delimiter"
+          value={csvDelimiter}
+          onChange={(e) => {
+            const d = e.target.value as Delimiter;
+            setCsvDelimiter(d);
+            writeCsvDelimiter(d);
+          }}
+          className="h-8 rounded-[8px] border border-line bg-surface-2 px-1.5 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          {delimiters.map((d) => (
+            <option key={d} value={d}>
+              {delimiterName[d]}
+            </option>
+          ))}
+        </select>
         <button
           type="button"
           aria-pressed={highlight}
@@ -234,7 +304,7 @@ export default function TableEditor({ text, onChange }: BlockEditorProps) {
             setHighlight(!highlight);
             writeHighlight(!highlight);
           }}
-          className={`ml-auto flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent ${highlight ? "bg-accent/15" : "text-muted"}`}
+          className={`flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent ${highlight ? "bg-accent/15" : "text-muted"}`}
         >
           <Highlighter size={14} aria-hidden />
           Highlight header
@@ -315,6 +385,15 @@ export default function TableEditor({ text, onChange }: BlockEditorProps) {
           )}
         </div>
       </div>
+      {importing && (
+        <CsvImport
+          onClose={() => setImporting(false)}
+          onImport={(rows) => {
+            setImporting(false);
+            commit(tableFromRows(rows, table), cellSelector(0, 0));
+          }}
+        />
+      )}
       {extras.cells > 0 && (
         <p className="flex-none border-t border-line px-4 py-2 text-sm text-muted">
           {extras.cells === 1 ? "1 cell beyond the header is" : `${extras.cells} cells beyond the header are`} dropped from rows you change.{" "}

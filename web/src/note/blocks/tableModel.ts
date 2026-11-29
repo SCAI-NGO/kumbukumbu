@@ -208,6 +208,25 @@ export function addColumnsForExtras(t: Table): Table {
 }
 
 /**
+ * A table of `rows` (From CSV…, spec §4.6): the first the header, all as wide as the longest, every line written new in
+ * the pipe style and line end of the table it replaces.
+ */
+export function tableFromRows(rows: string[][], old: Table): Table {
+  const width = Math.max(...rows.map((r) => r.length));
+  return {
+    rows: rows.map((r) => ({ cells: [...r, ...Array<string>(width - r.length).fill("")], extra: [], source: null, opened: [], cr: old.cr })),
+    columns: Array.from({ length: width }, () => ({ origin: null, align: "none" as const })),
+    delimiter: null,
+    lead: old.lead,
+    trail: old.trail,
+    cr: old.cr,
+  };
+}
+
+/** The cells as the grid shows them, the header first (To CSV, spec §4.6). */
+export const tableRows = (t: Table) => t.rows.map((r) => r.cells);
+
+/**
  * Where Insert table writes (spec §4.3): on the caret's line when it is empty, else after it; with a blank line before
  * and after where a neighbour has text, which would otherwise run into the table.
  */
