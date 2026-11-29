@@ -3,7 +3,7 @@
 // more ```base blocks) or a .base file. A call's arguments are bound into `this` over the query note's own properties,
 // so the same base renders in Obsidian through the note it is embedded in. The cases are in tests/query-conformance/queries.
 import { fences, frontmatterEnd, splitLines, trim } from "../links/text";
-import { Base, type QueryResult } from "./base";
+import { Base, type QueryResult, type RunSort } from "./base";
 import { QueryError, type QueryWarning } from "./errors";
 import { QueryNote } from "./note";
 import { Properties } from "./properties";
@@ -117,14 +117,15 @@ export class Query {
 
   /** Runs a view (by name; the first when null) with the call's arguments: each name a parameter, each value a text read
    * as the parameter's type (a list takes one per item). A query with meaning throws `meaning-offline`, before it reads a
-   * note: the offline engine holds no vectors and no model. `rows` replaces the view's `limit`, as `Base.run` says. Throws `QueryError`. */
-  run(view: string | null, args: ReadonlyMap<string, readonly string[]>, notes: Iterable<QueryNote>, now: string, rows?: number): QueryResult {
+   * note: the offline engine holds no vectors and no model. `rows` replaces the view's `limit` and `sort` its sort, as `Base.run` says.
+   * Throws `QueryError`. */
+  run(view: string | null, args: ReadonlyMap<string, readonly string[]>, notes: Iterable<QueryNote>, now: string, rows?: number, sort?: RunSort): QueryResult {
     if (this.meaning !== null)
       throw new QueryError("meaning-offline", "The query ranks by meaning, which needs the server: offline there are no vectors to compare.", 0);
     const self = this.bind(args, false);
     const found = view === null ? this.views[0]! : this.views.find((v) => v.view === view);
     if (found === undefined) throw new QueryError("unknown-view", `The query has no view '${view}'.`, 0);
-    return found.base.run(found.view, notes, self, now, rows);
+    return found.base.run(found.view, notes, self, now, rows, sort);
   }
 
   /** Compiles every view without running it (no note is read, no argument needed): by view, in order, the error of each

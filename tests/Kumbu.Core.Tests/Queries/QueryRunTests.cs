@@ -59,4 +59,30 @@ public class QueryRunTests
         Assert.Equal(["Table"], run.Views);
         Assert.Null(run.Limit);
     }
+
+    private static readonly QueryNote[] Numbered =
+        [.. new[] { ("a.md", "---\nn: 2\n---\n"), ("b.md", "---\nn: 1\n---\n"), ("c.md", ""), ("d.md", "---\nn: 3\n---\n") }
+            .Select(n => new QueryNote(n.Item1, n.Item2, Properties.Read(n.Item2, PropertyTypes.None)))];
+
+    private static readonly Base Sorted = Base.Parse("views:\n  - type: table\n    name: T\n    limit: 2\n    order: [file.name, n]\n    sort:\n      - property: file.name\n        direction: DESC\n");
+
+    private static IEnumerable<string> Paths(RunSort? sort, int? rows = null) =>
+        Sorted.Run(null, Numbered, null, Now, TestContext.Current.CancellationToken, rows, sort).Rows.Select(r => r.Note.Path);
+
+    [Fact]
+    public void A_sort_replaces_the_views_before_the_cut_with_empties_last_in_either_direction()
+    {
+        Assert.Equal(["d.md", "c.md"], Paths(null));
+        Assert.Equal(["b.md", "a.md"], Paths(new RunSort("n", "ASC")));
+        Assert.Equal(["d.md", "a.md", "b.md", "c.md"], Paths(new RunSort("n", "DESC"), 10));
+        Assert.Equal(["b.md", "a.md", "d.md", "c.md"], Paths(new RunSort("n", "ASC"), 10));
+    }
+
+    [Fact]
+    public void A_sort_by_a_column_the_view_doesnt_show_is_unknown_column() =>
+        Assert.Equal("unknown-column", Assert.Throws<QueryError>(() => Paths(new RunSort("file.path", "ASC")).ToList()).Code);
+
+    [Fact]
+    public void A_sort_direction_other_than_asc_or_desc_is_refused() =>
+        Assert.Throws<ArgumentException>(() => Paths(new RunSort("n", "desc")).ToList());
 }
