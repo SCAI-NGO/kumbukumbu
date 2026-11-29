@@ -7,6 +7,8 @@ import { neutralWindow, wrapCreateHref } from "./discreet/neutralWindow";
 import { serverVaultProperties } from "./queries/edit/serverVaultProperties";
 import { CellEditingContext, useCellEditing } from "./queries/edit/useCellEditing";
 import { VaultPropertiesContext } from "./queries/edit/vaultProperties";
+import { QueryListContext } from "./queries/queryList";
+import { serverQueryList } from "./queries/serverQueryList";
 import { routes } from "./router";
 
 // A data router: useBlocker (the recovery key's "leave without it?") needs one. On a window of its own, which keeps
@@ -35,7 +37,9 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <VaultPropertiesContext.Provider value={serverVaultProperties}>
         <CellEditingContext.Provider value={useCellEditing}>
-          <RouterProvider router={router} />
+          <QueryListContext.Provider value={serverQueryList}>
+            <RouterProvider router={router} />
+          </QueryListContext.Provider>
         </CellEditingContext.Provider>
       </VaultPropertiesContext.Provider>
     </QueryClientProvider>

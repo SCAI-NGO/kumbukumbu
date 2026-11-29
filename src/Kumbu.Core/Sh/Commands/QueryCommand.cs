@@ -10,11 +10,15 @@ using Kumbu.Core.Sections;
 
 namespace Kumbu.Core.Sh.Commands;
 
+/// <summary>A named query as <c>query ls</c> lists it: its path, its title (the first heading, else the file name), the
+/// first sentence of its prose (null for a <c>.base</c> file or a note without prose) and its parameters.</summary>
+public sealed record ListedQuery(VaultPath Path, string Title, string? Sentence, IReadOnlyList<QueryParam> Params);
+
 /// <summary><c>query</c> (queries spec §7): the named queries, one surface for every one of them, so an agent finds and
 /// calls them as it finds notes. A query runs over every file of its own vault, as Obsidian's Bases do (bases spec
 /// 2026-11-25 §1): its notes, archived ones too, typed by their YAML and the vault's declared types (bases-without-
 /// obsidian-bugs spec §2 item 4), and its other files.</summary>
-public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZone zone, ISearchIndex search) : ICommand
+public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZone zone, ISearchIndex search) : ICommand
 {
     private const string TypesFile = ".obsidian/types.json";
 
@@ -413,6 +417,11 @@ public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZo
     }
 
     // The queries below a scope that say they are one, with the notes they are read from, in path order.
+    /// <summary>The named queries below <paramref name="scope"/>, as <c>query ls</c> lists them, for the web app's
+    /// search, palette and tree (queries UI spec 5.7).</summary>
+    public async Task<IReadOnlyList<ListedQuery>> ListAsync(VaultPath scope, CancellationToken ct) =>
+        [.. (await ListedAsync(scope, ct)).Select(q => new ListedQuery(q.Path, Title(q.Path, q.Query.Note), Query.IsBaseFile(q.Path.Value) ? null : Sentence(q.Query.Note), q.Query.Params))];
+
     private async Task<List<(VaultPath Path, (QueryNote Note, IReadOnlyList<QueryParam> Params) Query)>> ListedAsync(VaultPath scope, CancellationToken ct)
     {
         var listed = new List<(VaultPath, (QueryNote, IReadOnlyList<QueryParam>))>();
@@ -537,6 +546,42 @@ public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZo
         Lines.Split(note.Content).FirstOrDefault(l => l.StartsWith("# ", StringComparison.Ordinal)) is { } heading && !Query.IsBaseFile(path.Value)
             ? heading[2..].Trim()
             : Path.GetFileNameWithoutExtension(path.Name);
+
+    // The first sentence of the note's prose: its first paragraph that is neither a heading nor code, cut after the
+    // first full stop, question or exclamation mark followed by a space, and kept short.
+    private static string? Sentence(QueryNote note)
+    {
+        var lines = Lines.Split(note.Content);
+        var paragraph = new List<string>();
+        var fenced = false;
+        foreach (var line in lines.Skip(Outline.FrontmatterEnd(lines)))
+        {
+            var text = line.Trim();
+            if (text.StartsWith("```", StringComparison.Ordinal) || text.StartsWith("~~~", StringComparison.Ordinal))
+            {
+                if (paragraph.Count > 0) break;
+                fenced = !fenced;
+                continue;
+            }
+
+            if (fenced || text.StartsWith('#')) continue;
+            if (text.Length == 0)
+            {
+                if (paragraph.Count > 0) break;
+                continue;
+            }
+
+            paragraph.Add(text);
+        }
+
+        if (paragraph.Count == 0) return null;
+        var prose = string.Join(' ', paragraph);
+        var end = SentenceEnd().Match(prose);
+        return Clip(end.Success ? prose[..(end.Index + 1)] : prose);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"[.!?](?=\s)")]
+    private static partial System.Text.RegularExpressions.Regex SentenceEnd();
 
     private static string Short(QueryParam p) =>
         $"{p.Name}: {Query.Name(p.Type)}" + (p.Required ? ", required" : p.Default is not null ? $", default {Evaluator.Display(p.Default)}" : "");
