@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { CopyPlus, Flag, FolderInput, History, ListPlus, Star, TextSearch, Trash2, Users, Waypoints } from "lucide-react";
+import { CopyPlus, Flag, FolderInput, History, ListPlus, Presentation, Star, TextSearch, Trash2, Users, Waypoints } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { mayChange, useDuplicateNote, useLevel, useNoteText, useTree, useVaults } from "../api/notes";
@@ -9,6 +9,7 @@ import { useOpenNote } from "./openInPane";
 import { usePublications, usePublishEnabled } from "../api/publications";
 import { useFavourites } from "../api/favourites";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
+import { topDialog } from "../hooks/useDialog";
 import type { MenuItem } from "../components/Menu";
 import { useNoteEntry } from "../calendar/api";
 import { calendarItems, useRemoveFromCalendar, useTaskSwitch } from "../calendar/DateDialog";
@@ -28,6 +29,15 @@ import { useCopied } from "./useCopied";
 
 const HistorySheet = lazy(() => import("../note/HistorySheet"));
 const PublishDialog = lazy(() => import("./PublishDialog"));
+const PresentationView = lazy(() => import("../present/Presentation"));
+
+/** The 1-based source line of the first block of the open note still on screen, in the focused pane where there are two. */
+function lineInView(): number {
+  const pane = document.querySelector<HTMLElement>('[data-pane][aria-current="true"]');
+  const top = Math.max(pane?.getBoundingClientRect().top ?? 0, 0);
+  const block = [...(pane ?? document).querySelectorAll<HTMLElement>("article [data-line]")].find((el) => el.getBoundingClientRect().bottom > top);
+  return block ? Number(block.dataset.line) : 1;
+}
 
 const noteFavourite = (path: string) => ({ kind: "note", vault: vaultOf(path), path: inVault(path) });
 
@@ -62,6 +72,8 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
   const renaming = useEditor((s) => !!path && s.renaming.includes(path));
   const [history, setHistory] = useState<string | null>(null);
   const [publishing, setPublishing] = useState<string | null>(null);
+  /** The note presented, and the line whose slide it starts at (0 for the first, or the one in view). */
+  const [presenting, setPresenting] = useState<{ path: string; text: string; line: number } | null>(null);
   const duplicating = useDuplicateNote();
   /** The copy just made, whose notice is up. */
   const [copy, setCopy] = useState<string | null>(null);
@@ -78,6 +90,7 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
         const gonePath = (path: string | null) => !!path && goneVault(s, vaultOf(path));
         setHistory((path) => (gonePath(path) ? null : path));
         setPublishing((path) => (gonePath(path) ? null : path));
+        setPresenting((p) => (gonePath(p?.path ?? null) ? null : p));
         setCopy((path) => (gonePath(path) ? null : path));
         if (gonePath(failedCopy.current.of ?? null)) failedCopy.current.reset();
       }),
@@ -127,6 +140,29 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
     duplicating.mutate(path, { onSuccess: (copy) => !goneVault(useDiscreet.getState(), vaultOf(copy)) && setCopy(copy) });
   };
 
+  // In Read mode, as Find: the saved text is what is shown. Not in the live preview, whose text is the editor's.
+  const mayPresent = !!path && mode === "read" && !preview && noteText !== undefined;
+  const present = useRef<(fromView: boolean) => void>(() => {});
+  present.current = (fromView) => {
+    if (!path || noteText === undefined) return;
+    // Full screen asked for here, within the key press or the tap: the browser grants it only then. Where it doesn't
+    // (a phone's Safari), the presentation covers the window.
+    document.documentElement.requestFullscreen?.().catch(() => {});
+    setPresenting({ path, text: noteText, line: fromView ? lineInView() : 0 });
+  };
+  // F5 from the first slide, Shift+F5 from the one in view, as presentation programs have it; the page isn't reloaded.
+  // Not over a dialog, nor while typing somewhere.
+  useEffect(() => {
+    if (!mayPresent) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "F5" || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || topDialog()) return;
+      e.preventDefault();
+      present.current(e.shiftKey);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [mayPresent]);
+
   const items: MenuItem[] = path
     ? [
         ...(mode === "read"
@@ -138,6 +174,7 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
               { label: "Who wrote what", icon: Users, onSelect: () => navigate(blameUrl(path)), needsConnection: true },
             ]
           : []),
+        ...(mayPresent ? [{ label: "Start presentation…", icon: Presentation, onSelect: () => present.current(false) }] : []),
         ...(shell.onGraph ? [{ label: "Open graph…", icon: Waypoints, onSelect: () => shell.onGraph!(path) }] : []),
         ...copyItems(path, noteNamesInVault, true, copied.copy),
         // Once the list is read: a change before would replace it. The change lets go of the vault's favourites whose note is gone.
@@ -216,6 +253,13 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
         </LoadBoundary>
       )}
       {marking.question}
+      {presenting && (
+        <LoadBoundary fallback={<LoadFailedSheet onClose={() => setPresenting(null)} />}>
+          <Suspense>
+            <PresentationView path={presenting.path} text={presenting.text} line={presenting.line} onClose={() => setPresenting(null)} />
+          </Suspense>
+        </LoadBoundary>
+      )}
       {publishing && (
         <LoadBoundary fallback={<LoadFailedSheet onClose={() => setPublishing(null)} />}>
           <Suspense>
