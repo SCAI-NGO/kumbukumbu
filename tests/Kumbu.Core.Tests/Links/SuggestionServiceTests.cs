@@ -133,6 +133,18 @@ public class SuggestionServiceTests
     }
 
     [Fact]
+    public async Task Not_related_is_undone_for_a_note_that_is_gone()
+    {
+        // The properties' (x) takes out an entry whose note was deleted since: undoing needs no note to point at.
+        var store = new InMemoryNoteStore(("/Work/a.md", "---\nnot-related: [gone, c]\n---\nText.\n"), ("/Work/c.md", "C\n"));
+        var service = Service(store);
+
+        Ok(await service.NotRelatedAsync("/Work/a.md", "/Work/gone.md", undo: true, Ct));
+        Assert.Equal("---\nnot-related: [c]\n---\nText.\n", await Content(store, "/Work/a.md"));
+        Assert.Equal(ShellErrorKind.NotFound, (await service.NotRelatedAsync("/Work/a.md", "/Work/gone.md", undo: false, Ct)).Kind);
+    }
+
+    [Fact]
     public async Task Not_related_refuses_a_note_whose_frontmatter_does_not_parse()
     {
         const string broken = "---\ntitle: [A\n---\nText.\n";
