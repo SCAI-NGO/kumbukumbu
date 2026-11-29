@@ -107,9 +107,20 @@ Tab and Shift+Tab move to the next and previous cell (Tab on the last cell leave
 
 The Markdown side (§4.1, §4.2) lives in `web/src/note/blocks/tableModel.ts`, apart from the grid: the parsed table (header, rows, alignment, each row's source line) and its serialiser, with no React in it. *Why:* viewing a table as data and making a chart from it are planned, and they read the same model; the grid is only its first view. Nothing else is built for them now.
 
-### 4.6 Not in this editor
+### 4.6 CSV in and out
 
-No sorting, no formulas in cells, no merged cells, no paste of a spreadsheet's range into several cells, no rendered cells. *Why:* each is its own decision about what a Markdown table is for; the first editor makes tables pleasant to write, it isn't a spreadsheet. Paste of a tab-separated range is the first candidate after it (small, and it is how tables arrive from elsewhere).
+Added on the maintainer's request on 2026-11-29: tables arrive from spreadsheets and leave for them, and CSV is how. Both live in the table editor's bar, beside Highlight header, so they work on a table being edited and on a new one (Insert table → **From CSV…**).
+
+- **From CSV…** opens a small dialog over the grid: a text area to paste into and **Choose file…** (`.csv`, `.tsv`, `.txt`). A preview of the first rows shows how it will be read. **Replace table** puts it in place of the grid's content, as one step of the editor's Undo; Done writes it as any change. *Why replace and not merge:* where the rows of a CSV would go in an existing table has no one right answer, and Undo makes replacing safe.
+- **Reading** (`web/src/note/blocks/csv.ts`, no React, test-first): RFC 4180 quoting (`"a ""b"" c"`, a quoted field over several lines), a UTF-8 byte order mark dropped, CRLF and LF. A chosen file is read as UTF-8 where it is valid UTF-8, else as Windows-1252, which Excel writes where it doesn't write UTF-8. **The delimiter is detected** from the first lines: the one of `;`, `,` and tab that gives the same number of fields on most lines, more than one; the preview names it ("Read as semicolon-separated") with a choice to change it. *Why detect:* Excel in Austria and Germany writes `;`, elsewhere `,`, and a paste from a spreadsheet is tab-separated; nobody should have to know which. The first row becomes the header. Rows with fewer fields are filled with empty cells, rows with more widen the table (no cell is dropped on the way in). A line break inside a field becomes a space, as a pasted one does (§4.2); a `|` is escaped by the model as always.
+- **Limits:** at most 1 MiB of text and 10,000 cells, else the dialog says so and imports nothing. *Why:* a note is at most 1 MiB, and a grid of more cells than that is no longer one you edit by hand.
+- **To CSV** downloads the table as `<note title> table.csv`: the cells' text as shown in the grid (`\|` as `|`), quoted where needed (a delimiter, a quote, a line break, a leading or trailing space), CRLF line ends, UTF-8 with a byte order mark. **The delimiter** is a choice beside the button (semicolon, comma, tab), semicolon by default, remembered in this browser. *Why the BOM and the semicolon:* Excel reads a CSV without a BOM in the system's legacy code page (umlauts break) and, in this region, splits on `;`; other programs ignore the BOM.
+- **Formula injection:** a cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return and isn't a plain number is written with a leading `'`, so a spreadsheet shows it as text instead of running it (OWASP's advice for CSV export). *Why:* a note may hold text an agent or a shared vault's member wrote; a plain number like `-5` stays a number.
+- **Offline:** both work offline; nothing leaves the browser.
+
+### 4.7 Not in this editor
+
+No sorting, no formulas in cells, no merged cells, no paste of a spreadsheet's range straight into several cells (From CSV… takes a pasted range), no rendered cells. *Why:* each is its own decision about what a Markdown table is for; the first editor makes tables pleasant to write, it isn't a spreadsheet. 
 
 ## 5. The formula editor
 

@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+/** CSV in and out of the table editor (block editors spec §4.6): no React, rows of plain cell text. */
+
+export type Delimiter = ";" | "," | "\t";
+
+export const delimiters: Delimiter[] = [";", ",", "\t"];
+
+export const delimiterName: Record<Delimiter, string> = { ";": "semicolon", ",": "comma", "\t": "tab" };
+
+/** A note is at most 1 MiB; a grid of more cells than this is no longer one edited by hand. */
+export const MAX_TEXT = 1024 * 1024;
+export const MAX_CELLS = 10_000;
+
+/**
+ * The records of a CSV text (RFC 4180, leniently): a field that starts with a quote runs to the quote that ends it, a
+ * doubled quote inside it is one; a quote elsewhere is text. LF, CRLF and a lone CR end a record, a byte order mark is
+ * dropped, blank lines are skipped. A line break inside a field becomes a space, as a cell holds one line.
+ */
+export function parseCsv(text: string, delimiter: Delimiter): string[][] {
+  const s = text.startsWith("\uFEFF") ? text.slice(1) : text;
+  const records: string[][] = [];
+  let record: string[] = [];
+  let field = "";
+  let i = 0;
+  const endRecord = () => {
+    record.push(field);
+    if (record.length > 1 || record[0].trim() !== "") records.push(record);
+    record = [];
+    field = "";
+  };
+  while (i < s.length) {
+    const ch = s[i];
+    if (ch === '"' && field === "") {
+      i++;
+      while (i < s.length) {
+        if (s[i] === '"') {
+          if (s[i + 1] !== '"') break;
+          field += '"';
+          i += 2;
+        } else field += s[i++];
+      }
+      i++;
+    } else if (ch === delimiter) {
+      record.push(field);
+      field = "";
+      i++;
+    } else if (ch === "\n" || ch === "\r") {
+      endRecord();
+      i += ch === "\r" && s[i + 1] === "\n" ? 2 : 1;
+    } else {
+      field += ch;
+      i++;
+    }
+  }
+  if (field !== "" || record.length > 0) endRecord();
+  return records.map((r) => r.map((f) => f.replace(/\r\n|\r|\n/g, " ")));
+}
+
+/**
+ * The delimiter of a CSV text: of `;`, `,` and tab, the one that gives the same number of fields, more than one, on the
+ * most of its first records (on a tie, the one that splits no quoted field); the comma where none splits a line. *Why:* Excel in Austria and Germany writes `;`,
+ * elsewhere `,`, and a paste from a spreadsheet is tab-separated.
+ */
+export function detectDelimiter(text: string): Delimiter {
+  const sample = text.slice(0, 64 * 1024);
+  let best: { delimiter: Delimiter; score: number } = { delimiter: ",", score: 0 };
+  for (const delimiter of delimiters) {
+    const counts = new Map<number, number>();
+    const records = parseCsv(sample, delimiter).slice(0, 20);
+    for (const r of records) if (r.length > 1) counts.set(r.length, (counts.get(r.length) ?? 0) + 1);
+    // On a tie, the delimiter that leaves no quote in a field: a quote left over is a quoted field split in two.
+    const strays = records.reduce((n, r) => n + r.filter((f) => f.includes('"')).length, 0);
+    const score = Math.max(0, ...counts.values()) * 1000 - strays;
+    if (score > best.score) best = { delimiter, score };
+  }
+  return best.delimiter;
+}
+
+export type CsvRead = { rows: string[][]; delimiter: Delimiter; detected: Delimiter } | { error: string };
+
+/** The rows of a CSV text, read with `delimiter` or the one detected; or why it isn't read (spec §4.6, limits). */
+export function readCsv(text: string, delimiter?: Delimiter): CsvRead {
+  if (text.length > MAX_TEXT) return { error: "This is more than 1 MiB of text, too much for a table in a note." };
+  const detected = detectDelimiter(text);
+  const used = delimiter ?? detected;
+  const rows = parseCsv(text, used);
+  if (rows.length === 0) return { error: "There is nothing to read." };
+  const width = Math.max(...rows.map((r) => r.length));
+  if (width * rows.length > MAX_CELLS) return { error: `This is more than ${MAX_CELLS.toLocaleString("en")} cells, too many for a table in a note.` };
+  return { rows, delimiter: used, detected };
+}
+
+const plainNumber = /^[+-]?(\d+([.,]\d*)?|[.,]\d+)([eE][+-]?\d+)?$/;
+
+/** A cell as a field: a leading `'` where a spreadsheet would run it as a formula (OWASP), quoted where it must be. */
+function field(cell: string, delimiter: Delimiter) {
+  const safe = /^[=+\-@\t\r]/.test(cell) && !plainNumber.test(cell) ? `'${cell}` : cell;
+  return safe.includes(delimiter) || /["\r\n]|^\s|\s$/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+/** The rows as CSV for a spreadsheet: UTF-8 with a byte order mark (Excel reads umlauts then), CRLF line ends. */
+export const writeCsv = (rows: string[][], delimiter: Delimiter) => "\uFEFF" + rows.map((r) => r.map((c) => field(c, delimiter)).join(delimiter) + "\r\n").join("");

@@ -18,6 +18,8 @@ import {
   serialiseTable,
   setAlign,
   setCell,
+  tableFromRows,
+  tableRows,
   tableInsertion,
 } from "./tableModel";
 
@@ -247,5 +249,17 @@ describe("where a new table goes", () => {
     const { target, before, after } = tableInsertion(source, caret);
     expect(target.prefix).toBe("");
     expect(source.slice(0, target.start) + before + "T" + after + source.slice(target.end)).toBe(expected);
+  });
+});
+
+describe("a table from rows and back", () => {
+  it("takes the rows as the header and body, widened to the longest, in the old table's pipe style and line end", () => {
+    const old = parseTable("a | b\r\n--|--\r\n1 | 2");
+    const t = tableFromRows([["Name", "Price"], ["Tea", "3|50", "extra"], ["Coffee"]], old);
+    expect(serialiseTable(t)).toBe("Name | Price |  |\r\n--- | --- | ---\r\nTea | 3\\|50 | extra\r\nCoffee |  |  |");
+  });
+
+  it("gives the cells as the grid shows them", () => {
+    expect(tableRows(parseTable("| a | b \\| c |\n|---|---|\n| 1 |"))).toEqual([["a", "b | c"], ["1", ""]]);
   });
 });

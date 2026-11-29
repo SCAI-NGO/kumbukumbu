@@ -265,3 +265,71 @@ describe("the table editor", () => {
     expect(last()).toBe("| x |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |");
   });
 });
+
+describe("CSV in the table editor", () => {
+  const importCsv = async (csv: string) => {
+    await userEvent.click(screen.getByRole("button", { name: "From CSV…" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "CSV text" }), { target: { value: csv } });
+  };
+
+  it("replaces the table with a pasted CSV, its delimiter detected, as one step of Undo", async () => {
+    const { last } = open();
+    await importCsv("Name;Price\nTea;3,50\nCoffee;\"2|90\"");
+    expect(screen.getByRole("combobox", { name: "Delimiter" })).toHaveDisplayValue("semicolon-separated (detected)");
+    expect(screen.getByRole("table", { name: "Preview" })).toHaveTextContent("NamePriceTea3,50");
+    await userEvent.click(screen.getByRole("button", { name: "Replace table" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(last()).toBe("| Name | Price |\n| --- | --- |\n| Tea | 3,50 |\n| Coffee | 2\\|90 |");
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(last()).toBeNull();
+  });
+
+  it("reads with the delimiter chosen instead", async () => {
+    open();
+    await importCsv("a;b,c\n1;2,3");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Delimiter" }), "comma-separated");
+    await userEvent.click(screen.getByRole("button", { name: "Replace table" }));
+    expect(values().slice(0, 2)).toEqual([["a;b", "c", null], ["1;2", "3", null]]);
+  });
+
+  it("reads a chosen file, in Windows-1252 where it isn't UTF-8", async () => {
+    open();
+    await userEvent.click(screen.getByRole("button", { name: "From CSV…" }));
+    const file = new File([new Uint8Array([0x4b, 0xe4, 0x73, 0x65, 0x3b, 0x50, 0x72, 0x65, 0x69, 0x73, 0x0a, 0x31, 0x3b, 0x32])], "k.csv", { type: "text/csv" });
+    await userEvent.upload(screen.getByLabelText("Choose file…"), file);
+    await userEvent.click(await screen.findByRole("button", { name: "Replace table" }));
+    expect(cell("A1")).toHaveValue("Käse");
+    expect(cell("B2")).toHaveValue("2");
+  });
+
+  it("says why nothing is imported, and Escape closes the dialog only", async () => {
+    const { last } = open();
+    await importCsv(Array.from({ length: 101 }, () => Array(100).fill("x").join(",")).join("\n"));
+    expect(screen.getByRole("alert")).toHaveTextContent("more than 10,000 cells");
+    expect(screen.getByRole("button", { name: "Replace table" })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(last()).toBeNull();
+  });
+
+  it("downloads the table as CSV in the delimiter chosen, and remembers it", async () => {
+    const blobs: Blob[] = [];
+    vi.spyOn(URL, "createObjectURL").mockImplementation((b) => {
+      blobs.push(b as Blob);
+      return "blob:csv";
+    });
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const names: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      names.push(this.download);
+    });
+    render(<TableEditor text={"| a | b \\| c |\n|---|---|\n| =1+1 | x;y |"} name="Groceries" onChange={() => {}} />);
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "CSV delimiter" }), "comma");
+    await userEvent.click(screen.getByRole("button", { name: "To CSV" }));
+    expect(names).toEqual(["Groceries table.csv"]);
+    // The text decoder drops the byte order mark, so its bytes are looked at.
+    expect([...new Uint8Array(await blobs[0].arrayBuffer()).slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    expect(await blobs[0].text()).toBe("a,b | c\r\n'=1+1,x;y\r\n");
+    expect(localStorage.getItem("kumbu.csvDelimiter")).toBe(",");
+  });
+});
