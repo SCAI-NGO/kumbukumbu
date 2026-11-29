@@ -155,6 +155,16 @@ public class SystemSkillsTests
     }
 
     [Fact]
+    public void Synthesize_knowledge_offers_the_proposed_links_and_adds_the_confirmed_ones_visibly()
+    {
+        var text = Skill("synthesize-knowledge");
+        Assert.Contains("end by offering to add the proposed links", text);
+        Assert.Contains(
+            "8. When the user says yes to proposed links, add each to its source note in a sentence of its own that says what connects the two, with a link to the report, and give each edit a message naming the synthesis. Then mark them in the report as added, with the date; a link the user turns down stays there as proposed.",
+            text);
+    }
+
+    [Fact]
     public void Synthesize_knowledge_searches_a_shared_starting_notes_vault_only_unless_asked() =>
         Assert.Contains(
             "Where A lies in a vault shared with others, search that vault only, unless the user asks for more: give its path to every `similar` and `semsearch` below (`similar <A> /<vault> …`).",

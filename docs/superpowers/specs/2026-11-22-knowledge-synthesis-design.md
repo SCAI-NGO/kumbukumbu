@@ -99,6 +99,8 @@ With `--between`: `score 0.71 (0.74 to A, 0.71 to C)  2 steps from A, not connec
 
 Both leave out earlier findings with `--without-tag synthesis/hypothesis`, cap the run at five hypotheses, say for each why it could be wrong, and write one report note tagged `#synthesis/hypothesis` with `source: synthesized` and a review date, the inference in an `[!inferred]` callout, each B link linked to the section it stands in. They never change A or C.
 
+The run ends by offering the proposed links. Those the user says yes to, the agent adds to their source notes, each in a sentence of its own with a link to the report and an edit message naming the synthesis, and marks them in the report as added. Decided by Chris on 2026-11-29 after the first real run ([ADR 0055](../../adr/0055-synthesis-ends-with-the-users-yes-to-its-links.md)), *because* "that is part of the process users should experience": the yes is where a hypothesis becomes the user's knowledge.
+
 It lands as a system skill now (§3.9), so the test rounds of 0.7.0 run it as such.
 
 The hand-test list goes to `/SWE/Kumbu/Tests/` once the release is chosen.
