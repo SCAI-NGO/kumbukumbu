@@ -240,6 +240,61 @@ describe("the engine over the mirror", () => {
     expect(vault.waiting()).toBe(0);
   });
 
+  test("keeps Kumbu²'s times of each file, and the time of a change made here until it is uploaded", async () => {
+    const { mirror } = await setup();
+    let at = Date.parse("2026-11-02T08:00:00Z");
+    const server = new FakeServer(() => at);
+    await server.seed("Plan.md", "v1");
+    await server.seedFile("img/shot.png", png(100));
+    at = Date.parse("2026-11-20T09:30:00Z");
+    await server.agentWrite("Plan.md", "v2");
+    const vault = await mirror.adopt(work.id);
+    const engine = engineFor(vault, server, () => void engine.check(true));
+    await engine.start();
+    await engine.idle();
+    await vi.waitFor(() => expect(vault.entry("img/shot.png")?.local).toBeDefined());
+    await engine.idle();
+    await engine.stop();
+
+    // The note came down today, yet its times are Kumbu²'s: a query's file.ctime and file.mtime are the server's.
+    expect(vault.times("Plan.md")).toEqual({ created: Date.parse("2026-11-02T08:00:00Z"), modified: at });
+    expect(vault.times("img/shot.png")).toEqual({ created: Date.parse("2026-11-02T08:00:00Z"), modified: Date.parse("2026-11-02T08:00:00Z") });
+
+    // Changed here and not yet uploaded: last changed now, created when Kumbu² says; a note made here was created now.
+    const files = vault.files();
+    expect(await files.writeIf("Plan.md", await versionOf("v2"), "v3 offline")).toBe(true);
+    expect(await files.writeIf("Fresh.md", null, "new")).toBe(true);
+    const edited = (await files.stat("Plan.md"))!.mtime;
+    const fresh = (await files.stat("Fresh.md"))!.mtime;
+    expect(vault.times("Plan.md")).toEqual({ created: Date.parse("2026-11-02T08:00:00Z"), modified: edited });
+    expect(vault.times("Fresh.md")).toEqual({ created: fresh, modified: fresh });
+    expect(vault.times("Nowhere.md")).toBeNull();
+
+    // Uploaded, the server's times come back with the next list.
+    at = Date.parse("2026-11-29T21:00:00Z");
+    await engine.start();
+    await engine.idle();
+    await engine.check(true);
+    await engine.idle();
+    expect(vault.times("Plan.md")).toEqual({ created: Date.parse("2026-11-02T08:00:00Z"), modified: at });
+    expect(vault.times("Fresh.md")).toEqual({ created: at, modified: at });
+  });
+
+  test("an older server's list without times leaves the copy's own", async () => {
+    const { mirror } = await setup();
+    const server = new FakeServer(() => Date.parse("2026-11-02T08:00:00Z"));
+    server.times = false;
+    await server.seed("Plan.md", "v1");
+    const vault = await mirror.adopt(work.id);
+    const engine = engineFor(vault, server);
+    await engine.start();
+    await engine.idle();
+    await engine.stop();
+
+    const written = (await vault.files().stat("Plan.md"))!.mtime;
+    expect(vault.times("Plan.md")).toEqual({ created: null, modified: written });
+  });
+
   test("writeIf checks against the editor's unsaved text", async () => {
     const { mirror } = await setup();
     const vault = await mirror.adopt(work.id);

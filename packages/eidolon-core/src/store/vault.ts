@@ -31,8 +31,8 @@ export const SMALL_ATTACHMENT_BYTES = 1_048_576;
 /** A path as the mirror knows it. Neither part: the record is gone. */
 export interface Entry {
   path: string;
-  /** From the last version list: what Kumbu² holds. */
-  remote?: { version: Version; kind?: FileKind; size?: number };
+  /** From the last version list: what Kumbu² holds, and (from a server at 0.8.0 on) when it was created and last written. */
+  remote?: { version: Version; kind?: FileKind; size?: number; createdAt?: string; writtenAt?: string };
   /** What this device holds. `text`: written as a note's text (its version is of the text, newlines normalised). */
   local?: { version: Version; size: number; mtime: number; text: boolean };
   /** Deleted on this device: the one way a path with a base comes to have no bytes here (see VaultMirror.damaged). */
@@ -292,6 +292,21 @@ export class VaultMirror {
     return this.entries.get(path)?.local === undefined && this.state.bases[path] !== undefined;
   }
 
+  /**
+   * When a file held here was created and last changed (ms), as a query's file.ctime and file.mtime: Kumbu²'s times
+   * while the bytes here are Kumbu²'s, this device's write while a change made here hasn't uploaded. A file made here
+   * was created then; an older server's list names no times, so only the copy's own write is known. Null for a path
+   * whose bytes aren't here.
+   */
+  times(path: string): { created: number | null; modified: number } | null {
+    const entry = this.entries.get(path);
+    if (entry?.local === undefined) return null;
+    const remote = entry.remote;
+    const created = remote?.createdAt !== undefined ? Date.parse(remote.createdAt) : remote === undefined ? entry.local.mtime : null;
+    const same = remote?.writtenAt !== undefined && remote.version === entry.local.version;
+    return { created, modified: same ? Date.parse(remote.writtenAt!) : entry.local.mtime };
+  }
+
   /** Changes made here that Kumbu² doesn't have yet: paths whose bytes differ from the agreed version, deletions too. */
   waiting(): number {
     let n = 0;
@@ -409,7 +424,10 @@ export class VaultMirror {
     const listed = new Map<string, RemoteEntry>(answer.entries.map((e) => [e.path, e]));
     const changed = new Map<string, Entry["remote"]>();
     for (const [path, e] of listed) {
-      const remote = e.version === null ? undefined : { version: e.version, ...(e.kind ? { kind: e.kind } : {}), ...(e.size !== undefined ? { size: e.size } : {}) };
+      const remote = e.version === null ? undefined : {
+        version: e.version, ...(e.kind ? { kind: e.kind } : {}), ...(e.size !== undefined ? { size: e.size } : {}),
+        ...(e.createdAt !== undefined ? { createdAt: e.createdAt } : {}), ...(e.writtenAt !== undefined ? { writtenAt: e.writtenAt } : {}),
+      };
       if (JSON.stringify(remote) !== JSON.stringify(this.entries.get(path)?.remote)) changed.set(path, remote);
     }
     if (answer.full) for (const e of this.entries.values()) if (e.remote !== undefined && !listed.has(e.path)) changed.set(e.path, undefined);

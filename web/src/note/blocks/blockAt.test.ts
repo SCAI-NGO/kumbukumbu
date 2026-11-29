@@ -37,6 +37,17 @@ describe("blockAt finds tables", () => {
     expect(blockText(source, block!)).toBe(text);
   });
 
+  it("takes its settings comment directly above into the block, in a quote too, and no other comment", () => {
+    const settings = "<!-- kumbu:table\nformats:\n  b: date\n-->\n";
+    expect(blockAt(settings + table, settings.length + 2)).toEqual({ kind: "table", start: 0, end: settings.length + table.length, prefix: "" });
+    expect(blockAt(settings + table, 3)).toEqual({ kind: "table", start: 0, end: settings.length + table.length, prefix: "" });
+    const quoted = (settings + table).replace(/^/gm, "> ");
+    expect(blockText(quoted, blockAt(quoted, quoted.length)!)).toBe(settings + table);
+    for (const other of ["<!-- a note -->\n", settings + "\n", "<!-- kumbu:table\nformats: [a]\n-->\n"]) {
+      expect(blockAt(other + table, other.length + 2)).toMatchObject({ start: other.length });
+    }
+  });
+
   it("ends at a blank line, a heading, a quote or a list, and leaves a block id below out", () => {
     for (const after of ["\n\nmore", "\n# Next", "\n> quote", "\n- item", "\n^tab", "\n\n^tab"]) {
       const source = table + after;

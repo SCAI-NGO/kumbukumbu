@@ -66,6 +66,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0049](0049-the-editor-toolbar-writes-only-markdown.md) | The editor toolbar writes only Markdown | Accepted |
 | [0050](0050-a-block-editor-writes-back-only-what-changed.md) | A block editor writes back only what changed, as plain Markdown | Accepted |
 | [0051](0051-a-note-is-presented-as-slides-cut-at-its-thematic-breaks.md) | A note is presented as slides cut at its thematic breaks | Accepted |
+| [0052](0052-a-table-keeps-its-settings-in-a-comment-and-raw-values-in-its-cells.md) | A table keeps its settings in a comment above it, and raw values in its cells | Accepted |
 | [0053](0053-a-query-runs-where-its-vaults-data-is.md) | A query runs where its vault's data is | Accepted |
 | [0054](0054-any-text-property-can-be-semantic.md) | Any text property can be semantic, flagged in Kumbu²'s own configuration | Accepted |
 

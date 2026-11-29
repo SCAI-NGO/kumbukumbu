@@ -533,6 +533,33 @@ public sealed class SyncApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Versions_with_attachments_give_each_entry_its_creation_and_last_write()
+    {
+        // The offline copy's file.ctime and file.mtime are the server's, so a query gives the same rows in the tab.
+        var user = await NewAsync(Api);
+        var created = _time.GetUtcNow().UtcDateTime;
+        var version = await user.CreateAsync("a.md", "a\n");
+        var png = await user.CreateFileAsync("shot.png", FileApiTests.Png(4, 4));
+        var cursor = Cursor(await JsonAsync(await user.GetAsync(AttachmentsUrl(user))));
+        _time.Advance(TimeSpan.FromMinutes(10));
+        var written = _time.GetUtcNow().UtcDateTime;
+        using (var put = await user.SendAsync(HttpMethod.Put, user.Url("a.md"), new { content = "b\n", version })) Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+        using (var file = await user.PutFileAsync("shot.png", FileApiTests.Png(8, 8), png)) Assert.True(file.IsSuccessStatusCode);
+
+        var full = (await JsonAsync(await user.GetAsync(AttachmentsUrl(user))))["notes"]!.AsArray();
+        var since = (await JsonAsync(await user.GetAsync(AttachmentsUrl(user, cursor))))["notes"]!.AsArray();
+
+        static DateTime At(JsonNode entry, string field) =>
+            DateTime.Parse(entry[field]!.GetValue<string>(), null, System.Globalization.DateTimeStyles.RoundtripKind);
+        foreach (var entry in full.Concat(since))
+        {
+            Assert.Equal(created, At(entry!, "createdAt"));
+            Assert.Equal(written, At(entry!, "writtenAt"));
+            Assert.Equal(DateTimeKind.Utc, At(entry!, "writtenAt").Kind);
+        }
+    }
+
+    [Fact]
     public async Task Versions_with_attachments_give_each_attachment_its_size()
     {
         // The Obsidian plugin reads a file whole: the size lets it leave one over its limit in Kumbu² instead.
