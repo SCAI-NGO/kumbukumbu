@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The links of a note as written, read as the server reads them (Kumbu.Core Links/NoteLink, WikiLink, MarkdownLink):
 // wikilinks [[target#Heading|alias]] and ![[embed]], and inline Markdown links [text](path) and ![alt](path). Fenced
 // code blocks and inline code don't count; frontmatter does, as Obsidian treats links in properties as links.

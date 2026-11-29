@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // A parsed expression of the Bases language (Kumbu.Core Queries/Expr); `position` is where it starts in the text, for messages.
 import type { Value } from "./value";
 

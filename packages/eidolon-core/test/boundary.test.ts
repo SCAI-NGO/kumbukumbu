@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The Eidolon core's boundary (offline mode design §2a): it is to be taken out of Kumbu² as a library, so its code
 // imports nothing of the web app, of React or of Obsidian, and depends only on packages under permissive licences.
 // The DOM is kept out by tsconfig.json, which gives the code no DOM types; the checks below refuse the ways past both,
@@ -14,7 +14,7 @@ const src = join(root, "src");
 const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { dependencies?: Record<string, string> };
 const dependencies = Object.keys(manifest.dependencies ?? {});
 
-/** Licences that keep relicensing the core under the LGPL open: no copyleft of anyone else's inside it. */
+/** Licences that let the core stay under the LGPL: no copyleft of anyone else's inside it. */
 const PERMISSIVE = new Set(["MIT", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "0BSD", "Unlicense", "CC0-1.0", "BlueOak-1.0.0"]);
 
 function allFiles(dir: string): string[] {

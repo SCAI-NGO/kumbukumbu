@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // What only this engine has inside: the budget of a base's YAML, the nesting of its filters, the depth of an expression,
 // the bounds of a run.
 import { expect, test } from "vitest";

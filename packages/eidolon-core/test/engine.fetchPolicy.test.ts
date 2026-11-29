@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The host's fetch policy (offline mode design §6): which attachments' bytes the engine downloads.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { harness, settle } from "./fakes/harness";

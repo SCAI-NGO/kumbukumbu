@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The order people expect for text, Ü next to U rather than after z (Kumbu.Core Sh/TextOrder.Default): the root
 // collation, which .NET's invariant culture uses, with ties broken by code unit so the order is total.
 

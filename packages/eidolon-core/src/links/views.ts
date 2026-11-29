@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The links of a note as GET /api/links answers them (Kumbu.Server Api/NoteApi LinkView, LinkViewsAsync).
 import { textOrder } from "./order";
 import { parseLinks } from "./parse";

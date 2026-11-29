@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The attachments API (GET/PUT/DELETE /api/files) and how the client and the engine tell a server that has it.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { KumbuApi, type HttpFn, type HttpRequest, type HttpResponse } from "../src/api/client";

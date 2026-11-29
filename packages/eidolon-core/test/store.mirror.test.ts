@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The sealed store (offline mode design §4, §5, §3a): copies and their unlocking, the sealed records, the engine's
 // ports over them, the order of the first download, contact and purge, and the tabs of one browser.
 import { describe, expect, test, vi } from "vitest";

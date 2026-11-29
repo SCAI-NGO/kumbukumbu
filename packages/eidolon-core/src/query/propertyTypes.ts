@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The types a property can be declared with, as Obsidian names them in .obsidian/types.json (Kumbu.Core Queries/PropertyTypes).
 // Obsidian declares them for the whole vault, not per note, so a note's `birthday` is a date because the vault says so,
 // not because of how it is written.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The offline mode (offline mode design §3, §3a "The bar and the mark"): when the app reads from the copy on this
 // device, and when it may go back to the server. Offline only after a failed request with the socket down
 // (`navigator.onLine` is at most a hint, which the host may pass as a failure); online only once the socket is back

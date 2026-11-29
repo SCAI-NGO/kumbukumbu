@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The pieces of a note's text the link parsers share, as the server reads them (Kumbu.Core Sh/Lines, Sections/Outline).
 
 /** Splits on "\n"; one trailing newline ends the last line rather than adding an empty one. */

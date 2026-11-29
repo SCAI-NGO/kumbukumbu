@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // What a device keeps offline (offline mode design §6, §3a "Settings, Offline"): which vaults, which folders whole
 // ("Keep offline"), and the larger attachments opened online, kept within a budget, the least recently opened going
 // first. Sealed in the copy like everything else about notes: folder paths name things (§4.1).

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 import { afterEach, expect, test, vi } from "vitest";
 import type { Choice, MergePlan } from "../src/engine/firstSync";
 import { OfflineError } from "../src/engine/ports";

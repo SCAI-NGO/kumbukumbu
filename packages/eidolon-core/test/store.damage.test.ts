@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The copy against what can happen to the browser's storage: records removed or changed by someone without the key,
 // leftovers of an earlier mirror of a vault, a header that doesn't parse. None of it may trash anything in Kumbu².
 import { describe, expect, test, vi } from "vitest";

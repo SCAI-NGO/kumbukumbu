@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // A note's properties, typed (Kumbu.Core Queries/Properties): a plain scalar reads as what it looks like (YAML 1.2's
 // core schema, and dates) and a quoted one stays text; for a run, a declared type converts a value that fits it cleanly,
 // and any other keeps its own (bases-without-obsidian-bugs spec §2 item 4). The tags property gives its tags with their

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The sealed mirror's cryptography (offline mode design §4.1, §4.2). The host's WebCrypto comes in as a port, in the
 // shape of the few calls used here, so the core sees no DOM: a browser passes `crypto.subtle`, Node its webcrypto's.
 //

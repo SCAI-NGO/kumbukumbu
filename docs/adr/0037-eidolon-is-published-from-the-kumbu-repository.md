@@ -1,8 +1,8 @@
 # 0037. Eidolon is published from the Kumbu² repository, under the LGPL
 
 - **Date:** 2026-11-25
-- **Status:** Proposed
-- **Decided by:** proposed by Claude; Chris decides where the library lives
+- **Status:** Accepted (2026-11-29)
+- **Decided by:** Chris, on Claude's proposal
 - **Spec:** [Eidolon as a library](../superpowers/specs/2026-11-25-eidolon-library-design.md)
 
 ## Context
@@ -23,6 +23,6 @@ Lost: a repository of its own (visibly independent, its own issues, but every pr
 
 ## Consequences
 
-- A tag `eidolon-vX.Y.Z` and a workflow publish it; the npm organisation and its token are the maintainer's to set up.
+- A tag `eidolon-vX.Y.Z` and a workflow publish it, with npm's trusted publishing (OpenID Connect from GitHub Actions) and provenance, so no token is stored anywhere; the npm organisation, the first publish by hand and the trusted publisher's entry are the maintainer's. Decided by Chris on 2026-11-29, because a stored token is a secret that can leak or expire.
 - The package's files carry an LGPL header while the rest of the repository stays AGPL; the boundary test keeps AGPL and GPL code of others out of it.
 - The plugin's version changes when it moves to the package.

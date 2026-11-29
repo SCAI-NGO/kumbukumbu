@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { AuthError, OfflineError, RejectedError, VaultGoneError } from "../src/engine/ports";
 import { versionOf } from "../src/engine/version";

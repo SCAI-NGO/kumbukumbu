@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // Wires a SyncEngine to the fakes, with Vitest's fake timers as the clock.
 import { vi } from "vitest";
 import { SyncEngine } from "../../src/engine/engine";

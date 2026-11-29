@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // Writing into the copy (offline mode design §3, work package 7): the editor's saves, new notes and trashing, the
 // rights of a read-only member, the editor's unsaved text as the copy's Drafts, and the upload once online.
 import { describe, expect, test } from "vitest";

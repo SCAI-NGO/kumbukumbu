@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // Parses an expression of the Bases language (Kumbu.Core Queries/ExpressionParser). Operators bind as in JavaScript, which
 // Obsidian evaluates them with. An expression is anyone's input, an agent's parameters included, so its length and nesting
 // are bounded: a deep nesting is a syntax error, never a stack overflow.

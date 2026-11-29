@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // An unlocked copy ends like a session (offline mode design §3a): after the idle limit without use, `onIdle` runs,
 // which writes unsaved editor text into the copy and locks it. A key in memory without a limit would leave a tab
 // open forever, the laptop left open on a train being exactly what the sealing is for.

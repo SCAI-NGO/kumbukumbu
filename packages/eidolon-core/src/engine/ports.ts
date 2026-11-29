@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The engine's ports and the types every part of the plugin shares.
 
 export type Version = string; // 12 hex chars

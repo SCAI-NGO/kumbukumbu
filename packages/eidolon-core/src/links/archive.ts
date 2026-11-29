@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // A vault's archive (Kumbu.Core Notes/ArchiveFolder): the folder _archive directly in its root, compared ordinally;
 // /Work/Inbox/_archive/ is an ordinary folder.
 

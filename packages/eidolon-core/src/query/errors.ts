@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // What goes wrong with an expression (Kumbu.Core Queries/QueryError).
 
 /** An expression that doesn't parse: what is wrong, and where (`position`, from 0). */

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // What a regular expression's text says before it runs (Kumbu.Core Queries/RegexShape, bases spec 2026-11-25 decision
 // 15). It reads the whole pattern, and only the part of RE2's syntax that the server's engine reads the same way:
 // literals, the escapes \d \D \w \W \s \S \b \B \t \n \r \f \v \xHH and an escaped punctuation mark, classes of those and

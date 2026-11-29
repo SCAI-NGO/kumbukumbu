@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // One vault's sealed mirror (offline mode design §4.1, §5, §3a "The first download"): what Kumbu² lists (the
 // inventory), what this device holds (the bodies), and the engine's state, each a sealed record. It is the engine's
 // LocalFiles and StateStore, and the vault's tree for the offline UI.

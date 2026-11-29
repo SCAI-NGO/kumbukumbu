@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // Reading the mirror offline (offline mode design §3, work package 5): a vault's tree and its notes as the server's
 // `GET /api/vaults/{vault}/tree` and `GET /api/notes/...` answer them, so the host can stand the mirror in for them.
 // Paths are the host's: `/<vault name>/<path in the vault>`, the vault named as it was last seen online.

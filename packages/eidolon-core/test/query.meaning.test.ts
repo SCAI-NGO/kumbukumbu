@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // What the cases can't show offline, where a run with meaning fails: that the meaning and its text still read.
 import { expect, test } from "vitest";
 import { QueryError } from "../src/query/errors";

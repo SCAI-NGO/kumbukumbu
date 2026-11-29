@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // What the TypeScript parser has inside and the shared cases can't show: its limits, where it reports, how it reads a
 // regular expression literal. What an expression gives is in tests/query-conformance/expressions.
 import { expect, test } from "vitest";

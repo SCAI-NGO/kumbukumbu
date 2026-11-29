@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // GET /api/links, answered from the mirror; and the helpers the local index shares with it.
 import { expect, test } from "vitest";
 import { inArchive } from "../src/links/archive";

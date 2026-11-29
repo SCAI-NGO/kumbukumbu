@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // Reading the mirror offline (offline mode design §3, work package 5): the tree from the inventory, notes and
 // attachments from the copy, links resolved in it, vaults found by the name last seen online.
 import { describe, expect, test } from "vitest";

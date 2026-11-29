@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // PDFs and images through the engine, on a server that keeps them: binary sync both ways, conflicts, limits.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { MAX_ATTACHMENT_BYTES } from "../src/engine/engine";

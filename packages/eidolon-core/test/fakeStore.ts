@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The sealed store's ports in memory: a browser's IndexedDB, mirror slot, Web Locks and BroadcastChannel, and Node's
 // WebCrypto as the browser's. Two "tabs" share one FakeBrowser. Not in fakes/, which the Obsidian plugin vendors
 // with the sync code: the store isn't vendored.

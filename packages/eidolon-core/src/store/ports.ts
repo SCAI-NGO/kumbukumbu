@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The sealed store's ports (offline mode design §2a): storage, the mirror slot, and what tabs share. The crypto port
 // is in crypto.ts. A browser fills them with IndexedDB, fetch, Web Locks and a BroadcastChannel.
 import type { Clock } from "../engine/ports";

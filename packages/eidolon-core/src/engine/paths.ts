@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // Paths between the Obsidian vault and the server, and the names derived from them.
 import { versionOfSync } from "./version";
 

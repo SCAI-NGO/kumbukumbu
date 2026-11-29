@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "description": "The client-side data layer of Kumbu²: sync and the sealed store, and later the local index and the tools.",
   "type": "module",
-  "license": "AGPL-3.0-or-later",
+  "license": "LGPL-3.0-or-later",
   "exports": {
     "./*": "./src/*.ts"
   },

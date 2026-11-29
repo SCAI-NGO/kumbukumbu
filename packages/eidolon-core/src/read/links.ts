@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // A note's links resolved in the mirror, as `GET /api/links` answers them (offline mode design §3: wiki links and
 // embeds resolved locally, by the server's rules ported to links/).
 import type { SealedMirror } from "../store/mirror";

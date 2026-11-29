@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // Writing into a vault's mirror while offline (offline mode design §3, work package 7): the editor's saves, new notes
 // and trashing, each a change the engine uploads once online, as it does an edit made in Obsidian. A note changed in
 // Kumbu² meanwhile ends as a conflict copy beside it, by the engine's rules. The editor's unsaved text is the copy's

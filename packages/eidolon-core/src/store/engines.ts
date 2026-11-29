@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The sync engines of an unlocked copy (offline mode design §3, §6): one per vault the device keeps, run by the one
 // tab that leads the copy, with the download order and the device's choice as their fetch policy, and the budget for
 // attachments opened online kept after every change of either.

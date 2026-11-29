@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // One row per rule, a tag and a non-tag each, as the server's tests have them (Kumbu.Core.Tests Tags/TagReaderTests): the
 // rules are Obsidian's, and the port reads a note's tags the same way.
 import { expect, test } from "vitest";
