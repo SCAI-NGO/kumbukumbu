@@ -15,7 +15,7 @@ import { followVaults } from "./discreet/state";
 import { useOfflineCopy } from "./offline/copy";
 import { openCopy, useOfflineMode } from "./offline/mode";
 import ForgotPassword from "./routes/ForgotPassword";
-import { Moved, SettingsMoved } from "./routes/settings/redirects";
+import { Moved, MovedTo, SettingsMoved } from "./routes/settings/redirects";
 import SignIn from "./routes/SignIn";
 import { useEditor } from "./state/editor";
 import { useSession } from "./state/session";
@@ -165,16 +165,23 @@ export const routes: RouteObject[] = [
             children: [
               { path: "/", element: null },
               { path: "/notes/:vault/*", element: null },
-              { path: "/whats-on", handle: { window: true }, lazy: lazyPage(() => import("./calendar/WhatsOnPage")) },
               // Across the vaults the session shows: no vault in the address, so none of a discreet one reaches it.
               { path: "/recent", handle: { window: true }, lazy: lazyPage(() => import("./recent/RecentPage")) },
-              // What she published, across her own vaults: no vault in the address, as Recent.
-              { path: "/published", handle: { window: true }, lazy: lazyPage(() => import("./published/PublishedPage")) },
-              // Across the vaults the session shows, as Recent; the choice kept per device names types, never a vault.
-              { path: "/callouts", handle: { window: true }, lazy: lazyPage(() => import("./callouts/CalloutsPage")) },
               { path: "/console", handle: { window: true }, lazy: lazyPage(() => import("./console/ConsolePage")) },
+              { path: "/shortcuts", handle: { window: true }, lazy: lazyPage(() => import("./shortcuts/ShortcutsPage")) },
               // A vault's route: a discreet note's address stays `/discreet` (neutralWindow.ts).
               { path: "/blame/:vault/*", handle: { window: true }, lazy: lazyPage(() => import("./blame/BlamePage")) },
+              // What is the person's own, across the vaults the session shows: no vault in the address, as Recent.
+              {
+                lazy: lazyPage(() => import("./me/MeWindow")),
+                handle: { window: true },
+                children: [
+                  { path: "/me/whats-on", lazy: lazyPage(() => import("./calendar/WhatsOnPage")) },
+                  { path: "/me/published", lazy: lazyPage(() => import("./published/PublishedPage")) },
+                  // The choice kept per device names types, never a vault.
+                  { path: "/me/callouts", lazy: lazyPage(() => import("./callouts/CalloutsPage")) },
+                ],
+              },
               {
                 lazy: lazyPage(() => import("./routes/settings/SettingsWindow")),
                 handle: { window: true },
@@ -190,15 +197,9 @@ export const routes: RouteObject[] = [
                   { path: "/settings/external", lazy: lazyPage(() => import("./routes/settings/External")) },
                   { path: "/settings/security", lazy: lazyPage(() => import("./routes/settings/Security")) },
                   { path: "/settings/data", lazy: lazyPage(() => import("./routes/settings/Data")) },
+                  { path: "/settings/admin/:tab", lazy: lazyPage(() => import("./routes/settings/Admin")) },
+                  { path: "/settings/admin", element: <Navigate to="/settings/admin/users" replace /> },
                   { path: "/settings/about", lazy: lazyPage(() => import("./routes/settings/About")) },
-                ],
-              },
-              {
-                lazy: lazyPage(() => import("./routes/admin/AdminWindow")),
-                handle: { window: true },
-                children: [
-                  { path: "/admin/users", lazy: lazyPage(() => import("./routes/admin/Users")) },
-                  { path: "/admin/invitations", lazy: lazyPage(() => import("./routes/admin/Invitations")) },
                 ],
               },
               // The addresses before the settings were a window, in bookmarks and older links: windows too, so that
@@ -209,6 +210,13 @@ export const routes: RouteObject[] = [
               { path: "/keys", handle: { window: true }, element: <Navigate to="/settings/access/keys" replace /> },
               { path: "/skills/:tab", handle: { window: true }, element: <Moved to="skills" /> },
               { path: "/skills", handle: { window: true }, element: <Navigate to="/settings/skills/installed" replace /> },
+              // The pages before the Me window, and Admin before it was in the settings.
+              { path: "/me", handle: { window: true }, element: <Navigate to="/me/whats-on" replace /> },
+              { path: "/whats-on", handle: { window: true }, element: <MovedTo to="/me/whats-on" /> },
+              { path: "/published", handle: { window: true }, element: <MovedTo to="/me/published" /> },
+              { path: "/callouts", handle: { window: true }, element: <MovedTo to="/me/callouts" /> },
+              { path: "/admin/:tab", handle: { window: true }, element: <Moved to="admin" /> },
+              { path: "/admin", handle: { window: true }, element: <Navigate to="/settings/admin/users" replace /> },
             ],
           },
           { path: "/n/:vaultId/*", lazy: lazyPage(() => import("./routes/DeepLink")) },

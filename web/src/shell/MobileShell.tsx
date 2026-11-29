@@ -50,6 +50,8 @@ import TreeDrawer, { sidebarId, type DeleteSubject, type VaultSheet } from "./Tr
 import { useNoteActions } from "./useNoteActions";
 import { useNoteMenuKey } from "./useNoteMenuKey";
 import { startWrite } from "./ModeToggle";
+import { useShortcutsKey } from "../shortcuts/useShortcutsKey";
+import { useConsoleShortcut } from "./useConsoleShortcut";
 import { useOpenNote } from "./openInPane";
 import Pane, { useNoteAccess } from "./Pane";
 import { usePaneUrl } from "./usePaneUrl";
@@ -419,6 +421,8 @@ export default function MobileShell() {
   }, [graphColumn, graphDialogAllowed, toggleGraph, shownNote]);
 
   usePaletteShortcut();
+  useConsoleShortcut();
+  useShortcutsKey();
 
   // The URL says which notes are open, the left pane's and the right one's (`beside`); the store follows it when it
   // changes (a link, back and forward, a reload). Only then: after signing out, the store is empty while this URL is

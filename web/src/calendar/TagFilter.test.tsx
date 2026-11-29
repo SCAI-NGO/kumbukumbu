@@ -90,7 +90,7 @@ describe("the tag filter", () => {
         return json(200, { items, count: items.length, overdue: false, vaults: [], couldntRead: 0, couldntReadVaults: [] });
       },
     });
-    const router = renderApp("/whats-on");
+    const router = renderApp("/me/whats-on");
     await screen.findByRole("link", { name: "Zahnarzt" });
     await filter("kumbu");
     await waitFor(() => expect(router.state.location.search).toBe("?tag=kumbu"));
@@ -121,7 +121,7 @@ function whatsOnServer() {
 describe("the tag filter of What's on, while discreet vaults are shown", () => {
   it("while discreet vaults are shown, What's on narrows by tag and the address stays as it was", async () => {
     const { asked } = whatsOnServer();
-    const router = renderApp("/whats-on");
+    const router = renderApp("/me/whats-on");
     await screen.findByRole("link", { name: "Zahnarzt" });
     await waitFor(() => expect(useDiscreet.getState().revealed).toBe(true));
     await filter("kumbu");
@@ -136,12 +136,12 @@ describe("the tag filter of What's on, while discreet vaults are shown", () => {
   const openShown = async () => {
     const { at } = whatsOnServer();
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const router = renderApp("/whats-on", queryClient);
+    const router = renderApp("/me/whats-on", queryClient);
     await screen.findByRole("link", { name: "Zahnarzt" });
     await waitFor(() => expect(useDiscreet.getState().revealed).toBe(true));
     const hide = async () => {
       at.shown = false;
-      await act(() => hideAgain(queryClient, router.navigate, { tell: false, pathname: "/whats-on" }));
+      await act(() => hideAgain(queryClient, router.navigate, { tell: false, pathname: "/me/whats-on" }));
     };
     return { router, hide };
   };
@@ -165,7 +165,7 @@ describe("the tag filter of What's on, while discreet vaults are shown", () => {
 
   it("a tag in the address before they were shown stays shown", async () => {
     const { asked } = whatsOnServer();
-    const router = renderApp("/whats-on?tag=kumbu");
+    const router = renderApp("/me/whats-on?tag=kumbu");
     await waitFor(() => expect(useDiscreet.getState().revealed).toBe(true));
     expect(await screen.findByRole("button", { name: "#kumbu (show everything)" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Zahnarzt" })).not.toBeInTheDocument();
@@ -178,19 +178,19 @@ describe("the tag filter of What's on, while discreet vaults are shown", () => {
 
   it("a note opened from What's on, narrowed, takes the tag along on its way back", async () => {
     whatsOnServer();
-    const router = renderApp("/whats-on");
+    const router = renderApp("/me/whats-on");
     await screen.findByRole("link", { name: "Zahnarzt" });
     await waitFor(() => expect(useDiscreet.getState().revealed).toBe(true));
     await filter("kumbu");
     await waitFor(() => expect(screen.queryByRole("link", { name: "Zahnarzt" })).not.toBeInTheDocument());
     await userEvent.click(screen.getByRole("link", { name: "Weekly report" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Work/Weekly%20report.md"));
-    expect(cameFromOf(router.state.location.state, "/Work/Weekly report.md")).toEqual({ label: "What's on", to: "/whats-on", tag: "kumbu" });
+    expect(cameFromOf(router.state.location.state, "/Work/Weekly report.md")).toEqual({ label: "What's on", to: "/me/whats-on", tag: "kumbu" });
   });
 
   it("back on What's on with the tag it took along, it narrows by it again, the address untouched", async () => {
     const { asked } = whatsOnServer();
-    const router = renderApp({ pathname: "/whats-on", state: keptTagState("kumbu") });
+    const router = renderApp({ pathname: "/me/whats-on", state: keptTagState("kumbu") });
     await waitFor(() => expect(useDiscreet.getState().revealed).toBe(true));
     expect(await screen.findByRole("button", { name: "#kumbu (show everything)" })).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: "Weekly report" })).toBeInTheDocument();
@@ -201,7 +201,7 @@ describe("the tag filter of What's on, while discreet vaults are shown", () => {
 
   it("a tag taken along by an earlier page load isn't taken up", async () => {
     whatsOnServer();
-    renderApp({ pathname: "/whats-on", state: { keptTag: { tag: "kumbu", load: "an earlier load" } } });
+    renderApp({ pathname: "/me/whats-on", state: { keptTag: { tag: "kumbu", load: "an earlier load" } } });
     await waitFor(() => expect(useDiscreet.getState().revealed).toBe(true));
     expect(await screen.findByRole("link", { name: "Zahnarzt" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "#kumbu (show everything)" })).not.toBeInTheDocument();

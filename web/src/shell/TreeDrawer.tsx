@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Archive, CalendarClock, CalendarDays, Camera, ChevronRight, Columns2, Download, Ellipsis, Eye, EyeOff, FilePlus, Flag, Folder, FolderInput, FolderMinus, FolderPlus, History, Images, KeyRound, Link2, LogOut, Pencil, Settings, Share2, Shield, Sparkles, SquareKanban, SquareTerminal, Trash2, Upload, Users, Waypoints } from "lucide-react";
+import { Archive, CalendarClock, CalendarDays, Camera, ChevronRight, CircleHelp, CircleUserRound, Columns2, Download, Ellipsis, Eye, EyeOff, FilePlus, Flag, Folder, FolderInput, FolderMinus, FolderPlus, History, Images, Link2, LogOut, Pencil, Settings, Sparkles, SquareKanban, SquareTerminal, Trash2, Upload, Users, Waypoints } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
@@ -32,6 +32,7 @@ import { goneVault, useDiscreet } from "../discreet/state";
 import { useEditor } from "../state/editor";
 import { useWide } from "../hooks/useWide";
 import { useOpenNote } from "./openInPane";
+import { labelOf } from "../shortcuts/registry";
 import { isPhone } from "../update/InstallHint";
 import { extOf, photoName } from "../upload/photoName";
 import { useSession } from "../state/session";
@@ -441,9 +442,6 @@ function ResizeHandle({ sidebar, onDragging }: { sidebar: ReturnType<typeof useS
 }
 
 function AccountRow() {
-  const role = useSession((s) => s.user?.role);
-  // Off, nothing can be published; what is out is still in the Published window (palette, /published) to withdraw.
-  const publishEnabled = usePublishEnabled();
   const navigate = useNavigate();
   // The drawer's state outlives the page: left open, it would be open again on the way back to the notes.
   const close = () => useEditor.getState().setOverlay("none");
@@ -496,49 +494,41 @@ function AccountRow() {
     navigate("/signin", { replace: true });
   };
 
-  const link = "flex min-h-11 items-center gap-1.5 rounded-[8px] px-2 text-sm text-text-body focus-visible:outline-2 focus-visible:outline-accent aria-disabled:opacity-40";
+  const link = "flex min-h-11 items-center gap-2 rounded-[8px] px-2 text-sm text-text-body hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent aria-disabled:opacity-40";
   // Offline, the pages that need a connection keep their place, dimmed, with the reason (offline mode design §3a); a
   // link can't be disabled, so it goes nowhere then. Settings stays, opening on its Offline page, which works offline.
   const reach = offline ? { "aria-disabled": true, title: NEEDS_CONNECTION, onClick: (e: MouseEvent) => e.preventDefault() } : { onClick: close };
+  // Domain decides where a function lives, frequency only how it is reached (ADR 0048): What's on is a shortcut
+  // to its tab in Me, not a home of its own; what is used least sits in the row at the bottom, without a heading.
   return (
-    <nav aria-label="Account" className="flex flex-wrap items-center gap-x-1">
-      <Link to="/whats-on" {...reach} className={link}>
+    <nav aria-label="Account" className="flex flex-col">
+      <Link to="/me/whats-on" {...reach} className={link}>
         <CalendarClock size={16} aria-hidden className="text-muted" />
-        What's on
+        <span className="flex-1">What's on</span>
         <Badge count={badge.count} overdue={badge.overdue} />
       </Link>
-      <Link to="/settings/skills/installed" {...reach} className={link}>
-        <Sparkles size={16} aria-hidden className="text-muted" />
-        Skills
+      <Link to="/me/whats-on" {...reach} className={link}>
+        <CircleUserRound size={16} aria-hidden className="text-muted" />
+        Me …
       </Link>
-      <Link to="/settings/access/keys" {...reach} className={link}>
-        <KeyRound size={16} aria-hidden className="text-muted" />
-        Access
-      </Link>
-      {publishEnabled && (
-        <Link to="/published" {...reach} className={link}>
-          <Share2 size={16} aria-hidden className="text-muted" />
-          Published
-        </Link>
-      )}
       <Link to={offline ? "/settings/offline" : "/settings/appearance"} onClick={close} className={link}>
         <Settings size={16} aria-hidden className="text-muted" />
-        Settings
+        Settings …
       </Link>
-      <Link to="/console" {...reach} className={link}>
-        <SquareTerminal size={16} aria-hidden className="text-muted" />
-        Console
-      </Link>
-      {(role === "admin" || role === "primary_admin") && (
-        <Link to="/admin/users" {...reach} className={link}>
-          <Shield size={16} aria-hidden className="text-muted" />
-          Admin
+      <div role="group" aria-label="Help, console and sign-out" className="mt-1 flex items-center border-t border-line pt-1">
+        {/* The keyboard's shortcuts for now; a manual later. It needs no connection. */}
+        <Link to="/shortcuts" onClick={close} aria-label="Keyboard shortcuts" title={`Keyboard shortcuts (${labelOf("shortcuts")})`} className={`${link} justify-center`}>
+          <CircleHelp size={16} aria-hidden className="text-muted" />
         </Link>
-      )}
-      <button type="button" onClick={() => void signOut()} className={`${link} ml-auto`}>
-        <LogOut size={16} aria-hidden className="text-muted" />
-        Sign out
-      </button>
+        <Link to="/console" {...reach} {...(offline ? {} : { title: `Console (${labelOf("console")})` })} className={link}>
+          <SquareTerminal size={16} aria-hidden className="text-muted" />
+          Console
+        </Link>
+        <button type="button" onClick={() => void signOut()} className={`${link} ml-auto`}>
+          <LogOut size={16} aria-hidden className="text-muted" />
+          Sign out
+        </button>
+      </div>
       {failed && (
         <p role="alert" className="w-full px-2 pb-1 text-sm text-text">
           Couldn't sign out. Try again.
