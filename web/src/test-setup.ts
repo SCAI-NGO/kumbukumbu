@@ -1,4 +1,6 @@
 import "@testing-library/jest-dom/vitest";
+import { configure, getConfig } from "@testing-library/react";
+import * as React from "react";
 import { afterEach } from "vitest";
 import { resetOfflineMode } from "./offline/mode";
 import { startOver } from "./shell/lastNote";
@@ -27,6 +29,17 @@ Object.defineProperty(globalThis, "WebSocket", { value: undefined, configurable:
 // No server answers in the tests. A request a test didn't stub (often one still on its way from the test before)
 // fails as a bug would, not as a lost network: Node's fetch would fail with a TypeError, the offline mode's signal.
 globalThis.fetch = () => Promise.reject(new Error("No server in the tests: stub fetch."));
+
+// user-event sends the focus events of an element's focus() through act() (Testing Library's eventWrapper). A dialog
+// focuses its first control in an effect; when that effect runs in the tail of an awaited act(), as React flushes
+// what is left (act's queue still open, its depth back to 0), a new act() flushes that queue from inside React's own
+// work: "Should not already be working", and the error boundary remounts the page, the dialog gone. With a queue
+// open the event runs as it is, and the act that owns the queue flushes what it schedules; inside a nested act() that
+// is what React does anyway.
+const reactInternals = (React as unknown as { __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { actQueue: unknown[] | null } })
+  .__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+const actWrapped = getConfig().eventWrapper;
+configure({ eventWrapper: (event) => (reactInternals.actQueue !== null ? event() : actWrapped(event)) });
 
 // The last note a test opened would open on start in the next one, and each test is a new page load.
 afterEach(() => {
