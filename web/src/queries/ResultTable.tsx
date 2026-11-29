@@ -29,6 +29,8 @@ export default function ResultTable(props: {
   /** The groups collapsed on this device, by `groupKey`. */
   collapsed: readonly string[];
   onToggleGroup(key: string): void;
+  /** The field that edits a cell in place, where it may be edited (5.6); null keeps the cell as it is. */
+  editCell?(row: QueryRun["rows"][number], column: string, index: number): ReactNode | null;
 }) {
   const { result, rows, caption, dimmed } = props;
   const [errors, setErrors] = useState<Set<string>>(new Set());
@@ -186,7 +188,7 @@ export default function ResultTable(props: {
               );
             return (
               <td key={ci} className={`border-b border-line px-3 py-1.5 align-middle ${alignsEnd(cell) ? "text-right tabular-nums" : ""}`}>
-                {content}
+                {props.editCell?.(r, cols[ci]!, ci) ?? content}
               </td>
             );
           })}
