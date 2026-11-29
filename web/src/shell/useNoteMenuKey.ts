@@ -70,6 +70,8 @@ export function useNoteMenuKey(path: string | null): { at: MenuPoint; close(): v
       }
       const { overlay, mode, caretAt } = useEditor.getState();
       if (topDialog() || overlay !== "none" || document.querySelector('[role="menu"]')) return;
+      // A result row of a query block opens its own note's menu (queries spec F8).
+      if (document.activeElement?.closest("[data-row-menu]")) return;
       const at = mode === "write" ? (caretAt?.() ?? null) : atDockButton();
       if (!at) return;
       e.preventDefault();
