@@ -55,6 +55,36 @@ function wholeNumber(text: string): number | null {
   return n >= -2147483648 && n <= 2147483647 ? n : null;
 }
 
+// The keys a view may have in Obsidian 1.15.1: those of every view, then the options of Table (rowHeight), Cards, List
+// and Kanban (spec §0b item 6). Kumbu² shows a table only, so a table's own option is ignored without a word, and another
+// type's options go with that type's view-type warning.
+const VIEW_KEYS = new Set([
+  "type", "name", "filters", "order", "sort", "limit", "groupBy", "summaries", "columnSize",
+  "rowHeight",
+  "cardSize", "image", "imageFit", "imageAspectRatio",
+  "markers", "indentProperties", "separator",
+  "columnWidth",
+]);
+
+const LATER: ReadonlyMap<string, string> = new Map([
+  ["cards", "Cards view arrives in Kumbu² 1.0; shown as a table until then."],
+  ["list", "List view arrives in a later Kumbu²; shown as a table until then."],
+  ["kanban", "Kanban view arrives in a later Kumbu²; shown as a table until then."],
+]);
+
+// What Kumbu² leaves out of a view it shows as a table: its type, if not a table, and the keys no view type has.
+function viewWarnings(view: YamlMap): QueryWarning[] {
+  const warnings: QueryWarning[] = [];
+  const type = scalarOf(view, "type");
+  if (type !== null && type !== "table")
+    warnings.push({ code: "view-type", message: LATER.get(type) ?? `Kumbu² has no '${type}' view; shown as a table.`, expression: type, position: 0 });
+  for (const [key] of view.entries) {
+    const name = key.kind === "scalar" ? key.value : "";
+    if (!VIEW_KEYS.has(name)) warnings.push({ code: "view-option", message: `Kumbu² knows no view option '${name}'; it is ignored.`, expression: name, position: 0 });
+  }
+  return warnings;
+}
+
 export class Base {
   private constructor(
     private readonly filters: YamlNode | undefined,
@@ -170,7 +200,7 @@ export class Base {
       rows: kept.slice(0, cut).map((r) => ({ note: r.scope.note, cells: cells.map((c) => evaluator.evaluate(c, r.scope)) })),
       total: kept.length,
       limit,
-      warnings: [...evaluator.warnings, ...sortWarnings],
+      warnings: [...(view === null ? [] : viewWarnings(view)), ...evaluator.warnings, ...sortWarnings],
     };
   }
 }
