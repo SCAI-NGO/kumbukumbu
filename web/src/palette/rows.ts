@@ -48,6 +48,7 @@ export function commandRows({ admin, shared, marketplaces, external }: { admin: 
     go("open.recent", "Open", "Recent", "/recent"),
     go("open.whatson", "Open", "What's on", "/whats-on"),
     go("open.published", "Open", "Published", "/published"),
+    go("open.callouts", "Open", "Callouts", "/callouts"),
     go("open.console", "Open", "Console", "/console"),
     ...schemes.map((s) => command(`scheme.${s.id}`, "Colour scheme", s.name, { scheme: s.id })),
   ];
