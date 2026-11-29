@@ -2,6 +2,14 @@
 
 What changed for the people who use and run Kumbu², per release. Older releases are described in their pull requests.
 
+## 0.7.1 (2026-11-29)
+
+A small fix for 0.7.0: publishing a note reads its title in steady time.
+
+### Fixed
+
+- **A published copy's title is found without delay** (#372). The pattern that reads a published copy's title from its first heading now runs on the non-backtracking engine, as the outline's does, so a heading with a long run of spaces no longer slows publishing down. Every title stays as it was.
+
 ## 0.7.0 (2026-11-29)
 
 Kumbu² works offline: the web app keeps the vaults you choose, sealed in the browser, to read and write without a connection.
