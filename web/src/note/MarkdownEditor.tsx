@@ -1,32 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-} from "react";
-import {
-  useBlocker,
-  type BlockerFunction,
-  type Location,
-} from "react-router-dom";
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useBlocker, type BlockerFunction, type Location } from "react-router-dom";
 import { versionOf } from "eidolon-core/engine/version";
 import { api, HttpError, isRefusal } from "../api/client";
 import { useMayChange, useSaveNote, type NoteView } from "../api/notes";
 import { besideOf, folderOf, inVault, titleOf, vaultOf } from "../api/paths";
 import { goneVault, useDiscreet } from "../discreet/state";
 import { LeaveDialog } from "../components/shownOnce";
-import {
-  createOffline,
-  offlineWrites,
-  useNotKeptHere,
-  useOfflineDraft,
-} from "../offline/writing";
+import { createOffline, offlineWrites, useNotKeptHere, useOfflineDraft } from "../offline/writing";
 import { useDesktop } from "../hooks/useDesktop";
 import { topDialog } from "../hooks/useDialog";
 import { useOffline } from "../offline/mode";
@@ -40,13 +22,7 @@ import { tableInsertion } from "./blocks/tableModel";
 import { newFormula } from "./blocks/formulaValue";
 import { caretOf, headOf } from "./caretOf";
 import { lineStart } from "./clickToSource";
-import {
-  BarButton,
-  ChangeText,
-  ElsewhereBar,
-  GoneText,
-  type useChangedElsewhere,
-} from "./ChangedElsewhere";
+import { BarButton, ChangeText, ElsewhereBar, GoneText, type useChangedElsewhere } from "./ChangedElsewhere";
 import ConflictToast, { ConflictDiff } from "./ConflictToast";
 import EditorToolbar from "./EditorToolbar";
 import { useLinkCompletion } from "./LinkCompletion";
@@ -58,12 +34,8 @@ import { useAutosave } from "./useAutosave";
 
 /** Where the line below a note's heading starts, when the note (after its frontmatter) is that heading alone; else null. */
 function belowOnlyHeading(text: string): number | null {
-  const heading = /^(?:---\r?\n[\s\S]*?\r?\n---\r?\n)?# [^\r\n]*\r?\n/.exec(
-    text,
-  );
-  return heading && text.slice(heading[0].length).trim() === ""
-    ? heading[0].length
-    : null;
+  const heading = /^(?:---\r?\n[\s\S]*?\r?\n---\r?\n)?# [^\r\n]*\r?\n/.exec(text);
+  return heading && text.slice(heading[0].length).trim() === "" ? heading[0].length : null;
 }
 
 /**
@@ -71,17 +43,13 @@ function belowOnlyHeading(text: string): number | null {
  * `beside`, which only a note's URL has.
  */
 const keepsPane = (side: Side, from: Location, to: Location) =>
-  side === "left"
-    ? from.pathname === to.pathname
-    : to.pathname.startsWith("/notes/") &&
-      besideOf(to.search) === besideOf(from.search);
+  side === "left" ? from.pathname === to.pathname : to.pathname.startsWith("/notes/") && besideOf(to.search) === besideOf(from.search);
 
 /** How long the caret rests before the toolbar follows it into a block or out of one, as the live preview waits for typing. */
 const BLOCK_PAUSE_MS = 250;
 
 /** The innermost block of a kind that holds the selection. */
-const blockOf = (blocks: Block[], kind: BlockKind) =>
-  blocks.findLast((b) => (b.kind === "table") === (kind === "table")) ?? null;
+const blockOf = (blocks: Block[], kind: BlockKind) => blocks.findLast((b) => (b.kind === "table") === (kind === "table")) ?? null;
 
 /**
  * Write mode (MOBILE_EDITOR §4, §7): the raw Markdown in a plain textarea (16 px, so iOS doesn't zoom), saved as
@@ -105,9 +73,7 @@ export default function MarkdownEditor({
   const queryClient = useQueryClient();
   const [draft] = useState(() => {
     const { draft } = useEditor.getState();
-    const mine =
-      draft?.path === path &&
-      draft.username === useSession.getState().user?.username;
+    const mine = draft?.path === path && draft.username === useSession.getState().user?.username;
     return mine && draft.text !== note.content ? draft : null;
   });
   const autosave = useAutosave(
@@ -116,51 +82,22 @@ export default function MarkdownEditor({
     // into the copy on this device, which the offline sign-in opened.
     (content, version, options) =>
       useSession.getState().user || offlineWrites()
-        ? save
-            .mutateAsync({ content, version, ...options })
-            .catch((e: unknown) => {
-              // Refused for the level (a role lowered, the board's structure, the vault closing): by its code, never its text.
-              if (isRefusal(e))
-                useEditor
-                  .getState()
-                  .setRefused({ path, code: e.code, at: Date.now() });
-              throw e;
-            })
+        ? save.mutateAsync({ content, version, ...options }).catch((e: unknown) => {
+            // Refused for the level (a role lowered, the board's structure, the vault closing): by its code, never its text.
+            if (isRefusal(e)) useEditor.getState().setRefused({ path, code: e.code, at: Date.now() });
+            throw e;
+          })
         : Promise.reject(new Error("Signed out")),
     draft,
   );
-  const {
-    value,
-    status,
-    conflict,
-    change,
-    saveNow,
-    flush,
-    keepMine,
-    reload,
-    offer,
-    stop,
-    resume,
-    release,
-    retry,
-    unresolved,
-    unsaved,
-    savedText,
-  } = autosave;
+  const { value, status, conflict, change, saveNow, flush, keepMine, reload, offer, stop, resume, release, retry, unresolved, unsaved, savedText } = autosave;
   // Offline, the engine reads the unsaved text; a download that replaced the note under it is offered as online.
   useOfflineDraft(path, {
     text: () => unsaved()?.text ?? null,
     flush,
     replaced: (content) => {
-      if (content === null)
-        void queryClient.invalidateQueries({
-          queryKey: ["note", path],
-          exact: true,
-        });
-      else
-        void versionOf(content).then(
-          (version) => offer({ content, version }) && setDiff(true),
-        );
+      if (content === null) void queryClient.invalidateQueries({ queryKey: ["note", path], exact: true });
+      else void versionOf(content).then((version) => offer({ content, version }) && setDiff(true));
     },
   });
   const openNote = useOpenNote();
@@ -169,8 +106,7 @@ export default function MarkdownEditor({
   const textarea = useRef<HTMLTextAreaElement>(null);
   const [initialScroll] = useState(() => takeScrollTop?.());
   useLayoutEffect(() => {
-    if (initialScroll && textarea.current)
-      textarea.current.scrollTop = initialScroll;
+    if (initialScroll && textarea.current) textarea.current.scrollTop = initialScroll;
   }, [initialScroll]);
   const [diff, setDiff] = useState(false);
   // A version written elsewhere is shown, never put in place of the user's text; "Keep writing" hides it.
@@ -194,10 +130,7 @@ export default function MarkdownEditor({
       try {
         if (offlineWrites()) await createOffline(target, text);
         else {
-          const { response } = await api.PUT("/api/notes/{vault}/{path}", {
-            params: { path: { vault: vaultOf(target), path: inVault(target) } },
-            body: { content: text },
-          });
+          const { response } = await api.PUT("/api/notes/{vault}/{path}", { params: { path: { vault: vaultOf(target), path: inVault(target) } }, body: { content: text } });
           if (response.status === 409) continue;
           if (!response.ok) break;
         }
@@ -206,38 +139,25 @@ export default function MarkdownEditor({
         break;
       }
       release();
-      void queryClient.invalidateQueries({
-        queryKey: ["tree", vaultOf(target)],
-      });
+      void queryClient.invalidateQueries({ queryKey: ["tree", vaultOf(target)] });
       openNote(target, { side, mode: "write" });
       return;
     }
     setKeepProblem("Couldn't save it as a new note. Copy the text instead.");
   };
-  const copy = () =>
-    void navigator.clipboard
-      ?.writeText(value)
-      .catch(() =>
-        setKeepProblem(
-          "Couldn't copy the text. Select it and copy it by hand.",
-        ),
-      );
+  const copy = () => void navigator.clipboard?.writeText(value).catch(() => setKeepProblem("Couldn't copy the text. Select it and copy it by hand."));
   const viewNewer = async () => {
     await queryClient.refetchQueries({ queryKey: ["note", path], exact: true });
     const fresh = queryClient.getQueryData<NoteView>(["note", path]);
-    if (fresh && offer({ content: fresh.content, version: fresh.version }))
-      setDiff(true);
+    if (fresh && offer({ content: fresh.content, version: fresh.version })) setDiff(true);
   };
   const completion = useLinkCompletion(path, textarea, change);
   // From the desktop breakpoint on, the editor toolbar sits above the text; the bar below keeps Templates and Done.
   const desktop = useDesktop();
   const toolbarKeys = useRef<((e: ReactKeyboardEvent) => void) | null>(null);
-  const onToolbarKeys = useCallback(
-    (handler: (e: ReactKeyboardEvent) => void) => {
-      toolbarKeys.current = handler;
-    },
-    [],
-  );
+  const onToolbarKeys = useCallback((handler: (e: ReactKeyboardEvent) => void) => {
+    toolbarKeys.current = handler;
+  }, []);
   const focusMode = useEditor((s) => s.focusMode);
   useEffect(() => () => useEditor.getState().setFocusMode(false), []);
   // Attachment: the files picked go into the note's folder by way of the upload sheet, and those written are embedded
@@ -253,41 +173,22 @@ export default function MarkdownEditor({
       if (!area) return;
       const at = area.selectionEnd;
       const text = paths.map((p) => `![[${p}]]`).join("\n");
-      apply(
-        area,
-        {
-          start: at,
-          end: at,
-          text,
-          selStart: at + text.length,
-          selEnd: at + text.length,
-        },
-        change,
-      );
+      apply(area, { start: at, end: at, text, selStart: at + text.length, selEnd: at + text.length }, change);
     });
   };
   // The block editors (their spec §3): the toolbar follows the caret once it rests; a press or Alt+Enter asks afresh.
   const blockEditor = useBlockEditor(textarea, change);
-  const [here, setHere] = useState<Record<BlockKind, boolean>>({
-    table: false,
-    formula: false,
-  });
+  const [here, setHere] = useState<Record<BlockKind, boolean>>({ table: false, formula: false });
   const blockPause = useRef<ReturnType<typeof setTimeout>>(undefined);
   const followBlocks = useCallback(() => {
     clearTimeout(blockPause.current);
     blockPause.current = setTimeout(() => {
       const area = textarea.current;
       if (!area) return;
-      const blocks = blocksAt(
-        area.value,
-        area.selectionStart,
-        area.selectionEnd,
-      );
+      const blocks = blocksAt(area.value, area.selectionStart, area.selectionEnd);
       const table = !!blockOf(blocks, "table");
       const formula = !!blockOf(blocks, "formula");
-      setHere((h) =>
-        h.table === table && h.formula === formula ? h : { table, formula },
-      );
+      setHere((h) => (h.table === table && h.formula === formula ? h : { table, formula }));
     }, BLOCK_PAUSE_MS);
   }, []);
   useEffect(() => {
@@ -308,19 +209,9 @@ export default function MarkdownEditor({
   };
   const onKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     // Alt+Enter (⌥+Enter on a Mac, by the key's place) opens the block at the caret; elsewhere the key goes on as it would.
-    if (
-      e.code === "Enter" &&
-      e.altKey &&
-      !e.ctrlKey &&
-      !e.metaKey &&
-      !e.shiftKey
-    ) {
+    if (e.code === "Enter" && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
       const area = e.currentTarget;
-      const block = blocksAt(
-        area.value,
-        area.selectionStart,
-        area.selectionEnd,
-      ).at(-1);
+      const block = blocksAt(area.value, area.selectionStart, area.selectionEnd).at(-1);
       if (block) {
         e.preventDefault();
         blockEditor.edit(block.kind === "table" ? "table" : "formula", block);
@@ -369,15 +260,7 @@ export default function MarkdownEditor({
       const area = textarea.current;
       if (!area?.isConnected) return;
       const line = area.value.slice(0, area.selectionStart).split("\n").length;
-      useEditor
-        .getState()
-        .setReadFrom({
-          path,
-          side,
-          line,
-          y: caretOf(area).top,
-          at: Date.now(),
-        });
+      useEditor.getState().setReadFrom({ path, side, line, y: caretOf(area).top, at: Date.now() });
     },
     [path, side],
   );
@@ -391,16 +274,10 @@ export default function MarkdownEditor({
   const publish = useCallback(() => {
     const area = textarea.current;
     if (!area) return;
-    const caretLine =
-      (area.value.slice(0, headOf(area)).match(/\n/g)?.length ?? 0) + 1;
+    const caretLine = (area.value.slice(0, headOf(area)).match(/\n/g)?.length ?? 0) + 1;
     // It runs on every change and every selection event, often both for one keystroke: unchanged, nothing to tell.
     const { live, setLive } = useEditor.getState();
-    if (
-      live?.path === path &&
-      live.text === area.value &&
-      live.caretLine === caretLine
-    )
-      return;
+    if (live?.path === path && live.text === area.value && live.caretLine === caretLine) return;
     setLive({ path, text: area.value, caretLine });
   }, [path]);
   useEffect(publish, [publish, value]);
@@ -413,11 +290,7 @@ export default function MarkdownEditor({
       const at = lineStart(area.value, line);
       area.setSelectionRange(at, at);
       area.focus({ preventScroll: true });
-      area.scrollTop +=
-        caretOf(area).top -
-        area.getBoundingClientRect().top -
-        area.clientTop -
-        (parseFloat(getComputedStyle(area).paddingTop) || 0);
+      area.scrollTop += caretOf(area).top - area.getBoundingClientRect().top - area.clientTop - (parseFloat(getComputedStyle(area).paddingTop) || 0);
       publish();
     });
     return () => useEditor.getState().setGoToLine(null);
@@ -434,10 +307,7 @@ export default function MarkdownEditor({
     return () => {
       const { user, previousUser } = useSession.getState();
       const text = unsaved();
-      if (!user && previousUser && text)
-        useEditor
-          .getState()
-          .setDraft({ username: previousUser, path, ...text });
+      if (!user && previousUser && text) useEditor.getState().setDraft({ username: previousUser, path, ...text });
     };
   }, [path, unsaved]);
 
@@ -447,8 +317,7 @@ export default function MarkdownEditor({
     return () => {
       // Write mode ended (Read, another note, another page) with everything saved: an untitled note takes its name
       // from the heading it was saved with. Never with text unsaved: the move would leave it behind.
-      if (!unresolved() && !goneRef.current)
-        scheduleRename(queryClient, path, savedText());
+      if (!unresolved() && !goneRef.current) scheduleRename(queryClient, path, savedText());
     };
   }, [path, unresolved, savedText, queryClient]);
 
@@ -457,11 +326,7 @@ export default function MarkdownEditor({
       const done = await flush();
       // A read of the note that started before the last save (a focus refetch) may answer after it, with the
       // older version: asked again, Read mode shows what was saved.
-      if (done && reread)
-        void queryClient.invalidateQueries({
-          queryKey: ["note", path],
-          exact: true,
-        });
+      if (done && reread) void queryClient.invalidateQueries({ queryKey: ["note", path], exact: true });
       return done;
     }, unsaved);
     return () => useEditor.getState().setBeforeRead(null);
@@ -493,14 +358,8 @@ export default function MarkdownEditor({
     // Done does. With a dialog open over the editor it does nothing new.
     const onKeyDown = (e: KeyboardEvent) => {
       // Ctrl+E (Cmd+E) toggles Read and Write, as in Obsidian: here it is Read, the way Done goes.
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || topDialog())
-        return;
-      if (
-        e.key.toLowerCase() !== "s" &&
-        e.key.toLowerCase() !== "e" &&
-        e.code !== "KeyE"
-      )
-        return;
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || topDialog()) return;
+      if (e.key.toLowerCase() !== "s" && e.key.toLowerCase() !== "e" && e.code !== "KeyE") return;
       e.preventDefault();
       void useEditor.getState().endWrite();
     };
@@ -515,22 +374,12 @@ export default function MarkdownEditor({
   const shouldBlock = useCallback<BlockerFunction>(
     ({ currentLocation, nextLocation }) => {
       // A session that ended goes to sign-in regardless; the text can't be saved without one.
-      if (
-        keepsPane(side, currentLocation, nextLocation) ||
-        nextLocation.pathname === "/signin" ||
-        !unresolved()
-      )
-        return false;
+      if (keepsPane(side, currentLocation, nextLocation) || nextLocation.pathname === "/signin" || !unresolved()) return false;
       // A window opens over the note, and closes back to it: the editor stays, and so does what it holds unsaved.
       if (isWindowLocation(nextLocation)) return false;
       // Back to the note behind the window: only where this pane's note stays as it is there (the other pane's may change).
       const behind = useWindows.getState().behind;
-      if (
-        isWindowLocation(currentLocation) &&
-        behind &&
-        keepsPane(side, behind, nextLocation)
-      )
-        return false;
+      if (isWindowLocation(currentLocation) && behind && keepsPane(side, behind, nextLocation)) return false;
       // A discreet note on its way out with the vaults hidden again: the hide has held what is unsaved (`hold`), and
       // the note goes with its vault. Blocked, the hidden note would stay on screen, put back as the open note. An
       // ordinary note keeps its guard, and so does this one until the hide has its text: until the mode is reset, its
@@ -590,29 +439,20 @@ export default function MarkdownEditor({
           actions={
             <>
               <BarButton onClick={copy}>Copy text</BarButton>
-              <BarButton onClick={() => void saveAsNew()}>
-                Save as new note
-              </BarButton>
+              <BarButton onClick={() => void saveAsNew()}>Save as new note</BarButton>
             </>
           }
         >
-          <GoneText movedTo={elsewhere?.movedTo ?? null} /> Your text is kept
-          here, but no longer saved: copy it, or save it as a new note.
-          {keepProblem && (
-            <span className="block text-text">{keepProblem}</span>
-          )}
+          <GoneText movedTo={elsewhere?.movedTo ?? null} /> Your text is kept here, but no longer saved: copy it, or save it as a new note.
+          {keepProblem && <span className="block text-text">{keepProblem}</span>}
         </ElsewhereBar>
       )}
       {!conflict && newer && dismissed !== newer.version && (
         <ElsewhereBar
           actions={
             <>
-              <BarButton onClick={() => void viewNewer()}>
-                View the new version
-              </BarButton>
-              <BarButton onClick={() => setDismissed(newer.version)}>
-                Keep writing
-              </BarButton>
+              <BarButton onClick={() => void viewNewer()}>View the new version</BarButton>
+              <BarButton onClick={() => setDismissed(newer.version)}>Keep writing</BarButton>
             </>
           }
         >
@@ -625,10 +465,7 @@ export default function MarkdownEditor({
             textarea={textarea}
             onChange={change}
             onAttach={uploads ? () => picker.current?.click() : null}
-            focus={{
-              on: focusMode,
-              toggle: () => useEditor.getState().setFocusMode(!focusMode),
-            }}
+            focus={{ on: focusMode, toggle: () => useEditor.getState().setFocusMode(!focusMode) }}
             onRead={() => void useEditor.getState().endWrite()}
             onKeys={onToolbarKeys}
           />
@@ -669,54 +506,21 @@ export default function MarkdownEditor({
         className="min-h-0 w-full flex-1 resize-none border-0 bg-bg px-[22px] py-5 font-mono text-[16px] leading-[1.65] text-text-body caret-accent outline-none"
       />
       {status === "error" && (
-        <div
-          role="alert"
-          aria-label="Not saved"
-          className="mx-3 mb-2 flex flex-none items-center rounded-[12px] border border-line bg-surface-2 py-1 pr-1.5 pl-3.5 text-sm text-text"
-        >
+        <div role="alert" aria-label="Not saved" className="mx-3 mb-2 flex flex-none items-center rounded-[12px] border border-line bg-surface-2 py-1 pr-1.5 pl-3.5 text-sm text-text">
           <span className="mr-0.5">{"Not saved — "}</span>
-          <button
-            type="button"
-            onClick={retry}
-            className="min-h-11 px-1.5 font-medium text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
-          >
+          <button type="button" onClick={retry} className="min-h-11 px-1.5 font-medium text-accent-text focus-visible:outline-2 focus-visible:outline-accent">
             retry
           </button>
         </div>
       )}
-      {conflict && (
-        <ConflictToast
-          onReload={chooseReload}
-          onKeepMine={chooseKeepMine}
-          onViewDiff={() => setDiff(true)}
-        />
-      )}
-      {diff && conflict && (
-        <ConflictDiff
-          theirs={conflict.content}
-          mine={value}
-          onReload={chooseReload}
-          onKeepMine={chooseKeepMine}
-          onClose={() => setDiff(false)}
-        />
-      )}
+      {conflict && <ConflictToast onReload={chooseReload} onKeepMine={chooseKeepMine} onViewDiff={() => setDiff(true)} />}
+      {diff && conflict && <ConflictDiff theirs={conflict.content} mine={value} onReload={chooseReload} onKeepMine={chooseKeepMine} onClose={() => setDiff(false)} />}
       {completion.list}
       {/* Mounted throughout, so that a screen reader announces the hint when its text arrives. */}
       <div role="status" aria-label="Template" className="flex-none">
-        {templateHint && (
-          <p className="mx-3 mb-2 rounded-[12px] border border-line bg-surface-2 px-3.5 py-2 text-sm text-text">
-            {templateHint}
-          </p>
-        )}
+        {templateHint && <p className="mx-3 mb-2 rounded-[12px] border border-line bg-surface-2 px-3.5 py-2 text-sm text-text">{templateHint}</p>}
       </div>
-      {templates && (
-        <TemplateList
-          path={path}
-          textarea={textarea}
-          onChange={change}
-          onHint={setTemplateHint}
-        />
-      )}
+      {templates && <TemplateList path={path} textarea={textarea} onChange={change} onHint={setTemplateHint} />}
       {discarding && (
         <LeaveDialog
           id={discardId}

@@ -7,41 +7,17 @@ import type { BlockKind } from "./blocks/BlockOverlay";
 import { setHeading, toggleBlock, toggleInline, toggleLink } from "./format";
 import { apply, type Edit } from "./textEdit";
 
-type Tool = {
-  label: string;
-  name: string;
-  edit(value: string, start: number, end: number): Edit;
-};
+type Tool = { label: string; name: string; edit(value: string, start: number, end: number): Edit };
 
 // The same toggles as the editor toolbar's (format.ts): on a format that is there, a tap takes it off.
 const tools: Tool[] = [
   { label: "[[ ]]", name: "Wiki link", edit: toggleLink },
   { label: "##", name: "Heading", edit: (v, s, e) => setHeading(v, s, e, 2) },
-  {
-    label: "- [ ]",
-    name: "Task",
-    edit: (v, s, e) => toggleBlock(v, s, e, "task"),
-  },
-  {
-    label: "•",
-    name: "List item",
-    edit: (v, s, e) => toggleBlock(v, s, e, "bullet"),
-  },
-  {
-    label: "B",
-    name: "Bold",
-    edit: (v, s, e) => toggleInline(v, s, e, "bold"),
-  },
-  {
-    label: "`",
-    name: "Inline code",
-    edit: (v, s, e) => toggleInline(v, s, e, "code"),
-  },
-  {
-    label: ">",
-    name: "Quote",
-    edit: (v, s, e) => toggleBlock(v, s, e, "quote"),
-  },
+  { label: "- [ ]", name: "Task", edit: (v, s, e) => toggleBlock(v, s, e, "task") },
+  { label: "•", name: "List item", edit: (v, s, e) => toggleBlock(v, s, e, "bullet") },
+  { label: "B", name: "Bold", edit: (v, s, e) => toggleInline(v, s, e, "bold") },
+  { label: "`", name: "Inline code", edit: (v, s, e) => toggleInline(v, s, e, "code") },
+  { label: ">", name: "Quote", edit: (v, s, e) => toggleBlock(v, s, e, "quote") },
 ];
 
 /** Keeps the focus (and the on-screen keyboard) in the textarea when a button is pressed. */
@@ -70,7 +46,6 @@ export default function MarkdownToolbar({
 }: {
   textarea: RefObject<HTMLTextAreaElement | null>;
   onChange(value: string): void;
-  /** False where the editor toolbar has the formats. */
   tools?: boolean;
   onDone(): void;
   onTemplates(): void;
@@ -84,11 +59,7 @@ export default function MarkdownToolbar({
   const run = (tool: Tool) => {
     const area = textarea.current;
     if (!area) return;
-    apply(
-      area,
-      tool.edit(area.value, area.selectionStart, area.selectionEnd),
-      onChange,
-    );
+    apply(area, tool.edit(area.value, area.selectionStart, area.selectionEnd), onChange);
   };
 
   return (
@@ -101,18 +72,18 @@ export default function MarkdownToolbar({
       <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
         {withTools &&
           tools.map((tool) => (
-            <button
-              key={tool.name}
-              type="button"
-              aria-label={tool.name}
-              onPointerDown={keepFocus}
-              onMouseDown={keepFocus}
-              onClick={() => run(tool)}
-              className="h-11 min-w-11 flex-none rounded-[10px] bg-surface-2 px-2.5 font-mono text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
-            >
-              {tool.label}
-            </button>
-          ))}
+          <button
+            key={tool.name}
+            type="button"
+            aria-label={tool.name}
+            onPointerDown={keepFocus}
+            onMouseDown={keepFocus}
+            onClick={() => run(tool)}
+            className="h-11 min-w-11 flex-none rounded-[10px] bg-surface-2 px-2.5 font-mono text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            {tool.label}
+          </button>
+        ))}
         {blockButtons.map(({ kind, noun, Icon }) => {
           const label = `${here[kind] ? "Edit" : "Insert"} ${noun}`;
           return (
@@ -122,9 +93,7 @@ export default function MarkdownToolbar({
               aria-label={label}
               aria-pressed={here[kind]}
               aria-keyshortcuts={here[kind] ? "Alt+Enter" : undefined}
-              title={
-                here[kind] ? `${label} (${isMac() ? "⌥" : "Alt"}+Enter)` : label
-              }
+              title={here[kind] ? `${label} (${isMac() ? "⌥" : "Alt"}+Enter)` : label}
               onPointerDown={keepFocus}
               onMouseDown={keepFocus}
               onClick={() => onBlock(kind)}
