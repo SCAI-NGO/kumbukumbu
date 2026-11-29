@@ -7,13 +7,19 @@ import Badge from "../calendar/Badge";
 import { useBadge, type Share } from "../calendar/useBadge";
 import { useDialog } from "../hooks/useDialog";
 import { useTruncated } from "../hooks/useTruncated";
+import { useOfflineCopy } from "../offline/copy";
+import { useOffline } from "../offline/mode";
 import { OfflineMark } from "../offline/OfflineBar";
 import { useEditor } from "../state/editor";
 
 const entryClass = "flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-[8px] px-3 text-left text-[15px] focus-visible:outline-2 focus-visible:outline-accent";
 const groupTitle = "truncate px-3 pt-2 pb-1 font-mono text-[11px] tracking-[0.08em] text-dim uppercase";
 
-function VaultEntry({ vault, current, share, onChoose }: { vault: ShownVault; current: boolean; share?: Share; onChoose(): void }) {
+/**
+ * One vault. `notKept`: offline, a vault this device keeps no copy of, dimmed and saying so (offline mode design §3a);
+ * its tree can't be read until the connection is back.
+ */
+function VaultEntry({ vault, current, share, notKept, onChoose }: { vault: ShownVault; current: boolean; share?: Share; notKept: boolean; onChoose(): void }) {
   const { ref, ...truncated } = useTruncated<HTMLSpanElement>(vault.name);
   return (
     <li>
@@ -21,12 +27,16 @@ function VaultEntry({ vault, current, share, onChoose }: { vault: ShownVault; cu
         type="button"
         aria-current={current ? "true" : undefined}
         data-autofocus={current ? true : undefined}
+        disabled={notKept}
         onClick={onChoose}
         {...truncated}
-        className={`${entryClass} ${current ? "bg-accent/15 font-medium text-accent-text" : "text-text hover:bg-surface"}`}
+        className={`${entryClass} disabled:opacity-40 ${current ? "bg-accent/15 font-medium text-accent-text" : "text-text hover:bg-surface"}`}
       >
-        <span ref={ref} className="min-w-0 flex-1 truncate">
-          {vault.name}
+        <span className="flex min-w-0 flex-1 flex-col py-1">
+          <span ref={ref} className="truncate">
+            {vault.name}
+          </span>
+          {notKept && <span className="text-[13px] text-muted">Not kept on this device</span>}
         </span>
         {share && <Badge count={share.count} overdue={share.overdue} />}
       </button>
@@ -62,11 +72,24 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
   const current = vaults.data?.find((v) => v.name === active);
   // Each vault's share of What's on; a vault the session doesn't show has none in the answer.
   const shares = useBadge().vaults;
+  // Offline, the vaults the copy on this device holds: the server's list, read before, names the others too.
+  const offline = useOffline();
+  const mirror = useOfflineCopy((s) => s.mirror);
+  const keptHere = offline ? new Set(mirror && !mirror.locked ? mirror.held().map((v) => v.id) : []) : null;
   const then = (action: () => void) => () => {
     onClose();
     action();
   };
-  const entry = (v: ShownVault) => <VaultEntry key={v.name} vault={v} current={v.name === active} share={shares.get(v.name)} onChoose={then(() => useEditor.getState().setActiveVault(v.name))} />;
+  const entry = (v: ShownVault) => (
+    <VaultEntry
+      key={v.name}
+      vault={v}
+      current={v.name === active}
+      share={shares.get(v.name)}
+      notKept={keptHere !== null && !keptHere.has(v.id)}
+      onChoose={then(() => useEditor.getState().setActiveVault(v.name))}
+    />
+  );
   return (
     <>
       <div data-testid="vault-popout-scrim" aria-hidden onClick={onClose} className="fixed inset-0 z-30 bg-black/55 md:bg-transparent" />

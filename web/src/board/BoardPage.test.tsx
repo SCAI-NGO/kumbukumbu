@@ -223,7 +223,7 @@ describe("the board", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       let reads = 0;
-      api({ "GET /api/vaults/Work/board": () => (++reads === 1 ? json(200, board()) : json(503, { error: "The database is not reachable." })) });
+      api({ "GET /api/vaults/Work/board": () => (++reads === 1 ? json(200, board()) : new Response(JSON.stringify({ error: "The database is not reachable." }), { status: 503, headers: { "Content-Type": "application/json", "X-Kumbu-Version": "1.0.0" } })) });
       renderApp("/board/Work");
       expect(await screen.findByRole("list", { name: "Backlog" })).toBeInTheDocument();
 

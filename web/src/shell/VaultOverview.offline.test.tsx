@@ -154,6 +154,38 @@ describe("the server's list, when there is one", () => {
     expect(screen.queryByRole("list", { name: "Your vaults" })).toBeNull();
   });
 
+  it("offline after it was read, the switcher dims a vault this device doesn't keep, and says so", async () => {
+    const { queryClient } = await withCopy(false, () => json(200, serverList));
+    useEditor.setState({ activeVault: "Work" });
+    const router = createMemoryRouter([{ path: "*", element: <VaultSwitcher onNewVault={() => {}} onRename={() => {}} onMoreVaults={() => {}} /> }], { initialEntries: ["/notes/Work/plan.md"] });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Switch vault: Work" }));
+    const list = await within(screen.getByRole("dialog", { name: "Vaults" })).findByRole("list", { name: "Your vaults" });
+    await within(list).findByRole("button", { name: /^Home/ });
+    act(() => {
+      setOfflineSource(new OfflineSource(useOfflineCopy.getState().mirror!));
+      useOfflineMode.setState({ offline: true });
+    });
+    const home = within(list).getByRole("button", { name: /^Home/ });
+    expect(home).toBeDisabled();
+    expect(home).toHaveTextContent("HomeNot kept on this device");
+    const work = within(list).getByRole("button", { name: /^Work/ });
+    expect(work).toBeEnabled();
+    expect(work).not.toHaveTextContent("Not kept on this device");
+
+    // Back online, every vault is chosen as before.
+    act(() => {
+      setOfflineSource(null);
+      useOfflineMode.setState({ offline: false });
+    });
+    expect(within(list).getByRole("button", { name: /^Home/ })).toBeEnabled();
+    expect(within(list).queryByText("Not kept on this device")).toBeNull();
+  });
+
   it("offline after it was read, the overview keeps showing it", async () => {
     const { queryClient } = await withCopy(false, () => json(200, serverList));
     renderApp("/", queryClient);

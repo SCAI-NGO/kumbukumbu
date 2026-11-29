@@ -6,6 +6,7 @@ import { useMayChange } from "../api/notes";
 import { calendarUrl } from "../api/paths";
 import { FormError } from "../components/form";
 import { useDiscreet } from "../discreet/state";
+import NeedsConnection from "../offline/NeedsConnection";
 import WindowFrame from "../windows/WindowFrame";
 import { useWhatsOn, type EntryView, type WhatsOnView } from "./api";
 import { keptTagOf } from "./backLink";
@@ -30,11 +31,13 @@ function WhatsOnFiltered({ inAddress }: { inAddress: boolean }) {
   const whatsOn = useWhatsOn(tag);
   return (
     <WindowFrame kind="light" title="What's on" actions={<TagFilter tag={tag} choose={choose} />}>
-      <div className="px-3 py-3 lg:px-4">
-        {whatsOn.isPending && <p className="text-sm text-muted">Loading …</p>}
-        {whatsOn.isError && <p className="text-text">{errorText(whatsOn.error)}</p>}
-        {whatsOn.data && <WhatsOn view={whatsOn.data} kept={inAddress ? undefined : tag} />}
-      </div>
+      <NeedsConnection sentence="What's on needs a connection. It's back when you are.">
+        <div className="px-3 py-3 lg:px-4">
+          {whatsOn.isPending && <p className="text-sm text-muted">Loading …</p>}
+          {whatsOn.isError && <p className="text-text">{errorText(whatsOn.error)}</p>}
+          {whatsOn.data && <WhatsOn view={whatsOn.data} kept={inAddress ? undefined : tag} />}
+        </div>
+      </NeedsConnection>
     </WindowFrame>
   );
 }

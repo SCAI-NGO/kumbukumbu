@@ -7,6 +7,8 @@ import { useOpenNote } from "../shell/openInPane";
 import { secondaryButtonClass } from "../components/form";
 import { Sheet, timeText } from "../components/Sheet";
 import { useDialog } from "../hooks/useDialog";
+import { useVaults } from "../api/notes";
+import { useOfflineCopy } from "../offline/copy";
 import { NEEDS_CONNECTION, useOffline } from "../offline/mode";
 import { useEditor } from "../state/editor";
 import { writerText } from "../api/activity";
@@ -53,6 +55,7 @@ export default function SearchSheet() {
   const earlier = useEarlierSearch(search.settled, withEarlier && !offline);
   // Offline every search runs by words, so the heading says so; the chosen mode is kept for when the connection is back.
   const searchedBy = offline ? "words" : searchMode;
+  const notSearched = useNotKeptHere(offline);
   const [comparing, setComparing] = useState<EarlierResult | null>(null);
 
   const open = (path: string, line?: number) => {
@@ -142,6 +145,7 @@ export default function SearchSheet() {
                 ))}
               </ul>
             )}
+            {notSearched.length > 0 && <p className="text-sm text-muted">Not searched: {notSearched.join(", ")} (not kept on this device)</p>}
           </div>
         )}
         {withEarlier && !offline && !search.idle && (
@@ -223,4 +227,17 @@ function Switch({ on, onToggle, label, disabled = false }: { on: boolean; onTogg
       {label}
     </button>
   );
+}
+
+/**
+ * Offline, the vaults the server's list names and the copy on this device doesn't hold: the words search went
+ * through the copy, so it didn't search them (offline mode design §3a). None after an offline start, when the list was
+ * never read; the discreet vaults are never in it here, as offline they are hidden.
+ */
+function useNotKeptHere(offline: boolean): string[] {
+  const vaults = useVaults({ passive: true }).data;
+  const mirror = useOfflineCopy((s) => s.mirror);
+  if (!offline || vaults === undefined || mirror === null || mirror.locked) return [];
+  const held = new Set(mirror.held().map((v) => v.id));
+  return vaults.filter((v) => !held.has(v.id)).map((v) => v.name);
 }
