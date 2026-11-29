@@ -12,6 +12,7 @@ The client-side data layer of Kumbu²: what a client keeps and does with notes, 
 | `src/host/` | One engine per mirrored vault for a host that holds many vaults (a browser session), keyed by vault id |
 | `src/store/` | The sealed store: a browser's offline copy, its key and both wraps, each vault's records as the engine's `LocalFiles` and `StateStore`, contact and purge, the idle lock |
 | `src/links/` | Links as the server finds and resolves them, ported from `Kumbu.Core/Links`: wiki and Markdown links, aliases, Obsidian's resolution rules, the API's `LinkView` |
+| `src/query/` | Queries offline: a note's typed properties, tags, the Bases expression language, bases and query notes with parameters, ported from `Kumbu.Core/Queries` |
 | `src/search/` | Words search as the server's: a note's sections, addresses and snippets (`Kumbu.Core/Search/Chunker.Sections`, `SectionSearch`), its tags (`Kumbu.Core/Tags/TagReader`), and the matcher over notes in memory |
 | `src/read/` | Reading the copy offline: a vault's tree from the inventory, notes and attachments, links resolved in the copy, words search across the held vaults, vaults by the name last seen online |
 
@@ -36,6 +37,19 @@ A copy is one user's mirror in one browser (design §4.7). `MirrorCopies` finds,
 ## Reading offline
 
 `read/tree.ts` answers what `GET /api/vaults/{vault}/tree` and `GET /api/notes` would, from an unlocked `SealedMirror`, with paths in the host's form (`/<vault name>/<path>`); a path the inventory lists whose text or bytes aren't here yet throws `NotOnDeviceError`. `read/links.ts` resolves a note's links in the copy (`MirrorLinks`), building one resolver per vault again only when a path or a version changed. `read/search.ts` searches every held vault's notes by words (`MirrorSearch`), opening a note's text once per version and keeping it in memory, never stored (ADR 0031): the sections that hold every word of the query or the whole query in a line, title hits first, with the tag and archive rules of `GET /api/search`. The web app's `OfflineSource` (`web/src/offline/source.ts`) stands them in for the API while the app is offline (design §4.8).
+
+## Queries
+
+`src/query/` runs the same queries as the server (`docs/superpowers/specs/2026-11-24-queries-data-side-design.md`, with Obsidian's semantics from `2026-11-25-bases-follow-obsidian-design.md`) over the files of the copy: `Properties.read` types a note's frontmatter by its YAML alone, `Query.read` reads a query note or `.base` file, and `run` gives a view's columns and rows, an error in a cell being a value, and warnings beside them. A `QueryNote` is any file of the vault, an attachment or a `.base` file too, with its size and times; a `QueryVault` over the run's files resolves `file()`, `link()`, links and backlinks and draws `random()` once per row. It is a port, not a second design: the cases in `tests/query-conformance` hold it and the C# engine to the same results, and its runner is `test/query.conformance.test.ts`.
+
+A query note with `meaning:` (embeddable properties design, decisions 6 and 8) ranks its rows by how close each note's `summary` or `description` is to a text, which needs the vectors and the model only the server has. Offline, `Query.read` still reads `meaning:` (an error in it is `meaning`, as on the server) and `meaningText` gives the text a run would embed (`param-value` when it is blank or longer than 2,000 characters), but `run` fails with `meaning-offline` before it reads any note: an honest error beats a list that silently isn't ranked.
+
+Its work is bounded as the server's is, step for step (spec 2026-11-25 §7, [ADR 0040](../../docs/adr/0040-query-work-is-bounded-and-regexes-are-a-common-subset.md)): 10,000 characters and 64 levels for an expression, 512 levels with its formulas, 1,000,000 in size and steps for one note and expression, 5,000,000 steps and 10,000,000 in size for a run; past them `too-deep` or `too-large`. It has no cancellation: the steps bound a run to a few seconds in a tab. `regexShape.ts` reads a pattern exactly as `Kumbu.Core/Queries/RegexShape.cs` does, so both engines run the same patterns and charge the same steps for them.
+
+Two dependencies, both permissive and pure JavaScript:
+
+- `yaml` (ISC) reads frontmatter, bases and `params:` so that each scalar stays its source text and style, which is what the typing rules need (a quoted `"2026-11-03"` stays text); aliases are resolved under a budget, so an anchor bomb is an error, not a hang.
+- `re2js` (MIT) is RE2 in JavaScript: a pattern in a query is anyone's input, and matching must take linear time so that a query note in a shared vault cannot hang a tab ([ADR 0034](../../docs/adr/0034-offline-queries-match-regular-expressions-in-linear-time.md)). The browser's `RegExp` is never used on a query's pattern. Only the subset `regexShape.ts` accepts reaches it; the rest is null.
 
 ## Commands
 

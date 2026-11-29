@@ -40,16 +40,27 @@ Records are public. A security decision says what we do and why, never which con
 | [0023](0023-queries-run-whatever-the-browser-says.md) | Queries and mutations run whatever the browser says about the network | Proposed |
 | [0024](0024-the-browsers-offline-closes-the-socket.md) | The browser's "offline" closes the sync socket | Proposed |
 | [0025](0025-publishing-keeps-the-copied-version.md) | Publishing a note keeps the version it copied | Accepted |
+| [0026](0026-a-query-is-a-note-its-arguments-bound-into-this.md) | A query is a note, its arguments bound into `this` | Accepted |
+| [0027](0027-query-properties-are-parsed-once-per-content.md) | Queries run in memory over the unlocked vault, each note's properties parsed once per content | Accepted |
 | [0028](0028-hubs-without-tag-count-only-kept-links.md) | `graph --hubs --without-tag` counts only the links of the notes kept | Accepted |
 | [0029](0029-every-contact-checks-the-copys-owner-at-the-slot-port.md) | Every contact checks the copy's owner at the slot port, just before it goes out | Accepted |
 | [0030](0030-depth-0-shows-its-list-too.md) | The publish dialog lists the note at depth 0 too, and keeps 0 as "this note only" | Accepted |
 | [0031](0031-offline-words-search-scans-the-copy-in-memory.md) | Offline words search scans the copy's texts in memory | Accepted |
 | [0032](0032-orphans-without-tag-count-only-kept-links.md) | `graph --orphans --without-tag` counts only the links of the notes kept | Accepted |
 | [0033](0033-the-sign-in-page-asks-after-every-copy-kept-here.md) | The sign-in page asks after every copy kept here, whoever's it is | Accepted |
+| [0034](0034-offline-queries-match-regular-expressions-in-linear-time.md) | Offline queries match regular expressions in linear time | Accepted |
+| [0035](0035-summary-and-description-are-embedded-in-every-vault.md) | A note's `summary` and `description` are embedded in every vault | Accepted |
+| [0036](0036-meaning-enters-a-query-through-its-frontmatter.md) | Meaning enters a query through its frontmatter, as a score the base can read | Accepted |
+| [0037](0037-eidolon-is-published-from-the-kumbu-repository.md) | Eidolon is published from the Kumbu² repository, under the LGPL | Proposed |
+| [0038](0038-what-1-0-promises.md) | What Kumbu² 1.0 promises | Accepted |
+| [0039](0039-bases-follow-obsidian.md) | Bases follow Obsidian's semantics; Kumbu² only adds diagnostics | Superseded in part by [0041](0041-kumbu-doesnt-copy-obsidians-bugs.md) |
+| [0040](0040-query-work-is-bounded-and-regexes-are-a-common-subset.md) | A query's work is bounded, and its regular expressions are a common subset | Accepted |
+| [0041](0041-kumbu-doesnt-copy-obsidians-bugs.md) | Kumbu² doesn't copy Obsidian's bugs | Accepted |
 | [0042](0042-removing-another-devices-copy-always-asks-for-the-password.md) | Removing another device's copy always asks for the password | Accepted |
 | [0043](0043-the-worker-answers-with-its-own-headers.md) | Let the service worker answer a kept file with headers of its own | Accepted |
 | [0044](0044-each-adoption-of-a-vault-has-its-own-epoch.md) | Give each adoption of a vault into the copy its own epoch | Accepted |
 | [0045](0045-the-last-note-is-kept-in-the-copy-or-under-the-users-hash.md) | Keep the last note opened in the copy, or under the user's hash | Accepted |
 | [0046](0046-a-transaction-never-ends-on-a-callers-token.md) | End no transaction on a caller's cancellation token | Accepted |
+| [0047](0047-queries-run-in-memory-over-the-unlocked-vault.md) | Queries run in memory over the unlocked vault, never over a database index | Superseded by [0027](0027-query-properties-are-parsed-once-per-content.md) |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

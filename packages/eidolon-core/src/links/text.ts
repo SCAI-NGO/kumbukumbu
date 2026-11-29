@@ -11,9 +11,19 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 
 /** Which lines belong to fenced code blocks (``` or ~~~), the fence lines included. */
 export function codeLines(lines: readonly string[]): boolean[] {
+  return fences(lines).code;
+}
+
+/**
+ * `codeLines`, and for each line the fence of the block open before it (null outside code): a piece of a code block,
+ * without its opening fence, is told as code by it.
+ */
+export function fences(lines: readonly string[]): { code: boolean[]; open: Array<string | null> } {
   const code: boolean[] = [];
+  const open: Array<string | null> = [];
   let fence: string | null = null;
   for (const line of lines) {
+    open.push(fence);
     const f = FENCE.exec(line);
     // A backtick fence's info string holds no backtick (CommonMark): "``` a`b" opens nothing.
     if (f && !(fence === null && f[1]![0] === "`" && f[2]!.includes("`"))) {
@@ -26,7 +36,7 @@ export function codeLines(lines: readonly string[]): boolean[] {
     }
     code.push(fence !== null);
   }
-  return code;
+  return { code, open };
 }
 
 /**
@@ -69,6 +79,11 @@ export function codeSpans(line: string): Array<[start: number, end: number]> {
 function isSpace(code: number): boolean {
   return (code >= 0x09 && code <= 0x0d) || code === 0x20 || code === 0x85 || code === 0xa0 || code === 0x1680 ||
     (code >= 0x2000 && code <= 0x200a) || code === 0x2028 || code === 0x2029 || code === 0x202f || code === 0x205f || code === 0x3000;
+}
+
+/** char.IsWhiteSpace, for one UTF-16 code unit. */
+export function isWhiteSpace(char: string): boolean {
+  return char.length === 1 && isSpace(char.charCodeAt(0));
 }
 
 /** string.Trim() as the server trims. */
