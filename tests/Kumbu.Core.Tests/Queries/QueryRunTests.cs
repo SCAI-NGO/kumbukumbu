@@ -85,4 +85,23 @@ public class QueryRunTests
     [Fact]
     public void A_sort_direction_other_than_asc_or_desc_is_refused() =>
         Assert.Throws<ArgumentException>(() => Paths(new RunSort("n", "desc")).ToList());
+
+    private static readonly QueryNote[] Grouped =
+        [.. new[] { ("a.md", "---\ns: x\nn: 2\n---\n"), ("b.md", "---\ns: y\nn: 1\n---\n"), ("c.md", "---\ns: x\nn: 1\n---\n") }
+            .Select(n => new QueryNote(n.Item1, n.Item2, Properties.Read(n.Item2, PropertyTypes.None)))];
+
+    private static (string Groups, string Rows) GroupedBy(RunSort sort)
+    {
+        var result = Base.Parse("views:\n  - type: table\n    name: T\n    groupBy: { property: s }\n    order: [file.name, s, n]\n")
+            .Run(null, Grouped, null, Now, TestContext.Current.CancellationToken, sort: sort);
+        return (string.Join(",", result.Groups!.Select(g => ((TextValue)g.Value).Text)), string.Join(",", result.Rows.Select(r => r.Note.Path)));
+    }
+
+    [Fact]
+    public void A_sort_by_the_grouped_column_orders_the_groups_and_the_rows_keep_the_views_sort() =>
+        Assert.Equal(("y,x", "b.md,a.md,c.md"), GroupedBy(new RunSort("s", "DESC")));
+
+    [Fact]
+    public void A_sort_by_another_column_sorts_the_rows_within_the_groups() =>
+        Assert.Equal(("x,y", "c.md,a.md,b.md"), GroupedBy(new RunSort("n", "ASC")));
 }

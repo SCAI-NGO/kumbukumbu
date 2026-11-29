@@ -9,14 +9,19 @@ namespace Kumbu.Core.Queries;
 /// <summary>One row of a result: the note and its cells, in the order of <see cref="QueryResult.Columns"/>.</summary>
 public sealed record QueryRow(QueryNote Note, IReadOnlyList<Value> Cells);
 
-/// <summary>What a view of a base gives: its name, its columns as written in <c>order</c>, its rows, what its
-/// expressions name that doesn't exist, how many rows the filters let through before any cut (<c>Total</c>), and the
-/// view's own <c>limit</c> (null without one).</summary>
 /// <summary>A sort a screen asks for (queries UI plan §1): one column of the view as written in <c>order</c>, ASC or DESC,
 /// in place of the view's own <c>sort</c> for one run.</summary>
 public sealed record RunSort(string Column, string Direction);
 
-public sealed record QueryResult(string View, IReadOnlyList<string> Columns, IReadOnlyList<QueryRow> Rows, IReadOnlyList<QueryWarning> Warnings, int Total, int? Limit);
+/// <summary>One group of a view with <c>groupBy</c>: the property as written, the value its rows share, and how many rows
+/// it holds.</summary>
+public sealed record QueryGroup(string Property, Value Value, int Count);
+
+/// <summary>What a view of a base gives: its name, its columns as written in <c>order</c>, its rows (by group, then by
+/// sort), what its expressions name that doesn't exist, how many rows the filters let through before any cut
+/// (<c>Total</c>), the view's own <c>limit</c> (null without one), and its groups in order (null without
+/// <c>groupBy</c>; their counts add up to the rows).</summary>
+public sealed record QueryResult(string View, IReadOnlyList<string> Columns, IReadOnlyList<QueryRow> Rows, IReadOnlyList<QueryWarning> Warnings, int Total, int? Limit, IReadOnlyList<QueryGroup>? Groups = null);
 
 /// <summary>A base in Obsidian's format (a <c>.base</c> file, or a <c>```base</c> block of a query note): filters,
 /// formulas and views with their columns, sort and limit. A view without a name or a filter group that isn't one makes the
@@ -165,7 +170,21 @@ public sealed partial class Base
         // The screen sorts the rows the engine has, not the ones it sent: a run cut at 50 of 240 would sort the wrong 50.
         if (sort is not null && !columns.Contains(sort.Column))
             throw new QueryError("unknown-column", $"The view shows no column '{sort.Column}'.", 0);
-        var keys = sort is null ? written : [(Expr: cells[columns.IndexOf(sort.Column)], Descending: sort.Direction == "DESC")];
+        // groupBy: one property, its groups by value. A direction is read as a sort key's is.
+        (string Property, Expr Expr, bool Descending)? groupBy = null;
+        if (view is not null && Child(view, "groupBy") is { } groupNode)
+        {
+            if (groupNode is not YamlMappingNode g || Scalar(g, "property") is not { } property) throw Invalid("groupBy needs a property.");
+            var direction = Scalar(g, "direction");
+            if (direction is not null && !Ascii.EqualsIgnoreCase(direction, "ASC") && !Ascii.EqualsIgnoreCase(direction, "DESC"))
+                sortWarnings.Add(new QueryWarning("sort-direction", $"groupBy direction \"{direction}\" is neither ASC nor DESC; grouping ascending", property, 0));
+            groupBy = (property, Column(property, evaluator), direction is not null && Ascii.EqualsIgnoreCase(direction, "DESC"));
+        }
+
+        // A header sort by the grouped column orders the groups, and the rows keep the view's sort within them (spec 5.4).
+        var byGroup = sort is not null && groupBy is { } grouped && sort.Column == grouped.Property;
+        if (byGroup) groupBy = groupBy!.Value with { Descending = sort!.Direction == "DESC" };
+        var keys = sort is null || byGroup ? written : [(Expr: cells[columns.IndexOf(sort.Column)], Descending: sort.Direction == "DESC")];
         int? limit = view is not null && Scalar(view, "limit") is { } l
             ? int.TryParse(l, out var n) && n >= 0 ? n : throw Invalid("limit is not a whole number.")
             : null;
@@ -185,14 +204,39 @@ public sealed partial class Base
         // A stable sort: ties keep the notes in path order.
         var sorted = keys.Count == 0 ? kept : kept.OrderBy(r => r, new KeyOrder(keys.Select(k => k.Descending).ToList())).ToList();
 
-        return new QueryResult(name, columns, sorted
-            .Take(rows ?? limit ?? int.MaxValue)
+        // The limit cuts the sorted rows, and what it keeps is grouped (spec §0b item 2). Rows of one value make one group,
+        // in the view's sort; the groups go by their value as a sort key does, those of values without an order
+        // (checkboxes, lists) as their first rows came.
+        var shown = sorted.Take(rows ?? limit ?? int.MaxValue).ToList();
+        List<QueryGroup>? groups = null;
+        if (groupBy is { } by)
+        {
+            var buckets = new List<(Value Value, List<(Scope Scope, List<Value> Keys)> Rows)>();
+            var byKey = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var r in shown)
+            {
+                var value = evaluator.Evaluate(by.Expr, r.Scope);
+                var key = Evaluator.UniqueKey(value);
+                if (byKey.TryGetValue(key, out var at)) buckets[at].Rows.Add(r);
+                else
+                {
+                    byKey[key] = buckets.Count;
+                    buckets.Add((value, [r]));
+                }
+            }
+
+            var ordered = buckets.OrderBy(b => (b.Rows[0].Scope, new List<Value> { b.Value }), new KeyOrder([by.Descending])).ToList();
+            groups = ordered.Select(b => new QueryGroup(by.Property, b.Value, b.Rows.Count)).ToList();
+            shown = ordered.SelectMany(b => b.Rows).ToList();
+        }
+
+        return new QueryResult(name, columns, shown
             .Select(r =>
             {
                 ct.ThrowIfCancellationRequested();
                 return new QueryRow(r.Scope.Note, cells.Select(c => evaluator.Evaluate(c, r.Scope)).ToList());
             })
-            .ToList(), [.. view is null ? [] : ViewWarnings(view), .. evaluator.Warnings, .. sortWarnings], kept.Count, limit);
+            .ToList(), [.. view is null ? [] : ViewWarnings(view), .. evaluator.Warnings, .. sortWarnings], kept.Count, limit, groups);
     }
 
     // The keys a view may have in Obsidian 1.15.1: those of every view, then the options of Table (rowHeight), Cards, List

@@ -246,18 +246,22 @@ public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZo
         }
 
         // The rows the limit cut are told, so a reader knows the table isn't all there is (queries UI spec X2).
-        var count = result.Total > result.Rows.Count ? $"{result.Rows.Count:N0} of {result.Total:N0} rows"
-            : result.Rows.Count == 1 ? "1 row" : $"{result.Rows.Count:N0} rows";
+        var count = (result.Total > result.Rows.Count ? $"{result.Rows.Count:N0} of {result.Total:N0} rows"
+            : result.Rows.Count == 1 ? "1 row" : $"{result.Rows.Count:N0} rows")
+            + (result.Groups is { } g ? g.Count == 1 ? " in 1 group" : $" in {g.Count:N0} groups" : "");
         if (result.Total == 0) return ShellResult.Ok($"{result.View}: no rows");
         if (result.Rows.Count == 0) return ShellResult.Ok($"{result.View}: {count}");
         // An error in a cell is a value, as in Obsidian; told before the table, so a reader can't overlook it in a long column.
         var errors = result.Columns.Select((column, i) => (Column: column, Errors: result.Rows.Select(r => r.Cells[i]).OfType<ErrorValue>().ToList()))
             .Where(c => c.Errors.Count > 0)
             .Select(c => $"{(c.Errors.Count == 1 ? "1 error" : $"{c.Errors.Count:N0} errors")} in {c.Column}: {Clip(c.Errors[0].Message)}");
-        string[] header = [$"{result.View}: {count}", .. errors, Row(["path", .. result.Columns]), Row([.. Enumerable.Repeat("---", result.Columns.Count + 1)])];
+        // With groupBy, each row names its group's value in a column of its own after the path.
+        var groupOf = result.Groups?.SelectMany(g => Enumerable.Repeat(Evaluator.Display(g.Value), g.Count)).ToList();
+        string[] group = result.Groups is { Count: > 0 } groups ? [$"group: {groups[0].Property}"] : [];
+        string[] header = [$"{result.View}: {count}", .. errors, Row(["path", .. group, .. result.Columns]), Row([.. Enumerable.Repeat("---", result.Columns.Count + 1 + group.Length)])];
         // By path, not by instance: a run with meaning gives each note anew, with its score.
         var stored = vault.ToDictionary(v => v.Key.Path, v => v.Value, StringComparer.Ordinal);
-        var rows = result.Rows.Select(r => Row([stored[r.Note.Path].Value, .. r.Cells.Select(Evaluator.Display)])).ToList();
+        var rows = result.Rows.Select((r, i) => Row([stored[r.Note.Path].Value, .. groupOf is null ? [] : new[] { groupOf[i] }, .. r.Cells.Select(Evaluator.Display)])).ToList();
         var listed = TextFiles.Listed(Name, rows, "\n", "rows", "a limit in the view, or a filter, narrows it", Lines.Join(header).Length + 1);
         return ShellResult.Ok(Lines.Join(header) + "\n" + listed.Output);
     }

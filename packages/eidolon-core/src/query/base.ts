@@ -3,7 +3,7 @@
 // columns, sort and limit (Kumbu.Core Queries/Base). A view without a name or a filter group that isn't one makes the whole
 // base an error (as in Obsidian); any other fault is found when a view runs, so one broken view or formula doesn't take
 // the others down. The cases are in tests/query-conformance/bases.
-import { Evaluator, order as ordered, truthy, type Scope } from "./evaluator";
+import { Evaluator, order as ordered, truthy, uniqueKey, type Scope } from "./evaluator";
 import { QueryError, inExpression, type QueryWarning } from "./errors";
 import type { Expr } from "./expr";
 import { ExpressionParser } from "./parser";
@@ -17,19 +17,23 @@ type YamlMap = Extract<YamlNode, { kind: "map" }>;
 /** One row of a result: the note and its cells, in the order of `QueryResult.columns`. */
 export type QueryRow = { readonly note: QueryNote; readonly cells: readonly Value[] };
 
-/** What a view of a base gives: its name, its columns as written in `order`, its rows, how many rows the filters let
- * through before any cut (`total`), the view's own `limit` (null without one), and what its expressions name that doesn't
- * exist. */
 /** A sort a screen asks for (queries UI plan §1): one column of the view as written in `order`, in place of the view's
  * own `sort` for one run. */
 export interface RunSort { readonly column: string; readonly direction: "ASC" | "DESC" }
 
+/** One group of a view with `groupBy`: the property as written, the value its rows share, and how many rows it holds. */
+export type QueryGroup = { readonly property: string; readonly value: Value; readonly count: number };
+
+/** What a view of a base gives: its name, its columns as written in `order`, its rows (by group, then by sort), how many
+ * rows the filters let through before any cut (`total`), the view's own `limit` (null without one), its groups in order
+ * (null without `groupBy`; their counts add up to the rows), and what its expressions name that doesn't exist. */
 export type QueryResult = {
   readonly view: string;
   readonly columns: readonly string[];
   readonly rows: readonly QueryRow[];
   readonly total: number;
   readonly limit: number | null;
+  readonly groups: readonly QueryGroup[] | null;
   readonly warnings: readonly QueryWarning[];
 };
 
@@ -173,7 +177,21 @@ export class Base {
     if (sort !== undefined && !columns.includes(sort.column))
       throw new QueryError("unknown-column", `The view shows no column '${sort.column}'.`, 0);
     if (sort !== undefined && sort.direction !== "ASC" && sort.direction !== "DESC") throw new RangeError("The sort direction is neither ASC nor DESC.");
-    const keys = sort === undefined ? written : [{ expr: cells[columns.indexOf(sort.column)]!, descending: sort.direction === "DESC" }];
+    // groupBy: one property, its groups by value. A direction is read as a sort key's is.
+    const groupNode = view === null ? undefined : child(view, "groupBy");
+    let groupBy: { property: string; expr: Expr; descending: boolean } | null = null;
+    if (groupNode !== undefined) {
+      const property = groupNode.kind === "map" ? scalarOf(groupNode, "property") : null;
+      if (groupNode.kind !== "map" || property === null) throw invalid("groupBy needs a property.");
+      const direction = scalarOf(groupNode, "direction");
+      const descending = direction !== null && /^desc$/i.test(direction);
+      if (direction !== null && !descending && !/^asc$/i.test(direction)) sortWarnings.push({ code: "sort-direction", message: `groupBy direction "${direction}" is neither ASC nor DESC; grouping ascending`, expression: property, position: 0 });
+      groupBy = { property, expr: column(property, evaluator), descending };
+    }
+    // A header sort by the grouped column orders the groups, and the rows keep the view's sort within them (spec 5.4).
+    const byGroup = sort !== undefined && groupBy !== null && sort.column === groupBy.property;
+    if (byGroup) groupBy = { ...groupBy!, descending: sort!.direction === "DESC" };
+    const keys = sort === undefined || byGroup ? written : [{ expr: cells[columns.indexOf(sort.column)]!, descending: sort.direction === "DESC" }];
     const limitText = view === null ? null : scalarOf(view, "limit");
     let limit: number | null = null;
     if (limitText !== null) {
@@ -194,10 +212,31 @@ export class Base {
     // A stable sort (as Array.prototype.sort is): ties keep the notes in path order.
     if (keys.length > 0) kept.sort((x, y) => keyOrder(x.keys, y.keys, keys.map((k) => k.descending)));
 
+    // The limit cuts the sorted rows, and what it keeps is grouped (spec §0b item 2). Rows of one value make one group,
+    // in the view's sort; the groups go by their value as a sort key does, those of values without an order (checkboxes,
+    // lists) as their first rows came.
+    let shown = kept.slice(0, cut);
+    let groups: QueryGroup[] | null = null;
+    if (groupBy !== null) {
+      const by = groupBy;
+      const buckets = new Map<string, { value: Value; rows: typeof shown }>();
+      for (const r of shown) {
+        const value = evaluator.evaluate(by.expr, r.scope);
+        const key = uniqueKey(value);
+        const bucket = buckets.get(key);
+        if (bucket === undefined) buckets.set(key, { value, rows: [r] });
+        else bucket.rows.push(r);
+      }
+      const ordered = [...buckets.values()].sort((x, y) => keyOrder([x.value], [y.value], [by.descending]));
+      groups = ordered.map((b) => ({ property: by.property, value: b.value, count: b.rows.length }));
+      shown = ordered.flatMap((b) => b.rows);
+    }
+
     return {
       view: name,
       columns,
-      rows: kept.slice(0, cut).map((r) => ({ note: r.scope.note, cells: cells.map((c) => evaluator.evaluate(c, r.scope)) })),
+      rows: shown.map((r) => ({ note: r.scope.note, cells: cells.map((c) => evaluator.evaluate(c, r.scope)) })),
+      groups,
       total: kept.length,
       limit,
       warnings: [...(view === null ? [] : viewWarnings(view)), ...evaluator.warnings, ...sortWarnings],

@@ -113,6 +113,8 @@ export function toCell(value: Value, exists: (path: string) => boolean): Cell {
 
 /** A result as the app receives it. `views`: every view of the query; `exists`: whether a path is a file of the vault. */
 export function toRun(result: QueryResult, views: readonly string[], exists: (path: string) => boolean): QueryRun {
+  // The rows come by group, so each group's count of them in turn says which group a row is in.
+  const groupOf = (result.groups ?? []).flatMap((g, i) => Array<number>(g.count).fill(i));
   return {
     view: result.view,
     // A base without views runs its one table, which has no name in the YAML to list.
@@ -120,8 +122,8 @@ export function toRun(result: QueryResult, views: readonly string[], exists: (pa
     columns: result.columns,
     total: result.total,
     limit: result.limit,
-    rows: result.rows.map((r) => ({ path: r.note.path, isNote: r.note.isNote, cells: r.cells.map((c) => toCell(c, exists)), group: null, editable: null })),
-    groups: null,
+    rows: result.rows.map((r, i) => ({ path: r.note.path, isNote: r.note.isNote, cells: r.cells.map((c) => toCell(c, exists)), group: groupOf[i] ?? null, editable: null })),
+    groups: result.groups?.map((g) => ({ property: g.property, value: toCell(g.value, exists), count: g.count, summaries: [] })) ?? null,
     summaries: [],
     warnings: result.warnings.map((w) => ({
       code: w.code, message: w.message, view: result.view, expression: w.expression, position: w.position, notes: null, noteCount: null,

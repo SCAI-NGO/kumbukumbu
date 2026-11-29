@@ -91,3 +91,20 @@ describe("sort", () => {
     expect(() => paths({ column: "n", direction: "desc" as "DESC" })).toThrow(RangeError);
   });
 });
+
+describe("sort with groupBy", () => {
+  const notes = [note("a.md", "---\ns: x\nn: 2\n---\n"), note("b.md", "---\ns: y\nn: 1\n---\n"), note("c.md", "---\ns: x\nn: 1\n---\n")];
+  const base = Base.parse("views:\n  - type: table\n    name: T\n    groupBy: { property: s }\n    order: [file.name, s, n]\n");
+  const run = (sort?: { column: string; direction: "ASC" | "DESC" }) => {
+    const r = base.run(null, notes, null, NOW, undefined, sort);
+    return [r.groups!.map((g) => (g.value.kind === "text" ? g.value.text : "?")), r.rows.map((x) => x.note.path)];
+  };
+
+  it("by the grouped column orders the groups, and the rows keep the view's sort within them", () => {
+    expect(run({ column: "s", direction: "DESC" })).toEqual([["y", "x"], ["b.md", "a.md", "c.md"]]);
+  });
+
+  it("by another column sorts the rows within the groups", () => {
+    expect(run({ column: "n", direction: "ASC" })).toEqual([["x", "y"], ["c.md", "a.md", "b.md"]]);
+  });
+});
