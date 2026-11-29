@@ -36,8 +36,9 @@ public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZo
         query execute <query> [--view <view>] [--param <name>=<value>]...
           Runs the query's first view, or the one named, over every file of its vault, archived
           notes, attachments and .base files too (file.ext == "md" keeps the notes,
-          !file.inFolder("_archive") leaves out the archive): the view, how many rows, for each
-          column with errors in its cells how many and the first one's message, then a table led
+          !file.inFolder("_archive") leaves out the archive): the view, how many rows ("20 of 240
+          rows" when its limit cut some), for each column with errors in its cells how many and
+          the first one's message, then a table led
           by each file's path. Each --param gives a parameter; a list parameter takes
           one --param per item. A value is only ever a value, never an expression.
         query check <query>
@@ -252,8 +253,11 @@ public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZo
             return Failed(path, e);
         }
 
-        var count = result.Rows.Count == 1 ? "1 row" : $"{result.Rows.Count:N0} rows";
-        if (result.Rows.Count == 0) return ShellResult.Ok($"{result.View}: no rows");
+        // The rows the limit cut are told, so a reader knows the table isn't all there is (queries UI spec X2).
+        var count = result.Total > result.Rows.Count ? $"{result.Rows.Count:N0} of {result.Total:N0} rows"
+            : result.Rows.Count == 1 ? "1 row" : $"{result.Rows.Count:N0} rows";
+        if (result.Total == 0) return ShellResult.Ok($"{result.View}: no rows");
+        if (result.Rows.Count == 0) return ShellResult.Ok($"{result.View}: {count}");
         // An error in a cell is a value, as in Obsidian; told before the table, so a reader can't overlook it in a long column.
         var errors = result.Columns.Select((column, i) => (Column: column, Errors: result.Rows.Select(r => r.Cells[i]).OfType<ErrorValue>().ToList()))
             .Where(c => c.Errors.Count > 0)
