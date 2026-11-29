@@ -43,6 +43,36 @@ function pdfDecoders(): Plugin {
   };
 }
 
+// MathLive, the formula editor's field (note/blocks/mathLive.ts), loads its fonts from a folder by fixed names: served
+// from the app's own origin (no CDN, the CSP as it is), under /assets so the app shell keeps them for offline use, in a
+// folder named by their content, as the decoders are. Only the .woff2: MathLive asks for nothing else.
+// Its package exports no package.json; its scripts sit beside the folder.
+const mathliveFontSources = join(dirname(createRequire(import.meta.url).resolve("mathlive")), "fonts");
+const mathliveFonts = readdirSync(mathliveFontSources)
+  .filter((name) => name.endsWith(".woff2"))
+  .sort()
+  .map((name) => ({ name, source: readFileSync(join(mathliveFontSources, name)) }));
+const mathliveHash = createHash("sha256");
+for (const f of mathliveFonts) mathliveHash.update(f.name).update(f.source);
+const mathliveFolder = `/assets/mathlive-${mathliveHash.digest("hex").slice(0, 10)}/`;
+
+function mathliveFontFiles(): Plugin {
+  return {
+    name: "kumbu-mathlive-fonts",
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const font = request.url?.startsWith(mathliveFolder) && mathliveFonts.find((f) => request.url === mathliveFolder + f.name);
+        if (!font) return next();
+        response.setHeader("Content-Type", "font/woff2");
+        response.end(font.source);
+      });
+    },
+    generateBundle() {
+      for (const f of mathliveFonts) this.emitFile({ type: "asset", fileName: mathliveFolder.slice(1) + f.name, source: f.source });
+    },
+  };
+}
+
 /**
  * The app shell's service worker (sw/worker.ts) as /sw.js, at the root so that its scope is the whole app, with the
  * list of this build's files written into it, each with its SHA-256, which the worker checks a kept file against
@@ -93,9 +123,9 @@ function appShell(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), pdfDecoders(), appShell()],
+  plugins: [react(), tailwindcss(), pdfDecoders(), mathliveFontFiles(), appShell()],
   // At the top level, so the tests have them too.
-  define: { __KUMBU_VERSION__: JSON.stringify(version), __PDF_DECODERS__: JSON.stringify(decoderFolder) },
+  define: { __KUMBU_VERSION__: JSON.stringify(version), __PDF_DECODERS__: JSON.stringify(decoderFolder), __MATHLIVE_FONTS__: JSON.stringify(mathliveFolder) },
   server: { proxy: { "/api": server, "/mcp": server } },
   build: {
     // pdf.js (540 kB, loaded only to show a PDF) is the one chunk over Vite's 500 kB default; the app's stay far below.

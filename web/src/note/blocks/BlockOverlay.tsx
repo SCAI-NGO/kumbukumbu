@@ -5,7 +5,8 @@ import { primaryButtonClass, secondaryButtonClass } from "../../components/form"
 import WindowFrame from "../../windows/WindowFrame";
 import { apply } from "../textEdit";
 import { blockText, withPrefix, type Block } from "./blockAt";
-import PlainEditor from "./PlainEditor";
+import { formulaEditor } from "./FormulaEditor";
+import FormulaPopover from "./FormulaPopover";
 import TableEditor from "./TableEditor";
 
 /** What an editor plugs in with (spec §3.1): the block's text, and its new text as it changes, null while it is unchanged. */
@@ -13,8 +14,8 @@ export type BlockEditorProps = { text: string; onChange(next: string | null): vo
 
 export type BlockKind = "table" | "formula";
 
-/** Where the editor writes: a block found at the caret, or the selection for a new one. */
-export type Target = Pick<Block, "start" | "end" | "prefix">;
+/** Where the editor writes: a block found at the caret, or the selection for a new one; an inline formula's `kind` opens a popover. */
+export type Target = Pick<Block, "start" | "end" | "prefix"> & Partial<Pick<Block, "kind">>;
 
 /** What a new block needs around it in the note, such as the blank lines around a table (spec §4.3). */
 export type Around = { before: string; after: string };
@@ -107,7 +108,7 @@ function BlockOverlay({
  * whatever opened it.
  */
 export function useBlockEditor(textarea: RefObject<HTMLTextAreaElement | null>, onChange: (value: string) => void) {
-  const [open, setOpen] = useState<{ kind: BlockKind; target: Target; around?: Around } | null>(null);
+  const [open, setOpen] = useState<{ kind: BlockKind; target: Target; editor: ComponentType<BlockEditorProps>; around?: Around } | null>(null);
   const back = useRef<[number, number] | null>(null);
   useEffect(() => {
     const area = textarea.current;
@@ -119,20 +120,19 @@ export function useBlockEditor(textarea: RefObject<HTMLTextAreaElement | null>, 
   }, [open, textarea]);
 
   const area = textarea.current;
+  const close = (caret: [number, number]) => {
+    back.current = caret;
+    setOpen(null);
+  };
   const overlay =
     open && area ? (
-      <BlockOverlay
-        textarea={area}
-        kind={open.kind}
-        target={open.target}
-        around={open.around}
-        editor={open.kind === "table" ? TableEditor : PlainEditor}
-        onChange={onChange}
-        onClose={(caret) => {
-          back.current = caret;
-          setOpen(null);
-        }}
-      />
+      open.kind === "formula" && open.target.kind === "math-inline" ? (
+        <FormulaPopover textarea={area} target={open.target} onChange={onChange} onClose={close} />
+      ) : (
+        <BlockOverlay textarea={area} kind={open.kind} target={open.target} around={open.around} editor={open.editor} onChange={onChange} onClose={close} />
+      )
     ) : null;
-  return { edit: (kind: BlockKind, target: Target, around?: Around) => setOpen({ kind, target, around }), editing: open !== null, overlay };
+  const edit = (kind: BlockKind, target: Target, around?: Around) =>
+    setOpen({ kind, target, around, editor: kind === "table" ? TableEditor : formulaEditor(target) });
+  return { edit, editing: open !== null, overlay };
 }

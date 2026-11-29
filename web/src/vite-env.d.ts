@@ -5,3 +5,6 @@ declare const __KUMBU_VERSION__: string;
 
 /** Where pdf.js finds its image decoders without WebAssembly, `/assets/pdfjs-<hash>/` (vite.config.ts). */
 declare const __PDF_DECODERS__: string;
+
+/** Where MathLive finds its fonts, `/assets/mathlive-<hash>/` (vite.config.ts). */
+declare const __MATHLIVE_FONTS__: string;

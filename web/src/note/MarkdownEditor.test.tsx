@@ -18,6 +18,9 @@ import { presenceKey, useSyncStatus } from "../state/sync";
 import { resetRenames } from "./nameFromHeading";
 import { fakeApi, json, navigateAway, noContent, renderApp, user } from "../test/app";
 
+// The formula editor's field, which jsdom can't lay out.
+vi.mock("mathlive", () => import("./blocks/mathliveFake"));
+
 beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
 afterEach(() => {
   cleanup();
@@ -722,15 +725,17 @@ describe("The block editors", () => {
     const { u, area } = await writeAt(0);
     area.setSelectionRange(2, 6);
     await u.click(screen.getByRole("button", { name: "Insert formula" }));
-    expect(screen.getByRole("dialog", { name: "Formula" })).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Block source" })).toHaveValue("Plan");
+    const popover = screen.getByRole("dialog", { name: "Formula" });
+    await u.click(within(popover).getByRole("button", { name: "LaTeX" }));
+    expect(within(popover).getByRole("textbox", { name: "LaTeX" })).toHaveValue("Plan");
   });
 
   it("Alt+Enter opens the block at the caret", async () => {
     const { area } = await writeAt(withTable.length - 3);
     expect(fireEvent.keyDown(area, { key: "Enter", code: "Enter", altKey: true })).toBe(false);
-    expect(screen.getByRole("dialog", { name: "Formula" })).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Block source" })).toHaveValue("x");
+    const popover = screen.getByRole("dialog", { name: "Formula" });
+    fireEvent.click(within(popover).getByRole("button", { name: "LaTeX" }));
+    expect(within(popover).getByRole("textbox", { name: "LaTeX" })).toHaveValue("x");
   });
 
   it("Alt+Enter where the caret is in no block is let through, and so is Ctrl+Alt+Enter in one", async () => {
