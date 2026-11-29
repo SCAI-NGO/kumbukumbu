@@ -72,7 +72,7 @@ public sealed class AuthorshipStoreTests(MongoFixture fixture)
         var by = payload["by"]!.AsObject();
         Assert.Equal(VersionToken.Hash("one\n2\nthree\n"), (string?)by["h"]);
         Assert.Equal([1, 0, 1, 1, 1, 0], by["r"]!.AsArray().Select(n => (int)n!));
-        Assert.Equal("""["","2026-11-18T10:00:00Z"]""", new JsonArray([by["w"]![1]![0]!.DeepClone(), by["w"]![1]![2]!.DeepClone()]).ToJsonString());
+        Assert.Equal($$"""["","{{T0.AddHours(1).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture)}}"]""", new JsonArray([by["w"]![1]![0]!.DeepClone(), by["w"]![1]![2]!.DeepClone()]).ToJsonString());
         Assert.Equal("w-7f3a", (string?)by["w"]![1]![1]!["writer"]);
         Assert.False(by.ContainsKey("e"));
         Assert.False(by.ContainsKey("d"));
