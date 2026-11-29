@@ -52,6 +52,7 @@ import { useNoteMenuKey } from "./useNoteMenuKey";
 import { startWrite } from "./ModeToggle";
 import { useShortcutsKey } from "../shortcuts/useShortcutsKey";
 import { useConsoleShortcut } from "./useConsoleShortcut";
+import { carryScroll } from "./carriedScroll";
 import { useOpenNote } from "./openInPane";
 import Pane, { useNoteAccess } from "./Pane";
 import { usePaneUrl } from "./usePaneUrl";
@@ -500,6 +501,13 @@ export default function MobileShell() {
     if (!leftAccess.readOnly && !leftAccess.needsConnection && !leftRenaming && mode !== "write") startWrite();
   };
 
+  // The notes change places, each with its mode and how far down it was; a new history entry, which Back takes back.
+  const swapPanes = async () => {
+    if (!path || !beside) return;
+    carryScroll({ left: path, right: beside });
+    if (await useEditor.getState().swapPanes()) navigate(paneUrl(beside, path));
+  };
+
   // Ctrl+Alt+← / → focus the left or the right pane, and the focus goes into it: its editor where it writes. Ctrl on a
   // Mac too, never Cmd: Cmd+Option+← / → switch the browser's tabs there. Not over a dialog (the palette's too).
   useEffect(() => {
@@ -536,6 +544,7 @@ export default function MobileShell() {
     onDelete: (path: string) => setDeleting({ kind: "note", path }),
     onSplit: wide && side === "left" ? { on: split, toggle: toggleSplit } : null,
     onClose: () => void paneUrlOf.close(side),
+    onSwap: split && side === "left" ? () => void swapPanes() : null,
   });
   // Under the note, or under the focused pane in the split view.
   const footer = (

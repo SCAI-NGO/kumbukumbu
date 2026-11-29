@@ -36,6 +36,8 @@ function linkOf(target: EventTarget): { path: string; at?: NoteAt } | null {
   return { path: link.dataset.notePath, at: link.dataset.noteAt ? (JSON.parse(link.dataset.noteAt) as NoteAt) : undefined };
 }
 
+const keepsFocus = (target: EventTarget) => target instanceof Element && !!target.closest("[data-keeps-pane-focus]");
+
 /**
  * One pane: the note bar and the note, in `side`'s pane for what is in it (its links, its mode, its editor's guard).
  * With `split`, the split view's pane: its focus marked plainly (workspace spec §3), a pointer down or the focus in it
@@ -54,6 +56,7 @@ export default function Pane({
   onDelete,
   onSplit,
   onClose,
+  onSwap = null,
   children,
 }: {
   side: Side;
@@ -68,6 +71,8 @@ export default function Pane({
   /** Split view, in the left pane's note bar from 1280 px on: on while the split is shown. */
   onSplit: { on: boolean; toggle(): void } | null;
   onClose(): void;
+  /** Swap panes, in the left pane's note bar while the split is shown. */
+  onSwap?: (() => void) | null;
   children?: ReactNode;
 }) {
   const gone = useGoneWithVaults(path);
@@ -110,6 +115,7 @@ export default function Pane({
           onDelete={changes ? () => onDelete(path) : null}
           split={onSplit}
           onClose={split ? onClose : null}
+          onSwap={split ? onSwap : null}
           needsConnection={needsConnection}
           renameNeedsConnection={offline}
         />
@@ -132,8 +138,9 @@ export default function Pane({
         tabIndex={split ? -1 : undefined}
         hidden={hidden}
         // A pointer down or the keyboard's focus (Tab to a link in it) focuses the pane: what opens next opens there.
-        onPointerDown={split ? () => useEditor.getState().focus(side) : undefined}
-        onFocusCapture={split ? () => useEditor.getState().focus(side) : undefined}
+        // Not Swap panes, which moves the focus with its note instead.
+        onPointerDown={split ? (e) => keepsFocus(e.target) || useEditor.getState().focus(side) : undefined}
+        onFocusCapture={split ? (e) => keepsFocus(e.target) || useEditor.getState().focus(side) : undefined}
         onClickCapture={openRight}
         className={
           split

@@ -121,6 +121,12 @@ interface EditorState {
   focus(side: Side): void;
   /** Closes a pane, once a writing one has saved as Done does; the right one left alone becomes the only pane. */
   closePane(side: Side): Promise<void>;
+  /**
+   * The split view's notes change places, each with its mode, and the focus goes with its note. A writing pane's text is
+   * saved first (its editor goes with the place, so it mounts anew on the other side), Write mode kept; nothing changes
+   * while that save fails, or once the panes changed meanwhile. Whether they swapped.
+   */
+  swapPanes(): Promise<boolean>;
   setScrollTarget(target: { path: string; line: number } | null): void;
   setBeforeRead(guard: BeforeRead | null, unsaved?: Unsaved | null): void;
   setCaretAt(caretAt: CaretAt | null): void;
@@ -367,6 +373,16 @@ export const useEditor = create<EditorState>()(focusedInStep((set, get) => ({
       if (writingSide(get()) !== null) return;
     }
     set((s) => (s.panes.right ? onlyPane(side === "left" ? s.panes.right : s.panes.left, s.mode) : {}));
+  },
+  swapPanes: async () => {
+    const { left, right } = get().panes;
+    if (!right) return false;
+    const guard = writingSide(get()) ? get().beforeRead : null;
+    if (guard && !(await guard())) return false;
+    const s = get();
+    if (s.panes.left.path !== left.path || s.panes.right?.path !== right.path) return false;
+    set({ panes: { left: s.panes.right, right: { ...s.panes.left, path: left.path! } }, focused: other(s.focused), writeAt: null });
+    return true;
   },
   setBeforeRead: (beforeRead, unsaved = null) => set({ beforeRead, unsaved }),
   setCaretAt: (caretAt) => set({ caretAt }),
