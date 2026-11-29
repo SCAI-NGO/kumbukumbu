@@ -581,6 +581,18 @@ describe("images and PDFs", () => {
   });
 });
 
+describe("onWritten", () => {
+  it("hands the paths written, not those skipped, once the run is through", async () => {
+    uploadApi([], { refuse: { "bad.png": [400, "Not an image."] } });
+    renderApp("/notes/Work/inbox.md");
+    await screen.findByTestId("shell");
+    const onWritten = vi.fn();
+    const picked = ["shot.png", "bad.png"].map((name) => ({ path: name, file: new File(["\x89PNG"], name, { type: "image/png" }) }));
+    act(() => useEditor.getState().openUpload("/Work", picked, true, onWritten));
+    await waitFor(() => expect(onWritten).toHaveBeenCalledWith(["shot.png"]));
+  });
+});
+
 describe("summaryText", () => {
   it("counts in the singular and the plural", () => {
     expect(summaryText({ written: 34, replaced: 3, skipped: 12 })).toBe("34 notes uploaded, 3 replaced, 12 files skipped");

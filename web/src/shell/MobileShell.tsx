@@ -307,6 +307,8 @@ export default function MobileShell() {
 
   // From the desktop breakpoint on, the tree is docked beside the note: collapsed or expanded, never an overlay.
   const docked = useDesktop();
+  // Focus mode (the editor toolbar's) hides the columns beside the note without changing what each remembers.
+  const focusMode = useEditor((s) => s.focusMode);
   const discreetShown = useRevealed();
   const [collapsed, setCollapsed] = useSidebarCollapsed();
   const [revealed, setRevealed] = useState(0);
@@ -598,7 +600,7 @@ export default function MobileShell() {
       <PasswordChangedCopies />
       {/* In the tab order the docked tree comes before the note, as it is shown: top bar, tree, note, dock. */}
       <div className="flex min-h-0 flex-1">
-        {docked && <TreeDrawer docked hidden={collapsed} {...treeProps} />}
+        {docked && <TreeDrawer docked hidden={collapsed || focusMode} {...treeProps} />}
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="pt-2 empty:hidden">
             <SharedBanner vault={focusedPath && !gone ? vaultOf(focusedPath) : activeVault} refusal={refusal} />
@@ -630,8 +632,8 @@ export default function MobileShell() {
           </main>
           {!split && footer}
         </div>
-        {sidePanel && <NoteSidePanel path={shownNote!} hidden={panelCollapsed} />}
-        {graphColumn && <GraphColumn path={shownNote!} otherPath={graphOther} hidden={graphCollapsed} />}
+        {sidePanel && <NoteSidePanel path={shownNote!} hidden={panelCollapsed || focusMode} />}
+        {graphColumn && <GraphColumn path={shownNote!} otherPath={graphOther} hidden={graphCollapsed || focusMode} />}
       </div>
 
       {!docked && overlay === "tree" && <TreeDrawer {...treeProps} />}
@@ -659,7 +661,7 @@ export default function MobileShell() {
       {overlay === "upload" && upload && (
         <LoadBoundary fallback={<LoadFailedSheet onClose={() => setOverlay("none")} />}>
           <Suspense>
-            <UploadSheet folder={upload.folder} dropped={upload.dropped} start={upload.start} />
+            <UploadSheet folder={upload.folder} dropped={upload.dropped} start={upload.start} onWritten={upload.onWritten} />
           </Suspense>
         </LoadBoundary>
       )}

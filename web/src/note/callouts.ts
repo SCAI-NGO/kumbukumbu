@@ -42,6 +42,26 @@ const kinds: Record<string, CalloutKind> = {
   cite: "quote",
 };
 
+/**
+ * Obsidian's callout types, in its order, each with its aliases: what the editor toolbar's Callout ▾ offers (and the
+ * completion after `> [!`). `question` is the one the skill answer-questions looks for.
+ */
+export const calloutTypes: readonly { type: string; aliases: readonly string[] }[] = [
+  { type: "note", aliases: [] },
+  { type: "abstract", aliases: ["summary", "tldr"] },
+  { type: "info", aliases: [] },
+  { type: "todo", aliases: [] },
+  { type: "tip", aliases: ["hint", "important"] },
+  { type: "success", aliases: ["check", "done"] },
+  { type: "question", aliases: ["help", "faq"] },
+  { type: "warning", aliases: ["caution", "attention"] },
+  { type: "failure", aliases: ["fail", "missing"] },
+  { type: "danger", aliases: ["error"] },
+  { type: "bug", aliases: [] },
+  { type: "example", aliases: [] },
+  { type: "quote", aliases: ["cite"] },
+];
+
 export const calloutKind = (type: string): CalloutKind => kinds[type.toLowerCase()] ?? "note";
 
 // `[!type]`, then `+` (folded open) or `-` (folded shut), then the title up to the line's end.

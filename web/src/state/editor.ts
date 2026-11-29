@@ -49,6 +49,8 @@ interface EditorState {
   selectedFolder: string | null;
   /** Set by `revealFolder`: the marked folder's entry takes the focus once, when it is next shown (`folderRevealed`). */
   revealing: boolean;
+  /** Focus mode, from the editor toolbar: the tree, the side panel and the graph column make way for the note. */
+  focusMode: boolean;
   activeVault: string | null;
   searchQuery: string;
   searchMode: SearchMode;
@@ -63,7 +65,7 @@ interface EditorState {
    * The upload sheet's folder (`/Work/projects`), and the files dropped there if it opened with a drop; `start`: they go
    * without the review (a photo just taken), unless something of them is skipped.
    */
-  upload: { folder: string; dropped: Picked[] | null; start?: boolean } | null;
+  upload: { folder: string; dropped: Picked[] | null; start?: boolean; onWritten?: (paths: string[]) => void } | null;
   /**
    * Set by the open editor: saves what is pending and answers whether Write mode may end (no conflict, no failure).
    * Afterwards the note is asked for again, unless `reread` is false: signing out, where that read would race the
@@ -87,6 +89,11 @@ interface EditorState {
    * editor as it mounts; gone as that pane leaves Write mode (an editor that failed to load never took it).
    */
   writeAt: { path: string; offset: number; y: number; side: Side } | null;
+  /**
+   * Set by the editor as Write mode ends: the caret's source line and where it was on screen, so Read mode shows that
+   * line's block at the same height (by the text, not by pixels: tables and formulas render at other heights). `at`: when.
+   */
+  readFrom: { path: string; side: Side; line: number; y: number; at: number } | null;
   /** Where the reader of the note at `path` is in Read mode: the line of the last heading above the top of the visible text, 0 above the first. */
   reading: { path: string; line: number } | null;
   /** Kept in memory only, like everything here; the note opens with it in Write mode. */
@@ -129,6 +136,7 @@ interface EditorState {
   /** Write mode in the focused pane, its caret at `at` (a click into its text); not if the other pane's save fails. */
   writeHere(at: { path: string; offset: number; y: number }): Promise<void>;
   setWriteAt(writeAt: EditorState["writeAt"]): void;
+  setReadFrom(readFrom: EditorState["readFrom"]): void;
   setReading(reading: { path: string; line: number } | null): void;
   setDraft(draft: Draft | null): void;
   /** A save of `path` the server refused for the level, by its `code`, at `at` (ms): the note is read only until the vault list read after it says. */
@@ -136,11 +144,12 @@ interface EditorState {
   setRefused(refused: { path: string; code: RefusalCode; at: number } | null): void;
   setOverlay(overlay: Overlay): void;
   /** Opens the upload sheet for `folder` (`/Work/projects`), with the files of a drop if there was one; `start`: sent at once. */
-  openUpload(folder: string, dropped?: Picked[], start?: boolean): void;
+  openUpload(folder: string, dropped?: Picked[], start?: boolean, onWritten?: (paths: string[]) => void): void;
   toggleFolder(path: string): void;
   /** Shows a folder (`/Work/projects`) in the drawer: it and every folder above it open, and it is the one marked. */
   revealFolder(path: string): void;
   folderRevealed(): void;
+  setFocusMode(on: boolean): void;
   /** Opens every folder above a note (`/Work/projects/plan.md`), for the tree's Reveal; the tree brings it into view. */
   revealNote(path: string): void;
   /** Closes every folder of the tree, for its Collapse all. */
@@ -185,6 +194,7 @@ const initial = {
   expandedFolders: {},
   selectedFolder: null as string | null,
   revealing: false,
+  focusMode: false,
   activeVault: null,
   searchQuery: "",
   searchMode: "hybrid" as SearchMode,
@@ -197,6 +207,7 @@ const initial = {
   live: null as Live | null,
   goToLine: null as ((line: number) => void) | null,
   writeAt: null as EditorState["writeAt"],
+  readFrom: null as EditorState["readFrom"],
   reading: null as { path: string; line: number } | null,
   draft: null,
   refused: null as { path: string; code: RefusalCode; at: number } | null,
@@ -373,6 +384,7 @@ export const useEditor = create<EditorState>()(focusedInStep((set, get) => ({
   setLive: (live) => set({ live }),
   setGoToLine: (goToLine) => set({ goToLine }),
   setWriteAt: (writeAt) => set({ writeAt }),
+  setReadFrom: (readFrom) => set({ readFrom }),
   writeHere: async (at) => {
     const writeAt = { ...at, side: get().focused };
     set({ writeAt });
@@ -384,11 +396,12 @@ export const useEditor = create<EditorState>()(focusedInStep((set, get) => ({
   setDraft: (draft) => set({ draft }),
   setScrollTarget: (scrollTarget) => set({ scrollTarget }),
   setOverlay: (overlay) => set({ overlay }),
-  openUpload: (folder, dropped, start = false) => set({ overlay: "upload", upload: { folder, dropped: dropped ?? null, start } }),
+  openUpload: (folder, dropped, start = false, onWritten) => set({ overlay: "upload", upload: { folder, dropped: dropped ?? null, start, onWritten } }),
   toggleFolder: (path) => set((s) => ({ expandedFolders: { ...s.expandedFolders, [path]: !s.expandedFolders[path] } })),
   revealFolder: (path) =>
     set((s) => ({ selectedFolder: path, revealing: true, expandedFolders: { ...s.expandedFolders, ...Object.fromEntries(chain(path).map((f) => [f, true])) } })),
   folderRevealed: () => set({ revealing: false }),
+  setFocusMode: (focusMode) => set({ focusMode }),
   revealNote: (path) =>
     set((s) => ({ expandedFolders: { ...s.expandedFolders, ...Object.fromEntries(chain(path.slice(0, path.lastIndexOf("/"))).map((f) => [f, true])) } })),
   collapseFolders: () => set({ expandedFolders: {} }),

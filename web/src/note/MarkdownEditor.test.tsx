@@ -330,6 +330,33 @@ describe("Write mode", () => {
     expect(puts).toHaveLength(1);
   });
 
+  it("Ctrl+E switches between Read and Write, the caret at the first block in view", async () => {
+    const puts = editorApi();
+    const { u } = await openInWrite();
+    await u.type(editorBox(), "!");
+    expect(fireEvent.keyDown(editorBox(), { key: "e", code: "KeyE", ctrlKey: true })).toBe(false);
+    await waitFor(() => expect(useEditor.getState().mode).toBe("read"));
+    expect(puts).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Markdown source" })).toBeNull());
+    expect(fireEvent.keyDown(document.body, { key: "e", code: "KeyE", ctrlKey: true })).toBe(false);
+    const area = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Markdown source" });
+    expect(area.selectionStart).toBe(0);
+  });
+
+  it("a double click in Read mode starts Write at the text clicked", async () => {
+    editorApi();
+    renderApp(planUrl);
+    const item = await screen.findByRole("heading", { name: "Plan", level: 1 });
+    Object.assign(document, { caretPositionFromPoint: () => ({ offsetNode: item.firstChild!, offset: 2 }) });
+    try {
+      fireEvent.doubleClick(item, { clientX: 10, clientY: 10 });
+      const area = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Markdown source" });
+      expect(area.selectionStart).toBe("# Pl".length);
+    } finally {
+      delete (document as { caretPositionFromPoint?: unknown }).caretPositionFromPoint;
+    }
+  });
+
   it("with an open conflict, Ctrl+S keeps Write mode and the toast", async () => {
     editorApi([conflict(theirs, "v7")]);
     const { u } = await openInWrite();

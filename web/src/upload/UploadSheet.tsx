@@ -76,6 +76,8 @@ interface Run {
   filesWritten: number;
   replaced: number;
   skipped: Skipped[];
+  /** The paths written (made or replaced), relative to the folder: for `onWritten`. */
+  paths: string[];
   /** The files of `ask` requests that met existing notes: the server wrote none of them. */
   held: UploadFile[];
   conflicts: string[];
@@ -107,7 +109,7 @@ type View =
   | { kind: "failed"; at: number; error: string }
   | { kind: "done" };
 
-const emptyRun = (): Run => ({ steps: [], written: 0, filesWritten: 0, replaced: 0, skipped: [], held: [], conflicts: [], fileConflicts: [], withFiles: false });
+const emptyRun = (): Run => ({ steps: [], written: 0, filesWritten: 0, replaced: 0, skipped: [], paths: [], held: [], conflicts: [], fileConflicts: [], withFiles: false });
 
 const NOTE_EXISTS = "a note exists at this path";
 const FILE_EXISTS = "a file exists at this path";
@@ -152,7 +154,20 @@ export function SkippedList({ skipped }: { skipped: Skipped[] }) {
  * `onClose` is given, as the gallery does, which keeps it open over itself. `start`: the dropped files go without the
  * review when nothing of them is skipped, as a pasted image does (a photo just taken).
  */
-export default function UploadSheet({ folder, dropped, start = false, onClose }: { folder: string; dropped: Picked[] | null; start?: boolean; onClose?: () => void }) {
+export default function UploadSheet({
+  folder,
+  dropped,
+  start = false,
+  onClose,
+  onWritten,
+}: {
+  folder: string;
+  dropped: Picked[] | null;
+  start?: boolean;
+  onClose?: () => void;
+  /** Told the paths written once a run is through: the editor toolbar's Attachment embeds them. */
+  onWritten?: (paths: string[]) => void;
+}) {
   const setOverlay = useEditor((s) => s.setOverlay);
   const queryClient = useQueryClient();
   const [view, setView] = useState<View>({ kind: "pick" });
@@ -261,6 +276,8 @@ export default function UploadSheet({ folder, dropped, start = false, onClose }:
     r.written += Number(result.written);
     r.replaced += Number(result.replaced);
     r.skipped.push(...result.skipped);
+    const notWritten = new Set([...result.skipped.map((s) => s.path), ...result.conflicts.map((c) => c.path)]);
+    r.paths.push(...step.files.map((f) => f.path).filter((path) => !notWritten.has(path)));
     if (result.conflicts.length) {
       const refused = new Set(result.skipped.map((s) => s.path));
       r.held.push(...step.files.filter((f) => !refused.has(f.path)));
@@ -293,8 +310,11 @@ export default function UploadSheet({ folder, dropped, start = false, onClose }:
     if (result.kind === "conflict") {
       if (step.version === undefined) r.fileConflicts.push({ path: step.path, file: step.file, version: result.current.version });
       else r.skipped.push({ path: step.path, reason: CHANGED });
-    } else if (result.kind === "created") r.filesWritten++;
-    else r.replaced++;
+    } else {
+      if (result.kind === "created") r.filesWritten++;
+      else r.replaced++;
+      r.paths.push(step.path);
+    }
   }
 
   /** An empty folder: one that exists already is as good as a new one, and none is counted. */
@@ -323,7 +343,9 @@ export default function UploadSheet({ folder, dropped, start = false, onClose }:
       }
     }
     refresh();
-    setView(r.conflicts.length || r.fileConflicts.length ? { kind: "conflicts" } : { kind: "done" });
+    const settled = !r.conflicts.length && !r.fileConflicts.length;
+    setView(settled ? { kind: "done" } : { kind: "conflicts" });
+    if (settled && r.paths.length) onWritten?.(r.paths);
   }
 
   /**
