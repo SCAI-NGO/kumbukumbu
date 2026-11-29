@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Columns2, FolderInput, Glasses, Trash2, X } from "lucide-react";
+import { ArrowLeftRight, Columns2, FolderInput, Glasses, Trash2, X } from "lucide-react";
 import { NEEDS_CONNECTION } from "../offline/mode";
 
 const buttonClass =
@@ -9,7 +9,8 @@ const buttonClass =
  * The open note's own few actions, in a slim row above the lines about it, in Read and Write mode alike: only what is
  * done to the note you see, not a second menu. Rename and Delete only where the note may be changed (`onRename` null
  * while the note is being named from its heading). From 1280 px on, the left pane's bar has Split view (`split`); in
- * the split view each pane's bar names its note (`title`, dimmed in the pane that isn't focused) and has ✕ (`onClose`);
+ * the split view each pane's bar names its note (`title`, dimmed in the pane that isn't focused) and has ✕ (`onClose`),
+ * the left one's Swap panes too (`onSwap`), which leaves the focus with the note it is on (`data-keeps-pane-focus`);
  * the reading glasses mark the live preview of the note the other pane writes (`preview`). With `needsConnection`
  * Rename and Delete stay, dimmed, with the reason as their title; with `renameNeedsConnection` (offline, where the copy
  * can trash but not move) Rename alone.
@@ -22,6 +23,7 @@ export default function NoteBar({
   preview = false,
   split = null,
   onClose = null,
+  onSwap = null,
   needsConnection = false,
   renameNeedsConnection = false,
 }: {
@@ -32,6 +34,7 @@ export default function NoteBar({
   preview?: boolean;
   split?: { on: boolean; toggle(): void } | null;
   onClose?: (() => void) | null;
+  onSwap?: (() => void) | null;
   needsConnection?: boolean;
   renameNeedsConnection?: boolean;
 }) {
@@ -64,6 +67,11 @@ export default function NoteBar({
           className={`${buttonClass} ${split.on ? "text-accent-text" : ""}`}
         >
           <Columns2 size={19} strokeWidth={1.8} aria-hidden />
+        </button>
+      )}
+      {onSwap && (
+        <button type="button" aria-label="Swap panes" title="Swap panes" data-keeps-pane-focus onClick={onSwap} className={buttonClass}>
+          <ArrowLeftRight size={19} strokeWidth={1.8} aria-hidden />
         </button>
       )}
       {onClose && (
