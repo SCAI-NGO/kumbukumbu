@@ -22,7 +22,7 @@ What the textarea gives us, and the editors use:
 
 - **Where the caret is**: `selectionStart`/`selectionEnd`, and on screen `caretOf()` (`MarkdownEditor.tsx:49`), which the `[[` completion already uses to place its list.
 - **Writing as typing**: `apply()` (`web/src/note/textEdit.ts`) replaces a range through `execCommand("insertText")`, so the browser's own Ctrl+Z takes an editor's whole write back in one step, and autosave sees it as any typing.
-- **Write follows the click** (workspace spec §3): a click on a rendered table in the split view already puts the caret in its source lines, so the editor's button is ready right away.
+- **Write follows the click** (workspace spec §3, and the double click into Write of PR #384): a click on a rendered table already puts the caret in its source lines, so the editor's button is ready right away.
 
 The caret's place decides which block is "here" (§3.2). After Done or Cancel the focus goes back to the textarea, the caret at the end of the block (Done) or where it was (Cancel).
 
@@ -63,7 +63,7 @@ It runs on each caret move, after the typing pauses as the live preview does, ov
 
 ### 3.4 The toolbar
 
-Write mode's bar (`MarkdownToolbar.tsx`) gets two buttons, after Quote and before Insert template: **Table** (lucide `Table`) and **Formula** (lucide `Sigma`). Each does both jobs:
+Both toolbars get two buttons, **Table** (lucide `Table`) and **Formula** (lucide `Sigma`): the editor toolbar above the text from 1024 px (toolbars spec, PR #384) in its Insert group after Code block, so they fold into ⋯ with it; and the phone's bottom bar (`MarkdownToolbar.tsx`) before Insert template. Each does both jobs:
 
 - **Caret in a block of its kind**: the button is highlighted (`bg-accent/15`, `aria-pressed`) and its label is "Edit table" / "Edit formula". Pressed, the editor opens on that block.
 - **Elsewhere**: its label is "Insert table" / "Insert formula", and the editor opens on a new block (§4.3, §5.4); Done inserts it, Cancel inserts nothing.
@@ -167,10 +167,10 @@ A UX hand test closes each, on the phone and the laptop, added to the version's 
 ## 9. UX review (Claude, 2026-11-29): to go through one by one
 
 1. **One button per kind, highlighted when the caret is in a block (§3.4)**, instead of a chip on the block. Recommended: as specified; the chip would need its own layout and covers text.
-2. **Read mode stays without editors.** A tap on a rendered table could open its editor directly. Recommended: not now; Read mode reads, and Write follows the click already brings the caret to the table in one step.
+2. **Read mode stays without editors.** A tap on a rendered table could open its editor directly. Recommended: not now; Read mode reads, and a double click (or Ctrl+E) already brings the caret to the table in one step.
 3. **Discard question only with changes (§3.1).** Recommended: as specified.
 4. **Alignment control in the header strip (§4.1)**, which the prototype lacks. Recommended: add it, since the delimiter row carries it and losing it would be a silent change.
-5. **No keyboard shortcut in the first version.** Every free combination near Ctrl+E fights a browser or a layout; the toolbar button is a Tab away. Recommended: none now, one later if the hand tests ask.
+5. **No keyboard shortcut in the first version.** Ctrl+E is Read/Write and most letters near it are taken by the toolbars spec's formats; the toolbar button is a click away. Recommended: none now, one later if the hand tests ask.
 6. **The inline popover becomes a bottom sheet on phones (§5.3)**, so MathLive's keyboard has room. Recommended: as specified.
 7. **Rows beyond the header are dropped on rewrite, with a note in the foot (§4.1).** Recommended: as specified; keeping invisible cells on an edited row would mean editing what nobody sees.
 8. **The header highlight is a per-browser view setting (§4), not a property of the table.** Recommended: as specified, since a per-table switch would have to live in the note.
