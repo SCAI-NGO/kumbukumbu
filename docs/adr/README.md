@@ -49,7 +49,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0032](0032-orphans-without-tag-count-only-kept-links.md) | `graph --orphans --without-tag` counts only the links of the notes kept | Accepted |
 | [0033](0033-the-sign-in-page-asks-after-every-copy-kept-here.md) | The sign-in page asks after every copy kept here, whoever's it is | Accepted |
 | [0034](0034-offline-queries-match-regular-expressions-in-linear-time.md) | Offline queries match regular expressions in linear time | Accepted |
-| [0035](0035-summary-and-description-are-embedded-in-every-vault.md) | A note's `summary` and `description` are embedded in every vault | Accepted |
+| [0035](0035-summary-and-description-are-embedded-in-every-vault.md) | A note's `summary` and `description` are embedded in every vault | Superseded in part by [0054](0054-any-text-property-can-be-semantic.md) |
 | [0036](0036-meaning-enters-a-query-through-its-frontmatter.md) | Meaning enters a query through its frontmatter, as a score the base can read | Accepted |
 | [0037](0037-eidolon-is-published-from-the-kumbu-repository.md) | Eidolon is published from the Kumbu² repository, under the LGPL | Accepted |
 | [0038](0038-what-1-0-promises.md) | What Kumbu² 1.0 promises | Accepted |
@@ -67,5 +67,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0050](0050-a-block-editor-writes-back-only-what-changed.md) | A block editor writes back only what changed, as plain Markdown | Accepted |
 | [0051](0051-a-note-is-presented-as-slides-cut-at-its-thematic-breaks.md) | A note is presented as slides cut at its thematic breaks | Accepted |
 | [0052](0052-a-table-keeps-its-settings-in-a-comment-and-raw-values-in-its-cells.md) | A table keeps its settings in a comment above it, and raw values in its cells | Accepted |
+| [0053](0053-a-query-runs-where-its-vaults-data-is.md) | A query runs where its vault's data is | Accepted |
+| [0054](0054-any-text-property-can-be-semantic.md) | Any text property can be semantic, flagged in Kumbu²'s own configuration | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

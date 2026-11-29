@@ -522,11 +522,15 @@ describe("the writing editor, unsaved text and all", () => {
     await u.type(before, " x");
     await u.click(within(pane("right")).getByRole("button", { name: "Close this pane" }));
     await waitFor(() => expect(at(router)).toBe("/notes/Work/a.md"));
+    // The router's state moves at once, the shell renders the navigation later: Split view clicked before that render
+    // still sees the split and closes it again. A person clicks what the screen shows, so the test waits for it too.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Split view" })).toHaveAttribute("aria-pressed", "false"));
     expect(source()).toBe(before);
     expect(before).toHaveValue(typed("a", " x"));
 
     await u.click(screen.getByRole("button", { name: "Split view" }));
     await waitFor(() => expect(at(router)).toBe("/notes/Work/a.md?beside=Work/a.md"));
+    await waitFor(() => expect(within(pane("left")).getByRole("button", { name: "Split view" })).toHaveAttribute("aria-pressed", "true"));
     await u.type(before, "z");
     await u.click(within(pane("left")).getByRole("button", { name: "Split view" }));
     await waitFor(() => expect(at(router)).toBe("/notes/Work/a.md"));
