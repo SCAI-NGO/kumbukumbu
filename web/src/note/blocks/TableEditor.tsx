@@ -88,7 +88,9 @@ function Station({ label, onClick, place }: { label: string; onClick(): void; pl
  * Redo. The Markdown side is `tableModel`; this is its first view.
  */
 export default function TableEditor({ text, onChange }: BlockEditorProps) {
-  const [history, setHistory] = useState<History>(() => ({ past: [], present: text === "" ? newTable() : parseTable(text), future: [] }));
+  // No text is Insert table's: a new table (a blank line it goes on counts as none).
+  const isNew = text.trim() === "";
+  const [history, setHistory] = useState<History>(() => ({ past: [], present: isNew ? newTable() : parseTable(text), future: [] }));
   const table = history.present;
   const [highlight, setHighlight] = useState(readHighlight);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -98,10 +100,10 @@ export default function TableEditor({ text, onChange }: BlockEditorProps) {
   const focusAfter = useRef<string | null>(null);
 
   useEffect(() => {
-    // A new table (Insert table) is nothing while every cell is empty.
-    const written = text === "" ? (isEmpty(table) ? null : serialiseTable(table)) : serialiseTable(table);
+    // A new table is nothing while every cell is empty.
+    const written = isNew && isEmpty(table) ? null : serialiseTable(table);
     onChange(written === text ? null : written);
-  }, [table, text, onChange]);
+  }, [table, text, isNew, onChange]);
 
   useLayoutEffect(() => {
     if (!focusAfter.current) return;

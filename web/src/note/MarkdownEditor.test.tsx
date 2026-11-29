@@ -679,15 +679,34 @@ describe("The block editors", () => {
   it("Edit table opens the table, Done writes it into the note, the caret after it", async () => {
     const { u, area } = await writeAt(inTable);
     await u.click(screen.getByRole("button", { name: "Edit table" }));
-    const block = screen.getByRole("textbox", { name: "Block source" });
-    expect(block).toHaveValue("| a | b |\n|---|---|\n| 1 | 2 |");
-    await u.type(block, "{End}x");
+    const cell = screen.getByRole("textbox", { name: "B2" });
+    expect(cell).toHaveValue("2");
+    await u.type(cell, "x");
     await u.click(within(screen.getByRole("dialog", { name: "Table" })).getByRole("button", { name: "Done" }));
     expect(screen.queryByRole("dialog", { name: "Table" })).not.toBeInTheDocument();
-    expect(area).toHaveValue(withTable.replace("| 1 | 2 |", "| 1 | 2 |x"));
+    expect(area).toHaveValue(withTable.replace("| 1 | 2 |", "| 1 | 2x |"));
     expect(area).toHaveFocus();
     const end = withTable.indexOf("\n\nAfter") + 1;
     expect([area.selectionStart, area.selectionEnd]).toEqual([end, end]);
+  });
+
+  it("Insert table writes a new table after the caret's line, with blank lines around it, the caret after it", async () => {
+    const { u, area } = await writeAt(3);
+    await u.click(screen.getByRole("button", { name: "Insert table" }));
+    await u.type(screen.getByRole("textbox", { name: "A1" }), "Name");
+    await u.click(within(screen.getByRole("dialog", { name: "Table" })).getByRole("button", { name: "Done" }));
+    const inserted = "| Name |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |";
+    expect(area).toHaveValue(withTable.replace("# Plan\n", `# Plan\n\n${inserted}\n`));
+    const end = "# Plan\n\n".length + inserted.length;
+    expect([area.selectionStart, area.selectionEnd]).toEqual([end, end]);
+  });
+
+  it("Insert table left with every cell empty inserts nothing", async () => {
+    const { u, area } = await writeAt(3);
+    await u.click(screen.getByRole("button", { name: "Insert table" }));
+    await u.click(within(screen.getByRole("dialog", { name: "Table" })).getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("dialog", { name: "Table" })).not.toBeInTheDocument();
+    expect(area).toHaveValue(withTable);
   });
 
   it("Cancel leaves the note as it was, the caret where it was", async () => {

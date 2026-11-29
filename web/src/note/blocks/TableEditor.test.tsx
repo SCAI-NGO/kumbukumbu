@@ -256,4 +256,12 @@ describe("the table editor", () => {
     await userEvent.clear(cell("A1"));
     expect(last()).toBeNull();
   });
+
+  it("takes a blank line it goes on for a new table", async () => {
+    const { last } = open("  ");
+    expect(cell("C3")).toHaveValue("");
+    expect(last()).toBeNull();
+    await userEvent.type(cell("A1"), "x");
+    expect(last()).toBe("| x |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |");
+  });
 });

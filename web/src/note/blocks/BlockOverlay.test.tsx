@@ -40,7 +40,7 @@ function Harness({ initial }: { initial: string }) {
   );
 }
 
-/** Opens the block at `caret` of `text` and returns the source textarea and the stub editor's. */
+/** Opens the block at `caret` of `text` and returns the source textarea and, for a formula, the stub editor's. */
 async function open(text: string, caret: number) {
   render(
     <MemoryRouter>
@@ -51,18 +51,19 @@ async function open(text: string, caret: number) {
   area.focus();
   area.setSelectionRange(caret, caret);
   await userEvent.click(screen.getByRole("button", { name: "Edit" }));
-  return { area, block: screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Block source" }) };
+  return { area, block: screen.queryByRole<HTMLTextAreaElement>("textbox", { name: "Block source" })! };
 }
 
 const table = "Before\n\n> | a | b |\n> |---|---|\n> | 1 | 2 |\n\nAfter";
 
 describe("the block overlay", () => {
   it("opens a robust window named for the block, the block's text in its editor without the prefix", async () => {
-    const { block } = await open(table, 12);
+    await open(table, 12);
     const dialog = screen.getByRole("dialog", { name: "Table" });
     expect(dialog).toHaveAttribute("data-frame", "robust");
-    expect(block).toHaveValue("| a | b |\n|---|---|\n| 1 | 2 |");
-    expect(block).toHaveFocus();
+    expect(screen.getByRole("textbox", { name: "A1" })).toHaveValue("a");
+    expect(screen.getByRole("textbox", { name: "B2" })).toHaveValue("2");
+    expect(screen.getByRole("textbox", { name: "A1" })).toHaveFocus();
   });
 
   it("names a formula's window Formula", async () => {
@@ -81,13 +82,13 @@ describe("the block overlay", () => {
   });
 
   it("with a change asks once: Keep editing stays with the text, Discard closes without a write", async () => {
-    const { area, block } = await open(table, 12);
-    await userEvent.type(block, "x");
+    const { area } = await open(table, 12);
+    await userEvent.type(screen.getByRole("textbox", { name: "B2" }), "x");
     await userEvent.keyboard("{Escape}");
     const question = screen.getByRole("alertdialog", { name: "Discard your changes to this table?" });
     await userEvent.click(screen.getByRole("button", { name: "Keep editing" }));
     expect(question).not.toBeInTheDocument();
-    expect(block).toHaveValue("| a | b |\n|---|---|\n| 1 | 2 |x");
+    expect(screen.getByRole("textbox", { name: "B2" })).toHaveValue("2x");
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await userEvent.click(screen.getByRole("button", { name: "Discard" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -111,14 +112,14 @@ describe("the block overlay", () => {
 
   it("Done writes the text once, as typing, with the prefix on every line, the caret at the block's end", async () => {
     const exec = stubExecCommand();
-    const { area, block } = await open(table, 12);
-    await userEvent.clear(block);
-    await userEvent.type(block, "| a |{Enter}|---|{Enter}| 3 |");
+    const { area } = await open(table, 12);
+    await userEvent.click(screen.getByRole("button", { name: "Delete column B" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "A2" }), "3");
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
-    const written = "Before\n\n> | a |\n> |---|\n> | 3 |\n\nAfter";
+    const written = "Before\n\n> | a |\n> | --- |\n> | 13 |\n\nAfter";
     expect(area).toHaveValue(written);
     expect(exec).toHaveBeenCalledTimes(1);
-    expect(exec).toHaveBeenCalledWith("insertText", false, "| a |\n> |---|\n> | 3 |");
+    expect(exec).toHaveBeenCalledWith("insertText", false, "| a |\n> | --- |\n> | 13 |");
     expect(area).toHaveFocus();
     const end = written.indexOf("\n\nAfter");
     expect([area.selectionStart, area.selectionEnd]).toEqual([end, end]);

@@ -16,6 +16,7 @@ import { useSession } from "../state/session";
 import { isWindowLocation, useWindows } from "../windows/store";
 import { blocksAt, type Block } from "./blocks/blockAt";
 import { useBlockEditor, type BlockKind } from "./blocks/BlockOverlay";
+import { tableInsertion } from "./blocks/tableModel";
 import { lineStart } from "./clickToSource";
 import { BarButton, ChangeText, ElsewhereBar, GoneText, type useChangedElsewhere } from "./ChangedElsewhere";
 import ConflictToast, { ConflictDiff } from "./ConflictToast";
@@ -201,13 +202,17 @@ export default function MarkdownEditor({
     followBlocks();
     return () => clearTimeout(blockPause.current);
   }, [followBlocks]);
-  /** The editor of `kind` on the block at the caret, else on a new one: a table at the caret, a formula from the selection. */
+  /** The editor of `kind` on the block at the caret, else on a new one: a table by the caret's line, a formula from the selection. */
   const editBlock = (kind: BlockKind) => {
     const area = textarea.current;
     if (!area) return;
     const { selectionStart: start, selectionEnd: end } = area;
     const block = blockOf(blocksAt(area.value, start, end), kind);
-    blockEditor.edit(kind, block ?? (kind === "table" ? { start: end, end, prefix: "" } : { start, end, prefix: "" }));
+    if (!block && kind === "table") {
+      const { target, before, after } = tableInsertion(area.value, end);
+      return blockEditor.edit(kind, target, { before, after });
+    }
+    blockEditor.edit(kind, block ?? { start, end, prefix: "" });
   };
   const onKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     // Alt+Enter (⌥+Enter on a Mac, by the key's place) opens the block at the caret; elsewhere the key goes on as it would.
