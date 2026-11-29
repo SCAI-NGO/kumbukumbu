@@ -51,6 +51,12 @@ Behaviour:
 
 One row, structure first, then the vault's other tools (Chris, 2026-11-29: "Eine Zeile, Struktur vorne"): New note, New folder, Sort ▾, Reveal current note, Collapse all, then Find, Calendar, Board, Recent changes, Upload, and the vault's ⋯. The rarer tools fold into ⋯ where the row is narrow.
 
+- **New note, New folder** go into the selected folder of this vault, else the open note's folder if it is in this vault, else the vault's top. The place the person is looking at is where a new thing belongs.
+- **Sort ▾** offers six orders: name A to Z and Z to A, modified newest and oldest first, created newest and oldest first. A folder is as new as its newest change below it, and as old as its oldest file. The choice is kept on the device per vault (`kumbu.treeOrder.<vault>`, falling back to the earlier `kumbu.treeOrder`), since a journal vault and a reference vault want different orders. Created comes from the tree's new `createdAt`: a note's first version the history knows, an attachment's oldest kept version. Files without a time go last.
+- **Reveal the open note** opens the folders down to it and puts the focus on its row; it is there only while the open note belongs to this vault.
+- **Collapse all** closes every folder of every vault.
+- **Narrow rows** cut Upload, Recent changes, Board, Calendar and Find first (in that order), then from the right; New note and ⋯ always stay. Moved tools become items at the top of ⋯, Sort ▾ as a section of its own. Calendar and Board are in the vault's menu already, so they aren't added twice.
+
 ## 6. Callout completion (C4)
 
 After `> [!` the editor offers the callout types, as the `[[` popup does: Obsidian's types with their icons and aliases, a fuzzy search, the recently used on top. Its own pull request, after the editor toolbar's.
