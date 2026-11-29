@@ -121,19 +121,22 @@ public sealed record TrashFolderRequest(string Path);
 
 /// <summary><c>path</c> is the folder's path from the root of the vault tree, e.g. <c>/Work/projects</c>; <c>notes</c>
 /// holds its files, notes and attachments together. <c>writtenAt</c>: the newest write of any file below it, at any depth, its
-/// folder markers included (so an empty folder is as new as its marker); a checkpoint's tree has none.</summary>
+/// folder markers included (so an empty folder is as new as its marker); <c>createdAt</c>: the oldest creation below it,
+/// when the folder came into being as far as its files tell (the tree's order by creation). A checkpoint's tree has neither.</summary>
 public sealed record TreeFolder(
     string Name,
     string Path,
     IReadOnlyList<TreeFolder> Folders,
     IReadOnlyList<TreeNote> Notes,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? WrittenAt = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? WrittenAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? CreatedAt = null);
 
 /// <summary>A note or attachment; <c>size</c> in bytes (a note's UTF-8). <c>kind</c>: <c>note</c>, <c>image</c>,
 /// <c>pdf</c>, <c>file</c> or a skill folder's <c>text</c> (never <c>folder</c>: a folder marker keeps its folder in the
 /// tree and is no entry of it); <c>mediaType</c> <c>text/markdown</c> for a note, an attachment's from its checked format
 /// or, for a file, its content. <c>writtenAt</c>: its last write (the gallery orders by date); an attachment also has its
-/// <c>version</c> (the gallery trashes at the version it shows). A note has its
+/// <c>version</c> (the gallery trashes at the version it shows). <c>createdAt</c>: when it came into being (a note's as
+/// <c>ls -l</c> knows it, an attachment's oldest kept version), for the tree's order by creation. A note has its
 /// <c>flag</c> (<c>red</c>, <c>done</c>, …) when it carries one, in the frontmatter or the text. A checkpoint's tree has a
 /// note's entry without <c>writtenAt</c> and <c>flag</c>.</summary>
 public sealed record TreeNote(
@@ -144,7 +147,8 @@ public sealed record TreeNote(
     string MediaType = NoteApi.NoteMediaType,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Version = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? WrittenAt = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Flag = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Flag = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? CreatedAt = null);
 
 /// <summary>A note; <c>path</c> from the root of the vault tree (<c>/Work/plan.md</c>), <c>version</c> what a write sends back.
 /// Read with <c>?version=</c>, it is that version: <c>current</c> false for an earlier one (whose token a write
@@ -576,9 +580,12 @@ public static class NoteApi
         var written = new Dictionary<VaultPath, DateTime>();
         foreach (var (path, at) in stored.Select(n => (n.Path, n.LastWriteAt)).Concat(attachments.Select(a => (a.Path, a.LastWriteAt))))
             written.TryAdd(path, at);
+        var created = new Dictionary<VaultPath, DateTime>();
+        foreach (var (path, at) in stored.Select(n => (n.Path, NoteCreation.Of(n).At)).Concat(attachments.Select(a => (a.Path, CreatedAt(a)))))
+            created.TryAdd(path, at);
         var tree = TreeOf(
             root, notes.Where(n => !ArchiveFolder.Contains(n.Path)), attachments.Where(a => !ArchiveFolder.Contains(a.Path)),
-            p => written.TryGetValue(p, out var at) ? at : null);
+            p => written.TryGetValue(p, out var at) ? at : null, p => created.TryGetValue(p, out var at) ? at : null);
         return TypedResults.Ok(new TreeView(tree, await store.CountDamagedAsync(root, ct), summary));
     }
 
@@ -644,19 +651,24 @@ public static class NoteApi
     /// without times or flags.</summary>
     internal static TreeFolder TreeOf(VaultPath dir, IEnumerable<Note> notes, IEnumerable<StoredAttachment> attachments) =>
         TreeOf(dir, notes.Select(n => (n.Path, new TreeNote(n.Path.Name, n.Path.Value, Encoding.UTF8.GetByteCount(n.Content))))
-            .Concat(attachments.Select(a => (a.Path, TreeFile(a)))), null);
+            .Concat(attachments.Select(a => (a.Path, TreeFile(a)))), null, null);
 
     /// <summary>The live tree: each note with its flag and <paramref name="writtenAt"/>'s time, each folder as new as the newest
-    /// file below it.</summary>
-    internal static TreeFolder TreeOf(VaultPath dir, IEnumerable<Note> notes, IEnumerable<StoredAttachment> attachments, Func<VaultPath, DateTime?> writtenAt) =>
+    /// file below it; each file with <paramref name="createdAt"/>'s time, each folder as old as the oldest file below it.</summary>
+    internal static TreeFolder TreeOf(
+        VaultPath dir, IEnumerable<Note> notes, IEnumerable<StoredAttachment> attachments, Func<VaultPath, DateTime?> writtenAt, Func<VaultPath, DateTime?> createdAt) =>
         TreeOf(dir, notes.Select(n => (n.Path, new TreeNote(
-                n.Path.Name, n.Path.Value, Encoding.UTF8.GetByteCount(n.Content), WrittenAt: writtenAt(n.Path), Flag: Flags.Of(n.Content)?.Name)))
-            .Concat(attachments.Select(a => (a.Path, TreeFile(a)))), writtenAt);
+                n.Path.Name, n.Path.Value, Encoding.UTF8.GetByteCount(n.Content), WrittenAt: writtenAt(n.Path), Flag: Flags.Of(n.Content)?.Name, CreatedAt: createdAt(n.Path))))
+            .Concat(attachments.Select(a => (a.Path, TreeFile(a) with { CreatedAt = createdAt(a.Path) }))), writtenAt, createdAt);
+
+    /// <summary>When an attachment came into being: its oldest version kept (the history keeps the last ones only).</summary>
+    private static DateTime CreatedAt(StoredAttachment file) => file.History.Count > 0 ? file.History[^1].WrittenAt : file.LastWriteAt;
 
     private static TreeNote TreeFile(StoredAttachment file) =>
         new(file.Path.Name, file.Path.Value, file.Current.Size, AttachmentFormat.KindOf(file.Path.Value), file.Current.MediaType, file.Current.Version, file.LastWriteAt);
 
-    private static TreeFolder TreeOf(VaultPath dir, IEnumerable<(VaultPath Path, TreeNote File)> below, Func<VaultPath, DateTime?>? writtenAt)
+    private static TreeFolder TreeOf(
+        VaultPath dir, IEnumerable<(VaultPath Path, TreeNote File)> below, Func<VaultPath, DateTime?>? writtenAt, Func<VaultPath, DateTime?>? createdAt)
     {
         below = below.ToList();
         var depth = dir.Segments.Count;
@@ -664,7 +676,7 @@ public static class NoteApi
         var folders = groups.GetValueOrDefault(true, [])
             .GroupBy(n => n.Path.Segments[depth], StringComparer.Ordinal)
             .OrderBy(g => g.Key, TextOrder.Default)
-            .Select(g => TreeOf(dir.Child(g.Key), g, writtenAt))
+            .Select(g => TreeOf(dir.Child(g.Key), g, writtenAt, createdAt))
             .ToList();
         // A folder marker keeps its folder in the tree (it reached here through it) but is never one of its files.
         var files = groups.GetValueOrDefault(false, [])
@@ -673,7 +685,8 @@ public static class NoteApi
             .Select(n => n.File)
             .ToList();
         // Every file below counts, folder markers too: an empty folder is as new as its marker.
-        return new TreeFolder(dir.Name, dir.Value, folders, files, writtenAt is null ? null : below.Max(n => writtenAt(n.Path)));
+        return new TreeFolder(
+            dir.Name, dir.Value, folders, files, writtenAt is null ? null : below.Max(n => writtenAt(n.Path)), createdAt is null ? null : below.Min(n => createdAt(n.Path)));
     }
 
     /// <summary><c>version</c>: a token from the note's history, to read that version instead of the current one

@@ -656,7 +656,7 @@ export default function TreeDrawer(props: {
   // The tree's search and order (spec §3): the rows of what the search finds, in the order chosen. While it finds,
   // every folder on the way is open; one closed by hand stays closed until the words or the flag change.
   const [search, setSearch] = useState<TreeSearch | null>(null);
-  const [order, setOrder] = useTreeOrder();
+  const [order, setOrder] = useTreeOrder(activeVault);
   // Find by name looks in one vault: another one, or this one hidden, starts it closed.
   useEffect(() => setSearch(null), [activeVault]);
   const finding = !!search && (search.words.trim() !== "" || search.flag !== null);
@@ -668,6 +668,22 @@ export default function TreeDrawer(props: {
   const toggle = (folder: string) => (found ? setShut((s) => ({ ...s, [folder]: !s[folder] })) : toggleFolder(folder));
   const nothing = !!found && found.root.folders.length + found.root.notes.length === 0;
   const flagsInUse = useMemo(() => (tree.data ? usedFlags(tree.data.root) : []), [tree.data]);
+  // New note and New folder go into the folder marked, else the open note's folder, else the vault's root.
+  const placeFor = (root: string) =>
+    selectedFolder && vaultOf(selectedFolder) === activeVault ? selectedFolder : currentPath && vaultOf(currentPath) === activeVault ? folderOf(currentPath) : root;
+  // Reveal: the folders above the open note open, and its row comes into view with the focus, once it is drawn.
+  const [revealTick, setRevealTick] = useState(0);
+  const listRef = useRef<HTMLDivElement>(null);
+  const reveal = (path: string) => {
+    useEditor.getState().revealNote(path);
+    setRevealTick((n) => n + 1);
+  };
+  useEffect(() => {
+    if (!revealTick) return;
+    const row = listRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    row?.scrollIntoView?.({ block: "nearest" });
+    row?.focus();
+  }, [revealTick]);
   const [publishing, setPublishing] = useState<string | null>(null);
   // A dialog about a vault hidden again goes with it, as the shell's sheets do: the docked sidebar stays mounted.
   useEffect(
@@ -863,7 +879,10 @@ export default function TreeDrawer(props: {
         <TreeTools
           vault={activeVault}
           writes={atLeast(level, "write")}
-          onNewNote={() => onNewNote(tree.data.root.path)}
+          onNewNote={() => onNewNote(placeFor(tree.data.root.path))}
+          onNewFolder={() => onNewFolder(placeFor(tree.data.root.path))}
+          onReveal={currentPath && vaultOf(currentPath) === activeVault ? () => reveal(currentPath) : null}
+          onCollapse={() => useEditor.getState().collapseFolders()}
           onUpload={() => useEditor.getState().openUpload(tree.data.root.path)}
           onRecent={openRecent}
           calendar={{ open: () => openCalendar(activeVault), share }}
@@ -878,7 +897,7 @@ export default function TreeDrawer(props: {
         />
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1 [scrollbar-width:none]">
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-2 py-1 [scrollbar-width:none]">
         {tree.isError && <p className="px-2.5 text-sm text-muted">{errorText(tree.error)}</p>}
         {otherPath && (
           <span id={otherPaneId} hidden>

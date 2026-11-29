@@ -1,33 +1,62 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { ArrowDownAZ, CalendarDays, ClockArrowDown, Ellipsis, History, Plus, Search, SquareKanban, TextSearch, Upload, X } from "lucide-react";
+import {
+  ArrowDownAZ,
+  ArrowDownZA,
+  CalendarArrowDown,
+  CalendarArrowUp,
+  CalendarDays,
+  ChevronsDownUp,
+  ClockArrowDown,
+  ClockArrowUp,
+  Ellipsis,
+  FolderPlus,
+  History,
+  LocateFixed,
+  Plus,
+  Search,
+  SquareKanban,
+  TextSearch,
+  Upload,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import Badge from "../calendar/Badge";
-import { Menu, type MenuItem } from "../components/Menu";
+import { Menu, type MenuItem, type MenuSection } from "../components/Menu";
 import type { FlagName } from "../flags/api";
 import FlagChips from "../flags/FlagChips";
 import { NEEDS_CONNECTION, useOffline } from "../offline/mode";
 import { useEditor } from "../state/editor";
 import { cut, type Tool } from "./toolbarCut";
 import type { FlagFilter } from "./treeFilter";
-import type { TreeOrder } from "./treeOrder";
+import { treeOrders, type TreeOrder } from "./treeOrder";
 
 /** What the tree's search holds while it is open: the words typed and the flag chip pressed, if any. */
 export type TreeSearch = { words: string; flag: FlagFilter | null };
 
-/** What the Sort button says: the order shown, and what a tap does. */
-export const sortLabel = (order: TreeOrder) => (order === "name" ? "Sorted by name. Sort by last changed" : "Sorted by last changed. Sort by name");
+/** Each order's icon, in Sort ▾ and in ⋯ alike; the button shows the order's. */
+const orderIcons: Record<TreeOrder, LucideIcon> = {
+  name: ArrowDownAZ,
+  "name-desc": ArrowDownZA,
+  changed: ClockArrowDown,
+  "changed-asc": ClockArrowUp,
+  created: CalendarArrowDown,
+  "created-asc": CalendarArrowUp,
+};
+const orderLabel = (order: TreeOrder) => treeOrders.find((o) => o.order === order)!.label;
+/** What Sort ▾ is called: the order shown. */
+export const sortLabel = (order: TreeOrder) => `Sort: ${orderLabel(order)}`;
 
 const target = "flex min-h-12 items-center rounded-[8px] focus-visible:outline-2 focus-visible:outline-accent";
-/** The Sort button's icon, in the row and in ⋯ alike: the order shown. */
-const sortIcon = (order: TreeOrder) => (order === "name" ? ArrowDownAZ : ClockArrowDown);
 const iconTarget = `${target} relative size-12 flex-none justify-center text-muted disabled:opacity-40 aria-disabled:opacity-40`;
 
 /**
- * The tree's toolbar, one row directly above the folders (UI round spec §2.1): + New note, then Upload, the vault's
- * Calendar (with its share of What's on), its Board, Recent changes across the vaults, the order, Find in this vault,
- * and the vault's menu. What the person can't do (`writes`) isn't offered. Where the row is too narrow (its width
- * followed live, as the sidebar is resized), `cut` moves the rarer tools to the top of the menu. Find opens the search
+ * The tree's toolbar, one row directly above the folders (toolbars spec §5), the vault's structure first: + New note,
+ * New folder, Sort ▾ (six orders), Reveal the open note, Collapse all; then Find in this vault, the vault's Calendar
+ * (with its share of What's on), its Board, Recent changes across the vaults, Upload, and the vault's menu. What the
+ * person can't do (`writes`) isn't offered. Where the row is too narrow (its width followed live, as the sidebar is
+ * resized), `cut` moves the other tools, then the structure's from the right, to the top of the menu. Find opens the search
  * by name and flag over the vault the tree shows; closing it (✕ or Escape) clears it and gives the full tree back;
  * Search the contents… hands the words to the search sheet, for a search by words and meaning.
  */
@@ -35,6 +64,9 @@ export default function TreeTools({
   vault,
   writes,
   onNewNote,
+  onNewFolder,
+  onReveal,
+  onCollapse,
   onUpload,
   onRecent,
   calendar,
@@ -49,8 +81,13 @@ export default function TreeTools({
 }: {
   vault: string;
   writes: boolean;
-  /** A note in the vault's root, as the menu's New note here. */
+  /** A note in the folder marked, or the open note's, else the vault's root. */
   onNewNote(): void;
+  /** A folder there too. */
+  onNewFolder(): void;
+  /** Opens the folders down to the open note and brings it into view; null while no note of this vault is open. */
+  onReveal: (() => void) | null;
+  onCollapse(): void;
   onUpload(): void;
   /** Recent changes, a page of its own: the drawer around the tree closes. */
   onRecent(): void;
@@ -119,21 +156,41 @@ export default function TreeTools({
 
   if (!search) {
     const sort = sortLabel(order);
-    const SortIcon = sortIcon(order);
+    const SortIcon = orderIcons[order];
     const share = calendar.share && calendar.share.count > 0 ? calendar.share : undefined;
-    const toggleOrder = () => onOrder(order === "name" ? "changed" : "name");
     const findOpen = () => onSearch({ words: "", flag: null });
-    const tools: Tool[] = [...(writes ? (["newNote", "upload"] as const) : []), "calendar", ...(board ? (["board"] as const) : []), "recent", "sort", "find", "menu"];
+    const tools: Tool[] = [
+      ...(writes ? (["newNote", "newFolder"] as const) : []),
+      "sort",
+      "reveal",
+      "collapse",
+      "find",
+      "calendar",
+      ...(board ? (["board"] as const) : []),
+      "recent",
+      ...(writes ? (["upload"] as const) : []),
+      "menu",
+    ];
     const { shown, inMenu } = cut(room.width, tools, room.newNote);
+    const orderItems: MenuItem[] = treeOrders.map((o) => ({
+      label: `${o.label}${o.order === order ? " ✓" : ""}`,
+      icon: orderIcons[o.order],
+      onSelect: () => onOrder(o.order),
+    }));
+    const revealLabel = onReveal ? "Reveal the open note" : "Reveal the open note (none is open here)";
     // The vault's menu has Calendar and Board already; Upload here and Recent changes give way to the moved ones.
     const moved: MenuItem[] = inMenu.flatMap((t): MenuItem[] => {
+      if (t === "newFolder") return [{ label: "New folder", icon: FolderPlus, onSelect: onNewFolder, needsConnection: true }];
+      if (t === "reveal") return [{ label: "Reveal the open note", icon: LocateFixed, onSelect: () => onReveal?.(), disabled: !onReveal }];
+      if (t === "collapse") return [{ label: "Collapse all", icon: ChevronsDownUp, onSelect: onCollapse }];
       if (t === "upload") return [{ label: "Upload", icon: Upload, onSelect: onUpload, needsConnection: true }];
-      if (t === "sort") return [{ label: sort, icon: SortIcon, onSelect: toggleOrder }];
       if (t === "recent") return [{ label: "Recent changes", icon: History, onSelect: onRecent, needsConnection: true }];
       if (t === "find") return [{ label: "Find in this vault", icon: Search, onSelect: findOpen }];
       return [];
     });
     const items = [...moved, ...menu.filter((i) => !(i.id && inMenu.includes(i.id as Tool)))];
+    // Sort ▾ moved into ⋯ comes as its own section, its six orders.
+    const sections: MenuSection[] = inMenu.includes("sort") ? [{ heading: "Sort", items: orderItems }] : [];
     const targets: Record<Tool, ReactNode> = {
       newNote: (
         <button ref={newNote} type="button" onClick={onNewNote} className={`${target} flex-none`}>
@@ -143,9 +200,29 @@ export default function TreeTools({
           </span>
         </button>
       ),
-      upload: (
-        <button type="button" aria-label="Upload" {...reach("Upload")} onClick={onUpload} className={iconTarget}>
-          <Upload size={20} aria-hidden />
+      newFolder: (
+        <button type="button" aria-label="New folder" {...reach("New folder")} onClick={onNewFolder} className={iconTarget}>
+          <FolderPlus size={20} aria-hidden />
+        </button>
+      ),
+      sort: (
+        <Menu label={sort} title={sort} items={orderItems} placement="below" className={iconTarget}>
+          <SortIcon size={20} aria-hidden />
+        </Menu>
+      ),
+      reveal: (
+        <button type="button" aria-label="Reveal the open note" title={revealLabel} disabled={!onReveal} onClick={() => onReveal?.()} className={iconTarget}>
+          <LocateFixed size={20} aria-hidden />
+        </button>
+      ),
+      collapse: (
+        <button type="button" aria-label="Collapse all" title="Collapse all" onClick={onCollapse} className={iconTarget}>
+          <ChevronsDownUp size={20} aria-hidden />
+        </button>
+      ),
+      find: (
+        <button ref={opener} type="button" aria-label="Find in this vault" title="Find in this vault" onClick={findOpen} className={iconTarget}>
+          <Search size={20} aria-hidden />
         </button>
       ),
       calendar: (
@@ -178,19 +255,14 @@ export default function TreeTools({
           <History size={20} aria-hidden />
         </Link>
       ),
-      sort: (
-        <button type="button" aria-label={sort} title={sort} onClick={toggleOrder} className={iconTarget}>
-          <SortIcon size={20} aria-hidden />
-        </button>
-      ),
-      find: (
-        <button ref={opener} type="button" aria-label="Find in this vault" title="Find in this vault" onClick={findOpen} className={iconTarget}>
-          <Search size={20} aria-hidden />
+      upload: (
+        <button type="button" aria-label="Upload" {...reach("Upload")} onClick={onUpload} className={iconTarget}>
+          <Upload size={20} aria-hidden />
         </button>
       ),
       menu: (
         <div className="ml-auto flex-none">
-          <Menu label={`Actions for ${vault}`} title={`Actions for ${vault}`} items={items} placement="below" className={iconTarget}>
+          <Menu label={`Actions for ${vault}`} title={`Actions for ${vault}`} items={items} sections={sections} placement="below" className={iconTarget}>
             <Ellipsis size={20} aria-hidden />
           </Menu>
         </div>
