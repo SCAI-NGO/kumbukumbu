@@ -43,7 +43,7 @@ function Harness({ initial }: { initial: string }) {
   );
 }
 
-/** Opens the block at `caret` of `text` and returns the source textarea and, for a formula, the stub editor's. */
+/** Opens the block at `caret` of `text` and returns the source textarea and, for a formula, its LaTeX text. */
 async function open(text: string, caret: number) {
   render(
     <MemoryRouter>
@@ -54,7 +54,7 @@ async function open(text: string, caret: number) {
   area.focus();
   area.setSelectionRange(caret, caret);
   await userEvent.click(screen.getByRole("button", { name: "Edit" }));
-  return { area, block: screen.getByRole<HTMLTextAreaElement>("textbox", { name: "LaTeX" }) };
+  return { area, block: screen.queryByRole<HTMLTextAreaElement>("textbox", { name: "LaTeX" })! };
 }
 
 const table = "Before\n\n> | a | b |\n> |---|---|\n> | 1 | 2 |\n\nAfter";
