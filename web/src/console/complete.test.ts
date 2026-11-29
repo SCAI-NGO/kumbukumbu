@@ -95,7 +95,7 @@ describe("commands", () => {
     expect((await tab("sem")).applied).toBe("semsearch ");
     expect((await tab("cat a.md | he")).matches).toEqual(["head", "help"]);
     expect((await tab("cat a.md | tai")).applied).toBe("cat a.md | tail ");
-    expect((await tab("ca")).matches).toEqual(["calendar", "cat"]);
+    expect((await tab("ca")).matches).toEqual(["calendar", "callouts", "cat"]);
     expect((await tab("ex")).applied).toBe("exit ");
   });
 

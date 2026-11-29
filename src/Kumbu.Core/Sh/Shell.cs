@@ -61,7 +61,7 @@ public sealed class Shell
             new Mkcp(_checkpoints), new Lscp(_checkpoints), new Rmcp(_checkpoints),
             new SkillsCommand(new Skills.SkillDirectory(notes, labels ?? PlainWriterLabels.Instance), notes, writer, search ?? new Search.NoSearchIndex(), updates ?? Skills.NoSkillUpdates.Instance, marks),
             new PublishCommand(publisher),
-            new Uname(version), new Help(_commands),
+            new Uname(version), new Tour(), new Help(_commands),
         ];
         foreach (var command in commands)
         {
