@@ -12,6 +12,13 @@ using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Kumbu.Server.Api;
 
+/// <summary>A parameter of a listed query: its name, its type as Obsidian names it, and whether a run needs it.</summary>
+public sealed record ListedParamView(string Name, string Type, bool Required);
+
+/// <summary>A query of the vault (queries UI spec 5.7): its path in the vault, its title, the first sentence of its
+/// prose (null when it has none, and for a <c>.base</c> file) and its parameters.</summary>
+public sealed record ListedQueryView(string Path, string Title, string? Sentence, IReadOnlyList<ListedParamView> Params);
+
 /// <summary>
 /// A run the app asks for (queries UI plan §1): the query note, base block's note or <c>.base</c> file by its path in
 /// the vault, the view (the first when left out), the arguments by parameter (a text, or a list for a list parameter),
@@ -29,6 +36,7 @@ public static class QueryApi
     {
         var api = app.MapGroup("/api/vaults/{vault}").AddEndpointFilter(ApiErrors.Filter);
         api.MapPost("/query", RunAsync).Produces<RunFailure>(StatusCodes.Status400BadRequest).Errors(401, 404, 503);
+        api.MapGet("/queries", ListAsync).Errors(400, 401, 404, 503);
     }
 
     /// <summary>
@@ -69,5 +77,19 @@ public static class QueryApi
         {
             return TypedResults.BadRequest(new RunFailure(e.Code, e.Message, e.Code is "syntax" ? e.Position : null, e.Param));
         }
+    }
+
+    /// <summary>The vault's queries as <c>query ls</c> lists them, in path order: notes with <c>type: query</c> and
+    /// <c>.base</c> files the caller may read, the archive left out.</summary>
+    private static async Task<Ok<ListedQueryView[]>> ListAsync(string vault, INoteStore store, ISearchIndex index, ICallerZone zone, TimeProvider time, CancellationToken ct)
+    {
+        var root = ApiPaths.Parse(vault, null, note: false);
+        await NoteApi.RequireVaultAsync(store, root, ct);
+        var command = new QueryCommand(store, () => time.GetUtcNow().UtcDateTime, zone, index);
+        return TypedResults.Ok((await command.ListAsync(root, ct))
+            .Select(q => new ListedQueryView(
+                string.Join('/', q.Path.Segments.Skip(1)), q.Title, q.Sentence,
+                [.. q.Params.Select(p => new ListedParamView(p.Name, Query.Name(p.Type), p.Required))]))
+            .ToArray());
     }
 }
