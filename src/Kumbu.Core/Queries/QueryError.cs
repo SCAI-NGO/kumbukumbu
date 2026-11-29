@@ -13,6 +13,9 @@ public sealed class QueryError(string code, string message, int position) : Exce
 
     public int Position { get; } = position;
 
+    /// <summary>The parameter a call's argument fails for (<c>missing-param</c>, <c>unknown-param</c>, <c>param-value</c>), so a form can mark its field.</summary>
+    public string? Param { get; init; }
+
     /// <summary>The error <paramref name="compile"/> throws, told in which expression it is; one already told keeps its own.</summary>
     internal static T In<T>(string expression, Func<T> compile)
     {
