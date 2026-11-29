@@ -9,7 +9,7 @@ import { isTagChar } from "../tags/tags";
 const placeholder = "\uFDD0";
 
 // What stands before a line's content: blockquote markers, list markers, indentation.
-const containerPrefix = /^(?:[ \t]*(?:>|[-+*](?=[ \t]|$)|\d{1,9}[.)](?=[ \t]|$)))*[ \t]*/;
+export const containerPrefix = /^(?:[ \t]*(?:>|[-+*](?=[ \t]|$)|\d{1,9}[.)](?=[ \t]|$)))*[ \t]*/;
 const codeFence = /^(`{3,}|~{3,})/;
 // A `$$` fence may carry text after it (micromark's meta), but no `$`: `$$x$$` is inline maths.
 const mathFence = /^(\${2,})[^$]*$/;
@@ -59,15 +59,22 @@ interface Run {
 }
 
 /**
+ * A formula `prepareMath` leaves for remark-math: a block by the 0-based lines of its fences (`$$`, or `\[` and `\]`),
+ * or an inline pair by the offsets of its runs, `alone` when the pair of `$$` is all its paragraph holds (which
+ * `remarkDisplayParagraph` makes a display).
+ */
+export type Formula = { kind: "fenced"; open: number; close: number } | { kind: "inline"; open: number; close: number; length: number; alone: boolean };
+
+/**
  * The note's source as remark-math should read it, of the same length and with the same lines. A `$` that can't
  * pair by the rule Obsidian and Pandoc use (an opening `$` before a non-space, a closing one after a non-space and
  * not before a digit, both in one paragraph, runs of equal length) becomes the placeholder, as does a `$$` fence
  * line without its closing one and a `$` in a wiki link or a tag. `\[` and `\]` on lines of their own become `$$`.
  * Code, the bodies of `$$` blocks, link destinations and autolinks are left as they are; no pair runs over a link's
  * destination or a wiki link. `maths` says whether anything is left for KaTeX. A note that holds the placeholder
- * itself is left alone, without maths.
+ * itself is left alone, without maths. Where the formulas are goes into `formulas`, when given.
  */
-export function prepareMath(source: string): { source: string; maths: boolean } {
+export function prepareMath(source: string, formulas?: Formula[]): { source: string; maths: boolean } {
   if (source.includes(placeholder) || (!source.includes("$") && !source.includes("\\["))) return { source, maths: false };
   const out = source.split("");
   const lines = linesOf(source);
@@ -119,6 +126,7 @@ export function prepareMath(source: string): { source: string; maths: boolean } 
         write(line.start, "$$");
         write(lines[found.at].start, "$$");
         maths = true;
+        formulas?.push({ kind: "fenced", open: i, close: found.at });
         i = found.at;
         continue;
       }
@@ -132,6 +140,7 @@ export function prepareMath(source: string): { source: string; maths: boolean } 
         write(line.start, placeholder.repeat(size));
       } else {
         maths = true;
+        formulas?.push({ kind: "fenced", open: i, close: found.at });
         i = found.at;
       }
       continue;
@@ -257,6 +266,8 @@ export function prepareMath(source: string): { source: string; maths: boolean } 
       // Whatever lies between is the formula's: no `$` in it may end it early.
       for (let n = i + 1; n < j; n++) hide(runs[n]);
       maths = true;
+      const { at, length } = runs[i];
+      formulas?.push({ kind: "inline", open: from[at], close: from[runs[j].at], length, alone: length >= 2 && at === 0 && runs[j].at + length === text.length });
       i = j + 1;
     }
   }

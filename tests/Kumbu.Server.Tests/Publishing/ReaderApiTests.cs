@@ -696,20 +696,24 @@ public sealed class ReaderApiTests(KumbuAppFactory app)
         await Api.Services.GetRequiredService<Kumbu.Server.Search.SearchIndex>().IdleAsync(TimeSpan.FromSeconds(10), Ct);
         var db = app.Database;
 
-        async Task<Dictionary<string, long>> CountsAsync()
+        // The ids of every collection's documents. A TTL index (slots, the trash) may take a document left by another
+        // test at any moment, so what counts is that reading added none.
+        async Task<Dictionary<string, HashSet<BsonValue>>> IdsAsync()
         {
-            var counts = new Dictionary<string, long>();
+            var ids = new Dictionary<string, HashSet<BsonValue>>();
             foreach (var name in await (await db.ListCollectionNamesAsync(cancellationToken: Ct)).ToListAsync(Ct))
             {
-                counts[name] = await db.GetCollection<BsonDocument>(name).CountDocumentsAsync(FilterDefinition<BsonDocument>.Empty, cancellationToken: Ct);
+                var found = await db.GetCollection<BsonDocument>(name).Find(FilterDefinition<BsonDocument>.Empty)
+                    .Project(Builders<BsonDocument>.Projection.Include("_id")).ToListAsync(Ct);
+                ids[name] = [.. found.Select(d => d["_id"])];
             }
 
-            return counts;
+            return ids;
         }
 
         var lookup = ShareCode.Lookup(published.Code);
         Task<BsonDocument> CopyAsync() => db.GetCollection<BsonDocument>("publications").Find(Builders<BsonDocument>.Filter.Eq("lookup", lookup)).SingleAsync(Ct);
-        var counts = await CountsAsync();
+        var before = await IdsAsync();
         var copy = (await CopyAsync()).ToBson();
 
         using var reader = new Reader(Api, "203.0.113.110");
@@ -717,7 +721,9 @@ public sealed class ReaderApiTests(KumbuAppFactory app)
         for (var i = 0; i < 8; i++) (await (i % 2 == 0 ? reader.GetAsync() : reader.FileAsync(0))).Dispose();
         (await reader.PostAsync(WrongCode())).Dispose();
 
-        Assert.Equal(counts, await CountsAsync());
+        var after = await IdsAsync();
+        Assert.Subset(before.Keys.ToHashSet(), after.Keys.ToHashSet());
+        Assert.All(after, c => Assert.Subset(before[c.Key], c.Value));
         Assert.Equal(copy, (await CopyAsync()).ToBson());
     }
 

@@ -31,6 +31,7 @@
     "hash-wasm": "4.13.0",
     "katex": "^0.19.1",
     "lucide-react": "^1.77.0",
+    "mathlive": "^0.111.4",
     "mermaid": "^11.17.2",
     "openapi-fetch": "^0.17.0",
     "pdfjs-dist": "^6.5.438",
@@ -42,6 +43,8 @@
     "rehype-katex": "^7.0.1",
     "remark-gfm": "^4.0.1",
     "remark-math": "^6.0.0",
+    "remark-parse": "11.0.0",
+    "unified": "11.0.5",
     "zustand": "^5.1.0"
   },
   "devDependencies": {

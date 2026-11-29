@@ -16,6 +16,11 @@ import { PaneSide, useOpenNote } from "../shell/openInPane";
 import { useEditor, type Pane, type Side } from "../state/editor";
 import { useSession } from "../state/session";
 import { isWindowLocation, useWindows } from "../windows/store";
+import { blocksAt, type Block } from "./blocks/blockAt";
+import { useBlockEditor, type BlockKind } from "./blocks/BlockOverlay";
+import { tableInsertion } from "./blocks/tableModel";
+import { newFormula } from "./blocks/formulaValue";
+import { caretOf, headOf } from "./caretOf";
 import { lineStart } from "./clickToSource";
 import { BarButton, ChangeText, ElsewhereBar, GoneText, type useChangedElsewhere } from "./ChangedElsewhere";
 import ConflictToast, { ConflictDiff } from "./ConflictToast";
@@ -41,42 +46,11 @@ function belowOnlyHeading(text: string): number | null {
 const keepsPane = (side: Side, from: Location, to: Location) =>
   side === "left" ? from.pathname === to.pathname : to.pathname.startsWith("/notes/") && besideOf(to.search) === besideOf(from.search);
 
-/** The selection's moving end, where the caret stands. */
-const headOf = (area: HTMLTextAreaElement) => (area.selectionDirection === "backward" ? area.selectionStart : area.selectionEnd);
+/** How long the caret rests before the toolbar follows it into a block or out of one, as the live preview waits for typing. */
+const BLOCK_PAUSE_MS = 250;
 
-/** What a line of the textarea's text wraps by; the rest of its look doesn't move the caret. */
-const MIRRORED = ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "fontFamily", "fontSize", "fontWeight", "fontStyle", "letterSpacing", "lineHeight", "tabSize", "textIndent", "textTransform", "wordSpacing"] as const;
-
-/**
- * Where the caret (the selection's moving end) stands on screen: a textarea doesn't say, so its text up to there is laid
- * out again in a hidden copy over it, with a mark at the end.
- */
-function caretOf(area: HTMLTextAreaElement) {
-  const style = getComputedStyle(area);
-  const box = area.getBoundingClientRect();
-  const mirror = document.createElement("div");
-  for (const key of MIRRORED) mirror.style[key] = style[key];
-  // The text's own width: inside the border and without the scrollbar.
-  Object.assign(mirror.style, {
-    position: "fixed",
-    left: `${box.left + area.clientLeft}px`,
-    top: `${box.top + area.clientTop}px`,
-    width: `${area.clientWidth}px`,
-    boxSizing: "border-box",
-    visibility: "hidden",
-    whiteSpace: "pre-wrap",
-    overflowWrap: "break-word",
-  });
-  mirror.textContent = area.value.slice(0, headOf(area));
-  const mark = document.createElement("span");
-  mark.dataset.caret = "";
-  mark.textContent = "\u200b";
-  mirror.append(mark);
-  document.body.append(mirror);
-  const at = mark.getBoundingClientRect();
-  mirror.remove();
-  return { left: at.left - area.scrollLeft, top: at.top - area.scrollTop, bottom: at.bottom - area.scrollTop };
-}
+/** The innermost block of a kind that holds the selection. */
+const blockOf = (blocks: Block[], kind: BlockKind) => blocks.findLast((b) => (b.kind === "table") === (kind === "table")) ?? null;
 
 /**
  * Write mode (MOBILE_EDITOR §4, §7): the raw Markdown in a plain textarea (16 px, so iOS doesn't zoom), saved as
@@ -203,6 +177,52 @@ export default function MarkdownEditor({
       const text = paths.map((p) => `![[${p}]]`).join("\n");
       apply(area, { start: at, end: at, text, selStart: at + text.length, selEnd: at + text.length }, change);
     });
+  };
+  // The block editors (their spec §3): the toolbar follows the caret once it rests; a press or Alt+Enter asks afresh.
+  const blockEditor = useBlockEditor(textarea, change);
+  const [here, setHere] = useState<Record<BlockKind, boolean>>({ table: false, formula: false });
+  const blockPause = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const followBlocks = useCallback(() => {
+    clearTimeout(blockPause.current);
+    blockPause.current = setTimeout(() => {
+      const area = textarea.current;
+      if (!area) return;
+      const blocks = blocksAt(area.value, area.selectionStart, area.selectionEnd);
+      const table = !!blockOf(blocks, "table");
+      const formula = !!blockOf(blocks, "formula");
+      setHere((h) => (h.table === table && h.formula === formula ? h : { table, formula }));
+    }, BLOCK_PAUSE_MS);
+  }, []);
+  useEffect(() => {
+    followBlocks();
+    return () => clearTimeout(blockPause.current);
+  }, [followBlocks]);
+  /** The editor of `kind` on the block at the caret, else on a new one: a table by the caret's line, a formula from the selection. */
+  const editBlock = (kind: BlockKind) => {
+    const area = textarea.current;
+    if (!area) return;
+    const { selectionStart: start, selectionEnd: end } = area;
+    const block = blockOf(blocksAt(area.value, start, end), kind);
+    if (!block && kind === "table") {
+      const { target, before, after } = tableInsertion(area.value, end);
+      return blockEditor.edit(kind, target, { before, after });
+    }
+    blockEditor.edit(kind, block ?? newFormula(area.value, start, end));
+  };
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    // Alt+Enter (⌥+Enter on a Mac, by the key's place) opens the block at the caret; elsewhere the key goes on as it would.
+    if (e.code === "Enter" && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      const area = e.currentTarget;
+      const block = blocksAt(area.value, area.selectionStart, area.selectionEnd).at(-1);
+      if (block) {
+        e.preventDefault();
+        blockEditor.edit(block.kind === "table" ? "table" : "formula", block);
+        return;
+      }
+    }
+    if (callouts.onKeyDown(e)) return;
+    completion.onKeyDown(e);
+    toolbarKeys.current?.(e);
   };
   const templates = useEditor((s) => s.templates);
   // Why a template's properties weren't added, until the list is opened again.
@@ -476,17 +496,15 @@ export default function MarkdownEditor({
           change(e.target.value);
           completion.follow();
           callouts.follow();
+          followBlocks();
         }}
         onSelect={() => {
           completion.follow();
           callouts.follow();
           publish();
+          followBlocks();
         }}
-        onKeyDown={(e) => {
-          if (callouts.onKeyDown(e)) return;
-          completion.onKeyDown(e);
-          toolbarKeys.current?.(e);
-        }}
+        onKeyDown={onKeyDown}
         {...completion.textareaProps}
         {...callouts.textareaProps}
         onBlur={() => saveNow()}
@@ -520,7 +538,17 @@ export default function MarkdownEditor({
           onLeave={discard}
         />
       )}
-      <MarkdownToolbar textarea={textarea} onChange={change} tools={!desktop} onDone={() => void useEditor.getState().endWrite()} onTemplates={toggleTemplates} templatesOpen={templates} />
+      {blockEditor.overlay}
+      <MarkdownToolbar
+        textarea={textarea}
+        onChange={change}
+        tools={!desktop}
+        onDone={() => void useEditor.getState().endWrite()}
+        onTemplates={toggleTemplates}
+        templatesOpen={templates}
+        here={here}
+        onBlock={editBlock}
+      />
     </>
   );
 }

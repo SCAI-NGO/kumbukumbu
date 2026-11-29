@@ -15,7 +15,9 @@ public sealed class AuthorshipStoreTests(MongoFixture fixture)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static readonly DateTime T0 = new(2026, 11, 18, 9, 0, 0, DateTimeKind.Utc);
+    // Yesterday rather than a fixed day: a note trashed on a fixed day outlives the trash's 30-day TTL index a month on,
+    // and MongoDB's TTL monitor may then take the entry while the test still needs it.
+    private static readonly DateTime T0 = DateTime.UtcNow.Date.AddDays(-1).AddHours(9);
     private static readonly WriterRef BritaRef = WriterRef.ForOwner(WriterRef.Session, null);
     private static readonly WriterRef VeyaltRef = WriterRef.ForMember("w-7f3a", WriterRef.Agent);
 
@@ -70,7 +72,7 @@ public sealed class AuthorshipStoreTests(MongoFixture fixture)
         var by = payload["by"]!.AsObject();
         Assert.Equal(VersionToken.Hash("one\n2\nthree\n"), (string?)by["h"]);
         Assert.Equal([1, 0, 1, 1, 1, 0], by["r"]!.AsArray().Select(n => (int)n!));
-        Assert.Equal("""["","2026-11-18T10:00:00Z"]""", new JsonArray([by["w"]![1]![0]!.DeepClone(), by["w"]![1]![2]!.DeepClone()]).ToJsonString());
+        Assert.Equal($$"""["","{{T0.AddHours(1).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture)}}"]""", new JsonArray([by["w"]![1]![0]!.DeepClone(), by["w"]![1]![2]!.DeepClone()]).ToJsonString());
         Assert.Equal("w-7f3a", (string?)by["w"]![1]![1]!["writer"]);
         Assert.False(by.ContainsKey("e"));
         Assert.False(by.ContainsKey("d"));

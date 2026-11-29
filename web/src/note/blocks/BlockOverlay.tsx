@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { useEffect, useId, useRef, useState, type ComponentType, type KeyboardEvent, type RefObject } from "react";
+import { LeaveDialog } from "../../components/shownOnce";
+import { primaryButtonClass, secondaryButtonClass } from "../../components/form";
+import WindowFrame from "../../windows/WindowFrame";
+import { apply } from "../textEdit";
+import { blockText, withPrefix, type Block } from "./blockAt";
+import { formulaEditor } from "./FormulaEditor";
+import FormulaPopover from "./FormulaPopover";
+import TableEditor from "./TableEditor";
+
+/** What an editor plugs in with (spec §3.1): the block's text, and its new text as it changes, null while it is unchanged. */
+export type BlockEditorProps = { text: string; onChange(next: string | null): void };
+
+export type BlockKind = "table" | "formula";
+
+/** Where the editor writes: a block found at the caret, or the selection for a new one; an inline formula's `kind` opens a popover. */
+export type Target = Pick<Block, "start" | "end" | "prefix"> & Partial<Pick<Block, "kind">>;
+
+/** What a new block needs around it in the note, such as the blank lines around a table (spec §4.3). */
+export type Around = { before: string; after: string };
+
+const titles: Record<BlockKind, string> = { table: "Table", formula: "Formula" };
+
+/**
+ * A block editor over the textarea (spec §3): the window's robust look without an address, Cancel and Done (also
+ * Ctrl/⌘+Enter), and the one question before a change is thrown away. Done writes the editor's text in place of the
+ * block as typing would, so one undo takes it back; it writes only what it opened, unchanged in the textarea meanwhile.
+ * `onClose` gets where the caret goes: the block's end after Done, where it was otherwise. A new block is written with
+ * what it needs `around` it.
+ */
+function BlockOverlay({
+  textarea,
+  kind,
+  target,
+  around,
+  editor: Editor,
+  onChange,
+  onClose,
+}: {
+  textarea: HTMLTextAreaElement;
+  kind: BlockKind;
+  target: Target;
+  around?: Around;
+  editor: ComponentType<BlockEditorProps>;
+  onChange(value: string): void;
+  onClose(caret: [number, number]): void;
+}) {
+  const { start, end, prefix } = target;
+  const [opened] = useState(() => ({ source: textarea.value.slice(start, end), caret: [textarea.selectionStart, textarea.selectionEnd] as [number, number] }));
+  const [text] = useState(() => blockText(textarea.value, target));
+  const [next, setNext] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [changed, setChanged] = useState(false);
+  const questionId = useId();
+
+  const cancel = () => (next === null ? onClose(opened.caret) : setAsking(true));
+  const done = () => {
+    if (next === null) return onClose([end, end]);
+    // A modal can't let the textarea change under it; one comparison makes sure.
+    if (textarea.value.slice(start, end) !== opened.source) return setChanged(true);
+    const written = withPrefix(around ? around.before + next + around.after : next, prefix);
+    const at = start + withPrefix((around?.before ?? "") + next, prefix).length;
+    apply(textarea, { start, end, text: written, selStart: at, selEnd: at }, onChange);
+    onClose([at, at]);
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+    e.preventDefault();
+    done();
+  };
+
+  return (
+    <WindowFrame kind={kind === "table" ? "navigated" : "light"} robust title={titles[kind]} onClose={cancel}>
+      <div onKeyDown={onKeyDown} className="flex h-full min-h-0 flex-col">
+        <Editor text={text} onChange={setNext} />
+        {changed && (
+          <p role="alert" className="mx-4 mb-2 rounded-[12px] border border-line bg-surface-2 px-3.5 py-2 text-sm text-text">
+            This {kind} changed in the note meanwhile, so it isn't written. Cancel, and open it again.
+          </p>
+        )}
+        <div className="flex flex-none justify-end gap-3 border-t border-line px-4 py-3">
+          <button type="button" onClick={cancel} className={secondaryButtonClass}>
+            Cancel
+          </button>
+          <button type="button" onClick={done} className={`${primaryButtonClass} w-auto`}>
+            Done
+          </button>
+        </div>
+      </div>
+      {asking && (
+        <LeaveDialog
+          id={questionId}
+          title={`Discard your changes to this ${kind}?`}
+          stayLabel="Keep editing"
+          leaveLabel="Discard"
+          onStay={() => setAsking(false)}
+          onLeave={() => onClose(opened.caret)}
+        />
+      )}
+    </WindowFrame>
+  );
+}
+
+/**
+ * The block editor of a textarea: `edit` opens it on a block, `overlay` is what to render. Once it has closed the
+ * focus is back in the textarea, the caret where the overlay said: after the dialog's own focus return, which goes to
+ * whatever opened it.
+ */
+export function useBlockEditor(textarea: RefObject<HTMLTextAreaElement | null>, onChange: (value: string) => void) {
+  const [open, setOpen] = useState<{ kind: BlockKind; target: Target; editor: ComponentType<BlockEditorProps>; around?: Around } | null>(null);
+  const back = useRef<[number, number] | null>(null);
+  useEffect(() => {
+    const area = textarea.current;
+    const caret = back.current;
+    if (open || !area || !caret) return;
+    back.current = null;
+    area.focus({ preventScroll: true });
+    area.setSelectionRange(...caret);
+  }, [open, textarea]);
+
+  const area = textarea.current;
+  const close = (caret: [number, number]) => {
+    back.current = caret;
+    setOpen(null);
+  };
+  const overlay =
+    open && area ? (
+      open.kind === "formula" && open.target.kind === "math-inline" ? (
+        <FormulaPopover textarea={area} target={open.target} onChange={onChange} onClose={close} />
+      ) : (
+        <BlockOverlay textarea={area} kind={open.kind} target={open.target} around={open.around} editor={open.editor} onChange={onChange} onClose={close} />
+      )
+    ) : null;
+  const edit = (kind: BlockKind, target: Target, around?: Around) =>
+    setOpen({ kind, target, around, editor: kind === "table" ? TableEditor : formulaEditor(target) });
+  return { edit, editing: open !== null, overlay };
+}

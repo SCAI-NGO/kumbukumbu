@@ -17,7 +17,9 @@ public sealed class GraphStoreTests(MongoFixture fixture)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static readonly DateTime T0 = new(2026, 11, 16, 12, 0, 0, DateTimeKind.Utc);
+    // Yesterday rather than a fixed day: a note trashed on a fixed day outlives the trash's 30-day TTL index a month on,
+    // and MongoDB's TTL monitor may then take the entry while the test still needs it.
+    private static readonly DateTime T0 = DateTime.UtcNow.Date.AddDays(-1).AddHours(12);
 
     private static readonly VaultPath Work = P("/Work");
 

@@ -1,0 +1,46 @@
+name: Publish Eidolon
+
+# Publishes the Eidolon core as @second-circuit/eidolon from a tag eidolon-vX.Y.Z (ADR 0037). npm's trusted
+# publishing: npm trusts this workflow of this repository, and the job proves who it is with GitHub's OpenID Connect
+# token, so no npm token is stored anywhere; the package gets npm's provenance from the same proof. Its trusted
+# publisher is set on npmjs.com, in the package's settings, to SCAI-NGO/kumbukumbu and publish-eidolon.yml.
+on:
+  push:
+    tags: ["eidolon-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # The OpenID Connect token that trusted publishing and provenance need.
+      id-token: write
+    defaults:
+      run:
+        working-directory: packages/eidolon-core
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or newer: say so rather than publish another way.
+      - name: Check npm
+        run: |
+          npm --version
+          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$(npm --version)" \
+            || { echo "npm $(npm --version) can't publish with trusted publishing; it needs 11.5.1 or newer"; exit 1; }
+      - run: npm install -g pnpm@10.32.1
+      - run: pnpm install --frozen-lockfile
+      # The tag names the version that goes out: it must be the package's own.
+      - name: Check the tag
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          [ "eidolon-v$version" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME, package $version"; exit 1; }
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm package
+      - run: npm publish ./dist/package --access public --provenance
