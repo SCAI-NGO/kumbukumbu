@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { useCallback, useRef, useState, type KeyboardEvent } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { shortcuts } from "../shortcuts/registry";
 import EditorToolbar from "./EditorToolbar";
 
 afterEach(cleanup);
@@ -40,6 +41,17 @@ describe("the editor toolbar", () => {
   it("names every button's shortcut in its tooltip", () => {
     editor("", 0, 0, { onAttach: () => {} });
     for (const button of within(screen.getByRole("toolbar")).getAllByRole("button")) expect(button.title).toMatch(/\((Ctrl|⌘)[^)]*\)$/);
+  });
+
+  it("lists every button's shortcut in the app's list of shortcuts", () => {
+    editor("", 0, 0, { onAttach: () => {} });
+    const listed = new Set(shortcuts.map((s) => s.keys.join("+").replace("Mod", "Control")));
+    const headings = [...listed].find((k) => k.includes("0 … 6"));
+    for (const button of within(screen.getByRole("toolbar")).getAllByRole("button")) {
+      const keys = button.getAttribute("aria-keyshortcuts");
+      if (keys?.match(/^Control\+\d$/)) expect(headings).toBe("Control+0 … 6");
+      else if (keys) expect(listed, button.getAttribute("aria-label") ?? "").toContain(keys);
+    }
   });
 
   it("shows bold on inside bold text, and takes it off", async () => {

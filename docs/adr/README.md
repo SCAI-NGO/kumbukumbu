@@ -62,6 +62,8 @@ Records are public. A security decision says what we do and why, never which con
 | [0045](0045-the-last-note-is-kept-in-the-copy-or-under-the-users-hash.md) | Keep the last note opened in the copy, or under the user's hash | Accepted |
 | [0046](0046-a-transaction-never-ends-on-a-callers-token.md) | End no transaction on a caller's cancellation token | Accepted |
 | [0047](0047-queries-run-in-memory-over-the-unlocked-vault.md) | Queries run in memory over the unlocked vault, never over a database index | Superseded by [0027](0027-query-properties-are-parsed-once-per-content.md) |
+| [0048](0048-a-function-lives-where-its-domain-is.md) | A function lives where its domain is; frequency only shortens the way | Accepted |
 | [0049](0049-the-editor-toolbar-writes-only-markdown.md) | The editor toolbar writes only Markdown | Accepted |
+| [0050](0050-a-block-editor-writes-back-only-what-changed.md) | A block editor writes back only what changed, as plain Markdown | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

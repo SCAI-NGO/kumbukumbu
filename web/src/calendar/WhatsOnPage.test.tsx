@@ -60,12 +60,12 @@ function api(view: WhatsOnView | (() => WhatsOnView), extra: Parameters<typeof f
   });
 }
 
-const page = () => screen.findByRole("dialog", { name: "What's on" });
+const page = () => screen.findByRole("dialog", { name: "Me" });
 
 describe("What's on", () => {
   it("lists what's on with vault and span", async () => {
     api(whatsOn([certificate, trip, dentist]));
-    renderApp("/whats-on");
+    renderApp("/me/whats-on");
     await page();
     const items = await within(await page()).findAllByRole("listitem");
     expect(items.map((i) => within(i).getByRole("link").textContent)).toEqual(["Certificate", "Trip", "Zahnarzt"]);
@@ -91,7 +91,7 @@ describe("What's on", () => {
     const call = entryView("Call", { when: "2026-11-13T14:00", until: "2026-11-13T15:00", time: "14:00", state: "ongoing", span: "14:00", beforeTime: true, firstDay: "2026-11-13", lastDay: "2026-11-13" });
     const meeting = entryView("Meeting", { when: "2026-11-13T09:00", until: "2026-11-13T15:00", time: "09:00", state: "ongoing", span: "until 15:00", firstDay: "2026-11-13", lastDay: "2026-11-13" });
     api(whatsOn([call, meeting]));
-    renderApp("/whats-on");
+    renderApp("/me/whats-on");
     await page();
     const [first, second] = await within(await page()).findAllByRole("listitem");
     expect(within(first).getByText("today · 14:00")).toBeInTheDocument();
@@ -108,7 +108,7 @@ describe("What's on", () => {
         return json(200, writtenView(certificate.path, { ...certificate, task: "closed", state: "done" }));
       },
     });
-    renderApp("/whats-on");
+    renderApp("/me/whats-on");
     await page();
     await userEvent.click(await screen.findByRole("checkbox", { name: "To do: Certificate" }));
     expect(await bodiesOf(fetch, "POST", "/api/vaults/Work/calendar/close")).toEqual([{ path: certificate.path }]);
@@ -118,7 +118,7 @@ describe("What's on", () => {
 
   it("a read-only member has no tick or Later in a vault shared with her", async () => {
     api(whatsOn([openTask("Certificate", { path: "/Home/Certificate.md", vault: "Home" })]), {}, [vault("Work"), vault("Home", "read")]);
-    renderApp("/whats-on");
+    renderApp("/me/whats-on");
     await page();
     await screen.findByRole("link", { name: "Certificate" });
     await waitFor(() => expect(screen.queryByRole("checkbox", { name: "To do: Certificate" })).not.toBeInTheDocument());
@@ -127,7 +127,7 @@ describe("What's on", () => {
 
   it("says Nothing on. Enjoy it.", async () => {
     api(whatsOn([]));
-    renderApp("/whats-on");
+    renderApp("/me/whats-on");
     await page();
     expect(await screen.findByText("Nothing on. Enjoy it.")).toBeInTheDocument();
     expect(within(await page()).queryByRole("list")).not.toBeInTheDocument();
@@ -135,7 +135,7 @@ describe("What's on", () => {
 
   it("names the dates it couldn't read at the bottom, with a link to them", async () => {
     api(whatsOn([dentist], { couldntRead: 2, couldntReadVaults: ["Home", "Work"] }));
-    renderApp("/whats-on");
+    renderApp("/me/whats-on");
     await page();
     const link = await screen.findByRole("link", { name: "2 dates I couldn't read" });
     expect(link).toHaveAttribute("href", "/calendar/Home#couldnt-read");
@@ -145,14 +145,14 @@ describe("What's on", () => {
 
   it("one date it couldn't read is one", async () => {
     api(whatsOn([], { couldntRead: 1, couldntReadVaults: ["Work"] }));
-    renderApp("/whats-on");
+    renderApp("/me/whats-on");
     await page();
     expect(await screen.findByRole("link", { name: "1 date I couldn't read" })).toHaveAttribute("href", "/calendar/Work#couldnt-read");
   });
 
   it("says nothing of dates it couldn't read when there are none", async () => {
     api(whatsOn([dentist]));
-    renderApp("/whats-on");
+    renderApp("/me/whats-on");
     await page();
     await screen.findByRole("link", { name: "Zahnarzt" });
     expect(screen.queryByText(/couldn't read/)).not.toBeInTheDocument();
@@ -160,11 +160,11 @@ describe("What's on", () => {
 
   it("opens an entry's note with the way back to What's on", async () => {
     api(whatsOn([certificate, trip]));
-    const router = renderApp("/whats-on");
+    const router = renderApp("/me/whats-on");
     await page();
     await userEvent.click(await screen.findByRole("link", { name: "Trip" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Home/Trip.md"));
-    expect(cameFromOf(router.state.location.state, "/Home/Trip.md")).toEqual({ label: "What's on", to: "/whats-on" });
+    expect(cameFromOf(router.state.location.state, "/Home/Trip.md")).toEqual({ label: "What's on", to: "/me/whats-on" });
   });
 
   it("says how Later gave more time, and Undo gives back the old end", async () => {
@@ -173,7 +173,7 @@ describe("What's on", () => {
       "POST /api/vaults/Work/calendar/later": () => json(200, writtenView(report.path, { ...report, until: "2026-11-20", lastDay: "2026-11-20" })),
       "POST /api/vaults/Work/calendar/set": () => json(200, writtenView(report.path, report, "v3")),
     });
-    renderApp("/whats-on");
+    renderApp("/me/whats-on");
     await page();
     await userEvent.click(await screen.findByRole("button", { name: "Later: Report" }));
     await userEvent.click(within(screen.getByRole("group", { name: "More time" })).getByRole("menuitem", { name: "+1 week" }));
@@ -188,7 +188,7 @@ describe("What's on", () => {
     const fetch = api(whatsOn([card]), {
       "POST /api/vaults/Work/calendar/later": () => json(200, writtenView(card.path, { ...card, when: "2026-11-19", firstDay: "2026-11-19", lastDay: "2026-11-19" })),
     });
-    renderApp("/whats-on");
+    renderApp("/me/whats-on");
     await page();
     await userEvent.click(await screen.findByRole("button", { name: "Later: Release" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "+1 week" }));
@@ -204,17 +204,17 @@ describe("What's on", () => {
   });
 
   describe("as a window", () => {
-    it("opens as a light window over the note, with no header of its own; a backdrop click closes it", async () => {
+    it("opens in the Me window over the note, on its What's on tab; ✕ closes it", async () => {
       api(whatsOn([certificate]));
       const router = renderApp(["/notes/Work/A.md"]);
       await screen.findByText("Text.");
-      await navigateAway(router, "/whats-on");
+      await navigateAway(router, "/me/whats-on");
       const dialog = await page();
+      expect(within(within(dialog).getByRole("navigation", { name: "Me" })).getByRole("link", { name: "What's on" })).toHaveAttribute("aria-current", "page");
       expect(screen.queryByRole("heading", { level: 1, name: "What's on" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("link", { name: "Back to the notes" })).not.toBeInTheDocument();
       expect(within(dialog).getByRole("search", { name: "Tag filter" })).toBeInTheDocument();
-      await userEvent.click(dialog.parentElement!.querySelector<HTMLElement>(":scope > [aria-hidden]")!);
-      await waitFor(() => expect(screen.queryByRole("dialog", { name: "What's on" })).not.toBeInTheDocument());
+      await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Me" })).not.toBeInTheDocument());
       expect(router.state.location.pathname).toBe("/notes/Work/A.md");
     });
 
@@ -224,12 +224,12 @@ describe("What's on", () => {
       });
       const router = renderApp(["/notes/Work/A.md"]);
       await screen.findByText("Text.");
-      await navigateAway(router, "/whats-on");
+      await navigateAway(router, "/me/whats-on");
       await page();
       await userEvent.click(await screen.findByRole("checkbox", { name: "To do: Certificate" }));
       await waitFor(async () => expect(await bodiesOf(fetch, "POST", "/api/vaults/Work/calendar/close")).toHaveLength(1));
-      expect(await screen.findByRole("dialog", { name: "What's on" })).toBeInTheDocument();
-      expect(router.state.location.pathname).toBe("/whats-on");
+      expect(await screen.findByRole("dialog", { name: "Me" })).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe("/me/whats-on");
     });
 
     it("the link to the calendar closes it and shows the calendar", async () => {
@@ -239,40 +239,40 @@ describe("What's on", () => {
       });
       const router = renderApp(["/notes/Work/A.md"]);
       await screen.findByText("Text.");
-      await navigateAway(router, "/whats-on");
+      await navigateAway(router, "/me/whats-on");
       await page();
       await userEvent.click(await screen.findByRole("link", { name: "1 date I couldn't read" }));
       await waitFor(() => expect(router.state.location.pathname).toBe("/calendar/Work"));
       expect(router.state.historyAction).toBe("REPLACE");
-      expect(screen.queryByRole("dialog", { name: "What's on" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog", { name: "Me" })).not.toBeInTheDocument();
     });
 
     it("a note opened from it replaces the window and keeps the way back, which reopens the window over the note", async () => {
       api(whatsOn([certificate, trip]));
       const router = renderApp(["/notes/Work/A.md"]);
       await screen.findByText("Text.");
-      await navigateAway(router, "/whats-on");
+      await navigateAway(router, "/me/whats-on");
       await page();
       await userEvent.click(await screen.findByRole("link", { name: "Trip" }));
       await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Home/Trip.md"));
       expect(router.state.historyAction).toBe("REPLACE");
-      expect(cameFromOf(router.state.location.state, "/Home/Trip.md")).toEqual({ label: "What's on", to: "/whats-on" });
-      expect(screen.queryByRole("dialog", { name: "What's on" })).not.toBeInTheDocument();
+      expect(cameFromOf(router.state.location.state, "/Home/Trip.md")).toEqual({ label: "What's on", to: "/me/whats-on" });
+      expect(screen.queryByRole("dialog", { name: "Me" })).not.toBeInTheDocument();
 
       await userEvent.click(await screen.findByRole("link", { name: "Back to What's on" }));
       expect(await page()).toBeInTheDocument();
-      expect(router.state.location.pathname).toBe("/whats-on");
+      expect(router.state.location.pathname).toBe("/me/whats-on");
       // Closing it shows the note it was opened over.
       await act(() => router.navigate(-1));
       expect(router.state.location.pathname).toBe("/notes/Home/Trip.md");
-      expect(screen.queryByRole("dialog", { name: "What's on" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog", { name: "Me" })).not.toBeInTheDocument();
     });
 
     it("choosing a tag replaces the address inside the window", async () => {
       api(whatsOn([certificate]));
       const router = renderApp(["/notes/Work/A.md"]);
       await screen.findByText("Text.");
-      await navigateAway(router, "/whats-on");
+      await navigateAway(router, "/me/whats-on");
       const dialog = await page();
       await userEvent.type(within(dialog).getByRole("textbox", { name: "Tag" }), "kumbu{Enter}");
       await waitFor(() => expect(router.state.location.search).toBe("?tag=kumbu"));

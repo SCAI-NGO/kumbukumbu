@@ -52,7 +52,7 @@ export default function Dock(props: { phone: boolean; newNote: (() => void) | nu
           aria-describedby={badge.count > 0 ? badgeId : undefined}
           onClick={() => {
             setOverlay("none");
-            navigate("/whats-on");
+            navigate("/me/whats-on");
           }}
           className="relative flex size-12 flex-none items-center justify-center rounded-[14px] border border-line bg-surface text-text-body focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40"
         >

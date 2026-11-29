@@ -43,12 +43,13 @@ export function commandRows({ admin, shared, marketplaces, external }: { admin: 
     ...(external ? [go("settings.external", "Settings", "External", "/settings/external")] : []),
     go("settings.security", "Settings", "Security", "/settings/security"),
     go("settings.data", "Settings", "Your data", "/settings/data"),
+    // The keys stay as they were before Admin and the Me window: a pinned row keeps working.
+    ...(admin ? [go("admin.users", "Settings / Admin", "Users", "/settings/admin/users"), go("admin.invitations", "Settings / Admin", "Invitations", "/settings/admin/invitations")] : []),
     go("settings.about", "Settings", "About", "/settings/about"),
-    ...(admin ? [go("admin.users", "Admin", "Users", "/admin/users"), go("admin.invitations", "Admin", "Invitations", "/admin/invitations")] : []),
+    go("open.whatson", "Me", "What's on", "/me/whats-on"),
+    go("open.published", "Me", "Published", "/me/published"),
+    go("open.callouts", "Me", "Callouts", "/me/callouts"),
     go("open.recent", "Open", "Recent", "/recent"),
-    go("open.whatson", "Open", "What's on", "/whats-on"),
-    go("open.published", "Open", "Published", "/published"),
-    go("open.callouts", "Open", "Callouts", "/callouts"),
     go("open.console", "Open", "Console", "/console"),
     ...schemes.map((s) => command(`scheme.${s.id}`, "Colour scheme", s.name, { scheme: s.id })),
   ];

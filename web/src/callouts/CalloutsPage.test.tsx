@@ -77,7 +77,7 @@ function api(rows: CalloutItem[] = all, extra: Partial<CalloutsView> = {}) {
   return { asked, last: () => asked.at(-1)! };
 }
 
-const page = () => screen.findByRole("dialog", { name: "Callouts" });
+const page = () => screen.findByRole("dialog", { name: "Me" });
 const rows = () => within(screen.getByRole("list", { name: "Callouts" })).getAllByRole("listitem");
 const pill = (name: RegExp) => within(screen.getByRole("group", { name: "Types" })).getByRole("button", { name });
 const status = (name: string) => within(screen.getByRole("group", { name: "Status" })).getByRole("button", { name });
@@ -85,7 +85,7 @@ const status = (name: string) => within(screen.getByRole("group", { name: "Statu
 describe("Callouts", () => {
   it("opens on the open questions the first time, with a pill and count for every type", async () => {
     const { last } = api();
-    renderApp("/callouts");
+    renderApp("/me/callouts");
     await page();
     await waitFor(() => expect(rows()).toHaveLength(1));
     expect(rows()[0]).toHaveTextContent("question");
@@ -100,7 +100,7 @@ describe("Callouts", () => {
 
   it("several types at once; the status only while question is on", async () => {
     const { last } = api();
-    renderApp("/callouts");
+    renderApp("/me/callouts");
     await page();
     await waitFor(() => expect(rows()).toHaveLength(1));
 
@@ -118,7 +118,7 @@ describe("Callouts", () => {
 
   it("answered and both", async () => {
     const { last } = api();
-    renderApp("/callouts");
+    renderApp("/me/callouts");
     await page();
     await waitFor(() => expect(rows()).toHaveLength(1));
 
@@ -131,7 +131,7 @@ describe("Callouts", () => {
 
   it("keeps the choice on this device", async () => {
     api();
-    renderApp("/callouts");
+    renderApp("/me/callouts");
     await page();
     await waitFor(() => expect(rows()).toHaveLength(1));
     await userEvent.click(pill(/^tip/));
@@ -140,7 +140,7 @@ describe("Callouts", () => {
     cleanup();
 
     const { last } = api();
-    renderApp("/callouts");
+    renderApp("/me/callouts");
     await page();
     await waitFor(() => expect(last().getAll("type")).toEqual(["question", "tip"]));
     expect(last().get("state")).toBe("all");
@@ -149,7 +149,7 @@ describe("Callouts", () => {
   it("a type chosen that no longer occurs keeps its pill", async () => {
     localStorage.setItem("kumbu.callouts", JSON.stringify({ types: ["todo"], state: "open" }));
     api();
-    renderApp("/callouts");
+    renderApp("/me/callouts");
     await page();
     await waitFor(() => expect(pill(/^todo 0$/)).toHaveAttribute("aria-pressed", "true"));
     expect(screen.getByText("Nothing matches that.")).toBeInTheDocument();
@@ -160,7 +160,7 @@ describe("Callouts", () => {
 
   it("a tap opens the note at the callout's line", async () => {
     api();
-    const router = renderApp("/callouts");
+    const router = renderApp("/me/callouts");
     await page();
     await waitFor(() => expect(rows()).toHaveLength(1));
 
@@ -172,7 +172,7 @@ describe("Callouts", () => {
 
   it("no open question: says so and offers the answered ones and every type", async () => {
     api([done, tip]);
-    renderApp("/callouts");
+    renderApp("/me/callouts");
     await page();
     await waitFor(() => expect(screen.getByText("No open questions.")).toBeInTheDocument());
 
@@ -182,7 +182,7 @@ describe("Callouts", () => {
 
   it("nothing at all: says how a callout is written", async () => {
     api([]);
-    renderApp("/callouts");
+    renderApp("/me/callouts");
     await page();
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Write > [!question] … in a note, and it shows up here."));
     expect(screen.queryByRole("group", { name: "Types" })).toBeInTheDocument();
@@ -190,7 +190,7 @@ describe("Callouts", () => {
 
   it("lists the lines that lack their '>' apart", async () => {
     api(all, { near: [callout("/Work/Inbox.md", 3, "question", "Lost its mark")] });
-    renderApp("/callouts");
+    renderApp("/me/callouts");
     await page();
     const near = await screen.findByRole("list", { name: "Not callouts" });
     expect(screen.getByRole("heading", { name: "These lines look like a callout but lack '>'" })).toBeInTheDocument();
@@ -200,7 +200,7 @@ describe("Callouts", () => {
 
   it("offline, says it needs a connection", async () => {
     api();
-    renderApp("/callouts");
+    renderApp("/me/callouts");
     await page();
     await waitFor(() => expect(rows()).toHaveLength(1));
 

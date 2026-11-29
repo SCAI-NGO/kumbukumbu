@@ -6,10 +6,13 @@ import { useEditor } from "../../state/editor";
 import { useSession } from "../../state/session";
 import { fakeApi, json, renderApp, user } from "../../test/app";
 
-function api(byok = false) {
+function api(byok = false, who: { role: string } = user) {
   return fakeApi({
+    "GET /api/admin/users": () => json(200, []),
+    "GET /api/admin/deletions": () => json(200, { configured: true, restored: [] }),
+    "GET /api/admin/invitations": () => json(200, []),
     "GET /api/account/embeddings-key": () => json(200, { offered: byok, keySaved: false, last4: null, refusedAt: null }),
-    "GET /api/session": () => json(200, { user, previousSignInAt: null }),
+    "GET /api/session": () => json(200, { user: who, previousSignInAt: null }),
     "GET /api/vaults": () => json(200, [{ name: "Work", notes: 3 }]),
     "GET /api/embeddings": () => json(200, []),
     "GET /api/changes": () => json(200, []),
@@ -86,5 +89,57 @@ describe("the settings window", () => {
     await act(() => router.navigate(-1));
     expect(router.state.location.pathname).toBe("/");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Settings" })).not.toBeInTheDocument());
+  });
+
+  it.each(["admin", "primary_admin"])("gives a %s the Admin entry, between Your data and About, in the warning colour", async (role) => {
+    api(false, { ...user, role });
+    renderApp("/settings/appearance");
+    const nav = within(await settings()).getByRole("navigation", { name: "Settings" });
+    const admin = await within(nav).findByRole("link", { name: "Admin" });
+    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Appearance", "Vaults", "Offline", "Access", "Skills", "Calendar", "Security", "Your data", "Admin", "About"]);
+    expect(admin).toHaveAttribute("href", "/settings/admin/users");
+    expect(admin).toHaveClass("text-warning");
+    expect(within(nav).getByRole("link", { name: "About" })).not.toHaveClass("text-warning");
+  });
+
+  it("renders no Admin entry for anyone else", async () => {
+    api();
+    renderApp("/settings/appearance");
+    const nav = within(await settings()).getByRole("navigation", { name: "Settings" });
+    await within(nav).findByRole("link", { name: "About" });
+    expect(within(nav).queryByRole("link", { name: "Admin" })).not.toBeInTheDocument();
+  });
+
+  it("Admin has Users and Invitations as tabs that replace inside the window", async () => {
+    api(false, { ...user, role: "admin" });
+    const router = renderApp(["/", "/settings/admin/users"]);
+    const window = await settings();
+    expect(within(within(window).getByRole("navigation", { name: "Settings" })).getByRole("link", { name: "Admin" })).toHaveAttribute("aria-current", "page");
+    const tabs = await within(window).findByRole("tablist", { name: "Admin" });
+    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Users", "Invitations"]);
+    await userEvent.click(within(tabs).getByRole("tab", { name: "Invitations" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/settings/admin/invitations"));
+    expect(router.state.historyAction).toBe("REPLACE");
+    expect(await within(window).findByRole("button", { name: "New invitation" })).toBeInTheDocument();
+  });
+
+  it("tells a non-admin at Admin's address that only an admin can see it", async () => {
+    api();
+    renderApp("/settings/admin/invitations");
+    const window = await settings();
+    expect(await within(window).findByText("Only an admin can see this.")).toBeInTheDocument();
+    expect(within(window).queryByRole("button", { name: "New invitation" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["/admin/users", "/settings/admin/users"],
+    ["/admin/invitations", "/settings/admin/invitations"],
+    ["/admin", "/settings/admin/users"],
+    ["/settings/admin", "/settings/admin/users"],
+  ])("takes %s to %s", async (from, to) => {
+    api(false, { ...user, role: "admin" });
+    const router = renderApp(from);
+    await settings();
+    await waitFor(() => expect(router.state.location.pathname).toBe(to));
   });
 });
