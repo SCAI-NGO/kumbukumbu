@@ -3,6 +3,7 @@ import "fake-indexeddb/auto";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useDiscreet } from "../discreet/state";
 import { useOfflineCopy } from "../offline/copy";
 import { useOfflineMode } from "../offline/mode";
 import { offlineCopy } from "../offline/testCopy";
@@ -334,6 +335,7 @@ describe("search offline", () => {
   afterEach(() => {
     useOfflineMode.setState({ offline: false });
     useOfflineCopy.getState().clear();
+    useDiscreet.getState().reset();
   });
 
   it("names the vaults it didn't search, as this device keeps no copy of them", async () => {
@@ -342,12 +344,18 @@ describe("search offline", () => {
       { id: "v-home", name: "Home", notes: 1 },
       { id: "v-private", name: "Private", notes: 2 },
       { id: "v-work", name: "Work", notes: 3 },
+      // Shown, never kept: naming it would give it away.
+      { id: "v-diary", name: "Diary", notes: 2, discreet: true },
     ];
-    api(() => view([hit("/Work/plan.md")]), [], { "GET /api/vaults": () => json(200, vaults) });
+    api(() => view([hit("/Work/plan.md")]), [], {
+      "GET /api/session": () => json(200, { user, previousSignInAt: null, discreet: { revealed: true, until: null } }),
+      "GET /api/vaults": () => json(200, vaults),
+    });
     await openSheet();
     await userEvent.type(input(), "lions");
     await within(sheet()).findByText("1 result", { exact: false });
     expect(within(sheet()).queryByText(/^Not searched/)).toBeNull();
+    expect(useDiscreet.getState().revealed).toBe(true);
 
     act(() => {
       useOfflineCopy.getState().set(copy.mirror.header, copy.mirror);

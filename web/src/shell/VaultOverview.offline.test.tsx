@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useLevel } from "../api/notes";
+import { useDiscreet } from "../discreet/state";
 import { useOfflineCopy } from "../offline/copy";
 import { useOfflineMode } from "../offline/mode";
 import { OfflineSource, setOfflineSource } from "../offline/source";
@@ -32,6 +33,7 @@ afterEach(() => {
   useOfflineMode.setState({ offline: false });
   useSession.getState().reset();
   useEditor.getState().reset();
+  useDiscreet.getState().reset();
 });
 
 const refused = () => Promise.reject(new TypeError("Failed to fetch"));
@@ -177,6 +179,8 @@ describe("the server's list, when there is one", () => {
     expect(work).toBeEnabled();
     expect(work).not.toHaveTextContent("Not kept on this device");
 
+    expect(within(list).getAllByText("Not kept on this device")).toHaveLength(1);
+
     // Back online, every vault is chosen as before.
     act(() => {
       setOfflineSource(null);
@@ -184,6 +188,29 @@ describe("the server's list, when there is one", () => {
     });
     expect(within(list).getByRole("button", { name: /^Home/ })).toBeEnabled();
     expect(within(list).queryByText("Not kept on this device")).toBeNull();
+  });
+
+  it("offline, a shown discreet vault carries no mark: never kept, the mark would give it away", async () => {
+    useDiscreet.setState({ revealed: true });
+    const { queryClient } = await withCopy(false, () => json(200, [...serverList, { id: "v-diary", name: "Diary", notes: 2, embeddings: "internal", level: "owner", canWrite: true, shared: false, discreet: true }]));
+    useEditor.setState({ activeVault: "Work" });
+    const router = createMemoryRouter([{ path: "*", element: <VaultSwitcher onNewVault={() => {}} onRename={() => {}} onMoreVaults={() => {}} /> }], { initialEntries: ["/notes/Work/plan.md"] });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Switch vault: Work" }));
+    const popout = screen.getByRole("dialog", { name: "Vaults" });
+    await within(popout).findByRole("button", { name: /^Diary/ });
+    act(() => {
+      setOfflineSource(new OfflineSource(useOfflineCopy.getState().mirror!));
+      useOfflineMode.setState({ offline: true });
+    });
+    const diary = within(popout).getByRole("button", { name: /^Diary/ });
+    expect(diary).toHaveTextContent(/^Diary$/);
+    expect(diary).toBeEnabled();
+    expect(within(popout).getByRole("button", { name: /^Home/ })).toHaveTextContent("Not kept on this device");
   });
 
   it("offline after it was read, the overview keeps showing it", async () => {

@@ -72,7 +72,8 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
   const current = vaults.data?.find((v) => v.name === active);
   // Each vault's share of What's on; a vault the session doesn't show has none in the answer.
   const shares = useBadge().vaults;
-  // Offline, the vaults the copy on this device holds: the server's list, read before, names the others too.
+  // Offline, the vaults the copy on this device holds: the server's list, read before, names the others too. A shown
+  // discreet vault is never kept and carries no mark, which would set it apart from the others (design §3a).
   const offline = useOffline();
   const mirror = useOfflineCopy((s) => s.mirror);
   const keptHere = offline ? new Set(mirror && !mirror.locked ? mirror.held().map((v) => v.id) : []) : null;
@@ -86,7 +87,7 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
       vault={v}
       current={v.name === active}
       share={shares.get(v.name)}
-      notKept={keptHere !== null && !keptHere.has(v.id)}
+      notKept={keptHere !== null && !v.discreet && !keptHere.has(v.id)}
       onChoose={then(() => useEditor.getState().setActiveVault(v.name))}
     />
   );

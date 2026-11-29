@@ -232,12 +232,12 @@ function Switch({ on, onToggle, label, disabled = false }: { on: boolean; onTogg
 /**
  * Offline, the vaults the server's list names and the copy on this device doesn't hold: the words search went
  * through the copy, so it didn't search them (offline mode design §3a). None after an offline start, when the list was
- * never read; the discreet vaults are never in it here, as offline they are hidden.
+ * never read. A shown discreet vault is never kept, so naming it would set it apart: it is left out.
  */
 function useNotKeptHere(offline: boolean): string[] {
   const vaults = useVaults({ passive: true }).data;
   const mirror = useOfflineCopy((s) => s.mirror);
   if (!offline || vaults === undefined || mirror === null || mirror.locked) return [];
   const held = new Set(mirror.held().map((v) => v.id));
-  return vaults.filter((v) => !held.has(v.id)).map((v) => v.name);
+  return vaults.filter((v) => !v.discreet && !held.has(v.id)).map((v) => v.name);
 }
