@@ -1,0 +1,251 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { blockAt, blocksAt, blockText, withPrefix } from "./blockAt";
+import {
+  addColumnsForExtras,
+  deleteColumn,
+  deleteRow,
+  extraCells,
+  insertColumn,
+  insertRow,
+  isEmpty,
+  moveColumn,
+  moveRow,
+  newTable,
+  parseTable,
+  serialiseTable,
+  setAlign,
+  setCell,
+  tableInsertion,
+} from "./tableModel";
+
+const roundTrips = [
+  "| a | b |\n|---|---|\n| 1 | 2 |",
+  "| Name   | Age |\n| :----- | --: |\n| Alice  |  30 |\n| Bob    |   4 |",
+  "|a|b|\n|-|-|\n|1|2|",
+  "a | b\n--- | ---\n1 | 2",
+  "| a | b\n| --- | ---\n| 1 | 2",
+  "a | b |\n--- | --- |\n1 | 2 |",
+  "| a | b |\n|:-:|---|\n| `x \\| y` | \\| |",
+  "| a | b | c |\n|---|---|---|\n| 1 |\n| 1 | 2 | 3 | 4 | 5 |",
+  "| a | b |\r\n|---|---|\r\n| 1 | 2 |",
+  "| a |\n|---|",
+  "  | a | b |\n  |---|---|\n  | 1 | 2 |  ",
+  "| a | b |\n|---|---|\nloose",
+];
+
+describe("reading a table", () => {
+  it.each(roundTrips)("gives %j back byte for byte, unchanged", (text) => {
+    expect(serialiseTable(parseTable(text))).toBe(text);
+  });
+
+  it("reads the header, the rows and their cells trimmed, \\| as |", () => {
+    const t = parseTable("| Name | Note |\n|---|---|\n|  Ann  | `a \\| b` |\n| **B** | [[Link]] |");
+    expect(t.rows.map((r) => r.cells)).toEqual([
+      ["Name", "Note"],
+      ["Ann", "`a | b`"],
+      ["**B**", "[[Link]]"],
+    ]);
+  });
+
+  it("keeps an escaped backslash before a pipe as the cell's end", () => {
+    expect(parseTable("| a | b |\n|---|---|\n| x\\\\| y |").rows[1].cells).toEqual(["x\\\\", "y"]);
+  });
+
+  it("reads the alignment of every column from the delimiter row", () => {
+    expect(parseTable("| a | b | c | d |\n|---|:--|:-:|--:|").columns.map((c) => c.align)).toEqual(["none", "left", "centre", "right"]);
+  });
+
+  it("shows a ragged row with empty cells and keeps the cells beyond the header apart", () => {
+    const t = parseTable("| a | b | c |\n|---|---|---|\n| 1 |\n| 1 | 2 | 3 | 4 | 5 |\n| 1 | 2 | 3 | 4 |");
+    expect(t.rows[1].cells).toEqual(["1", "", ""]);
+    expect(t.rows[2].cells).toEqual(["1", "2", "3"]);
+    expect(t.rows[2].extra).toEqual(["4", "5"]);
+    expect(extraCells(t)).toEqual({ cells: 3, columns: 2 });
+  });
+
+  it("reads a table without body rows", () => {
+    const t = parseTable("| a | b |\n|---|---|");
+    expect(t.rows).toHaveLength(1);
+    expect(t.columns).toHaveLength(2);
+  });
+});
+
+// Every table of the notes the block finder's shared cases hold, and of the frame's own cases, as the editor gets it.
+const notes: string[] = [
+  ...(JSON.parse(readFileSync(join(import.meta.dirname, "..", "blocks.cases.json"), "utf8")) as { note: string }[]).map((c) => c.note),
+  "Before\n\n> | a | b |\n> |---|---|\n> | 1 | 2 |\n\nAfter",
+  "> [!note]\n> | a | b |\n> | :-- | --: |\n> | 1 | 2 |",
+  "- item\n\n  | a | b |\n  |---|---|\n  | 1 | 2 |\n  ^id",
+  "| a | b |\r\n|---|---|\r\n| 1 | 2 |\r\n\r\ntext",
+];
+const tables = notes.flatMap((note) => {
+  const found = new Map<number, ReturnType<typeof blockAt> & object>();
+  for (let i = 0; i <= note.length; i++) for (const b of blocksAt(note, i)) if (b.kind === "table") found.set(b.start, b);
+  return [...found.values()].map((block) => ({ note, block }));
+});
+
+describe("every table the block finder finds", () => {
+  it("is some", () => expect(tables.length).toBeGreaterThan(5));
+
+  it.each(tables.map((t, i) => [i, t] as const))("#%i opened and closed leaves the note as it was", (_, { note, block }) => {
+    const written = withPrefix(serialiseTable(parseTable(blockText(note, block))), block.prefix);
+    expect(note.slice(0, block.start) + written + note.slice(block.end)).toBe(note);
+  });
+
+  it.each(tables.map((t, i) => [i, t] as const))("#%i with its header's first cell changed changes that line only", (_, { note, block }) => {
+    const text = blockText(note, block);
+    const written = serialiseTable(setCell(parseTable(text), 0, 0, "changed")).split("\n");
+    const lines = text.split("\n");
+    expect(written).toHaveLength(lines.length);
+    expect(written.filter((line, i) => line !== lines[i])).toHaveLength(1);
+    expect(written[0].replace(/\r$/, "")).toMatch(/changed/);
+  });
+});
+
+describe("writing it back", () => {
+  it("rewrites only the line of a changed cell, in the header's style, one space inside each pipe and no padding", () => {
+    const text = "| Name   | Age |\n| :----- | --: |\n| Alice  |  30 |\n| Bob    |   4 |";
+    expect(serialiseTable(setCell(parseTable(text), 2, 1, "5"))).toBe("| Name   | Age |\n| :----- | --: |\n| Alice  |  30 |\n| Bob | 5 |");
+  });
+
+  it.each([
+    ["a | b\n--- | ---\n1 | 2", "a | b\n--- | ---\n1 | 3"],
+    ["| a | b\n| --- | ---\n| 1 | 2", "| a | b\n| --- | ---\n| 1 | 3"],
+    ["a | b |\n--- | --- |\n1 | 2 |", "a | b |\n--- | --- |\n1 | 3 |"],
+    ["|a|b|\n|-|-|\n|1|2|", "|a|b|\n|-|-|\n| 1 | 3 |"],
+  ])("takes the leading and trailing pipes of the header: %j", (text, written) => {
+    expect(serialiseTable(setCell(parseTable(text), 1, 1, "3"))).toBe(written);
+  });
+
+  it("without outer pipes, gives an empty first or last cell the pipe that keeps it", () => {
+    const t = setCell(setCell(parseTable("a | b\n--- | ---\n1 | 2"), 1, 0, ""), 1, 1, "");
+    expect(serialiseTable(t)).toBe("a | b\n--- | ---\n|  |  |");
+    expect(parseTable(serialiseTable(t)).rows[1].cells).toEqual(["", ""]);
+  });
+
+  it("writes the header row new when a header cell changes", () => {
+    expect(serialiseTable(setCell(parseTable("| a  | b |\n|----|---|\n| 1  | 2 |"), 0, 0, "Name"))).toBe("| Name | b |\n|----|---|\n| 1  | 2 |");
+  });
+
+  it("writes | as \\| (inside code too), and leaves one already escaped", () => {
+    const t = setCell(setCell(parseTable("| a | b |\n|---|---|\n| 1 | 2 |"), 1, 0, "`x|y`"), 1, 1, "p\\|q \\\\|r");
+    expect(serialiseTable(t)).toBe("| a | b |\n|---|---|\n| `x\\|y` | p\\|q \\\\\\|r |");
+  });
+
+  it("writes a line break in a cell as a space, and keeps a <br>", () => {
+    const t = setCell(parseTable("| a |\n|---|\n| 1 |"), 1, 0, "one\ntwo\r\nthree<br>four");
+    expect(serialiseTable(t)).toBe("| a |\n|---|\n| one two three<br>four |");
+  });
+
+  it("trims a cell, and a change that only adds space around it is none", () => {
+    const text = "| a |\n|---|\n| 1 |";
+    expect(serialiseTable(setCell(parseTable(text), 1, 0, "  1 "))).toBe(text);
+    expect(serialiseTable(setCell(parseTable(text), 1, 0, " 2 "))).toBe("| a |\n|---|\n| 2 |");
+  });
+
+  it("gives the text back when a change is undone by another", () => {
+    const text = "| a | b |\n|---|---|\n| 1 | 2 |";
+    let t = setCell(parseTable(text), 1, 0, "x");
+    t = setCell(t, 1, 0, "1");
+    expect(serialiseTable(t)).toBe(text);
+    expect(serialiseTable(deleteColumn(insertColumn(parseTable(text), 1), 1))).toBe(text);
+    expect(serialiseTable(moveColumn(moveColumn(parseTable(text), 0, 1), 1, 0))).toBe(text);
+    expect(serialiseTable(setAlign(setAlign(parseTable(text), 0, "right"), 0, "none"))).toBe(text);
+  });
+
+  it("keeps the lines of a CRLF table and writes new ones with CRLF", () => {
+    const text = "| a | b |\r\n|---|---|\r\n| 1 | 2 |\r\n| 3 | 4 |";
+    expect(serialiseTable(setCell(parseTable(text), 1, 0, "x"))).toBe("| a | b |\r\n|---|---|\r\n| x | 2 |\r\n| 3 | 4 |");
+    expect(serialiseTable(insertRow(parseTable(text), 3))).toBe("| a | b |\r\n|---|---|\r\n| 1 | 2 |\r\n| 3 | 4 |\r\n|  |  |");
+    expect(serialiseTable(moveRow(parseTable(text), 2, 1))).toBe("| a | b |\r\n|---|---|\r\n| 3 | 4 |\r\n| 1 | 2 |");
+  });
+
+  it("keeps the cells beyond the header on a row nobody changed, and drops them from a rewritten one", () => {
+    const text = "| a | b |\n|---|---|\n| 1 | 2 | 3 |\n| 4 | 5 | 6 |";
+    expect(serialiseTable(setCell(parseTable(text), 2, 0, "x"))).toBe("| a | b |\n|---|---|\n| 1 | 2 | 3 |\n| x | 5 |");
+  });
+
+  it("turns the cells beyond the header into columns, every row and the delimiter row new", () => {
+    const t = addColumnsForExtras(parseTable("| a | b |\n|:-:|---|\n| 1 | 2 | 3 | 4 |\n| 5 |"));
+    expect(extraCells(t)).toEqual({ cells: 0, columns: 0 });
+    expect(serialiseTable(t)).toBe("| a | b |  |  |\n| :---: | --- | --- | --- |\n| 1 | 2 | 3 | 4 |\n| 5 |  |  |  |");
+  });
+
+  it("writes a ragged row it rewrites with all its cells", () => {
+    expect(serialiseTable(setCell(parseTable("| a | b |\n|---|---|\n| 1 |"), 1, 0, "x"))).toBe("| a | b |\n|---|---|\n| x |  |");
+  });
+});
+
+describe("rows and columns", () => {
+  const text = "| a | b |\n|:--|--:|\n| 1 | 2 |\n| 3 | 4 |";
+
+  it("a column inserted rewrites every row and the delimiter row", () => {
+    expect(serialiseTable(insertColumn(parseTable(text), 1))).toBe("| a |  | b |\n| :--- | --- | ---: |\n| 1 |  | 2 |\n| 3 |  | 4 |");
+    expect(serialiseTable(insertColumn(parseTable(text), 0))).toBe("|  | a | b |\n| --- | :--- | ---: |\n|  | 1 | 2 |\n|  | 3 | 4 |");
+  });
+
+  it("a column deleted, moved or realigned rewrites every row and the delimiter row", () => {
+    expect(serialiseTable(deleteColumn(parseTable(text), 0))).toBe("| b |\n| ---: |\n| 2 |\n| 4 |");
+    expect(serialiseTable(moveColumn(parseTable(text), 0, 1))).toBe("| b | a |\n| ---: | :--- |\n| 2 | 1 |\n| 4 | 3 |");
+    expect(serialiseTable(setAlign(parseTable(text), 0, "centre"))).toBe("| a | b |\n| :---: | ---: |\n| 1 | 2 |\n| 3 | 4 |");
+  });
+
+  it("keeps the last column", () => {
+    const one = parseTable("| a |\n|---|\n| 1 |");
+    expect(deleteColumn(one, 0)).toBe(one);
+  });
+
+  it("rows inserted, deleted and moved leave the other lines as they are", () => {
+    const padded = "| a  | b  |\n|----|----|\n| 1  | 2  |\n| 3  | 4  |";
+    expect(serialiseTable(insertRow(parseTable(padded), 2))).toBe("| a  | b  |\n|----|----|\n| 1  | 2  |\n|  |  |\n| 3  | 4  |");
+    expect(serialiseTable(deleteRow(parseTable(padded), 1))).toBe("| a  | b  |\n|----|----|\n| 3  | 4  |");
+    expect(serialiseTable(moveRow(parseTable(padded), 2, 1))).toBe("| a  | b  |\n|----|----|\n| 3  | 4  |\n| 1  | 2  |");
+  });
+
+  it("keeps the header first: it can't be deleted or moved, nor a row moved above it", () => {
+    const t = parseTable(text);
+    expect(deleteRow(t, 0)).toBe(t);
+    expect(moveRow(t, 0, 2)).toBe(t);
+    expect(moveRow(t, 2, 0)).toBe(t);
+  });
+});
+
+describe("a new table", () => {
+  it("is a header of three empty columns and two empty rows, written with outer pipes and no alignment", () => {
+    const t = newTable();
+    expect(isEmpty(t)).toBe(true);
+    expect(serialiseTable(setCell(t, 0, 0, "Name"))).toBe("| Name |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |");
+    expect(isEmpty(setCell(t, 2, 2, "x"))).toBe(false);
+  });
+
+  it("is found by blockAt as the table it is", () => {
+    const written = serialiseTable(setCell(newTable(), 1, 1, "x"));
+    const block = blockAt(written, 0)!;
+    expect(block.kind).toBe("table");
+    expect(blockText(written, block)).toBe(written);
+  });
+});
+
+describe("where a new table goes", () => {
+  it.each([
+    // [source with | as the caret, the source with the table as T]
+    ["Some text|", "Some text\n\nT"],
+    ["Some| text\nMore", "Some text\n\nT\n\nMore"],
+    ["Some text|\n\nMore", "Some text\n\nT\n\nMore"],
+    ["Some text\n|\nMore", "Some text\n\nT\n\nMore"],
+    ["Some text\n\n|\n\nMore", "Some text\n\nT\n\nMore"],
+    ["|", "T"],
+    ["|\nMore", "T\n\nMore"],
+    ["Text\n|", "Text\n\nT"],
+    ["Text\n  |\nMore", "Text\n\nT\n\nMore"],
+  ])("%j becomes %j", (marked, expected) => {
+    const caret = marked.indexOf("|");
+    const source = marked.replace("|", "");
+    const { target, before, after } = tableInsertion(source, caret);
+    expect(target.prefix).toBe("");
+    expect(source.slice(0, target.start) + before + "T" + after + source.slice(target.end)).toBe(expected);
+  });
+});
