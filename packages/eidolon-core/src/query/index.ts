@@ -8,3 +8,4 @@ export { Properties, type NoteProperties } from "./properties";
 export { PropertyTypes, type PropertyType, type PropertyTypeMap } from "./propertyTypes";
 export { MAX_MEANING_TEXT, Query, type MeaningVectors, type QueryMeaning, type QueryParam } from "./query";
 export type { Value } from "./value";
+export { toCell, toRun, type Cell, type QueryRun, type RunFailure, type RunGroup, type RunMeaning, type RunRequest, type RunRow, type RunSummary, type RunWarning } from "./run";

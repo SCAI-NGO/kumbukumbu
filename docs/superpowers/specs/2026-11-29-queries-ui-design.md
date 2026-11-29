@@ -39,6 +39,17 @@ Chris's aim (2026-11-29): a better Bases than Obsidian's, and above all one that
 - **Not by colour alone.** Errors carry ⚠ and a word, mismatches a text marker, the meaning bar its number in the accessible name (M1), dimmed states a text ("As of 20:05", "No longer matches").
 - **Checked by tests.** Each UI task names its keyboard and screen-reader behaviour in its tests (Testing Library by role and name), and the hand-test list of 0.8.0 gets a screen-reader pass (Orca on KDE, VoiceOver on a phone).
 
+## 0b. What the oracle answered (2026-11-29)
+
+Obsidian 1.15.1, driven over CDP (Kumbu² note `/SWE/Kumbu/0.8.0/Obsidian oracle/runs/2026-11-29 Bases summaries, groups, views.md`). Where it differs from the assumptions in 5.4 and R3, this section wins.
+
+1. **`groupBy`'s YAML** is `groupBy: { property: status, direction: ASC }`, one property, `ASC` or `DESC`. The group without a value comes last in both directions, as assumed.
+2. **`limit` counts rows, and it cuts before grouping.** The view's rows are sorted, cut to the limit, and then grouped, so a group can vanish entirely behind the limit. *Changed from* the assumption that sorting by the grouped column orders the groups only: groups are ordered by their value; within a group, rows keep the view's sort.
+3. **Summaries: one row per group and one for the table.** Obsidian puts a group's summary right under its heading, above its rows; the app keeps it under the group's rows, as 5.4 says (rows, then what they add up to; a choice of the UI, the values are the same). The table's summary covers the rows the view's `limit` keeps, as in Obsidian, never the screen's own cut (F5's 50 rows, Show all): so the engine works out the summarised columns of every row the view keeps, even those whose cells it doesn't send.
+4. **The built-ins are formulas over `values`**, and the YAML names them: a view's `summaries:` maps a column to a name (`price: Sum`); a custom one is a top-level `summaries:` beside `formulas:`, a name and its formula (`Count: values.length`). The built-ins: `Average` `values.mean().round(2)`, `Empty` `values.filter(value.isType("null")).length`, `Filled` `values.filter(!value.isType("null")).length`, `Max` `values.max()`, `Median` `values.median()`, `Min` `values.min()`, `Range` `values.max() - values.min()`, `Stddev` `values.stddev().round(2)` (population), `Sum` `values.sum().round(2)`, `Unique` `values.unique().length`, `Checked` `values.filter(value == true).length`, `Unchecked` `values.filter(value == false).length`. Offered by type: numbers all but Checked and Unchecked; checkboxes Checked, Unchecked, Empty, Filled, Unique; text Empty, Filled, Unique. The list methods `mean`, `median`, `stddev`, `sum`, `max` and `min` join the language, so custom summaries work as in Obsidian.
+5. **Empties and errors.** `sum`, `median`, `min`, `max` and `stddev` take only the numbers, so empties, texts and errors are left out, as 5.4 wants. **`mean` in Obsidian divides by every value** (Average 10 over 10, 20, 0, 30, an empty and a text, where the numbers' mean is 15): plainly a bug, so Kumbu²'s `mean` divides by the numbers it adds (`source: kumbu`, [ADR 0041](../../adr/0041-kumbu-doesnt-copy-obsidians-bugs.md)). An error is a value in `values`: Empty, Filled and Unique count it, as Obsidian does. A summary's `skipped` counts the values that are neither empty nor taken (an error, a text in a number column), so "Average 15 · 2 skipped"; empties stay unmentioned. A summary with nothing to take is empty, as Obsidian shows "Empty".
+6. **View types in 1.15.1: Table, Cards, List and Kanban.** No Map in Obsidian's own set. Cards, List, Kanban and any other type run as a table with the warning `view-type` (Kanban: later, like List). The table's own presentational option (`rowHeight`) is ignored without a warning; the options of other types go with their type's warning; a key no view type has warns `view-option`.
+
 ---
 
 ## Scope of 0.8.0 at a glance
@@ -200,6 +211,9 @@ Chris's aim (2026-11-29): a better Bases than Obsidian's, and above all one that
 12. *Added by the check (§0 item 3):* the copy carries `.obsidian/types.json` and each file's real creation and last-write times, so the tab's results equal the server's.
 
 ## To check against Obsidian 1.15.1 with the oracle
+
+Answered on 2026-11-29: see §0b.
+
 
 - `limit` with `groupBy`: does it count rows (assumed) or groups?
 - Summaries with `groupBy`: one summary row per group (assumed)?

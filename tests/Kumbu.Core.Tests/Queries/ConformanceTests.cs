@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Kumbu.Core.Queries;
 using YamlDotNet.RepresentationModel;
 
@@ -174,8 +175,30 @@ public class ConformanceTests
             Assert.Equal(((YamlSequenceNode)run["columns"]).Children.Select(Text), result.Columns);
             var (expected, actual) = Rows((YamlSequenceNode)run["rows"], result);
             Assert.Equal(expected, actual);
+            TotalAndContract(run, result, Base.Parse(yaml).ViewNames, notes);
         }
     }
+
+    // A run's total, where the case gives one, and the run as the app receives it, where the case gives that: its JSON, in
+    // which a "*" stands for any text (an error's message, which the cells already check).
+    private static void TotalAndContract(YamlMappingNode run, QueryResult result, IReadOnlyList<string> views, IReadOnlyDictionary<string, QueryNote> notes)
+    {
+        if (run.Children.TryGetValue("total", out var total))
+            Assert.True(Text(total) == result.Total.ToString(CultureInfo.InvariantCulture), $"The total of {result.View}: expected {Text(total)}, got {result.Total}.");
+        if (!run.Children.TryGetValue("contract", out var contract)) return;
+        var expected = JsonNode.Parse(Text(contract))!;
+        var actual = JsonSerializer.SerializeToNode(QueryRun.From(result, views, notes.ContainsKey), new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        var shown = Wildcards(expected, actual);
+        Assert.True(JsonNode.DeepEquals(expected, shown), $"The run of {result.View}: expected\n{expected.ToJsonString()}\ngot\n{shown?.ToJsonString()}");
+    }
+
+    private static JsonNode? Wildcards(JsonNode? expected, JsonNode? actual) => (expected, actual) switch
+    {
+        (JsonValue e, JsonValue a) when e.TryGetValue<string>(out var star) && star == "*" && a.TryGetValue<string>(out _) => JsonValue.Create("*"),
+        (JsonArray e, JsonArray a) => new JsonArray(a.Select((item, i) => Wildcards(i < e.Count ? e[i] : null, item)).ToArray()),
+        (JsonObject e, JsonObject a) => new JsonObject(a.Select(p => KeyValuePair.Create(p.Key, Wildcards(e[p.Key], p.Value)))),
+        _ => actual?.DeepClone(),
+    };
 
     private static void Queries(YamlMappingNode root)
     {
@@ -224,6 +247,7 @@ public class ConformanceTests
             Assert.Equal(((YamlSequenceNode)run["columns"]).Children.Select(Text), result.Columns);
             var (expectedRows, actualRows) = Rows((YamlSequenceNode)run["rows"], result);
             Assert.True(expectedRows == actualRows, $"{label}: expected\n{expectedRows}\ngot\n{actualRows}");
+            TotalAndContract(run, result, Query.Read(notes[path]).ViewNames, notes);
         }
     }
 

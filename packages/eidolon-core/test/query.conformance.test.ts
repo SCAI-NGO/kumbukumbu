@@ -14,6 +14,7 @@ import { Properties } from "../src/query/properties";
 import { PropertyTypes, type PropertyTypeMap } from "../src/query/propertyTypes";
 import { Query, type QueryParam } from "../src/query/query";
 import { QueryVault } from "../src/query/vault";
+import { toRun } from "../src/query/run";
 import { asMilliseconds, formatNumber, type Value } from "../src/query/value";
 
 const ME = "ts";
@@ -237,8 +238,27 @@ function bases(root: Case): void {
     const result = go();
     expect(result.columns).toEqual(list(run.columns).map(text));
     expect(rowsOf(result, run)).toBe(expectedRows(run));
+    totalAndContract(run, result, Base.parse(yaml).viewNames, notes);
   }
 }
+
+// A run's total, where the case gives one, and the run as the app receives it, where the case gives that: its JSON, in which
+// a "*" stands for any text (an error's message, which the cells already check).
+function totalAndContract(run: Case, result: QueryResult, views: readonly string[], notes: ReadonlyMap<string, unknown>): void {
+  if (run.total !== undefined) expect(String(result.total), `The total of ${result.view}.`).toBe(text(run.total));
+  if (run.contract === undefined) return;
+  const expected = JSON.parse(text(run.contract)) as unknown;
+  const actual = JSON.parse(JSON.stringify(toRun(result, views, (path) => notes.has(path)))) as unknown;
+  expect(wildcards(expected, actual)).toEqual(expected);
+}
+
+const wildcards = (expected: unknown, actual: unknown): unknown => {
+  if (expected === "*" && typeof actual === "string") return "*";
+  if (Array.isArray(expected) && Array.isArray(actual)) return actual.map((a, i) => wildcards(expected[i], a));
+  if (expected !== null && actual !== null && typeof expected === "object" && typeof actual === "object" && !Array.isArray(actual))
+    return Object.fromEntries(Object.entries(actual).map(([k, v]) => [k, wildcards((expected as Record<string, unknown>)[k], v)]));
+  return actual;
+};
 
 // A parameter as a case writes it: a map of its type, required, and its default, options and description where it has them.
 function describeParam(p: QueryParam): string {
@@ -285,5 +305,6 @@ function queries(root: Case): void {
     const result = go();
     expect(result.columns).toEqual(list(run.columns).map(text));
     expect(rowsOf(result, run), label).toBe(expectedRows(run));
+    totalAndContract(run, result, Query.read(notes.get(path)!).viewNames, notes);
   }
 }

@@ -81,6 +81,8 @@ runs:
     error: unknown-view        # or base (a view without a name, an invalid filter group: every view of the base), and the expressions' errors (syntax, too-deep, too-large)
 ```
 
+A run may also give its `total`, the rows its filters let through before the view's `limit` cuts them, and its `contract`: the run as the app receives it, as JSON (`QueryRun` in both engines, queries UI plan §1), in which `"*"` stands for any text, such as an error's message the cells already check. A query note's runs take both too. `bases/a-run-as-the-app-receives-it.yaml` holds the shape of every cell the notation can write; a regex, which it can't, is held by each engine's own tests.
+
 A case about query notes (in `queries/`) names the query, optionally its parameters and views as read, and `runs` with the call's `args` (a list gives a multitext parameter one value per item); a run may name a `query` of its own. The query note is one of the notes, so it is a row of its own base where the filters let it be, as in Obsidian:
 
 ```yaml

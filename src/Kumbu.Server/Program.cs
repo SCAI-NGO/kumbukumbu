@@ -353,6 +353,7 @@ app.MapSimilarApi();
 app.MapRecentApi();
 app.MapCalloutsApi();
 app.MapTagApi();
+app.MapPropertyApi();
 app.MapConsoleApi();
 app.MapUploadApi();
 app.MapFileApi();

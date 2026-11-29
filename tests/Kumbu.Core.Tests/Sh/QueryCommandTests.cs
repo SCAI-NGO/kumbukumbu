@@ -54,6 +54,7 @@ public class QueryCommandTests
         ("/V/People/Cleo.md", "---\nbirthday: 1990-11-03\nkind: friend\nage: forty\n---\n# Cleo | C.\n"),
         ("/V/People/Dora.md", "---\nbirthday: 1985-11-12\nkind: family\n---\n"),
         ("/V/_archive/People/Old.md", "---\nbirthday: 1950-11-01\nkind: friend\n---\n"),
+        ("/V/Queries/First.md", "```base\nfilters: file.inFolder(\"People\")\nviews:\n  - type: table\n    name: First\n    limit: 1\n    order: [file.basename]\n```\n"),
         ("/W/Queries/birthdays.md", "---\ntype: query\n---\n```base\nviews:\n  - type: table\n```\n"));
 
     private readonly Shell _sh;
@@ -110,6 +111,14 @@ public class QueryCommandTests
     }
 
     [Fact]
+    public async Task Execute_tells_how_many_rows_the_limit_cut()
+    {
+        var result = await Run("query execute /V/Queries/First.md");
+
+        Assert.Equal("First: 1 of 3 rows\n| path | file.basename |\n| --- | --- |\n| /V/People/Ann.md | Ann |", result.Output);
+    }
+
+    [Fact]
     public async Task Execute_holds_the_rows_to_the_view_s_filters()
     {
         var result = await Run("query execute /V/Queries/Birthdays.md --param month=11 --param kind=family");
@@ -124,7 +133,7 @@ public class QueryCommandTests
         _store.AddTextFile("/V/Empty/.vaultkeep", "");
 
         Assert.Equal(ShellResult.Ok("""
-            All: 9 rows
+            All: 10 rows
             | path | file.name |
             | --- | --- |
             | /V/Lists/All notes.base | All notes.base |
@@ -134,6 +143,7 @@ public class QueryCommandTests
             | /V/Photos/photo.png | photo.png |
             | /V/Queries/Birthdays.md | Birthdays |
             | /V/Queries/Draft.md | Draft |
+            | /V/Queries/First.md | First |
             | /V/Queries/Loud.md | Loud |
             | /V/_archive/People/Old.md | Old |
             """), await Run("query execute 'All notes'"));
