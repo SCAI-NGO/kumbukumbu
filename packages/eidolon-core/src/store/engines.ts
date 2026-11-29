@@ -190,6 +190,8 @@ export class MirrorEngines {
           // A failed list changes nothing: the engine's own retry comes, and so does the next refresh.
           onVaultChanged: () => void this.refresh().catch(() => {}),
           fetchPolicy: vault.downloadOrder(() => void sync.check(true), (path) => wanted(o.mirror.choice, vault, path)),
+          // The vault's declared types, for queries run on the device (ADR 0053).
+          typesFile: true,
         });
         engine = sync;
         this.engines.set(ref.id, sync);

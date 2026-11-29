@@ -41,6 +41,8 @@ export async function harness(o: {
   wantBytes?: (path: string, size: number | null) => boolean;
   /** The host tells a vault gone from a session lost (the web app does; the Obsidian plugin doesn't). */
   vaultGone?: boolean;
+  /** The host asks for the vault's .obsidian/types.json (the web app does; the Obsidian plugin doesn't). */
+  typesFile?: boolean;
 } = {}): Promise<Harness> {
   vi.useFakeTimers({ now: new Date(2026, 9, 27, 10, 15), toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
   const server = new FakeServer(() => Date.now());
@@ -68,6 +70,7 @@ export async function harness(o: {
     onFirstSyncDone: (summary) => h.firstSyncsDone.push(summary),
     onFirstSyncCancelled: () => { h.cancelled++; },
     ...(o.wantBytes === undefined ? {} : { fetchPolicy: { wantBytes: o.wantBytes } }),
+    ...(o.typesFile === true ? { typesFile: true } : {}),
   });
   if (o.start !== false) await h.engine.start();
   server.calls.length = 0;
