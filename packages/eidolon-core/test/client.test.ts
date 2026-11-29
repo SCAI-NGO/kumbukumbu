@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, test } from "vitest";
 import { KumbuApi, normalisePairingCode, redeemPairing, type HttpFn, type HttpRequest, type HttpResponse } from "../src/api/client";
-import { AuthError, OfflineError, RejectedError, VaultChangedError } from "../src/engine/ports";
+import { AuthError, OfflineError, RejectedError, VaultChangedError, VaultGoneError } from "../src/engine/ports";
 
 type Reply = { status: number; body?: unknown; headers?: Record<string, string> };
 function fakeHttp(...replies: (Reply | Error)[]): HttpFn & { last: HttpRequest | undefined; calls: HttpRequest[] } {
@@ -94,8 +94,11 @@ describe("versions", () => {
     await new KumbuApi(http, "https://k.example", "My Work", "k").versions(null, null);
     expect(http.last!.url).toBe("https://k.example/api/vaults/My%20Work/versions?attachments=1");
   });
-  test("404 on versions means the key lost the vault", async () => {
-    await expect(api(fakeHttp({ status: 404, body: { error: "No vault Work." } })).versions(null, null)).rejects.toBeInstanceOf(AuthError);
+  test("404 on versions means the key lost the vault: the vault is gone for it, an AuthError to a host that doesn't tell the two apart", async () => {
+    const p = api(fakeHttp({ status: 404, body: { error: "No vault Work." } })).versions(null, null);
+    await expect(p).rejects.toBeInstanceOf(VaultGoneError);
+    await expect(p).rejects.toBeInstanceOf(AuthError);
+    await expect(api(fakeHttp({ status: 404, body: { error: "No vault Work." } })).put("a.md", "text", null)).rejects.toBeInstanceOf(VaultGoneError);
   });
 });
 

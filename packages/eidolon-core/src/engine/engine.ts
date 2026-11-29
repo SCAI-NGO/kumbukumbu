@@ -5,7 +5,7 @@ import { decide, type Action } from "./decide";
 import { makePlan, type Choice, type FirstSyncSummary, type MergePlan } from "./firstSync";
 import { attachmentKind, conflictCopyPath, eligibility, isMarker, MARKER } from "./paths";
 import {
-  AuthError, OfflineError, RejectedError, VaultChangedError,
+  AuthError, OfflineError, RejectedError, VaultChangedError, VaultGoneError,
   type CameBack, type Clock, type FetchPolicy, type FileStat, type MoveResult, type VersionsAnswer, type ConnectionMode, type LocalFiles, type NotSynced, type RemoteApi,
   type StateStore, type SyncState, type SyncStatus, type Version,
 } from "./ports";
@@ -18,6 +18,9 @@ export interface EngineOptions {
   onConflict(original: string, copy: string): void;
   onCameBack?(path: string, why: CameBack): void;
   onAuthLost(): void;
+  /** The vault answered 404 (VaultGoneError): it is gone for this key or session, which may itself be fine. Without
+   * it, that is a lost key (onAuthLost), as the Obsidian plugin has it. The engine stops either way. */
+  onVaultGone?(): void;
   /** The name this engine asks by is another vault's now: the host reads the vault list again. */
   onVaultChanged?(): void;
   /** A first sync finished, also one that finished on a retry after its first attempt failed. */
@@ -1038,7 +1041,8 @@ export class SyncEngine {
       for (const h of this.debounces.values()) this.o.clock.clearTimeout(h);
       this.debounces.clear();
       this.cancelRetry();
-      this.o.onAuthLost();
+      if (e instanceof VaultGoneError && this.o.onVaultGone) this.o.onVaultGone();
+      else this.o.onAuthLost();
       return;
     }
     // Offline, or anything unexpected: nothing is dropped (dirty paths stay), and a check is tried again later.
