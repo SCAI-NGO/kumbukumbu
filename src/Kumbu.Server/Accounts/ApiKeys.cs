@@ -177,7 +177,7 @@ public sealed class ApiKeys(IMongoDatabase db, VaultCatalog catalog, TimeProvide
         {
             try
             {
-                await session.WithTransactionAsync(
+                await session.RunTransactionAsync(
                     async (s, token) =>
                     {
                         var current = await Users.UpdateOneAsync(
@@ -315,7 +315,7 @@ public sealed class ApiKeys(IMongoDatabase db, VaultCatalog catalog, TimeProvide
         {
             // WithTransactionAsync retries a write conflict, which is a real possibility here: ResolveAsync writes
             // lastUsedAt on these very documents, outside any transaction, whenever a key is used.
-            revoked = await session.WithTransactionAsync((s, token) => RevokeAllAsync(s, user.Id, token), cancellationToken: ct);
+            revoked = await session.RunTransactionAsync((s, token) => RevokeAllAsync(s, user.Id, token), cancellationToken: ct);
         }
 
         if (revoked > 0) log.LogInformation("User {Username} revoked all {Count} API keys", user.Username, revoked);

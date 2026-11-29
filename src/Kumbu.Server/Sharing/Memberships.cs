@@ -77,7 +77,7 @@ public sealed partial class Memberships(
         var id = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
         using var session = await catalog.StartSessionAsync(ct);
         // Retried on a write conflict: another grant on the vault, or a re-keying's start or finish.
-        await session.WithTransactionAsync(
+        await session.RunTransactionAsync(
             async (s, token) =>
             {
                 // Her user document first, conditioned on her user key (§13 M8): a rotation of it or her account's deletion
@@ -541,7 +541,7 @@ public sealed partial class Memberships(
         MembershipDocument? ended = null;
         using var session = await catalog.StartSessionAsync(ct);
         // The atomic step is the one update; its event commits with it.
-        await session.WithTransactionAsync(
+        await session.RunTransactionAsync(
             async (s, token) =>
             {
                 var now = Now;
@@ -576,7 +576,7 @@ public sealed partial class Memberships(
         IReadOnlyList<string> shares = [];
         IReadOnlyList<string> connections = [];
         using var session = await catalog.StartSessionAsync(ct);
-        var done = await session.WithTransactionAsync(
+        var done = await session.RunTransactionAsync(
             async (s, token) =>
             {
                 var doc = await Docs.Find(s, ended).FirstOrDefaultAsync(token);

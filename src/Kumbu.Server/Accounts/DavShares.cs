@@ -154,7 +154,7 @@ public sealed class DavShares(IMongoDatabase db, VaultCatalog catalog, TimeProvi
         using var session = await catalog.StartSessionAsync(ct);
         try
         {
-            await session.WithTransactionAsync(
+            await session.RunTransactionAsync(
                 async (s, token) =>
                 {
                     // A password change, recovery, deactivation or rotation since the session was read: the share would
@@ -267,7 +267,7 @@ public sealed class DavShares(IMongoDatabase db, VaultCatalog catalog, TimeProvi
         int revoked;
         using (var session = await db.Client.StartSessionAsync(cancellationToken: ct))
         {
-            revoked = await session.WithTransactionAsync((s, token) => RevokeAllAsync(db, s, user.Id, now, token), cancellationToken: ct);
+            revoked = await session.RunTransactionAsync((s, token) => RevokeAllAsync(db, s, user.Id, now, token), cancellationToken: ct);
         }
 
         if (revoked > 0) log.LogInformation("User {Username} revoked all {Count} WebDAV shares", user.Username, revoked);

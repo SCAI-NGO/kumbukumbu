@@ -86,7 +86,7 @@ public sealed class Sessions(IMongoDatabase db, TimeProvider time)
 
         using (var session = await db.Client.StartSessionAsync(cancellationToken: ct))
         {
-            await session.WithTransactionAsync(
+            await session.RunTransactionAsync(
                 async (s, token) =>
                 {
                     // A real write to the user's document, as for a new vault: a deletion of the account at the same

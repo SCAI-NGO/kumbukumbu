@@ -144,7 +144,7 @@ public sealed class Connections(IMongoDatabase db, VaultCatalog catalog, TimePro
         {
             try
             {
-                await session.WithTransactionAsync(
+                await session.RunTransactionAsync(
                     async (s, token) =>
                     {
                         var current = await Users.UpdateOneAsync(
@@ -217,7 +217,7 @@ public sealed class Connections(IMongoDatabase db, VaultCatalog catalog, TimePro
         using (var session = await catalog.StartSessionAsync(ct))
         {
             // Retried on a write conflict: a token in use writes lastUsedAt on this document outside any transaction.
-            revoked = await session.WithTransactionAsync(
+            revoked = await session.RunTransactionAsync(
                 async (s, token) =>
                 {
                     var now = Now;
@@ -267,7 +267,7 @@ public sealed class Connections(IMongoDatabase db, VaultCatalog catalog, TimePro
         ConnectionInfo? unchanged = null;
         using (var session = await catalog.StartSessionAsync(ct))
         {
-            changed = await session.WithTransactionAsync(
+            changed = await session.RunTransactionAsync(
                 async (s, token) =>
                 {
                     // Read in the transaction: a concurrent re-seal of the meta (the client, at consent) conflicts, and
@@ -338,7 +338,7 @@ public sealed class Connections(IMongoDatabase db, VaultCatalog catalog, TimePro
         int count;
         using (var session = await catalog.StartSessionAsync(ct))
         {
-            count = await session.WithTransactionAsync((s, token) => RevokeAllTokensAsync(s, user.Id, reason, token), cancellationToken: ct);
+            count = await session.RunTransactionAsync((s, token) => RevokeAllTokensAsync(s, user.Id, reason, token), cancellationToken: ct);
         }
 
         if (count > 0) log.LogInformation("The tokens of all {Count} connections of user {Username} are revoked ({Reason})", count, user.Username, reason);
@@ -375,7 +375,7 @@ public sealed class Connections(IMongoDatabase db, VaultCatalog catalog, TimePro
     {
         await EnsureReadyAsync(ct);
         using var session = await catalog.StartSessionAsync(ct);
-        await session.WithTransactionAsync(
+        await session.RunTransactionAsync(
             async (s, token) =>
             {
                 await SetClientAsync(s, user, userKey, id, client, token);

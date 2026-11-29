@@ -174,7 +174,7 @@ public sealed partial class VaultCatalog
         var own = await db.GetCollection<MembershipDocument>(Memberships.CollectionName).Find(hers).FirstOrDefaultAsync(ct) ?? throw notYours;
         await RequireNoneRekeyingAsync([own.Vault], ct);
         using var session = await StartSessionAsync(ct);
-        await session.WithTransactionAsync(
+        await session.RunTransactionAsync(
             async (s, token) =>
             {
                 var membership = await db.GetCollection<MembershipDocument>(Memberships.CollectionName).Find(s, hers).FirstOrDefaultAsync(token) ?? throw notYours;

@@ -358,7 +358,7 @@ public sealed partial class VaultCatalog
         try
         {
             using var session = await StartSessionAsync(ct);
-            start = await session.WithTransactionAsync((s, token) => StartRekeyAsync(s, id, userId, userKey, token), cancellationToken: ct);
+            start = await session.RunTransactionAsync((s, token) => StartRekeyAsync(s, id, userId, userKey, token), cancellationToken: ct);
         }
         catch (Exception e) when (e is VaultDeletedException or VaultNotRekeyableException or MongoWriteException)
         {
@@ -414,7 +414,7 @@ public sealed partial class VaultCatalog
             {
                 using (var session = await StartSessionAsync(ct))
                 {
-                    await session.WithTransactionAsync((s, token) => FinishRekeyAsync(s, id, userId, userKey, start, members, token), cancellationToken: ct);
+                    await session.RunTransactionAsync((s, token) => FinishRekeyAsync(s, id, userId, userKey, start, members, token), cancellationToken: ct);
                 }
 
                 committed = true;
@@ -978,7 +978,10 @@ public sealed partial class VaultCatalog
                 return false;
             }
 
-            await session.CommitTransactionAsync(ct);
+            // Not on the run's token: a commit on a cancelled one is never sent and still counts as done, so the abort
+            // below wouldn't be sent either, and the transaction would hold its locks until MongoDB's limit (60 s).
+            ct.ThrowIfCancellationRequested();
+            await session.CommitTransactionAsync(CancellationToken.None);
         }
         catch (MongoException e) when (e.HasErrorLabel("TransientTransactionError") || e.HasErrorLabel("UnknownTransactionCommitResult"))
         {

@@ -111,7 +111,7 @@ public sealed class MirrorSlots(IMongoDatabase db, TimeProvider time)
 
         using (var session = await db.Client.StartSessionAsync(cancellationToken: ct))
         {
-            await session.WithTransactionAsync(
+            await session.RunTransactionAsync(
                 async (s, t) =>
                 {
                     var current = await Users.UpdateOneAsync(

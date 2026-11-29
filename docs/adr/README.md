@@ -50,5 +50,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0043](0043-the-worker-answers-with-its-own-headers.md) | Let the service worker answer a kept file with headers of its own | Accepted |
 | [0044](0044-each-adoption-of-a-vault-has-its-own-epoch.md) | Give each adoption of a vault into the copy its own epoch | Accepted |
 | [0045](0045-the-last-note-is-kept-in-the-copy-or-under-the-users-hash.md) | Keep the last note opened in the copy, or under the user's hash | Accepted |
+| [0046](0046-a-transaction-never-ends-on-a-callers-token.md) | End no transaction on a caller's cancellation token | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.
