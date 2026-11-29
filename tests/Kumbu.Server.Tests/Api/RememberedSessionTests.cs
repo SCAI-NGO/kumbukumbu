@@ -46,9 +46,12 @@ public sealed class RememberedSessionTests(KumbuAppFactory app)
     private static string NewUsername() => "u" + Guid.NewGuid().ToString("N")[..12];
 
     private async Task<HttpResponseMessage> SendAsync(
-        WebApplicationFactory<Program> api, HttpMethod method, string path, object? body = null, string? session = null, string? bearer = null, string? ip = null)
+        WebApplicationFactory<Program> api, HttpMethod method, string path, object? body = null, string? session = null, string? bearer = null, string? ip = null,
+        bool person = false)
     {
         using var request = new HttpRequestMessage(method, path);
+        // The web app's mark on a request a person made: only those count as the session's use.
+        if (person) request.Headers.Add(SessionUse.UseHeader, "1");
         if (body is not null) request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
         if (session is not null) request.Headers.Add("Cookie", $"{CallerMiddleware.SessionCookie}={session}");
         if (bearer is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
@@ -87,10 +90,10 @@ public sealed class RememberedSessionTests(KumbuAppFactory app)
 
     private async Task<string> RememberedAsync(WebApplicationFactory<Program> api, string username) => (await SignInAsync(api, username, remember: true)).Secret;
 
-    /// <summary><c>GET /api/session</c>: null if it isn't a 200.</summary>
-    private async Task<JsonNode?> SessionViewAsync(WebApplicationFactory<Program> api, string session)
+    /// <summary><c>GET /api/session</c>, as the person's request if <paramref name="person"/>: null if it isn't a 200.</summary>
+    private async Task<JsonNode?> SessionViewAsync(WebApplicationFactory<Program> api, string session, bool person = false)
     {
-        using var response = await SendAsync(api, HttpMethod.Get, "/api/session", session: session);
+        using var response = await SendAsync(api, HttpMethod.Get, "/api/session", session: session, person: person);
         return response.StatusCode == HttpStatusCode.OK ? await JsonAsync(response) : null;
     }
 
@@ -381,9 +384,9 @@ public sealed class RememberedSessionTests(KumbuAppFactory app)
             session = SetCookie(signIn)![(CallerMiddleware.SessionCookie.Length + 1)..].Split(';')[0];
         }
 
-        // The first request after 30 minutes without one begins a visit: the banner counts from the sign-in.
+        // The person's first request after 30 minutes without one begins a visit: the banner counts from the sign-in.
         _time.Advance(TimeSpan.FromMinutes(45));
-        Assert.Equal(signedInAt, (await SessionViewAsync(api, session))!["previousSignInAt"]!.GetValue<DateTime>());
+        Assert.Equal(signedInAt, (await SessionViewAsync(api, session, person: true))!["previousSignInAt"]!.GetValue<DateTime>());
         using (var confirmed = await ConfirmAsync(api, session)) Assert.Equal(HttpStatusCode.NoContent, confirmed.StatusCode);
 
         _time.Advance(TimeSpan.FromMinutes(10));
@@ -398,7 +401,7 @@ public sealed class RememberedSessionTests(KumbuAppFactory app)
         var session = await RememberedAsync(api, username);
         _time.Advance(TimeSpan.FromMinutes(45));
         var firstVisit = Now;
-        Assert.NotNull(await SessionViewAsync(api, session));
+        Assert.NotNull(await SessionViewAsync(api, session, person: true));
 
         // The confirmation is the first request after the gap: as a request it begins the visit, and confirming moves
         // nothing more, so the previous visit is the first one, not the confirmation's own time.

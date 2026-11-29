@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useId, type ReactNode } from "react";
 
-/** The frame of the screens before the app: sign-in, join, forgot password. */
-export function AuthScreen({ title, lead, children }: { title: string; lead?: ReactNode; children?: ReactNode }) {
+/** The frame of the screens before the app: sign-in, join, forgot password, and the start screen (without a title). */
+export function AuthScreen({ title, lead, children }: { title?: string; lead?: ReactNode; children?: ReactNode }) {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-6 px-4 py-10">
       <header>
         <p className="font-mono text-[11px] uppercase tracking-[0.08em] text-accent-text">Kumbu²</p>
-        <h1 className="mt-2 text-[28px] leading-tight font-bold break-words text-text">{title}</h1>
+        {title && <h1 className="mt-2 text-[28px] leading-tight font-bold break-words text-text">{title}</h1>}
         {lead && <p className="mt-2 text-text-body">{lead}</p>}
       </header>
       {children}

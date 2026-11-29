@@ -5,7 +5,7 @@ import { useLocation, useMatch, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
 import { errorText } from "../api/error-text";
 import { onRefusal } from "../api/client";
-import { atLeast, groupVaults, levelOf, refusalOf, useCreateUntitled, useLevel, useNote, useNoteLoaded, useNoteMissing, useTree, useVaults, type VaultView } from "../api/notes";
+import { atLeast, groupVaults, levelOf, refusalOf, useCreateUntitled, useLevel, useNote, useNoteLoaded, useNoteMissing, useShownVaults, useTree, useVaults, type ShownVault, type VaultView } from "../api/notes";
 import { besideOf, folderOf, noteUrl, paneUrl, pathFromRoute, vaultOf } from "../api/paths";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
 import { primaryButtonClass, secondaryButtonClass } from "../components/form";
@@ -31,12 +31,13 @@ import InstallHint from "../update/InstallHint";
 import OfflineInvite from "../offline/OfflineInvite";
 import PasswordChangedCopies from "../offline/PasswordChangedCopies";
 import OfflineBar from "../offline/OfflineBar";
+import { NEEDS_CONNECTION, openCopy } from "../offline/mode";
 import UpdateBar from "../update/UpdateBar";
 import { movedPath, useEditor, type Side } from "../state/editor";
 import { useSession } from "../state/session";
 import { usePaletteShortcut } from "../palette/usePaletteShortcut";
 import DeleteFileDialog from "../attachments/DeleteFileDialog";
-import { forgetLastNote, keepLastNote, lastNote, ordinary, settleStart, startSettled, treeHas } from "./lastNote";
+import { forgetLastNote, keepLastNote, loadLastNote, ordinary, settleStart, startSettled, treeHas, useLastNote } from "./lastNote";
 import Dock from "./Dock";
 import type { MoveSubject } from "./MoveDialog";
 import NewFolderDialog from "./NewFolderDialog";
@@ -88,7 +89,7 @@ function SearchLoadFailed({ onClose }: { onClose(): void }) {
 
 /** `/` without a last note, or asked for ("All vaults" in the switcher): the vaults, or the way to the first one. */
 function VaultOverview({ onNewVault }: { onNewVault(): void }) {
-  const vaults = useVaults();
+  const vaults = useShownVaults();
   // Why the shell came here, when a vault went from under a window (`useLeaveGoneVault`).
   const notice = (useLocation().state as { notice?: string } | null)?.notice;
   const activeVault = useEditor((s) => s.activeVault);
@@ -110,8 +111,11 @@ function VaultOverview({ onNewVault }: { onNewVault(): void }) {
       </div>
     );
   }
-  const { own, shared } = groupVaults(vaults.data);
-  const item = (v: VaultView) => (
+  // The copy's vaults, after an offline start, in one list, not as hers: it doesn't know whose they are.
+  const { own, shared } = groupVaults(vaults.data.filter((v): v is VaultView => !v.fromCopy));
+  const kept = vaults.data.filter((v) => v.fromCopy);
+  const title = kept.length > 0 ? "On this device" : "Your vaults";
+  const item = (v: ShownVault) => (
     <li key={v.name}>
       <button
         type="button"
@@ -123,21 +127,31 @@ function VaultOverview({ onNewVault }: { onNewVault(): void }) {
       >
         <span className="truncate font-medium">{v.name}</span>
         <span className="flex-none font-mono text-[12px] text-dim">
-          {v.pending ? "Being re-encrypted" : levelOf(v) === "read" ? "Read only" : v.notes === 1 ? "1 note" : `${v.notes} notes`}
+          {v.fromCopy
+            ? v.level === "read"
+              ? "Read only"
+              : null
+            : v.pending
+              ? "Being re-encrypted"
+              : levelOf(v) === "read"
+                ? "Read only"
+                : v.notes === 1
+                  ? "1 note"
+                  : `${v.notes} notes`}
         </span>
       </button>
     </li>
   );
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-[22px] pt-[22px] pb-7">
-      <h1 className="text-[28px] leading-tight font-bold text-text">Your vaults</h1>
+      <h1 className="text-[28px] leading-tight font-bold text-text">{title}</h1>
       {notice && (
         <p role="status" className="mt-2 text-text-body">
           {notice}
         </p>
       )}
-      <ul aria-label="Your vaults" className="mt-4 flex flex-col gap-2">
-        {own.map(item)}
+      <ul aria-label={title} className="mt-4 flex flex-col gap-2">
+        {[...own, ...kept].map(item)}
       </ul>
       <button type="button" onClick={onNewVault} className={`${secondaryButtonClass} mt-4`}>
         New vault
@@ -210,6 +224,8 @@ export default function MobileShell() {
     })),
   );
   const vaults = useVaults();
+  // After an offline start, the vaults the copy holds: one of them is the active vault until the list is read.
+  const shown = useShownVaults();
   const dockLevel = useLevel(activeVault);
   const createUntitled = useCreateUntitled();
   const navigate = useNavigate();
@@ -220,36 +236,42 @@ export default function MobileShell() {
   // while one is open the kept path stays the last ordinary note.
   const loaded = useNoteLoaded(path);
   useEffect(() => {
-    if (userId && path && loaded && ordinary(vaults.data, discreetNames, vaultOf(path))) keepLastNote(userId, path);
+    if (userId && path && loaded && ordinary(vaults.data, discreetNames, vaultOf(path))) void keepLastNote(userId, path);
   }, [userId, path, loaded, vaults.data, discreetNames]);
+  // Read once the tab's opening of the user's copy is done: with the copy unlocked, the note is kept there.
+  const keptNote = useLastNote(userId);
+  useEffect(() => {
+    if (userId && keptNote === undefined) void loadLastNote(userId, openCopy(userId));
+  }, [userId, keptNote]);
   // It goes once its vault is no longer an ordinary one: marked discreet (here, or in another session: the list then
   // marks it or, hidden, leaves it out), removed, or no longer shared.
   useEffect(() => {
-    if (!userId || !vaults.data) return;
-    const kept = lastNote(userId);
-    if (kept && !ordinary(vaults.data, discreetNames, vaultOf(kept))) forgetLastNote(userId);
-  }, [userId, vaults.data, discreetNames]);
+    if (userId && vaults.data && keptNote && !ordinary(vaults.data, discreetNames, vaultOf(keptNote))) void forgetLastNote(userId);
+  }, [userId, vaults.data, discreetNames, keptNote]);
   // On start only, with no note in the address, and not when a vault was chosen before the shell was shown (Share's
   // "Open"). Read once per page load: once a note was shown or the start was decided, `/` is the vaults.
   const [chosen] = useState(() => useEditor.getState().activeVault !== null);
-  const kept = userId && !startSettled(userId) && !chosen && !path && !overview && !recentPaths.length && vaults.data ? lastNote(userId) : null;
+  const starting = !!userId && !startSettled(userId) && !chosen && !path && !overview && !recentPaths.length;
+  // Until it is read, the start waits as for the kept note's tree.
+  const keptLoading = starting && keptNote === undefined;
+  const kept = starting && vaults.data ? (keptNote ?? null) : null;
   const keptVault = kept !== null && ordinary(vaults.data, discreetNames, vaultOf(kept)) ? vaultOf(kept) : null;
   const keptTree = useTree(keptVault);
   const keptThere = !!keptVault && !!keptTree.data && treeHas(keptTree.data.root, kept!);
   // Settled with a note shown, or with the vault list in and nothing to open.
   useEffect(() => {
-    if (path || (vaults.data && !keptVault)) settleStart(userId);
-  }, [path, vaults.data, keptVault, userId]);
+    if (path || (vaults.data && !keptVault && !keptLoading)) settleStart(userId);
+  }, [path, vaults.data, keptVault, keptLoading, userId]);
   // A note that is gone opens its vault's root and is forgotten; with its tree unreadable for now, that vault's root
   // opens too, and the note stays kept for the next start.
   useEffect(() => {
     if (!keptVault || !(keptTree.data || keptTree.isError) || keptThere) return;
-    if (keptTree.data) forgetLastNote(userId);
+    if (keptTree.data) void forgetLastNote(userId);
     settleStart(userId);
     setActiveVault(keptVault);
   }, [keptVault, keptTree.data, keptTree.isError, keptThere, userId, setActiveVault]);
   // Until the tree says, the vaults aren't shown: they would flash before the note opens.
-  const keptPending = !!keptVault && !keptThere && keptTree.isPending;
+  const keptPending = keptLoading || (!!keptVault && !keptThere && keptTree.isPending);
   useSyncSocket();
   useTellOpenNote();
   const [vaultDialog, setVaultDialog] = useState(false);
@@ -438,12 +460,13 @@ export default function MobileShell() {
   // Skills sorts before Welcome, where a new user should start: the Skills vault only when there is no other.
   // The store's own value, not the render's: the effect above may have just opened a note in another vault (a deep link).
   useEffect(() => {
-    if (!useEditor.getState().activeVault && vaults.data?.length) setActiveVault(keptVault ?? (vaults.data.find((v) => v.kind !== "skills") ?? vaults.data[0]).name);
-  }, [activeVault, vaults.data, setActiveVault, keptVault]);
+    if (!useEditor.getState().activeVault && shown.data?.length && !keptLoading)
+      setActiveVault(keptVault ?? (shown.data.find((v) => v.fromCopy || v.kind !== "skills") ?? shown.data[0]).name);
+  }, [activeVault, shown.data, setActiveVault, keptVault, keptLoading]);
 
   // A note the caller can't change (any more: her role was lowered) is only read (`useNoteAccess`; each pane ends Write
   // mode in it). The top bar's Write is the focused pane's, the split view's start the left one's.
-  const { held, readOnly: readOnlyNote } = useNoteAccess(focusedPath);
+  const { held, readOnly: readOnlyNote, needsConnection } = useNoteAccess(focusedPath);
   const leftAccess = useNoteAccess(path);
   const leftRenaming = useEditor((s) => !!path && s.renaming.includes(path));
   // Nothing of a note on its way out with its vault hidden again, a refusal's sentence naming it neither.
@@ -470,7 +493,7 @@ export default function MobileShell() {
     focus("left");
     void openNote(path, "read", "right");
     navigate(paneUrl(path, path));
-    if (!leftAccess.readOnly && !leftRenaming && mode !== "write") startWrite();
+    if (!leftAccess.readOnly && !leftAccess.needsConnection && !leftRenaming && mode !== "write") startWrite();
   };
 
   // Ctrl+Alt+← / → focus the left or the right pane, and the focus goes into it: its editor where it writes. Ctrl on a
@@ -544,8 +567,8 @@ export default function MobileShell() {
       {/* No Write mode while the note is being named: a save would make it again at its old path. */}
       <TopBar
         path={shownNote}
-        writable={!readOnlyNote && !renaming}
-        refusal={refusal}
+        writable={!readOnlyNote && !renaming && !needsConnection}
+        refusal={needsConnection ? NEEDS_CONNECTION : refusal}
         sidebar={docked ? { expanded: !collapsed, toggle: toggleSidebar } : null}
         sidePanel={sidePanel ? { expanded: !panelCollapsed, toggle: toggleSidePanel } : null}
         graph={
@@ -561,7 +584,7 @@ export default function MobileShell() {
           <DiscreetPill />
         </div>
       )}
-      <OfflineBar />
+      <OfflineBar inShell />
       <UpdateBar />
       <MemberNotices />
       <StorageNotice />

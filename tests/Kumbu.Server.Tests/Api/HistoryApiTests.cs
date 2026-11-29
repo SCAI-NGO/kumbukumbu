@@ -2,6 +2,7 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using Kumbu.Server.Accounts;
+using Kumbu.Server.Auth;
 using Kumbu.Server.Search;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -409,12 +410,12 @@ public sealed class HistoryApiTests(KumbuAppFactory app)
         await polling.CreateAsync("plan.md", "x\n");
         await reading.CreateAsync("plan.md", "x\n");
 
-        // Every 5 minutes for 29 minutes: one tab only polls, the other reads the note (which counts as use).
+        // Every 5 minutes for 29 minutes: one tab only polls, in the other a person opens the note (which counts as use).
         foreach (var minutes in new[] { 5, 5, 5, 5, 5, 4 })
         {
             time.Advance(TimeSpan.FromMinutes(minutes));
             using var poll = await polling.GetAsync(polling.Url("plan.md", "version"));
-            using var read = await reading.GetAsync(reading.Url("plan.md"));
+            using var read = await reading.SendAsync(HttpMethod.Get, reading.Url("plan.md"), headers: new Dictionary<string, string> { [SessionUse.UseHeader] = "1" });
             Assert.Equal(HttpStatusCode.OK, poll.StatusCode);
             Assert.Equal(HttpStatusCode.OK, read.StatusCode);
         }

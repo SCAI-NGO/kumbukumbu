@@ -76,6 +76,9 @@ describe("the calendar's time zone", () => {
     const fetch = api(null);
     renderApp("/");
     await waitFor(async () => expect(await bodiesOf(fetch, "PUT", "/api/account/calendar")).toEqual([{ zone: "Europe/Vienna" }]));
+    // The app's own write.
+    const preset = fetch.mock.calls.map(([r]) => r as Request).find((r) => r.method === "PUT");
+    expect(preset?.headers.get("Kumbu-Background")).toBe("1");
   });
 
   it("presets the zone on a deep link to the calendar too", async () => {

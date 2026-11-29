@@ -385,7 +385,7 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
     {
         if (FaultAt is { } fault) await fault("before-apply");
         using var session = await db.Client.StartSessionAsync(cancellationToken: ct);
-        await session.WithTransactionAsync(
+        await session.RunTransactionAsync(
             async (s, token) =>
             {
                 await ApplyAsync(s, rotation, token);

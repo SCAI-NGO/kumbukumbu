@@ -122,6 +122,21 @@ public sealed class BundleTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task Every_note_a_bundle_copied_keeps_its_version_at_the_next_write()
+    {
+        var alice = await WorkAsync(("A.md", "[[B]]"), ("B.md", "b"));
+        await EditAsync(alice, "A.md", "[[B]] two");
+        await EditAsync(alice, "B.md", "b two");
+        await PublishAsync(alice, "/Work/A.md", 1);
+        await EditAsync(alice, "A.md", "[[B]] three");
+        await EditAsync(alice, "B.md", "b three");
+
+        var (notes, _) = await AliceAsync(alice);
+        Assert.Equal("[[B]] two", await notes.ReadVersionAsync(P("/Work/A.md"), VersionToken.Of("[[B]] two"), Ct));
+        Assert.Equal("b two", await notes.ReadVersionAsync(P("/Work/B.md"), VersionToken.Of("b two"), Ct));
+    }
+
+    [Fact]
     public async Task Depth_2_takes_links_of_links_in_walk_order()
     {
         var alice = await WorkAsync(("A.md", "[[B]] and [[E]]"), ("B.md", "[[C]]"), ("C.md", "[[D]]"), ("D.md", "d"), ("E.md", "e"));
@@ -211,6 +226,23 @@ public sealed class BundleTests(KumbuAppFactory app)
         Assert.True((await PreviewAsync(alice, "/Work/A.md", 1)).TooMany is false);
         var e = await Assert.ThrowsAsync<PublishRefusedException>(() => PublishAsync(alice, "/Work/A.md", 1, with: Limited(noteLimit: 2)));
         Assert.Equal(ShellErrorKind.Invalid, e.Kind);
+    }
+
+    [Fact]
+    public async Task Over_the_note_limit_the_preview_lists_the_walk_alone()
+    {
+        var alice = await WorkAsync(("A.md", "[[B]] ![[manual.pdf]]"), ("B.md", "b"));
+        await alice.CreateFileAsync("manual.pdf", "%PDF-1.4\n%%EOF\n"u8.ToArray());
+        var (notes, access) = await AliceAsync(alice);
+
+        var within = await Limited(noteLimit: 2).PreviewAsync(access, notes, P("/Work/A.md"), 1, [], Ct);
+        var over = await Limited(noteLimit: 1).PreviewAsync(access, notes, P("/Work/A.md"), 1, [], Ct);
+
+        Assert.Contains("manual.pdf", within.Plain);
+        Assert.False(within.TooMany);
+        Assert.Equal(["/Work/A.md", "/Work/B.md"], Paths(over));
+        Assert.True(over.TooMany);
+        Assert.Empty(over.Plain);
     }
 
     [Fact]

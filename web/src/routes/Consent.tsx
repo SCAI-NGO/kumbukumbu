@@ -5,6 +5,7 @@ import { api, call, HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
 import type { components } from "../api/schema";
 import { AuthScreen, FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
+import Opening from "../components/Opening";
 import { useSession } from "../state/session";
 import { forgetLastNote } from "../shell/lastNote";
 import { ActsAs } from "./rights";
@@ -78,8 +79,9 @@ export default function Consent() {
       // A 401: the session had ended already, which is what was asked for.
       if (!response.ok && response.status !== 401) throw new Error("sign-out failed");
     },
-    onSuccess: () => {
-      forgetLastNote(useSession.getState().user?.id);
+    // Forgotten before the sign-out locks the copy, which may keep it.
+    onSuccess: async () => {
+      await forgetLastNote(useSession.getState().user?.id);
       useSession.getState().signOut();
       navigate(`/signin?next=${encodeURIComponent(`/consent?request=${id}`)}`, { replace: true });
       queryClient.clear();
@@ -87,7 +89,8 @@ export default function Consent() {
   });
 
   if (id === "") return <ConsentError code="invalid_request" />;
-  if (request.isPending) return null;
+  // Reached from an app's sign-in, this page is where Kumbu² starts: the start screen until the request is read, not a blank.
+  if (request.isPending) return <Opening />;
   if (request.isError) {
     // The server's 404 for a request that names another account's connection: signing in as its owner helps.
     const otherAccount = request.error instanceof HttpError && request.error.status === 404 && request.error.type === "other-account";

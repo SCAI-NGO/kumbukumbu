@@ -7,15 +7,15 @@ import { useAutosave } from "./useAutosave";
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-type Call = { content: string; version: string; keepalive: boolean; answer(result: SaveResult | Error): void };
+type Call = { content: string; version: string; keepalive: boolean; background: boolean; answer(result: SaveResult | Error): void };
 
 /** A save whose answers the test gives by hand, so it can type while one is in flight. */
 function fakeSave() {
   const calls: Call[] = [];
   const save = vi.fn(
-    (content: string, version: string, options?: { keepalive: boolean }) =>
+    (content: string, version: string, options?: { keepalive: boolean; background?: boolean }) =>
       new Promise<SaveResult>((resolve, reject) =>
-        calls.push({ content, version, keepalive: options?.keepalive ?? false, answer: (r) => (r instanceof Error ? reject(r) : resolve(r)) }),
+        calls.push({ content, version, keepalive: options?.keepalive ?? false, background: options?.background ?? false, answer: (r) => (r instanceof Error ? reject(r) : resolve(r)) }),
       ),
   );
   return { calls, save };
@@ -172,6 +172,8 @@ describe("autosave", () => {
     act(() => void window.dispatchEvent(new Event("online")));
     expect(calls).toHaveLength(2);
     expect(calls[1]).toMatchObject({ content: "mine, and more", version: "v1" });
+    // The person's save, then the one the editor sends again by itself.
+    expect(calls.map((c) => c.background)).toEqual([false, true]);
     calls[1].answer(saved("mine, and more", "v2"));
     await settle();
     expect(current().status).toBe("saved");
@@ -203,6 +205,7 @@ describe("autosave", () => {
     calls[0].answer(new TypeError("Failed to fetch"));
     await settle();
     expect(calls.map((c) => c.content)).toEqual(["start a", "start ab"]);
+    expect(calls.map((c) => c.background)).toEqual([false, true]);
     calls[1].answer(saved("start ab", "v2"));
     await settle();
     expect(current().status).toBe("saved");

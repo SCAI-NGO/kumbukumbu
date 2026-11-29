@@ -108,6 +108,8 @@ describe("applying an update", () => {
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
     expect(atReload).toEqual({ mode: "read", scrollTop: 0 });
     expect(sessionStorage.getItem("kumbu.update.reloadedFor")).toBe(NEWER);
+    // The load after it goes on from the person's last input, not as a load of theirs.
+    expect(JSON.parse(sessionStorage.getItem("kumbu.lastUse") ?? "null")).toMatchObject({ lastUse: expect.any(Number), at: expect.any(Number) });
   });
 
   it("reloads when the page becomes visible again", async () => {
@@ -243,7 +245,7 @@ describe("applying an update", () => {
 
     expect(sessionStorage.length).toBeGreaterThan(0);
     for (let i = 0; i < sessionStorage.length; i++) {
-      expect(sessionStorage.getItem(sessionStorage.key(i)!)).toMatch(/^(\d[\w.\-+]*|\{"mode":"(read|write)","scrollTop":\d+\})$/);
+      expect(sessionStorage.getItem(sessionStorage.key(i)!)).toMatch(/^(\d[\w.\-+]*|\{"mode":"(read|write)","scrollTop":\d+\}|\{"lastUse":\d+,"at":\d+\})$/);
     }
   });
 

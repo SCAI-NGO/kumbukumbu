@@ -48,9 +48,11 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         Assert.Equal(HttpStatusCode.NoContent, confirmed.StatusCode);
     }
 
-    private static async Task<bool> WindowOpenAsync(RestClient user)
+    /// <summary>Whether the window is open, as the session reads it; <paramref name="person"/>: as the person's request,
+    /// which counts as the session's use.</summary>
+    private static async Task<bool> WindowOpenAsync(RestClient user, bool person = false)
     {
-        using var session = await user.GetAsync("/api/session");
+        using var session = await user.SendAsync(HttpMethod.Get, "/api/session", headers: person ? new Dictionary<string, string> { [SessionUse.UseHeader] = "1" } : null);
         Assert.Equal(HttpStatusCode.OK, session.StatusCode);
         return (await RestClient.JsonAsync(session))["passwordWindowOpen"]!.GetValue<bool>();
     }
@@ -231,7 +233,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["POST /api/account/mirror-slots/"] = "a key for the browser's own copy, no credential: its token opens nothing without a session, and the copy syncs through the routes the session already uses (offline mode design §4.6)",
         ["POST /api/account/mirror-slots/contact"] = "answers the key of a slot the browser made, to a session of its user: it grants nothing (offline mode design §4.6)",
         ["PUT /api/account/mirror-slots/{id}/label"] = "renaming an offline copy in the device list: its key, token and vaults stay as they are",
-        ["DELETE /api/account/mirror-slots/{id}"] = "removing an offline copy reduces what is out",
+        ["DELETE /api/account/mirror-slots/{id}"] = "removing this browser's own offline copy reduces what is out; another device's needs the password (the next route)",
         ["POST /api/account/mirror-slots/{id}/remove"] = OwnPassword,
     };
 
@@ -502,7 +504,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         for (var minutes = 20; minutes <= 12 * 60; minutes += 20)
         {
             _time.Advance(TimeSpan.FromMinutes(20));
-            Assert.Equal(minutes < 12 * 60, await WindowOpenAsync(user));
+            Assert.Equal(minutes < 12 * 60, await WindowOpenAsync(user, person: true));
         }
 
         using (var refused = await CreateKeyAsync(user)) await AssertPasswordRequiredAsync(refused);

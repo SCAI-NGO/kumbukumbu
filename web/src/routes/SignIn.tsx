@@ -45,6 +45,15 @@ export default function SignIn() {
   }, [queryClient]);
 
   const offline = useOfflineMode((s) => s.offline);
+  // Only while Kumbu² can't be reached does the form open the copy; back, with changes waiting, it signs in with the
+  // server, after which they upload.
+  const away = useOfflineMode((s) => s.phase === "offline");
+
+  // Nobody is signed in here, which the mode learns from this page only.
+  useEffect(() => {
+    useOfflineMode.getState().signInShown(true);
+    return () => useOfflineMode.getState().signInShown(false);
+  }, []);
 
   // A copy whose slot is gone goes from this device now, not only once its owner signs in here again.
   useEffect(() => {
@@ -59,7 +68,7 @@ export default function SignIn() {
 
   const signIn = useMutation({
     mutationFn: async () => {
-      if (offline) return openHere();
+      if (away) return openHere();
       // A sign-out made offline ends its session first: afterwards it would end this new one.
       await endPendingSignOut();
       try {
@@ -71,22 +80,24 @@ export default function SignIn() {
       }
     },
     onSuccess: (view) => {
-      if (view === "offline") {
-        // Who signed in is all this device knows offline; the session view comes once it is back online.
-        signedIn({ user: { id: "", username, display: username, role: "user" }, previousSignInAt: null });
-        navigate(safeNext(params.get("next")), { replace: true });
-        return;
-      }
       // Nothing cached from an earlier session (maybe another user's) outlives this sign-in.
       queryClient.clear();
-      queryClient.setQueryData(["session"], view);
       let next = safeNext(params.get("next"));
       // Someone else than the user whose session ended here: their notes, unsaved text and paths (content too) go.
+      // Offline the name is as typed; usernames don't differ by case alone.
       const previous = useSession.getState().previousUser;
-      if (previous && previous !== view.user.username) {
+      const who = view === "offline" ? username : view.user.username;
+      if (previous && previous.toLowerCase() !== who.toLowerCase()) {
         useEditor.getState().reset();
         if (next.startsWith("/notes/") || next.startsWith("/n/")) next = "/";
       }
+      if (view === "offline") {
+        // Who signed in is all this device knows offline; the session view comes once it is back online.
+        signedIn({ user: { id: "", username, display: username, role: "user" }, previousSignInAt: null });
+        navigate(next, { replace: true });
+        return;
+      }
+      queryClient.setQueryData(["session"], view);
       // The offline copy's idle limit follows it (offline mode design §3a).
       rememberSignIn(remember);
       signedIn(view);
@@ -108,7 +119,7 @@ export default function SignIn() {
           {notice}
         </p>
       )}
-      {offline && (
+      {away && (
         <p role="status" className="rounded-[10px] border border-line bg-surface-2 px-3 py-2 text-text">
           You're offline. Signing in opens the notes kept on this device.
         </p>
@@ -117,13 +128,13 @@ export default function SignIn() {
         <TextField label="Username" value={username} onChange={setUsername} autoComplete="username" />
         <PasswordField label="Password" value={password} onChange={setPassword} autoComplete="current-password" />
         {/* Offline it would do nothing: the copy keeps the idle limit of the last sign-in online. */}
-        {!offline && (
+        {!away && (
           <label className="flex min-h-11 items-center gap-3 text-text">
             <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="size-5 accent-accent" />
             Keep me signed in on this device
           </label>
         )}
-        {remember && !offline && (
+        {remember && !away && (
           <p role="note" className="rounded-[10px] bg-red-700 px-3 py-2 text-white">
             Comfortable, but less safe: anyone who gets into this device or browser gets into your notes until you sign out or 30 days are up. Use it only on a device of your own, with a screen lock.
           </p>

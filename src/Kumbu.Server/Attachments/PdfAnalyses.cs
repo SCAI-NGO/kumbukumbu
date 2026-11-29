@@ -346,7 +346,7 @@ public sealed class PdfAnalyses(VaultCatalog catalog, ILogger<PdfAnalyses> log)
             if (texts.Count > 0 && StoreFaultAt is { } fault) await fault("after-text");
 
             using var session = await catalog.StartSessionAsync(ct);
-            var stored = await session.WithTransactionAsync(
+            var stored = await session.RunTransactionAsync(
                 async (s, token) =>
                 {
                     var b = Builders<BlobDocument>.Filter;

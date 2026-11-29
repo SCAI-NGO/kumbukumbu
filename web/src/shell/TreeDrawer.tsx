@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Archive, CalendarClock, CalendarDays, Camera, ChevronRight, Columns2, Download, Ellipsis, Eye, EyeOff, FilePlus, Flag, Folder, FolderInput, FolderMinus, FolderPlus, History, Images, KeyRound, Link2, LogOut, Pencil, Settings, Share2, Shield, Sparkles, SquareKanban, SquareTerminal, Trash2, Upload, Users, Waypoints } from "lucide-react";
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
 import { useBoardAction } from "../api/board";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
-import { atLeast, fileKindOfEntry, findFolder, levelOf, mayChange, ownerLabel, useEmbeddingProviders, useTree, useVaults, type Level, type TreeFolder, type VaultView } from "../api/notes";
+import { atLeast, fileKindOfEntry, findFolder, mayChange, ownerLabel, useEmbeddingProviders, useLevel, useTree, useVaults, type Level, type TreeFolder, type VaultView } from "../api/notes";
 import { boardUrl, calendarUrl, folderOf, galleryUrl, inVault, markerOf, publishableAsNote, titleOf, vaultOf, viewUrl, type FileKind, type LightboxState } from "../api/paths";
 import { usePublications, usePublishEnabled } from "../api/publications";
 import { storageText } from "../api/storage";
@@ -17,7 +17,7 @@ import { FormError } from "../components/form";
 import { Menu, type MenuItem } from "../components/Menu";
 import { LeaveDialog } from "../components/shownOnce";
 import { useOfflineCopy } from "../offline/copy";
-import { lockEverywhere, uploaded, useOfflineMode } from "../offline/mode";
+import { lockEverywhere, NEEDS_CONNECTION, uploaded, useOffline, useOfflineMode } from "../offline/mode";
 import SignOutDialog from "../offline/SignOutDialog";
 import { PENDING_NOTICE, signOutOffline } from "../offline/unlock";
 import { topDialog, useDialog } from "../hooks/useDialog";
@@ -144,18 +144,21 @@ function folderItems(folder: TreeFolder, { onNewNote, onNewFolder, onMove, onRem
   const inner = folder.path.split("/").length > 2;
   const writes = atLeast(level, "write");
   const moves = inner && mayChange(level, folder.path);
+  // Offline, the copy makes notes only (offline mode design §3): folders, files and moves need a connection.
   return [
     ...(writes
       ? [
           { label: "New note here", icon: FilePlus, onSelect: () => onNewNote(folder.path) },
-          { label: "New folder…", icon: FolderPlus, onSelect: () => onNewFolder(folder.path) },
-          { id: "upload", label: "Upload here", icon: Upload, onSelect: () => useEditor.getState().openUpload(folder.path) },
+          { label: "New folder…", icon: FolderPlus, onSelect: () => onNewFolder(folder.path), needsConnection: true },
+          { id: "upload", label: "Upload here", icon: Upload, onSelect: () => useEditor.getState().openUpload(folder.path), needsConnection: true },
           // Only where the browser opens a camera: on a desktop it would open the file chooser, as Upload here does.
-          ...(isPhone() ? [{ label: "Take photo", icon: Camera, onSelect: () => onPhoto(folder.path) }] : []),
+          ...(isPhone() ? [{ label: "Take photo", icon: Camera, onSelect: () => onPhoto(folder.path), needsConnection: true }] : []),
         ]
       : []),
-    ...(moves ? [{ label: "Rename or move", icon: FolderInput, onSelect: () => onMove({ kind: "folder", path: folder.path }) }] : []),
-    ...(moves && folder.folders.length === 0 && folder.notes.length === 0 ? [{ label: "Remove folder", icon: FolderMinus, onSelect: () => onRemove(folder.path), disabled: removing }] : []),
+    ...(moves ? [{ label: "Rename or move", icon: FolderInput, onSelect: () => onMove({ kind: "folder", path: folder.path }), needsConnection: true }] : []),
+    ...(moves && folder.folders.length === 0 && folder.notes.length === 0
+      ? [{ label: "Remove folder", icon: FolderMinus, onSelect: () => onRemove(folder.path), disabled: removing, needsConnection: true }]
+      : []),
     // The vault itself is no folder to mark.
     ...(inner ? entriesOf(publishing, folder.path, false) : []),
     ...keepOffline(inVault(folder.path)),
@@ -328,15 +331,15 @@ function FileMenu({
     ...(note && onOpenBeside ? [{ label: "Open beside", icon: Columns2, onSelect: () => onOpenBeside(path) }] : []),
     ...(note && onGraph ? [{ label: "Open graph…", icon: Waypoints, onSelect: () => onGraph(path) }] : []),
     ...copyItems(path, names, note, copy),
-    ...(changes && !renaming ? [{ label: "Rename or move", icon: FolderInput, onSelect: () => onMove({ kind: note ? "note" : "attachment", path }) }] : []),
+    ...(changes && !renaming ? [{ label: "Rename or move", icon: FolderInput, onSelect: () => onMove({ kind: note ? "note" : "attachment", path }), needsConnection: true }] : []),
     // An attachment can be marked too: a copy that holds it is then withdrawn (publish spec §3.6).
     ...entriesOf(publishing, path, note),
     ...(!changes
       ? []
       : note
         ? [{ label: "Delete note", icon: Trash2, onSelect: () => onDelete({ kind: "note", path }) }]
-        : [{ label: "Delete", icon: Trash2, onSelect: () => version && onDelete({ kind: "attachment", path, version }), disabled: !version }]),
-    ...(changes && note && onFlag && flaggable(path) ? [{ label: "Flag", icon: Flag, onSelect: () => onFlag(path) }] : []),
+        : [{ label: "Delete", icon: Trash2, onSelect: () => version && onDelete({ kind: "attachment", path, version }), disabled: !version, needsConnection: true }]),
+    ...(changes && note && onFlag && flaggable(path) ? [{ label: "Flag", icon: Flag, onSelect: () => onFlag(path), needsConnection: true }] : []),
     ...(changes && note && onDate ? calendarItems(path, dated, onDate, onRemoveDate, onTask) : []),
   ];
   return (
@@ -447,6 +450,7 @@ function AccountRow() {
   const [asking, setAsking] = useState(false);
   const [failed, setFailed] = useState(false);
   const badge = useBadge();
+  const offline = useOffline();
 
   const [waitingAsk, setWaitingAsk] = useState<number | null>(null);
 
@@ -466,7 +470,10 @@ function AccountRow() {
     const { offline, waiting } = useOfflineMode.getState();
     if (copy === undefined && waiting > 0) return setWaitingAsk(waiting);
     let notice: string | null = null;
+    // Forgotten before the copy locks: with the copy open, the note is kept there.
+    const forget = () => forgetLastNote(useSession.getState().user?.id);
     if (offline) {
+      await forget();
       // Said only where the mark was kept: without it, the session ends by its own limits.
       if (await signOutOffline(copy === "remove")) notice = PENDING_NOTICE;
     } else {
@@ -477,50 +484,53 @@ function AccountRow() {
       } catch {
         return setFailed(true);
       }
+      await forget();
       if (copy === "remove") await useOfflineCopy.getState().mirror?.remove();
       else await lockEverywhere();
       useOfflineCopy.getState().clear();
     }
     useEditor.getState().reset();
-    forgetLastNote(useSession.getState().user?.id);
     useSession.getState().signOut();
     if (notice !== null) useSession.setState({ notice });
     // The cache goes on the sign-in page: cleared here, the shell still shown would ask for the session again.
     navigate("/signin", { replace: true });
   };
 
-  const link = "flex min-h-11 items-center gap-1.5 rounded-[8px] px-2 text-sm text-text-body focus-visible:outline-2 focus-visible:outline-accent";
+  const link = "flex min-h-11 items-center gap-1.5 rounded-[8px] px-2 text-sm text-text-body focus-visible:outline-2 focus-visible:outline-accent aria-disabled:opacity-40";
+  // Offline, the pages that need a connection keep their place, dimmed, with the reason (offline mode design §3a); a
+  // link can't be disabled, so it goes nowhere then. Settings stays, opening on its Offline page, which works offline.
+  const reach = offline ? { "aria-disabled": true, title: NEEDS_CONNECTION, onClick: (e: MouseEvent) => e.preventDefault() } : { onClick: close };
   return (
     <nav aria-label="Account" className="flex flex-wrap items-center gap-x-1">
-      <Link to="/whats-on" onClick={close} className={link}>
+      <Link to="/whats-on" {...reach} className={link}>
         <CalendarClock size={16} aria-hidden className="text-muted" />
         What's on
         <Badge count={badge.count} overdue={badge.overdue} />
       </Link>
-      <Link to="/settings/skills/installed" onClick={close} className={link}>
+      <Link to="/settings/skills/installed" {...reach} className={link}>
         <Sparkles size={16} aria-hidden className="text-muted" />
         Skills
       </Link>
-      <Link to="/settings/access/keys" onClick={close} className={link}>
+      <Link to="/settings/access/keys" {...reach} className={link}>
         <KeyRound size={16} aria-hidden className="text-muted" />
         Access
       </Link>
       {publishEnabled && (
-        <Link to="/published" onClick={close} className={link}>
+        <Link to="/published" {...reach} className={link}>
           <Share2 size={16} aria-hidden className="text-muted" />
           Published
         </Link>
       )}
-      <Link to="/settings/appearance" onClick={close} className={link}>
+      <Link to={offline ? "/settings/offline" : "/settings/appearance"} onClick={close} className={link}>
         <Settings size={16} aria-hidden className="text-muted" />
         Settings
       </Link>
-      <Link to="/console" onClick={close} className={link}>
+      <Link to="/console" {...reach} className={link}>
         <SquareTerminal size={16} aria-hidden className="text-muted" />
         Console
       </Link>
       {(role === "admin" || role === "primary_admin") && (
-        <Link to="/admin/users" onClick={close} className={link}>
+        <Link to="/admin/users" {...reach} className={link}>
           <Shield size={16} aria-hidden className="text-muted" />
           Admin
         </Link>
@@ -597,6 +607,9 @@ export default function TreeDrawer(props: {
   const otherPath = useEditor((s) => (wide && s.panes.right ? s.panes[s.focused === "left" ? "right" : "left"]!.path : null));
   const openNote = useOpenNote();
   const tree = useTree(activeVault);
+  // Offline the tree is the copy's. Where it has none (a vault not kept here, a discreet one too), the entries read
+  // online before would lead nowhere: its line stands alone.
+  const notKept = useOffline() && tree.isError;
   const navigate = useNavigate();
   const vaults = useVaults();
   const providers = useEmbeddingProviders();
@@ -615,7 +628,8 @@ export default function TreeDrawer(props: {
   const keepOffline = useKeepOffline(active?.id);
   const membership = active?.membership;
   const embeddings = active?.embeddings;
-  const level = levelOf(active);
+  // Offline after a reload, before the list is in, what the copy knows of the vault (`useLevel`), as the note's menu.
+  const level = useLevel(activeVault);
   const createBoard = useBoardAction(activeVault ?? "");
   const queryClient = useQueryClient();
   // A 404: removed meanwhile, which is what was asked.
@@ -761,36 +775,37 @@ export default function TreeDrawer(props: {
   const markDiscreet = useMarkDiscreet();
   // The active vault's share of What's on, on its Calendar.
   const share = useBadge().vaults.get(activeVault ?? "");
+  // Offline, all of the vault's own entries but the gallery need a connection (offline mode design §3).
   const vaultItems: MenuItem[] = [
     ...(activeVault
       ? [
-          { label: "Trash", icon: Trash2, onSelect: () => onVaultSheet({ kind: "trash", vault: activeVault }) },
-          { label: "Activity", icon: History, onSelect: () => onVaultSheet({ kind: "activity", vault: activeVault }) },
-          { label: "Checkpoints", icon: Flag, onSelect: () => onVaultSheet({ kind: "checkpoints", vault: activeVault }) },
+          { label: "Trash", icon: Trash2, onSelect: () => onVaultSheet({ kind: "trash", vault: activeVault }), needsConnection: true },
+          { label: "Activity", icon: History, onSelect: () => onVaultSheet({ kind: "activity", vault: activeVault }), needsConnection: true },
+          { label: "Checkpoints", icon: Flag, onSelect: () => onVaultSheet({ kind: "checkpoints", vault: activeVault }), needsConnection: true },
           // Every vault has a calendar, a view of its notes with a time: nothing to make first, nothing to look for.
-          { label: "Calendar", icon: CalendarDays, onSelect: () => openCalendar(activeVault), after: share && <Badge count={share.count} overdue={share.overdue} /> },
+          { label: "Calendar", icon: CalendarDays, onSelect: () => openCalendar(activeVault), after: share && <Badge count={share.count} overdue={share.overdue} />, needsConnection: true },
           // Made from the template at once, so no ellipsis: that would promise a dialog.
           ...(hasBoard
-            ? [{ label: "Board", icon: SquareKanban, onSelect: () => openBoard(activeVault) }]
+            ? [{ label: "Board", icon: SquareKanban, onSelect: () => openBoard(activeVault), needsConnection: true }]
             : atLeast(level, "maintain")
-              ? [{ label: "Create board", icon: SquareKanban, onSelect: () => createBoard.mutate({ kind: "create" }, { onSuccess: () => openBoard(activeVault) }) }]
+              ? [{ label: "Create board", icon: SquareKanban, onSelect: () => createBoard.mutate({ kind: "create" }, { onSuccess: () => openBoard(activeVault) }), needsConnection: true }]
               : []),
           { label: "Gallery", icon: Images, onSelect: () => openGallery(activeVault) },
-          { id: "recent", label: "Recent changes", icon: History, onSelect: openRecent },
+          { id: "recent", label: "Recent changes", icon: History, onSelect: openRecent, needsConnection: true },
           ...(owner
             ? [
-                { label: "Share…", icon: Users, onSelect: () => setSharing(true) },
+                { label: "Share…", icon: Users, onSelect: () => setSharing(true), needsConnection: true },
                 // Held as chosen: the rename changes the active vault before the dialog closes.
-                { label: "Rename vault…", icon: Pencil, onSelect: () => setRenamingVault(activeVault) },
+                { label: "Rename vault…", icon: Pencil, onSelect: () => setRenamingVault(activeVault), needsConnection: true },
               ]
             : []),
-          { label: "Connect Obsidian…", icon: Link2, onSelect: () => setConnecting(true) },
+          { label: "Connect Obsidian…", icon: Link2, onSelect: () => setConnecting(true), needsConnection: true },
           // Her side of a vault shared with her: owner, role, provider, her name for it, and leaving.
-          ...(active?.membership ? [{ label: "Shared with you…", icon: Users, onSelect: () => setMember(true) }] : []),
-          { label: "Export as ZIP…", icon: Download, onSelect: () => setExporting(true) },
+          ...(active?.membership ? [{ label: "Shared with you…", icon: Users, onSelect: () => setMember(true), needsConnection: true }] : []),
+          { label: "Export as ZIP…", icon: Download, onSelect: () => setExporting(true), needsConnection: true },
         ]
       : []),
-    ...(owner && embeddings && providers.data?.some((p) => p.external) ? [{ label: "Search by meaning…", icon: Sparkles, onSelect: () => setChoosingEmbeddings(true) }] : []),
+    ...(owner && embeddings && providers.data?.some((p) => p.external) ? [{ label: "Search by meaning…", icon: Sparkles, onSelect: () => setChoosingEmbeddings(true), needsConnection: true }] : []),
     // Only in the mode, as the switch in Settings: outside it the menu tells nothing. The icon says what selecting does.
     ...(revealed && active && active.kind !== "skills"
       ? [
@@ -798,6 +813,7 @@ export default function TreeDrawer(props: {
             label: active.discreet ? "Not discreet" : "Discreet",
             icon: active.discreet ? Eye : EyeOff,
             disabled: markDiscreet.isPending,
+            needsConnection: true,
             onSelect: () => {
               const next = !active.discreet;
               markDiscreet.mutate({ vault: active.name, discreet: next }, { onSuccess: () => copied.say(next ? "Marked as discreet" : "No longer discreet") });
@@ -806,9 +822,9 @@ export default function TreeDrawer(props: {
         ]
       : []),
     // Last, away from the everyday entries; the dialog Settings has, with the name typed and the password.
-    ...(owner && activeVault ? [{ label: "Delete vault…", icon: Trash2, onSelect: () => setDeletingVault(activeVault) }] : []),
+    ...(owner && activeVault ? [{ label: "Delete vault…", icon: Trash2, onSelect: () => setDeletingVault(activeVault), needsConnection: true }] : []),
     // A member's way out, last for the same reason. Held as chosen: leaving forgets the active vault before the dialog closes.
-    ...(membership && activeVault ? [{ label: "Leave this vault…", icon: LogOut, onSelect: () => setLeaving({ vault: activeVault, membership }) }] : []),
+    ...(membership && activeVault ? [{ label: "Leave this vault…", icon: LogOut, onSelect: () => setLeaving({ vault: activeVault, membership }), needsConnection: true }] : []),
   ];
 
   const style = { "--sidebar-width": `${sidebar.width}px` } as CSSProperties;
@@ -843,7 +859,7 @@ export default function TreeDrawer(props: {
         </div>
       )}
       {copied.status}
-      {tree.data && activeVault && (
+      {tree.data && activeVault && !notKept && (
         <TreeTools
           vault={activeVault}
           writes={atLeast(level, "write")}
@@ -869,7 +885,7 @@ export default function TreeDrawer(props: {
             Open in the other pane
           </span>
         )}
-        {shownRoot && (
+        {shownRoot && !notKept && (
           <ul>
             {rows(shownRoot, expanded).map((row) => (
               <li key={row.kind === "folder" ? row.folder.path : row.path} className="flex items-center" style={{ paddingLeft: row.depth * 18 }}>
@@ -904,15 +920,15 @@ export default function TreeDrawer(props: {
             ))}
           </ul>
         )}
-        {tree.data && !found && tree.data.root.folders.length + tree.data.root.notes.length === 0 && (
+        {tree.data && !notKept && !found && tree.data.root.folders.length + tree.data.root.notes.length === 0 && (
           <p className="px-2.5 py-2 text-sm text-muted">{atLeast(level, "write") ? "No notes yet. Make the first with + New note above." : "No notes yet."}</p>
         )}
-        {!!tree.data?.damaged && (
+        {!!tree.data?.damaged && !notKept && (
           <p className="px-2.5 py-2 text-sm text-muted">
             {tree.data.damaged === 1 ? "1 note doesn't open, so it isn't shown." : `${tree.data.damaged} notes don't open, so they aren't shown.`}
           </p>
         )}
-        {tree.data?.archive && activeVault && !found && (
+        {tree.data?.archive && activeVault && !notKept && !found && (
           <ArchiveEntry files={Number(tree.data.archive.files)} bytes={Number(tree.data.archive.bytes)} onOpen={() => onVaultSheet({ kind: "archive", vault: activeVault })} />
         )}
       </div>

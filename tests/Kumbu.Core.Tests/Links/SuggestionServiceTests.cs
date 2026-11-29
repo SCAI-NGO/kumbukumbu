@@ -68,6 +68,17 @@ public class SuggestionServiceTests
     }
 
     [Fact]
+    public async Task Add_link_writes_the_path_when_a_note_of_the_name_lies_in_another_folder()
+    {
+        // The resolver prefers the note beside the source, but the bare name would still name two notes of the vault.
+        var store = new InMemoryNoteStore(("/Work/Diving/a.md", "A\n"), ("/Work/Diving/b.md", "B\n"), ("/Work/Furniture/B.md", "B elsewhere\n"));
+
+        Ok(await Service(store).AddLinkAsync("/Work/Diving/a.md", "/Work/Diving/b.md", Ct));
+
+        Assert.EndsWith("- [[Diving/b]]\n", await Content(store, "/Work/Diving/a.md"));
+    }
+
+    [Fact]
     public async Task Add_link_again_writes_nothing()
     {
         var store = new InMemoryNoteStore(("/Work/a.md", "A\n\n## Related\n\n- [[b]]\n"), ("/Work/b.md", "B\n"));
@@ -153,5 +164,50 @@ public class SuggestionServiceTests
         Assert.True(leftOut(b));
         Assert.True(leftOut(c));
         Assert.False(leftOut(new Note(P("/Work/d.md"), "D\n")));
+    }
+
+    [Fact]
+    public void A_not_related_entry_names_a_note_of_its_own_vault_only()
+    {
+        const string Entries = "---\nnot-related: [\"../Home/Mine\", \"Deep/../../Home/Mine\", \"[[../Home/Mine]]\", \"./b\", \"Deep/c\"]\n---\n";
+
+        Assert.Equal([P("/Work/Deep/c.md")], NotRelated.Of(P("/Work/a.md"), Entries));
+    }
+
+    [Theory]
+    [InlineData("/Work/C# tips.md", "- [C# tips](/C%23%20tips.md)")]
+    [InlineData("/Work/Plan#Budget.md", "- [Plan#Budget](/Plan%23Budget.md)")]
+    [InlineData("/Work/a^b.md", "- [a^b](/a%5Eb.md)")]
+    [InlineData("/Work/x]] and [[Plan.md", @"- [x\]\] and \[\[Plan](/x%5D%5D%20and%20%5B%5BPlan.md)")]
+    [InlineData("/Work/[draft] notes.md", @"- [\[draft\] notes](/%5Bdraft%5D%20notes.md)")]
+    [InlineData("/Work/Deep/C# tips.md", "- [C# tips](/Deep/C%23%20tips.md)")]
+    public async Task Add_link_links_a_note_whose_name_holds_a_sign_a_wiki_link_reads_as_its_own_with_a_markdown_link_to_its_path(
+        string target, string line)
+    {
+        var store = new InMemoryNoteStore(("/Work/a.md", "A\n"), ("/Work/Plan.md", "Plan\n"), ("/Work/Budget.md", "Budget\n"), (target, "Target\n"));
+
+        Ok(await Service(store).AddLinkAsync("/Work/a.md", target, Ct));
+
+        var written = await Content(store, "/Work/a.md");
+        Assert.Equal($"A\n\n## Related\n\n{line}\n", written);
+        var resolver = new LinkResolver("Work", await store.ListNotesUnderAsync(P("/Work"), Ct));
+        var link = Assert.Single(NoteLink.Parse(written!));
+        var resolved = resolver.Resolve(P("/Work/a.md"), link);
+        Assert.Equal(LinkKind.Note, resolved.Kind);
+        Assert.Equal(P(target), resolved.Target);
+    }
+
+    [Theory]
+    [InlineData("/Work/a|b.md", "'a|b.md' contains '|', which Windows can't store")]
+    [InlineData("/Work/x\n- [[Plan]].md", "'x\n- [[Plan]].md' contains a control character")]
+    public async Task Add_link_refuses_a_target_whose_name_no_writer_could_make(string target, string problem)
+    {
+        var store = new InMemoryNoteStore(("/Work/a.md", "A\n"), ("/Work/Plan.md", "Plan\n"), (target, "Target\n"));
+
+        var result = await Service(store).AddLinkAsync("/Work/a.md", target, Ct);
+
+        Assert.True(result.IsError);
+        Assert.Equal($"similar: {problem}", result.Output);
+        Assert.Equal("A\n", await Content(store, "/Work/a.md"));
     }
 }

@@ -1,4 +1,4 @@
-# 0025. Queries run in memory over the unlocked vault, never over a database index
+# 0047. Queries run in memory over the unlocked vault, never over a database index
 
 - **Date:** 2026-11-23
 - **Status:** Superseded by [0027](0027-query-properties-are-parsed-once-per-content.md)

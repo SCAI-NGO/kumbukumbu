@@ -54,7 +54,8 @@ public static class NotRelated
         var text = item.Trim();
         if (text.StartsWith("[[", StringComparison.Ordinal) && text.EndsWith("]]", StringComparison.Ordinal)) text = text[2..^2].Split('|')[0];
         text = text.Trim().TrimStart('/');
-        if (text.Length == 0) return null;
+        // A path from the vault's top, without a '.' or '..' step: one could lead out of the vault.
+        if (text.Length == 0 || text.Split('/').Any(s => s is "." or "..")) return null;
         if (!text.EndsWith(".md", StringComparison.OrdinalIgnoreCase)) text += ".md";
         // Always from the vault's top, as the property is written.
         return VaultPath.TryParse($"/{note.Vault}/{text}", out var path) ? path : null;
@@ -62,9 +63,9 @@ public static class NotRelated
 }
 
 /// <summary>
-/// The two answers to a suggested link (link prediction spec §3.4, §3.6), for the web app: Add link appends <c>- [[Other]]</c>
-/// to the note's <c>## Related</c> section, made at the end if missing; Not related adds the other note to its
-/// <c>not-related</c> property, or with <c>undo</c> takes it out again. As <see cref="Tags.FlagService"/>: read, change, check,
+/// The two answers to a suggested link (link prediction spec §3.4, §3.6), for the web app: Add link appends <c>- [[Other]]</c>,
+/// or <c>- [Other](/Other.md)</c> where a wiki link can't name the note, to the note's <c>## Related</c> section, made at
+/// the end if missing; Not related adds the other note to its <c>not-related</c> property, or with <c>undo</c> takes it out again. As <see cref="Tags.FlagService"/>: read, change, check,
 /// compare-and-swap as the caller, retried on the new state.
 /// </summary>
 public sealed class SuggestionService(INoteStore store, NoteWriter writer)
@@ -83,8 +84,16 @@ public sealed class SuggestionService(INoteStore store, NoteWriter writer)
         var notes = await store.ListNotesUnderAsync(VaultPath.Root.Child(path!.Vault!), ct);
         var title = LinkResolver.StripMd(target!.Name);
         var resolved = new LinkResolver(path.Vault!, notes).Resolve(path, title);
-        var link = resolved is { Kind: LinkKind.Note } && resolved.Target == target ? title : LinkResolver.LinkText(target);
-        return await RewriteAsync(path, content => WithRelated(content, $"- [[{link}]]"), $"linked {target.Value} from {path.Value}", ct);
+        // The title only when no other note of the vault has that name (spec §3.4), even where the resolver would prefer the
+        // target, as it does beside the source.
+        var unique = notes.Count(n => LinkResolver.StripMd(n.Name).Equals(title, StringComparison.OrdinalIgnoreCase)) == 1;
+        var link = unique && resolved is { Kind: LinkKind.Note } && resolved.Target == target ? title : LinkResolver.LinkText(target);
+        // [[…]] would read these as a heading, a block, an alias or the link's end, and lead elsewhere: a Markdown link
+        // to the path from the vault's root names the note exactly, as mv writes one.
+        var item = link.Any(c => "#^|[]".Contains(c))
+            ? $"- [{string.Concat(title.Select(c => c is '[' or ']' or '\\' ? $"\\{c}" : c.ToString()))}]({MarkdownLink.Encode(target)})"
+            : $"- [[{link}]]";
+        return await RewriteAsync(path, content => WithRelated(content, item), $"linked {target.Value} from {path.Value}", ct);
     }
 
     public async Task<ShellResult> NotRelatedAsync(string pathText, string otherText, bool undo, CancellationToken ct)
@@ -123,6 +132,7 @@ public sealed class SuggestionService(INoteStore store, NoteWriter writer)
             return (null, null, Error($"{otherText} is not a note's path; give one such as /Work/Plan.md"));
         if (other.Vault != path.Vault) return (null, null, Error("links don't cross vaults; both notes must be in one vault"));
         if (other == path) return (null, null, Error("a note is always related to itself"));
+        if (NoteNames.NameProblem(other) is { } nameProblem) return (null, null, Error(nameProblem));
         if (Caller.Refuse(Tool, path) is { } refused) return (null, null, refused with { Kind = ShellErrorKind.Refused });
         if (await store.GetAsync(other, ct) is null) return (null, null, Error($"{other.Value}: No such note", ShellErrorKind.NotFound));
         return (path, other, null);

@@ -2,6 +2,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { api, call } from "../api/client";
+import { background } from "../api/use";
 import { useSession } from "../state/session";
 
 /** How a weekday is for someone: shaded in the calendar when lighter or off. */
@@ -16,14 +17,15 @@ export type CalendarPreferences = { zone: string | null; serverZone: string; day
 type Answer<T> = Promise<{ data?: T; error?: unknown; response: Response }>;
 
 /** As in `api.ts`: the app's client, its middleware and `call`'s errors, without the types the schema doesn't have yet. */
-const untyped = api as unknown as { GET<T>(url: string): Answer<T>; PUT<T>(url: string, init: { body: unknown }): Answer<T> };
+const untyped = api as unknown as { GET<T>(url: string): Answer<T>; PUT<T>(url: string, init: { body: unknown; headers?: Record<string, string> }): Answer<T> };
 
 const queryKey = ["calendar-preferences"];
 
 export const useCalendarPreferences = () =>
   useQuery({ queryKey, queryFn: () => call(untyped.GET<CalendarPreferences>("/api/account/calendar")), staleTime: 60_000 });
 
-const putZone = (zone: string | null) => call(untyped.PUT<CalendarPreferences>("/api/account/calendar", { body: { zone } }));
+const putZone = (zone: string | null, headers: Record<string, string> = {}) =>
+  call(untyped.PUT<CalendarPreferences>("/api/account/calendar", { body: { zone }, headers }));
 
 /** A new zone moves every time the calendar shows: its views are asked again. */
 function zoneChanged(queryClient: QueryClient, view: CalendarPreferences) {
@@ -33,7 +35,7 @@ function zoneChanged(queryClient: QueryClient, view: CalendarPreferences) {
 
 export function useSetZone() {
   const queryClient = useQueryClient();
-  return useMutation({ mutationFn: putZone, onSuccess: (view) => zoneChanged(queryClient, view) });
+  return useMutation({ mutationFn: (zone: string | null) => putZone(zone), onSuccess: (view) => zoneChanged(queryClient, view) });
 }
 
 const putDays = (days: DayLevel[] | null) => call(untyped.PUT<CalendarPreferences>("/api/account/calendar", { body: { days } }));
@@ -104,7 +106,8 @@ export function useZonePreset() {
     presetFor = userId;
     const browser = browserZone();
     if (!browser) return;
-    putZone(browser).then(
+    // The app's own write, on its first run.
+    putZone(browser, background).then(
       (view) => zoneChanged(queryClient, view),
       () => {},
     );

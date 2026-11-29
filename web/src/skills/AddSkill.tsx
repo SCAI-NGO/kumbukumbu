@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
 import { useVaults } from "../api/notes";
+import { mark } from "../api/use";
 import { AuthScreen, primaryButtonClass } from "../components/form";
 import { useSession, type SessionView } from "../state/session";
 import TargetDialog from "./TargetDialog";
@@ -26,7 +27,7 @@ function fragmentCode(hash: string) {
 
 /** The session, or null without one. Asked past `api`, whose 401 would send the page to sign-in at once: she first reads why. */
 async function sessionOrNull(): Promise<SessionView | null> {
-  const response = await globalThis.fetch(new Request(`${window.location.origin}/api/session`, { credentials: "include" }));
+  const response = await globalThis.fetch(new Request(`${window.location.origin}/api/session`, { credentials: "include", headers: mark() }));
   if (response.status === 401) return null;
   if (!response.ok) throw new HttpError(response.status, "");
   return (await response.json()) as SessionView;

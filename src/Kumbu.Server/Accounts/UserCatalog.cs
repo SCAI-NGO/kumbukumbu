@@ -244,7 +244,7 @@ public sealed class UserCatalog(
         var recoveryKey = RecoveryKey.New();
         var slot = RecoverySlot(userId, userKey, recoveryKey, Now);
         using var session = await db.Client.StartSessionAsync(cancellationToken: ct);
-        var replaced = await session.WithTransactionAsync(
+        var replaced = await session.RunTransactionAsync(
             async (s, token) =>
             {
                 if (await Slots.Find(s, x => x.User == userId && x.Kind == UserSlotDocument.Password && x.Wrapped == passwordUsed).AnyAsync(token) is false) return false;

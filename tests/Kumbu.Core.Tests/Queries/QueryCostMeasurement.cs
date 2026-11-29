@@ -11,7 +11,7 @@ using Kumbu.Core.Tests.Fakes;
 namespace Kumbu.Core.Tests.Queries;
 
 /// <summary>
-/// What a query costs, read, parse and evaluation apart, over synthetic vaults (ADR 0025: properties join the sealed
+/// What a query costs, read, parse and evaluation apart, over synthetic vaults (ADR 0047: properties join the sealed
 /// extract only once parsing is measured to matter). Not a test: it runs with KUMBU_QUERY_MEASURE=1 and prints its
 /// figures, p50 and p95 in milliseconds. The figures of 2026-11-24 are in ADR 0027.
 /// </summary>

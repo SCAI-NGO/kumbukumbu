@@ -4,11 +4,11 @@
 - **Status:** Accepted
 - **Decided by:** Chris (measure, then upgrade if it pays, 2026-11-24); Claude (the cache over the extract, from the figures)
 - **Spec:** [Queries: the data side](../superpowers/specs/2026-11-24-queries-data-side-design.md)
-- **Supersedes:** [0025](0025-queries-run-in-memory-over-the-unlocked-vault.md)
+- **Supersedes:** [0047](0047-queries-run-in-memory-over-the-unlocked-vault.md)
 
 ## Context
 
-[0025](0025-queries-run-in-memory-over-the-unlocked-vault.md) put queries in memory over the unlocked vault's working set, parsing each note's frontmatter per query, and left properties for the sealed extract until a measurement showed the parsing mattered. The threshold agreed on 2026-11-24: an extract (or a cache) once `query execute` over 5,000 notes takes more than 200 ms at p95 and parsing is more than half of it.
+[0047](0047-queries-run-in-memory-over-the-unlocked-vault.md) put queries in memory over the unlocked vault's working set, parsing each note's frontmatter per query, and left properties for the sealed extract until a measurement showed the parsing mattered. The threshold agreed on 2026-11-24: an extract (or a cache) once `query execute` over 5,000 notes takes more than 200 ms at p95 and parsing is more than half of it.
 
 Measured on synthetic vaults (5 to 15 properties and 2 to 5 KB of prose a note; Release build, 4 cores; `QueryCostMeasurement` in `tests/Kumbu.Core.Tests/Queries`), p95 in milliseconds:
 
