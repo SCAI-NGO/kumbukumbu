@@ -68,6 +68,8 @@ Both toolbars get two buttons, **Table** (lucide `Table`) and **Formula** (lucid
 - **Caret in a block of its kind**: the button is highlighted (`bg-accent/15`, `aria-pressed`) and its label is "Edit table" / "Edit formula". Pressed, the editor opens on that block.
 - **Elsewhere**: its label is "Insert table" / "Insert formula", and the editor opens on a new block (§4.3, §5.4); Done inserts it, Cancel inserts nothing.
 
+**Alt+Enter** (⌥+Enter on a Mac, matched by `code`) opens the editor of the block at the caret, and does nothing elsewhere; both buttons' tooltips name it (the maintainer, 2026-11-29). *Why Alt+Enter:* it is the "action on what's under the caret" key that IDEs know, it is free in browsers and in the textarea, and it stays clear of the toolbars spec's Ctrl shortcuts, of Ctrl+E (Read/Write) and of Ctrl+Alt, which is AltGr on Windows and types characters (`€`, `@`) on German layouts. *Why not insert too:* a key that silently adds a table where there is none would surprise; insertion stays a button.
+
 *Why one button per kind and not a chip on the block:* the textarea knows where the caret is, not where a block's corner is on screen, so a floating chip would need a layout pass per keystroke; the bar is already where the hands are on a phone (above the keyboard) and scrolls where buttons don't fit. And the highlight is the "optional editor button": it says an editor is there without being in the way of hand editing.
 
 ## 4. The table editor
@@ -166,11 +168,11 @@ A UX hand test closes each, on the phone and the laptop, added to the version's 
 
 ## 9. UX review (Claude, 2026-11-29): to go through one by one
 
-1. **One button per kind, highlighted when the caret is in a block (§3.4)**, instead of a chip on the block. Recommended: as specified; the chip would need its own layout and covers text.
+1. **One button per kind, highlighted when the caret is in a block (§3.4)**, instead of a chip on the block. Decided by the maintainer on 2026-11-29: as specified.
 2. **Read mode stays without editors.** A tap on a rendered table could open its editor directly. Recommended: not now; Read mode reads, and a double click (or Ctrl+E) already brings the caret to the table in one step.
 3. **Discard question only with changes (§3.1).** Recommended: as specified.
 4. **Alignment control in the header strip (§4.1)**, which the prototype lacks. Recommended: add it, since the delimiter row carries it and losing it would be a silent change.
-5. **No keyboard shortcut in the first version.** Ctrl+E is Read/Write and most letters near it are taken by the toolbars spec's formats; the toolbar button is a click away. Recommended: none now, one later if the hand tests ask.
+5. **A shortcut to edit: Alt+Enter (§3.4).** Decided by the maintainer on 2026-11-29: there is one; Claude chose the key, to be confirmed in the hand tests.
 6. **The inline popover becomes a bottom sheet on phones (§5.3)**, so MathLive's keyboard has room. Recommended: as specified.
 7. **Rows beyond the header are dropped on rewrite, with a note in the foot (§4.1).** Recommended: as specified; keeping invisible cells on an edited row would mean editing what nobody sees.
 8. **The header highlight is a per-browser view setting (§4), not a property of the table.** Recommended: as specified, since a per-table switch would have to live in the note.
