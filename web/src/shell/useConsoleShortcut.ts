@@ -5,11 +5,9 @@ import { topDialog } from "../hooks/useDialog";
 import { useOfflineMode } from "../offline/mode";
 import { useWindows } from "../windows/store";
 
-/** Ctrl+` on every system, as terminals in editors have it; on a Mac, Cmd+` already cycles the browser's windows. */
-export const consoleShortcut = "Ctrl+`";
-
 /**
- * Ctrl+` opens the console: by its place (`code`) too, where the key types something else or is a dead key. Over the
+ * Ctrl+` opens the console, on every system as terminals in editors have it (on a Mac, Cmd+` already cycles the
+ * browser's windows): by its place (`code`) too, where the key types something else or is a dead key. Over the
  * notes or a window, as the palette's shortcut; not over a dialog, a window locked on a secret, or offline, where the
  * console has no server to ask.
  */
