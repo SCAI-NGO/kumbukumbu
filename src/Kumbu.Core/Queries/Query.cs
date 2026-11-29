@@ -102,8 +102,8 @@ public sealed partial class Query
     /// a text read as the parameter's type (a list takes one per item). A query with <see cref="Meaning"/> takes the
     /// vectors of <see cref="MeaningText"/> and the notes (<c>meaning-unavailable</c> without them). Throws
     /// <see cref="QueryError"/>, and <see cref="OperationCanceledException"/> at the next row once the token is cancelled.
-    /// <paramref name="rows"/> replaces the view's <c>limit</c>, as <see cref="Base.Run"/> says.</summary>
-    public QueryResult Run(string? view, IReadOnlyDictionary<string, IReadOnlyList<string>> arguments, IEnumerable<QueryNote> notes, DateTime now, CancellationToken ct = default, MeaningVectors? meaning = null, int? rows = null)
+    /// <paramref name="rows"/> replaces the view's <c>limit</c> and <paramref name="sort"/> its sort, as <see cref="Base.Run"/> says.</summary>
+    public QueryResult Run(string? view, IReadOnlyDictionary<string, IReadOnlyList<string>> arguments, IEnumerable<QueryNote> notes, DateTime now, CancellationToken ct = default, MeaningVectors? meaning = null, int? rows = null, RunSort? sort = null)
     {
         var self = Bind(arguments);
         if (Meaning is { } m)
@@ -113,7 +113,7 @@ public sealed partial class Query
         }
 
         var (base_, name) = ResolveView(view);
-        return base_.Run(name, notes, self, now, ct, rows);
+        return base_.Run(name, notes, self, now, ct, rows, sort);
     }
 
     /// <summary>Throws <c>unknown-view</c> when the query has no view of that name (the first when null), before anything is sent or read.</summary>
