@@ -25,6 +25,7 @@ import { lineStart } from "./clickToSource";
 import { BarButton, ChangeText, ElsewhereBar, GoneText, type useChangedElsewhere } from "./ChangedElsewhere";
 import ConflictToast, { ConflictDiff } from "./ConflictToast";
 import EditorToolbar from "./EditorToolbar";
+import { useCalloutCompletion } from "./CalloutCompletion";
 import { useLinkCompletion } from "./LinkCompletion";
 import MarkdownToolbar from "./MarkdownToolbar";
 import { cancelRename, scheduleRename } from "./nameFromHeading";
@@ -152,6 +153,7 @@ export default function MarkdownEditor({
     if (fresh && offer({ content: fresh.content, version: fresh.version })) setDiff(true);
   };
   const completion = useLinkCompletion(path, textarea, change);
+  const callouts = useCalloutCompletion(textarea, change);
   // From the desktop breakpoint on, the editor toolbar sits above the text; the bar below keeps Templates and Done.
   const desktop = useDesktop();
   const toolbarKeys = useRef<((e: ReactKeyboardEvent) => void) | null>(null);
@@ -218,6 +220,7 @@ export default function MarkdownEditor({
         return;
       }
     }
+    if (callouts.onKeyDown(e)) return;
     completion.onKeyDown(e);
     toolbarKeys.current?.(e);
   };
@@ -494,15 +497,18 @@ export default function MarkdownEditor({
         onChange={(e) => {
           change(e.target.value);
           completion.follow();
+          callouts.follow();
           followBlocks();
         }}
         onSelect={() => {
           completion.follow();
+          callouts.follow();
           publish();
           followBlocks();
         }}
         onKeyDown={onKeyDown}
         {...completion.textareaProps}
+        {...callouts.textareaProps}
         onBlur={() => saveNow()}
         spellCheck={false}
         className="min-h-0 w-full flex-1 resize-none border-0 bg-bg px-[22px] py-5 font-mono text-[16px] leading-[1.65] text-text-body caret-accent outline-none"
@@ -518,6 +524,7 @@ export default function MarkdownEditor({
       {conflict && <ConflictToast onReload={chooseReload} onKeepMine={chooseKeepMine} onViewDiff={() => setDiff(true)} />}
       {diff && conflict && <ConflictDiff theirs={conflict.content} mine={value} onReload={chooseReload} onKeepMine={chooseKeepMine} onClose={() => setDiff(false)} />}
       {completion.list}
+      {callouts.list}
       {/* Mounted throughout, so that a screen reader announces the hint when its text arrives. */}
       <div role="status" aria-label="Template" className="flex-none">
         {templateHint && <p className="mx-3 mb-2 rounded-[12px] border border-line bg-surface-2 px-3.5 py-2 text-sm text-text">{templateHint}</p>}
