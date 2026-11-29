@@ -4,6 +4,7 @@
 // reached or fails; the 404 with `mirror-wipe` is the answer "gone".
 import { AuthError, OfflineError, RejectedError } from "eidolon-core/engine/ports";
 import type { MirrorSlotsPort, SlotAnswer } from "eidolon-core/store/ports";
+import { mark } from "../api/use";
 import { useSession } from "../state/session";
 
 const BASE = "/api/account/mirror-slots";
@@ -30,7 +31,8 @@ async function answer<T>(response: Response): Promise<T> {
 export interface DeviceCopy { id: string; label: string; createdAt: string; contactAt: string | null; waiting: number | null; current: boolean; }
 
 async function send(method: "GET" | "PUT" | "DELETE", path: string, body?: unknown): Promise<Response> {
-  const json = body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  // Past the API client: the person's mark as it sets it.
+  const json = body === undefined ? { headers: mark() } : { headers: { ...mark(), "Content-Type": "application/json" }, body: JSON.stringify(body) };
   try {
     return await fetch(new Request(new URL(`${BASE}${path}`, window.location.origin), { method, credentials: "same-origin", ...json }));
   } catch {

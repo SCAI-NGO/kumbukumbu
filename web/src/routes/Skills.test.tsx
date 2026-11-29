@@ -74,8 +74,8 @@ describe("Skills", () => {
   it("names connections without Skills and links to Access", async () => {
     api(["Claude", "Desk key"]);
     renderApp("/settings/skills/installed");
-    const note = await screen.findByRole("status");
-    expect(note).toHaveTextContent("Claude, Desk key can't use your skills yet: give them the vault Skills in Access.");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Claude, Desk key can't use your skills yet: give them the vault Skills in Access."));
+    const note = screen.getByRole("status");
     expect(within(note).getByRole("link", { name: "Access" })).toHaveAttribute("href", "/settings/access/keys");
   });
 

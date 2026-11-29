@@ -6,6 +6,7 @@ import { api, call, HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
 import { useEmbeddingProviders } from "../api/notes";
 import type { components } from "../api/schema";
+import { mark } from "../api/use";
 import { AuthScreen, FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { timeText } from "../components/Sheet";
 import { useEditor } from "../state/editor";
@@ -37,7 +38,7 @@ function fragmentSecret(hash: string) {
  * without an account first reads what to do (collab concept §4.3).
  */
 async function sessionOrNull(): Promise<SessionView | null> {
-  const response = await globalThis.fetch(new Request(`${window.location.origin}/api/session`, { credentials: "include" }));
+  const response = await globalThis.fetch(new Request(`${window.location.origin}/api/session`, { credentials: "include", headers: mark() }));
   if (response.status === 401) return null;
   if (!response.ok) throw new HttpError(response.status, "");
   return (await response.json()) as SessionView;

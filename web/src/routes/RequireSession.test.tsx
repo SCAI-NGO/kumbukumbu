@@ -15,6 +15,7 @@ const unreachable = "The server can't be reached right now. Try again in a momen
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   useSession.getState().reset();
   resetOfflineMode();
 });
@@ -36,6 +37,13 @@ const sessionReads = (fetch: ReturnType<typeof fakeApi>) =>
   fetch.mock.calls.filter(([r]) => new URL((r as Request).url).pathname === "/api/session").length;
 
 describe("RequireSession", () => {
+  it("says the notes are opening while the session is read", async () => {
+    vi.spyOn(performance, "now").mockReturnValue(500);
+    shellApi(() => new Promise<Response>(() => {}));
+    renderApp("/");
+    expect((await screen.findByRole("status")).textContent).toBe("Opening your notes…");
+  });
+
   it("keeps the app when a later read of the session fails", async () => {
     let up = true;
     shellApi(() => (up ? json(200, { user, previousSignInAt: null }) : Promise.reject(new TypeError("Failed to fetch"))));

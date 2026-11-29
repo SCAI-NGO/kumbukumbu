@@ -57,8 +57,9 @@ describe("A part of the app that fails to load", () => {
     renderFailing(new TypeError(message));
 
     await waitFor(() => expect(page.reload).toHaveBeenCalledTimes(1));
-    // A flag, nothing else: no content of the app.
+    // A flag, nothing else: no content of the app. And the time of the person's last input, for the load after it.
     expect(sessionStorage.getItem(RELOADED)).toBe("1");
+    expect(JSON.parse(sessionStorage.getItem("kumbu.lastUse") ?? "null")).toMatchObject({ lastUse: expect.any(Number), at: expect.any(Number) });
   });
 
   it("doesn't reload again when the reload didn't help", async () => {

@@ -4,7 +4,7 @@
 // takes the lock, starts from the last state it heard and asks the tabs for their sockets again.
 import type { Clock } from "../engine/ports";
 import type { TabLocks } from "../store/ports";
-import { initialMode, ModeMachine, type ModeInput, type ModeState } from "./mode";
+import { initialMode, ModeMachine, type ModeInput, type ModeState, type SessionKnown } from "./mode";
 
 export type ModeMessage =
   | { type: "input"; input: ModeInput }
@@ -28,8 +28,9 @@ export class SharedMode {
   private machine: ModeMachine | null = null;
   private last: ModeState = initialMode;
   /** What this tab saw last, told again to a new lead tab: inputs sent while none led are lost. */
-  private readonly mine: { socket: boolean; failing: boolean; waiting: number | null; sessionLost: boolean } =
-    { socket: false, failing: false, waiting: null, sessionLost: false };
+  private readonly mine: {
+    socket: boolean; failing: boolean; waiting: number | null; sessionLost: boolean; session: SessionKnown;
+  } = { socket: false, failing: false, waiting: null, sessionLost: false, session: "unknown" };
   /** Sent before this tab heard of a lead tab: applied if it turns out to be the first to lead. */
   private early: ModeInput[] | null = [];
   private readonly held: { acquired: Promise<void>; release(): void };
@@ -53,6 +54,7 @@ export class SharedMode {
     else if (input.type === "waiting") this.mine.waiting = input.count;
     else if (input.type === "forget") this.mine.waiting = null;
     else if (input.type === "sessionLost" || input.type === "signedIn") this.mine.sessionLost = input.type === "sessionLost";
+    else if (input.type === "session") this.mine.session = input.state;
     if (this.machine !== null) return this.machine.apply(input);
     this.early?.push(input);
     this.p.channel.post({ type: "input", input });
@@ -101,8 +103,11 @@ export class SharedMode {
   }
 
   private observations(): ModeInput[] {
-    const { socket, failing, waiting, sessionLost } = this.mine;
-    const seen: ModeInput[] = [{ type: "socket", tab: this.tab, up: socket }];
+    const { socket, failing, waiting, sessionLost, session } = this.mine;
+    const seen: ModeInput[] = [
+      { type: "socket", tab: this.tab, up: socket },
+      { type: "session", tab: this.tab, state: session },
+    ];
     if (failing) seen.push({ type: "failed" });
     if (waiting !== null) seen.push({ type: "waiting", count: waiting });
     if (sessionLost) seen.push({ type: "sessionLost" });

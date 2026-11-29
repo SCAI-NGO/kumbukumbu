@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A copy on this "device" for tests: fake IndexedDB, the browser's WebCrypto, a slot answering at once, and the vaults
-// Work (writable) and Team (read-only), turned on as the offline writes' vaults.
+// Work (writable) and Team (read-only), turned on as the offline writes' vaults. The slot lists a third, Other, which
+// a test may adopt.
 import { IDBFactory } from "fake-indexeddb";
 import { MirrorCopies } from "eidolon-core/store/mirror";
 import type { StorePorts } from "eidolon-core/store/ports";
@@ -11,7 +12,7 @@ import { fastKdf } from "../test/fastKdf";
 
 export async function offlineCopy() {
   const key = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
-  const listed = [{ id: "v-work", tag: "t1", canWrite: true, pending: false }, { id: "v-team", tag: "t2", canWrite: false, pending: false }];
+  const listed = [{ id: "v-work", tag: "t1", canWrite: true, pending: false }, { id: "v-team", tag: "t2", canWrite: false, pending: false }, { id: "v-other", tag: "t3", canWrite: true, pending: false }];
   const ports: StorePorts = {
     storage: await openRecordStorage("offline-test", new IDBFactory()),
     crypto: { subtle: crypto.subtle, randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)), kdf: fastKdf },

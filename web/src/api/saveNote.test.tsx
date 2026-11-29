@@ -12,16 +12,28 @@ const PLAN = "/Work/plan.md";
 const saved = { path: PLAN, content: "Text.", version: "v2", lastWriter: "ada", lastWriteAt: "2026-11-14T09:00:00Z" };
 
 function saving(answer: () => Response) {
-  fakeApi({ [`PUT /api/notes${PLAN}`]: answer });
+  const fetch = fakeApi({ [`PUT /api/notes${PLAN}`]: answer });
   const queryClient = new QueryClient();
   const invalidated = vi.spyOn(queryClient, "invalidateQueries");
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
   const { result } = renderHook(() => useSaveNote(PLAN), { wrapper });
   const keys = () => invalidated.mock.calls.map(([filters]) => filters?.queryKey);
-  return { save: () => act(() => result.current.mutateAsync({ content: "Text.", version: "v1" })), keys, queryClient };
+  return {
+    save: (options: { background?: boolean } = {}) => act(() => result.current.mutateAsync({ content: "Text.", version: "v1", ...options })),
+    keys,
+    queryClient,
+    fetch,
+  };
 }
 
 describe("saving a note", () => {
+  it("a save the editor sends again by itself goes as background; the person's own doesn't", async () => {
+    const { save, fetch } = saving(() => json(200, saved));
+    await save();
+    await save({ background: true });
+    expect(fetch.mock.calls.map(([r]) => (r as Request).headers.get("Kumbu-Background"))).toEqual([null, "1"]);
+  });
+
   // The tree carries each note's last change and flag: an ordinary edit changes either.
   it("asks the vault's tree again after a save", async () => {
     const { save, keys } = saving(() => json(200, saved));

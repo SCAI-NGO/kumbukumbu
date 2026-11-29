@@ -111,7 +111,9 @@
 // 2026-11-28-fixes-0-7-0-pre-5 §4), with a quiet loss as #15 has it: notes named from their heading online leave no
 // ghost of their untitled name in the copy (F-17), Done offline names nothing and says nothing (F-18), after an offline
 // reload a note can still be trashed and what needs a connection is dimmed (F-20), and the note made offline is named
-// at its first Done online (F-19).
+// at its first Done online (F-19). #18 takes F-21 of their second round (fixes spec 2026-11-28-fixes-0-7-0-pre-5-round-2
+// §2.1): a sign-in page that went offline in a quiet loss goes online again once Kumbu² answers, with no socket, and
+// its form then signs in with the server.
 import type { Locator, Page, Route } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { crc32, deflateSync } from "node:zlib";
@@ -1096,4 +1098,67 @@ test("gaps #17: a note named from its heading online leaves no ghost offline, Do
     .poll(async () => (await aliceApi.send("GET", `/api/notes/${encodePath(`/Work/${folder}/Offline new.md`)}`)).status(), { message: "F-19: named Offline new", timeout: 30_000 })
     .toBe(200);
   expect((await aliceApi.send("GET", `/api/notes/${encodePath(created)}`)).status(), "the untitled name is gone").toBe(404);
+});
+
+test("gaps #18: the sign-in page goes online again once Kumbu² answers, and signing in reaches it @offline", async ({ browser, projectContextOptions }) => {
+  test.setTimeout(150_000);
+  // A fresh sign-in page: nobody signed in, so no socket can come.
+  const context = await browser.newContext({ ...projectContextOptions, storageState: { cookies: [], origins: [] } });
+  try {
+    const net = await quietNetwork(context);
+    const own = await context.newPage();
+    await dismissInstallHint(own);
+    await own.goto("/signin");
+    await expect(own.getByLabel("Username")).toBeVisible();
+    const offline = own.getByText("You're offline. Signing in opens the notes kept on this device.");
+
+    // Wi-Fi off, with no event: the heartbeat finds out.
+    await net.lose();
+    await expect(offline).toBeVisible({ timeout: 30_000 });
+    // Wi-Fi on, as quietly: the next heartbeat reaches Kumbu², and the page leaves offline mode after the hold.
+    await net.restore();
+    await expect(offline, "F-21: the page goes online again").toHaveCount(0, { timeout: 30_000 });
+    await expect(own.getByLabel("Keep me signed in on this device")).toBeVisible();
+
+    await reserve("sign-in-alice");
+    const signedIn = own.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/session");
+    await own.getByLabel("Username").fill(usernames.alice);
+    await own.getByLabel("Password", { exact: true }).fill(secrets().passwords.alice);
+    await own.getByRole("button", { name: "Sign in" }).click();
+    expect((await (await signedIn).response())?.status(), "the sign-in reached Kumbu²").toBe(200);
+    await expect(own).not.toHaveURL(/\/signin/, { timeout: 30_000 });
+    await expect(own.getByRole("button", { name: /^Switch vault/ })).toBeVisible({ timeout: 30_000 });
+  } finally {
+    await context.close();
+  }
+});
+
+test("gaps #19: after an offline start on a phone, the vault overview lists the vaults kept here and opens them @offline", async ({ page, aliceApi, folder }) => {
+  test.setTimeout(240_000);
+  const plan = `/Work/${folder}/Plan.md`;
+  await aliceApi.putNote(plan, "# Plan\n\nKept on this phone.\n");
+  const net = await quietNetwork(page.context());
+  await turnOn(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  // Wi-Fi off, with no event, then the app opened again and signed in offline: the vault list was never read.
+  await net.lose();
+  await expect(bar(page)).toContainText("You're offline.", { timeout: 45_000 });
+  await unlockAt(page, "/");
+  const vaults = page.getByRole("list", { name: "On this device" });
+  const work = vaults.getByRole("button", { name: /^Work/ });
+  await expect(work, "the vaults kept here, from the copy").toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("No vault yet")).toHaveCount(0);
+  // Nothing the copy doesn't know: no count.
+  await expect(work).toHaveText("Work");
+
+  // A tap opens its tree, read from the copy, and a note in it opens.
+  await work.click();
+  const drawer = page.getByRole("dialog", { name: "File tree" });
+  await expect(drawer.getByRole("heading", { name: "Work" })).toBeVisible();
+  // The folder's row ends in its count of notes, hence the prefix match.
+  await drawer.getByRole("button", { name: new RegExp(`^${folder}`) }).click();
+  await drawer.getByRole("button", { name: /^Plan/ }).click();
+  await expect(article(page)).toContainText("Kept on this phone.");
+  await net.restore();
 });

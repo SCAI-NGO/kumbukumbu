@@ -65,6 +65,8 @@ export default function OfflineBar({ inShell = false }: { inShell?: boolean }) {
   const conflicts = useOfflineMode((s) => s.conflicts);
   const purged = useOfflineMode((s) => s.purged);
   const hasCopy = useOfflineCopy((s) => s.header !== null || s.stored);
+  // Signing in again over the app keeps a known person's place; with nobody signed in the sign-in form is the way in.
+  const known = useSession((s) => s.user !== null);
   const [signingIn, setSigningIn] = useState(false);
   useTimeout(!offline && done !== null && conflicts.length === 0, 4_000, () => useOfflineMode.getState().seen());
 
@@ -75,8 +77,8 @@ export default function OfflineBar({ inShell = false }: { inShell?: boolean }) {
         <Link to={OFFLINE_SETTINGS} className="min-w-0 flex-1 py-2 pl-1.5 underline-offset-4 hover:underline">
           {offlineSentence(phase, waiting, hasCopy)}
         </Link>
-        {phase === "signIn" && <BarButton onClick={() => setSigningIn(true)}>Sign in</BarButton>}
-        {signingIn && <SignInAgain onClose={() => setSigningIn(false)} />}
+        {phase === "signIn" && known && <BarButton onClick={() => setSigningIn(true)}>Sign in</BarButton>}
+        {signingIn && known && <SignInAgain onClose={() => setSigningIn(false)} />}
       </div>
     );
   }
@@ -143,7 +145,8 @@ function ConflictsLine({ uploaded }: { uploaded: number | null }) {
  * The sign-in page's password field, the username known and given to password managers as a hidden field.
  */
 function SignInAgain({ onClose }: { onClose(): void }) {
-  const username = useSession((s) => s.user?.username ?? s.previousUser ?? "");
+  // Shown only while the person is known (the bar's rule): their own name.
+  const username = useSession((s) => s.user?.username ?? "");
   const queryClient = useQueryClient();
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);

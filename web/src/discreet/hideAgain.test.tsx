@@ -295,6 +295,8 @@ describe("hiding the discreet vaults again", () => {
     await act(() => router.navigate("/notes/Tagebuch/a.md"));
     await waitFor(() => expect(told).toHaveLength(3));
     expect(told[2]).toEqual({ vault: "Tagebuch", path: "a.md" });
+    // It follows the editor by itself: the app's own requests.
+    expect(requests("PUT", "/api/account/discreet/open-note").map((r) => r.headers.get("Kumbu-Background"))).toEqual(["1", "1", "1"]);
     // ✕ clears it on the server itself: nothing more is told, not even while hiding.
     editorOn(log);
     await userEvent.click(hideButton());
@@ -405,6 +407,9 @@ describe("hiding the discreet vaults again", () => {
     await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
     expect(writes).toHaveLength(1);
     expect(requests("PUT", "/api/notes/Tagebuch/a.md")).toHaveLength(1);
+    // The held text and the hide sent again are the app's own requests; ✕ was the person's.
+    expect(requests("PUT", "/api/notes/Tagebuch/a.md")[0].headers.get("Kumbu-Background")).toBe("1");
+    expect(requests("POST", "/api/account/discreet/hide").map((r) => r.headers.get("Kumbu-Background"))).toEqual([null, "1"]);
   });
 
   it("offline and still offline, tries once after a while within the late-save window, then forgets it", async () => {

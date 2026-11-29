@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { useLocation, useNavigate, type NavigateFunction } from "react-router-dom";
 import { api, HttpError } from "../api/client";
 import { inVault, noteUrl, paneUrl, vaultOf } from "../api/paths";
+import { background } from "../api/use";
 import { clearAppBadge } from "../calendar/useBadge";
 import { useConsole } from "../console/store";
 import { onDiscreetFrame } from "../hooks/useSyncSocket";
@@ -44,8 +45,13 @@ function hold(path: string, text: string, version: string, deadline: number, { o
     draft.stop();
     held = null;
     if (Date.now() > draft.deadline) return;
+    // The app's own write, on its timer or when back online.
     void api
-      .PUT("/api/notes/{vault}/{path}", { params: { path: { vault: vaultOf(draft.path), path: inVault(draft.path) } }, body: { content: draft.text, version: draft.version } })
+      .PUT("/api/notes/{vault}/{path}", {
+        params: { path: { vault: vaultOf(draft.path), path: inVault(draft.path) } },
+        body: { content: draft.text, version: draft.version },
+        headers: background,
+      })
       .catch(() => {});
   };
   wait(Math.min(RETRY_AFTER, last - Date.now()));
@@ -100,11 +106,11 @@ function tellOtherTabs() {
 /**
  * Tells the server, and once it has heard, this browser's other tabs: told earlier, a tab's session read could still
  * say shown. Offline, the hide didn't reach it: the tab stays hidden, and a session read meanwhile that still
- * says shown sends it again instead of showing them (`followSession`).
+ * says shown sends it again instead of showing them (`followSession`), as the app's own request (`again`).
  */
-async function tellServer() {
+async function tellServer({ again = false } = {}) {
   try {
-    const { response } = await api.POST("/api/account/discreet/hide");
+    const { response } = await api.POST("/api/account/discreet/hide", again ? { headers: background } : {});
     useDiscreet.setState({ unsent: !response.ok && response.status !== 401 });
     if (response.ok) tellOtherTabs();
   } catch {
@@ -297,7 +303,7 @@ export function followSession(queryClient: QueryClient, navigate: NavigateFuncti
   if (useDiscreet.getState().hiding) return;
   if (useDiscreet.getState().unsent) {
     if (!view?.revealed) return useDiscreet.setState({ unsent: false });
-    void tellServer().then(() => {
+    void tellServer({ again: true }).then(() => {
       if (useDiscreet.getState().unsent) return;
       // A vault list read meanwhile still has them.
       void queryClient.resetQueries({ queryKey: ["vaults"] });

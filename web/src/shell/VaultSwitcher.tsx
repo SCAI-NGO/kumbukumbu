@@ -2,7 +2,7 @@
 import { ChevronsUpDown, Ellipsis, LayoutList, PenLine, Plus } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { groupVaults, useVaults, type VaultView } from "../api/notes";
+import { groupVaults, useShownVaults, type ShownVault, type VaultView } from "../api/notes";
 import Badge from "../calendar/Badge";
 import { useBadge, type Share } from "../calendar/useBadge";
 import { useDialog } from "../hooks/useDialog";
@@ -13,7 +13,7 @@ import { useEditor } from "../state/editor";
 const entryClass = "flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-[8px] px-3 text-left text-[15px] focus-visible:outline-2 focus-visible:outline-accent";
 const groupTitle = "truncate px-3 pt-2 pb-1 font-mono text-[11px] tracking-[0.08em] text-dim uppercase";
 
-function VaultEntry({ vault, current, share, onChoose }: { vault: VaultView; current: boolean; share?: Share; onChoose(): void }) {
+function VaultEntry({ vault, current, share, onChoose }: { vault: ShownVault; current: boolean; share?: Share; onChoose(): void }) {
   const { ref, ...truncated } = useTruncated<HTMLSpanElement>(vault.name);
   return (
     <li>
@@ -48,15 +48,17 @@ function Action({ icon, onSelect, children }: { icon: ReactNode; onSelect(): voi
  * then a new vault, the overview of all of them, and More vaults… last, always (discreet spec §3.6): whether or not
  * she has a PIN or discreet vaults, so its presence tells nothing. A sheet from the bottom on a phone; from `md` on, a
  * panel above the switcher, wider than a narrow sidebar so that names fit. A modal dialog either way: Escape or a tap
- * beside it closes it, and the focus goes back to the switcher.
+ * beside it closes it, and the focus goes back to the switcher. After an offline start, the vaults the copy holds, in
+ * one list: it doesn't know whose they are.
  */
 function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): void; onNewVault(): void; onRename?(): void; onMoreVaults(): void }) {
   const id = useId();
   const dialog = useDialog<HTMLDivElement>(onClose);
   const navigate = useNavigate();
-  const vaults = useVaults();
+  const vaults = useShownVaults();
   const active = useEditor((s) => s.activeVault);
-  const { own, shared } = groupVaults(vaults.data ?? []);
+  const { own, shared } = groupVaults(vaults.data?.filter((v): v is VaultView => !v.fromCopy) ?? []);
+  const kept = vaults.data?.filter((v) => v.fromCopy) ?? [];
   const current = vaults.data?.find((v) => v.name === active);
   // Each vault's share of What's on; a vault the session doesn't show has none in the answer.
   const shares = useBadge().vaults;
@@ -64,7 +66,7 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
     onClose();
     action();
   };
-  const entry = (v: VaultView) => <VaultEntry key={v.name} vault={v} current={v.name === active} share={shares.get(v.name)} onChoose={then(() => useEditor.getState().setActiveVault(v.name))} />;
+  const entry = (v: ShownVault) => <VaultEntry key={v.name} vault={v} current={v.name === active} share={shares.get(v.name)} onChoose={then(() => useEditor.getState().setActiveVault(v.name))} />;
   return (
     <>
       <div data-testid="vault-popout-scrim" aria-hidden onClick={onClose} className="fixed inset-0 z-30 bg-black/55 md:bg-transparent" />
@@ -79,9 +81,9 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
           Vaults
         </h2>
         <h3 id={`${id}-own`} className={groupTitle}>
-          Your vaults
+          {kept.length > 0 ? "On this device" : "Your vaults"}
         </h3>
-        <ul aria-labelledby={`${id}-own`}>{own.map(entry)}</ul>
+        <ul aria-labelledby={`${id}-own`}>{[...own, ...kept].map(entry)}</ul>
         {shared.length > 0 && (
           <>
             <h3 className={`${groupTitle} mt-2 border-t border-line pt-3`}>Shared with me</h3>
@@ -97,7 +99,7 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
           </>
         )}
         <div className="mt-2 flex flex-col border-t border-line pt-2">
-          {current?.membership && onRename && (
+          {current && !current.fromCopy && current.membership && onRename && (
             <Action icon={<PenLine size={18} strokeWidth={1.8} aria-hidden className="flex-none text-muted" />} onSelect={then(onRename)}>
               Your name for this vault…
             </Action>

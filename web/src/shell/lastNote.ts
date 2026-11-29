@@ -49,6 +49,12 @@ async function inCopy<T>(fn: () => Promise<T>, locked: T): Promise<T> {
   }
 }
 
+/**
+ * The page load, counted for the tests (`startOver`): a read or write still under way when it ends is dropped, as a
+ * real page's would be, and doesn't reach the next.
+ */
+let page = 0;
+
 /** Per user, what was read: undefined until `loadLastNote` has read it. */
 const useKept = create<Record<string, string | null>>()(() => ({}));
 const loading = new Map<string, Promise<void>>();
@@ -64,11 +70,13 @@ export const lastNote = (userId: string): string | null => useKept.getState()[us
 export function loadLastNote(userId: string, opened: Promise<void>): Promise<void> {
   const under = loading.get(userId);
   if (under) return under;
+  const at = page;
   const done = (async () => {
     await opened;
     const key = keyOf(await userKey(userId));
     const local = read(key) ?? read(oldKeyOf(userId));
     const mirror = await copyOf(userId);
+    if (at !== page) return null;
     let kept = local;
     if (mirror !== null) {
       kept = await inCopy(async () => {
@@ -86,15 +94,19 @@ export function loadLastNote(userId: string, opened: Promise<void>): Promise<voi
       return null;
     })
     // A note kept or forgotten while this read was under way is the newer word.
-    .then((kept) => useKept.setState((s) => (userId in s ? s : { [userId]: kept })));
+    .then((kept) => {
+      if (at === page) useKept.setState((s) => (userId in s ? s : { [userId]: kept }));
+    });
   loading.set(userId, done);
   return done;
 }
 
 export async function keepLastNote(userId: string, path: string): Promise<void> {
+  const at = page;
   useKept.setState({ [userId]: path });
   const key = keyOf(await userKey(userId));
   const mirror = await copyOf(userId);
+  if (at !== page) return;
   if (mirror === null) return write(key, path);
   await inCopy(() => mirror.keepLastNote(path), undefined);
   write(key, null);
@@ -130,6 +142,7 @@ export function settleStart(userId: string | null): void {
 }
 /** A new page load, for the tests. */
 export function startOver(): void {
+  page++;
   settled = null;
   useKept.setState({}, true);
   loading.clear();

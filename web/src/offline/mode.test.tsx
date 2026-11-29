@@ -4,6 +4,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { HOLD_MS } from "eidolon-core/mode/mode";
 import type { CopyHeader, SealedMirror } from "eidolon-core/store/mirror";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -204,6 +205,41 @@ describe("the bar", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByRole("status", { name: "Offline copy" })).toBeNull();
+  });
+});
+
+describe("who is signed in", () => {
+  afterEach(() => vi.useRealTimers());
+
+  test("on the sign-in page with nobody signed in, an answer from Kumbu² ends offline mode after the hold", async () => {
+    vi.useFakeTimers();
+    useOfflineMode.getState().signInShown(true);
+    useOfflineMode.getState().failed();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(useOfflineMode.getState().offline).toBe(true);
+    useOfflineMode.getState().reached();
+    await vi.advanceTimersByTimeAsync(HOLD_MS);
+    expect(useOfflineMode.getState()).toMatchObject({ offline: false, phase: "online" });
+  });
+
+  test("signed in, offline too, an answer alone doesn't: a socket decides", async () => {
+    vi.useFakeTimers();
+    useOfflineMode.getState().signInShown(true);
+    useSession.getState().signedIn({ user: { ...user, id: "" }, previousSignInAt: null });
+    useOfflineMode.getState().failed();
+    useOfflineMode.getState().reached();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(useOfflineMode.getState().offline).toBe(true);
+  });
+
+  test("a page that hasn't read its session yet, or left the sign-in page, knows of no one", async () => {
+    vi.useFakeTimers();
+    useOfflineMode.getState().signInShown(true);
+    useOfflineMode.getState().signInShown(false);
+    useOfflineMode.getState().failed();
+    useOfflineMode.getState().reached();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(useOfflineMode.getState().offline).toBe(true);
   });
 });
 

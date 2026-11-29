@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { besideOf, vaultOf } from "../api/paths";
+import { keepUseAcrossReload } from "../api/use";
 import { useSession } from "../state/session";
 import { useDiscreet } from "./state";
 
@@ -148,7 +149,11 @@ export function createNeutralWindow(real: Window): Window {
     },
     assign: (url: string | URL) => real.location.assign(outward(url)),
     replace: (url: string | URL) => real.location.replace(outward(url)),
-    reload: () => real.location.reload(),
+    // The router's, not the person's.
+    reload: () => {
+      keepUseAcrossReload();
+      real.location.reload();
+    },
   };
 
   // A vault marked discreet while its URL is the entry shown: that entry goes, before anything else is pushed.

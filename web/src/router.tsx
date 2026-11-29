@@ -7,6 +7,7 @@ import { useZonePreset } from "./calendar/preferences";
 import { errorText } from "./api/error-text";
 import { RouteError } from "./components/AppError";
 import { AuthScreen, primaryButtonClass } from "./components/form";
+import Opening from "./components/Opening";
 import PasswordPrompt from "./components/PasswordPrompt";
 import { followSession, useDiscreetMode, useLatestPathname } from "./discreet/hideAgain";
 import { discreetUrl, NEUTRAL, showsDiscreet } from "./discreet/neutralWindow";
@@ -97,7 +98,7 @@ function RequireSession({ children }: { children?: ReactNode }) {
   // when the session read again fails while offline (a refetch keeps its old data, but reports the error); without
   // the copy unlocked, the sign-in form opens it (§3a).
   if (offline && copyOpen) return children ?? <Outlet />;
-  if (session.isPending) return null;
+  if (session.isPending) return <Opening />;
   if (session.isError && !session.data && offline) return <Navigate to={`/signin?next=${encodeURIComponent(pathname())}`} replace />;
   // A 401 has already sent the app to sign-in. A read that failed after the session was in keeps the app: the session
   // it has still holds, and is read again (F-16). Without one, the failure is said, with a way to ask again.
@@ -121,7 +122,7 @@ function ConsentRoute() {
   const [params] = useSearchParams();
   const error = params.get("error");
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<Opening />}>
       {error !== null ? (
         <ConsentError code={error} />
       ) : (
@@ -140,8 +141,8 @@ export const routes: RouteObject[] = [
   {
     element: <Root />,
     errorElement: <RouteError />,
-    // Blank while a lazy page loads on the first visit.
-    HydrateFallback: () => null,
+    // The start screen while a lazy page loads on the first visit.
+    HydrateFallback: Opening,
     children: [
       { path: "/join", lazy: lazyPage(() => import("./routes/Join")) },
       // Signed in or not: without a session it says what to do first, and keeps the link's secret through sign-in.

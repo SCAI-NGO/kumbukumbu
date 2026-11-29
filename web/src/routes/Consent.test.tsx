@@ -50,6 +50,14 @@ afterEach(() => {
 });
 
 describe("Consent", () => {
+  it("says the notes are opening while the request is read", async () => {
+    vi.spyOn(performance, "now").mockReturnValue(500);
+    const fetch = api({ "GET /api/oauth/requests/r1": () => new Promise<Response>(() => {}) });
+    renderApp("/consent?request=r1");
+    await waitFor(() => expect(fetch.mock.calls.some(([r]) => (r as Request).url.endsWith("/api/oauth/requests/r1"))).toBe(true));
+    expect(screen.getByRole("status")).toHaveTextContent("Opening your notes…");
+  });
+
   it("shows exactly what is being connected", async () => {
     api();
     renderApp("/consent?request=r1");
