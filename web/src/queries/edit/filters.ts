@@ -9,8 +9,8 @@ import { isMap, isPair, isScalar, isSeq, parseDocument } from "yaml";
 
 export type Op = "is" | "is not" | "is empty" | "is in month" | "is before" | "is after" | "contains" | "is checked" | "is not checked";
 
-/** What a condition compares with: a value, a link to a note, or a parameter asked for when run (`this.x`, C4). */
-export type Operand = { value: string } | { link: string } | { ask: string };
+/** What a condition compares with: a text, a number, a link to a note, or a parameter asked for when run (`this.x`, C4). */
+export type Operand = { value: string } | { number: number } | { link: string } | { ask: string };
 
 export type Condition = { readonly kind: "condition"; readonly property: string; readonly op: Op; readonly operand: Operand | null };
 /** A filter the dialog doesn't read: an expression, or a nested group by its YAML. */
@@ -47,6 +47,10 @@ function operandText(operand: Operand | null, op: Op): string {
   if (operand === null) throw new Error(`"${op}" needs a value.`);
   if ("ask" in operand) return `this.${operand.ask}`;
   if ("link" in operand) return `link(${literal(operand.link)})`;
+  if ("number" in operand) {
+    if (!Number.isFinite(operand.number)) throw new Error("A number must be finite.");
+    return String(operand.number);
+  }
   if (op === "is in month") {
     if (!/^(1[0-2]|[1-9])$/.test(operand.value)) throw new Error("A month is a number from 1 to 12.");
     return operand.value;
@@ -81,6 +85,9 @@ function propertyOf(e: Expr): string | null {
 const isCall = (e: Expr, name: string, args: number): e is Extract<Expr, { kind: "call" }> =>
   e.kind === "call" && e.callee.kind === "name" && e.callee.name === name && e.args.length === args;
 const textOf = (e: Expr) => (e.kind === "literal" && e.value.kind === "text" ? e.value.text : null);
+// A number as written, a negative one included (the parser reads -2 as a minus before 2).
+const numberOf = (e: Expr): number | null =>
+  e.kind === "literal" && e.value.kind === "number" ? e.value.number : e.kind === "unary" && e.operator === "Negate" && e.operand.kind === "literal" && e.operand.value.kind === "number" ? -e.operand.value.number : null;
 const askOf = (e: Expr) => (e.kind === "member" && e.target.kind === "name" && e.target.name === "this" ? e.name : null);
 
 function operandOf(e: Expr, op: Op): Operand | null {
@@ -95,6 +102,8 @@ function operandOf(e: Expr, op: Op): Operand | null {
     const target = textOf(e.args[0]!);
     return target === null ? null : { link: target };
   }
+  const number = numberOf(e);
+  if (number !== null && (op === "is" || op === "is not")) return { number };
   const text = textOf(e);
   return text === null ? null : { value: text };
 }

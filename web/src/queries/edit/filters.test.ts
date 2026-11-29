@@ -30,6 +30,8 @@ describe("conditionText and reading it back", () => {
     [cond({ property: "done", op: "is checked" }), "done == true"],
     [cond({ property: "done", op: "is not checked" }), "done != true"],
     [cond({ property: "start date", op: "is empty" }), 'note["start date"].isEmpty()'],
+    [cond({ property: "hours", op: "is", operand: { number: 4.5 } }), "hours == 4.5"],
+    [cond({ property: "hours", op: "is not", operand: { number: -2 } }), "hours != -2"],
   ])("%o reads back from %s", (c, text) => {
     expect(conditionText(c)).toBe(text);
     const read = readFilters(`filters:\n  and:\n    - ${JSON.stringify(text)}\n`);
@@ -59,9 +61,9 @@ describe("readFilters", () => {
   });
 
   it("keeps a nested group as an expression, by its YAML", () => {
-    const read = readFilters("filters:\n  or:\n    - a == 1\n    - not:\n        - b\n") as Filters;
+    const read = readFilters("filters:\n  or:\n    - a >= 1\n    - not:\n        - b\n") as Filters;
     expect(read.match).toBe("or");
-    expect(read.items).toEqual([{ kind: "expression", text: "a == 1" }, { kind: "group", yaml: "not:\n  - b" }]);
+    expect(read.items).toEqual([{ kind: "expression", text: "a >= 1" }, { kind: "group", yaml: "not:\n  - b" }]);
   });
 
   it("refuses a root group it can't show", () => {
