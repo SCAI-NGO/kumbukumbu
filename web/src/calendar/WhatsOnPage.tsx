@@ -6,6 +6,7 @@ import { useMayChange } from "../api/notes";
 import { calendarUrl } from "../api/paths";
 import { FormError } from "../components/form";
 import { useDiscreet } from "../discreet/state";
+import NeedsConnection from "../offline/NeedsConnection";
 import { useWhatsOn, type EntryView, type WhatsOnView } from "./api";
 import { keptTagOf } from "./backLink";
 import { useClosing } from "./ClosedToast";
@@ -33,9 +34,11 @@ function WhatsOnFiltered({ inAddress }: { inAddress: boolean }) {
       <div className="flex justify-end">
         <TagFilter tag={tag} choose={choose} />
       </div>
-      {whatsOn.isPending && <p className="text-sm text-muted">Loading …</p>}
-      {whatsOn.isError && <p className="text-text">{errorText(whatsOn.error)}</p>}
-      {whatsOn.data && <WhatsOn view={whatsOn.data} kept={inAddress ? undefined : tag} />}
+      <NeedsConnection sentence="What's on needs a connection. It's back when you are.">
+        {whatsOn.isPending && <p className="text-sm text-muted">Loading …</p>}
+        {whatsOn.isError && <p className="text-text">{errorText(whatsOn.error)}</p>}
+        {whatsOn.data && <WhatsOn view={whatsOn.data} kept={inAddress ? undefined : tag} />}
+      </NeedsConnection>
     </>
   );
 }

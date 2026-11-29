@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useByok } from "../../api/notes";
+import { Outlet, useLocation } from "react-router-dom";
+import NeedsConnection from "../../offline/NeedsConnection";
 import TabbedWindow from "../../windows/TabbedWindow";
 import type { NavEntry } from "../../windows/WindowNav";
 import { useIsAdmin } from "../admin/AdminOnly";
@@ -27,6 +29,18 @@ const entries: NavEntry[] = [
 export default function SettingsWindow() {
   const external = useByok().data?.offered === true;
   const admin = useIsAdmin() === true;
+  const { pathname } = useLocation();
   const shown = entries.filter((e) => (e.match !== "/settings/external" || external) && (e.match !== "/settings/admin" || admin));
-  return <TabbedWindow title="Settings" entries={shown} />;
+  return (
+    <TabbedWindow title="Settings" entries={shown}>
+      {/* Offline, Offline itself is the one page that works (offline mode design §3a). */}
+      {pathname.startsWith("/settings/offline") ? (
+        <Outlet />
+      ) : (
+        <NeedsConnection sentence="These settings need a connection. They're back when you are.">
+          <Outlet />
+        </NeedsConnection>
+      )}
+    </TabbedWindow>
+  );
 }

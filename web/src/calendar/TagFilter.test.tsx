@@ -165,7 +165,7 @@ describe("the tag filter of What's on, while discreet vaults are shown", () => {
 
   it("a tag in the address before they were shown stays shown", async () => {
     const { asked } = whatsOnServer();
-    const router = renderApp("/whats-on?tag=kumbu");
+    const router = renderApp("/me/whats-on?tag=kumbu");
     await waitFor(() => expect(useDiscreet.getState().revealed).toBe(true));
     expect(await screen.findByRole("button", { name: "#kumbu (show everything)" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Zahnarzt" })).not.toBeInTheDocument();

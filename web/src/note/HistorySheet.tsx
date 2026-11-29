@@ -15,6 +15,7 @@ import { ago } from "./AgentBanner";
 import { lineDiff } from "./lineDiff";
 import MarkdownView from "./MarkdownView";
 import { maskedBody } from "./comments";
+import NeedsConnection from "../offline/NeedsConnection";
 
 const noop = () => {};
 
@@ -27,6 +28,9 @@ type Props = { path: string; onClose(): void; onRestored?(): void };
 export default function HistorySheet(props: Props) {
   return isAttachment(props.path) ? <FileHistory {...props} /> : <NoteHistory {...props} />;
 }
+
+/** Left open while offline, the history's place says so (offline mode design §3a). */
+const OFFLINE = "History needs a connection. It's back when you are.";
 
 const rowText = (v: HistoryEntry) => (
   <>
@@ -54,33 +58,37 @@ function NoteHistory({ path, onClose, onRestored = onClose }: Props) {
   if (chosen) {
     return (
       <Sheet title={chosen.current ? "Current version" : timeText(chosen.writtenAt)} onClose={onClose} onBack={() => setChosen(null)} backLabel="All versions">
-        <VersionView path={path} entry={chosen} expected={history.data?.[0]?.version} onBack={() => setChosen(null)} onRestored={onRestored} />
+        <NeedsConnection sentence={OFFLINE}>
+          <VersionView path={path} entry={chosen} expected={history.data?.[0]?.version} onBack={() => setChosen(null)} onRestored={onRestored} />
+        </NeedsConnection>
       </Sheet>
     );
   }
   return (
     <Sheet title="History" onClose={onClose}>
-      <p className="text-sm text-text-body">
-        Up to 10 earlier versions of {titleOf(path)} are kept. Writes close together in time by one writer count as one version. Restoring one makes it
-        the current version again; the version it replaces stays here.
-      </p>
-      {history.isPending && <p className="text-sm text-muted">Loading the versions …</p>}
-      {history.isError && <FormError>{errorFor(history.error)}</FormError>}
-      {history.data && (
-        <ul aria-label="Versions" className="flex flex-col gap-1.5">
-          {history.data.map((v, i) => (
-            <li key={`${i}-${v.version}`}>
-              <button
-                type="button"
-                onClick={() => setChosen(v)}
-                className="flex min-h-12 w-full flex-col items-start gap-0.5 rounded-[12px] border border-line bg-surface-2 px-3.5 py-2 text-left focus-visible:outline-2 focus-visible:outline-accent"
-              >
-                {rowText(v)}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <NeedsConnection sentence={OFFLINE}>
+        <p className="text-sm text-text-body">
+          Up to 10 earlier versions of {titleOf(path)} are kept. Writes close together in time by one writer count as one version. Restoring one makes it
+          the current version again; the version it replaces stays here.
+        </p>
+        {history.isPending && <p className="text-sm text-muted">Loading the versions …</p>}
+        {history.isError && <FormError>{errorFor(history.error)}</FormError>}
+        {history.data && (
+          <ul aria-label="Versions" className="flex flex-col gap-1.5">
+            {history.data.map((v, i) => (
+              <li key={`${i}-${v.version}`}>
+                <button
+                  type="button"
+                  onClick={() => setChosen(v)}
+                  className="flex min-h-12 w-full flex-col items-start gap-0.5 rounded-[12px] border border-line bg-surface-2 px-3.5 py-2 text-left focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  {rowText(v)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </NeedsConnection>
     </Sheet>
   );
 }
@@ -239,65 +247,69 @@ function FileHistory({ path, onClose, onRestored = onClose }: Props) {
   if (chosen) {
     return (
       <Sheet title={chosen.current ? "Current version" : timeText(chosen.writtenAt)} onClose={onClose} onBack={() => setChosen(null)} backLabel="All versions">
-        <p className="text-sm text-muted">
-          By {chosen.writer}
-          {chosen.writerKind === "device" && " (Obsidian device)"}, {ago(chosen.writtenAt)} · {sizeText(Number(chosen.size))}
-        </p>
-        <CompareFiles
-          path={path}
-          kind={fileKindOfEntry(chosen)}
-          sides={
-            chosen.current
-              ? [{ label: "This version", version: null, size: Number(chosen.size) }]
-              : [
-                  { label: "This version", version: chosen.version, size: Number(chosen.size) },
-                  { label: "Now", version: null, size: history.data?.[0] ? Number(history.data[0].size) : undefined },
-                ]
-          }
-        />
-        <RestoreBar
-          path={path}
-          entry={chosen}
-          expected={history.data?.[0]?.version}
-          same={chosen.version === history.data?.[0]?.version}
-          what="this version"
-          onBack={() => setChosen(null)}
-          onRestored={onRestored}
-        />
+        <NeedsConnection sentence={OFFLINE}>
+          <p className="text-sm text-muted">
+            By {chosen.writer}
+            {chosen.writerKind === "device" && " (Obsidian device)"}, {ago(chosen.writtenAt)} · {sizeText(Number(chosen.size))}
+          </p>
+          <CompareFiles
+            path={path}
+            kind={fileKindOfEntry(chosen)}
+            sides={
+              chosen.current
+                ? [{ label: "This version", version: null, size: Number(chosen.size) }]
+                : [
+                    { label: "This version", version: chosen.version, size: Number(chosen.size) },
+                    { label: "Now", version: null, size: history.data?.[0] ? Number(history.data[0].size) : undefined },
+                  ]
+            }
+          />
+          <RestoreBar
+            path={path}
+            entry={chosen}
+            expected={history.data?.[0]?.version}
+            same={chosen.version === history.data?.[0]?.version}
+            what="this version"
+            onBack={() => setChosen(null)}
+            onRestored={onRestored}
+          />
+        </NeedsConnection>
       </Sheet>
     );
   }
   return (
     <Sheet title="History" onClose={onClose}>
-      <p className="text-sm text-text-body">
-        Up to 10 earlier versions of {titleOf(path)} are kept. Tap a picture to see that version full screen. Restoring one makes it the current version
-        again; the version it replaces stays here.
-      </p>
-      {history.isPending && <p className="text-sm text-muted">Loading the versions …</p>}
-      {history.isError && <FormError>{errorFor(history.error)}</FormError>}
-      {history.data && (
-        <ul aria-label="Versions" className="flex flex-col gap-1.5">
-          {history.data.map((v, i) => (
-            <li key={`${i}-${v.version}`} className="flex items-stretch gap-1 rounded-[12px] border border-line bg-surface-2 p-1.5">
-              <button
-                type="button"
-                aria-label={v.current ? "Show the current version" : `Show the version of ${timeText(v.writtenAt)}`}
-                onClick={() => show(v)}
-                className="relative size-16 flex-none overflow-hidden rounded-[8px] bg-surface focus-visible:outline-2 focus-visible:outline-accent"
-              >
-                <Thumbnail vault={vaultOf(path)} path={path} kind={fileKindOfEntry(v)} at={v.current ? {} : { version: v.version }} size={Number(v.size)} />
-              </button>
-              <button
-                type="button"
-                onClick={() => setChosen(v)}
-                className="flex min-h-12 min-w-0 flex-1 flex-col items-start justify-center gap-0.5 rounded-[8px] px-2 text-left focus-visible:outline-2 focus-visible:outline-accent"
-              >
-                {rowText(v)}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <NeedsConnection sentence={OFFLINE}>
+        <p className="text-sm text-text-body">
+          Up to 10 earlier versions of {titleOf(path)} are kept. Tap a picture to see that version full screen. Restoring one makes it the current version
+          again; the version it replaces stays here.
+        </p>
+        {history.isPending && <p className="text-sm text-muted">Loading the versions …</p>}
+        {history.isError && <FormError>{errorFor(history.error)}</FormError>}
+        {history.data && (
+          <ul aria-label="Versions" className="flex flex-col gap-1.5">
+            {history.data.map((v, i) => (
+              <li key={`${i}-${v.version}`} className="flex items-stretch gap-1 rounded-[12px] border border-line bg-surface-2 p-1.5">
+                <button
+                  type="button"
+                  aria-label={v.current ? "Show the current version" : `Show the version of ${timeText(v.writtenAt)}`}
+                  onClick={() => show(v)}
+                  className="relative size-16 flex-none overflow-hidden rounded-[8px] bg-surface focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <Thumbnail vault={vaultOf(path)} path={path} kind={fileKindOfEntry(v)} at={v.current ? {} : { version: v.version }} size={Number(v.size)} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChosen(v)}
+                  className="flex min-h-12 min-w-0 flex-1 flex-col items-start justify-center gap-0.5 rounded-[8px] px-2 text-left focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  {rowText(v)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </NeedsConnection>
     </Sheet>
   );
 }
