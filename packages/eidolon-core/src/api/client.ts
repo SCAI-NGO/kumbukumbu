@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Kumbu² REST API over an injected HTTP function: requestUrl in Obsidian, fetch in Node.
 import {
-  AuthError, OfflineError, RejectedError, VaultChangedError,
+  AuthError, OfflineError, RejectedError, VaultChangedError, VaultGoneError,
   type DeleteResult, type FileDeleteResult, type FilePutResult, type ListedVault, type MoveResult, type PutResult, type RemoteApi,
   type RemoteEntry, type RemoteFile, type RemoteNote, type Version, type VersionsAnswer,
 } from "../engine/ports";
@@ -52,7 +52,7 @@ export class KumbuApi implements RemoteApi {
     if (r.status === 304) {
       return { full: true, entries: [], cursor: "", state, damaged: 0, unchanged: true, attachments: this.attachments === true };
     }
-    if (r.status === 404) throw new AuthError(errorOf(r) ?? `This key can't open the vault ${this.vault} any more.`);
+    if (r.status === 404) throw new VaultGoneError(errorOf(r) ?? `This key can't open the vault ${this.vault} any more.`);
     expectOk(r);
     const view = parse<VersionsView>(r);
     this.attachments = view.attachments === true;
@@ -88,7 +88,7 @@ export class KumbuApi implements RemoteApi {
     if (r.status === 404) {
       // With a base, 404 is the note gone (the server's answer to a version it can't find): create it anew.
       if (base !== null) return this.put(path, content, null);
-      throw new AuthError(errorOf(r) ?? `This key can't open the vault ${this.vault} any more.`);
+      throw new VaultGoneError(errorOf(r) ?? `This key can't open the vault ${this.vault} any more.`);
     }
     expectOk(r);
     return { ok: true, version: parse<NoteView>(r).version };

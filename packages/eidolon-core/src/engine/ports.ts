@@ -24,6 +24,11 @@ export type FileDeleteResult = { ok: true } | { ok: false; conflict: { version: 
 /** 401, or a 403 without a refusal's code: the key expired or was revoked. */
 export class AuthError extends Error {}
 /**
+ * A vault's 404: this key or session can't open the vault any more, while the session itself may be fine. A host that
+ * tells the two apart (`onVaultGone`) treats the vault as gone; to any other it is an AuthError, as before.
+ */
+export class VaultGoneError extends AuthError {}
+/**
  * 400/413 (and pairing's 404/409/429): the server's sentence is the message.
  * status 403: a refusal, a 403 with a code (read-only, structural, closing, owner-inactive, or one newer than this plugin).
  */

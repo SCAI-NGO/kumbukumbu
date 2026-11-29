@@ -23,7 +23,7 @@ export const fakeClock: Clock = {
 
 export interface Harness {
   engine: SyncEngine; server: FakeServer; files: FakeFiles; state: MemoryState;
-  conflicts: [string, string][]; cameBack: [string, CameBack][]; authLost: number; statuses: SyncStatus[]; firstSyncsDone: FirstSyncSummary[]; cancelled: number;
+  conflicts: [string, string][]; cameBack: [string, CameBack][]; authLost: number; vaultGone: number; statuses: SyncStatus[]; firstSyncsDone: FirstSyncSummary[]; cancelled: number;
 }
 
 /**
@@ -39,6 +39,8 @@ export async function harness(o: {
   oldServer?: boolean;
   /** The host's fetch policy (FetchPolicy.wantBytes); none fetches every attachment under the limit. */
   wantBytes?: (path: string, size: number | null) => boolean;
+  /** The host tells a vault gone from a session lost (the web app does; the Obsidian plugin doesn't). */
+  vaultGone?: boolean;
 } = {}): Promise<Harness> {
   vi.useFakeTimers({ now: new Date(2026, 9, 27, 10, 15), toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
   const server = new FakeServer(() => Date.now());
@@ -55,13 +57,14 @@ export async function harness(o: {
   for (const [p, t] of Object.entries(o.remoteOnly ?? {})) await server.seed(p, t);
   for (const [p, b] of Object.entries(o.remoteFiles ?? {})) await server.seedFile(p, b);
   const state = new MemoryState({ bases, cursor: null, lastFullAt: null, lastSyncAt: null });
-  const h: Harness = { engine: undefined as unknown as SyncEngine, server, files, state, conflicts: [], cameBack: [], authLost: 0, statuses: [], firstSyncsDone: [], cancelled: 0 };
+  const h: Harness = { engine: undefined as unknown as SyncEngine, server, files, state, conflicts: [], cameBack: [], authLost: 0, vaultGone: 0, statuses: [], firstSyncsDone: [], cancelled: 0 };
   h.engine = new SyncEngine({
     vault: "Work", device: "Laptop", local: files, remote: server, state, clock: fakeClock,
     onStatus: (s) => h.statuses.push(s),
     onConflict: (original, copy) => h.conflicts.push([original, copy]),
     onCameBack: (path, why) => h.cameBack.push([path, why]),
     onAuthLost: () => { h.authLost++; },
+    ...(o.vaultGone === true ? { onVaultGone: () => { h.vaultGone++; } } : {}),
     onFirstSyncDone: (summary) => h.firstSyncsDone.push(summary),
     onFirstSyncCancelled: () => { h.cancelled++; },
     ...(o.wantBytes === undefined ? {} : { fetchPolicy: { wantBytes: o.wantBytes } }),

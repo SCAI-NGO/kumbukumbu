@@ -184,6 +184,9 @@ export class MirrorEngines {
           onConflict: (original, copy) => o.onConflict?.(ref.id, original, copy),
           onCameBack: (path, came) => o.onConflict?.(ref.id, path, path, came),
           onAuthLost: () => o.onAuthLost?.(),
+          // Gone for this session, not the session lost: the vault list says what is left, and a vault it leaves out goes
+          // from the copy as any other (onLeft).
+          onVaultGone: () => void this.refresh().catch(() => {}),
           // A failed list changes nothing: the engine's own retry comes, and so does the next refresh.
           onVaultChanged: () => void this.refresh().catch(() => {}),
           fetchPolicy: vault.downloadOrder(() => void sync.check(true), (path) => wanted(o.mirror.choice, vault, path)),

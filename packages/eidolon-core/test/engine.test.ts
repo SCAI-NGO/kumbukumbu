@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { AuthError, OfflineError, RejectedError } from "../src/engine/ports";
+import { AuthError, OfflineError, RejectedError, VaultGoneError } from "../src/engine/ports";
 import { versionOf } from "../src/engine/version";
 import { harness, settle, waitFor } from "./fakes/harness";
 
@@ -458,6 +458,24 @@ describe("not synced", () => {
     await settle(h, 30 * 60_000);
     await h.engine.check(false);
     expect(h.server.calls).toEqual([]);
+    expect(h.authLost).toBe(1);
+  });
+
+  test("a vault's 404 tells a host that listens that the vault is gone, not the session, and stops", async () => {
+    const h = await harness({ synced: { "a.md": "one" }, vaultGone: true });
+    h.server.failNext("versions", new VaultGoneError("This key can't open the vault Work any more."));
+    await h.engine.check(false);
+    expect(h.vaultGone).toBe(1);
+    expect(h.authLost).toBe(0);
+    await settle(h, 30 * 60_000);
+    await h.engine.check(true);
+    expect(h.server.calls.map((c) => c.method)).toEqual(["versions"]);
+  });
+
+  test("a vault's 404 is a lost key to a host that doesn't tell the two apart", async () => {
+    const h = await harness({ synced: { "a.md": "one" } });
+    h.server.failNext("versions", new VaultGoneError("This key can't open the vault Work any more."));
+    await h.engine.check(false);
     expect(h.authLost).toBe(1);
   });
 
