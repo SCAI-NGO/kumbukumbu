@@ -51,6 +51,26 @@ Two dependencies, both permissive and pure JavaScript:
 - `yaml` (ISC) reads frontmatter, bases and `params:` so that each scalar stays its source text and style, which is what the typing rules need (a quoted `"2026-11-03"` stays text); aliases are resolved under a budget, so an anchor bomb is an error, not a hang.
 - `re2js` (MIT) is RE2 in JavaScript: a pattern in a query is anyone's input, and matching must take linear time so that a query note in a shared vault cannot hang a tab ([ADR 0034](../../docs/adr/0034-offline-queries-match-regular-expressions-in-linear-time.md)). The browser's `RegExp` is never used on a query's pattern. Only the subset `regexShape.ts` accepts reaches it; the rest is null.
 
+## The published package
+
+Published to npm as `@second-circuit/eidolon` (ADR 0037): JavaScript with type declarations, ES2022 modules, built by `pnpm package` into `dist/package`. A host imports an entry point, never a file below it:
+
+| Entry point | What |
+|---|---|
+| `@second-circuit/eidolon/engine` | `SyncEngine`, its options and the ports a host implements; `attachmentKind`, `isMarker`, `versionOf` |
+| `@second-circuit/eidolon/api` | `KumbuApi`, the REST client, and its types |
+| `@second-circuit/eidolon/live` | The "vault changed" hints |
+| `@second-circuit/eidolon/host` | `VaultHost`, one engine per mirrored vault |
+| `@second-circuit/eidolon/store` | The sealed store, its ports, the device's choice, the idle lock, the writer |
+| `@second-circuit/eidolon/links` | Link resolution, the API's `LinkView`, a file's kind and media type |
+| `@second-circuit/eidolon/read` | Reading, links and words search over an unlocked copy |
+| `@second-circuit/eidolon/mode` | The offline mode's state machine, shared across tabs |
+| `@second-circuit/eidolon/query` | Properties, bases and query notes |
+
+Each is its folder's `index.ts`, which names what is public; the rest is internal and may change in any version. The version is the package's own, semantic and 0.x until a second host runs on it: while it is 0.x, a breaking change raises the minor. Kumbu²'s web app uses the workspace's sources, never the published package.
+
+A release: raise `version` in `package.json` in a pull request, then tag its merge commit `eidolon-vX.Y.Z` and push the tag. `.github/workflows/publish-eidolon.yml` tests, builds and publishes it with npm's trusted publishing and provenance; no token is stored.
+
 ## Licence
 
 LGPL-3.0-or-later ([COPYING.LESSER](COPYING.LESSER), with the GPL it builds on in [COPYING](COPYING)): other programs may use the library whatever their own licence, and changes to the library itself stay free. The rest of Kumbu² is AGPL-3.0-or-later. Decided in [ADR 0037](../../docs/adr/0037-eidolon-is-published-from-the-kumbu-repository.md).

@@ -36,6 +36,7 @@ pnpm -C web test --run
 pnpm -C web build
 pnpm -C packages/eidolon-core test         # the Eidolon core, with its boundary check
 pnpm -C packages/eidolon-core build
+pnpm -C packages/eidolon-core package      # the published package, @second-circuit/eidolon, into its dist/package
 ```
 
 `web/` and `packages/eidolon-core` are one pnpm workspace with one `pnpm-lock.yaml` at the root (the install above installs both); `pdf/` keeps its own, so install it with `pnpm -C pdf install --ignore-workspace`. The Eidolon core imports nothing of React, `web/` or Obsidian and sees no DOM types; the host reaches it through ports (offline mode design §2a). Its sync part (`src/engine`, `src/api`, `src/live` and the test fakes) is vendored into the Obsidian plugin (`kumbu-obsidian`), which checks its copy against a commit named in its `eidolon-core.json`: change the sync code here, then move the plugin's copy.
@@ -76,6 +77,8 @@ Only when the maintainer asks for a release.
 A pre-release, for trying a build on a server pinned to it before the release: an annotated tag `vX.Y.Z-pre.N` (`-m "Kumbu² X.Y.Z-pre.N"`) on a `master` commit, without a release pull request; the version comes from the tag, `:latest` stays where it is, and `:prerelease` (which staging follows, as it moves on every version tag) moves to it.
 
 The Obsidian plugin is versioned on its own; it only changes version when its code changes.
+
+The Eidolon core is versioned on its own too, as `@second-circuit/eidolon` on npm (ADR 0037): raise `version` in `packages/eidolon-core/package.json` in a pull request, then on the maintainer's yes the tag `eidolon-vX.Y.Z` on its merge commit; `publish-eidolon.yml` publishes it with npm's trusted publishing, no token stored.
 
 ## Dependabot
 
