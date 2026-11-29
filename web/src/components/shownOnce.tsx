@@ -36,13 +36,15 @@ export function LeaveDialog({
   title,
   text,
   leaveLabel = "Leave without it",
+  stayLabel = "Stay",
   onStay,
   onLeave,
 }: {
   id: string;
   title: string;
-  text: string;
+  text?: string;
   leaveLabel?: string;
+  stayLabel?: string;
   onStay(): void;
   onLeave(): void;
 }) {
@@ -59,10 +61,10 @@ export function LeaveDialog({
         <h2 id={id} className="text-lg font-bold text-text">
           {title}
         </h2>
-        <p className="text-text-body">{text}</p>
+        {text && <p className="text-text-body">{text}</p>}
         <div className="flex gap-3">
           <button type="button" onClick={onStay} className={`${primaryButtonClass} flex-1`}>
-            Stay
+            {stayLabel}
           </button>
           <button type="button" onClick={onLeave} className={`${secondaryButtonClass} flex-1`}>
             {leaveLabel}

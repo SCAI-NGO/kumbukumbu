@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useRef, useState } from "react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { blockAt } from "./blockAt";
+import { useBlockEditor } from "./BlockOverlay";
+
+afterEach(() => {
+  cleanup();
+  delete (document as { execCommand?: unknown }).execCommand;
+});
+
+/** jsdom has no execCommand: a stand-in that, as a browser without `insertText`, leaves `apply` to `setRangeText`. */
+function stubExecCommand() {
+  const exec = vi.fn(() => false);
+  Object.defineProperty(document, "execCommand", { value: exec, configurable: true });
+  return exec;
+}
+
+/** A textarea and a button that opens the block at its caret, as the editor's toolbar does. */
+function Harness({ initial }: { initial: string }) {
+  const [value, setValue] = useState(initial);
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  const editor = useBlockEditor(textarea, setValue);
+  const open = () => {
+    const area = textarea.current!;
+    const block = blockAt(area.value, area.selectionStart, area.selectionEnd)!;
+    editor.edit(block.kind === "table" ? "table" : "formula", block);
+  };
+  return (
+    <>
+      <textarea aria-label="Markdown source" ref={textarea} value={value} onChange={(e) => setValue(e.target.value)} />
+      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={open}>
+        Edit
+      </button>
+      {editor.overlay}
+    </>
+  );
+}
+
+/** Opens the block at `caret` of `text` and returns the source textarea and the stub editor's. */
+async function open(text: string, caret: number) {
+  render(
+    <MemoryRouter>
+      <Harness initial={text} />
+    </MemoryRouter>,
+  );
+  const area = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Markdown source" });
+  area.focus();
+  area.setSelectionRange(caret, caret);
+  await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+  return { area, block: screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Block source" }) };
+}
+
+const table = "Before\n\n> | a | b |\n> |---|---|\n> | 1 | 2 |\n\nAfter";
+
+describe("the block overlay", () => {
+  it("opens a robust window named for the block, the block's text in its editor without the prefix", async () => {
+    const { block } = await open(table, 12);
+    const dialog = screen.getByRole("dialog", { name: "Table" });
+    expect(dialog).toHaveAttribute("data-frame", "robust");
+    expect(block).toHaveValue("| a | b |\n|---|---|\n| 1 | 2 |");
+    expect(block).toHaveFocus();
+  });
+
+  it("names a formula's window Formula", async () => {
+    await open("see $x^2$ here", 6);
+    expect(screen.getByRole("dialog", { name: "Formula" })).toBeInTheDocument();
+  });
+
+  it.each(["Cancel", "Escape", "Close"])("%s without a change closes at once, the caret where it was", async (how) => {
+    const { area } = await open(table, 12);
+    if (how === "Escape") await userEvent.keyboard("{Escape}");
+    else await userEvent.click(screen.getByRole("button", { name: how }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(area).toHaveValue(table);
+    expect(area).toHaveFocus();
+    expect([area.selectionStart, area.selectionEnd]).toEqual([12, 12]);
+  });
+
+  it("with a change asks once: Keep editing stays with the text, Discard closes without a write", async () => {
+    const { area, block } = await open(table, 12);
+    await userEvent.type(block, "x");
+    await userEvent.keyboard("{Escape}");
+    const question = screen.getByRole("alertdialog", { name: "Discard your changes to this table?" });
+    await userEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(question).not.toBeInTheDocument();
+    expect(block).toHaveValue("| a | b |\n|---|---|\n| 1 | 2 |x");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(screen.getByRole("button", { name: "Discard" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(area).toHaveValue(table);
+    expect([area.selectionStart, area.selectionEnd]).toEqual([12, 12]);
+  });
+
+  it("asks of a formula about the formula", async () => {
+    const { block } = await open("see $x^2$ here", 6);
+    await userEvent.type(block, "+1");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("alertdialog", { name: "Discard your changes to this formula?" })).toBeInTheDocument();
+  });
+
+  it("a change undone is no change", async () => {
+    const { block } = await open("see $x^2$ here", 6);
+    await userEvent.type(block, "+{Backspace}");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("Done writes the text once, as typing, with the prefix on every line, the caret at the block's end", async () => {
+    const exec = stubExecCommand();
+    const { area, block } = await open(table, 12);
+    await userEvent.clear(block);
+    await userEvent.type(block, "| a |{Enter}|---|{Enter}| 3 |");
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    const written = "Before\n\n> | a |\n> |---|\n> | 3 |\n\nAfter";
+    expect(area).toHaveValue(written);
+    expect(exec).toHaveBeenCalledTimes(1);
+    expect(exec).toHaveBeenCalledWith("insertText", false, "| a |\n> |---|\n> | 3 |");
+    expect(area).toHaveFocus();
+    const end = written.indexOf("\n\nAfter");
+    expect([area.selectionStart, area.selectionEnd]).toEqual([end, end]);
+  });
+
+  it("Ctrl+Enter is Done", async () => {
+    const { area, block } = await open("see $x^2$ here", 6);
+    await userEvent.type(block, "+1");
+    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(area).toHaveValue("see $x^2+1$ here");
+  });
+
+  it("Done without a change writes nothing and leaves the caret at the block's end", async () => {
+    const exec = stubExecCommand();
+    const { area } = await open("see $x^2$ here", 6);
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(exec).not.toHaveBeenCalled();
+    expect(area).toHaveValue("see $x^2$ here");
+    expect([area.selectionStart, area.selectionEnd]).toEqual([8, 8]);
+  });
+
+  it("doesn't write over text that changed in the block meanwhile", async () => {
+    const { area, block } = await open("see $x^2$ here", 6);
+    await userEvent.type(block, "+1");
+    area.value = "see $y^2$ here";
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("changed");
+    expect(area).toHaveValue("see $y^2$ here");
+  });
+});
