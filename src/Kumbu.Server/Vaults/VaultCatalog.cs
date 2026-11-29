@@ -430,7 +430,7 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
             var meta = VaultCrypto.Seal(VaultCrypto.Derive(vaultKey, "kumbu/v1/content", []), JsonSerializer.SerializeToUtf8Bytes(new VaultMeta(name)), $"vault:{id}");
             var doc = new VaultDocument { Id = id, Meta = meta, CreatedAt = Now, Kind = kind };
             using var session = await StartSessionAsync(ct);
-            await session.WithTransactionAsync(
+            await session.RunTransactionAsync(
                 async (s, token) =>
                 {
                     // A real write to the owner's document, in the vault's transaction: it conflicts with a deletion of
@@ -896,7 +896,7 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
             using (var session = await StartSessionAsync(ct))
             {
                 // WithTransactionAsync retries a write conflict, e.g. with lastUsedAt written on a key or session in use.
-                deleted = await session.WithTransactionAsync(
+                deleted = await session.RunTransactionAsync(
                     async (s, token) =>
                     {
                         // What must read the vaults before they go (the members' notices), in the same transaction.
@@ -1444,7 +1444,7 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
             using var session = await StartSessionAsync(ct);
             try
             {
-                await session.WithTransactionAsync(
+                await session.RunTransactionAsync(
                     async (s, token) =>
                     {
                         var slot = await Slots.Find(s, f.Eq(x => x.Kind, SlotDocument.User) & f.Eq(x => x.Vault, vault.Id) & f.Eq(x => x.Lookup, UserLookup(userKey, userId))).FirstOrDefaultAsync(token)

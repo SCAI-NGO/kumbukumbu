@@ -175,7 +175,7 @@ public sealed class OAuthTokens(
         var connected = new ConnectedClient(client.Name, client.Host, client.Verified);
 
         using var session = await catalog.StartSessionAsync(ct);
-        await session.WithTransactionAsync(
+        await session.RunTransactionAsync(
             async (s, token) =>
             {
                 // Read in the transaction, and written in it (the client, below): the owner's Revoke or a rights change,
@@ -259,7 +259,7 @@ public sealed class OAuthTokens(
         var refreshId = NewTokenId();
         var reused = false;
         using var session = await catalog.StartSessionAsync(ct);
-        var result = await session.WithTransactionAsync(
+        var result = await session.RunTransactionAsync(
             async (s, token) =>
             {
                 reused = false;
@@ -612,7 +612,7 @@ public sealed class OAuthTokens(
         var clientHost = await clients.HostAsync(found.ClientId, ct);
 
         using var session = await catalog.StartSessionAsync(ct);
-        var revoked = await session.WithTransactionAsync(
+        var revoked = await session.RunTransactionAsync(
             async (s, t) =>
             {
                 var current = await Docs.Find(s, d => d.Id == found.Id).FirstOrDefaultAsync(t);

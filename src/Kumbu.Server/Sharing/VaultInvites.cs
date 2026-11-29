@@ -95,7 +95,7 @@ public sealed partial class Memberships
         CryptographicOperations.ZeroMemory(secretBytes);
 
         using var session = await catalog.StartSessionAsync(ct);
-        await session.WithTransactionAsync(
+        await session.RunTransactionAsync(
             async (s, token) =>
             {
                 await MembershipsChangedAsync(s, vaultId, token);
@@ -180,7 +180,7 @@ public sealed partial class Memberships
         using var session = await catalog.StartSessionAsync(ct);
         try
         {
-            await session.WithTransactionAsync(
+            await session.RunTransactionAsync(
                 async (s, token) =>
                 {
                     var now = Now;
@@ -269,7 +269,7 @@ public sealed partial class Memberships
         var vaultKey = await catalog.OwnerVaultKeyAsync(ownerId, ownerKey, vaultId, ct);
         var f = Builders<MembershipDocument>.Filter;
         using var session = await catalog.StartSessionAsync(ct);
-        await session.WithTransactionAsync(
+        await session.RunTransactionAsync(
             async (s, token) =>
             {
                 await MembershipsChangedAsync(s, vaultId, token);
@@ -311,7 +311,7 @@ public sealed partial class Memberships
         await EnsureReadyAsync(ct);
         var f = Builders<MembershipDocument>.Filter;
         using var session = await catalog.StartSessionAsync(ct);
-        await session.WithTransactionAsync(
+        await session.RunTransactionAsync(
             async (s, token) =>
             {
                 var ended = await Docs.UpdateOneAsync(
@@ -370,7 +370,7 @@ public sealed partial class Memberships
     private async Task<bool> LapseAsync(string membershipId, FilterDefinition<MembershipDocument> which, string slotKind, DateTime now, CancellationToken ct)
     {
         using var session = await catalog.StartSessionAsync(ct);
-        var lapsed = await session.WithTransactionAsync(
+        var lapsed = await session.RunTransactionAsync(
             async (s, token) =>
             {
                 var ended = await Docs.UpdateOneAsync(
