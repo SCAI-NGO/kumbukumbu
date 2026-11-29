@@ -5,6 +5,7 @@ import type { Cell, QueryRun, RunRow } from "./contract";
 export const link = (path: string): Cell => ({ t: "link", path, display: null, resolved: true });
 export const text = (v: string): Cell => ({ t: "text", v });
 export const num = (v: number): Cell => ({ t: "number", v });
+export const checkbox = (v: boolean): Cell => ({ t: "checkbox", v });
 export const date = (v: string): Cell => ({ t: "date", v, time: false });
 
 export function row(path: string, cells: Cell[]): RunRow {

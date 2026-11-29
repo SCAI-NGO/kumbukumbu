@@ -36,6 +36,8 @@ function theirWords(property: string, now: Cell): string {
   return text === "" ? `cleared its ${property}` : `set its ${property} to '${text}'`;
 }
 
+const hasLink = (cell: Cell): boolean => cell.t === "link" || (cell.t === "list" && cell.v.some(hasLink));
+
 type Conflict = { now: Cell; value: YamlValue; content: string; version: string };
 
 export default function EditableCell(props: { path: string; property: string; cell: Cell; declared: PropertyType | null; types: ReadonlyMap<string, PropertyType> }) {
@@ -185,7 +187,8 @@ export default function EditableCell(props: { path: string; property: string; ce
             setDraft(fieldText(shown));
           }}
         >
-          <CellView cell={shown} />
+          {/* A link can't sit inside a button: a linked value shows as its name here, and opens from its note. */}
+          {hasLink(shown) ? text : <CellView cell={shown} />}
         </button>
         {saidLine}
       </>
