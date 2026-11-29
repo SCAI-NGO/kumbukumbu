@@ -4,6 +4,7 @@
 // dialog created and no condition asks for any more simply isn't written.
 import type { PropertyType } from "eidolon-core/query/propertyTypes";
 import { editBaseBlock, editFrontmatter, frontmatterOf, getIn, setIn, type YamlValue } from "./baseYaml";
+import { writeView, type ViewDraft } from "./views";
 import { NO_OPERAND, writeFilters, type Condition, type FilterItem, type Filters, type Op } from "./filters";
 
 /** The operators a property's type offers (C3); an undeclared one as a text. */
@@ -37,17 +38,26 @@ function paramSpec(c: Condition, type: PropertyType | null): { [key: string]: Ya
 }
 
 /**
- * The note with the base block at `block` changed from the filters `before` (as read) to `after`, and the parameters
- * `after` asks for that the note doesn't have created, with `type: query` (C4). Rows still missing a value are left
- * out. Throws `BaseYamlError` where the YAML can't be written surgically.
+ * The note with the base block at `block` changed: its filters from `before` (as read) to `after`, and views, each
+ * where given; and the parameters the filters ask for that the note doesn't have created, with `type: query` (C4).
+ * Rows still missing a value are left out. Throws `BaseYamlError` where the YAML can't be written surgically.
  */
-export function saveDraft(content: string, block: number, before: Filters, after: Filters, typeOf: (property: string) => PropertyType | null): string {
-  const complete: Filters = { ...after, items: after.items.filter(isComplete) };
-  let out = editBaseBlock(content, block, (yaml) => writeFilters(yaml, before, complete));
+export function saveDraft(
+  content: string,
+  block: number,
+  change: { filters?: { before: Filters; after: Filters }; views?: ReadonlyArray<{ index: number; before: ViewDraft; after: ViewDraft }> },
+  typeOf: (property: string) => PropertyType | null,
+): string {
+  const { filters, views = [] } = change;
+  const complete: Filters | null = filters ? { ...filters.after, items: filters.after.items.filter(isComplete) } : null;
+  let out = editBaseBlock(content, block, (yaml) => {
+    const filtered = filters && complete ? writeFilters(yaml, filters.before, complete) : yaml;
+    return views.reduce((y, v) => writeView(y, v.index, v.before, v.after), filtered);
+  });
 
   const declared = getIn(frontmatterOf(content), ["params"]);
   const has = (name: string) => declared !== null && typeof declared === "object" && Object.hasOwn(declared, name);
-  const missing = complete.items.filter((i): i is Condition => i.kind === "condition" && i.operand !== null && "ask" in i.operand && !has(i.operand.ask));
+  const missing = (complete?.items ?? []).filter((i): i is Condition => i.kind === "condition" && i.operand !== null && "ask" in i.operand && !has(i.operand.ask));
   if (missing.length === 0) return out;
   out = editFrontmatter(out, (yaml) => {
     let next = yaml;

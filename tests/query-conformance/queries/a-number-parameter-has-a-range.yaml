@@ -1,0 +1,117 @@
+description: A number parameter can be held to a range with min and max, both included; a value outside it is refused, and a range that can't hold is no schema (queries UI spec G10).
+source: kumbu
+reason: Obsidian has no parameters; this is Kumbu²'s schema, so a form can say which values a query allows.
+query: Queries/Month.md
+notes:
+  Queries/Month.md: |
+    ---
+    type: query
+    params:
+      month:
+        type: number
+        min: 1
+        max: 12
+        default: 11
+      over:
+        type: number
+        min: 0.5
+    ---
+    ```base
+    filters: n == this.month
+    views:
+      - type: table
+        name: Month
+        order: [file.basename]
+    ```
+  Items/Nov.md: |
+    ---
+    n: 11
+    ---
+  Items/Dec.md: |
+    ---
+    n: 12
+    ---
+  Items/Jan.md: |
+    ---
+    n: 1
+    ---
+  Queries/MinOnText.md: |
+    ---
+    type: query
+    params:
+      kind:
+        type: text
+        min: 1
+    ---
+    ```base
+    views:
+      - type: table
+    ```
+  Queries/MinAboveMax.md: |
+    ---
+    type: query
+    params:
+      month:
+        type: number
+        min: 12
+        max: 1
+    ---
+    ```base
+    views:
+      - type: table
+    ```
+  Queries/MaxNoNumber.md: |
+    ---
+    type: query
+    params:
+      month:
+        type: number
+        max: twelve
+    ---
+    ```base
+    views:
+      - type: table
+    ```
+  Queries/DefaultOutside.md: |
+    ---
+    type: query
+    params:
+      month:
+        type: number
+        max: 12
+        default: 13
+    ---
+    ```base
+    views:
+      - type: table
+    ```
+params:
+  month: { type: number, required: "false", default: number 11, min: "1", max: "12" }
+  over: { type: number, required: "false", min: "0.5" }
+runs:
+  - args: {}
+    columns: [file.basename]
+    rows:
+      - [text Nov]
+  - args: { month: 12 }
+    columns: [file.basename]
+    rows:
+      - [text Dec]
+  - args: { month: 1 }
+    columns: [file.basename]
+    rows:
+      - [text Jan]
+  - args: { month: 13 }
+    error: param-value
+  - args: { month: 0 }
+    error: param-value
+  - args: { over: 0.4 }
+    error: param-value
+  - query: Queries/MinOnText.md
+    error: params
+  - query: Queries/MinAboveMax.md
+    error: params
+  - query: Queries/MaxNoNumber.md
+    error: params
+  - query: Queries/DefaultOutside.md
+    error: params

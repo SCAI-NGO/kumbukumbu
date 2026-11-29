@@ -21,6 +21,8 @@ public class QueryCommandTests
           month:
             type: number
             required: true
+            min: 1
+            max: 12
             description: The month, 1 to 12.
           kind:
             type: text
@@ -91,7 +93,7 @@ public class QueryCommandTests
         Assert.EndsWith("""
 
             Parameters:
-              month: number, required. The month, 1 to 12.
+              month: number, required, from 1 to 12. The month, 1 to 12.
               kind: text, default friend, one of friend, family
             Views: By day
             Run it: query execute /V/Queries/Birthdays.md --param month=<number>

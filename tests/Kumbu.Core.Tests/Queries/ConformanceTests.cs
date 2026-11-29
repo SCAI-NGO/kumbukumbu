@@ -276,12 +276,14 @@ public class ConformanceTests
         _ => Describe(expected) == Describe(actual),
     };
 
-    // A parameter as a case writes it: a map of its type, required, and its default, options and description where it has them.
+    // A parameter as a case writes it: a map of its type, required, and its default, options, min, max and description where it has them.
     private static string Describe(QueryParam p)
     {
         var parts = new List<string> { $"type: {Query.Name(p.Type)}", $"required: {(p.Required ? "true" : "false")}" };
         if (p.Default is not null) parts.Add($"default: {Describe(p.Default)}");
         if (p.Options.Count > 0) parts.Add($"options: [{string.Join(", ", p.Options)}]");
+        if (p.Min is { } min) parts.Add($"min: {Describe(new NumberValue(min))["number ".Length..]}");
+        if (p.Max is { } max) parts.Add($"max: {Describe(new NumberValue(max))["number ".Length..]}");
         if (p.Description is not null) parts.Add($"description: {p.Description}");
         return "{" + string.Join(", ", parts.Order(StringComparer.Ordinal)) + "}";
     }
