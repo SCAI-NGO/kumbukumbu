@@ -13,13 +13,14 @@ import {
  */
 export default function PropertyTypeMenu({
   property: p,
-  mayChange,
+  refusal,
   onChange,
   onClose,
   id,
 }: {
   property: VaultProperty;
-  mayChange: boolean;
+  /** Why this reader may not change types; null when they may. */
+  refusal: string | null;
   onChange(type: UiType): Promise<void>;
   onClose(): void;
   id?: string;
@@ -30,6 +31,7 @@ export default function PropertyTypeMenu({
   const [busy, setBusy] = useState(false);
   const name = useId();
   const progress = semanticLine(p);
+  const mayChange = refusal === null;
   const group = useRef<HTMLFieldSetElement>(null);
 
   const propose = (type: UiType) => {
@@ -98,7 +100,7 @@ export default function PropertyTypeMenu({
           })}
         </div>
       </fieldset>
-      {!mayChange && <p className="text-[12.5px] text-muted">Only the vault's owner can change its types.</p>}
+      {refusal !== null && <p className="text-[12.5px] text-muted">{refusal}</p>}
       {proposed !== null && (
         <div className="flex flex-col gap-2 rounded-[8px] border border-accent/40 bg-surface px-3 py-2.5">
           <p className="text-[14px] text-text">{confirmQuestion(p, proposed)}</p>

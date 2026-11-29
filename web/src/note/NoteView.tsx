@@ -886,7 +886,7 @@ export function Properties({
   const props = useMemo(() => parseProperties(yaml), [yaml]);
   const [open, setOpen] = useStoredOpen();
   const port = useVaultPropertiesPort();
-  const { properties, mayChange: mayType } = port.use(vault);
+  const { properties, refusal: typeRefusal } = port.use(vault);
   const byName = useMemo(() => new Map([...(properties?.values() ?? [])].map((p) => [foldCase(p.name), p])), [properties]);
   const misfits = useMemo(() => (properties ? misfitsOf(yaml, declaredTypes(properties)) : new Map()), [properties, yaml]);
   const [menu, setMenu] = useState<string | null>(null);
@@ -1021,7 +1021,7 @@ export function Properties({
                 <PropertyTypeMenu
                   id={`${menuId}-${i}`}
                   property={type}
-                  mayChange={mayType}
+                  refusal={typeRefusal}
                   onChange={(to) => port.setType(vault, type.name, to)}
                   onClose={() => {
                     setMenu(null);

@@ -14,7 +14,7 @@ export const property = (over: Partial<VaultProperty> & { name: string }): Vault
 });
 
 /** A port over properties by vault; `setType` changes them as the server would and records each call. */
-export function fakeVaultProperties(byVault: Record<string, VaultProperty[]>, { mayChange = true, fail = false } = {}) {
+export function fakeVaultProperties(byVault: Record<string, VaultProperty[]>, { refusal = null as string | null, fail = false } = {}) {
   let state = Object.fromEntries(Object.entries(byVault).map(([v, ps]) => [v, new Map(ps.map((p) => [p.name, p]))]));
   const listeners = new Set<() => void>();
   const calls: Array<{ vault: string; name: string; type: UiType }> = [];
@@ -24,7 +24,7 @@ export function fakeVaultProperties(byVault: Record<string, VaultProperty[]>, { 
         (l) => (listeners.add(l), () => listeners.delete(l)),
         () => state[vault] ?? null,
       );
-      return { properties, mayChange };
+      return { properties, refusal };
     },
     async setType(vault, name, type) {
       calls.push({ vault, name, type });

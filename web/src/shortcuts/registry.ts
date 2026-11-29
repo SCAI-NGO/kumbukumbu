@@ -18,6 +18,7 @@ export const shortcuts: Shortcut[] = [
   { id: "graph", group: "Layout", keys: ["Mod", "Shift", "G"], does: "Show or hide the graph" },
   { id: "pane", group: "Layout", keys: ["Ctrl", "Alt", "← / →"], does: "Go to the left or right pane (split view)" },
   { id: "note-menu", group: "Notes", keys: ["Shift", "F10"], does: "Open the note's menu (or the menu key)" },
+  { id: "row-menu", group: "Notes", keys: ["Shift", "F10"], does: "On a query's result row: open that note's menu" },
   { id: "open-beside", group: "Notes", keys: ["Mod", "Alt", "Click"], does: "Open a link in the right pane (split view)" },
   { id: "done", group: "Notes", keys: ["Mod", "S"], does: "Save and leave Write mode" },
   { id: "edit-block", group: "Notes", keys: ["Alt", "Enter"], does: "Edit the table or formula at the caret (Write mode)" },

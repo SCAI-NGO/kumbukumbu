@@ -25,15 +25,17 @@ public sealed record MeaningVectors(float[] Query, IReadOnlyDictionary<string, f
 public sealed partial class Query
 {
     private readonly QueryNote note;
+    private readonly IReadOnlyList<Base> bases;
     private readonly IReadOnlyList<(Base Base, string? View)> views;
 
-    private Query(QueryNote note, bool marked, IReadOnlyList<QueryParam> parameters, QueryMeaning? meaning, IReadOnlyList<(Base Base, string? View)> views)
+    private Query(QueryNote note, bool marked, IReadOnlyList<QueryParam> parameters, QueryMeaning? meaning, IReadOnlyList<Base> bases)
     {
         this.note = note;
         IsMarked = marked;
         Params = parameters;
         Meaning = meaning;
-        this.views = views;
+        this.bases = bases;
+        views = Views(bases);
     }
 
     /// <summary>The most characters the text to embed may have: it is anyone's input, and a question needs no more.</summary>
@@ -64,14 +66,22 @@ public sealed partial class Query
         if (IsBaseFile(note.Path))
         {
             var base_ = Base.Parse(note.Content);
-            return new Query(note, true, [], null, Views([base_]));
+            return new Query(note, true, [], null, [base_]);
         }
 
         var blocks = Blocks(note.Content);
         if (blocks.Count == 0) throw new QueryError("no-base", "The note has no ```base block to run.", 0);
         var parameters = Parameters(note);
-        return new Query(note, IsQuery(note), parameters, ReadMeaning(note, parameters), Views(blocks.Select(Base.Parse).ToList()));
+        return new Query(note, IsQuery(note), parameters, ReadMeaning(note, parameters), blocks.Select(Base.Parse).ToList());
     }
+
+    /// <summary>The query with only the views of one of its base blocks, counted from 0 at the top level of the note as
+    /// they are read: what one block shown in a note runs, with its own tabs (queries UI plan §1). Its parameters and
+    /// meaning stay the note's. Throws <see cref="QueryError"/> (<c>unknown-view</c>) for a block the note hasn't.</summary>
+    public Query Block(int index) =>
+        index >= 0 && index < bases.Count
+            ? new Query(note, IsMarked, Params, Meaning, [bases[index]])
+            : throw new QueryError("unknown-view", $"The query has no base block {index}.", 0);
 
     /// <summary>The text a run with meaning embeds: the parameter's argument or default, or the literal. Throws
     /// <see cref="QueryError"/> as <see cref="Run"/> does for the arguments, and <c>param-value</c> for a text that is
@@ -91,8 +101,9 @@ public sealed partial class Query
     /// <summary>Runs a view (by name; the first when null) with the call's arguments: each name a parameter, each value
     /// a text read as the parameter's type (a list takes one per item). A query with <see cref="Meaning"/> takes the
     /// vectors of <see cref="MeaningText"/> and the notes (<c>meaning-unavailable</c> without them). Throws
-    /// <see cref="QueryError"/>, and <see cref="OperationCanceledException"/> at the next row once the token is cancelled.</summary>
-    public QueryResult Run(string? view, IReadOnlyDictionary<string, IReadOnlyList<string>> arguments, IEnumerable<QueryNote> notes, DateTime now, CancellationToken ct = default, MeaningVectors? meaning = null)
+    /// <see cref="QueryError"/>, and <see cref="OperationCanceledException"/> at the next row once the token is cancelled.
+    /// <paramref name="rows"/> replaces the view's <c>limit</c>, as <see cref="Base.Run"/> says.</summary>
+    public QueryResult Run(string? view, IReadOnlyDictionary<string, IReadOnlyList<string>> arguments, IEnumerable<QueryNote> notes, DateTime now, CancellationToken ct = default, MeaningVectors? meaning = null, int? rows = null)
     {
         var self = Bind(arguments);
         if (Meaning is { } m)
@@ -102,7 +113,7 @@ public sealed partial class Query
         }
 
         var (base_, name) = ResolveView(view);
-        return base_.Run(name, notes, self, now, ct);
+        return base_.Run(name, notes, self, now, ct, rows);
     }
 
     /// <summary>Throws <c>unknown-view</c> when the query has no view of that name (the first when null), before anything is sent or read.</summary>

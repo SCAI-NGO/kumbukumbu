@@ -28,6 +28,7 @@ export interface QueryRun {
   views: string[];              // every view of the query, for the tabs (F1)
   columns: string[];            // as written in `order`
   total: number;                // rows after the filters, before `limit` (X2)
+  limit: number | null;         // the view's own limit as written
   rows: RunRow[];               // in display order: by group, then by sort
   groups: RunGroup[] | null;    // null without groupBy
   summaries: RunSummary[];      // over all rows (empty when the view has none)
@@ -50,14 +51,14 @@ export type Cell =
   | { t: "null" } | { t: "text"; v: string } | { t: "checkbox"; v: boolean }
   | { t: "number"; v: number | "NaN" | "Infinity" | "-Infinity" }
   | { t: "date"; v: string; time: boolean }           // ISO, no zone
-  | { t: "duration"; ms: number }
+  | { t: "duration"; months: number; days: number; ms: number }
   | { t: "list"; v: Cell[] } | { t: "object"; v: [string, Cell][] }
   | { t: "link"; path: string; display: string | null; resolved: boolean }
   | { t: "file"; path: string } | { t: "regex"; v: string }
   | { t: "error"; message: string };
 ```
 
-The request: `{ path, view?, args: Record<string, string | string[]>, limit? }` (`limit` only raises the view's own for Show all, F9; never lowers it). *Why one shape:* the UI must not know which engine answered (ADR 0053); the cells carry their type so F2 renders without guessing; `editable` is the server's or copy's answer to "may this reader write this note's property" (V2), null for read-only vaults.
+The request: `{ path, view?, args: Record<string, string | string[]>, rows?, block? }`. `block` is the one base block of a note whose views a block shown in it runs, counted from 0 among the note's top-level ```base blocks (`Query.block` / `Query.Block`): with it, `views` and the default view are that block's only, a block without views runs as `Table`, and a block the note hasn't is the call error `unknown-view`. *Why:* a note with two blocks shows two tables, each with its own tabs, while the note stays one query with one set of parameters. `rows` is how many rows this screen wants worked out, and replaces the view's own `limit` for this run in either direction: a block asks `min(limit ?? ∞, 50)` (F5), Show all asks `total` (F9), Show 200 more `shown + 200` (R6); without it the view's `limit` holds, as for agents. Summaries always cover the rows the view's `limit` keeps, never the screen's cut (spec §0b item 3). *Why one knob:* the screen's cap and Show all are the same question, how many rows to send; `total` and `limit` in the run let the UI say which cut it is. *Why one shape:* the UI must not know which engine answered (ADR 0053); the cells carry their type so F2 renders without guessing; `editable` is the server's or copy's answer to "may this reader write this note's property" (V2), null for read-only vaults. Built in A0: `packages/eidolon-core/src/query/run.ts` and `src/Kumbu.Core/Queries/QueryRun.cs`, held to one JSON by the conformance case `bases/a-run-as-the-app-receives-it.yaml`.
 
 ## Track A: the engines (both, conformance first)
 
@@ -66,9 +67,9 @@ Files: `src/Kumbu.Core/Queries/`, `src/Kumbu.Core/Sh/Commands/QueryCommand.cs`, 
 - [ ] **A0 · The contract.** `QueryRun` and `Cell` as §1 in both engines (C# records with the same JSON), a `toCell` from `Value` in each, and the conformance runner reading `total`. Red: the conversion of every value kind, NaN and the infinities, a link without a target. *First, the same day: C and D build on it.*
 - [ ] **A1 · `total`** (X2). Red: a case with `limit` names its total; `query execute` prints `By day: 20 of 240 rows`.
 - [ ] **A2 · `min` / `max` for number parameters** (G10). Red: `params` cases for a value under, over and at the bounds (`param-value`), `min` above `max` (`params`), on a non-number parameter (`params`); `query inspect` shows the range.
-- [ ] **A3 · Unsupported views** (R3). Red: a view `type: cards`, `list` or `map` runs as a table and warns `view-type` ("Cards view arrives in Kumbu² 1.0; shown as a table until then."); an unknown view key warns `view-option`.
-- [ ] **A4 · `groupBy`.** Red, cases: groups by value ascending unless `direction` says otherwise, "No value" last, errors after it; rows sorted within groups; a sort by the grouped property orders the groups only; `limit` counts rows; `total` counts rows. Mark the limit case `source: spec` until the oracle answers.
-- [ ] **A5 · Summaries.** Waits for the oracle's list of built-ins and their YAML names (Chris runs it; see "Hand-offs"). Red, cases: each built-in over numbers, dates, checkboxes, texts, lists; empties not counted; error values left out and counted in `skipped`; a custom summary formula (`values` in scope, as Obsidian names it); per group and over all rows; one per column. Both engines charge the work (ADR 0040).
+- [ ] **A3 · Unsupported views** (R3). Red: a view `type: cards`, `list`, `kanban` or any other but `table` runs as a table and warns `view-type` ("Cards view arrives in Kumbu² 1.0; shown as a table until then."); `rowHeight` on a table is ignored silently; a key no view type has warns `view-option` (spec §0b item 6).
+- [ ] **A4 · `groupBy`.** Red, cases (spec §0b items 1–2): groups by value ascending unless `direction` says otherwise, "No value" last in both directions, errors after it; rows keep the view's sort within a group; `limit` cuts the sorted rows before grouping, so a group can vanish (`source: obsidian 1.15.1`); `total` counts rows.
+- [ ] **A5 · Summaries** (spec §0b items 3–5). First the list methods `mean`, `median`, `stddev` (population), `sum`, `max`, `min`, numbers only, `mean` dividing by the numbers it adds (`source: kumbu`). Then the summaries: the view's `summaries:` (column → name), the top-level custom ones (name → formula over `values`), the twelve built-ins as Obsidian's formulas, `skipped` counting what is neither empty nor taken; per group and over the rows the view's `limit` keeps (not the request's `rows`). Red, cases: each built-in over the oracle's six notes with its values from the run (`source: obsidian 1.15.1`, Average `source: kumbu`), a custom summary, per group. Both engines charge the work (ADR 0040).
 - [ ] **A6 · `type-mismatch` with its notes** (T1). Red: the warning carries the first 20 notes with their values and the count; `query check` prints them; the warning for a run (not only for `check`) so the badge can show it.
 - [ ] **A7 · `query properties set <property> <type> [path]`** (T7). Writes `.obsidian/types.json` of the vault (creating it), keeps every other key and its formatting where it can, refuses a type Obsidian hasn't and `semantic` (that is B6's list, not a type); read-only vaults refuse. Red in `QueryCommandTests`. The core function is the one B6's endpoint calls.
 - [ ] **A8 · `icon()` and `image()`.** `icon(name)` a value of kind icon from the app's icon set (unknown names null with a warning); `image(path)` only for an attachment of the vault (anything else null, warns `image-external`). Two new `Cell` kinds `{ t: "icon"; name }`, `{ t: "image"; path }`. Last in the track; cut if the week runs short.
@@ -121,5 +122,5 @@ Files: `web/src/queries/edit/` (new), the properties box (`Properties` in `web/s
 
 ## Hand-offs to Chris
 
-- **The oracle run** (spec, "To check against Obsidian 1.15.1"): `limit` with `groupBy`, summaries per group, empties and errors in summaries, the built-ins' YAML names, the view types and options of 1.15.1. A5 waits for the names; A3 and A4 go ahead on the assumptions and move to `source: obsidian 1.15.1` when the answers come.
+- ~~**The oracle run**~~ done 2026-11-29 (spec §0b).
 - **The release**: the pre-release tag after day 5, on his console.

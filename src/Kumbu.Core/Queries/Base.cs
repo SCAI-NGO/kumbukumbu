@@ -9,9 +9,10 @@ namespace Kumbu.Core.Queries;
 /// <summary>One row of a result: the note and its cells, in the order of <see cref="QueryResult.Columns"/>.</summary>
 public sealed record QueryRow(QueryNote Note, IReadOnlyList<Value> Cells);
 
-/// <summary>What a view of a base gives: its name, its columns as written in <c>order</c>, its rows, and what its
-/// expressions name that doesn't exist.</summary>
-public sealed record QueryResult(string View, IReadOnlyList<string> Columns, IReadOnlyList<QueryRow> Rows, IReadOnlyList<QueryWarning> Warnings);
+/// <summary>What a view of a base gives: its name, its columns as written in <c>order</c>, its rows, what its
+/// expressions name that doesn't exist, how many rows the filters let through before any cut (<c>Total</c>), and the
+/// view's own <c>limit</c> (null without one).</summary>
+public sealed record QueryResult(string View, IReadOnlyList<string> Columns, IReadOnlyList<QueryRow> Rows, IReadOnlyList<QueryWarning> Warnings, int Total, int? Limit);
 
 /// <summary>A base in Obsidian's format (a <c>.base</c> file, or a <c>```base</c> block of a query note): filters,
 /// formulas and views with their columns, sort and limit. A view without a name or a filter group that isn't one makes the
@@ -122,9 +123,12 @@ public sealed partial class Base
         foreach (var item in items.Children) CheckGroups(item, depth + 1);
     }
 
-    /// <summary>Runs a view (by name; the first when null) over the notes; a cancelled token stops it at the next row.</summary>
-    public QueryResult Run(string? viewName, IEnumerable<QueryNote> notes, QueryNote? self, DateTime now, CancellationToken ct = default)
+    /// <summary>Runs a view (by name; the first when null) over the notes; a cancelled token stops it at the next row.
+    /// <paramref name="rows"/>, when given, replaces the view's <c>limit</c> for this run: how many rows a screen wants
+    /// worked out (queries UI plan §1).</summary>
+    public QueryResult Run(string? viewName, IEnumerable<QueryNote> notes, QueryNote? self, DateTime now, CancellationToken ct = default, int? rows = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(rows ?? 0, nameof(rows));
         var index = viewName is null ? 0 : ViewNames.ToList().IndexOf(viewName);
         if (index < 0) throw new QueryError("unknown-view", $"The base has no view '{viewName}'.", 0);
         var view = views.Count > 0 ? views[index] : null;
@@ -151,13 +155,13 @@ public sealed partial class Base
                     return (Expr: Column(k.Property, evaluator), Descending: k.Direction is not null && Ascii.EqualsIgnoreCase(k.Direction, "DESC"));
                 }).ToList()
             : [];
-        var limit = view is not null && Scalar(view, "limit") is { } l
+        int? limit = view is not null && Scalar(view, "limit") is { } l
             ? int.TryParse(l, out var n) && n >= 0 ? n : throw Invalid("limit is not a whole number.")
-            : int.MaxValue;
+            : null;
 
         var files = notes.ToList();
         var vault = new QueryVault(files);
-        var rows = files
+        var kept = files
             .OrderBy(note => note.Path, StringComparer.Ordinal)
             .Select(note =>
             {
@@ -168,16 +172,16 @@ public sealed partial class Base
             .Select(scope => (Scope: scope, Keys: sort.Select(k => evaluator.Evaluate(k.Expr, scope)).ToList()))
             .ToList();
         // A stable sort: ties keep the notes in path order.
-        var sorted = sort.Count == 0 ? rows : rows.OrderBy(r => r, new KeyOrder(sort.Select(k => k.Descending).ToList())).ToList();
+        var sorted = sort.Count == 0 ? kept : kept.OrderBy(r => r, new KeyOrder(sort.Select(k => k.Descending).ToList())).ToList();
 
         return new QueryResult(name, columns, sorted
-            .Take(limit)
+            .Take(rows ?? limit ?? int.MaxValue)
             .Select(r =>
             {
                 ct.ThrowIfCancellationRequested();
                 return new QueryRow(r.Scope.Note, cells.Select(c => evaluator.Evaluate(c, r.Scope)).ToList());
             })
-            .ToList(), [.. evaluator.Warnings, .. sortWarnings]);
+            .ToList(), [.. evaluator.Warnings, .. sortWarnings], kept.Count, limit);
     }
 
     // A filter is an expression, or a group (Parse has checked its shape): and (all), or (one), not (none of its items). Null is an error, which

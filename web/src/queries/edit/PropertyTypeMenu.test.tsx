@@ -9,8 +9,8 @@ afterEach(cleanup);
 
 const due = property({ name: "due", declared: "date", misfits: { date: { count: 1, notes: [] }, number: { count: 31, notes: [] } } });
 
-function show(p = due, { mayChange = true, onChange = vi.fn(() => Promise.resolve()), onClose = vi.fn() } = {}) {
-  render(<PropertyTypeMenu property={p} mayChange={mayChange} onChange={onChange} onClose={onClose} />);
+function show(p = due, { refusal = null as string | null, onChange = vi.fn(() => Promise.resolve()), onClose = vi.fn() } = {}) {
+  render(<PropertyTypeMenu property={p} refusal={refusal} onChange={onChange} onClose={onClose} />);
   return { onChange, onClose };
 }
 
@@ -86,7 +86,7 @@ describe("PropertyTypeMenu", () => {
   });
 
   it("shows a reader who may not change types what they are", () => {
-    show(due, { mayChange: false });
+    show(due, { refusal: "Only the vault's owner can change its types." });
     expect((screen.getByRole("radio", { name: "Number" }) as HTMLInputElement).disabled).toBe(true);
     expect(screen.getByText("Only the vault's owner can change its types.")).toBeTruthy();
   });
