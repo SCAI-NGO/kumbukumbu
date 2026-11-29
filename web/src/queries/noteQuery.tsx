@@ -44,6 +44,8 @@ interface NoteQueryState {
   onWriteAt?(offset: number): void;
   onJump?(name: string): void;
   onAdd?(name: string): void;
+  /** Opens the "Edit query" dialog on the note's base block `index` (C6). */
+  onEditQuery?(index: number): void;
 }
 
 const NoteQueryContext = createContext<NoteQueryState | null>(null);
@@ -63,13 +65,14 @@ export function NoteQuery(props: {
   onWriteAt?(offset: number): void;
   onJump?(name: string): void;
   onAdd?(name: string): void;
+  onEditQuery?(index: number): void;
   children: ReactNode;
 }) {
   const shape = useMemo(() => readQuery(props.path, props.content), [props.path, props.content]);
   const own = useMemo(() => ownProperties(props.content), [props.content]);
   const form = useQueryArgs(shape.isQuery ? shape.params : [], { inUrl: props.inUrl && shape.isQuery });
   const bodyStart = props.content.endsWith(props.body) ? props.content.length - props.body.length : 0;
-  const value: NoteQueryState = { path: props.path, content: props.content, shape, own, form, bodyStart, onWriteAt: props.onWriteAt, onJump: props.onJump, onAdd: props.onAdd };
+  const value: NoteQueryState = { path: props.path, content: props.content, shape, own, form, bodyStart, onWriteAt: props.onWriteAt, onJump: props.onJump, onAdd: props.onAdd, onEditQuery: props.onEditQuery };
   return <NoteQueryContext.Provider value={value}>{props.children}</NoteQueryContext.Provider>;
 }
 
@@ -118,6 +121,7 @@ export function NoteBaseBlock({ index, offset }: { index: number; offset: number
           growBy={shape.isQuery ? 200 : undefined}
           onShowCode={nq.onWriteAt ? writeAt : undefined}
           onGoTo={nq.onWriteAt ? writeAt : undefined}
+          onEditQuery={nq.onEditQuery ? () => nq.onEditQuery!(index) : undefined}
         />
       ) : (
         <div className="my-3 h-24 rounded-[10px] border border-line bg-surface" aria-hidden />

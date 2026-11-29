@@ -54,6 +54,7 @@ import { cameFromOf } from "../calendar/backLink";
 import { isFlag } from "../flags/api";
 import FlagLine from "../flags/FlagLine";
 import { useKeptWritable, useNotKeptHere } from "../offline/writing";
+import QueryEditorDialog from "../queries/edit/QueryEditor";
 import { startWrite } from "../shell/ModeToggle";
 import { carriedTo, dropCarried } from "../shell/carriedScroll";
 import { PaneSide, useOpenNote } from "../shell/openInPane";
@@ -647,6 +648,19 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
     },
     [rewrite],
   );
+  // The "Edit query" dialog on a base block (queries spec 5.5, C6): it saves the note it opened on, as one save on its
+  // version; a note changed meanwhile isn't written over, and the dialog says so.
+  const [editingQuery, setEditingQuery] = useState<{ index: number; content: string } | null>(null);
+  const saveQuery = useCallback(
+    async (next: string): Promise<string | null> => {
+      const opened = editingQuery?.content;
+      const done = await rewrite((content): { content: string } | { refused: string } =>
+        content === opened ? { content: next } : { refused: "The note changed since you opened this; cancel, and open Edit query again." },
+      );
+      return "written" in done ? null : "text" in done ? done.text : done.refused;
+    },
+    [rewrite, editingQuery],
+  );
   // A value that doesn't fit its type, written as what it already means (spec 5.8, T4): only that node changes.
   const fixValue = useCallback(
     async (key: string, value: string | number | boolean): Promise<string | null> => {
@@ -832,6 +846,7 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
               body={shown.body}
               inUrl={side === "left"}
               onWriteAt={writeOn && !preview ? (offset) => void useEditor.getState().writeHere({ path, offset, y: (scroller.current?.getBoundingClientRect().top ?? 0) + 120 }) : undefined}
+              onEditQuery={writeOn && !preview ? (index) => setEditingQuery({ index, content }) : undefined}
             >
               <MarkdownView
                 source={shown.body}
@@ -853,6 +868,7 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
       </div>
       {noteTool === "outline" && note.data && !panel && <OutlineSheet headings={headings} onJump={jump} onClose={() => useEditor.getState().setNoteTool(null)} />}
       {noteTool === "addProperty" && note.data && mayWrite && !preview && <AddPropertyDialog onAdd={addProp} onClose={() => useEditor.getState().setNoteTool(null)} />}
+      {editingQuery && <QueryEditorDialog path={path} content={editingQuery.content} block={editingQuery.index} onSave={saveQuery} onClose={() => setEditingQuery(null)} />}
     </>
   );
 }
