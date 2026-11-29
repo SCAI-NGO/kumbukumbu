@@ -5,6 +5,7 @@ import { describe, expect, test, vi } from "vitest";
 import { OfflineError, VaultChangedError, VaultGoneError, type ListedVault, type SyncState } from "../src/engine/ports";
 import { treeOf } from "../src/read/tree";
 import { MirrorEngines } from "../src/store/engines";
+import { TYPES_FILE } from "../src/engine/paths";
 import { IDLE_MS, MirrorCopies, type SealedMirror } from "../src/store/mirror";
 import type { Records, VaultMirror } from "../src/store/vault";
 import { FakeServer } from "./fakes/fakeServer";
@@ -68,6 +69,19 @@ describe("the engines of a copy", () => {
     await vi.waitFor(() => expect(mirror.vault(team.id)).toBeDefined());
     expect(mirror.choice.kept).not.toHaveProperty(team.id);
     expect(mirror.choice.opened).not.toHaveProperty(team.id);
+    await engines.stop();
+  });
+
+  test("bring each vault's declared property types along, for the queries run on the device", async () => {
+    const { mirror, servers, engines } = await setup([work]);
+    const declared = new TextEncoder().encode('{"types": {"due": "date"}}');
+    await servers.get("Work")!.seed("w.md", "work");
+    await servers.get("Work")!.seedFile(TYPES_FILE, declared);
+    await engines.start();
+    await vi.waitFor(() => expect(mirror.vault(work.id)?.entry(TYPES_FILE)?.local).toBeDefined());
+    expect(await mirror.vault(work.id)!.bytes(TYPES_FILE)).toEqual(declared);
+    // Not a file of the vault's tree: the dot path stays out of what the person sees and the engine's listing.
+    expect(await mirror.vault(work.id)!.files().list()).toEqual(["w.md"]);
     await engines.stop();
   });
 
