@@ -126,7 +126,6 @@ export const FieldReference: readonly LanguageEntry[] = [
 type BinaryExpr = Extract<Expr, { kind: "binary" }>;
 type CallExpr = Extract<Expr, { kind: "call" }>;
 type ListOf = Extract<Value, { kind: "list" }>;
-type FileOf = Extract<Value, { kind: "file" }>;
 type RegexOf = Extract<Value, { kind: "regex" }>;
 
 // The binary expressions down the left side of one, the outermost first.
