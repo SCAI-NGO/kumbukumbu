@@ -12,6 +12,10 @@ public sealed record QueryRow(QueryNote Note, IReadOnlyList<Value> Cells);
 /// <summary>What a view of a base gives: its name, its columns as written in <c>order</c>, its rows, what its
 /// expressions name that doesn't exist, how many rows the filters let through before any cut (<c>Total</c>), and the
 /// view's own <c>limit</c> (null without one).</summary>
+/// <summary>A sort a screen asks for (queries UI plan §1): one column of the view as written in <c>order</c>, ASC or DESC,
+/// in place of the view's own <c>sort</c> for one run.</summary>
+public sealed record RunSort(string Column, string Direction);
+
 public sealed record QueryResult(string View, IReadOnlyList<string> Columns, IReadOnlyList<QueryRow> Rows, IReadOnlyList<QueryWarning> Warnings, int Total, int? Limit);
 
 /// <summary>A base in Obsidian's format (a <c>.base</c> file, or a <c>```base</c> block of a query note): filters,
@@ -125,9 +129,12 @@ public sealed partial class Base
 
     /// <summary>Runs a view (by name; the first when null) over the notes; a cancelled token stops it at the next row.
     /// <paramref name="rows"/>, when given, replaces the view's <c>limit</c> for this run: how many rows a screen wants
-    /// worked out (queries UI plan §1).</summary>
-    public QueryResult Run(string? viewName, IEnumerable<QueryNote> notes, QueryNote? self, DateTime now, CancellationToken ct = default, int? rows = null)
+    /// worked out (queries UI plan §1); <paramref name="sort"/> replaces the view's <c>sort</c>, and is the call error
+    /// <c>unknown-column</c> for a column the view doesn't show.</summary>
+    public QueryResult Run(string? viewName, IEnumerable<QueryNote> notes, QueryNote? self, DateTime now, CancellationToken ct = default, int? rows = null, RunSort? sort = null)
     {
+        if (sort is not null && sort.Direction is not ("ASC" or "DESC"))
+            throw new ArgumentException("The sort direction is neither ASC nor DESC.", nameof(sort));
         ArgumentOutOfRangeException.ThrowIfNegative(rows ?? 0, nameof(rows));
         var index = viewName is null ? 0 : ViewNames.ToList().IndexOf(viewName);
         if (index < 0) throw new QueryError("unknown-view", $"The base has no view '{viewName}'.", 0);
@@ -144,8 +151,8 @@ public sealed partial class Base
         var sortWarnings = new List<QueryWarning>();
         // A key without a direction sorts ascending, and the direction ignores case; Obsidian sorts nothing for either (finding 20).
         // A direction that is neither warns, and the key sorts ascending. Case is ASCII's only, in both engines: "deſc" is neither.
-        var sort = view is not null && Child(view, "sort") is YamlSequenceNode keys
-            ? keys.Children.Select(k => k is YamlMappingNode m && Scalar(m, "property") is { } p
+        var written = view is not null && Child(view, "sort") is YamlSequenceNode sortKeys
+            ? sortKeys.Children.Select(k => k is YamlMappingNode m && Scalar(m, "property") is { } p
                     ? (Property: p, Direction: Scalar(m, "direction"))
                     : throw Invalid("A sort key needs a property."))
                 .Select(k =>
@@ -155,6 +162,10 @@ public sealed partial class Base
                     return (Expr: Column(k.Property, evaluator), Descending: k.Direction is not null && Ascii.EqualsIgnoreCase(k.Direction, "DESC"));
                 }).ToList()
             : [];
+        // The screen sorts the rows the engine has, not the ones it sent: a run cut at 50 of 240 would sort the wrong 50.
+        if (sort is not null && !columns.Contains(sort.Column))
+            throw new QueryError("unknown-column", $"The view shows no column '{sort.Column}'.", 0);
+        var keys = sort is null ? written : [(Expr: cells[columns.IndexOf(sort.Column)], Descending: sort.Direction == "DESC")];
         int? limit = view is not null && Scalar(view, "limit") is { } l
             ? int.TryParse(l, out var n) && n >= 0 ? n : throw Invalid("limit is not a whole number.")
             : null;
@@ -169,10 +180,10 @@ public sealed partial class Base
                 return new Scope(note, self, now) { Vault = vault };
             })
             .Where(scope => filter.All(f => f(scope) == true))
-            .Select(scope => (Scope: scope, Keys: sort.Select(k => evaluator.Evaluate(k.Expr, scope)).ToList()))
+            .Select(scope => (Scope: scope, Keys: keys.Select(k => evaluator.Evaluate(k.Expr, scope)).ToList()))
             .ToList();
         // A stable sort: ties keep the notes in path order.
-        var sorted = sort.Count == 0 ? kept : kept.OrderBy(r => r, new KeyOrder(sort.Select(k => k.Descending).ToList())).ToList();
+        var sorted = keys.Count == 0 ? kept : kept.OrderBy(r => r, new KeyOrder(keys.Select(k => k.Descending).ToList())).ToList();
 
         return new QueryResult(name, columns, sorted
             .Take(rows ?? limit ?? int.MaxValue)

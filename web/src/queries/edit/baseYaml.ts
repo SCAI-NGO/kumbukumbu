@@ -106,6 +106,24 @@ export function removeIn(text: string, path: YamlPath): string {
   return out.removeLines(lineStart, contentEnd(items[at]!));
 }
 
+/** The text with the key at a path renamed, its value and everything else as they were. Throws `BaseYamlError`. */
+export function renameIn(text: string, path: YamlPath, key: string): string {
+  const { doc, eol } = read(text);
+  let node: unknown = doc.contents;
+  let pair: Pair | null = null;
+  for (const step of path) {
+    if (isAlias(node)) throw new BaseYamlError("The path runs through an alias; edit it in Write.");
+    const next = stepInto(node, step);
+    if (next === undefined) throw new BaseYamlError(`There is no ${String(step)} to rename.`);
+    pair = "pair" in next.parent ? (next.parent.pair ?? null) : null;
+    node = next.node;
+  }
+  if (pair === null) throw new BaseYamlError("Only a key can be renamed.");
+  const out = new Splicer(text, eol);
+  const name = pair.key as Node;
+  return out.splice(name.range![0], name.range![1], out.scalar(key, (pair as Pair & { flow?: boolean }).flow ?? false));
+}
+
 // What a setIn writes where the path ends: the rest of the path around the value ({a: {b: value}} for ["a", "b"]).
 function nest(path: YamlPath, value: YamlValue): YamlValue {
   let v = value;

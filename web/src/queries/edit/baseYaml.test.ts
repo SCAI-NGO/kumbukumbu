@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { BaseYamlError, baseBlocks, editBaseBlock, editFrontmatter, getIn, quoted, removeIn, setIn } from "./baseYaml";
+import { BaseYamlError, baseBlocks, editBaseBlock, editFrontmatter, getIn, quoted, removeIn, renameIn, setIn } from "./baseYaml";
 
 // A base as people write them: comments, quoting, a flow list, a block scalar the dialog can't read, blank lines.
 const BASE = `# Open work, newest first
@@ -209,6 +209,17 @@ describe("removeIn", () => {
 
   it("keeps CRLF", () => {
     expect(removeIn("a: 1\r\nb: 2\r\nc: 3\r\n", ["b"])).toBe("a: 1\r\nc: 3\r\n");
+  });
+});
+
+describe("renameIn", () => {
+  it("renames a key and keeps its value and comments", () => {
+    expect(renameIn(BASE, ["filters", "and"], "or")).toBe(BASE.replace("  and:", "  or:"));
+  });
+
+  it("refuses a key that isn't there, or a list item", () => {
+    expect(() => renameIn(BASE, ["filters", "not"], "or")).toThrow(BaseYamlError);
+    expect(() => renameIn(BASE, ["views", 0], "x")).toThrow(BaseYamlError);
   });
 });
 

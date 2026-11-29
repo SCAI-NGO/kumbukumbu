@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // A run as the app receives it, from this engine in a tab or from the server's (Kumbu.Core Queries/QueryRun): one shape
 // whichever engine answered (ADR 0053), each cell carrying its type (queries UI plan §1).
-import type { QueryResult } from "./base";
+import type { QueryResult, RunSort } from "./base";
 import type { Value } from "./value";
 
 /** What the app asks for: a query or base by its path, a view (the first when left out), the arguments, `rows`, how
- * many rows this screen wants worked out, which replaces the view's own `limit` for this run in either direction, and
- * `block`, the one base block of the note whose views it runs (`Query.block`), counted from 0. */
+ * many rows this screen wants worked out, which replaces the view's own `limit` for this run in either direction,
+ * `block`, the one base block of the note whose views it runs (`Query.block`), counted from 0, and `sort`, the column a
+ * header sorts by, which replaces the view's own `sort` for this run, and `source`, the whole text of the note at `path`
+ * as an editor holds it before Save: the host reads it as that note (`new QueryNote(path, source, …)`), with the rights,
+ * the work budget and the `this` of the note at `path`, so a preview runs what Save would store. */
 export interface RunRequest {
   readonly path: string;
   readonly view?: string;
   readonly args: Readonly<Record<string, string | readonly string[]>>;
   readonly rows?: number;
   readonly block?: number;
+  readonly sort?: RunSort;
+  readonly source?: string;
 }
 
 /** One run of one view, as the app shows it. */

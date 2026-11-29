@@ -70,3 +70,24 @@ describe("block", () => {
     }
   });
 });
+
+describe("sort", () => {
+  const notes = [note("a.md", "---\nn: 2\n---\n"), note("b.md", "---\nn: 1\n---\n"), note("c.md"), note("d.md", "---\nn: 3\n---\n")];
+  const base = Base.parse("views:\n  - type: table\n    name: T\n    limit: 2\n    order: [file.name, n]\n    sort:\n      - property: file.name\n        direction: DESC\n");
+  const paths = (sort?: { column: string; direction: "ASC" | "DESC" }, rows?: number) => base.run(null, notes, null, NOW, rows, sort).rows.map((r) => r.note.path);
+
+  it("replaces the view's sort for this run, before the cut, with empties last in either direction", () => {
+    expect(paths()).toEqual(["d.md", "c.md"]);
+    expect(paths({ column: "n", direction: "ASC" })).toEqual(["b.md", "a.md"]);
+    expect(paths({ column: "n", direction: "DESC" }, 10)).toEqual(["d.md", "a.md", "b.md", "c.md"]);
+    expect(paths({ column: "n", direction: "ASC" }, 10)).toEqual(["b.md", "a.md", "d.md", "c.md"]);
+  });
+
+  it("is the call error unknown-column for a column the view doesn't show", () => {
+    expect(() => paths({ column: "file.path", direction: "ASC" })).toThrow(expect.objectContaining({ code: "unknown-column" }) as unknown as Error);
+  });
+
+  it("refuses a direction other than ASC or DESC", () => {
+    expect(() => paths({ column: "n", direction: "desc" as "DESC" })).toThrow(RangeError);
+  });
+});

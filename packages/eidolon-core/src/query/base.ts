@@ -20,6 +20,10 @@ export type QueryRow = { readonly note: QueryNote; readonly cells: readonly Valu
 /** What a view of a base gives: its name, its columns as written in `order`, its rows, how many rows the filters let
  * through before any cut (`total`), the view's own `limit` (null without one), and what its expressions name that doesn't
  * exist. */
+/** A sort a screen asks for (queries UI plan §1): one column of the view as written in `order`, in place of the view's
+ * own `sort` for one run. */
+export interface RunSort { readonly column: string; readonly direction: "ASC" | "DESC" }
+
 export type QueryResult = {
   readonly view: string;
   readonly columns: readonly string[];
@@ -99,8 +103,9 @@ export class Base {
   }
 
   /** Runs a view (by name; the first when null) over the notes; `now` is "yyyy-MM-ddTHH:mm:ss". `rows`, when given,
-   * replaces the view's `limit` for this run: how many rows a screen wants worked out (queries UI plan §1). */
-  run(viewName: string | null, notes: Iterable<QueryNote>, self: QueryNote | null, now: string, rows?: number): QueryResult {
+   * replaces the view's `limit` for this run: how many rows a screen wants worked out (queries UI plan §1); `sort`
+   * replaces the view's `sort`, and is the call error `unknown-column` for a column the view doesn't show. */
+  run(viewName: string | null, notes: Iterable<QueryNote>, self: QueryNote | null, now: string, rows?: number, sort?: RunSort): QueryResult {
     const names = this.viewNames;
     const index = viewName === null ? 0 : names.indexOf(viewName);
     if (index < 0) throw new QueryError("unknown-view", `The base has no view '${viewName}'.`, 0);
@@ -121,7 +126,7 @@ export class Base {
     // A key without a direction sorts ascending, and the direction ignores case; Obsidian sorts nothing for either (finding 20).
     // A direction that is neither warns, and the key sorts ascending. Case is ASCII's only, in both engines: "deſc" is neither
     // (toUpperCase() and a u flag would fold ſ to S).
-    const sort = sortNode?.kind === "seq"
+    const written = sortNode?.kind === "seq"
       ? sortNode.items
         .map((k) => {
           const property = k.kind === "map" ? scalarOf(k, "property") : null;
@@ -134,6 +139,11 @@ export class Base {
           return { expr: column(k.property, evaluator), descending };
         })
       : [];
+    // The screen sorts the rows the engine has, not the ones it sent: a run cut at 50 of 240 would sort the wrong 50.
+    if (sort !== undefined && !columns.includes(sort.column))
+      throw new QueryError("unknown-column", `The view shows no column '${sort.column}'.`, 0);
+    if (sort !== undefined && sort.direction !== "ASC" && sort.direction !== "DESC") throw new RangeError("The sort direction is neither ASC nor DESC.");
+    const keys = sort === undefined ? written : [{ expr: cells[columns.indexOf(sort.column)]!, descending: sort.direction === "DESC" }];
     const limitText = view === null ? null : scalarOf(view, "limit");
     let limit: number | null = null;
     if (limitText !== null) {
@@ -150,9 +160,9 @@ export class Base {
       .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
       .map((note): Scope => ({ note, this: self, now, vault }))
       .filter((scope) => filter.every((f) => f(scope) === true))
-      .map((scope) => ({ scope, keys: sort.map((k) => evaluator.evaluate(k.expr, scope)) }));
+      .map((scope) => ({ scope, keys: keys.map((k) => evaluator.evaluate(k.expr, scope)) }));
     // A stable sort (as Array.prototype.sort is): ties keep the notes in path order.
-    if (sort.length > 0) kept.sort((x, y) => keyOrder(x.keys, y.keys, sort.map((k) => k.descending)));
+    if (keys.length > 0) kept.sort((x, y) => keyOrder(x.keys, y.keys, keys.map((k) => k.descending)));
 
     return {
       view: name,
