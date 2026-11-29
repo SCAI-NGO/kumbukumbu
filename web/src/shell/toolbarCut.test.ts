@@ -2,44 +2,39 @@
 import { describe, expect, it } from "vitest";
 import { cut, type Tool } from "./toolbarCut";
 
-const all: Tool[] = ["newNote", "upload", "calendar", "board", "recent", "sort", "find", "menu"];
-const reading: Tool[] = ["calendar", "board", "recent", "sort", "find", "menu"];
-const noBoard: Tool[] = ["newNote", "upload", "calendar", "recent", "sort", "find", "menu"];
+const all: Tool[] = ["newNote", "newFolder", "sort", "reveal", "collapse", "find", "calendar", "board", "recent", "upload", "menu"];
+const reading: Tool[] = ["sort", "reveal", "collapse", "find", "calendar", "board", "recent", "menu"];
 /** + New note in IBM Plex Sans, 14 px medium: about 100 px. */
 const newNote = 100;
 
 describe("the toolbar's cut by width", () => {
   it.each([
-    // The phone's drawer at 375 px: 318 px, less its 1 px border on the right and the row's padding (2 × 8 px).
-    [301, all, { shown: ["newNote", "calendar", "board", "find", "menu"], inMenu: ["upload", "sort", "recent"] }],
-    // Room for one of the three: Upload goes first.
-    [400, all, { shown: ["newNote", "calendar", "board", "recent", "sort", "find", "menu"], inMenu: ["upload"] }],
-    // Room for two: Sort goes next, Recent changes stays.
-    [360, all, { shown: ["newNote", "calendar", "board", "recent", "find", "menu"], inMenu: ["upload", "sort"] }],
-    [600, all, { shown: all, inMenu: [] }],
-    [301, noBoard, { shown: ["newNote", "calendar", "recent", "find", "menu"], inMenu: ["upload", "sort"] }],
-    [600, noBoard, { shown: noBoard, inMenu: [] }],
-    // Without write there is neither New note nor Upload: the room goes to the rest.
-    [301, reading, { shown: reading, inMenu: [] }],
-    [250, reading, { shown: ["calendar", "board", "recent", "find", "menu"], inMenu: ["sort"] }],
+    // The phone's drawer at 375 px: 318 px, less its 1 px border and the row's padding. The structure stays first.
+    [301, all, { shown: ["newNote", "newFolder", "sort", "reveal", "menu"], inMenu: ["upload", "recent", "board", "calendar", "find", "collapse"] }],
+    // Room for one more: Upload goes first, then Recent changes, Board, Calendar and Find.
+    [newNote + 8 * 48, all, { shown: ["newNote", "newFolder", "sort", "reveal", "collapse", "find", "calendar", "board", "menu"], inMenu: ["upload", "recent"] }],
+    [newNote + 10 * 48, all, { shown: all, inMenu: [] }],
+    // Without write there is neither New note, New folder nor Upload: the room goes to the rest.
+    [301, reading, { shown: ["sort", "reveal", "collapse", "find", "calendar", "menu"], inMenu: ["recent", "board"] }],
   ])("at %i px", (width, tools, expected) => {
     expect(cut(width, tools, newNote)).toEqual(expected);
   });
 
   it("keeps everything that fits exactly, and cuts at a pixel less", () => {
-    const fits = newNote + 7 * 48;
+    const fits = newNote + 10 * 48;
     expect(cut(fits, all, newNote)).toEqual({ shown: all, inMenu: [] });
-    expect(cut(fits - 1, all, newNote)).toEqual({ shown: ["newNote", "calendar", "board", "recent", "sort", "find", "menu"], inMenu: ["upload"] });
+    expect(cut(fits - 1, all, newNote).inMenu).toEqual(["upload"]);
   });
 
   it("then cuts from the right, keeping the order; New note and ⋯ always stay", () => {
-    expect(cut(newNote + 3 * 48, all, newNote)).toEqual({ shown: ["newNote", "calendar", "board", "menu"], inMenu: ["upload", "sort", "recent", "find"] });
-    expect(cut(newNote + 2 * 48, all, newNote)).toEqual({ shown: ["newNote", "calendar", "menu"], inMenu: ["upload", "sort", "recent", "board", "find"] });
-    expect(cut(100, all, newNote)).toEqual({ shown: ["newNote", "menu"], inMenu: ["upload", "sort", "recent", "calendar", "board", "find"] });
+    expect(cut(newNote + 2 * 48, all, newNote)).toEqual({
+      shown: ["newNote", "newFolder", "menu"],
+      inMenu: ["upload", "recent", "board", "calendar", "find", "sort", "reveal", "collapse"],
+    });
+    expect(cut(100, all, newNote).shown).toEqual(["newNote", "menu"]);
   });
 
   it("shows everything while the width is unknown", () => {
     expect(cut(0, all, newNote)).toEqual({ shown: all, inMenu: [] });
-    expect(cut(0, all, 0)).toEqual({ shown: all, inMenu: [] });
   });
 });

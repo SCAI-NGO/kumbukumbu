@@ -322,6 +322,34 @@ public sealed class NoteApiTests(KumbuAppFactory app)
         Assert.Equal(Start.UtcDateTime + Step * 2, At(Named(notes, "plain.md")));
     }
 
+    private static DateTime Created(JsonNode? node) => node!["createdAt"]!.GetValue<DateTime>().ToUniversalTime();
+
+    [Fact]
+    public async Task The_tree_carries_when_each_file_and_folder_came_into_being()
+    {
+        var time = new FakeTimeProvider(Start);
+        await using var api = Clocked(time);
+        var user = await RestClient.NewAsync(api, "Arbeit");
+        var version = await user.CreateAsync("projects/old.md", "# Old\n");
+        time.Advance(Step);
+        await user.CreateFileAsync("projects/shot.png", FileApiTests.Png(4, 4));
+        time.Advance(Step);
+        // A later write moves the time of writing, never the time of creation.
+        using var edited = await user.SendAsync(HttpMethod.Put, user.Url("projects/old.md"), new { content = "# Old\n\nMore.\n", version });
+        Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
+        await user.CreateAsync("other/x.md", "# X\n");
+
+        var root = await TreeRootAsync(user);
+
+        var projects = Named(root["folders"], "projects");
+        Assert.Equal(Start.UtcDateTime, Created(Named(projects["notes"], "old.md")));
+        Assert.Equal(Start.UtcDateTime + Step * 2, At(Named(projects["notes"], "old.md")));
+        Assert.Equal(Start.UtcDateTime + Step, Created(Named(projects["notes"], "shot.png")));
+        // A folder came into being with the oldest file below it.
+        Assert.Equal(Start.UtcDateTime, Created(projects));
+        Assert.Equal(Start.UtcDateTime + Step * 2, Created(Named(root["folders"], "other")));
+    }
+
     [Fact]
     public async Task A_folder_is_as_new_as_its_newest_file_at_any_depth()
     {

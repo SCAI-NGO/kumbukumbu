@@ -20,9 +20,9 @@ import { mediaTypeOf } from "eidolon-core/links/formats";
 type Gen = components["schemas"];
 // The tree's flag and folder times, by hand until the generated schema has them.
 /** A note or attachment of the tree; a note carries its flag. */
-export type TreeNote = Gen["TreeNote"] & { flag?: FlagName | null };
-/** A folder of the tree; `writtenAt` is the newest write anywhere below it. */
-export type TreeFolder = Omit<Gen["TreeFolder"], "folders" | "notes"> & { writtenAt?: string | null; folders: TreeFolder[]; notes: TreeNote[] };
+export type TreeNote = Gen["TreeNote"] & { flag?: FlagName | null; createdAt?: string | null };
+/** A folder of the tree; `writtenAt` is the newest write anywhere below it, `createdAt` the oldest creation. */
+export type TreeFolder = Omit<Gen["TreeFolder"], "folders" | "notes"> & { writtenAt?: string | null; createdAt?: string | null; folders: TreeFolder[]; notes: TreeNote[] };
 export type TreeView = Omit<Gen["TreeView"], "root"> & { root: TreeFolder };
 export type NoteView = components["schemas"]["NoteView"];
 export type EmbeddingProvider = components["schemas"]["EmbeddingProviderView"];
