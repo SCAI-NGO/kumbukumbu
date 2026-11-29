@@ -236,17 +236,7 @@ public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZo
         Dictionary<QueryNote, VaultPath> vault;
         try
         {
-            var query = Query.Read(note);
-            var given = arguments.ToDictionary(a => a.Key, a => (IReadOnlyList<string>)a.Value);
-            // Before anything is read or sent: a text that may not go to the provider fails here.
-            var text = query.Meaning is null ? null : query.MeaningText(given);
-            query.CheckView(options.Value("view"));
-            vault = await VaultAsync(path, await TypesAsync(path.Segments[0], ct), query.Mentions("ctime") || query.Mentions("mtime"), ct);
-            // The query note as this, with its size and times as its row has them.
-            if (vault.Keys.FirstOrDefault(n => n.Path == note.Path) is { } row)
-                query = Query.Read(new QueryNote(note.Path, note.Content, note.Properties, row.Size, row.Created, row.Modified));
-            var vectors = query.Meaning is { } meaning ? await VectorsAsync(path, meaning, text!, vault, ct) : null;
-            result = query.Run(options.Value("view"), given, vault.Keys, await LocalNowAsync(ct), ct, vectors);
+            (result, _, vault) = await RunAsync(path, note, options.Value("view"), arguments.ToDictionary(a => a.Key, a => (IReadOnlyList<string>)a.Value), null, ct);
         }
         catch (QueryError e)
         {
@@ -268,6 +258,42 @@ public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZo
         var rows = result.Rows.Select(r => Row([stored[r.Note.Path].Value, .. r.Cells.Select(Evaluator.Display)])).ToList();
         var listed = TextFiles.Listed(Name, rows, "\n", "rows", "a limit in the view, or a filter, narrows it", Lines.Join(header).Length + 1);
         return ShellResult.Ok(Lines.Join(header) + "\n" + listed.Output);
+    }
+
+    /// <summary>
+    /// Runs the query or base at <paramref name="path"/> as the app receives it (<c>POST /api/vaults/{vault}/query</c>):
+    /// null when there is no note or <c>.base</c> file there. <paramref name="rows"/> replaces the view's <c>limit</c>
+    /// for this run (queries UI plan §1). Throws <see cref="QueryError"/> for a call that can't run, and
+    /// <see cref="OperationCanceledException"/> at the next row once <paramref name="ct"/> is cancelled.
+    /// </summary>
+    public async Task<QueryRun?> RunAsync(VaultPath path, string? view, IReadOnlyDictionary<string, IReadOnlyList<string>> arguments, int? rows, CancellationToken ct, string? source = null)
+    {
+        QueryNote? note;
+        if (Query.IsBaseFile(path.Value)) note = await BaseFileAsync(path, ct);
+        else note = path.IsNote && await notes.ReadAsync(path, ct) is { } content ? NoteOf(path, content) : null;
+        if (note is null) return null;
+        // The text being edited, as this note: read only once the note itself is the caller's to read.
+        if (source is not null) note = Query.IsBaseFile(path.Value) ? new QueryNote(note.Path, source, NoProperties) : NoteOf(path, source);
+        var (result, query, vault) = await RunAsync(path, note, view, arguments, rows, ct);
+        var files = vault.Keys.Select(n => n.Path).ToHashSet(StringComparer.Ordinal);
+        return QueryRun.From(result, query.ViewNames, files.Contains);
+    }
+
+    // One run, for the shell and the app alike: the vault read with its declared types, the query note as this with its
+    // row's size and times, and the vectors for meaning.
+    private async Task<(QueryResult Result, Query Query, Dictionary<QueryNote, VaultPath> Vault)> RunAsync(
+        VaultPath path, QueryNote note, string? view, IReadOnlyDictionary<string, IReadOnlyList<string>> given, int? rows, CancellationToken ct)
+    {
+        var query = Query.Read(note);
+        // Before anything is read or sent: a text that may not go to the provider fails here.
+        var text = query.Meaning is null ? null : query.MeaningText(given);
+        query.CheckView(view);
+        var vault = await VaultAsync(path, await TypesAsync(path.Segments[0], ct), query.Mentions("ctime") || query.Mentions("mtime"), ct);
+        // The query note as this, with its size and times as its row has them.
+        if (vault.Keys.FirstOrDefault(n => n.Path == note.Path) is { } row)
+            query = Query.Read(new QueryNote(note.Path, note.Content, note.Properties, row.Size, row.Created, row.Modified));
+        var vectors = query.Meaning is { } meaning ? await VectorsAsync(path, meaning, text!, vault, ct) : null;
+        return (query.Run(view, given, vault.Keys, await LocalNowAsync(ct), ct, vectors, rows), query, vault);
     }
 
     // The text's vector and each file's, by its path in the vault as the query reads it.

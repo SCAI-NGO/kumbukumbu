@@ -152,14 +152,14 @@ public sealed partial class Query
         foreach (var name in arguments.Keys)
         {
             if (Params.All(p => p.Name != name))
-                throw new QueryError("unknown-param", Params.Count == 0 ? $"The query takes no parameters, not '{name}'." : $"The query has no parameter '{name}'; it takes {string.Join(", ", Params.Select(p => p.Name))}.", 0);
+                throw new QueryError("unknown-param", Params.Count == 0 ? $"The query takes no parameters, not '{name}'." : $"The query has no parameter '{name}'; it takes {string.Join(", ", Params.Select(p => p.Name))}.", 0) { Param = name };
         }
 
         foreach (var param in Params)
         {
             if (arguments.TryGetValue(param.Name, out var given)) values[param.Name] = Argument(param, given);
             else if (param.Default is not null) values[param.Name] = param.Default;
-            else if (param.Required && !check) throw new QueryError("missing-param", $"The query needs the parameter '{param.Name}'{Describe(param)}.", 0);
+            else if (param.Required && !check) throw new QueryError("missing-param", $"The query needs the parameter '{param.Name}'{Describe(param)}.", 0) { Param = param.Name };
             else values[param.Name] = NullValue.Instance;
         }
 
@@ -209,15 +209,15 @@ public sealed partial class Query
     private static Value Argument(QueryParam param, IReadOnlyList<string> given)
     {
         if (param.Type == PropertyType.Multitext) return new ListValue(given.Select(g => Checked(param, g, new TextValue(g))).ToList());
-        if (given.Count != 1) throw new QueryError("param-value", $"The parameter '{param.Name}' takes one value, not {given.Count}.", 0);
+        if (given.Count != 1) throw new QueryError("param-value", $"The parameter '{param.Name}' takes one value, not {given.Count}.", 0) { Param = param.Name };
         return Checked(param, given[0], Properties.Typed(given[0], param.Type));
     }
 
     private static Value Checked(QueryParam param, string raw, Value? value)
     {
-        if (value is null) throw new QueryError("param-value", $"'{raw}' is no value for the parameter '{param.Name}'{Describe(param)}.", 0);
+        if (value is null) throw new QueryError("param-value", $"'{raw}' is no value for the parameter '{param.Name}'{Describe(param)}.", 0) { Param = param.Name };
         if (param.Options.Count > 0 && !param.Options.Contains(raw, StringComparer.Ordinal))
-            throw new QueryError("param-value", $"'{raw}' is no value for the parameter '{param.Name}': it is one of {string.Join(", ", param.Options)}.", 0);
+            throw new QueryError("param-value", $"'{raw}' is no value for the parameter '{param.Name}': it is one of {string.Join(", ", param.Options)}.", 0) { Param = param.Name };
         return value;
     }
 

@@ -354,6 +354,7 @@ app.MapRecentApi();
 app.MapCalloutsApi();
 app.MapTagApi();
 app.MapPropertyApi();
+app.MapQueryApi();
 app.MapConsoleApi();
 app.MapUploadApi();
 app.MapFileApi();
