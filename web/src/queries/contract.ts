@@ -14,4 +14,12 @@ export interface RunHandle {
   stop(): void;
 }
 
-export type Runner = (request: RunRequest) => RunHandle;
+/** A sort by a header (R1), replacing the view's own for a run. The core's request takes it next (Track A). */
+export interface SortBy {
+  column: string;
+  direction: "ASC" | "DESC";
+}
+
+export type BlockRequest = RunRequest & { sort?: SortBy };
+
+export type Runner = (request: BlockRequest) => RunHandle;

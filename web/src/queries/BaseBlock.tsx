@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Code, Copy, Ellipsis, ExternalLink, FilePlus, LoaderCircle, RefreshCw, Sheet, Table, Terminal } from "lucide-react";
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { inVault, isAttachment, titleOf } from "../api/paths";
+import { Code, Ellipsis, FilePlus, LoaderCircle, RefreshCw, Sheet, Table, Terminal } from "lucide-react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { Link } from "react-router-dom";
+import { titleOf } from "../api/paths";
 import { Menu, type MenuItem } from "../components/Menu";
-import { PointMenu, type MenuPoint } from "../components/PointMenu";
 import { useCopied } from "../shell/useCopied";
 import { useInWindow } from "../windows/context";
-import { alignsEnd, CellView, usePathHref } from "./cells";
-import type { QueryRun, RunFailure, RunHandle, RunRequest, RunWarning } from "./contract";
-import { cellText, countText, parseDate, toCsv, toMarkdown } from "./format";
+import { usePathHref } from "./cells";
+import type { BlockRequest, QueryRun, RunFailure, RunHandle, RunRequest, RunWarning, SortBy } from "./contract";
+import { useDeviceState } from "./deviceState";
+import { countText, parseDate, toCsv, toMarkdown } from "./format";
+import ResultTable from "./ResultTable";
 import { useRunner } from "./fakeRunner";
 import type { Blocked } from "./useQueryArgs";
 
@@ -34,7 +35,7 @@ interface RunState {
  * Runs the request, again whenever it changes (cancelling the run before) or `refresh` moves; the result before stays
  * while the next one runs (F6). `stop()` ends the run on its way, and the result before stays.
  */
-function useBlockRun(request: RunRequest, refresh: number, enabled: boolean) {
+function useBlockRun(request: BlockRequest, refresh: number, enabled: boolean) {
   const runner = useRunner();
   const [state, setState] = useState<RunState>({ result: null, failure: null, running: true, slow: false, stopped: false });
   const handle = useRef<RunHandle | null>(null);
@@ -92,6 +93,12 @@ export interface BaseBlockProps {
   onMakeIntoQuery?(): void;
   /** A warning's position in the code, for the caret in Write (F7). */
   onGoTo?(position: number): void;
+  /** Writes a header's sort into the view's `sort:` (R2); only for people who may write the note. */
+  onSaveSort?(view: string, sort: SortBy): void;
+  /** Save's label in an embed, naming the note: "Save to Due in a month" (R2). */
+  saveLabel?: string;
+  /** In a query note: Show N more, in steps (R6), instead of Show all. */
+  growBy?: number;
   /** Doesn't run: a parameter has no value (G4: in place of the table) or a wrong one (G7: over the last result, dimmed). */
   blocked?: Blocked | null;
 }
@@ -109,7 +116,11 @@ export default function BaseBlock(props: BaseBlockProps) {
   const shownAll = all?.base === base ? all.rows : null;
   const [refresh, setRefresh] = useState(0);
   const blocked = props.blocked ?? null;
-  const run = useBlockRun({ ...props.request, view, rows: shownAll ?? BLOCK_ROWS }, refresh, blocked === null);
+  // The header's sort and the collapsed groups, per device, per note and view (R1, groupBy).
+  const place = `${props.request.path}#${view ?? ""}`;
+  const [sort, setSort] = useDeviceState<SortBy | null>(`sort:${place}`, null);
+  const [collapsed, setCollapsed] = useDeviceState<string[]>(`collapsed:${place}`, []);
+  const run = useBlockRun({ ...props.request, view, rows: shownAll ?? BLOCK_ROWS, ...(sort ? { sort } : {}) }, refresh, blocked === null);
   const copied = useCopied("mt-2");
   const result = run.result;
 
@@ -161,8 +172,12 @@ export default function BaseBlock(props: BaseBlockProps) {
         )}
         {count && result.total > 0 && <span className="px-1 text-muted tabular-nums">{count}</span>}
         {result && rows.length < result.total && (
-          <button type="button" onClick={() => setAll({ base, rows: result.total })} className="min-h-8 rounded-[6px] px-1.5 text-accent-text focus-visible:outline-2 focus-visible:outline-accent">
-            Show all {result.total}
+          <button
+            type="button"
+            onClick={() => setAll({ base, rows: props.growBy ? Math.min(result.total, rows.length + props.growBy) : result.total })}
+            className="min-h-8 rounded-[6px] px-1.5 text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            {props.growBy ? `Show ${Math.min(props.growBy, result.total - rows.length)} more` : `Show all ${result.total}`}
           </button>
         )}
         {result?.asOf && <span title="This device's copy is behind the latest sync" className="px-1 text-muted">· as of {clock(result.asOf)}</span>}
@@ -178,6 +193,29 @@ export default function BaseBlock(props: BaseBlockProps) {
 
       {run.stopped && <p className="border-b border-line px-3 py-2 text-[13px] text-muted">Stopped. Showing the previous result.</p>}
 
+      {sort && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-1.5 text-[13px]">
+          <span className="text-text-body">
+            Sorted by <code className="font-mono text-text">{sort.column}</code> {sort.direction === "ASC" ? "↑" : "↓"} <span className="text-muted">· this device only</span>
+          </span>
+          <div className="flex-1" />
+          <button type="button" onClick={() => setSort(null)} className="min-h-8 px-1.5 text-text-body focus-visible:outline-2 focus-visible:outline-accent">
+            Reset
+          </button>
+          {props.onSaveSort && (
+            <button
+              type="button"
+              onClick={() => {
+                props.onSaveSort!(shownView, sort);
+                setSort(null);
+              }}
+              className="min-h-8 px-1.5 font-medium text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              {props.saveLabel ?? "Save to query"}
+            </button>
+          )}
+        </div>
+      )}
       {blocked && (
         <p className="px-3.5 py-5 text-muted">
           {blocked.verb} <code className="rounded-[4px] bg-surface-2 px-1.5 py-0.5 font-mono text-[13px] text-text">{blocked.param}</code> to see results.
@@ -188,7 +226,16 @@ export default function BaseBlock(props: BaseBlockProps) {
       ) : result && result.total === 0 ? (
         <p className="px-3.5 py-5 text-muted">No rows match.</p>
       ) : result ? (
-        <ResultTable result={result} rows={rows} caption={`${shownView} · ${count}`} dimmed={run.running || blocked !== null} />
+        <ResultTable
+          result={result}
+          rows={rows}
+          caption={`${shownView} · ${count}`}
+          dimmed={run.running || blocked !== null}
+          sort={sort}
+          onSort={(column) => setSort(sort?.column !== column ? { column, direction: "ASC" } : sort.direction === "ASC" ? { column, direction: "DESC" } : null)}
+          collapsed={collapsed}
+          onToggleGroup={(label) => setCollapsed(collapsed.includes(label) ? collapsed.filter((c) => c !== label) : [...collapsed, label])}
+        />
       ) : null}
       {copied.status}
     </section>
@@ -302,199 +349,5 @@ function Failure({ failure, onShowCode }: { failure: RunFailure; onShowCode?(pos
         </button>
       )}
     </div>
-  );
-}
-
-const isMenuKey = (e: KeyboardEvent) => e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey);
-
-/**
- * The rows under a header that sticks to the page (F4): CSS sticky doesn't stick to the page inside the block's own
- * sideways scroller, so a copy of the header sits above it, shown once the real one has scrolled away, its columns as
- * wide as the real ones and moved with the sideways scroll. The copy is hidden from assistive technology, which reads
- * the real header. The first column sticks to the left.
- */
-function ResultTable({ result, rows, caption, dimmed }: { result: QueryRun; rows: QueryRun["rows"]; caption: string; dimmed: boolean }) {
-  const [errors, setErrors] = useState<Set<string>>(new Set());
-  const [rowMenu, setRowMenu] = useState<{ row: number; at: MenuPoint; opener: HTMLElement | null } | null>(null);
-  const [edges, setEdges] = useState({ left: false, right: false });
-  const scroller = useRef<HTMLDivElement>(null);
-  const head = useRef<HTMLTableSectionElement>(null);
-  const clone = useRef<HTMLDivElement>(null);
-  const cloneTable = useRef<HTMLTableElement>(null);
-  const href = usePathHref();
-  const navigate = useNavigate();
-  const inWindow = useInWindow();
-  const copied = useCopied("mx-3 mb-2");
-  const press = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cols = result.columns;
-
-  useLayoutEffect(() => {
-    const s = scroller.current;
-    if (!s) return;
-    const sync = () => {
-      setEdges({ left: s.scrollLeft > 0, right: s.scrollLeft + s.clientWidth < s.scrollWidth - 1 });
-      const c = clone.current;
-      const real = head.current;
-      if (!c || !real || !cloneTable.current) return;
-      const stuck = real.getBoundingClientRect().top < c.getBoundingClientRect().top;
-      c.style.visibility = stuck ? "visible" : "hidden";
-      cloneTable.current.style.transform = `translateX(${-s.scrollLeft}px)`;
-      const widths = [...real.querySelectorAll("th")].map((th) => th.getBoundingClientRect().width);
-      cloneTable.current.querySelectorAll("th").forEach((th, i) => {
-        th.style.minWidth = th.style.maxWidth = `${widths[i]}px`;
-      });
-    };
-    sync();
-    s.addEventListener("scroll", sync, { passive: true });
-    window.addEventListener("scroll", sync, { capture: true, passive: true });
-    window.addEventListener("resize", sync);
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(sync);
-    observer?.observe(s);
-    return () => {
-      s.removeEventListener("scroll", sync);
-      window.removeEventListener("scroll", sync, true);
-      window.removeEventListener("resize", sync);
-      observer?.disconnect();
-    };
-  }, [rows, cols]);
-
-  const toggleError = (key: string) =>
-    setErrors((set) => {
-      const next = new Set(set);
-      if (!next.delete(key)) next.add(key);
-      return next;
-    });
-
-  const openMenu = (row: number, at: MenuPoint, opener: HTMLElement | null) => setRowMenu({ row, at, opener });
-  const menuRow = rowMenu && rows[rowMenu.row];
-  const rowItems: MenuItem[] = menuRow
-    ? [
-        { label: "Open", icon: ExternalLink, onSelect: () => navigate(href(menuRow.path), { replace: inWindow }) },
-        {
-          label: "Copy link",
-          icon: Copy,
-          onSelect: () => copied.copy(`[[${isAttachment(menuRow.path) ? inVault(menuRow.path) : inVault(menuRow.path).replace(/\.md$/, "")}]]`),
-        },
-      ]
-    : [];
-
-  const th = "border-b border-line px-3 py-1.5 text-left font-medium whitespace-nowrap text-muted";
-  const header = (
-    <tr>
-      {cols.map((c, i) => (
-        <th key={c} scope="col" className={`${th} ${i === 0 ? "sticky left-0 z-[2] border-r bg-surface-2" : "bg-surface-2"}`}>
-          {c}
-        </th>
-      ))}
-    </tr>
-  );
-
-  return (
-    <div className={`relative transition-opacity ${dimmed ? "opacity-50" : ""}`}>
-      <div aria-hidden className="pointer-events-none sticky top-0 z-[5] h-0">
-        <div ref={clone} className="overflow-hidden" style={{ visibility: "hidden" }}>
-          <table ref={cloneTable} className="border-separate border-spacing-0">
-            <thead>{header}</thead>
-          </table>
-        </div>
-      </div>
-      <div ref={scroller} className="overflow-x-auto">
-        <table className="min-w-full border-separate border-spacing-0">
-          <caption className="sr-only">{caption}</caption>
-          <thead ref={head}>{header}</thead>
-          <tbody>
-            {rows.map((r, ri) => {
-              const name = cellText(r.cells[0]);
-              const open = cols.map((_, ci) => `${ri}:${ci}`).filter((k) => errors.has(k));
-              return (
-                <Fragment key={r.path + ri}>
-                  <tr
-                    data-row-menu
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      openMenu(ri, { left: e.clientX, top: e.clientY }, e.target as HTMLElement);
-                    }}
-                    onPointerDown={(e) => {
-                      if (e.pointerType !== "touch") return;
-                      const { clientX: left, clientY: top } = e;
-                      press.current = setTimeout(() => openMenu(ri, { left, top }, e.target as HTMLElement), 500);
-                    }}
-                    onPointerUp={() => press.current && clearTimeout(press.current)}
-                    onPointerCancel={() => press.current && clearTimeout(press.current)}
-                  >
-                    {r.cells.map((cell, ci) => {
-                      const key = `${ri}:${ci}`;
-                      const content = <CellView cell={cell} errorOpen={errors.has(key)} onToggleError={() => toggleError(key)} />;
-                      if (ci === 0)
-                        return (
-                          <th
-                            key={ci}
-                            scope="row"
-                            className="sticky left-0 z-[1] max-w-56 truncate border-r border-b border-line bg-surface px-3 py-1.5 text-left font-normal"
-                            onKeyDown={(e) => {
-                              if (!isMenuKey(e)) return;
-                              e.preventDefault();
-                              const box = (e.target as HTMLElement).getBoundingClientRect();
-                              openMenu(ri, { left: box.left, top: box.top, bottom: box.bottom }, e.target as HTMLElement);
-                            }}
-                          >
-                            {cell.t === "link" || cell.t === "file" ? content : <RowLink path={r.path}>{content}</RowLink>}
-                          </th>
-                        );
-                      return (
-                        <td key={ci} className={`border-b border-line px-3 py-1.5 align-middle ${alignsEnd(cell) ? "text-right tabular-nums" : ""}`}>
-                          {content}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                  {open.map((k) => {
-                    const ci = Number(k.split(":")[1]);
-                    const cell = r.cells[ci];
-                    return (
-                      <tr key={k}>
-                        <td colSpan={cols.length} className="border-b border-line bg-warning/5 p-0">
-                          <div className="sticky left-0 flex max-w-[min(100%,36rem)] flex-col gap-1 px-3 py-2.5 text-[13px]">
-                            <span className="text-text-body">
-                              <code className="font-mono text-warning">{cols[ci]}</code> in {name}
-                            </span>
-                            <span className="text-text">{cell.t === "error" ? cell.message : ""}</span>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </Fragment>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      {edges.left && <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-black/40 to-transparent" />}
-      {edges.right && <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-black/40 to-transparent" />}
-      {rowMenu && menuRow && (
-        <PointMenu
-          label={cellText(menuRow.cells[0])}
-          items={rowItems}
-          at={rowMenu.at}
-          onClose={() => {
-            rowMenu.opener?.focus();
-            setRowMenu(null);
-          }}
-        />
-      )}
-      {copied.status}
-    </div>
-  );
-}
-
-/** A row whose first cell isn't a link still opens its note from that cell (F8). */
-function RowLink({ path, children }: { path: string; children: ReactNode }) {
-  const href = usePathHref();
-  const inWindow = useInWindow();
-  return (
-    <Link to={href(path)} replace={inWindow} className="text-accent-text focus-visible:outline-2 focus-visible:outline-accent">
-      {children}
-    </Link>
   );
 }
