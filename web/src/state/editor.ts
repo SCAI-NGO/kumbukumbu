@@ -150,6 +150,10 @@ interface EditorState {
   revealFolder(path: string): void;
   folderRevealed(): void;
   setFocusMode(on: boolean): void;
+  /** Opens every folder above a note (`/Work/projects/plan.md`), for the tree's Reveal; the tree brings it into view. */
+  revealNote(path: string): void;
+  /** Closes every folder of the tree, for its Collapse all. */
+  collapseFolders(): void;
   setActiveVault(vault: string): void;
   setSearchQuery(query: string): void;
   setSearchMode(mode: SearchMode): void;
@@ -398,6 +402,9 @@ export const useEditor = create<EditorState>()(focusedInStep((set, get) => ({
     set((s) => ({ selectedFolder: path, revealing: true, expandedFolders: { ...s.expandedFolders, ...Object.fromEntries(chain(path).map((f) => [f, true])) } })),
   folderRevealed: () => set({ revealing: false }),
   setFocusMode: (focusMode) => set({ focusMode }),
+  revealNote: (path) =>
+    set((s) => ({ expandedFolders: { ...s.expandedFolders, ...Object.fromEntries(chain(path.slice(0, path.lastIndexOf("/"))).map((f) => [f, true])) } })),
+  collapseFolders: () => set({ expandedFolders: {} }),
   setActiveVault: (activeVault) => set({ activeVault }),
   setSearchQuery: (searchQuery) => set({ searchQuery }),
   setSearchMode: (searchMode) => set({ searchMode }),
