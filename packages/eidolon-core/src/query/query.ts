@@ -61,14 +61,18 @@ function isQuery(note: QueryNote): boolean {
 const name = (type: PropertyType): string => type;
 
 export class Query {
+  private readonly views: readonly ViewOfBase[];
+
   private constructor(
     private readonly note: QueryNote,
     /** Whether the note says it is a query (`type: query`), or is a .base file: what `query ls` lists. */
     readonly isMarked: boolean,
     readonly params: readonly QueryParam[],
     readonly meaning: QueryMeaning | null,
-    private readonly views: readonly ViewOfBase[],
-  ) {}
+    private readonly bases: readonly Base[],
+  ) {
+    this.views = viewsOf(bases);
+  }
 
   static readonly isBaseFile = isBaseFile;
   static readonly isQuery = isQuery;
@@ -81,12 +85,21 @@ export class Query {
 
   /** Reads a query; throws `QueryError` (code `no-base`, `params`, `meaning` or `base`) when it can't run. */
   static read(note: QueryNote): Query {
-    if (isBaseFile(note.path)) return new Query(note, true, [], null, viewsOf([Base.parse(note.content)]));
+    if (isBaseFile(note.path)) return new Query(note, true, [], null, [Base.parse(note.content)]);
 
     const blocks = blocksOf(note.content);
     if (blocks.length === 0) throw new QueryError("no-base", "The note has no ```base block to run.", 0);
     const params = parameters(note);
-    return new Query(note, isQuery(note), params, meaningOf(note, params), viewsOf(blocks.map((b) => Base.parse(b))));
+    return new Query(note, isQuery(note), params, meaningOf(note, params), blocks.map((b) => Base.parse(b)));
+  }
+
+  /** The query with only the views of one of its base blocks, counted from 0 at the top level of the note as they are
+   * read: what one block shown in a note runs, with its own tabs (queries UI plan §1). Its parameters and meaning stay
+   * the note's. Throws `QueryError` (`unknown-view`) for a block the note hasn't. */
+  block(index: number): Query {
+    if (!(Number.isInteger(index) && index >= 0 && index < this.bases.length))
+      throw new QueryError("unknown-view", `The query has no base block ${index}.`, 0);
+    return new Query(this.note, this.isMarked, this.params, this.meaning, [this.bases[index]!]);
   }
 
   /** The text a run with meaning embeds: the parameter's argument or default, or the literal. Throws `QueryError` as
