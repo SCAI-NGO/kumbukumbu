@@ -299,6 +299,8 @@ params:
   month:
     type: number            # text, multitext, number, checkbox, date or datetime
     required: true          # or a default; options: [..] holds it to a few values
+    min: 1                  # a number parameter's range, both ends included
+    max: 12
     description: The month, 1 to 12.
 ---
 # Birthdays

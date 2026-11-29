@@ -6,7 +6,7 @@ description: Write a named query for the user, a note that lists notes by their 
 
 1. Find out what the notes say: sh `query properties <folder>` lists each property with its type and how many notes have it. Read two or three of the notes with cat. A query is only as good as its properties: if the notes lack one, say so and ask before adding it. A type declared in `.obsidian/types.json` (shown as `(declared)`) converts the values that fit it cleanly in a run: a quoted `"4.50"` declared a number is 4.5, `"false"` declared a checkbox is false, a single value declared a list (and `tags`, `aliases`, `cssclasses` everywhere) a list of one. A value that doesn't fit (`"4,50"`, `high`) keeps its own.
 2. Look for a query that already does it: sh `query ls`. Change or extend that one rather than writing a second.
-3. Choose what the caller gives: a value that changes from call to call is a parameter (a month, a status, a project); the rest stays in the query. Each parameter has a type (text, multitext, number, checkbox, date, datetime) and is either required or has a default; `options` holds it to a few values.
+3. Choose what the caller gives: a value that changes from call to call is a parameter (a month, a status, a project); the rest stays in the query. Each parameter has a type (text, multitext, number, checkbox, date, datetime) and is either required or has a default; `options` holds it to a few values, and `min` and `max` hold a number to a range (both included).
 4. Write the query note with the write tool, in a Queries folder of the vault unless the user keeps queries elsewhere:
 
    ````markdown

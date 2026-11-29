@@ -8,8 +8,8 @@ import QueryInfo from "./QueryInfo";
 afterEach(cleanup);
 
 const params: QueryParam[] = [
-  { name: "month", type: "number", required: true, default: null, options: [], description: "The month, 1 to 12." },
-  { name: "status", type: "text", required: false, default: { kind: "text", text: "active" }, options: ["active", "done"], description: null },
+  { name: "month", type: "number", required: true, default: null, options: [], min: 1, max: 12, description: "The month, 1 to 12." },
+  { name: "status", type: "text", required: false, default: { kind: "text", text: "active" }, options: ["active", "done"], min: null, max: null, description: null },
 ];
 
 describe("QueryInfo", () => {

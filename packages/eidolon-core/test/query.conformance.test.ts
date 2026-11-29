@@ -260,11 +260,13 @@ const wildcards = (expected: unknown, actual: unknown): unknown => {
   return actual;
 };
 
-// A parameter as a case writes it: a map of its type, required, and its default, options and description where it has them.
+// A parameter as a case writes it: a map of its type, required, and its default, options, min, max and description where it has them.
 function describeParam(p: QueryParam): string {
   const parts = [`type: ${Query.name(p.type)}`, `required: ${p.required}`];
   if (p.default !== null) parts.push(`default: ${describeValue(p.default)}`);
   if (p.options.length > 0) parts.push(`options: [${p.options.join(", ")}]`);
+  if (p.min !== null) parts.push(`min: ${formatNumber(p.min)}`);
+  if (p.max !== null) parts.push(`max: ${formatNumber(p.max)}`);
   if (p.description !== null) parts.push(`description: ${p.description}`);
   return `{${parts.sort(ordinal).join(", ")}}`;
 }

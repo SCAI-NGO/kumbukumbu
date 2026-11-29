@@ -7,8 +7,9 @@ using YamlDotNet.RepresentationModel;
 namespace Kumbu.Core.Queries;
 
 /// <summary>A parameter a query note declares: its type (an Obsidian type name), whether a call must give it, the value
-/// it takes when left out, the values it is held to, and what it means.</summary>
-public sealed record QueryParam(string Name, PropertyType Type, bool Required, Value? Default, IReadOnlyList<string> Options, string? Description);
+/// it takes when left out, the values it is held to (its options, and for a number its range, both ends included), and
+/// what it means.</summary>
+public sealed record QueryParam(string Name, PropertyType Type, bool Required, Value? Default, IReadOnlyList<string> Options, double? Min, double? Max, string? Description);
 
 /// <summary>A query note's <c>meaning:</c>: the property (<c>summary</c> or <c>description</c>) whose vector each note
 /// is scored by, the text it is compared with (a parameter's, or a literal: exactly one is set), the least score a row
@@ -218,8 +219,21 @@ public sealed partial class Query
         if (value is null) throw new QueryError("param-value", $"'{raw}' is no value for the parameter '{param.Name}'{Describe(param)}.", 0) { Param = param.Name };
         if (param.Options.Count > 0 && !param.Options.Contains(raw, StringComparer.Ordinal))
             throw new QueryError("param-value", $"'{raw}' is no value for the parameter '{param.Name}': it is one of {string.Join(", ", param.Options)}.", 0) { Param = param.Name };
+        if (value is NumberValue n && (param.Min is { } min && !(n.Number >= min) || param.Max is { } max && !(n.Number <= max)))
+            throw new QueryError("param-value", $"'{raw}' is no value for the parameter '{param.Name}': it is {Range(param)}.", 0) { Param = param.Name };
         return value;
     }
+
+    /// <summary>A number parameter's range in words ("from 1 to 12", "at least 0"), null without one.</summary>
+    public static string? Range(QueryParam param) => (param.Min, param.Max) switch
+    {
+        ({ } min, { } max) => $"from {Number(min)} to {Number(max)}",
+        ({ } min, null) => $"at least {Number(min)}",
+        (null, { } max) => $"at most {Number(max)}",
+        _ => null,
+    };
+
+    private static string Number(double n) => n.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static string Describe(QueryParam param) => $", {Name(param.Type)}" + (param.Description is { } d ? $": {d}" : "");
 
@@ -292,8 +306,8 @@ public sealed partial class Query
 
         foreach (var key in spec.Children.Keys)
         {
-            if (key is not YamlScalarNode { Value: "type" or "required" or "default" or "options" or "description" })
-                throw Invalid($"The parameter '{name}' has '{key}', which is none of type, required, default, options and description.");
+            if (key is not YamlScalarNode { Value: "type" or "required" or "default" or "options" or "min" or "max" or "description" })
+                throw Invalid($"The parameter '{name}' has '{key}', which is none of type, required, default, options, min, max and description.");
         }
 
         var type = Scalar("type") is { } typeName
@@ -308,7 +322,19 @@ public sealed partial class Query
         var options = spec.Children.TryGetValue("options", out var o)
             ? o is YamlSequenceNode list && list.Children.All(c => c is YamlScalarNode) ? list.Children.Select(c => ((YamlScalarNode)c).Value ?? "").ToList() : throw Invalid($"The options of the parameter '{name}' are not a list of values.")
             : [];
-        var param = new QueryParam(name, type, required, null, options, Scalar("description"));
+        double? Bound(string key)
+        {
+            if (Scalar(key) is not { } text) return null;
+            if (type != PropertyType.Number) throw Invalid($"The parameter '{name}' has {key}, which only a number parameter takes.");
+            return Properties.Typed(text, PropertyType.Number) is NumberValue { Number: var n } && double.IsFinite(n)
+                ? n
+                : throw Invalid($"The {key} of the parameter '{name}' is '{text}', not a number.");
+        }
+
+        var min = Bound("min");
+        var max = Bound("max");
+        if (min > max) throw Invalid($"The parameter '{name}' has min {Number(min!.Value)} above max {Number(max!.Value)}.");
+        var param = new QueryParam(name, type, required, null, options, min, max, Scalar("description"));
         if (!spec.Children.TryGetValue("default", out var d)) return param;
         if (required) throw Invalid($"The parameter '{name}' is required and has a default; a default makes it optional.");
 

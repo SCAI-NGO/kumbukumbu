@@ -13,7 +13,7 @@ import { projects, viewRun } from "./testFixtures";
 afterEach(cleanup);
 
 const Q = "/Work/Queries/Due in a month.md";
-const p = (over: Partial<QueryParam> & { name: string }): QueryParam => ({ type: "text", required: false, default: null, options: [], description: null, ...over });
+const p = (over: Partial<QueryParam> & { name: string }): QueryParam => ({ type: "text", required: false, default: null, options: [], min: null, max: null, description: null, ...over });
 const PARAMS = [p({ name: "month", type: "number", required: true }), p({ name: "status", options: ["active", "waiting", "paused", "done"], default: { kind: "text", text: "active" } })];
 
 function show(own: [string, Value][], props: { view?: string | null; onJump?(n: string): void; onAdd?(n: string): void } = {}) {
