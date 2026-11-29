@@ -54,7 +54,7 @@ const arrows: Record<string, Direction> = { ArrowUp: "up", ArrowDown: "down", Ar
 const lineColour = "color-mix(in srgb, var(--color-line) 65%, var(--color-text))";
 
 const truncate = (title: string) => (title.length > TITLE_MAX ? `${title.slice(0, TITLE_MAX)}…` : title);
-const label = (n: GNode) => (n.kind === "ghost" ? `${n.title}, no note yet` : `${n.title}, ${n.in} ${n.in === 1 ? "link" : "links"} in, ${n.out} out`);
+const label = (n: GNode) => (n.kind === "ghost" ? `${n.title}, no note yet` : `${n.title}${n.query ? ", query" : ""}, ${n.in} ${n.in === 1 ? "link" : "links"} in, ${n.out} out`);
 
 /** Every box given, padded, widened to the column's proportions, and never magnified past the largest zoom. */
 function fit(boxes: { x: number; y: number; r: number; below: number }[], size: { w: number; h: number }): View {
@@ -363,6 +363,8 @@ export default function GraphCanvas({ nodes, edges, centreKey, otherKey, sizeBy,
             {coarse && <circle data-hit r={Math.max(r, (HIT_R * view.w) / size.w)} fill="transparent" />}
             {n.kind === "ghost" ? (
               <circle r={r} fill="none" stroke={neutral} strokeWidth={1.5} />
+            ) : n.query ? (
+              <rect data-query x={-r * 0.85} y={-r * 0.85} width={r * 1.7} height={r * 1.7} rx={r * 0.25} fill={fill} {...outline} />
             ) : n.kind === "attachment" ? (
               <rect x={-r / Math.SQRT2} y={-r / Math.SQRT2} width={r * Math.SQRT2} height={r * Math.SQRT2} transform="rotate(45)" fill={fill} {...outline} />
             ) : (

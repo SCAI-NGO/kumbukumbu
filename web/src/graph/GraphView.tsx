@@ -14,6 +14,7 @@ import { useOpenNote } from "../shell/openInPane";
 import { useGraphPaths, useGraphSimilarity, useLocalGraph, type GraphFilters, type GraphPathsView } from "./api";
 import GraphCanvas from "./GraphCanvas";
 import { toModel, type GNode, type SizeBy } from "./model";
+import { isBaseFile, useQueryList } from "../queries/queryList";
 import NodeCard from "./NodeCard";
 import NodePreview from "./NodePreview";
 import { edgeSimilarities, pairKey, similarityLine } from "./similarity";
@@ -87,7 +88,13 @@ export default function GraphView({ path, otherPath, running, mode, onOpened }: 
   // The last graph stands in while the next is asked for only if the note is in it; else it would show another note's.
   const stale = local.isPlaceholderData && !local.data?.nodes.some((n) => n.path === path);
   // Memoised per answer, or the layout would warm again on every render.
-  const plain = useMemo(() => (local.data && !stale && !offline ? toModel(local.data, tree.data) : null), [local.data, stale, offline, tree.data]);
+  const queries = useQueryList(useMemo(() => [vaultOf(path)], [path]));
+  const plain = useMemo(() => {
+    if (!local.data || stale || offline) return null;
+    const model = toModel(local.data, tree.data);
+    const listed = new Set(queries?.map((q) => q.path));
+    return { ...model, nodes: model.nodes.map((n) => (n.path && (listed.has(n.path) || isBaseFile(n.path)) ? { ...n, query: true } : n)) };
+  }, [local.data, stale, offline, tree.data, queries]);
   // Each edge with its similarity, and the foot's line on it: how many distinct links between two notes are measured.
   const { model, similarityText } = useMemo(() => {
     if (!plain) return { model: null, similarityText: null };

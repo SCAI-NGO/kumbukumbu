@@ -19,6 +19,8 @@ export type GNode = {
   size: number | null;
   writtenAt: string | null;
   leftOut: number;
+  /** A query note or `.base` file (5.7, Q4): drawn as a square. */
+  query?: boolean;
 };
 
 /** `s`: how alike the two ends are, 0 to 1, once known (`withSimilarity`); the placeholder until then. */
