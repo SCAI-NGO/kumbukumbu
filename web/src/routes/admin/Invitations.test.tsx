@@ -45,7 +45,7 @@ async function createInvitation(queryClient?: QueryClient) {
       return json(201, { code: "kumbu-inv_Zx81Qp", link, invitation: { ...open, id: "i2", note: "Hi" } });
     },
   });
-  const router = renderApp("/admin/invitations", queryClient);
+  const router = renderApp("/settings/admin/invitations", queryClient);
   await userEvent.click(await screen.findByRole("button", { name: "New invitation" }));
   return { fetch, router, bodies, dialog: screen.getByRole("dialog", { name: "New invitation" }) };
 }
@@ -64,7 +64,7 @@ afterEach(() => {
 describe("Admin invitations", () => {
   it("lists invitations with role, state, expiry and note", async () => {
     api();
-    renderApp("/admin/invitations");
+    renderApp("/settings/admin/invitations");
     const first = within(await screen.findByRole("listitem", { name: "Invitation for a user" }));
     expect(first.getByText("Open")).toBeInTheDocument();
     expect(first.getByText("For Bob")).toBeInTheDocument();
@@ -76,15 +76,15 @@ describe("Admin invitations", () => {
 
   it("does not ask a plain user's session for invitations", async () => {
     const fetch = api({ "GET /api/session": () => json(200, { user: { ...admin, role: "user" }, previousSignInAt: null }) });
-    renderApp("/admin/invitations");
+    renderApp("/settings/admin/invitations");
     expect(await screen.findByText("Only an admin can see this.")).toBeInTheDocument();
     expect(fetch.mock.calls.some(([r]) => new URL(r.url).pathname.startsWith("/api/admin"))).toBe(false);
   });
 
   it("links the two admin pages", async () => {
     api();
-    renderApp("/admin/invitations");
-    expect(await screen.findByRole("link", { name: "Users" })).toHaveAttribute("href", "/admin/users");
+    renderApp("/settings/admin/invitations");
+    expect(await screen.findByRole("tab", { name: "Users" })).toHaveAttribute("href", "/settings/admin/users");
   });
 
   it("revokes an open invitation after asking", async () => {
@@ -96,7 +96,7 @@ describe("Admin invitations", () => {
         return noContent();
       },
     });
-    renderApp("/admin/invitations");
+    renderApp("/settings/admin/invitations");
     await userEvent.click(await screen.findByRole("button", { name: "Revoke invitation for a user" }));
     const dialog = screen.getByRole("alertdialog", { name: "Revoke this invitation?" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Revoke" }));
@@ -105,7 +105,7 @@ describe("Admin invitations", () => {
 
   it("filters invitations by note and status", async () => {
     api();
-    renderApp("/admin/invitations");
+    renderApp("/settings/admin/invitations");
     await userEvent.type(await screen.findByRole("searchbox", { name: "Filter by note" }), "bob");
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
     expect(screen.getByText("For Bob")).toBeInTheDocument();
@@ -125,7 +125,7 @@ describe("Admin invitations", () => {
         return noContent();
       },
     });
-    renderApp("/admin/invitations");
+    renderApp("/settings/admin/invitations");
     await userEvent.click(await screen.findByRole("radio", { name: "Open 1" }));
     await userEvent.click(screen.getByRole("button", { name: "Revoke invitation for a user" }));
     const dialog = screen.getByRole("alertdialog", { name: "Revoke this invitation?" });
@@ -163,7 +163,7 @@ describe("Admin invitations", () => {
 
   it("shows the server's sentence for a wrong password and keeps the dialog open", async () => {
     api({ "POST /api/admin/invitations": () => json(400, { error: "Your password is wrong." }) });
-    renderApp("/admin/invitations");
+    renderApp("/settings/admin/invitations");
     await userEvent.click(await screen.findByRole("button", { name: "New invitation" }));
     const dialog = screen.getByRole("dialog", { name: "New invitation" });
     await userEvent.click(within(dialog).getByLabelText("Admin"));
@@ -220,7 +220,7 @@ describe("Admin invitations", () => {
     await screen.findByText(link);
     await navigateAway(router, "/");
     expect(screen.getByRole("alertdialog", { name: "You haven't saved the invitation link" })).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe("/admin/invitations");
+    expect(router.state.location.pathname).toBe("/settings/admin/invitations");
   });
 
   it("keeps the link out of the mutation cache", async () => {
@@ -233,7 +233,7 @@ describe("Admin invitations", () => {
 
   it("shows the server's sentence when creating fails", async () => {
     api({ "POST /api/admin/invitations": () => json(400, { error: "An invitation is valid for 1 to 30 days." }) });
-    renderApp("/admin/invitations");
+    renderApp("/settings/admin/invitations");
     await userEvent.click(await screen.findByRole("button", { name: "New invitation" }));
     await userEvent.click(screen.getByRole("button", { name: "Create invitation" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("An invitation is valid for 1 to 30 days.");

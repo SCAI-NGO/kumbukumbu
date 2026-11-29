@@ -6,7 +6,6 @@ import { useMayChange } from "../api/notes";
 import { calendarUrl } from "../api/paths";
 import { FormError } from "../components/form";
 import { useDiscreet } from "../discreet/state";
-import WindowFrame from "../windows/WindowFrame";
 import { useWhatsOn, type EntryView, type WhatsOnView } from "./api";
 import { keptTagOf } from "./backLink";
 import { useClosing } from "./ClosedToast";
@@ -15,7 +14,7 @@ import LaterMenu, { useMoved, type Moved } from "./LaterMenu";
 import TagFilter, { useTagFilter } from "./TagFilter";
 
 /**
- * `/whats-on`, a light window over the notes: what is on over every vault the session shows (spec §7.6), overdue first, then ongoing, then upcoming;
+ * `/me/whats-on`, a tab of the Me window: what is on over every vault the session shows (spec §7.6), overdue first, then ongoing, then upcoming;
  * each with its vault, and ✓ and Later on an open to-do. At the bottom, the dates that couldn't be read, if any. `?tag=`
  * narrows it to a tag; while discreet vaults are shown, the tag stays on the page instead, out of the address.
  */
@@ -29,13 +28,15 @@ function WhatsOnFiltered({ inAddress }: { inAddress: boolean }) {
   const [tag, choose] = useTagFilter(inAddress, keptTagOf(useLocation().state));
   const whatsOn = useWhatsOn(tag);
   return (
-    <WindowFrame kind="light" title="What's on" actions={<TagFilter tag={tag} choose={choose} />}>
-      <div className="px-3 py-3 lg:px-4">
-        {whatsOn.isPending && <p className="text-sm text-muted">Loading …</p>}
-        {whatsOn.isError && <p className="text-text">{errorText(whatsOn.error)}</p>}
-        {whatsOn.data && <WhatsOn view={whatsOn.data} kept={inAddress ? undefined : tag} />}
+    <>
+      {/* The window's bar is the Me window's; the tag filter heads the tab instead. */}
+      <div className="flex justify-end">
+        <TagFilter tag={tag} choose={choose} />
       </div>
-    </WindowFrame>
+      {whatsOn.isPending && <p className="text-sm text-muted">Loading …</p>}
+      {whatsOn.isError && <p className="text-text">{errorText(whatsOn.error)}</p>}
+      {whatsOn.data && <WhatsOn view={whatsOn.data} kept={inAddress ? undefined : tag} />}
+    </>
   );
 }
 

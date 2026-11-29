@@ -117,7 +117,7 @@ describe("the badge", () => {
 
     const account = within(drawer()).getByRole("navigation", { name: "Account" });
     const links = within(account).getAllByRole("link");
-    expect(links[0]).toHaveAttribute("href", "/whats-on");
+    expect(links[0]).toHaveAttribute("href", "/me/whats-on");
     expect(links[0]).toHaveTextContent(/^What's on/);
     expect(within(links[0]).getByText("3 on, some overdue")).toBeInTheDocument();
 

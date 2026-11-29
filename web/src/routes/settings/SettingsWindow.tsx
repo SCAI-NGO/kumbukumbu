@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Outlet, useLocation } from "react-router-dom";
 import { useByok } from "../../api/notes";
-import WindowFrame from "../../windows/WindowFrame";
-import WindowNav, { type NavEntry } from "../../windows/WindowNav";
+import TabbedWindow from "../../windows/TabbedWindow";
+import type { NavEntry } from "../../windows/WindowNav";
+import { useIsAdmin } from "../admin/AdminOnly";
 
-/** The maintainer's order (windows design, "Settings"): Kumbu² is built around agents, so Access stands high, Skills close by. */
+/**
+ * The maintainer's order (windows design, "Settings"): Kumbu² is built around agents, so Access stands high, Skills close by.
+ * Admin is configuration of the whole server, so it lives here too, before About; in the warning colour, so that its
+ * territory shows at a glance.
+ */
 const entries: NavEntry[] = [
   { to: "/settings/appearance", label: "Appearance", match: "/settings/appearance" },
   { to: "/settings/vaults", label: "Vaults", match: "/settings/vaults" },
@@ -15,20 +19,14 @@ const entries: NavEntry[] = [
   { to: "/settings/external", label: "External", match: "/settings/external" },
   { to: "/settings/security", label: "Security", match: "/settings/security" },
   { to: "/settings/data", label: "Your data", match: "/settings/data" },
+  { to: "/settings/admin/users", label: "Admin", match: "/settings/admin", tone: "admin" },
   { to: "/settings/about", label: "About", match: "/settings/about" },
 ];
 
-/** The settings, a page per entry, each with its own address. */
+/** The settings. External holds the services this server lets a person bring along; where it offers none, the entry goes. Admin is for admins only. */
 export default function SettingsWindow() {
-  const { pathname } = useLocation();
-  // External holds the services this server lets a person bring along, for now her own TensorX key; where it offers none, the entry goes.
   const external = useByok().data?.offered === true;
-  const shown = external ? entries : entries.filter((e) => e.match !== "/settings/external");
-  return (
-    <WindowFrame kind="navigated" title="Settings" heading={shown.find((e) => pathname.startsWith(e.match))?.label} nav={<WindowNav label="Settings" entries={shown} />}>
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-6 p-4">
-        <Outlet />
-      </div>
-    </WindowFrame>
-  );
+  const admin = useIsAdmin() === true;
+  const shown = entries.filter((e) => (e.match !== "/settings/external" || external) && (e.match !== "/settings/admin" || admin));
+  return <TabbedWindow title="Settings" entries={shown} />;
 }

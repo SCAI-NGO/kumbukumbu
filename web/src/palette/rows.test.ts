@@ -24,9 +24,15 @@ describe("commandRows", () => {
     expect(commandRows({ ...off, admin: false, external: true }).find((r) => r.key === "command:settings.external")).toMatchObject({ place: "Settings", name: "External", run: { to: "/settings/external" } });
   });
 
+  it("opens What's on, Published and Callouts in the Me window", () => {
+    const rows = commandRows({ ...off, admin: false });
+    for (const [key, name, to] of [["open.whatson", "What's on", "/me/whats-on"], ["open.published", "Published", "/me/published"], ["open.callouts", "Callouts", "/me/callouts"]])
+      expect(rows.find((r) => r.key === `command:${key}`)).toMatchObject({ place: "Me", name, run: { to } });
+  });
+
   it("gives admin rows only to admins", () => {
     expect(commandRows({ ...off, admin: false }).some((r) => r.key.startsWith("command:admin."))).toBe(false);
-    expect(commandRows({ ...off, admin: true }).map((r) => r.key)).toContain("command:admin.users");
+    expect(commandRows({ ...off, admin: true }).find((r) => r.key === "command:admin.users")).toMatchObject({ place: "Settings / Admin", name: "Users", run: { to: "/settings/admin/users" } });
   });
 
   it("has one colour-scheme row per scheme", () => {
