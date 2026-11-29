@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Net;
+using System.Text.Json.Nodes;
+using Kumbu.Server.Sharing;
+using Kumbu.Server.Tests.Sharing;
+
+namespace Kumbu.Server.Tests.Api;
+
+/// <summary><c>GET /api/vaults/{vault}/properties</c>: the properties of a vault's notes, for the type menu and its overview.</summary>
+[Collection("app")]
+public sealed class PropertyApiTests(KumbuAppFactory app)
+{
+    private static JsonNode Property(JsonNode list, string name) => list.AsArray().Single(p => p!["name"]!.GetValue<string>() == name)!;
+
+    [Fact]
+    public async Task Lists_each_property_with_its_types_misfits_and_guess()
+    {
+        var user = await RestClient.NewAsync(app.PublicApi, "Work");
+        await user.CreateAsync("a.md", "---\ndue: 2026-12-01\nrating: 4\nsummary: A plan.\n---\n# A\n");
+        await user.CreateAsync("b.md", "---\ndue: soon\nrating: 5\n---\n# B\n");
+        await user.CreateAsync("_archive/c.md", "---\nrating: lots\n---\n# C\n");
+
+        using var response = await user.GetAsync("/api/vaults/Work/properties");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var list = await RestClient.JsonAsync(response);
+        Assert.Equal(["due", "rating", "summary"], list.AsArray().Select(p => p!["name"]!.GetValue<string>()));
+        // The declared type is read as query execute reads it (QueryCommandTests); this vault declares none.
+        var due = Property(list, "due");
+        Assert.Null(due["declared"]);
+        Assert.Equal("text", due["guess"]!.GetValue<string>());
+        Assert.Null(due["semantic"]);
+        Assert.Equal(2, due["notes"]!.GetValue<int>());
+        Assert.Equal(1, due["kinds"]!["date"]!.GetValue<int>());
+        Assert.Equal(1, due["misfits"]!["date"]!["count"]!.GetValue<int>());
+        Assert.Equal("b.md", due["misfits"]!["date"]!["notes"]![0]!["path"]!.GetValue<string>());
+        Assert.Equal("soon", due["misfits"]!["date"]!["notes"]![0]!["value"]!.GetValue<string>());
+        // The archive is out of it, as out of a query.
+        var rating = Property(list, "rating");
+        Assert.Null(rating["declared"]);
+        Assert.Equal("number", rating["guess"]!.GetValue<string>());
+        Assert.Equal(0, rating["misfits"]!["number"]!["count"]!.GetValue<int>());
+        Assert.Equal(["text", "multitext", "number", "checkbox", "date", "datetime"], rating["misfits"]!.AsObject().Select(m => m.Key));
+        // A semantic property says how far it is embedded; this server has no search by meaning.
+        Assert.Equal(1, Property(list, "summary")["semantic"]!["total"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task A_vault_the_caller_cant_open_is_not_found()
+    {
+        var user = await RestClient.NewAsync(app.PublicApi, "Work");
+
+        using var response = await user.GetAsync("/api/vaults/Elsewhere/properties");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_reader_of_a_shared_vault_sees_its_properties_under_her_name_for_it()
+    {
+        var owner = await RestClient.NewAsync(app.PublicApi, "Work");
+        await owner.CreateAsync("a.md", "---\nowner: Ada\n---\n# A\n");
+        var reader = await RestClient.NewAsync(app.PublicApi, "Own");
+        await owner.ShareWithAsync(reader, "Team", MemberRole.Read);
+
+        var list = await RestClient.JsonAsync(await reader.GetAsync("/api/vaults/Team/properties"));
+
+        Assert.Equal(["owner"], list.AsArray().Select(p => p!["name"]!.GetValue<string>()));
+    }
+}

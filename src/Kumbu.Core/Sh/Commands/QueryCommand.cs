@@ -360,7 +360,7 @@ public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZo
             {
                 if (!found.TryGetValue(name, out var entry))
                     entry = (declared.TryGetValue(name, out var t), t, new Dictionary<string, int>(StringComparer.Ordinal), 0);
-                if (value is not NullValue) entry.Kinds[Kind(value)] = entry.Kinds.GetValueOrDefault(Kind(value)) + 1;
+                if (value is not NullValue) entry.Kinds[PropertyOverview.Kind(value)] = entry.Kinds.GetValueOrDefault(PropertyOverview.Kind(value)) + 1;
                 found[name] = entry with { Notes = entry.Notes + 1 };
             }
         }
@@ -381,16 +381,6 @@ public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZo
                 return $"{f.Key}: {type}, {(f.Value.Notes == 1 ? "1 note" : $"{f.Value.Notes:N0} notes")}";
             })));
     }
-
-    private static string Kind(Value value) => value switch
-    {
-        TextValue => "text",
-        NumberValue => "number",
-        BooleanValue => "checkbox",
-        DateValue => "date",
-        ListValue => "list",
-        _ => "object",
-    };
 
     // The queries below a scope that say they are one, with the notes they are read from, in path order.
     private async Task<List<(VaultPath Path, (QueryNote Note, IReadOnlyList<QueryParam> Params) Query)>> ListedAsync(VaultPath scope, CancellationToken ct)
@@ -497,7 +487,10 @@ public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZo
     // folder markers (.vaultkeep) too.
     private static bool InObsidian(VaultPath path) => !path.Segments.Skip(1).Any(s => s.StartsWith('.'));
 
-    private async Task<IReadOnlyDictionary<string, PropertyType>> TypesAsync(string vault, CancellationToken ct)
+    private Task<IReadOnlyDictionary<string, PropertyType>> TypesAsync(string vault, CancellationToken ct) => DeclaredTypesAsync(notes, vault, ct);
+
+    /// <summary>The types the vault's .obsidian/types.json declares; none when it has none, or it isn't text.</summary>
+    public static async Task<IReadOnlyDictionary<string, PropertyType>> DeclaredTypesAsync(INoteReader notes, string vault, CancellationToken ct)
     {
         var path = VaultPath.Root.Child(vault).Child(".obsidian").Child("types.json");
         if (await StoreAttachments.GetAsync(notes, path, ct) is not { Current: var state } || state.MediaType != AttachmentFormat.TextMediaType) return PropertyTypes.None;

@@ -1152,6 +1152,42 @@ public sealed class EncryptedNoteStore(
         return new(Kumbu.Core.Search.SemanticState.Ready, query, vectors, null);
     }
 
+    /// <summary>
+    /// For each semantic property of the vault (<see cref="Kumbu.Core.Search.PropertyTexts.Names"/>), how many notes
+    /// have a text for it (<c>Total</c>) and how many of those have its vector of the current model and of that text
+    /// (<c>Embedded</c>), as <see cref="MeaningAsync"/> would use it. Without search by meaning none is embedded.
+    /// Null for a vault the caller can't open.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, (int Embedded, int Total)>?> SemanticProgressAsync(VaultPath vault, CancellationToken ct)
+    {
+        if (await VaultAsync(vault, ct) is not { } access) return null;
+        var model = index?.Providers.Resolve(access.Vault)?.Driver.ModelKey;
+        var progress = Kumbu.Core.Search.PropertyTexts.Names.ToDictionary(n => n, _ => (Embedded: 0, Total: 0), StringComparer.Ordinal);
+        if (index is null)
+        {
+            foreach (var (path, (_, note)) in access.Vault.Notes)
+            {
+                foreach (var (name, _) in Kumbu.Core.Search.PropertyTexts.Of(path, note.Content, Kumbu.Core.Search.ChunkBound.Fallback)) progress[name] = progress[name] with { Total = progress[name].Total + 1 };
+            }
+
+            return progress;
+        }
+
+        var bound = index.Bound;
+        foreach (var (path, (_, note)) in access.Vault.Notes)
+        {
+            var stored = access.Vault.Embeddings.TryGetValue(path, out var e) && e.Model == model ? e : null;
+            foreach (var (name, text) in Kumbu.Core.Search.PropertyTexts.Of(path, note.Content, bound))
+            {
+                var vector = stored?.Properties?.FirstOrDefault(p => p.Name == name);
+                var current = vector is not null && stored!.Scheme == bound.Scheme && Search.SearchIndex.Hash(text) == vector.Hash;
+                progress[name] = (progress[name].Embedded + (current ? 1 : 0), progress[name].Total + 1);
+            }
+        }
+
+        return progress;
+    }
+
     /// <summary>Whether the caller's searches may go to the provider of <paramref name="access"/>'s vault: her own vault's
     /// always; a shared one's once she has acknowledged the provider it has now (<c>providerSeen</c>). Fails closed: a
     /// membership without one hasn't.</summary>
