@@ -4,8 +4,7 @@
 // since the table ran (V6).
 import { Properties } from "eidolon-core/query/properties";
 import type { PropertyType } from "eidolon-core/query/propertyTypes";
-import { toCell, type Cell as CoreCell } from "eidolon-core/query/run";
-import type { Cell } from "../contract";
+import { toCell, type Cell } from "eidolon-core/query/run";
 import { titleOf } from "../../api/paths";
 import { cellText } from "../format";
 import { editFrontmatter, setIn, type YamlValue } from "./baseYaml";
@@ -76,17 +75,7 @@ export function withValue(content: string, property: string, value: YamlValue): 
 /** The property's value in the note's text now, as a cell reads it (the vault's types applied), for V6's comparison. */
 export function currentCell(content: string, property: string, types: ReadonlyMap<string, PropertyType>): Cell {
   const value = Properties.read(content, types).values.get(property);
-  return value === undefined ? { t: "null" } : asShown(toCell(value, () => true));
-}
-
-/** The core's cell as the table's contract has it (the run's JSON shape). */
-function asShown(cell: CoreCell): Cell {
-  switch (cell.t) {
-    case "list": return { t: "list", v: cell.v.map(asShown) };
-    case "object": return { t: "object", v: cell.v.map(([k, c]) => [k, asShown(c)]) };
-    case "duration": return { t: "duration", ms: cell.ms };
-    default: return cell;
-  }
+  return value === undefined ? { t: "null" } : toCell(value, () => true);
 }
 
 /** Whether the note's value is still the one the table showed: compared as the reader sees them. */
