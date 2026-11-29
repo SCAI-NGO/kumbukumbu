@@ -2,7 +2,7 @@
 import type { QueryParam } from "eidolon-core/query/query";
 import type { Value } from "eidolon-core/query/value";
 import { defaultTexts, texts } from "./params";
-import { basicCheck, type CheckArgument } from "./useQueryArgs";
+import { engineCheck, type CheckArgument } from "./useQueryArgs";
 
 /** One parameter on an embed's argument line (E2): its value and where it came from. */
 export interface EmbedArg {
@@ -24,7 +24,7 @@ export type EmbedProblem =
  * without a value and without a default are left out of the line; the first required one missing, or the first wrong
  * value, is the problem the card shows instead of the block.
  */
-export function embedArgs(params: readonly QueryParam[], own: ReadonlyMap<string, Value>, check: CheckArgument = basicCheck) {
+export function embedArgs(params: readonly QueryParam[], own: ReadonlyMap<string, Value>, check: CheckArgument = engineCheck) {
   const line: EmbedArg[] = [];
   const args: Record<string, string[]> = {};
   let problem: EmbedProblem | null = null;
