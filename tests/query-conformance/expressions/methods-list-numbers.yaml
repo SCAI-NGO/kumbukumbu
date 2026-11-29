@@ -1,0 +1,22 @@
+description: The list methods that summaries use, over the numbers in a list only, as the Obsidian 1.15.1 oracle found them; empties, texts and errors are left out, and a list without a number gives null.
+source: obsidian 1.15.1
+notes:
+  Ann.md: |
+    ---
+    price: [10, 20, null, cheap, 0, 30]
+    ---
+cases:
+  - { expression: price.sum(), values: { Ann.md: number 60 } }
+  - { expression: price.median(), values: { Ann.md: number 15 } }
+  - { expression: price.stddev().round(2), values: { Ann.md: number 11.18 } }
+  - { expression: price.max(), values: { Ann.md: number 30 } }
+  - { expression: price.min(), values: { Ann.md: number 0 } }
+  - { expression: price.max() - price.min(), values: { Ann.md: number 30 } }
+  - { expression: '[3, 1, 2].median()', values: { Ann.md: number 2 } }
+  - { expression: '[0.1, 0.2].sum()', values: { Ann.md: number 0.30000000000000004 } }
+  - { expression: '[].sum()', values: { Ann.md: null } }
+  - { expression: '["a", null].median()', values: { Ann.md: null } }
+  - { expression: '[].stddev()', values: { Ann.md: null } }
+  - { expression: '[5].stddev()', values: { Ann.md: number 0 } }
+  - { expression: '[1, "x"].max()', values: { Ann.md: number 1 } }
+  - { expression: '"10".sum()', values: { Ann.md: error Cannot find function "sum" on type String } }

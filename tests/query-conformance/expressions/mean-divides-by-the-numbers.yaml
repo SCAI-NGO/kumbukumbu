@@ -1,0 +1,12 @@
+description: list.mean() divides the sum of the numbers in a list by how many numbers it adds, so empties, texts and errors change neither.
+source: kumbu
+reason: Obsidian 1.15.1's mean divides by every value of the list (10 for 10, 20, null, "cheap", 0 and 30), which no reader would call their average; ADR 0041.
+notes:
+  Ann.md: |
+    ---
+    price: [10, 20, null, cheap, 0, 30]
+    ---
+cases:
+  - { expression: price.mean(), values: { Ann.md: number 15 } }
+  - { expression: '[1, 2].mean()', values: { Ann.md: number 1.5 } }
+  - { expression: '[null].mean()', values: { Ann.md: null } }
