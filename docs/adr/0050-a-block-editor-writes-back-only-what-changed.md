@@ -1,4 +1,4 @@
-# 0049. A block editor writes back only what changed, as plain Markdown
+# 0050. A block editor writes back only what changed, as plain Markdown
 
 - **Date:** 2026-11-29
 - **Status:** Proposed

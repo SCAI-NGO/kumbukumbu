@@ -1,6 +1,6 @@
 # Block editors: tables and formulas in an overlay, the note still plain Markdown
 
-Date: 2026-11-29. Status: draft for the maintainer's review, with Claude's UX review in §9 to go through finding by finding. Sources: the maintainer's brief of 2026-11-29 (a formula editor with KaTeX and MathLive, the in-place table editor of his prototype, an editor button in Write mode, two new toolbar buttons) and his prototype, the claude.ai artifact "In-Place Table Editor". Target: 0.8.0 (the maintainer, 2026-11-29), built as one frame first and then two editors in parallel (§8). Record: [ADR 0049](../../adr/0049-a-block-editor-writes-back-only-what-changed.md).
+Date: 2026-11-29. Status: draft for the maintainer's review, with Claude's UX review in §9 to go through finding by finding. Sources: the maintainer's brief of 2026-11-29 (a formula editor with KaTeX and MathLive, the in-place table editor of his prototype, an editor button in Write mode, two new toolbar buttons) and his prototype, the claude.ai artifact "In-Place Table Editor". Target: 0.8.0 (the maintainer, 2026-11-29), built as one frame first and then two editors in parallel (§8). Record: [ADR 0050](../../adr/0050-a-block-editor-writes-back-only-what-changed.md).
 
 ## 1. What and why
 
@@ -9,7 +9,7 @@ A table or a formula is easy to read rendered and fiddly to write as Markdown: p
 Three rules hold for every block editor:
 
 1. **The note stays plain Markdown.** The editor is a nicer way to write the same text: GFM tables, LaTeX between `$…$` and `$$…$$`, as Obsidian reads them. Nothing else goes into the note: no ids, no comments, no front matter. *Why:* the note is the truth (ADR 0028's Obsidian parity, the sync, Git and Nextcloud copies, agents through `sh`), and a second format would split it.
-2. **Opened and closed without a change, the note doesn't change, not by a byte.** Changed, only what changed is written: a cell's row, not the whole table; the formula's LaTeX, not its fences. *Why:* a rewrite that only reformats shows up as a phantom diff in the history, in Git and in Nextcloud, and in the activity as a change nobody made (ADR 0049).
+2. **Opened and closed without a change, the note doesn't change, not by a byte.** Changed, only what changed is written: a cell's row, not the whole table; the formula's LaTeX, not its fences. *Why:* a rewrite that only reformats shows up as a phantom diff in the history, in Git and in Nextcloud, and in the activity as a change nobody made (ADR 0050).
 3. **Hand editing stays.** The editors are an offer in Write mode, never the only way: the raw text is always in the textarea, and a block an editor can't read is simply edited by hand.
 
 What exists already: KaTeX renders `$…$` and `$$…$$` in Read mode, loaded only for a note with maths (`web/src/note/math.ts`, `prepareMath.ts`). The editors add to Write mode only; Read mode doesn't change.
