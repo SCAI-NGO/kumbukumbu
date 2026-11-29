@@ -16,6 +16,8 @@ import { baseBlocks, frontmatterOf, getIn } from "./baseYaml";
 import { NO_OPERAND, paramName, readFilters, type Condition, type FilterItem, type Filters, type Op, type Operand } from "./filters";
 import { askedParams, opsFor, saveDraft } from "./queryDraft";
 import { useVaultPropertiesPort, type VaultProperty } from "./vaultProperties";
+import { readViews, type ViewDraft } from "./views";
+import ViewSections from "./ViewSections";
 
 /** How long the preview waits after the last change before it runs. */
 export const PREVIEW_MS = 400;
@@ -49,17 +51,28 @@ export function QueryEditor({ path, content, block, onChange }: Props) {
     return p !== null && typeof p === "object" ? Object.keys(p) : [];
   }, [content]);
 
+  const views = useMemo(() => readViews(yaml), [yaml]);
+  const [viewIndex, setViewIndex] = useState(0);
+  const [viewEdits, setViewEdits] = useState<Record<number, ViewDraft>>({});
+  const shownView = views[viewIndex] ? (viewEdits[viewIndex] ?? views[viewIndex]) : null;
+  const candidates = useMemo(() => {
+    const formulas = getIn(yaml, ["formulas"]);
+    const fromFormulas = formulas !== null && typeof formulas === "object" ? Object.keys(formulas).map((f) => `formula.${f}`) : [];
+    return [...[...(properties?.values() ?? [])].map((p) => p.name), "file.name", "file.mtime", "file.ctime", "file.folder", ...fromFormulas];
+  }, [yaml, properties]);
+
   // The note as Save would write it, or why it can't be.
   const draft = useMemo((): { next: string } | { refused: string } => {
-    if (after === null || !("items" in read)) return { next: content };
+    const changedViews = Object.entries(viewEdits).map(([i, v]) => ({ index: Number(i), before: views[Number(i)]!, after: v }));
+    if ((after === null || !("items" in read)) && changedViews.length === 0) return { next: content };
     try {
-      return { next: saveDraft(content, block, read, after, typeOf) };
+      return { next: saveDraft(content, block, { filters: after !== null && "items" in read ? { before: read, after } : undefined, views: changedViews }, typeOf) };
     } catch (err) {
       // A refusal of the surgical write, or a value the YAML can't hold (a month of 13).
       if (err instanceof Error) return { refused: err.message };
       throw err;
     }
-  }, [after, read, content, block]);
+  }, [after, read, content, block, viewEdits, views]);
 
   const next = "next" in draft ? draft.next : content;
   useEffect(() => onChange(next === content ? null : next), [next]);
@@ -144,7 +157,20 @@ export function QueryEditor({ path, content, block, onChange }: Props) {
           </p>
         )}
       </section>
-      <Preview path={path} block={block} source={next} yaml={blockYaml(next, block)} asked={askedParams(after?.items ?? [])} />
+      {views.length > 1 && (
+        <p className="flex flex-wrap items-center gap-2 text-text">
+          <label htmlFor={`${listId}-view`}>View</label>
+          <select id={`${listId}-view`} value={viewIndex} onChange={(e) => setViewIndex(Number(e.target.value))} className={fieldClass}>
+            {views.map((v, i) => (
+              <option key={i} value={i}>
+                {v.name}
+              </option>
+            ))}
+          </select>
+        </p>
+      )}
+      {shownView && <ViewSections key={viewIndex} view={shownView} candidates={candidates} typeOf={typeOf} onChange={(v) => setViewEdits((e) => ({ ...e, [viewIndex]: v }))} />}
+      <Preview path={path} block={block} view={views[viewIndex]?.name} source={next} yaml={blockYaml(next, block)} asked={askedParams(after?.items ?? [])} />
     </div>
   );
 }
@@ -238,7 +264,7 @@ function ConditionRow(props: {
 }
 
 /** Result and YAML (C2): the YAML tab shows exactly what Save writes; the result runs it, after a pause in typing. */
-function Preview({ path, block, source, yaml, asked }: { path: string; block: number; source: string; yaml: string; asked: string[] }) {
+function Preview({ path, block, view, source, yaml, asked }: { path: string; block: number; view?: string; source: string; yaml: string; asked: string[] }) {
   const [tab, setTab] = useState<"result" | "yaml">("result");
   const [ran, setRan] = useState(source);
   useEffect(() => {
@@ -295,7 +321,7 @@ function Preview({ path, block, source, yaml, asked }: { path: string; block: nu
       </div>
       <div role="tabpanel" id={`${id}-${tab}-panel`} aria-labelledby={`${id}-${tab}`}>
         {tab === "result" ? (
-          <BaseBlock request={{ path, block, args, source: ran }} />
+          <BaseBlock request={{ path, block, view, args, source: ran }} />
         ) : (
           <pre className="overflow-x-auto rounded-[10px] border border-line bg-bg p-3 font-mono text-[13px] text-text">{yaml}</pre>
         )}

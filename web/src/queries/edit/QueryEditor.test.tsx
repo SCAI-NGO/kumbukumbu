@@ -161,3 +161,43 @@ describe("Edit query", () => {
     expect(screen.getByRole("tab", { name: "Result" })).toHaveAttribute("aria-selected", "true");
   });
 });
+
+describe("Edit query: columns, order and limit", () => {
+  const VIEWS = NOTE.replace("    name: Open\n", "    name: Open\n    order:\n      - file.name\n      - status\n    limit: 10 # for now\n");
+
+  it("moves a column, keeping focus on the button that moved it", async () => {
+    const u = userEvent.setup();
+    show(VIEWS);
+    await u.click(screen.getByRole("button", { name: "Move status up" }));
+    expect(within(screen.getByRole("list", { name: "Columns" })).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["status", "file.name"]);
+    expect(screen.getByRole("button", { name: "Move status up" })).toHaveFocus();
+    expect(await yamlTab(u)).toContain("order:\n      - status\n      - file.name\n");
+  });
+
+  it("adds a column from the vault's properties", async () => {
+    const u = userEvent.setup();
+    show(VIEWS);
+    await u.type(screen.getByRole("combobox", { name: "Column to add" }), "due{Enter}");
+    expect(await yamlTab(u)).toContain("      - status\n      - due\n");
+  });
+
+  it("sorts in words by the column's type (C3) and writes the sort", async () => {
+    const u = userEvent.setup();
+    show(VIEWS);
+    await u.selectOptions(screen.getByRole("combobox", { name: "Sort by" }), "due");
+    const direction = screen.getByRole("combobox", { name: "Sort direction" });
+    expect(within(direction).getAllByRole("option").map((o) => o.textContent)).toEqual(["earliest first", "latest first"]);
+    await u.selectOptions(direction, "DESC");
+    expect(await yamlTab(u)).toContain("sort:\n      - property: due\n        direction: DESC");
+  });
+
+  it("changes the limit, and only the limit", async () => {
+    const u = userEvent.setup();
+    const { onSave } = show(VIEWS);
+    const limit = screen.getByRole("textbox", { name: "Show at most" });
+    await u.clear(limit);
+    await u.type(limit, "25");
+    await u.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).toHaveBeenCalledWith(VIEWS.replace("limit: 10 # for now", "limit: 25 # for now"));
+  });
+});
