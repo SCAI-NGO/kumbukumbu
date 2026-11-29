@@ -1,0 +1,105 @@
+description: A run counts its rows before the limit, and the app receives it with its cells typed (queries UI spec X2, plan §1); a regex, which has no notation here, is held by each engine's own tests.
+source: kumbu
+reason: Obsidian shows no count of the rows its limit cut and hands no result to another program; this is the shape Kumbu²'s app is given by either engine.
+notes:
+  Items/Ann.md: |
+    ---
+    name: Ann
+    n: 2
+    done: true
+    day: 2026-11-03
+    at: 2026-11-03T14:30:00
+    colours: [red, blue]
+    ---
+  Items/Bob.md: |
+    ---
+    name: Bob
+    ---
+  Items/Cy.md: |
+    ---
+    name: Cy
+    ---
+base: |
+  filters: file.inFolder("Items")
+  formulas:
+    infinite: n / 0
+    span: date("2026-01-02") - date("2026-01-01")
+    self: file
+    toAnn: link("Items/Ann")
+    nowhere: link("Nowhere", "Gone")
+    pair: '{"k": 1}'
+    broken: name * 2
+  views:
+    - type: table
+      name: Two
+      limit: 2
+      order: [name, n, formula.infinite, done, day, at, formula.span, colours, formula.pair, formula.self, formula.toAnn, formula.nowhere, formula.broken, missing]
+    - type: table
+      name: All
+runs:
+  - view: Two
+    total: 3
+    columns: [name, n, formula.infinite, done, day, at, formula.span, colours, formula.pair, formula.self, formula.toAnn, formula.nowhere, formula.broken, missing]
+    rows:
+      - [text Ann, number 2, number Infinity, boolean true, date 2026-11-03, date 2026-11-03T14:30:00, duration 86400000, [text red, text blue], {k: number 1}, file Items/Ann.md, link Items/Ann.md, link Nowhere|Gone, error, null]
+      - [text Bob, null, null, null, null, null, duration 86400000, null, {k: number 1}, file Items/Bob.md, link Items/Ann.md, link Nowhere|Gone, error, null]
+    contract: |
+      {
+        "view": "Two",
+        "views": ["Two", "All"],
+        "columns": ["name", "n", "formula.infinite", "done", "day", "at", "formula.span", "colours", "formula.pair", "formula.self", "formula.toAnn", "formula.nowhere", "formula.broken", "missing"],
+        "total": 3,
+        "limit": 2,
+        "rows": [
+          {
+            "path": "Items/Ann.md", "isNote": true, "group": null, "editable": null,
+            "cells": [
+              {"t": "text", "v": "Ann"},
+              {"t": "number", "v": 2},
+              {"t": "number", "v": "Infinity"},
+              {"t": "checkbox", "v": true},
+              {"t": "date", "v": "2026-11-03", "time": false},
+              {"t": "date", "v": "2026-11-03T14:30:00", "time": true},
+              {"t": "duration", "months": 0, "days": 0, "ms": 86400000},
+              {"t": "list", "v": [{"t": "text", "v": "red"}, {"t": "text", "v": "blue"}]},
+              {"t": "object", "v": [["k", {"t": "number", "v": 1}]]},
+              {"t": "file", "path": "Items/Ann.md"},
+              {"t": "link", "path": "Items/Ann.md", "display": null, "resolved": true},
+              {"t": "link", "path": "Nowhere", "display": "Gone", "resolved": false},
+              {"t": "error", "message": "*"},
+              {"t": "null"}
+            ]
+          },
+          {
+            "path": "Items/Bob.md", "isNote": true, "group": null, "editable": null,
+            "cells": [
+              {"t": "text", "v": "Bob"},
+              {"t": "null"},
+              {"t": "null"},
+              {"t": "null"},
+              {"t": "null"},
+              {"t": "null"},
+              {"t": "duration", "months": 0, "days": 0, "ms": 86400000},
+              {"t": "null"},
+              {"t": "object", "v": [["k", {"t": "number", "v": 1}]]},
+              {"t": "file", "path": "Items/Bob.md"},
+              {"t": "link", "path": "Items/Ann.md", "display": null, "resolved": true},
+              {"t": "link", "path": "Nowhere", "display": "Gone", "resolved": false},
+              {"t": "error", "message": "*"},
+              {"t": "null"}
+            ]
+          }
+        ],
+        "groups": null,
+        "summaries": [],
+        "warnings": [],
+        "meaning": null,
+        "asOf": null
+      }
+  - view: All
+    total: 3
+    columns: [file.name]
+    rows:
+      - [text Ann]
+      - [text Bob]
+      - [text Cy]

@@ -17,11 +17,15 @@ type YamlMap = Extract<YamlNode, { kind: "map" }>;
 /** One row of a result: the note and its cells, in the order of `QueryResult.columns`. */
 export type QueryRow = { readonly note: QueryNote; readonly cells: readonly Value[] };
 
-/** What a view of a base gives: its name, its columns as written in `order`, its rows, and what its expressions name that doesn't exist. */
+/** What a view of a base gives: its name, its columns as written in `order`, its rows, how many rows the filters let
+ * through before any cut (`total`), the view's own `limit` (null without one), and what its expressions name that doesn't
+ * exist. */
 export type QueryResult = {
   readonly view: string;
   readonly columns: readonly string[];
   readonly rows: readonly QueryRow[];
+  readonly total: number;
+  readonly limit: number | null;
   readonly warnings: readonly QueryWarning[];
 };
 
@@ -94,8 +98,9 @@ export class Base {
     return new Base(all, formulas, views);
   }
 
-  /** Runs a view (by name; the first when null) over the notes; `now` is "yyyy-MM-ddTHH:mm:ss". */
-  run(viewName: string | null, notes: Iterable<QueryNote>, self: QueryNote | null, now: string): QueryResult {
+  /** Runs a view (by name; the first when null) over the notes; `now` is "yyyy-MM-ddTHH:mm:ss". `rows`, when given,
+   * replaces the view's `limit` for this run: how many rows a screen wants worked out (queries UI plan §1). */
+  run(viewName: string | null, notes: Iterable<QueryNote>, self: QueryNote | null, now: string, rows?: number): QueryResult {
     const names = this.viewNames;
     const index = viewName === null ? 0 : names.indexOf(viewName);
     if (index < 0) throw new QueryError("unknown-view", `The base has no view '${viewName}'.`, 0);
@@ -130,27 +135,31 @@ export class Base {
         })
       : [];
     const limitText = view === null ? null : scalarOf(view, "limit");
-    let limit = Number.POSITIVE_INFINITY;
+    let limit: number | null = null;
     if (limitText !== null) {
       const n = wholeNumber(limitText);
       if (n === null || n < 0) throw invalid("limit is not a whole number.");
       limit = n;
     }
+    if (rows !== undefined && !(Number.isInteger(rows) && rows >= 0)) throw new RangeError("rows is not a whole number.");
+    const cut = rows ?? limit ?? Number.POSITIVE_INFINITY;
 
     const files = [...notes];
     const vault = new QueryVault(files);
-    const rows = files
+    const kept = files
       .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
       .map((note): Scope => ({ note, this: self, now, vault }))
       .filter((scope) => filter.every((f) => f(scope) === true))
       .map((scope) => ({ scope, keys: sort.map((k) => evaluator.evaluate(k.expr, scope)) }));
     // A stable sort (as Array.prototype.sort is): ties keep the notes in path order.
-    if (sort.length > 0) rows.sort((x, y) => keyOrder(x.keys, y.keys, sort.map((k) => k.descending)));
+    if (sort.length > 0) kept.sort((x, y) => keyOrder(x.keys, y.keys, sort.map((k) => k.descending)));
 
     return {
       view: name,
       columns,
-      rows: rows.slice(0, limit).map((r) => ({ note: r.scope.note, cells: cells.map((c) => evaluator.evaluate(c, r.scope)) })),
+      rows: kept.slice(0, cut).map((r) => ({ note: r.scope.note, cells: cells.map((c) => evaluator.evaluate(c, r.scope)) })),
+      total: kept.length,
+      limit,
       warnings: [...evaluator.warnings, ...sortWarnings],
     };
   }
