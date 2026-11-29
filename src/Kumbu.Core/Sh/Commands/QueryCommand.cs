@@ -266,12 +266,14 @@ public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZo
     /// for this run (queries UI plan §1). Throws <see cref="QueryError"/> for a call that can't run, and
     /// <see cref="OperationCanceledException"/> at the next row once <paramref name="ct"/> is cancelled.
     /// </summary>
-    public async Task<QueryRun?> RunAsync(VaultPath path, string? view, IReadOnlyDictionary<string, IReadOnlyList<string>> arguments, int? rows, CancellationToken ct)
+    public async Task<QueryRun?> RunAsync(VaultPath path, string? view, IReadOnlyDictionary<string, IReadOnlyList<string>> arguments, int? rows, CancellationToken ct, string? source = null)
     {
         QueryNote? note;
         if (Query.IsBaseFile(path.Value)) note = await BaseFileAsync(path, ct);
         else note = path.IsNote && await notes.ReadAsync(path, ct) is { } content ? NoteOf(path, content) : null;
         if (note is null) return null;
+        // The text being edited, as this note: read only once the note itself is the caller's to read.
+        if (source is not null) note = Query.IsBaseFile(path.Value) ? new QueryNote(note.Path, source, NoProperties) : NoteOf(path, source);
         var (result, query, vault) = await RunAsync(path, note, view, arguments, rows, ct);
         var files = vault.Keys.Select(n => n.Path).ToHashSet(StringComparer.Ordinal);
         return QueryRun.From(result, query.ViewNames, files.Contains);

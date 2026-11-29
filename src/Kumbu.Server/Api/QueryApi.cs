@@ -15,9 +15,11 @@ namespace Kumbu.Server.Api;
 /// <summary>
 /// A run the app asks for (queries UI plan §1): the query note, base block's note or <c>.base</c> file by its path in
 /// the vault, the view (the first when left out), the arguments by parameter (a text, or a list for a list parameter),
-/// and <c>rows</c>, how many rows the screen wants worked out, which replaces the view's own <c>limit</c> for this run.
+/// <c>rows</c>, how many rows the screen wants worked out, which replaces the view's own <c>limit</c> for this run, and
+/// <c>source</c>, the text being edited, run as the query at <c>path</c> without being saved (the editor's preview): it
+/// opens nothing <c>path</c> doesn't, as the note there must exist and be the caller's to read.
 /// </summary>
-public sealed record QueryRequest(string Path, string? View = null, Dictionary<string, JsonElement>? Args = null, int? Rows = null);
+public sealed record QueryRequest(string Path, string? View = null, Dictionary<string, JsonElement>? Args = null, int? Rows = null, string? Source = null);
 
 /// <summary>Runs queries for the web app where the server holds the data (ADR 0053): vaults not kept on the device, and
 /// every query with <c>meaning:</c>. The same engine and reading as <c>query execute</c>.</summary>
@@ -41,6 +43,8 @@ public static class QueryApi
     {
         if (string.IsNullOrEmpty(body.Path) || body.Path.StartsWith('/')) throw ApiErrors.BadRequest("Give the query's path in the vault (path), e.g. Queries/Due.md.");
         if (body.Rows is < 0) throw ApiErrors.BadRequest("rows is how many rows to work out: 0 or more.");
+        if (body.Source is { } source && System.Text.Encoding.UTF8.GetByteCount(source) > NoteWriter.MaxBytes)
+            throw ApiErrors.BadRequest($"source is larger than a note may be ({NoteWriter.MaxBytes} bytes).");
         var path = ApiPaths.Parse(vault, body.Path, PathKind.NoteOrAttachment);
         var arguments = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         foreach (var (name, value) in body.Args ?? [])
@@ -57,7 +61,7 @@ public static class QueryApi
         using var place = await gate.StartAsync(caller.User?.Id ?? "", ct);
         try
         {
-            var run = await command.RunAsync(path, body.View, arguments, body.Rows, ct)
+            var run = await command.RunAsync(path, body.View, arguments, body.Rows, ct, body.Source)
                 ?? throw await NoteApi.MissingAsync(store, path, ct);
             return TypedResults.Ok(run);
         }

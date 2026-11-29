@@ -149,6 +149,42 @@ public sealed class QueryApiTests(KumbuAppFactory app)
         Assert.Equal(3, run["total"]!.GetValue<int>());
     }
 
+    [Fact]
+    public async Task A_source_runs_as_the_note_at_its_path_without_being_saved()
+    {
+        var user = await PeopleAsync();
+        var edited = Birthdays.Replace("name: By day", "name: Soonest").Replace("direction: ASC", "direction: DESC");
+
+        var run = await OkAsync(await RunAsync(user, new { path = "Queries/Birthdays.md", source = edited, args = new { month = "12" } }));
+
+        Assert.Equal("Soonest", run["view"]!.GetValue<string>());
+        Assert.Equal(["People/Ada.md", "People/Bob.md"], run["rows"]!.AsArray().Select(r => r!["path"]!.GetValue<string>()));
+        Assert.Contains("name: By day", (await user.ReadAsync("Queries/Birthdays.md"))["content"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("Work", "Queries/Nowhere.md")]
+    [InlineData("Elsewhere", "Queries/Birthdays.md")]
+    public async Task A_source_opens_no_path_the_caller_cant_read(string vault, string path)
+    {
+        var user = await PeopleAsync();
+
+        using var response = await RunAsync(user, new { path, source = Birthdays, args = new { month = "12" } }, vault);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_source_larger_than_a_note_may_be_is_a_400()
+    {
+        var user = await PeopleAsync();
+
+        using var response = await RunAsync(user, new { path = "Queries/Birthdays.md", source = Birthdays + new string('x', Kumbu.Core.Notes.NoteWriter.MaxBytes), args = new { month = "12" } });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Null((await RestClient.JsonAsync(response))["code"]);
+    }
+
     [Theory]
     [InlineData("Work", "Queries/Nowhere.md")]
     [InlineData("Elsewhere", "Queries/Birthdays.md")]
