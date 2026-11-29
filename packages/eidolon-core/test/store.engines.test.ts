@@ -2,7 +2,7 @@
 // The engines of an unlocked copy (offline mode design §3, §6): the vaults chosen, attachments opened online within
 // the budget, and the copy's other tabs' writes.
 import { describe, expect, test, vi } from "vitest";
-import { OfflineError, VaultChangedError, type ListedVault, type SyncState } from "../src/engine/ports";
+import { OfflineError, VaultChangedError, VaultGoneError, type ListedVault, type SyncState } from "../src/engine/ports";
 import { treeOf } from "../src/read/tree";
 import { MirrorEngines } from "../src/store/engines";
 import { IDLE_MS, MirrorCopies, type SealedMirror } from "../src/store/mirror";
@@ -24,9 +24,10 @@ async function setup(listedByContact = [work, team]) {
   const servers = new Map([["Work", new FakeServer()], ["Team", new FakeServer()]]);
   const vaults: ListedVault[] = [{ id: work.id, name: "Work", canWrite: true }, { id: team.id, name: "Team", canWrite: true }];
   const adopted: string[] = [];
-  const asked = { lists: 0 };
+  const asked = { lists: 0, authLost: 0 };
   const engines = new MirrorEngines({
     mirror, device: "Firefox on Linux", clock: realClock,
+    onAuthLost: () => { asked.authLost++; },
     listVaults: () => { asked.lists++; return Promise.resolve(vaults); },
     remote: (name) => servers.get(name)!,
     adopted: (v) => { adopted.push(v.name); return Promise.resolve(); },
@@ -133,6 +134,19 @@ describe("the engines of a copy", () => {
     await vi.waitFor(() => expect(server.notes.get("new.md")?.content).toBe("# New\n"), { timeout: 1000 });
     expect(server.count("put")).toBe(2);
     await vi.waitFor(() => expect(mirror.waiting()).toBe(0), { timeout: 1000 });
+    await engines.stop();
+  });
+
+  test("a vault's 404 is the vault gone, not the session: the vault list is read again, and nobody is told to sign in", async () => {
+    const { mirror, servers, engines, asked } = await setup([work]);
+    const server = servers.get("Work")!;
+    await engines.start();
+    server.failNext("put", new VaultGoneError("This key can't open the vault Work any more."));
+    const before = asked.lists;
+    await mirror.vault(work.id)!.files().writeIf("new.md", null, "# New\n");
+    engines.localChanged(work.id, "new.md");
+    await vi.waitFor(() => expect(asked.lists).toBe(before + 1), { timeout: 3500 });
+    expect(asked.authLost).toBe(0);
     await engines.stop();
   });
 
