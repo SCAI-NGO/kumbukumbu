@@ -11,6 +11,7 @@ import { alignsEnd, CellView, usePathHref } from "./cells";
 import type { QueryRun, RunFailure, RunHandle, RunRequest, RunWarning } from "./contract";
 import { cellText, countText, parseDate, toCsv, toMarkdown } from "./format";
 import { useRunner } from "./fakeRunner";
+import type { Blocked } from "./useQueryArgs";
 
 /** Rows a block works out and shows before "Show all N" (F5). */
 export const BLOCK_ROWS = 50;
@@ -33,13 +34,17 @@ interface RunState {
  * Runs the request, again whenever it changes (cancelling the run before) or `refresh` moves; the result before stays
  * while the next one runs (F6). `stop()` ends the run on its way, and the result before stays.
  */
-function useBlockRun(request: RunRequest, refresh: number) {
+function useBlockRun(request: RunRequest, refresh: number, enabled: boolean) {
   const runner = useRunner();
   const [state, setState] = useState<RunState>({ result: null, failure: null, running: true, slow: false, stopped: false });
   const handle = useRef<RunHandle | null>(null);
   const key = JSON.stringify(request);
 
   useEffect(() => {
+    if (!enabled) {
+      setState((s) => ({ ...s, running: false, slow: false }));
+      return;
+    }
     let live = true;
     const h = runner(request);
     handle.current = h;
@@ -59,7 +64,7 @@ function useBlockRun(request: RunRequest, refresh: number) {
     };
     // The request by its value: a caller's new object with the same contents is the same run.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runner, key, refresh]);
+  }, [runner, key, refresh, enabled]);
 
   return { ...state, stop: () => handle.current?.stop() };
 }
@@ -87,6 +92,8 @@ export interface BaseBlockProps {
   onMakeIntoQuery?(): void;
   /** A warning's position in the code, for the caret in Write (F7). */
   onGoTo?(position: number): void;
+  /** Doesn't run: a parameter has no value (G4: in place of the table) or a wrong one (G7: over the last result, dimmed). */
+  blocked?: Blocked | null;
 }
 
 /**
@@ -101,14 +108,15 @@ export default function BaseBlock(props: BaseBlockProps) {
   const [all, setAll] = useState<{ base: string; rows: number } | null>(null);
   const shownAll = all?.base === base ? all.rows : null;
   const [refresh, setRefresh] = useState(0);
-  const run = useBlockRun({ ...props.request, view, rows: shownAll ?? BLOCK_ROWS }, refresh);
+  const blocked = props.blocked ?? null;
+  const run = useBlockRun({ ...props.request, view, rows: shownAll ?? BLOCK_ROWS }, refresh, blocked === null);
   const copied = useCopied("mt-2");
   const result = run.result;
 
   const cut = shownAll ?? Math.min(result?.limit ?? Infinity, BLOCK_ROWS);
   const rows = result ? result.rows.slice(0, cut) : [];
   const count = result && countText(result, rows.length);
-  const announce = run.slow && run.running ? "Running…" : run.failure ? `Couldn't run this query: ${run.failure.message}` : run.stopped ? "Stopped" : result ? (result.total === 0 ? "No rows match" : count) : "";
+  const announce = blocked ? `${blocked.verb} ${blocked.param} to see results.` : run.slow && run.running ? "Running…" : run.failure ? `Couldn't run this query: ${run.failure.message}` : run.stopped ? "Stopped" : result ? (result.total === 0 ? "No rows match" : count) : "";
 
   const menu: MenuItem[] = [
     { label: "Refresh", icon: RefreshCw, onSelect: () => setRefresh((n) => n + 1) },
@@ -170,12 +178,17 @@ export default function BaseBlock(props: BaseBlockProps) {
 
       {run.stopped && <p className="border-b border-line px-3 py-2 text-[13px] text-muted">Stopped. Showing the previous result.</p>}
 
-      {run.failure ? (
+      {blocked && (
+        <p className="px-3.5 py-5 text-muted">
+          {blocked.verb} <code className="rounded-[4px] bg-surface-2 px-1.5 py-0.5 font-mono text-[13px] text-text">{blocked.param}</code> to see results.
+        </p>
+      )}
+      {blocked?.verb === "Fill in" ? null : run.failure ? (
         <Failure failure={run.failure} onShowCode={props.onShowCode} />
       ) : result && result.total === 0 ? (
         <p className="px-3.5 py-5 text-muted">No rows match.</p>
       ) : result ? (
-        <ResultTable result={result} rows={rows} caption={`${shownView} · ${count}`} dimmed={run.running} />
+        <ResultTable result={result} rows={rows} caption={`${shownView} · ${count}`} dimmed={run.running || blocked !== null} />
       ) : null}
       {copied.status}
     </section>
@@ -183,7 +196,7 @@ export default function BaseBlock(props: BaseBlockProps) {
 }
 
 /** The views as tabs, the arrows moving between them (F1, §0a). */
-function ViewTabs({ views, value, onChange }: { views: string[]; value: string; onChange(view: string): void }) {
+function ViewTabs({ views, value, onChange }: { views: readonly string[]; value: string; onChange(view: string): void }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const onKey = (e: KeyboardEvent, i: number) => {
     const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
@@ -216,7 +229,7 @@ function ViewTabs({ views, value, onChange }: { views: string[]; value: string; 
   );
 }
 
-function ViewSelect({ views, value, onChange }: { views: string[]; value: string; onChange(view: string): void }) {
+function ViewSelect({ views, value, onChange }: { views: readonly string[]; value: string; onChange(view: string): void }) {
   return (
     <select aria-label="View" value={value} onChange={(e) => onChange(e.target.value)} className="min-h-8 rounded-[6px] border border-line bg-surface-2 px-2 font-medium text-text focus-visible:outline-2 focus-visible:outline-accent">
       {views.map((v) => (
@@ -227,7 +240,7 @@ function ViewSelect({ views, value, onChange }: { views: string[]; value: string
 }
 
 /** The warnings badge, expanding the list in place (F1); a type mismatch names its notes (T1). */
-function Warnings({ warnings, onGoTo }: { warnings: RunWarning[]; onGoTo?(position: number): void }) {
+function Warnings({ warnings, onGoTo }: { warnings: readonly RunWarning[]; onGoTo?(position: number): void }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const href = usePathHref();

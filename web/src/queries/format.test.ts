@@ -34,7 +34,7 @@ describe("cellText", () => {
     expect(en({ t: "number", v: "-Infinity" })).toBe("−∞");
     expect(en({ t: "date", v: "2026-12-14", time: false })).toBe("14 Dec 2026");
     expect(en({ t: "date", v: "2026-12-14T09:05:00", time: true })).toBe("14 Dec 2026, 09:05");
-    expect(en({ t: "duration", ms: 3 * 86_400_000 + 4 * 3_600_000 })).toBe("3 days 4 hours");
+    expect(en({ t: "duration", months: 0, days: 3, ms: 4 * 3_600_000 })).toBe("3 days 4 hours");
     expect(en({ t: "list", v: [{ t: "text", v: "a" }, { t: "number", v: 2 }] })).toBe("a, 2");
     expect(en({ t: "object", v: [["a", { t: "number", v: 1 }]] })).toBe("{a: 1}");
     expect(en({ t: "link", path: "/Work/Plan.md", display: null, resolved: true })).toBe("Plan");
@@ -47,11 +47,14 @@ describe("cellText", () => {
 
 describe("durationWords", () => {
   it("names the two largest units", () => {
-    expect(durationWords(0)).toBe("0 seconds");
-    expect(durationWords(1000)).toBe("1 second");
-    expect(durationWords(90_000)).toBe("1 minute 30 seconds");
-    expect(durationWords(-3_600_000)).toBe("−1 hour");
-    expect(durationWords(400)).toBe("400 milliseconds");
+    expect(durationWords({ months: 0, days: 0, ms: 0 })).toBe("0 seconds");
+    expect(durationWords({ months: 0, days: 0, ms: 1000 })).toBe("1 second");
+    expect(durationWords({ months: 0, days: 0, ms: 90_000 })).toBe("1 minute 30 seconds");
+    expect(durationWords({ months: 0, days: 0, ms: -3_600_000 })).toBe("−1 hour");
+    expect(durationWords({ months: 0, days: 0, ms: 400 })).toBe("400 milliseconds");
+    expect(durationWords({ months: 2, days: 3, ms: 5000 })).toBe("2 months 3 days");
+    expect(durationWords({ months: 1, days: 0, ms: 5000 })).toBe("1 month");
+    expect(durationWords({ months: 0, days: 1, ms: 0 })).toBe("1 day");
   });
 });
 

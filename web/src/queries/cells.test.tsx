@@ -55,7 +55,7 @@ describe("CellView", () => {
   });
 
   it("shows a duration in words and a regex as code", () => {
-    const { container } = show({ t: "duration", ms: 90_000 });
+    const { container } = show({ t: "duration", months: 0, days: 0, ms: 90_000 });
     expect(container).toHaveTextContent("1 minute 30 seconds");
     cleanup();
     show({ t: "regex", v: "/a+/" });

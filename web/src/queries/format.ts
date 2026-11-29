@@ -2,30 +2,33 @@
 import { inVault, titleOf } from "../api/paths";
 import type { Cell, QueryRun } from "./contract";
 
-const UNITS: [string, number][] = [
+const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+const MS_UNITS: [string, number][] = [
   ["day", 86_400_000],
   ["hour", 3_600_000],
   ["minute", 60_000],
   ["second", 1000],
+  ["millisecond", 1],
 ];
-const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
 
-/** A duration in words, its two largest units: "3 days 4 hours", "1 minute 30 seconds". */
-export function durationWords(ms: number): string {
-  const sign = ms < 0 ? "−" : "";
-  let rest = Math.abs(ms);
-  if (rest === 0) return "0 seconds";
-  if (rest < 1000) return `${sign}${plural(Math.round(rest), "millisecond")}`;
-  const parts: string[] = [];
-  for (const [unit, size] of UNITS) {
+/**
+ * A duration in words, its two largest units in a row: "2 months 3 days", "3 days 4 hours", "1 minute 30 seconds".
+ * Months and days stay as the engine counts them (their lengths vary), the milliseconds are split.
+ */
+export function durationWords(d: { months: number; days: number; ms: number }): string {
+  const sign = d.months < 0 || d.days < 0 || d.ms < 0 ? "−" : "";
+  let rest = Math.round(Math.abs(d.ms));
+  const amounts: [string, number][] = [["month", Math.abs(d.months)], ["day", Math.abs(d.days)]];
+  for (const [unit, size] of MS_UNITS) {
     const n = Math.floor(rest / size);
-    if (n > 0 || parts.length > 0) {
-      if (n > 0) parts.push(plural(n, unit));
-      rest -= n * size;
-      if (parts.length === 2 || (parts.length > 0 && n === 0)) break;
-    }
+    rest -= n * size;
+    if (unit === "day") amounts[1][1] += n;
+    else amounts.push([unit, n]);
   }
-  return sign + parts.join(" ");
+  const first = amounts.findIndex(([, n]) => n > 0);
+  if (first < 0) return "0 seconds";
+  const shown = amounts.slice(first, first + 2).filter(([, n]) => n > 0);
+  return sign + shown.map(([unit, n]) => plural(n, unit)).join(" ");
 }
 
 /** The engine's dates are ISO without a zone: a time on the reader's own clock. */
@@ -67,7 +70,7 @@ export function cellText(cell: Cell, locale?: string): string {
     case "date":
       return formatDate(cell.v, cell.time, locale);
     case "duration":
-      return durationWords(cell.ms);
+      return durationWords(cell);
     case "list":
       return cell.v.map((c) => cellText(c, locale)).join(", ");
     case "object":
@@ -91,7 +94,7 @@ function rawText(cell: Cell): string {
     case "date":
       return cell.v;
     case "duration":
-      return String(cell.ms);
+      return cell.months === 0 && cell.days === 0 ? String(cell.ms) : durationWords(cell);
     case "list":
       return cell.v.map(rawText).join(", ");
     case "object":
@@ -102,7 +105,7 @@ function rawText(cell: Cell): string {
 }
 
 /** "12 rows", "10 of 12", "11 rows · 5 groups" (F1); `shown` where the screen cuts what the run gave. */
-export function countText(run: QueryRun, shown = run.rows.length): string {
+export function countText(run: Pick<QueryRun, "rows" | "total" | "groups">, shown = run.rows.length): string {
   const rows = shown < run.total ? `${shown} of ${run.total}` : plural(run.total, "row");
   return run.groups ? `${rows} · ${plural(run.groups.length, "group")}` : rows;
 }
@@ -111,7 +114,7 @@ const csvField = (s: string) => (/[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""'
 
 /** Copy as CSV: the columns as written, raw values, CRLF lines as RFC 4180 has them. */
 export function toCsv(run: QueryRun): string {
-  const lines = [run.columns, ...run.rows.map((r) => r.cells.map(rawText))];
+  const lines: readonly (readonly string[])[] = [run.columns, ...run.rows.map((r) => r.cells.map(rawText))];
   return lines.map((l) => l.map(csvField).join(",") + "\r\n").join("");
 }
 
@@ -128,6 +131,6 @@ const mdField = (s: string) => s.replaceAll("|", "\\|").replace(/\r?\n/g, " ");
 
 /** Copy as Markdown table: what the table shows, links as wikilinks, so it reads the same pasted into a note. */
 export function toMarkdown(run: QueryRun, locale?: string): string {
-  const row = (fields: string[]) => `| ${fields.map(mdField).join(" | ")} |\n`;
+  const row = (fields: readonly string[]) => `| ${fields.map(mdField).join(" | ")} |\n`;
   return row(run.columns) + row(run.columns.map(() => "---")) + run.rows.map((r) => row(r.cells.map((c) => mdText(c, locale)))).join("");
 }

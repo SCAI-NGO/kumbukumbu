@@ -259,4 +259,28 @@ describe("BaseBlock", () => {
     const menu = screen.getByRole("menu", { name: "Garden shed rebuild" });
     expect(within(menu).getByRole("menuitem", { name: "Open" })).toBeInTheDocument();
   });
+
+  it("asks for a missing parameter instead of running (G4)", () => {
+    const { runner, calls } = manual();
+    show(runner, { blocked: { verb: "Fill in", param: "month" } });
+    expect(calls).toHaveLength(0);
+    expect(screen.getByText(/to see results\./, { selector: "p" })).toHaveTextContent("Fill in month to see results.");
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("keeps the last result, dimmed, while a parameter is wrong (G7)", async () => {
+    const { runner, calls } = manual();
+    const view = show(runner);
+    await act(async () => calls[0].resolve({ run: { ...viewRun(projects), view: "Table", views: ["Table"] } }));
+    view.rerender(
+      <MemoryRouter>
+        <RunnerContext.Provider value={runner}>
+          <BaseBlock request={{ path: Q, args: {} }} blocked={{ verb: "Fix", param: "month" }} />
+        </RunnerContext.Provider>
+      </MemoryRouter>,
+    );
+    expect(calls).toHaveLength(1);
+    expect(screen.getByText(/to see results\./, { selector: "p" })).toHaveTextContent("Fix month to see results.");
+    expect(screen.getByRole("table")).toBeInTheDocument();
+  });
 });
