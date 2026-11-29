@@ -20,6 +20,7 @@ import {
   Maximize2,
   MessageSquareText,
   Minimize2,
+  ListPlus,
   Paperclip,
   Pilcrow,
   Quote,
@@ -35,7 +36,7 @@ import { Menu, type MenuItem, type MenuSection } from "../components/Menu";
 import { isMac } from "../palette/usePaletteShortcut";
 import { calloutIcon, calloutName } from "./calloutIcons";
 import { calloutTypes } from "./callouts";
-import { clearFormatting, formatState, setHeading, toggleBlock, toggleCallout, toggleCodeBlock, toggleInline, toggleLink, type Block, type Inline } from "./format";
+import { addFrontmatter, clearFormatting, formatState, setHeading, toggleBlock, toggleCallout, toggleCodeBlock, toggleInline, toggleLink, type Block, type Inline } from "./format";
 import { apply, type Edit } from "./textEdit";
 import { fold, type Group } from "./toolbarGroups";
 
@@ -75,6 +76,8 @@ const headingKeys = (level: number): Keys => ({ code: `Digit${level}`, key: Stri
 
 const attachKeys: Keys = { shift: true, code: "KeyA", key: "A" };
 const codeBlockKeys: Keys = { alt: true, code: "KeyC", key: "C" };
+// As Obsidian's "Add file property".
+const propertiesKeys: Keys = { code: "Semicolon", key: ";" };
 const clearKeys: Keys = { shift: true, code: "Space", key: "Space" };
 const focusKeys: Keys = { shift: true, code: "Enter", key: "Enter" };
 const readKeys: Keys = { code: "KeyE", key: "E" };
@@ -177,6 +180,8 @@ export default function EditorToolbar({
   };
 
   const level = state?.heading ?? 0;
+  // Properties are added only to a note that has none yet; with them, the button gives way.
+  const bare = state?.frontmatter === false;
   const run: { keys: Keys; go(): void }[] = [
     ...[0, 1, 2, 3, 4, 5, 6].map((l) => ({ keys: headingKeys(l), go: () => change((v, s, e) => setHeading(v, s, e, l)) })),
     ...inlines.map((i) => ({ keys: i.keys, go: () => change((v, s, e) => toggleInline(v, s, e, i.kind)) })),
@@ -185,6 +190,7 @@ export default function EditorToolbar({
     { keys: calloutKeys, go: () => callout.current?.querySelector<HTMLButtonElement>("button")?.click() },
     ...(onAttach ? [{ keys: attachKeys, go: onAttach }] : []),
     { keys: codeBlockKeys, go: () => change(toggleCodeBlock) },
+    { keys: propertiesKeys, go: () => { if (bare) change(addFrontmatter); } },
     { keys: clearKeys, go: () => change(clearFormatting) },
     { keys: focusKeys, go: focus.toggle },
   ];
@@ -239,6 +245,7 @@ export default function EditorToolbar({
       items: [
         ...(onAttach ? [{ label: "Attachment", icon: Paperclip, onSelect: onAttach, needsConnection: true, after: <Kbd keys={attachKeys} /> }] : []),
         { label: "Code block" + on(state?.codeBlock), icon: SquareCode, onSelect: () => change(toggleCodeBlock), after: <Kbd keys={codeBlockKeys} /> },
+        ...(bare ? [{ label: "Add properties", icon: ListPlus, onSelect: () => change(addFrontmatter), after: <Kbd keys={propertiesKeys} /> }] : []),
       ],
     },
     cleanup: { heading: "Cleanup", items: [{ label: "Clear formatting", icon: RemoveFormatting, onSelect: () => change(clearFormatting), after: <Kbd keys={clearKeys} /> }] },
@@ -301,6 +308,7 @@ export default function EditorToolbar({
       <>
         {onAttach && <ToolButton name="Attachment" keys={attachKeys} icon={Paperclip} onClick={onAttach} />}
         <ToolButton name="Code block" keys={codeBlockKeys} icon={SquareCode} active={!!state?.codeBlock} onClick={() => change(toggleCodeBlock)} />
+        {bare && <ToolButton name="Add properties" keys={propertiesKeys} icon={ListPlus} onClick={() => change(addFrontmatter)} />}
       </>
     ),
     cleanup: <ToolButton name="Clear formatting" keys={clearKeys} icon={RemoveFormatting} onClick={() => change(clearFormatting)} />,

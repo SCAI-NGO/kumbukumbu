@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { clearFormatting, formatState, setHeading, toggleBlock, toggleCallout, toggleCodeBlock, toggleInline, toggleLink, type Inline } from "./format";
+import { addFrontmatter, clearFormatting, formatState, setHeading, toggleBlock, toggleCallout, toggleCodeBlock, toggleInline, toggleLink, type Inline } from "./format";
 import type { Edit } from "./textEdit";
 
 /** `text` with `|` as the caret, or `«` … `»` as the selection, as the value and the selection it stands for. */
@@ -253,5 +253,21 @@ describe("clearFormatting", () => {
 
   it("leaves what is outside the selection", () => {
     expect(run("**a** «plain» *b*", clearFormatting)).toBe("**a** «plain» *b*");
+  });
+});
+
+describe("addFrontmatter", () => {
+  it("puts a properties block with an empty tags list at the very top, the caret in the list", () => {
+    expect(run("# Plan\n\nText|", addFrontmatter)).toBe("---\ntags: [|]\n---\n# Plan\n\nText");
+    expect(run("|", addFrontmatter)).toBe("---\ntags: [|]\n---\n");
+  });
+
+  it("is offered only where the note has no frontmatter yet", () => {
+    const state = (text: string) => formatState(at(text).value, at(text).start, at(text).end);
+    expect(state("# Plan|").frontmatter).toBe(false);
+    expect(state("---\ntags: [a]\n---\nText|").frontmatter).toBe(true);
+    expect(state("---\n---\nText|").frontmatter).toBe(true);
+    // A thematic break further down is no frontmatter.
+    expect(state("Text\n\n---\n|").frontmatter).toBe(false);
   });
 });

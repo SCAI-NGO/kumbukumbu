@@ -6,7 +6,7 @@ export const groups: readonly Group[] = ["history", "heading", "inline", "blocks
 
 /** Each button is 32 px; Heading ▾ and Callout ▾ are wider for their label and arrow. */
 const button = 32;
-const widths: Record<Group, number> = { history: 2 * button, heading: 56, inline: 6 * button, blocks: 4 * button + 44, insert: 2 * button, cleanup: button };
+const widths: Record<Group, number> = { history: 2 * button, heading: 56, inline: 6 * button, blocks: 4 * button + 44, insert: 3 * button, cleanup: button };
 /** A divider between groups with its margins; the row's padding; Read and Focus mode at the end; ⋯ when anything is folded. */
 const divider = 9;
 const padding = 16;

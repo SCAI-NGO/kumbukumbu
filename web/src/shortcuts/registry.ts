@@ -41,6 +41,7 @@ export const shortcuts: Shortcut[] = [
   { id: "callout", group: "Write mode", keys: ["Mod", "Shift", "L"], does: "Choose a callout" },
   { id: "attachment", group: "Write mode", keys: ["Mod", "Shift", "A"], does: "Attach a file" },
   { id: "code-block", group: "Write mode", keys: ["Mod", "Alt", "C"], does: "Code block" },
+  { id: "properties", group: "Write mode", keys: ["Mod", ";"], does: "Add properties to a note without them" },
   { id: "clear", group: "Write mode", keys: ["Mod", "Shift", "Space"], does: "Clear formatting" },
   { id: "focus", group: "Write mode", keys: ["Mod", "Shift", "Enter"], does: "Focus mode" },
   { id: "palette-beside", group: "Command palette", keys: ["Mod", "Enter"], does: "Open the note in the right pane (split view)" },
