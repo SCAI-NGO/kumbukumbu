@@ -63,6 +63,8 @@ public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZo
             month:
               type: number          text, multitext, number, checkbox, date or datetime
               required: true        or a default: 11; options: [..] holds it to values
+              min: 1                a number's range, both ends included
+              max: 12
               description: The month, 1 to 12.
           ---
           # Birthdays
@@ -542,7 +544,7 @@ public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZo
         $"{p.Name}: {Query.Name(p.Type)}" + (p.Required ? ", required" : p.Default is not null ? $", default {Evaluator.Display(p.Default)}" : "");
 
     private static string Long(QueryParam p) =>
-        Short(p) + (p.Options.Count > 0 ? $", one of {string.Join(", ", p.Options)}" : "") + (p.Description is { } d ? $". {d}" : "");
+        Short(p) + (p.Options.Count > 0 ? $", one of {string.Join(", ", p.Options)}" : "") + (Query.Range(p) is { } r ? $", {r}" : "") + (p.Description is { } d ? $". {d}" : "");
 
     private static string Says(QueryError e) => Says(e.Code, e.Message, e.Expression, e.Position);
 
