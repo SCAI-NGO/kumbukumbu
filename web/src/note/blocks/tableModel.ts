@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Block } from "./blockAt";
+import { csvValue, parseFormat } from "./columnFormats";
+import { CLOSE, isClose, isOpen, OPEN, readSettings, writeSettings, type Settings } from "./tableSettings";
 
 /**
  * A GFM table as the table editor reads and writes it (block editors spec §4.1, §4.2, §4.5): no React, so that later
@@ -21,10 +23,17 @@ export type Row = {
   cr: boolean;
 };
 
-/** A column: the column it was read as (null for one the editor added), and its alignment. */
-export type Column = { origin: number | null; align: Align };
+/** A column: the column it was read as (null for one the editor added), its alignment, and its format's entry ("" for text). */
+export type Column = { origin: number | null; align: Align; format: string };
+
+type Line = { body: string; cr: boolean };
 
 export type Table = {
+  /**
+   * The settings comment above the header (spec §4.7): its lines as read, what they say, and the columns' formats as
+   * they opened (by name); null where the table has none.
+   */
+  settings: { lines: Line[]; read: Settings; opened: [string, string][] } | null;
   /** The header first, then the body. */
   rows: Row[];
   columns: Column[];
@@ -73,23 +82,42 @@ function alignOf(cell: string): Align {
   return left && right ? "centre" : left ? "left" : right ? "right" : "none";
 }
 
-/** A table from its lines, as `blockAt` found it (spec §4.1): a header, a delimiter row, rows. */
+/** The columns' formats by name, for the settings comment: text and unnamed columns left out, a name once. */
+function namedFormats(t: Pick<Table, "rows" | "columns">): [string, string][] {
+  const seen = new Set<string>();
+  return t.columns.flatMap((c, i): [string, string][] => {
+    const name = t.rows[0].cells[i].trim();
+    if (name === "" || seen.has(name)) return [];
+    seen.add(name);
+    return c.format === "" || c.format === "text" ? [] : [[name, c.format]];
+  });
+}
+
+/** A table from its lines, as `blockAt` found it (spec §4.1): its settings comment if any, a header, a delimiter row, rows. */
 export function parseTable(text: string): Table {
-  const lines = text.split("\n").map((line) => (line.endsWith("\r") ? { body: line.slice(0, -1), cr: true } : { body: line, cr: false }));
+  const all = text.split("\n").map((line): Line => (line.endsWith("\r") ? { body: line.slice(0, -1), cr: true } : { body: line, cr: false }));
+  const close = isOpen(all[0].body) ? all.findIndex((l) => isClose(l.body)) : -1;
+  const read = close > 0 ? readSettings(all.slice(1, close).map((l) => l.body)) : null;
+  const settingsLines = read ? all.slice(0, close + 1) : [];
+  const lines = all.slice(settingsLines.length);
   const tableCr = lines[0].cr;
   // The last line's end is outside the block; it is the table's own.
   lines[lines.length - 1].cr = tableCr;
   const header = splitRow(lines[0].body);
   const width = header.cells.length;
   const aligns = splitRow(lines[1].body).cells.map(alignOf);
-  const row = ({ body, cr }: { body: string; cr: boolean }): Row => {
+  const row = ({ body, cr }: Line): Row => {
     const { cells } = splitRow(body);
     const own = cells.slice(0, width).concat(Array<string>(Math.max(0, width - cells.length)).fill(""));
     return { cells: own, extra: cells.slice(width), source: body, opened: own, cr };
   };
+  const rows = [lines[0], ...lines.slice(2)].map(row);
+  const formatOf = (i: number) => read?.formats.find(([name]) => name === rows[0].cells[i].trim())?.[1] ?? "";
+  const columns = aligns.map((align, origin) => ({ origin, align, format: formatOf(origin) }));
   return {
-    rows: [lines[0], ...lines.slice(2)].map(row),
-    columns: aligns.map((align, origin) => ({ origin, align })),
+    settings: read ? { lines: settingsLines, read, opened: namedFormats({ rows, columns }) } : null,
+    rows,
+    columns,
     delimiter: { source: lines[1].body, cr: lines[1].cr, aligns },
     lead: header.lead,
     trail: header.trail,
@@ -100,7 +128,7 @@ export function parseTable(text: string): Table {
 /** Insert table's start (spec §4.3): a header of three empty columns and two empty rows, no alignment. */
 export function newTable(): Table {
   const row = (): Row => ({ cells: ["", "", ""], extra: [], source: null, opened: [], cr: false });
-  return { rows: [row(), row(), row()], columns: [0, 1, 2].map(() => ({ origin: null, align: "none" })), delimiter: null, lead: true, trail: true, cr: false };
+  return { settings: null, rows: [row(), row(), row()], columns: [0, 1, 2].map(() => ({ origin: null, align: "none", format: "" })), delimiter: null, lead: true, trail: true, cr: false };
 }
 
 /** Whether every cell is empty: a new table left so inserts nothing. */
@@ -126,6 +154,16 @@ const delimiterCell: Record<Align, string> = { none: "---", left: ":---", centre
 
 const sameCells = (a: string[], b: string[]) => a.length === b.length && a.every((c, i) => c.trim() === b[i].trim());
 
+const samePairs = (a: [string, string][], b: [string, string][]) => a.length === b.length && a.every(([n, e], i) => n === b[i][0] && e === b[i][1]);
+
+/** The settings comment's lines: as read while the formats are as they opened, else written new (spec §4.7). */
+function settingsLines(t: Table): Line[] {
+  const now = namedFormats(t);
+  if (t.settings && samePairs(now, t.settings.opened)) return t.settings.lines;
+  const body = writeSettings(t.settings?.read ?? null, now);
+  return body ? [OPEN, ...body, CLOSE].map((b) => ({ body: b, cr: t.cr })) : [];
+}
+
 /**
  * The table's text (spec §4.2): every row whose columns and cells are as they opened keeps its line byte for byte, the
  * delimiter row too unless a column was added, removed, moved or realigned; the others are written new.
@@ -142,6 +180,7 @@ export function serialiseTable(t: Table): string {
       ? { body: d.source, cr: d.cr }
       : { body: writeRow(t.columns.map((c) => delimiterCell[c.align]), t), cr: d ? d.cr : t.cr };
   lines.splice(1, 0, delimiter);
+  lines.unshift(...settingsLines(t));
   return lines.map((l, i) => l.body + (i < lines.length - 1 ? (l.cr ? "\r\n" : "\n") : "")).join("");
 }
 
@@ -162,7 +201,7 @@ const moved = <T>(list: T[], from: number, to: number) => spliced(spliced(list, 
 /** An empty column at index `at`. */
 export const insertColumn = (t: Table, at: number): Table => ({
   ...t,
-  columns: spliced(t.columns, at, 0, { origin: null, align: "none" }),
+  columns: spliced(t.columns, at, 0, { origin: null, align: "none", format: "" }),
   rows: t.rows.map((r) => ({ ...r, cells: spliced(r.cells, at, 0, "") })),
 });
 
@@ -178,6 +217,12 @@ export const moveColumn = (t: Table, from: number, to: number): Table => ({
 });
 
 export const setAlign = (t: Table, c: number, align: Align): Table => ({ ...t, columns: t.columns.map((col, i) => (i === c ? { ...col, align } : col)) });
+
+/** Column `c` in the format `entry`; a number, currency or percent format aligns it right where it had no alignment (spec §4.7). */
+export function setFormat(t: Table, c: number, entry: string): Table {
+  const numeric = ["number", "currency", "percent"].includes(parseFormat(entry).kind);
+  return { ...t, columns: t.columns.map((col, i) => (i === c ? { ...col, format: entry, align: numeric && col.align === "none" ? "right" : col.align } : col)) };
+}
 
 /** An empty row at index `at`, below the header. */
 export const insertRow = (t: Table, at: number): Table => ({
@@ -202,7 +247,7 @@ export function addColumnsForExtras(t: Table): Table {
   const add = Array<string>(columns).fill("");
   return {
     ...t,
-    columns: [...t.columns, ...add.map(() => ({ origin: null, align: "none" as const }))],
+    columns: [...t.columns, ...add.map(() => ({ origin: null, align: "none" as const, format: "" }))],
     rows: t.rows.map((r) => ({ ...r, cells: [...r.cells, ...r.extra, ...add].slice(0, t.columns.length + columns), extra: [] })),
   };
 }
@@ -214,8 +259,9 @@ export function addColumnsForExtras(t: Table): Table {
 export function tableFromRows(rows: string[][], old: Table): Table {
   const width = Math.max(...rows.map((r) => r.length));
   return {
+    settings: old.settings,
     rows: rows.map((r) => ({ cells: [...r, ...Array<string>(width - r.length).fill("")], extra: [], source: null, opened: [], cr: old.cr })),
-    columns: Array.from({ length: width }, () => ({ origin: null, align: "none" as const })),
+    columns: Array.from({ length: width }, () => ({ origin: null, align: "none" as const, format: "" })),
     delimiter: null,
     lead: old.lead,
     trail: old.trail,
@@ -223,8 +269,8 @@ export function tableFromRows(rows: string[][], old: Table): Table {
   };
 }
 
-/** The cells as the grid shows them, the header first (To CSV, spec §4.6). */
-export const tableRows = (t: Table) => t.rows.map((r) => r.cells);
+/** The cells as the grid shows them, the header first (To CSV, spec §4.6); with a decimal comma in numeric columns where asked (§4.7). */
+export const tableRows = (t: Table, decimalComma = false) => t.rows.map((r, i) => (i === 0 ? r.cells : r.cells.map((c, j) => csvValue(c, t.columns[j].format, decimalComma))));
 
 /**
  * Where Insert table writes (spec §4.3): on the caret's line when it is empty, else after it; with a blank line before

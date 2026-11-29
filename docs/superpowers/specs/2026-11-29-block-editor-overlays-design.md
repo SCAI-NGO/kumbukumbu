@@ -118,7 +118,35 @@ Added on the maintainer's request on 2026-11-29: tables arrive from spreadsheets
 - **Formula injection:** a cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return and isn't a plain number is written with a leading `'`, so a spreadsheet shows it as text instead of running it (OWASP's advice for CSV export). *Why:* a note may hold text an agent or a shared vault's member wrote; a plain number like `-5` stays a number.
 - **Offline:** both work offline; nothing leaves the browser.
 
-### 4.7 Not in this editor
+### 4.7 Formats per column
+
+Added on the maintainer's request on 2026-11-29 (ADR 0052). A table here is not a freeform spreadsheet: **one table is one kind of thing, each row one record of it, each column one field**. So a format belongs to a column, never to a cell.
+
+- **Where it lives:** in the table's **settings comment**, an HTML comment directly above the header row (in the table's prefix: quote markers, indentation) that opens with `<!-- kumbu:table`, holds YAML and closes with `-->` on a line of its own:
+
+  ```markdown
+  <!-- kumbu:table
+  formats:
+    Weight: number:2
+    Price: currency:EUR
+    Discount: percent:1
+    Bought: date
+  -->
+  | Item | Weight | Price | Discount | Bought |
+  |---|--:|--:|--:|---|
+  | Tea | 0.25 | 3.5 | 0.1 | 2026-11-29 |
+  ```
+
+  `formats` maps a column's name (its header cell, trimmed) to its format; a column not named there is `text`. The same comment carries the table's formulas and summaries ([table formulas](2026-11-29-table-formulas-design.md), ADR 0053), with the keys Obsidian's bases use. *Why a comment:* GitHub, Obsidian, Pandoc and every CommonMark renderer hide it, it travels with the table when the lines are copied, and the note stays plain Markdown (rule 1). Front matter would separate the settings from their table and break on two tables; a `%% … %%` comment shows as text outside Obsidian; Pandoc's `{…}` attributes aren't GFM. *Why YAML:* formulas hold quotes and colons, which a one-line attribute can't carry without escapes, and a base's `formulas:` and `summaries:` read the same way. *Why by name:* formulas refer to columns by name, as a base refers to properties; one way of naming a column for all three. Renaming a column in the editor renames its keys and the references to it; a column without a name, or with the name of another, can't have a format or a formula (the control says why).
+- **The cells hold raw values** (the maintainer, 2026-11-29): a number with a dot as the decimal mark and no grouping (`1234.5`, `-0.75`), a percent as its fraction (`0.1` is 10 %; the maintainer, 2026-11-29), a date as ISO 8601 (`2026-11-29`). *Why:* raw values read the same in every locale and are what viewing a table as data, a chart and formulas compute with; a formatted text (`1.234,50 €`) would have to be parsed back by guessing its locale. *Why the fraction for percent:* a formula multiplies by it as it is, as spreadsheets store it. The cost: outside Kumbu² the table shows the raw values.
+- **The formats:** `text` (as before); `number[:d]` with `d` decimals (0 to 6; without, as many as the value has); `currency:XXX[:d]` with an ISO 4217 code (three capital letters) and the currency's own decimals unless `d` is given; `percent[:d]`; `date`. An unknown format or a malformed entry is shown as `text` and kept as it was written. *Why so few:* these are the ones a table of records needs; a time, a duration or a boolean can join later.
+- **Shown formatted** in Read mode and in the presentation (the reader page of a shared link, which imports nothing of the app, shows the raw values for now): in the browser's language (`de-AT` shows `€ 1.234,50`, `en-GB` `€1,234.50`), with `Intl.NumberFormat` and `Intl.DateTimeFormat` (medium date). The header row is never formatted. A cell that isn't a raw value of its column's format (empty aside) is shown as written. *Why the browser's language and not the app's English:* numbers and dates are read in the reader's own conventions, while the UI's words stay English.
+- **In the editor:** each column's strip gets a format control beside the alignment control, its glyph the format (`T`, `#`, the currency's sign, `%`, a calendar), opening a small menu: Text, Number, Currency (with the code, `EUR` first), Percent, Date, and the decimals where they apply. The cells keep showing and taking the raw value (they are its source); a cell that isn't a raw value of its column's format is underlined dotted, its title saying what the column expects ("Not a number: write 1234.5"). Choosing a number, currency or percent format sets the column's alignment to right where it was none, in the same step of Undo. Format changes are steps of the editor's Undo like any other.
+- **Writing it back:** the comment's lines are lines of the block (`blockAt` takes the comment into the table's block when it ends on the line directly above the header, in the same prefix). It is **untouched unless a setting changes** (rule 2: no phantom diff); then it is written new: `formats`, `formulas` and `summaries` in that order, each column's entry in the columns' order, keys the YAML would misread quoted, everything else it held kept as it was. A table without settings left loses the comment, unless it holds other keys. *Why keep unknown keys:* the comment is the table's settings, which later features extend; an older editor must not drop what a newer one wrote.
+- **CSV:** From CSV… replaces the table, its settings with it (nothing is guessed; other keys are kept). To CSV writes the raw values; with the semicolon as delimiter, the decimal mark of number, currency and percent columns is a comma (`1234,5`), as Excel reads it in this region. *Why:* Excel with `;` reads `3.5` as a date.
+- **Robustness:** the comment is read only in its exact form (`<!-- kumbu:table` on its first line, `-->` alone on its last, at most 64 KiB, its YAML the subset the editor writes: top-level keys, each holding indented `name: value` lines, a name plain or quoted, comment and blank lines between); anything else is an ordinary comment, left alone, and shown as Kumbu² shows raw HTML. *Why a subset and no YAML library:* the front matter is read the same way (`properties.ts`), nothing in it is ever resolved, and the read view stays without the library's weight. Currency codes are checked against `/^[A-Z]{3}$/` and `Intl` itself; a code `Intl` refuses falls back to the number.
+
+### 4.8 Not in this editor
 
 No sorting, no formulas in cells, no merged cells, no paste of a spreadsheet's range straight into several cells (From CSV… takes a pasted range), no rendered cells. *Why:* each is its own decision about what a Markdown table is for; the first editor makes tables pleasant to write, it isn't a spreadsheet. 
 
