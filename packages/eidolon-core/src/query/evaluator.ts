@@ -277,7 +277,7 @@ export class Evaluator {
     this.frames = [];
     this.evaluating.clear();
     try {
-      const value = this.eval(expr, scope);
+      const value = this.evaluateNode(expr, scope);
       if ((this.runSize += measure(value)[0]) > MAX_RUN_SIZE)
         throw new QueryError("too-large", `The values of the query grow past ${MAX_RUN_SIZE.toLocaleString("en")} characters and items over its notes.`, expr.position);
       return value;
@@ -320,7 +320,7 @@ export class Evaluator {
 
   // Counted here, not only in the check: a check cut short by a cycle, or by a formula checked before, can't see how deep
   // the formulas really go along this path.
-  private eval(expr: Expr, scope: Scope): Value {
+  private evaluateNode(expr: Expr, scope: Scope): Value {
     this.down(expr);
     this.step(1, expr);
     const value = this.valueOf(expr, scope);
@@ -337,18 +337,18 @@ export class Evaluator {
       case "name": return this.name(expr.name, scope, expr);
       case "member":
         if (expr.target.kind === "name" && expr.target.name === "formula") return this.formulaValue(expr.name, scope);
-        return this.field(this.eval(expr.target, scope), expr.name, scope, expr);
-      case "index": return index(this.eval(expr.target, scope), this.eval(expr.index, scope));
+        return this.field(this.evaluateNode(expr.target, scope), expr.name, scope, expr);
+      case "index": return index(this.evaluateNode(expr.target, scope), this.evaluateNode(expr.index, scope));
       case "call":
         if (expr.callee.kind === "name") return this.call(expr.callee.name, expr.args, scope, expr);
         if (expr.callee.kind === "member") {
-          const target = this.eval(expr.callee.target, scope);
+          const target = this.evaluateNode(expr.callee.target, scope);
           if (LAMBDAS.has(expr.callee.name)) return this.lambda(target, expr.callee.name, expr, scope);
-          return this.method(target, expr.callee.name, expr.args.map((a) => this.eval(a, scope)), scope, expr);
+          return this.method(target, expr.callee.name, expr.args.map((a) => this.evaluateNode(a, scope)), scope, expr);
         }
         return errorValue("Only a function or a method can be called");
       case "unary": {
-        const operand = this.eval(expr.operand, scope);
+        const operand = this.evaluateNode(expr.operand, scope);
         if (operand.kind === "error") return operand;
         if (expr.operator === "Not") return booleanValue(!truthy(operand));
         return operand.kind === "number" ? numberValue(-operand.number) : NULL;
@@ -356,16 +356,16 @@ export class Evaluator {
       case "binary": {
         // The same walk of the left spine as in check: the innermost left first, then each right on the way out.
         const spine = leftSpine(expr);
-        let value = this.eval(spine[spine.length - 1]!.left, scope);
+        let value = this.evaluateNode(spine[spine.length - 1]!.left, scope);
         for (let i = spine.length - 1; i >= 0; i--) {
           if (value.kind === "error") return value;
           const { operator, right } = spine[i]!;
           // && and || give an operand, as JavaScript's do, not Obsidian's checkbox (ADR 0041).
-          if (operator === "And") value = truthy(value) ? this.eval(right, scope) : value;
-          else if (operator === "Or") value = truthy(value) ? value : this.eval(right, scope);
+          if (operator === "And") value = truthy(value) ? this.evaluateNode(right, scope) : value;
+          else if (operator === "Or") value = truthy(value) ? value : this.evaluateNode(right, scope);
           else {
             // Comparing or joining two values reads both and builds the result.
-            const [left, other] = [value, this.eval(right, scope)];
+            const [left, other] = [value, this.evaluateNode(right, scope)];
             value = binary(operator, left, other);
             this.step(work(left) + work(other) + work(value), spine[i]!);
           }
@@ -375,7 +375,7 @@ export class Evaluator {
         return value;
       }
       case "list": {
-        const items = built((function* (self: Evaluator) { for (const i of expr.items) yield self.eval(i, scope); })(this), expr);
+        const items = built((function* (self: Evaluator) { for (const i of expr.items) yield self.evaluateNode(i, scope); })(this), expr);
         return firstError(items.items) ?? items;
       }
       case "object": {
@@ -385,7 +385,7 @@ export class Evaluator {
         const values = new Map<string, Value>();
         let size = 1;
         for (const [key, value] of last) {
-          const v = this.eval(value, scope);
+          const v = this.evaluateNode(value, scope);
           values.set(key, v);
           if ((size += key.length + measure(v)[0]) > MAX_SIZE) throw tooLarge(expr);
         }
@@ -411,7 +411,7 @@ export class Evaluator {
     this.evaluating.add(formulaName);
     const outer = this.frames;
     this.frames = [];
-    value = this.eval(expr, scope);
+    value = this.evaluateNode(expr, scope);
     this.frames = outer;
     this.evaluating.delete(formulaName);
     this.values.set(formulaName, value);
@@ -427,7 +427,7 @@ export class Evaluator {
     if (body === undefined) return NULL;
     let acc: Value | null = null;
     if (methodName === "reduce") {
-      acc = call.args.length > 1 ? this.eval(call.args[1]!, scope) : NULL;
+      acc = call.args.length > 1 ? this.evaluateNode(call.args[1]!, scope) : NULL;
       if (acc.kind === "error") return acc;
     }
     const results: Value[] = [];
@@ -435,7 +435,7 @@ export class Evaluator {
     for (let i = 0; i < target.items.length; i++) {
       this.frames.push({ value: target.items[i]!, index: i, acc });
       this.down(body);
-      const value = this.eval(body, scope);
+      const value = this.evaluateNode(body, scope);
       this.level--;
       this.frames.pop();
       if (value.kind === "error") return value;
@@ -669,7 +669,7 @@ export class Evaluator {
   }
 
   private call(functionName: string, args: readonly Expr[], scope: Scope, at: Expr): Value {
-    const argument = (i: number): Value => (i < args.length ? this.eval(args[i]!, scope) : NULL);
+    const argument = (i: number): Value => (i < args.length ? this.evaluateNode(args[i]!, scope) : NULL);
     if (!FUNCTIONS.has(functionName)) return errorValue(`Cannot find function "${functionName}"`);
     switch (functionName) {
       case "now": return dateValue(scope.now);
@@ -677,7 +677,7 @@ export class Evaluator {
       case "random": return numberValue(this.vault(scope).random(scope.note));
       case "max":
       case "min": {
-        const all = args.map((a) => this.eval(a, scope));
+        const all = args.map((a) => this.evaluateNode(a, scope));
         const error = firstError(all);
         if (error !== undefined) return error;
         const other = all.find((v) => v.kind !== "number" && v.kind !== "null");
@@ -762,7 +762,7 @@ export class Evaluator {
     const error = firstError(args);
     if (error !== undefined) return error;
     // What a method goes through counts as steps: each item, and the target's size, for each argument it looks for and
-    // for each round of a sort; and what the arguments hold. What it builds counts in eval.
+    // for each round of a sort; and what the arguments hold. What it builds counts in evaluateNode.
     const items = target.kind === "list" ? target.items.length : target.kind === "object" ? target.values.size : 0;
     const times = methodName === "contains" || methodName === "containsAll" || methodName === "containsAny" ? Math.max(1, args.length)
       // A comparison costs less than a step: a quarter.
