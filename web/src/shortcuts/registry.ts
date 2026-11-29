@@ -20,6 +20,7 @@ export const shortcuts: Shortcut[] = [
   { id: "note-menu", group: "Notes", keys: ["Shift", "F10"], does: "Open the note's menu (or the menu key)" },
   { id: "open-beside", group: "Notes", keys: ["Mod", "Alt", "Click"], does: "Open a link in the right pane (split view)" },
   { id: "done", group: "Notes", keys: ["Mod", "S"], does: "Save and leave Write mode" },
+  { id: "edit-block", group: "Notes", keys: ["Alt", "Enter"], does: "Edit the table or formula at the caret (Write mode)" },
   { id: "present", group: "Notes", keys: ["F5"], does: "Start the presentation (Read mode)" },
   { id: "present-here", group: "Notes", keys: ["Shift", "F5"], does: "Start the presentation at the slide in view" },
   { id: "palette-beside", group: "Command palette", keys: ["Mod", "Enter"], does: "Open the note in the right pane (split view)" },
