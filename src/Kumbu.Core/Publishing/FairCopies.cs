@@ -1554,7 +1554,7 @@ public static partial class FairCopies
         return text.Replace("[", "", StringComparison.Ordinal).Replace("]", "", StringComparison.Ordinal);
     }
 
-    [GeneratedRegex(@"^ {0,3}#[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")]
+    [GeneratedRegex(@"^ {0,3}#[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$", RegexOptions.NonBacktracking)]
     private static partial Regex TitleRegex();
 
     // Quote and list markers before a block, at any depth.
