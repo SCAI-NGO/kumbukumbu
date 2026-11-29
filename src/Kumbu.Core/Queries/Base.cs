@@ -192,7 +192,41 @@ public sealed partial class Base
                 ct.ThrowIfCancellationRequested();
                 return new QueryRow(r.Scope.Note, cells.Select(c => evaluator.Evaluate(c, r.Scope)).ToList());
             })
-            .ToList(), [.. evaluator.Warnings, .. sortWarnings], kept.Count, limit);
+            .ToList(), [.. view is null ? [] : ViewWarnings(view), .. evaluator.Warnings, .. sortWarnings], kept.Count, limit);
+    }
+
+    // The keys a view may have in Obsidian 1.15.1: those of every view, then the options of Table (rowHeight), Cards, List
+    // and Kanban (spec §0b item 6). Kumbu² shows a table only, so a table's own option is ignored without a word, and
+    // another type's options go with that type's view-type warning.
+    private static readonly HashSet<string> ViewKeys =
+    [
+        "type", "name", "filters", "order", "sort", "limit", "groupBy", "summaries", "columnSize",
+        "rowHeight",
+        "cardSize", "image", "imageFit", "imageAspectRatio",
+        "markers", "indentProperties", "separator",
+        "columnWidth",
+    ];
+
+    private static readonly Dictionary<string, string> Later = new()
+    {
+        ["cards"] = "Cards view arrives in Kumbu² 1.0; shown as a table until then.",
+        ["list"] = "List view arrives in a later Kumbu²; shown as a table until then.",
+        ["kanban"] = "Kanban view arrives in a later Kumbu²; shown as a table until then.",
+    };
+
+    // What Kumbu² leaves out of a view it shows as a table: its type, if not a table, and the keys no view type has.
+    private static List<QueryWarning> ViewWarnings(YamlMappingNode view)
+    {
+        var warnings = new List<QueryWarning>();
+        if (Scalar(view, "type") is { } type && type != "table")
+            warnings.Add(new QueryWarning("view-type", Later.TryGetValue(type, out var later) ? later : $"Kumbu² has no '{type}' view; shown as a table.", type, 0));
+        foreach (var key in view.Children.Keys)
+        {
+            var name = (key as YamlScalarNode)?.Value ?? "";
+            if (!ViewKeys.Contains(name)) warnings.Add(new QueryWarning("view-option", $"Kumbu² knows no view option '{name}'; it is ignored.", name, 0));
+        }
+
+        return warnings;
     }
 
     // A filter is an expression, or a group (Parse has checked its shape): and (all), or (one), not (none of its items). Null is an error, which
