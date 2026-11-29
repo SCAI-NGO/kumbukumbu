@@ -8,7 +8,7 @@ import { PointMenu, type MenuPoint } from "../components/PointMenu";
 import { useCopied } from "../shell/useCopied";
 import { useInWindow } from "../windows/context";
 import { alignsEnd, CellView, usePathHref } from "./cells";
-import type { QueryRun, RunGroup, RunSummary, SortBy } from "./contract";
+import type { QueryRun, RunGroup, RunSummary, RunSort } from "./contract";
 import { cellText } from "./format";
 
 const isMenuKey = (e: KeyboardEvent) => e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey);
@@ -24,11 +24,13 @@ export default function ResultTable(props: {
   rows: QueryRun["rows"];
   caption: string;
   dimmed: boolean;
-  sort: SortBy | null;
+  sort: RunSort | null;
   onSort(column: string): void;
   /** The groups collapsed on this device, by `groupKey`. */
   collapsed: readonly string[];
   onToggleGroup(key: string): void;
+  /** The field that edits a cell in place, where it may be edited (5.6); null keeps the cell as it is. */
+  editCell?(row: QueryRun["rows"][number], column: string, index: number): ReactNode | null;
 }) {
   const { result, rows, caption, dimmed } = props;
   const [errors, setErrors] = useState<Set<string>>(new Set());
@@ -143,7 +145,7 @@ export default function ResultTable(props: {
       const g = group === null ? null : groups[group];
       if (g) {
         const key = groupKey(g);
-        body.push(<GroupRow key={`group-${group}`} group={g} cols={cols.length} expanded={!props.collapsed.includes(key)} onToggle={() => props.onToggleGroup(key)} />);
+        body.push(<GroupRow key={`group-${group}`} group={g} cols={cols} expanded={!props.collapsed.includes(key)} onToggle={() => props.onToggleGroup(key)} />);
       }
     }
     if (groups && group !== null && groups[group] && props.collapsed.includes(groupKey(groups[group]))) return;
@@ -186,7 +188,7 @@ export default function ResultTable(props: {
               );
             return (
               <td key={ci} className={`border-b border-line px-3 py-1.5 align-middle ${alignsEnd(cell) ? "text-right tabular-nums" : ""}`}>
-                {content}
+                {props.editCell?.(r, cols[ci]!, ci) ?? content}
               </td>
             );
           })}
@@ -262,12 +264,16 @@ function RowLink({ path, children }: { path: string; children: ReactNode }) {
 const groupKey = (g: RunGroup) => `${g.property}=${JSON.stringify(g.value)}`;
 const groupLabel = (g: RunGroup) => (g.value.t === "null" ? "No value" : cellText(g.value));
 
-/** A group's header row (5.4): a row header that collapses its rows, sticking left as the name column does. */
-function GroupRow({ group, cols, expanded, onToggle }: { group: RunGroup; cols: number; expanded: boolean; onToggle(): void }) {
+/**
+ * A group's header row (5.4): a row header that collapses its rows, sticking left as the name column does. Collapsed,
+ * it takes the group's summary into its own cells, so the summary stays in sight (Chris's decision of 2026-11-29).
+ */
+function GroupRow({ group, cols, expanded, onToggle }: { group: RunGroup; cols: readonly string[]; expanded: boolean; onToggle(): void }) {
   const label = groupLabel(group);
+  const inline = !expanded && group.summaries.length > 0;
   return (
     <tr>
-      <th scope="rowgroup" colSpan={cols} className="border-b border-line bg-surface-2 p-0 text-left font-normal">
+      <th scope="rowgroup" colSpan={inline ? 1 : cols.length} className={`border-b border-line bg-surface-2 p-0 text-left font-normal ${inline ? "sticky left-0 z-[1]" : ""}`}>
         <button
           type="button"
           aria-expanded={expanded}
@@ -281,6 +287,7 @@ function GroupRow({ group, cols, expanded, onToggle }: { group: RunGroup; cols: 
           <span className="text-muted tabular-nums">{group.count}</span>
         </button>
       </th>
+      {inline && <SummaryCells cols={cols} summaries={group.summaries} className="bg-surface-2" />}
     </tr>
   );
 }
@@ -292,20 +299,24 @@ function SummaryRow({ label, cols, summaries }: { label: string; cols: readonly 
       <th scope="row" className="sticky left-0 z-[1] border-r border-b border-line bg-bg px-3 py-1.5 text-left text-[12.5px] font-medium text-muted">
         {label}
       </th>
-      {cols.slice(1).map((c) => {
-        const s = summaries.find((x) => x.column === c);
-        return (
-          <td key={c} className={`border-b border-line bg-bg px-3 py-1.5 ${s && alignsEnd(s.value) ? "text-right tabular-nums" : ""}`}>
-            {s && (
-              <span className="inline-flex items-baseline gap-1.5">
-                <span className="text-[11.5px] text-muted">{s.fn}</span>
-                <span className="font-semibold text-text">{cellText(s.value)}</span>
-                {s.skipped > 0 && <span className="text-[11.5px] text-muted">· {s.skipped} skipped</span>}
-              </span>
-            )}
-          </td>
-        );
-      })}
+      <SummaryCells cols={cols} summaries={summaries} className="bg-bg" />
     </tr>
   );
+}
+
+function SummaryCells({ cols, summaries, className }: { cols: readonly string[]; summaries: readonly RunSummary[]; className: string }) {
+  return cols.slice(1).map((c) => {
+    const s = summaries.find((x) => x.column === c);
+    return (
+      <td key={c} className={`border-b border-line px-3 py-1.5 ${className} ${s && alignsEnd(s.value) ? "text-right tabular-nums" : ""}`}>
+        {s && (
+          <span className="inline-flex items-baseline gap-1.5">
+            <span className="text-[11.5px] text-muted">{s.fn}</span>
+            <span className="font-semibold text-text">{cellText(s.value)}</span>
+            {s.skipped > 0 && <span className="text-[11.5px] text-muted">· {s.skipped} skipped</span>}
+          </span>
+        )}
+      </td>
+    );
+  });
 }

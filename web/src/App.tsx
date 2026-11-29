@@ -5,6 +5,7 @@ import { HttpError } from "./api/client";
 import { forgetReload } from "./components/AppError";
 import { neutralWindow, wrapCreateHref } from "./discreet/neutralWindow";
 import { serverVaultProperties } from "./queries/edit/serverVaultProperties";
+import { CellEditingContext, useCellEditing } from "./queries/edit/useCellEditing";
 import { VaultPropertiesContext } from "./queries/edit/vaultProperties";
 import { routes } from "./router";
 
@@ -33,7 +34,9 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <VaultPropertiesContext.Provider value={serverVaultProperties}>
-        <RouterProvider router={router} />
+        <CellEditingContext.Provider value={useCellEditing}>
+          <RouterProvider router={router} />
+        </CellEditingContext.Provider>
       </VaultPropertiesContext.Provider>
     </QueryClientProvider>
   );
