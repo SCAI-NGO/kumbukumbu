@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import TableEditor from "./TableEditor";
+
+const text = "| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |";
+
+beforeEach(() => localStorage.clear());
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+function open(source = text) {
+  const onChange = vi.fn();
+  render(
+    <>
+      <TableEditor text={source} onChange={onChange} />
+      <button type="button">Done</button>
+    </>,
+  );
+  return { onChange, last: () => onChange.mock.lastCall?.[0] as string | null };
+}
+
+const cell = (address: string) => screen.getByRole<HTMLInputElement>("textbox", { name: address });
+const values = () => [1, 2, 3, 4].map((n) => ["A", "B", "C"].map((l) => screen.queryByRole<HTMLInputElement>("textbox", { name: `${l}${n}` })?.value ?? null));
+
+describe("the table editor", () => {
+  it("labels every cell by its address and shows its source, the header as row 1", () => {
+    open("| Name | Note |\n|---|---|\n| **Ann** | `a \\| b` |");
+    expect(cell("A1")).toHaveValue("Name");
+    expect(cell("A2")).toHaveValue("**Ann**");
+    expect(cell("B2")).toHaveValue("`a | b`");
+    expect(cell("A1")).toHaveAttribute("data-autofocus");
+  });
+
+  it("says nothing changed until a cell does, and again once it is as it was", async () => {
+    const { last } = open();
+    expect(last()).toBeNull();
+    await userEvent.type(cell("B3"), "0");
+    expect(last()).toBe("| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 40 |");
+    await userEvent.type(cell("B3"), "{Backspace}");
+    expect(last()).toBeNull();
+  });
+
+  it("undoes a cell's whole edit in one step, and redoes it, by button and by key outside a cell", async () => {
+    const { last } = open();
+    await userEvent.type(cell("A2"), "xyz");
+    await userEvent.type(cell("B2"), "!");
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(cell("B2")).toHaveValue("2");
+    expect(cell("A2")).toHaveValue("1xyz");
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(cell("A2")).toHaveValue("1");
+    expect(last()).toBeNull();
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+    screen.getByRole("button", { name: "Highlight header" }).focus();
+    await userEvent.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
+    expect(cell("A2")).toHaveValue("1xyz");
+    await userEvent.keyboard("{Control>}z{/Control}");
+    expect(cell("A2")).toHaveValue("1");
+  });
+
+  it("leaves Ctrl+Z in a cell to the cell", async () => {
+    open();
+    await userEvent.type(cell("A2"), "x");
+    await userEvent.type(cell("B2"), "y");
+    await userEvent.keyboard("{Control>}z{/Control}");
+    expect(cell("B2")).toHaveValue("2y");
+  });
+
+  it("moves down with Enter, and adds a row on the last one", async () => {
+    const { last } = open();
+    await userEvent.click(cell("B2"));
+    await userEvent.keyboard("{Enter}");
+    expect(cell("B3")).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(cell("B4")).toHaveFocus();
+    expect(last()).toBe("| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n|  |  |");
+  });
+
+  it("moves to the next and previous cell with Tab, and leaves the grid after the last one without adding a row", async () => {
+    open();
+    await userEvent.click(cell("B1"));
+    await userEvent.tab();
+    expect(cell("A2")).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(cell("B1")).toHaveFocus();
+    await userEvent.click(cell("B3"));
+    await userEvent.tab();
+    expect(screen.getByRole("button", { name: "Done" })).toHaveFocus();
+    expect(screen.queryByRole("textbox", { name: "A4" })).not.toBeInTheDocument();
+  });
+
+  it("inserts a column or a row exactly where its station is", async () => {
+    const { last } = open();
+    await userEvent.click(screen.getByRole("button", { name: "Insert column after A" }));
+    expect(last()).toBe("| a |  | b |\n| --- | --- | --- |\n| 1 |  | 2 |\n| 3 |  | 4 |");
+    expect(cell("B1")).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await userEvent.click(screen.getByRole("button", { name: "Insert column before A" }));
+    expect(values()[0]).toEqual(["", "a", "b"]);
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await userEvent.click(screen.getByRole("button", { name: "Insert row after 1" }));
+    expect(last()).toBe("| a | b |\n|---|---|\n|  |  |\n| 1 | 2 |\n| 3 | 4 |");
+    expect(cell("A2")).toHaveFocus();
+  });
+
+  it("deletes a column or a row, and keeps the header and the last column", async () => {
+    const { last } = open();
+    await userEvent.click(screen.getByRole("button", { name: "Delete row 2" }));
+    expect(last()).toBe("| a | b |\n|---|---|\n| 3 | 4 |");
+    expect(screen.queryByRole("button", { name: "Delete row 1" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Delete column A" }));
+    expect(last()).toBe("| b |\n| --- |\n| 4 |");
+    expect(screen.queryByRole("button", { name: "Delete column A" })).not.toBeInTheDocument();
+  });
+
+  it("cycles a column's alignment through none, left, centre and right", async () => {
+    const { last } = open();
+    const align = () => screen.getByRole("button", { name: /^Align column B/ });
+    expect(align()).toHaveAccessibleName("Align column B, now none");
+    await userEvent.click(align());
+    expect(last()).toBe("| a | b |\n| --- | :--- |\n| 1 | 2 |\n| 3 | 4 |");
+    await userEvent.click(align());
+    await userEvent.click(align());
+    expect(align()).toHaveAccessibleName("Align column B, now right");
+    expect(cell("B2")).toHaveClass("text-right");
+    await userEvent.click(align());
+    expect(last()).toBeNull();
+  });
+
+  describe("dragging", () => {
+    // jsdom lays nothing out: every column 100 px wide, every row 30 px high.
+    beforeEach(() => {
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+        const col = (this as HTMLElement).dataset?.col;
+        const row = (this as HTMLElement).dataset?.row;
+        if (col !== undefined) return DOMRect.fromRect({ x: 40 + Number(col) * 100, y: 0, width: 100, height: 20 });
+        if (row !== undefined) return DOMRect.fromRect({ x: 0, y: 20 + Number(row) * 30, width: 40, height: 30 });
+        return DOMRect.fromRect({ x: 0, y: 0, width: 400, height: 200 });
+      });
+    });
+
+    it("moves a column by its handle, the indicator showing where it goes", () => {
+      const { last } = open();
+      fireEvent.pointerDown(screen.getByRole("button", { name: "Move column A" }), { button: 0, clientX: 60, clientY: 10 });
+      fireEvent.pointerMove(window, { clientX: 230, clientY: 10 });
+      expect(screen.getByTestId("drop-indicator")).toHaveStyle({ left: "240px" });
+      fireEvent.pointerUp(window, { clientX: 230, clientY: 10 });
+      expect(screen.queryByTestId("drop-indicator")).not.toBeInTheDocument();
+      expect(last()).toBe("| b | a |\n| --- | --- |\n| 2 | 1 |\n| 4 | 3 |");
+    });
+
+    it("moves a body row, never above the header", () => {
+      const { last } = open();
+      fireEvent.pointerDown(screen.getByRole("button", { name: "Move row 3" }), { button: 0, clientX: 10, clientY: 115 });
+      fireEvent.pointerMove(window, { clientX: 10, clientY: 0 });
+      fireEvent.pointerUp(window, { clientX: 10, clientY: 0 });
+      expect(last()).toBe("| a | b |\n|---|---|\n| 3 | 4 |\n| 1 | 2 |");
+    });
+
+    it("leaves the table as it was when dropped where it started", () => {
+      const { last } = open();
+      fireEvent.pointerDown(screen.getByRole("button", { name: "Move column B" }), { button: 0, clientX: 160, clientY: 10 });
+      fireEvent.pointerUp(window, { clientX: 170, clientY: 10 });
+      expect(last()).toBeNull();
+      expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+    });
+  });
+
+  it("moves a row or a column with the arrow keys on its handle", async () => {
+    const { last } = open();
+    screen.getByRole("button", { name: "Move row 2" }).focus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(last()).toBe("| a | b |\n|---|---|\n| 3 | 4 |\n| 1 | 2 |");
+    expect(screen.getByRole("button", { name: "Move row 3" })).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}{ArrowUp}{ArrowUp}");
+    expect(last()).toBeNull();
+    screen.getByRole("button", { name: "Move column A" }).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(values()[0]).toEqual(["b", "a", null]);
+  });
+
+  it("writes a pasted line break as a space", async () => {
+    const { last } = open();
+    cell("A2").focus();
+    cell("A2").setSelectionRange(1, 1);
+    await userEvent.paste("x\ny");
+    expect(last()).toBe("| a | b |\n|---|---|\n| 1x y | 2 |\n| 3 | 4 |");
+  });
+
+  describe("the header's highlight", () => {
+    it("is on by default and remembered in this browser when switched off", async () => {
+      open();
+      const toggle = screen.getByRole("button", { name: "Highlight header" });
+      expect(toggle).toHaveAttribute("aria-pressed", "true");
+      expect(cell("A1").parentElement).toHaveAttribute("data-highlight");
+      await userEvent.click(toggle);
+      expect(toggle).toHaveAttribute("aria-pressed", "false");
+      expect(cell("A1").parentElement).not.toHaveAttribute("data-highlight");
+      cleanup();
+      open();
+      expect(screen.getByRole("button", { name: "Highlight header" })).toHaveAttribute("aria-pressed", "false");
+    });
+
+    it("never goes into the note", async () => {
+      const { onChange } = open();
+      await userEvent.click(screen.getByRole("button", { name: "Highlight header" }));
+      expect(onChange.mock.calls.every(([next]) => next === null)).toBe(true);
+    });
+
+    it("works where the browser's storage refuses", async () => {
+      vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+        throw new Error("blocked");
+      });
+      vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+        throw new Error("blocked");
+      });
+      open();
+      const toggle = screen.getByRole("button", { name: "Highlight header" });
+      expect(toggle).toHaveAttribute("aria-pressed", "true");
+      await userEvent.click(toggle);
+      expect(toggle).toHaveAttribute("aria-pressed", "false");
+    });
+  });
+
+  it("says which cells beyond the header are dropped, and adds the columns for them", async () => {
+    const { last } = open("| a | b |\n|---|---|\n| 1 | 2 | 3 | 4 |\n| 5 | 6 | 7 |");
+    expect(screen.getByText(/3 cells beyond the header are dropped from rows you change/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add 2 columns for them" }));
+    expect(screen.queryByText(/beyond the header/)).not.toBeInTheDocument();
+    expect(last()).toBe("| a | b |  |  |\n| --- | --- | --- | --- |\n| 1 | 2 | 3 | 4 |\n| 5 | 6 | 7 |  |");
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(last()).toBeNull();
+  });
+
+  it("speaks of one cell as one", () => {
+    open("| a | b |\n|---|---|\n| 1 | 2 | 3 |");
+    expect(screen.getByText(/1 cell beyond the header is dropped from rows you change/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add 1 column for it" })).toBeInTheDocument();
+  });
+
+  it("starts a new table with three empty columns and two empty rows, nothing to write while every cell is empty", async () => {
+    const { last } = open("");
+    expect(values()).toEqual([
+      ["", "", ""],
+      ["", "", ""],
+      ["", "", ""],
+      [null, null, null],
+    ]);
+    expect(last()).toBeNull();
+    await userEvent.type(cell("A1"), "Name");
+    expect(last()).toBe("| Name |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |");
+    await userEvent.clear(cell("A1"));
+    expect(last()).toBeNull();
+  });
+});
