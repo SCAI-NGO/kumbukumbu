@@ -124,6 +124,7 @@ describe("the note's actions", () => {
       "Find in note",
       "History",
       "Who wrote what",
+      "Start presentation…",
       "Open graph…",
       "Copy file path",
       "Copy link",
@@ -148,7 +149,7 @@ describe("the note's actions", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Write" }));
     await waitFor(() => expect(useEditor.getState().mode).toBe("write"));
     expect(offered()).toContain("Duplicate");
-    for (const label of ["Find in note", "History", "Who wrote what", "Publish…", "Add property…"]) expect(offered()).not.toContain(label);
+    for (const label of ["Find in note", "History", "Who wrote what", "Start presentation…", "Publish…", "Add property…"]) expect(offered()).not.toContain(label);
   });
 
   it("declares_what_needs_a_connection_for_the_menu_to_dim_offline", async () => {
@@ -366,5 +367,59 @@ describe("the notice of a copy", () => {
     expect(onClose).toHaveBeenCalledOnce();
     fireEvent.click(within(notice).getByRole("button", { name: "Dismiss" }));
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("presenting the note", () => {
+  const talk = "---\ntags: [talk]\n---\n# inbox\n\nFirst.\n\n---\n\n## Second\n\n---\n\n## Third";
+
+  it("starts_from_the_menu_at_the_first_slide", async () => {
+    server({ content: talk });
+    renderApp("/notes/Work/inbox.md");
+    await screen.findByRole("heading", { name: "inbox" });
+    await openMenu();
+    await userEvent.click(screen.getByRole("menuitem", { name: "Start presentation…" }));
+    const slides = await screen.findByRole("dialog", { name: "Presentation" });
+    expect(within(slides).getByRole("heading", { level: 1 })).toHaveTextContent("inbox");
+    expect(within(slides).getByText("1 / 3")).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Presentation" })).not.toBeInTheDocument());
+  });
+
+  it("starts_with_f5_and_does_not_reload", async () => {
+    server({ content: talk });
+    renderApp("/notes/Work/inbox.md");
+    await screen.findByRole("heading", { name: "inbox" });
+    await waitFor(() => expect(useEditor.getState().currentPath).toBe("/Work/inbox.md"));
+    const key = new KeyboardEvent("keydown", { key: "F5", bubbles: true, cancelable: true });
+    act(() => void document.dispatchEvent(key));
+    expect(key.defaultPrevented).toBe(true);
+    expect(await screen.findByRole("dialog", { name: "Presentation" })).toBeInTheDocument();
+  });
+
+  it("starts_with_shift_f5_at_the_slide_in_view", async () => {
+    server({ content: talk });
+    renderApp("/notes/Work/inbox.md");
+    await screen.findByRole("heading", { name: "Second" });
+    // jsdom lays nothing out: the blocks before "Second" are taken as scrolled away above the top.
+    const second = screen.getByRole("heading", { name: "Second" });
+    for (const block of document.querySelectorAll<HTMLElement>("article [data-line]")) {
+      const above = second.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_PRECEDING;
+      block.getBoundingClientRect = () => ({ bottom: above ? -10 : 100 }) as DOMRect;
+    }
+    fireEvent.keyDown(document, { key: "F5", shiftKey: true });
+    const slides = await screen.findByRole("dialog", { name: "Presentation" });
+    expect(within(slides).getByText("2 / 3")).toBeInTheDocument();
+  });
+
+  it("is_not_offered_in_write_mode", async () => {
+    server({ content: talk });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderApp("/notes/Work/inbox.md", queryClient);
+    await screen.findByRole("heading", { name: "inbox" });
+    await userEvent.click(await screen.findByRole("button", { name: "Write" }));
+    await waitFor(() => expect(useEditor.getState().mode).toBe("write"));
+    fireEvent.keyDown(document, { key: "F5" });
+    expect(screen.queryByRole("dialog", { name: "Presentation" })).not.toBeInTheDocument();
   });
 });
