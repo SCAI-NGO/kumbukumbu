@@ -195,8 +195,8 @@ public class SystemSkillsTests
     [Fact]
     public async Task Answer_questions_search_finds_the_open_questions_and_not_the_answered_ones()
     {
-        // The search line the skill gives, run as it stands there: open is `[!question]` or `[!question]+`, answered is folded.
-        var line = Skill("answer-questions").Split('\n').Select(l => l.Trim()).First(l => l.StartsWith("`rg -n -i \"^>", StringComparison.Ordinal)).Trim('`');
+        // The command the skill gives, run as it stands there: open is `[!question]` or `[!question]+`, answered is folded.
+        var line = Skill("answer-questions").Split('\n').Select(l => l.Trim()).First(l => l.StartsWith("`callouts --type question", StringComparison.Ordinal)).Trim('`');
         var store = new InMemoryNoteStore(
             ("/Work/Kitchen.md", "# Kitchen\n\n> [!question] Why didn't the can boil dry?\n\n> [!Question]+ Which flour for rye?\n"),
             ("/Work/Done.md", "# Done\n\n> [!question]- Answered already\n\n> [!answer]- Yes\n> Because.\n"),
@@ -206,7 +206,13 @@ public class SystemSkillsTests
 
         var found = (await sh.RunAsync(line.Replace("<path>", "/Work"), CancellationToken.None)).Output;
 
-        Assert.Equal(["/Work/Kitchen.md:3", "/Work/Kitchen.md:5"], found.Split('\n').Select(l => string.Join(':', l.Split(':').Take(2))));
+        Assert.Equal("""
+            /Work/Kitchen.md:3  question  Why didn't the can boil dry?
+            /Work/Kitchen.md:5  question+  Which flour for rye?
+            Not callouts (no '>'):
+            /Work/Other.md:5  question  Lost its quote mark
+            add '>' at the line's start
+            """, found);
     }
 
     [Fact]

@@ -39,8 +39,8 @@ public static class ConsoleApi
     /// <summary>The commands the console runs; every other command of the shell is refused.</summary>
     internal static readonly FrozenSet<string> Allowed = FrozenSet.Create(
         StringComparer.Ordinal,
-        "ls", "cat", "outline", "rg", "semsearch", "similar", "img", "pdf", "links", "backlinks", "graph", "tags", "board", "calendar", "query", "head", "tail", "wc", "sort",
-        "csv", "html", "xml", "history", "blame", "diff", "trash", "df", "du", "lscp", "publish", "skills", "uname", "help");
+        "ls", "cat", "outline", "rg", "semsearch", "similar", "img", "pdf", "links", "backlinks", "graph", "tags", "callouts", "board", "calendar", "query", "head", "tail", "wc", "sort",
+        "csv", "html", "xml", "history", "blame", "diff", "trash", "df", "du", "lscp", "publish", "skills", "uname", "tour", "help");
 
     /// <summary>The commands that write. Not what the check reads (that is <see cref="Allowed"/>): it is for the test
     /// that every command of the shell has been decided on, and for the web app's help.</summary>
