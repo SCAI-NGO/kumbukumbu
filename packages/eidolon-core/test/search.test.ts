@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // Words search over the copy (offline mode design §2a, §3a): sections as the server's search splits them
 // (Kumbu.Core.Tests Search/ChunkerTests), tags as it reads them (Tags/TagReaderTests), every word of the query, title
 // hits first.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // A Kumbu² 0.6.0 server: every file type is kept (kind "file"), SVG is an image, files may be larger than 15 MB.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { MAX_ATTACHMENT_BYTES } from "../src/engine/engine";

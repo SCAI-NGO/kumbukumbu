@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // A refused change goes again when the rights change, on a timer while one is listed, and at the next start.
 import { afterEach, expect, test, vi } from "vitest";
 import { REFUSED_RETRY_MS, SyncEngine } from "../src/engine/engine";

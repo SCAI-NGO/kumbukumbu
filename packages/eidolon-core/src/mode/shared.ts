@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // One mode for every tab (offline mode design §3a: never two different numbers). The tab that holds the mode's lock
 // runs the ModeMachine; the others send it what they see and show the state it posts. When that tab closes, another
 // takes the lock, starts from the last state it heard and asks the tabs for their sockets again.

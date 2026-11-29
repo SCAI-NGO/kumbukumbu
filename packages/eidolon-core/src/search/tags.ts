@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // A note's tags as the server reads them (Kumbu.Core Tags/TagReader, TagMatch): the frontmatter's `tags`, and `#tags`
 // in the text outside code, comments, wikilinks and HTML; matched ignoring case, a tag covering those nested below it.
 import { frontmatterTexts } from "../links/aliases";

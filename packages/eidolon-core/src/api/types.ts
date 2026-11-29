@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // Every request and response shape of the Kumbu² server the plugin uses, and nowhere else.
 // Source: the API contract in kumbukumbu's docs/superpowers/plans/2026-10-26-obsidian-sync-server.md
 // and src/Kumbu.Server/Api/NoteApi.cs, FileApi.cs and SyncApi.cs. Paths are vault-tree paths ("/Work/plan.md").

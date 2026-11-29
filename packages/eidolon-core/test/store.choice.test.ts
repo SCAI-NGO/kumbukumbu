@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // What a device keeps offline (offline mode design §6): the vault choice, Keep offline, attachments opened online
 // within the budget, and the choice sealed and shared by the copy's tabs.
 import { describe, expect, test, vi } from "vitest";

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The offline copies in a browser and their unlocking (offline mode design §4.2, §4.4, §3a "Unlocking").
 //
 // A copy is one user's mirror in this browser. Its header (`h/<copy>`) is the only record in the clear: the schema,

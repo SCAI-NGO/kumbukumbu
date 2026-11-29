@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // One sync engine per mirrored vault, for a host that holds many vaults, as a browser session does (offline mode
 // design §2, gap 1). Mirrors are keyed by vault id, never by name: a name is per member (an alias) and can change
 // while the device is away, so the names the requests need are read from the vault list on every refresh.

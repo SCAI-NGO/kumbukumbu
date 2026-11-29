@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The sealed store's cryptography (offline mode design §4.2).
 import { describe, expect, test } from "vitest";
 import { deriveKeys, fromBase64Url, KDF_PARAMS, nameOf, open, seal, toBase64Url, unwrapWithPassword, validKdf, wrapWithPassword } from "../src/store/crypto";

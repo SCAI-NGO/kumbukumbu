@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The sync engine (spec §6): one serial queue per vault, every decision from local, remote and base versions.
 import { conflictCopyText } from "./conflict";
 import { decide, type Action } from "./decide";

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // Words search across the held vaults, as `GET /api/search` answers it without meaning (offline mode design §3a):
 // the local index, built in memory from the copy's texts and never stored (§3, ADR 0031).
 import type { SealedMirror } from "../store/mirror";

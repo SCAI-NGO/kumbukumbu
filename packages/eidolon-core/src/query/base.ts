@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // A base in Obsidian's format (a .base file, or a ```base block of a query note): filters, formulas and views with their
 // columns, sort and limit (Kumbu.Core Queries/Base). A view without a name or a filter group that isn't one makes the whole
 // base an error (as in Obsidian); any other fault is found when a view runs, so one broken view or formula doesn't take

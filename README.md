@@ -813,4 +813,4 @@ The sidecar's image is signed by the same workflow: the same command with `ghcr.
 
 ## License
 
-AGPL-3.0-or-later. See [LICENSE](LICENSE).
+AGPL-3.0-or-later. See [LICENSE](LICENSE). The Eidolon core in `packages/eidolon-core`, the client data layer, is LGPL-3.0-or-later, so that other programs can build on it: see [its licence](packages/eidolon-core/COPYING.LESSER).

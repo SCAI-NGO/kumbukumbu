@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The only globals the core may use: those every JavaScript runtime it runs in has (browsers, Node, Obsidian's
 // Electron), in the shape it uses them. Anything else of the host's comes in through a port (design §2a).
 

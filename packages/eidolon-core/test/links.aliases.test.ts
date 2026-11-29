@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // Kumbu.Core.Tests Links/NoteAliasesTests, and the YAML forms the core reads without a YAML parser.
 import { expect, test } from "vitest";
 import { aliasesOf, MAX_FRONTMATTER_LENGTH, MAX_PER_NOTE } from "../src/links/aliases";

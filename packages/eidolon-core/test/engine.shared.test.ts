@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // Shared vaults through the engine: what a refusal does, and conflict copies that name no device.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { KumbuApi, type HttpFn } from "../src/api/client";

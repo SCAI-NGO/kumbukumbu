@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The multi-vault host (offline mode design §2, gap 1): one engine per mirrored vault, keyed by its id.
 import { describe, expect, test } from "vitest";
 import type { ListedVault } from "../src/engine/ports";

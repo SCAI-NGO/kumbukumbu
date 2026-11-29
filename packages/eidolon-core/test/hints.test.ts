@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { HintConnection, wsUrlFor, type SocketLike } from "../src/live/hints";
 import { AuthError, OfflineError, type ConnectionMode } from "../src/engine/ports";

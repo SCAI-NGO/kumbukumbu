@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 import { describe, expect, test } from "vitest";
 import { KumbuApi, normalisePairingCode, redeemPairing, type HttpFn, type HttpRequest, type HttpResponse } from "../src/api/client";
 import { AuthError, OfflineError, RejectedError, VaultChangedError, VaultGoneError } from "../src/engine/ports";

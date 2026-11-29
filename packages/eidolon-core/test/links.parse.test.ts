@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // Kumbu.Core.Tests Links/WikiLinkTests and MarkdownLinkTests: the server reads a note's links the same way.
 import { describe, expect, test } from "vitest";
 import { type NoteLink, parseLinks } from "../src/links/parse";

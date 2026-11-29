@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // Runs the shared query conformance cases (tests/query-conformance/README.md) against the offline engine; the C# engine
 // runs the same files (tests/Kumbu.Core.Tests/Queries/ConformanceTests.cs), and this compares as that runner does.
 import { readdirSync, readFileSync } from "node:fs";

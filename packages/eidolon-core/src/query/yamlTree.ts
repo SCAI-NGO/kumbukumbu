@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // YAML as a plain tree of the text it was written as, for bases and the params of a query note (the C# engine reads them
 // as YamlDotNet's representation nodes). Anchors are resolved under a budget, so a few lines that expand into millions of
 // nodes end as an error, never as a hang.

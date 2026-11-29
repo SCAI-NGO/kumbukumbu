@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The offline mode (offline mode design §3, §3a "The bar and the mark"): when it goes offline and back, the hold
 // against flicker, the done line and conflicts, and one mode across tabs.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";

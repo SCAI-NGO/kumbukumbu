@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The files one run of a query sees (Kumbu.Core Queries/QueryVault), for what reaches beyond the row's own file: file()
 // and link(), a file's links and backlinks, and the random() of each row, drawn once per run (bases spec 2026-11-25
 // decision 16). Links resolve as everywhere else in Kumbu² (LinkResolver), worked out when a query first asks.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // What the TypeScript reading of properties has inside and the shared cases can't show: its budget, how it reports a key
 // written twice, and its cache. Which values a note's properties are is in tests/query-conformance/properties.
 import { expect, test } from "vitest";

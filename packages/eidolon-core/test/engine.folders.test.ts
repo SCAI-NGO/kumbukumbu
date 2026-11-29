@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // Folder markers (.vaultkeep) through the engine: synced as empty files, and the folders they keep.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { FOLDER_SETTLE_MS } from "../src/engine/engine";

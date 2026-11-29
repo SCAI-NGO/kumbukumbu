@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // Words search over notes held in memory (offline mode design §3a, ADR 0031): the sections holding every word of the
 // query, or the whole query in a line, title hits first, then by how often the query's words occur. A plain scan: for
 // the few thousand notes of a vault it answers within a keystroke's debounce, with no index to build or keep.

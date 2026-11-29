@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // A pattern is anyone's input: it runs in linear time (RE2), so a note in a shared vault can't hang the tab with one.
 import { expect, test } from "vitest";
 import { Evaluator } from "../src/query/evaluator";

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // A file as a query reads it (Kumbu.Core Queries/QueryNote): its path in the vault, its text, its typed properties, its
 // size in bytes and its times (null where they aren't known). A note is a .md file; any other file (a .base file, an
 // attachment) is a row too, with no properties and no tags.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The file formats Kumbu² keeps besides notes, by name (Kumbu.Core Attachments/AttachmentFormat, FolderMarker and
 // Skills/SkillPaths): the parts a client needs to tell files apart without their bytes.
 

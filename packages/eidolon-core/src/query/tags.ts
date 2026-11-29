@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // A note's tags as Obsidian reads them: the frontmatter's `tags` property, and #tags in the text outside code, comments
 // and HTML (Kumbu.Core Tags/TagReader).
 import { MAX_FRONTMATTER_LENGTH } from "../links/aliases";

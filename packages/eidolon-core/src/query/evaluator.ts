@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // Evaluates expressions of the Bases language over a note (Kumbu.Core Queries/Evaluator). As in Obsidian, what an
 // expression can't give for a note (a function, method or formula that doesn't exist, formulas in a circle, a calculation
 // between types that don't fit) is an error value in its cell, and it taints whatever uses it (bases spec 2026-11-25

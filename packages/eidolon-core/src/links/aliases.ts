@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The other names a note goes by (Kumbu.Core Links/NoteAliases): the top-level `aliases` of its front matter, a list or
 // a single text. The server reads the whole front matter with a YAML parser; the core has none, so this reads the YAML a
 // key's value can be written in (plain, quoted and block scalars, flow and block sequences) and gives no aliases for

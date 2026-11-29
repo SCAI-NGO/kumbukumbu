@@ -22,7 +22,7 @@ The engine, the client and the hints came from the Obsidian plugin (`kumbu-obsid
 
 - No React, nothing from `web/`, no Obsidian, no Node modules. Every import is either inside `src/` or a dependency in `package.json`.
 - The DOM only through ports: storage, crypto keys, HTTP, the clock and the WebSocket are the host's. `tsconfig.json` gives the code no DOM or Node types; `src/globals.d.ts` declares the few globals every runtime it runs in has (`TextEncoder`, `URL`, `crypto.subtle.digest`, `console`).
-- Dependencies under permissive licences only (MIT, BSD, ISC, Apache-2.0 and the like), transitive ones included, so that it can later be relicensed under the LGPL. Its licence until then is AGPL-3.0-or-later, as the rest of Kumbu².
+- Dependencies under permissive licences only (MIT, BSD, ISC, Apache-2.0 and the like), transitive ones included, so that nothing of anyone else's binds it to a stronger copyleft than its own.
 
 `test/boundary.test.ts` checks the imports and the licences; `pnpm build` checks the types.
 
@@ -50,6 +50,10 @@ Two dependencies, both permissive and pure JavaScript:
 
 - `yaml` (ISC) reads frontmatter, bases and `params:` so that each scalar stays its source text and style, which is what the typing rules need (a quoted `"2026-11-03"` stays text); aliases are resolved under a budget, so an anchor bomb is an error, not a hang.
 - `re2js` (MIT) is RE2 in JavaScript: a pattern in a query is anyone's input, and matching must take linear time so that a query note in a shared vault cannot hang a tab ([ADR 0034](../../docs/adr/0034-offline-queries-match-regular-expressions-in-linear-time.md)). The browser's `RegExp` is never used on a query's pattern. Only the subset `regexShape.ts` accepts reaches it; the rest is null.
+
+## Licence
+
+LGPL-3.0-or-later ([COPYING.LESSER](COPYING.LESSER), with the GPL it builds on in [COPYING](COPYING)): other programs may use the library whatever their own licence, and changes to the library itself stay free. The rest of Kumbu² is AGPL-3.0-or-later. Decided in [ADR 0037](../../docs/adr/0037-eidolon-is-published-from-the-kumbu-repository.md).
 
 ## Commands
 

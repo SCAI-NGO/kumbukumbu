@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // Where a link leads within one vault, by the server's rules (Kumbu.Core Links/LinkResolver), close to Obsidian's:
 // case-insensitive; relative to the source's folder for "./" and "../", from the vault's root for "/"; otherwise the
 // note whose path ends with the link path, preferring for a path with a folder the one below the source's folder, then

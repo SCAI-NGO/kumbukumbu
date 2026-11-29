@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // The first anti-goal (spec §1): no stalls, no missed updates, no conflicts that aren't real.
 import { afterEach, expect, test, vi } from "vitest";
 import { eligibility } from "../src/engine/paths";

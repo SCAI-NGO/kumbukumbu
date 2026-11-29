@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // A date written as Moment writes it (Kumbu.Core Queries/Moment), which Obsidian's format() and relative() are: in
 // English, without a zone (bases spec 2026-11-25 decision 14). A moment is "yyyy-MM-ddTHH:mm:ss[.fraction]".
 

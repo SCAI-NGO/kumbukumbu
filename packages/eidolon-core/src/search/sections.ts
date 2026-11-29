@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // A note's sections as the server's words search reads them (Kumbu.Core Search/Chunker.Sections, Sections/Outline,
 // SectionAddress.Escape) and the snippet it shows for one (SectionSearch.Snippet).
 import { codeLines, foldCase, frontmatterEnd, splitLines, trim } from "../links/text";

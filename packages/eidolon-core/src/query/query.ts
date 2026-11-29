@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // A named query (Kumbu.Core Queries/Query): a query note (frontmatter `type: query`, a `params:` schema, prose and one or
 // more ```base blocks) or a .base file. A call's arguments are bound into `this` over the query note's own properties,
 // so the same base renders in Obsidian through the note it is embedded in. The cases are in tests/query-conformance/queries.

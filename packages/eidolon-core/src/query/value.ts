@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // A typed value as a query sees it: a property, a parameter or what an expression gives (Kumbu.Core Queries/Value).
 import type { QueryNote } from "./note";
 
