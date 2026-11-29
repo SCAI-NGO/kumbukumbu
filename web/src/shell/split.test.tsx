@@ -355,6 +355,90 @@ describe("Split view", () => {
   });
 });
 
+describe("Swap panes", () => {
+  const swap = () => within(pane("left")).getByRole("button", { name: "Swap panes" });
+  const scroller = (side: "left" | "right") => within(pane(side)).getByRole("article").parentElement!;
+
+  it("is in the left pane's note bar only while the split is shown", async () => {
+    const { u } = await split("/notes/Work/a.md");
+    expect(screen.queryByRole("button", { name: "Swap panes" })).not.toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: "Split view" }));
+    expect(await within(pane("left")).findByRole("button", { name: "Swap panes" })).toBeInTheDocument();
+    expect(within(pane("right")).queryByRole("button", { name: "Swap panes" })).not.toBeInTheDocument();
+    await resize("desktop");
+    expect(screen.queryByRole("button", { name: "Swap panes" })).not.toBeInTheDocument();
+  });
+
+  it("swaps the notes, the focus going with its note, as a new history entry that Back takes back", async () => {
+    const { router, u } = await split();
+    await u.click(within(within(pane("right")).getByRole("group", { name: "This note" })).getByText("b"));
+    await u.click(swap());
+    await waitFor(() => expect(at(router)).toBe("/notes/Work/b.md?beside=Work/a.md"));
+    expect(panes()).toEqual(["/Work/b.md", "/Work/a.md"]);
+    expect(useEditor.getState()).toMatchObject({ focused: "left", currentPath: "/Work/b.md" });
+    expect(await within(pane("left")).findByRole("heading", { name: "Note b" })).toBeInTheDocument();
+    expect(await within(pane("right")).findByRole("heading", { name: "Note a" })).toBeInTheDocument();
+
+    await act(() => router.navigate(-1));
+    await waitFor(() => expect(at(router)).toBe("/notes/Work/a.md?beside=Work/b.md"));
+    await waitFor(() => expect(panes()).toEqual(["/Work/a.md", "/Work/b.md"]));
+  });
+
+  it("keeps each note's place in the text, read or written", async () => {
+    const { u } = await split();
+    scroller("left").scrollTop = 300;
+    scroller("right").scrollTop = 120;
+    await u.click(swap());
+    await within(pane("left")).findByRole("heading", { name: "Note b" });
+    await within(pane("right")).findByRole("heading", { name: "Note a" });
+    expect(scroller("left").scrollTop).toBe(120);
+    expect(scroller("right").scrollTop).toBe(300);
+  });
+
+  it("keeps Write mode with its note, saving the text first, and the focus in its editor", async () => {
+    // The server answers what was saved, as the editor reads the note again after its save.
+    const saved = new Map<string, string>();
+    const { router, u, puts } = await split(undefined, {
+      "GET /api/notes/*": (r) => {
+        const path = decodeURIComponent(new URL(r.url).pathname.slice("/api/notes".length));
+        const name = path.slice(6, -3);
+        const content = saved.get(path) ?? `# Note ${name}\n\nSee [[next ${name}]].\n`;
+        return json(200, { path, content, version: saved.has(path) ? "v2" : "v1", lastWriter: "ada", lastWriteAt: "2026-10-25T09:00:00Z" });
+      },
+      "PUT /api/notes/*": async (r) => {
+        const path = decodeURIComponent(new URL(r.url).pathname.slice("/api/notes".length));
+        const { content } = (await r.json()) as { content: string };
+        saved.set(path, content);
+        puts.push({ path, content });
+        return json(200, { path, content, version: "v2", lastWriter: "ada", lastWriteAt: "2026-10-25T09:01:00Z", current: true });
+      },
+    });
+    await u.click(screen.getByRole("button", { name: "Write" }));
+    const source = await within(pane("left")).findByRole("textbox", { name: "Markdown source" });
+    await u.type(source, " kept");
+    (source as HTMLTextAreaElement).scrollTop = 240;
+    await u.click(swap());
+    await waitFor(() => expect(at(router)).toBe("/notes/Work/b.md?beside=Work/a.md"));
+    expect(puts.at(-1)).toEqual({ path: "/Work/a.md", content: "# Note a\n\nSee [[next a]].\n kept" });
+    const moved = await within(pane("right")).findByRole("textbox", { name: "Markdown source" });
+    expect(moved).toHaveValue("# Note a\n\nSee [[next a]].\n kept");
+    expect(moved.scrollTop).toBe(240);
+    expect(useEditor.getState()).toMatchObject({ focused: "right", panes: { left: { path: "/Work/b.md", mode: "read" }, right: { path: "/Work/a.md", mode: "write" } } });
+    await waitFor(() => expect(moved).toHaveFocus());
+  });
+
+  it("swaps nothing while the writing pane's save fails", async () => {
+    const { router, u } = await split(undefined, { "PUT /api/notes/*": () => json(500, { title: "boom" }) });
+    await u.click(screen.getByRole("button", { name: "Write" }));
+    await u.type(await within(pane("left")).findByRole("textbox", { name: "Markdown source" }), " lost?");
+    await u.click(swap());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(at(router)).toBe("/notes/Work/a.md?beside=Work/b.md");
+    expect(panes()).toEqual(["/Work/a.md", "/Work/b.md"]);
+    expect(within(pane("left")).getByRole("textbox", { name: "Markdown source" })).toHaveValue("# Note a\n\nSee [[next a]].\n lost?");
+  });
+});
+
 describe("the writing pane's text", () => {
   it("is saved before another note opens in the right pane while it writes", async () => {
     const { router, u, puts } = await split();

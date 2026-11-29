@@ -50,6 +50,7 @@ import { isFlag } from "../flags/api";
 import FlagLine from "../flags/FlagLine";
 import { useKeptWritable, useNotKeptHere } from "../offline/writing";
 import { startWrite } from "../shell/ModeToggle";
+import { carriedTo, dropCarried } from "../shell/carriedScroll";
 import { PaneSide, useOpenNote } from "../shell/openInPane";
 
 // Write mode (the editor, its toolbar and the [[ list) is loaded apart from reading; fetched ahead once a note is
@@ -276,7 +277,9 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
   // A reload into a new release (update/apply.ts) asks where the reader is, and finds them there again afterwards:
   // the mode, and how far down the note (Read mode's page, or Write mode's source). Once, when the note is shown.
   // For the editor once, when it next mounts: back in Write mode later, it starts at the top as usual.
-  const editorScroll = useRef<number | undefined>(undefined);
+  // As the panes swap, the place this note had on the other side (`carriedTo`): the editor's where it writes, else the page's.
+  const [carried] = useState(() => carriedTo(side, path));
+  const editorScroll = useRef<number | undefined>(mode === "write" ? carried : undefined);
   const takeEditorScroll = useCallback(() => {
     const top = editorScroll.current;
     editorScroll.current = undefined;
@@ -302,6 +305,15 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
       scroller.current.scrollTop = restore.scrollTop;
     }
   }, [note.data]);
+
+  // Once, as the note is first shown here.
+  const took = useRef(false);
+  useLayoutEffect(() => {
+    if (took.current || carried === undefined || !note.data) return;
+    took.current = true;
+    dropCarried(side);
+    if (mode !== "write" && scroller.current) scroller.current.scrollTop = carried;
+  }, [note.data, carried, side, mode]);
 
   useLayoutEffect(() => {
     if (keepScroll.current === null || !scroller.current) return;
@@ -753,6 +765,7 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
       )}
       <div
         ref={scroller}
+        data-note-scroller
         {...dropTarget}
         onScroll={panel ? readAt : undefined}
         onMouseDown={mode === "read" ? pressed : undefined}

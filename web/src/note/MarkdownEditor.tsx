@@ -471,6 +471,8 @@ export default function MarkdownEditor({
             focus={{ on: focusMode, toggle: () => useEditor.getState().setFocusMode(!focusMode) }}
             onRead={() => void useEditor.getState().endWrite()}
             onKeys={onToolbarKeys}
+            here={here}
+            onBlock={editBlock}
           />
           <input
             ref={picker}
