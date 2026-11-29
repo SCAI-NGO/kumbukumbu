@@ -222,7 +222,7 @@ describe("Import vaults… in Settings", () => {
           ),
         "GET /api/embeddings": () => json(200, []),
         "GET /api/vaults/*": (request) => {
-          if (versionsFail) return json(503, { error: "Work is being re-encrypted; try again in a moment." });
+          if (versionsFail) return new Response(JSON.stringify({ error: "Work is being re-encrypted; try again in a moment." }), { status: 503, headers: { "Content-Type": "application/json", "X-Kumbu-Version": "1.0.0" } });
           const name = decodeURIComponent(new URL(request.url).pathname.split("/")[3]);
           const notes = Object.entries(vaults.find((v) => v.name === name)?.versions ?? {}).map(([path, version]) => ({ path: `/${name}/${path}`, version }));
           return json(200, { full: true, cursor: "c", state: "s", damaged: 0, notes, deleted: [] });

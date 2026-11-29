@@ -402,7 +402,8 @@ describe("the output", () => {
     [429, "Too many searches of earlier versions or reads of activity; try again in a minute."],
     [503, "This vault is being re-encrypted; try again in a moment."],
   ])("prints the sentence of a %i", async (status, sentence) => {
-    consoleApi(() => json(status, { error: sentence }));
+    // Kumbu²'s own answer, which names its version: a gateway's 503 would put the app offline.
+    consoleApi(() => new Response(JSON.stringify({ error: sentence }), { status: status, headers: { "Content-Type": "application/json", "X-Kumbu-Version": "1.0.0" } }));
     await open();
     await run("history /Work");
     expect(lines()).toEqual(["/", "> history /Work", "→ history /Work", `! Error: ${sentence}`]);

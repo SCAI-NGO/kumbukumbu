@@ -7,6 +7,7 @@ import { calendarUrl } from "../api/paths";
 import { useOpenNote } from "../shell/openInPane";
 import { FormError, secondaryButtonClass } from "../components/form";
 import { useDesktop } from "../hooks/useDesktop";
+import NeedsConnection from "../offline/NeedsConnection";
 import { topDialog } from "../hooks/useDialog";
 import { useCalendar, useCalendarAction, useCalendarViewState, useEntryAction, useSetCalendarView, type CalendarView, type EntryView } from "./api";
 import { cameFromHere, withCameFrom } from "./backLink";
@@ -75,9 +76,11 @@ export default function CalendarPage() {
           <h1 className="text-[20px] leading-tight font-bold break-words text-text">{title}</h1>
         </div>
       </header>
-      {waiting && <p className="p-4 text-sm text-muted">Loading …</p>}
-      {calendar.isError && <p className="p-4 text-text">{errorText(calendar.error)}</p>}
-      {view && !waiting && <Calendar vault={vault} view={view} month={month} tag={tag} chooseTag={chooseTag} grid={remembered.data?.grid ?? false} />}
+      <NeedsConnection sentence="The calendar needs a connection. It's back when you are.">
+        {waiting && <p className="p-4 text-sm text-muted">Loading …</p>}
+        {calendar.isError && <p className="p-4 text-text">{errorText(calendar.error)}</p>}
+        {view && !waiting && <Calendar vault={vault} view={view} month={month} tag={tag} chooseTag={chooseTag} grid={remembered.data?.grid ?? false} />}
+      </NeedsConnection>
     </div>
   );
 }

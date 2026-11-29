@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import "fake-indexeddb/auto";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useDiscreet } from "../discreet/state";
+import { useOfflineCopy } from "../offline/copy";
 import { useOfflineMode } from "../offline/mode";
+import { offlineCopy } from "../offline/testCopy";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
 import { fakeApi, json, renderApp, user } from "../test/app";
@@ -328,7 +332,50 @@ describe("search in earlier versions", () => {
 });
 
 describe("search offline", () => {
-  afterEach(() => useOfflineMode.setState({ offline: false }));
+  afterEach(() => {
+    useOfflineMode.setState({ offline: false });
+    useOfflineCopy.getState().clear();
+    useDiscreet.getState().reset();
+  });
+
+  it("names the vaults it didn't search, as this device keeps no copy of them", async () => {
+    const copy = await offlineCopy();
+    const vaults = [
+      { id: "v-home", name: "Home", notes: 1 },
+      { id: "v-private", name: "Private", notes: 2 },
+      { id: "v-work", name: "Work", notes: 3 },
+      // Shown, never kept: naming it would give it away.
+      { id: "v-diary", name: "Diary", notes: 2, discreet: true },
+    ];
+    api(() => view([hit("/Work/plan.md")]), [], {
+      "GET /api/session": () => json(200, { user, previousSignInAt: null, discreet: { revealed: true, until: null } }),
+      "GET /api/vaults": () => json(200, vaults),
+    });
+    await openSheet();
+    await userEvent.type(input(), "lions");
+    await within(sheet()).findByText("1 result", { exact: false });
+    expect(within(sheet()).queryByText(/^Not searched/)).toBeNull();
+    expect(useDiscreet.getState().revealed).toBe(true);
+
+    act(() => {
+      useOfflineCopy.getState().set(copy.mirror.header, copy.mirror);
+      useOfflineMode.setState({ offline: true });
+    });
+    expect(await within(sheet()).findByText("Not searched: Home, Private (not kept on this device)")).toBeInTheDocument();
+  });
+
+  it("says nothing of other vaults when the copy keeps every one", async () => {
+    const copy = await offlineCopy();
+    api(() => view([hit("/Work/plan.md")]), [], { "GET /api/vaults": () => json(200, [{ id: "v-work", name: "Work", notes: 3 }]) });
+    await openSheet();
+    act(() => {
+      useOfflineCopy.getState().set(copy.mirror.header, copy.mirror);
+      useOfflineMode.setState({ offline: true });
+    });
+    await userEvent.type(input(), "lions");
+    await within(sheet()).findByText("1 result", { exact: false });
+    expect(within(sheet()).queryByText(/^Not searched/)).toBeNull();
+  });
 
   it("dims the earlier versions switch, keeping it on for when the connection is back, and asks nothing", async () => {
     const asked: string[] = [];

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { timeText } from "../components/Sheet";
 import { checkpointExportUrl } from "../data/exportUrl";
+import { useOfflineMode } from "../offline/mode";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
 import { fakeApi, json, noContent, renderApp, user } from "../test/app";
@@ -14,6 +15,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   useSession.getState().reset();
   useEditor.getState().reset();
+  useOfflineMode.setState({ offline: false });
 });
 
 const INBOX = "/Work/inbox.md";
@@ -47,6 +49,25 @@ function api(extra: Parameters<typeof fakeApi>[0] = {}) {
 const sheet = (name: string) => screen.getByRole("dialog", { name });
 
 describe("a note's history", () => {
+  it("left open when the connection drops, says it needs one, and lists the versions again once back", async () => {
+    api({
+      "GET /api/history/Work/inbox.md": () =>
+        json(200, [{ version: "v2", writtenAt: "2026-10-25T09:00:00Z", writer: "liz", lines: 3, size: 21, current: true, changeset: null }]),
+    });
+    renderApp("/notes/Work/inbox.md");
+    await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "History" }));
+    const history = await screen.findByRole("dialog", { name: "History" });
+    await within(history).findByRole("list", { name: "Versions" });
+
+    act(() => useOfflineMode.setState({ offline: true }));
+    expect(await within(history).findByText("History needs a connection. It's back when you are.")).toBeInTheDocument();
+    expect(within(history).queryByRole("list", { name: "Versions" })).toBeNull();
+
+    act(() => useOfflineMode.setState({ offline: false }));
+    expect(await within(history).findByRole("list", { name: "Versions" })).toBeInTheDocument();
+  });
+
   it("marks a version written from Obsidian as an Obsidian device's", async () => {
     api({
       "GET /api/history/Work/inbox.md": () =>

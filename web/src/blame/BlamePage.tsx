@@ -13,6 +13,7 @@ import MarkdownView from "../note/MarkdownView";
 import { Properties } from "../note/NoteView";
 import { splitFrontmatter } from "../note/properties";
 import { useCloseWindow } from "../windows/context";
+import NeedsConnection from "../offline/NeedsConnection";
 import WindowFrame from "../windows/WindowFrame";
 import { useBlame, type BlameCount, type BlameSection, type BlameView } from "./api";
 
@@ -55,14 +56,16 @@ export default function BlamePage() {
   if (gone) return <></>;
   return (
     <WindowFrame kind="light" title="Who wrote what" heading={title}>
-      <div className="px-3 py-3 lg:px-4">
-        <div className="mx-auto flex max-w-2xl flex-col gap-4">
-          {desktop && <h3 className="truncate text-xl font-bold text-text">{title}</h3>}
-          {blame.isPending && <p className="text-sm text-muted">Loading …</p>}
-          {blame.isError && <p className="text-text">{errorFor(blame.error)}</p>}
-          {blame.data && !blame.isError && <Blame view={blame.data} path={path} desktop={desktop} />}
+      <NeedsConnection sentence="Who wrote what needs a connection. It's back when you are.">
+        <div className="px-3 py-3 lg:px-4">
+          <div className="mx-auto flex max-w-2xl flex-col gap-4">
+            {desktop && <h3 className="truncate text-xl font-bold text-text">{title}</h3>}
+            {blame.isPending && <p className="text-sm text-muted">Loading …</p>}
+            {blame.isError && <p className="text-text">{errorFor(blame.error)}</p>}
+            {blame.data && !blame.isError && <Blame view={blame.data} path={path} desktop={desktop} />}
+          </div>
         </div>
-      </div>
+      </NeedsConnection>
     </WindowFrame>
   );
 }

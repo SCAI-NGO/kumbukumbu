@@ -170,6 +170,8 @@ export const routes: RouteObject[] = [
               { path: "/recent", handle: { window: true }, lazy: lazyPage(() => import("./recent/RecentPage")) },
               // What she published, across her own vaults: no vault in the address, as Recent.
               { path: "/published", handle: { window: true }, lazy: lazyPage(() => import("./published/PublishedPage")) },
+              // Across the vaults the session shows, as Recent; the choice kept per device names types, never a vault.
+              { path: "/callouts", handle: { window: true }, lazy: lazyPage(() => import("./callouts/CalloutsPage")) },
               { path: "/console", handle: { window: true }, lazy: lazyPage(() => import("./console/ConsolePage")) },
               // A vault's route: a discreet note's address stays `/discreet` (neutralWindow.ts).
               { path: "/blame/:vault/*", handle: { window: true }, lazy: lazyPage(() => import("./blame/BlamePage")) },
