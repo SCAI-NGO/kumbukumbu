@@ -1218,7 +1218,7 @@ public class PdfImagesTests
         var help = await Run("help");
         var own = await Run("help pdfimages");
 
-        Assert.True(help.Output.IndexOf("\n  pdf ", StringComparison.Ordinal) < help.Output.IndexOf($"\n  {UsageLine["usage: ".Length..]} ", StringComparison.Ordinal));
+        Assert.True(help.Output.IndexOf("\n  pdf ", StringComparison.Ordinal) < help.Output.IndexOf($"\n  {UsageLine["usage: ".Length..]}", StringComparison.Ordinal));
         Assert.Contains("store a PDF's pictures as images, to place in notes", help.Output);
         Assert.StartsWith("pdfimages <pdf> [pages] <folder>/\npdfimages <pdf> <page> --crop x,y,w,h <file.png>\npdfimages --list <pdf> [pages]\n", own.Output);
         Assert.Contains("duplicates are found within one call", own.Output);

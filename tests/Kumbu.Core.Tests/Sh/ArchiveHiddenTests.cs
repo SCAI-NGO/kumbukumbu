@@ -321,6 +321,6 @@ public class ArchiveHiddenTests
         var manual = Kumbu.Core.Sh.Manual.ToolDescription.Split('\n');
         Assert.Contains(manual, l => l.StartsWith("  semsearch <query> [path]        ", StringComparison.Ordinal) && l.Contains("--archive", StringComparison.Ordinal));
         Assert.All(manual.Where(l => l.StartsWith("  ", StringComparison.Ordinal) && l.Length > 36 && l[2] != ' '), l => Assert.True(l[33] == ' ' && l[34] != ' ', l));
-        Assert.Contains("\n  semsearch [-n N] [-C|-l] [--words|--meaning] [--tag T] [--archive] <query> [path] ", (await Run("help")).Output);
+        Assert.Contains("\n  semsearch [-n N] [-C|-l] [--words|--meaning] [--tag T] [--archive] <query> [path]\n", (await Run("help")).Output);
     }
 }

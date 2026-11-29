@@ -931,13 +931,10 @@ public class PdfCommandTests
     {
         var pdf = new Kumbu.Core.Sh.Commands.PdfCommand(_store, _pixels);
         var synopsis = pdf.Help.Split('\n')[..2];
-        var graph = new Kumbu.Core.Sh.Commands.GraphCommand(_store);
 
         Assert.Equal(string.Join(" | ", synopsis), pdf.Usage);
         Assert.Contains("[--images|--images=all] [--crop x,y,w,h] [--rotate D] [--size small|medium|large]", pdf.Usage);
-        // help pads every row to the longest Usage, graph's; pdf's stays within it.
-        Assert.Contains($"\n  {graph.Usage}  {graph.Summary}\n", (await Run("help")).Output);
-        Assert.Contains($"\n  {pdf.Usage}", (await Run("help")).Output);
+        Assert.Contains($"\n  {pdf.Usage}\n", (await Run("help")).Output);
     }
 
     [Fact]

@@ -20,6 +20,10 @@ public sealed class Help(IReadOnlyDictionary<string, ICommand> commands) : IComm
           'help archive' the command and the vault's archive: what is hidden where, and what is not.
         """;
 
+    /// <summary>Where the summaries start in the list: a usage that doesn't fit before it stands on a line of its own, so
+    /// graph's and calendar's long synopses don't push every summary past an 80-column terminal. The tool description's column.</summary>
+    public const int UsageColumn = 32;
+
     /// <summary>Topics that are not commands: explained once here, so each reader's help only points to them.</summary>
     private static readonly Dictionary<string, string> Topics = new(StringComparer.Ordinal)
     {
@@ -156,8 +160,9 @@ public sealed class Help(IReadOnlyDictionary<string, ICommand> commands) : IComm
         }
 
         var filters = string.Join(", ", commands.Values.Where(c => c.ReadsInput).Select(c => c.Name));
-        var width = commands.Values.Max(c => c.Usage.Length) + 2;
-        var list = string.Join('\n', commands.Values.Select(c => "  " + c.Usage.PadRight(width) + c.Summary));
+        var list = string.Join('\n', commands.Values.Select(c => "  " + (c.Usage.Length <= UsageColumn - 2
+            ? c.Usage.PadRight(UsageColumn)
+            : c.Usage + "\n" + new string(' ', 2 + UsageColumn)) + c.Summary));
         return Task.FromResult(ShellResult.Ok($"""
             Commands:
             {list}
