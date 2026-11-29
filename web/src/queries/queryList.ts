@@ -12,11 +12,14 @@ export type ListedQuery = {
   readonly params: ReadonlyArray<{ readonly name: string; readonly type: string; readonly required: boolean }>;
 };
 
-/** Where the list comes from: a hook, the vault's queries in path order, or null while unknown or unavailable. */
-export type QueryListPort = { use(vault: string): readonly ListedQuery[] | null };
+/**
+ * Where the list comes from: a hook, the queries of the vaults given, each vault's in path order, in the vaults' order;
+ * null while none is known. A vault whose list is unknown or unavailable adds nothing.
+ */
+export type QueryListPort = { use(vaults: readonly string[]): readonly ListedQuery[] | null };
 
 export const QueryListContext = createContext<QueryListPort>({ use: () => null });
-export const useQueryList = (vault: string) => useContext(QueryListContext).use(vault);
+export const useQueryList = (vaults: readonly string[]) => useContext(QueryListContext).use(vaults);
 
 /** Whether a path is a query by its name alone: a `.base` file is one whether or not the list is known yet. */
 export const isBaseFile = (path: string) => path.toLowerCase().endsWith(".base");
