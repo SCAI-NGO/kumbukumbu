@@ -6,6 +6,7 @@ import WindowFrame from "../../windows/WindowFrame";
 import { apply } from "../textEdit";
 import { blockText, withPrefix, type Block } from "./blockAt";
 import PlainEditor from "./PlainEditor";
+import TableEditor from "./TableEditor";
 
 /** What an editor plugs in with (spec §3.1): the block's text, and its new text as it changes, null while it is unchanged. */
 export type BlockEditorProps = { text: string; onChange(next: string | null): void };
@@ -15,18 +16,23 @@ export type BlockKind = "table" | "formula";
 /** Where the editor writes: a block found at the caret, or the selection for a new one. */
 export type Target = Pick<Block, "start" | "end" | "prefix">;
 
+/** What a new block needs around it in the note, such as the blank lines around a table (spec §4.3). */
+export type Around = { before: string; after: string };
+
 const titles: Record<BlockKind, string> = { table: "Table", formula: "Formula" };
 
 /**
  * A block editor over the textarea (spec §3): the window's robust look without an address, Cancel and Done (also
  * Ctrl/⌘+Enter), and the one question before a change is thrown away. Done writes the editor's text in place of the
  * block as typing would, so one undo takes it back; it writes only what it opened, unchanged in the textarea meanwhile.
- * `onClose` gets where the caret goes: the block's end after Done, where it was otherwise.
+ * `onClose` gets where the caret goes: the block's end after Done, where it was otherwise. A new block is written with
+ * what it needs `around` it.
  */
 function BlockOverlay({
   textarea,
   kind,
   target,
+  around,
   editor: Editor,
   onChange,
   onClose,
@@ -34,6 +40,7 @@ function BlockOverlay({
   textarea: HTMLTextAreaElement;
   kind: BlockKind;
   target: Target;
+  around?: Around;
   editor: ComponentType<BlockEditorProps>;
   onChange(value: string): void;
   onClose(caret: [number, number]): void;
@@ -51,8 +58,8 @@ function BlockOverlay({
     if (next === null) return onClose([end, end]);
     // A modal can't let the textarea change under it; one comparison makes sure.
     if (textarea.value.slice(start, end) !== opened.source) return setChanged(true);
-    const written = withPrefix(next, prefix);
-    const at = start + written.length;
+    const written = withPrefix(around ? around.before + next + around.after : next, prefix);
+    const at = start + withPrefix((around?.before ?? "") + next, prefix).length;
     apply(textarea, { start, end, text: written, selStart: at, selEnd: at }, onChange);
     onClose([at, at]);
   };
@@ -100,7 +107,7 @@ function BlockOverlay({
  * whatever opened it.
  */
 export function useBlockEditor(textarea: RefObject<HTMLTextAreaElement | null>, onChange: (value: string) => void) {
-  const [open, setOpen] = useState<{ kind: BlockKind; target: Target } | null>(null);
+  const [open, setOpen] = useState<{ kind: BlockKind; target: Target; around?: Around } | null>(null);
   const back = useRef<[number, number] | null>(null);
   useEffect(() => {
     const area = textarea.current;
@@ -118,7 +125,8 @@ export function useBlockEditor(textarea: RefObject<HTMLTextAreaElement | null>, 
         textarea={area}
         kind={open.kind}
         target={open.target}
-        editor={PlainEditor}
+        around={open.around}
+        editor={open.kind === "table" ? TableEditor : PlainEditor}
         onChange={onChange}
         onClose={(caret) => {
           back.current = caret;
@@ -126,5 +134,5 @@ export function useBlockEditor(textarea: RefObject<HTMLTextAreaElement | null>, 
         }}
       />
     ) : null;
-  return { edit: (kind: BlockKind, target: Target) => setOpen({ kind, target }), editing: open !== null, overlay };
+  return { edit: (kind: BlockKind, target: Target, around?: Around) => setOpen({ kind, target, around }), editing: open !== null, overlay };
 }
