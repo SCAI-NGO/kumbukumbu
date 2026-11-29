@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useBlocker, type BlockerFunction, type Location } from "react-router-dom";
 import { versionOf } from "eidolon-core/engine/version";
 import { api, HttpError, isRefusal } from "../api/client";
@@ -14,6 +14,8 @@ import { PaneSide, useOpenNote } from "../shell/openInPane";
 import { useEditor, type Pane, type Side } from "../state/editor";
 import { useSession } from "../state/session";
 import { isWindowLocation, useWindows } from "../windows/store";
+import { blocksAt, type Block } from "./blocks/blockAt";
+import { useBlockEditor, type BlockKind } from "./blocks/BlockOverlay";
 import { lineStart } from "./clickToSource";
 import { BarButton, ChangeText, ElsewhereBar, GoneText, type useChangedElsewhere } from "./ChangedElsewhere";
 import ConflictToast, { ConflictDiff } from "./ConflictToast";
@@ -35,6 +37,12 @@ function belowOnlyHeading(text: string): number | null {
  */
 const keepsPane = (side: Side, from: Location, to: Location) =>
   side === "left" ? from.pathname === to.pathname : to.pathname.startsWith("/notes/") && besideOf(to.search) === besideOf(from.search);
+
+/** How long the caret rests before the toolbar follows it into a block or out of one, as the live preview waits for typing. */
+const BLOCK_PAUSE_MS = 250;
+
+/** The innermost block of a kind that holds the selection. */
+const blockOf = (blocks: Block[], kind: BlockKind) => blocks.findLast((b) => (b.kind === "table") === (kind === "table")) ?? null;
 
 /** The selection's moving end, where the caret stands. */
 const headOf = (area: HTMLTextAreaElement) => (area.selectionDirection === "backward" ? area.selectionStart : area.selectionEnd);
@@ -174,6 +182,46 @@ export default function MarkdownEditor({
     if (fresh && offer({ content: fresh.content, version: fresh.version })) setDiff(true);
   };
   const completion = useLinkCompletion(path, textarea, change);
+  // The block editors (their spec §3): the toolbar follows the caret once it rests; a press or Alt+Enter asks afresh.
+  const blockEditor = useBlockEditor(textarea, change);
+  const [here, setHere] = useState<Record<BlockKind, boolean>>({ table: false, formula: false });
+  const blockPause = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const followBlocks = useCallback(() => {
+    clearTimeout(blockPause.current);
+    blockPause.current = setTimeout(() => {
+      const area = textarea.current;
+      if (!area) return;
+      const blocks = blocksAt(area.value, area.selectionStart, area.selectionEnd);
+      const table = !!blockOf(blocks, "table");
+      const formula = !!blockOf(blocks, "formula");
+      setHere((h) => (h.table === table && h.formula === formula ? h : { table, formula }));
+    }, BLOCK_PAUSE_MS);
+  }, []);
+  useEffect(() => {
+    followBlocks();
+    return () => clearTimeout(blockPause.current);
+  }, [followBlocks]);
+  /** The editor of `kind` on the block at the caret, else on a new one: a table at the caret, a formula from the selection. */
+  const editBlock = (kind: BlockKind) => {
+    const area = textarea.current;
+    if (!area) return;
+    const { selectionStart: start, selectionEnd: end } = area;
+    const block = blockOf(blocksAt(area.value, start, end), kind);
+    blockEditor.edit(kind, block ?? (kind === "table" ? { start: end, end, prefix: "" } : { start, end, prefix: "" }));
+  };
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    // Alt+Enter (⌥+Enter on a Mac, by the key's place) opens the block at the caret; elsewhere the key goes on as it would.
+    if (e.code === "Enter" && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      const area = e.currentTarget;
+      const block = blocksAt(area.value, area.selectionStart, area.selectionEnd).at(-1);
+      if (block) {
+        e.preventDefault();
+        blockEditor.edit(block.kind === "table" ? "table" : "formula", block);
+        return;
+      }
+    }
+    completion.onKeyDown(e);
+  };
   const templates = useEditor((s) => s.templates);
   // Why a template's properties weren't added, until the list is opened again.
   const [templateHint, setTemplateHint] = useState<string | null>(null);
@@ -409,12 +457,14 @@ export default function MarkdownEditor({
         onChange={(e) => {
           change(e.target.value);
           completion.follow();
+          followBlocks();
         }}
         onSelect={() => {
           completion.follow();
           publish();
+          followBlocks();
         }}
-        onKeyDown={completion.onKeyDown}
+        onKeyDown={onKeyDown}
         {...completion.textareaProps}
         onBlur={() => saveNow()}
         spellCheck={false}
@@ -446,7 +496,16 @@ export default function MarkdownEditor({
           onLeave={discard}
         />
       )}
-      <MarkdownToolbar textarea={textarea} onChange={change} onDone={() => void useEditor.getState().endWrite()} onTemplates={toggleTemplates} templatesOpen={templates} />
+      {blockEditor.overlay}
+      <MarkdownToolbar
+        textarea={textarea}
+        onChange={change}
+        onDone={() => void useEditor.getState().endWrite()}
+        onTemplates={toggleTemplates}
+        templatesOpen={templates}
+        here={here}
+        onBlock={editBlock}
+      />
     </>
   );
 }

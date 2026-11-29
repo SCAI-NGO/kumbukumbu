@@ -25,10 +25,13 @@ const sheet = "absolute inset-x-0 bottom-0 top-[calc(max(32px,6dvh)+env(safe-are
 /**
  * A window over the notes: its title and ✕, Esc through `useDialog`, and a click on the dimmed notes closing a light
  * one only (where nothing typed can be lost). `heading` names the entry shown, for the phone's title; `actions` sit
- * left of ✕.
+ * left of ✕. `kind` is the size, and the look unless `robust` says otherwise (a block editor: light's size, robust's
+ * look). A routed window closes by going back; one that isn't (a block editor over the textarea) passes `onClose`.
  */
 export default function WindowFrame({
   kind,
+  robust = kind !== "light",
+  onClose,
   title,
   heading,
   nav,
@@ -36,19 +39,22 @@ export default function WindowFrame({
   children,
 }: {
   kind: WindowKind;
+  robust?: boolean;
+  onClose?: () => void;
   title: string;
   heading?: string;
   nav?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
 }) {
-  const close = useCloseWindow();
+  const back = useCloseWindow();
+  const close = onClose ?? back;
   // Closed with nothing that opened it left (a deep link, a menu gone), the focus goes to the shell's top bar, not the page.
   const dialog = useDialog<HTMLDivElement>(close, () => document.querySelector<HTMLElement>("[data-window-return]"));
   const titleId = useId();
   const desktop = useDesktop();
   const navOpen = useWindows((s) => s.navOpen);
-  const light = kind === "light";
+  const light = !robust;
   const look = frame[light ? "light" : "robust"];
 
   return (

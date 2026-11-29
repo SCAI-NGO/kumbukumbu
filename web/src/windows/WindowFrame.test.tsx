@@ -92,6 +92,50 @@ describe("WindowFrame", () => {
     expect(dialog).not.toHaveTextContent("Security");
   });
 
+  it("closes through onClose where one is given, and never navigates", async () => {
+    const onClose = vi.fn();
+    render(
+      <MemoryRouter initialEntries={["/window"]}>
+        <Routes>
+          <Route
+            path="/window"
+            element={
+              <>
+                <WindowFrame kind="navigated" title="Table" onClose={onClose}>
+                  Body
+                </WindowFrame>
+                <Where />
+              </>
+            }
+          />
+          <Route path="*" element={<p>elsewhere</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await userEvent.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("where")).toHaveTextContent("/window");
+  });
+
+  it("takes the robust look at any size", async () => {
+    const onClose = vi.fn();
+    render(
+      <MemoryRouter>
+        <WindowFrame kind="light" robust title="Formula" onClose={onClose}>
+          Body
+        </WindowFrame>
+      </MemoryRouter>,
+    );
+    const dialog = screen.getByRole("dialog", { name: "Formula" });
+    expect(dialog).toHaveAttribute("data-frame", "robust");
+    expect(dialog.className).toContain("lg:w-[min(672px,100vw-64px)]");
+    expect(dialog.className).toContain("border-2");
+    expect(backdrop(dialog).className).toContain("bg-black/60");
+    await userEvent.click(backdrop(dialog));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("sits above the shell's toasts (z-50), and its own dialogs above it", () => {
     const dialog = renderFrame("navigated");
     expect(dialog.parentElement).toHaveClass("fixed", "inset-0", "z-[55]");

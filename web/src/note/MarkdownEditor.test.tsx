@@ -646,6 +646,85 @@ describe("Done", () => {
   });
 });
 
+describe("The block editors", () => {
+  const withTable = "# Plan\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nAfter $x$.";
+  const inTable = withTable.indexOf("| 1");
+
+  /** Write mode on the note with a table, the caret put at `caret` and left to rest. */
+  async function writeAt(caret: number) {
+    editorApi([ok], () => json(200, noteView(PLAN, withTable, "v1")));
+    const opened = await openInWrite();
+    const area = editorBox();
+    area.setSelectionRange(caret, caret);
+    fireEvent.select(area);
+    await wait(300);
+    return { ...opened, area };
+  }
+
+  it("the bar follows the caret into a table and a formula, once it rests", async () => {
+    const { area } = await writeAt(0);
+    expect(screen.getByRole("button", { name: "Insert table" })).toHaveAttribute("aria-pressed", "false");
+    area.setSelectionRange(inTable, inTable);
+    fireEvent.select(area);
+    expect(screen.queryByRole("button", { name: "Edit table" })).not.toBeInTheDocument();
+    await wait(300);
+    expect(screen.getByRole("button", { name: "Edit table" })).toHaveAttribute("aria-pressed", "true");
+    area.setSelectionRange(withTable.length - 3, withTable.length - 3);
+    fireEvent.select(area);
+    await wait(300);
+    expect(screen.getByRole("button", { name: "Insert table" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit formula" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("Edit table opens the table, Done writes it into the note, the caret after it", async () => {
+    const { u, area } = await writeAt(inTable);
+    await u.click(screen.getByRole("button", { name: "Edit table" }));
+    const block = screen.getByRole("textbox", { name: "Block source" });
+    expect(block).toHaveValue("| a | b |\n|---|---|\n| 1 | 2 |");
+    await u.type(block, "{End}x");
+    await u.click(within(screen.getByRole("dialog", { name: "Table" })).getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("dialog", { name: "Table" })).not.toBeInTheDocument();
+    expect(area).toHaveValue(withTable.replace("| 1 | 2 |", "| 1 | 2 |x"));
+    expect(area).toHaveFocus();
+    const end = withTable.indexOf("\n\nAfter") + 1;
+    expect([area.selectionStart, area.selectionEnd]).toEqual([end, end]);
+  });
+
+  it("Cancel leaves the note as it was, the caret where it was", async () => {
+    const { u, area } = await writeAt(inTable);
+    await u.click(screen.getByRole("button", { name: "Edit table" }));
+    await u.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(area).toHaveValue(withTable);
+    expect(area).toHaveFocus();
+    expect([area.selectionStart, area.selectionEnd]).toEqual([inTable, inTable]);
+  });
+
+  it("Insert formula opens the editor on the selection", async () => {
+    const { u, area } = await writeAt(0);
+    area.setSelectionRange(2, 6);
+    await u.click(screen.getByRole("button", { name: "Insert formula" }));
+    expect(screen.getByRole("dialog", { name: "Formula" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Block source" })).toHaveValue("Plan");
+  });
+
+  it("Alt+Enter opens the block at the caret", async () => {
+    const { area } = await writeAt(withTable.length - 3);
+    expect(fireEvent.keyDown(area, { key: "Enter", code: "Enter", altKey: true })).toBe(false);
+    expect(screen.getByRole("dialog", { name: "Formula" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Block source" })).toHaveValue("x");
+  });
+
+  it("Alt+Enter where the caret is in no block is let through, and so is Ctrl+Alt+Enter in one", async () => {
+    const { area } = await writeAt(0);
+    expect(fireEvent.keyDown(area, { key: "Enter", code: "Enter", altKey: true })).toBe(true);
+    area.setSelectionRange(inTable, inTable);
+    expect(fireEvent.keyDown(area, { key: "Enter", code: "Enter", altKey: true, ctrlKey: true })).toBe(true);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(fireEvent.keyDown(area, { key: "Enter", code: "Enter", altKey: true })).toBe(false);
+    expect(screen.getByRole("dialog", { name: "Table" })).toBeInTheDocument();
+  });
+});
+
 describe("[[ completion", () => {
   const listbox = () => screen.queryByRole("listbox", { name: "Notes to link" });
 
