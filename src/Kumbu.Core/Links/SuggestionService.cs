@@ -98,7 +98,8 @@ public sealed class SuggestionService(INoteStore store, NoteWriter writer)
 
     public async Task<ShellResult> NotRelatedAsync(string pathText, string otherText, bool undo, CancellationToken ct)
     {
-        var (path, other, problem) = await PairAsync(pathText, otherText, ct);
+        // Undoing needs no note to point at: an entry for a note deleted since must still be taken out.
+        var (path, other, problem) = await PairAsync(pathText, otherText, ct, otherMustExist: !undo);
         if (problem is not null) return problem;
 
         return await RewriteAsync(path!, content =>
@@ -123,8 +124,9 @@ public sealed class SuggestionService(INoteStore store, NoteWriter writer)
         }, undo ? $"{other!.Value} may be suggested for {path!.Value} again" : $"{other!.Value} is not related to {path!.Value}", ct);
     }
 
-    /// <summary>Both notes, in one vault, different, existing, and the first one the caller may change.</summary>
-    private async Task<(VaultPath? Path, VaultPath? Other, ShellResult? Problem)> PairAsync(string pathText, string otherText, CancellationToken ct)
+    /// <summary>Both notes, in one vault, different, the other existing unless <paramref name="otherMustExist"/> is false, and the
+    /// first one the caller may change.</summary>
+    private async Task<(VaultPath? Path, VaultPath? Other, ShellResult? Problem)> PairAsync(string pathText, string otherText, CancellationToken ct, bool otherMustExist = true)
     {
         if (!VaultPath.TryParse(pathText ?? "", out var path) || path.Segments.Count < 2 || !path.IsNote)
             return (null, null, Error($"{pathText} is not a note's path; give one such as /Work/Plan.md"));
@@ -134,7 +136,7 @@ public sealed class SuggestionService(INoteStore store, NoteWriter writer)
         if (other == path) return (null, null, Error("a note is always related to itself"));
         if (NoteNames.NameProblem(other) is { } nameProblem) return (null, null, Error(nameProblem));
         if (Caller.Refuse(Tool, path) is { } refused) return (null, null, refused with { Kind = ShellErrorKind.Refused });
-        if (await store.GetAsync(other, ct) is null) return (null, null, Error($"{other.Value}: No such note", ShellErrorKind.NotFound));
+        if (otherMustExist && await store.GetAsync(other, ct) is null) return (null, null, Error($"{other.Value}: No such note", ShellErrorKind.NotFound));
         return (path, other, null);
     }
 

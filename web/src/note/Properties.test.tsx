@@ -100,6 +100,31 @@ describe("the properties box", () => {
     await waitFor(() => expect(screen.queryByRole("group", { name: "On the board" })).not.toBeInTheDocument());
   });
 
+  it("an (x) on a not-related chip takes the entry out, so the note is suggested again", async () => {
+    const bodies: unknown[] = [];
+    const content = ["---", "not-related: [Deep/Pipes, \"[[Tank]]\"]", "---", "# Plan", ""].join("\n");
+    noteWithEntry("/Work/Plan.md", noteEntry(null), {
+      "POST /api/vaults/Work/similar/not-related": async (r) => {
+        bodies.push(await r.json());
+        return json(200, { path: "/Work/Plan.md", version: "v2" });
+      },
+    }, "owner", content);
+    renderApp("/notes/Work/Plan.md");
+    await screen.findByRole("heading", { name: "Plan" });
+
+    await userEvent.click(within(box()! as HTMLElement).getByRole("button", { name: "Suggest Tank again" }));
+    await vi.waitFor(() => expect(bodies).toEqual([{ path: "/Work/Plan.md", other: "/Work/Tank.md", undo: true }]));
+    expect(within(box()! as HTMLElement).getByRole("button", { name: "Suggest Pipes again" })).toBeInTheDocument();
+  });
+
+  it("a reader sees the not-related chips without an (x)", async () => {
+    noteWithEntry("/Work/Plan.md", noteEntry(null), {}, "read", ["---", "not-related: [Pipes]", "---", "# Plan", ""].join("\n"));
+    renderApp("/notes/Work/Plan.md");
+    await screen.findByRole("heading", { name: "Plan" });
+    expect(box()).toHaveTextContent("Pipes");
+    expect(screen.queryByRole("button", { name: "Suggest Pipes again" })).not.toBeInTheDocument();
+  });
+
   it("an ordinary note keeps its box, with no toggle", async () => {
     noteWithEntry("/Work/Plan.md", noteEntry(null), {}, "owner", ["---", "tags: [work]", "column: Running", "---", "# Plan", ""].join("\n"));
     renderApp("/notes/Work/Plan.md");
