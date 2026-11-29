@@ -100,6 +100,8 @@ export const commandTable: Record<string, CommandEntry> = {
       return { paths: [], missing: "cwd" };
     },
   },
+  // CalloutsCommand.cs: the one operand is the path; without it, every vault, so the working directory goes in.
+  callouts: { values: ["--type"], find: (o) => ({ paths: first(o), missing: "cwd" }) },
   history: { values: ["--since"], find: (o) => ({ paths: first(o), missing: "cwd" }) },
   // Blame.cs: --lines takes no value; without a path, the working directory is the folder.
   blame: { values: [], find: (o) => ({ paths: first(o), missing: "cwd" }) },
@@ -146,6 +148,7 @@ export const commandTable: Record<string, CommandEntry> = {
   df: { values: [], find: (o) => ({ paths: first(o) }) },
   du: { values: ["-d", "--max-depth"], find: (o) => ({ paths: first(o), missing: "cwd" }) },
   uname: { values: [], find: () => ({ paths: [] }) },
+  tour: { values: [], find: () => ({ paths: [] }) },
   help: { values: [], find: () => ({ paths: [] }) },
 };
 
