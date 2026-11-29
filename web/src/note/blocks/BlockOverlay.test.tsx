@@ -7,6 +7,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { blockAt } from "./blockAt";
 import { useBlockEditor } from "./BlockOverlay";
 
+// The formula editor's field, which jsdom can't lay out.
+vi.mock("mathlive", () => import("./mathliveFake"));
+
 afterEach(() => {
   cleanup();
   delete (document as { execCommand?: unknown }).execCommand;
@@ -51,10 +54,12 @@ async function open(text: string, caret: number) {
   area.focus();
   area.setSelectionRange(caret, caret);
   await userEvent.click(screen.getByRole("button", { name: "Edit" }));
-  return { area, block: screen.queryByRole<HTMLTextAreaElement>("textbox", { name: "Block source" })! };
+  return { area, block: screen.getByRole<HTMLTextAreaElement>("textbox", { name: "LaTeX" }) };
 }
 
 const table = "Before\n\n> | a | b |\n> |---|---|\n> | 1 | 2 |\n\nAfter";
+// A display, which opens in the overlay (an inline formula opens a popover of its own).
+const formula = (latex: string) => `see\n\n$$${latex}$$\n\nhere`;
 
 describe("the block overlay", () => {
   it("opens a robust window named for the block, the block's text in its editor without the prefix", async () => {
@@ -67,7 +72,7 @@ describe("the block overlay", () => {
   });
 
   it("names a formula's window Formula", async () => {
-    await open("see $x^2$ here", 6);
+    await open(formula("x^2"), 7);
     expect(screen.getByRole("dialog", { name: "Formula" })).toBeInTheDocument();
   });
 
@@ -97,14 +102,14 @@ describe("the block overlay", () => {
   });
 
   it("asks of a formula about the formula", async () => {
-    const { block } = await open("see $x^2$ here", 6);
+    const { block } = await open(formula("x^2"), 7);
     await userEvent.type(block, "+1");
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByRole("alertdialog", { name: "Discard your changes to this formula?" })).toBeInTheDocument();
   });
 
   it("a change undone is no change", async () => {
-    const { block } = await open("see $x^2$ here", 6);
+    const { block } = await open(formula("x^2"), 7);
     await userEvent.type(block, "+{Backspace}");
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -126,28 +131,28 @@ describe("the block overlay", () => {
   });
 
   it("Ctrl+Enter is Done", async () => {
-    const { area, block } = await open("see $x^2$ here", 6);
+    const { area, block } = await open(formula("x^2"), 7);
     await userEvent.type(block, "+1");
     await userEvent.keyboard("{Control>}{Enter}{/Control}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(area).toHaveValue("see $x^2+1$ here");
+    expect(area).toHaveValue(formula("x^2+1"));
   });
 
   it("Done without a change writes nothing and leaves the caret at the block's end", async () => {
     const exec = stubExecCommand();
-    const { area } = await open("see $x^2$ here", 6);
+    const { area } = await open(formula("x^2"), 7);
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(exec).not.toHaveBeenCalled();
-    expect(area).toHaveValue("see $x^2$ here");
-    expect([area.selectionStart, area.selectionEnd]).toEqual([8, 8]);
+    expect(area).toHaveValue(formula("x^2"));
+    expect([area.selectionStart, area.selectionEnd]).toEqual([10, 10]);
   });
 
   it("doesn't write over text that changed in the block meanwhile", async () => {
-    const { area, block } = await open("see $x^2$ here", 6);
+    const { area, block } = await open(formula("x^2"), 7);
     await userEvent.type(block, "+1");
-    area.value = "see $y^2$ here";
+    area.value = formula("y^2");
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.getByRole("alert")).toHaveTextContent("changed");
-    expect(area).toHaveValue("see $y^2$ here");
+    expect(area).toHaveValue(formula("y^2"));
   });
 });
