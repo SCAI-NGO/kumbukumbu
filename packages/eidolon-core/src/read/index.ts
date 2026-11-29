@@ -3,3 +3,4 @@
 export * from "./links";
 export * from "./search";
 export * from "./tree";
+export * from "./queries";

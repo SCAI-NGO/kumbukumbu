@@ -4,8 +4,10 @@ import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { HttpError } from "./api/client";
 import { forgetReload } from "./components/AppError";
 import { neutralWindow, wrapCreateHref } from "./discreet/neutralWindow";
+import { createAppRouter } from "./queries/appRouter";
 import { serverVaultProperties } from "./queries/edit/serverVaultProperties";
 import { VaultPropertiesContext } from "./queries/edit/vaultProperties";
+import { RunnerContext } from "./queries/fakeRunner";
 import { routes } from "./router";
 
 // A data router: useBlocker (the recovery key's "leave without it?") needs one. On a window of its own, which keeps
@@ -29,11 +31,16 @@ export const queryClient = new QueryClient({
   },
 });
 
+/** Where the app's query runs go (ADR 0053): the tab's Worker or the server. */
+export const queryRouter = createAppRouter(queryClient);
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <VaultPropertiesContext.Provider value={serverVaultProperties}>
-        <RouterProvider router={router} />
+        <RunnerContext.Provider value={queryRouter.run}>
+          <RouterProvider router={router} />
+        </RunnerContext.Provider>
       </VaultPropertiesContext.Provider>
     </QueryClientProvider>
   );

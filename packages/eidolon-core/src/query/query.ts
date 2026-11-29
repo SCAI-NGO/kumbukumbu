@@ -152,7 +152,7 @@ export class Query {
       if (!this.params.some((p) => p.name === given)) {
         throw new QueryError("unknown-param", this.params.length === 0
           ? `The query takes no parameters, not '${given}'.`
-          : `The query has no parameter '${given}'; it takes ${this.params.map((p) => p.name).join(", ")}.`, 0);
+          : `The query has no parameter '${given}'; it takes ${this.params.map((p) => p.name).join(", ")}.`, 0, undefined, given);
       }
     }
 
@@ -160,7 +160,7 @@ export class Query {
       const given = args.get(param.name);
       if (given !== undefined) values.set(param.name, argument(param, given));
       else if (param.default !== null) values.set(param.name, param.default);
-      else if (param.required && !check) throw new QueryError("missing-param", `The query needs the parameter '${param.name}'${describe(param)}.`, 0);
+      else if (param.required && !check) throw new QueryError("missing-param", `The query needs the parameter '${param.name}'${describe(param)}.`, 0, undefined, param.name);
       else values.set(param.name, NULL);
     }
 
@@ -170,14 +170,14 @@ export class Query {
 
 function argument(param: QueryParam, given: readonly string[]): Value {
   if (param.type === "multitext") return listValue(given.map((g) => checked(param, g, textValue(g))));
-  if (given.length !== 1) throw new QueryError("param-value", `The parameter '${param.name}' takes one value, not ${given.length}.`, 0);
+  if (given.length !== 1) throw new QueryError("param-value", `The parameter '${param.name}' takes one value, not ${given.length}.`, 0, undefined, param.name);
   return checked(param, given[0]!, Properties.typed(given[0]!, param.type));
 }
 
 function checked(param: QueryParam, raw: string, value: Value | null): Value {
-  if (value === null) throw new QueryError("param-value", `'${raw}' is no value for the parameter '${param.name}'${describe(param)}.`, 0);
+  if (value === null) throw new QueryError("param-value", `'${raw}' is no value for the parameter '${param.name}'${describe(param)}.`, 0, undefined, param.name);
   if (param.options.length > 0 && !param.options.includes(raw))
-    throw new QueryError("param-value", `'${raw}' is no value for the parameter '${param.name}': it is one of ${param.options.join(", ")}.`, 0);
+    throw new QueryError("param-value", `'${raw}' is no value for the parameter '${param.name}': it is one of ${param.options.join(", ")}.`, 0, undefined, param.name);
   return value;
 }
 

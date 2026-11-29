@@ -12,10 +12,11 @@ export class QuerySyntaxError extends Error {
 /**
  * A query that can't run: an expression that doesn't parse, nests too deeply or builds too much for a note, a base that
  * can't be read, a call that doesn't fit the query. `code` is the same for every engine (the conformance cases compare
- * it); the message is for people. `expression` is where `position` counts in, once known.
+ * it); the message is for people. `expression` is where `position` counts in, once known; `param` the parameter an
+ * argument's failure concerns.
  */
 export class QueryError extends Error {
-  constructor(readonly code: string, message: string, readonly position: number, readonly expression?: string) {
+  constructor(readonly code: string, message: string, readonly position: number, readonly expression?: string, readonly param?: string) {
     super(message);
     this.name = "QueryError";
   }
@@ -34,7 +35,7 @@ export function inExpression<T>(expression: string, compile: () => T): T {
     return compile();
   } catch (e) {
     if (e instanceof QuerySyntaxError) throw new QueryError("syntax", e.message, e.position, expression);
-    if (e instanceof QueryError && e.expression === undefined) throw new QueryError(e.code, e.message, e.position, expression);
+    if (e instanceof QueryError && e.expression === undefined) throw new QueryError(e.code, e.message, e.position, expression, e.param);
     throw e;
   }
 }

@@ -2,7 +2,7 @@
 // The sync engines of this tab's unlocked copy (offline mode design §3, §6), over fetch and the session cookie. They run
 // while the copy is open and this tab leads it; the app hears their conflicts, lost sessions and changes waiting.
 import { KumbuApi, type HttpFn } from "eidolon-core/api/client";
-import { AuthError, type CameBack, type ListedVault } from "eidolon-core/engine/ports";
+import { AuthError, type CameBack, type ConnectionMode, type ListedVault } from "eidolon-core/engine/ports";
 import type { OfflineChoice } from "eidolon-core/store/choice";
 import { MirrorEngines } from "eidolon-core/store/engines";
 import type { SealedMirror } from "eidolon-core/store/mirror";
@@ -85,10 +85,17 @@ async function listVaults(): Promise<ListedVault[]> {
 
 let running: { mirror: SealedMirror; engines: MirrorEngines } | null = null;
 
+/** How each vault's engine in this tab follows Kumbu² now; nothing for one whose engine runs in another tab. */
+const modes = new Map<string, ConnectionMode>();
+
+/** Whether the vault's copy follows Kumbu² by polling, so may be up to its interval behind (a query's "as of"). */
+export const polling = (vaultId: string): boolean => modes.get(vaultId) === "polling";
+
 function follow(mirror: SealedMirror | null): void {
   if (running?.mirror === mirror) return;
   void running?.engines.stop();
   running = null;
+  modes.clear();
   if (mirror === null || mirror.locked) return;
   const engines = new MirrorEngines({
     mirror, device: deviceLabel(), listVaults,
@@ -97,7 +104,10 @@ function follow(mirror: SealedMirror | null): void {
     adopted: (ref) => nameVaults(mirror, [ref]),
     remote: (name, id) => new KumbuApi(mirrorHttp, window.location.origin, name, null, id),
     clock: { now: () => Date.now(), setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (h) => clearTimeout(h as number) },
-    onStatus: () => listeners.forEach((l) => l.waitingChanged()),
+    onStatus: (vault, status) => {
+      modes.set(vault, status.mode);
+      listeners.forEach((l) => l.waitingChanged());
+    },
     onConflict: (vault, original, copy, came) => listeners.forEach((l) => l.conflict(vault, original, copy, came)),
     onAuthLost: () => listeners.forEach((l) => l.sessionLost()),
   });

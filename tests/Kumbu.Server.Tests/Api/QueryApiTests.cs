@@ -150,6 +150,33 @@ public sealed class QueryApiTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task A_sort_replaces_the_views_own()
+    {
+        var user = await PeopleAsync();
+
+        var run = await OkAsync(await RunAsync(user, new { path = "Queries/Birthdays.md", args = new { month = "12" }, sort = new { column = "birthday", direction = "DESC" } }));
+
+        Assert.Equal(["People/Ada.md", "People/Bob.md"], run["rows"]!.AsArray().Select(r => r!["path"]!.GetValue<string>()));
+        await FailedAsync(await RunAsync(user, new { path = "Queries/Birthdays.md", args = new { month = "12" }, sort = new { column = "mood", direction = "ASC" } }), "unknown-column");
+        using var sideways = await RunAsync(user, new { path = "Queries/Birthdays.md", args = new { month = "12" }, sort = new { column = "birthday", direction = "up" } });
+        Assert.Equal(HttpStatusCode.BadRequest, sideways.StatusCode);
+        Assert.Null((await RestClient.JsonAsync(sideways))["code"]);
+    }
+
+    [Fact]
+    public async Task A_block_runs_one_base_block_of_its_note()
+    {
+        var user = await PeopleAsync();
+        await user.CreateAsync("Two.md", "```base\nviews:\n  - type: table\n    name: First\n```\n\n```base\nviews:\n  - type: table\n    name: Second\n```\n");
+
+        var second = await OkAsync(await RunAsync(user, new { path = "Two.md", args = new { }, block = 1 }));
+
+        Assert.Equal("Second", second["view"]!.GetValue<string>());
+        Assert.Equal(["Second"], second["views"]!.AsArray().Select(v => v!.GetValue<string>()));
+        await FailedAsync(await RunAsync(user, new { path = "Two.md", args = new { }, block = 2 }), "unknown-view");
+    }
+
+    [Fact]
     public async Task A_source_runs_as_the_note_at_its_path_without_being_saved()
     {
         var user = await PeopleAsync();
