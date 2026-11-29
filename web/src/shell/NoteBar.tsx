@@ -11,7 +11,8 @@ const buttonClass =
  * while the note is being named from its heading). From 1280 px on, the left pane's bar has Split view (`split`); in
  * the split view each pane's bar names its note (`title`, dimmed in the pane that isn't focused) and has ✕ (`onClose`);
  * the reading glasses mark the live preview of the note the other pane writes (`preview`). With `needsConnection`
- * Rename and Delete stay, dimmed, with the reason as their title.
+ * Rename and Delete stay, dimmed, with the reason as their title; with `renameNeedsConnection` (offline, where the copy
+ * can trash but not move) Rename alone.
  */
 export default function NoteBar({
   onRename,
@@ -22,6 +23,7 @@ export default function NoteBar({
   split = null,
   onClose = null,
   needsConnection = false,
+  renameNeedsConnection = false,
 }: {
   onRename: (() => void) | null;
   onDelete: (() => void) | null;
@@ -31,7 +33,9 @@ export default function NoteBar({
   split?: { on: boolean; toggle(): void } | null;
   onClose?: (() => void) | null;
   needsConnection?: boolean;
+  renameNeedsConnection?: boolean;
 }) {
+  const renameDimmed = needsConnection || renameNeedsConnection;
   return (
     <div role="group" aria-label="This note" className="flex min-h-11 flex-none items-center justify-end gap-1 border-b border-line bg-bg px-1.5">
       {preview && title !== null && (
@@ -41,7 +45,7 @@ export default function NoteBar({
       )}
       {title !== null && <span className={`min-w-0 flex-1 truncate px-2 text-sm font-medium ${dim ? "text-dim" : "text-text"}`}>{title}</span>}
       {onRename && (
-        <button type="button" aria-label="Rename or move" title={needsConnection ? NEEDS_CONNECTION : "Rename or move"} disabled={needsConnection} onClick={onRename} className={buttonClass}>
+        <button type="button" aria-label="Rename or move" title={renameDimmed ? NEEDS_CONNECTION : "Rename or move"} disabled={renameDimmed} onClick={onRename} className={buttonClass}>
           <FolderInput size={19} strokeWidth={1.8} aria-hidden />
         </button>
       )}

@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { describe, expect, it } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TreeFolder } from "../api/notes";
-import { cleanName, headingName, isUntitled, renameTarget } from "./nameFromHeading";
+import { setOfflineWrites } from "../offline/writing";
+import { useEditor } from "../state/editor";
+import { useSession } from "../state/session";
+import { fakeApi, json, user } from "../test/app";
+import { cleanName, headingName, isUntitled, renameFromHeading, renameTarget, resetRenames } from "./nameFromHeading";
 
 describe("isUntitled", () => {
   it.each(["/W/Untitled.md", "/W/untitled 2.md", "/W/Untitled 1.md", "/W/UNTITLED 12.md"])("takes %s for an untitled note", (path) => {
@@ -104,5 +109,65 @@ describe("renameTarget", () => {
     const work = (notes: string[]) => folder("/Work", [], [folder("/Work/Board", ["Untitled.md", ...notes])]);
     expect(renameTarget("/Work/Board/Untitled.md", "# Beet", work(["Board.md"]))).toBeNull();
     expect(renameTarget("/Work/Board/Untitled.md", "# Beet", work(["Plan.md"]))).toBe("/Work/Board/Beet.md");
+  });
+});
+
+describe("renameFromHeading", () => {
+  const UNTITLED = "/Home/Untitled.md";
+  const tree = { damaged: 0, root: folder("/Home", ["Untitled.md"]) };
+
+  function client() {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    useSession.setState({ user });
+    queryClient.setQueryData(["vaults"], [{ name: "Home", notes: 1, level: "owner" }]);
+    queryClient.setQueryData(["tree", "Home"], tree);
+    return queryClient;
+  }
+
+  /** Offline writes on, and no server to reach. */
+  function offline() {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.reject(new TypeError("Failed to fetch"))),
+    );
+    setOfflineWrites({ vaultFor: () => null, written() {} });
+  }
+
+  afterEach(() => {
+    setOfflineWrites(null);
+    resetRenames();
+    useEditor.getState().reset();
+    useSession.getState().reset();
+    vi.unstubAllGlobals();
+  });
+
+  it("offline, Done on an untitled note sends nothing, says nothing and leaves the tree as the copy answers it", async () => {
+    const queryClient = client();
+    offline();
+    await renameFromHeading(queryClient, UNTITLED, "# Offline new\n");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(useEditor.getState().renameProblem).toBeNull();
+    expect(useEditor.getState().renaming).toEqual([]);
+    expect(queryClient.getQueryData(["tree", "Home"])).toEqual(tree);
+    expect(queryClient.getQueryState(["tree", "Home"])?.error).toBeNull();
+  });
+
+  it("an untitled note given a Done offline is named from its heading at its first Done online", async () => {
+    const queryClient = client();
+    offline();
+    await renameFromHeading(queryClient, UNTITLED, "# Offline new\n");
+    setOfflineWrites(null);
+    const moves: unknown[] = [];
+    fakeApi({
+      "GET /api/vaults/Home/tree": () => json(200, tree),
+      "GET /api/vaults": () => json(200, [{ name: "Home", notes: 1, level: "owner" }]),
+      "POST /api/move": async (r) => {
+        const body = (await r.json()) as { to: string };
+        moves.push(body);
+        return json(200, { message: `Moved ${UNTITLED} to ${body.to}`, path: body.to, version: "v1" });
+      },
+    });
+    await renameFromHeading(queryClient, UNTITLED, "# Offline new\n");
+    expect(moves).toEqual([{ from: UNTITLED, to: "/Home/Offline new.md", keepLinks: false, exact: true }]);
   });
 });

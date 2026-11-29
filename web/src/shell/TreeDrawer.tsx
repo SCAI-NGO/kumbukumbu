@@ -7,7 +7,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useBoardAction } from "../api/board";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
-import { atLeast, fileKindOfEntry, findFolder, levelOf, mayChange, ownerLabel, useEmbeddingProviders, useTree, useVaults, type Level, type TreeFolder, type VaultView } from "../api/notes";
+import { atLeast, fileKindOfEntry, findFolder, mayChange, ownerLabel, useEmbeddingProviders, useLevel, useTree, useVaults, type Level, type TreeFolder, type VaultView } from "../api/notes";
 import { boardUrl, calendarUrl, folderOf, galleryUrl, inVault, markerOf, publishableAsNote, titleOf, vaultOf, viewUrl, type FileKind, type LightboxState } from "../api/paths";
 import { usePublications, usePublishEnabled } from "../api/publications";
 import { storageText } from "../api/storage";
@@ -628,7 +628,8 @@ export default function TreeDrawer(props: {
   const keepOffline = useKeepOffline(active?.id);
   const membership = active?.membership;
   const embeddings = active?.embeddings;
-  const level = levelOf(active);
+  // Offline after a reload, before the list is in, what the copy knows of the vault (`useLevel`), as the note's menu.
+  const level = useLevel(activeVault);
   const createBoard = useBoardAction(activeVault ?? "");
   const queryClient = useQueryClient();
   // A 404: removed meanwhile, which is what was asked.

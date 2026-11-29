@@ -169,6 +169,15 @@ export function useNotKeptHere(path: string | null): boolean {
 }
 
 /**
+ * Offline, whether the copy may write the vault named `vault` (its role as the last contact gave it); null online or
+ * for a vault not kept here.
+ */
+export function useKeptWritable(vault: string | null): boolean | null {
+  const on = useSyncExternalStore((fn) => (switched.add(fn), () => switched.delete(fn)), offlineWrites);
+  return vault === null ? null : (on?.vaultFor(`/${vault}`)?.mirror.canWrite ?? null);
+}
+
+/**
  * Saves what the open editors hold unsaved into the copy: before it locks (idle, signing out), which ends an offline
  * unlock like a session (§3a). A save that fails or meets a conflict leaves the text in its editor.
  */

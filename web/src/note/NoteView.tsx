@@ -8,7 +8,7 @@ import { deviceOf } from "../api/activity";
 import { errorText, isNotFound } from "../api/error-text";
 import { collectFromDrop } from "../upload/collectFiles";
 import type { NoteVersion } from "../api/history";
-import { levelOf, mayChange, useBacklinks, useMayChange, useCreateNote, useDeleteNote, useLinks, useNote, useSaveNote, useVaults } from "../api/notes";
+import { mayChange, useBacklinks, useMayChange, useCreateNote, useDeleteNote, useLevel, useLinks, useNote, useSaveNote, useVaults } from "../api/notes";
 import { boardUrl, crumbOf, folderOf, noteUrl, titleOf, vaultOf } from "../api/paths";
 import { usePublications } from "../api/publications";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
@@ -47,7 +47,7 @@ import BackLink from "../calendar/BackLink";
 import { cameFromOf } from "../calendar/backLink";
 import { isFlag } from "../flags/api";
 import FlagLine from "../flags/FlagLine";
-import { useNotKeptHere } from "../offline/writing";
+import { useKeptWritable, useNotKeptHere } from "../offline/writing";
 import { startWrite } from "../shell/ModeToggle";
 import { PaneSide, useOpenNote } from "../shell/openInPane";
 
@@ -157,9 +157,13 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
   const unnamed = useUnnamedVault(path);
   // Offline, a vault this device doesn't keep has nowhere to take a write: the note is only read there.
   const notKept = useNotKeptHere(path);
-  const changes = (!vaults.data || mayChange(levelOf(vault), path)) && !notKept;
-  // Moving and adding properties rewrite the note's text: offered only once the vault list says it may be changed.
-  const mayWrite = !!vaults.data && mayChange(levelOf(vault), path) && !notKept;
+  // The level is known once the list is in, or offline before it (a reload) in a vault the copy keeps (`useLevel`).
+  const level = useLevel(vaultOf(path));
+  const kept = useKeptWritable(vaultOf(path));
+  const known = !!vaults.data || kept !== null;
+  const changes = (!known || mayChange(level, path)) && !notKept;
+  // Moving and adding properties rewrite the note's text: offered only once the level says it may be changed.
+  const mayWrite = known && mayChange(level, path) && !notKept;
   // Where the top bar's Write is on: not while the note is renamed, nor while the server's refusal of a save holds.
   const writeOn = useEditor((s) => mayWrite && !s.renaming.includes(path) && !(s.refused?.path === path && vaults.dataUpdatedAt <= s.refused.at));
   // Files dropped on the note are an upload into its folder: none below `write`.

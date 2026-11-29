@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import "fake-indexeddb/auto";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { versionOf } from "eidolon-core/engine/version";
+import type { VaultMirror } from "eidolon-core/store/vault";
 import { useOfflineMode } from "../offline/mode";
+import { offlineCopy } from "../offline/testCopy";
 import { setOfflineWrites } from "../offline/writing";
 import { routes } from "../router";
 import { useEditor } from "../state/editor";
@@ -1519,5 +1523,140 @@ describe("Offline in a vault this device doesn't keep", () => {
     await u.click(within(await screen.findByRole("alertdialog", { name: "Discard what isn't saved?" })).getByRole("button", { name: "Discard" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Work/projects/roadmap.md"));
     expect(await screen.findByText("Roadmap text.")).toBeInTheDocument();
+  });
+});
+
+describe("Offline after a reload, in a vault kept here", () => {
+  afterEach(() => {
+    setOfflineWrites(null);
+    useOfflineMode.setState({ offline: false });
+  });
+
+  /**
+   * Reloaded offline and unlocked: the vault list can't be read, the copy keeps the plan note in Work (as `mirror`,
+   * Work's own or a read-only one), agreed with Kumbu² once, so trashing it is a change waiting.
+   */
+  async function reloadedOffline(mirror?: (vaults: Record<string, VaultMirror>) => VaultMirror) {
+    const copy = await offlineCopy();
+    const work = mirror?.(copy.vaults) ?? copy.vaults.Work!;
+    await copy.vaults.Work!.files().writeIf("projects/plan.md", null, source);
+    await copy.vaults.Work!.stateStore().save({ bases: { "projects/plan.md": await versionOf(source) }, cursor: null, lastFullAt: null, lastSyncAt: null });
+    setOfflineWrites({ vaultFor: (path) => (vaultOfPath(path) === "Work" ? { mirror: work, inVault: path.split("/").slice(2).join("/") } : null), written() {} });
+    useOfflineMode.setState({ offline: true });
+    return copy;
+  }
+  const vaultOfPath = (path: string) => path.split("/")[1];
+  const unreadList = { "GET /api/vaults": () => Promise.reject(new TypeError("Failed to fetch")) };
+
+  it("offers Delete note, which trashes into the copy, and dims the server's actions with Needs a connection", async () => {
+    const { vaults } = await reloadedOffline();
+    const api = editorApi([ok], undefined, unreadList);
+    renderApp(planUrl);
+    await screen.findByRole("button", { name: "Write" });
+    await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
+    expect(screen.getByRole("menuitem", { name: "Delete note" })).toBeEnabled();
+    for (const name of ["Rename or move", "Flag"]) {
+      const item = screen.getByRole("menuitem", { name: new RegExp(`^${name}`) });
+      expect(item).toBeDisabled();
+      expect(item).toHaveTextContent("Needs a connection");
+    }
+    await userEvent.keyboard("{Escape}");
+
+    const bar = screen.getByRole("group", { name: "This note" });
+    expect(within(bar).getByRole("button", { name: "Delete note" })).toBeEnabled();
+    expect(within(bar).getByRole("button", { name: "Rename or move" })).toBeDisabled();
+    expect(within(bar).getByRole("button", { name: "Rename or move" })).toHaveAttribute("title", "Needs a connection");
+
+    await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Delete note" }));
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Delete plan?" })).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(vaults.Work!.waiting()).toBe(1));
+    expect(vaults.Work!.entry("projects/plan.md")?.local).toBeUndefined();
+    expect(api.fetch.mock.calls.some(([r]) => (r as Request).method === "DELETE")).toBe(false);
+  });
+
+  it("gives a read-only member no change actions, and Write stays off", async () => {
+    await reloadedOffline((vaults) => vaults.Team!);
+    editorApi([ok], undefined, unreadList);
+    renderApp(planUrl);
+    expect(await screen.findByRole("button", { name: "Write" })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: /write the roadmap/ })).toBeDisabled();
+    expect(screen.queryByRole("group", { name: "This note" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
+    expect(screen.queryByRole("menuitem", { name: /^Delete note/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /^Rename or move/ })).toBeNull();
+  });
+
+  /** The plan note's row menu in the file tree. */
+  async function rowMenu() {
+    await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Actions for plan" }));
+  }
+
+  it("offers Delete note in the tree's row menu too, Rename or move dimmed with Needs a connection", async () => {
+    await reloadedOffline();
+    editorApi([ok], undefined, unreadList);
+    renderApp(planUrl);
+    await screen.findByRole("button", { name: "Write" });
+    await rowMenu();
+    expect(screen.getByRole("menuitem", { name: "Delete note" })).toBeEnabled();
+    const rename = screen.getByRole("menuitem", { name: /^Rename or move/ });
+    expect(rename).toBeDisabled();
+    expect(rename).toHaveTextContent("Needs a connection");
+  });
+
+  it("gives a read-only member no change actions in the tree's row menu", async () => {
+    await reloadedOffline((vaults) => vaults.Team!);
+    editorApi([ok], undefined, unreadList);
+    renderApp(planUrl);
+    await screen.findByRole("button", { name: "Write" });
+    await rowMenu();
+    expect(screen.getByRole("menuitem", { name: "Copy file path" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /^Delete note/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /^Rename or move/ })).toBeNull();
+  });
+
+  it("opens Add property… where the copy may write", async () => {
+    await reloadedOffline();
+    editorApi([ok], undefined, unreadList);
+    renderApp(planUrl);
+    await screen.findByRole("button", { name: "Write" });
+    await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Add property…" }));
+    expect(await screen.findByRole("dialog", { name: "Add property" })).toBeInTheDocument();
+  });
+
+  it("gives no change actions in a vault the list was read without", async () => {
+    // Removed, or a discreet vault hidden: what the copy knows of it gives nothing the list doesn't.
+    await reloadedOffline();
+    editorApi([ok], undefined, { "GET /api/vaults": () => json(200, [{ name: "Home", notes: 1 }]) });
+    renderApp(planUrl);
+    await screen.findByRole("button", { name: "Write" });
+    expect(screen.queryByRole("group", { name: "This note" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
+    expect(screen.queryByRole("menuitem", { name: /^Delete note/ })).toBeNull();
+  });
+});
+
+describe("Offline in a vault kept here, without a reload", () => {
+  afterEach(() => {
+    setOfflineWrites(null);
+    useOfflineMode.setState({ offline: false });
+  });
+
+  it("dims the bar's Rename or move with Needs a connection, and Delete note stays", async () => {
+    editorApi();
+    renderApp(planUrl);
+    await screen.findByRole("button", { name: "Write" });
+    const { vaults } = await offlineCopy();
+    act(() => {
+      setOfflineWrites({ vaultFor: (path) => ({ mirror: vaults.Work!, inVault: path.split("/").slice(2).join("/") }), written() {} });
+      useOfflineMode.setState({ offline: true });
+    });
+    const bar = screen.getByRole("group", { name: "This note" });
+    expect(within(bar).getByRole("button", { name: "Rename or move" })).toBeDisabled();
+    expect(within(bar).getByRole("button", { name: "Rename or move" })).toHaveAttribute("title", "Needs a connection");
+    expect(within(bar).getByRole("button", { name: "Delete note" })).toBeEnabled();
+    expect(within(bar).getByRole("button", { name: "Delete note" })).toHaveAttribute("title", "Delete note");
   });
 });
