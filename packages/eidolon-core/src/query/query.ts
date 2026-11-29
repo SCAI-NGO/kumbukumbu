@@ -177,19 +177,26 @@ function viewsOf(bases: readonly Base[]): ViewOfBase[] {
 
 const BASE_FENCE = /^ {0,3}(`{3,}|~{3,})\s*base\s*$/;
 
-// The ```base blocks at the top level of the note, as CommonMark reads its fences; an unclosed one runs to the end.
-function blocksOf(content: string): string[] {
+/** The ```base blocks at the top level of a note, as CommonMark reads its fences, by line (split at "\n"): the opening
+ * fence's line and the line after the body (the closing fence, or the line count for an unclosed one, which runs to the
+ * end). The editor writes into the same blocks the engine runs. */
+export function baseBlockLines(content: string): Array<{ readonly open: number; readonly end: number }> {
   const lines = splitLines(content);
   const { code, open } = fences(lines);
-  const blocks: string[] = [];
+  const blocks: Array<{ open: number; end: number }> = [];
   for (let i = frontmatterEnd(lines); i < lines.length; i++) {
     if (!code[i] || open[i] !== null || !BASE_FENCE.test(lines[i]!)) continue;
     let end = i + 1;
     while (end < lines.length && !(code[end] && (end + 1 === lines.length ? open[end] !== null && closes(lines[end]!, open[end]!) : open[end + 1] === null))) end++;
-    blocks.push(lines.slice(i + 1, end).join("\n"));
+    blocks.push({ open: i, end });
     i = end;
   }
   return blocks;
+}
+
+function blocksOf(content: string): string[] {
+  const lines = splitLines(content);
+  return baseBlockLines(content).map((b) => lines.slice(b.open + 1, b.end).join("\n"));
 }
 
 function closes(line: string, fence: string): boolean {
