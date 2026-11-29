@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Edit } from "./textEdit";
+import { splitFrontmatter } from "./properties";
 
 /**
  * The editor toolbar's formats (toolbars spec §3). Every one reads and writes plain Markdown, never HTML: each takes the
@@ -458,5 +459,12 @@ export function formatState(value: string, start: number, end: number) {
     callout: head ? head[1].toLowerCase() : null,
     link: [...line.matchAll(linkRe)].some((m) => m.index < s + (s === e ? 0 : 1) && s <= m.index + m[0].length && e <= m.index + m[0].length && s > m.index),
     codeBlock,
+    frontmatter: splitFrontmatter(value).frontmatter !== null,
   };
 }
+
+const stub = "---\ntags: []\n---\n";
+
+/** A properties block at the very top, with an empty `tags` list as its stub (Obsidian reads it too), the caret in the
+ * list; for a note without frontmatter, as `formatState(…).frontmatter` says. */
+export const addFrontmatter = (): Edit => ({ start: 0, end: 0, text: stub, selStart: stub.indexOf("]"), selEnd: stub.indexOf("]") });

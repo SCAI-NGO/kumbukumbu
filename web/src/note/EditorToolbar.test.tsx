@@ -48,7 +48,7 @@ describe("the editor toolbar", () => {
     const bar = screen.getByRole("toolbar", { name: "Formatting" });
     expect(within(bar).getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual(["History", "Heading", "Inline", "Blocks", "Insert", "Cleanup"]);
     const insert = within(within(bar).getByRole("group", { name: "Insert" })).getAllByRole("button");
-    expect(insert.map((b) => b.getAttribute("aria-label"))).toEqual(["Code block", "Insert table", "Insert formula"]);
+    expect(insert.map((b) => b.getAttribute("aria-label"))).toEqual(["Code block", "Add properties", "Insert table", "Insert formula"]);
     expect(within(bar).queryByRole("button", { name: /underline/i })).toBeNull();
   });
 
@@ -91,6 +91,17 @@ describe("the editor toolbar", () => {
     await userEvent.click(bold);
     expect(area).toHaveValue("a bold b");
     expect(bold).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("adds properties to a note without them, with an empty tags list, and then gives way", async () => {
+    const area = editor("# Plan\n\nText", 13);
+    await userEvent.click(screen.getByRole("button", { name: "Add properties" }));
+    expect(area).toHaveValue("---\ntags: []\n---\n# Plan\n\nText");
+    expect(area.selectionStart).toBe(11);
+    expect(screen.queryByRole("button", { name: "Add properties" })).toBeNull();
+    // Its shortcut adds nothing to a note that has properties.
+    await userEvent.keyboard("{Control>};{/Control}");
+    expect(area).toHaveValue("---\ntags: []\n---\n# Plan\n\nText");
   });
 
   it("labels Heading ▾ with the line's level and changes it", async () => {

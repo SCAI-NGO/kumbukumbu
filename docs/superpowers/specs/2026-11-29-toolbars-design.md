@@ -22,7 +22,7 @@ From the desktop breakpoint (1024 px) on, a row above the text in Write mode. Gr
 | Block type | Heading ▾: Paragraph, H1 … H6; its label is the line's level (`¶`, `H2`) | 0 … 6 |
 | Inline | Bold · Italic · Strikethrough · Highlight · Inline code · Link | B · I · Shift+X · Shift+H · Shift+C · K |
 | Blocks | Bullet list · Numbered list · Checklist · Quote · Callout ▾ | Shift+8 · Shift+7 · Shift+9 · Shift+. · Shift+L (opens the list) |
-| Insert | Attachment · Code block | Shift+A · Alt+C |
+| Insert | Attachment · Code block · Add properties (only without frontmatter) | Shift+A · Alt+C · ; |
 | Cleanup | Clear formatting | Shift+Space |
 | right-aligned | Switch to Read · Focus mode | E · Shift+Enter |
 
@@ -38,6 +38,7 @@ Behaviour:
 - **Callout ▾** offers Obsidian's thirteen types (note, abstract, info, todo, tip, success, question, warning, failure, danger, bug, example, quote); `question` is the one the skill answer-questions reads. The list lives in `callouts.ts`, shared with the completion after `> [!`.
 - **Attachment** picks files, uploads them beside the note by way of the upload sheet, and embeds those written (`![[name]]`, one per line) at the caret. Not offered without the right to upload, nor offline.
 - **Focus mode** hides the tree, the side panel and the graph column without changing what each remembers; leaving Write mode ends it.
+- **Add properties** (Chris, 2026-11-29) puts `---`, `tags: []`, `---` at the very top of a note that has no frontmatter, the caret in the list, and is gone once there is one. Its home is Write mode's Insert group: it writes source, as the other Insert buttons do, while Read mode's home for the same domain stays "Add property…" in the note's ⋯ menu (ADR 0048: one home per function, here one per mode). The stub is `tags` rather than `title`: Kumbu² gives `title` no meaning (a fair copy takes the first heading or the file name), so a `title` would only drift from the file name on a rename, while `tags` Kumbu² and Obsidian both read. Ctrl/⌘+; as Obsidian's "Add file property".
 - **Responsive:** where the row is too narrow, Cleanup, Insert, Blocks and Inline fold into ⋯ in that order; History, Heading, Read and Focus stay. ⋯ is as wide as Cleanup, so the first fold that gains room takes Insert along.
 - On a phone the bar below the text keeps its buttons above the keyboard, now as toggles too; on a desktop it keeps Insert template and Done.
 
