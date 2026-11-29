@@ -1,0 +1,12 @@
+{
+  // The published package (Eidolon library design, decision 6): JavaScript and declarations of src/, ES2022 modules.
+  // scripts/package.mjs builds it into dist/package; the workspace keeps using the sources.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "dist/package",
+    "rootDir": "src",
+    "declaration": true
+  },
+  "include": ["src/**/*.ts"]
+}
