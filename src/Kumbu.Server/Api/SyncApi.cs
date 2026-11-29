@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
 using Kumbu.Core.Attachments;
+using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
 using Kumbu.Core.Sh;
 using Kumbu.Server.Accounts;
@@ -19,10 +20,15 @@ namespace Kumbu.Server.Api;
 /// attachment's as <c>GET /api/files</c> does. <c>kind</c> (<c>note</c>, <c>image</c>, <c>pdf</c>, <c>file</c>, <c>text</c>
 /// with <c>text=1</c>, or <c>folder</c> for a <c>.vaultkeep</c> that keeps its folder, version <c>e3b0c44298fc</c>) only
 /// with <c>attachments=1</c>. <c>size</c>: an attachment's bytes, so a client that reads files whole can leave one
-/// over its limit in Kumbu² without downloading it (files can be up to <c>Kumbu:Vaults:MaxFileBytes</c>).</summary>
+/// over its limit in Kumbu² without downloading it (files can be up to <c>Kumbu:Vaults:MaxFileBytes</c>).
+/// <c>createdAt</c> and <c>writtenAt</c> (UTC), also only with <c>attachments=1</c>: when the file came into being and
+/// was last written, as a query's <c>file.ctime</c> and <c>file.mtime</c> read them, so the offline copy's queries see
+/// the server's times rather than when the file reached the device.</summary>
 public sealed record VersionEntry(
     string Path, string Version, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Kind = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Size = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Size = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? CreatedAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? WrittenAt = null);
 
 /// <summary>
 /// A vault's versions (sync spec §5). <c>full</c>: every note of the vault is in <c>notes</c>; false only for an
@@ -186,8 +192,8 @@ public static class SyncApi
         if (from is null)
         {
             if (since is null && EntityTags.NoneMatchNames(http.Request, new($"\"{state}\""))) return TypedResults.StatusCode(StatusCodes.Status304NotModified);
-            var all = notes.Values.Select(n => Entry(access.ToCaller(n.Note.Path), n.Note.Version, withFiles, skillsVault))
-                .Concat(files.Values.Select(a => Entry(access.ToCaller(a.Attachment.Path), a.Attachment.Version, withFiles, skillsVault, a.Attachment.Current.Size)))
+            var all = notes.Values.Select(n => Entry(access.ToCaller(n.Note.Path), n.Note, withFiles, skillsVault))
+                .Concat(files.Values.Select(a => Entry(access.ToCaller(a.Attachment.Path), a.Attachment, withFiles, skillsVault)))
                 .OrderBy(e => e.Path, TextOrder.Default)
                 .ToList();
             return TypedResults.Ok(new VersionsView(true, cursor, state, damaged, all, [], marker));
@@ -200,8 +206,8 @@ public static class SyncApi
         var deleted = new List<string>();
         foreach (var path in touched)
         {
-            if (notes.TryGetValue(path, out var entry)) listed.Add(Entry(access.ToCaller(path), entry.Note.Version, withFiles, skillsVault));
-            else if (files.TryGetValue(path, out var file)) listed.Add(Entry(access.ToCaller(path), file.Attachment.Version, withFiles, skillsVault, file.Attachment.Current.Size));
+            if (notes.TryGetValue(path, out var entry)) listed.Add(Entry(access.ToCaller(path), entry.Note, withFiles, skillsVault));
+            else if (files.TryGetValue(path, out var file)) listed.Add(Entry(access.ToCaller(path), file.Attachment, withFiles, skillsVault));
             // A note that doesn't open isn't gone: the client mustn't trash its copy. It is counted in damaged.
             else if (!unlocked.IsDamaged(path)) deleted.Add(access.ToCaller(path).Value);
         }
@@ -212,8 +218,18 @@ public static class SyncApi
     /// <summary>Whether the path, current or gone, is one a skill folder keeps as text; <paramref name="skillsVault"/> as for <see cref="AttachmentFormat.ForPath"/>.</summary>
     private static bool IsText(VaultPath path, string? skillsVault) => AttachmentFormat.ForPath(path, skillsVault)?.Kind == AttachmentKind.Text;
 
-    private static VersionEntry Entry(VaultPath path, string version, bool withKind, string? skillsVault, long? size = null) =>
-        new(path.Value, version, withKind ? AttachmentFormat.KindOf(path.Value, skillsVault) : null, size);
+    // The kind and the times only for a client that knows attachments: the plain answer stays what it has always been.
+    private static VersionEntry Entry(VaultPath path, StoredNote note, bool withFiles, string? skillsVault) =>
+        withFiles
+            ? new(path.Value, note.Version, AttachmentFormat.KindOf(path.Value, skillsVault), null, Utc(NoteCreation.Of(note).At), Utc(note.LastWriteAt))
+            : new(path.Value, note.Version);
+
+    private static VersionEntry Entry(VaultPath path, StoredAttachment file, bool withFiles, string? skillsVault) =>
+        withFiles
+            ? new(path.Value, file.Version, AttachmentFormat.KindOf(path.Value, skillsVault), file.Current.Size, Utc(NoteCreation.Of(file)), Utc(file.LastWriteAt))
+            : new(path.Value, file.Version, null, file.Current.Size);
+
+    private static DateTime Utc(DateTime at) => DateTime.SpecifyKind(at, DateTimeKind.Utc);
 
     /// <summary>
     /// Where a <c>since</c> answer starts, or null for the full list: no cursor, one that doesn't parse, one in the
