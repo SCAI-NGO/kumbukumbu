@@ -1,6 +1,6 @@
 # Block editors: tables and formulas in an overlay, the note still plain Markdown
 
-Date: 2026-11-29. Status: draft for the maintainer's review, with Claude's UX review in §9 to go through finding by finding. Sources: the maintainer's brief of 2026-11-29 (a formula editor with KaTeX and MathLive, the in-place table editor of his prototype, an editor button in Write mode, two new toolbar buttons) and his prototype, the claude.ai artifact "In-Place Table Editor". Target: 0.8.0 (the maintainer, 2026-11-29), built as one frame first and then two editors in parallel (§8). Record: [ADR 0050](../../adr/0050-a-block-editor-writes-back-only-what-changed.md).
+Date: 2026-11-29. Status: approved by the maintainer on 2026-11-29, after Claude's UX review (§9), its findings decided with him one by one the same day. Sources: the maintainer's brief of 2026-11-29 (a formula editor with KaTeX and MathLive, the in-place table editor of his prototype, an editor button in Write mode, two new toolbar buttons) and his prototype, the claude.ai artifact "In-Place Table Editor". Target: 0.8.0 (the maintainer, 2026-11-29), built as one frame first and then two editors in parallel (§8). Record: [ADR 0050](../../adr/0050-a-block-editor-writes-back-only-what-changed.md).
 
 ## 1. What and why
 
@@ -85,7 +85,7 @@ The maintainer's prototype is the design: the grid, the blue **+ stations** on t
 - The **first row is the header**, shown as such (the prototype's header strip stays for the A, B, C letters and the controls). GFM has exactly one header row, so it can't be deleted or dragged below the body; a body row can't be dragged above it. A table may have no body rows; it always has at least one column.
 - **A cell is its Markdown source**, trimmed, with `\|` shown as `|`: `**bold**`, `[[Link]]`, `` `code` `` stay as they are typed, not rendered. *Why:* rendering cells would make the editor a second Markdown editor; the raw text is what the user would type anyway.
 - **Alignment per column** from the delimiter row (`---`, `:--`, `:-:`, `--:`), shown and changed with a small control in the header strip (none, left, centre, right). The prototype has none; GFM keeps it in the delimiter row, so the editor must not lose it, and a control to set it costs one button.
-- **Ragged rows** (fewer cells than the header) show empty cells. **Cells beyond the header**, which GFM and Obsidian don't show, are kept on a row nobody edits and dropped from a row that is rewritten; the editor says so in its foot when the table has any ("2 cells beyond the header are dropped from rows you change").
+- **Ragged rows** (fewer cells than the header) show empty cells. **Cells beyond the header**, which GFM and Obsidian don't show, are kept on a row nobody edits and dropped from a row that is rewritten; the editor says so in its foot when the table has any ("2 cells beyond the header are dropped from rows you change"), with a link button **Add 2 columns for them** that widens the header to the longest row (empty column names), a column operation like any other, undone with the editor's Undo (the maintainer, 2026-11-29).
 
 ### 4.2 Writing it back
 
@@ -166,14 +166,14 @@ A Playwright run in `e2e/shell` covers the two editors once on a phone viewport 
 
 A UX hand test closes each, on the phone and the laptop, added to the version's test list.
 
-## 9. UX review (Claude, 2026-11-29): to go through one by one
+## 9. UX review (Claude, 2026-11-29), decided with the maintainer the same day
 
-1. **One button per kind, highlighted when the caret is in a block (§3.4)**, instead of a chip on the block. Decided by the maintainer on 2026-11-29: as specified.
-2. **Read mode stays without editors.** A tap on a rendered table could open its editor directly. Recommended: not now; Read mode reads, and a double click (or Ctrl+E) already brings the caret to the table in one step.
-3. **Discard question only with changes (§3.1).** Recommended: as specified.
-4. **Alignment control in the header strip (§4.1)**, which the prototype lacks. Recommended: add it, since the delimiter row carries it and losing it would be a silent change.
-5. **A shortcut to edit: Alt+Enter (§3.4).** Decided by the maintainer on 2026-11-29: there is one; Claude chose the key, to be confirmed in the hand tests.
-6. **The inline popover becomes a bottom sheet on phones (§5.3)**, so MathLive's keyboard has room. Recommended: as specified.
-7. **Rows beyond the header are dropped on rewrite, with a note in the foot (§4.1).** Recommended: as specified; keeping invisible cells on an edited row would mean editing what nobody sees.
-8. **The header highlight is a per-browser view setting (§4), not a property of the table.** Recommended: as specified, since a per-table switch would have to live in the note.
-9. **Tab on the last cell goes to Done, it doesn't add a row (§4.4).** Spreadsheets add one; Enter on the last row does that here already. Recommended: as specified, so Tab never surprises in a form-like window.
+1. **One button per kind, highlighted when the caret is in a block (§3.4)**, instead of a chip on the block: as specified. *Why:* a chip would need its own layout pass and covers text.
+2. **Read mode stays without editors:** as specified. *Why:* Read mode reads; a double click or Ctrl+E brings the caret to the block in one step, Alt+Enter opens it.
+3. **The Discard question only with changes (§3.1);** the inline popover never asks: as specified.
+4. **An alignment control per column in the header strip (§4.1)**, which the prototype lacks: added. *Why:* the delimiter row carries the alignment, and an editor without a control would lose it silently.
+5. **A shortcut to edit:** the maintainer wanted one; Alt+Enter (§3.4), the key chosen by Claude.
+6. **The inline popover is a bottom sheet on phones (§5.3)**, so MathLive's keyboard has room: as specified.
+7. **Cells beyond the header are dropped from a rewritten row, with a note in the foot (§4.1)**, and the maintainer added the link button that turns them into columns.
+8. **The header highlight is a per-browser view setting (§4), on by default**, not a property of the table, since a per-table switch would have to live in the note. The switch is for the rare table without real column names (a layout table, a grid), written in GFM with an empty header row.
+9. **Tab on the last cell goes to Done and adds no row (§4.4);** Enter on the last row adds one: as specified, not as spreadsheets do. *Why:* in a window with buttons, Tab never surprises.

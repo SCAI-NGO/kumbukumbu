@@ -1,7 +1,7 @@
 # 0050. A block editor writes back only what changed, as plain Markdown
 
 - **Date:** 2026-11-29
-- **Status:** Proposed
+- **Status:** Accepted
 - **Decided by:** Chris, from his brief for the table and formula editors
 - **Spec:** [Block editors](../superpowers/specs/2026-11-29-block-editor-overlays-design.md)
 
