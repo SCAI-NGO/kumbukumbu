@@ -829,15 +829,15 @@ describe("What's on and the badge, as the discreet vaults are hidden again", () 
         json(200, { items: hidden ? [entry("Work", "Report")] : [entry("Tagebuch", "Brief"), entry("Work", "Report")], count: hidden ? 1 : 2, overdue: false, vaults: [], couldntRead: 0, couldntReadVaults: [] }),
     });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const router = renderApp("/whats-on", queryClient);
+    const router = renderApp("/me/whats-on", queryClient);
     expect(await screen.findByRole("link", { name: "Brief" })).toBeInTheDocument();
     await waitFor(() => expect(useDiscreet.getState().revealed).toBe(true));
     hidden = true;
-    await act(() => hideAgain(queryClient, router.navigate, { tell: false, pathname: "/whats-on" }));
+    await act(() => hideAgain(queryClient, router.navigate, { tell: false, pathname: "/me/whats-on" }));
     await waitFor(() => expect(screen.queryByRole("link", { name: "Brief" })).not.toBeInTheDocument());
     expect(await screen.findByRole("link", { name: "Report" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Brief" })).not.toBeInTheDocument();
-    expect(router.state.location.pathname).toBe("/whats-on");
+    expect(router.state.location.pathname).toBe("/me/whats-on");
   });
 
   // Away from the notes there is no socket, so no `hidden` frame: the tab that hid them tells the others.
@@ -888,7 +888,7 @@ describe("What's on and the badge, as the discreet vaults are hidden again", () 
       "GET /api/calendar/whats-on": () =>
         json(200, { items: hidden ? [entry("Work", "Report")] : [entry("Tagebuch", "Brief"), entry("Work", "Report")], count: hidden ? 1 : 2, overdue: false, vaults: [], couldntRead: 0, couldntReadVaults: [] }),
     });
-    renderApp("/whats-on");
+    renderApp("/me/whats-on");
     expect(await screen.findByRole("link", { name: "Brief" })).toBeInTheDocument();
     await waitFor(() => expect(useDiscreet.getState().revealed).toBe(true));
     hidden = true;

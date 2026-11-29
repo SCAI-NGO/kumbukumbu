@@ -47,7 +47,7 @@ afterEach(() => {
 describe("Admin users", () => {
   it("lists name, role, state, dates, number of vaults and storage, and no vault names", async () => {
     api();
-    renderApp("/admin/users");
+    renderApp("/settings/admin/users");
     const bob = within(await screen.findByRole("listitem", { name: "Bob" }));
     expect(bob.getByText("@bob")).toBeInTheDocument();
     expect(bob.getByText("User")).toBeInTheDocument();
@@ -66,7 +66,7 @@ describe("Admin users", () => {
 
   it("filters users by name and status", async () => {
     api(admin, { "GET /api/admin/users": () => json(200, [row(root), row(admin), row(plain, { active: false })]) });
-    renderApp("/admin/users");
+    renderApp("/settings/admin/users");
     const search = await screen.findByRole("searchbox", { name: "Filter by name" });
     await userEvent.type(search, "bob");
     expect(screen.getAllByRole("listitem").map((li) => li.getAttribute("aria-label"))).toEqual(["Bob"]);
@@ -95,7 +95,7 @@ describe("Admin users", () => {
         return noContent();
       },
     });
-    renderApp("/admin/users");
+    renderApp("/settings/admin/users");
     const bob = within(await screen.findByRole("listitem", { name: "Bob" }));
     expect(bob.getByText("182 MB / 2 GB")).toBeInTheDocument();
     const bar = bob.getByRole("meter", { name: "Storage used" });
@@ -125,7 +125,7 @@ describe("Admin users", () => {
 
   it("gives the primary admin's row no actions", async () => {
     api();
-    renderApp("/admin/users");
+    renderApp("/settings/admin/users");
     await screen.findByRole("listitem", { name: "Root" });
     expect(within(card("Root")).queryByRole("button")).not.toBeInTheDocument();
   });
@@ -138,7 +138,7 @@ describe("Admin users", () => {
         return noContent();
       },
     });
-    renderApp("/admin/users");
+    renderApp("/settings/admin/users");
     await userEvent.click(await within(await screen.findByRole("listitem", { name: "Bob" })).findByRole("button", { name: "Deactivate Bob" }));
     const dialog = screen.getByRole("alertdialog", { name: "Deactivate Bob?" });
     // A deactivation removes the offline copies for good, with what they hadn't uploaded: the admin is told before.
@@ -165,7 +165,7 @@ describe("Admin users", () => {
       return tries++ === 0 ? json(401, { error: "Give your password again.", type: "password-required" }) : noContent();
     };
     api(root, { "PATCH /api/admin/users/u1": patch, "PATCH /api/admin/users/u2": patch, "POST /api/session/confirm": () => noContent() });
-    renderApp("/admin/users");
+    renderApp("/settings/admin/users");
     await userEvent.click(await screen.findByRole("button", { name: button }));
     if (button.startsWith("Deactivate")) {
       await userEvent.type(within(screen.getByRole("alertdialog", { name: "Deactivate Bob?" })).getByLabelText(/Type bob to confirm/), "bob");
@@ -190,7 +190,7 @@ describe("Admin users", () => {
         return noContent();
       },
     });
-    renderApp("/admin/users");
+    renderApp("/settings/admin/users");
     const bob = within(await screen.findByRole("listitem", { name: "Bob" }));
     expect(bob.getByText("Deactivated")).toBeInTheDocument();
     await userEvent.click(bob.getByRole("button", { name: "Reactivate Bob" }));
@@ -202,7 +202,7 @@ describe("Admin users", () => {
 
   it("offers 'Delete for a privacy request…' for an active user, not for the admin's own row or the primary admin", async () => {
     api();
-    renderApp("/admin/users");
+    renderApp("/settings/admin/users");
     const bob = within(await screen.findByRole("listitem", { name: "Bob" }));
     expect(bob.getByRole("button", { name: "Delete for a privacy request…" })).toBeInTheDocument();
     expect(within(card("Ada")).queryByRole("button", { name: /Delete/ })).not.toBeInTheDocument();
@@ -211,7 +211,7 @@ describe("Admin users", () => {
 
   it("offers it for a deactivated user too", async () => {
     api(admin, { "GET /api/admin/users": () => json(200, [row(root), row(admin), row(plain, { active: false })]) });
-    renderApp("/admin/users");
+    renderApp("/settings/admin/users");
     const bob = within(await screen.findByRole("listitem", { name: "Bob" }));
     expect(bob.getByRole("button", { name: "Delete for a privacy request…" })).toBeInTheDocument();
   });
@@ -238,7 +238,7 @@ describe("Admin users", () => {
         });
       },
     });
-    renderApp("/admin/users");
+    renderApp("/settings/admin/users");
     const bob = within(await screen.findByRole("listitem", { name: "Bob" }));
     await userEvent.click(bob.getByRole("button", { name: "Delete for a privacy request…" }));
     const dialog = screen.getByRole("alertdialog", { name: "Delete Bob for a privacy request?" });
@@ -275,7 +275,7 @@ describe("Admin users", () => {
         });
       },
     });
-    renderApp("/admin/users");
+    renderApp("/settings/admin/users");
     const bob = within(await screen.findByRole("listitem", { name: "Bob" }));
     await userEvent.click(bob.getByRole("button", { name: "Delete for a privacy request…" }));
     const dialog = screen.getByRole("alertdialog", { name: "Delete Bob for a privacy request?" });
@@ -303,7 +303,7 @@ describe("Admin users", () => {
         return json(400, { error: "no" });
       },
     });
-    renderApp("/admin/users");
+    renderApp("/settings/admin/users");
     const bob = within(await screen.findByRole("listitem", { name: "Bob" }));
     await userEvent.click(bob.getByRole("button", { name: "Delete for a privacy request…" }));
     const dialog = screen.getByRole("alertdialog", { name: "Delete Bob for a privacy request?" });
@@ -316,7 +316,7 @@ describe("Admin users", () => {
 
   it("shows the server's sentence when the deletion is refused, and no receipt", async () => {
     api(admin, { "POST /api/admin/users/u2/delete": () => json(400, { error: "Your password is wrong." }) });
-    renderApp("/admin/users");
+    renderApp("/settings/admin/users");
     await userEvent.click(within(await screen.findByRole("listitem", { name: "Bob" })).getByRole("button", { name: "Delete for a privacy request…" }));
     const dialog = screen.getByRole("alertdialog");
     await userEvent.type(within(dialog).getByLabelText(/Type bob to confirm/), "bob");
@@ -328,7 +328,7 @@ describe("Admin users", () => {
 
   it("shows no restore warning when no deleted user is back", async () => {
     const fetch = api();
-    renderApp("/admin/users");
+    renderApp("/settings/admin/users");
     await screen.findByRole("listitem", { name: "Bob" });
     // Only once the check has answered does its absence mean anything.
     await vi.waitFor(() => expect(fetch.mock.calls.some(([r]) => new URL(r.url).pathname === "/api/admin/deletions")).toBe(true));
@@ -340,7 +340,7 @@ describe("Admin users", () => {
 
   it("says on the users page when deletions aren't listed, so a restore won't be noticed", async () => {
     api(admin, { "GET /api/admin/deletions": () => json(200, { configured: false, restored: [] }) });
-    renderApp("/admin/users");
+    renderApp("/settings/admin/users");
     expect(
       await screen.findByText(
         "Deleted users aren't listed outside the database (Kumbu:Deletions:Path isn't set), so a backup restore that brings one back won't be noticed.",
@@ -350,7 +350,7 @@ describe("Admin users", () => {
 
   it("shows the server's sentence when the restore check fails", async () => {
     api(admin, { "GET /api/admin/deletions": () => json(403, { error: "The check failed." }) });
-    renderApp("/admin/users");
+    renderApp("/settings/admin/users");
     expect(await screen.findByText("The check failed.")).toBeInTheDocument();
   });
 
@@ -383,7 +383,7 @@ describe("Admin users", () => {
         return json(200, [receipt("u7", "anna"), receipt("u8", "max")]);
       },
     });
-    renderApp("/admin/users");
+    renderApp("/settings/admin/users");
     const warning = await screen.findByText("A backup restore brought back 2 deleted user(s): anna, max. Delete them again?");
     // A standing note, not an alert announced on every visit.
     expect(warning.closest('[role="status"]')).not.toBeNull();
@@ -414,7 +414,7 @@ describe("Admin users", () => {
         return noContent();
       },
     });
-    renderApp("/admin/users");
+    renderApp("/settings/admin/users");
     await userEvent.click(await screen.findByRole("button", { name: "Make Bob an admin" }));
     const dialog = screen.getByRole("alertdialog", { name: "Make Bob an admin?" });
     expect(within(dialog).getByRole("button", { name: "Make admin" })).toBeDisabled();
@@ -432,7 +432,7 @@ describe("Admin users", () => {
         return noContent();
       },
     });
-    renderApp("/admin/users");
+    renderApp("/settings/admin/users");
     await userEvent.click(await screen.findByRole("button", { name: "Make Ada a user" }));
     await vi.waitFor(() => expect(patches).toEqual([{ role: "user" }]));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
@@ -440,7 +440,7 @@ describe("Admin users", () => {
 
   it("keeps the promotion open with the server's sentence for a wrong password", async () => {
     api(admin, { "PATCH /api/admin/users/u2": () => json(400, { error: "Your password is wrong." }) });
-    renderApp("/admin/users");
+    renderApp("/settings/admin/users");
     await userEvent.click(await screen.findByRole("button", { name: "Make Bob an admin" }));
     const dialog = screen.getByRole("alertdialog", { name: "Make Bob an admin?" });
     await userEvent.type(within(dialog).getByLabelText("Your password"), "not my password");
@@ -452,14 +452,14 @@ describe("Admin users", () => {
     api(root, {
       "PATCH /api/admin/users/u1": () => json(403, { error: "Nope, not today." }),
     });
-    renderApp("/admin/users");
+    renderApp("/settings/admin/users");
     await userEvent.click(await screen.findByRole("button", { name: "Make Ada a user" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Nope, not today.");
   });
 
   it("offers no demotion of oneself, but still the promotion of others", async () => {
     api();
-    renderApp("/admin/users");
+    renderApp("/settings/admin/users");
     await screen.findByRole("listitem", { name: "Ada" });
     expect(screen.queryByRole("button", { name: "Make Ada a user" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Make Bob an admin" })).toBeInTheDocument();
@@ -467,7 +467,7 @@ describe("Admin users", () => {
 
   it("refetches the session after a role change", async () => {
     const fetch = api(admin, { "PATCH /api/admin/users/u2": () => noContent() });
-    renderApp("/admin/users");
+    renderApp("/settings/admin/users");
     await userEvent.click(await screen.findByRole("button", { name: "Make Bob an admin" }));
     await userEvent.type(screen.getByLabelText("Your password"), "correct horse battery staple");
     await userEvent.click(screen.getByRole("button", { name: "Make admin" }));
@@ -480,16 +480,16 @@ describe("Admin users", () => {
 
   it("offers no deactivation of oneself", async () => {
     api();
-    renderApp("/admin/users");
+    renderApp("/settings/admin/users");
     await screen.findByRole("listitem", { name: "Ada" });
     expect(within(card("Ada")).queryByRole("button", { name: /Deactivate/ })).not.toBeInTheDocument();
   });
 
   it("tells a plain user that only an admin can see it, without asking for the data", async () => {
     const fetch = api(plain);
-    renderApp("/admin/users");
+    renderApp("/settings/admin/users");
     expect(await screen.findByText("Only an admin can see this.")).toBeInTheDocument();
-    expect(screen.getByRole("dialog", { name: "Admin" })).toHaveTextContent("Only an admin can see this.");
+    expect(screen.getByRole("dialog", { name: "Settings" })).toHaveTextContent("Only an admin can see this.");
     expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
     expect(fetch.mock.calls.some(([r]) => new URL(r.url).pathname.startsWith("/api/admin"))).toBe(false);
   });

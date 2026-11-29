@@ -8,7 +8,6 @@ import { useDiscreet } from "../discreet/state";
 import { Chip } from "../flags/FlagChips";
 import { useOffline } from "../offline/mode";
 import { useNoteHref } from "../shell/openInPane";
-import WindowFrame from "../windows/WindowFrame";
 import { useCallouts, type CalloutItem, type CalloutState } from "./api";
 import { keepChoice, readChoice, type CalloutChoice } from "./choice";
 
@@ -19,7 +18,7 @@ const STATES: { state: CalloutState; label: string }[] = [
 ];
 
 /**
- * `/callouts` (callouts and tour design §2a): the callouts of every vault the session shows, as `sh callouts` finds them.
+ * `/me/callouts`, a tab of the Me window (callouts and tour design §2a): the callouts of every vault the session shows, as `sh callouts` finds them.
  * A pill per type with its count, several on at once (none on: every type), and for questions a status. The choice is
  * kept per device; it holds only types, never a vault's name. It shows and leads to the note; it never writes (U3).
  */
@@ -51,8 +50,6 @@ export default function CalloutsPage() {
   const everyType = () => choose({ ...choice, types: [] });
 
   return (
-    <WindowFrame kind="light" title="Callouts">
-      <div className="px-3 py-3 lg:px-4">
         <div className="mx-auto flex max-w-2xl flex-col gap-3">
           {offline ? (
             <p role="status" className="text-text-body">
@@ -115,8 +112,6 @@ export default function CalloutsPage() {
             </>
           )}
         </div>
-      </div>
-    </WindowFrame>
   );
 }
 
