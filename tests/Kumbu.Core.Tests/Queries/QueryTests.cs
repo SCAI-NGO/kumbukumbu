@@ -86,5 +86,30 @@ public class QueryTests
         Assert.Empty(query.Check(new DateTime(2026, 1, 1)));
     }
 
+    private const string TwoBlocks = "```base\nviews:\n  - type: table\n    name: A\n  - type: table\n    name: B\n```\ntext\n```base\nfilters: file.name == \"b\"\n```\n";
+
+    [Fact]
+    public void A_block_runs_with_its_own_views_only()
+    {
+        var query = Query.Read(Note("Q.md", TwoBlocks));
+        var second = query.Block(1);
+
+        Assert.Equal(["A", "B"], query.Block(0).ViewNames);
+        Assert.Empty(second.ViewNames);
+        var result = second.Run(null, new Dictionary<string, IReadOnlyList<string>>(), [Note("a.md", ""), Note("b.md", "")], new DateTime(2026, 1, 1), TestContext.Current.CancellationToken);
+        Assert.Equal("Table", result.View);
+        Assert.Equal(["b.md"], result.Rows.Select(r => r.Note.Path));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(-1)]
+    public void A_block_the_note_hasnt_is_unknown_view(int index)
+    {
+        var e = Assert.Throws<QueryError>(() => Query.Read(Note("Q.md", TwoBlocks)).Block(index));
+
+        Assert.Equal("unknown-view", e.Code);
+    }
+
     private static QueryNote Note(string path, string content) => new(path, content, Properties.Read(content));
 }
