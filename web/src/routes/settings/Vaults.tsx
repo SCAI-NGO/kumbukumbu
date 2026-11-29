@@ -13,6 +13,7 @@ import { useDialog } from "../../hooks/useDialog";
 import { contact } from "../../offline/mode";
 import SharedVaultsSection from "../SharedVaultsSection";
 import DeleteVaultDialog from "../../shell/DeleteVaultDialog";
+import PropertiesOverview from "../../queries/edit/PropertiesOverview";
 import { Done, Section } from "./Section";
 
 export default function Vaults() {
@@ -22,7 +23,34 @@ export default function Vaults() {
       <Section title="Shared vaults">
         <SharedVaultsSection />
       </Section>
+      <PropertiesSection />
     </>
+  );
+}
+
+/** Every property of a vault and the type it is read as (spec 5.8, T6). */
+function PropertiesSection() {
+  const vaults = useVaults();
+  const names = (vaults.data ?? []).map((v) => v.name);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const vault = chosen !== null && names.includes(chosen) ? chosen : (names[0] ?? null);
+  const id = useId();
+  if (vault === null) return null;
+  return (
+    <Section title="Properties" id="properties">
+      <p className="text-text-body">The types a vault reads its properties as, for queries and the properties box. A type never rewrites a note.</p>
+      <label htmlFor={`${id}-vault`} className={labelClass}>
+        Vault
+      </label>
+      <select id={`${id}-vault`} value={vault} onChange={(e) => setChosen(e.target.value)} className="min-h-11 w-full rounded-[10px] border border-line bg-surface px-3 text-text sm:w-64">
+        {names.map((n) => (
+          <option key={n} value={n}>
+            {n}
+          </option>
+        ))}
+      </select>
+      <PropertiesOverview vault={vault} />
+    </Section>
   );
 }
 
