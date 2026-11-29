@@ -32,13 +32,14 @@ export type VaultProperty = {
 
 /** Where the box and the overview get the properties from, and change a type through. */
 export type VaultPropertiesPort = {
-  /** A hook: the vault's properties by name, or null while unknown or unavailable; whether this reader may change types. */
-  use(vault: string): { properties: ReadonlyMap<string, VaultProperty> | null; mayChange: boolean };
+  /** A hook: the vault's properties by name, or null while unknown or unavailable; and why this reader may not change
+   * types, or null when they may. */
+  use(vault: string): { properties: ReadonlyMap<string, VaultProperty> | null; refusal: string | null };
   setType(vault: string, name: string, type: UiType): Promise<void>;
 };
 
 const NONE: VaultPropertiesPort = {
-  use: () => ({ properties: null, mayChange: false }),
+  use: () => ({ properties: null, refusal: "Property types aren't available." }),
   setType: () => Promise.reject(new Error("Property types aren't available.")),
 };
 
