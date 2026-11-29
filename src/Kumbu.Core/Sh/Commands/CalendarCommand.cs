@@ -66,8 +66,9 @@ public sealed partial class CalendarCommand(INoteReader notes, Func<DateTime> no
           --tag T    only the notes with that tag or one nested below it, frontmatter or text
                      (ignoring case, with or without '#'); read them with cat
           calendar notifications lists what's on in every vault you can read: overdue first
-          (longest first), then ongoing (ending soonest first), then upcoming (soonest first), and
-          how many dates can't be read. A vault after it narrows it to that vault.
+          (longest first), then ongoing (ending soonest first), then upcoming (soonest first, with
+          its span when it has an end), and how many dates can't be read. A vault after it narrows
+          it to that vault.
           set makes a note an entry or changes it; move gives it a new 'when' (a window keeps its
           length); close marks a to-do done (today, with a reason if given) and reopen undoes it;
           unset takes a note out of the calendar, the note stays. Each write leaves a version.
@@ -429,10 +430,12 @@ public sealed partial class CalendarCommand(INoteReader notes, Func<DateTime> no
         /// <summary>"14:00  Zahnarzt  /Work/Zahnarzt.md", a day without a time without one.</summary>
         public string OnDay(DayEntry item) => Row(item.Entry.When.Kind == TimeKind.Time ? EntryText.Clock(item.Entry, zone) : null, item.Entry, item.Status);
 
-        /// <summary>"overdue · 1 day  Certificate  /Work/Pump/Certificate.md  to do".</summary>
+        /// <summary>"overdue · 1 day  Certificate  /Work/Pump/Certificate.md  to do"; an upcoming entry with an end adds its span,
+        /// "Tue 17 – Thu 19 Nov", so whoever reads only what's on learns that it ends.</summary>
         public string Notification(WhatsOnItem item)
         {
             var kind = Kind(item.Entry);
+            if (item.Status.State == EntryState.Upcoming && item.Entry.Until is not null) kind.Add(SpanOf(item.Entry));
             return string.Join("  ", [State(item.Status)!, item.Entry.Title, item.Entry.Path.Value, .. kind.Count > 0 ? [string.Join(" · ", kind)] : Array.Empty<string>()]);
         }
 

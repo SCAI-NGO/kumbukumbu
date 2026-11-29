@@ -350,6 +350,23 @@ public class CalendarCommandTests
     }
 
     [Fact]
+    public async Task Notifications_show_an_upcoming_entrys_span_when_it_has_an_end()
+    {
+        // An agent reading only what's on learns that an entry ends (#222): the span stands at the end, as in the week view.
+        var (shell, _, _) = Make(
+            ("/Work/Conference.md", "---\nwhen: 2026-11-17\nuntil: 2026-11-19\nupcoming: 7d\n---\n"),
+            ("/Work/Workshop.md", "---\nwhen: 2026-11-13T14:00\nuntil: 2026-11-13T16:30\nupcoming: 2d\n---\n"),
+            ("/Work/Plan.md", "---\nwhen: 2026-11-13\nupcoming: 1d\n---\n"));
+
+        Assert.Equal(ShellResult.Ok("""
+            What's on (3)
+              upcoming · tomorrow  Plan  /Work/Plan.md
+              upcoming · tomorrow  Workshop  /Work/Workshop.md  Fri 13 Nov 14:00 – Fri 13 Nov 16:30
+              upcoming · in 5 days  Conference  /Work/Conference.md  Tue 17 – Thu 19 Nov
+            """), await Run(shell, "calendar notifications"));
+    }
+
+    [Fact]
     public async Task Notifications_say_today_and_the_time_before_it()
     {
         var (shell, _, _) = Make(
