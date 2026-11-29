@@ -673,6 +673,34 @@ describe("Done", () => {
   });
 });
 
+describe("> [! completion", () => {
+  const listbox = () => screen.queryByRole("listbox", { name: "Callout types" });
+  const options = () => within(listbox()!).getAllByRole("option").map((o) => o.textContent);
+
+  beforeEach(() => localStorage.removeItem("kumbu.recentCallouts"));
+
+  it("lists the callout types by name or alias, and Enter writes the type, the bracket and a space", async () => {
+    editorApi();
+    const { u } = await openInWrite();
+    await u.type(editorBox(), "{Control>}{End}{/Control}{Enter}> [[!");
+    expect(options()).toHaveLength(13);
+    await u.type(editorBox(), "faq");
+    expect(options()).toEqual(["Questionhelp, faq"]);
+    await u.keyboard("{Enter}");
+    expect(editorBox().value).toBe(`${source}\n> [!question] `);
+    expect(listbox()).toBeNull();
+  });
+
+  it("puts the type picked last at the top the next time; Escape closes the list", async () => {
+    editorApi();
+    const { u } = await openInWrite();
+    await u.type(editorBox(), "{Control>}{End}{/Control}{Enter}> [[!bu{Enter}Title{Enter}{Enter}> [[!");
+    expect(options()[0]).toBe("Bug");
+    await u.keyboard("{Escape}");
+    expect(listbox()).toBeNull();
+  });
+});
+
 describe("[[ completion", () => {
   const listbox = () => screen.queryByRole("listbox", { name: "Notes to link" });
 

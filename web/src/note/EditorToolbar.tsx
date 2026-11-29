@@ -2,15 +2,9 @@
 import {
   BookOpen,
   Bold,
-  Bug,
-  Check,
   ChevronDown,
-  CircleCheck,
-  CircleHelp,
-  ClipboardList,
   Code,
   Ellipsis,
-  Flame,
   Heading1,
   Heading2,
   Heading3,
@@ -18,7 +12,6 @@ import {
   Heading5,
   Heading6,
   Highlighter,
-  Info,
   Italic,
   Link,
   List,
@@ -28,22 +21,19 @@ import {
   MessageSquareText,
   Minimize2,
   Paperclip,
-  Pencil,
   Pilcrow,
   Quote,
   Redo2,
   RemoveFormatting,
   SquareCode,
   Strikethrough,
-  TriangleAlert,
   Undo2,
-  X,
-  Zap,
   type LucideIcon,
 } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Menu, type MenuItem, type MenuSection } from "../components/Menu";
 import { isMac } from "../palette/usePaletteShortcut";
+import { calloutIcon, calloutName } from "./calloutIcons";
 import { calloutTypes } from "./callouts";
 import { clearFormatting, formatState, setHeading, toggleBlock, toggleCallout, toggleCodeBlock, toggleInline, toggleLink, type Block, type Inline } from "./format";
 import { apply, type Edit } from "./textEdit";
@@ -82,22 +72,6 @@ const headingIcons = [Pilcrow, Heading1, Heading2, Heading3, Heading4, Heading5,
 const headingName = (level: number) => (level === 0 ? "Paragraph" : `Heading ${level}`);
 const headingKeys = (level: number): Keys => ({ code: `Digit${level}`, key: String(level) });
 
-const calloutIcons: Record<string, LucideIcon> = {
-  note: Pencil,
-  abstract: ClipboardList,
-  info: Info,
-  todo: CircleCheck,
-  tip: Flame,
-  success: Check,
-  question: CircleHelp,
-  warning: TriangleAlert,
-  failure: X,
-  danger: Zap,
-  bug: Bug,
-  example: List,
-  quote: Quote,
-};
-const calloutName = (type: string) => type[0].toUpperCase() + type.slice(1);
 
 const attachKeys: Keys = { shift: true, code: "KeyA", key: "A" };
 const codeBlockKeys: Keys = { alt: true, code: "KeyC", key: "C" };
@@ -236,7 +210,7 @@ export default function EditorToolbar({
   }));
   const calloutItems: MenuItem[] = calloutTypes.map(({ type }) => ({
     label: `${calloutName(type)}${state?.callout === type ? " ✓" : ""}`,
-    icon: calloutIcons[type] ?? MessageSquareText,
+    icon: calloutIcon(type),
     onSelect: () => change((v, s, e) => toggleCallout(v, s, e, type)),
   }));
   const on = (b: boolean | undefined) => (b ? " ✓" : "");

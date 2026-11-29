@@ -60,3 +60,9 @@ One row, structure first, then the vault's other tools (Chris, 2026-11-29: "Eine
 ## 6. Callout completion (C4)
 
 After `> [!` the editor offers the callout types, as the `[[` popup does: Obsidian's types with their icons and aliases, a fuzzy search, the recently used on top. Its own pull request, after the editor toolbar's.
+
+- **Where**: a `[!` right after the quote marks that open the line (`> [!`, `> > [!`, indented too), up to the caret; not in a fenced code block. The same place Obsidian reads a callout's type, so the list never opens where the text wouldn't become one.
+- **Ranking**: by name or alias, ignoring case. A name that starts with what is typed comes first, then one that holds it, then one that holds its letters in order from its first (`qst` finds `question`). Among equals the recently used come first, then Obsidian's order. The first letter must match for the loosest kind, or two letters would list half the types.
+- **Picking** (Enter, Tab or a tap) writes the type, not the alias typed, with `]` and a space, and leaves the caret at the title. On a type already closed, it replaces the type and keeps the bracket and the title.
+- **Recently used**: the five types picked last, newest first, kept on the device (`kumbu.recentCallouts`). Escape closes the list for this `[!`.
+- The type list and the icons are Callout ▾'s (`callouts.ts`, `calloutIcons.ts`), so the two never differ.
