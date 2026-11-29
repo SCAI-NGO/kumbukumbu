@@ -86,6 +86,14 @@ public class QueryTests
         Assert.Empty(query.Check(new DateTime(2026, 1, 1)));
     }
 
+    [Fact]
+    public void A_note_written_with_crlf_holds_its_base_block()
+    {
+        const string crlf = "a\r\n```base\r\nviews:\r\n  - type: table\r\n    name: A\r\n```\r\nb\r\n";
+
+        Assert.Equal(["A"], Query.Read(Note("Q.md", crlf)).ViewNames);
+    }
+
     private const string TwoBlocks = "```base\nviews:\n  - type: table\n    name: A\n  - type: table\n    name: B\n```\ntext\n```base\nfilters: file.name == \"b\"\n```\n";
 
     [Fact]
