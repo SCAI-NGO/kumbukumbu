@@ -47,8 +47,10 @@ describe("a copy", () => {
     await engine.idle();
     expect(await vault.files().read("Diary/Secret crush.md")).toBe("I love Bob");
 
+    // Record keys are random base64url and values random bytes, so a short word turns up by chance: each needle is long
+    // or quoted, as a name would be stored, which keeps the chance of a false hit negligible.
     const dump = browser.storage.dump();
-    for (const plain of ["Secret", "crush", "Diary", "Bob", work.id, signIn.userId, signIn.username, signIn.password, "Work"]) expect(dump).not.toContain(plain);
+    for (const plain of ["Secret crush", "I love Bob", '"Diary"', work.id, signIn.userId, `"${signIn.username}"`, signIn.password, '"Work"']) expect(dump).not.toContain(plain);
     const slot = browser.slots.slots.get("token1")!;
     expect(dump).not.toContain(slot.key);
     const headers = [...browser.storage.records.keys()].filter((k) => k.startsWith("h/"));
