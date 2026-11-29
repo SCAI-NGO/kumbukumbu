@@ -2,7 +2,7 @@
 // Adapted from chatsundere (apps/user-client/src/routes/app/projects/file.tsx)
 import { lazy, Suspense, useCallback, useContext, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, X } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { deviceOf } from "../api/activity";
 import { errorText, isNotFound } from "../api/error-text";
@@ -10,6 +10,7 @@ import { collectFromDrop } from "../upload/collectFiles";
 import type { NoteVersion } from "../api/history";
 import { mayChange, useBacklinks, useMayChange, useCreateNote, useDeleteNote, useLevel, useLinks, useNote, useSaveNote, useVaults } from "../api/notes";
 import { boardUrl, crumbOf, folderOf, noteUrl, titleOf, vaultOf } from "../api/paths";
+import { useNotRelated } from "../api/similar";
 import { usePublications } from "../api/publications";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
 import { secondaryButtonClass } from "../components/form";
@@ -568,6 +569,8 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
     },
     [rewrite],
   );
+  const notRelated = useNotRelated();
+  const suggestAgain = useCallback((entry: string) => notRelated.mutate({ path, other: notRelatedPath(vaultOf(path), entry), undo: true }), [notRelated, path]);
   const addProp = useCallback(
     async (name: string, value: string): Promise<AddSaid | null> => {
       const done = await rewrite((content): { content: string } | { refused: AddRefusal } => {
@@ -735,6 +738,7 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
                 changed={frontmatterChanged ? highlight!.writer : null}
                 foldable={foldable}
                 onAdd={mayWrite && !preview ? () => useEditor.getState().setNoteTool("addProperty") : undefined}
+                onSuggestAgain={mayWrite && !preview && !notRelated.isPending ? suggestAgain : undefined}
               />
             )}
             <MarkdownView
@@ -767,7 +771,30 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
  * someone else, tinted, shows it open whatever the choice, with nothing to fold it that couldn't. With `onAdd` (write),
  * a box shown has + Add property at its bottom.
  */
-export function Properties({ yaml, changed, still = false, foldable = false, onAdd }: { yaml: string; changed: string | null; still?: boolean; foldable?: boolean; onAdd?: () => void }) {
+/** The note a `not-related` entry names, as the server reads it: from the vault's top, `[[…]]` and `.md` optional. */
+export const notRelatedPath = (vault: string, entry: string) => {
+  const text = entry.trim().replace(/^\[\[(.*)\]\]$/, "$1").split("|")[0]!.trim().replace(/^\/+/, "");
+  return `/${vault}/${/\.md$/i.test(text) ? text : `${text}.md`}`;
+};
+
+const entryTitle = (entry: string) => titleOf(notRelatedPath("v", entry));
+
+export function Properties({
+  yaml,
+  changed,
+  still = false,
+  foldable = false,
+  onAdd,
+  onSuggestAgain,
+}: {
+  yaml: string;
+  changed: string | null;
+  still?: boolean;
+  foldable?: boolean;
+  onAdd?: () => void;
+  /** Takes an entry out of `not-related`, so its note is suggested again; the chips get an (x) only with it. */
+  onSuggestAgain?: (entry: string) => void;
+}) {
   const props = useMemo(() => parseProperties(yaml), [yaml]);
   const [open, setOpen] = useStoredOpen();
   const tint = changed ? { "data-changed": true, "data-writer": changed } : {};
@@ -813,6 +840,23 @@ export function Properties({ yaml, changed, still = false, foldable = false, onA
                   {frontmatterTags(value).map((t, j) => (
                     <li key={j} className="flex">
                       <TagChip tag={t} still={still} />
+                    </li>
+                  ))}
+                </ul>
+              ) : key === "not-related" && onSuggestAgain && (Array.isArray(value) || value) ? (
+                <ul aria-label="Not related" className="flex flex-wrap gap-1">
+                  {(Array.isArray(value) ? value : [value]).map((v, j) => (
+                    <li key={j} className="flex items-center gap-0.5 rounded-full bg-surface-2 pl-2 text-[13px] text-text-body">
+                      {v}
+                      <button
+                        type="button"
+                        aria-label={`Suggest ${entryTitle(v)} again`}
+                        title="Suggest again"
+                        onClick={() => onSuggestAgain(v)}
+                        className="flex h-6 w-6 items-center justify-center rounded-full text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+                      >
+                        <X aria-hidden size={12} />
+                      </button>
                     </li>
                   ))}
                 </ul>
