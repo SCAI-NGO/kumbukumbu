@@ -19,6 +19,9 @@ import { remarkTags } from "../tags/tags";
 import { useDarkScheme } from "../theme/dark";
 import { useNoteHref } from "../shell/openInPane";
 import { useInWindow } from "../windows/context";
+import { useRunner } from "../queries/fakeRunner";
+import { NoteBaseBlock, readQuery, useNoteQuery } from "../queries/noteQuery";
+import QueryEmbed from "../queries/QueryEmbed";
 import AmbiguousLinkDialog from "./AmbiguousLinkDialog";
 import { blockSource, findBlock } from "./blocks";
 import { remarkCallouts, type CalloutKind } from "./callouts";
@@ -59,6 +62,14 @@ function remarkChanged({ highlight }: { highlight: Highlight | null }) {
         if (touched(node)) node.data = { ...node.data, hProperties: { ...node.data?.hProperties, dataChanged: true, dataWriter: highlight.writer } };
       }
     }
+  };
+}
+
+/** Numbers the note's top-level ```base blocks as the engine counts them (`RunRequest.block`). */
+function remarkBaseOrder() {
+  return (tree: MdBlock) => {
+    let n = 0;
+    for (const node of tree.children ?? []) if (node.type === "code" && node.lang === "base") node.data = { ...node.data, hProperties: { ...node.data?.hProperties, dataBase: n++ } };
   };
 }
 
@@ -189,6 +200,13 @@ function EmbeddedNote({ path, heading, block }: { path: string; heading: string 
   }, [note.data, heading, block]);
   const subpath = block !== null ? `^${block}` : heading;
   const title = subpath ? `${titleOf(path)} › ${subpath}` : titleOf(path);
+  // A query embedded shows its results, not its text (5.3); its `#View` pins one view (E5).
+  const runner = useRunner();
+  const noteQuery = useNoteQuery();
+  const shape = useMemo(() => (note.data && runner && noteQuery ? readQuery(path, note.data.content) : null), [note.data, runner, noteQuery, path]);
+  if (shape?.isQuery && noteQuery && block === null) {
+    return <QueryEmbed path={path} view={heading} params={shape.params} own={noteQuery.own} onJump={noteQuery.onJump} onAdd={noteQuery.onAdd} />;
+  }
 
   return (
     <section aria-label={`Embedded: ${title}`} className="k-embed my-3 rounded-[10px] border border-line border-l-[3px] border-l-accent/60 bg-surface px-3.5 pt-1 pb-2">
@@ -465,13 +483,14 @@ function CalloutTitle({ kind, foldable, children }: { kind: CalloutKind; foldabl
 }
 
 
-/** A fenced `mermaid` block's `code`; `remarkChanged`'s marks sit on it, as `pre` is a bare wrapper. */
-function mermaidCode(pre: HastNode | undefined) {
+/** A fenced block's `code` in the language named; `remarkChanged`'s marks sit on it, as `pre` is a bare wrapper. */
+function fencedCode(pre: HastNode | undefined, language: string) {
   const elements = pre?.children.filter((c) => c.type === "element") ?? [];
   const [code] = elements;
   if (elements.length !== 1 || code.type !== "element" || code.tagName !== "code") return null;
-  return [code.properties.className].flat().includes("language-mermaid") ? code : null;
+  return [code.properties.className].flat().includes(`language-${language}`) ? code : null;
 }
+const mermaidCode = (pre: HastNode | undefined) => fencedCode(pre, "mermaid");
 
 const AUTO_DIAGRAMS = 10;
 
@@ -566,8 +585,20 @@ const components: Components = {
   input: ({ node: _, type, ...props }) => (type === "checkbox" ? null : <input type={type} {...props} />),
   blockquote: ({ node, ...props }) => <blockquote {...useLines(node)} className="my-3 border-l-[3px] border-accent pl-3.5 text-text-body [&>p]:my-1" {...props} />,
   pre: ({ node, ...props }) => {
-    const code = useContext(NoteContext).diagramsAsCode ? null : mermaidCode(node);
+    const { diagramsAsCode, nested } = useContext(NoteContext);
+    const code = diagramsAsCode ? null : mermaidCode(node);
     const lines = useLines(node);
+    // A base block of the note shown runs, once the app has a runner; inside an embedded note it stays its code.
+    const runner = useRunner();
+    const noteQuery = useNoteQuery();
+    const base = fencedCode(node, "base");
+    if (base && runner && noteQuery && !nested && base.properties.dataBase !== undefined) {
+      return (
+        <div {...lines}>
+          <NoteBaseBlock index={Number(base.properties.dataBase)} offset={node?.position?.start.offset ?? null} />
+        </div>
+      );
+    }
     return code ? (
       <div {...lines} data-diagram data-changed={code.properties.dataChanged} data-writer={code.properties.dataWriter}>
         <Mermaid source={textOf(code).replace(/\n$/, "")} order={Number(code.properties.dataDiagram ?? 0)} />
@@ -675,6 +706,7 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
         // Before the agent's highlights, which land on the `div` a display gets.
         ...(math ? [math.remarkDisplayParagraph, math.remarkMathBlocks] : []),
         remarkDiagramOrder,
+        remarkBaseOrder,
         [remarkChanged, { highlight }],
       ] as const,
     [links, highlight, query, current, math, math ? source : null, mask],

@@ -7,7 +7,7 @@ import { Menu, type MenuItem } from "../components/Menu";
 import { useCopied } from "../shell/useCopied";
 import { useInWindow } from "../windows/context";
 import { usePathHref } from "./cells";
-import type { BlockRequest, QueryRun, RunFailure, RunHandle, RunRequest, RunWarning, SortBy } from "./contract";
+import type { QueryRun, RunFailure, RunHandle, RunRequest, RunSort, RunWarning } from "./contract";
 import { useDeviceState } from "./deviceState";
 import { countText, parseDate, toCsv, toMarkdown } from "./format";
 import ResultTable from "./ResultTable";
@@ -36,8 +36,8 @@ interface RunState {
  * Runs the request, again whenever it changes (cancelling the run before) or `refresh` moves; the result before stays
  * while the next one runs (F6). `stop()` ends the run on its way, and the result before stays.
  */
-function useBlockRun(request: BlockRequest, refresh: number, enabled: boolean) {
-  const runner = useRunner();
+function useBlockRun(request: RunRequest, refresh: number, enabled: boolean) {
+  const runner = useRunner()!;
   const [state, setState] = useState<RunState>({ result: null, failure: null, running: true, slow: false, stopped: false });
   const handle = useRef<RunHandle | null>(null);
   const key = JSON.stringify(request);
@@ -95,7 +95,7 @@ export interface BaseBlockProps {
   /** A warning's position in the code, for the caret in Write (F7). */
   onGoTo?(position: number): void;
   /** Writes a header's sort into the view's `sort:` (R2); only for people who may write the note. */
-  onSaveSort?(view: string, sort: SortBy): void;
+  onSaveSort?(view: string, sort: RunSort): void;
   /** Save's label in an embed, naming the note: "Save to Due in a month" (R2). */
   saveLabel?: string;
   /** In a query note: Show N more, in steps (R6), instead of Show all. */
@@ -119,7 +119,7 @@ export default function BaseBlock(props: BaseBlockProps) {
   const blocked = props.blocked ?? null;
   // The header's sort and the collapsed groups, per device, per note and view (R1, groupBy).
   const place = `${props.request.path}#${view ?? ""}`;
-  const [sort, setSort] = useDeviceState<SortBy | null>(`sort:${place}`, null);
+  const [sort, setSort] = useDeviceState<RunSort | null>(`sort:${place}`, null);
   const [collapsed, setCollapsed] = useDeviceState<string[]>(`collapsed:${place}`, []);
   const run = useBlockRun({ ...props.request, view, rows: shownAll ?? BLOCK_ROWS, ...(sort ? { sort } : {}) }, refresh, blocked === null);
   const copied = useCopied("mt-2");
@@ -336,9 +336,8 @@ function Warnings({ warnings, onGoTo }: { warnings: readonly RunWarning[]; onGoT
 
 /** A whole-call failure, in place of the table (F6). */
 function Failure({ failure, onShowCode }: { failure: RunFailure; onShowCode?(position: number | null): void }) {
-  const offline = failure.code === "meaning-offline";
-  const title = offline ? "Needs a connection" : failure.code === "too-large" ? "Too much work" : "Couldn't run this query";
-  const text = offline ? "Ranking by meaning needs the server." : failure.code === "too-large" ? TOO_LARGE : failure.message;
+  const title = failure.code === "meaning-offline" || failure.code === "offline" ? "Needs a connection" : failure.code === "too-large" ? "Too much work" : "Couldn't run this query";
+  const text = failure.code === "meaning-offline" ? "Ranking by meaning needs the server." : failure.code === "too-large" ? TOO_LARGE : failure.message;
   return (
     <div className="flex flex-col gap-2 px-3.5 py-4">
       <div className="flex flex-wrap items-center gap-2">

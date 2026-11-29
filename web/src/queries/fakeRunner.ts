@@ -31,6 +31,6 @@ function answer(fixture: Fixture | undefined, request: RunRequest): RunOutcome {
   return { run: { ...run, view, views, rows: run.rows.slice(0, cut) } };
 }
 
-/** The runner blocks use; the router (B4) provides the real one at the app's root. */
-export const RunnerContext = createContext<Runner>(fakeRunner({}));
+/** The runner blocks use; the router (B4) provides the real one at the app's root. Without one, a block stays its code. */
+export const RunnerContext = createContext<Runner | null>(null);
 export const useRunner = () => useContext(RunnerContext);

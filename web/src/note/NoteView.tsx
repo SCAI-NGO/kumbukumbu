@@ -28,6 +28,7 @@ import { changedLines } from "./lineDiff";
 import { clickToSource, lineStart } from "./clickToSource";
 import BacklinksList from "./BacklinksList";
 import { findBlock } from "./blocks";
+import { NoteQuery } from "../queries/noteQuery";
 import MarkdownView, { type Highlight } from "./MarkdownView";
 import { OutlineSheet } from "./NoteTools";
 import { atxHeading, headingLine, outline } from "./outline";
@@ -823,19 +824,29 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
                 onFix={mayWrite && !preview ? fixValue : undefined}
               />
             )}
-            <MarkdownView
-              source={shown.body}
-              mask={shown.mask}
-              links={links.data}
-              // In the live preview a tick would be written under the editor's text: it is ticked there.
-              tasksDisabled={save.isPending || !changes || preview}
-              onToggleTask={toggleTask}
-              onCreateMissing={createMissing}
-              highlight={highlight}
-              find={finding}
+            {/* Its base blocks and embedded queries, one form driving them (queries spec 5.2, 5.3); the left pane's
+                arguments are the address's. */}
+            <NoteQuery
               path={path}
-              ruleNotice={ruleNotice}
-            />
+              content={content}
+              body={shown.body}
+              inUrl={side === "left"}
+              onWriteAt={writeOn && !preview ? (offset) => void useEditor.getState().writeHere({ path, offset, y: (scroller.current?.getBoundingClientRect().top ?? 0) + 120 }) : undefined}
+            >
+              <MarkdownView
+                source={shown.body}
+                mask={shown.mask}
+                links={links.data}
+                // In the live preview a tick would be written under the editor's text: it is ticked there.
+                tasksDisabled={save.isPending || !changes || preview}
+                onToggleTask={toggleTask}
+                onCreateMissing={createMissing}
+                highlight={highlight}
+                find={finding}
+                path={path}
+                ruleNotice={ruleNotice}
+              />
+            </NoteQuery>
           </article>
         )}
         {note.data && !panel && <BacklinksList path={path} />}

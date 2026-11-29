@@ -36,7 +36,8 @@ export function defaultTexts(param: QueryParam): string[] | null {
   return d === null ? null : texts(d);
 }
 
-function texts(v: Value): string[] {
+/** A value as the texts a call would give for it. */
+export function texts(v: Value): string[] {
   switch (v.kind) {
     case "null":
       return [];
