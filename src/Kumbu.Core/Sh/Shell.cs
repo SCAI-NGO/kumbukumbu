@@ -79,13 +79,13 @@ public sealed class Shell
     /// <summary>Whether the shell has a command of this name, built in or registered.</summary>
     public bool HasCommand(string name) => _commands.ContainsKey(name);
 
-    internal static readonly string[] Readers = ["ls", "cat", "outline", "rg", "links", "backlinks", "tags", "board", "calendar", "head", "tail", "wc", "sort"];
+    internal static readonly string[] Readers = ["ls", "cat", "outline", "rg", "links", "backlinks", "tags", "callouts", "board", "calendar", "head", "tail", "wc", "sort"];
 
     /// <summary>The commands that only read notes (<see cref="Readers"/>): they run on a checkpoint as they do on the current state.</summary>
     private static ICommand[] ReadingCommands(INoteReader notes, Func<DateTime> now, ICallerZone zone, IAttachmentPixels? pixels, bool live = true, WriterMarks? marks = null) =>
     [
         new Ls(notes), new Cat(notes, pixels, marks), new OutlineCommand(notes, marks), new Rg(notes, live ? pixels : null, marks),
-        new LinksCommand(notes), new Backlinks(notes), new GraphCommand(notes), new TagsCommand(notes), new BoardCommand(notes, now),
+        new LinksCommand(notes), new Backlinks(notes), new GraphCommand(notes), new TagsCommand(notes), new CalloutsCommand(notes, marks), new BoardCommand(notes, now),
         new CalendarCommand(notes, now, zone),
         new Head(notes, marks), new Tail(notes, marks), new Wc(notes), new Sort(notes, marks),
     ];
