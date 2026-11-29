@@ -59,7 +59,7 @@ export function CellView(props: { cell: Cell; errorOpen?: boolean; onToggleError
     case "date":
       return <DateCell v={cell.v} time={cell.time} />;
     case "duration":
-      return <>{durationWords(cell.ms)}</>;
+      return <>{durationWords(cell)}</>;
     case "list":
       return <ListCell items={cell.v} />;
     case "object":
@@ -94,7 +94,7 @@ function DateCell({ v, time }: { v: string; time: boolean }) {
   );
 }
 
-function ListCell({ items }: { items: Cell[] }) {
+function ListCell({ items }: { items: readonly Cell[] }) {
   if (items.length === 0) return null;
   const shown = items.slice(0, LIST_CHIPS);
   const more = items.length - shown.length;

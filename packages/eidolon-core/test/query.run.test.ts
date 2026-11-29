@@ -5,6 +5,7 @@ import { Base } from "../src/query/base";
 import { QueryNote } from "../src/query/note";
 import { Properties } from "../src/query/properties";
 import { PropertyTypes } from "../src/query/propertyTypes";
+import { Query } from "../src/query/query";
 import { toCell, toRun } from "../src/query/run";
 import { numberValue, regexValue, noteRefValue } from "../src/query/value";
 
@@ -46,5 +47,26 @@ describe("rows", () => {
   it("names the one table of a base without views", () => {
     const run = toRun(Base.parse("").run(null, notes, null, NOW), [], nowhere);
     expect([run.view, run.views, run.limit]).toEqual(["Table", ["Table"], null]);
+  });
+});
+
+describe("block", () => {
+  const content = "```base\nviews:\n  - type: table\n    name: A\n  - type: table\n    name: B\n```\ntext\n```base\nfilters: file.name == \"b\"\n```\n";
+  const query = Query.read(note("Q.md", content));
+  const notes = ["a.md", "b.md"].map((p) => note(p));
+
+  it("runs one base block of the note with its own views only", () => {
+    expect(query.viewNames).toEqual(["A", "B"]);
+    expect(query.block(0).viewNames).toEqual(["A", "B"]);
+    const second = query.block(1);
+    expect(second.viewNames).toEqual([]);
+    const result = second.run(null, new Map(), notes, NOW);
+    expect([result.view, result.rows.map((r) => r.note.path)]).toEqual(["Table", ["b.md"]]);
+  });
+
+  it("is the call error unknown-view for a block the note hasn't", () => {
+    for (const index of [2, -1, 0.5]) {
+      expect(() => query.block(index)).toThrow(expect.objectContaining({ code: "unknown-view" }) as unknown as Error);
+    }
   });
 });

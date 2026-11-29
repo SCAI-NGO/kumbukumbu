@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Adapted from chatsundere (apps/user-client/src/routes/app/projects/file.tsx)
-import { lazy, Suspense, useCallback, useContext, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
+import { lazy, Suspense, useCallback, useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, X } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -37,6 +37,10 @@ import { addProperty, findPropertyBlocks, frontmatterUnreadable, moveToPropertie
 import { parseProperties, splitFrontmatter } from "./properties";
 import PropertyHint, { CHANGED_ELSEWHERE, type MoveSaid } from "./PropertyHint";
 import { useStoredOpen } from "./propertiesOpen";
+import PropertyTypeMenu from "../queries/edit/PropertyTypeMenu";
+import { BaseYamlError, editFrontmatter, setIn } from "../queries/edit/baseYaml";
+import { declaredTypes, isBuiltIn, misfitsOf, uiTypeOf, useVaultPropertiesPort, withArticle, type VaultProperty } from "../queries/edit/vaultProperties";
+import { foldCase } from "eidolon-core/links/text";
 import { taskToggle } from "./taskToggle";
 import { createdPath } from "./wikiLinks";
 import { registerScrollTop, takeRestore } from "../update/apply";
@@ -642,6 +646,21 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
     },
     [rewrite],
   );
+  // A value that doesn't fit its type, written as what it already means (spec 5.8, T4): only that node changes.
+  const fixValue = useCallback(
+    async (key: string, value: string | number | boolean): Promise<string | null> => {
+      const done = await rewrite((content): { content: string } | { refused: string } => {
+        try {
+          return { content: editFrontmatter(content, (yaml) => setIn(yaml, [key], value)) };
+        } catch (e) {
+          if (e instanceof BaseYamlError) return { refused: "The properties at the top can't be changed here; change them in Write mode." };
+          throw e;
+        }
+      });
+      return "written" in done ? null : "text" in done ? done.text : done.refused;
+    },
+    [rewrite],
+  );
   const ruleNotice = useCallback(
     (line: number) => {
       const block = blocks.find((b) => b.start === line - 1);
@@ -800,6 +819,8 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
                 foldable={foldable}
                 onAdd={mayWrite && !preview ? () => useEditor.getState().setNoteTool("addProperty") : undefined}
                 onSuggestAgain={mayWrite && !preview && !notRelated.isPending ? suggestAgain : undefined}
+                vault={vaultOf(path)}
+                onFix={mayWrite && !preview ? fixValue : undefined}
               />
             )}
             <MarkdownView
@@ -847,6 +868,8 @@ export function Properties({
   foldable = false,
   onAdd,
   onSuggestAgain,
+  vault = "",
+  onFix,
 }: {
   yaml: string;
   changed: string | null;
@@ -855,9 +878,22 @@ export function Properties({
   onAdd?: () => void;
   /** Takes an entry out of `not-related`, so its note is suggested again; the chips get an (x) only with it. */
   onSuggestAgain?: (entry: string) => void;
+  /** The note's vault: where the vault reads its properties' types (spec 5.8), each name then opens its type menu. */
+  vault?: string;
+  /** Writes a value that doesn't fit its type as the one it already means (T4); the quick fix shows only with it. */
+  onFix?: (key: string, value: string | number | boolean) => Promise<string | null>;
 }) {
   const props = useMemo(() => parseProperties(yaml), [yaml]);
   const [open, setOpen] = useStoredOpen();
+  const port = useVaultPropertiesPort();
+  const { properties, refusal: typeRefusal } = port.use(vault);
+  const byName = useMemo(() => new Map([...(properties?.values() ?? [])].map((p) => [foldCase(p.name), p])), [properties]);
+  const misfits = useMemo(() => (properties ? misfitsOf(yaml, declaredTypes(properties)) : new Map()), [properties, yaml]);
+  const [menu, setMenu] = useState<string | null>(null);
+  const [fixSaid, setFixSaid] = useState<{ key: string; text: string } | null>(null);
+  const menuId = useId();
+  const nameButtons = useRef(new Map<string, HTMLButtonElement>());
+  const typed = (key: string): VaultProperty | undefined => (isBuiltIn(key) ? undefined : byName.get(foldCase(key)));
   const tint = changed ? { "data-changed": true, "data-writer": changed } : {};
   if (!props) {
     return (
@@ -892,9 +928,29 @@ export function Properties({
         {...tint}
         className={`${onAdd ? "mb-1" : "mb-4"} grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-[10px] border border-line bg-surface px-3.5 py-2.5 text-[14px] leading-[1.5]`}
       >
-        {props.map(({ key, value }, i) => (
+        {props.map(({ key, value }, i) => {
+          const type = typed(key);
+          const misfit = misfits.get(key);
+          const menuOpen = type !== undefined && menu === key;
+          return (
           <div key={`${i}${key}`} className="contents">
-            <dt className="truncate font-mono text-[12px] leading-[21px] text-muted">{key}</dt>
+            <dt className="truncate font-mono text-[12px] leading-[21px] text-muted">
+              {type ? (
+                <button
+                  type="button"
+                  ref={(el) => void (el ? nameButtons.current.set(key, el) : nameButtons.current.delete(key))}
+                  aria-label={`Type of ${key}`}
+                  aria-expanded={menuOpen}
+                  aria-controls={menuOpen ? `${menuId}-${i}` : undefined}
+                  onClick={() => setMenu(menuOpen ? null : key)}
+                  className={`max-w-full truncate rounded-[4px] text-left underline decoration-line underline-offset-4 focus-visible:outline-2 focus-visible:outline-accent ${menuOpen ? "text-accent-text" : ""}`}
+                >
+                  {key}
+                </button>
+              ) : (
+                key
+              )}
+            </dt>
             <dd className="min-w-0 break-words text-text-body">
               {key === "tags" && frontmatterTags(value).length > 0 ? (
                 <ul aria-label="Tags" className="flex flex-wrap gap-1">
@@ -932,9 +988,51 @@ export function Properties({
               ) : (
                 value || <span className="text-dim">—</span>
               )}
+              {type && uiTypeOf(type) === "semantic" && (
+                <span className="ml-2 rounded-full border border-line px-2 text-[11.5px] text-muted">meaning</span>
+              )}
+              {misfit && (
+                <span className="flex flex-wrap items-center gap-x-2 text-[12.5px] text-warning">
+                  <span>
+                    <span aria-hidden>⚠ </span>Not {withArticle(misfit.type)}. The vault reads {key} as {withArticle(misfit.type)}.
+                  </span>
+                  {misfit.fix !== null && onFix && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const failed = await onFix(key, misfit.fix!);
+                        setFixSaid(failed ? { key, text: failed } : null);
+                      }}
+                      className="font-bold text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
+                    >
+                      Read as {withArticle(misfit.type)}
+                    </button>
+                  )}
+                </span>
+              )}
+              {fixSaid?.key === key && (
+                <span role="alert" className="block text-[12.5px] text-warning">
+                  {fixSaid.text}
+                </span>
+              )}
             </dd>
+            {menuOpen && (
+              <div className="col-span-2">
+                <PropertyTypeMenu
+                  id={`${menuId}-${i}`}
+                  property={type}
+                  refusal={typeRefusal}
+                  onChange={(to) => port.setType(vault, type.name, to)}
+                  onClose={() => {
+                    setMenu(null);
+                    nameButtons.current.get(key)?.focus();
+                  }}
+                />
+              </div>
+            )}
           </div>
-        ))}
+          );
+        })}
       </dl>
       {onAdd && (
         <button
