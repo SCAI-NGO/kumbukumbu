@@ -2,64 +2,41 @@
 import { LayoutTemplate } from "lucide-react";
 import type { RefObject, SyntheticEvent } from "react";
 import { useVisualViewport } from "../hooks/useVisualViewport";
+import { setHeading, toggleBlock, toggleInline, toggleLink } from "./format";
 import { apply, type Edit } from "./textEdit";
 
 type Tool = { label: string; name: string; edit(value: string, start: number, end: number): Edit };
 
-/** Wraps the selection in `open` … `close` (keeping it selected), or puts the pair at the caret with the caret inside. */
-const wrap =
-  (open: string, close = open) =>
-  (value: string, start: number, end: number): Edit => ({
-    start,
-    end,
-    text: `${open}${value.slice(start, end)}${close}`,
-    selStart: start + open.length,
-    selEnd: end + open.length,
-  });
-
-/** Puts `prefix` in front of every line the selection touches (the caret's line without one). */
-const prefix =
-  (mark: string) =>
-  (value: string, start: number, end: number): Edit => {
-    const from = value.lastIndexOf("\n", start - 1) + 1;
-    const next = value.indexOf("\n", end);
-    const to = next < 0 ? value.length : next;
-    const lines = value.slice(from, to).split("\n");
-    return {
-      start: from,
-      end: to,
-      text: lines.map((l) => mark + l).join("\n"),
-      selStart: start + mark.length,
-      selEnd: end + mark.length * lines.length,
-    };
-  };
-
+// The same toggles as the editor toolbar's (format.ts): on a format that is there, a tap takes it off.
 const tools: Tool[] = [
-  { label: "[[ ]]", name: "Wiki link", edit: wrap("[[", "]]") },
-  { label: "##", name: "Heading", edit: prefix("## ") },
-  { label: "- [ ]", name: "Task", edit: prefix("- [ ] ") },
-  { label: "•", name: "List item", edit: prefix("- ") },
-  { label: "B", name: "Bold", edit: wrap("**") },
-  { label: "`", name: "Inline code", edit: wrap("`") },
-  { label: ">", name: "Quote", edit: prefix("> ") },
+  { label: "[[ ]]", name: "Wiki link", edit: toggleLink },
+  { label: "##", name: "Heading", edit: (v, s, e) => setHeading(v, s, e, 2) },
+  { label: "- [ ]", name: "Task", edit: (v, s, e) => toggleBlock(v, s, e, "task") },
+  { label: "•", name: "List item", edit: (v, s, e) => toggleBlock(v, s, e, "bullet") },
+  { label: "B", name: "Bold", edit: (v, s, e) => toggleInline(v, s, e, "bold") },
+  { label: "`", name: "Inline code", edit: (v, s, e) => toggleInline(v, s, e, "code") },
+  { label: ">", name: "Quote", edit: (v, s, e) => toggleBlock(v, s, e, "quote") },
 ];
 
 /** Keeps the focus (and the on-screen keyboard) in the textarea when a button is pressed. */
 const keepFocus = (e: SyntheticEvent) => e.preventDefault();
 
 /**
- * Write mode's bottom bar (MOBILE_EDITOR §4): insert or wrap at the caret, Insert template (workspace spec §4), and
- * Done. It sits above the keyboard; the row scrolls where its buttons don't fit.
+ * Write mode's bottom bar (MOBILE_EDITOR §4): formats at the caret, Insert template (workspace spec §4), and Done. It
+ * sits above the keyboard; the row scrolls where its buttons don't fit. On a desktop the editor toolbar above the text
+ * has the formats (`tools` false), and this bar keeps Insert template and Done.
  */
 export default function MarkdownToolbar({
   textarea,
   onChange,
+  tools: withTools = true,
   onDone,
   onTemplates,
   templatesOpen,
 }: {
   textarea: RefObject<HTMLTextAreaElement | null>;
   onChange(value: string): void;
+  tools?: boolean;
   onDone(): void;
   onTemplates(): void;
   /** Whether the templates' list is open, for the button's aria-expanded. */
@@ -80,7 +57,8 @@ export default function MarkdownToolbar({
       className="flex flex-none items-center gap-1.5 border-t border-line bg-surface px-2 pt-2 pb-[max(18px,env(safe-area-inset-bottom))]"
     >
       <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
-        {tools.map((tool) => (
+        {withTools &&
+          tools.map((tool) => (
           <button
             key={tool.name}
             type="button"

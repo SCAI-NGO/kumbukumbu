@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useCallback, useRef, useState, type KeyboardEvent } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import EditorToolbar from "./EditorToolbar";
+
+afterEach(cleanup);
+
+function Harness({ initial, onAttach = null, onFocus = () => {} }: { initial: string; onAttach?: (() => void) | null; onFocus?: () => void }) {
+  const [value, setValue] = useState(initial);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const keys = useRef<((e: KeyboardEvent) => void) | null>(null);
+  const onKeys = useCallback((h: (e: KeyboardEvent) => void) => (keys.current = h), []);
+  return (
+    <>
+      <EditorToolbar textarea={ref} onChange={setValue} onAttach={onAttach} focus={{ on: false, toggle: onFocus }} onRead={() => {}} onKeys={onKeys} />
+      <textarea aria-label="Markdown source" ref={ref} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => keys.current?.(e)} />
+    </>
+  );
+}
+
+function editor(text: string, start: number, end = start, props: Partial<Parameters<typeof Harness>[0]> = {}) {
+  render(<Harness initial={text} {...props} />);
+  const area = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Markdown source" });
+  area.focus();
+  area.setSelectionRange(start, end);
+  fireEvent.select(area);
+  return area;
+}
+
+describe("the editor toolbar", () => {
+  it("has the groups in the brief's order, and no table or formula button", () => {
+    editor("", 0);
+    const bar = screen.getByRole("toolbar", { name: "Formatting" });
+    expect(within(bar).getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual(["History", "Heading", "Inline", "Blocks", "Insert", "Cleanup"]);
+    expect(within(bar).queryByRole("button", { name: /table|formula|underline/i })).toBeNull();
+  });
+
+  it("names every button's shortcut in its tooltip", () => {
+    editor("", 0, 0, { onAttach: () => {} });
+    for (const button of within(screen.getByRole("toolbar")).getAllByRole("button")) expect(button.title).toMatch(/\((Ctrl|⌘)[^)]*\)$/);
+  });
+
+  it("shows bold on inside bold text, and takes it off", async () => {
+    const area = editor("a **bold** b", 6);
+    const bold = screen.getByRole("button", { name: "Bold" });
+    expect(bold).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(bold);
+    expect(area).toHaveValue("a bold b");
+    expect(bold).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("labels Heading ▾ with the line's level and changes it", async () => {
+    const area = editor("## Title", 4);
+    const heading = screen.getByRole("button", { name: "Block type: Heading 2" });
+    expect(heading).toHaveTextContent("H2");
+    await userEvent.click(heading);
+    await userEvent.click(screen.getByRole("menuitem", { name: /Heading 4/ }));
+    expect(area).toHaveValue("#### Title");
+    expect(screen.getByRole("button", { name: "Block type: Heading 4" })).toBeInTheDocument();
+  });
+
+  it("shows ¶ on a paragraph", () => {
+    editor("text", 2);
+    expect(screen.getByRole("button", { name: "Block type: Paragraph" })).toHaveTextContent("¶");
+  });
+
+  it("offers question among Obsidian's callout types and writes it as Markdown", async () => {
+    const area = editor("", 0);
+    await userEvent.click(screen.getByRole("button", { name: "Callout" }));
+    const names = screen.getAllByRole("menuitem").map((i) => i.textContent);
+    for (const type of ["Note", "Question", "Tip", "Warning", "Danger", "Quote"]) expect(names.some((n) => n?.startsWith(type))).toBe(true);
+    await userEvent.click(screen.getByRole("menuitem", { name: /Question/ }));
+    expect(area).toHaveValue("> [!question]\n> ");
+  });
+
+  it("formats by its shortcuts while the caret is in the note", () => {
+    const area = editor("word", 2);
+    fireEvent.keyDown(area, { key: "b", code: "KeyB", ctrlKey: true });
+    expect(area).toHaveValue("**word**");
+    fireEvent.keyDown(area, { key: "*", code: "Digit8", ctrlKey: true, shiftKey: true });
+    expect(area).toHaveValue("- **word**");
+    fireEvent.keyDown(area, { key: "*", code: "Digit8", ctrlKey: true, shiftKey: true });
+    fireEvent.keyDown(area, { key: "3", code: "Digit3", ctrlKey: true });
+    expect(area).toHaveValue("### **word**");
+  });
+
+  it("toggles focus mode by its button and its shortcut", async () => {
+    const onFocus = vi.fn();
+    const area = editor("", 0, 0, { onFocus });
+    await userEvent.click(screen.getByRole("button", { name: "Focus mode" }));
+    fireEvent.keyDown(area, { key: "Enter", code: "Enter", ctrlKey: true, shiftKey: true });
+    expect(onFocus).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers Attachment only where files may be uploaded", () => {
+    editor("", 0);
+    expect(screen.queryByRole("button", { name: "Attachment" })).toBeNull();
+    cleanup();
+    const onAttach = vi.fn();
+    editor("", 0, 0, { onAttach });
+    fireEvent.click(screen.getByRole("button", { name: "Attachment" }));
+    expect(onAttach).toHaveBeenCalled();
+  });
+});

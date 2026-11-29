@@ -14,7 +14,7 @@ import { useNotRelated } from "../api/similar";
 import { usePublications } from "../api/publications";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
 import { secondaryButtonClass } from "../components/form";
-import { useDialog } from "../hooks/useDialog";
+import { topDialog, useDialog } from "../hooks/useDialog";
 import { useErrorTextFor, useUnnamedVault } from "../discreet/errorText";
 import { previewSide, useEditor, writingSide, type Live, type Side } from "../state/editor";
 import TagChip from "../tags/TagChip";
@@ -25,7 +25,7 @@ import AgentBanner, { ago, shownWriter, useAgentChange, useAgentHighlight } from
 import { storedAutoRefresh } from "./autoRefresh";
 import { BarButton, ChangeText, ElsewhereBar, GoneText, useChangedElsewhere, useTimeout } from "./ChangedElsewhere";
 import { changedLines } from "./lineDiff";
-import { clickToSource } from "./clickToSource";
+import { clickToSource, lineStart } from "./clickToSource";
 import BacklinksList from "./BacklinksList";
 import { findBlock } from "./blocks";
 import MarkdownView, { type Highlight } from "./MarkdownView";
@@ -486,6 +486,53 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
     }, DOUBLE_CLICK_MS);
   };
 
+  // Write at the point double-clicked (Chris, 2026-11-29), in any pane; a single click does it only where `clickToWrite`
+  // says so. It waits a double click's time for a third click, which selects the paragraph to copy and starts nothing.
+  const writeAtDouble = (e: MouseEvent) => {
+    clearTimeout(waiting.current);
+    if (!writeOn || !note.data || !article.current || e.button !== 0 || (e.target instanceof Element && e.target.closest(OWN_CLICK))) return;
+    const offset = clickToSource(content, article.current, e.clientX, e.clientY);
+    if (offset === null) return;
+    const y = e.clientY;
+    waiting.current = setTimeout(() => {
+      if (useEditor.getState().focused !== side) return;
+      window.getSelection()?.removeAllRanges();
+      void useEditor.getState().writeHere({ path, offset, y });
+    }, DOUBLE_CLICK_MS);
+  };
+
+  // Ctrl+E (Cmd+E) in Read mode: Write, the caret at the first block in view and that block where it was on screen.
+  // The editor's own Ctrl+E goes back. The focused pane's only; not with a dialog open.
+  useEffect(() => {
+    if (mode !== "read" || !focusedHere || !writeOn || !note.data) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.defaultPrevented || topDialog()) return;
+      if (e.key.toLowerCase() !== "e" && e.code !== "KeyE") return;
+      e.preventDefault();
+      const box = scroller.current?.getBoundingClientRect();
+      const first = box && [...(article.current?.querySelectorAll<HTMLElement>("[data-line]") ?? [])].find((b) => !b.closest(".k-embed") && b.getBoundingClientRect().bottom > box.top);
+      if (!box || !first) return void startWrite();
+      const offset = lineStart(content, Number(first.dataset.line));
+      void useEditor.getState().writeHere({ path, offset, y: Math.max(first.getBoundingClientRect().top, box.top) });
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [mode, focusedHere, writeOn, note.data, content, path]);
+
+  // Back in Read mode from Write: the caret's line's block at the height the caret was, found by the source line.
+  useLayoutEffect(() => {
+    const from = useEditor.getState().readFrom;
+    if (mode !== "read" || !from || from.path !== path || from.side !== side || !scroller.current || !article.current) return;
+    useEditor.getState().setReadFrom(null);
+    if (Date.now() - from.at > 3000) return;
+    let target: HTMLElement | undefined;
+    for (const e of article.current.querySelectorAll<HTMLElement>("[data-line]")) {
+      const n = Number(e.dataset.line);
+      if (n <= from.line && (!target || n > Number(target.dataset.line)) && !e.closest(".k-embed")) target = e;
+    }
+    if (target) scroller.current.scrollTop += target.getBoundingClientRect().top - from.y;
+  }, [mode, note.data]);
+
   const jump = (line: number) => {
     useEditor.getState().setNoteTool(null);
     [...(article.current?.querySelectorAll<HTMLElement>(headingLines) ?? [])].find((h) => Number(h.dataset.line) === line)?.scrollIntoView({ block: "start" });
@@ -708,8 +755,9 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
         ref={scroller}
         {...dropTarget}
         onScroll={panel ? readAt : undefined}
-        onMouseDown={clickToWrite ? pressed : undefined}
+        onMouseDown={mode === "read" ? pressed : undefined}
         onClick={clickToWrite ? writeHere : undefined}
+        onDoubleClick={mode === "read" ? writeAtDouble : undefined}
         className={`min-h-0 flex-1 overflow-y-auto px-[22px] pt-[22px] pb-7 ${dropping ? "outline-2 -outline-offset-4 outline-dashed outline-accent" : ""}`}>
         {/* A note with its own H1 would show two titles; the page keeps exactly one. */}
         {/* Nor one made from the path of a missing note whose vault the list doesn't name (a hidden one's bookmark). */}

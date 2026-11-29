@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useBlocker, type BlockerFunction, type Location } from "react-router-dom";
 import { versionOf } from "eidolon-core/engine/version";
 import { api, HttpError, isRefusal } from "../api/client";
-import { useSaveNote, type NoteView } from "../api/notes";
+import { useMayChange, useSaveNote, type NoteView } from "../api/notes";
 import { besideOf, folderOf, inVault, titleOf, vaultOf } from "../api/paths";
 import { goneVault, useDiscreet } from "../discreet/state";
 import { LeaveDialog } from "../components/shownOnce";
 import { createOffline, offlineWrites, useNotKeptHere, useOfflineDraft } from "../offline/writing";
+import { useDesktop } from "../hooks/useDesktop";
 import { topDialog } from "../hooks/useDialog";
+import { useOffline } from "../offline/mode";
 import { PaneSide, useOpenNote } from "../shell/openInPane";
 import { useEditor, type Pane, type Side } from "../state/editor";
 import { useSession } from "../state/session";
@@ -17,10 +19,12 @@ import { isWindowLocation, useWindows } from "../windows/store";
 import { lineStart } from "./clickToSource";
 import { BarButton, ChangeText, ElsewhereBar, GoneText, type useChangedElsewhere } from "./ChangedElsewhere";
 import ConflictToast, { ConflictDiff } from "./ConflictToast";
+import EditorToolbar from "./EditorToolbar";
 import { useLinkCompletion } from "./LinkCompletion";
 import MarkdownToolbar from "./MarkdownToolbar";
 import { cancelRename, scheduleRename } from "./nameFromHeading";
 import TemplateList from "./TemplateList";
+import { apply } from "./textEdit";
 import { useAutosave } from "./useAutosave";
 
 /** Where the line below a note's heading starts, when the note (after its frontmatter) is that heading alone; else null. */
@@ -174,6 +178,30 @@ export default function MarkdownEditor({
     if (fresh && offer({ content: fresh.content, version: fresh.version })) setDiff(true);
   };
   const completion = useLinkCompletion(path, textarea, change);
+  // From the desktop breakpoint on, the editor toolbar sits above the text; the bar below keeps Templates and Done.
+  const desktop = useDesktop();
+  const toolbarKeys = useRef<((e: ReactKeyboardEvent) => void) | null>(null);
+  const onToolbarKeys = useCallback((handler: (e: ReactKeyboardEvent) => void) => {
+    toolbarKeys.current = handler;
+  }, []);
+  const focusMode = useEditor((s) => s.focusMode);
+  useEffect(() => () => useEditor.getState().setFocusMode(false), []);
+  // Attachment: the files picked go into the note's folder by way of the upload sheet, and those written are embedded
+  // at the caret, one per line, as Obsidian writes them.
+  const offline = useOffline();
+  const uploads = useMayChange(path, true) && !offline;
+  const picker = useRef<HTMLInputElement>(null);
+  const attach = (files: FileList | null) => {
+    if (!files?.length) return;
+    const picked = [...files].map((file) => ({ path: file.name, file }));
+    useEditor.getState().openUpload(folderOf(path), picked, true, (paths) => {
+      const area = textarea.current;
+      if (!area) return;
+      const at = area.selectionEnd;
+      const text = paths.map((p) => `![[${p}]]`).join("\n");
+      apply(area, { start: at, end: at, text, selStart: at + text.length, selEnd: at + text.length }, change);
+    });
+  };
   const templates = useEditor((s) => s.templates);
   // Why a template's properties weren't added, until the list is opened again.
   const [templateHint, setTemplateHint] = useState<string | null>(null);
@@ -206,6 +234,17 @@ export default function MarkdownEditor({
     const caret = caretOf(area);
     area.scrollTop += caret.top - (at.y - (caret.bottom - caret.top) / 2);
   }, []);
+
+  // Leaving Write mode: Read mode shows the caret's line where the caret was on screen.
+  useLayoutEffect(
+    () => () => {
+      const area = textarea.current;
+      if (!area?.isConnected) return;
+      const line = area.value.slice(0, area.selectionStart).split("\n").length;
+      useEditor.getState().setReadFrom({ path, side, line, y: caretOf(area).top, at: Date.now() });
+    },
+    [path, side],
+  );
 
   useEffect(() => {
     useEditor.getState().setCaretAt(() => caretOf(textarea.current!));
@@ -299,7 +338,9 @@ export default function MarkdownEditor({
     // Ctrl+S (Cmd+S on a Mac) is Done, not the browser's Save page: a failed save or a conflict keeps Write mode, as
     // Done does. With a dialog open over the editor it does nothing new.
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "s" || topDialog()) return;
+      // Ctrl+E (Cmd+E) toggles Read and Write, as in Obsidian: here it is Read, the way Done goes.
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || topDialog()) return;
+      if (e.key.toLowerCase() !== "s" && e.key.toLowerCase() !== "e" && e.code !== "KeyE") return;
       e.preventDefault();
       void useEditor.getState().endWrite();
     };
@@ -399,6 +440,29 @@ export default function MarkdownEditor({
           <ChangeText change={newer} write />
         </ElsewhereBar>
       )}
+      {desktop && (
+        <>
+          <EditorToolbar
+            textarea={textarea}
+            onChange={change}
+            onAttach={uploads ? () => picker.current?.click() : null}
+            focus={{ on: focusMode, toggle: () => useEditor.getState().setFocusMode(!focusMode) }}
+            onRead={() => void useEditor.getState().endWrite()}
+            onKeys={onToolbarKeys}
+          />
+          <input
+            ref={picker}
+            type="file"
+            multiple
+            hidden
+            aria-label="Attachment"
+            onChange={(e) => {
+              attach(e.target.files);
+              e.target.value = "";
+            }}
+          />
+        </>
+      )}
       <label htmlFor="markdown-source" className="sr-only">
         Markdown source
       </label>
@@ -414,7 +478,10 @@ export default function MarkdownEditor({
           completion.follow();
           publish();
         }}
-        onKeyDown={completion.onKeyDown}
+        onKeyDown={(e) => {
+          completion.onKeyDown(e);
+          toolbarKeys.current?.(e);
+        }}
         {...completion.textareaProps}
         onBlur={() => saveNow()}
         spellCheck={false}
@@ -446,7 +513,7 @@ export default function MarkdownEditor({
           onLeave={discard}
         />
       )}
-      <MarkdownToolbar textarea={textarea} onChange={change} onDone={() => void useEditor.getState().endWrite()} onTemplates={toggleTemplates} templatesOpen={templates} />
+      <MarkdownToolbar textarea={textarea} onChange={change} tools={!desktop} onDone={() => void useEditor.getState().endWrite()} onTemplates={toggleTemplates} templatesOpen={templates} />
     </>
   );
 }

@@ -773,19 +773,29 @@ describe("write follows the click", () => {
     }
   });
 
-  // Double click to select a word, triple for the paragraph: the most common way to copy, which the split view serves.
-  for (const [what, clicks] of [["a double click", 2], ["a triple click", 3]] as const) {
-    it(`switches nothing for ${what}, which selects`, async () => {
-      await split();
-      const p = see("right");
-      for (let n = 1; n <= clicks; n++) click(p, 0, n);
-      fireEvent.dblClick(p, { clientX: 40, clientY: 200, detail: 2 });
-      await pause();
-      expect(source("right")).toBeNull();
-      // Focused by the pointer down, but reading.
-      expect(useEditor.getState()).toMatchObject({ focused: "right", panes: { left: { mode: "read" }, right: { mode: "read" } }, writeAt: null });
-    });
-  }
+  it("starts Write mode at a double click, the caret where it was", async () => {
+    await split();
+    const p = see("right");
+    for (let n = 1; n <= 2; n++) click(p, 0, n);
+    fireEvent.dblClick(p, { clientX: 40, clientY: 200, detail: 2 });
+    await pause();
+    await waitFor(() => expect(source("right")).not.toBeNull());
+    expect(source("right")!.selectionStart).toBe(SEE);
+  });
+
+  // Triple click for the paragraph, the common way to copy one: its third press calls the double click's Write off.
+  it("switches nothing for a triple click, which selects", async () => {
+    await split();
+    const p = see("right");
+    click(p, 0, 1);
+    click(p, 0, 2);
+    fireEvent.dblClick(p, { clientX: 40, clientY: 200, detail: 2 });
+    click(p, 0, 3);
+    await pause();
+    expect(source("right")).toBeNull();
+    // Focused by the pointer down, but reading.
+    expect(useEditor.getState()).toMatchObject({ focused: "right", panes: { left: { mode: "read" }, right: { mode: "read" } }, writeAt: null });
+  });
 
   it("switches nothing where the other pane is pressed while it waits: that pane keeps the focus", async () => {
     await split();
