@@ -7,13 +7,23 @@ import MarkdownToolbar from "./MarkdownToolbar";
 
 afterEach(cleanup);
 
-function Harness({ initial, onDone = () => {} }: { initial: string; onDone?: () => void }) {
+function Harness({
+  initial,
+  onDone = () => {},
+  onBlock = () => {},
+  here = { table: false, formula: false },
+}: {
+  initial: string;
+  onDone?: () => void;
+  onBlock?: (kind: "table" | "formula") => void;
+  here?: { table: boolean; formula: boolean };
+}) {
   const [value, setValue] = useState(initial);
   const ref = useRef<HTMLTextAreaElement>(null);
   return (
     <>
       <textarea aria-label="Markdown source" ref={ref} value={value} onChange={(e) => setValue(e.target.value)} />
-      <MarkdownToolbar textarea={ref} onChange={setValue} onDone={onDone} onTemplates={() => {}} templatesOpen={false} />
+      <MarkdownToolbar textarea={ref} onChange={setValue} onDone={onDone} onTemplates={() => {}} templatesOpen={false} here={here} onBlock={onBlock} />
     </>
   );
 }
@@ -76,7 +86,7 @@ describe("the Markdown toolbar", () => {
 
   it("keeps the focus in the textarea: its buttons cancel pointerdown and mousedown", () => {
     editor("x", 0);
-    for (const name of ["Wiki link", "Heading", "Task", "List item", "Bold", "Inline code", "Quote", "Done"]) {
+    for (const name of ["Wiki link", "Heading", "Task", "List item", "Bold", "Inline code", "Quote", "Insert table", "Insert formula", "Done"]) {
       const button = screen.getByRole("button", { name });
       for (const make of [createEvent.pointerDown, createEvent.mouseDown]) {
         const event = make(button);
@@ -84,6 +94,38 @@ describe("the Markdown toolbar", () => {
         expect(event.defaultPrevented).toBe(true);
       }
     }
+  });
+
+  it("offers to insert a table and a formula before Insert template, where the caret is in neither", async () => {
+    const onBlock = vi.fn();
+    render(<Harness initial="" onBlock={onBlock} />);
+    const names = [...screen.getByRole("toolbar", { name: "Markdown" }).querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? b.textContent);
+    expect(names.slice(-4)).toEqual(["Insert table", "Insert formula", "Insert template", "Done"]);
+    for (const name of ["Insert table", "Insert formula"]) {
+      const button = screen.getByRole("button", { name });
+      expect(button).toHaveAttribute("aria-pressed", "false");
+      expect(button).toHaveAttribute("title", name);
+      expect(button.className).not.toContain("bg-accent/15");
+    }
+    await userEvent.click(screen.getByRole("button", { name: "Insert formula" }));
+    expect(onBlock).toHaveBeenCalledWith("formula");
+  });
+
+  it("offers to edit the block the caret is in, highlighted, its title naming Alt+Enter", async () => {
+    const onBlock = vi.fn();
+    render(<Harness initial="" onBlock={onBlock} here={{ table: true, formula: false }} />);
+    const table = screen.getByRole("button", { name: "Edit table" });
+    expect(table).toHaveAttribute("aria-pressed", "true");
+    expect(table).toHaveAttribute("title", "Edit table (Alt+Enter)");
+    expect(table.className).toContain("bg-accent/15");
+    expect(screen.getByRole("button", { name: "Insert formula" })).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(table);
+    expect(onBlock).toHaveBeenCalledWith("table");
+    cleanup();
+    vi.stubGlobal("navigator", { ...navigator, platform: "MacIntel" });
+    render(<Harness initial="" here={{ table: false, formula: true }} />);
+    expect(screen.getByRole("button", { name: "Edit formula" })).toHaveAttribute("title", "Edit formula (⌥+Enter)");
+    vi.unstubAllGlobals();
   });
 
   it("has 44 px targets with accessible names, and Done", async () => {

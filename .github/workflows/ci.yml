@@ -99,6 +99,8 @@ jobs:
       # The Eidolon core, the client-side data layer, with its boundary check (offline mode design §2a).
       - run: pnpm -C ../packages/eidolon-core test
       - run: pnpm -C ../packages/eidolon-core build
+      # The published package builds and every entry point loads in plain Node (Eidolon library design §4).
+      - run: pnpm -C ../packages/eidolon-core package
       # Diagrams drawn by the real Mermaid in Chromium, which the unit tests (jsdom) can't do.
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:diagrams

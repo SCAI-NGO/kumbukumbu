@@ -1,7 +1,7 @@
 {
   "name": "eidolon-core",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.1",
   "description": "The client-side data layer of Kumbu²: sync and the sealed store, and later the local index and the tools.",
   "type": "module",
   "license": "LGPL-3.0-or-later",
@@ -10,7 +10,8 @@
   },
   "scripts": {
     "build": "tsc --noEmit && tsc --noEmit -p test",
-    "test": "vitest run"
+    "test": "vitest run",
+    "package": "node scripts/package.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

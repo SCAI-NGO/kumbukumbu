@@ -18,6 +18,9 @@ import { presenceKey, useSyncStatus } from "../state/sync";
 import { resetRenames } from "./nameFromHeading";
 import { fakeApi, json, navigateAway, noContent, renderApp, user } from "../test/app";
 
+// The formula editor's field, which jsdom can't lay out.
+vi.mock("mathlive", () => import("./blocks/mathliveFake"));
+
 beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
 afterEach(() => {
   cleanup();
@@ -670,6 +673,106 @@ describe("Done", () => {
     expect(await screen.findByRole("checkbox", { name: "new task" })).toBeInTheDocument();
     await wait(100);
     expect(queryClient.getQueryData<{ version: string }>(["note", PLAN])?.version).toBe("v2");
+  });
+});
+
+describe("The block editors", () => {
+  const withTable = "# Plan\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nAfter $x$.";
+  const inTable = withTable.indexOf("| 1");
+
+  /** Write mode on the note with a table, the caret put at `caret` and left to rest. */
+  async function writeAt(caret: number) {
+    editorApi([ok], () => json(200, noteView(PLAN, withTable, "v1")));
+    const opened = await openInWrite();
+    const area = editorBox();
+    area.setSelectionRange(caret, caret);
+    fireEvent.select(area);
+    await wait(300);
+    return { ...opened, area };
+  }
+
+  it("the bar follows the caret into a table and a formula, once it rests", async () => {
+    const { area } = await writeAt(0);
+    expect(screen.getByRole("button", { name: "Insert table" })).toHaveAttribute("aria-pressed", "false");
+    area.setSelectionRange(inTable, inTable);
+    fireEvent.select(area);
+    expect(screen.queryByRole("button", { name: "Edit table" })).not.toBeInTheDocument();
+    await wait(300);
+    expect(screen.getByRole("button", { name: "Edit table" })).toHaveAttribute("aria-pressed", "true");
+    area.setSelectionRange(withTable.length - 3, withTable.length - 3);
+    fireEvent.select(area);
+    await wait(300);
+    expect(screen.getByRole("button", { name: "Insert table" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit formula" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("Edit table opens the table, Done writes it into the note, the caret after it", async () => {
+    const { u, area } = await writeAt(inTable);
+    await u.click(screen.getByRole("button", { name: "Edit table" }));
+    const cell = screen.getByRole("textbox", { name: "B2" });
+    expect(cell).toHaveValue("2");
+    await u.type(cell, "x");
+    await u.click(within(screen.getByRole("dialog", { name: "Table" })).getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("dialog", { name: "Table" })).not.toBeInTheDocument();
+    expect(area).toHaveValue(withTable.replace("| 1 | 2 |", "| 1 | 2x |"));
+    expect(area).toHaveFocus();
+    const end = withTable.indexOf("\n\nAfter") + 1;
+    expect([area.selectionStart, area.selectionEnd]).toEqual([end, end]);
+  });
+
+  it("Insert table writes a new table after the caret's line, with blank lines around it, the caret after it", async () => {
+    const { u, area } = await writeAt(3);
+    await u.click(screen.getByRole("button", { name: "Insert table" }));
+    await u.type(screen.getByRole("textbox", { name: "A1" }), "Name");
+    await u.click(within(screen.getByRole("dialog", { name: "Table" })).getByRole("button", { name: "Done" }));
+    const inserted = "| Name |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |";
+    expect(area).toHaveValue(withTable.replace("# Plan\n", `# Plan\n\n${inserted}\n`));
+    const end = "# Plan\n\n".length + inserted.length;
+    expect([area.selectionStart, area.selectionEnd]).toEqual([end, end]);
+  });
+
+  it("Insert table left with every cell empty inserts nothing", async () => {
+    const { u, area } = await writeAt(3);
+    await u.click(screen.getByRole("button", { name: "Insert table" }));
+    await u.click(within(screen.getByRole("dialog", { name: "Table" })).getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("dialog", { name: "Table" })).not.toBeInTheDocument();
+    expect(area).toHaveValue(withTable);
+  });
+
+  it("Cancel leaves the note as it was, the caret where it was", async () => {
+    const { u, area } = await writeAt(inTable);
+    await u.click(screen.getByRole("button", { name: "Edit table" }));
+    await u.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(area).toHaveValue(withTable);
+    expect(area).toHaveFocus();
+    expect([area.selectionStart, area.selectionEnd]).toEqual([inTable, inTable]);
+  });
+
+  it("Insert formula opens the editor on the selection", async () => {
+    const { u, area } = await writeAt(0);
+    area.setSelectionRange(2, 6);
+    await u.click(screen.getByRole("button", { name: "Insert formula" }));
+    const popover = screen.getByRole("dialog", { name: "Formula" });
+    await u.click(within(popover).getByRole("button", { name: "LaTeX" }));
+    expect(within(popover).getByRole("textbox", { name: "LaTeX" })).toHaveValue("Plan");
+  });
+
+  it("Alt+Enter opens the block at the caret", async () => {
+    const { area } = await writeAt(withTable.length - 3);
+    expect(fireEvent.keyDown(area, { key: "Enter", code: "Enter", altKey: true })).toBe(false);
+    const popover = screen.getByRole("dialog", { name: "Formula" });
+    fireEvent.click(within(popover).getByRole("button", { name: "LaTeX" }));
+    expect(within(popover).getByRole("textbox", { name: "LaTeX" })).toHaveValue("x");
+  });
+
+  it("Alt+Enter where the caret is in no block is let through, and so is Ctrl+Alt+Enter in one", async () => {
+    const { area } = await writeAt(0);
+    expect(fireEvent.keyDown(area, { key: "Enter", code: "Enter", altKey: true })).toBe(true);
+    area.setSelectionRange(inTable, inTable);
+    expect(fireEvent.keyDown(area, { key: "Enter", code: "Enter", altKey: true, ctrlKey: true })).toBe(true);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(fireEvent.keyDown(area, { key: "Enter", code: "Enter", altKey: true })).toBe(false);
+    expect(screen.getByRole("dialog", { name: "Table" })).toBeInTheDocument();
   });
 });
 

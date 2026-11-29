@@ -37,7 +37,9 @@ public sealed class RekeyTests(MongoFixture fixture) : IAsyncDisposable
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private readonly IMongoDatabase _db = fixture.NewDatabase();
-    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 10, 26, 9, 0, 0, TimeSpan.Zero));
+    // Yesterday rather than a fixed day: the trash and the move records have 30-day TTL indexes, and an entry written
+    // at a fixed day outlives them a month on, so MongoDB's TTL monitor may take it while a test counts the documents.
+    private readonly FakeTimeProvider _time = new(new DateTimeOffset(DateTime.UtcNow.Date.AddDays(-1).AddHours(9), TimeSpan.Zero));
     private readonly Argon2Kdf _kdf = new(new Argon2Parameters(MemoryKiB: 1024, Iterations: 1, Parallelism: 1));
     private readonly CapturedLog _log = new();
     private readonly FakeEmbedder _remote = new(model: "remote-1", dimensions: 8);

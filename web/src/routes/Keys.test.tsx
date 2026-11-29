@@ -596,7 +596,8 @@ describe("Keys in a window", () => {
 
     await act(() => router.navigate(-1));
     await userEvent.click(screen.getByRole("button", { name: "Leave without it" }));
-    expect(screen.queryByRole("dialog", { name: "Settings" })).not.toBeInTheDocument();
+    // Leaving goes on with the blocked navigation, which renders after the click has returned.
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Settings" })).not.toBeInTheDocument());
     expect(router.state.location.pathname).toBe("/");
   });
 });
