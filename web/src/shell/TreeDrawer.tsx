@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Archive, CalendarClock, CalendarDays, Camera, ChevronRight, CircleUserRound, Columns2, Download, Ellipsis, Eye, EyeOff, FilePlus, Flag, Folder, FolderInput, FolderMinus, FolderPlus, History, Images, Link2, LogOut, Pencil, Settings, Sparkles, SquareKanban, SquareTerminal, Trash2, Upload, Users, Waypoints } from "lucide-react";
+import { Archive, CalendarClock, CalendarDays, Camera, ChevronRight, CircleHelp, CircleUserRound, Columns2, Download, Ellipsis, Eye, EyeOff, FilePlus, Flag, Folder, FolderInput, FolderMinus, FolderPlus, History, Images, Link2, LogOut, Pencil, Settings, Sparkles, SquareKanban, SquareTerminal, Trash2, Upload, Users, Waypoints } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
@@ -32,7 +32,7 @@ import { goneVault, useDiscreet } from "../discreet/state";
 import { useEditor } from "../state/editor";
 import { useWide } from "../hooks/useWide";
 import { useOpenNote } from "./openInPane";
-import { consoleShortcut } from "./useConsoleShortcut";
+import { labelOf } from "../shortcuts/registry";
 import { isPhone } from "../update/InstallHint";
 import { extOf, photoName } from "../upload/photoName";
 import { useSession } from "../state/session";
@@ -515,12 +515,16 @@ function AccountRow() {
         <Settings size={16} aria-hidden className="text-muted" />
         Settings …
       </Link>
-      <div role="group" aria-label="Console and sign-out" className="mt-1 flex items-center justify-between border-t border-line pt-1">
-        <Link to="/console" {...reach} {...(offline ? {} : { title: `Console (${consoleShortcut})` })} className={link}>
+      <div role="group" aria-label="Help, console and sign-out" className="mt-1 flex items-center border-t border-line pt-1">
+        {/* The keyboard's shortcuts for now; a manual later. It needs no connection. */}
+        <Link to="/shortcuts" onClick={close} aria-label="Keyboard shortcuts" title={`Keyboard shortcuts (${labelOf("shortcuts")})`} className={`${link} justify-center`}>
+          <CircleHelp size={16} aria-hidden className="text-muted" />
+        </Link>
+        <Link to="/console" {...reach} {...(offline ? {} : { title: `Console (${labelOf("console")})` })} className={link}>
           <SquareTerminal size={16} aria-hidden className="text-muted" />
           Console
         </Link>
-        <button type="button" onClick={() => void signOut()} className={link}>
+        <button type="button" onClick={() => void signOut()} className={`${link} ml-auto`}>
           <LogOut size={16} aria-hidden className="text-muted" />
           Sign out
         </button>

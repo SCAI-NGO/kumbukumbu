@@ -506,13 +506,16 @@ describe("the shell", () => {
     signedInApi({ "GET /api/session": () => json(200, { user: who, previousSignInAt: null, publishEnabled: true }) }, who);
     renderApp("/notes/Work/inbox.md");
     const account = within(await openDrawer()).getByRole("navigation", { name: "Account" });
-    expect(within(account).getAllByRole("link").map((l) => [l.textContent, l.getAttribute("href")])).toEqual([
+    expect(within(account).getAllByRole("link").map((l) => [l.getAttribute("aria-label") ?? l.textContent, l.getAttribute("href")])).toEqual([
       ["What's on", "/me/whats-on"],
       ["Me …", "/me/whats-on"],
       ["Settings …", "/settings/appearance"],
+      ["Keyboard shortcuts", "/shortcuts"],
       ["Console", "/console"],
     ]);
-    const utility = within(account).getByRole("group", { name: "Console and sign-out" });
+    const utility = within(account).getByRole("group", { name: "Help, console and sign-out" });
+    // The ? first, bottom left.
+    expect(within(utility).getAllByRole("link")[0]).toHaveAccessibleName("Keyboard shortcuts");
     expect(within(utility).getByRole("link", { name: "Console" })).toBeInTheDocument();
     expect(within(utility).getByRole("button", { name: "Sign out" })).toBeInTheDocument();
     // Their homes are the Settings and Me windows now.
@@ -524,6 +527,7 @@ describe("the shell", () => {
     ["Me …", "Me"],
     ["Settings …", "Settings"],
     ["Console", "Console"],
+    ["Keyboard shortcuts", "Keyboard shortcuts"],
   ] as const)("closes the drawer when %s is followed, and ✕ hands the focus back to the file tree's button", async (link, title) => {
     signedInApi();
     renderApp("/notes/Work/inbox.md");
