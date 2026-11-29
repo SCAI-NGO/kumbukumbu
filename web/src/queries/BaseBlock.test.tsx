@@ -215,6 +215,13 @@ describe("BaseBlock", () => {
     expect(await screen.findByText("Needs a connection")).toBeInTheDocument();
   });
 
+  it("says a vault not kept on this device needs a connection, in the router's words", async () => {
+    const message = "This vault isn't kept on this device: its queries run when you're online.";
+    show(fixture({ failure: { code: "offline", message, position: null, param: null } }));
+    expect(await screen.findByText("Needs a connection")).toBeInTheDocument();
+    expect(screen.getByText(message)).toBeInTheDocument();
+  });
+
   it("says when the device's copy is behind", async () => {
     show(fixture({ views: { Table: viewRun(projects, { asOf: "2026-11-29T20:05:00" }) } }));
     expect(await screen.findByText(/as of 20:05/)).toBeInTheDocument();
