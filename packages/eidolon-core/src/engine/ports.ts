@@ -4,8 +4,14 @@
 export type Version = string; // 12 hex chars
 /** What a path holds on a server with attachments; a server without them gives no kind. "folder": a folder marker. */
 export type FileKind = "note" | "image" | "pdf" | "folder";
-/** `size`: an attachment's bytes, from a server at 0.6.0 or newer, which keeps files larger than the plugin reads. */
-export interface RemoteEntry { path: string; version: Version | null; kind?: FileKind; size?: number; } // vault-relative path; null = deleted
+/**
+ * `size`: an attachment's bytes, from a server at 0.6.0 or newer, which keeps files larger than the plugin reads.
+ * `createdAt`, `writtenAt`: when the file came into being and was last written in Kumbu² (ISO, UTC), from a server at
+ * 0.8.0 or newer; a query's file.ctime and file.mtime.
+ */
+export interface RemoteEntry {
+  path: string; version: Version | null; kind?: FileKind; size?: number; createdAt?: string; writtenAt?: string; // vault-relative path; null = deleted
+}
 export interface VersionsAnswer {
   full: boolean; entries: RemoteEntry[]; cursor: string; state: string | null; damaged: number; unchanged: boolean;
   /** The server keeps attachments: it lists them, and serves them through readFile, putFile and removeFile. */
