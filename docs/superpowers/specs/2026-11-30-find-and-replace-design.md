@@ -32,7 +32,7 @@ expressions and their groups, and gives the agents the same powers, because it i
 ## Anti-goals
 
 - A replace that changes some notes and not others because one changed meanwhile: it stays all or nothing.
-- A pattern that hangs the server (ReDoS): every match has a time limit.
+- A pattern that hangs the server (ReDoS): every match has a time limit, and the whole scan one too (below).
 - What the preview shows differing from what is applied: the vault preview and the apply run the same server code.
 
 ## Approaches
@@ -50,9 +50,14 @@ expressions and their groups, and gives the agents the same powers, because it i
 ### The engine (`src/Kumbu.Core/Notes/Replacer.cs`)
 
 - New options beside `word`: `regex` (default false) and `ignore_case` (default false, so agents keep today's
-  behaviour). `word` with `regex` wraps the pattern in word boundaries as `rg -w` does.
+  behaviour). `word` with `regex` wraps the pattern in word boundaries as `rg -w` does. A word character is a letter, a
+  decimal digit or `_` (`[\p{L}\p{Nd}_]`), on both sides and for the literal find alike (`char.IsLetterOrDigit`): so
+  "Kumbu" as a whole word finds "Kumbu²" everywhere. *Why:* one rule, so the bar, Text mode and the agents agree.
 - Regex: .NET `Regex` with `RegexOptions.Multiline | CultureInvariant` (`^`/`$` per line, `.` not across lines), a match
   timeout of 250 ms per note (*builder's call*); a timeout or an invalid pattern is a plain error naming the pattern.
+- The whole scan (every note, and the link warnings) runs under the heavy calls' limit of 10 s (`HeavyCall`), and so
+  does the apply's matching again; past it, a plain error, "narrow the path or simplify the pattern". *Why:* each note
+  has its time limit, but a vault of many notes would add them up.
 - Replacement with `regex`: `$1`…`$9`, `$<name>`, `$&` and `$$`, the JavaScript spelling, so the bar and the vault speak
   the same; the server translates `$<name>` to .NET's `${name}` and refuses `${…}`, `` $` ``, `$'`, `$_`, `$+` with a
   hint. Without `regex`, the replacement is literal (no `$` handling), as today.
@@ -61,7 +66,9 @@ expressions and their groups, and gives the agents the same powers, because it i
   one old text's length. Link warnings work for regex matches as they do for literal ones.
 - The preview's result is a record: the notes with their matches (line, the line's text, start and end within it, the
   replacement), link warnings, names after the old text (literal only: a pattern names nothing), the plan token. The
-  tool's text output stays as it is, rendered from that record.
+  tool's text output stays as it is, rendered from that record. Of a long line a match keeps only a window, up to 80
+  characters each side, "…" where it is cut. *Why:* a note of one long line with 1,000 matches would otherwise copy the
+  line 1,000 times; the tool's excerpts (30 characters each side) read as before.
 - The apply takes an optional list of note paths: those must be a subset of the plan's notes, and only those change. The
   token stays one-use. The agents' tool never passes the list; the web app passes the ticked notes.
 - A find without a replacement (`new_text` absent) returns the matches and no plan, for the sheet's listing.
@@ -73,6 +80,10 @@ expressions and their groups, and gives the agents the same powers, because it i
 - `POST /api/replace` `{ path, find, replace, regex, ignoreCase, word, plan, notes[] }` → `{ replaced, notes, versions }`
   or 409 with the notes that changed since the preview.
 - At most 1,000 matches in one preview (*builder's call*); more is a 400 "narrow the path".
+- `find` and `replace` are at most 1,000 characters each (400 beyond), and a match or replacement longer than 200
+  characters shows its first and last 100 with "…" between. Both endpoints take a place of the heavy calls
+  (`HeavyCallGate`; 503 when none comes). *Why:* each preview reads every note below the path and repeats the
+  replacement per match, so one request must not be able to take the server's memory or threads.
 
 ### The find bar (Write mode)
 
@@ -92,9 +103,15 @@ expressions and their groups, and gives the agents the same powers, because it i
   *Builder's call:* off by default, remembered per browser.
 - **Replace** replaces the current match and moves to the next. **Replace all** is one edit, so one Ctrl+Z takes it back.
 - An invalid pattern marks the field (`aria-invalid`) and says why below it; nothing is replaced.
-- Esc closes the bar and returns the focus to the text, the current match still selected.
+- Esc closes the bar and returns the focus to the text, the current match still selected; Esc in the text does too,
+  unless a completion list there takes it.
+- On a narrow bar (below 36rem: a phone, a split pane) the find field takes a row of its own, the count, arrows,
+  toggles and close button the next; every target stays 44 px.
 - Engine: JavaScript `RegExp` with the flags `gm` plus `i` and `u`; the same rules as the server (multiline, `\n`,
-  replacement syntax), written in one small module with Vitest tests that mirror the server's xUnit cases.
+  replacement syntax), written in one small module with Vitest tests that mirror the server's xUnit cases. The pattern
+  itself stays each side's dialect (ADR 0057): `\w`, `\b` and `\d` are ASCII in the bar and Unicode on the server, and
+  a pattern mixing named and numbered groups numbers them differently (.NET counts the numbered ones first). The README
+  says so.
 - Read mode: Ctrl+F is the browser's; Ctrl+H switches to Write and opens the bar with replace.
 
 ### The vault find and replace (Ctrl+Shift+F)
