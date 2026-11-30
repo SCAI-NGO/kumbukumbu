@@ -12588,6 +12588,183 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/replace/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReplaceRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReplacePreviewView"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReplaceApplyRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReplaceAppliedView"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReplaceConflictView"];
+                    };
+                };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -13635,6 +13812,62 @@ export interface components {
         };
         RepeatDeletionsRequest: {
             password: string;
+        };
+        ReplaceAppliedView: {
+            /** Format: int32 */
+            replaced: number | string;
+            /** Format: int32 */
+            notes: number | string;
+            versions: components["schemas"]["ReplacedNoteView"][];
+        };
+        ReplaceApplyRequest: {
+            path: string;
+            find: string;
+            replace: string;
+            regex: boolean;
+            ignoreCase: boolean;
+            word: boolean;
+            plan: string;
+            notes: string[];
+        };
+        ReplaceConflictView: {
+            error: string;
+            changed: string[];
+        };
+        ReplacedNoteView: {
+            path: string;
+            version: string;
+        };
+        ReplaceMatchView: {
+            /** Format: int32 */
+            line: number | string;
+            lineText: string;
+            /** Format: int32 */
+            start: number | string;
+            /** Format: int32 */
+            end: number | string;
+            replacement: string;
+        };
+        ReplaceNoteView: {
+            path: string;
+            version: string;
+            matches: components["schemas"]["ReplaceMatchView"][];
+        };
+        ReplacePreviewView: {
+            notes: components["schemas"]["ReplaceNoteView"][];
+            /** Format: int32 */
+            total: number | string;
+            linkWarnings: string[];
+            namedAfter: string[];
+            plan: null | string;
+        };
+        ReplaceRequest: {
+            path: string;
+            find: string;
+            replace: null | string;
+            regex: boolean;
+            ignoreCase: boolean;
+            word: boolean;
         };
         RestoreChangeView: {
             kind: string;
