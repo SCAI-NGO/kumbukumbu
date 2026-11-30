@@ -2,11 +2,14 @@
 // The app's query router (ADR 0053): runner.ts over this tab's copy, the offline mode, the caller's zone, the query
 // Worker and `POST /api/vaults/{vault}/query`.
 import type { QueryClient } from "@tanstack/react-query";
+import { forgetNotesRead } from "eidolon-core/query/tags";
 import { api } from "../api/client";
 import { callerZone } from "../calendar/preferences";
+import { useDiscreet } from "../discreet/state";
 import { useOfflineCopy } from "../offline/copy";
 import { polling } from "../offline/engines";
 import { useOfflineMode } from "../offline/mode";
+import { useSession } from "../state/session";
 import type { RunFailure, RunOutcome, RunRequest } from "./contract";
 import { createRouter, type QueryRouter } from "./runner";
 
@@ -47,5 +50,21 @@ export function createAppRouter(queryClient: QueryClient): QueryRouter {
     now: () => Date.now(),
   });
   router.onVaultChanged((vault) => changeListeners.forEach((fn) => fn(vault)));
+  // What the tab read of the notes goes as the copy does (S8-17, L8-35): at a lock, a wipe, another copy, a vault
+  // purged or made discreet, the session's end and the discreet vaults hidden again.
+  useOfflineCopy.subscribe((s, before) => {
+    if (s.mirror === before.mirror) return;
+    router.prune();
+    forgetNotesRead();
+  });
+  useOfflineMode.subscribe((s, before) => {
+    if (s.purged !== before.purged) router.prune();
+  });
+  useSession.subscribe((s, before) => {
+    if (before.user !== null && s.user?.id !== before.user.id) forgetNotesRead();
+  });
+  useDiscreet.subscribe((s, before) => {
+    if (before.revealed && !s.revealed) forgetNotesRead();
+  });
   return router;
 }

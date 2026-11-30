@@ -88,6 +88,8 @@ class Feed {
     this.worker = null;
     for (const run of this.pending.values()) run.resolve(null);
     this.pending.clear();
+    this.files.clear();
+    this.types = null;
   }
 
   private port(): WorkerPort {
@@ -131,12 +133,26 @@ export interface QueryRouter {
   run: Runner;
   /** Hears the name of each kept vault whose copy took in a change: the blocks showing its queries run them again. */
   onVaultChanged(fn: (vault: string) => void): () => void;
+  /**
+   * Lets go of every vault whose notes the tab's unlocked copy no longer holds as they were read (locked, wiped,
+   * replaced, a vault purged or made discreet): its files beside the copy and its Worker go, as the copy's do.
+   */
+  prune(): void;
 }
 
 export function createRouter(deps: RouterDeps): QueryRouter {
   const feeds = new Map<string, Feed>();
   const listeners = new Set<(vault: string) => void>();
   let ids = 0;
+
+  const prune = () => {
+    const mirror = deps.mirror();
+    for (const [id, feed] of feeds) {
+      if (mirror !== null && !mirror.locked && mirror.vault(id) === feed.vault) continue;
+      feed.close();
+      feeds.delete(id);
+    }
+  };
 
   const feedOf = (vault: VaultMirror) => {
     let feed = feeds.get(vault.id);
@@ -190,6 +206,7 @@ export function createRouter(deps: RouterDeps): QueryRouter {
     };
 
     const route = async (): Promise<RunOutcome> => {
+      prune();
       const mirror = deps.mirror();
       const held = mirror === null || mirror.locked ? undefined : locate(mirror, request.path);
       if (held === undefined) return deps.offline() ? failure("offline", NOT_KEPT_OFFLINE) : viaServer();
@@ -219,5 +236,6 @@ export function createRouter(deps: RouterDeps): QueryRouter {
       listeners.add(fn);
       return () => void listeners.delete(fn);
     },
+    prune,
   };
 }

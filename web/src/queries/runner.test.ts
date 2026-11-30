@@ -243,6 +243,40 @@ describe("a run in the tab", () => {
   });
 });
 
+describe("what the tab keeps of a vault's notes", () => {
+  test("the copy locked or replaced: every feed and its Worker go, and changes are no longer followed", async () => {
+    const { mirror, work } = await kept();
+    let held: typeof mirror | null = mirror;
+    const r = router(() => held);
+    await r.run(birthdays).result;
+    const changed: string[] = [];
+    r.onVaultChanged((vault) => changed.push(vault));
+
+    held = null;
+    r.prune();
+
+    expect(r.workers[0]!.terminated).toBe(true);
+    await write(work, "People/Cem.md", "---\nbirthday: 2026-12-20\n---\n# Cem\n");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(changed).toEqual([]);
+  });
+
+  test("a vault no longer in the copy: its feed goes, the others stay", async () => {
+    const { mirror, vaults } = await kept();
+    await vaults.Team!.setMeta({ name: "Team", notesDone: true });
+    await write(vaults.Team!, "Queries/Birthdays.md", BIRTHDAYS);
+    const r = router(() => mirror);
+    await r.run(birthdays).result;
+    await r.run({ path: "/Team/Queries/Birthdays.md", args: { month: "12" } }).result;
+    expect(r.workers).toHaveLength(2);
+
+    await mirror.purge("v-team");
+    r.prune();
+
+    expect(r.workers.map((w) => w.terminated)).toEqual([false, true]);
+  });
+});
+
 describe("a run on the server", () => {
   test("stopped, aborts its request", async () => {
     const signals: AbortSignal[] = [];
