@@ -78,3 +78,53 @@ describe("frameOfRun", () => {
     expect(f.columns[0].values).toEqual(["a.md", "b.md"]);
   });
 });
+
+describe("tablesOf edge cases", () => {
+  it("a comment that is no settings is no part of the table", () => {
+    const md = "<!-- kumbu:table\nnot: [valid\n-->\n| A |\n| --- |\n| 1 |\n";
+    // readSettings decides; when it refuses, the comment line is the header in blockAt, so the delimiter row no longer follows a header with equal cells.
+    const ts = tablesOf(md);
+    expect(ts.every((t) => t.frame.columns[0].name !== "<!-- kumbu:table")).toBe(true);
+    expect(ts[0].frame.columns[0].name).toBe("A");
+  });
+
+  it("duplicate and empty header names get pandas-style names", () => {
+    const [t] = tablesOf("| A | | A | A |\n| - | - | - | - |\n| 1 | 2 | 3 | 4 |\n");
+    expect(t.frame.columns.map((c) => c.name)).toEqual(["A", "column_2", "A.1", "A.2"]);
+  });
+
+  it("a number with a leading zero or over 15 digits keeps the column text", () => {
+    const [t] = tablesOf("| Z | L | OK |\n| - | - | - |\n| 007 | 1234567890123456 | 0.5 |\n| 01234 | 1 | 0 |\n");
+    expect(t.frame.columns.map((c) => c.kind)).toEqual(["text", "text", "number"]);
+    expect(t.frame.columns[0].values).toEqual(["007", "01234"]);
+  });
+
+  it("~~~ fences hide tables", () => {
+    expect(tablesOf("~~~\n| A |\n| - |\n| 1 |\n~~~\n")).toEqual([]);
+  });
+
+  it("a blank line before ^id leaves the id null", () => {
+    expect(tablesOf("| A |\n| - |\n| 1 |\n\n^x\n")[0].id).toBeNull();
+  });
+
+  it("CRLF input reads like LF", () => {
+    const [t] = tablesOf("<!-- kumbu:table\r\nformats:\r\n  D: date\r\n-->\r\n| D | N |\r\n| - | - |\r\n| 2026-01-02 | 3 |\r\n^id\r\n");
+    expect(t.id).toBe("id");
+    expect(t.frame.columns).toEqual([
+      { name: "D", kind: "date", values: ["2026-01-02"] },
+      { name: "N", kind: "number", values: [3] },
+    ]);
+  });
+
+  it("a list item ends the table", () => {
+    const [t] = tablesOf("| A |\n| - |\n| 1 |\n- item\n");
+    expect(t.frame.columns[0].values).toEqual([1]);
+  });
+});
+
+describe("frameOfRun names", () => {
+  it("duplicate and empty view columns are named pandas-style", () => {
+    const f = frameOfRun(run({ columns: ["a", "a", ""], rows: [{ path: "p.md", isNote: true, cells: [text("1"), text("2"), text("3")], group: null, editable: null }] }));
+    expect(f.columns.map((c) => c.name)).toEqual(["file.path", "a", "a.1", "column_3"]);
+  });
+});

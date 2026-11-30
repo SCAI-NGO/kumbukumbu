@@ -2,7 +2,7 @@
 import { isDelimiterRow } from "../note/blocks";
 import { dateOf, parseFormat, rawNumber } from "../note/blocks/columnFormats";
 import { parseTable } from "../note/blocks/tableModel";
-import { isClose, isOpen, MAX_LINES } from "../note/blocks/tableSettings";
+import { isClose, isOpen, MAX_LINES, readSettings } from "../note/blocks/tableSettings";
 import type { Cell, QueryRun } from "../queries/contract";
 
 /**
@@ -17,6 +17,29 @@ type Value = Column["values"][number];
 
 const blockId = /^\^([A-Za-z0-9-]+)[ \t\v\f\r]*$/;
 const fence = /^[ \t]{0,3}(`{3,}|~{3,})/;
+const listItem = /^(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]|$)/;
+
+/** A row's cells as GFM counts them, as `blockAt` does: outer pipes aside, split at every pipe not escaped. */
+function cellCount(line: string) {
+  let s = line.trim();
+  if (s.startsWith("|")) s = s.slice(1);
+  if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1);
+  return s.split(/(?<!\\)\|/).length;
+}
+
+/** Names pandas-style: an empty name is `column_N` (N the 1-based position), a repeated one gets `.1`, `.2` in column order. */
+function uniqueNames(names: string[]): string[] {
+  const seen = new Map<string, number>();
+  return names.map((n, i) => {
+    const base = n === "" ? `column_${i + 1}` : n;
+    const count = seen.get(base) ?? 0;
+    seen.set(base, count + 1);
+    return count === 0 ? base : `${base}.${count}`;
+  });
+}
+
+/** Whether a raw number would lose its text as a float: a leading zero (`007`, an identifier) or more than 15 significant digits. */
+const keepsText = (c: string) => /^-?0\d/.test(c) || c.replace(/^-/, "").replace(".", "").replace(/^0+/, "").length > 15;
 
 /** A column of raw cells: its format's kind where every cell is a raw value of it, else text as written. */
 function columnOf(name: string, raws: string[], entry: string): Column {
@@ -27,7 +50,7 @@ function columnOf(name: string, raws: string[], entry: string): Column {
     filled.every(test) && (filled.length > 0 || format !== "text") ? { name, kind, values: cells.map((c) => (c === "" ? null : conv(c))) } : null;
   const numeric = format === "text" || format === "number" || format === "currency" || format === "percent";
   const found =
-    (numeric && as((c) => rawNumber.test(c), "number", Number)) ||
+    (numeric && as((c) => rawNumber.test(c) && (format !== "text" || !keepsText(c)), "number", Number)) ||
     ((format === "text" || format === "date") && as((c) => dateOf(c) !== null, "date", (c) => c)) ||
     (format === "text" && as((c) => c === "true" || c === "false", "bool", (c) => c === "true"));
   return found || { name, kind: "text", values: cells.map((c) => (c === "" ? null : c)) };
@@ -48,9 +71,9 @@ export function tablesOf(markdown: string): { id: string | null; frame: Frame }[
       open = f[1];
       continue;
     }
-    if (i + 1 >= lines.length || !lines[i].includes("|") || !isDelimiterRow(lines[i + 1])) continue;
+    if (i + 1 >= lines.length || !lines[i].includes("|") || !isDelimiterRow(lines[i + 1]) || cellCount(lines[i]) !== cellCount(lines[i + 1]) || listItem.test(lines[i])) continue;
     let end = i + 2;
-    while (end < lines.length && lines[end].trim() !== "" && !blockId.test(lines[end]) && !/^#{1,6}(\s|$)/.test(lines[end]) && !fence.test(lines[end])) end++;
+    while (end < lines.length && lines[end].trim() !== "" && !blockId.test(lines[end]) && !/^#{1,6}(\s|$)/.test(lines[end]) && !listItem.test(lines[end]) && !fence.test(lines[end])) end++;
     const id = end < lines.length ? (blockId.exec(lines[end])?.[1] ?? null) : null;
     // The settings comment ends on the line above the header.
     let first = i;
@@ -58,14 +81,16 @@ export function tablesOf(markdown: string): { id: string | null; frame: Frame }[
       for (let j = i - 2; j >= Math.max(0, i - MAX_LINES); j--) {
         if (isClose(lines[j])) break;
         if (isOpen(lines[j])) {
-          first = j;
+          // Only a comment that reads as settings is the table's; any other is no part of it, as in `blockAt`.
+          if (readSettings(lines.slice(j + 1, i - 1).map((l) => l.replace(/\r$/, ""))) !== null) first = j;
           break;
         }
       }
     }
     const table = parseTable(lines.slice(first, end).join("\n"));
     const names = table.rows[0].cells.map((c) => c.trim());
-    const columns = names.map((name, c) => columnOf(name, table.rows.slice(1).map((r) => r.cells[c]), table.columns[c].format));
+    const unique = uniqueNames(names);
+    const columns = names.map((_, c) => columnOf(unique[c], table.rows.slice(1).map((r) => r.cells[c]), table.columns[c].format));
     out.push({ id, frame: { columns } });
     i = end - 1;
   }
@@ -102,6 +127,8 @@ export function frameOfRun(run: QueryRun): Frame {
     const kind: Column["kind"] = only === "number" ? "number" : only === "checkbox" ? "bool" : only === "date" ? "date" : "text";
     return { name, kind, values: run.rows.map((r) => val(r.cells[c])) };
   });
+  const names = uniqueNames(own.map((c) => c.name));
+  own.forEach((c, i) => (c.name = names[i]));
   const path: Column = { name: "file.path", kind: "text", values: run.rows.map((r) => r.path) };
   return { columns: [path, ...own.filter((c) => c.name !== "file.path")], index: "file.path" };
 }
