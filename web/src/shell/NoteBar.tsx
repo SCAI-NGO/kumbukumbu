@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ArrowLeftRight, Columns2, FolderInput, Glasses, Trash2, X } from "lucide-react";
+import type { ReactNode } from "react";
 import { NEEDS_CONNECTION } from "../offline/mode";
 
 const buttonClass =
@@ -13,7 +14,7 @@ const buttonClass =
  * the left one's Swap panes too (`onSwap`), which leaves the focus with the note it is on (`data-keeps-pane-focus`);
  * the reading glasses mark the live preview of the note the other pane writes (`preview`). With `needsConnection`
  * Rename and Delete stay, dimmed, with the reason as their title; with `renameNeedsConnection` (offline, where the copy
- * can trash but not move) Rename alone.
+ * can trash but not move) Rename alone. `query`: a query note's indicator (queries spec G1), first in the row.
  */
 export default function NoteBar({
   onRename,
@@ -26,6 +27,7 @@ export default function NoteBar({
   onSwap = null,
   needsConnection = false,
   renameNeedsConnection = false,
+  query = null,
 }: {
   onRename: (() => void) | null;
   onDelete: (() => void) | null;
@@ -37,10 +39,12 @@ export default function NoteBar({
   onSwap?: (() => void) | null;
   needsConnection?: boolean;
   renameNeedsConnection?: boolean;
+  query?: ReactNode;
 }) {
   const renameDimmed = needsConnection || renameNeedsConnection;
   return (
     <div role="group" aria-label="This note" className="flex min-h-11 flex-none items-center justify-end gap-1 border-b border-line bg-bg px-1.5">
+      {query && <div className={title === null ? "mr-auto pl-1.5" : "flex-none pl-1.5"}>{query}</div>}
       {preview && title !== null && (
         <span role="img" aria-label={`Live preview of ${title}`} title={`Live preview of ${title}`} className="flex flex-none items-center pl-2 text-accent-text">
           <Glasses size={19} strokeWidth={1.8} aria-hidden />
