@@ -521,28 +521,24 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
   };
 
   // Ctrl+E (Cmd+E) in Read mode: Write, the caret at the first block in view and that block where it was on screen.
-  // The editor's own Ctrl+E goes back. The focused pane's only; not with a dialog open. Ctrl+H (⌥⌘F) is Write with find
-  // and replace open; Ctrl+F stays the browser's, which finds the rendered text well.
+  // The editor's own Ctrl+E goes back. The focused pane's only; not with a dialog open. Ctrl+H (⌥⌘F) the same, with
+  // find and replace open from there; Ctrl+F stays the browser's, which finds the rendered text well.
   useEffect(() => {
     if (mode !== "read" || !focusedHere || !writeOn || !note.data) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (isReplaceKey(e) && !e.defaultPrevented && !topDialog()) {
-        e.preventDefault();
-        useEditor.getState().setReplaceOnWrite({ path, side });
-        return void startWrite();
-      }
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.defaultPrevented || topDialog()) return;
-      if (e.key.toLowerCase() !== "e" && e.code !== "KeyE") return;
+      if (e.defaultPrevented || topDialog()) return;
+      const replace = isReplaceKey(e);
+      if (!replace && (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key.toLowerCase() !== "e" && e.code !== "KeyE"))) return;
       e.preventDefault();
       const box = scroller.current?.getBoundingClientRect();
       const first = box && [...(article.current?.querySelectorAll<HTMLElement>("[data-line]") ?? [])].find((b) => !b.closest(".k-embed") && b.getBoundingClientRect().bottom > box.top);
-      if (!box || !first) return void startWrite();
+      if (!first) return void (replace ? useEditor.getState().writeHere({ path, offset: 0, y: box?.top ?? 0, replace }) : startWrite());
       const offset = lineStart(content, Number(first.dataset.line));
-      void useEditor.getState().writeHere({ path, offset, y: Math.max(first.getBoundingClientRect().top, box.top) });
+      void useEditor.getState().writeHere({ path, offset, y: Math.max(first.getBoundingClientRect().top, box.top), replace });
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [mode, focusedHere, writeOn, note.data, content, path, side]);
+  }, [mode, focusedHere, writeOn, note.data, content, path]);
 
   // Back in Read mode from Write: the caret's line's block at the height the caret was, found by the source line.
   useLayoutEffect(() => {

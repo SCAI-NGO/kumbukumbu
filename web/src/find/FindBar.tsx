@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { CaseSensitive, ChevronDown, ChevronUp, Regex, WholeWord, X, type LucideIcon } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { topDialog } from "../hooks/useDialog";
 import { caretOf } from "../note/caretOf";
 import { apply } from "../note/textEdit";
+import { PaneSide } from "../shell/openInPane";
 import { labelOf } from "../shortcuts/registry";
+import { useEditor } from "../state/editor";
 import { isFindKey, isReplaceKey } from "./keys";
 import { checkReplacement, compile, findAll, replaceAll, replacementOf, type Found } from "./match";
 import MatchMarks from "./MatchMarks";
@@ -79,6 +81,7 @@ export default function FindBar({
   onClose(): void;
 }) {
   const id = useId();
+  const side = useContext(PaneSide) ?? "left";
   const bar = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const [toggles, setToggles] = useState(readToggles);
@@ -194,7 +197,8 @@ export default function FindBar({
   // the bar or the text.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (topDialog()) return;
+      // Not for the other pane (in Read mode there, Ctrl+F is the browser's), nor for a key taken already.
+      if (e.defaultPrevented || topDialog() || useEditor.getState().focused !== side) return;
       if (e.key === "F3" && !e.ctrlKey && !e.metaKey && !e.altKey && (e.target === area || bar.current?.contains(e.target as Node))) {
         e.preventDefault();
         step(e.shiftKey ? -1 : 1);

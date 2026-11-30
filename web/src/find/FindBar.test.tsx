@@ -4,6 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apply } from "../note/textEdit";
+import { PaneSide } from "../shell/openInPane";
+import { useEditor } from "../state/editor";
 import FindBar from "./FindBar";
 
 vi.mock("../note/textEdit", async (original) => {
@@ -14,6 +16,7 @@ vi.mock("../note/textEdit", async (original) => {
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  useEditor.getState().reset();
   vi.mocked(apply).mockClear();
 });
 
@@ -129,7 +132,8 @@ describe("FindBar", () => {
     expect(matchCase).toHaveAttribute("aria-pressed", "false");
     await u.click(matchCase);
     expect(matchCase).toHaveAttribute("aria-pressed", "true");
-    expect(count()).toHaveTextContent("of 2");
+    expect(count()).toHaveTextContent("1 of 2");
+    expect(selected()).toEqual([6, 11]);
     await u.click(screen.getByRole("button", { name: "Whole word" }));
     expect(count()).toHaveTextContent("1 of 1");
     expect(selected()).toEqual([6, 11]);
@@ -158,6 +162,27 @@ describe("FindBar", () => {
     await u.click(screen.getByRole("textbox", { name: "Replace with" }));
     expect(fireEvent.keyDown(source(), { key: "f", code: "KeyF", ctrlKey: true })).toBe(false);
     expect(findField()).toHaveFocus();
+  });
+
+  it("leaves the keys to the other pane in split view, and to whoever took them first", async () => {
+    const u = userEvent.setup();
+    render(
+      <PaneSide.Provider value="left">
+        <Harness initial="cat" />
+      </PaneSide.Provider>,
+    );
+    await u.click(source());
+    useEditor.setState({ focused: "right" });
+    expect(fireEvent.keyDown(document.body, { key: "f", code: "KeyF", ctrlKey: true })).toBe(true);
+    expect(fireEvent.keyDown(document.body, { key: "h", code: "KeyH", ctrlKey: true })).toBe(true);
+    expect(findField()).not.toHaveFocus();
+    expect(screen.queryByRole("textbox", { name: "Replace with" })).toBeNull();
+
+    useEditor.setState({ focused: "left" });
+    const taken = new KeyboardEvent("keydown", { key: "f", code: "KeyF", ctrlKey: true, bubbles: true, cancelable: true });
+    taken.preventDefault();
+    source().dispatchEvent(taken);
+    expect(findField()).not.toHaveFocus();
   });
 
   it("Replace replaces the current match and moves on, the focus where it was", async () => {

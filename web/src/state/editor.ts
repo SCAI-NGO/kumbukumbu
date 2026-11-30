@@ -86,11 +86,10 @@ interface EditorState {
   /**
    * Where Write mode, started by a click into a pane's text, puts the caret in the note at `path` (workspace spec §3):
    * at `offset` in its text, the caret's line at `y` on screen, where the click was, in the pane on `side`. Taken by the
-   * editor as it mounts; gone as that pane leaves Write mode (an editor that failed to load never took it).
+   * editor as it mounts; gone as that pane leaves Write mode (an editor that failed to load never took it). `replace`:
+   * started by Ctrl+H, the editor opens with find and replace.
    */
-  writeAt: { path: string; offset: number; y: number; side: Side } | null;
-  /** Ctrl+H in Read mode: the editor of the note at `path` in the pane on `side` opens with find and replace; taken as it mounts. */
-  replaceOnWrite: { path: string; side: Side } | null;
+  writeAt: { path: string; offset: number; y: number; side: Side; replace?: boolean } | null;
   /**
    * Set by the editor as Write mode ends: the caret's source line and where it was on screen, so Read mode shows that
    * line's block at the same height (by the text, not by pixels: tables and formulas render at other heights). `at`: when.
@@ -142,9 +141,8 @@ interface EditorState {
   setLive(live: Live | null): void;
   setGoToLine(goToLine: ((line: number) => void) | null): void;
   /** Write mode in the focused pane, its caret at `at` (a click into its text); not if the other pane's save fails. */
-  writeHere(at: { path: string; offset: number; y: number }): Promise<void>;
+  writeHere(at: { path: string; offset: number; y: number; replace?: boolean }): Promise<void>;
   setWriteAt(writeAt: EditorState["writeAt"]): void;
-  setReplaceOnWrite(replaceOnWrite: EditorState["replaceOnWrite"]): void;
   setReadFrom(readFrom: EditorState["readFrom"]): void;
   setReading(reading: { path: string; line: number } | null): void;
   setDraft(draft: Draft | null): void;
@@ -216,7 +214,6 @@ const initial = {
   live: null as Live | null,
   goToLine: null as ((line: number) => void) | null,
   writeAt: null as EditorState["writeAt"],
-  replaceOnWrite: null as EditorState["replaceOnWrite"],
   readFrom: null as EditorState["readFrom"],
   reading: null as { path: string; line: number } | null,
   draft: null,
@@ -404,7 +401,6 @@ export const useEditor = create<EditorState>()(focusedInStep((set, get) => ({
   setLive: (live) => set({ live }),
   setGoToLine: (goToLine) => set({ goToLine }),
   setWriteAt: (writeAt) => set({ writeAt }),
-  setReplaceOnWrite: (replaceOnWrite) => set({ replaceOnWrite }),
   setReadFrom: (readFrom) => set({ readFrom }),
   writeHere: async (at) => {
     const writeAt = { ...at, side: get().focused };

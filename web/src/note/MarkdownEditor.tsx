@@ -237,11 +237,13 @@ export default function MarkdownEditor({
   }, [templates]);
   // The find bar (find and replace spec): Ctrl+F opens it, Ctrl+H with the replace row; while it is open, it has the keys.
   const [finding, setFinding] = useState<{ replace: boolean } | null>(null);
+  // The textarea, once mounted: the bar works on it.
+  const [findIn, setFindIn] = useState<HTMLTextAreaElement | null>(null);
   useEffect(() => {
     if (finding) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const replace = isReplaceKey(e);
-      if ((!replace && !isFindKey(e)) || topDialog() || useEditor.getState().focused !== side) return;
+      if ((!replace && !isFindKey(e)) || e.defaultPrevented || topDialog() || useEditor.getState().focused !== side) return;
       e.preventDefault();
       setFinding({ replace });
     };
@@ -262,13 +264,9 @@ export default function MarkdownEditor({
     // A note that is only its heading (a day note, an entry made on a day): the caret on the line below, to write there.
     const below = area ? belowOnlyHeading(area.value) : null;
     if (below !== null) area!.setSelectionRange(below, below);
-    // Ctrl+H in Read mode: Write, with find and replace open.
-    const replaceOn = useEditor.getState().replaceOnWrite;
-    if (area && replaceOn?.path === path && replaceOn.side === side) {
-      useEditor.getState().setReplaceOnWrite(null);
-      setFinding({ replace: true });
-    }
+    setFindIn(area);
     // Started by a click into the pane's text: the caret where it was clicked, its line where the click was on screen.
+    // By Ctrl+H in Read mode: there, at the first block in view, with find and replace open.
     const at = useEditor.getState().writeAt;
     if (!area || at?.path !== path || at.side !== side) return;
     useEditor.getState().setWriteAt(null);
@@ -276,6 +274,7 @@ export default function MarkdownEditor({
     area.setSelectionRange(offset, offset);
     const caret = caretOf(area);
     area.scrollTop += caret.top - (at.y - (caret.bottom - caret.top) / 2);
+    if (at.replace) setFinding({ replace: true });
   }, []);
 
   // Leaving Write mode: Read mode shows the caret's line where the caret was on screen.
@@ -508,8 +507,8 @@ export default function MarkdownEditor({
           />
         </>
       )}
-      {finding && textarea.current && (
-        <FindBar area={textarea.current} value={value} onChange={change} replace={finding.replace} onClose={() => setFinding(null)} />
+      {finding && findIn && (
+        <FindBar area={findIn} value={value} onChange={change} replace={finding.replace} onClose={() => setFinding(null)} />
       )}
       <label htmlFor="markdown-source" className="sr-only">
         Markdown source
