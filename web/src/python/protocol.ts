@@ -15,6 +15,8 @@ export type ToWorker =
 
 export type FromWorker =
   | { kind: "loaded" }
+  /** Pyodide failed to start, as in a browser that holds the Worker to the page's policy (spec §7.2). */
+  | { kind: "unavailable"; message: string }
   | { kind: "out"; stream: "stdout" | "stderr"; text: string }
   | { kind: "table"; frame: Frame; total: number }
   | { kind: "value"; text: string }

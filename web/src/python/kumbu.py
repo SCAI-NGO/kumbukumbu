@@ -1,0 +1,285 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Kumbu² for Python blocks (preview): read the vault, read-only.
+
+Every read is a coroutine: ``df = await kumbu.table("^sales")``. Paths are vault paths (``/Work/Data/run.csv``); a
+relative path is relative to the note's folder. ``kumbu.show(df)`` shows a DataFrame as a table in the output.
+"""
+
+import datetime as _dt
+import io as _io
+import json as _json
+import linecache as _linecache
+import math as _math
+import numbers as _numbers
+import sys as _sys
+import traceback as _traceback
+
+import _kumbu_host
+import pandas as _pd
+from pandas.api import types as _types
+from pyodide.code import eval_code_async as _eval
+from pyodide.ffi import to_js as _to_js
+
+__all__ = ["note_path", "frontmatter", "table", "tables", "note", "query", "csv", "file", "show",
+           "NotFound", "NotAllowed", "TooLarge", "QueryFailed"]
+
+note_path = ""
+frontmatter = {}
+
+
+class NotFound(Exception):
+    """No note, file or table by that name."""
+
+
+class NotAllowed(Exception):
+    """You may not read that note or file."""
+
+
+class TooLarge(Exception):
+    """A file over 50 MB or a query over 100,000 rows, the preview's bounds."""
+
+
+class QueryFailed(Exception):
+    """The query engine's message and position."""
+
+
+_errors = {"NotFound": NotFound, "NotAllowed": NotAllowed, "TooLarge": TooLarge, "QueryFailed": QueryFailed}
+
+
+async def _call(name, args):
+    answer = await _kumbu_host.call(name, _json.dumps(args))
+    tag = answer[0]
+    if tag == "error":
+        raise _errors.get(answer[1], TypeError)(answer[2])
+    if tag == "bytes":
+        return answer[1].to_bytes()
+    return _json.loads(answer[1])
+
+
+def _missing(v):
+    return v is None or v is _pd.NA or v is _pd.NaT or (isinstance(v, float) and v != v)
+
+
+def _series(column):
+    name, kind, values = column["name"], column["kind"], column["values"]
+    if kind == "number":
+        # The page sends NaN and the infinities as text, which JSON has no word for.
+        values = [_math.nan if v is None else float(v) if isinstance(v, str) else v for v in values]
+        return _pd.Series(values, name=name, dtype=None if values else "float64")
+    if kind == "date":
+        series = _pd.Series(values, name=name, dtype=object)
+        for options in ({}, {"utc": True}):
+            try:
+                return _pd.to_datetime(series, format="ISO8601", **options)
+            except (ValueError, TypeError):
+                pass
+        return series
+    if kind == "bool":
+        return _pd.Series(values, name=name, dtype="boolean")
+    return _pd.Series(values, name=name, dtype=object)
+
+
+def _dataframe(frame):
+    df = _pd.DataFrame({c["name"]: _series(c) for c in frame["columns"]})
+    index = frame.get("index")
+    if index is not None and index in df.columns:
+        df = df.set_index(index)
+    return df
+
+
+async def table(ref=0, note=None):
+    """A table of this note (or of ``note``) as a DataFrame: ``ref`` its index (0 the first) or its ``"^block-id"``."""
+    args = {"ref": ref}
+    if note is not None:
+        args["note"] = note
+    return _dataframe(await _call("table", args))
+
+
+async def tables(note=None):
+    """Every table of this note (or of ``note``), a list of DataFrames."""
+    return [_dataframe(f) for f in await _call("tables", {} if note is None else {"note": note})]
+
+
+class Note:
+    """Another note: its ``path``, ``frontmatter`` (a dict), ``text`` (Markdown without front matter)."""
+
+    def __init__(self, path, frontmatter, text):
+        self.path = path
+        self.frontmatter = frontmatter
+        self.text = text
+
+    async def table(self, ref=0):
+        return await table(ref, note=self.path)
+
+    async def tables(self):
+        return await tables(note=self.path)
+
+    def __repr__(self):
+        return f"<Note {self.path}>"
+
+
+async def note(path):
+    """Another note by its path."""
+    answer = await _call("note", {"path": path})
+    return Note(answer["path"], answer["frontmatter"], answer["text"])
+
+
+def _arg(name, value):
+    if isinstance(value, str):
+        return value
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, _numbers.Integral):
+        return str(int(value))
+    if isinstance(value, _numbers.Real):
+        return repr(float(value))
+    if isinstance(value, (_dt.date, _dt.datetime)):
+        return value.isoformat()
+    raise TypeError(f"Query argument {name} must be a str, int, float, bool, date or datetime, or a list of them")
+
+
+async def query(path, view=None, **args):
+    """Runs a named query with its parameters as keyword arguments: a DataFrame of the view's columns plus file.path."""
+    params = {k: [_arg(k, x) for x in v] if isinstance(v, (list, tuple)) else _arg(k, v) for k, v in args.items()}
+    request = {"path": path, "args": params}
+    if view is not None:
+        request["view"] = view
+    return _dataframe(await _call("query", request))
+
+
+async def file(path):
+    """A file of the vault as bytes."""
+    return await _call("file", {"path": path})
+
+
+async def csv(path, **options):
+    """A CSV file of the vault read with ``pandas.read_csv``, its options passed on (``sep=";"``, ``decimal=","``)."""
+    return _pd.read_csv(_io.BytesIO(await file(path)), **options)
+
+
+# What the block shows (spec §5.2).
+ROWS, COLUMNS, FIGURES, TEXT = 1000, 50, 20, 1024 * 1024
+CUT = "Output cut after 1 MB"
+
+
+def _cell(kind, v):
+    if _missing(v):
+        return None
+    if kind == "number":
+        # JSON has no word for the infinities: sent as JavaScript writes them, and read back by the page.
+        return v if _math.isfinite(v) else "Infinity" if v > 0 else "-Infinity"
+    if kind == "date":
+        return v.isoformat()
+    if kind == "bool":
+        return bool(v)
+    return str(v)
+
+
+def _column(name, series):
+    if _types.is_bool_dtype(series):
+        kind = "bool"
+    elif _types.is_numeric_dtype(series) and not _types.is_complex_dtype(series):
+        kind = "number"
+    elif _types.is_datetime64_any_dtype(series):
+        kind = "date"
+    else:
+        kind = "text"
+    return {"name": name, "kind": kind, "values": [_cell(kind, v) for v in series.tolist()]}
+
+
+def _shown(obj):
+    df = obj.to_frame() if isinstance(obj, _pd.Series) else obj
+    total = len(df)
+    df = df.iloc[:ROWS]
+    frame = {}
+    idx = df.index
+    if not (isinstance(idx, _pd.RangeIndex) and idx.start == 0 and idx.step == 1 and idx.name is None):
+        df = df.reset_index(allow_duplicates=True)
+        if idx.nlevels == 1:
+            frame["index"] = str(df.columns[0])
+    df = df.iloc[:, :COLUMNS]
+    frame["columns"] = [_column(str(name), df.iloc[:, i]) for i, name in enumerate(df.columns)]
+    return frame, total
+
+
+def show(obj):
+    """Shows a DataFrame or Series as a table in the block's output."""
+    if not isinstance(obj, (_pd.DataFrame, _pd.Series)):
+        raise TypeError("kumbu.show takes a DataFrame or a Series")
+    frame, total = _shown(obj)
+    _kumbu_host.table(_json.dumps(frame, allow_nan=False), total)
+
+
+def _alt(n, fig):
+    parts = []
+    if getattr(fig, "_suptitle", None) is not None and fig._suptitle.get_text():
+        parts.append(fig._suptitle.get_text())
+    else:
+        for ax in fig.get_axes():
+            title = ax.get_title()
+            labels = [f"{a}: {t}" for a, t in (("x", ax.get_xlabel()), ("y", ax.get_ylabel())) if t]
+            if title and labels:
+                parts.append(f"{title} ({', '.join(labels)})")
+            elif title or labels:
+                parts.append(title or ", ".join(labels))
+    return f"Figure {n}: {'; '.join(parts)}" if parts else f"Figure {n} of the block, without a title"
+
+
+def _figures():
+    plt = _sys.modules.get("matplotlib.pyplot")
+    if plt is None:
+        return
+    try:
+        for n, number in enumerate(plt.get_fignums()[:FIGURES], start=1):
+            fig = plt.figure(number)
+            buffer = _io.BytesIO()
+            fig.savefig(buffer, format="png", dpi=fig.dpi * 2)
+            _kumbu_host.figure(_to_js(buffer.getvalue()), _alt(n, fig))
+    finally:
+        plt.close("all")
+
+
+def _traceback_of(e):
+    # From the block's own first frame: the frames of the machinery that ran it say nothing about the block.
+    tb = e.__traceback__
+    while tb is not None and tb.tb_frame.f_code.co_filename != "<block>":
+        tb = tb.tb_next
+    return "".join(_traceback.format_exception(type(e), e, tb))
+
+
+def _cut(text):
+    data = text.encode("utf-8")
+    return text if len(data) <= TEXT else data[:TEXT].decode("utf-8", "ignore") + "\n" + CUT
+
+
+_globals = {"__name__": "__main__", "__builtins__": __builtins__, "kumbu": _sys.modules[__name__]}
+
+
+async def _run(code, path, front):
+    """Runs a block in the note's namespace, then sends its last expression's value and its figures."""
+    global note_path, frontmatter
+    note_path = path
+    frontmatter = _json.loads(front)
+    _linecache.cache["<block>"] = (len(code), None, code.splitlines(True), "<block>")
+    try:
+        result = await _eval(code, globals=_globals, filename="<block>")
+        if isinstance(result, (_pd.DataFrame, _pd.Series)):
+            show(result)
+        elif result is not None:
+            _kumbu_host.value(_cut(repr(result)))
+    except BaseException as e:  # noqa: BLE001 - every failure of the block, SystemExit and KeyboardInterrupt too, is its output
+        _kumbu_host.error(_cut(_traceback_of(e)))
+    try:
+        _figures()
+    except Exception as e:  # noqa: BLE001
+        _kumbu_host.error(_cut(_traceback_of(e)))
+
+
+def _start():
+    import matplotlib
+
+    matplotlib.use("agg")
+    import matplotlib.pyplot as plt
+
+    # Figures are sent after the run; show() has nothing to do.
+    plt.show = lambda *args, **kwargs: None

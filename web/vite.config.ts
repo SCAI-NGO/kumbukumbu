@@ -56,6 +56,11 @@ const mathliveHash = createHash("sha256");
 for (const f of mathliveFonts) mathliveHash.update(f.name).update(f.source);
 const mathliveFolder = `/assets/mathlive-${mathliveHash.digest("hex").slice(0, 10)}/`;
 
+// Pyodide, for the Python preview: put into dist/assets/pyodide-<version>/ by scripts/pyodide.mjs after the build, and
+// imported by the Python worker at run time from there, never bundled.
+const pyodideVersion = JSON.parse(readFileSync(createRequire(import.meta.url).resolve("pyodide/package.json"), "utf8")).version;
+const pyodideFolder = `/assets/pyodide-${pyodideVersion}/`;
+
 function mathliveFontFiles(): Plugin {
   return {
     name: "kumbu-mathlive-fonts",
@@ -125,7 +130,7 @@ function appShell(): Plugin {
 export default defineConfig({
   plugins: [react(), tailwindcss(), pdfDecoders(), mathliveFontFiles(), appShell()],
   // At the top level, so the tests have them too.
-  define: { __KUMBU_VERSION__: JSON.stringify(version), __PDF_DECODERS__: JSON.stringify(decoderFolder), __MATHLIVE_FONTS__: JSON.stringify(mathliveFolder) },
+  define: { __KUMBU_VERSION__: JSON.stringify(version), __PDF_DECODERS__: JSON.stringify(decoderFolder), __MATHLIVE_FONTS__: JSON.stringify(mathliveFolder), __PYODIDE__: JSON.stringify(pyodideFolder) },
   server: { proxy: { "/api": server, "/mcp": server } },
   build: {
     // pdf.js (540 kB, loaded only to show a PDF) is the one chunk over Vite's 500 kB default; the app's stay far below.

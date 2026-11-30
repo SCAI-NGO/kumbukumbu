@@ -8,3 +8,6 @@ declare const __PDF_DECODERS__: string;
 
 /** Where MathLive finds its fonts, `/assets/mathlive-<hash>/` (vite.config.ts). */
 declare const __MATHLIVE_FONTS__: string;
+
+/** Where the Python preview finds Pyodide and its packages, `/assets/pyodide-<version>/` (vite.config.ts). */
+declare const __PYODIDE__: string;
