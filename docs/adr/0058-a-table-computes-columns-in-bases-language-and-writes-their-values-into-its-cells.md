@@ -1,4 +1,4 @@
-# 0057. A table computes columns in Bases' language, and writes their values into its cells
+# 0058. A table computes columns in Bases' language, and writes their values into its cells
 
 - **Date:** 2026-11-30
 - **Status:** Proposed

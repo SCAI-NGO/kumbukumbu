@@ -1,7 +1,7 @@
 # Table formulas
 
 - **Date:** 2026-11-30. **Status:** proposed for 0.8.0, worked out with the maintainer on 2026-11-29 and 2026-11-30.
-- **Decisions:** ADR 0057; builds on the table's settings comment (ADR 0052, [block editors §4.7](2026-11-29-block-editor-overlays-design.md)), the chart preview (ADR 0056) and the Bases language ([Bases follow Obsidian](2026-11-25-bases-follow-obsidian-design.md), ADR 0039, 0041).
+- **Decisions:** ADR 0058; builds on the table's settings comment (ADR 0052, [block editors §4.7](2026-11-29-block-editor-overlays-design.md)), the chart preview (ADR 0056) and the Bases language ([Bases follow Obsidian](2026-11-25-bases-follow-obsidian-design.md), ADR 0039, 0041).
 
 ## 1. What and why
 
