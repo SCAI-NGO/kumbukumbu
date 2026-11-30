@@ -251,7 +251,7 @@ public sealed partial class CurlCommand(INoteStore notes, Func<DateTime> now, At
         if (fetched.Refusal is { } reason)
         {
             return ShellResult.Error(fetched.Message ?? $"curl: {reason}")
-                with { Kind = reason is FetchRefusals.RateLimited or FetchRefusals.Timeout ? ShellErrorKind.Unavailable : ShellErrorKind.Refused };
+                with { Kind = reason is FetchRefusals.RateLimited or FetchRefusals.Timeout or FetchRefusals.Unreachable ? ShellErrorKind.Unavailable : ShellErrorKind.Refused };
         }
 
         if (!fetched.IsSuccess)

@@ -357,10 +357,13 @@ public class CurlCommandTests
         Assert.Equal(message, await Fails("curl https://api.example.com/a.csv"));
     }
 
-    [Fact]
-    public async Task A_rate_limit_is_a_moment_not_a_mistake()
+    [Theory]
+    [InlineData(FetchRefusals.RateLimited)]
+    [InlineData(FetchRefusals.Timeout)]
+    [InlineData(FetchRefusals.Unreachable)]
+    public async Task A_rate_limit_is_a_moment_not_a_mistake(string refusal)
     {
-        _fetcher.Answer = _ => FetchResult.Refused(FetchRefusals.RateLimited, "curl: you fetched 120 times in the last hour; wait a while");
+        _fetcher.Answer = _ => FetchResult.Refused(refusal, "curl: try again later");
 
         Assert.Equal(ShellErrorKind.Unavailable, (await Run("curl https://api.example.com/a.csv")).Kind);
     }

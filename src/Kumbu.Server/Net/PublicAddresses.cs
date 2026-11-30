@@ -19,22 +19,35 @@ internal static class PublicAddresses
     internal static bool AddressAllowed(IPAddress address, bool allowLoopback) =>
         IsPublicAddress(address) || (allowLoopback && IPAddress.IsLoopback(address));
 
-    /// <summary>Resolves the host itself and connects to the first acceptable address, so the address that was checked is the
-    /// one that is used.</summary>
-    internal static async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, bool allowLoopback, CancellationToken ct)
+    /// <summary>Resolves the host itself and connects to the acceptable addresses in the order they came, the first that
+    /// answers, so the address that was checked is the one that is used. None acceptable: <see cref="NotPublicAddressException"/>;
+    /// none answers: the last address's failure.</summary>
+    internal static ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, bool allowLoopback, CancellationToken ct) =>
+        ConnectAsync(context, allowLoopback, Dns.GetHostAddressesAsync, ct);
+
+    /// <summary>As above, resolving with <paramref name="resolve"/>: DNS, or a test's names.</summary>
+    internal static async ValueTask<Stream> ConnectAsync(
+        SocketsHttpConnectionContext context, bool allowLoopback, Func<string, CancellationToken, Task<IPAddress[]>> resolve, CancellationToken ct)
     {
-        var addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, ct);
-        var address = addresses.FirstOrDefault(a => AddressAllowed(a, allowLoopback)) ?? throw new NotPublicAddressException();
-        var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-        try
+        var addresses = (await resolve(context.DnsEndPoint.Host.Trim('[', ']'), ct)).Where(a => AddressAllowed(a, allowLoopback)).ToList();
+        if (addresses.Count == 0) throw new NotPublicAddressException();
+        for (var i = 0; ; i++)
         {
-            await socket.ConnectAsync(new IPEndPoint(address, context.DnsEndPoint.Port), ct);
-            return new NetworkStream(socket, ownsSocket: true);
-        }
-        catch
-        {
-            socket.Dispose();
-            throw;
+            var socket = new Socket(addresses[i].AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            try
+            {
+                await socket.ConnectAsync(new IPEndPoint(addresses[i], context.DnsEndPoint.Port), ct);
+                return new NetworkStream(socket, ownsSocket: true);
+            }
+            catch (SocketException) when (i < addresses.Count - 1)
+            {
+                socket.Dispose();
+            }
+            catch
+            {
+                socket.Dispose();
+                throw;
+            }
         }
     }
 

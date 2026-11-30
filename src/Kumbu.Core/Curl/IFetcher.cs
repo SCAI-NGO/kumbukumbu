@@ -90,6 +90,9 @@ public static class FetchRefusals
     public const string Redirects = "redirects";
 
     public const string RateLimited = "rate_limited";
+
+    /// <summary>No connection to the host could be made, or it ended before an answer.</summary>
+    public const string Unreachable = "unreachable";
 }
 
 /// <summary>An allowed site as <c>curl inspect</c> shows it: its label, hosts and path prefixes, and the headers sent with
