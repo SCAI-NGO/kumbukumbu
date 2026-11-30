@@ -45,6 +45,7 @@ public sealed class Fetcher(
     public const int MaxRedirects = 5;
     public const int MaxHeadersKilobytes = 64;
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(15);
 
     /// <summary>A non-2xx body is shown as at most this many characters (curl's excerpt), so only as many bytes as they can
     /// take in UTF-8 are read.</summary>
@@ -55,9 +56,10 @@ public sealed class Fetcher(
     /// <summary>Kumbu² without its ², which a header's token can't hold (RFC 9110 §5.6.2).</summary>
     private static readonly string UserAgent = $"Kumbu/{BuildVersion.Semver} (+curl)";
 
-    /// <summary>The handler of <see cref="FetcherServices.HttpClientName"/>. <paramref name="resolve"/> and
-    /// <paramref name="allowLoopback"/> are the tests' way to a server on this machine; the server passes DNS and false.</summary>
-    internal static SocketsHttpHandler Handler(Func<string, CancellationToken, Task<IPAddress[]>> resolve, bool allowLoopback) => new()
+    /// <summary>The handler of <see cref="FetcherServices.HttpClientName"/>. <paramref name="resolve"/>,
+    /// <paramref name="allowLoopback"/> and <paramref name="port"/> (every connection to this port, whatever the URL's) are
+    /// the tests' way to a server on this machine; the server passes DNS, false and none.</summary>
+    internal static SocketsHttpHandler Handler(Func<string, CancellationToken, Task<IPAddress[]>> resolve, bool allowLoopback, int? port = null) => new()
     {
         AllowAutoRedirect = false,
         UseCookies = false,
@@ -65,7 +67,10 @@ public sealed class Fetcher(
         // Decompressed as it is read, so the bound counts what a compressed answer becomes.
         AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
         MaxResponseHeadersLength = MaxHeadersKilobytes,
-        ConnectCallback = (c, ct) => PublicAddresses.ConnectAsync(c, allowLoopback, resolve, ct),
+        // The whole connection, resolving and every address tried included: an attempt outlives the request that started it
+        // (the handler runs it apart), so it needs a bound of its own.
+        ConnectTimeout = ConnectTimeout,
+        ConnectCallback = (c, ct) => PublicAddresses.ConnectAsync(c.DnsEndPoint.Host, port ?? c.DnsEndPoint.Port, allowLoopback, resolve, PublicAddresses.Curl, ct),
     };
 
     public async Task<FetchResult> FetchAsync(FetchRequest request, CancellationToken ct)
@@ -79,10 +84,10 @@ public sealed class Fetcher(
 
     public async Task<FetchSite?> SiteAsync(Uri url, CancellationToken ct)
     {
-        if (Permission() is not null) return null;
+        if (Permission() is not null || url.Scheme != Uri.UriSchemeHttps) return null;
         var state = await sites.ReadAsync(caller.User!.Id, ct);
         return FetchSites.Match(state.Sites, url)?.View()
-            ?? (state.AnyHost && url.Scheme == Uri.UriSchemeHttps ? new FetchSite(null, [], [], [], AnyHost: true) : null);
+            ?? (AnyHostReaches(state, url) ? new FetchSite(null, [], [], [], AnyHost: true) : null);
     }
 
     /// <summary>
@@ -140,8 +145,13 @@ public sealed class Fetcher(
         for (var hop = 0; ; hop++)
         {
             var site = FetchSites.Match(state.Sites, current);
-            if (site is null && !state.AnyHost)
+            if (site is null && !AnyHostReaches(state, current))
             {
+                if (hop == 0 && state.Unopenable)
+                {
+                    return FetchResult.Refused(FetchRefusals.NotAllowed, $"Your saved sites can't be opened on this server any more; add them again: {Origin()}/settings/fetching");
+                }
+
                 var allow = $"isn't among the sites you let your agents fetch from. Allow it: {AllowLink(current)}";
                 return hop == 0
                     ? FetchResult.Refused(FetchRefusals.NotAllowed, $"curl: {first} {allow}")
@@ -175,7 +185,19 @@ public sealed class Fetcher(
 
             using (response)
             {
-                if (!IsRedirect(response.StatusCode) || response.Headers.Location is not { } location) return await AnswerAsync(response, request, ct);
+                if (!IsRedirect(response.StatusCode) || response.Headers.Location is not { } location)
+                {
+                    try
+                    {
+                        return await AnswerAsync(response, request, ct);
+                    }
+                    catch (Exception e) when (e is IOException or InvalidDataException or HttpRequestException)
+                    {
+                        // Reset mid-body, or a gzip or brotli stream that doesn't decode. The text stays the runtime's.
+                        return FetchResult.Refused(FetchRefusals.Unreachable, $"curl: the answer from {HostOf(current)} broke off; nothing was kept");
+                    }
+                }
+
                 if (hop == MaxRedirects)
                 {
                     return FetchResult.Refused(FetchRefusals.Redirects, $"curl: {first} redirected more than {MaxRedirects} times; not followed");
@@ -195,6 +217,9 @@ public sealed class Fetcher(
             }
         }
     }
+
+    /// <summary>Any public site (design §3.3), where she and the server allow it: on port 443 only; another port needs a site.</summary>
+    private static bool AnyHostReaches(FetchSitesState state, Uri url) => state.AnyHost && url.Scheme == Uri.UriSchemeHttps && url.Port == 443;
 
     private static bool IsRedirect(HttpStatusCode status) => (int)status is 301 or 302 or 303 or 307 or 308;
 

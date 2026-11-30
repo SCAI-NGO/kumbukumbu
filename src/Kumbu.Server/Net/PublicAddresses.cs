@@ -16,6 +16,15 @@ internal sealed class NotPublicAddressException : IOException
 /// marketplaces on GitHub): only unicast addresses on the public internet, resolved and checked by the connection itself.</summary>
 internal static class PublicAddresses
 {
+    /// <summary>How many acceptable addresses are tried, and how long each may take to answer.</summary>
+    internal sealed record ConnectLimits(int MaxAddresses, TimeSpan PerAddress);
+
+    /// <summary>Every address, each as long as the request lets it (OAuth client metadata, GitHub).</summary>
+    internal static readonly ConnectLimits Unbounded = new(int.MaxValue, Timeout.InfiniteTimeSpan);
+
+    /// <summary>curl's: a name an agent chose may resolve to many addresses that never answer.</summary>
+    internal static readonly ConnectLimits Curl = new(4, TimeSpan.FromSeconds(5));
+
     internal static bool AddressAllowed(IPAddress address, bool allowLoopback) =>
         IsPublicAddress(address) || (allowLoopback && IPAddress.IsLoopback(address));
 
@@ -23,25 +32,34 @@ internal static class PublicAddresses
     /// answers, so the address that was checked is the one that is used. None acceptable: <see cref="NotPublicAddressException"/>;
     /// none answers: the last address's failure.</summary>
     internal static ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, bool allowLoopback, CancellationToken ct) =>
-        ConnectAsync(context, allowLoopback, Dns.GetHostAddressesAsync, ct);
+        ConnectAsync(context.DnsEndPoint.Host, context.DnsEndPoint.Port, allowLoopback, Dns.GetHostAddressesAsync, Unbounded, ct);
 
-    /// <summary>As above, resolving with <paramref name="resolve"/>: DNS, or a test's names.</summary>
+    /// <summary>As above, resolving with <paramref name="resolve"/> (DNS, or a test's names) and trying at most
+    /// <paramref name="limits"/>' addresses, each for at most its time.</summary>
     internal static async ValueTask<Stream> ConnectAsync(
-        SocketsHttpConnectionContext context, bool allowLoopback, Func<string, CancellationToken, Task<IPAddress[]>> resolve, CancellationToken ct)
+        string host, int port, bool allowLoopback, Func<string, CancellationToken, Task<IPAddress[]>> resolve, ConnectLimits limits, CancellationToken ct)
     {
-        var addresses = (await resolve(context.DnsEndPoint.Host.Trim('[', ']'), ct)).Where(a => AddressAllowed(a, allowLoopback)).ToList();
+        var addresses = (await resolve(host.Trim('[', ']'), ct)).Where(a => AddressAllowed(a, allowLoopback)).Take(limits.MaxAddresses).ToList();
         if (addresses.Count == 0) throw new NotPublicAddressException();
         for (var i = 0; ; i++)
         {
+            var last = i == addresses.Count - 1;
             var socket = new Socket(addresses[i].AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            wait.CancelAfter(limits.PerAddress);
             try
             {
-                await socket.ConnectAsync(new IPEndPoint(addresses[i], context.DnsEndPoint.Port), ct);
+                await socket.ConnectAsync(new IPEndPoint(addresses[i], port), wait.Token);
                 return new NetworkStream(socket, ownsSocket: true);
             }
-            catch (SocketException) when (i < addresses.Count - 1)
+            catch (SocketException) when (!last)
             {
                 socket.Dispose();
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                socket.Dispose();
+                if (last) throw new TimeoutException("No address of the host answered in time.");
             }
             catch
             {

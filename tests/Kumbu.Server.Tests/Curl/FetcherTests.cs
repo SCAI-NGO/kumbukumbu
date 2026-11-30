@@ -11,6 +11,7 @@ using Kumbu.Core.Paths;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Curl;
+using Kumbu.Server.Net;
 using Kumbu.Server.Tests.Attachments;
 using Kumbu.Server.Vaults;
 using Microsoft.AspNetCore.Builder;
@@ -62,6 +63,9 @@ public sealed class FetcherTests(MongoFixture fixture) : IAsyncLifetime
         ["mapped.test"] = [IPAddress.Parse("::ffff:10.0.0.1")],
         ["two.test"] = [IPAddress.Parse("127.0.0.2"), IPAddress.Loopback],
         ["mixed.test"] = [IPAddress.Parse("10.0.0.1"), IPAddress.Loopback],
+        ["four.test"] = [IPAddress.Parse("127.0.0.2"), IPAddress.Parse("127.0.0.4"), IPAddress.Parse("127.0.0.5"), IPAddress.Loopback],
+        ["five.test"] = [IPAddress.Parse("127.0.0.2"), IPAddress.Parse("127.0.0.4"), IPAddress.Parse("127.0.0.5"), IPAddress.Parse("127.0.0.6"), IPAddress.Loopback],
+        ["hole.test"] = [IPAddress.Parse("127.0.0.3"), IPAddress.Loopback],
     };
 
     /// <summary>The test's DNS: the names above, every other <c>.test</c> name to 127.0.0.1, an address literal as itself.</summary>
@@ -89,7 +93,7 @@ public sealed class FetcherTests(MongoFixture fixture) : IAsyncLifetime
         var certificate = _server.Certificate;
         services.AddHttpClient(FetcherServices.HttpClientName).ConfigurePrimaryHttpMessageHandler(() =>
         {
-            var handler = Fetcher.Handler(Resolve, allowLoopback: true);
+            var handler = Fetcher.Handler(Resolve, allowLoopback: true, port: Port);
             handler.SslOptions.RemoteCertificateValidationCallback = (_, presented, _, _) => presented?.GetCertHashString() == certificate.GetCertHashString();
             return handler;
         });
@@ -502,7 +506,7 @@ public sealed class FetcherTests(MongoFixture fixture) : IAsyncLifetime
         var (fetcher, _, _) = await GrafanaAsync(new CurlOptions { AnyHost = true }, anyHost: true);
         _server.Handle = c => c.Response.WriteAsync("public");
 
-        var other = await FetchAsync(fetcher, At("news.test", "/feed"));
+        var other = await FetchAsync(fetcher, "https://news.test/feed");
         var grafana = await FetchAsync(fetcher, At("grafana.test"));
 
         Assert.Equal("public", Text(other));
@@ -519,7 +523,7 @@ public sealed class FetcherTests(MongoFixture fixture) : IAsyncLifetime
     {
         var (fetcher, _, _) = await GrafanaAsync(new CurlOptions { AnyHost = server }, anyHost: person);
 
-        var result = await FetchAsync(fetcher, At("news.test"));
+        var result = await FetchAsync(fetcher, "https://news.test/");
 
         Assert.Equal(FetchRefusals.NotAllowed, result.Refusal);
         Assert.Empty(_server.Seen);
@@ -530,7 +534,7 @@ public sealed class FetcherTests(MongoFixture fixture) : IAsyncLifetime
     {
         var (fetcher, _, _) = await GrafanaAsync(new CurlOptions { AnyHost = true }, anyHost: true);
 
-        Assert.Equal(FetchRefusals.NotPublic, (await FetchAsync(fetcher, At("intra.test"))).Refusal);
+        Assert.Equal(FetchRefusals.NotPublic, (await FetchAsync(fetcher, "https://intra.test/")).Refusal);
         Assert.Equal(FetchRefusals.NotPublic, (await FetchAsync(fetcher, "https://10.0.0.1/")).Refusal);
     }
 
@@ -611,7 +615,7 @@ public sealed class FetcherTests(MongoFixture fixture) : IAsyncLifetime
     {
         var (fetcher, _, _) = await GrafanaAsync(new CurlOptions { AnyHost = true }, anyHost: true);
 
-        var site = await fetcher.SiteAsync(new Uri(At("news.test")), Ct);
+        var site = await fetcher.SiteAsync(new Uri("https://news.test/"), Ct);
 
         Assert.True(site!.AnyHost);
         Assert.Empty(site.Headers);
@@ -655,6 +659,154 @@ public sealed class FetcherTests(MongoFixture fixture) : IAsyncLifetime
             Assert.DoesNotContain(value, said, StringComparison.Ordinal);
             Assert.DoesNotContain(value, logged, StringComparison.Ordinal);
         }
+    }
+
+    // ---- Review round 1 ----
+
+    [Fact]
+    public async Task An_answer_that_doesnt_decompress_ends_as_unreachable_through_the_one_exit()
+    {
+        var (fetcher, _, _) = await GrafanaAsync();
+        _server.Handle = async c =>
+        {
+            c.Response.Headers.ContentEncoding = "gzip";
+            await c.Response.Body.WriteAsync("this is no gzip at all, only text that claims to be"u8.ToArray());
+        };
+
+        var result = await FetchAsync(fetcher, At("grafana.test", "/broken"));
+
+        Assert.Equal(FetchRefusals.Unreachable, result.Refusal);
+        Assert.Equal($"curl: the answer from grafana.test:{Port} broke off; nothing was kept", result.Message);
+        Assert.Contains(_log.Lines, l => l.Contains("curl fetch from", StringComparison.Ordinal) && l.Contains(FetchRefusals.Unreachable, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_answer_cut_off_mid_body_ends_as_unreachable()
+    {
+        var (fetcher, _, _) = await GrafanaAsync();
+        _server.Handle = async c =>
+        {
+            c.Response.ContentLength = 100_000;
+            await c.Response.Body.WriteAsync(new byte[1000]);
+            await c.Response.Body.FlushAsync();
+            // Time for the headers to be read: a reset drops what the client hasn't read yet.
+            await Task.Delay(500);
+            c.Abort();
+        };
+
+        var result = await FetchAsync(fetcher, At("grafana.test", "/cut"));
+
+        Assert.Equal(FetchRefusals.Unreachable, result.Refusal);
+        Assert.Equal($"curl: the answer from grafana.test:{Port} broke off; nothing was kept", result.Message);
+    }
+
+    [Fact]
+    public async Task Any_host_reaches_port_443_only()
+    {
+        var (fetcher, _, _) = await GrafanaAsync(new CurlOptions { AnyHost = true }, anyHost: true);
+
+        var result = await FetchAsync(fetcher, At("news.test", "/feed"));
+
+        Assert.Equal(FetchRefusals.NotAllowed, result.Refusal);
+        Assert.Equal(
+            $"curl: news.test:{Port} isn't among the sites you let your agents fetch from. Allow it: https://kumbu.test/settings/fetching?add=news.test%3A{Port}&path=%2Ffeed%2F",
+            result.Message);
+        Assert.Null(await fetcher.SiteAsync(new Uri(At("news.test")), Ct));
+        Assert.Empty(_server.Seen);
+    }
+
+    [Fact]
+    public async Task At_most_four_addresses_are_tried()
+    {
+        var services = Services();
+        var user = await UserAsync();
+        await AllowAsync(services, user, "four.test");
+        await AllowAsync(services, user, "five.test");
+        var fetcher = FetcherOf(services, user);
+
+        // Three addresses that refuse, then the server: the fourth is reached; as the fifth it isn't.
+        Assert.True((await FetchAsync(fetcher, "https://four.test/")).IsSuccess);
+        var five = await FetchAsync(fetcher, "https://five.test/");
+
+        Assert.Equal(FetchRefusals.Unreachable, five.Refusal);
+        Assert.Equal("curl: five.test can't be reached", five.Message);
+        Assert.Single(_server.Seen);
+    }
+
+    [Fact]
+    public async Task An_address_that_doesnt_answer_is_given_up_for_the_next()
+    {
+        // A listener on 127.0.0.3 whose queue is full and that never accepts: a connection to it gets no answer.
+        using var hole = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        hole.Bind(new IPEndPoint(IPAddress.Parse("127.0.0.3"), Port));
+        hole.Listen(0);
+        var filling = new List<Socket>();
+        try
+        {
+            while (true)
+            {
+                var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+                filling.Add(socket);
+                using var wait = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+                try
+                {
+                    await socket.ConnectAsync(new IPEndPoint(IPAddress.Parse("127.0.0.3"), Port), wait.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+
+                Assert.True(filling.Count < 50, "the listener's queue never filled");
+            }
+
+            var services = Services();
+            var user = await UserAsync();
+            await AllowAsync(services, user, "hole.test");
+            var started = DateTime.UtcNow;
+
+            var result = await FetchAsync(FetcherOf(services, user), "https://hole.test/");
+
+            Assert.True(result.IsSuccess, result.Message);
+            Assert.InRange(DateTime.UtcNow - started, PublicAddresses.Curl.PerAddress - TimeSpan.FromSeconds(1), PublicAddresses.Curl.PerAddress + TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            foreach (var socket in filling) socket.Dispose();
+        }
+    }
+
+    [Fact]
+    public void The_whole_connection_is_bounded()
+    {
+        var handler = Fetcher.Handler(Resolve, allowLoopback: false);
+
+        Assert.Equal(TimeSpan.FromSeconds(15), handler.ConnectTimeout);
+        Assert.Equal((4, TimeSpan.FromSeconds(5)), (PublicAddresses.Curl.MaxAddresses, PublicAddresses.Curl.PerAddress));
+    }
+
+    [Fact]
+    public async Task Sites_that_dont_open_say_so_with_the_link_to_add_them_again()
+    {
+        var services = Services();
+        await _db.GetCollection<UserDocument>("users").InsertOneAsync(
+            new UserDocument { Id = "u1", Username = "u1", Display = "u1", Role = Roles.User, Active = true, FetchSites = RandomNumberGenerator.GetBytes(80) }, cancellationToken: Ct);
+        var user = new User("u1", "u1", "u1", Roles.User, true, DateTime.UtcNow, null, null);
+
+        var result = await FetchAsync(FetcherOf(services, user), At("grafana.test"));
+
+        Assert.Equal(FetchRefusals.NotAllowed, result.Refusal);
+        Assert.Equal("Your saved sites can't be opened on this server any more; add them again: https://kumbu.test/settings/fetching", result.Message);
+        Assert.Empty(_server.Seen);
+    }
+
+    [Fact]
+    public async Task No_site_is_shown_for_a_url_that_isnt_https()
+    {
+        var (fetcher, _, _) = await GrafanaAsync(new CurlOptions { AnyHost = true }, anyHost: true);
+
+        Assert.Null(await fetcher.SiteAsync(new Uri($"http://grafana.test:{Port}/"), Ct));
+        Assert.Null(await fetcher.SiteAsync(new Uri("http://news.test/"), Ct));
     }
 
     // ---- Helpers ----
