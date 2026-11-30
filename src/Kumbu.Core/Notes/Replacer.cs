@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Kumbu.Core.Attachments;
 using Kumbu.Core.Links;
 using Kumbu.Core.Paths;
+using Kumbu.Core.Search;
 using Kumbu.Core.Sections;
 using Kumbu.Core.Sh;
 
@@ -13,7 +14,8 @@ public sealed record ReplaceOptions(bool Word, bool Regex, bool IgnoreCase);
 
 /// <summary>
 /// One match: its line (1-based) and that line's text (the lines it spans, for a match across a line break), its start and
-/// end within that text, and what replaces it ("" for a find).
+/// end within that text, and what replaces it ("" for a find). Of a long line only a window around the match is kept,
+/// up to <see cref="Replacer.Context"/> characters each side, "…" where it is cut.
 /// </summary>
 public sealed record ReplaceMatch(int Line, string LineText, int Start, int End, string Replacement);
 
@@ -45,6 +47,10 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
     private const int ExcerptsPerNote = 3;
     private const int ExcerptContext = 30;
     private const int MaxMatches = 1000;
+
+    /// <summary>How much of a match's line a preview keeps on each side: a note of one long line would otherwise be
+    /// copied whole for each of its matches.</summary>
+    public const int Context = 80;
 
     /// <summary>
     /// The time a pattern may take over one note, all its matches together; each match attempt has the same limit, so a
@@ -119,7 +125,25 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
         return (new Call(path, find, replacement, options, pattern, template), null);
     }
 
+    /// <summary>The scan of all the notes together under a <see cref="HeavyCall"/>'s time limit: each note has its own, but a
+    /// vault of many notes would add them up.</summary>
     private async Task<(ReplacePreview? Preview, int Read, ShellResult? Error)> ScanAsync(Call call, CancellationToken ct)
+    {
+        using var budget = new HeavyCall(ct, HeavyCall.TimeLimit, time);
+        try
+        {
+            return await ScanNotesAsync(call, budget.Token);
+        }
+        catch (OperationCanceledException) when (budget.TimedOut)
+        {
+            return (null, 0, OutOfTime(call.Path));
+        }
+    }
+
+    private static ShellResult OutOfTime(VaultPath path) =>
+        ShellResult.Error($"replace: the search below {path.Value} ran past its time limit of {HeavyCall.TimeLimit.TotalSeconds} s; narrow the path or simplify the pattern");
+
+    private async Task<(ReplacePreview? Preview, int Read, ShellResult? Error)> ScanNotesAsync(Call call, CancellationToken ct)
     {
         var path = call.Path;
         IReadOnlyList<Note> notes;
@@ -338,9 +362,17 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
         var changeset = await Changeset.ForAsync(store, vaultPath.Segments[0], reference, writer, caller.ChangesetIdle, now, ct);
         var changed = new List<string>();
         var total = 0;
+        // Matched again under the preview's time limit; the commit itself is not cut short.
+        using var budget = new HeavyCall(ct, HeavyCall.TimeLimit, time);
         foreach (var (notePath, version) in chosen)
         {
             ct.ThrowIfCancellationRequested();
+            if (budget.TimedOut)
+            {
+                plans.Failed(token, "it ran past its time limit", now);
+                return (null, OutOfTime(vaultPath), []);
+            }
+
             var current = await store.GetAsync(notePath, ct);
             if (current is null || current.Version != version)
             {
@@ -514,8 +546,16 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
         {
             var line = Array.BinarySearch(lineStarts, span.Index) is var at && at >= 0 ? at : ~at - 1;
             var lineEnd = text.IndexOf('\n', span.Index + span.Length) is var e && e >= 0 ? e : text.Length;
-            var start = span.Index - lineStarts[line];
-            return new ReplaceMatch(line + 1, text[lineStarts[line]..lineEnd], start, start + span.Length, span.Replacement);
+            var end = span.Index + span.Length;
+            // Cut between characters, never inside a surrogate pair.
+            var from = Math.Max(lineStarts[line], span.Index - Context);
+            if (from > lineStarts[line] && char.IsLowSurrogate(text[from])) from++;
+            var to = Math.Min(lineEnd, end + Context);
+            if (to < lineEnd && char.IsHighSurrogate(text[to - 1])) to--;
+            var before = from > lineStarts[line] ? "…" : "";
+            var window = before + text[from..to] + (to < lineEnd ? "…" : "");
+            var start = before.Length + span.Index - from;
+            return new ReplaceMatch(line + 1, window, start, start + span.Length, span.Replacement);
         })];
     }
 

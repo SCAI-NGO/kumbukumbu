@@ -371,6 +371,50 @@ public class ReplacerTests
     }
 
     [Fact]
+    public async Task Preview_shows_a_window_of_a_long_line()
+    {
+        var line = new string('x', 200) + "Hecate" + new string('y', 200);
+        var preview = await Preview(For(("/Work/n.md", "short Hecate\n" + line + "\n")), "/Work", "Hecate", "Selene", new ReplaceOptions(false, false, false));
+
+        Assert.Equal(
+            [new ReplaceMatch(1, "short Hecate", 6, 12, "Selene"), new ReplaceMatch(2, "…" + new string('x', 80) + "Hecate" + new string('y', 80) + "…", 81, 87, "Selene")],
+            preview.Notes[0].Matches);
+    }
+
+    [Fact]
+    public async Task Preview_window_does_not_split_a_surrogate_pair()
+    {
+        // 79 x and an emoji before the match: 80 characters back starts in the middle of the emoji.
+        var line = "a😀" + new string('x', 79) + "Hecate";
+        var preview = await Preview(For(("/Work/n.md", line)), "/Work", "Hecate", null, new ReplaceOptions(false, false, false));
+
+        Assert.Equal(new ReplaceMatch(1, "…" + new string('x', 79) + "Hecate", 80, 86, ""), preview.Notes[0].Matches.Single());
+    }
+
+    [Fact]
+    public async Task Tool_excerpt_of_a_long_line_is_as_before()
+    {
+        var replacer = For(("/Work/n.md", new string('x', 200) + "Hecate" + new string('y', 200) + "\n"));
+
+        var preview = await replacer.RunAsync("/Work", "Hecate", "Selene", false, null, Ct);
+
+        Assert.Contains($"/Work/n.md:1: …{new string('x', 30)}[-Hecate-]{{+Selene+}}{new string('y', 30)}…", preview.Output.Split('\n'));
+    }
+
+    [Fact]
+    public async Task Scan_stops_at_the_time_limit()
+    {
+        var store = new InMemoryNoteStore(("/Work/a.md", "Hecate\n"), ("/Work/b.md", "Hecate\n"));
+        store.OnRead = _ => _time.Advance(Kumbu.Core.Search.HeavyCall.TimeLimit);
+        var replacer = new Replacer(store, _time, _plans, new FixedCaller(Writers.Dev));
+
+        var (preview, error) = await replacer.PreviewAsync("/Work", "Hecate", "Selene", new ReplaceOptions(false, false, false), Ct);
+
+        Assert.Null(preview);
+        Assert.Equal("replace: the search below /Work ran past its time limit of 10 s; narrow the path or simplify the pattern", error!.Output);
+    }
+
+    [Fact]
     public async Task Crlf_note_matches_at_line_end()
     {
         var preview = await Preview(For(("/Work/n.md", "one\r\ntwo")), "/Work", "one$", null, RegexOn);

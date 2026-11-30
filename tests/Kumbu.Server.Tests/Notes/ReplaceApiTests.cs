@@ -2,7 +2,9 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using Kumbu.Server.Accounts;
+using Kumbu.Server.Sharing;
 using Kumbu.Server.Tests.Api;
+using Kumbu.Server.Tests.Sharing;
 using static Kumbu.Server.Tests.Api.RestClient;
 
 namespace Kumbu.Server.Tests.Notes;
@@ -129,5 +131,62 @@ public sealed class ReplaceApiTests(KumbuAppFactory app)
         Assert.Equal(HttpStatusCode.BadRequest, none.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, twice.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+    }
+
+    [Fact]
+    public async Task Read_only_member_may_find_but_not_replace()
+    {
+        var alice = await NewAsync(app.PublicApi, vault: "Work");
+        var bob = await NewAsync(app.PublicApi, vault: "Own");
+        await alice.ShareWithAsync(bob, "Shared", MemberRole.Read);
+        await alice.CreateAsync("A.md", "one cat\n");
+        var plan = (await PreviewAsync(alice, Call("cat", "lion")))["plan"]!.GetValue<string>();
+
+        using var find = await bob.SendAsync(HttpMethod.Post, "/api/replace/preview", Call("cat", path: "/Shared"));
+        using var preview = await bob.SendAsync(HttpMethod.Post, "/api/replace/preview", Call("cat", "lion", path: "/Shared"));
+        using var apply = await bob.SendAsync(HttpMethod.Post, "/api/replace",
+            new { path = "/Shared", find = "cat", replace = "lion", regex = false, ignoreCase = false, word = false, plan, notes = new[] { "/Shared/A.md" } });
+
+        Assert.Equal(HttpStatusCode.OK, find.StatusCode);
+        Assert.Equal(1, (await JsonAsync(find))["total"]!.GetValue<int>());
+        Assert.Equal(HttpStatusCode.Forbidden, preview.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, apply.StatusCode);
+        Assert.Equal("one cat\n", (await alice.ReadAsync("A.md"))["content"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Long_find_or_replace_is_400()
+    {
+        var alice = await NewAsync(app.PublicApi, vault: "Work");
+        var tooLong = new string('a', 1001);
+
+        using var find = await alice.SendAsync(HttpMethod.Post, "/api/replace/preview", Call(tooLong));
+        using var replace = await alice.SendAsync(HttpMethod.Post, "/api/replace/preview", Call("a", tooLong));
+        using var apply = await alice.SendAsync(HttpMethod.Post, "/api/replace", Apply("a", tooLong, "x", ["/Work/A.md"]));
+        using var longest = await alice.SendAsync(HttpMethod.Post, "/api/replace/preview", Call(new string('a', 1000), new string('b', 1000)));
+
+        Assert.Equal(HttpStatusCode.BadRequest, find.StatusCode);
+        Assert.Contains("1,000", await ErrorAsync(find));
+        Assert.Equal(HttpStatusCode.BadRequest, replace.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, apply.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, longest.StatusCode);
+    }
+
+    [Fact]
+    public async Task Preview_of_a_long_line_shows_a_window_and_clips_a_long_match()
+    {
+        var alice = await NewAsync(app.PublicApi, vault: "Work");
+        await alice.CreateAsync("A.md", new string('x', 200) + "cat" + new string('y', 200) + "\n" + new string('z', 500) + "\n");
+
+        var preview = await PreviewAsync(alice, Call("cat", "lion"));
+        var whole = await PreviewAsync(alice, Call("z+", new string('w', 500), regex: true));
+
+        var match = preview["notes"]![0]!["matches"]![0]!;
+        Assert.Equal("…" + new string('x', 80) + "cat" + new string('y', 80) + "…", match["lineText"]!.GetValue<string>());
+        Assert.Equal((81, 84), (match["start"]!.GetValue<int>(), match["end"]!.GetValue<int>()));
+        var clipped = whole["notes"]![0]!["matches"]![0]!;
+        Assert.Equal(new string('z', 100) + "…" + new string('z', 100), clipped["lineText"]!.GetValue<string>());
+        Assert.Equal((0, 201), (clipped["start"]!.GetValue<int>(), clipped["end"]!.GetValue<int>()));
+        Assert.Equal(new string('w', 100) + "…" + new string('w', 100), clipped["replacement"]!.GetValue<string>());
     }
 }
