@@ -23,6 +23,7 @@ public static class Frontmatter
         if (end == 0) return new FrontmatterValues(NoValues, null);
 
         var yaml = string.Join('\n', lines.Skip(1).Take(end - 2));
+        if (YamlNesting.TooDeep(yaml, MaxDepth)) return new FrontmatterValues(NoValues, TooLargeProblem);
         try
         {
             var root = new DeserializerBuilder().WithDuplicateKeyChecking().Build().Deserialize<object?>(yaml);

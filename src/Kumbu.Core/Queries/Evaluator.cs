@@ -159,9 +159,10 @@ public sealed partial class Evaluator
     private static readonly ErrorValue Cycle = new("Infinite loop detected in formula");
 
     /// <summary>How many levels down compiling or evaluating an expression may go, its own and those of the formulas it
-    /// uses added up along the way: eight for each of 64 formulas. Measured on a thread pool's stack of 1.5 MB, the
-    /// costliest levels (if, number(), objects) run out at 1,420 in a debug build and 1,723 in a release one; 512 leaves
-    /// the larger part of the stack to the caller and the parser.</summary>
+    /// uses added up along the way: eight for each of 64 formulas. Measured on a stack of 1.5 MB (a pool thread on glibc
+    /// gets ulimit -s, 8 MB by default, but other platforms give less), the costliest levels (if, number(), objects) run
+    /// out at 1,420 in a debug build and 1,723 in a release one; 512 leaves the larger part of the stack to the caller and
+    /// the parser.</summary>
     public const int MaxLevels = 512;
 
     /// <summary>How large a value an expression may build for a note: its characters, and its items and keys, added up.
