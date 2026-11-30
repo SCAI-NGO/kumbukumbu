@@ -13,7 +13,7 @@ import { vaultOf } from "../../api/paths";
 import WindowFrame from "../../windows/WindowFrame";
 import BaseBlock from "../BaseBlock";
 import { useRunner } from "../fakeRunner";
-import { baseBlocks, frontmatterOf, getIn } from "./baseYaml";
+import { blockYaml, frontmatterOf, getIn } from "./baseYaml";
 import { NO_OPERAND, paramName, readFilters, type Condition, type FilterItem, type Filters, type Op, type Operand } from "./filters";
 import { askedParams, opsFor, saveDraft } from "./queryDraft";
 import { useVaultPropertiesPort, type VaultProperty } from "./vaultProperties";
@@ -27,11 +27,6 @@ const fieldClass = "min-h-9 rounded-[8px] border border-line bg-surface px-2 tex
 const iconButton = "flex size-9 flex-none items-center justify-center rounded-[8px] text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent";
 
 type Props = { path: string; content: string; block: number; onChange(next: string | null): void };
-
-function blockYaml(content: string, block: number): string {
-  const region = baseBlocks(content)[block];
-  return region ? content.slice(region.start, region.end) : "";
-}
 
 /** The type the dialog takes a property as: declared, else what its values look like (T5). */
 const typeOfProperty = (p: VaultProperty | undefined): PropertyType | null => p?.declared ?? p?.guess ?? null;

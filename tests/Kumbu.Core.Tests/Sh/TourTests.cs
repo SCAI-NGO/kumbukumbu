@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using Kumbu.Core.Attachments;
 using Kumbu.Core.Calendar;
 using Kumbu.Core.Links;
 using Kumbu.Core.Search;
@@ -61,6 +62,14 @@ public class TourTests
     [Fact]
     public void Names_every_callout_type_that_does_something() =>
         Assert.All(CalloutTypes, t => Assert.True(Named(t), $"the tour doesn't name the callout type {t}"));
+
+    [Fact]
+    public void Names_every_data_file_type_write_takes() =>
+        Assert.All(AttachmentFormat.DataExtensions, e => Assert.True(Tour.Text.Contains(e, StringComparison.Ordinal), $"the tour doesn't name the data file type {e}"));
+
+    [Fact]
+    public void Names_the_table_settings() =>
+        Assert.All(["<!-- kumbu:table", "formats", "formulas", "summaries"], k => Assert.True(Tour.Text.Contains(k, StringComparison.Ordinal), $"the tour doesn't name {k}"));
 
     [Fact]
     public void Stays_within_its_budget() => Assert.True(Tour.Text.Length / 4 < 1_800, $"{Tour.Text.Length / 4} tokens");

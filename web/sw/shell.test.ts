@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { contentType, precache, route } from "./shell";
+import { contentType, precache, pyodideVersion, route } from "./shell";
 
 describe("what the worker keeps", () => {
   const built = [
@@ -36,6 +36,12 @@ describe("what the worker keeps", () => {
     for (const path of ["/s.html", "/k.html", "/sw.js"]) expect(shell).not.toContain(path);
   });
 
+  it("pyodide files are not in the precache list", () => {
+    const list = precache([...built, "assets/pythonWorker-B1x2.js", "assets/pyodide-314.0.8/pyodide.asm.wasm", "assets/pyodide-314.0.8/pyodide.mjs", "assets/pyodide-314.0.8/lib/python.zip"], []);
+    expect(list.filter((p) => p.includes("pyodide-"))).toEqual([]);
+    expect(list).toContain("/assets/pythonWorker-B1x2.js");
+  });
+
   it("leaves out the fonts a browser with service workers never loads", () => {
     expect(shell.some((p) => p.endsWith(".woff") || p.endsWith(".ttf"))).toBe(false);
   });
@@ -66,6 +72,15 @@ describe("which requests the worker answers", () => {
 
   it("leaves a built file it doesn't keep to the network", () => {
     expect(at("/assets/main-old0ld00.js")).toBeNull();
+  });
+
+  it("answers a pyodide file from its cache, though the build doesn't list it", () => {
+    expect(at("/assets/pyodide-314.0.8/pyodide.asm.wasm")).toBe("pyodide");
+    expect(at("/assets/pyodide-314.0.8/pyodide.asm.wasm", "cors", "POST")).toBeNull();
+    expect(at("/assets/pyodide-314.0.8/pyodide.asm.wasm", "cors", "GET", "https://elsewhere.example")).toBeNull();
+    expect(at("/assets/pyodide-314.0.8/")).toBeNull();
+    expect(pyodideVersion("/assets/pyodide-314.0.8/lib/a.js")).toBe("314.0.8");
+    expect(pyodideVersion("/assets/main.js")).toBeUndefined();
   });
 
   it("answers a page of the app, from the network first", () => {

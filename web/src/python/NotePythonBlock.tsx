@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// A python block of the note shown with Keep output wired to the note (preview spec §5.3): the figures saved next to
+// the note, then one write of it at its version, as every other write of Read mode.
+import { useQueryClient } from "@tanstack/react-query";
+import type { ComponentProps } from "react";
+import { errorText } from "../api/error-text";
+import { useSaveNote, type NoteView } from "../api/notes";
+import { vaultOf } from "../api/paths";
+import { afterEntryWrite, editorSettled, UNSAVED } from "../calendar/api";
+import { CHANGED_ELSEWHERE } from "../note/PropertyHint";
+import { useNoteQuery } from "../queries/noteQuery";
+import { putFile } from "../upload/putFile";
+import { keepOutput } from "./keepOutput";
+import PythonBlock from "./PythonBlock";
+import type { OutputItem } from "./PythonOutput";
+
+/** The conflict's sentence, as the note's other Read mode writes say it. */
+const CONFLICT = "Changed elsewhere — showing the newer version; tap again.";
+
+export default function NotePythonBlock(props: Omit<ComponentProps<typeof PythonBlock>, "onKeep">) {
+  const { notePath: path, number, end } = props;
+  const queryClient = useQueryClient();
+  const nq = useNoteQuery();
+  const save = useSaveNote(path);
+
+  /** What to tell the person once the keep has come to its end. */
+  async function keep(items: OutputItem[]): Promise<string> {
+    try {
+      if (!(await editorSettled(path))) return UNSAVED;
+      // The text as it is now; the block's end is in the text shown, so a note that has moved on since is not written on.
+      const latest = queryClient.getQueryData<NoteView>(["note", path]);
+      if (!latest || !nq || latest.content !== nq.content) return CHANGED_ELSEWHERE;
+      const result = await keepOutput(items, {
+        path,
+        block: number,
+        end: nq.bodyStart + end,
+        note: latest,
+        putFile: (vault, file, bytes, version) => putFile(vault, file, bytes, version),
+        save: (content, version) => save.mutateAsync({ content, version }),
+      });
+      if (result.kind === "conflict") return CONFLICT;
+      void afterEntryWrite(queryClient, vaultOf(path), path);
+      return "Output kept below the block.";
+    } catch (err) {
+      return errorText(err);
+    }
+  }
+
+  return <PythonBlock {...props} onKeep={keep} />;
+}

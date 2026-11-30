@@ -40,7 +40,9 @@ import { parseProperties, splitFrontmatter } from "./properties";
 import PropertyHint, { CHANGED_ELSEWHERE, type MoveSaid } from "./PropertyHint";
 import { useStoredOpen } from "./propertiesOpen";
 import PropertyTypeMenu from "../queries/edit/PropertyTypeMenu";
-import { BaseYamlError, editFrontmatter, removeIn, setIn } from "../queries/edit/baseYaml";
+import { BaseYamlError, editBaseBlock, editFrontmatter, removeIn, setIn } from "../queries/edit/baseYaml";
+import { withViewChart } from "../queries/resultChart";
+import type { ChartSettings } from "./blocks/chartSettings";
 import { declaredTypes, isBuiltIn, misfitsOf, uiTypeOf, useVaultPropertiesPort, withArticle, type VaultProperty } from "../queries/edit/vaultProperties";
 import { foldCase } from "eidolon-core/links/text";
 import { taskToggle } from "./taskToggle";
@@ -59,6 +61,7 @@ import QueryEditorDialog from "../queries/edit/QueryEditor";
 import { startWrite } from "../shell/ModeToggle";
 import { carriedTo, dropCarried } from "../shell/carriedScroll";
 import { PaneSide, useOpenNote } from "../shell/openInPane";
+import { useNotePython } from "../python/useNotePython";
 
 // Write mode (the editor, its toolbar and the [[ list) is loaded apart from reading; fetched ahead once a note is
 // shown, so switching to Write rarely waits.
@@ -150,6 +153,8 @@ function keepCentred(article: HTMLElement, target: HTMLElement): () => void {
  */
 export default function NoteView({ path, panel = false, dim = false, clickToWrite = false }: { path: string; panel?: boolean; dim?: boolean; clickToWrite?: boolean }) {
   const note = useNote(path);
+  // The note's Python lives as long as the note is open here, in any mode (python preview spec §5.1).
+  useNotePython(path);
   const side = useContext(PaneSide) ?? "left";
   const focusedHere = useEditor((s) => s.focused === side);
   // The focused pane's mode is the store's `mode`, the other's its pane's; either only for the note this pane has: a pane
@@ -674,6 +679,21 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
     },
     [rewrite, editingQuery],
   );
+  // A query view's chart, saved from its block (ADR 0063): only the view's `chart` key changes, on the note as it is now.
+  const saveChart = useCallback(
+    async (block: number, view: number, chart: ChartSettings | null): Promise<string | null> => {
+      const done = await rewrite((content): { content: string } | { refused: string } => {
+        try {
+          return { content: editBaseBlock(content, block, (yaml) => withViewChart(yaml, view, chart)) };
+        } catch (e) {
+          if (e instanceof BaseYamlError) return { refused: "This query's YAML can't be changed here; change it in Write mode." };
+          throw e;
+        }
+      });
+      return "written" in done ? null : "text" in done ? done.text : done.refused;
+    },
+    [rewrite],
+  );
   // A value that doesn't fit its type, written as what it already means (spec 5.8, T4): only that node changes.
   const fixValue = useCallback(
     async (key: string, value: string | number | boolean): Promise<string | null> => {
@@ -861,6 +881,7 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
               inUrl={side === "left"}
               onWriteAt={writeOn && !preview ? (offset) => void useEditor.getState().writeHere({ path, offset, y: (scroller.current?.getBoundingClientRect().top ?? 0) + 120 }) : undefined}
               onEditQuery={writeOn && !preview ? (index) => setEditingQuery({ index, content }) : undefined}
+              onSaveChart={writeOn && !preview ? saveChart : undefined}
               onJump={writeOn && !preview ? (name) => void useEditor.getState().writeHere({ path, offset: propertyOffset(content, name), y: (scroller.current?.getBoundingClientRect().top ?? 0) + 120 }) : undefined}
               onAdd={mayWrite && !preview ? (name) => (setAddingName(name), useEditor.getState().setNoteTool("addProperty")) : undefined}
             >

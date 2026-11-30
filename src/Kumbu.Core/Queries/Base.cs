@@ -322,11 +322,13 @@ public sealed partial class Base
     };
 
     // The keys a view may have in Obsidian 1.15.1: those of every view, then the options of Table (rowHeight), Cards, List
-    // and Kanban (spec §0b item 6). Kumbu² shows a table only, so a table's own option is ignored without a word, and
-    // another type's options go with that type's view-type warning.
+    // and Kanban (spec §0b item 6), and Kumbu²'s own <c>chart</c>, which the app draws (ADR 0063). Kumbu² shows a table
+    // only, so a table's own option is ignored without a word, and another type's options go with that type's view-type
+    // warning.
     private static readonly HashSet<string> ViewKeys =
     [
         "type", "name", "filters", "order", "sort", "limit", "groupBy", "summaries", "columnSize",
+        "chart",
         "rowHeight",
         "cardSize", "image", "imageFit", "imageAspectRatio",
         "markers", "indentProperties", "separator",

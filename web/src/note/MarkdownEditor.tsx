@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useBlocker, type BlockerFunction, type Location } from "react-router-dom";
 import { versionOf } from "eidolon-core/engine/version";
 import { api, HttpError, isRefusal } from "../api/client";
@@ -19,7 +19,8 @@ import { useEditor, type Pane, type Side } from "../state/editor";
 import { useSession } from "../state/session";
 import { isWindowLocation, useWindows } from "../windows/store";
 import { blocksAt, type Block } from "./blocks/blockAt";
-import { useBlockEditor, type BlockKind } from "./blocks/BlockOverlay";
+import { kindOf, useBlockEditor, type BlockKind } from "./blocks/BlockOverlay";
+import { pastedRows, tableMarkdown, tablePaste } from "./blocks/pasteTable";
 import { tableInsertion } from "./blocks/tableModel";
 import { newFormula } from "./blocks/formulaValue";
 import { caretOf, headOf } from "./caretOf";
@@ -52,7 +53,7 @@ const keepsPane = (side: Side, from: Location, to: Location) =>
 const BLOCK_PAUSE_MS = 250;
 
 /** The innermost block of a kind that holds the selection. */
-const blockOf = (blocks: Block[], kind: BlockKind) => blocks.findLast((b) => (b.kind === "table") === (kind === "table")) ?? null;
+const blockOf = (blocks: Block[], kind: BlockKind) => blocks.findLast((b) => kindOf(b) === kind) ?? null;
 
 /**
  * Write mode (MOBILE_EDITOR §4, §7): the raw Markdown in a plain textarea (16 px, so iOS doesn't zoom), saved as
@@ -182,7 +183,7 @@ export default function MarkdownEditor({
   };
   // The block editors (their spec §3): the toolbar follows the caret once it rests; a press or Alt+Enter asks afresh.
   const blockEditor = useBlockEditor(textarea, change, titleOf(path), path);
-  const [here, setHere] = useState<Record<BlockKind, boolean>>({ table: false, formula: false });
+  const [here, setHere] = useState<Record<BlockKind, boolean>>({ table: false, formula: false, python: false });
   const blockPause = useRef<ReturnType<typeof setTimeout>>(undefined);
   const followBlocks = useCallback(() => {
     clearTimeout(blockPause.current);
@@ -192,7 +193,8 @@ export default function MarkdownEditor({
       const blocks = blocksAt(area.value, area.selectionStart, area.selectionEnd);
       const table = !!blockOf(blocks, "table");
       const formula = !!blockOf(blocks, "formula");
-      setHere((h) => (h.table === table && h.formula === formula ? h : { table, formula }));
+      const python = !!blockOf(blocks, "python");
+      setHere((h) => (h.table === table && h.formula === formula && h.python === python ? h : { table, formula, python }));
     }, BLOCK_PAUSE_MS);
   }, []);
   useEffect(() => {
@@ -205,20 +207,60 @@ export default function MarkdownEditor({
     if (!area) return;
     const { selectionStart: start, selectionEnd: end } = area;
     const block = blockOf(blocksAt(area.value, start, end), kind);
+    // A Python block is only edited where it is; the caret has moved out of it since the bar showed.
+    if (!block && kind === "python") return;
     if (!block && kind === "table") {
       const { target, before, after } = tableInsertion(area.value, end);
       return blockEditor.edit(kind, target, { before, after });
     }
     blockEditor.edit(kind, block ?? newFormula(area.value, start, end));
   };
+  // Paste as a table (block editors spec §4.6): rows from a spreadsheet become a table at once, CSV text stays text;
+  // either way, until the next key, the hint offers the other. Ctrl+Shift+V pastes text as it is.
+  const [pasted, setPasted] = useState<{ start: number; text: string; plain: string; table: boolean } | null>(null);
+  const asText = useRef(false);
+  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const plainOnly = asText.current;
+    asText.current = false;
+    setPasted(null);
+    const plain = e.clipboardData.getData("text/plain");
+    if (plainOnly || plain === "") return;
+    // A spreadsheet (Excel, Sheets, LibreOffice, Numbers) puts its cells on the clipboard as an HTML table too.
+    const fromSheet = /<table[\s>]/i.test(e.clipboardData.getData("text/html"));
+    const rows = pastedRows(plain, fromSheet ? "\t" : undefined);
+    const area = e.currentTarget;
+    const { selectionStart: start, selectionEnd: end, value: source } = area;
+    const edit = rows && tablePaste(source, start, end, tableMarkdown(rows));
+    if (!edit) return;
+    // The browser writes a pasted line break as LF into a textarea.
+    const text = plain.replace(/\r\n?/g, "\n");
+    if (!fromSheet) return setPasted({ start, text, plain: text, table: false });
+    e.preventDefault();
+    apply(area, edit, change);
+    setPasted({ start: edit.start, text: edit.text, plain: text, table: true });
+  };
+  /** Turns the paste into the other: the table back into the text, the text into a table; one step of Undo either way. */
+  const switchPaste = () => {
+    const area = textarea.current;
+    setPasted(null);
+    if (!area || !pasted || area.value.slice(pasted.start, pasted.start + pasted.text.length) !== pasted.text) return;
+    const { start, text, plain } = pasted;
+    const end = start + text.length;
+    if (pasted.table) return apply(area, { start, end, text: plain, selStart: start + plain.length, selEnd: start + plain.length }, change);
+    const rows = pastedRows(plain);
+    const edit = rows && tablePaste(area.value, start, end, tableMarkdown(rows));
+    if (edit) apply(area, edit, change);
+  };
   const onKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (!["Control", "Shift", "Alt", "Meta"].includes(e.key)) setPasted(null);
+    asText.current = e.key.toLowerCase() === "v" && e.shiftKey && (e.ctrlKey || e.metaKey) && !e.altKey;
     // Alt+Enter (⌥+Enter on a Mac, by the key's place) opens the block at the caret; elsewhere the key goes on as it would.
     if (e.code === "Enter" && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
       const area = e.currentTarget;
       const block = blocksAt(area.value, area.selectionStart, area.selectionEnd).at(-1);
       if (block) {
         e.preventDefault();
-        blockEditor.edit(block.kind === "table" ? "table" : "formula", block);
+        blockEditor.edit(kindOf(block), block);
         return;
       }
     }
@@ -532,6 +574,7 @@ export default function MarkdownEditor({
             followBlocks();
           }}
           onKeyDown={onKeyDown}
+          onPaste={onPaste}
           {...completion.textareaProps}
           {...callouts.textareaProps}
           onBlur={() => saveNow()}
@@ -552,6 +595,16 @@ export default function MarkdownEditor({
       {completion.list}
       {callouts.list}
       {/* Mounted throughout, so that a screen reader announces the hint when its text arrives. */}
+      <div role="status" aria-label="Paste" className="flex-none">
+        {pasted && (
+          <p className="mx-3 mb-2 flex items-center rounded-[12px] border border-line bg-surface-2 py-1 pr-1.5 pl-3.5 text-sm text-text">
+            <span className="mr-0.5">{pasted.table ? "Pasted as a table — " : "This looks like a table — "}</span>
+            <button type="button" onClick={switchPaste} className="min-h-11 px-1.5 font-medium text-accent-text focus-visible:outline-2 focus-visible:outline-accent">
+              {pasted.table ? "paste as text" : "make it a table"}
+            </button>
+          </p>
+        )}
+      </div>
       <div role="status" aria-label="Template" className="flex-none">
         {templateHint && <p className="mx-3 mb-2 rounded-[12px] border border-line bg-surface-2 px-3.5 py-2 text-sm text-text">{templateHint}</p>}
       </div>

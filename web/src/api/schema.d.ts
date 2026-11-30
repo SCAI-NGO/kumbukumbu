@@ -13933,6 +13933,7 @@ export interface components {
             previousSignInAt: null | string;
             passwordWindowOpen: boolean;
             publishEnabled: boolean;
+            pythonEnabled: boolean;
             storageLimited: boolean;
             /** Format: int64 */
             maxFileBytes: number | string;

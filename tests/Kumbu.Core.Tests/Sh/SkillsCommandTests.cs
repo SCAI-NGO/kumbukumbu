@@ -61,7 +61,7 @@ public class SkillsCommandTests
 
         Assert.False(result.IsError, result.Output);
         var lines = result.Output.Split('\n');
-        Assert.Equal(9, lines.Length);
+        Assert.Equal(10, lines.Length);
         Assert.StartsWith("answer-questions (system): ", lines[0]);
         Assert.StartsWith("create-query (system): ", lines[1]);
         Assert.StartsWith("create-skill (system): ", lines[2]);
@@ -69,8 +69,9 @@ public class SkillsCommandTests
         Assert.StartsWith("kumbu-binary-upload (system): ", lines[4]);
         Assert.StartsWith("project-memory (system): ", lines[5]);
         Assert.StartsWith("synthesize-knowledge (system): ", lines[6]);
-        Assert.Equal("write-as-alice (/Skills/write-as-alice, last changed by claude): Writes posts in Alice's voice.", lines[7]);
-        Assert.Equal("release-notes (/Work/_skills/release-notes, last changed by claude): Drafts release notes.", lines[8]);
+        Assert.StartsWith("write-data-science-query (system): ", lines[7]);
+        Assert.Equal("write-as-alice (/Skills/write-as-alice, last changed by claude): Writes posts in Alice's voice.", lines[8]);
+        Assert.Equal("release-notes (/Work/_skills/release-notes, last changed by claude): Drafts release notes.", lines[9]);
     }
 
     [Fact]
@@ -87,8 +88,8 @@ public class SkillsCommandTests
 
         var lines = (await Run("skills ls")).Output.Split('\n');
 
-        Assert.EndsWith("Drafts release notes. [update available: Skills screen]", lines[8]);
-        Assert.DoesNotContain("update available", lines[7]);
+        Assert.EndsWith("Drafts release notes. [update available: Skills screen]", lines[9]);
+        Assert.DoesNotContain("update available", lines[8]);
     }
 
     [Fact]
@@ -100,7 +101,7 @@ public class SkillsCommandTests
         var lines = (await Run("skills ls")).Output.Split('\n');
         var found = (await Run("skills find \"release notes\"")).Output;
 
-        Assert.Equal("release-notes (/Work/_skills/release-notes, last changed by claude, origin edited): Drafts release notes.", lines[8]);
+        Assert.Equal("release-notes (/Work/_skills/release-notes, last changed by claude, origin edited): Drafts release notes.", lines[9]);
         Assert.DoesNotContain("update available", string.Join('\n', lines));
         Assert.StartsWith("1. release-notes (/Work/_skills/release-notes, last changed by claude, origin edited): Drafts release notes.", found);
     }
@@ -155,6 +156,15 @@ public class SkillsCommandTests
 
         Assert.Equal(SystemSkills.Find("create-skill")!.Files[0].Content, result.Output);
         Assert.Null(result.Version);
+    }
+
+    [Fact]
+    public async Task Cat_of_write_data_science_query_starts_with_its_front_matter()
+    {
+        var result = await Run("skills cat write-data-science-query");
+
+        Assert.False(result.IsError, result.Output);
+        Assert.StartsWith("---\nname: write-data-science-query\ndescription: ", result.Output);
     }
 
     [Fact]
@@ -308,7 +318,7 @@ public class SkillsCommandTests
         Assert.Equal("/Skills/write-as-alice: ok", (await Run("skills check /Skills/write-as-alice")).Output);
         var all = await Run("skills check");
         Assert.False(all.IsError, all.Output);
-        Assert.Equal("answer-questions: ok\ncreate-query: ok\ncreate-skill: ok\ningest-attachments: ok\nkumbu-binary-upload: ok\nproject-memory: ok\nsynthesize-knowledge: ok\n/Skills/write-as-alice: ok\n/Work/_skills/release-notes: ok", all.Output);
+        Assert.Equal("answer-questions: ok\ncreate-query: ok\ncreate-skill: ok\ningest-attachments: ok\nkumbu-binary-upload: ok\nproject-memory: ok\nsynthesize-knowledge: ok\nwrite-data-science-query: ok\n/Skills/write-as-alice: ok\n/Work/_skills/release-notes: ok", all.Output);
     }
 
     [Fact]
@@ -397,11 +407,12 @@ public class SkillsCommandTests
                 "2. ingest-attachments (system): " + Description("ingest-attachments") + "  score 0.0481",
                 "3. synthesize-knowledge (system): " + Description("synthesize-knowledge") + "  score 0.0479",
                 "4. create-query (system): " + Description("create-query") + "  score 0.0469",
-                "5. project-memory (system): " + Description("project-memory") + "  score 0.0467",
-                "6. answer-questions (system): " + Description("answer-questions") + "  score 0.0459",
-                "7. kumbu-binary-upload (system): " + Description("kumbu-binary-upload") + "  score 0.0448",
+                "5. project-memory (system): " + Description("project-memory") + "  score 0.0462",
+                "6. answer-questions (system): " + Description("answer-questions") + "  score 0.0457",
+                "7. write-data-science-query (system): " + Description("write-data-science-query") + "  score 0.0455",
+                "8. kumbu-binary-upload (system): " + Description("kumbu-binary-upload") + "  score 0.0441",
                 // Meaning alone, first in the vault Skills: 1/61.
-                "8. write-as-alice (/Skills/write-as-alice, last changed by claude): Writes posts in Alice's voice.  score 0.0164",
+                "9. write-as-alice (/Skills/write-as-alice, last changed by claude): Writes posts in Alice's voice.  score 0.0164",
             ],
             result.Output.Split('\n'));
     }
