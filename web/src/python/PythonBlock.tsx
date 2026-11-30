@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A ```python block of the note shown, in Read mode (preview spec §3.1): the bar, the code, and the output of its runs.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNoteQuery } from "../queries/noteQuery";
 import { frontmatterOf } from "./bridge";
 import { PythonBar, Unavailable, useUnavailable, type Phase } from "./PythonBar";
@@ -33,14 +33,19 @@ export default function PythonBlock({
   // Keep output and Clear wait for the run to end: a half-made output is neither kept nor cleared under it.
   const [phase, setPhase] = useState<Phase>("idle");
   const [kept, setKept] = useState<{ said: string; busy: boolean } | null>(null);
+  // The keep whose answer counts: a Clear or a new run ends it, and its late answer is dropped.
+  const keeping = useRef(0);
   const clear = () => {
+    keeping.current++;
     output.clear();
     setKept(null);
   };
   const keep = async () => {
+    if (kept?.busy) return;
+    const mine = ++keeping.current;
     setKept({ said: "", busy: true });
     const said = (await onKeep?.(output.items)) || "";
-    setKept({ said, busy: false });
+    if (keeping.current === mine) setKept({ said, busy: false });
   };
   const pre = (
     <pre className={codeClass}>
@@ -50,7 +55,7 @@ export default function PythonBlock({
   return (
     <section aria-label={`Python block ${number}`} data-python-block={number} className="my-3 overflow-hidden rounded-[10px] border border-line bg-surface">
       {unavailable === null ? (
-        <PythonBar code={code} notePath={notePath} frontmatter={() => frontmatterOf(nq?.content ?? "")} onRun={clear} onMessage={output.take} onPhase={setPhase} />
+        <PythonBar code={code} notePath={notePath} frontmatter={() => frontmatterOf(nq?.content ?? "")} onRun={clear} onMessage={output.take} onPhase={setPhase} said={kept?.said} />
       ) : (
         unavailable && <Unavailable reason={unavailable} />
       )}
@@ -63,7 +68,7 @@ export default function PythonBlock({
               {canWrite && (
                 <button
                   type="button"
-                  disabled={kept?.busy}
+                  aria-disabled={kept?.busy || undefined}
                   onClick={() => void keep()}
                   className="min-h-8 rounded-[6px] border border-line bg-surface-2 px-2.5 text-sm font-medium text-text focus-visible:outline-2 focus-visible:outline-accent"
                 >
@@ -73,7 +78,7 @@ export default function PythonBlock({
               <button type="button" onClick={clear} className="min-h-8 rounded-[6px] px-2.5 text-sm text-text-body focus-visible:outline-2 focus-visible:outline-accent">
                 Clear
               </button>
-              {kept?.said && <p aria-live="polite" className="self-center px-1 text-[13px] text-muted">{kept.said}</p>}
+              {kept?.said && <p className="self-center px-1 text-[13px] text-muted">{kept.said}</p>}
             </div>
           )}
         </div>

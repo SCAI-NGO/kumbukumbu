@@ -8,8 +8,12 @@ import type { OutputItem } from "./PythonOutput";
 type Figure = Extract<OutputItem, { kind: "figure" }>;
 type Table = Extract<OutputItem, { kind: "table" }>;
 
-/** A cell in a Markdown table: pipes escaped, line breaks as spaces. */
-const cell = (v: Table["frame"]["columns"][number]["values"][number] | string) => (v === null ? "" : typeof v === "boolean" ? (v ? "True" : "False") : String(v)).replace(/\|/g, "\\|").replace(/\r\n|\r|\n/g, " ");
+/**
+ * Text from Python as Markdown text: line breaks as spaces, and what Markdown or Obsidian reads as syntax (backslash,
+ * backtick, emphasis, brackets and links, `!`, HTML, tags, pipes, strike-through, highlights, maths, comments) escaped,
+ * so a value from another note can't embed, link or tag in this one.
+ */
+const inert = (v: string | number | boolean | null) => (v === null ? "" : typeof v === "boolean" ? (v ? "True" : "False") : String(v)).replace(/\r\n|\r|\n/g, " ").replace(/[\\`*_[\]!<>#|~=$%]/g, "\\$&");
 
 function tableText({ frame }: Table): string {
   const { columns } = frame;
@@ -17,16 +21,22 @@ function tableText({ frame }: Table): string {
   const rows = columns[0]!.values.length;
   const line = (cells: string[]) => `| ${cells.join(" | ")} |`;
   return [
-    line(columns.map((c) => cell(c.name))),
+    line(columns.map((c) => inert(c.name))),
     line(columns.map(() => "---")),
-    ...Array.from({ length: rows }, (_, r) => line(columns.map((c) => cell(c.values[r] ?? null)))),
+    ...Array.from({ length: rows }, (_, r) => line(columns.map((c) => inert(c.values[r] ?? null)))),
   ].join("\n");
 }
 
+/** Ends what a keep wrote, so a later keep knows where it stops: a comment, hidden in Read mode and in Obsidian. */
+const MARKER = "<!-- end of output -->";
+
+/** A file name as a link target: `#`, `?`, parentheses and spaces can't end or split the link. */
+const linkTo = (name: string) => encodeURIComponent(name).replace(/[()]/g, (c) => (c === "(" ? "%28" : "%29"));
+
 /**
  * The Markdown of an output: its text in an `output` fence (longer than any backtick run inside), then its tables, then
- * its figures as links to `figureNames` (in the order of the figures). Empty for no output. The fence is written even
- * without text: it is what a second keep finds to replace.
+ * its figures as links to `figureNames` (in the order of the figures), ended by a comment line. Empty for no output.
+ * The fence is written even without text: it is what a second keep finds to replace.
  */
 export function keptText(items: OutputItem[], figureNames: string[]): string {
   if (items.length === 0) return "";
@@ -37,10 +47,9 @@ export function keptText(items: OutputItem[], figureNames: string[]): string {
   const fence = "`".repeat(Math.max(3, ...(body.match(/`+/g) ?? []).map((run) => run.length + 1)));
   const parts = [`${fence}output\n${body === "" ? "" : `${body}\n`}${fence}`];
   for (const item of items) if (item.kind === "table") parts.push(tableText(item));
-  const links = items
-    .filter((i): i is Figure => i.kind === "figure")
-    .map((f, n) => `![${f.alt.replace(/\r\n|\r|\n/g, " ").replace(/[[\]]/g, "\\$&")}](${encodeURI(figureNames[n] ?? "")})`);
+  const links = items.filter((i): i is Figure => i.kind === "figure").map((f, n) => `![${inert(f.alt)}](${linkTo(figureNames[n] ?? "")})`);
   if (links.length > 0) parts.push(links.join("\n"));
+  parts.push(MARKER);
   return parts.filter((p) => p !== "").join("\n\n");
 }
 
@@ -52,54 +61,63 @@ const tableRow = /^[ \t]{0,3}\|/;
 const imageLine = /^[ \t]{0,3}!\[.*\]\(.*\)[ \t]*$/;
 
 /**
- * Writes `kept` right after the block ending at `blockEnd` (an offset in `note`): in place of the output block already
- * there, with the tables and image links that follow it up to the first line that is none of these, else after one
- * blank line. Without the fence nothing is taken: a table of the note's own is never replaced.
+ * Writes `kept` right after the block ending at `blockEnd` (an offset in `note`), in the note's own line ending and
+ * inside the block's container (the prefix of its closing line: a quote's `> `, a list item's indentation). It takes
+ * the output a keep wrote there, from its fence through its end marker, with only the tables and image links a keep
+ * writes in between; a fence without its marker (edited by hand) is replaced alone. Nothing after the marker is ever
+ * taken. Else it is inserted after one blank line.
  */
 export function replaceOutput(note: string, blockEnd: number, kept: string): string {
   const head = note.slice(0, blockEnd);
   const rest = note.slice(blockEnd);
-  // The remains of the block's last line, then the lines below it, each with its offset in `rest`.
-  const lines: { text: string; at: number }[] = [];
+  const prefix = /^[ \t>]*/.exec(head.slice(head.lastIndexOf("\n") + 1))![0];
+  const eol = /^[^\n]*?(\r?\n)/.exec(rest)?.[1] ?? (note.includes("\r\n") ? "\r\n" : "\n");
+  // The remains of the block's last line, then the lines below it, each as the container's own text and its offset.
+  const lines: { text: string | null; at: number; to: number }[] = [];
   for (let at = 0; at <= rest.length; ) {
     const nl = rest.indexOf("\n", at);
-    const to = nl === -1 ? rest.length : nl;
-    lines.push({ text: rest.slice(at, to), at });
+    const raw = rest.slice(at, nl === -1 ? rest.length : nl).replace(/\r$/, "");
+    const text = raw.startsWith(prefix) ? raw.slice(prefix.length) : raw.trim() === prefix.trim() ? "" : null;
+    lines.push({ text, at, to: at + raw.length });
     if (nl === -1) break;
     at = nl + 1;
   }
+  const blank = (i: number) => lines[i]!.text !== null && lines[i]!.text!.trim() === "";
   const next = (from: number) => {
     let i = from;
-    while (i < lines.length && lines[i]!.text.trim() === "") i++;
+    while (i < lines.length && blank(i)) i++;
     return i;
   };
+  const is = (i: number, re: RegExp) => i < lines.length && lines[i]!.text !== null && re.test(lines[i]!.text!);
   let end = -1; // offset in `rest` of the end of the last line taken
-  let i = next(1);
-  const open = i < lines.length ? outputFence.exec(lines[i]!.text) : null;
+  const first = next(1);
+  const open = first < lines.length && lines[first]!.text !== null ? outputFence.exec(lines[first]!.text!) : null;
   if (open) {
     const close = new RegExp(`^[ \\t]{0,3}\`{${open[1]!.length},}[ \\t]*$`);
-    let j = i + 1;
-    while (j < lines.length && !close.test(lines[j]!.text)) j++;
+    let j = first + 1;
+    while (j < lines.length && !is(j, close)) j++;
     if (j < lines.length) {
-      end = lines[j]!.at + lines[j]!.text.length;
-      i = j + 1;
+      end = lines[j]!.to;
+      // Only what a keep writes may lie between the fence and the marker; the marker makes it all one output.
+      let k = next(j + 1);
       for (;;) {
-        // Tables and image links, each with the blank lines before it; a table runs to its last row.
-        let k = next(i);
-        if (k >= lines.length) break;
-        if (tableRow.test(lines[k]!.text)) {
-          while (k < lines.length && tableRow.test(lines[k]!.text)) k++;
-        } else if (imageLine.test(lines[k]!.text)) {
-          while (k < lines.length && imageLine.test(lines[k]!.text)) k++;
-        } else break;
-        end = lines[k - 1]!.at + lines[k - 1]!.text.length;
-        i = k;
+        if (k < lines.length && lines[k]!.text!.trim() === MARKER) {
+          end = lines[k]!.to;
+          break;
+        }
+        if (is(k, tableRow)) while (is(k, tableRow)) k++;
+        else if (is(k, imageLine)) while (is(k, imageLine)) k++;
+        else break;
+        k = next(k);
       }
     }
   }
-  const after = end === -1 ? rest.replace(/^[^\n]*\n?/, "") : rest.slice(end).replace(/^\n/, "");
-  // The kept text ends its line; what follows is set off by a blank line, and the note's end stays one newline.
-  return `${head}\n\n${kept}\n${after === "" ? "" : after.startsWith("\n") ? after : `\n${after}`}`;
+  const after = end === -1 ? rest.replace(/^[^\n]*\n?/, "") : rest.slice(end).replace(/^\r?\n/, "");
+  const apart = prefix.trimEnd();
+  const wrote = kept.split("\n").map((l) => (l === "" ? apart : prefix + l));
+  const firstAfter = after.split("\n")[0]!.replace(/\r$/, "");
+  const sets = after === "" ? "" : firstAfter.trim() === "" || firstAfter.trim() === apart.trim() ? "" : `${apart}${eol}`;
+  return `${head}${eol}${apart}${eol}${wrote.join(eol)}${eol}${sets}${after}`;
 }
 
 type Saved = { saved: { content: string; version: string } } | { conflict: { content: string; version: string } };
@@ -133,7 +151,7 @@ export async function keepOutput(
     const file = folder === "" ? name : `${folder}/${name}`;
     const bytes = new Uint8Array(item.png);
     const put = await o.putFile(vaultOf(o.path), file, bytes, undefined);
-    if (put.kind === "conflict") await o.putFile(vaultOf(o.path), file, bytes, put.current.version);
+    if (put.kind === "conflict" && (await o.putFile(vaultOf(o.path), file, bytes, put.current.version)).kind === "conflict") return { kind: "conflict" };
     names.push(name);
   }
   const content = replaceOutput(o.note.content, o.end, keptText(items, names));

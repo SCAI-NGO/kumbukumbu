@@ -96,6 +96,7 @@ export function PythonBar({
   onRun,
   onMessage,
   onPhase,
+  said,
 }: {
   code: string;
   notePath: string;
@@ -103,6 +104,8 @@ export function PythonBar({
   onRun(): void;
   onMessage(m: FromWorker): void;
   onPhase?(phase: Phase): void;
+  /** A sentence of the block (Keep output's answer) for the bar's live region, which is the block's only one. */
+  said?: string;
 }) {
   const runner = useRunner();
   const runnerRef = useRef(runner);
@@ -126,6 +129,12 @@ export function PythonBar({
   const [live, announce] = useAnnouncer();
   const [, tick] = useState(0);
   const button = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (said) announce(said);
+    // The announcer is stable enough: only a new sentence is said.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [said]);
 
   const onPhaseRef = useRef(onPhase);
   onPhaseRef.current = onPhase;

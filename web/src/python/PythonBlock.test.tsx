@@ -466,11 +466,38 @@ describe("Keep output's answer", () => {
     emit({ kind: "value", text: "1" });
     await end("done");
     await user.click(screen.getByRole("button", { name: "Keep output" }));
-    expect(screen.getByRole("button", { name: "Keep output" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Keep output" })).toHaveAttribute("aria-disabled", "true");
+    // Pressed again meanwhile, it keeps nothing twice.
+    await user.click(screen.getByRole("button", { name: "Keep output" }));
+    expect(onKeep).toHaveBeenCalledTimes(1);
     await act(async () => finish("Output kept below the block."));
-    expect(screen.getByText("Output kept below the block.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Keep output" })).toBeEnabled();
+    expect(screen.getAllByText("Output kept below the block.")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Keep output" })).not.toHaveAttribute("aria-disabled", "true");
+    // One live region in the block, and the sentence goes through it.
+    expect(document.querySelectorAll("[aria-live]")).toHaveLength(1);
+    expect(live()).toHaveTextContent("Output kept below the block.");
     await user.click(screen.getByRole("button", { name: "Clear" }));
-    expect(screen.queryByText("Output kept below the block.")).not.toBeInTheDocument();
+    // The output is gone, and its sentence with it (the live region said it once).
+    expect(screen.queryByRole("group", { name: "Output of the block" })).not.toBeInTheDocument();
+  });
+
+  it("a late answer after Clear or a new run is not shown", async () => {
+    const user = userEvent.setup();
+    let finish!: (said: string) => void;
+    const onKeep = vi.fn(() => new Promise<string>((r) => (finish = r)));
+    show({ onKeep });
+    await user.click(run());
+    emit({ kind: "loaded" });
+    emit({ kind: "value", text: "1" });
+    await end("done");
+    await user.click(screen.getByRole("button", { name: "Keep output" }));
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    await act(async () => finish("Output kept below the block."));
+    await user.click(run());
+    emit({ kind: "loaded" });
+    emit({ kind: "value", text: "2" });
+    await end("done");
+    expect(screen.queryAllByText("Output kept below the block.")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Keep output" })).not.toHaveAttribute("aria-disabled", "true");
   });
 });

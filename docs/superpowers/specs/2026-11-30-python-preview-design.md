@@ -114,11 +114,15 @@ df["Spent"].sum()
 | 2 | 834 |
 
 ![Figure 1: Spent by Day](Budget-output-1-1.png)
+
+<!-- end of output -->
 ````
 
 - The text in a ` ```output ` block (a fence long enough for its content); each table as a Markdown table after it, a blank line around it, cells with `|` escaped and line breaks as spaces, so it opens in the table editor and can be charted and exported as CSV; the figures as PNG files next to the note, named `<note name>-output-<block number>-<figure number>.png`, linked with their alternative text. Plain Markdown, readable as such in Obsidian and by agents (`cat`).
 - The output's order is text, tables, figures, whatever the order of the run (a kept output is a summary, not a transcript).
-- An output block already right after the block (with the tables and figure links right after it, up to the next line that is none of these) is replaced, not added to; figure files of the same name are overwritten through the files' versions (their history keeps the old ones). Files of figures the new output no longer has are left alone.
+- An output block already right after the block (from its ` ```output ` fence through the line `<!-- end of output -->`, with the tables and figure links a keep writes between) is replaced, not added to; figure files of the same name are overwritten through the files' versions (their history keeps the old ones). Files of figures the new output no longer has are left alone. *Why the marker:* a second keep must never take what the person wrote after the output (a table of their own, say), so the output ends where a comment says it ends, a comment being hidden in Read mode and in Obsidian. A fence without its marker (edited by hand) is replaced alone, and nothing after it is touched. The fence is written even without text (` ```output ` and its closing fence), as the anchor a second keep finds.
+- Text from Python is text in the note: cells, column names and a figure's alternative text have line breaks as spaces and every character Markdown or Obsidian reads as syntax backslash-escaped (`\ ` * _ [ ] ! < > # | ~ = $ %`). *Why:* a value read from another note must not embed, link or tag in this one. Figure link targets are percent-encoded (`#`, `?`, parentheses, spaces), so a note's name can't end or split the link.
+- The kept text takes the note's line ending and the block's container: a block in a blockquote or a list item gets its output with the same `> ` or indentation on every line, and a second keep finds and replaces it there. *Why:* the output stays in the block's container instead of ending it.
 - Read mode only: one write of the note at its version (a conflict as for every write), after the figure files are saved.
 - Without write rights, Keep output isn't offered.
 

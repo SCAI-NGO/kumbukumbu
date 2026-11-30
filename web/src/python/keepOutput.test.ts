@@ -19,12 +19,12 @@ describe("keptText", () => {
   it("text, tables and figures in that order", () => {
     const items = [figure("Figure 1: Spent by Day"), table(spent), text("1234.5")];
     expect(keptText(items, ["Budget-output-1-1.png"])).toBe(
-      ["```output", "1234.5", "```", "", "| Day | Spent |", "| --- | --- |", "| 1 | 400.5 |", "| 2 | 834 |", "", "![Figure 1: Spent by Day](Budget-output-1-1.png)"].join("\n"),
+      ["```output", "1234.5", "```", "", "| Day | Spent |", "| --- | --- |", "| 1 | 400.5 |", "| 2 | 834 |", "", "![Figure 1: Spent by Day](Budget-output-1-1.png)", "", "<!-- end of output -->"].join("\n"),
     );
   });
 
   it("a fence longer than backticks in the output", () => {
-    expect(keptText([text("a ``` b\n````\nc")], [])).toBe("`````output\na ``` b\n````\nc\n`````");
+    expect(keptText([text("a ``` b\n````\nc")], [])).toBe("`````output\na ``` b\n````\nc\n`````\n\n<!-- end of output -->");
   });
 
   it("table cells escape pipes and flatten line breaks", () => {
@@ -38,11 +38,11 @@ describe("keptText", () => {
   });
 
   it("an error's traceback is output text, in order with the rest of the text", () => {
-    expect(keptText([text("a\n", "stdout"), { kind: "error", traceback: "Traceback\nValueError: x\n" }], [])).toBe("```output\na\nTraceback\nValueError: x\n```");
+    expect(keptText([text("a\n", "stdout"), { kind: "error", traceback: "Traceback\nValueError: x\n" }], [])).toBe("```output\na\nTraceback\nValueError: x\n```\n\n<!-- end of output -->");
   });
 
   it("a figure's alt text keeps its brackets and the name its spaces from breaking the link", () => {
-    expect(keptText([figure("Figure 1: a [b]\nc")], ["My Budget-output-1-1.png"])).toBe("```output\n```\n\n![Figure 1: a \\[b\\] c](My%20Budget-output-1-1.png)");
+    expect(keptText([figure("Figure 1: a [b]\nc")], ["My Budget-output-1-1.png"])).toBe("```output\n```\n\n![Figure 1: a \\[b\\] c](My%20Budget-output-1-1.png)\n\n<!-- end of output -->");
   });
 
   it("an empty output is empty", () => {
@@ -57,46 +57,75 @@ describe("figureName", () => {
   });
 });
 
-const kept = "```output\n1\n```";
+const kept = "```output\n1\n```\n\n<!-- end of output -->";
 
 describe("replaceOutput", () => {
   it("inserted after the block with a blank line", () => {
     const note = "# T\n\n```python\n1\n```\nNext paragraph\n";
     const end = note.indexOf("```\n", note.indexOf("```python") + 3) + 3;
-    expect(replaceOutput(note, end, kept)).toBe("# T\n\n```python\n1\n```\n\n```output\n1\n```\n\nNext paragraph\n");
+    expect(replaceOutput(note, end, kept)).toBe(`# T\n\n\`\`\`python\n1\n\`\`\`\n\n${kept}\n\nNext paragraph\n`);
   });
 
   it("is inserted at the end of the note", () => {
     const note = "```python\n1\n```";
-    expect(replaceOutput(note, note.length, kept)).toBe("```python\n1\n```\n\n```output\n1\n```\n");
-    expect(replaceOutput(`${note}\n`, note.length, kept)).toBe("```python\n1\n```\n\n```output\n1\n```\n");
+    expect(replaceOutput(note, note.length, kept)).toBe(`${note}\n\n${kept}\n`);
+    expect(replaceOutput(`${note}\n`, note.length, kept)).toBe(`${note}\n\n${kept}\n`);
   });
 
   it("keeps the blank line already there", () => {
     const note = "```python\n1\n```\n\nText\n";
-    expect(replaceOutput(note, 15, kept)).toBe("```python\n1\n```\n\n```output\n1\n```\n\nText\n");
+    expect(replaceOutput(note, 15, kept)).toBe(`\`\`\`python\n1\n\`\`\`\n\n${kept}\n\nText\n`);
   });
 
   it("a second keep replaces the first", () => {
-    const first = "```python\n1\n```\n\n```output\n0\n```\n\n| a |\n| --- |\n| 1 |\n\n![Figure 1](Budget-output-1-1.png)\n\nText\n";
-    const second = "```output\n2\n```\n\n| b |\n| --- |\n| 9 |";
-    expect(replaceOutput(first, 15, second)).toBe("```python\n1\n```\n\n```output\n2\n```\n\n| b |\n| --- |\n| 9 |\n\nText\n");
-    // And a third, with a longer fence in the first.
-    const long = "```python\n1\n```\n\n````output\n```\n````\n\nText\n";
-    expect(replaceOutput(long, 15, kept)).toBe("```python\n1\n```\n\n```output\n1\n```\n\nText\n");
+    const first = "```python\n1\n```\n\n```output\n0\n```\n\n| a |\n| --- |\n| 1 |\n\n![Figure 1](Budget-output-1-1.png)\n\n<!-- end of output -->\n\nText\n";
+    expect(replaceOutput(first, 15, kept)).toBe(`\`\`\`python\n1\n\`\`\`\n\n${kept}\n\nText\n`);
+    const long = "```python\n1\n```\n\n````output\n```\n````\n\n<!-- end of output -->\n\nText\n";
+    expect(replaceOutput(long, 15, kept)).toBe(`\`\`\`python\n1\n\`\`\`\n\n${kept}\n\nText\n`);
   });
 
-  it("stops at the next paragraph", () => {
-    const note = "```python\n1\n```\n\n```output\n0\n```\n\n| a |\n| --- |\n| 1 |\nA paragraph\n\n| mine |\n| --- |\n| x |\n";
-    const out = replaceOutput(note, 15, kept);
-    expect(out).toBe("```python\n1\n```\n\n```output\n1\n```\n\nA paragraph\n\n| mine |\n| --- |\n| x |\n");
-    // A table of the user's own that follows the paragraph is never taken.
-    expect(out).toContain("| mine |");
+  it("a user's table after the kept output survives a second keep", () => {
+    const note = "```python\n1\n```\n\n```output\n0\n```\n\n| a |\n| --- |\n| 1 |\n\n<!-- end of output -->\n\n| mine |\n| --- |\n| x |\n\n![mine](m.png)\n";
+    expect(replaceOutput(note, 15, kept)).toBe(`\`\`\`python\n1\n\`\`\`\n\n${kept}\n\n| mine |\n| --- |\n| x |\n\n![mine](m.png)\n`);
+  });
+
+  it("a kept output without its marker loses only the fence", () => {
+    const note = "```python\n1\n```\n\n```output\n0\n```\n\n| mine |\n| --- |\n| x |\n";
+    expect(replaceOutput(note, 15, kept)).toBe(`\`\`\`python\n1\n\`\`\`\n\n${kept}\n\n| mine |\n| --- |\n| x |\n`);
+  });
+
+  it("a marker further down, past the person's own text, is not reached", () => {
+    const note = "```python\n1\n```\n\n```output\n0\n```\n\nMy paragraph\n\n<!-- end of output -->\n";
+    expect(replaceOutput(note, 15, kept)).toContain("My paragraph\n\n<!-- end of output -->\n");
   });
 
   it("a table of the user's right after the block, without output, is left alone", () => {
     const note = "```python\n1\n```\n\n| mine |\n| --- |\n| x |\n";
-    expect(replaceOutput(note, 15, kept)).toBe("```python\n1\n```\n\n```output\n1\n```\n\n| mine |\n| --- |\n| x |\n");
+    expect(replaceOutput(note, 15, kept)).toBe(`\`\`\`python\n1\n\`\`\`\n\n${kept}\n\n| mine |\n| --- |\n| x |\n`);
+  });
+
+  it("a CRLF note: the first keep writes CRLF, the second replaces and the note stays all CRLF", () => {
+    const note = "```python\r\n1\r\n```\r\n\r\nText\r\n";
+    const once = replaceOutput(note, 17, kept);
+    expect(once).toBe("```python\r\n1\r\n```\r\n\r\n```output\r\n1\r\n```\r\n\r\n<!-- end of output -->\r\n\r\nText\r\n");
+    const twice = replaceOutput(once, 17, "```output\n2\n```\n\n<!-- end of output -->");
+    expect(twice).toBe(once.replace("```output\r\n1\r\n", "```output\r\n2\r\n"));
+    expect(twice.replace(/\r\n/g, "")).not.toMatch(/[\r\n]/);
+  });
+
+  it("a block in a blockquote keeps its output in the quote, and a second keep replaces it there", () => {
+    const note = "> ```python\n> 1\n> ```\n>\n> After\n\nOutside\n";
+    const end = note.indexOf("> ```\n") + 5;
+    const once = replaceOutput(note, end, kept);
+    expect(once).toBe("> ```python\n> 1\n> ```\n>\n> ```output\n> 1\n> ```\n>\n> <!-- end of output -->\n>\n> After\n\nOutside\n");
+    const twice = replaceOutput(once, end, "```output\n2\n```\n\n<!-- end of output -->");
+    expect(twice).toBe(once.replace("> 1\n> ```\n>\n> <!--", "> 2\n> ```\n>\n> <!--"));
+  });
+
+  it("a block in a list item keeps the item's indentation", () => {
+    const note = "- ```python\n  1\n  ```\n- next\n";
+    const end = note.indexOf("  ```\n") + 5;
+    expect(replaceOutput(note, end, kept)).toBe("- ```python\n  1\n  ```\n\n  ```output\n  1\n  ```\n\n  <!-- end of output -->\n- next\n".replace("-->\n- next", "-->\n\n- next"));
   });
 });
 
@@ -129,7 +158,7 @@ describe("keepOutput", () => {
     expect(d.calls).toEqual(["put Budget-output-2-1.png", "put Budget-output-2-2.png", "save @v1"]);
     expect(d.putFile).toHaveBeenCalledWith("Work", "Budget-output-2-1.png", expect.any(Uint8Array), undefined);
     const written = d.save.mock.calls[0]![0];
-    expect(written).toContain("```python\n1\n```\n\n```output\n1\n```\n\n![Figure 1: A](Budget-output-2-1.png)\n![Figure 2: B](Budget-output-2-2.png)\n\nText\n");
+    expect(written).toContain("```python\n1\n```\n\n```output\n1\n```\n\n![Figure 1: A](Budget-output-2-1.png)\n![Figure 2: B](Budget-output-2-2.png)\n\n<!-- end of output -->\n\nText\n");
   });
 
   it("a figure file already there is replaced at its version", async () => {
@@ -154,5 +183,30 @@ describe("keepOutput", () => {
     d.putFile.mockRejectedValueOnce(new Error("too big"));
     await expect(keepOutput([figure("F")], { path: "/Work/Budget.md", block: 1, end, note, ...d })).rejects.toThrow("too big");
     expect(d.save).not.toHaveBeenCalled();
+  });
+
+  it("a second conflict on a figure file fails the keep as the app's conflict, before the note is written", async () => {
+    const d = fresh();
+    d.putFile.mockImplementation(async () => ({ kind: "conflict" as const, current: { version: "old" } as never }));
+    expect(await keepOutput([figure("F")], { path: "/Work/Budget.md", block: 1, end, note, ...d })).toEqual({ kind: "conflict" });
+    expect(d.save).not.toHaveBeenCalled();
+  });
+});
+
+describe("inert text", () => {
+  it("alt text can't close the image: a backslash is escaped too", () => {
+    expect(keptText([figure("Figure 1: \\](https://evil.example/p.png)")], ["a.png"])).toContain("![Figure 1: \\\\\\](https://evil.example/p.png)](a.png)");
+    expect(keptText([figure("ends with \\")], ["a.png"])).toContain("![ends with \\\\](a.png)");
+  });
+
+  it("cells and headers are text: images, links, embeds, tags and HTML come out inert", () => {
+    const frame: Frame = { columns: [{ name: "[x](y)", kind: "text", values: ["![](https://x/y.png)", "[[Other note]]", "![[Other note]]", "#tag", "<b>hi</b>", "a_b *c* `d` ~e~ $f$ ==g== 50%", "trailing\\"] }] };
+    const out = keptText([table(frame)], []);
+    expect(out).toContain("| \\[x\\](y) |");
+    for (const cellText of ["\\!\\[\\](https://x/y.png)", "\\[\\[Other note\\]\\]", "\\!\\[\\[Other note\\]\\]", "\\#tag", "\\<b\\>hi\\</b\\>", "a\\_b \\*c\\* \\`d\\` \\~e\\~ \\$f\\$ \\=\\=g\\=\\= 50\\%", "trailing\\\\"]) expect(out).toContain(`| ${cellText} |`);
+  });
+
+  it("figure link names are safe in a link: # ? ( ) and spaces", () => {
+    expect(keptText([figure("F")], ["Q3 #2 (a)?-output-1-1.png"])).toContain("](Q3%20%232%20%28a%29%3F-output-1-1.png)");
   });
 });
