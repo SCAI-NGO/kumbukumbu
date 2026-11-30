@@ -2,7 +2,10 @@
 import { describe, expect, it } from "vitest";
 import { slideAt, slidesOf } from "./slides";
 
-const texts = (note: string) => slidesOf(note).slides.map((s) => s.trim());
+const texts = (note: string) => {
+  const { slide, starts } = slidesOf(note);
+  return starts.map((_, i) => slide(i).trim());
+};
 
 describe("a note's slides", () => {
   it("are_the_parts_between_thematic_breaks", () => {
@@ -40,10 +43,10 @@ describe("a note's slides", () => {
   });
 
   it("carry_the_comment_mask_for_the_renderer", () => {
-    const { slides, mask } = slidesOf("A %%hidden%%\n\n---\n\nB");
+    const { slide, starts, mask } = slidesOf("A %%hidden%%\n\n---\n\nB");
     expect(mask).not.toBeNull();
-    expect(slides[0]).toContain(mask!);
-    expect(slides).toHaveLength(2);
+    expect(slide(0)).toContain(mask!);
+    expect(starts).toHaveLength(2);
   });
 
   it("are_none_for_an_empty_note", () => {
@@ -56,5 +59,19 @@ describe("a note's slides", () => {
     expect(slideAt(starts, 1)).toBe(0);
     expect(slideAt(starts, 6)).toBe(0);
     expect(slideAt(starts, 9)).toBe(1);
+  });
+
+  it("keep_their_lines_numbered_as_in_the_note", () => {
+    const { slide } = slidesOf("# One\n\n---\n\n# Two\n\n---\n\n# Three");
+    expect(slide(1)).toBe("\n\n\n\n# Two\n\n\n\n");
+  });
+
+  it("are_cut_in_time_in_proportion_to_the_note", () => {
+    const note = "a\n\n---\n\n".repeat(8_000);
+    const started = performance.now();
+    const { slide, starts } = slidesOf(note);
+    expect(starts).toHaveLength(8_000);
+    expect(slide(7_999).trim()).toBe("a");
+    expect(performance.now() - started).toBeLessThan(2500);
   });
 });

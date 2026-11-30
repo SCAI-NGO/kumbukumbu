@@ -21,16 +21,25 @@ function remove(target: object, name: string) {
   if (name in target) Object.defineProperty(target, name, { value: undefined, configurable: false, writable: false });
 }
 
+// The real fetch, for the check in `load` only: a module's own binding, which no code from a note can reach.
+const realFetch = self.fetch.bind(self);
+
 // Before any code from a note can run: the cache Pyodide's files are kept in (spec §6.2), the offline store's
 // IndexedDB, the app's BroadcastChannels (`kumbu-mirror:*`, `kumbu-mode`, `kumbu-discreet`), the offline leader's
-// Web Locks, the origin's file systems (the legacy one too), storage buckets and quota, and further workers.
+// Web Locks, the origin's file systems (the legacy one too), storage buckets and quota, and further workers. And every
+// way to connect (audit 0.8.0 L8-07): the policy refuses them, and with them gone a weaker policy (a proxy that sets
+// its own) still leaves Python none. `fetch` is put back in `load` as the one that serves the handed files.
 const fileSystems = ["requestFileSystem", "requestFileSystemSync", "resolveLocalFileSystemURL", "resolveLocalFileSystemSyncURL"];
-for (const name of ["caches", "indexedDB", "BroadcastChannel", "SharedWorker", "Worker", "cookieStore", ...fileSystems, ...fileSystems.map((n) => `webkit${n[0].toUpperCase()}${n.slice(1)}`)]) {
+const connecting = ["fetch", "XMLHttpRequest", "WebSocket", "WebSocketStream", "EventSource", "WebTransport", "importScripts", "Notification", "FontFace"];
+for (const name of ["caches", "indexedDB", "BroadcastChannel", "SharedWorker", "Worker", "cookieStore", ...connecting, ...fileSystems, ...fileSystems.map((n) => `webkit${n[0].toUpperCase()}${n.slice(1)}`)]) {
   remove(self, name);
 }
 for (const name of ["locks", "storage", "storageBuckets", "serviceWorker"]) remove(self.navigator, name);
 
-const post = (m: FromWorker, transfer: Transferable[] = []) => self.postMessage(m, { transfer });
+/** The run being worked on: every message of a run carries its id, so the page can tell the Worker's own from the code's. */
+let runId: string | null = null;
+
+const post = (m: FromWorker, transfer: Transferable[] = []) => self.postMessage("kind" in m && (m.kind === "loaded" || m.kind === "unavailable") ? m : { ...m, run: runId }, { transfer });
 
 // Output in order: text is gathered and sent before anything else goes out, and while a long run writes, every 100 ms.
 let pending: { stream: "stdout" | "stderr"; text: string } | null = null;
@@ -114,17 +123,35 @@ const host = {
 let runBlock: PyProxy | null = null;
 let isPythonError: (e: unknown) => boolean = () => false;
 
+/**
+ * Whether the policy this Worker got refuses a connection to the app's own origin, as `Security.PythonWorkerPolicy`
+ * does. A proxy that replaces the policy, or a browser that holds the Worker to another, may not.
+ */
+async function fenced(): Promise<boolean> {
+  try {
+    await realFetch(`${self.location.href}?fence`, { cache: "no-store", credentials: "omit" });
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 async function load(files: Record<string, ArrayBuffer>) {
+  // The error is the way in: it names what is wrong and who can fix it.
+  if (!(await fenced())) {
+    post({ kind: "unavailable", message: "this server lets Python connect: whoever runs it must serve the Python worker with its own Content-Security-Policy, a proxy in front included." });
+    return;
+  }
   // The only fetch Pyodide gets: the files the page handed over, by name; anything else is not there.
   let handed: Record<string, ArrayBuffer> = files;
-  self.fetch = async (input: RequestInfo | URL) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    const name = url.split(/[?#]/)[0].split("/").pop() ?? "";
-    if (!Object.hasOwn(handed, name)) return new Response(null, { status: 404 });
-    const type = name.endsWith(".wasm") ? "application/wasm" : name.endsWith(".json") ? "application/json" : "application/octet-stream";
-    return new Response(handed[name], { headers: { "Content-Type": type } });
-  };
   try {
+    Object.defineProperty(self, "fetch", { configurable: false, writable: false, value: async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const name = url.split(/[?#]/)[0].split("/").pop() ?? "";
+      if (!Object.hasOwn(handed, name)) return new Response(null, { status: 404 });
+      const type = name.endsWith(".wasm") ? "application/wasm" : name.endsWith(".json") ? "application/json" : "application/octet-stream";
+      return new Response(handed[name], { headers: { "Content-Type": type } });
+    } });
     const { loadPyodide } = (await import(/* @vite-ignore */ `${indexURL}pyodide.mjs`)) as { loadPyodide: (o: object) => Promise<PyodideInterface> };
     const pyodide = await loadPyodide({ indexURL });
     isPythonError = (e) => e instanceof pyodide.ffi.PythonError;
@@ -151,7 +178,8 @@ kumbu._run
   post({ kind: "loaded" });
 }
 
-async function run(code: string, notePath: string, frontmatter: unknown) {
+async function run(id: string, code: string, notePath: string, frontmatter: unknown) {
+  runId = id;
   const started = performance.now();
   written = 0;
   sentAt = started;
@@ -180,5 +208,5 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
     waiting.delete(m.id);
     resolve?.(m);
   } else if (m.kind === "load") void load(m.files);
-  else if (m.kind === "run") runs = runs.then(() => run(m.code, m.notePath, m.frontmatter));
+  else if (m.kind === "run") runs = runs.then(() => run(m.run, m.code, m.notePath, m.frontmatter));
 };

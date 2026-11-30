@@ -35,6 +35,13 @@ interface Line {
   listItem: boolean;
 }
 
+/** Where the line ends without its trailing spaces, tabs and "\r", found by index: a pattern would try each start of a long run of them again. */
+function trimmedEnd(line: string) {
+  let end = line.length;
+  while (end > 0 && (line[end - 1] === " " || line[end - 1] === "\t" || line[end - 1] === "\r")) end--;
+  return end;
+}
+
 function linesOf(source: string): Line[] {
   const lines: Line[] = [];
   let offset = 0;
@@ -42,7 +49,7 @@ function linesOf(source: string): Line[] {
     const prefix = containerPrefix.exec(line)![0];
     lines.push({
       start: offset + prefix.length,
-      content: line.slice(prefix.length).replace(/[ \t\r]+$/, ""),
+      content: line.slice(prefix.length, trimmedEnd(line)),
       quotes: prefix.split(">").length - 1,
       listItem: /[-+*\d]/.test(prefix),
     });

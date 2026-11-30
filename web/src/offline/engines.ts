@@ -20,6 +20,8 @@ export interface EngineEvents {
   conflict(vaultId: string, original: string, copy: string, came?: CameBack): void;
   sessionLost(): void;
   waitingChanged(): void;
+  /** Vaults whose sync paused at a 404 while still listed; none once started again. */
+  paused(vaultIds: readonly string[]): void;
 }
 
 const listeners = new Set<EngineEvents>();
@@ -96,6 +98,7 @@ function follow(mirror: SealedMirror | null): void {
   void running?.engines.stop();
   running = null;
   modes.clear();
+  listeners.forEach((l) => l.paused([]));
   if (mirror === null || mirror.locked) return;
   const engines = new MirrorEngines({
     mirror, device: deviceLabel(), listVaults,
@@ -110,6 +113,7 @@ function follow(mirror: SealedMirror | null): void {
     },
     onConflict: (vault, original, copy, came) => listeners.forEach((l) => l.conflict(vault, original, copy, came)),
     onAuthLost: () => listeners.forEach((l) => l.sessionLost()),
+    onPaused: (ids) => listeners.forEach((l) => l.paused(ids)),
   });
   running = { mirror, engines };
   void engines.start().catch((e: unknown) => console.warn("The offline copy's sync couldn't start.", e));
@@ -143,6 +147,11 @@ export function enginesHinted(vaultName: string): void {
 /** A path of a vault was written in this tab, offline: its engine uploads it (another tab's write comes over the copy). */
 export function enginesLocalChanged(vaultId: string, path: string): void {
   running?.engines.localChanged(vaultId, path);
+}
+
+/** The bar's Try again for a paused vault: the vault list is read, and the paused engines start again. */
+export function enginesRetry(): void {
+  void running?.engines.refresh().catch(() => {});
 }
 
 /** The socket is (back) up: the vault list and the engines are brought in line. */

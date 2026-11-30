@@ -79,6 +79,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0062](0062-edit-appends-lines-to-a-data-file.md) | `edit` appends lines to a data file | Accepted |
 | [0063](0063-a-query-view-keeps-its-chart-in-a-chart-key.md) | A query view keeps its chart in a `chart` key of the view | Accepted |
 | [0064](0064-a-chart-reads-dates-as-people-write-them.md) | A chart reads dates as people write them | Accepted |
+| [0066](0066-the-vaults-property-types-are-its-structure.md) | The vault's property types are part of its structure | Accepted |
 | [0067](0067-a-source-someone-else-wrote-runs-once-its-runner-confirmed-it.md) | A source someone else wrote runs only once the person running it confirmed that version | Accepted |
 | [0068](0068-a-fetch-without-a-vault-is-its-own-apps.md) | A fetch without a vault is seen by its own app and the person's session | Accepted |
 

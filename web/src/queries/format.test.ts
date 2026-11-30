@@ -73,6 +73,12 @@ describe("copies", () => {
   it("CSV quotes what needs it and keeps raw values", () => {
     expect(toCsv(run())).toBe('file.name,status,due\r\nGarden shed,active,2026-12-14\r\nTax | 2026,"say ""hi""",\r\n');
   });
+  it("CSV writes what a spreadsheet would run as a formula as text, cells and column names alike", () => {
+    const hostile = ['=HYPERLINK("https://example.invalid","open")', "+1+1", "@SUM(A1)", "-2+3"];
+    const csv = toCsv(run({ columns: ["=1+1"], rows: hostile.map((h, i) => ({ ...run().rows[0]!, path: `/Work/N${i}.md`, cells: [{ t: "text", v: h }] })) }));
+    expect(csv.split("\r\n").filter((l) => l !== "")).toEqual(["'=1+1", `"'=HYPERLINK(""https://example.invalid"",""open"")"`, "'+1+1", "'@SUM(A1)", "'-2+3"]);
+    expect(toCsv(run({ columns: ["n"], rows: [{ ...run().rows[0]!, cells: [{ t: "number", v: -5 }] }] }))).toBe("n\r\n-5\r\n");
+  });
   it("Markdown keeps links as wikilinks and escapes pipes", () => {
     expect(toMarkdown(run(), "en-GB")).toBe(
       "| file.name | status | due |\n| --- | --- | --- |\n| [[Projects/Garden shed]] | active | 14 Dec 2026 |\n| [[Tax, 2026\\|Tax \\| 2026]] | say \"hi\" |  |\n",

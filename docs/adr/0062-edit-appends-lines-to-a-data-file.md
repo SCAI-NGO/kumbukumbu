@@ -23,4 +23,5 @@ With ADR 0061 an agent writes a data file (a CSV of results, say) whole with `wr
 ## Consequences
 
 - An agent adds rows without resending the file, each append a version in the file's history (coalesced within a changeset, as for every write).
+- Each append reads the whole file and stores it whole again, as a file is one blob and a version its bytes: a one-line append to a file of 15 MB costs 15 MB of work. The copies between the versions a history keeps are not kept, but their blobs stay until the blob sweep (minutes) and count against the owner's space until then (0.8.0 security audit, L8-23).
 - Part of the 0.8.0 security audit with ADR 0061.

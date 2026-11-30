@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { QueryParam } from "eidolon-core/query/query";
 import type { Value } from "eidolon-core/query/value";
-import { defaultTexts, texts } from "./params";
+import { defaultTexts, noArgs, texts } from "./params";
 import { engineCheck, type CheckArgument } from "./useQueryArgs";
 
 /** One parameter on an embed's argument line (E2): its value and where it came from. */
@@ -26,7 +26,7 @@ export type EmbedProblem =
  */
 export function embedArgs(params: readonly QueryParam[], own: ReadonlyMap<string, Value>, check: CheckArgument = engineCheck) {
   const line: EmbedArg[] = [];
-  const args: Record<string, string[]> = {};
+  const args = noArgs();
   let problem: EmbedProblem | null = null;
   for (const p of params) {
     const value = own.get(p.name);

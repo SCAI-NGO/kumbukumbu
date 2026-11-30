@@ -45,8 +45,9 @@ export function levelOf(vault: VaultView | undefined): Level {
 
 export const atLeast = (level: Level, least: Level) => levels.indexOf(level) >= levels.indexOf(least);
 
-/** The vault's structure (`/Work/Board/Board.md`, the board's columns), which takes `maintain` to change, as the server says. */
-export const isStructural = (path: string) => inVault(path) === "Board/Board.md";
+/** The vault's structure (`/Work/Board/Board.md`, the board's columns, the property types in `.obsidian/types.json`),
+ * which takes `maintain` to change, as the server says. */
+export const isStructural = (path: string) => inVault(path) === "Board/Board.md" || inVault(path) === ".obsidian/types.json";
 
 /** Whether the level lets the caller change `path` (a note, or a folder holding the board). */
 export const mayChange = (level: Level, path: string) => atLeast(level, isStructural(path) || inVault(path) === "Board" ? "maintain" : "write");

@@ -117,16 +117,16 @@ const SPREADSHEET: Record<string, string> = { Sum: "SUM", Average: "AVERAGE", Mi
 export function csvRows(table: Table, result: TableResult | null, options: CsvOptions): { rows: (string | CsvFormula)[][]; asValues: number } {
   const header = table.rows[0].cells;
   const sep = options.decimalComma ? ";" : ",";
-  const valueOf = (raw: string, c: number) => csvValue(raw, table.columns[c].format, options.decimalComma);
+  const valueOf = (raw: string) => csvValue(raw, options.decimalComma);
   const asValues = new Set<string>();
   const body = table.rows.slice(1).map((row, r) =>
     row.cells.map((raw, c): string | CsvFormula => {
       const formula = table.columns[c].formula;
       const value = formula !== undefined && result ? rawOf(result.cells[r][c]) : raw;
-      if (formula === undefined || !options.formulas) return valueOf(value, c);
+      if (formula === undefined || !options.formulas) return valueOf(value);
       const translated = translate(formula, header, r, sep, options.decimalComma);
       if (translated === null) asValues.add(`c${c}`);
-      return translated === null ? valueOf(value, c) : { formula: `=${translated}` };
+      return translated === null ? valueOf(value) : { formula: `=${translated}` };
     }),
   );
   const rows: (string | CsvFormula)[][] = [header, ...body];
@@ -139,7 +139,7 @@ export function csvRows(table: Table, result: TableResult | null, options: CsvOp
         const fn = SPREADSHEET[col.summary ?? ""];
         if (options.formulas && fn && last >= 2) return { formula: `=${fn}(${letter(c)}2:${letter(c)}${last})` };
         if (options.formulas) asValues.add(`s${c}`);
-        return valueOf(rawOf(v), c);
+        return valueOf(rawOf(v));
       }),
     );
   }

@@ -241,4 +241,9 @@ function dateTime(raw: string): Value | null {
   return dateValue(`${day}T${m[2]}:${m[3]}:${m[5] ?? "00"}${fraction.length > 0 ? `.${fraction}` : ""}`);
 }
 
-export const Properties = { read, asWritten, typed, inferred };
+/** Lets go of every note's properties read so far: the tab's copy locked, or the session ended (L8-35). */
+function forget(): void {
+  byContent.clear();
+}
+
+export const Properties = { read, asWritten, typed, inferred, forget };

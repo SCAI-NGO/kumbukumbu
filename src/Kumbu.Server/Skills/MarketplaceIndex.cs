@@ -217,9 +217,10 @@ public static class MarketplaceIndex
     /// <summary>Why the skill's folder can't be made under its own name: what <see cref="SkillCopier.NameProblem"/> says, or a
     /// control or format character (bidi and zero-width marks), which would let a name pass for another.</summary>
     internal static string? FolderNameProblem(string name) =>
-        SkillCopier.NameProblem(name)
-        ?? (name.EnumerateRunes().Any(r => Rune.GetUnicodeCategory(r) is UnicodeCategory.Control or UnicodeCategory.Format)
-            ? $"'{Clean(name, MaxText)}' contains a control or format character" : null);
+        // Asked first: stricter than the names' rule, which keeps the joiners an emoji or a script needs.
+        (name.EnumerateRunes().Any(r => Rune.GetUnicodeCategory(r) is UnicodeCategory.Control or UnicodeCategory.Format)
+            ? $"'{Clean(name, MaxText)}' contains a control or format character" : null)
+        ?? SkillCopier.NameProblem(name);
 
     /// <summary>Untrusted text as it may be shown: line breaks as spaces, controls (Cc) and format characters (Cf) dropped,
     /// cut with an ellipsis at <paramref name="max"/> characters.</summary>

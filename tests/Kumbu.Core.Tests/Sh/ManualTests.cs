@@ -68,6 +68,6 @@ public class ManualTests
     public void Manual_replace_plan_lifetime_is_the_constants()
     {
         Assert.Equal(TimeSpan.FromHours(1), Plans.Lifetime);
-        Assert.Contains("A plan is valid for one hour and once.", Flat(Manual.ReplaceDescription));
+        Assert.Contains("A plan is valid for one hour and once, for the account that previewed it.", Flat(Manual.ReplaceDescription));
     }
 }

@@ -54,7 +54,7 @@ public interface ICaller
         if (Level(vault) >= AccessLevel.Maintain) return null;
         if (StructuralFiles.StructuralCommands.Contains(command) || StructuralFiles.IsStructural(path))
         {
-            return Refusals.StructuralChange(command, vault, StructuralLimit(vault));
+            return Refusals.StructuralChange(command, vault, StructuralLimit(vault), path);
         }
 
         return null;
@@ -65,7 +65,7 @@ public interface ICaller
     ShellResult? RefuseFolder(string command, VaultPath folder) =>
         Refuse(command, folder)
         ?? (folder.Vault is { } vault && StructuralFiles.ContainsStructural(folder) && Level(vault) < AccessLevel.Maintain
-            ? Refusals.StructuralChange(command, vault, StructuralLimit(vault))
+            ? Refusals.StructuralChange(command, vault, StructuralLimit(vault), StructuralFiles.Of(vault).First(p => Checkpoint.IsBelow(p, folder)))
             : null);
 }
 
