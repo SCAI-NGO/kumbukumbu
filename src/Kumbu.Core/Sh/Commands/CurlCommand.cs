@@ -292,6 +292,13 @@ public sealed partial class CurlCommand(INoteStore notes, Func<DateTime> now, At
             return (null, Invalid($"curl: {path.Value}: a target is never in a skill's folder, so that fetched content never becomes part of a skill"));
         }
 
+        // The writer's checks of a name, asked here so that its words, which could quote nothing fetched, come before the fetch.
+        if (path.Segments.Count < 2) return (null, Invalid($"curl: {path.Value}: a target is a file inside a vault, e.g. /Work/Data/rates.json"));
+        if (await StoreAttachments.GetAsync(notes, path, ct) is null && NoteNames.NameProblem(path) is { } nameProblem)
+        {
+            return (null, Invalid($"curl: {path.Value}: {nameProblem}"));
+        }
+
         if (files.Caller.Refuse(Name, path) is { } refused) return (null, refused with { Kind = ShellErrorKind.Refused });
         return (path, null);
     }
@@ -327,8 +334,7 @@ public sealed partial class CurlCommand(INoteStore notes, Func<DateTime> now, At
 
             if (written.Result is { IsError: true, Kind: ShellErrorKind.Conflict } && attempt == 0) continue;
 
-            // The writer speaks as upload.
-            if (written.Result.IsError) return written.Result with { Output = "curl: " + StripUpload(written.Result.Output) };
+            if (written.Result.IsError) return await WriteErrorAsync(target, fetched, written.Result, ct);
 
             var stored = written.Attachment!;
             var verb = current is null ? "created" : current.Revision == stored.Revision ? "unchanged" : "wrote";
@@ -337,8 +343,29 @@ public sealed partial class CurlCommand(INoteStore notes, Func<DateTime> now, At
         }
     }
 
-    private static string StripUpload(string message) =>
-        message.StartsWith(AttachmentWriter.Upload + ": ", StringComparison.Ordinal) ? message[(AttachmentWriter.Upload.Length + 2)..] : message;
+    /// <summary>
+    /// The writer's refusal of a fetched body, in words that never quote it: a format's problem can (an SVG's root element,
+    /// its namespace, an XML parser's message), and nothing of the body may reach the model when it has a target (spec §5).
+    /// A refusal of the caller's right, a path that isn't there and a conflict speak of the path and its versions only,
+    /// so they keep the writer's words; every other is ours, from the target's name, its format and the size.
+    /// </summary>
+    private async Task<ShellResult> WriteErrorAsync(VaultPath target, FetchResult fetched, ShellResult error, CancellationToken ct)
+    {
+        if (error.Kind is ShellErrorKind.Refused or ShellErrorKind.NotFound or ShellErrorKind.Conflict)
+        {
+            // The writer speaks as upload.
+            var message = error.Output.StartsWith(AttachmentWriter.Upload + ": ", StringComparison.Ordinal) ? error.Output[(AttachmentWriter.Upload.Length + 2)..] : error.Output;
+            return error with { Output = "curl: " + message };
+        }
+
+        var format = AttachmentFormat.ForPath(target, await notes.SkillsVaultAsync(ct));
+        var sentence = fetched.Body.Length > AttachmentFormat.MaxBytes
+            ? $"curl: {target.Name} would be larger than 15 MB, the limit for a file; nothing was written"
+            : format is not null && AttachmentFormat.All.Contains(format)
+                ? $"curl: {target.Name} isn't {format.Description} (the fetched content doesn't match its name); nothing was written"
+                : $"curl: {target.Value}: the fetched content can't be stored there; nothing was written";
+        return ShellResult.Error(sentence) with { Kind = error.Kind ?? ShellErrorKind.Invalid };
+    }
 
     private async Task<ShellResult> LogAsync(List<string> args, CancellationToken ct)
     {
