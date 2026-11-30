@@ -275,6 +275,60 @@ describe("Settings, Fetching from the web", () => {
     });
   });
 
+  it("asks for every kept value at once when an edit gains a host", async () => {
+    const two = {
+      ...grafana,
+      headers: [
+        { id: "h1", name: "Authorization", prefix: "Bearer", lastFour: "3f2a" },
+        { id: "h2", name: "X-Org-Id", prefix: "", lastFour: "0001" },
+      ],
+    };
+    const again = "Enter the values of Authorization and X-Org-Id again to send them to a new host.";
+    api({
+      "GET /api/account/fetch-sites": () => json(200, view({ sites: [two] })),
+      "PUT /api/account/fetch-sites/s1": () => json(400, { error: again }),
+    });
+    renderApp("/settings/fetching");
+    await userEvent.click(within(await item("grafana.example.com")).getByRole("button", { name: "Edit grafana.example.com" }));
+    const form = await screen.findByRole("form", { name: "Edit grafana.example.com" });
+    await userEvent.type(within(form).getByLabelText("Hosts"), "{Enter}grafana2.example.com");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+
+    const first = within(within(form).getByRole("group", { name: "Header 1" })).getByLabelText("Value");
+    const second = await within(within(form).getByRole("group", { name: "Header 2" })).findByLabelText("Value");
+    for (const field of [first, second]) {
+      expect(field).toHaveAttribute("aria-invalid", "true");
+      expect(field).toHaveAccessibleDescription(expect.stringContaining(again));
+    }
+    expect(first).toHaveFocus();
+  });
+
+  it("offers to allow the host of a source to confirm, and keeps the confirmation open", async () => {
+    api({
+      "GET /api/account/fetch-sources": () =>
+        json(200, {
+          path: "/Team/Sources/rates.md",
+          url: "https://csv-test.example/fixed.csv",
+          host: "csv-test.example",
+          target: null,
+          changedBy: "another user",
+          byOther: true,
+          site: null,
+          problems: [],
+          version: "v1",
+          confirmed: false,
+        }),
+    });
+    renderApp(`/settings/fetching?confirm=${encodeURIComponent("/Team/Sources/rates.md")}`);
+    const card = await screen.findByRole("region", { name: "Confirm a named source" });
+
+    await userEvent.click(await within(card).findByRole("link", { name: "Allow csv-test.example" }));
+
+    const form = await screen.findByRole("form", { name: "Add a site" });
+    expect(within(form).getByLabelText("Hosts")).toHaveValue("csv-test.example");
+    expect(screen.getByRole("region", { name: "Confirm a named source" })).toBeInTheDocument();
+  });
+
   it("opens a site's headers at once when they aren't a single Bearer token", async () => {
     const eleven = { ...grafana, id: "s4", hosts: ["api.elevenlabs.io"], headers: [{ id: "h9", name: "xi-api-key", prefix: "", lastFour: "9b1c" }] };
     api({ "GET /api/account/fetch-sites": () => json(200, view({ sites: [eleven] })) });

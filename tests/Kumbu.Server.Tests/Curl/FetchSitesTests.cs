@@ -400,6 +400,19 @@ public sealed class FetchSitesTests(MongoFixture fixture)
     }
 
     [Fact]
+    public async Task A_new_host_asks_for_every_kept_value_at_once()
+    {
+        var sites = await WithUserAsync();
+        var site = await sites.AddAsync("u1", Input("api.example.com", null,
+            new HeaderInput(null, "Authorization", "Bearer", Token), new HeaderInput(null, "X-Org-Id", "", "org-00001")), Ct);
+
+        var asked = await Assert.ThrowsAsync<InvalidSiteException>(() => sites.EditAsync("u1", site.Id, Input("api.example.com api2.example.com", null,
+            new HeaderInput(site.Headers[0].Id, "Authorization", "Bearer", null), new HeaderInput(site.Headers[1].Id, "X-Org-Id", "", null)), Ct));
+
+        Assert.Equal("Enter the values of Authorization and X-Org-Id again to send them to a new host.", asked.Message);
+    }
+
+    [Fact]
     public async Task Editing_keeps_a_value_not_sent_again_and_replaces_one_that_is()
     {
         var sites = await WithUserAsync();

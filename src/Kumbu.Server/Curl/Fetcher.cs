@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Diagnostics;
 using System.Net;
 using System.Text;
 using System.Text.Unicode;
@@ -76,6 +77,8 @@ public sealed class Fetcher(
         AllowAutoRedirect = false,
         UseCookies = false,
         UseProxy = false,
+        // No traceparent, tracestate or baggage: the server's trace and span ids are no business of a third-party site.
+        ActivityHeadersPropagator = DistributedContextPropagator.CreateNoOutputPropagator(),
         // Decompressed as it is read, so the bound counts what a compressed answer becomes.
         AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
         MaxResponseHeadersLength = MaxHeadersKilobytes,
@@ -376,8 +379,10 @@ public sealed class Fetcher(
     /// the suggested prefix.</summary>
     private string AllowLink(Uri url)
     {
+        // A prefix only for a path with more below its first segment: "/fixed.csv/" would never match "/fixed.csv", and
+        // the fetch the link was for would be refused again with the same link.
         var segment = url.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-        if (segment?.Length > MaxSuggestedSegment) segment = null;
+        if (segment?.Length > MaxSuggestedSegment || (segment is not null && !url.AbsolutePath.StartsWith($"/{segment}/", StringComparison.Ordinal))) segment = null;
         return $"{Origin()}/settings/fetching?add={Uri.EscapeDataString(HostOf(url))}" + (segment is null ? "" : $"&path={Uri.EscapeDataString($"/{segment}/")}");
     }
 

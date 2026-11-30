@@ -54,7 +54,7 @@ public sealed partial class CurlCommand(INoteStore notes, Func<DateTime> now, At
           That is what -o is for: the data stays out of the model, exact and costing no tokens. Each
           fetch that brings other bytes is a new version of the file (history and diff show how the data
           changed); identical bytes make none and say unchanged. The file name decides the format as for
-          an upload: a .png must hold a PNG. A target is never a note (.md) and never in a skill's folder.
+          an upload: a .png must hold a PNG. A target is never a note (.md, .markdown) and never in a skill's folder.
           Without a target, or in a pipeline (curl weather | csv, curl heating | head -20), the body is
           the output: for small text data. A body that isn't UTF-8 text is refused there; nothing is
           written in a pipeline. -o - prints the body even when the source has a target.
@@ -307,10 +307,10 @@ public sealed partial class CurlCommand(INoteStore notes, Func<DateTime> now, At
         if (files is null) return (null, Invalid("curl: this server keeps no files besides notes; leave out -o to print the body"));
         if (!CommandArgs.TryParsePath(Name, text, out var path, out var pathError)) return (null, pathError! with { Kind = ShellErrorKind.Invalid });
 
-        // Remote content must not become a note or a skill an agent then follows.
-        if (path.Name.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+        // Remote content must not become a note or a skill an agent then follows; an upload makes a note of .markdown too.
+        if (path.Name.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || path.Name.EndsWith(".markdown", StringComparison.OrdinalIgnoreCase))
         {
-            return (null, Invalid($"curl: {path.Value}: a target is never a note (.md), so that fetched content never becomes one; name a file, such as .csv or .json"));
+            return (null, Invalid($"curl: {path.Value}: a target is never a note (.md, .markdown), so that fetched content never becomes one; name a file, such as .csv or .json"));
         }
 
         if (SkillPaths.IsInSkillFolder(path, await notes.SkillsVaultAsync(ct)))

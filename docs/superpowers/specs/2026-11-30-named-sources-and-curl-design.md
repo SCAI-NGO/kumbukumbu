@@ -127,7 +127,7 @@ Sites your agents may fetch from                                                
 
 ### 6.2 The deep link
 
-`/settings/fetching?add=<host>&path=<prefix>` opens the form with the host (and the URL's first path segment as a suggested prefix, editable) filled in, and nothing saved until the person presses Save. The app validates the parameters as the server does and ignores ones that don't parse. No key can be passed in a link.
+`/settings/fetching?add=<host>&path=<prefix>` opens the form with the host (and the URL's first path segment as a suggested prefix, editable, only where the path goes on below it: a prefix `/fixed.csv/` would never match `/fixed.csv`, and the saved suggestion must let the refused fetch run) filled in, and nothing saved until the person presses Save. The app validates the parameters as the server does and ignores ones that don't parse. No key can be passed in a link.
 
 ### 6.3 Vault ⋯ → "Fetch log…"
 

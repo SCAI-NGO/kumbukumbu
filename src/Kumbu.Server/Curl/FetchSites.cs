@@ -266,13 +266,20 @@ public sealed class FetchSites(IMongoDatabase db, CurlKey key, IOptions<KumbuOpt
 
     private static Site Build(string id, SiteInput given, DateTime createdAt, Site? before)
     {
+        // A kept value goes only to hosts it was entered for: an edit that adds a host would carry it there unseen. Every
+        // such header is named at once, so that one Save asks for all of them.
+        if (before is not null && !given.Hosts.All(before.Hosts.Contains) && given.Headers.Where(h => h.Value is null && before.Headers.Any(b => b.Id == h.Id)).Select(h => h.Name).ToList() is
+            { Count: > 0 } again)
+        {
+            throw new InvalidSiteException(again.Count == 1
+                ? $"Enter the value of {again[0]} again to send it to a new host."
+                : $"Enter the values of {string.Join(", ", again[..^1])} and {again[^1]} again to send them to a new host.");
+        }
+
         var headers = given.Headers.Select(h =>
         {
             var old = h.Id is null ? null : before?.Headers.FirstOrDefault(b => b.Id == h.Id);
             var value = h.Value ?? old?.Value ?? throw new InvalidSiteException($"The header {h.Name} needs a value.");
-            // A kept value goes only to hosts it was entered for: an edit that adds a host would carry it there unseen.
-            if (h.Value is null && !given.Hosts.All(before!.Hosts.Contains))
-                throw new InvalidSiteException($"Enter the value of {h.Name} again to send it to a new host.");
             return new SiteHeader(old?.Id ?? NewId(8), h.Name, h.Prefix, value);
         }).ToList();
         return new Site(id, given.Hosts, given.Prefixes, given.Label, createdAt, headers);
