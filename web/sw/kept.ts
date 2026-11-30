@@ -33,10 +33,6 @@ const isBuilds = async (status: number, bytes: ArrayBuffer, file: Listed) => sta
  * (Api/Security.cs), never those of the answer they came in. A new response has no URL, so the request's is the
  * base its relative imports resolve against.
  */
-function answer(path: string, bytes: ArrayBuffer, file: Listed): Response {
-  return withHeaders(path, bytes, file.type);
-}
-
 function withHeaders(path: string, bytes: ArrayBuffer, type: string): Response {
   return new Response(bytes, {
     status: 200,
@@ -54,7 +50,7 @@ async function checked(cache: Kept, path: string, file: Listed): Promise<Respons
   const kept = await cache.match(path);
   if (kept === undefined) return undefined;
   const bytes = await kept.arrayBuffer();
-  if (await isBuilds(kept.status, bytes, file)) return answer(path, bytes, file);
+  if (await isBuilds(kept.status, bytes, file)) return withHeaders(path, bytes, file.type);
   await cache.delete(path);
   return undefined;
 }
@@ -69,8 +65,8 @@ export async function asset(cache: Kept, path: string, file: Listed, fetchIt: ()
   const fresh = await fetchIt().catch(() => Response.error());
   const bytes = await fresh.clone().arrayBuffer();
   if (!(await isBuilds(fresh.status, bytes, file))) return fresh;
-  await cache.put(path, answer(path, bytes, file));
-  return answer(path, bytes, file);
+  await cache.put(path, withHeaders(path, bytes, file.type));
+  return withHeaders(path, bytes, file.type);
 }
 
 /** The kept app page, for a start without a network, if it is the build's. */
@@ -114,14 +110,20 @@ const pyodideType = (path: string) => pyodideTypes[path.slice(path.lastIndexOf("
  */
 export async function pyodideFile(store: PyodideStore, path: string, fetchIt: () => Promise<Response>): Promise<Response> {
   const name = `kumbu-pyodide-${pyodideVersion(path)}`;
-  const cache = await store.open(name);
-  const kept = await cache.match(path);
+  // Opened only to put: opening creates the cache, and a failed fetch leaves none behind.
+  const names = await store.keys();
+  const kept = names.includes(name) ? await (await store.open(name)).match(path) : undefined;
   if (kept?.status === 200) return withHeaders(path, await kept.arrayBuffer(), pyodideType(path));
   const fresh = await fetchIt().catch(() => Response.error());
   if (fresh.status !== 200) return fresh;
   const bytes = await fresh.clone().arrayBuffer();
-  await cache.put(path, withHeaders(path, bytes, pyodideType(path)));
-  const others = (await store.keys()).filter((n) => n.startsWith("kumbu-pyodide-") && n !== name);
-  await Promise.all(others.map((n) => store.delete(n)));
-  return withHeaders(path, bytes, pyodideType(path));
+  const answer = withHeaders(path, bytes, pyodideType(path));
+  // Keeping is an extra: a full quota must not stop Python, whose file the network answered well.
+  try {
+    await (await store.open(name)).put(path, answer.clone());
+    await Promise.all(names.filter((n) => n.startsWith("kumbu-pyodide-") && n !== name).map((n) => store.delete(n)));
+  } catch {
+    // Not kept; the next start fetches it again.
+  }
+  return answer;
 }

@@ -198,11 +198,21 @@ describe("a pyodide file", () => {
     expect([answer.type, answer.status]).toEqual(["error", 0]);
   });
 
-  it("not answered with 200 is passed on, not kept", async () => {
-    const store = storeOf();
+  it("not answered with 200 is passed on, not kept, and leaves no cache and another version's alone", async () => {
+    const store = storeOf({ "kumbu-pyodide-300.0.0": { "/assets/pyodide-300.0.0/a.js": "1;" } });
     const answer = await pyodideFile(store, path, async () => new Response("no", { status: 404 }));
     expect(answer.status).toBe(404);
-    expect(store.caches.get("kumbu-pyodide-314.0.8")?.size ?? 0).toBe(0);
+    expect([...store.caches.keys()]).toEqual(["kumbu-pyodide-300.0.0"]);
+  });
+
+  it("is still answered, with the python policy, when keeping it fails", async () => {
+    const store = storeOf();
+    const open = store.open;
+    store.open = async (name) => ({ ...(await open(name)), put: async () => { throw new DOMException("quota", "QuotaExceededError"); } });
+    const answer = await pyodideFile(store, path, network(wasm));
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get("Content-Security-Policy")).toBe(pythonWorkerPolicy);
+    expect(await answer.text()).toBe(wasm);
   });
 
   it("stored deletes the pyodide caches of other versions, and nothing else", async () => {
