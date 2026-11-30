@@ -14596,6 +14596,7 @@ export interface components {
         SourceConfirmationView: {
             path: string;
             url: null | string;
+            host: null | string;
             target: null | string;
             changedBy: string;
             byOther: boolean;

@@ -49,10 +49,13 @@ public sealed record SourceSiteView(string? Label, IReadOnlyList<string> Hosts, 
 /// A named source as the person confirms it (audit 0.8.0, D5): its <c>path</c>, <c>url</c> with placeholders,
 /// <c>target</c>; <c>changedBy</c>, who last wrote it as she is shown writers, and <c>byOther</c>, whether that is another
 /// user; <c>site</c>, the site of hers it fetches from with its keys (none: none matches); <c>problems</c>;
-/// <c>version</c> names what she sees, and <c>confirmed</c> whether she already confirmed it.
+/// <c>version</c> names what she sees, and <c>confirmed</c> whether she already confirmed it. <c>host</c> is the host the
+/// server would connect to, read as the fetch reads the URL (none: not an https URL it would fetch), so that the page never
+/// shows a host of its own reading.
 /// </summary>
 public sealed record SourceConfirmationView(
-    string Path, string? Url, string? Target, string ChangedBy, bool ByOther, SourceSiteView? Site, IReadOnlyList<string> Problems, string Version, bool Confirmed);
+    string Path, string? Url, string? Host, string? Target, string ChangedBy, bool ByOther, SourceSiteView? Site, IReadOnlyList<string> Problems, string Version,
+    bool Confirmed);
 
 /// <summary>The version of the source she saw (<see cref="SourceConfirmationView.Version"/>).</summary>
 public sealed record SourceConfirmRequest(string Path, string Version);
@@ -100,9 +103,11 @@ public static class FetchSitesApi
         var (source, note) = await FindAsync(path, notes, ct);
         var byOther = (await new WriterMarks(notes, labels).ByOthersAsync([source.Path], ct)).Count > 0;
         var (changedBy, _) = await labels.RenderAsync(source.Path.Vault!, note.LastWriter, note.Ref, ct);
-        var site = CurlCommand.Shape(source.Source) is { } shape ? await fetcher.SiteAsync(shape, ct) : null;
+        var shape = CurlCommand.Shape(source.Source);
+        var site = shape is null ? null : await fetcher.SiteAsync(shape, ct);
+        var host = shape is { Scheme: "https", UserInfo: "" } ? shape.IsDefaultPort ? shape.IdnHost : $"{shape.IdnHost}:{shape.Port}" : null;
         return TypedResults.Ok(new SourceConfirmationView(
-            source.Path.Value, source.Source.Url, source.Source.Target, changedBy, byOther,
+            source.Path.Value, source.Source.Url, host, source.Source.Target, changedBy, byOther,
             site is null ? null : new SourceSiteView(site.Label, site.Hosts, site.Prefixes, [.. site.Headers.Select(h => new FetchHeaderView("", h.Name, h.Prefix, h.LastFour))], site.AnyHost),
             source.Source.Problems, source.Digest, await confirmations.IsConfirmedAsync(caller.User!.Id, source.Digest, ct)));
     }

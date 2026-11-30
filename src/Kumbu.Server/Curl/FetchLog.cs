@@ -6,6 +6,7 @@ using Kumbu.Core.Crypto;
 using Kumbu.Core.Curl;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
+using Kumbu.Server.Accounts;
 using Kumbu.Server.Api;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Sharing;
@@ -67,8 +68,8 @@ public sealed class FetchLog(IMongoDatabase db, CurlKey key, VaultCatalog catalo
     {
         await EnsureReadyAsync(ct);
         var now = time.GetUtcNow().UtcDateTime;
-        if (result.Refusal is { } refusal && caller.User?.Id is { } person && await FoldedAsync(person, caller.Reference.Id, refusal, now, ct)) return;
         var access = request.Vault is { } name ? (await caller.OpenVaultsAsync(ct)).FirstOrDefault(a => a.Name == name) : null;
+        if (result.Refusal is { } refusal && caller.User?.Id is { } person && await FoldedAsync(person, caller.Reference.Id, access?.Id, refusal, now, ct)) return;
         var doc = new FetchDocument
         {
             Id = ObjectId.GenerateNewId(),
@@ -96,13 +97,14 @@ public sealed class FetchLog(IMongoDatabase db, CurlKey key, VaultCatalog catalo
     private static string Bounded(string path) => path.Length <= MaxPath ? path : $"{path[..MaxPath]}… ({path.Length} characters)";
 
     /// <summary>Past <see cref="RefusalsPerHour"/> refused tries of the person in the last hour, the refusal is counted in
-    /// her last entry of the same credential and status within that hour; false when it is to be logged as one.</summary>
-    private async Task<bool> FoldedAsync(string person, string? credential, string status, DateTime now, CancellationToken ct)
+    /// her last entry of the same credential, vault (or none) and status within that hour, so that it stays in the view of
+    /// the vault it belongs to; false when it is to be logged as one.</summary>
+    private async Task<bool> FoldedAsync(string person, string? credential, string? vault, string status, DateTime now, CancellationToken ct)
     {
         var f = Builders<FetchDocument>.Filter;
         var hour = f.Eq(d => d.User, person) & f.Eq(d => d.Refused, true) & f.Gte(d => d.At, now.AddHours(-1));
         if (await Docs.CountDocumentsAsync(hour, new CountOptions { Limit = RefusalsPerHour }, ct) < RefusalsPerHour) return false;
-        var last = await Docs.Find(hour & f.Eq(d => d.Credential!.Id, credential) & f.Eq(d => d.Status, status))
+        var last = await Docs.Find(hour & f.Eq(d => d.Credential!.Id, credential) & f.Eq(d => d.Vault, vault) & f.Eq(d => d.Status, status))
             .SortByDescending(d => d.At).Project(d => d.Id).FirstOrDefaultAsync(ct);
         if (last == ObjectId.Empty) return false;
         await Docs.UpdateOneAsync(f.Eq(d => d.Id, last), Builders<FetchDocument>.Update.Inc(d => d.More, 1), cancellationToken: ct);
@@ -472,12 +474,18 @@ public sealed class FetchLog(IMongoDatabase db, CurlKey key, VaultCatalog catalo
         }
     }
 
-    /// <summary><see cref="IFetchLog"/> for the caller of this request, for <c>curl log</c>.</summary>
-    public sealed class ForCaller(FetchLog log, RequestCaller caller) : IFetchLog
+    /// <summary><see cref="IFetchLog"/> for the caller of this request, for <c>curl log</c>. A session leaves out what apps
+    /// that cover only vaults it hides fetched without a vault, as the web app's views do.</summary>
+    public sealed class ForCaller(FetchLog log, RequestCaller caller, ApiKeys keys, Connections connections) : IFetchLog
     {
-        public Task<IReadOnlyList<FetchSummaryRow>> SummaryAsync(FetchLogQuery query, CancellationToken ct) => log.SummaryAsync(caller, query with { Own = false }, ct);
+        public async Task<IReadOnlyList<FetchSummaryRow>> SummaryAsync(FetchLogQuery query, CancellationToken ct) =>
+            await log.SummaryAsync(caller, query with { Own = false }, ct, await HiddenAppsAsync(ct));
 
-        public Task<IReadOnlyList<FetchLogEntry>> ListAsync(FetchLogQuery query, int limit, CancellationToken ct) => log.ListAsync(caller, query with { Own = false }, limit, ct);
+        public async Task<IReadOnlyList<FetchLogEntry>> ListAsync(FetchLogQuery query, int limit, CancellationToken ct) =>
+            await log.ListAsync(caller, query with { Own = false }, limit, ct, await HiddenAppsAsync(ct));
+
+        private async Task<IReadOnlySet<string>?> HiddenAppsAsync(CancellationToken ct) =>
+            caller.Kind == CallerKind.Session ? await FetchSitesApi.HiddenAppsAsync(caller, keys, connections, ct) : null;
     }
 }
 

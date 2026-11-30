@@ -28,7 +28,8 @@ public static class FetcherServices
             .RemoveAllLoggers();
         services.AddSingleton<FetchLimits>();
         services.AddScoped<IFetcher, Fetcher>();
-        services.AddScoped<IFetchLog>(sp => new FetchLog.ForCaller(sp.GetRequiredService<FetchLog>(), sp.GetRequiredService<RequestCaller>()));
+        services.AddScoped<IFetchLog>(sp => new FetchLog.ForCaller(
+            sp.GetRequiredService<FetchLog>(), sp.GetRequiredService<RequestCaller>(), sp.GetRequiredService<ApiKeys>(), sp.GetRequiredService<Connections>()));
         return services;
     }
 }
