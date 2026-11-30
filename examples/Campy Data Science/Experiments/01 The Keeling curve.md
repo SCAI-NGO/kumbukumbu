@@ -20,7 +20,7 @@ The named source [Mauna Loa CO2](/Sources/Mauna%20Loa%20CO2.md) knows where NOAA
 
 It runs `curl "/Campy Data Science/Sources/Mauna Loa CO2.md"`. The file goes straight into the vault, and none of it passes through the model: the agent gets one line back, with the path, size and version.
 
-The first time, the answer is that `gml.noaa.gov` isn't among the sites you let your agents fetch from, with a link. Open it, check the host, and confirm. That is the only permission it needs, and only you can give it. Every fetch after that is in the vault's fetch log (the vault's ⋯ menu, "Fetch log…"), and every new version of the file is in its history, so `diff` shows what NOAA changed.
+The first time, the answer is that `gml.noaa.gov` isn't among the sites you let your agents fetch from, with a link. Open it, check the host, and confirm. Your agent's app needs "May fetch from the web" too (Settings → Access, beside its rights; off by default), and says so with a link if it hasn't. Only you can give either. Every fetch after that is in the vault's fetch log (the vault's ⋯ menu, "Fetch log…"), and every new version of the file is in its history, so `diff` shows what NOAA changed.
 
 The vault comes with a copy fetched on 30 November 2026, so the next steps work before you fetch anything.
 
