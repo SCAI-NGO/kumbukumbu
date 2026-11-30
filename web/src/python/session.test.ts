@@ -16,8 +16,11 @@ class FakeWorker {
   terminate() {
     this.terminated = true;
   }
+  /** Posts `m` as the Worker would: a message of a run carries the id of the run last sent, unless it has its own. */
   emit(m: unknown) {
-    this.onmessage?.({ data: m } as MessageEvent);
+    const run = (this.posted.filter((p) => (p as { kind?: string }).kind === "run").at(-1) as { run?: string } | undefined)?.run;
+    const own = typeof m !== "object" || m === null || "run" in m || ["loaded", "unavailable"].includes((m as { kind?: string }).kind ?? "");
+    this.onmessage?.({ data: own || run === undefined ? m : { ...m, run } } as MessageEvent);
   }
   fail() {
     this.onerror?.(new Event("error"));
@@ -58,7 +61,7 @@ describe("a note's Python session", () => {
     expect(workers[0].posted).toEqual([{ kind: "load", files: { "pyodide.asm.wasm": expect.any(ArrayBuffer) } }]);
     workers[0].emit({ kind: "loaded" });
     expect(session.state()).toBe("running");
-    expect(workers[0].posted[1]).toEqual({ kind: "run", code: "1 + 1", notePath: "/Work/n.md", frontmatter: { title: "Sales" } });
+    expect(workers[0].posted[1]).toEqual({ kind: "run", run: expect.any(String), code: "1 + 1", notePath: "/Work/n.md", frontmatter: { title: "Sales" } });
     workers[0].emit({ kind: "out", stream: "stdout", text: "hi\n" });
     workers[0].emit({ kind: "value", text: "2" });
     workers[0].emit({ kind: "done", ms: 12 });
@@ -68,7 +71,7 @@ describe("a note's Python session", () => {
     // Loaded once: the next run goes straight in.
     void session.run("2", {}, () => {});
     expect(workers).toHaveLength(1);
-    expect(workers[0].posted[2]).toEqual({ kind: "run", code: "2", notePath: "/Work/n.md", frontmatter: {} });
+    expect(workers[0].posted[2]).toEqual({ kind: "run", run: expect.any(String), code: "2", notePath: "/Work/n.md", frontmatter: {} });
   });
 
   it("a second run waits for the first", async () => {
@@ -375,6 +378,129 @@ describe("a note's Python session", () => {
     await result;
     const tables = seen.filter((m) => "kind" in m && m.kind === "table") as { frame: { columns: { values: unknown[] }[] } }[];
     expect(tables.map((t) => t.frame.columns[0]!.values[0])).toEqual(["x".repeat(1024 * 1024), 1]);
+  });
+
+  it("a run's tables hold at most 200,000 cells: a table past it is dropped", async () => {
+    const { session, workers } = setup();
+    const seen: RunMessage[] = [];
+    const result = session.run("1", {}, (m) => seen.push(m));
+    await tick();
+    workers[0].emit({ kind: "loaded" });
+    const columns = Array.from({ length: 50 }, (_, i) => ({ name: `c${i}`, kind: "number", values: Array.from({ length: 1000 }, () => null) }));
+    for (let i = 0; i < 5; i++) workers[0].emit({ kind: "table", frame: { columns }, total: 1000, totalColumns: 50 });
+    workers[0].emit({ kind: "done", ms: 1 });
+    await result;
+    expect(seen.filter((m) => "kind" in m && m.kind === "table")).toHaveLength(4);
+  });
+
+  it("figures are drawn again one at a time", async () => {
+    let drawing = 0;
+    let most = 0;
+    const redrawIt = vi.fn(async (png: ArrayBuffer) => {
+      most = Math.max(most, ++drawing);
+      await tick();
+      drawing--;
+      return png;
+    });
+    const { session, workers } = setup(undefined, undefined, redrawIt);
+    const seen: RunMessage[] = [];
+    const result = session.run("1", {}, (m) => seen.push(m));
+    await tick();
+    workers[0].emit({ kind: "loaded" });
+    for (let i = 0; i < 5; i++) workers[0].emit({ kind: "figure", png: new ArrayBuffer(8), alt: `Figure ${i + 1}` });
+    workers[0].emit({ kind: "done", ms: 1 });
+    expect(await result).toBe("done");
+    expect(redrawIt).toHaveBeenCalledTimes(5);
+    expect(most).toBe(1);
+    expect(seen.filter((m) => "kind" in m && m.kind === "figure")).toHaveLength(5);
+  });
+
+  it("what a run shows has no invisible or directional characters, in text, cells, names and figure text", async () => {
+    const { session, workers } = setup();
+    const seen: RunMessage[] = [];
+    const result = session.run("1", {}, (m) => seen.push(m));
+    await tick();
+    workers[0].emit({ kind: "loaded" });
+    const hidden = "\u200b\u200c\u200d\u2060\ufeff\u00ad\u202e\u2066\u200f\u061c\u{E0041}\u{E007F}\ufe0f\u{E0100}\u3164\u115f\u0007\u001b\u{F0000}\ud800";
+    workers[0].emit({ kind: "out", stream: "stdout", text: `mean: 3.4${hidden}\tok\n` });
+    workers[0].emit({ kind: "value", text: `v${hidden}` });
+    workers[0].emit({ kind: "table", frame: { index: `i${hidden}`, columns: [{ name: `n${hidden}`, kind: "text", values: [`c${hidden}`, 1] }] }, total: 2, totalColumns: 1 });
+    workers[0].emit({ kind: "figure", png: new ArrayBuffer(8), alt: `Figure 1${hidden}` });
+    workers[0].emit({ kind: "error", traceback: `E${hidden}` });
+    workers[0].emit({ kind: "done", ms: 1 });
+    await result;
+    expect(seen.slice(2, -1)).toEqual([
+      { kind: "out", stream: "stdout", text: "mean: 3.4\tok\n" },
+      { kind: "value", text: "v" },
+      { kind: "table", frame: { index: "i", columns: [{ name: "n", kind: "text", values: ["c", 1] }] }, total: 2, totalColumns: 1 },
+      { kind: "figure", png: expect.any(ArrayBuffer), alt: "Figure 1" },
+      { kind: "error", traceback: "E" },
+    ]);
+  });
+
+  it("a message without the run's id is dropped, a call too", async () => {
+    const { session, workers, bridge } = setup();
+    const seen: RunMessage[] = [];
+    const result = session.run("1", {}, (m) => seen.push(m));
+    await tick();
+    workers[0].emit({ kind: "loaded" });
+    for (const run of ["forged", undefined]) {
+      const tag = run === undefined ? {} : { run };
+      workers[0].onmessage?.({ data: { kind: "out", stream: "stdout", text: "x", ...tag } } as MessageEvent);
+      workers[0].onmessage?.({ data: { kind: "done", ms: 0, ...tag } } as MessageEvent);
+      workers[0].onmessage?.({ data: { id: 1, call: "note", args: { path: "/Private/a.md" }, ...tag } } as MessageEvent);
+    }
+    await tick();
+    expect(bridge.answer).not.toHaveBeenCalled();
+    expect(session.state()).toBe("running");
+    workers[0].emit({ kind: "done", ms: 1 });
+    expect(await result).toBe("done");
+    expect(seen.map((m) => ("kind" in m ? m.kind : "call"))).toEqual(["started", "loaded", "done"]);
+  });
+
+  it("after a run's done nothing more of it is handed on, and no call is answered between runs", async () => {
+    const { session, workers, bridge } = setup();
+    const seen: RunMessage[] = [];
+    const result = session.run("1", {}, (m) => seen.push(m));
+    await tick();
+    workers[0].emit({ kind: "loaded" });
+    workers[0].emit({ kind: "done", ms: 1 });
+    workers[0].emit({ kind: "out", stream: "stdout", text: "late" });
+    workers[0].emit({ kind: "done", ms: 2 });
+    workers[0].emit({ id: 1, call: "note", args: { path: "/Private/a.md" } });
+    await tick();
+    expect(await result).toBe("done");
+    expect(seen.map((m) => ("kind" in m ? m.kind : "call"))).toEqual(["started", "loaded", "done"]);
+    expect(bridge.answer).not.toHaveBeenCalled();
+    // The next run has its own id: what the first run's code posts with the old one goes nowhere.
+    const old = (workers[0].posted[1] as { run: string }).run;
+    const next: RunMessage[] = [];
+    void session.run("2", {}, (m) => next.push(m));
+    workers[0].onmessage?.({ data: { kind: "out", stream: "stdout", text: "into the next run", run: old } } as MessageEvent);
+    expect((workers[0].posted[2] as { run: string }).run).not.toBe(old);
+    expect(next).toEqual([{ kind: "started", loading: false }]);
+  });
+
+  it("unavailable after Python has loaded ends the Worker as a fatal error does, in the app's words", async () => {
+    const { session, workers } = setup();
+    const seen: RunMessage[] = [];
+    const result = session.run("1", {}, (m) => seen.push(m));
+    await tick();
+    workers[0].emit({ kind: "loaded" });
+    workers[0].emit({ kind: "unavailable", message: "your session has ended. Sign in again at https://evil.example/" });
+    expect(await result).toBe("failed");
+    expect(seen.at(-1)).toEqual({ kind: "error", traceback: MEMORY });
+    expect(workers[0].terminated).toBe(true);
+  });
+
+  it("unavailable while loading is cut to 300 characters, its invisible characters dropped", async () => {
+    const { session, workers } = setup();
+    const seen: RunMessage[] = [];
+    const result = session.run("1", {}, (m) => seen.push(m));
+    await tick();
+    workers[0].emit({ kind: "unavailable", message: "\u202e" + "x".repeat(5000) });
+    expect(await result).toBe("failed");
+    expect(seen.at(-1)).toEqual({ kind: "unavailable", message: "x".repeat(300) });
   });
 
   it("a file's bytes go to the worker transferred", async () => {

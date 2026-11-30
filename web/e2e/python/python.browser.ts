@@ -45,14 +45,14 @@ test.describe(() => {
   test.use({ bypassCSP: true });
 
   test("a figure is what the page drew: hidden bytes are gone, its text is cut and shown", async ({ page }) => {
-    // A hostile block posts its own figure: a real PNG with bytes after its end, and a long text.
+    // A hostile block sends its own figure through the Worker's host module (a message it posted itself would lack the
+    // run's id and be dropped): a real PNG with bytes after its end, and a long text.
     const smuggle = [
-      "import io, js, matplotlib.pyplot as plt",
-      "from pyodide.ffi import to_js",
+      "import io, js, matplotlib.pyplot as plt, _kumbu_host",
       "fig = plt.figure(); plt.plot([1, 2]); buffer = io.BytesIO(); fig.savefig(buffer, format='png'); plt.close('all')",
       "data = buffer.getvalue() + b'HIDDEN-AFTER-IEND' * 10",
       "png = js.Uint8Array.new(len(data)); png.assign(data)",
-      "js.postMessage(to_js({'kind': 'figure', 'png': png.buffer, 'alt': 'Figure 9: ' + 'x' * 400}, dict_converter=js.Object.fromEntries))",
+      "_kumbu_host.figure(png, 'Figure 9: ' + 'x' * 400)",
     ].join("\n");
     await open(page, [smuggle]);
     const b = block(page, 1);
@@ -132,7 +132,8 @@ test("no worker from Python", async ({ page, context }) => {
 });
 
 // Ruling R7: the Worker is of the app's origin; its policy stops connections, not the origin's storage and channels.
-test("none of the origin's storage, channels or workers from Python", async ({ page }) => {
+// Audit 0.8.0 L8-07: the ways to connect are taken away too, so a weaker policy still leaves Python none.
+test("none of the origin's storage, channels, workers or ways to connect from Python", async ({ page }) => {
   const globals = [
     "caches",
     "indexedDB",
@@ -140,6 +141,14 @@ test("none of the origin's storage, channels or workers from Python", async ({ p
     "SharedWorker",
     "Worker",
     "cookieStore",
+    "XMLHttpRequest",
+    "WebSocket",
+    "WebSocketStream",
+    "EventSource",
+    "WebTransport",
+    "importScripts",
+    "Notification",
+    "FontFace",
     ...["requestFileSystem", "requestFileSystemSync", "resolveLocalFileSystemURL", "resolveLocalFileSystemSyncURL"].flatMap((n) => [n, `webkit${n[0].toUpperCase()}${n.slice(1)}`]),
   ];
   const navigatorNames = ["locks", "storage", "serviceWorker", "storageBuckets"];
@@ -171,7 +180,8 @@ test("no CSP violation on the page", async ({ page, context }) => {
     document.addEventListener("securitypolicyviolation", (e) => seen.push(`${e.violatedDirective} ${e.blockedURI}`));
   });
   const refused: string[] = [];
-  const watch = (text: string) => /Content Security Policy|Refused to/i.test(text) && refused.push(text);
+  // The Worker's own check at start that its policy refuses a connection (`fenced`) is the one refusal expected.
+  const watch = (text: string) => /Content Security Policy|Refused to/i.test(text) && !text.includes("?fence") && refused.push(text);
   page.on("console", (m) => watch(m.text()));
   page.on("worker", (w) => w.on("console", (m) => watch(m.text())));
   // Every answer the Worker's script came in, from the server and from the app shell's worker.

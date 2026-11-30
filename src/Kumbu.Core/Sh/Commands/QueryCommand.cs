@@ -284,9 +284,11 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
     /// Runs the query or base at <paramref name="path"/> as the app receives it (<c>POST /api/vaults/{vault}/query</c>):
     /// null when there is no note or <c>.base</c> file there. <paramref name="rows"/> replaces the view's <c>limit</c>
     /// for this run (queries UI plan §1). Throws <see cref="QueryError"/> for a call that can't run, and
-    /// <see cref="OperationCanceledException"/> at the next row once <paramref name="ct"/> is cancelled.
+    /// <see cref="OperationCanceledException"/> at the next row once <paramref name="ct"/> is cancelled. Without
+    /// <paramref name="meaning"/> a query that ranks by meaning fails before its text goes anywhere: a Python block's
+    /// runs, as search by meaning isn't in the Python preview (audit 0.8.0 D7).
     /// </summary>
-    public async Task<QueryRun?> RunAsync(VaultPath path, string? view, IReadOnlyDictionary<string, IReadOnlyList<string>> arguments, int? rows, CancellationToken ct, string? source = null, int? block = null, RunSort? sort = null)
+    public async Task<QueryRun?> RunAsync(VaultPath path, string? view, IReadOnlyDictionary<string, IReadOnlyList<string>> arguments, int? rows, CancellationToken ct, string? source = null, int? block = null, RunSort? sort = null, bool meaning = true)
     {
         QueryNote? note;
         if (Query.IsBaseFile(path.Value)) note = await BaseFileAsync(path, ct);
@@ -294,7 +296,7 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
         if (note is null) return null;
         // The text being edited, as this note: read only once the note itself is the caller's to read.
         if (source is not null) note = Query.IsBaseFile(path.Value) ? new QueryNote(note.Path, source, NoProperties) : NoteOf(path, source);
-        var (result, query, vault, types) = await RunAsync(path, note, view, arguments, rows, ct, block, sort);
+        var (result, query, vault, types) = await RunAsync(path, note, view, arguments, rows, ct, block, sort, meaning);
         var files = vault.Keys.Select(n => n.Path).ToHashSet(StringComparer.Ordinal);
         var run = QueryRun.From(result, query.ViewNames, files.Contains);
         return run with { Warnings = [.. run.Warnings, .. MismatchWarnings(query, vault, types)] };
@@ -303,10 +305,12 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
     // One run, for the shell and the app alike: the vault read with its declared types, the query note as this with its
     // row's size and times, and the vectors for meaning.
     private async Task<(QueryResult Result, Query Query, Dictionary<QueryNote, VaultPath> Vault, IReadOnlyDictionary<string, PropertyType> Types)> RunAsync(
-        VaultPath path, QueryNote note, string? view, IReadOnlyDictionary<string, IReadOnlyList<string>> given, int? rows, CancellationToken ct, int? block = null, RunSort? sort = null)
+        VaultPath path, QueryNote note, string? view, IReadOnlyDictionary<string, IReadOnlyList<string>> given, int? rows, CancellationToken ct, int? block = null, RunSort? sort = null, bool meaningAllowed = true)
     {
         var query = Query.Read(note);
         if (block is { } index) query = query.Block(index);
+        if (!meaningAllowed && query.Meaning is not null)
+            throw new QueryError("meaning-refused", "This query searches by meaning, which a Python block can't run in the preview.", 0);
         // Before anything is read or sent: a property the vault doesn't search by meaning, or a text that may not go to
         // the provider, fails here.
         await SemanticAsync(path, query, ct);
