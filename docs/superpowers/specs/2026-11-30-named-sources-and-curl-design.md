@@ -72,7 +72,7 @@ url: https://grafana.example.com/api/ds/query?from={from}&to={to}&panel=heating
 target: /Data/heating.csv        # optional: where `curl <source>` writes
 format: csv                      # optional hint: csv, json, text; shown, never enforced
 params:
-  from: { type: text, default: now-7d, description: Start, Grafana's syntax }
+  from: { type: text, default: now-7d, description: "Start, in Grafana's syntax" }
   to:   { type: text, default: now }
 ---
 ```
