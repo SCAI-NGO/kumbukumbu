@@ -17,6 +17,8 @@ import DeleteFileDialog from "./DeleteFileDialog";
 import { useZoomPan } from "./gestures";
 import PdfPages, { type PdfStatus } from "./PdfPages";
 import TextFile from "./TextFile";
+import CsvFile from "./CsvFile";
+import { isCsvPath } from "./csvPreview";
 import { notOnDevice, OPENS_ONLINE } from "../offline/source";
 import { useOpenedOnline } from "../offline/useOpenedOnline";
 
@@ -41,7 +43,8 @@ function folderOrder(root: TreeFolder | undefined, vault: string, path: string):
 }
 
 /**
- * An image or PDF full screen on black (attachments design, "Lightbox"), at `/view/:vault/<path>`. It pages through
+ * An image or PDF full screen on black (attachments design, "Lightbox"), at `/view/:vault/<path>`; a CSV or TSV file as
+ * a read-only table, a skill's text file as its text, any other file as a card with a download. It pages through
  * the paths of its router state (a folder's attachments from the tree, a note's from its chips), else the file's
  * folder: swipe, the arrow keys or the side buttons. Top: close, the name, info, a menu; bottom: download, move,
  * copy a link to paste into a note, delete. Escape, or a swipe down on an image, closes it.
@@ -190,16 +193,20 @@ export default function Lightbox() {
       ? `${shownVersion ? `Version of ${timeText(shownVersion.writtenAt)}` : "Earlier version"} · read only`
       : null;
   const stageKey = `${path}\n${checkpoint ?? ""}\n${version ?? ""}\n${restores}`;
+  // A CSV or TSV file is looked into as a table, up to the bound the server keeps text files at; past it, or when its
+  // bytes aren't text, it is a file like any other.
+  const csv = (kind === "file" || kind === "text") && isCsvPath(path);
+  const csvTooLarge = csv && !!facts && Number(facts.size) > MAX_ATTACHMENT_BYTES;
+  const fileCard = (note?: string) => <FileCard name={name} size={facts ? Number(facts.size) : undefined} note={note} onDownload={() => download(downloadUrl)} />;
 
   return (
     <main aria-label={name} className="fixed inset-0 z-50 overflow-hidden bg-black text-[#eceae4]">
-      {kind === "file" || (kind === "image" && undrawable) ? (
-        <FileCard
-          name={name}
-          size={facts ? Number(facts.size) : undefined}
-          note={kind === "image" ? `Too large to draw here: ${sized?.width} × ${sized?.height} px.` : undefined}
-          onDownload={() => download(downloadUrl)}
-        />
+      {csvTooLarge ? (
+        fileCard("Too large to preview here.")
+      ) : csv ? (
+        <CsvFile key={stageKey} vault={vault} path={inVault(path)} at={source} name={name} fallback={fileCard()} />
+      ) : kind === "file" || (kind === "image" && undrawable) ? (
+        fileCard(kind === "image" ? `Too large to draw here: ${sized?.width} × ${sized?.height} px.` : undefined)
       ) : waiting ? (
         <p className="absolute inset-x-6 top-1/2 -translate-y-1/2 text-center text-[#a09d96]">Loading …</p>
       ) : kind === "text" ? (
