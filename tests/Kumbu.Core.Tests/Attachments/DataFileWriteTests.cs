@@ -131,12 +131,80 @@ public sealed class DataFileWriteTests
     }
 
     [Fact]
-    public async Task Edit_and_replace_point_to_write()
+    public async Task Edit_appends_rows_to_a_csv_as_a_new_version()
+    {
+        var (store, writer, shell, _) = Make();
+        var created = await writer.WriteAsync("/Work/a.csv", Results, null, Ct);
+
+        var appended = await writer.EditAsync("/Work/a.csv", created.Version!.Token, null, "16,0.99,384\n32,1.00,768", Ct);
+        Assert.Equal("appended 2 lines to /Work/a.csv", appended.Output);
+        Assert.Equal(Results + "16,0.99,384\n32,1.00,768\n", (await shell.RunAsync("cat /Work/a.csv", Ct)).Output);
+        var stored = (await store.GetAttachmentAsync(P("/Work/a.csv"), Ct))!;
+        Assert.Equal(appended.Version!.Token, stored.Version);
+        Assert.Equal(AttachmentFormat.TextMediaType, stored.Current.MediaType);
+        Assert.Equal(created.Version.Token, Assert.Single(stored.History).State.Version);
+
+        var stale = await writer.EditAsync("/Work/a.csv", created.Version.Token, null, "64,1.00,1536", Ct);
+        Assert.Equal(ShellErrorKind.Conflict, stale.Kind);
+        Assert.StartsWith("edit: /Work/a.csv has changed since version ", stale.Output);
+    }
+
+    [Fact]
+    public async Task Edit_starts_a_new_line_after_a_file_without_a_final_line_break()
+    {
+        var (_, writer, shell, _) = Make();
+        var created = await writer.WriteAsync("/Work/a.csv", "k,recall\n4,0.91", null, Ct);
+        await writer.EditAsync("/Work/a.csv", created.Version!.Token, null, "8,0.97\n", Ct);
+        Assert.Equal("k,recall\n4,0.91\n8,0.97\n", (await shell.RunAsync("cat /Work/a.csv", Ct)).Output);
+    }
+
+    [Fact]
+    public async Task Edit_appends_to_an_uploaded_csv_and_says_a_message_is_not_kept()
+    {
+        var (_, writer, _, _) = Make();
+        var uploaded = await writer.ForAttachments()!.WriteAsync("/Work/a.csv", "a\n1\n"u8.ToArray(), null, null, Ct);
+        var appended = await writer.EditAsync("/Work/a.csv", uploaded.Result.Version!.Token, null, "2", Ct, message: "second run");
+        Assert.Equal("appended 1 line to /Work/a.csv\nmessage not kept: a file's history keeps no messages, only a note's", appended.Output);
+    }
+
+    [Fact]
+    public async Task Edit_refuses_what_is_no_append()
+    {
+        var (_, writer, _, _) = Make();
+        var created = await writer.WriteAsync("/Work/a.csv", Results, null, Ct);
+        var v = created.Version!.Token;
+        const string Only = "edit: a.csv is a data file; edit only appends to it (new_text without old_text), and write replaces it whole";
+
+        Assert.Equal(Only, (await writer.EditAsync("/Work/a.csv", v, "4,", "5,", Ct)).Output);
+        Assert.Equal(Only, (await writer.EditManyAsync("/Work/a.csv", v, [new TextEdit("4,", "5,")], Ct)).Output);
+        Assert.Equal("edit: a.csv contains a NUL byte; edit keeps text only", (await writer.EditAsync("/Work/a.csv", v, null, "a\0b", Ct)).Output);
+        Assert.Equal("edit: /Work/b.csv: No such file or directory", (await writer.EditAsync("/Work/b.csv", v, null, "x", Ct)).Output);
+    }
+
+    [Fact]
+    public async Task Edit_refuses_a_csv_kept_as_bytes()
+    {
+        var (_, writer, _, _) = Make();
+        var uploaded = await writer.ForAttachments()!.WriteAsync("/Work/a.csv", "a\0b"u8.ToArray(), null, null, Ct);
+        var refused = await writer.EditAsync("/Work/a.csv", uploaded.Result.Version!.Token, null, "x", Ct);
+        Assert.Equal("edit: a.csv isn't text (it is kept as bytes); replace it whole with write", refused.Output);
+    }
+
+    [Fact]
+    public async Task Edit_refuses_a_read_only_vault()
+    {
+        var (store, writer, _, _) = Make(canWrite: v => v != "Work");
+        var uploaded = await new NoteWriter(store, Time, new FixedCaller(Writers.Dev)).WriteAsync("/Work/a.csv", Results, null, Ct);
+        Assert.True((await writer.EditAsync("/Work/a.csv", uploaded.Version!.Token, null, "x", Ct)).IsError);
+        Assert.Equal(uploaded.Version.Token, (await store.GetAttachmentAsync(P("/Work/a.csv"), Ct))!.Version);
+    }
+
+    [Fact]
+    public async Task Replace_points_to_edit_and_write()
     {
         var (_, writer, _, replacer) = Make();
         await writer.WriteAsync("/Work/a.csv", Results, null, Ct);
-        Assert.Equal("edit: a.csv is a data file; replace it whole with write", (await writer.EditAsync("/Work/a.csv", "v", null, "x", Ct)).Output);
-        Assert.Equal("replace: a.csv is a data file; replace it whole with write", (await replacer.RunAsync("/Work/a.csv", "4", "5", false, null, Ct)).Output);
+        Assert.Equal("replace: a.csv is a data file; append to it with edit, or replace it whole with write", (await replacer.RunAsync("/Work/a.csv", "4", "5", false, null, Ct)).Output);
     }
 
     [Fact]

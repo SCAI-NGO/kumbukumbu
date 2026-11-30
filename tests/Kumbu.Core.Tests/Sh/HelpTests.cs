@@ -311,7 +311,7 @@ public class HelpTests
     {
         var text = System.Text.RegularExpressions.Regex.Replace((await Run("help attachments")).Output, @"\s+", " ");
         Assert.Contains("People upload them (the web app, Obsidian, the upload tool, which takes an SVG too).", text);
-        Assert.Contains("The write tool takes notes, SVGs, data files (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml, as UTF-8 text) and a skill's text files, and everything else is uploaded; the edit and replace tools change notes only.", text);
+        Assert.Contains("The write tool takes notes, SVGs, data files (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml, as UTF-8 text) and a skill's text files, and everything else is uploaded; the edit tool changes notes and appends lines to a data file, the replace tool changes notes only.", text);
         Assert.Contains("An SVG, a data file and a skill's text file are written whole, as a note is (no version creates one, the version replaces it);", text);
         Assert.DoesNotContain("since they only write text", text);
     }
