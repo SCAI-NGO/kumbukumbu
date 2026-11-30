@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Text;
 using Kumbu.Core.Attachments;
 using Kumbu.Core.Calendar;
 using Kumbu.Core.Notes;
@@ -513,6 +514,81 @@ public class QueryCommandTests
         Assert.Equal(["done", "rating"], warnings.Select(w => w.Expression));
         Assert.Equal([new RunWarningNote("A.md", "4,50"), new RunWarningNote("B.md", "high")], warnings[1].Notes);
         Assert.Equal(2, warnings[1].NoteCount);
+    }
+
+    private async Task<string> TypesJson(string vault) =>
+        Encoding.UTF8.GetString(await StoreAttachments.ReadBytesAsync(_store, VaultPath.TryParse($"/{vault}/.obsidian/types.json", out var p) ? p : throw new InvalidOperationException(),
+            (await StoreAttachments.GetAsync(_store, p, CancellationToken.None))!.Current, CancellationToken.None) ?? []);
+
+    [Fact]
+    public async Task Properties_set_declares_a_type_creating_types_json()
+    {
+        AddNote("/N/A.md", "---\nrating: 4\n---\n");
+
+        Assert.Equal(ShellResult.Ok("rating: declared number, in /N/.obsidian/types.json"), await Run("query properties set rating number /N"));
+        Assert.Equal("{\n  \"types\": {\n    \"rating\": \"number\"\n  }\n}", await TypesJson("N"));
+        Assert.Contains("rating: number (declared), number, 1 note", (await Run("query properties /N")).Output);
+    }
+
+    [Fact]
+    public async Task Properties_set_keeps_every_other_key_and_the_name_as_written()
+    {
+        _store.AddTextFile("/V/.obsidian/types.json", "{\"types\": {\"Birthday\": \"date\", \"kind\": \"text\"}, \"other\": [1, 2]}");
+
+        Assert.False((await Run("query properties set birthday datetime /V/People")).IsError);
+        Assert.False((await Run("query properties set done checkbox /V")).IsError);
+
+        Assert.Equal("""
+            {
+              "types": {
+                "Birthday": "datetime",
+                "kind": "text",
+                "done": "checkbox"
+              },
+              "other": [
+                1,
+                2
+              ]
+            }
+            """, await TypesJson("V"));
+    }
+
+    [Theory]
+    [InlineData("query properties set rating money /V", "query: money is not a type: text, multitext, number, checkbox, date, datetime, aliases or tags")]
+    [InlineData("query properties set rating semantic /V", "query: semantic is not a type: which properties are searched by meaning is a list of the vault's own, not a type")]
+    [InlineData("query properties set rating number", "query: properties set needs a path in the vault (query properties set <property> <type> <path>)")]
+    [InlineData("query properties set '' number /V", "query: properties set needs a property's name")]
+    [InlineData("query properties set rating number /Nope", "query: /Nope: no such vault")]
+    public async Task Properties_set_refuses_what_it_cannot_declare(string line, string error)
+    {
+        _store.AddTextFile("/W/x.base", "");
+
+        var result = await Run(line);
+
+        Assert.True(result.IsError);
+        Assert.Equal(error, result.Output);
+    }
+
+    [Fact]
+    public async Task Properties_set_refuses_a_vault_the_caller_may_only_read()
+    {
+        var time = new FakeTimeProvider(InMemoryNoteStore.Seeded.AddDays(1));
+        var reader = new FixedCaller(Writers.Dev, CanWriteVault: _ => false);
+        var sh = new Shell(_store, new NoteWriter(_store, time, reader), new NoteMover(_store, time, reader));
+
+        var result = await sh.RunAsync("query properties set rating number /V", CancellationToken.None);
+
+        Assert.True(result.IsError);
+        Assert.StartsWith("query: ", result.Output);
+        Assert.DoesNotContain("rating", await TypesJson("V"));
+    }
+
+    [Fact]
+    public void Declaring_a_type_in_a_file_that_is_not_obsidian_s_is_an_error()
+    {
+        Assert.Throws<FormatException>(() => PropertyTypes.Declare("[1, 2]", "rating", "number"));
+        Assert.Throws<FormatException>(() => PropertyTypes.Declare("{\"types\": 3}", "rating", "number"));
+        Assert.Throws<FormatException>(() => PropertyTypes.Declare("{nope", "rating", "number"));
     }
 
     [Fact]

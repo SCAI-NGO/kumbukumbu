@@ -2,7 +2,9 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Kumbu.Core.Queries;
 
@@ -89,5 +91,34 @@ public static class PropertyTypes
         {
             return None;
         }
+    }
+
+    /// <summary>The names Obsidian writes in types.json.</summary>
+    public static IReadOnlyList<string> TypeNames { get; } = ["text", "multitext", "number", "checkbox", "date", "datetime", "aliases", "tags"];
+
+    private static readonly JsonSerializerOptions Written = new() { WriteIndented = true, NewLine = "\n", Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    /// <summary>A <c>types.json</c> (null: none yet) that declares <paramref name="property"/> as <paramref name="type"/>,
+    /// an Obsidian type name: every other key kept, in its place, and a property already declared under another case
+    /// keeps its name as written, as the declarations ignore case. Written as Obsidian writes the file, indented by two.
+    /// Throws <see cref="FormatException"/> for a file that isn't a map with a map of <c>types</c>, which isn't Obsidian's
+    /// to overwrite.</summary>
+    public static string Declare(string? json, string property, string type)
+    {
+        JsonObject root;
+        try
+        {
+            root = string.IsNullOrWhiteSpace(json) ? [] : JsonNode.Parse(json) as JsonObject ?? throw new FormatException("types.json isn't a JSON object.");
+        }
+        catch (JsonException e)
+        {
+            throw new FormatException($"types.json isn't JSON: {e.Message}", e);
+        }
+
+        if (root["types"] is null) root["types"] = new JsonObject();
+        if (root["types"] is not JsonObject types) throw new FormatException("types.json's types isn't a JSON object.");
+        var name = types.Select(t => t.Key).FirstOrDefault(k => string.Equals(k, property, StringComparison.OrdinalIgnoreCase)) ?? property;
+        types[name] = type;
+        return root.ToJsonString(Written);
     }
 }
