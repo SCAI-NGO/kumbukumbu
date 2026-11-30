@@ -177,8 +177,9 @@ public static class Manual
         literally, case-sensitive; with word, only as a whole word (Hecate, not Hecates); with ignore_case,
         regardless of case. With regex, old_text is a .NET regular expression, matched over the whole note
         (^ and $ at each line; \n matches a line break), and new_text inserts groups as $1 or $<name>, the whole match
-        as $& and a dollar sign as $$; ${name} is not understood. Without regex, new_text is literal. A preview
-        holds at most 1,000 matches. A plan is valid for one hour and once. Each changed note keeps the state
+        as $& and a dollar sign as $$; ${name} is not understood. Without regex, new_text is literal. A regular
+        expression may be 1,000 characters long, a literal old_text and new_text 10,000. A preview holds at most
+        1,000 matches. A plan is valid for one hour and once, for the account that previewed it. Each changed note keeps the state
         before this session in its history (sh: history, diff, restore). The replace reaches into links too: the
         preview names links that would lead nowhere afterwards. To rename a note, mv it first (that rewrites its
         links), then replace.
