@@ -93,8 +93,9 @@ export function readCsv(text: string, delimiter?: Delimiter): CsvRead {
 
 const plainNumber = /^[+-]?(\d+([.,]\d*)?|[.,]\d+)([eE][+-]?\d+)?$/;
 
-/** A cell as a field: a leading `'` where a spreadsheet would run it as a formula (OWASP), quoted where it must be. */
-function field(cell: string, delimiter: Delimiter) {
+/** A cell as a field: a leading `'` where a spreadsheet would run it as a formula (OWASP), quoted where it must be.
+ * Also the query result's "Copy as CSV", so both of the app's CSVs are safe to open in a spreadsheet. */
+export function field(cell: string, delimiter: Delimiter) {
   return quoted(/^[=+\-@\t\r]/.test(cell) && !plainNumber.test(cell) ? `'${cell}` : cell, delimiter);
 }
 

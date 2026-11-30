@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { inVault, titleOf } from "../api/paths";
+import { field } from "../note/blocks/csv";
 import type { Cell, QueryRun } from "./contract";
 
 const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
@@ -110,12 +111,11 @@ export function countText(run: Pick<QueryRun, "rows" | "total" | "groups">, show
   return run.groups ? `${rows} · ${plural(run.groups.length, "group")}` : rows;
 }
 
-const csvField = (s: string) => (/[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s);
-
-/** Copy as CSV: the columns as written, raw values, CRLF lines as RFC 4180 has them. */
+/** Copy as CSV: the columns as written, raw values, CRLF lines as RFC 4180 has them; a cell or column name a spreadsheet
+ * would run as a formula is written as text, as the table editor's To CSV writes it (security audit 0.8.0, L8-26). */
 export function toCsv(run: QueryRun): string {
   const lines: readonly (readonly string[])[] = [run.columns, ...run.rows.map((r) => r.cells.map(rawText))];
-  return lines.map((l) => l.map(csvField).join(",") + "\r\n").join("");
+  return lines.map((l) => l.map((cell) => field(cell, ",")).join(",") + "\r\n").join("");
 }
 
 const mdText = (cell: Cell, locale?: string): string => {

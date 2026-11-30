@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using Kumbu.Core.Paths;
 using Kumbu.Core.Sh;
 
 namespace Kumbu.Core.Notes;
@@ -48,9 +49,11 @@ public static class Refusals
 
     /// <summary>The refusal of a structural change in <paramref name="vault"/>, saying who can make it and, in
     /// <paramref name="limit"/> (<see cref="ICaller.StructuralLimit"/>), what holds this caller back.</summary>
-    public static ShellResult StructuralChange(string command, string vault, string limit = "") => Of(command, Structural, command switch
+    public static ShellResult StructuralChange(string command, string vault, string limit = "", VaultPath? path = null) => Of(command, Structural, command switch
     {
         "mkcp" or "rmcp" => $"Only those who may maintain *{vault}* can make or remove its checkpoints.",
+        _ when path == StructuralFiles.DeclaredTypes(vault) =>
+            $"Only those who may maintain *{vault}* can change its property types, .obsidian/types.json: they decide how every query of the vault reads its notes.",
         // By any other command it is the file, of which the columns are only a part.
         _ when command.Split(' ')[0] == "board" => $"Only those who may maintain *{vault}* can change its board's columns.",
         _ => $"Only those who may maintain *{vault}* can change its board's file, Board/Board.md.",

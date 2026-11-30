@@ -19,7 +19,9 @@ public sealed record ListedQuery(VaultPath Path, string Title, string? Sentence,
 /// calls them as it finds notes. A query runs over every file of its own vault, as Obsidian's Bases do (bases spec
 /// 2026-11-25 §1): its notes, archived ones too, typed by their YAML and the vault's declared types (bases-without-
 /// obsidian-bugs spec §2 item 4), and its other files.</summary>
-public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZone zone, ISearchIndex search, AttachmentWriter? files = null) : ICommand
+/// <param name="marks">Marks what another user wrote last, as cat does: the queries <c>ls</c> lists, the query note
+/// <c>inspect</c> and <c>execute</c> read, and the notes of the rows <c>execute</c> shows; none if null.</param>
+public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZone zone, ISearchIndex search, AttachmentWriter? files = null, WriterMarks? marks = null) : ICommand
 {
     private const string TypesFile = ".obsidian/types.json";
 
@@ -61,7 +63,8 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
         query properties set <property> <type> <path>
           Declares the property's type in {TypesFile} of the path's vault, as Obsidian does,
           creating the file and keeping its other keys: text, multitext, number, checkbox, date,
-          datetime, aliases or tags. Only where you may write.
+          datetime, aliases or tags. Only where you may maintain the vault, as the types are its
+          structure: every query of the vault reads its properties by them.
 
         A query is a path, or the name of exactly one listed query (its file name, ignoring case).
 
@@ -188,12 +191,14 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
         if (args.Count == 1 && !CommandArgs.TryParsePath(Name, args[0], out scope, out var pathError)) return pathError!;
 
         var lines = new List<string>();
-        foreach (var (path, query) in await ListedAsync(scope, ct))
+        var listed = await ListedAsync(scope, ct);
+        foreach (var (path, query) in listed)
         {
             lines.Add($"{path.Value}: {Title(path, query.Note)}" + (query.Params.Count > 0 ? $" ({string.Join("; ", query.Params.Select(Short))})" : ""));
         }
 
-        return ShellResult.Ok(lines.Count > 0 ? Lines.Join(lines) : $"(no queries{(scope.IsRoot ? "" : $" below {scope.Value}")}; a note with 'type: query' and a ```base block is one, help query says how)");
+        if (lines.Count == 0) return ShellResult.Ok($"(no queries{(scope.IsRoot ? "" : $" below {scope.Value}")}; a note with 'type: query' and a ```base block is one, help query says how)");
+        return await MarkedAsync(ShellResult.Ok(Lines.Join(lines)), listed.Select(q => q.Path), ct);
     }
 
     private async Task<ShellResult> InspectAsync(List<string> args, CancellationToken ct)
@@ -224,7 +229,7 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
 
         output.Add($"Views: {(query.ViewNames.Count > 0 ? string.Join(", ", query.ViewNames) : "one table of every note")}");
         output.Add($"Run it: query execute {SectionLookup.Quote(path)}" + string.Concat(query.Params.Where(p => p.Required).Select(p => $" --param {p.Name}=<{Query.Name(p.Type)}>")));
-        return ShellResult.Ok(Lines.Join(output));
+        return await MarkedAsync(ShellResult.Ok(Lines.Join(output)), [path], ct);
     }
 
     private async Task<ShellResult> ExecuteAsync(List<string> args, CancellationToken ct)
@@ -259,8 +264,9 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
         var count = (result.Total > result.Rows.Count ? $"{result.Rows.Count:N0} of {result.Total:N0} rows"
             : result.Rows.Count == 1 ? "1 row" : $"{result.Rows.Count:N0} rows")
             + (result.Groups is { } g ? g.Count == 1 ? " in 1 group" : $" in {g.Count:N0} groups" : "");
-        if (result.Total == 0) return ShellResult.Ok($"{result.View}: no rows");
-        if (result.Rows.Count == 0) return ShellResult.Ok($"{result.View}: {count}");
+        // The view's name is the query note's text too.
+        if (result.Total == 0) return await MarkedAsync(ShellResult.Ok($"{result.View}: no rows"), [path], ct);
+        if (result.Rows.Count == 0) return await MarkedAsync(ShellResult.Ok($"{result.View}: {count}"), [path], ct);
         // An error in a cell is a value, as in Obsidian; told before the table, so a reader can't overlook it in a long column.
         var errors = result.Columns.Select((column, i) => (Column: column, Errors: result.Rows.Select(r => r.Cells[i]).OfType<ErrorValue>().ToList()))
             .Where(c => c.Errors.Count > 0)
@@ -277,8 +283,14 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
         var stored = vault.ToDictionary(v => v.Key.Path, v => v.Value, StringComparer.Ordinal);
         var rows = result.Rows.Select((r, i) => Row([stored[r.Note.Path].Value, .. groupOf is null ? [] : new[] { groupOf[i] }, .. r.Cells.Select(Evaluator.Display)])).ToList();
         var listed = TextFiles.Listed(Name, rows, "\n", "rows", "a limit in the view, or a filter, narrows it", Lines.Join(header).Length + 1);
-        return ShellResult.Ok(Lines.Join(header) + "\n" + listed.Output);
+        // The query note (its view, columns and formulas) and the notes of the rows the output limit left in: a row is one line.
+        var shown = listed.Output.Split('\n').Count(l => l.StartsWith("| ", StringComparison.Ordinal));
+        var marked = result.Rows.Take(Math.Max(1, shown)).Select(r => stored[r.Note.Path]).Prepend(path);
+        return await MarkedAsync(ShellResult.Ok(Lines.Join(header) + "\n" + listed.Output), marked, ct);
     }
+
+    private async Task<ShellResult> MarkedAsync(ShellResult result, IEnumerable<VaultPath> paths, CancellationToken ct) =>
+        marks is not null && await marks.NoticeAsync(paths, ct) is { } notice ? result with { Notice = notice } : result;
 
     /// <summary>
     /// Runs the query or base at <paramref name="path"/> as the app receives it (<c>POST /api/vaults/{vault}/query</c>):
@@ -488,7 +500,7 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
     /// <summary>
     /// Declares a property's type in the vault's <c>.obsidian/types.json</c>, creating the file, for <c>query properties
     /// set</c> and the app alike: an Obsidian type name only, never <c>semantic</c> (which properties are searched by
-    /// meaning is the vault's list, ADR 0054), and only where the caller may write.
+    /// meaning is the vault's list, ADR 0054), and only where the caller may maintain the vault (ADR 0066).
     /// </summary>
     public static async Task<ShellResult> DeclareTypeAsync(INoteStore notes, AttachmentWriter files, string vault, string property, string type, CancellationToken ct)
     {
