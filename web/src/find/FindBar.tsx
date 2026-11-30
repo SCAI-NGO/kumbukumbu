@@ -50,7 +50,7 @@ const toggleClass =
 const iconClass =
   "flex min-h-11 min-w-11 flex-none items-center justify-center rounded-[10px] text-text-body hover:bg-surface-2 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent";
 const fieldClass =
-  "h-11 min-w-0 flex-1 rounded-[10px] border border-line bg-bg px-3 font-mono text-[16px] text-text outline-none placeholder:text-dim focus:border-accent aria-invalid:border-warning [&::-webkit-search-cancel-button]:hidden";
+  "h-11 flex-1 rounded-[10px] border border-line bg-bg px-3 font-mono text-[16px] text-text outline-none placeholder:text-dim focus:border-accent aria-invalid:border-warning [&::-webkit-search-cancel-button]:hidden";
 const textButtonClass =
   "min-h-11 flex-none rounded-[10px] border border-line bg-surface-2 px-3 text-sm text-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent";
 
@@ -194,7 +194,7 @@ export default function FindBar({
   };
 
   // While the bar is open: Ctrl+F (and Ctrl+H, which brings the replace row) come back to the find field; F3 steps from
-  // the bar or the text.
+  // the bar or the text, and Esc in the text closes the bar (unless a list there took it).
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       // Not for the other pane (in Read mode there, Ctrl+F is the browser's), nor for a key taken already.
@@ -202,6 +202,11 @@ export default function FindBar({
       if (e.key === "F3" && !e.ctrlKey && !e.metaKey && !e.altKey && (e.target === area || bar.current?.contains(e.target as Node))) {
         e.preventDefault();
         step(e.shiftKey ? -1 : 1);
+        return;
+      }
+      if (e.key === "Escape" && e.target === area) {
+        e.preventDefault();
+        close();
         return;
       }
       const toReplace = isReplaceKey(e);
@@ -229,9 +234,10 @@ export default function FindBar({
       role="search"
       aria-label="Find in note"
       onKeyDown={onKeyDown}
-      className="flex flex-none flex-col gap-1 border-b border-line bg-surface px-2 py-1.5"
+      className="@container flex flex-none flex-col gap-1 border-b border-line bg-surface px-2 py-1.5"
     >
-      <div className="flex items-center gap-1">
+      {/* Narrow (a phone, a split pane): the find field on a row of its own, the buttons on the next. */}
+      <div className="flex flex-wrap items-center gap-1 @xl:flex-nowrap">
         <label htmlFor={`${id}-find`} className="sr-only">
           Find
         </label>
@@ -253,9 +259,9 @@ export default function FindBar({
           autoCorrect="off"
           spellCheck={false}
           enterKeyHint="next"
-          className={fieldClass}
+          className={`${fieldClass} min-w-0 basis-full @xl:basis-0`}
         />
-        <span data-testid="find-count" aria-hidden className="min-w-[5.5rem] flex-none text-center font-mono text-[12px] text-muted">
+        <span data-testid="find-count" aria-hidden className="min-w-0 flex-1 truncate text-center font-mono text-[12px] text-muted @xl:min-w-[5.5rem] @xl:flex-none">
           {status}
         </span>
         <span role="status" aria-label="Matches" className="sr-only">
@@ -309,7 +315,7 @@ export default function FindBar({
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
-            className={fieldClass}
+            className={`${fieldClass} min-w-40`}
           />
           <button type="button" disabled={!canReplace} onClick={replaceOne} className={textButtonClass}>
             Replace

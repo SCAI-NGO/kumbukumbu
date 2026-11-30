@@ -50,8 +50,10 @@ export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpe
   const compiled = find ? compile(find, { ignoreCase: !toggles.matchCase, word: toggles.word, regex: toggles.regex }) : null;
   const error = compiled && !(compiled instanceof RegExp) ? compiled.error : null;
   const replacementError = toggles.regex ? checkReplacement(replacement) : null;
-  // A find only while the row is closed, and while the replacement can't be understood.
-  const replace = replacing && !replacementError ? replacement : null;
+  // A case-sensitive literal replaced by itself changes nothing (the server refuses it); with ignore case it may.
+  const same = replacing && !toggles.regex && toggles.matchCase && replacement === find;
+  // A find only while the row is closed, and while the replacement can't be understood or would change nothing.
+  const replace = replacing && !replacementError && !same ? replacement : null;
   const request = scope && find && !error ? { path: scope, find, replace, regex: toggles.regex, ignoreCase: !toggles.matchCase, word: toggles.word } : null;
   const preview = useReplacePreview(request);
   const data = preview.data;
@@ -92,14 +94,18 @@ export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpe
       {
         onSuccess: (r) =>
           setDone((d) => ({
-            text: `Replaced ${r.replaced} in ${plural(Number(r.notes), "note")}`,
+            // Ignore case may find "Über" for "über" and leave it as it is.
+            text: Number(r.replaced) ? `Replaced ${r.replaced} in ${plural(Number(r.notes), "note")}` : "Nothing changed: each match already read as its replacement",
             n: (d?.n ?? 0) + 1,
           })),
         onError: (err) =>
           setProblem(
             err instanceof ChangedSincePreview
               ? `Nothing was replaced: ${err.changed.join(", ")} changed since the preview. Here is the preview again.`
-              : `${errorText(err)} Here is the preview again.`,
+              : // The engine's words for an agent ("unknown or expired plan 1a2b…; preview again"), said for the sheet.
+                /^(unknown or expired )?plan /.test(errorText(err))
+                ? "Nothing was replaced: the preview had run out, or was used already. Here is the preview again."
+                : `${errorText(err)} Here is the preview again.`,
           ),
       },
     );
@@ -200,6 +206,7 @@ export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpe
                 {replacementError}
               </p>
             )}
+            {same && <p className="px-4 text-sm text-text-body">The replacement is the text found; nothing would change.</p>}
           </div>
         )}
         <div className="flex flex-wrap items-center gap-2">

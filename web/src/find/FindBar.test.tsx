@@ -248,4 +248,16 @@ describe("FindBar", () => {
     expect(source()).toHaveFocus();
     expect(selected()).toEqual([4, 7]);
   });
+
+  it("Esc in the textarea closes the bar too, unless a list there took it", async () => {
+    const onClose = vi.fn();
+    render(<Harness initial="one two" onClose={onClose} />);
+    const taken = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    taken.preventDefault();
+    source().dispatchEvent(taken);
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(source(), { key: "Escape" });
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(source()).toHaveFocus();
+  });
 });

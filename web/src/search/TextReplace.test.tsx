@@ -295,6 +295,36 @@ describe("find and replace across a vault", () => {
     ).toBeEnabled();
   });
 
+  it("a replace that changes nothing says so, not \"Replaced 0\"", async () => {
+    api(() => json(200, { replaced: 0, notes: 0, versions: [] }));
+    await replacing();
+    await userEvent.click(within(sheet()).getByRole("button", { name: "Replace in 2 notes" }));
+    expect(await screen.findByText("Nothing changed: each match already read as its replacement")).toBeInTheDocument();
+    expect(screen.queryByText(/Replaced 0/)).not.toBeInTheDocument();
+  });
+
+  it("a plan that ran out or was used says so in the sheet's words", async () => {
+    api(() => json(400, { error: "unknown or expired plan 0123abcd (a plan lasts an hour, and not across a server restart); preview again" }));
+    await replacing();
+    await userEvent.click(within(sheet()).getByRole("button", { name: "Replace in 2 notes" }));
+    expect(await within(sheet()).findByRole("alert")).toHaveTextContent(
+      /^Nothing was replaced: the preview had run out, or was used already\. Here is the preview again\.$/,
+    );
+  });
+
+  it("a replacement the same as the text found, case and all, asks no replace and says why", async () => {
+    const { previews } = api();
+    await openText();
+    await userEvent.click(within(sheet()).getByRole("button", { name: "Match case" }));
+    await userEvent.type(findField(), "old");
+    await userEvent.click(within(sheet()).getByRole("button", { name: "Replace" }));
+    await userEvent.type(replaceField(), "old");
+    expect(within(sheet()).getByText("The replacement is the text found; nothing would change.")).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(previews.at(-1)).toMatchObject({ find: "old", replace: null });
+    expect(within(sheet()).queryByRole("button", { name: /Replace in/ })).not.toBeInTheDocument();
+  });
+
   it("an invalid pattern says why and asks nothing", async () => {
     const { previews } = api();
     await openText();
