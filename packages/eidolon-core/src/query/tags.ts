@@ -23,6 +23,12 @@ export function tagsOf(content: string): readonly TagUse[] {
   return tags;
 }
 
+/** Lets go of every note's tags and properties read so far: the tab's copy locked, or the session ended (L8-35). */
+export function forgetNotesRead(): void {
+  byContent.clear();
+  Properties.forget();
+}
+
 function readTags(content: string): TagUse[] {
   const lines = splitLines(content);
   const end = frontmatterEnd(lines);

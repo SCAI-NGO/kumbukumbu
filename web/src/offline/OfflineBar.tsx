@@ -14,6 +14,7 @@ import { BarButton, useTimeout } from "../note/ChangedElsewhere";
 import { useSession } from "../state/session";
 import { useShellNavigate } from "../windows/context";
 import { useOfflineCopy } from "./copy";
+import { enginesRetry } from "./engines";
 import { signedInAgain, useOfflineMode } from "./mode";
 import { endPendingSignOut } from "./unlock";
 
@@ -54,8 +55,8 @@ export function conflictSentence(uploaded: number | null, conflicts: number, onl
 /**
  * The offline mode's line, in the page's flow under the top bar like the update bar: always there while offline and
  * never dismissable; it leads to Settings, Offline. After it, the done line for four seconds, the conflicts until
- * seen, and a purge's notice. The conflicts name notes: only the signed-in shell (`inShell`) lists them, never the
- * sign-in page or another page outside it.
+ * seen, a purge's notice, and a vault's sync paused at a 404. The conflicts name notes: only the signed-in shell
+ * (`inShell`) lists them, never the sign-in page or another page outside it.
  */
 export default function OfflineBar({ inShell = false }: { inShell?: boolean }) {
   const offline = useOfflineMode((s) => s.offline);
@@ -64,6 +65,7 @@ export default function OfflineBar({ inShell = false }: { inShell?: boolean }) {
   const done = useOfflineMode((s) => s.done);
   const conflicts = useOfflineMode((s) => s.conflicts);
   const purged = useOfflineMode((s) => s.purged);
+  const paused = useOfflineMode((s) => s.paused);
   const hasCopy = useOfflineCopy((s) => s.header !== null || s.stored);
   // Signing in again over the app keeps a known person's place; with nobody signed in the sign-in form is the way in.
   const known = useSession((s) => s.user !== null);
@@ -102,6 +104,18 @@ export default function OfflineBar({ inShell = false }: { inShell?: boolean }) {
           {`A vault's copy was removed from this device: it's no longer available here${purged.lost > 0 ? `, with ${changes(purged.lost)} that hadn't uploaded` : ""}.`}
         </span>
         <BarButton onClick={() => useOfflineMode.getState().dismissPurged()}>Dismiss</BarButton>
+      </div>
+    );
+  }
+
+  if (paused) {
+    return (
+      <div role="status" aria-label="Sync paused" className={barClass}>
+        <Dot />
+        <span className="min-w-0 flex-1 py-2 pl-1.5">
+          Syncing a vault on this device paused: Kumbu² didn't find it just now. It tries again when you reconnect.
+        </span>
+        <BarButton onClick={enginesRetry}>Try again</BarButton>
       </div>
     );
   }

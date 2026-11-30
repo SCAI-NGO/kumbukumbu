@@ -60,6 +60,7 @@ export function runOfflineHost(queryClient: QueryClient): () => void {
       conflict: (vault, original, copy, came) => useOfflineMode.getState().conflict({ vault, original, copy, ...(came === undefined ? {} : { came }) }),
       sessionLost: () => useOfflineMode.getState().sessionLost(),
       waitingChanged: () => useOfflineMode.getState().waitingChanged(),
+      paused: (ids) => useOfflineMode.setState({ paused: ids.length > 0 }),
     }),
     onOfflineWrite(() => useOfflineMode.getState().waitingChanged()),
     // An offline unlock ends like a session: what the editors hold unsaved goes into the copy first (§3a).

@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import { MAX_FRONTMATTER_LENGTH } from "../src/links/aliases";
 import { QueryNote } from "../src/query/note";
 import { Properties } from "../src/query/properties";
-import { tagsOf } from "../src/query/tags";
+import { forgetNotesRead, tagsOf } from "../src/query/tags";
 
 const tags = (content: string) => tagsOf(content).map((t) => t.tag).join(" ");
 
@@ -112,4 +112,12 @@ test("the tags of one content are read once and remembered", () => {
 test("a tag with a long run of slashes inside is read in linear time", () => {
   const tag = `a${"/".repeat(200_000)}b`;
   expect(tags(`x #${tag}`)).toBe(tag);
+});
+
+test("the notes read are forgotten on request, the properties' and the tags'", () => {
+  const content = "---\ntags: [a]\n---\n#b\n";
+  const [properties, tags] = [Properties.read(content), tagsOf(content)];
+  forgetNotesRead();
+  expect(Properties.read(content)).not.toBe(properties);
+  expect(tagsOf(content)).not.toBe(tags);
 });
