@@ -46,6 +46,14 @@ describe("a view's chart in the base", () => {
     expect(viewChart(written, "Weight")!.chart!.type).toBe("xy");
     expect(withViewChart(written, 1, null)).toBe(yaml);
   });
+
+  it("keeps the value axis's own ends with the view's chart, and in the chart's table", () => {
+    const chart = { type: "line" as const, title: "", x: "when", series: [["kg", ""]] as [string, string][], y: { min: 70, max: 90.5 } };
+    const written = withViewChart(yaml, 1, chart);
+    expect(written).toContain("y:\n        min: 70\n        max: 90.5");
+    expect(viewChart(written, "Plain")).toEqual({ index: 1, chart });
+    expect(chartOf(chartTable({ columns: ["when", "kg"] }, [], chart))).toEqual(chart);
+  });
 });
 
 const run = { columns: ["file.name", "when", "kg"] };

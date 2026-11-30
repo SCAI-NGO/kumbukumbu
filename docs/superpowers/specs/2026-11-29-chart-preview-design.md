@@ -55,24 +55,37 @@ chart:
 - `type` is one of `bar`, `line`, `xy`, `pie`; anything else reads as `bar`. A colour is `#rrggbb`, quoted because `#` starts a YAML comment; anything else draws in the series' palette colour. What isn't understood is left out, never refused.
 - The editor keeps the comment byte for byte while the formats and the chart are as they opened, and rewrites it otherwise, keeping sections it doesn't know. Without formats, chart and other sections the comment goes.
 - In the editor a column carries its part (x, or a series' colour), as it carries its format: a column moved, renamed or deleted takes its part along. Series are drawn in column order.
+- `y`, optional, holds the value axis's own ends, `min` and `max`, each a number; an end left out is the data's own (auto), and so is a pair where `min` isn't below `max`. A query view's `chart` key keeps them the same way (ADR 0063). Not for a pie.
+
+  ```yaml
+  chart:
+    type: line
+    y:
+      min: 0
+      max: 100
+  ```
+
+  **Why:** an axis that starts at the data's lowest value exaggerates small changes, and two charts compared side by side need the same scale. Ends as typed numbers, not a toggle beside each: empty is auto, so there is one field per end and nothing to switch.
 
 ## 4. The data
 
-From the cells' raw values (ADR 0052): a number is `-?\d+(\.\d+)?`, a date ISO 8601 in a `date` column; a cell that is neither is a gap.
+From the cells' raw values (ADR 0052): a number is `-?\d+(\.\d+)?`; a cell that isn't one is a gap. A column is dates where it has the `date` format, or where every cell it has is a date: ISO 8601 (with a time or without) or day first with dots (`29.11.2026`); slashed dates aren't read, as their order differs by place (ADR 0064).
 
 - **Bar, Line:** a category per row, named by the x cell (or the row's number); a series' value per row. Bars stand on zero; lines span their values and break at a gap.
-- **XY:** a point per row with both an x (a number, or a date in a `date` column) and a y, sorted by x.
+- **XY:** a point per row with both an x (a number, or a date in a column of dates) and a y, sorted by x.
+- **Nothing to draw:** the chart says why and what to do, naming the column at fault: no series chosen; an X axis with no numbers or dates; a series without numbers (for a pie, without numbers above zero); no row with both an x and a number. **Why:** the error is the way in; the controls that fix it are beside the chart.
 - **Pie:** the first series' positive values, a slice each, named by x; past eight, the rest folds into Other.
 
 ### 4.1 The first guess
 
-A bar chart; x the first named column that isn't numbers; every named column of numbers a series, in the palette's order. A column is numbers by its format (number, currency, percent), or where every cell it has is a number.
+A bar chart; x the first named column that isn't numbers; every named column of numbers a series, in the palette's order. A column is numbers by its format (number, currency, percent), or where every cell it has is a number. Where a named column is dates (§4), an XY chart over the first of them (ADR 0063).
 
 ## 5. Drawing
 
 Kumbu²'s own SVG renderer (ADR 0056), 720 × 420, on its own white surface with fixed inks, in the editor as in the export:
 
 - the categorical palette in its fixed order (blue, orange, aqua, yellow, magenta, green, violet, red), validated for the white surface;
+- the value axis from the ends set in `y` (§3), the marks past them clipped to the plot; otherwise bars from zero, lines and points over their values;
 - thin marks: 2 px lines, bars with a 2 px gap and rounded ends, a recessive grid, ticks at round values labelled in the column's format (currency, percent, date);
 - a legend from two series on; a marker shape per series on lines and points (circle, square, triangle, diamond), so a series isn't told by its colour alone;
 - every mark's value in its native tooltip (`<title>`), in its column's format;

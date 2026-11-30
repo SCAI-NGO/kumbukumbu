@@ -67,6 +67,20 @@ describe("the chart view", () => {
     expect(screen.getByRole("checkbox", { name: "Month" })).not.toBeChecked();
   });
 
+  it("sets the Y axis's own ends, empty being auto, and says where they can't be", async () => {
+    const { last } = open();
+    await userEvent.type(screen.getByRole("textbox", { name: "Min" }), "0");
+    await userEvent.type(screen.getByRole("textbox", { name: "Max" }), "7,5");
+    expect(last()).toContain("  y:\n    min: 0\n    max: 7.5\n");
+    await userEvent.clear(screen.getByRole("textbox", { name: "Max" }));
+    expect(last()).toContain("  y:\n    min: 0\n-->");
+    await userEvent.type(screen.getByRole("textbox", { name: "Max" }), "x");
+    expect(screen.getByText("Write a number, such as 0 or 2.5, or leave it empty for auto.")).toBeInTheDocument();
+    await userEvent.clear(screen.getByRole("textbox", { name: "Min" }));
+    await userEvent.clear(screen.getByRole("textbox", { name: "Max" }));
+    expect(last()).not.toContain("y:");
+  });
+
   it("removes the chart", async () => {
     const { last } = open('<!-- kumbu:table\nchart:\n  type: pie\n  x: Month\n  series:\n    Sales: "#257de0"\n-->\n' + source);
     await userEvent.click(screen.getByRole("button", { name: "Remove chart" }));

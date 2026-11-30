@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A query result as a chart (ADR 0063): the view's `chart` key, which names columns as the view's `order` does, read and
 // written through the surgical YAML; and the result's rows as the table the chart preview draws (ADR 0056).
-import { CHART_TYPES, colourOf, type ChartSettings } from "../note/blocks/chartSettings";
+import { CHART_TYPES, colourOf, rangeOf, type ChartSettings } from "../note/blocks/chartSettings";
 import type { Table } from "../note/blocks/tableModel";
 import type { QueryRun, RunRow } from "./contract";
 import { getIn, quoted, removeIn, setIn, type YamlValue } from "./edit/baseYaml";
@@ -22,6 +22,8 @@ export function viewChart(yaml: string, view: string): { index: number; chart: C
   const raw = record(getIn(yaml, ["views", index, "chart"]));
   if (!raw) return { index, chart: null };
   const series = record(raw.series);
+  const y = record(raw.y);
+  const range = y ? rangeOf(y.min, y.max) : undefined;
   return {
     index,
     chart: {
@@ -29,6 +31,7 @@ export function viewChart(yaml: string, view: string): { index: number; chart: C
       title: typeof raw.title === "string" ? raw.title : "",
       x: typeof raw.x === "string" && raw.x !== "" ? raw.x : null,
       series: series ? Object.entries(series).map(([name, colour]) => [name, colourOf(typeof colour === "string" ? colour : "")]) : [],
+      ...(range ? { y: range } : {}),
     },
   };
 }
@@ -41,6 +44,7 @@ export function withViewChart(yaml: string, index: number, chart: ChartSettings 
   if (chart.title) value.title = chart.title;
   if (chart.x !== null) value.x = chart.x;
   if (chart.series.length) value.series = Object.fromEntries(chart.series.map(([name, colour]) => [name, quoted(colour)]));
+  if (chart.y) value.y = { ...chart.y };
   return setIn(yaml, at, value);
 }
 
@@ -56,7 +60,7 @@ export function chartTable(run: Pick<QueryRun, "columns">, rows: readonly RunRow
   };
   return {
     settings: null,
-    chart: chart ? { type: chart.type, title: chart.title } : null,
+    chart: chart ? { type: chart.type, title: chart.title, ...(chart.y ? { y: chart.y } : {}) } : null,
     rows: [line([...run.columns]), ...rows.map((r) => line(run.columns.map((_, c) => (r.cells[c] ? rawText(r.cells[c]!) : ""))))],
     columns: run.columns.map((name, c) => {
       const part = !chart ? undefined : chart.x === name ? "x" : chart.series.find(([n]) => n === name)?.[1];
@@ -75,5 +79,5 @@ export function chartOf(t: Table): ChartSettings | null {
   const names = t.rows[0].cells;
   const x = t.columns.findIndex((c) => c.chart === "x");
   const series = t.columns.flatMap((c, i): [string, string][] => (c.chart === undefined || c.chart === "x" ? [] : [[names[i], c.chart]]));
-  return { type: t.chart.type, title: t.chart.title, x: x < 0 ? null : names[x], series };
+  return { type: t.chart.type, title: t.chart.title, x: x < 0 ? null : names[x], series, ...(t.chart.y ? { y: t.chart.y } : {}) };
 }
