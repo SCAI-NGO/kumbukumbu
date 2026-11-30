@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Block } from "./blockAt";
-import { csvValue, parseFormat } from "./columnFormats";
+import { parseFormat } from "./columnFormats";
 import { readChart, writeChart, type ChartType } from "./chartSettings";
 import { CLOSE, isClose, isOpen, OPEN, readSettings, writeSettings, type ColumnSection, type Settings } from "./tableSettings";
 
@@ -367,9 +367,6 @@ export function tableFromRows(rows: string[][], old: Table): Table {
     cr: old.cr,
   };
 }
-
-/** The cells as the grid shows them, the header first (To CSV, spec §4.6); with a decimal comma in numeric columns where asked (§4.7). */
-export const tableRows = (t: Table, decimalComma = false) => t.rows.map((r, i) => (i === 0 ? r.cells : r.cells.map((c, j) => csvValue(c, t.columns[j].format, decimalComma))));
 
 /**
  * Where Insert table writes (spec §4.3): on the caret's line when it is empty, else after it; with a blank line before

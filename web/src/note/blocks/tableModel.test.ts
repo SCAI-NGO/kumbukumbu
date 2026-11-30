@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { csvRows } from "./csvFormulas";
 import { describe, expect, it } from "vitest";
 import { blockAt, blocksAt, blockText, withPrefix } from "./blockAt";
 import {
@@ -24,7 +25,6 @@ import {
   setFormula,
   setSummary,
   tableFromRows,
-  tableRows,
   tableInsertion,
 } from "./tableModel";
 
@@ -42,6 +42,8 @@ const roundTrips = [
   "  | a | b |\n  |---|---|\n  | 1 | 2 |  ",
   "| a | b |\n|---|---|\nloose",
 ];
+
+const plainCsv = { decimalComma: false, summary: false, formulas: false };
 
 describe("reading a table", () => {
   it.each(roundTrips)("gives %j back byte for byte, unchanged", (text) => {
@@ -265,7 +267,7 @@ describe("a table from rows and back", () => {
   });
 
   it("gives the cells as the grid shows them", () => {
-    expect(tableRows(parseTable("| a | b \\| c |\n|---|---|\n| 1 |"))).toEqual([["a", "b | c"], ["1", ""]]);
+    expect(csvRows(parseTable("| a | b \\| c |\n|---|---|\n| 1 |"), null, plainCsv).rows).toEqual([["a", "b | c"], ["1", ""]]);
   });
 });
 
@@ -306,7 +308,7 @@ describe("a table's formats (spec §4.7)", () => {
 
   it("writes a decimal comma for CSV in numeric columns only, the header as it is", () => {
     const t = parseTable("<!-- kumbu:table\nformats:\n  n.b: number\n-->\n| n.b | t |\n|---|---|\n| 1.5 | 1.5 |");
-    expect(tableRows(t, true)).toEqual([["n.b", "t"], ["1,5", "1.5"]]);
+    expect(csvRows(t, null, { ...plainCsv, decimalComma: true }).rows).toEqual([["n.b", "t"], ["1,5", "1.5"]]);
   });
 });
 

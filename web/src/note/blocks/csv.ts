@@ -95,9 +95,14 @@ const plainNumber = /^[+-]?(\d+([.,]\d*)?|[.,]\d+)([eE][+-]?\d+)?$/;
 
 /** A cell as a field: a leading `'` where a spreadsheet would run it as a formula (OWASP), quoted where it must be. */
 function field(cell: string, delimiter: Delimiter) {
-  const safe = /^[=+\-@\t\r]/.test(cell) && !plainNumber.test(cell) ? `'${cell}` : cell;
-  return safe.includes(delimiter) || /["\r\n]|^\s|\s$/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  return quoted(/^[=+\-@\t\r]/.test(cell) && !plainNumber.test(cell) ? `'${cell}` : cell, delimiter);
 }
 
+/** A cell To CSV writes as a spreadsheet formula, past the guard: one translated from a table formula (table formulas spec §8). */
+export type CsvFormula = { formula: string };
+
+const quoted = (text: string, delimiter: Delimiter) => (text.includes(delimiter) || /["\r\n]|^\s|\s$/.test(text) ? `"${text.replace(/"/g, '""')}"` : text);
+
 /** The rows as CSV for a spreadsheet: UTF-8 with a byte order mark (Excel reads umlauts then), CRLF line ends. */
-export const writeCsv = (rows: string[][], delimiter: Delimiter) => "\uFEFF" + rows.map((r) => r.map((c) => field(c, delimiter)).join(delimiter) + "\r\n").join("");
+export const writeCsv = (rows: (string | CsvFormula)[][], delimiter: Delimiter) =>
+  "\uFEFF" + rows.map((r) => r.map((c) => (typeof c === "string" ? field(c, delimiter) : quoted(c.formula, delimiter))).join(delimiter) + "\r\n").join("");

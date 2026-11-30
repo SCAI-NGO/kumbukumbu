@@ -7,7 +7,8 @@ import { isRawValue, parseFormat, type Format } from "./columnFormats";
 import ChartView, { download } from "./ChartView";
 import CsvImport from "./CsvImport";
 import FormatMenu from "./FormatMenu";
-import { delimiterName, delimiters, writeCsv, type Delimiter } from "./csv";
+import { delimiterName, delimiters, writeCsv, type CsvFormula, type Delimiter } from "./csv";
+import { csvRows } from "./csvFormulas";
 import { localTime } from "eidolon-core/read/queries";
 import { computeTables, noteTables, rawOf, referencesColumn, renameInFormula, renameReferences, tableSource, writeValues } from "./tableFormulas";
 import {
@@ -29,7 +30,6 @@ import {
   setFormula,
   setSummary,
   tableFromRows,
-  tableRows,
   type Align,
   type Table,
 } from "./tableModel";
@@ -78,7 +78,7 @@ function writeCsvDelimiter(d: Delimiter) {
 }
 
 /** The table as a CSV file, saved by the browser. */
-const downloadCsv = (rows: string[][], delimiter: Delimiter, name: string) =>
+const downloadCsv = (rows: (string | CsvFormula)[][], delimiter: Delimiter, name: string) =>
   download(new Blob([writeCsv(rows, delimiter)], { type: "text/csv;charset=utf-8" }), `${name} table.csv`);
 
 /** A, B, …, Z, AA, AB, …: a column's name in the strip and in the cells' addresses. */
@@ -149,6 +149,9 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
   const [importing, setImporting] = useState(false);
   const [formatting, setFormatting] = useState<number | null>(null);
   const [csvDelimiter, setCsvDelimiter] = useState(readCsvDelimiter);
+  // To CSV's options (table formulas spec §8): values and no summary row unless asked.
+  const [csvSummary, setCsvSummary] = useState(false);
+  const [csvFormulas, setCsvFormulas] = useState(false);
   const [view, setView] = useState<"table" | "chart">("table");
   const [focused, setFocused] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -351,7 +354,15 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
           <FileUp size={14} aria-hidden />
           From CSV…
         </button>
-        <button type="button" onClick={() => downloadCsv(tableRows(table, csvDelimiter === ";"), csvDelimiter, name ?? "Note")} className={barButton}>
+        <button
+          type="button"
+          onClick={() => {
+            const { rows: csv, asValues } = csvRows(table, result, { decimalComma: csvDelimiter === ";", summary: csvSummary, formulas: csvFormulas });
+            downloadCsv(csv, csvDelimiter, name ?? "Note");
+            setMessage(asValues > 0 ? `${asValues === 1 ? "1 formula" : `${asValues} formulas`} exported as ${asValues === 1 ? "its value" : "values"}.` : null);
+          }}
+          className={barButton}
+        >
           <Download size={14} aria-hidden />
           To CSV
         </button>
@@ -372,6 +383,26 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
             </option>
           ))}
         </select>
+        {table.columns.some((c) => c.summary) && (
+          <label className={`${barButton} cursor-pointer`}>
+            <input type="checkbox" checked={csvSummary} onChange={(e) => setCsvSummary(e.target.checked)} className="accent-accent" />
+            Summary row
+          </label>
+        )}
+        {table.columns.some((c) => c.formula !== undefined || c.summary) && (
+          <label className={`${barButton} cursor-pointer`} title="A spreadsheet runs these formulas when it opens the file">
+            <input
+              type="checkbox"
+              checked={csvFormulas}
+              onChange={(e) => {
+                setCsvFormulas(e.target.checked);
+                setMessage(e.target.checked ? "A spreadsheet runs these formulas when it opens the file." : null);
+              }}
+              className="accent-accent"
+            />
+            Formulas as spreadsheet formulas
+          </label>
+        )}
         <button
           type="button"
           aria-pressed={highlight}
