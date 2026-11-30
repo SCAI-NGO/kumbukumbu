@@ -242,7 +242,7 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
         Dictionary<QueryNote, VaultPath> vault;
         try
         {
-            (result, _, vault) = await RunAsync(path, note, options.Value("view"), arguments.ToDictionary(a => a.Key, a => (IReadOnlyList<string>)a.Value), null, ct);
+            (result, _, vault, _) = await RunAsync(path, note, options.Value("view"), arguments.ToDictionary(a => a.Key, a => (IReadOnlyList<string>)a.Value), null, ct);
         }
         catch (QueryError e)
         {
@@ -288,26 +288,28 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
         if (note is null) return null;
         // The text being edited, as this note: read only once the note itself is the caller's to read.
         if (source is not null) note = Query.IsBaseFile(path.Value) ? new QueryNote(note.Path, source, NoProperties) : NoteOf(path, source);
-        var (result, query, vault) = await RunAsync(path, note, view, arguments, rows, ct);
+        var (result, query, vault, types) = await RunAsync(path, note, view, arguments, rows, ct);
         var files = vault.Keys.Select(n => n.Path).ToHashSet(StringComparer.Ordinal);
-        return QueryRun.From(result, query.ViewNames, files.Contains);
+        var run = QueryRun.From(result, query.ViewNames, files.Contains);
+        return run with { Warnings = [.. run.Warnings, .. MismatchWarnings(query, vault, types)] };
     }
 
     // One run, for the shell and the app alike: the vault read with its declared types, the query note as this with its
     // row's size and times, and the vectors for meaning.
-    private async Task<(QueryResult Result, Query Query, Dictionary<QueryNote, VaultPath> Vault)> RunAsync(
+    private async Task<(QueryResult Result, Query Query, Dictionary<QueryNote, VaultPath> Vault, IReadOnlyDictionary<string, PropertyType> Types)> RunAsync(
         VaultPath path, QueryNote note, string? view, IReadOnlyDictionary<string, IReadOnlyList<string>> given, int? rows, CancellationToken ct)
     {
         var query = Query.Read(note);
         // Before anything is read or sent: a text that may not go to the provider fails here.
         var text = query.Meaning is null ? null : query.MeaningText(given);
         query.CheckView(view);
-        var vault = await VaultAsync(path, await TypesAsync(path.Segments[0], ct), query.Mentions("ctime") || query.Mentions("mtime"), ct);
+        var types = await TypesAsync(path.Segments[0], ct);
+        var vault = await VaultAsync(path, types, query.Mentions("ctime") || query.Mentions("mtime"), ct);
         // The query note as this, with its size and times as its row has them.
         if (vault.Keys.FirstOrDefault(n => n.Path == note.Path) is { } row)
             query = Query.Read(new QueryNote(note.Path, note.Content, note.Properties, row.Size, row.Created, row.Modified));
         var vectors = query.Meaning is { } meaning ? await VectorsAsync(path, meaning, text!, vault, ct) : null;
-        return (query.Run(view, given, vault.Keys, await LocalNowAsync(ct), ct, vectors, rows), query, vault);
+        return (query.Run(view, given, vault.Keys, await LocalNowAsync(ct), ct, vectors, rows), query, vault, types);
     }
 
     // The text's vector and each file's, by its path in the vault as the query reads it.
@@ -367,24 +369,44 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
     }
 
     // The properties the query mentions whose values don't fit their declared type in the notes a run reads: one warning
-    // each, as such a value keeps its own and the query runs (bases-without-obsidian-bugs spec §2 item 4). A property the
-    // query doesn't read can't change its rows, so it isn't told.
-    private static IEnumerable<string> Mismatched(Query query, Dictionary<QueryNote, VaultPath> vault, IReadOnlyDictionary<string, PropertyType> types) =>
+    // each, as such a value keeps its own and the query runs (bases-without-obsidian-bugs spec §2 item 4), with the first
+    // 20 notes and their values and how many there are (queries UI spec T1). A property the query doesn't read can't
+    // change its rows, so it isn't told.
+    private const int MismatchedShown = 20;
+
+    private static List<(string Property, PropertyType Type, List<(QueryNote Note, VaultPath Path, Value Value)> Notes)> Mismatches(
+        Query query, Dictionary<QueryNote, VaultPath> vault, IReadOnlyDictionary<string, PropertyType> types) =>
         vault
             .SelectMany(file => file.Key.Properties.Values
-                .Select(p => (Name: p.Key, Type: PropertyTypes.Of(p.Key, types), p.Value, Path: file.Value.Value))
+                .Select(p => (Name: p.Key, Type: PropertyTypes.Of(p.Key, types), p.Value, Note: file.Key, Path: file.Value))
                 .Where(p => p.Type is { } type && !Properties.Fits(p.Value, type)))
             .Where(p => query.Mentions(p.Name))
-            .OrderBy(p => p.Path, TextOrder.Default)
+            .OrderBy(p => p.Path.Value, TextOrder.Default)
             .GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
             .OrderBy(g => g.Key, TextOrder.Default)
-            .Select(g =>
-            {
-                var count = g.Select(p => p.Path).Distinct(StringComparer.Ordinal).Count();
-                var notes = count == 1 ? "1 note has" : $"{count:N0} notes have";
-                // The property's name is a note's text: on one line, and short.
-                return $"type-mismatch: {notes} {Clip(g.Key)} values that aren't {Query.Name(g.First().Type!.Value)} (first: {g.First().Path})";
-            });
+            .Select(g => (g.Key, g.First().Type!.Value, g.Select(p => (p.Note, p.Path, p.Value)).ToList()))
+            .ToList();
+
+    private static IEnumerable<string> Mismatched(Query query, Dictionary<QueryNote, VaultPath> vault, IReadOnlyDictionary<string, PropertyType> types) =>
+        Mismatches(query, vault, types).Select(m =>
+        {
+            var notes = m.Notes.Count == 1 ? "1 note has" : $"{m.Notes.Count:N0} notes have";
+            // The property's name and the values are a note's text: each on one line, and short.
+            return Lines.Join([
+                $"type-mismatch: {notes} {Clip(m.Property)} values that aren't {Query.Name(m.Type)}",
+                .. m.Notes.Take(MismatchedShown).Select(n => $"  {n.Path.Value}: {Clip(Evaluator.Display(n.Value))}"),
+                .. m.Notes.Count > MismatchedShown ? new[] { $"  and {m.Notes.Count - MismatchedShown:N0} more" } : [],
+            ]);
+        });
+
+    // The same for a run as the app receives it, so its badge can tell them: the notes by their path in the vault, as its rows.
+    private static IEnumerable<RunWarning> MismatchWarnings(Query query, Dictionary<QueryNote, VaultPath> vault, IReadOnlyDictionary<string, PropertyType> types) =>
+        Mismatches(query, vault, types).Select(m => new RunWarning(
+            "type-mismatch",
+            $"{m.Property}: {(m.Notes.Count == 1 ? "1 value isn't" : $"{m.Notes.Count:N0} values aren't")} a {Query.Name(m.Type)}",
+            null, m.Property, null,
+            m.Notes.Take(MismatchedShown).Select(n => new RunWarningNote(n.Note.Path, Clip(Evaluator.Display(n.Value)))).ToList(),
+            m.Notes.Count));
 
     private async Task<ShellResult> PropertiesAsync(List<string> args, CancellationToken ct)
     {

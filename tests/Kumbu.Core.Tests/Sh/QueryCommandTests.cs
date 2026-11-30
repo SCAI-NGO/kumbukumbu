@@ -6,6 +6,7 @@ using Kumbu.Core.Paths;
 using Kumbu.Core.Queries;
 using Kumbu.Core.Search;
 using Kumbu.Core.Sh;
+using Kumbu.Core.Sh.Commands;
 using Kumbu.Core.Tests.Fakes;
 using Microsoft.Extensions.Time.Testing;
 
@@ -475,9 +476,43 @@ public class QueryCommandTests
 
         Assert.Equal(ShellResult.Ok("""
             /T/Ratings.base: ok, 1 view (Ratings), 0 parameters; 2 warnings
-            warning: type-mismatch: 1 note has done values that aren't checkbox (first: /T/C.md)
-            warning: type-mismatch: 2 notes have rating values that aren't number (first: /T/A.md)
+            warning: type-mismatch: 1 note has done values that aren't checkbox
+              /T/C.md: maybe
+            warning: type-mismatch: 2 notes have rating values that aren't number
+              /T/A.md: 4,50
+              /T/B.md: high
             """), await Run("query check /T/Ratings.base"));
+    }
+
+    [Fact]
+    public async Task Check_names_the_first_20_notes_whose_values_do_not_fit_and_counts_the_rest()
+    {
+        _store.AddTextFile("/T/.obsidian/types.json", "{\"types\": {\"rating\": \"number\"}}");
+        for (var i = 1; i <= 22; i++) AddNote($"/T/N{i:D2}.md", $"---\nrating: bad {i}\n---\n");
+        _store.AddTextFile("/T/Ratings.base", "views:\n  - type: table\n    name: Ratings\n    order: [rating]\n");
+
+        var lines = (await Run("query check /T/Ratings.base")).Output.Split('\n');
+
+        Assert.Equal("warning: type-mismatch: 22 notes have rating values that aren't number", lines[1]);
+        Assert.Equal("  /T/N20.md: bad 20", lines[21]);
+        Assert.Equal("  and 2 more", lines[22]);
+        Assert.Equal(23, lines.Length);
+    }
+
+    [Fact]
+    public async Task A_run_warns_about_values_that_do_not_fit_with_the_notes_that_hold_them()
+    {
+        AddRatings();
+        var command = new QueryCommand(_store, () => InMemoryNoteStore.Seeded, new FixedZone(TimeZoneInfo.Utc), new NoSearchIndex());
+
+        var run = await command.RunAsync(VaultPath.TryParse("/T/Ratings.base", out var path) ? path : throw new InvalidOperationException(), null, new Dictionary<string, IReadOnlyList<string>>(), null, CancellationToken.None);
+
+        var warnings = run!.Warnings.Where(w => w.Code == "type-mismatch").ToList();
+        Assert.Equal(["done: 1 value isn't a checkbox", "rating: 2 values aren't a number"], warnings.Select(w => w.Message));
+        Assert.Equal([null, null], warnings.Select(w => w.View));
+        Assert.Equal(["done", "rating"], warnings.Select(w => w.Expression));
+        Assert.Equal([new RunWarningNote("A.md", "4,50"), new RunWarningNote("B.md", "high")], warnings[1].Notes);
+        Assert.Equal(2, warnings[1].NoteCount);
     }
 
     [Fact]
