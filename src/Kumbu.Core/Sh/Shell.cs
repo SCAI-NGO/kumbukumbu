@@ -37,7 +37,8 @@ public sealed class Shell
     public Shell(
         INoteStore notes, NoteWriter writer, NoteMover mover, Checkpoints? checkpoints = null, Search.ISearchIndex? search = null, IShellObserver? observer = null,
         IAttachmentPixels? pixels = null, IWriterLabels? labels = null, Publishing.IPublisher? publisher = null, string version = "0.0.0-dev",
-        IStorageFigures? figures = null, Skills.ISkillUpdates? updates = null, ICallerZone? zone = null, Search.IHeavyCalls? heavy = null)
+        IStorageFigures? figures = null, Skills.ISkillUpdates? updates = null, ICallerZone? zone = null, Search.IHeavyCalls? heavy = null,
+        Curl.IFetcher? fetcher = null, Curl.IFetchLog? fetchLog = null)
     {
         _observer = observer;
         _pixels = pixels;
@@ -56,6 +57,7 @@ public sealed class Shell
             .. pixels is null ? Array.Empty<ICommand>() : [new Img(notes, pixels), new PdfCommand(notes, pixels)],
             .. pixels is null || files is null ? Array.Empty<ICommand>() : [new PdfImages(notes, pixels, files, mover.Time)],
             new History(notes, () => writer.Now, labels), new Blame(notes, labels), new DiffCommand(notes, _checkpoints, labels, marks), new Restore(writer, _checkpoints, files),
+            new CurlCommand(notes, _now, files, fetcher, fetchLog),
             new Mv(mover), new ArchiveCommand(notes, mover, mover.Time), .. files is null ? Array.Empty<ICommand>() : [new Mkdir(files)], new Rm(writer, files), new Trash(notes, labels),
             new Df(notes, figures ?? NoStorageFigures.Instance), new Du(notes),
             new Mkcp(_checkpoints), new Lscp(_checkpoints), new Rmcp(_checkpoints),
@@ -135,6 +137,8 @@ public sealed class Shell
                 {
                     result = optionError ?? await RunInCheckpointAsync(name, checkpoint!, rest, input, ct);
                 }
+                // curl never reads a pipe, so in a pipeline it stands first and its output goes on: it prints and writes nothing.
+                else if (command is CurlCommand curl) result = await curl.RunAsync(args, piped: stages.Count > 1, ct);
                 else result = await command.RunAsync(args, input, ct);
             }
             finally
@@ -195,6 +199,8 @@ public sealed class Shell
     /// </summary>
     private async Task<ShellResult> RunInCheckpointAsync(string name, string checkpoint, List<string> args, string? input, CancellationToken ct)
     {
+        // curl fetches and writes: refused by name, as calendar's writing forms are below.
+        if (name == "curl") return CurlCommand.CheckpointRefusal();
         if (!Readers.Contains(name)) return ShellResult.Error($"{name}: --checkpoint works with {string.Join(", ", Readers)}, diff and restore (see 'help checkpoints')");
 
         // calendar reads and writes under one name: only its reading forms run on a checkpoint.

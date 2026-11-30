@@ -684,10 +684,10 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
     [System.Text.RegularExpressions.GeneratedRegex(@"[.!?](?=\s)")]
     private static partial System.Text.RegularExpressions.Regex SentenceEnd();
 
-    private static string Short(QueryParam p) =>
+    internal static string Short(QueryParam p) =>
         $"{p.Name}: {Query.Name(p.Type)}" + (p.Required ? ", required" : p.Default is not null ? $", default {Evaluator.Display(p.Default)}" : "");
 
-    private static string Long(QueryParam p) =>
+    internal static string Long(QueryParam p) =>
         Short(p) + (p.Options.Count > 0 ? $", one of {string.Join(", ", p.Options)}" : "") + (Query.Range(p) is { } r ? $", {r}" : "") + (p.Description is { } d ? $". {d}" : "");
 
     private static string Says(QueryError e) => Says(e.Code, e.Message, e.Expression, e.Position);

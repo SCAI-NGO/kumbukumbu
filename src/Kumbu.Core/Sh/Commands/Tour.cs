@@ -44,7 +44,9 @@ public sealed class Tour : ICommand
         `when`, `until`, `task`, `upcoming`, `tz`, `closed`, `reason` → the calendar; `due` → a
         board card's date; `type: query`, `params`, `meaning` → a named query; `summary` and
         `description` → found by meaning; `not-related` → left out of similar notes; `aliases`
-        and `tags` as in Obsidian. → help calendar, help query
+        and `tags` as in Obsidian; `type: source`, `url`, `target` → a named source, which `curl`
+        fetches into the vault without the data passing through you (a preview).
+        → help calendar, help query, help curl
 
         4. Callouts that do something
         `> [!question]` is a question left for an agent. Answered, it is folded (`[!question]-`)
