@@ -20,6 +20,8 @@ export const WIPED = "The offline copy on this device was removed.";
 interface OfflineModeState extends ModeState {
   /** Vaults' copies were removed (SealedMirror.listenRemoved): how many changes went with them. The notice names no vault (§3a). */
   purged: { lost: number } | null;
+  /** A vault's sync paused at a 404 while the vault list still names it (L8-34): the bar says so, and offers Try again. */
+  paused: boolean;
   failed(): void;
   /** The heartbeat got no answer: a failed request, and no tab's socket counts as up until one opens again. */
   lost(): void;
@@ -87,6 +89,7 @@ function tellSession() {
 export const useOfflineMode = create<OfflineModeState>()((set) => ({
   ...initialMode,
   purged: null,
+  paused: false,
   failed: () => {
     failing = true;
     send({ type: "failed" });
@@ -432,5 +435,5 @@ export function resetOfflineMode() {
   toldSession = "unknown";
   opening = null;
   copies = null;
-  useOfflineMode.setState({ ...initialMode, purged: null });
+  useOfflineMode.setState({ ...initialMode, purged: null, paused: false });
 }

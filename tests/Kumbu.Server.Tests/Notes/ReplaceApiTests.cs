@@ -84,6 +84,23 @@ public sealed class ReplaceApiTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task A_plan_is_no_good_to_another_account_with_the_same_vault_and_note()
+    {
+        var alice = await NewAsync(app.PublicApi, vault: "Work");
+        var bob = await NewAsync(app.PublicApi, vault: "Work");
+        await alice.CreateAsync("A.md", "one cat\n");
+        await bob.CreateAsync("A.md", "one cat\n");
+        var plan = (await PreviewAsync(alice, Call("cat", "lion")))["plan"]!.GetValue<string>();
+
+        using var response = await bob.SendAsync(HttpMethod.Post, "/api/replace", Apply("cat", "lion", plan, ["/Work/A.md"]));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("one cat\n", (await bob.ReadAsync("A.md"))["content"]!.GetValue<string>());
+        using var own = await alice.SendAsync(HttpMethod.Post, "/api/replace", Apply("cat", "lion", plan, ["/Work/A.md"]));
+        Assert.Equal(HttpStatusCode.OK, own.StatusCode);
+    }
+
+    [Fact]
     public async Task Apply_after_a_change_is_409_with_the_note()
     {
         var alice = await NewAsync(app.PublicApi, vault: "Work");

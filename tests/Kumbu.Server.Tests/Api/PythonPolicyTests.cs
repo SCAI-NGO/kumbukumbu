@@ -54,6 +54,38 @@ public sealed class PythonPolicyTests : IDisposable
         Assert.DoesNotContain("connect-src", Security.PythonWorkerPolicy, StringComparison.Ordinal);
     }
 
+    // Audit 0.8.0 L8-07: the Python Worker's policy allows the origin's scripts, so a module import() from it would be a
+    // GET with the session's cookie; no page of the app loads a script or a worker from these paths.
+    [Theory]
+    [InlineData("/api/version", "script")]
+    [InlineData("/api/search?q=x", "worker")]
+    [InlineData("/mcp", "script")]
+    [InlineData("/dav/Work/a.md", "sharedworker")]
+    [InlineData("/API/version", "serviceworker")]
+    public async Task A_script_or_worker_load_of_the_api_is_refused(string path, string destination)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Add("Sec-Fetch-Dest", destination);
+
+        using var response = await _web.CreateClient().SendAsync(request, Ct);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/api/version", "empty")]
+    [InlineData("/api/version", null)]
+    [InlineData("/assets/index-abc.js", "script")]
+    public async Task Other_loads_go_on(string path, string? destination)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        if (destination is not null) request.Headers.Add("Sec-Fetch-Dest", destination);
+
+        using var response = await _web.CreateClient().SendAsync(request, Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
     // One file of every kind the build puts into the Pyodide folder (web/scripts/pyodide.mjs).
     public static readonly string[] PyodideKinds =
         ["pyodide.mjs", "pyodide-lock.json", "python_stdlib.zip", "numpy-2.2.5-cp314-cp314-pyodide_2025_0_wasm32.whl"];

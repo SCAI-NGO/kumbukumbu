@@ -722,6 +722,23 @@ public class QueryCommandTests
     }
 
     [Fact]
+    public async Task A_run_that_may_not_search_by_meaning_refuses_one_that_does_and_sends_no_text()
+    {
+        var index = new MeaningIndex(SemanticState.Ready, []);
+        var (_, store) = MeaningShell(index);
+        var command = new QueryCommand(store, () => InMemoryNoteStore.Seeded, new FixedZone(TimeZoneInfo.Utc), index);
+        var path = VaultPath.TryParse("/V/Queries/Related.md", out var p) ? p : throw new InvalidOperationException();
+        var args = new Dictionary<string, IReadOnlyList<string>> { ["topic"] = ["the diary's first page"] };
+
+        var e = await Assert.ThrowsAsync<QueryError>(() => command.RunAsync(path, null, args, null, CancellationToken.None, meaning: false));
+
+        Assert.Equal("meaning-refused", e.Code);
+        Assert.Empty(index.Calls);
+        // A query without meaning runs as ever.
+        Assert.NotNull(await command.RunAsync(VaultPath.TryParse("/V/Notes/Plain.md", out var plain) ? plain : throw new InvalidOperationException(), null, new Dictionary<string, IReadOnlyList<string>>(), null, CancellationToken.None, source: "# Plain\n```base\nviews:\n  - type: table\n    name: All\n```\n", meaning: false));
+    }
+
+    [Fact]
     public async Task An_unknown_view_sends_no_text()
     {
         var index = new MeaningIndex(SemanticState.Ready, []);

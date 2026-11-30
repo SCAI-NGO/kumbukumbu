@@ -256,6 +256,26 @@ public static class Security
         if (!WindowOpen(caller)) throw new ApiException(StatusCodes.Status401Unauthorized, PasswordRequiredSentence, type: ApiErrors.PasswordRequired);
     }
 
+    private static readonly HashSet<string> CodeDestinations = new(StringComparer.OrdinalIgnoreCase)
+        { "script", "worker", "sharedworker", "serviceworker", "audioworklet", "paintworklet" };
+
+    /// <summary>
+    /// Refuses a request to <c>/api</c>, <c>/mcp</c> or <c>/dav</c> that a browser sends to load a script or a worker
+    /// (<c>Sec-Fetch-Dest</c>), 403: no page of the app does. The Python Worker's policy allows the origin's scripts, so
+    /// a module <c>import()</c> from there would be a GET with the session's cookie; no code of a note can reach one,
+    /// and this keeps it so should a later Pyodide offer one (audit 0.8.0 L8-07).
+    /// </summary>
+    public static Task RefuseScriptLoadsAsync(HttpContext context, RequestDelegate next)
+    {
+        var path = context.Request.Path;
+        var api = path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/mcp", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/dav", StringComparison.OrdinalIgnoreCase);
+        return api && CodeDestinations.Contains(context.Request.Headers["Sec-Fetch-Dest"].ToString())
+            ? RefuseAsync(context, "Kumbu's API isn't a script.")
+            : next(context);
+    }
+
     private static bool IsSafe(string method) => HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method);
 
     private static Task RefuseAsync(HttpContext context, string message)

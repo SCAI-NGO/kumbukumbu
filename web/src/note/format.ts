@@ -25,21 +25,25 @@ const isWordChar = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}]/u
  */
 export function spans(line: string): Span[] {
   const out: Span[] = [];
-  let masked = line;
-  const mask = (from: number, to: number) => (masked = masked.slice(0, from) + "\u0000".repeat(to - from) + masked.slice(to));
+  // The code spans masked in one pass: masking each in turn would copy the line once a span.
+  let masked = "";
+  let at = 0;
   for (const m of line.matchAll(/(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g)) {
     const n = m[1].length;
     out.push({ kind: "code", open: [m.index, m.index + n], close: [m.index + m[0].length - n, m.index + m[0].length] });
-    mask(m.index, m.index + m[0].length);
+    masked += line.slice(at, m.index) + "\u0000".repeat(m[0].length);
+    at = m.index + m[0].length;
   }
-  for (const [kind, re] of [
-    ["strike", /~~(?!\s)(.+?)(?<!\s)~~/g],
-    ["highlight", /==(?!\s)(.+?)(?<!\s)==/g],
+  masked += line.slice(at);
+  for (const [kind, mark] of [
+    ["strike", "~"],
+    ["highlight", "="],
   ] as const)
-    for (const m of masked.matchAll(re)) out.push({ kind, open: [m.index, m.index + 2], close: [m.index + m[0].length - 2, m.index + m[0].length] });
+    for (const [from, to] of pairs(masked, mark)) out.push({ kind, open: [from, from + 2], close: [to - 2, to] });
 
   type Run = { ch: string; pos: number; len: number; left: number };
-  const stack: Run[] = [];
+  // The open runs, a stack for each character.
+  const stacks: Record<string, Run[]> = { "*": [], _: [] };
   for (const m of masked.matchAll(/\*+|_+/g)) {
     const run: Run = { ch: m[0][0], pos: m.index, len: m[0].length, left: m[0].length };
     const before = masked[m.index - 1];
@@ -51,10 +55,11 @@ export function spans(line: string): Span[] {
       canClose &&= !isWordChar(after);
     }
     let used = 0;
+    const own = stacks[run.ch];
+    const other = stacks[run.ch === "*" ? "_" : "*"];
     while (canClose && run.left > 0) {
-      const i = stack.findLastIndex((o) => o.ch === run.ch && o.left > 0);
-      if (i < 0) break;
-      const opener = stack[i];
+      const opener = own.at(-1);
+      if (!opener) break;
       const take = opener.left >= 2 && run.left >= 2 ? 2 : 1;
       const openEnd = opener.pos + opener.left;
       const closeStart = run.pos + used;
@@ -62,14 +67,49 @@ export function spans(line: string): Span[] {
       opener.left -= take;
       run.left -= take;
       used += take;
+      if (opener.left === 0) own.pop();
       // The openers inside a pair can't close outside it.
-      stack.splice(opener.left > 0 ? i + 1 : i);
+      while (other.length > 0 && other.at(-1)!.pos > opener.pos) other.pop();
     }
     if (run.left > 0 && canOpen) {
       // What is left of the run opens from its inner end.
       run.pos += used;
-      stack.push(run);
+      own.push(run);
     }
+  }
+  return out;
+}
+
+/** Characters `.` in a pattern doesn't take. */
+const lineBreak = /[\n\r\u2028\u2029]/;
+
+/**
+ * The `~~…~~` (or `==…==`) pairs of a line as `/~~(?!\s)(.+?)(?<!\s)~~/g` finds them, as [from, to) offsets, in one pass:
+ * the pattern would look for a closing mark from each opening one to the line's end again.
+ */
+function pairs(line: string, mark: string): [number, number][] {
+  // Where a closing mark may start (two marks, no space before them), and the line breaks no pair spans.
+  const closers: number[] = [];
+  const breaks: number[] = [];
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === mark && line[i + 1] === mark && i > 0 && !isSpace(line[i - 1])) closers.push(i);
+    if (lineBreak.test(line[i])) breaks.push(i);
+  }
+  const out: [number, number][] = [];
+  let c = 0;
+  let b = 0;
+  for (let i = 0; i + 1 < line.length; ) {
+    if (line[i] !== mark || line[i + 1] !== mark || isSpace(line[i + 2])) {
+      i++;
+      continue;
+    }
+    // The first closing mark past one character of text, unless a line break comes first.
+    while (c < closers.length && closers[c] < i + 3) c++;
+    while (b < breaks.length && breaks[b] < i + 2) b++;
+    if (c < closers.length && (b === breaks.length || closers[c] < breaks[b])) {
+      out.push([i, closers[c] + 2]);
+      i = closers[c] + 2;
+    } else i++;
   }
   return out;
 }
@@ -100,8 +140,16 @@ function edit(value: string, from: number, to: number, text: string, selStart: n
 
 /** Where `pos` lands once the ranges are cut out (a position inside a cut lands at its start). */
 const shift = (pos: number, cuts: [number, number][]) => pos - cuts.reduce((n, [a, b]) => n + (pos <= a ? 0 : Math.min(pos, b) - a), 0);
-const cut = (line: string, cuts: [number, number][]) =>
-  [...cuts].sort((x, y) => y[0] - x[0]).reduce((l, [a, b]) => l.slice(0, a) + l.slice(b), line);
+const cut = (line: string, cuts: [number, number][]) => {
+  // In one pass: cutting each out in turn would copy the line once a cut.
+  let out = "";
+  let at = 0;
+  for (const [a, b] of [...cuts].sort((x, y) => x[0] - y[0])) {
+    if (a > at) out += line.slice(at, a);
+    at = Math.max(at, b);
+  }
+  return out + line.slice(at);
+};
 
 /** The innermost span of `kind` holding [s, e] of the line, or holding exactly that with its markers. */
 function around(line: string, s: number, e: number, kind: Inline): Span | undefined {
@@ -345,8 +393,50 @@ export function toggleCallout(value: string, start: number, end: number, type: s
   return edit(value, from, to, text, move(start), move(end));
 }
 
-// Wiki links (`[[target]]`, `[[target|text]]`) and Markdown links (`[text](url)`) on a line.
-const linkRe = /\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]|(?<!!)\[([^\]\n]*)\]\(([^)\n]*)\)/g;
+/** A link as the pattern's match: the whole, a wiki link's target and text, a Markdown link's text and url (undefined where not matched). */
+type Link = string[] & { index: number };
+
+/**
+ * The wiki links (`[[target]]`, `[[target|text]]`) and Markdown links (`[text](url)`) on a line, as
+ * `/\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]|(?<!!)\[([^\]\n]*)\]\(([^)\n]*)\)/g` finds them, in one pass: the pattern
+ * would look for the closing bracket from each `[` to the line's end again.
+ */
+function links(line: string): Link[] {
+  const n = line.length;
+  // From each offset, the next character that ends a part (the line's length where none does).
+  const next = (stops: string) => {
+    const at = new Int32Array(n + 1).fill(n);
+    for (let i = n - 1; i >= 0; i--) at[i] = stops.includes(line[i]) ? i : at[i + 1];
+    return at;
+  };
+  const target = next("]|\n");
+  const text = next("]\n");
+  const url = next(")\n");
+  const out: Link[] = [];
+  for (let i = 0; i < n; ) {
+    let end = -1;
+    let groups: (string | undefined)[] = [];
+    if (line[i] === "[" && line[i + 1] === "[") {
+      const k = target[i + 2];
+      if (k > i + 2 && line[k] === "]" && line[k + 1] === "]") [end, groups] = [k + 2, [line.slice(i + 2, k), undefined]];
+      else if (k > i + 2 && line[k] === "|") {
+        const q = text[k + 1];
+        if (line[q] === "]" && line[q + 1] === "]") [end, groups] = [q + 2, [line.slice(i + 2, k), line.slice(k + 1, q)]];
+      }
+    }
+    if (end < 0 && line[i] === "[" && line[i - 1] !== "!") {
+      const k = text[i + 1];
+      const q = line[k] === "]" && line[k + 1] === "(" ? url[k + 2] : n;
+      if (line[q] === ")") [end, groups] = [q + 1, [undefined, undefined, line.slice(i + 1, k), line.slice(k + 2, q)]];
+    }
+    if (end < 0) i++;
+    else {
+      out.push(Object.assign([line.slice(i, end), ...groups] as string[], { index: i }));
+      i = end;
+    }
+  }
+  return out;
+}
 
 /** A wiki link around the selection or the word at the caret (`[[|]]` at a caret elsewhere); in a link, its text alone. */
 export function toggleLink(value: string, start: number, end: number): Edit {
@@ -354,7 +444,7 @@ export function toggleLink(value: string, start: number, end: number): Edit {
   const line = value.slice(from, to);
   const s = start - from;
   const e = Math.min(end, to) - from;
-  for (const m of line.matchAll(linkRe)) {
+  for (const m of links(line)) {
     if (!(m.index <= s && e <= m.index + m[0].length)) continue;
     const text = m[1] !== undefined ? (m[2] ?? m[1]) : m[3];
     const textAt = m[1] !== undefined ? m.index + 2 + (m[2] !== undefined ? m[1].length + 1 : 0) : m.index + 1;
@@ -409,7 +499,7 @@ export function clearFormatting(value: string, start: number, end: number): Edit
     const [a, b] = bare ? [0, line.length] : [s, e];
     const cuts: [number, number][] = [];
     for (const sp of spans(line)) if (sp.open[0] < b && sp.close[1] > a) cuts.push(sp.open, sp.close);
-    for (const m of line.matchAll(linkRe)) {
+    for (const m of links(line)) {
       if (m[1] !== undefined || !(m.index < b && m.index + m[0].length > a)) continue;
       cuts.push([m.index, m.index + 1], [m.index + 1 + m[3].length, m.index + m[0].length]);
     }
@@ -457,7 +547,7 @@ export function formatState(value: string, start: number, end: number) {
     block: codeBlock ? null : p.block,
     quote: p.quote !== "",
     callout: head ? head[1].toLowerCase() : null,
-    link: [...line.matchAll(linkRe)].some((m) => m.index < s + (s === e ? 0 : 1) && s <= m.index + m[0].length && e <= m.index + m[0].length && s > m.index),
+    link: links(line).some((m) => m.index < s + (s === e ? 0 : 1) && s <= m.index + m[0].length && e <= m.index + m[0].length && s > m.index),
     codeBlock,
     frontmatter: splitFrontmatter(value).frontmatter !== null,
   };

@@ -48,6 +48,20 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
     private const int ExcerptContext = 30;
     private const int MaxMatches = 1000;
 
+    /// <summary>The longest regular expression: far more than anyone types, and short enough that .NET builds it in
+    /// milliseconds; building one is outside its time limit and can't be cancelled.</summary>
+    public const int MaxPattern = 1000;
+
+    /// <summary>The longest literal find, and the longest replacement.</summary>
+    public const int MaxText = 10_000;
+
+    /// <summary>
+    /// How many characters a preview, or an apply, may hold for its matches: each replacement, and the window of its line
+    /// a preview shows. Counted before each is made, so <c>$&amp;</c> written many times over a long match is refused
+    /// before it is expanded. Some megabytes, against the few kilobytes of a typical vault-wide replace.
+    /// </summary>
+    public const long MaxHeld = 4_000_000;
+
     /// <summary>How much of a match's line a preview keeps on each side: a note of one long line would otherwise be
     /// copied whole for each of its matches.</summary>
     public const int Context = 80;
@@ -60,6 +74,9 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
 
     /// <summary>A checked call: the find and replacement with \n line endings; for a regex, its pattern and .NET replacement.</summary>
     private sealed record Call(VaultPath Path, string Find, string? Replacement, ReplaceOptions Options, Regex? Pattern, string? Template);
+
+    /// <summary>A scan's preview and the plan to keep for it, which is kept only once the preview is answered.</summary>
+    private sealed record Scan(ReplacePreview Preview, ReplacePlan? Plan);
 
     private readonly record struct Span(int Index, int Length, string Replacement);
 
@@ -77,8 +94,11 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
 
         var (call, error) = await CheckAsync(pathText, oldText, newText, options, ct);
         if (error is not null) return error;
-        var (preview, read, scanError) = await ScanAsync(call!, ct);
-        return scanError ?? Render(call!, preview!, read);
+        var (scan, read, scanError) = await ScanAsync(call!, ct);
+        if (scanError is not null) return scanError;
+        var rendered = Render(call!, scan!.Preview, read);
+        if (!rendered.IsError) Keep(scan);
+        return rendered;
     }
 
     /// <summary>The matches below a path; with a replacement, also what each becomes and a plan to apply it.</summary>
@@ -87,8 +107,15 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
     {
         var (call, error) = await CheckAsync(path, find, replacement, options, ct);
         if (error is not null) return (null, error);
-        var (preview, _, scanError) = await ScanAsync(call!, ct);
-        return (preview, scanError);
+        var (scan, _, scanError) = await ScanAsync(call!, ct);
+        if (scan is null) return (null, scanError);
+        Keep(scan);
+        return (scan.Preview, null);
+    }
+
+    private void Keep(Scan scan)
+    {
+        if (scan.Plan is { } plan) plans.Add(scan.Preview.Plan!, plan, plan.Created);
     }
 
     private async Task<(Call? Call, ShellResult? Error)> CheckAsync(string pathText, string find, string? replacement, ReplaceOptions options, CancellationToken ct)
@@ -103,6 +130,9 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
         find = Normalize(find);
         replacement = replacement is null ? null : Normalize(replacement);
         if (find.Length == 0) return (null, ShellResult.Error("replace: old_text is empty"));
+        if (options.Regex && find.Length > MaxPattern) return (null, ShellResult.Error($"replace: old_text is longer than {MaxPattern:N0} characters, the limit for a regular expression"));
+        if (find.Length > MaxText) return (null, ShellResult.Error($"replace: old_text is longer than {MaxText:N0} characters"));
+        if (replacement?.Length > MaxText) return (null, ShellResult.Error($"replace: new_text is longer than {MaxText:N0} characters"));
         // Only a case-sensitive literal is sure to change nothing; with ignore_case, "über" may become "Über".
         if (!options.Regex && !options.IgnoreCase && find == replacement) return (null, ShellResult.Error("replace: old_text and new_text are the same"));
         if (!options.Regex) return (new Call(path, find, replacement, options, null, null), null);
@@ -127,7 +157,7 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
 
     /// <summary>The scan of all the notes together under a <see cref="HeavyCall"/>'s time limit: each note has its own, but a
     /// vault of many notes would add them up.</summary>
-    private async Task<(ReplacePreview? Preview, int Read, ShellResult? Error)> ScanAsync(Call call, CancellationToken ct)
+    private async Task<(Scan? Scan, int Read, ShellResult? Error)> ScanAsync(Call call, CancellationToken ct)
     {
         using var budget = new HeavyCall(ct, HeavyCall.TimeLimit, time);
         try
@@ -143,7 +173,7 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
     private static ShellResult OutOfTime(VaultPath path) =>
         ShellResult.Error($"replace: the search below {path.Value} ran past its time limit of {HeavyCall.TimeLimit.TotalSeconds} s; narrow the path or simplify the pattern");
 
-    private async Task<(ReplacePreview? Preview, int Read, ShellResult? Error)> ScanNotesAsync(Call call, CancellationToken ct)
+    private async Task<(Scan? Scan, int Read, ShellResult? Error)> ScanNotesAsync(Call call, CancellationToken ct)
     {
         var path = call.Path;
         IReadOnlyList<Note> notes;
@@ -161,16 +191,17 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
         }
 
         var affected = new List<(Note Note, string Version, List<Span> Spans)>();
+        var room = MaxHeld;
         foreach (var note in notes.OrderBy(n => n.Path.Value, TextOrder.Default))
         {
             ct.ThrowIfCancellationRequested();
             // Matched with \n line endings, so a regex's $ ends a line of a note written with \r\n too.
             var text = Normalize(note.Content);
-            if (!TrySpans(text, call, note.Path, out var spans, out var timeout)) return (null, notes.Count, timeout);
+            if (!TrySpans(text, call, note.Path, ref room, preview: true, out var spans, out var stopped)) return (null, notes.Count, stopped);
             if (spans.Count > 0) affected.Add((note with { Content = text }, VersionToken.Of(note.Content), spans));
         }
 
-        if (affected.Count == 0) return (new ReplacePreview([], 0, [], [], null), notes.Count, null);
+        if (affected.Count == 0) return (new Scan(new ReplacePreview([], 0, [], [], null), null), notes.Count, null);
         // A folder's replace may reach a structural file (the board's Board.md) the path itself doesn't name.
         foreach (var (note, _, _) in affected)
         {
@@ -183,18 +214,18 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
         // A find changes nothing, so it has no links to warn about and no names to change.
         var (named, links) = call.Replacement is null ? ([], []) : await LinkWarningsAsync(call, affected.Select(x => (x.Note, x.Spans)).ToList(), ct);
         string? token = null;
+        ReplacePlan? plan = null;
         if (call.Replacement is { } replacement)
         {
             var versions = affected.Select(x => (x.Note.Path, x.Version)).ToList();
             // Options only where set, so a literal replace's token stays what it was.
             string[] flags = call.Options.Regex || call.Options.IgnoreCase ? [$"regex {call.Options.Regex} ignore_case {call.Options.IgnoreCase}"] : [];
             token = VersionToken.Of(string.Join('\n', [path.Value, call.Find, replacement, call.Options.Word.ToString(), .. flags, .. versions.Select(v => $"{v.Path.Value} {v.Version}")]));
-            var now = time.GetUtcNow().UtcDateTime;
-            plans.Add(token, new ReplacePlan(path.Value, call.Find, replacement, call.Options.Word, call.Options.Regex, call.Options.IgnoreCase, versions, now), now);
+            plan = new ReplacePlan(path.Value, call.Find, replacement, call.Options.Word, call.Options.Regex, call.Options.IgnoreCase, versions, time.GetUtcNow().UtcDateTime);
         }
 
         var found = affected.Select(x => new ReplaceNote(x.Note.Path.Value, x.Version, MatchesOf(x.Note.Content, x.Spans))).ToList();
-        return (new ReplacePreview(found, total, links, named, token), notes.Count, null);
+        return (new Scan(new ReplacePreview(found, total, links, named, token), plan), notes.Count, null);
     }
 
     private static ShellResult Render(Call call, ReplacePreview preview, int read)
@@ -364,6 +395,7 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
         var total = 0;
         // Matched again under the preview's time limit; the commit itself is not cut short.
         using var budget = new HeavyCall(ct, HeavyCall.TimeLimit, time);
+        var room = MaxHeld;
         foreach (var (notePath, version) in chosen)
         {
             ct.ThrowIfCancellationRequested();
@@ -381,10 +413,10 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
             }
 
             var text = Normalize(current.Content);
-            if (!TrySpans(text, call, notePath, out var spans, out var timeout))
+            if (!TrySpans(text, call, notePath, ref room, preview: false, out var spans, out var stopped))
             {
-                plans.Failed(token, timeout!.Output, now);
-                return (null, timeout, []);
+                plans.Failed(token, stopped!.Output, now);
+                return (null, stopped, []);
             }
 
             var replaced = Replace(text, spans);
@@ -423,22 +455,36 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
 
     private static string Summary(ReplaceResult result) => $"replaced {Count(result.Replaced, "occurrence")} in {Count(result.Notes, "note")}";
 
-    /// <summary>The call's matches in a note's text; false with an error when the pattern ran out of time.</summary>
-    private static bool TrySpans(string text, Call call, VaultPath note, out List<Span> spans, out ShellResult? error)
+    /// <summary>
+    /// The call's matches in a note's text; false with an error when the pattern ran out of time, or when the matches
+    /// would hold more than the <paramref name="room"/> left of <see cref="MaxHeld"/>, which each match takes from:
+    /// its replacement, and in a <paramref name="preview"/> also the window of its line.
+    /// </summary>
+    private static bool TrySpans(string text, Call call, VaultPath note, ref long room, bool preview, out List<Span> spans, out ShellResult? error)
     {
         error = null;
+        spans = [];
+        // The most a preview's window holds beside the match: the context on each side and a "…" at each end.
+        var window = preview ? 2 * (Context + 1) : 0;
         if (call.Pattern is null)
         {
-            spans = [.. Matches(text, call.Find, call.Options.Word, call.Options.IgnoreCase).Select(i => new Span(i, call.Find.Length, call.Replacement ?? ""))];
+            var replacement = call.Replacement ?? "";
+            foreach (var i in Matches(text, call.Find, call.Options.Word, call.Options.IgnoreCase))
+            {
+                if ((room -= replacement.Length + (preview ? call.Find.Length + window : 0)) < 0) return TooLarge(call, out spans, out error);
+                spans.Add(new Span(i, call.Find.Length, replacement));
+            }
+
             return true;
         }
 
-        spans = [];
         var watch = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             for (var m = call.Pattern.Match(text); m.Success; m = m.NextMatch())
             {
+                var length = call.Template is null ? 0 : Length(m, call.Template);
+                if ((room -= length + (preview ? m.Length + window : 0)) < 0) return TooLarge(call, out spans, out error);
                 spans.Add(new Span(m.Index, m.Length, call.Template is null ? "" : m.Result(call.Template)));
                 if (watch.Elapsed > MatchTimeout) throw new RegexMatchTimeoutException();
             }
@@ -451,6 +497,34 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
             error = ShellResult.Error($"replace: \"{call.Find}\" ran past its time limit of {MatchTimeout.TotalMilliseconds} ms in {note.Value}; simplify the pattern");
             return false;
         }
+    }
+
+    private static bool TooLarge(Call call, out List<Span> spans, out ShellResult? error)
+    {
+        spans = [];
+        error = ShellResult.Error($"replace: the matches below {call.Path.Value} and what replaces them come to more than {MaxHeld / 1_000_000} million characters, too many for one replace; narrow the path or shorten new_text");
+        return false;
+    }
+
+    /// <summary>How long <paramref name="template"/> (as <see cref="Template"/> writes it) makes a match's replacement,
+    /// without making it: $$ and any other character one each, $&amp; the match, ${…} the group.</summary>
+    private static long Length(Match match, string template)
+    {
+        long length = 0;
+        for (var i = 0; i < template.Length; i++)
+        {
+            if (template[i] != '$') length++;
+            else if (template[++i] == '$') length++;
+            else if (template[i] == '&') length += match.Length;
+            else
+            {
+                var close = template.IndexOf('}', i);
+                length += match.Groups[template[(i + 1)..close]].Length;
+                i = close;
+            }
+        }
+
+        return length;
     }
 
     /// <summary>

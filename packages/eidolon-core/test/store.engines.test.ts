@@ -164,6 +164,33 @@ describe("the engines of a copy", () => {
     await engines.stop();
   });
 
+  test("a vault's 404 while the list still has it pauses its sync, says so, and the next refresh starts it again", async () => {
+    const browser = new FakeBrowser();
+    browser.slots.vaults = [work];
+    const mirror = await new MirrorCopies(browser.tab()).create(signIn);
+    const server = new FakeServer();
+    const paused: (string | null)[] = [];
+    const engines = new MirrorEngines({
+      mirror, device: "Firefox on Linux", clock: realClock,
+      listVaults: () => Promise.resolve([{ id: work.id, name: "Work", canWrite: true }]),
+      remote: () => server,
+      onPaused: (ids) => void paused.push(ids.join(",") || null),
+    });
+    await engines.start();
+    server.failNext("put", new VaultGoneError("Not found."));
+    await mirror.vault(work.id)!.files().writeIf("new.md", null, "# New\n");
+    engines.localChanged(work.id, "new.md");
+    await vi.waitFor(() => expect(paused).toEqual([work.id]), { timeout: 3500 });
+    // Paused, not in a loop of 404s: one put, and nothing more by itself.
+    await new Promise((r) => setTimeout(r, 300));
+    expect(server.count("put")).toBe(1);
+
+    await engines.reconnected();
+    await vi.waitFor(() => expect(server.notes.get("new.md")?.content).toBe("# New\n"), { timeout: 3500 });
+    expect(paused).toEqual([work.id, null]);
+    await engines.stop();
+  });
+
   test("a vault whose name the server still takes for another reads the vault list again, and waits for its retry", async () => {
     const { mirror, servers, engines, asked } = await setup([work]);
     const server = servers.get("Work")!;
