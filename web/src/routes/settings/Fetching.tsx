@@ -456,7 +456,7 @@ function SiteForm({ opened, onDone }: { opened: Opened; onDone(): void }) {
           ) : (
             valueField(token, "Key or token (optional)")
           )}
-          <p className="text-sm text-muted">Sent as Authorization: Bearer …, a secret the server keeps encrypted and never shows again.</p>
+          <p className="text-sm text-muted">Sent as Authorization: Bearer …. Never shown again and kept encrypted, but under the server's own key: in this preview, whoever runs this server can read it. Save a key the site lets you limit and revoke. Kumbu² 1.0.0 changes this.</p>
           <button
             type="button"
             onClick={() => {

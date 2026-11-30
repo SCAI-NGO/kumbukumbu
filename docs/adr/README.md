@@ -79,5 +79,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0062](0062-edit-appends-lines-to-a-data-file.md) | `edit` appends lines to a data file | Accepted |
 | [0063](0063-a-query-view-keeps-its-chart-in-a-chart-key.md) | A query view keeps its chart in a `chart` key of the view | Accepted |
 | [0064](0064-a-chart-reads-dates-as-people-write-them.md) | A chart reads dates as people write them | Accepted |
+| [0065](0065-only-a-persons-requests-count-as-the-sessions-use.md) | Only a person's requests count as the session's use | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.
