@@ -70,7 +70,7 @@ public sealed class CurlKey
             throw;
         }
 
-        log.LogInformation("Made the curl key at {Path}; keep it with the backups of the sites it seals", path);
+        log.LogInformation("Made the curl key at {Path}; back it up apart from the database, never with its backups", path);
         return made;
     }
 

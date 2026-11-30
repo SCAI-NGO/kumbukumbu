@@ -34,3 +34,7 @@ A query's regular expressions are the common subset of RE2 and .NET that a stric
 - Every new function or method must charge its work in both engines alike, and its builders must check sizes as they go; the conformance case `expressions/limits-of-values-and-work.yaml` holds the bounds.
 - Two engine differences stay, documented in `tests/query-conformance/README.md`: `\b` is Unicode on the server and ASCII offline, and text outside the BMP counts as two units on the server. A bug of .NET 10.0.15's NonBacktracking engine (a wrong leftmost match, `a?b` on "acbb") is pinned as `pending: [cs]` until .NET fixes it.
 - The bound of 64 could be refined later (single-atom bodies are cheap in .NET but not in re2js), at the price of two sizes to keep equal.
+
+## Correction (2026-11-30)
+
+"At most about 3 s on the server and 5 s in a tab" held for the 35 kinds of expression it was measured over, not for every expression: the 0.8.0 security review found functions that built or read far more than the steps they counted (`replace()`, `hasTag`, `hasLink`, `linksTo`, `title`, `reverse`, `split`) and type warnings that walked the whole base once per misfit value. Those now count their cost, and every run on the server takes a place of the heavy-call gate (#468). The bound by steps and size stands; the times are what it aims at, not a guarantee.

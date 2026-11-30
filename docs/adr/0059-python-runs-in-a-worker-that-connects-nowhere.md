@@ -29,3 +29,7 @@ A block runs only on the user's click, in the browser, with Pyodide in a dedicat
 - The image grows by about 30 MB; the files are cached by the browser only on first use.
 - A browser that applies the page's policy to the Worker can't run Python; we never loosen a policy for it.
 - `KUMBU_PYTHON=false` switches it off.
+
+## Correction (2026-11-30)
+
+The 0.8.0 security review found that "connects nowhere" rested on one response header, which the Worker never checked, and that `script-src 'self'` still allows a module `import()` of the app's own origin, with the session's cookie. The decision stands; what holds it up is now more than the header (security architecture, "Python in notes"): the Worker removes every connecting API before Pyodide loads and runs nothing unless a real request to its own origin is refused at its start; the server refuses script and worker loads of `/api`, `/mcp` and `/dav`; and note code reaches no `import()` (no `eval`, and Pyodide keeps its import wrapper private). A run from Python may not search by meaning, so no text it read goes to an embedding provider.
