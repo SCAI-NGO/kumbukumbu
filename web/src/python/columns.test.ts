@@ -83,9 +83,7 @@ describe("tablesOf edge cases", () => {
   it("a comment that is no settings is no part of the table", () => {
     const md = "<!-- kumbu:table\nnot: [valid\n-->\n| A |\n| --- |\n| 1 |\n";
     // readSettings decides; when it refuses, the comment line is the header in blockAt, so the delimiter row no longer follows a header with equal cells.
-    const ts = tablesOf(md);
-    expect(ts.every((t) => t.frame.columns[0].name !== "<!-- kumbu:table")).toBe(true);
-    expect(ts[0].frame.columns[0].name).toBe("A");
+    expect(tablesOf(md).map((x) => x.frame)).toEqual([{ columns: [{ name: "A", kind: "number", values: [1] }] }]);
   });
 
   it("duplicate and empty header names get pandas-style names", () => {
@@ -120,6 +118,16 @@ describe("tablesOf edge cases", () => {
     const [t] = tablesOf("| A |\n| - |\n| 1 |\n- item\n");
     expect(t.frame.columns[0].values).toEqual([1]);
   });
+});
+
+describe("generated names never collide", () => {
+  const names = (header: string[]) => {
+    const row = (c: string) => `| ${header.map(() => c).join(" | ")} |`;
+    return tablesOf(`| ${header.join(" | ")} |\n${row("-")}\n${row("1")}\n`)[0].frame.columns.map((c) => c.name);
+  };
+  it("A, A, A.1", () => expect(names(["A", "A", "A.1"])).toEqual(["A", "A.2", "A.1"]));
+  it("A.1, A, A", () => expect(names(["A.1", "A", "A"])).toEqual(["A.1", "A", "A.2"]));
+  it("column_2 next to an empty header", () => expect(names(["", "column_1", "x"])).toEqual(["column_2", "column_1", "x"]));
 });
 
 describe("frameOfRun names", () => {

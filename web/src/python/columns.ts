@@ -27,14 +27,27 @@ function cellCount(line: string) {
   return s.split(/(?<!\\)\|/).length;
 }
 
-/** Names pandas-style: an empty name is `column_N` (N the 1-based position), a repeated one gets `.1`, `.2` in column order. */
+/**
+ * Names pandas-style: an empty name is `column_N` (N the 1-based position), a repeated one gets `.1`, `.2` in column
+ * order. A generated name never reuses one the table already has, so every original name is taken from the start.
+ */
 function uniqueNames(names: string[]): string[] {
-  const seen = new Map<string, number>();
+  const taken = new Set(names.filter((n) => n !== ""));
+  const emitted = new Set<string>();
   return names.map((n, i) => {
-    const base = n === "" ? `column_${i + 1}` : n;
-    const count = seen.get(base) ?? 0;
-    seen.set(base, count + 1);
-    return count === 0 ? base : `${base}.${count}`;
+    let name = n;
+    if (n === "") {
+      let N = i + 1;
+      while (taken.has(`column_${N}`)) N++;
+      name = `column_${N}`;
+    } else if (emitted.has(n)) {
+      let k = 1;
+      while (taken.has(`${n}.${k}`)) k++;
+      name = `${n}.${k}`;
+    }
+    taken.add(name);
+    emitted.add(name);
+    return name;
   });
 }
 
