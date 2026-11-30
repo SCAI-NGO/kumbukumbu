@@ -41,6 +41,11 @@ public sealed partial class UrlTemplate
         var fragment = text.IndexOf('#', Math.Max(authorityEnd, 0)) is var hash and >= 0 ? hash : text.Length;
         var queryStart = text.IndexOf('?', Math.Max(authorityEnd, 0)) is var q and >= 0 && q < fragment ? q : fragment;
 
+        if (separator < 0) problems.Add($"'{text}' is no absolute https URL.");
+        // Uri drops a dot segment and what comes before it, a bound value included.
+        else if (text[authorityEnd..queryStart].Split('/', '\\').Any(s => Uri.UnescapeDataString(s) is "." or ".."))
+            problems.Add("The url's path has a . or .. segment; write the path without it.");
+
         foreach (Match m in Braced().Matches(text))
         {
             var name = m.Groups[1].Value;
@@ -50,8 +55,9 @@ public sealed partial class UrlTemplate
                 continue;
             }
 
-            if (separator < 0 || m.Index < authorityEnd)
-                problems.Add($"{m.Value} stands in the {(m.Index < separator || separator < 0 ? "scheme" : "host, port or user info")}; {Where}");
+            if (separator < 0) continue;
+            if (m.Index < authorityEnd)
+                problems.Add($"{m.Value} stands in the {(m.Index < separator ? "scheme" : "host, port or user info")}; {Where}");
             else if (m.Index >= fragment)
                 problems.Add($"{m.Value} stands in the fragment; {Where}");
             else if (m.Index < queryStart)
@@ -73,7 +79,7 @@ public sealed partial class UrlTemplate
         Uri? shape = null;
         if (problems.Count == 0)
         {
-            if (!Uri.TryCreate(dummy.ToString(), UriKind.Absolute, out shape) || separator < 0) problems.Add($"'{text}' is no absolute URL.");
+            if (!Uri.TryCreate(dummy.ToString(), UriKind.Absolute, out shape)) problems.Add($"'{text}' is no absolute URL.");
             else if (shape.Scheme != Uri.UriSchemeHttps) problems.Add($"The url is {shape.Scheme}; a source fetches only from https.");
             else if (shape.UserInfo.Length > 0) problems.Add("The url has user info (name@ or name:password@); a key goes in the settings, never in a URL.");
         }

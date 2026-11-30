@@ -34,6 +34,8 @@ public class UrlTemplateTests
     [InlineData("https://grafana.example.com/api?a={b}{c}")]
     [InlineData("https://grafana.example.com/api?{a}")]
     [InlineData("https://grafana.example.com/api#{a}")]
+    [InlineData("https://grafana.example.com/api?k=x={a}")]
+    [InlineData("https://grafana.example.com/api?a=1&{k}=v")]
     public void Refuses_a_placeholder_anywhere_else(string url)
     {
         Assert.NotEmpty(UrlTemplate.Parse(url).Problems);
@@ -53,6 +55,24 @@ public class UrlTemplateTests
     public void Refuses_what_is_no_https_url_without_user_info_or_a_broken_placeholder(string url)
     {
         Assert.NotEmpty(UrlTemplate.Parse(url).Problems);
+    }
+
+    [Theory]
+    [InlineData("https://grafana.example.com/api/{a}/../data")]
+    [InlineData("https://grafana.example.com/./api/{a}")]
+    [InlineData("https://grafana.example.com/api/%2e%2E/{a}")]
+    [InlineData("https://grafana.example.com/api/..")]
+    public void Refuses_a_dot_segment_in_the_path(string url)
+    {
+        Assert.Contains(UrlTemplate.Parse(url).Problems, p => p.Contains(". or .."));
+    }
+
+    [Theory]
+    [InlineData("/api/{a}")]
+    [InlineData("grafana.example.com/{a}")]
+    public void A_url_without_a_scheme_is_no_absolute_url_not_a_placeholder_in_the_scheme(string url)
+    {
+        Assert.Equal([$"'{url}' is no absolute https URL."], UrlTemplate.Parse(url).Problems);
     }
 
     [Fact]
