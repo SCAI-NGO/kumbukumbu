@@ -15,6 +15,7 @@ import { writerText } from "../api/activity";
 import CompareVersions from "../shell/CompareVersions";
 import { splitTagQuery } from "../tags/tags";
 import ModeChips, { MODES } from "./ModeChips";
+import QueryResults from "./QueryResults";
 import SearchResultCard from "./SearchResultCard";
 import { TagFilterChip, TagList, TaggedNotes, useTaggedCount } from "./TagPanels";
 import { useEarlierSearch, useSearch, type EarlierResult, type SearchResult } from "./useSearch";
@@ -34,7 +35,10 @@ export default function SearchSheet() {
   const text = typing === null ? searchQuery : "";
   const listing = searchTag !== null && typing === null && text.trim() === "";
   const [withArchive, setWithArchive] = useState(false);
-  const search = useSearch(text, searchMode, searchTag, withArchive);
+  // The Queries filter (5.7, Q1) lists the vaults' queries instead of searching the notes' text.
+  const [queriesOnly, setQueriesOnly] = useState(false);
+  const vaultNames = useVaults({ passive: true }).data?.map((v) => v.name);
+  const search = useSearch(queriesOnly ? "" : text, searchMode, searchTag, withArchive);
   const tagged = useTaggedCount(listing ? searchTag : null);
   const type = (value: string) => {
     const t = splitTagQuery(value);
@@ -69,7 +73,9 @@ export default function SearchSheet() {
       <header className="flex flex-none items-start gap-2 border-b border-line pt-3 pr-2 pb-3 pl-[22px]">
         <div className="min-w-0 flex-1 pt-2">
           <h2 className="text-[17px] font-bold text-text">
-            {typing !== null ? (
+            {queriesOnly ? (
+              "Queries"
+            ) : typing !== null ? (
               "Tags"
             ) : listing ? (
               tagged === null ? `Notes tagged #${searchTag}` : `${tagged === 1 ? "1 note" : `${tagged} notes`} tagged #${searchTag}`
@@ -85,7 +91,7 @@ export default function SearchSheet() {
               </>
             )}
           </h2>
-          <p className="text-[13px] text-muted">{hint}</p>
+          <p className="text-[13px] text-muted">{queriesOnly ? "Notes with type: query, and .base files." : hint}</p>
         </div>
         <button
           type="button"
@@ -98,10 +104,12 @@ export default function SearchSheet() {
       </header>
 
       <section aria-label="Results" aria-busy={search.waiting} className="min-h-0 flex-1 overflow-y-auto px-[22px] py-3">
-        {searchTag !== null && <TagFilterChip tag={searchTag} onClear={() => setSearchTag(null)} />}
-        {typing !== null && <TagList prefix={typing} onPick={pick} />}
-        {listing && <TaggedNotes tag={searchTag} onOpen={open} />}
-        {search.idle &&
+        {queriesOnly && <QueryResults vaults={vaultNames ?? []} text={text} onOpen={(path) => open(path)} />}
+        {!queriesOnly && searchTag !== null && <TagFilterChip tag={searchTag} onClear={() => setSearchTag(null)} />}
+        {!queriesOnly && typing !== null && <TagList prefix={typing} onPick={pick} />}
+        {!queriesOnly && listing && <TaggedNotes tag={searchTag} onOpen={open} />}
+        {!queriesOnly &&
+          search.idle &&
           typing === null &&
           searchTag === null &&
           (recentPaths.length ? (
@@ -122,7 +130,7 @@ export default function SearchSheet() {
           ) : (
             <p className="text-text-body">No notes opened yet. Type to search, or #tag to search the notes with a tag.</p>
           ))}
-        {search.idle && typing === null && searchTag === null && <TagList onPick={pick} />}
+        {!queriesOnly && search.idle && typing === null && searchTag === null && <TagList onPick={pick} />}
         {search.error != null && <p role="alert" className="text-text-body">{errorText(search.error)}</p>}
         {results && (
           <div className="flex flex-col gap-3">
@@ -193,7 +201,15 @@ export default function SearchSheet() {
           />
         </label>
         <ModeChips mode={searchMode} onChange={setSearchMode} />
-        <div className="flex flex-wrap gap-x-4">
+        <div className="flex flex-wrap items-center gap-x-4">
+          <button
+            type="button"
+            aria-pressed={queriesOnly}
+            onClick={() => setQueriesOnly((on) => !on)}
+            className={`min-h-9 rounded-full border px-3.5 text-[13px] focus-visible:outline-2 focus-visible:outline-accent ${queriesOnly ? "border-accent bg-accent/15 text-accent-text" : "border-line text-text-body"}`}
+          >
+            Queries
+          </button>
           <Switch on={withEarlier} onToggle={() => setWithEarlier((on) => !on)} label="Include earlier versions" disabled={offline} />
           <Switch on={withArchive} onToggle={() => setWithArchive((on) => !on)} label="Include archive" />
         </div>

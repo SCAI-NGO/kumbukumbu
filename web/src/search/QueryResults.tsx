@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { Table2 } from "lucide-react";
+import { crumbOf } from "../api/paths";
+import { useQueryList } from "../queries/queryList";
+
+/** A query's parameters in words: "asks for month", "asks for a, b and c"; null when it asks for nothing. */
+export function asksFor(names: readonly string[]): string | null {
+  if (names.length === 0) return null;
+  const last = names.at(-1)!;
+  return `asks for ${names.length === 1 ? last : `${names.slice(0, -1).join(", ")} and ${last}`}`;
+}
+
+/**
+ * Search's Queries filter (5.7, Q1): the queries of the vaults searched, as `query ls` lists them, each with the first
+ * sentence of its prose and what it asks for; the words typed narrow them by title, sentence or path.
+ */
+export default function QueryResults({ vaults, text, onOpen }: { vaults: readonly string[]; text: string; onOpen(path: string): void }) {
+  const listed = useQueryList(vaults);
+  if (listed === null) return <p className="text-sm text-muted">Looking for queries …</p>;
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = listed.filter((q) => words.every((w) => [q.title, q.sentence ?? "", q.path].some((f) => f.toLowerCase().includes(w))));
+  if (shown.length === 0) return <p className="text-text-body">No queries found.</p>;
+  return (
+    <ul aria-label="Queries" className="flex flex-col gap-2">
+      {shown.map((q) => {
+        const asks = asksFor(q.params.map((p) => p.name));
+        return (
+          <li key={q.path}>
+            <button
+              type="button"
+              onClick={() => onOpen(q.path)}
+              className="flex min-h-11 w-full flex-col gap-0.5 rounded-[12px] border border-line bg-surface px-4 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <span className="flex items-center gap-1.5 truncate font-medium text-text">
+                <Table2 size={15} strokeWidth={1.8} aria-hidden className="flex-none text-muted" />
+                {q.title}
+              </span>
+              <span className="truncate font-mono text-[12px] text-dim">{crumbOf(q.path)}</span>
+              {q.sentence && <span className="line-clamp-2 text-[14px] text-text-body">{q.sentence}</span>}
+              {asks && <span className="text-[12px] text-muted">{asks}</span>}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

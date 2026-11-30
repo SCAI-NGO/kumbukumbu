@@ -6,7 +6,7 @@ import { createPortal, flushSync } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { favouriteKey, useFavourites, type Favourite, type FavouriteInput } from "../api/favourites";
 import { treeQuery, useByok, useVaults, type TreeView } from "../api/notes";
-import { crumbOf, inVault, noteUrl, titleOf, vaultOf } from "../api/paths";
+import { crumbOf, inVault, noteUrl, titleOf, vaultOf, viewUrl } from "../api/paths";
 import { usePublishEnabled } from "../api/publications";
 import { useMarketplaces } from "../api/skills";
 import type { MenuItem } from "../components/Menu";
@@ -19,7 +19,10 @@ import { useSession } from "../state/session";
 import { applyScheme } from "../theme/apply";
 import { useCloseWindow } from "../windows/context";
 import { useWindows } from "../windows/store";
+import { isBaseFile, useQueryList, type ListedQuery } from "../queries/queryList";
+import { asksFor } from "../search/QueryResults";
 import { filterRows } from "./filter";
+import QueryRunForm from "./QueryRunForm";
 import { commandRows, noteActionRows, noteRows, splitRow, staleNotes, vaultRows, writeRows, type ReadTree, type Row } from "./rows";
 import { withMod } from "./usePaletteShortcut";
 
@@ -124,16 +127,37 @@ export default function Palette({ note = null, onSplit = null }: { note?: Palett
   const openNote = useOpenNote();
   const id = useId();
   const [query, setQuery] = useState("");
+  // Run query… (5.7, Q2): the palette lists the vaults' queries; one that asks for something gets its small form.
+  const [queriesMode, setQueriesMode] = useState(false);
+  const [picked, setPicked] = useState<ListedQuery | null>(null);
+  const vaultNames = useVaults().data?.map((v) => v.name);
+  const queryList = useQueryList(useMemo(() => (queriesMode && vaultNames ? vaultNames : []), [queriesMode, vaultNames?.join("\n")]));
   // By its key, not its place: a star moves a row to the favourites, or off them.
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const favourites = useFavourites();
-  const { rows, trees } = useRows(note, onSplit, query.trim() !== "", favourites.list);
+  const { rows: allRows, trees } = useRows(note, onSplit, query.trim() !== "", favourites.list);
+  const runQueryRow: Row = {
+    key: favouriteKey({ kind: "command", id: "query.run" }),
+    group: "Commands",
+    name: "Run query…",
+    place: "Queries",
+    favourite: { kind: "command", id: "query.run" },
+    run: {
+      inside: () => {
+        setQueriesMode(true);
+        setQuery("");
+        setActiveKey(null);
+      },
+    },
+  };
+  const rows = queriesMode ? queryRows(queryList ?? [], setPicked) : [...allRows, runQueryRow];
   // Each change lets go of the note favourites whose note is gone, in the same write.
   const toggle = (f: FavouriteInput) => favourites.toggle(f, staleNotes(favourites.list, trees));
   const typed = query.trim();
 
   const sections = useMemo((): Section[] => {
     const byKey = new Map(rows.map((r) => [r.key, r]));
+    if (queriesMode) return [{ heading: "Queries", rows: typed ? filterRows(rows, typed, new Set()) : rows }];
     if (!typed) {
       // A favourite with no row (a command this version doesn't know, a note not in its tree) isn't shown.
       const starred = favourites.list.flatMap((f) => byKey.get(favouriteKey(f)) ?? []);
@@ -149,10 +173,10 @@ export default function Palette({ note = null, onSplit = null }: { note?: Palett
       { heading: "Favourites", rows: found.filter((r) => keys.has(r.key)) },
       ...(["Note", "Commands", "Vaults", "Notes"] as const).map((group) => ({ heading: group, rows: found.filter((r) => r.group === group && !keys.has(r.key)) })),
     ];
-  }, [rows, typed, favourites.list, recentPaths]);
+  }, [rows, typed, favourites.list, recentPaths, queriesMode]);
 
   const searchLabel = `Search notes for ‘${typed}’`;
-  const entries: (Row | null)[] = [...sections.flatMap((s) => s.rows), ...(typed ? [null] : [])];
+  const entries: (Row | null)[] = [...sections.flatMap((s) => s.rows), ...(typed && !queriesMode ? [null] : [])];
   const keyOf = (entry: Row | null) => entry?.key ?? "search";
   // The first row where none is chosen, or the chosen one is gone.
   const at = entries.length ? Math.max(0, entries.findIndex((e) => keyOf(e) === activeKey)) : -1;
@@ -165,6 +189,7 @@ export default function Palette({ note = null, onSplit = null }: { note?: Palett
   const run = (entry: Row | null, side?: Side) => {
     // Search and the actions (the note's, Insert template, Split view) are the shell's: under a window they would be out
     // of reach, so the window closes first; an action runs once it is gone, so that what it opens isn't inert and keeps the focus.
+    if (entry !== null && "inside" in entry.run) return entry.run.inside();
     const overWindow = (entry === null || "action" in entry.run) && useWindows.getState().open;
     if (overWindow) closeWindow();
     if (entry === null) {
@@ -183,7 +208,7 @@ export default function Palette({ note = null, onSplit = null }: { note?: Palett
       const note = entry.favourite?.kind === "note" && entry.favourite.vault && entry.favourite.path ? `/${entry.favourite.vault}/${entry.favourite.path}` : null;
       if ("scheme" in entry.run) applyScheme(entry.run.scheme);
       else if (note) openNote(note, { side });
-      else void navigate(entry.run.to);
+      else if ("to" in entry.run) void navigate(entry.run.to);
     }
   };
 
@@ -263,8 +288,18 @@ export default function Palette({ note = null, onSplit = null }: { note?: Palett
   // On the list, not its rows: while the trees load, a starred note has no row yet.
   const hint = !typed && favourites.ready && favourites.list.length === 0;
   const listId = `${id}-list`;
-  const list = (
+  const runPicked = (url: string) => {
+    close();
+    void navigate(url);
+  };
+  const list = picked ? (
     <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+      <QueryRunForm query={picked} onRun={runPicked} />
+    </div>
+  ) : (
+    <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+      {queriesMode && queryList === null && <p className="px-3 py-2.5 text-sm text-muted">Looking for queries …</p>}
+      {queriesMode && queryList !== null && entries.length === 0 && <p className="px-3 py-2.5 text-sm text-muted">No queries found.</p>}
       {hint && <p className="px-3 py-2.5 text-sm text-muted">Star anything here to keep it on top.</p>}
       <ul id={listId} role="listbox" aria-label="Favourites and commands" className="flex flex-col gap-1">
         {shown.map((s) => (
@@ -277,7 +312,7 @@ export default function Palette({ note = null, onSplit = null }: { note?: Palett
             </ul>
           </li>
         ))}
-        {typed && <li role="presentation">{option(null)}</li>}
+        {typed && !queriesMode && <li role="presentation">{option(null)}</li>}
       </ul>
     </div>
   );
@@ -288,7 +323,7 @@ export default function Palette({ note = null, onSplit = null }: { note?: Palett
         <input
           type="text"
           role="combobox"
-          aria-label="Find a command, vault or note"
+          aria-label={queriesMode ? "Find a query to run" : "Find a command, vault or note"}
           aria-expanded
           aria-controls={listId}
           aria-autocomplete="list"
@@ -301,7 +336,7 @@ export default function Palette({ note = null, onSplit = null }: { note?: Palett
             setQuery(e.target.value);
             setActiveKey(null);
           }}
-          placeholder="Commands, vaults, notes"
+          placeholder={queriesMode ? "Find a query to run" : "Commands, vaults, notes"}
           autoComplete="off"
           className="min-w-0 flex-1 bg-transparent text-[16px] text-text outline-none placeholder:text-muted"
         />
@@ -354,4 +389,21 @@ export default function Palette({ note = null, onSplit = null }: { note?: Palett
     </div>,
     document.body,
   );
+}
+
+/** The queries as the palette's rows: one that asks for nothing opens; one that asks for something opens its form. */
+function queryRows(listed: readonly ListedQuery[], pick: (q: ListedQuery) => void): Row[] {
+  return listed.map((q) => {
+    const vault = q.path.split("/")[1];
+    const favourite: FavouriteInput = { kind: "note", vault, path: inVault(q.path) };
+    const asks = asksFor(q.params.map((p) => p.name));
+    return {
+      key: favouriteKey(favourite),
+      group: "Queries",
+      name: q.title,
+      place: [crumbOf(q.path), asks].filter(Boolean).join(" · "),
+      favourite: isBaseFile(q.path) ? undefined : favourite,
+      run: q.params.length > 0 ? { inside: () => pick(q) } : { to: isBaseFile(q.path) ? viewUrl(q.path) : noteUrl(q.path) },
+    };
+  });
 }

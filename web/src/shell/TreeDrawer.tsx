@@ -601,7 +601,7 @@ export default function TreeDrawer(props: {
   const otherPath = useEditor((s) => (wide && s.panes.right ? s.panes[s.focused === "left" ? "right" : "left"]!.path : null));
   const openNote = useOpenNote();
   const tree = useTree(activeVault);
-  const queryList = useQueryList(activeVault ?? "");
+  const queryList = useQueryList(useMemo(() => (activeVault ? [activeVault] : []), [activeVault]));
   const queryPaths = useMemo(() => new Set(queryList?.map((q) => q.path)), [queryList]);
   // Offline the tree is the copy's. Where it has none (a vault not kept here, a discreet one too), the entries read
   // online before would lead nowhere: its line stands alone.

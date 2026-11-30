@@ -74,6 +74,13 @@ describe("GraphCanvas", () => {
     expect(attachment.querySelector("rect")?.getAttribute("transform")).toMatch(/rotate\(45\)/);
   });
 
+  it("draws a query note as a square and says it is one (Q4)", () => {
+    render(<GraphCanvas {...props({ nodes: nodes.map((n) => (n === plan ? { ...n, query: true } : n)) })} />);
+    const query = nodeButton("Plan, query, 1 link in, 1 out");
+    expect(query.querySelector("rect[data-query]")).toBeInTheDocument();
+    expect(query.querySelector("rect")?.getAttribute("transform")).toBeNull();
+  });
+
   it("rings the centre, and the other pane's node more faintly", () => {
     render(<GraphCanvas {...props()} />);
     const centreRing = nodeButton("Budget, 3 links in, 5 out").querySelector("[data-ring]");

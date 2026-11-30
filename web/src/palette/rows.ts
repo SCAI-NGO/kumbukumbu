@@ -13,11 +13,12 @@ import { schemes } from "../theme/schemes";
  */
 export type Row = {
   key: string;
-  group: "Note" | "Commands" | "Vaults" | "Notes";
+  group: "Note" | "Commands" | "Vaults" | "Notes" | "Queries";
   name: string;
   place: string;
   favourite?: FavouriteInput;
-  run: { to: string } | { scheme: string } | { action(): void };
+  /** `inside`: a step within the palette, which stays open (Run query… and a query that asks for something). */
+  run: { to: string } | { scheme: string } | { action(): void } | { inside(): void };
 };
 
 const command = (id: string, place: string, name: string, run: Row["run"]): Row => {
