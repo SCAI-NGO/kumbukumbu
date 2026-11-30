@@ -262,7 +262,11 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
         // With groupBy, each row names its group's value in a column of its own after the path.
         var groupOf = result.Groups?.SelectMany(g => Enumerable.Repeat(Evaluator.Display(g.Value), g.Count)).ToList();
         string[] group = result.Groups is { Count: > 0 } groups ? [$"group: {groups[0].Property}"] : [];
-        string[] header = [$"{result.View}: {count}", .. errors, Row(["path", .. group, .. result.Columns]), Row([.. Enumerable.Repeat("---", result.Columns.Count + 1 + group.Length)])];
+        // The view's summaries, over the rows its limit keeps, with what each left out.
+        string[] summaries = result.Summaries is { Count: > 0 } all
+            ? ["summaries: " + string.Join("; ", all.Select(x => $"{x.Column} {x.Fn} {(x.Value is NullValue ? "(empty)" : Clip(Evaluator.Display(x.Value)))}{(x.Skipped > 0 ? $", {x.Skipped:N0} skipped" : "")}"))]
+            : [];
+        string[] header = [$"{result.View}: {count}", .. summaries, .. errors, Row(["path", .. group, .. result.Columns]), Row([.. Enumerable.Repeat("---", result.Columns.Count + 1 + group.Length)])];
         // By path, not by instance: a run with meaning gives each note anew, with its score.
         var stored = vault.ToDictionary(v => v.Key.Path, v => v.Value, StringComparer.Ordinal);
         var rows = result.Rows.Select((r, i) => Row([stored[r.Note.Path].Value, .. groupOf is null ? [] : new[] { groupOf[i] }, .. r.Cells.Select(Evaluator.Display)])).ToList();

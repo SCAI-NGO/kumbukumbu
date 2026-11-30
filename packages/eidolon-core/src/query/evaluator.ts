@@ -1274,7 +1274,7 @@ export function rank(v: Value): number {
 
 // The list methods summaries use, over the numbers of a list only, NaN not among them (Obsidian 1.15.1's, but mean divides by the numbers it
 // adds, not by every item: ADR 0041). Added in order, so both engines round alike.
-function ofNumbers(method: string, numbers: number[]): Value {
+export function ofNumbers(method: string, numbers: number[]): Value {
   if (numbers.length === 0) return NULL;
   const sum = numbers.reduce((a, b) => a + b, 0);
   const mean = sum / numbers.length;

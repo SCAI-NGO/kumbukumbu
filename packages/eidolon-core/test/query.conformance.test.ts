@@ -6,7 +6,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 import { parse } from "yaml";
-import { Base, type QueryResult } from "../src/query/base";
+import { Base, type QueryResult, type QuerySummary } from "../src/query/base";
 import { Evaluator } from "../src/query/evaluator";
 import { QueryError, QuerySyntaxError } from "../src/query/errors";
 import { QueryNote } from "../src/query/note";
@@ -248,14 +248,22 @@ function totalAndContract(run: Case, result: QueryResult, views: readonly string
   if (run.total !== undefined) expect(String(result.total), `The total of ${result.view}.`).toBe(text(run.total));
   if (run.groups !== undefined) {
     const expected = list(run.groups).map(list);
-    const actual = (result.groups ?? []).map((g, i) => `${shown(expected[i]?.[0], g.value)} | ${g.count}`).join("\n");
-    expect(actual, `The groups of ${result.view}.`).toBe(expected.map((g) => `${describeExpected(g[0]!)} | ${text(g[1]!)}`).join("\n"));
+    const actual = (result.groups ?? []).map((g, i) => `${shown(expected[i]?.[0], g.value)} | ${g.count}${expected[i]?.[2] === undefined ? "" : ` | ${summariesOf(g.summaries, expected[i]![2]!)}`}`).join("\n");
+    expect(actual, `The groups of ${result.view}.`).toBe(expected.map((g) => `${describeExpected(g[0]!)} | ${text(g[1]!)}${g[2] === undefined ? "" : ` | ${expectedSummaries(g[2])}`}`).join("\n"));
   } else expect(result.groups, `${result.view} has no groupBy.`).toBeNull();
+  if (run.summaries !== undefined) expect(summariesOf(result.summaries, run.summaries), `The summaries of ${result.view}.`).toBe(expectedSummaries(run.summaries));
   if (run.contract === undefined) return;
   const expected = JSON.parse(text(run.contract)) as unknown;
   const actual = JSON.parse(JSON.stringify(toRun(result, views, (path) => notes.has(path)))) as unknown;
   expect(wildcards(expected, actual)).toEqual(expected);
 }
+
+// Summaries as a case writes them: each [column, name, value, skipped].
+const summariesOf = (summaries: readonly QuerySummary[], expected: Node) => {
+  const wanted = list(expected).map(list);
+  return summaries.map((x, i) => `${x.column} ${x.fn} ${shown(wanted[i]?.[2], x.value)} ${x.skipped}`).join("; ");
+};
+const expectedSummaries = (expected: Node) => list(expected).map(list).map((x) => `${text(x[0]!)} ${text(x[1]!)} ${describeExpected(x[2]!)} ${text(x[3]!)}`).join("; ");
 
 const wildcards = (expected: unknown, actual: unknown): unknown => {
   if (expected === "*" && typeof actual === "string") return "*";
