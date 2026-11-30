@@ -52,7 +52,7 @@ def entropy(text):
 
 corpus = await kumbu.query("../Queries/Corpus.md", language=kumbu.frontmatter["language"])
 rows = []
-for path in corpus["file.path"]:
+for path in corpus.index:  # a query's rows are indexed by file.path
     text = (await kumbu.note(path)).text
     plain, plain_book = huffman(text)
     pairs, pair_book = huffman([text[i:i + 2] for i in range(0, len(text), 2)])
@@ -91,7 +91,7 @@ Bigrams save 13.6% of the bits, with 8 times the code book.
 | Shelley - Frankenstein | 14204 | 4.326 | 4.358 | 3.838 | 67 | 473 |
 | Wells - The Time Machine | 9804 | 4.505 | 4.542 | 3.913 | 63 | 487 |
 
-![Figure 1: Bits per character](02%20Bigram%20Huffman-output-1-1.png)
+![Figure 1: Bits per character (y: bits)](02%20Bigram%20Huffman-output-1-1.png)
 
 <!-- end of output -->
 

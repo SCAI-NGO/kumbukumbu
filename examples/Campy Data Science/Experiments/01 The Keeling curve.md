@@ -78,7 +78,7 @@ The trend passes 450 ppm in 2033.
 | 2010 | 400.41 | 2014.5 | 10 |
 | 2020 | 420.36 | 2022.5 | 6 |
 
-![Figure 1: CO₂ at Mauna Loa](01%20The%20Keeling%20curve-output-1-1.png)
+![Figure 1: CO₂ at Mauna Loa (x: Year, y: ppm)](01%20The%20Keeling%20curve-output-1-1.png)
 
 <!-- end of output -->
 
