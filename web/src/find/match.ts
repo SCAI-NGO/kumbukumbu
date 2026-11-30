@@ -64,7 +64,11 @@ function substitute(replacement: string, m: RegExpExecArray): string {
       if (m.groups && name in m.groups) {
         result += m.groups[name] ?? "";
         i = close;
-      } else result += "$";
+      } else {
+        // Only the "$<" is kept; the rest is read like any other text.
+        result += "$<";
+        i++;
+      }
     } else result += "$";
   }
   return result;
@@ -104,8 +108,7 @@ export function checkReplacement(replacement: string): string | null {
   for (let i = 0; i < replacement.length; i++) {
     if (replacement[i] !== "$") continue;
     const next = replacement[i + 1] ?? "";
-    if (next === "<" && replacement.indexOf(">", i + 2) > i + 2) i = replacement.indexOf(">", i + 2);
-    else if (next !== "" && "{`'_+".includes(next)) return `$${next} is not understood; write $<name> for a named group, $1 for a numbered one, $& for the whole match, $$ for a dollar sign`;
+    if (next !== "" && "{`'_+".includes(next)) return `$${next} is not understood; write $<name> for a named group, $1 for a numbered one, $& for the whole match, $$ for a dollar sign`;
     if (next === "$") i++;
   }
   return null;

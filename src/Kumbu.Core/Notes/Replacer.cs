@@ -423,7 +423,7 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
 
     /// <summary>
     /// A replacement in JavaScript's spelling, as the web app's find bar speaks it, in .NET's: $&amp; and $$ stay,
-    /// $&lt;name&gt; becomes ${name} where the pattern has that named group (else it stays as typed), and $1 to $99 become ${n} as JavaScript reads them: two digits where that group
+    /// $&lt;name&gt; becomes ${name} where the pattern has that named group (else the "$&lt;" stays as typed and the rest is read as ordinary text), and $1 to $99 become ${n} as JavaScript reads them: two digits where that group
     /// exists, else one digit and the next as text, else a dollar sign. .NET's own ${…}, $`, $', $_ and $+ are refused,
     /// and any other $ is a dollar sign.
     /// </summary>
@@ -453,7 +453,14 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
             {
                 // Only a named group of the pattern; any other name (or a number) stays as typed.
                 if (names.Contains(replacement[(i + 2)..close])) result.Append("${").Append(replacement, i + 2, close - i - 2).Append('}');
-                else result.Append("$$").Append(replacement, i + 1, close - i);
+                else
+                {
+                    // Only the "$<" is kept; the rest is read like any other text.
+                    result.Append("$$<");
+                    i++;
+                    continue;
+                }
+
                 i = close;
             }
             else if (next is '{' or '`' or '\'' or '_' or '+')

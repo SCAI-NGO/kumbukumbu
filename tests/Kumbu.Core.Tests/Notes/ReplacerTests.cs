@@ -572,6 +572,14 @@ public class ReplacerTests
         Assert.Equal("<$<z>>", await ApplyOne("2024", @"(?<y>\d+)", "<$<z>>", RegexOn));
 
     [Fact]
+    public async Task Regex_reads_the_text_inside_an_unknown_name_like_any_other() =>
+        Assert.Equal("$<x>", await ApplyOne("x", "(x)", "$<$1>", RegexOn));
+
+    [Fact]
+    public async Task Regex_refuses_dotnet_forms_inside_an_unknown_name() =>
+        Assert.Contains("$<name>", await PreviewError(For(("/Work/n.md", "2024\n")), @"\d+", "$<$_>", RegexOn));
+
+    [Fact]
     public async Task Regex_numeric_name_stays_literal() =>
         Assert.Equal("$<1>", await ApplyOne("2024", @"(\d+)", "$<1>", RegexOn));
 

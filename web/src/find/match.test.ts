@@ -95,6 +95,11 @@ describe("replacement", () => {
   it("keeps an unknown or numeric name literal", () => {
     expect(apply("2024", "(?<y>\\d+)", "<$<z>>")).toBe("<$<z>>");
     expect(apply("2024", "(\\d+)", "$<1>")).toBe("$<1>");
+    expect(apply("2024", "(\\d+)", "$<nope>")).toBe("$<nope>");
+  });
+
+  it("reads the text inside an unknown name like any other", () => {
+    expect(apply("x", "(x)", "$<$1>")).toBe("$<x>");
   });
 
   it("keeps an unclosed name literal, as the server does", () => {
@@ -131,11 +136,11 @@ describe("replacement", () => {
 });
 
 describe("checkReplacement", () => {
-  it.each(["${y}", "$`", "$'", "$_", "$+"])("refuses %s", (r) => {
+  it.each(["${y}", "$`", "$'", "$_", "$+", "$<$_>"])("refuses %s", (r) => {
     expect(checkReplacement(r)).toContain("$<name>");
   });
 
-  it.each(["$1", "$<y>", "$&", "$$", "$$_", "$<y", "$<$_>", "plain", "$0"])("accepts %s", (r) => {
+  it.each(["$1", "$<y>", "$&", "$$", "$$_", "$<y", "$<nope>", "plain", "$0"])("accepts %s", (r) => {
     expect(checkReplacement(r)).toBeNull();
   });
 });
