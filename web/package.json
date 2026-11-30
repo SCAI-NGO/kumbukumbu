@@ -12,6 +12,7 @@
     "preview": "vite preview",
     "test:diagrams": "playwright test -c e2e/diagrams/playwright.config.ts",
     "test:shell": "playwright test -c e2e/shell/playwright.config.ts",
+    "test:python": "playwright test -c e2e/python/playwright.config.ts",
     "e2e": "e2e/stack/run.sh",
     "e2e:0.5.0": "e2e/stack/run.sh --grep \"@smoke|@calendar|@flags|@explorer|@recent|@mermaid|@embeds|@aliases|@ailink|@blockrefs|@mentions|@photo|@properties\"",
     "e2e:0.6.0": "e2e/stack/run.sh --grep \"@smoke|@memory|@graph|@svg|@deeplinks|@upload|@publish|@blame|@files|@readers|@shell|@palette|@windows|@filters|@console|@workspace|@calendar\" --grep-invert \"@search|@since-0-7-0\"",
