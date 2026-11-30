@@ -36,7 +36,18 @@ public static class PropertyOverview
     {
         var sorted = notes.OrderBy(n => n.Path, TextOrder.Default).ToList();
         var written = sorted.Select(n => (n.Path, n.Content, Values: Properties.Read(n.Content).Values)).ToList();
-        var names = written.SelectMany(n => n.Values.Keys).Distinct(StringComparer.Ordinal).ToList();
+        // Each name's values, gathered in one pass: looked up per name, a vault of many names would be read once for each.
+        var valuesOf = new Dictionary<string, List<Value>>(StringComparer.Ordinal);
+        foreach (var (_, _, values) in written)
+        {
+            foreach (var (name, value) in values)
+            {
+                if (!valuesOf.TryGetValue(name, out var list)) valuesOf[name] = list = [];
+                list.Add(value);
+            }
+        }
+
+        var names = valuesOf.Keys.ToList();
 
         var misfits = new Dictionary<(string Name, PropertyType Type), List<PropertyMisfit>>();
         foreach (var type in Enum.GetValues<PropertyType>())
@@ -57,7 +68,7 @@ public static class PropertyOverview
         return [.. names
             .Select(name =>
             {
-                var values = written.Where(n => n.Values.ContainsKey(name)).Select(n => n.Values[name]).ToList();
+                var values = valuesOf[name];
                 var kinds = values.Where(v => v is not NullValue).GroupBy(Kind).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
                 var byType = Enum.GetValues<PropertyType>().ToDictionary(t => t, t => misfits.TryGetValue((name, t), out var list)
                     ? new PropertyMisfits(list.Count, [.. list.Take(Listed)]) : new PropertyMisfits(0, []));

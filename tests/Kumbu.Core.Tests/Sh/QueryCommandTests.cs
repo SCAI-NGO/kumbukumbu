@@ -553,6 +553,51 @@ public class QueryCommandTests
             """, await TypesJson("V"));
     }
 
+    [Fact]
+    public async Task Properties_set_tells_a_types_json_with_a_key_twice_or_too_large_to_fix_first()
+    {
+        _store.AddTextFile("/V/.obsidian/types.json", "{\"types\": {\"age\": \"text\", \"age\": \"number\"}}");
+        var twice = await Run("query properties set due date /V");
+        _store.AddTextFile("/V/.obsidian/types.json", "{\"types\": {\"a\": \"text\"}, \"x\": \"" + new string('x', PropertyTypes.MaxFileBytes) + "\"}");
+        var large = await Run("query properties set due date /V");
+
+        Assert.Equal("query: /V/.obsidian/types.json: types.json has a key twice. Obsidian's file is a map with a map of types; fix it first.", twice.Output);
+        Assert.True(twice.IsError);
+        Assert.Equal($"query: /V/.obsidian/types.json: types.json is larger than {PropertyTypes.MaxFileBytes / 1024} KB. Obsidian's file is a map with a map of types; fix it first.", large.Output);
+        Assert.True(large.IsError);
+    }
+
+    [Fact]
+    public async Task A_types_json_too_large_declares_nothing_and_check_says_so()
+    {
+        AddNote("/V/Q.md", "---\ntype: query\n---\n```base\nviews:\n  - type: table\n    name: All\n```\n");
+        _store.AddTextFile("/V/.obsidian/types.json", "{\"types\": {\"birthday\": \"date\"}, \"x\": \"" + new string('x', PropertyTypes.MaxFileBytes) + "\"}");
+
+        Assert.Empty(await QueryCommand.DeclaredTypesAsync(_store, "V", CancellationToken.None));
+        Assert.Contains($"warning: types-too-large: /V/.obsidian/types.json is larger than {PropertyTypes.MaxFileBytes / 1024} KB, so none of its types are read",
+            (await Run("query check /V/Q.md")).Output);
+    }
+
+    // Whether the query mentions a property walks the whole base: asked once for each property, the warnings of many notes
+    // over a large base take a moment (each value asked it: about half a minute).
+    [Fact]
+    public async Task A_runs_mismatch_warnings_ask_the_base_once_for_each_property()
+    {
+        var query = new StringBuilder("```base\nviews:\n  - type: table\n    name: All\n    limit: 1\n    order: [p0, file.name]\n  - type: table\n    name: Wide\n    order:\n");
+        for (var i = 0; i < 8_000; i++) query.Append("      - c").Append(i).Append(new string('c', 100)).Append('\n');
+        query.Append("```\n");
+        var properties = string.Concat(Enumerable.Range(0, 20).Select(i => $"p{i}: forty\n"));
+        var store = new InMemoryNoteStore([("/W/Q.md", query.ToString()), .. Enumerable.Range(0, 4_000).Select(i => ($"/W/n{i}.md", $"---\n{properties}---\n"))]);
+        store.AddTextFile("/W/.obsidian/types.json", "{\"types\": {" + string.Join(",", Enumerable.Range(0, 20).Select(i => $"\"p{i}\": \"number\"")) + "}}");
+        var command = new QueryCommand(store, () => InMemoryNoteStore.Seeded, new FixedZone(TimeZoneInfo.Utc), new NoSearchIndex());
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        var run = await command.RunAsync(VaultPath.TryParse("/W/Q.md", out var path) ? path : throw new InvalidOperationException(), null, new Dictionary<string, IReadOnlyList<string>>(), 1, CancellationToken.None);
+
+        Assert.Equal("p0: 4,000 values aren't a number", Assert.Single(run!.Warnings, w => w.Code == "type-mismatch").Message);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"Took {clock.Elapsed}.");
+    }
+
     [Theory]
     [InlineData("query properties set rating money /V", "query: money is not a type: text, multitext, number, checkbox, date, datetime, aliases or tags")]
     [InlineData("query properties set rating semantic /V", "query: semantic is not a type: which properties are searched by meaning is a list of the vault's own, not a type")]

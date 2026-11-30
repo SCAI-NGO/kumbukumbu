@@ -157,4 +157,63 @@ public class EvaluatorTests
         Assert.Equal(new ErrorValue("Infinite loop detected in formula"), Run(formulas, "formula.f0"));
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1), $"Took {clock.Elapsed}.");
     }
+
+    private static (Value? Value, string? Error, long Allocated) Measured(string expression, QueryNote? row = null, QueryVault? vault = null)
+    {
+        var evaluator = new Evaluator();
+        var compiled = evaluator.Compile(expression);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        try
+        {
+            var value = evaluator.Evaluate(compiled, new Scope(row ?? Note, null, DateTime.UnixEpoch) { Vault = vault });
+            return (value, null, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        catch (QueryError e)
+        {
+            return (null, e.Code, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+    }
+
+    // $' is the rest of the text: fifty of them would build 50 million characters before the size was looked at.
+    [Fact]
+    public void A_replace_is_refused_at_the_size_while_it_substitutes()
+    {
+        var (_, error, allocated) = Measured("(\"b\" + \"a\".repeat(999990)).replace(\"b\", \"$'\".repeat(50))");
+
+        Assert.Equal("too-large", error);
+        Assert.True(allocated < 32_000_000, $"{allocated:N0} bytes were allocated before the call was refused.");
+    }
+
+    [Fact]
+    public void A_replace_substitutes_within_the_size()
+    {
+        Assert.Equal(new TextValue("[ab]-[ab]"), Measured("\"ab-ab\".replace(/ab/g, \"[$&]\")").Value);
+    }
+
+    private static QueryNote Tagged(int tags) =>
+        new("t.md", string.Join(' ', Enumerable.Range(0, tags).Select(i => $"#t{i}")) + "\n", Properties.Read(""));
+
+    // 40 calls that each read 5,000 tags for 2,000 tags asked: 400 million comparisons, six times a note's steps.
+    [Fact]
+    public void HasTag_counts_the_tags_it_reads_for_each_tag_asked()
+    {
+        var asked = string.Join(",", Enumerable.Repeat("\"q\"", 2_000));
+
+        var (_, error, _) = Measured($"[{string.Join(",", Enumerable.Repeat("1", 40))}].map(file.hasTag({asked}))", Tagged(5_000));
+
+        Assert.Equal("too-large", error);
+        Assert.Equal(new BooleanValue(true), Measured("file.hasTag(\"q\", \"t4999\")", Tagged(5_000)).Value);
+    }
+
+    [Fact]
+    public void HasLink_counts_the_links_it_reads()
+    {
+        var note = new QueryNote("l.md", string.Concat(Enumerable.Range(0, 20_000).Select(i => $"[[n{i}]] ")), Properties.Read(""));
+        var vault = new QueryVault([note]);
+
+        var (_, error, _) = Measured("\"x\".repeat(5000).split(\"\").map(file.hasLink(\"zz\"))", note, vault);
+
+        Assert.Equal("too-large", error);
+        Assert.Equal(new BooleanValue(true), Measured("file.hasLink(\"n19999\")", note, vault).Value);
+    }
 }
