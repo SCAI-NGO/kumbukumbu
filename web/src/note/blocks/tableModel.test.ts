@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { csvRows } from "./csvFormulas";
 import { describe, expect, it } from "vitest";
 import { blockAt, blocksAt, blockText, withPrefix } from "./blockAt";
 import {
@@ -21,8 +22,9 @@ import {
   setChart,
   setColumnChart,
   setFormat,
+  setFormula,
+  setSummary,
   tableFromRows,
-  tableRows,
   tableInsertion,
 } from "./tableModel";
 
@@ -40,6 +42,8 @@ const roundTrips = [
   "  | a | b |\n  |---|---|\n  | 1 | 2 |  ",
   "| a | b |\n|---|---|\nloose",
 ];
+
+const plainCsv = { decimalComma: false, summary: false, formulas: false };
 
 describe("reading a table", () => {
   it.each(roundTrips)("gives %j back byte for byte, unchanged", (text) => {
@@ -263,7 +267,7 @@ describe("a table from rows and back", () => {
   });
 
   it("gives the cells as the grid shows them", () => {
-    expect(tableRows(parseTable("| a | b \\| c |\n|---|---|\n| 1 |"))).toEqual([["a", "b | c"], ["1", ""]]);
+    expect(csvRows(parseTable("| a | b \\| c |\n|---|---|\n| 1 |"), null, plainCsv).rows).toEqual([["a", "b | c"], ["1", ""]]);
   });
 });
 
@@ -284,10 +288,11 @@ describe("a table's formats (spec §4.7)", () => {
     );
   });
 
-  it("keeps a format with its column when the column is renamed, and drops it with the column", () => {
+  it("keeps a format and a summary with its column when the column is renamed, and drops them with the column", () => {
     const t = parseTable(withSettings);
     expect(serialiseTable(setCell(t, 0, 1, "Cost"))).toContain("formats:\r\n  Cost: currency:EUR\r\n");
-    expect(serialiseTable(deleteColumn(t, 1))).toBe("<!-- kumbu:table\r\nsummaries:\r\n  Price: Sum\r\n-->\r\n| Item |\r\n| --- |\r\n| Tea |");
+    // The summary was the column's too: nothing is left for the comment.
+    expect(serialiseTable(deleteColumn(t, 1))).toBe("| Item |\r\n| --- |\r\n| Tea |");
   });
 
   it("gives a table without settings its comment, and takes it away once every format is text again", () => {
@@ -303,7 +308,7 @@ describe("a table's formats (spec §4.7)", () => {
 
   it("writes a decimal comma for CSV in numeric columns only, the header as it is", () => {
     const t = parseTable("<!-- kumbu:table\nformats:\n  n.b: number\n-->\n| n.b | t |\n|---|---|\n| 1.5 | 1.5 |");
-    expect(tableRows(t, true)).toEqual([["n.b", "t"], ["1,5", "1.5"]]);
+    expect(csvRows(t, null, { ...plainCsv, decimalComma: true }).rows).toEqual([["n.b", "t"], ["1,5", "1.5"]]);
   });
 });
 
@@ -339,5 +344,21 @@ describe("a table's chart (chart preview spec §3)", () => {
     const plain = "| a | b |\n|---|---|\n| x | 2 |";
     const t = setColumnChart(setColumnChart(setChart(parseTable(plain), { type: "bar", title: "Totals" }), 0, "x"), 1, "#257de0");
     expect(serialiseTable(t)).toBe('<!-- kumbu:table\nchart:\n  type: bar\n  title: Totals\n  x: a\n  series:\n    b: "#257de0"\n-->\n' + plain);
+  });
+});
+
+describe("a table's formulas and summaries (table formulas spec §2)", () => {
+  const sheet = '<!-- kumbu:table\nformulas:\n  Balance: "(prev.Balance || 0) + Hours"\nsummaries:\n  Hours: Sum\n-->\n| Day | Hours | Balance |\n|---|---|---|\n| 1 | 8 | 8 |';
+
+  it("reads them onto their columns and keeps the comment while they are as they opened", () => {
+    const t = parseTable(sheet);
+    expect(t.columns.map((c) => [c.formula, c.summary])).toEqual([[undefined, undefined], [undefined, "Sum"], ["(prev.Balance || 0) + Hours", undefined]]);
+    expect(serialiseTable(setCell(t, 1, 0, "2"))).toBe(sheet.replace("| 1 | 8 | 8 |", "| 2 | 8 | 8 |"));
+  });
+
+  it("writes a formula and a summary set, and takes them away", () => {
+    const t = setSummary(setFormula(parseTable(sheet), 2, "Hours * 2"), 2, "values.last()");
+    expect(serialiseTable(t)).toBe('<!-- kumbu:table\nformulas:\n  Balance: "Hours * 2"\nsummaries:\n  Hours: Sum\n  Balance: "values.last()"\n-->\n| Day | Hours | Balance |\n| --- | --- | --- |\n| 1 | 8 | 8 |'.replace("| --- | --- | --- |", "|---|---|---|"));
+    expect(serialiseTable(setSummary(setFormula(parseTable(sheet), 2, null), 1, null))).toBe("| Day | Hours | Balance |\n|---|---|---|\n| 1 | 8 | 8 |");
   });
 });

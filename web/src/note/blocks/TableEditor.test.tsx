@@ -80,7 +80,7 @@ describe("the table editor", () => {
     expect(last()).toBe("| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n|  |  |");
   });
 
-  it("moves to the next and previous cell with Tab, and leaves the grid after the last one without adding a row", async () => {
+  it("moves to the next and previous cell with Tab, and leaves the cells after the last one without adding a row", async () => {
     open();
     await userEvent.click(cell("B1"));
     await userEvent.tab();
@@ -89,7 +89,8 @@ describe("the table editor", () => {
     expect(cell("B1")).toHaveFocus();
     await userEvent.click(cell("B3"));
     await userEvent.tab();
-    expect(screen.getByRole("button", { name: "Done" })).toHaveFocus();
+    // On to the summary row's controls.
+    expect(screen.getByRole("combobox", { name: "Summary of column A" })).toHaveFocus();
     expect(screen.queryByRole("textbox", { name: "A4" })).not.toBeInTheDocument();
   });
 
@@ -383,5 +384,88 @@ describe("the table editor's chart view (chart preview spec §2)", () => {
     expect(onChange.mock.lastCall?.[0]).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Table" }));
     expect(screen.getByRole("textbox", { name: "A1" })).toHaveValue("k");
+  });
+});
+
+describe("formulas in the table editor (table formulas spec §6, §7)", () => {
+  const sheet = ["<!-- kumbu:table", "formulas:", '  C: "A * B"', "-->", "| A | B | C |", "|---|---|---|", "| 1 | 2 | |", "| 3 | 4 | |"].join("\n");
+
+  it("shows a formula cell's value, its column's formula on focus with a hint, and writes the values", async () => {
+    const { last } = open(sheet);
+    expect(cell("C2")).toHaveValue("2");
+    expect(cell("C3")).toHaveValue("12");
+    expect(screen.getByRole("img", { name: "Formula column" })).toBeInTheDocument();
+    expect(last()).toBe(sheet.replace("| 1 | 2 | |", "| 1 | 2 | 2 |").replace("| 3 | 4 | |", "| 3 | 4 | 12 |"));
+    await userEvent.click(cell("C2"));
+    expect(cell("C2")).toHaveValue("=A * B");
+    expect(screen.getByRole("status")).toHaveTextContent("Formula of column C, for every row");
+  });
+
+  it("changes the formula for every row as one step of Undo", async () => {
+    const { last } = open(sheet);
+    await userEvent.type(cell("C3"), " + 1");
+    expect(cell("C2")).toHaveValue("3");
+    expect(last()).toContain('  C: "A * B + 1"');
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(cell("C2")).toHaveValue("2");
+  });
+
+  it("makes a column a formula column with =, and turns it back into values when the = goes, the values kept", async () => {
+    const { last } = open();
+    await userEvent.type(cell("B2"), "{Backspace}=a + 1");
+    expect(cell("B3")).toHaveValue("4");
+    expect(last()).toContain('formulas:\n  b: "a + 1"');
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(cell("B2")).toHaveValue("2");
+    await userEvent.type(cell("B2"), "{Backspace}=a + 1");
+    await userEvent.clear(cell("B2"));
+    await userEvent.type(cell("B2"), "7");
+    expect(last()).toBe("| a | b |\n|---|---|\n| 1 | 7 |\n| 3 | 4 |");
+  });
+
+  it("writes '= as a text that starts with =, shown with its escape", async () => {
+    const { last } = open();
+    await userEvent.clear(cell("B2"));
+    await userEvent.type(cell("B2"), "'=x");
+    expect(last()).toBe("| a | b |\n|---|---|\n| 1 | =x |\n| 3 | 4 |");
+    expect(cell("B2")).toHaveValue("'=x");
+  });
+
+  it("shows an error as ⚠ with its message", () => {
+    open(sheet.replace('"A * B"', '"Hourz"'));
+    expect(cell("C2")).toHaveValue("⚠");
+    expect(cell("C2")).toHaveAttribute("title", "No column 'Hourz'");
+  });
+
+  it("carries a rename along into the formulas, and refuses the name of another column", async () => {
+    const { last } = open(sheet);
+    await userEvent.type(cell("A1"), "mount");
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(last()).toContain('  C: "Amount * B"');
+    expect(cell("C2")).toHaveValue("2");
+    await userEvent.clear(cell("B1"));
+    await userEvent.type(cell("B1"), "Amount");
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(cell("B1")).toHaveValue("B");
+    expect(screen.getByRole("status")).toHaveTextContent("Column B keeps its name 'B': another column is called 'Amount'.");
+  });
+
+  it("says so when another table of the note reads the renamed column", async () => {
+    const other = "\n\n<!-- kumbu:table\nformulas:\n  X: \"tables.one.A.last()\"\n-->\n| X |\n|---|\n| |";
+    const note = `${sheet}\n^one${other}`;
+    render(<TableEditor text={sheet} note={note} start={0} onChange={vi.fn()} />);
+    await userEvent.type(cell("A1"), "a");
+    await userEvent.click(cell("B2"));
+    expect(screen.getByRole("status")).toHaveTextContent("Another table's formulas read 'A' of this one");
+  });
+
+  it("sets a column's summary from the summary row, and shows its value", async () => {
+    const { last } = open(sheet);
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Summary of column A" }), "Sum");
+    expect(last()).toContain("summaries:\n  A: Sum");
+    expect(screen.getAllByText("4").some((el) => el.hasAttribute("data-summary-value"))).toBe(true);
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Summary of column C" }), "custom");
+    expect(screen.getByRole("textbox", { name: "Summary of column C, a formula over values" })).toHaveValue("values.last()");
+    expect(last()).toContain('  C: "values.last()"');
   });
 });

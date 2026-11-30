@@ -1,0 +1,14 @@
+description: list.first() and list.last() give a list's first and last item, null for an empty list, as a table formula reads the end of another table's column (tables.november.Balance.last()).
+source: kumbu
+reason: Obsidian 1.15.1's reference has no first() or last() on a list, so its last item took list[list.length - 1], which the table formulas spec (ADR 0058) found too long for the common case of carrying a value over.
+notes:
+  Ann.md: |
+    ---
+    nums: [3, 1, 2]
+    ---
+cases:
+  - { expression: nums.first(), values: { Ann.md: number 3 } }
+  - { expression: nums.last(), values: { Ann.md: number 2 } }
+  - { expression: '[].first()', values: { Ann.md: null } }
+  - { expression: '[].last()', values: { Ann.md: null } }
+  - { expression: '"abc".last()', values: { Ann.md: error Cannot find function "last" on type String } }
