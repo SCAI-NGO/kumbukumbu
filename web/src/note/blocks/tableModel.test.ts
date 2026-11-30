@@ -306,9 +306,9 @@ describe("a table's formats (spec §4.7)", () => {
     expect(parseTable("| a |\n|---|").settings).toBeNull();
   });
 
-  it("writes a decimal comma for CSV in numeric columns only, the header as it is", () => {
+  it("writes a decimal comma for CSV in every column, with or without a format, the header as it is", () => {
     const t = parseTable("<!-- kumbu:table\nformats:\n  n.b: number\n-->\n| n.b | t |\n|---|---|\n| 1.5 | 1.5 |");
-    expect(csvRows(t, null, { ...plainCsv, decimalComma: true }).rows).toEqual([["n.b", "t"], ["1,5", "1.5"]]);
+    expect(csvRows(t, null, { ...plainCsv, decimalComma: true }).rows).toEqual([["n.b", "t"], ["1,5", "1,5"]]);
   });
 });
 
