@@ -98,7 +98,7 @@ public sealed class McpClientTests(KumbuAppFactory app)
         Assert.Equal(["content", "path"], Required(tools["write"]));
         Assert.Equal(["edits", "message", "new_text", "old_text", "path", "replace_all", "replace_section", "version"], Properties(tools["edit"]));
         Assert.Equal(["path", "version"], Required(tools["edit"]));
-        Assert.Equal(["message", "new_text", "old_text", "path", "plan", "word"], Properties(tools["replace"]));
+        Assert.Equal(["ignore_case", "message", "new_text", "old_text", "path", "plan", "regex", "word"], Properties(tools["replace"]));
         Assert.Equal(["new_text", "old_text", "path"], Required(tools["replace"]));
     }
 

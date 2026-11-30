@@ -22,7 +22,7 @@ const params = (path: string) => ({ path: { vault: vaultOf(path), path: inVault(
  * would replace its text on screen. `versions`: the open note's version too, which tells the editor of a write.
  * `search: false` leaves an open search as it is.
  */
-function vaultChanged(queryClient: QueryClient, vault: string, { notes = true, versions = false, search = true } = {}) {
+export function vaultChanged(queryClient: QueryClient, vault: string, { notes = true, versions = false, search = true } = {}) {
   const inIt = (k: unknown) => typeof k === "string" && (k === vault || k.startsWith(`/${vault}/`));
   const keys = ["tree", ...(notes ? ["note"] : []), ...(versions ? ["version"] : []), "links", "backlinks", "graph", "history", "trash", "archive", "checkpoints", "publications", "publication"];
   for (const key of keys) {

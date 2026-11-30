@@ -168,10 +168,14 @@ public static class Manual
            them changed since the preview, nothing is written; preview again.
 
         path is a vault, a folder or one note (/Work, /Work/projects, /Work/plan.md). old_text matches
-        literally, case-sensitive; with word, only as a whole word (Hecate, not Hecates). A plan is valid for
-        one hour and once. Each changed note keeps the state before this session in its history
-        (sh: history, diff, restore). The replace is literal, in links too: the preview names links that
-        would lead nowhere afterwards. To rename a note, mv it first (that rewrites its links), then replace.
+        literally, case-sensitive; with word, only as a whole word (Hecate, not Hecates); with ignore_case,
+        regardless of case. With regex, old_text is a .NET regular expression, matched over the whole note
+        (^ and $ at each line; \n matches a line break), and new_text inserts groups as $1 or $<name>, the whole match
+        as $& and a dollar sign as $$; ${name} is not understood. Without regex, new_text is literal. A preview
+        holds at most 1,000 matches. A plan is valid for one hour and once. Each changed note keeps the state
+        before this session in its history (sh: history, diff, restore). The replace reaches into links too: the
+        preview names links that would lead nowhere afterwards. To rename a note, mv it first (that rewrites its
+        links), then replace.
         message: optionally one line on why, kept with each changed version and shown by history (given on the
         apply step). A note that does not change gets no version and so no message.
         The answer carries the note's link into the web app (it opens after sign-in): show it to the user.

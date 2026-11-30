@@ -1,49 +1,151 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Text.RegularExpressions;
 using Kumbu.Core.Attachments;
 using Kumbu.Core.Links;
 using Kumbu.Core.Paths;
+using Kumbu.Core.Search;
 using Kumbu.Core.Sections;
 using Kumbu.Core.Sh;
 
 namespace Kumbu.Core.Notes;
 
-/// <summary>A previewed replace: the call that made it and the notes, at their versions, it covers.</summary>
-public sealed record ReplacePlan(string Path, string OldText, string NewText, bool Word, IReadOnlyList<(VaultPath Path, string Version)> Notes, DateTime Created);
+/// <summary>How a find matches: only as a whole word, as a regular expression, regardless of case.</summary>
+public sealed record ReplaceOptions(bool Word, bool Regex, bool IgnoreCase);
 
 /// <summary>
-/// The <c>replace</c> tool: one literal text replaced in every note of a folder, a vault or one note. A
-/// preview lists every affected note and returns a plan token; the apply, with that token, changes exactly
-/// those notes at exactly those versions in one batch, or nothing.
+/// One match: its line (1-based) and that line's text (the lines it spans, for a match across a line break), its start and
+/// end within that text, and what replaces it ("" for a find). Of a long line only a window around the match is kept,
+/// up to <see cref="Replacer.Context"/> characters each side, "…" where it is cut.
+/// </summary>
+public sealed record ReplaceMatch(int Line, string LineText, int Start, int End, string Replacement);
+
+/// <summary>A note with matches, at the version they were found in.</summary>
+public sealed record ReplaceNote(string Path, string Version, IReadOnlyList<ReplaceMatch> Matches);
+
+/// <summary>
+/// A preview: the notes with matches, in path order, the [[links]] lines (as the tool prints them), the notes named after
+/// a literal find, and the plan token to apply it (null for a find without a replacement).
+/// </summary>
+public sealed record ReplacePreview(IReadOnlyList<ReplaceNote> Notes, int Total, IReadOnlyList<string> LinkWarnings, IReadOnlyList<string> NamedAfter, string? Plan);
+
+/// <summary>An applied plan: how many matches were replaced, in how many notes, and their new versions.</summary>
+public sealed record ReplaceResult(int Replaced, int Notes, IReadOnlyList<NoteVersion> Versions);
+
+/// <summary>A previewed replace: the call that made it and the notes, at their versions, it covers.</summary>
+public sealed record ReplacePlan(
+    string Path, string OldText, string NewText, bool Word, bool Regex, bool IgnoreCase, IReadOnlyList<(VaultPath Path, string Version)> Notes, DateTime Created);
+
+/// <summary>
+/// The <c>replace</c> tool: a text or a regular expression replaced in every note of a folder, a vault or one note. A
+/// preview lists every affected note and returns a plan token; the apply, with that token, changes exactly those notes
+/// (or the ones given of them) at exactly those versions in one batch, or nothing.
 /// </summary>
 public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, ICaller caller)
 {
+    private const string Tool = "replace";
     private const int ExcerptNotes = 5;
     private const int ExcerptsPerNote = 3;
     private const int ExcerptContext = 30;
+    private const int MaxMatches = 1000;
+
+    /// <summary>How much of a match's line a preview keeps on each side: a note of one long line would otherwise be
+    /// copied whole for each of its matches.</summary>
+    public const int Context = 80;
+
+    /// <summary>
+    /// The time a pattern may take over one note, all its matches together; each match attempt has the same limit, so a
+    /// pattern that backtracks without end stops there.
+    /// </summary>
+    private static readonly TimeSpan MatchTimeout = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>A checked call: the find and replacement with \n line endings; for a regex, its pattern and .NET replacement.</summary>
+    private sealed record Call(VaultPath Path, string Find, string? Replacement, ReplaceOptions Options, Regex? Pattern, string? Template);
+
+    private readonly record struct Span(int Index, int Length, string Replacement);
 
     public async Task<ShellResult> RunAsync(
-        string pathText, string oldText, string newText, bool word, string? plan, CancellationToken ct, string? message = null)
+        string pathText, string oldText, string newText, bool word, string? plan, CancellationToken ct, string? message = null,
+        bool regex = false, bool ignoreCase = false)
     {
-        const string tool = "replace";
-        if (!NoteWriter.TryMessage(message, tool, out message, out var messageError)) return messageError!;
-        if (SectionAddress.Split(pathText).Fragment is not null) return ShellResult.Error("replace: works on whole notes; to change one section, use edit");
-        if (!VaultPath.TryParse(pathText, out var path)) return ShellResult.Error($"replace: {pathText}: paths must be absolute, e.g. /Work/projects");
-        // A folder may be named like a file (/Work/d.png/), so only an attachment that exists is refused.
-        if (await StoreAttachments.GetAsync(store, path, ct) is not null && NoteWriter.NotText(tool, path, await store.SkillsVaultAsync(ct)) is { } attachment) return attachment;
-        if (caller.Refuse(tool, path) is { } refused) return refused;
-        if (path.IsRoot) return ShellResult.Error("replace: works within one vault; give a vault, a folder or a note, e.g. /Work");
-        oldText = oldText.Replace("\r\n", "\n", StringComparison.Ordinal);
-        newText = newText.Replace("\r\n", "\n", StringComparison.Ordinal);
-        if (oldText.Length == 0) return ShellResult.Error("replace: old_text is empty");
-        if (oldText == newText) return ShellResult.Error("replace: old_text and new_text are the same");
+        if (!NoteWriter.TryMessage(message, Tool, out message, out var messageError)) return messageError!;
+        var options = new ReplaceOptions(word, regex, ignoreCase);
+        if (plan is not null)
+        {
+            var (result, applyError, _) = await ApplyAsync(pathText, oldText, newText, options, plan, null, message, ct);
+            return applyError ?? ShellResult.Ok(Summary(result!)) with { Versions = result!.Versions };
+        }
 
-        return plan is null
-            ? await PreviewAsync(tool, path, oldText, newText, word, ct)
-            : await ApplyAsync(path, oldText, newText, word, plan, message, ct);
+        var (call, error) = await CheckAsync(pathText, oldText, newText, options, ct);
+        if (error is not null) return error;
+        var (preview, read, scanError) = await ScanAsync(call!, ct);
+        return scanError ?? Render(call!, preview!, read);
     }
 
-    private async Task<ShellResult> PreviewAsync(string tool, VaultPath path, string oldText, string newText, bool word, CancellationToken ct)
+    /// <summary>The matches below a path; with a replacement, also what each becomes and a plan to apply it.</summary>
+    public async Task<(ReplacePreview? Preview, ShellResult? Error)> PreviewAsync(
+        string path, string find, string? replacement, ReplaceOptions options, CancellationToken ct)
     {
+        var (call, error) = await CheckAsync(path, find, replacement, options, ct);
+        if (error is not null) return (null, error);
+        var (preview, _, scanError) = await ScanAsync(call!, ct);
+        return (preview, scanError);
+    }
+
+    private async Task<(Call? Call, ShellResult? Error)> CheckAsync(string pathText, string find, string? replacement, ReplaceOptions options, CancellationToken ct)
+    {
+        if (SectionAddress.Split(pathText).Fragment is not null) return (null, ShellResult.Error("replace: works on whole notes; to change one section, use edit"));
+        if (!VaultPath.TryParse(pathText, out var path)) return (null, ShellResult.Error($"replace: {pathText}: paths must be absolute, e.g. /Work/projects"));
+        // A folder may be named like a file (/Work/d.png/), so only an attachment that exists is refused.
+        if (await StoreAttachments.GetAsync(store, path, ct) is not null && NoteWriter.NotText(Tool, path, await store.SkillsVaultAsync(ct)) is { } attachment) return (null, attachment);
+        // A find without a replacement writes nothing, so it needs no write access; the store already limits what is read.
+        if (replacement is not null && caller.Refuse(Tool, path) is { } refused) return (null, refused);
+        if (path.IsRoot) return (null, ShellResult.Error("replace: works within one vault; give a vault, a folder or a note, e.g. /Work"));
+        find = Normalize(find);
+        replacement = replacement is null ? null : Normalize(replacement);
+        if (find.Length == 0) return (null, ShellResult.Error("replace: old_text is empty"));
+        // Only a case-sensitive literal is sure to change nothing; with ignore_case, "über" may become "Über".
+        if (!options.Regex && !options.IgnoreCase && find == replacement) return (null, ShellResult.Error("replace: old_text and new_text are the same"));
+        if (!options.Regex) return (new Call(path, find, replacement, options, null, null), null);
+
+        Regex pattern;
+        var flags = RegexOptions.Multiline | RegexOptions.CultureInvariant | (options.IgnoreCase ? RegexOptions.IgnoreCase : RegexOptions.None);
+        try
+        {
+            // Checked alone first: wrapped in a group, "a)(b" would pass for a pattern.
+            pattern = new Regex(find, flags, MatchTimeout);
+            if (options.Word) pattern = new Regex($@"(?<![\p{{L}}\p{{Nd}}_])(?:{find})(?![\p{{L}}\p{{Nd}}_])", flags, MatchTimeout);
+        }
+        catch (ArgumentException e)
+        {
+            return (null, ShellResult.Error($"replace: \"{find}\" is not a valid regular expression: {e.Message}"));
+        }
+
+        string? template = null;
+        if (replacement is not null && (template = Template(replacement, pattern, out var templateError)) is null) return (null, templateError);
+        return (new Call(path, find, replacement, options, pattern, template), null);
+    }
+
+    /// <summary>The scan of all the notes together under a <see cref="HeavyCall"/>'s time limit: each note has its own, but a
+    /// vault of many notes would add them up.</summary>
+    private async Task<(ReplacePreview? Preview, int Read, ShellResult? Error)> ScanAsync(Call call, CancellationToken ct)
+    {
+        using var budget = new HeavyCall(ct, HeavyCall.TimeLimit, time);
+        try
+        {
+            return await ScanNotesAsync(call, budget.Token);
+        }
+        catch (OperationCanceledException) when (budget.TimedOut)
+        {
+            return (null, 0, OutOfTime(call.Path));
+        }
+    }
+
+    private static ShellResult OutOfTime(VaultPath path) =>
+        ShellResult.Error($"replace: the search below {path.Value} ran past its time limit of {HeavyCall.TimeLimit.TotalSeconds} s; narrow the path or simplify the pattern");
+
+    private async Task<(ReplacePreview? Preview, int Read, ShellResult? Error)> ScanNotesAsync(Call call, CancellationToken ct)
+    {
+        var path = call.Path;
         IReadOnlyList<Note> notes;
         if (await store.ReadAsync(path, ct) is { } content) notes = [new Note(path, content)];
         else
@@ -52,99 +154,125 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
             var isVault = path.Segments.Count == 1 && (await store.ListVaultsAsync(ct)).Contains(path.Segments[0]);
             if (notes.Count == 0 && !isVault)
             {
-                return await store.IsDamagedAsync(path, ct)
-                    ? ShellResult.Error(Damage.Message(tool, path))
-                    : ShellResult.Error($"replace: {path.Value}: No such file or directory");
+                return (null, 0, await store.IsDamagedAsync(path, ct)
+                    ? ShellResult.Error(Damage.Message(Tool, path))
+                    : ShellResult.Error($"replace: {path.Value}: No such file or directory"));
             }
         }
 
-        var affected = notes
-            .Select(n => (Note: n, Matches: Matches(n.Content, oldText, word)))
-            .Where(x => x.Matches.Count > 0)
-            .OrderBy(x => x.Note.Path.Value, TextOrder.Default)
-            .ToList();
-        if (affected.Count == 0) return ShellResult.Ok($"no occurrences of \"{oldText}\" {Where(path, notes.Count)}");
+        var affected = new List<(Note Note, string Version, List<Span> Spans)>();
+        foreach (var note in notes.OrderBy(n => n.Path.Value, TextOrder.Default))
+        {
+            ct.ThrowIfCancellationRequested();
+            // Matched with \n line endings, so a regex's $ ends a line of a note written with \r\n too.
+            var text = Normalize(note.Content);
+            if (!TrySpans(text, call, note.Path, out var spans, out var timeout)) return (null, notes.Count, timeout);
+            if (spans.Count > 0) affected.Add((note with { Content = text }, VersionToken.Of(note.Content), spans));
+        }
+
+        if (affected.Count == 0) return (new ReplacePreview([], 0, [], [], null), notes.Count, null);
         // A folder's replace may reach a structural file (the board's Board.md) the path itself doesn't name.
-        foreach (var (note, _) in affected)
+        foreach (var (note, _, _) in affected)
         {
-            if (caller.Refuse(tool, note.Path) is { } refused) return refused;
+            if (call.Replacement is not null && caller.Refuse(Tool, note.Path) is { } refused) return (null, notes.Count, refused);
         }
 
-        var total = affected.Sum(x => x.Matches.Count);
-        var output = new List<string> { $"{Count(total, "occurrence")} of \"{oldText}\" in {Count(affected.Count, "note")} {Where(path, notes.Count)}, to become \"{newText}\":" };
-        var width = affected.Max(x => x.Note.Path.Value.Length);
-        output.AddRange(affected.Select(x => $"  {x.Note.Path.Value.PadRight(width)}  {x.Matches.Count}"));
+        var total = affected.Sum(x => x.Spans.Count);
+        if (total > MaxMatches) return (null, notes.Count, TooMany(total, affected.Count));
+
+        // A find changes nothing, so it has no links to warn about and no names to change.
+        var (named, links) = call.Replacement is null ? ([], []) : await LinkWarningsAsync(call, affected.Select(x => (x.Note, x.Spans)).ToList(), ct);
+        string? token = null;
+        if (call.Replacement is { } replacement)
+        {
+            var versions = affected.Select(x => (x.Note.Path, x.Version)).ToList();
+            // Options only where set, so a literal replace's token stays what it was.
+            string[] flags = call.Options.Regex || call.Options.IgnoreCase ? [$"regex {call.Options.Regex} ignore_case {call.Options.IgnoreCase}"] : [];
+            token = VersionToken.Of(string.Join('\n', [path.Value, call.Find, replacement, call.Options.Word.ToString(), .. flags, .. versions.Select(v => $"{v.Path.Value} {v.Version}")]));
+            var now = time.GetUtcNow().UtcDateTime;
+            plans.Add(token, new ReplacePlan(path.Value, call.Find, replacement, call.Options.Word, call.Options.Regex, call.Options.IgnoreCase, versions, now), now);
+        }
+
+        var found = affected.Select(x => new ReplaceNote(x.Note.Path.Value, x.Version, MatchesOf(x.Note.Content, x.Spans))).ToList();
+        return (new ReplacePreview(found, total, links, named, token), notes.Count, null);
+    }
+
+    private static ShellResult Render(Call call, ReplacePreview preview, int read)
+    {
+        var (path, oldText, word) = (call.Path, call.Find, call.Options.Word);
+        if (preview.Notes.Count == 0) return ShellResult.Ok($"no occurrences of \"{oldText}\" {Where(path, read)}");
+
+        var output = new List<string> { $"{Count(preview.Total, "occurrence")} of \"{oldText}\" in {Count(preview.Notes.Count, "note")} {Where(path, read)}, to become \"{call.Replacement}\":" };
+        var width = preview.Notes.Max(n => n.Path.Length);
+        output.AddRange(preview.Notes.Select(n => $"  {n.Path.PadRight(width)}  {n.Matches.Count}"));
         output.Add("");
-        foreach (var (note, matches) in affected.Take(ExcerptNotes))
+        foreach (var note in preview.Notes.Take(ExcerptNotes))
         {
-            foreach (var at in matches.Take(ExcerptsPerNote)) output.Add(Excerpt(note, at, oldText, newText));
+            foreach (var match in note.Matches.Take(ExcerptsPerNote)) output.Add(Excerpt(note.Path, match));
         }
 
-        if (affected.Count > ExcerptNotes)
+        if (preview.Notes.Count > ExcerptNotes)
         {
-            output.Add($"… excerpts of the first {ExcerptNotes} notes only; every line: rg -n -F{(word ? " -w" : "")} {Quote(oldText)} {SectionLookup.Quote(path)}");
+            var flags = (call.Options.Regex ? "" : " -F") + (call.Options.IgnoreCase ? " -i" : "") + (word ? " -w" : "");
+            output.Add($"… excerpts of the first {ExcerptNotes} notes only; every line: rg -n{flags} {Quote(oldText)} {SectionLookup.Quote(path)}");
         }
 
-        output.AddRange(await LinkWarningsAsync(path, affected, oldText, newText, ct));
+        if (preview.NamedAfter.Count > 0)
+        {
+            output.Add("");
+            output.Add($"Named after \"{oldText}\": {string.Join(", ", preview.NamedAfter)}");
+            output.Add("Read them before applying: a sentence can depend on the name without containing it. To rename one, mv it first.");
+        }
 
-        var versions = new List<(VaultPath, string)>();
-        foreach (var (note, _) in affected) versions.Add((note.Path, VersionToken.Of(note.Content)));
+        if (preview.LinkWarnings.Count > 0)
+        {
+            output.Add("");
+            output.AddRange(preview.LinkWarnings);
+        }
 
-        var token = VersionToken.Of(string.Join('\n', [path.Value, oldText, newText, word.ToString(), .. versions.Select(v => $"{v.Item1.Value} {v.Item2}")]));
         output.Add("");
-        output.Add($"plan: {token}");
+        output.Add($"plan: {preview.Plan}");
         output.Add("To apply, make the same call with plan set to this token. It changes exactly these notes at these versions, or nothing.");
 
         var text = Lines.Join(output);
-        if (text.Length > OutputLimit.MaxChars)
-        {
-            return ShellResult.Error($"replace: {Count(total, "match", "matches")} in {Count(affected.Count, "note")}, too many for one preview; narrow the path");
-        }
-
-        var now = time.GetUtcNow().UtcDateTime;
-        plans.Add(token, new ReplacePlan(path.Value, oldText, newText, word, versions, now), now);
-        return ShellResult.Ok(text);
+        return text.Length > OutputLimit.MaxChars ? TooMany(preview.Total, preview.Notes.Count) : ShellResult.Ok(text);
     }
 
+    private static ShellResult TooMany(int matches, int notes) =>
+        ShellResult.Error($"replace: {Count(matches, "match", "matches")} in {Count(notes, "note")}, too many for one preview; narrow the path");
+
     /// <summary>
-    /// The replace is literal, also inside [[links]], and blind to what it doesn't contain. Names the notes
-    /// named after the old text (renaming a project usually means its note too), the changed links that would
-    /// lead nowhere or be ambiguous afterwards, and those that would lead to another note: moving the note
+    /// The replace changes links too, and is blind to what it doesn't contain. Names the notes named after a literal
+    /// find (renaming a project usually means its note too; a pattern names nothing), and the lines on the changed links
+    /// that would lead nowhere or be ambiguous afterwards, and those that would lead to another note: moving the note
     /// first rewrites its links, and the replace then leaves them alone.
     /// </summary>
-    private async Task<IEnumerable<string>> LinkWarningsAsync(
-        VaultPath path, List<(Note Note, List<int> Matches)> affected, string oldText, string newText, CancellationToken ct)
+    private async Task<(List<string> Named, List<string> Links)> LinkWarningsAsync(Call call, List<(Note Note, List<Span> Spans)> affected, CancellationToken ct)
     {
-        var vault = path.Segments[0];
+        var vault = call.Path.Segments[0];
         var all = await store.ReadNotesUnderAsync(VaultPath.Root.Child(vault), ct);
         var paths = all.Select(n => n.Path).ToList();
         var resolver = new LinkResolver(vault, paths, noteAliases: NoteAliases.Of(all, ct));
         var output = new List<string>();
 
-        var named = paths
-            .Where(p => Matches(p.Name.EndsWith(".md", StringComparison.Ordinal) ? p.Name[..^3] : p.Name, oldText, word: true).Count > 0)
+        var named = call.Options.Regex ? [] : paths
+            .Where(p => Matches(p.Name.EndsWith(".md", StringComparison.Ordinal) ? p.Name[..^3] : p.Name, call.Find, word: true, call.Options.IgnoreCase).Count > 0)
             .Select(p => p.Value).Order(StringComparer.Ordinal).ToList();
-        if (named.Count > 0)
-        {
-            output.Add("");
-            output.Add($"Named after \"{oldText}\": {string.Join(", ", named)}");
-            output.Add("Read them before applying: a sentence can depend on the name without containing it. To rename one, mv it first.");
-        }
 
         var inLinks = 0;
         var broken = new List<string>();
         var elsewhere = new List<string>();
-        foreach (var (note, matches) in affected)
+        foreach (var (note, spans) in affected)
         {
             var lineStarts = LineStarts(note.Content);
             foreach (var link in NoteLink.Parse(note.Content))
             {
                 var start = lineStarts[link.Line] + link.Start;
-                var inside = matches.Where(m => m >= start && m + oldText.Length <= start + link.Raw.Length).Select(m => m - start).ToList();
+                var inside = spans.Where(s => s.Index >= start && s.Index + s.Length <= start + link.Raw.Length).Select(s => s with { Index = s.Index - start }).ToList();
                 if (inside.Count == 0) continue;
                 inLinks += inside.Count;
 
-                var raw = Replace(link.Raw, inside, oldText.Length, newText);
+                var raw = Replace(link.Raw, inside);
                 if (NoteLink.Parse(raw) is not [var changed] || changed.Target == link.Target || changed.Target.Trim().Length == 0) continue;
                 var after = resolver.Resolve(note.Path, changed);
                 var now = resolver.Resolve(note.Path, link);
@@ -156,12 +284,11 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
             }
         }
 
-        if (inLinks == 0) return output;
-        output.Add("");
+        if (inLinks == 0) return (named, output);
         if (broken.Count == 0 && elsewhere.Count == 0)
         {
             output.Add($"{Count(inLinks, "occurrence")} inside [[links]]; each still leads to the same note afterwards.");
-            return output;
+            return (named, output);
         }
 
         output.Add($"{Count(inLinks, "occurrence")} inside [[links]]; after the replace:");
@@ -178,33 +305,74 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
         }
 
         output.Add("To rename a note, mv it first: that rewrites its links, and this replace then leaves them alone.");
-        return output;
+        return (named, output);
     }
 
-    private async Task<ShellResult> ApplyAsync(VaultPath path, string oldText, string newText, bool word, string token, string? message, CancellationToken ct)
+    /// <summary>
+    /// Applies a plan: the same call as its preview, each note matched again in its current content. With
+    /// <paramref name="notes"/>, only those of the plan's notes change, and only they must be unchanged since the
+    /// preview. Changed names the notes that changed since, when that stopped the apply.
+    /// </summary>
+    public async Task<(ReplaceResult? Result, ShellResult? Error, IReadOnlyList<string> Changed)> ApplyAsync(
+        string path, string find, string replacement, ReplaceOptions options, string plan, IReadOnlyList<string>? notes, string? message, CancellationToken ct)
     {
-        var writer = caller.WriterIn(path.Segments[0]);
-        var reference = caller.ReferenceIn(path.Segments[0]);
+        if (!NoteWriter.TryMessage(message, Tool, out message, out var messageError)) return (null, messageError, []);
+        var (call, error) = await CheckAsync(path, find, replacement, options, ct);
+        if (error is not null) return (null, error, []);
+        var vaultPath = call!.Path;
+        var writer = caller.WriterIn(vaultPath.Segments[0]);
+        var reference = caller.ReferenceIn(vaultPath.Segments[0]);
         var now = time.GetUtcNow().UtcDateTime;
-        if (plans.Take<ReplacePlan>(token, now) is not { } plan) return ShellResult.Error(plans.Unavailable("replace", token, now));
+        var token = plan;
+        if (plans.Take<ReplacePlan>(token, now) is not { } taken) return (null, ShellResult.Error(plans.Unavailable(Tool, token, now)), []);
 
-        if (plan.Path != path.Value || plan.OldText != oldText || plan.NewText != newText || plan.Word != word)
+        if (taken.Path != vaultPath.Value || taken.OldText != call.Find || taken.NewText != call.Replacement || taken.Word != options.Word
+            || taken.Regex != options.Regex || taken.IgnoreCase != options.IgnoreCase)
         {
-            plans.Return(token, plan, plan.Created);
-            return ShellResult.Error("replace: this plan was made for a call with another path, old_text, new_text or word; make the same call as the preview");
+            plans.Return(token, taken, taken.Created);
+            return (null, ShellResult.Error("replace: this plan was made for a call with another path, old_text, new_text, word, regex or ignore_case; make the same call as the preview"), []);
         }
 
-        foreach (var (notePath, _) in plan.Notes)
+        var chosen = taken.Notes;
+        if (notes is not null)
         {
-            if (caller.Refuse("replace", notePath) is { } refused) return refused;
+            var planned = taken.Notes.Select(n => n.Path.Value).ToHashSet(StringComparer.Ordinal);
+            if (notes.FirstOrDefault(n => !planned.Contains(n)) is { } stranger)
+            {
+                plans.Return(token, taken, taken.Created);
+                return (null, ShellResult.Error($"replace: {stranger} is not in this plan; give only notes the preview listed"), []);
+            }
+
+            if (notes.Count == 0)
+            {
+                plans.Return(token, taken, taken.Created);
+                return (null, ShellResult.Error("replace: give at least one of the plan's notes"), []);
+            }
+
+            var given = notes.ToHashSet(StringComparer.Ordinal);
+            chosen = [.. taken.Notes.Where(n => given.Contains(n.Path.Value))];
+        }
+
+        foreach (var (notePath, _) in chosen)
+        {
+            if (caller.Refuse(Tool, notePath) is { } refused) return (null, refused, []);
         }
 
         var batch = new NoteBatch();
-        var changeset = await Changeset.ForAsync(store, path.Segments[0], reference, writer, caller.ChangesetIdle, now, ct);
+        var changeset = await Changeset.ForAsync(store, vaultPath.Segments[0], reference, writer, caller.ChangesetIdle, now, ct);
         var changed = new List<string>();
         var total = 0;
-        foreach (var (notePath, version) in plan.Notes)
+        // Matched again under the preview's time limit; the commit itself is not cut short.
+        using var budget = new HeavyCall(ct, HeavyCall.TimeLimit, time);
+        foreach (var (notePath, version) in chosen)
         {
+            ct.ThrowIfCancellationRequested();
+            if (budget.TimedOut)
+            {
+                plans.Failed(token, "it ran past its time limit", now);
+                return (null, OutOfTime(vaultPath), []);
+            }
+
             var current = await store.GetAsync(notePath, ct);
             if (current is null || current.Version != version)
             {
@@ -212,18 +380,28 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
                 continue;
             }
 
-            var matches = Matches(current.Content, oldText, word);
-            total += matches.Count;
-            var content = Replace(current.Content, matches, oldText.Length, newText);
+            var text = Normalize(current.Content);
+            if (!TrySpans(text, call, notePath, out var spans, out var timeout))
+            {
+                plans.Failed(token, timeout!.Output, now);
+                return (null, timeout, []);
+            }
+
+            var replaced = Replace(text, spans);
+            // A note the replace leaves as it is (ignore_case, "a" for "a") gets no new version.
+            if (replaced == text) continue;
+            total += spans.Count;
+            // Matched with \n; a note written with \r\n keeps its line endings (all of them \r\n, if it mixed both).
+            var content = current.Content.Contains("\r\n", StringComparison.Ordinal) ? replaced.Replace("\n", "\r\n", StringComparison.Ordinal) : replaced;
             if (System.Text.Encoding.UTF8.GetByteCount(content) > NoteWriter.MaxBytes)
             {
                 var tooLarge = $"{notePath.Value} would be larger than {NoteWriter.MaxBytes} bytes (1 MiB)";
                 plans.Failed(token, tooLarge, now);
-                return ShellResult.Error($"replace: nothing was replaced: {tooLarge}");
+                return (null, ShellResult.Error($"replace: nothing was replaced: {tooLarge}"), []);
             }
 
             // Part of the writer's changeset, like any write: a series of replaces keeps the state before them.
-            batch.Replaces.Add((current, NoteWriter.Next(current, content, Writers.Marked(writer, "replace"), reference, now, changeset, message: message)));
+            batch.Replaces.Add((current, NoteWriter.Next(current, content, Writers.Marked(writer, Tool), reference, now, changeset, message: message)));
         }
 
         if (changed.Count == 0)
@@ -235,20 +413,106 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
         if (changed.Count > 0)
         {
             plans.Failed(token, $"{string.Join(", ", changed)} changed since the preview", now);
-            return ShellResult.Error($"replace: nothing was replaced: {string.Join(", ", changed)} changed since the preview; preview again");
+            return (null, ShellResult.Error($"replace: nothing was replaced: {string.Join(", ", changed)} changed since the preview; preview again"), changed);
         }
 
-        var summary = $"replaced {Count(total, "occurrence")} in {Count(batch.Replaces.Count, "note")}";
-        plans.Applied(token, summary, now);
-        return ShellResult.Ok(summary) with { Versions = [.. batch.Replaces.Select(r => new NoteVersion(r.Next.Path.Value, r.Next.Version))] };
+        var result = new ReplaceResult(total, batch.Replaces.Count, [.. batch.Replaces.Select(r => new NoteVersion(r.Next.Path.Value, r.Next.Version))]);
+        plans.Applied(token, Summary(result), now);
+        return (result, null, []);
+    }
+
+    private static string Summary(ReplaceResult result) => $"replaced {Count(result.Replaced, "occurrence")} in {Count(result.Notes, "note")}";
+
+    /// <summary>The call's matches in a note's text; false with an error when the pattern ran out of time.</summary>
+    private static bool TrySpans(string text, Call call, VaultPath note, out List<Span> spans, out ShellResult? error)
+    {
+        error = null;
+        if (call.Pattern is null)
+        {
+            spans = [.. Matches(text, call.Find, call.Options.Word, call.Options.IgnoreCase).Select(i => new Span(i, call.Find.Length, call.Replacement ?? ""))];
+            return true;
+        }
+
+        spans = [];
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            for (var m = call.Pattern.Match(text); m.Success; m = m.NextMatch())
+            {
+                spans.Add(new Span(m.Index, m.Length, call.Template is null ? "" : m.Result(call.Template)));
+                if (watch.Elapsed > MatchTimeout) throw new RegexMatchTimeoutException();
+            }
+
+            return true;
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            spans = [];
+            error = ShellResult.Error($"replace: \"{call.Find}\" ran past its time limit of {MatchTimeout.TotalMilliseconds} ms in {note.Value}; simplify the pattern");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// A replacement in JavaScript's spelling, as the web app's find bar speaks it, in .NET's: $&amp; and $$ stay,
+    /// $&lt;name&gt; becomes ${name} where the pattern has that named group (else the "$&lt;" stays as typed and the rest is read as ordinary text), and $1 to $99 become ${n} as JavaScript reads them: two digits where that group
+    /// exists, else one digit and the next as text, else a dollar sign. .NET's own ${…}, $`, $', $_ and $+ are refused,
+    /// and any other $ is a dollar sign.
+    /// </summary>
+    private static string? Template(string replacement, Regex pattern, out ShellResult? error)
+    {
+        error = null;
+        var groups = pattern.GetGroupNumbers().Max();
+        var names = pattern.GetGroupNames().Where(n => !int.TryParse(n, out _)).ToHashSet();
+        var result = new System.Text.StringBuilder(replacement.Length);
+        for (var i = 0; i < replacement.Length; i++)
+        {
+            var next = i + 1 < replacement.Length ? replacement[i + 1] : '\0';
+            if (replacement[i] != '$') result.Append(replacement[i]);
+            else if (next is '$' or '&') result.Append('$').Append(replacement[++i]);
+            else if (next is >= '1' and <= '9')
+            {
+                var two = i + 2 < replacement.Length && char.IsAsciiDigit(replacement[i + 2]) ? (next - '0') * 10 + (replacement[i + 2] - '0') : 0;
+                var group = two >= 1 && two <= groups ? two : next - '0';
+                if (group > groups) result.Append("$$");
+                else
+                {
+                    result.Append("${").Append(group).Append('}');
+                    i += group >= 10 ? 2 : 1;
+                }
+            }
+            else if (next == '<' && replacement.IndexOf('>', i + 2) is var close && close > i + 2)
+            {
+                // Only a named group of the pattern; any other name (or a number) stays as typed.
+                if (names.Contains(replacement[(i + 2)..close])) result.Append("${").Append(replacement, i + 2, close - i - 2).Append('}');
+                else
+                {
+                    // Only the "$<" is kept; the rest is read like any other text.
+                    result.Append("$$<");
+                    i++;
+                    continue;
+                }
+
+                i = close;
+            }
+            else if (next is '{' or '`' or '\'' or '_' or '+')
+            {
+                error = ShellResult.Error($"replace: new_text: ${next} is not understood; write $<name> for a named group, $1 for a numbered one, $& for the whole match, $$ for a dollar sign");
+                return null;
+            }
+            else result.Append("$$");
+        }
+
+        return result.ToString();
     }
 
     /// <summary>Start indexes of the non-overlapping occurrences; with <paramref name="word"/>, only where
     /// neither side touches a letter, digit or underscore (like rg -w).</summary>
-    public static List<int> Matches(string text, string value, bool word)
+    public static List<int> Matches(string text, string value, bool word, bool ignoreCase = false)
     {
+        var comparison = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var result = new List<int>();
-        for (var i = text.IndexOf(value, StringComparison.Ordinal); i >= 0; i = text.IndexOf(value, i + (result.Count > 0 && result[^1] == i ? value.Length : 1), StringComparison.Ordinal))
+        for (var i = text.IndexOf(value, comparison); i >= 0; i = text.IndexOf(value, i + (result.Count > 0 && result[^1] == i ? value.Length : 1), comparison))
         {
             var end = i + value.Length;
             if (word && ((i > 0 && IsWordChar(text[i - 1])) || (end < text.Length && IsWordChar(text[end])))) continue;
@@ -260,29 +524,48 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
 
     private static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c == '_';
 
-    private static string Replace(string text, List<int> matches, int length, string replacement)
+    private static string Normalize(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);
+
+    private static string Replace(string text, List<Span> spans)
     {
         var result = new System.Text.StringBuilder(text.Length);
         var last = 0;
-        foreach (var at in matches)
+        foreach (var span in spans)
         {
-            result.Append(text, last, at - last).Append(replacement);
-            last = at + length;
+            result.Append(text, last, span.Index - last).Append(span.Replacement);
+            last = span.Index + span.Length;
         }
 
         return result.Append(text, last, text.Length - last).ToString();
     }
 
-    private static string Excerpt(Note note, int at, string oldText, string newText)
+    private static List<ReplaceMatch> MatchesOf(string text, List<Span> spans)
     {
-        var line = note.Content.AsSpan(0, at).Count('\n') + 1;
-        var lineStart = note.Content.LastIndexOf('\n', Math.Max(at - 1, 0)) is var nl && nl >= 0 && nl < at ? nl + 1 : 0;
-        var lineEnd = note.Content.IndexOf('\n', at + oldText.Length) is var e && e >= 0 ? e : note.Content.Length;
-        var from = Math.Max(lineStart, at - ExcerptContext);
-        var to = Math.Min(lineEnd, at + oldText.Length + ExcerptContext);
-        var before = (from > lineStart ? "…" : "") + note.Content[from..at];
-        var after = note.Content[(at + oldText.Length)..Math.Max(to, at + oldText.Length)] + (to < lineEnd ? "…" : "");
-        return $"{note.Path.Value}:{line}: {before}[-{oldText}-]{{+{newText}+}}{after}".Replace("\n", "⏎", StringComparison.Ordinal);
+        var lineStarts = LineStarts(text);
+        return [.. spans.Select(span =>
+        {
+            var line = Array.BinarySearch(lineStarts, span.Index) is var at && at >= 0 ? at : ~at - 1;
+            var lineEnd = text.IndexOf('\n', span.Index + span.Length) is var e && e >= 0 ? e : text.Length;
+            var end = span.Index + span.Length;
+            // Cut between characters, never inside a surrogate pair.
+            var from = Math.Max(lineStarts[line], span.Index - Context);
+            if (from > lineStarts[line] && char.IsLowSurrogate(text[from])) from++;
+            var to = Math.Min(lineEnd, end + Context);
+            if (to < lineEnd && char.IsHighSurrogate(text[to - 1])) to--;
+            var before = from > lineStarts[line] ? "…" : "";
+            var window = before + text[from..to] + (to < lineEnd ? "…" : "");
+            var start = before.Length + span.Index - from;
+            return new ReplaceMatch(line + 1, window, start, start + span.Length, span.Replacement);
+        })];
+    }
+
+    private static string Excerpt(string path, ReplaceMatch match)
+    {
+        var text = match.LineText;
+        var to = Math.Min(text.Length, match.End + ExcerptContext);
+        var before = (match.Start > ExcerptContext ? "…" : "") + text[Math.Max(0, match.Start - ExcerptContext)..match.Start];
+        var after = text[match.End..to] + (to < text.Length ? "…" : "");
+        return $"{path}:{match.Line}: {before}[-{text[match.Start..match.End]}-]{{+{match.Replacement}+}}{after}".Replace("\n", "⏎", StringComparison.Ordinal);
     }
 
     private static int[] LineStarts(string text)

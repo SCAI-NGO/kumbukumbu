@@ -52,6 +52,19 @@ describe("the list of shortcuts", () => {
   });
 });
 
+describe("the find shortcuts", () => {
+  it("writes replace as Ctrl+H, and Option+Cmd+F on a Mac", () => {
+    platform("Linux x86_64");
+    expect(keysOf("replace")).toEqual(["Ctrl", "H"]);
+    expect(keysOf("find")).toEqual(["Ctrl", "F"]);
+    expect(keysOf("find-vault")).toEqual(["Ctrl", "Shift", "F"]);
+    platform("MacIntel");
+    expect(keysOf("replace")).toEqual(["⌥", "⌘", "F"]);
+    expect(keysOf("find")).toEqual(["⌘", "F"]);
+    expect(keysOf("find-previous")).toEqual(["Shift", "Enter / F3"]);
+  });
+});
+
 describe("the shortcuts window", () => {
   it("lists every shortcut by group, with its keys", async () => {
     platform("Linux x86_64");

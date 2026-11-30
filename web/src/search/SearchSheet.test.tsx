@@ -77,12 +77,12 @@ async function openSheet(path = "/notes/Work/inbox.md") {
 }
 
 describe("the search sheet", () => {
-  it("has the input and the Hybrid, Meaning and Exact chips at the bottom, below the results", async () => {
+  it("has the input and the Hybrid, Meaning, Exact and Text chips at the bottom, below the results", async () => {
     api(() => view([]));
     await openSheet();
     expect(input()).toHaveClass("text-[16px]");
     const chips = within(sheet()).getByRole("group", { name: "Search mode" });
-    expect(within(chips).getAllByRole("button").map((b) => b.textContent)).toEqual(["Hybrid", "Meaning", "Exact"]);
+    expect(within(chips).getAllByRole("button").map((b) => b.textContent)).toEqual(["Hybrid", "Meaning", "Exact", "Text"]);
     expect(within(chips).getByRole("button", { name: "Hybrid" })).toHaveAttribute("aria-pressed", "true");
     // The input and chips come after the results in the document, so they sit under them.
     const results = within(sheet()).getByRole("region", { name: "Results" });
