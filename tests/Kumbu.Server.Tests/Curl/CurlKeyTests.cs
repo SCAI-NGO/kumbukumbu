@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Security.Cryptography;
 using Kumbu.Server.Curl;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kumbu.Server.Tests.Curl;
@@ -60,6 +61,61 @@ public sealed class CurlKeyTests : IDisposable
 
         Assert.False(File.Exists(Path("curl.key")));
         Assert.Throws<InvalidOperationException>(() => key.ForUser("u1"));
+    }
+
+    [Fact]
+    public void A_made_key_file_that_does_not_parse_fails_naming_the_path_only()
+    {
+        File.WriteAllText(Path("curl.key"), "SECRET-NOT-BASE64!");
+
+        var e = Assert.Throws<InvalidOperationException>(() => Load(new CurlOptions { Enabled = true, KeyPath = Path("curl.key") }));
+
+        Assert.Contains(Path("curl.key"), e.Message);
+        Assert.DoesNotContain("SECRET", e.Message + e);
+        Assert.Empty(Directory.GetFiles(dir, ".curl-*"));
+    }
+
+    [Fact]
+    public void The_key_never_appears_in_the_log_or_in_messages()
+    {
+        var log = new CapturedLog();
+        var logger = new LoggerFactory([log]).CreateLogger<CurlKey>();
+        var raw = RandomNumberGenerator.GetBytes(32);
+        var b64 = Convert.ToBase64String(raw);
+        File.WriteAllText(Path("secret"), b64);
+        var made = Path("made.key");
+
+        _ = new CurlKey(new CurlOptions { Enabled = true, Key = b64 }, logger);
+        _ = new CurlKey(new CurlOptions { Enabled = true, KeyFile = Path("secret") }, logger);
+        _ = new CurlKey(new CurlOptions { Enabled = true, KeyPath = made }, logger);
+        var madeB64 = File.ReadAllText(made);
+        var messages = new KumbuOptionsValidator().Validate(null, new KumbuOptions
+        {
+            Mongo = new MongoOptions { ConnectionString = "mongodb://localhost" },
+            Curl = new CurlOptions { Key = b64 + "x", KeyFile = Path("secret") },
+        }).Failures!.Concat(new KumbuOptionsValidator().Validate(null, new KumbuOptions
+        {
+            Mongo = new MongoOptions { ConnectionString = "mongodb://localhost" },
+            Curl = new CurlOptions { Key = b64 + "x" },
+        }).Failures!).ToList();
+
+        Assert.NotEmpty(log.Lines);
+        Assert.NotEmpty(messages);
+        foreach (var secret in new[] { b64, madeB64, Convert.ToHexStringLower(raw) })
+        {
+            Assert.DoesNotContain(log.Lines, l => l.Contains(secret, StringComparison.Ordinal));
+            Assert.DoesNotContain(messages, m => m.Contains(secret, StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void Validator_wants_an_absolute_key_path_when_on()
+    {
+        var o = new KumbuOptions { Mongo = new MongoOptions { ConnectionString = "mongodb://localhost" }, Curl = new CurlOptions { Enabled = true, KeyPath = "curl.key" } };
+
+        Assert.Contains(KumbuOptionsValidator.CurlKeyPathMessage, new KumbuOptionsValidator().Validate(null, o).Failures!);
+        o.Curl.Enabled = false;
+        Assert.True(new KumbuOptionsValidator().Validate(null, o).Succeeded);
     }
 
     [Fact]

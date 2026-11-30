@@ -42,6 +42,8 @@ public sealed partial class KumbuOptionsValidator(IHostEnvironment? environment 
 
     public const string CurlKeyBothMessage = "Kumbu:Curl: set only one of Key and KeyFile";
 
+    public const string CurlKeyPathMessage = "Kumbu:Curl:KeyPath must be an absolute path";
+
     public const string CurlLimitMessage = "Kumbu:Curl:PerHour, PerUser and Server must be 1 or more";
 
     public ValidateOptionsResult Validate(string? name, KumbuOptions options)
@@ -85,6 +87,7 @@ public sealed partial class KumbuOptionsValidator(IHostEnvironment? environment 
 
         var curl = options.Curl;
         if (curl.PerHour < 1 || curl.PerUser < 1 || curl.Server < 1) failures.Add(CurlLimitMessage);
+        if (curl.Enabled && !Path.IsPathRooted(curl.KeyPath)) failures.Add(CurlKeyPathMessage);
         if (!string.IsNullOrEmpty(curl.Key) && !string.IsNullOrEmpty(curl.KeyFile))
         {
             failures.Add(CurlKeyBothMessage);

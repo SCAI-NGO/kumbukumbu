@@ -252,6 +252,8 @@ builder.Services.AddMcpServer(o =>
     .WithTools([typeof(ShTool), typeof(WriteTools), typeof(BoardTool), typeof(UploadTool)]);
 
 var app = builder.Build();
+// The curl key is made on the first start with curl on, so an unwritable key path fails now, not at the first fetch.
+if (app.Services.GetRequiredService<IOptions<KumbuOptions>>().Value.Curl.Enabled) app.Services.GetRequiredService<Kumbu.Server.Curl.CurlKey>();
 if (metricsEnabled) KumbuMetrics.ReadOnScrape(app.Services.GetRequiredService<SearchIndex>(), app.Services.GetRequiredService<VaultCatalog>(), app.Services.GetRequiredService<Kumbu.Server.Sharing.Memberships>());
 
 if (bootstrapCommand)

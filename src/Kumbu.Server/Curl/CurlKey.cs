@@ -30,21 +30,47 @@ public sealed class CurlKey
     private static byte[] LoadOrMake(string path, ILogger log)
     {
         var made = RandomNumberGenerator.GetBytes(32);
+        var dir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path))!;
+        Directory.CreateDirectory(dir);
+        // Written whole to a file of its own, mode 0600 from its creation, then moved into place without overwriting: a
+        // crash leaves no half-written key at the path, and a second start that loses the race reads what the first made.
+        var temp = System.IO.Path.Combine(dir, $".curl-{Guid.NewGuid():N}.tmp");
         try
         {
-            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path))!);
-            // CreateNew with the mode set at creation: never readable by others, not even briefly, and a second start
-            // (or a second server on the volume) that loses the race reads what the first wrote.
             var create = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
             if (!OperatingSystem.IsWindows()) create.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-            using var file = new FileStream(path, create);
-            file.Write(System.Text.Encoding.ASCII.GetBytes(Convert.ToBase64String(made)));
-            log.LogInformation("Made the curl key at {Path}; keep it with the backups of the sites it seals", path);
-            return made;
+            using (var file = new FileStream(temp, create))
+            {
+                file.Write(System.Text.Encoding.ASCII.GetBytes(Convert.ToBase64String(made)));
+            }
+
+            File.Move(temp, path, overwrite: false);
         }
         catch (IOException) when (File.Exists(path))
         {
+            File.Delete(temp);
+            return Read(path);
+        }
+        catch
+        {
+            File.Delete(temp);
+            throw;
+        }
+
+        log.LogInformation("Made the curl key at {Path}; keep it with the backups of the sites it seals", path);
+        return made;
+    }
+
+    private static byte[] Read(string path)
+    {
+        try
+        {
             return CurlOptions.ParseKey(File.ReadAllText(path));
+        }
+        catch (FormatException)
+        {
+            // The path, never what the file holds.
+            throw new InvalidOperationException($"The curl key file {path} doesn't hold 32 bytes in base64");
         }
     }
 }
