@@ -281,6 +281,233 @@ public class ReplacerTests
     public void MatchesAreNonOverlappingAndRespectWords(string text, string value, bool word, int[] expected) =>
         Assert.Equal(expected, Replacer.Matches(text, value, word));
 
+    // --- regex, ignore case and the structured preview ---
+
+    private static readonly ReplaceOptions RegexOn = new(Word: false, Regex: true, IgnoreCase: false);
+
+    private Replacer For(params (string Path, string Content)[] notes) =>
+        new(new InMemoryNoteStore(notes), _time, _plans, new FixedCaller(Writers.Dev));
+
+    private static async Task<ReplacePreview> Preview(Replacer replacer, string path, string find, string? replacement, ReplaceOptions options)
+    {
+        var (preview, error) = await replacer.PreviewAsync(path, find, replacement, options, Ct);
+        Assert.Null(error);
+        return preview!;
+    }
+
+    private static async Task<string> ApplyOne(string content, string find, string replacement, ReplaceOptions options)
+    {
+        var store = new InMemoryNoteStore(("/Work/n.md", content));
+        var replacer = new Replacer(store, new FakeTimeProvider(InMemoryNoteStore.Seeded.AddDays(1)), new Plans(), new FixedCaller(Writers.Dev));
+        var preview = await Preview(replacer, "/Work/n.md", find, replacement, options);
+        var (result, error, _) = await replacer.ApplyAsync("/Work/n.md", find, replacement, options, preview.Plan!, null, null, Ct);
+        Assert.Null(error);
+        Assert.Equal(1, result!.Notes);
+        return (await store.ReadAsync(P("/Work/n.md"), Ct))!;
+    }
+
+    private async Task<string> PreviewError(Replacer replacer, string find, string? replacement, ReplaceOptions options)
+    {
+        var (preview, error) = await replacer.PreviewAsync("/Work", find, replacement, options, Ct);
+        Assert.Null(preview);
+        return error!.Output;
+    }
+
+    [Fact]
+    public async Task Regex_replaces_with_groups() =>
+        Assert.Equal("2024 Hecate, 2025 Hecate", await ApplyOne("Hecate 2024, Hecate 2025", @"Hecate (\d+)", "$1 Hecate", RegexOn));
+
+    [Fact]
+    public async Task Regex_named_groups_use_javascript_syntax() =>
+        Assert.Equal("[2024]", await ApplyOne("2024", @"(?<y>\d{4})", "[$<y>]", RegexOn));
+
+    [Fact]
+    public async Task Regex_refuses_dotnet_only_replacement_syntax() =>
+        Assert.Contains("$<name>", await PreviewError(For(("/Work/n.md", "2024\n")), @"(?<y>\d{4})", "${y}", RegexOn));
+
+    [Fact]
+    public async Task Regex_keeps_the_whole_match_and_dollars() =>
+        Assert.Equal("<2024> $ $0", await ApplyOne("2024", @"\d+", "<$&> $$ $0", RegexOn));
+
+    [Fact]
+    public async Task Literal_replacement_keeps_dollars() =>
+        Assert.Equal("$1 is the plan.", await ApplyOne("Hecate is the plan.", "Hecate", "$1", new ReplaceOptions(false, false, false)));
+
+    [Fact]
+    public async Task Ignore_case_matches_unicode()
+    {
+        var preview = await Preview(For(("/Work/n.md", "Über über")), "/Work", "über", "uber", new ReplaceOptions(false, false, IgnoreCase: true));
+
+        Assert.Equal(2, preview.Total);
+        Assert.Equal(["Über", "über"], preview.Notes[0].Matches.Select(m => m.LineText[m.Start..m.End]));
+    }
+
+    [Fact]
+    public async Task Ignore_case_allows_a_replacement_that_differs_only_in_case() =>
+        Assert.Equal("über über", await ApplyOne("Über über", "über", "über", new ReplaceOptions(false, false, IgnoreCase: true)));
+
+    [Fact]
+    public async Task Regex_caret_is_per_line_and_empty_matches_insert() =>
+        Assert.Equal("> a\n> b", await ApplyOne("a\nb", "^", "> ", RegexOn));
+
+    [Fact]
+    public async Task Regex_word_wraps_in_boundaries()
+    {
+        var preview = await Preview(For(("/Work/n.md", "cat cats")), "/Work", "cat", "dog", RegexOn with { Word = true });
+
+        Assert.Equal(1, preview.Total);
+        Assert.Equal(new ReplaceMatch(1, "cat cats", 0, 3, "dog"), preview.Notes[0].Matches.Single());
+    }
+
+    [Fact]
+    public async Task Crlf_note_matches_at_line_end()
+    {
+        var preview = await Preview(For(("/Work/n.md", "one\r\ntwo")), "/Work", "one$", null, RegexOn);
+
+        Assert.Equal(1, preview.Total);
+    }
+
+    [Fact]
+    public async Task Catastrophic_pattern_times_out()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var error = await PreviewError(For(("/Work/n.md", new string('a', 40) + "!")), "(a+)+$", "x", RegexOn);
+
+        Assert.Contains("time limit", error);
+        Assert.Contains("(a+)+$", error);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), watch.Elapsed.ToString());
+    }
+
+    [Fact]
+    public async Task Invalid_pattern_is_an_error() =>
+        Assert.Contains("\"(\"", await PreviewError(For(("/Work/n.md", "x\n")), "(", "x", RegexOn));
+
+    [Fact]
+    public async Task Preview_without_replacement_finds_and_has_no_plan()
+    {
+        var preview = await Preview(_replacer, "/Work", "Hecate", null, new ReplaceOptions(Word: true, false, false));
+
+        Assert.Null(preview.Plan);
+        Assert.Equal(3, preview.Total);
+        Assert.Equal(["/Work/a.md", "/Work/sub/b.md"], preview.Notes.Select(n => n.Path));
+        Assert.Equal(VersionToken.Of("About Hecate.\n"), preview.Notes[1].Version);
+        Assert.Equal(
+            [new ReplaceMatch(1, "Hecate is the plan.", 0, 6, ""), new ReplaceMatch(2, "Hecates are many. Hecate!", 18, 24, "")],
+            preview.Notes[0].Matches);
+        Assert.Equal(["Hecate is the plan.\nHecates are many. Hecate!\n", "About Hecate.\n"], [await Content("/Work/a.md"), await Content("/Work/sub/b.md")]);
+    }
+
+    [Fact]
+    public async Task Preview_refuses_more_than_1000_matches()
+    {
+        var replacer = For(("/Work/n.md", string.Concat(Enumerable.Repeat("x ", 1001))));
+
+        Assert.Equal("replace: 1001 matches in 1 note, too many for one preview; narrow the path", await PreviewError(replacer, "x", null, new ReplaceOptions(false, false, false)));
+        Assert.Equal(1000, (await Preview(For(("/Work/n.md", string.Concat(Enumerable.Repeat("x ", 1000)))), "/Work", "x", null, new ReplaceOptions(false, false, false))).Total);
+    }
+
+    [Fact]
+    public async Task Apply_changes_only_the_given_notes()
+    {
+        var options = new ReplaceOptions(false, false, false);
+        var preview = await Preview(_replacer, "/Work", "Hecate", "Selene", options);
+
+        var (result, error, _) = await _replacer.ApplyAsync("/Work", "Hecate", "Selene", options, preview.Plan!, ["/Work/sub/b.md"], null, Ct);
+
+        Assert.Null(error);
+        Assert.Equal((1, 1), (result!.Replaced, result.Notes));
+        Assert.Equal(["/Work/sub/b.md"], result.Versions.Select(v => v.Path));
+        Assert.Equal("About Selene.\n", await Content("/Work/sub/b.md"));
+        Assert.Equal("Hecate is the plan.\nHecates are many. Hecate!\n", await Content("/Work/a.md"));
+    }
+
+    [Fact]
+    public async Task Apply_refuses_a_note_outside_the_plan()
+    {
+        var options = new ReplaceOptions(false, false, false);
+        var preview = await Preview(_replacer, "/Work", "Hecate", "Selene", options);
+
+        var (result, error, _) = await _replacer.ApplyAsync("/Work", "Hecate", "Selene", options, preview.Plan!, ["/Work/sub/b.md", "/Work/c.md"], null, Ct);
+
+        Assert.Null(result);
+        Assert.Equal("replace: /Work/c.md is not in this plan; give only notes the preview listed", error!.Output);
+        Assert.Equal("About Hecate.\n", await Content("/Work/sub/b.md"));
+    }
+
+    [Fact]
+    public async Task Apply_ignores_an_unticked_note_that_changed()
+    {
+        var options = new ReplaceOptions(false, false, false);
+        var preview = await Preview(_replacer, "/Work", "Hecate", "Selene", options);
+        var a = (await _store.GetAsync(P("/Work/a.md"), Ct))!;
+        await _store.TryReplaceAsync(a, NoteWriter.Next(a, "Hecate, changed.\n", "other", WriterRef.Server, _time.GetUtcNow().UtcDateTime), Ct);
+
+        var (result, error, changed) = await _replacer.ApplyAsync("/Work", "Hecate", "Selene", options, preview.Plan!, ["/Work/sub/b.md"], null, Ct);
+
+        Assert.Null(error);
+        Assert.Empty(changed);
+        Assert.Equal(1, result!.Notes);
+        Assert.Equal("About Selene.\n", await Content("/Work/sub/b.md"));
+        Assert.Equal("Hecate, changed.\n", await Content("/Work/a.md"));
+    }
+
+    [Fact]
+    public async Task Apply_names_the_notes_that_changed()
+    {
+        var options = new ReplaceOptions(false, false, false);
+        var preview = await Preview(_replacer, "/Work", "Hecate", "Selene", options);
+        var b = (await _store.GetAsync(P("/Work/sub/b.md"), Ct))!;
+        await _store.TryReplaceAsync(b, NoteWriter.Next(b, "About Hecate, changed.\n", "other", WriterRef.Server, _time.GetUtcNow().UtcDateTime), Ct);
+
+        var (result, error, changed) = await _replacer.ApplyAsync("/Work", "Hecate", "Selene", options, preview.Plan!, null, null, Ct);
+
+        Assert.Null(result);
+        Assert.NotNull(error);
+        Assert.Equal(["/Work/sub/b.md"], changed);
+    }
+
+    [Fact]
+    public async Task A_regex_plan_belongs_to_its_options()
+    {
+        var plan = Plan(await _replacer.RunAsync("/Work", "Hecate", "Selene", false, null, Ct, regex: true));
+
+        Assert.StartsWith("replace: this plan was made for a call with another", (await Run("/Work", "Hecate", "Selene", plan: plan)).Output);
+        Assert.Equal("replaced 4 occurrences in 2 notes", (await _replacer.RunAsync("/Work", "Hecate", "Selene", false, plan, Ct, regex: true)).Output);
+    }
+
+    [Fact]
+    public async Task Regex_excerpts_show_each_match_with_its_own_replacement()
+    {
+        var replacer = For(("/Work/n.md", "Hecate 2024, Hecate 2025\n"));
+
+        var preview = await replacer.RunAsync("/Work", @"Hecate (\d+)", "$1 Hecate", false, null, Ct, regex: true);
+
+        Assert.Contains("/Work/n.md:1: [-Hecate 2024-]{+2024 Hecate+}, Hecate 2025", preview.Output);
+        Assert.Contains("/Work/n.md:1: Hecate 2024, [-Hecate 2025-]{+2025 Hecate+}", preview.Output);
+        Assert.DoesNotContain("Named after", preview.Output);
+    }
+
+    [Fact]
+    public async Task Link_warnings_cover_regex_matches()
+    {
+        var replacer = For(("/Work/Hecate.md", "h\n"), ("/Work/log.md", "See [[Hecate]].\n"));
+
+        var preview = await Preview(replacer, "/Work/log.md", @"\[\[Hec\w+\]\]", "[[Nowhere]]", RegexOn);
+
+        Assert.Contains("  /Work/log.md:1: [[Hecate]] → [[Nowhere]]: no such note (now /Work/Hecate.md)", preview.LinkWarnings);
+        Assert.Empty(preview.NamedAfter);
+    }
+
+    [Fact]
+    public async Task Literal_preview_names_the_notes_named_after_the_find()
+    {
+        var replacer = For(("/Work/Hecate.md", "h\n"), ("/Work/log.md", "Hecate shipped.\n"));
+
+        var preview = await Preview(replacer, "/Work/log.md", "Hecate", "Janus", new ReplaceOptions(false, false, false));
+
+        Assert.Equal(["/Work/Hecate.md"], preview.NamedAfter);
+    }
+
     // --- edit replace_all ---
 
     [Fact]
