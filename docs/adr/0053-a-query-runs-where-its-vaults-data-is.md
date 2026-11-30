@@ -27,3 +27,11 @@ Lost: the server always (no stop offline, offline a special case, every keystrok
 - The version list gains each file's creation and last-write time, and the copy keeps `.obsidian/types.json`; both additive, so the Obsidian plugin's vendored engine keeps working.
 - A result from the tab says "as of" when the copy is behind; the router must know whether a vault's copy is caught up.
 - A REST endpoint for runs on the server is needed besides `sh`, with the same result shape as the Eidolon engine's.
+
+## Correction (2026-11-30)
+
+Three sentences said more than the code did, as the 0.8.0 security review found. The decision stands.
+
+- **"Until the copy carries `types.json` and the files' times":** what the tab checks (`queryReady`, `packages/eidolon-core/src/read/queries.ts`) is that every note's text is in the copy and that `types.json`, where the vault has one, is too. The files' times are not part of the check; a run in the tab reads the times the copy has.
+- **"Both paths can be stopped":** a run stops between notes. The work on one note is bounded by its steps and size, not stopped midway.
+- **"4–5 s in a tab":** some text functions (`title`, `reverse`, `split`) cost more than the step they counted, so a run at the bound took 9 to 18 s in a tab. They now count their cost (#468), which brings such a run nearer the figure. The page stays responsive and Stop works either way.
