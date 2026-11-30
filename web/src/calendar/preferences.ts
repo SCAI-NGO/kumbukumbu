@@ -21,8 +21,16 @@ const untyped = api as unknown as { GET<T>(url: string): Answer<T>; PUT<T>(url: 
 
 const queryKey = ["calendar-preferences"];
 
-export const useCalendarPreferences = () =>
-  useQuery({ queryKey, queryFn: () => call(untyped.GET<CalendarPreferences>("/api/account/calendar")), staleTime: 60_000 });
+const read = () => call(untyped.GET<CalendarPreferences>("/api/account/calendar"));
+
+export const useCalendarPreferences = () => useQuery({ queryKey, queryFn: read, staleTime: 60_000 });
+
+/** The caller's zone as the server reads it (hers, else the server's), outside React: the queries run in the tab read
+ * now() in it. Offline, the one last read; never read, the browser's. */
+export async function callerZone(queryClient: QueryClient): Promise<string> {
+  const known = await queryClient.fetchQuery({ queryKey, queryFn: read, staleTime: 60_000 }).catch(() => queryClient.getQueryData<CalendarPreferences>(queryKey));
+  return known?.zone ?? known?.serverZone ?? browserZone();
+}
 
 const putZone = (zone: string | null, headers: Record<string, string> = {}) =>
   call(untyped.PUT<CalendarPreferences>("/api/account/calendar", { body: { zone }, headers }));

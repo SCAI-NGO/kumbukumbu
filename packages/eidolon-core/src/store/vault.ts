@@ -162,6 +162,7 @@ export class VaultMirror {
   /** The highest generation this tab has seen of the vault's head. */
   private lastG = 0;
   private onNotesDone: (() => void) | null = null;
+  private readonly listeners = new Set<(paths: readonly string[]) => void>();
   /** Purged, or its copy locked: nothing reads or writes through it any more. */
   private dropped = false;
 
@@ -227,6 +228,10 @@ export class VaultMirror {
   get tag(): string { return this.meta.tag; }
   get epoch(): string | undefined { return this.meta.epoch; }
   get name(): string | undefined { return this.meta.name; }
+  /** Every note's text is here (the first download's first part is done). */
+  get notesDone(): boolean { return this.meta.notesDone; }
+  /** When the vault last went through a check against Kumbu² to the end (ISO); null before the first. */
+  get lastSyncAt(): string | null { return this.state.lastSyncAt; }
   get metaKey(): string { return this.keys.meta; }
   get dataPrefix(): string { return this.keys.data; }
   private get stateKey(): string { return `${this.keys.data}s`; }
@@ -296,12 +301,15 @@ export class VaultMirror {
    * When a file held here was created and last changed (ms), as a query's file.ctime and file.mtime: Kumbu²'s times
    * while the bytes here are Kumbu²'s, this device's write while a change made here hasn't uploaded. A file made here
    * was created then; an older server's list names no times, so only the copy's own write is known. Null for a path
-   * whose bytes aren't here.
+   * whose bytes aren't here, unless Kumbu² named its times: then they are Kumbu²'s.
    */
   times(path: string): { created: number | null; modified: number } | null {
     const entry = this.entries.get(path);
-    if (entry?.local === undefined) return null;
-    const remote = entry.remote;
+    const remote = entry?.remote;
+    if (entry?.local === undefined) {
+      if (entry?.deleted === true || remote?.writtenAt === undefined) return null;
+      return { created: remote.createdAt !== undefined ? Date.parse(remote.createdAt) : null, modified: Date.parse(remote.writtenAt) };
+    }
     const created = remote?.createdAt !== undefined ? Date.parse(remote.createdAt) : remote === undefined ? entry.local.mtime : null;
     const same = remote?.writtenAt !== undefined && remote.version === entry.local.version;
     return { created, modified: same ? Date.parse(remote.writtenAt!) : entry.local.mtime };
@@ -317,8 +325,8 @@ export class VaultMirror {
 
   /** Another tab changed these paths: read them, and the state, again. */
   async refresh(paths: readonly string[]): Promise<void> {
-    await this.r.p.locks.run(this.r.lockName, async () => {
-      if (this.dropped) return;
+    const read = await this.r.p.locks.run(this.r.lockName, async () => {
+      if (this.dropped) return false;
       const head = await this.headNow();
       for (const path of paths) {
         const entry = await this.readEntry(head, path);
@@ -326,7 +334,22 @@ export class VaultMirror {
         else this.entries.set(path, entry);
       }
       this.state = (await this.readState(head)) ?? this.state;
+      return true;
     });
+    if (read) this.changed(paths);
+  }
+
+  /**
+   * Hears every path this tab's mirror of the vault takes in, whoever changed it: a download, a write here, another
+   * tab's write. For what this tab keeps beside the copy (the query Worker's files). Returns the way to stop listening.
+   */
+  listen(fn: (paths: readonly string[]) => void): () => void {
+    this.listeners.add(fn);
+    return () => void this.listeners.delete(fn);
+  }
+
+  private changed(paths: readonly string[]): void {
+    if (paths.length > 0) for (const fn of this.listeners) fn(paths);
   }
 
   // The engine's ports.
@@ -487,6 +510,9 @@ export class VaultMirror {
         else this.entries.set(path, entry);
       }
       if (done.some(Boolean)) this.r.channel.post({ type: "changed", vault: this.id, paths: paths.filter((_, i) => done[i]) });
+      return done;
+    }).then((done) => {
+      this.changed(paths.filter((_, i) => done[i]));
       return done;
     });
   }

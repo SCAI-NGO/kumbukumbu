@@ -285,7 +285,7 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
     /// for this run (queries UI plan §1). Throws <see cref="QueryError"/> for a call that can't run, and
     /// <see cref="OperationCanceledException"/> at the next row once <paramref name="ct"/> is cancelled.
     /// </summary>
-    public async Task<QueryRun?> RunAsync(VaultPath path, string? view, IReadOnlyDictionary<string, IReadOnlyList<string>> arguments, int? rows, CancellationToken ct, string? source = null)
+    public async Task<QueryRun?> RunAsync(VaultPath path, string? view, IReadOnlyDictionary<string, IReadOnlyList<string>> arguments, int? rows, CancellationToken ct, string? source = null, int? block = null, RunSort? sort = null)
     {
         QueryNote? note;
         if (Query.IsBaseFile(path.Value)) note = await BaseFileAsync(path, ct);
@@ -293,7 +293,7 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
         if (note is null) return null;
         // The text being edited, as this note: read only once the note itself is the caller's to read.
         if (source is not null) note = Query.IsBaseFile(path.Value) ? new QueryNote(note.Path, source, NoProperties) : NoteOf(path, source);
-        var (result, query, vault, types) = await RunAsync(path, note, view, arguments, rows, ct);
+        var (result, query, vault, types) = await RunAsync(path, note, view, arguments, rows, ct, block, sort);
         var files = vault.Keys.Select(n => n.Path).ToHashSet(StringComparer.Ordinal);
         var run = QueryRun.From(result, query.ViewNames, files.Contains);
         return run with { Warnings = [.. run.Warnings, .. MismatchWarnings(query, vault, types)] };
@@ -302,9 +302,10 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
     // One run, for the shell and the app alike: the vault read with its declared types, the query note as this with its
     // row's size and times, and the vectors for meaning.
     private async Task<(QueryResult Result, Query Query, Dictionary<QueryNote, VaultPath> Vault, IReadOnlyDictionary<string, PropertyType> Types)> RunAsync(
-        VaultPath path, QueryNote note, string? view, IReadOnlyDictionary<string, IReadOnlyList<string>> given, int? rows, CancellationToken ct)
+        VaultPath path, QueryNote note, string? view, IReadOnlyDictionary<string, IReadOnlyList<string>> given, int? rows, CancellationToken ct, int? block = null, RunSort? sort = null)
     {
         var query = Query.Read(note);
+        if (block is { } index) query = query.Block(index);
         // Before anything is read or sent: a text that may not go to the provider fails here.
         var text = query.Meaning is null ? null : query.MeaningText(given);
         query.CheckView(view);
@@ -312,9 +313,12 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
         var vault = await VaultAsync(path, types, query.Mentions("ctime") || query.Mentions("mtime"), ct);
         // The query note as this, with its size and times as its row has them.
         if (vault.Keys.FirstOrDefault(n => n.Path == note.Path) is { } row)
+        {
             query = Query.Read(new QueryNote(note.Path, note.Content, note.Properties, row.Size, row.Created, row.Modified));
+            if (block is { } again) query = query.Block(again);
+        }
         var vectors = query.Meaning is { } meaning ? await VectorsAsync(path, meaning, text!, vault, ct) : null;
-        return (query.Run(view, given, vault.Keys, await LocalNowAsync(ct), ct, vectors, rows), query, vault, types);
+        return (query.Run(view, given, vault.Keys, await LocalNowAsync(ct), ct, vectors, rows, sort), query, vault, types);
     }
 
     // The text's vector and each file's, by its path in the vault as the query reads it.
