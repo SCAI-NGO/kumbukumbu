@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { computeNote, computeTables, rawOf, referencesColumn, renameInFormula, type TableSource } from "./tableFormulas";
+import { computeNote, computeTables, rawOf, referencesColumn, renameInFormula, renameReferences, tableSource, writeValues, type TableSource } from "./tableFormulas";
+import { parseTable, serialiseTable } from "./tableModel";
 
 const NOW = "2026-11-30T12:00:00";
 
@@ -207,5 +208,21 @@ describe("a note's tables", () => {
 
   it("computes nothing for a note without formulas or summaries", () => {
     expect(computeNote("| a |\n|---|\n| 1 |", NOW).results).toBeNull();
+  });
+});
+
+describe("writing computed values", () => {
+  const text = ["<!-- kumbu:table", "formulas:", '  C: "A * 2"', "  E: \"nothing\"", "-->", "| A | C | E |", "|---|---|---|", "| 1 |  2 | |", "| 3 | 5 | x |"].join("\n");
+
+  it("writes each formula cell's value as its raw value, an error as an empty cell, and leaves unchanged rows' lines alone", () => {
+    const table = parseTable(text);
+    const [result] = computeTables([tableSource(table, null)], { content: text, now: NOW });
+    const lines = serialiseTable(writeValues(table, result)).split("\n");
+    expect(lines.slice(-2)).toEqual(["| 1 |  2 | |", "| 3 | 6 |  |"]);
+  });
+
+  it("renames a column's references in every formula of the table", () => {
+    const table = renameReferences(parseTable(text), "A", "Amount");
+    expect(table.columns[1].formula).toBe("Amount * 2");
   });
 });

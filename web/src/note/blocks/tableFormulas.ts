@@ -17,7 +17,7 @@ import { NULL, dateValue, errorValue, listValue, numberValue, objectValue, textV
 import { localTime } from "eidolon-core/read/queries";
 import { blockText, tableBlocks, type Block } from "./blockAt";
 import { dateOf, parseFormat, rawNumber } from "./columnFormats";
-import { parseTable, type Table } from "./tableModel";
+import { parseTable, setCell, type Table } from "./tableModel";
 
 /** One table of the note as written: its block id, header, body cells, and its settings' column sections. */
 export type TableSource = {
@@ -400,4 +400,23 @@ export function computeNote(source: string, now = localTime(Date.now(), Intl.Dat
   if (!tables.some((t) => t.table.columns.some((c) => c.formula || c.summary))) return { tables, results: null };
   const results = computeTables(tables.map((t) => tableSource(t.table, t.id)), { content: source, now });
   return { tables, results };
+}
+
+/** The table with its formula columns' cells holding their computed values as raw values, an error as an empty cell (spec
+ * §5); a row whose values didn't change keeps its line. */
+export function writeValues(table: Table, result: TableResult): Table {
+  let next = table;
+  table.columns.forEach((col, c) => {
+    if (!col.formula) return;
+    result.cells.forEach((row, r) => {
+      const raw = rawOf(row[c]);
+      if (next.rows[r + 1].cells[c] !== raw) next = setCell(next, r + 1, c, raw);
+    });
+  });
+  return next;
+}
+
+/** The table with every reference of its formulas to column `from` renamed to `to` (spec §7). */
+export function renameReferences(table: Table, from: string, to: string): Table {
+  return { ...table, columns: table.columns.map((col) => (col.formula ? { ...col, formula: renameInFormula(col.formula, from, to) } : col)) };
 }
