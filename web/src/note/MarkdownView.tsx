@@ -10,7 +10,7 @@ import { fileKindOf, fileUrl, inVault, isAttachment, namesKnownFormat, titleOf, 
 import { fileKindIcon } from "../components/fileKindIcon";
 import { download } from "../data/exportUrl";
 import { useErrorTextFor } from "../discreet/errorText";
-import { remarkTableFormats } from "./blocks/remarkTableFormats";
+import { rehypeTableFoot, remarkTableFormats } from "./blocks/remarkTableFormats";
 import { remarkHideBlockIds } from "../reader/blockIds";
 import { drawing } from "../reader/diagramSize";
 import MermaidDiagram from "../reader/MermaidDiagram";
@@ -621,7 +621,7 @@ const components: Components = {
   },
   table: ({ node, ...props }) => (
     <div {...useLines(node)} className="my-3 overflow-x-auto">
-      <table className="border-collapse text-[15px] [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-1 [&_th]:text-left" {...props} />
+      <table className="border-collapse text-[15px] [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_tfoot_td]:border-t-2 [&_tfoot_td]:font-semibold" {...props} />
     </div>
   ),
   // react-markdown's default urlTransform already drops dangerous protocols (javascript: and the like).
@@ -691,7 +691,8 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
     () =>
       [
         remarkGfm,
-        // Before the wiki links, which show raw HTML as text: a table's settings comment shows nothing.
+        // Before the wiki links, which show raw HTML as text: a table's settings comment shows nothing, and its formulas
+        // show their values.
         remarkTableFormats,
         // The prepared source keeps the original's offsets and lines, so positions, links and tags hold.
         ...(math ? [math.remarkMath, [remarkRestoreDollars, { original: source }]] : []),
@@ -725,6 +726,7 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
   const footnotes = useMemo(() => ({ prefix, root }), [prefix]);
   // The back link's arrow in text presentation: no colour emoji.
   const rehypeOptions = useMemo(() => ({ clobberPrefix: prefix, footnoteBackContent: "↩︎" }), [prefix]);
+  const rehypePlugins = useMemo(() => [...(math?.rehypePlugins ?? []), rehypeTableFoot], [math]);
   // An embedded note's diagrams count with the note's.
   const outer = useContext(DiagramSlots);
   const slots = useMemo(() => outer ?? new Set<string>(), [outer]);
@@ -734,7 +736,7 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
       <NoteContext.Provider value={context}>
         <FootnoteContext.Provider value={footnotes}>
           <div ref={root} className="text-[16px] leading-[1.6] break-words text-text-body">
-            <ReactMarkdown remarkPlugins={remarkPlugins as never} rehypePlugins={math?.rehypePlugins} remarkRehypeOptions={rehypeOptions} components={components}>
+            <ReactMarkdown remarkPlugins={remarkPlugins as never} rehypePlugins={rehypePlugins as never} remarkRehypeOptions={rehypeOptions} components={components}>
               {math ? prepared.source : source}
             </ReactMarkdown>
           </div>

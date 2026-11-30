@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { readSettings, writeSettings } from "./tableSettings";
+import { readSettings, writeSettings as write, type Settings, type Written } from "./tableSettings";
+
+const writeSettings = (old: Settings | null, formats: [string, string][], rest: Partial<Written> = {}) =>
+  write(old, { formats, formulas: old?.formulas ?? [], summaries: old?.summaries ?? [], ...rest });
 
 describe("a table's settings comment", () => {
   it("reads the formats by column name, plain or quoted, and keeps every section", () => {
@@ -39,5 +42,31 @@ describe("a table's settings comment", () => {
   it("reads back what it wrote", () => {
     const formats: [string, string][] = [["Name with \"quote\"", "number"], ["#tag", "date"], ["a\\b", "percent:1"]];
     expect(readSettings(writeSettings(null, formats)!)!.formats).toEqual(formats);
+  });
+
+  it("reads and writes formulas and summaries, a formula double-quoted, new sections in the editor's order", () => {
+    const s = readSettings(["chart:", "  type: bar", "formats:", "  Hours: number", "formulas:", '  Balance: "(prev.Balance || 0) + Hours - row[\\"Target\\"]"', "summaries:", "  Hours: Sum"])!;
+    expect(s.formulas).toEqual([["Balance", '(prev.Balance || 0) + Hours - row["Target"]']]);
+    expect(s.summaries).toEqual([["Hours", "Sum"]]);
+    expect(write(s, { formats: [["Hours", "number"]], formulas: s.formulas, summaries: [["Hours", "Sum"], ["Balance", "values.last()"]] })).toEqual([
+      "chart:",
+      "  type: bar",
+      "formats:",
+      "  Hours: number",
+      "formulas:",
+      '  Balance: "(prev.Balance || 0) + Hours - row[\\"Target\\"]"',
+      "summaries:",
+      "  Hours: Sum",
+      '  Balance: "values.last()"',
+    ]);
+    expect(write(null, { formats: [], formulas: [["B", "A * 2"]], summaries: [] })).toEqual(["formulas:", '  B: "A * 2"']);
+    expect(write(readSettings(["summaries:", "  A: Sum"]), { formats: [["A", "number"]], formulas: [["B", "A"]], summaries: [["A", "Sum"]] })).toEqual([
+      "formats:",
+      "  A: number",
+      "formulas:",
+      "  B: A",
+      "summaries:",
+      "  A: Sum",
+    ]);
   });
 });

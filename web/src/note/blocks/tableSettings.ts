@@ -2,8 +2,9 @@
 
 /**
  * A table's settings comment (block editors spec §4.7, ADR 0052): `<!-- kumbu:table`, a few lines of YAML, `-->`,
- * directly above the header. Its top-level keys are sections; `formats` maps column names to formats, and every other
- * section is kept line for line, for what later features write there. No YAML library: the subset is a map of maps of
+ * directly above the header. Its top-level keys are sections; `formats`, `formulas` and `summaries` map column names to a
+ * column's format, formula and summary (table formulas spec §2), and every other section is kept line for line, for what
+ * later features write there. No YAML library: the subset is a map of maps of
  * one-line values, as the editor writes it.
  */
 
@@ -18,7 +19,14 @@ export type Settings = {
   sections: { key: string; lines: string[] }[];
   /** The `formats` section read: a column's name and its entry. */
   formats: [string, string][];
+  /** The `formulas` and `summaries` sections read, the same way. */
+  formulas: [string, string][];
+  summaries: [string, string][];
 };
+
+/** The sections read as maps of column names. */
+export const COLUMN_SECTIONS = ["formats", "formulas", "summaries"] as const;
+export type ColumnSection = (typeof COLUMN_SECTIONS)[number];
 
 export const isOpen = (line: string) => line.trimEnd() === OPEN;
 export const isClose = (line: string) => line.trim() === CLOSE;
@@ -57,14 +65,15 @@ export function readSettings(body: string[]): Settings | null {
     else if (/^[ \t]/.test(line) && sections.length && sections[sections.length - 1].key !== "") sections[sections.length - 1].lines.push(line);
     else return null;
   }
-  const formats: [string, string][] = [];
-  for (const line of sections.find((s) => s.key === "formats")?.lines.slice(1) ?? []) {
-    if (line.trim() === "" || /^[ \t]*#/.test(line)) continue;
-    const pair = entryOf(line);
-    if (!pair) return null;
-    formats.push(pair);
-  }
-  return { sections, formats };
+  const read: Record<ColumnSection, [string, string][]> = { formats: [], formulas: [], summaries: [] };
+  for (const name of COLUMN_SECTIONS)
+    for (const line of sections.find((s) => s.key === name)?.lines.slice(1) ?? []) {
+      if (line.trim() === "" || /^[ \t]*#/.test(line)) continue;
+      const pair = entryOf(line);
+      if (!pair) return null;
+      read[name].push(pair);
+    }
+  return { sections, ...read };
 }
 
 /** A column's name as a key: plain where YAML reads it back as the same text, else double-quoted. */
@@ -73,21 +82,42 @@ export function key(name: string) {
   return plain ? name : `"${name.replace(/["\\]/g, "\\$&")}"`;
 }
 
+/** A value as the editor writes it: plain where it reads back as itself, else double-quoted (a formula, as a rule). */
+function scalar(v: string) {
+  return /^[\w.:-]+$/.test(v) && !/^(true|false|null|yes|no|on|off|y|n|~)$/i.test(v) ? v : `"${v.replace(/["\\]/g, "\\$&")}"`;
+}
+
+/** What the editor writes of a table's settings: each column section's entries, and the `chart` section's lines. */
+export type Written = Record<ColumnSection, [string, string][]> & {
+  /** null takes the section out, undefined keeps it as it was. */
+  chart?: string[] | null;
+};
+
 /**
- * The comment's body with `formats` as given (text formats left out), and the `chart` section's lines where given (null
- * takes it out, undefined keeps it as it was), the other sections as they were; null where no section is left, and the
- * table has no comment.
+ * The comment's body with the column sections as given (empty entries and text formats left out) and the `chart`
+ * section's lines, the other sections as they were; new sections in the order formats, formulas, summaries, chart. Null
+ * where no section is left, and the table has no comment.
  */
-export function writeSettings(old: Settings | null, formats: [string, string][], chart?: string[] | null): string[] | null {
-  const own = formats.filter(([, e]) => e !== "" && e !== "text");
-  const section = own.length ? { key: "formats", lines: ["formats:", ...own.map(([n, e]) => `  ${key(n)}: ${e}`)] } : null;
-  const chartSection = chart ? { key: "chart", lines: chart } : null;
-  let sections = (old?.sections ?? []).flatMap((s) => (s.key === "formats" ? (section ? [section] : []) : [s]));
-  if (section && !sections.includes(section)) sections.unshift(section);
-  if (chart !== undefined) {
-    sections = sections.flatMap((s) => (s.key === "chart" ? (chartSection ? [chartSection] : []) : [s]));
-    if (chartSection && !sections.includes(chartSection)) sections.push(chartSection);
+export function writeSettings(old: Settings | null, written: Written): string[] | null {
+  let sections = old?.sections.slice() ?? [];
+  const place = (name: string, lines: string[] | null, before: string[]) => {
+    const at = sections.findIndex((s) => s.key === name);
+    if (at >= 0) {
+      sections = lines ? sections.map((s, i) => (i === at ? { key: name, lines } : s)) : sections.filter((_, i) => i !== at);
+      return;
+    }
+    if (!lines) return;
+    // A new section goes before the first of those that follow it in the editor's order, else last.
+    const next = sections.findIndex((s) => before.includes(s.key));
+    sections.splice(next === -1 ? sections.length : next, 0, { key: name, lines });
+  };
+  const order = [...COLUMN_SECTIONS, "chart"];
+  for (const name of COLUMN_SECTIONS) {
+    const own = written[name].filter(([, e]) => e !== "" && !(name === "formats" && e === "text"));
+    const lines = own.length ? [`${name}:`, ...own.map(([n, e]) => `  ${key(n)}: ${name === "formats" ? e : scalar(e)}`)] : null;
+    place(name, lines, order.slice(order.indexOf(name) + 1));
   }
+  if (written.chart !== undefined) place("chart", written.chart, []);
   if (!sections.some((s) => s.key !== "")) return null;
   return sections.flatMap((s) => s.lines);
 }
