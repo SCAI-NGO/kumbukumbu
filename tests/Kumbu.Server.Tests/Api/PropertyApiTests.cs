@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Net;
 using System.Text.Json.Nodes;
+using Kumbu.Server.Accounts;
 using Kumbu.Server.Sharing;
 using Kumbu.Server.Tests.Sharing;
 
@@ -106,6 +107,23 @@ public sealed class PropertyApiTests(KumbuAppFactory app)
         Assert.Equal(["summary", "description"], Names(await RestClient.JsonAsync(await member.GetAsync("/api/vaults/Team/properties/semantic"))));
     }
 
+    /// <summary>Her sessions only, as the vault's provider: no key of hers, whatever its right or kind, widens what the
+    /// provider receives (security audit 0.8.0, L8-18).</summary>
+    [Theory]
+    [InlineData(KeyRight.Read, ApiKeyKind.Agent)]
+    [InlineData(KeyRight.Write, ApiKeyKind.Agent)]
+    [InlineData(KeyRight.Maintain, ApiKeyKind.Device)]
+    public async Task A_key_doesnt_change_the_semantic_list(KeyRight right, ApiKeyKind kind)
+    {
+        var user = await RestClient.NewAsync(app.PublicApi, "Work");
+        var key = await user.KeyAsync("agent", right, kind);
+
+        using var changed = await user.SendAsync(HttpMethod.Put, "/api/vaults/Work/properties/semantic", new { properties = new[] { "diagnosis" } }, bearer: key);
+
+        Assert.Equal(HttpStatusCode.Forbidden, changed.StatusCode);
+        Assert.Equal(["summary", "description"], Names(await RestClient.JsonAsync(await user.GetAsync("/api/vaults/Work/properties/semantic"))));
+    }
+
     [Theory]
     [InlineData("tags")]
     [InlineData("")]
@@ -155,15 +173,22 @@ public sealed class PropertyApiTests(KumbuAppFactory app)
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    [Fact]
-    public async Task A_reader_cant_set_a_type()
+    [Theory]
+    [InlineData(MemberRole.Read, "read-only")]
+    [InlineData(MemberRole.Write, "structural")]
+    public async Task Only_those_who_may_maintain_the_vault_set_a_type(MemberRole role, string code)
     {
         var owner = await RestClient.NewAsync(app.PublicApi, "Work");
-        var reader = await RestClient.NewAsync(app.PublicApi, "Own");
-        await owner.ShareWithAsync(reader, "Team", MemberRole.Read);
+        var member = await RestClient.NewAsync(app.PublicApi, "Own");
+        await owner.ShareWithAsync(member, "Team", role);
+        var maintainer = await RestClient.NewAsync(app.PublicApi, "Mine");
+        await owner.ShareWithAsync(maintainer, "Team", MemberRole.Maintain);
 
-        using var response = await reader.SendAsync(HttpMethod.Put, "/api/vaults/Team/properties/rating/type", new { type = "number" });
+        using var refused = await member.SendAsync(HttpMethod.Put, "/api/vaults/Team/properties/rating/type", new { type = "number" });
+        using var set = await maintainer.SendAsync(HttpMethod.Put, "/api/vaults/Team/properties/rating/type", new { type = "number" });
 
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.Equal(code, (await RestClient.JsonAsync(refused))["code"]!.GetValue<string>());
+        Assert.Equal(HttpStatusCode.NoContent, set.StatusCode);
     }
 }

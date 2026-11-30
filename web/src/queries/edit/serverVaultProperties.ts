@@ -5,7 +5,7 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { api, call, HttpError } from "../../api/client";
-import { useLevel } from "../../api/notes";
+import { atLeast, useLevel } from "../../api/notes";
 import type { VaultPropertiesPort, VaultProperty } from "./vaultProperties";
 
 type Answer<T> = Promise<{ data?: T; error?: unknown; response: Response }>;
@@ -14,7 +14,8 @@ const untyped = api as unknown as { GET<T>(url: string, init: Init): Answer<T>; 
 
 type Semantic = { name: string; embedded: number; total: number };
 
-export const READER_REFUSAL = "You can read this vault; changing a type needs write access.";
+/** A property's type is the vault's, read by every member's queries: it takes `maintain` to change, as the server says. */
+export const TYPE_REFUSAL = "Only those who may maintain this vault change its property types: every query here reads its properties by them.";
 export const OWNER_ONLY = "Only the vault's owner chooses which properties are searched by meaning.";
 
 const semanticList = (vault: string) => call(untyped.GET<Semantic[]>("/api/vaults/{vault}/properties/semantic", { params: { path: { vault } } }));
@@ -32,7 +33,7 @@ async function putSemantic(vault: string, properties: string[]) {
 const putType = (vault: string, name: string, type: string) =>
   call(untyped.PUT<void>("/api/vaults/{vault}/properties/{name}/type", { params: { path: { vault, name } }, body: { type } }));
 
-/** The port the app runs with: reading is for every reader of the vault, changing a type for a writer. */
+/** The port the app runs with: reading is for every reader of the vault, changing a type for those who may maintain it. */
 export function serverVaultProperties(queryClient: QueryClient): VaultPropertiesPort {
   return {
     use(vault) {
@@ -44,7 +45,7 @@ export function serverVaultProperties(queryClient: QueryClient): VaultProperties
       });
       const level = useLevel(vault);
       const properties = useMemo(() => (answer.data ? new Map(answer.data.map((p) => [p.name, p])) : null), [answer.data]);
-      return { properties, refusal: level === "read" ? READER_REFUSAL : null };
+      return { properties, refusal: atLeast(level, "maintain") ? null : TYPE_REFUSAL };
     },
     async setType(vault, name, type) {
       const listed = (await semanticList(vault)).map((s) => s.name);

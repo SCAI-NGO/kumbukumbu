@@ -93,6 +93,39 @@ public static class PropertyTypes
         }
     }
 
+    /// <summary>The largest <c>types.json</c> written: some thousands of declarations, far more than a vault has
+    /// properties, and small enough that reading it for every query costs nothing (security audit 0.8.0, L8-24).</summary>
+    public const int MaxFileBytes = 256 * 1024;
+
+    /// <summary>The <see cref="Problem"/> of a file over <see cref="MaxFileBytes"/>.</summary>
+    public const string TooLarge = "is larger than 256 KB, the limit for the vault's property types";
+
+    /// <summary>Why <paramref name="bytes"/> can't be the vault's <c>types.json</c>, or null: it is written as Obsidian
+    /// reads it, a JSON object whose <c>types</c> (if any) maps names to Obsidian's type names, so a write can't leave
+    /// the vault's queries reading nothing by accident, nor something no query understands.</summary>
+    public static string? Problem(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length > MaxFileBytes) return TooLarge;
+        try
+        {
+            using var document = JsonDocument.Parse(bytes.ToArray());
+            if (document.RootElement.ValueKind != JsonValueKind.Object) return "isn't a JSON object; Obsidian's file is {\"types\": {\"due\": \"date\"}}";
+            if (!document.RootElement.TryGetProperty("types", out var types)) return null;
+            if (types.ValueKind != JsonValueKind.Object) return "has types that aren't a JSON object of names and types";
+            foreach (var property in types.EnumerateObject())
+            {
+                if (property.Value.ValueKind != JsonValueKind.String || !Names.ContainsKey(property.Value.GetString()!))
+                    return $"declares {property.Name} as {property.Value.GetRawText()}, not a type: {string.Join(", ", TypeNames.SkipLast(1))} or {TypeNames[^1]}";
+            }
+
+            return null;
+        }
+        catch (JsonException e)
+        {
+            return $"isn't JSON: {e.Message}";
+        }
+    }
+
     /// <summary>The names Obsidian writes in types.json.</summary>
     public static IReadOnlyList<string> TypeNames { get; } = ["text", "multitext", "number", "checkbox", "date", "datetime", "aliases", "tags"];
 
