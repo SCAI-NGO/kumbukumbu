@@ -32,8 +32,8 @@ summaries:
 ^december
 ```
 
-- `formulas` maps a column's name to its formula, and `summaries` maps it to a summary. A summary is either one of Bases' names (`Sum`, `Average`, `Min`, `Max`, `Median`, `Range`, `Stddev`, `Earliest`, `Latest`, `Empty`, `Filled`, `Unique`, `Checked`, `Unchecked`) or a formula over `values`, the column's values in note order. The table editor writes a formula as a double-quoted YAML scalar. The subset `tableSettings.ts` reads (§4.7) takes that already.
-- **The block id** below the table (`^december`, Obsidian's syntax, which Kumbu² already reads and hides) names the table for other tables in the note. *Why the block id:* it is the existing standard, and `[[Note#^december]]` links to the same table, which will keep cross-note references (§9) in the same naming.
+- `formulas` maps a column's name to its formula, and `summaries` maps it to a summary. A summary is either one of Bases' names (`Sum`, `Average`, `Min`, `Max`, `Median`, `Range`, `Stddev`, `Earliest`, `Latest`, `Empty`, `Filled`, `Unique`, `Checked`, `Unchecked`; `Earliest` and `Latest`, which a base doesn't have yet, only here) or a formula over `values`, the column's values in note order. The table editor writes a formula as a double-quoted YAML scalar. The subset `tableSettings.ts` reads (§4.7) takes that already.
+- **The block id** below the table (`^december`, Obsidian's syntax, on the line right below or after one blank line; Read mode hides it, the row GFM makes of it included) names the table for other tables in the note. *Why the block id:* it is the existing standard, and `[[Note#^december]]` links to the same table, which will keep cross-note references (§9) in the same naming.
 
 ## 3. The language
 
@@ -44,6 +44,7 @@ It is the Bases expression language, run by the same engine (`eidolon-core`'s ev
 - **`this`**, the note the table is in: its properties (`this.rate`), as in a base.
 - **`tables.<id>`** (or `tables["id"]` for an id with a `-`): another table of the same note, by its block id (the maintainer, 2026-11-30: the object syntax). It has `rows` (its rows as objects, in note order), `summary` (its summary row as an object), and its columns as lists by name (`tables.november.Balance.last()`). A column named `rows` or `summary` is reached through `rows` (`tables.x.rows.map(value["rows"])`).
 - **Lambdas** (`value`, `index`, `acc`), as in a base.
+- **`first()` and `last()`** on a list, which the language gains for both engines (found while building, 2026-11-30: Obsidian's reference has no way to the last item shorter than `list[list.length - 1]`). A conformance case marks them as Kumbu²'s own (`source: kumbu`).
 
 A name that is no column is an error value ("No column 'Hourz'"), shown in its cells as Bases shows one (§6).
 
