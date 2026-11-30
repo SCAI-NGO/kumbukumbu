@@ -14,7 +14,10 @@ import { ExpressionParser } from "eidolon-core/query/parser";
 import { Properties } from "eidolon-core/query/properties";
 import { SUMMARIES } from "eidolon-core/query/summaries";
 import { NULL, dateValue, errorValue, listValue, numberValue, objectValue, textValue, type Value } from "eidolon-core/query/value";
+import { localTime } from "eidolon-core/read/queries";
+import { blockText, tableBlocks, type Block } from "./blockAt";
 import { dateOf, parseFormat, rawNumber } from "./columnFormats";
+import { parseTable, type Table } from "./tableModel";
 
 /** One table of the note as written: its block id, header, body cells, and its settings' column sections. */
 export type TableSource = {
@@ -29,6 +32,13 @@ export type TableSource = {
 /** A table computed: every cell's value (formula columns computed, the others read), and the summary row (null where a
  * column has none). */
 export type TableResult = { cells: Value[][]; summary: (Value | null)[] };
+
+// Obsidian's summaries of dates, which a base doesn't have yet: the earliest and latest of a column's dates.
+const datesOf = (values: readonly Value[]) => values.filter((v): v is Extract<Value, { kind: "date" }> => v.kind === "date").sort((a, b) => (a.moment < b.moment ? -1 : a.moment > b.moment ? 1 : 0));
+const DATES = new Map([
+  ["Earliest", { gives: (v: readonly Value[]) => datesOf(v)[0] ?? NULL }],
+  ["Latest", { gives: (v: readonly Value[]) => datesOf(v).at(-1) ?? NULL }],
+]);
 
 /** Names a formula sees that aren't columns. */
 const SPECIAL = new Set(["prev", "row", "tables", "this"]);
@@ -272,7 +282,7 @@ function computeTable(
     if (s === undefined || s === "") return null;
     if (stopped !== null) return errorValue(stopped);
     const column = cells.map((row) => row[c]);
-    const builtIn = SUMMARIES.get(s);
+    const builtIn = SUMMARIES.get(s) ?? DATES.get(s);
     if (builtIn) return builtIn.gives(column);
     try {
       const expr = evaluator.compile(s);
@@ -356,4 +366,38 @@ export function referencesColumn(formula: string, id: string, column: string): b
     return !found;
   });
   return found;
+}
+
+/** A table of a note: where it is, its model, its block id (on the line below it, or after one blank line), and the line
+ * of its header (from 1, as remark counts). */
+export type NoteTable = { block: Block; table: Table; id: string | null; headerLine: number };
+
+const idLine = /^(?:[ \t]*>)*[ \t]*\^([A-Za-z0-9-]+)[ \t]*$/;
+const blankLine = /^(?:[ \t]*>)*[ \t]*\r?$/;
+
+export function noteTables(source: string): NoteTable[] {
+  const lines = source.split("\n");
+  return tableBlocks(source).map((block) => {
+    const table = parseTable(blockText(source, block));
+    const first = source.slice(0, block.start).split("\n").length - 1;
+    const last = first + (table.settings?.lines.length ?? 0) + table.rows.length;
+    const below = idLine.exec(lines[last + 1] ?? "") ?? (blankLine.test(lines[last + 1] ?? "x") ? idLine.exec(lines[last + 2] ?? "") : null);
+    return { block, table, id: below?.[1] ?? null, headerLine: first + (table.settings?.lines.length ?? 0) + 1 };
+  });
+}
+
+/** A table's model as the formulas read it. */
+export function tableSource(table: Table, id: string | null): TableSource {
+  const header = table.rows[0].cells;
+  const of = (key: "format" | "formula" | "summary") =>
+    table.columns.flatMap((c, i): [string, string][] => (c[key] ? [[header[i], c[key]!]] : []));
+  return { id, header, rows: table.rows.slice(1).map((r) => r.cells), formats: of("format"), formulas: of("formula"), summaries: of("summary") };
+}
+
+/** Every table of a note computed, at the reader's clock; null results where a note has no formulas or summaries. */
+export function computeNote(source: string, now = localTime(Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone)) {
+  const tables = noteTables(source);
+  if (!tables.some((t) => t.table.columns.some((c) => c.formula || c.summary))) return { tables, results: null };
+  const results = computeTables(tables.map((t) => tableSource(t.table, t.id)), { content: source, now });
+  return { tables, results };
 }

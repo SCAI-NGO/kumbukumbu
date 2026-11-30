@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { computeTables, rawOf, referencesColumn, renameInFormula, type TableSource } from "./tableFormulas";
+import { computeNote, computeTables, rawOf, referencesColumn, renameInFormula, type TableSource } from "./tableFormulas";
 
 const NOW = "2026-11-30T12:00:00";
 
@@ -170,5 +170,42 @@ describe("renaming a column in a formula", () => {
     expect(referencesColumn("tables.december.Hours.last()", "december", "Hours")).toBe(true);
     expect(referencesColumn('tables["december"].rows', "december", "Hours")).toBe(false);
     expect(referencesColumn("Hours", "december", "Hours")).toBe(false);
+  });
+});
+
+describe("a note's tables", () => {
+  const note = [
+    "---",
+    "rate: 2",
+    "---",
+    "<!-- kumbu:table",
+    "formulas:",
+    "  Balance: \"(prev.Balance || 0) + Hours\"",
+    "-->",
+    "| Day | Hours | Balance |",
+    "|---|--:|--:|",
+    "| 1 | 8 | |",
+    "| 2 | 7 | |",
+    "^november",
+    "",
+    "> <!-- kumbu:table",
+    "> formulas:",
+    ">   Carry: \"tables.november.Balance.last() * this.rate\"",
+    "> -->",
+    "> | Day | Carry |",
+    "> |---|---|",
+    "> | 1 | |",
+    ">",
+    "> ^december",
+  ].join("\n");
+
+  it("finds each table with its block id and header line, and computes them", () => {
+    const { tables, results } = computeNote(note, NOW);
+    expect(tables.map((t) => [t.id, t.headerLine])).toEqual([["november", 8], ["december", 18]]);
+    expect(results!.map((r) => r.cells.map((row) => row.map(rawOf)))).toEqual([[["1", "8", "8"], ["2", "7", "15"]], [["1", "30"]]]);
+  });
+
+  it("computes nothing for a note without formulas or summaries", () => {
+    expect(computeNote("| a |\n|---|\n| 1 |", NOW).results).toBeNull();
   });
 });

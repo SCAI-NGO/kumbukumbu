@@ -174,6 +174,12 @@ export function blocksAt(source: string, from: number, to = from): Block[] {
     .map((f) => f.block);
 }
 
+/** The note's tables, in note order. */
+export function tableBlocks(source: string): Block[] {
+  if (last?.source !== source) last = { source, found: find(source) };
+  return last.found.filter((f) => f.block.kind === "table").map((f) => f.block).sort((a, b) => a.start - b.start);
+}
+
 /** The innermost block that holds the selection, or null (spec §3.2). */
 export const blockAt = (source: string, from: number, to = from): Block | null => blocksAt(source, from, to).at(-1) ?? null;
 
