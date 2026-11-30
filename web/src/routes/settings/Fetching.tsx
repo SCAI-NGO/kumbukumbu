@@ -115,7 +115,13 @@ export default function Fetching() {
   const close = () => {
     setFocus(opened?.site && view?.sites.some((s) => s.id === opened.site!.id) ? editId(opened.site) : addId);
     setOpened(null);
-    if (params.has("add") || params.has("path")) setParams({}, { replace: true });
+    if (params.has("add") || params.has("path")) {
+      // A confirmation the form was opened from stays, to be confirmed with the site now allowed.
+      const kept = new URLSearchParams(params);
+      kept.delete("add");
+      kept.delete("path");
+      setParams(kept, { replace: true });
+    }
   };
 
   return (
@@ -240,7 +246,17 @@ function SourceConfirm({ path, onDone }: { path: string; onDone(): void }) {
               <dt className={labelClass}>With</dt>
               <dd className="text-text-body">
                 {!site ? (
-                  "None of your sites: it can't run until you allow its host."
+                  <>
+                    None of your sites: it can't run until you allow its host.
+                    {host && (
+                      <>
+                        {" "}
+                        <Link to={`?${new URLSearchParams({ confirm: path, add: host })}`} className="text-accent underline">
+                          Allow {host}
+                        </Link>
+                      </>
+                    )}
+                  </>
                 ) : site.anyHost ? (
                   "Any public site, without a key."
                 ) : (
@@ -410,9 +426,11 @@ const lines = (text: string) =>
     .map((l) => l.trim())
     .filter(Boolean);
 
-/** The server's refusal of a kept value that would go to a new host or port: the header's name. */
-const valueAgain = (error: unknown) =>
-  error instanceof HttpError && error.status === 400 ? /^Enter the value of (.+?) again/.exec(error.message)?.[1] : undefined;
+/** The server's refusal of kept values that would go to a new host or port: the names of every header it asks for. */
+const valuesAgain = (error: unknown) => {
+  const names = error instanceof HttpError && error.status === 400 ? /^Enter the values? of (.+?) again/.exec(error.message)?.[1] : undefined;
+  return names?.split(/, | and /) ?? [];
+};
 
 /**
  * The field a refusal of the site is about, told by the server's sentence (`FetchSites.Normalise`, `CheckOverlap`): its
@@ -449,7 +467,7 @@ function SiteForm({ opened, onDone }: { opened: Opened; onDone(): void }) {
   );
   const [expanded, setExpanded] = useState(() => !(rows.length === 0 || (rows.length === 1 && isBearer(rows[0]))));
   const [valueError, setValueError] = useState<{
-    key: number;
+    keys: number[];
     text: string;
   } | null>(null);
   const [focus, setFocus] = useState<string | null>(`${id}-hosts`);
@@ -470,18 +488,19 @@ function SiteForm({ opened, onDone }: { opened: Opened; onDone(): void }) {
   const save = useMutation({
     mutationFn: (body: FetchSiteRequest) => (site ? editFetchSite(site.id, body) : addFetchSite(body)),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: fetchSitesKey });
+      // A confirmation open beside the form shows the site it now runs with.
+      await Promise.all([queryClient.invalidateQueries({ queryKey: fetchSitesKey }), queryClient.invalidateQueries({ queryKey: ["fetch-source"] })]);
       onDone();
     },
     onError: (error) => {
       const field = fieldOf(error);
       if (field) return setFocus(`${id}-${field}`);
-      const name = valueAgain(error);
-      const row = name === undefined ? undefined : rows.find((r) => r.name.trim().toLowerCase() === name.toLowerCase());
-      if (!row) return;
-      change(row.key, { replacing: true });
-      setValueError({ key: row.key, text: errorText(error) });
-      setFocus(valueId(row));
+      const names = valuesAgain(error).map((n) => n.toLowerCase());
+      const asked = rows.filter((r) => names.includes(r.name.trim().toLowerCase()));
+      if (asked.length === 0) return;
+      setRows((before) => before.map((r) => (asked.some((a) => a.key === r.key) ? { ...r, replacing: true } : r)));
+      setValueError({ keys: asked.map((r) => r.key), text: errorText(error) });
+      setFocus(valueId(asked[0]));
     },
   });
 
@@ -511,7 +530,7 @@ function SiteForm({ opened, onDone }: { opened: Opened; onDone(): void }) {
   /** The field for a header's new value; described by the server's error when it asked for this one again. */
   const valueField = (row: Row | undefined, labelText: string) => {
     const fieldId = row ? valueId(row) : `${id}-token`;
-    const error = row && valueError?.key === row.key ? valueError.text : null;
+    const error = row && valueError?.keys.includes(row.key) ? valueError.text : null;
     return (
       <div className="flex flex-col gap-1.5">
         <label htmlFor={fieldId} className={labelClass}>
@@ -616,7 +635,10 @@ function SiteForm({ opened, onDone }: { opened: Opened; onDone(): void }) {
           ) : (
             valueField(token, "Key or token (optional)")
           )}
-          <p className="text-sm text-muted">Sent as Authorization: Bearer …. Never shown again and kept encrypted, but under the server's own key: in this preview, whoever runs this server can read it. Save a key the site lets you limit and revoke. Kumbu² 1.0.0 changes this.</p>
+          <p className="text-sm text-muted">
+            Sent as Authorization: Bearer …. Never shown again and kept encrypted, but under the server's own key: in this preview, whoever runs this server can
+            read it. Save a key the site lets you limit and revoke. Kumbu² 1.0.0 changes this.
+          </p>
           <button
             type="button"
             onClick={() => {

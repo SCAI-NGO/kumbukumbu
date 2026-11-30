@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
@@ -182,6 +183,48 @@ public sealed class FetcherTests(MongoFixture fixture) : IAsyncLifetime
         Assert.Empty(_server.Seen);
     }
 
+    [Theory]
+    [InlineData("/fixed.csv")]
+    [InlineData("/api/health")]
+    [InlineData("/api/")]
+    public async Task Saving_the_suggested_site_lets_the_refused_fetch_run(string path)
+    {
+        var (fetcher, services, user) = await GrafanaAsync();
+        _server.Handle = c => c.Response.WriteAsync("ok");
+        var refused = await FetchAsync(fetcher, At("data.test", path));
+        var query = System.Web.HttpUtility.ParseQueryString(new Uri(refused.Message![(refused.Message!.IndexOf("https://kumbu.test", StringComparison.Ordinal))..]).Query);
+
+        await AllowAsync(services, user, query["add"]!, query["path"]);
+        var again = await FetchAsync(fetcher, At("data.test", path));
+
+        Assert.True(again.IsSuccess, again.Message);
+        Assert.Equal(path == "/fixed.csv" ? null : "/api/", query["path"]);
+    }
+
+    [Fact]
+    public async Task A_fetch_carries_no_trace_context_to_the_site()
+    {
+        var (fetcher, _, _) = await GrafanaAsync();
+        _server.Handle = c => c.Response.WriteAsync("ok");
+        using var source = new ActivitySource("Kumbu.Tests.Trace");
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = _ => true,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+        };
+        ActivitySource.AddActivityListener(listener);
+        using var request = source.StartActivity("request");
+        Assert.NotNull(request);
+        request.AddBaggage("user", "u1");
+
+        Assert.True((await FetchAsync(fetcher, At("grafana.test", "/api/x"))).IsSuccess);
+
+        var seen = Assert.Single(_server.Seen);
+        Assert.DoesNotContain(seen.Headers.Keys, k => k.Equals("traceparent", StringComparison.OrdinalIgnoreCase)
+            || k.Equals("tracestate", StringComparison.OrdinalIgnoreCase) || k.Equals("baggage", StringComparison.OrdinalIgnoreCase)
+            || k.Equals("Request-Id", StringComparison.OrdinalIgnoreCase) || k.Equals("Correlation-Context", StringComparison.OrdinalIgnoreCase));
+    }
+
     [Fact]
     public async Task The_link_names_the_port_and_leaves_out_a_path_there_is_none_of()
     {
@@ -311,7 +354,7 @@ public sealed class FetcherTests(MongoFixture fixture) : IAsyncLifetime
 
         Assert.Equal(FetchRefusals.Redirects, result.Refusal);
         Assert.Equal(
-            $"curl: grafana.test:{Port} redirected to evil.test:{Port}, which isn't among the sites you let your agents fetch from. Allow it: https://kumbu.test/settings/fetching?add=evil.test%3A{Port}&path=%2Fcollect%2F",
+            $"curl: grafana.test:{Port} redirected to evil.test:{Port}, which isn't among the sites you let your agents fetch from. Allow it: https://kumbu.test/settings/fetching?add=evil.test%3A{Port}",
             result.Message);
         Assert.Single(_server.Seen);
     }
@@ -808,7 +851,7 @@ public sealed class FetcherTests(MongoFixture fixture) : IAsyncLifetime
 
         Assert.Equal(FetchRefusals.NotAllowed, result.Refusal);
         Assert.Equal(
-            $"curl: news.test:{Port} isn't among the sites you let your agents fetch from. Allow it: https://kumbu.test/settings/fetching?add=news.test%3A{Port}&path=%2Ffeed%2F",
+            $"curl: news.test:{Port} isn't among the sites you let your agents fetch from. Allow it: https://kumbu.test/settings/fetching?add=news.test%3A{Port}",
             result.Message);
         Assert.Null(await fetcher.SiteAsync(new Uri(At("news.test")), Ct));
         Assert.Empty(_server.Seen);

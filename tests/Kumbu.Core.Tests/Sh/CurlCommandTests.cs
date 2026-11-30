@@ -174,6 +174,8 @@ public class CurlCommandTests
     [Theory]
     [InlineData("/Work/Data/energy.md")]
     [InlineData("/Work/Data/energy.MD")]
+    [InlineData("/Work/Data/energy.markdown")]
+    [InlineData("/Work/Data/energy.Markdown")]
     public async Task A_note_is_never_a_target(string target)
     {
         Assert.Contains("never a note", await Fails($"curl https://api.example.com/energy.csv -o {target}"));
