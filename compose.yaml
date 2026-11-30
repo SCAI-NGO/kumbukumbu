@@ -102,6 +102,8 @@ services:
       Kumbu__Search__Model: ${KUMBU_SEARCH_MODEL:-arctic-m}
       # Publishing notes behind a link. Off, nothing is published, updated or read; withdrawing and the marks still work.
       Kumbu__Publish__Enabled: ${KUMBU_PUBLISH_ENABLED:-true}
+      # Python blocks in notes, run in the browser. Off, the web app doesn't run them and the Pyodide files answer 404.
+      Kumbu__Python__Enabled: ${KUMBU_PYTHON:-true}
       # WebDAV on /dav/ with a share's username and password, over https. Off, /dav/ answers 404; the shares stay.
       Kumbu__Dav__Enabled: ${KUMBU_DAV_ENABLED:-true}
       # The storage each user's own vaults may take unless an admin set their own, e.g. 2GB; empty or 0: no limit.

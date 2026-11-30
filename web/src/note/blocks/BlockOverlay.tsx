@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useEffect, useId, useRef, useState, type ComponentType, type KeyboardEvent, type RefObject } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState, type ComponentType, type KeyboardEvent, type RefObject } from "react";
+import { LoadBoundary, page } from "../../components/AppError";
 import { LeaveDialog } from "../../components/shownOnce";
 import { primaryButtonClass, secondaryButtonClass } from "../../components/form";
 import WindowFrame from "../../windows/WindowFrame";
@@ -8,6 +9,9 @@ import { blockText, withPrefix, type Block } from "./blockAt";
 import { formulaEditor } from "./FormulaEditor";
 import FormulaPopover from "./FormulaPopover";
 import TableEditor from "./TableEditor";
+
+// CodeMirror comes with the python block editor, when one is opened: Write mode loads without it.
+const PythonEditor = lazy(() => import("../../python/PythonEditor"));
 
 /**
  * What an editor plugs in with (spec §3.1): the block's text, and its new text as it changes, null while it is unchanged;
@@ -23,7 +27,10 @@ export type BlockEditorProps = {
   onChange(next: string | null): void;
 };
 
-export type BlockKind = "table" | "formula";
+export type BlockKind = "table" | "formula" | "python";
+
+/** The editor of a block found at the caret. */
+export const kindOf = (block: Pick<Block, "kind">): BlockKind => (block.kind === "table" || block.kind === "python" ? block.kind : "formula");
 
 /** Where the editor writes: a block found at the caret, or the selection for a new one; an inline formula's `kind` opens a popover. */
 export type Target = Pick<Block, "start" | "end" | "prefix"> & Partial<Pick<Block, "kind">>;
@@ -31,7 +38,9 @@ export type Target = Pick<Block, "start" | "end" | "prefix"> & Partial<Pick<Bloc
 /** What a new block needs around it in the note, such as the blank lines around a table (spec §4.3). */
 export type Around = { before: string; after: string };
 
-const titles: Record<BlockKind, string> = { table: "Table", formula: "Formula" };
+const titles: Record<BlockKind, string> = { table: "Table", formula: "Formula", python: "Python" };
+// What the overlay's sentences call the block.
+const nouns: Record<BlockKind, string> = { table: "table", formula: "formula", python: "Python block" };
 
 /**
  * A block editor over the textarea (spec §3): the window's robust look without an address, Cancel and Done (also
@@ -88,10 +97,24 @@ function BlockOverlay({
   return (
     <WindowFrame kind={kind === "table" ? "navigated" : "light"} robust title={titles[kind]} onClose={cancel}>
       <div onKeyDown={onKeyDown} className="flex h-full min-h-0 flex-col">
-        <Editor text={text} name={name} path={path} note={opened.note} start={start} onChange={setNext} />
+        {/* An editor's chunk that didn't load (one an update replaced) says so here, Cancel still there. */}
+        <LoadBoundary
+          fallback={
+            <div role="alert" className="m-4 flex flex-wrap items-center gap-3 rounded-[12px] border border-line bg-surface-2 px-3.5 py-2 text-sm text-text">
+              <p className="min-w-0 flex-1">This didn't load. Kumbu² may have been updated meanwhile. Reloading usually helps.</p>
+              <button type="button" onClick={page.reload} className={`${secondaryButtonClass} w-auto`}>
+                Reload
+              </button>
+            </div>
+          }
+        >
+          <Suspense>
+            <Editor text={text} name={name} path={path} note={opened.note} start={start} onChange={setNext} />
+          </Suspense>
+        </LoadBoundary>
         {changed && (
           <p role="alert" className="mx-4 mb-2 rounded-[12px] border border-line bg-surface-2 px-3.5 py-2 text-sm text-text">
-            This {kind} changed in the note meanwhile, so it isn't written. Cancel, and open it again.
+            This {nouns[kind]} changed in the note meanwhile, so it isn't written. Cancel, and open it again.
           </p>
         )}
         <div className="flex flex-none justify-end gap-3 border-t border-line px-4 py-3">
@@ -106,7 +129,7 @@ function BlockOverlay({
       {asking && (
         <LeaveDialog
           id={questionId}
-          title={`Discard your changes to this ${kind}?`}
+          title={`Discard your changes to this ${nouns[kind]}?`}
           stayLabel="Keep editing"
           leaveLabel="Discard"
           onStay={() => setAsking(false)}
@@ -148,6 +171,6 @@ export function useBlockEditor(textarea: RefObject<HTMLTextAreaElement | null>, 
       )
     ) : null;
   const edit = (kind: BlockKind, target: Target, around?: Around) =>
-    setOpen({ kind, target, around, editor: kind === "table" ? TableEditor : formulaEditor(target) });
+    setOpen({ kind, target, around, editor: kind === "table" ? TableEditor : kind === "python" ? PythonEditor : formulaEditor(target) });
   return { edit, editing: open !== null, overlay };
 }

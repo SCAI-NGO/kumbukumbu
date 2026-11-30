@@ -69,11 +69,15 @@ public sealed class Tour : ICommand
         own go into a data file (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml):
         `write` creates or replaces one whole, `edit` appends lines. `csv` reads one as a table;
         `query` lists notes by their properties. → help csv, help query
+        A ```python block computes over these in the user's browser (pandas, matplotlib); you
+        write it, you can't run it: the user runs it and may keep its output in the note.
+        → skills cat write-data-science-query
 
         7. Working on knowledge
         Synthesis finds what notes know together but never say → skills cat synthesize-knowledge;
         it writes its hypotheses to a report note, each with its evidence and `source`. Questions
         left for you → skills cat answer-questions. Writing a query → skills cat create-query.
+        Numbers or a plot from tables and CSVs → skills cat write-data-science-query.
         PDFs and images into notes → skills cat ingest-attachments. Memory → skills cat project-memory.
         New skills → skills cat create-skill. A file of yours into a vault →
         skills cat kumbu-binary-upload. `skills ls` and `skills find` for the user's own.

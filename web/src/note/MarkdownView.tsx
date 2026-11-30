@@ -16,6 +16,7 @@ import { drawing } from "../reader/diagramSize";
 import MermaidDiagram from "../reader/MermaidDiagram";
 import TagChip from "../tags/TagChip";
 import { remarkTags } from "../tags/tags";
+import NotePythonBlock from "../python/NotePythonBlock";
 import { useDarkScheme } from "../theme/dark";
 import { useNoteHref } from "../shell/openInPane";
 import { useInWindow } from "../windows/context";
@@ -70,6 +71,18 @@ function remarkBaseOrder() {
   return (tree: MdBlock) => {
     let n = 0;
     for (const node of tree.children ?? []) if (node.type === "code" && node.lang === "base") node.data = { ...node.data, hProperties: { ...node.data?.hProperties, dataBase: n++ } };
+  };
+}
+
+/** Numbers the note's python blocks in reading order, 1 the first: Keep output names a block's figures by it. */
+function remarkPythonOrder() {
+  return (tree: MdBlock) => {
+    let n = 0;
+    const walk = (node: MdBlock) => {
+      if (node.type === "code" && (node.lang === "python" || node.lang === "py")) node.data = { ...node.data, hProperties: { ...node.data?.hProperties, dataPython: ++n } };
+      for (const child of node.children ?? []) walk(child);
+    };
+    walk(tree);
   };
 }
 
@@ -599,6 +612,22 @@ const components: Components = {
         </div>
       );
     }
+    // A python block of the note shown runs on Run (preview spec §3.1); inside an embedded note, a presentation or a
+    // checkpoint (no note shown around it) it stays its code.
+    const python = fencedCode(node, "python") ?? fencedCode(node, "py");
+    if (python && runner && noteQuery && !nested && python.properties.dataPython !== undefined) {
+      return (
+        <div {...lines} data-changed={python.properties.dataChanged} data-writer={python.properties.dataWriter}>
+          <NotePythonBlock
+            code={textOf(python).replace(/\n$/, "")}
+            notePath={noteQuery.path}
+            number={Number(python.properties.dataPython)}
+            end={node?.position?.end.offset ?? 0}
+            canWrite={noteQuery.onWriteAt !== undefined}
+          />
+        </div>
+      );
+    }
     return code ? (
       <div {...lines} data-diagram data-changed={code.properties.dataChanged} data-writer={code.properties.dataWriter}>
         <Mermaid source={textOf(code).replace(/\n$/, "")} order={Number(code.properties.dataDiagram ?? 0)} />
@@ -708,6 +737,7 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
         ...(math ? [math.remarkDisplayParagraph, math.remarkMathBlocks] : []),
         remarkDiagramOrder,
         remarkBaseOrder,
+        remarkPythonOrder,
         [remarkChanged, { highlight }],
       ] as const,
     [links, highlight, query, current, math, math ? source : null, mask],

@@ -82,7 +82,8 @@ jobs:
   web:
     name: Web app
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # About 7 minutes, and 2 more for the Python probe.
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: web
@@ -106,6 +107,9 @@ jobs:
       - run: pnpm test:diagrams
       # The app shell's service worker in Chromium: offline after one visit, and following a new release.
       - run: pnpm test:shell
+      # Python blocks in the build above (Pyodide in it) under the server's policies: they run, read through the bridge
+      # and offline, and the Worker reaches no network, worker or storage of the origin (Python preview design §7).
+      - run: pnpm test:python
 
   # The litmus WebDAV compliance suites against a running server (WebDAV design §7), in a dot-folder of a vault, so
   # through the parking area; tools/litmus/expected-failures.txt lists the deliberate deviations.

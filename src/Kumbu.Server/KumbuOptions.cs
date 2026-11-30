@@ -62,6 +62,7 @@ public sealed class KumbuOptions
     public PdfOptions Pdf { get; set; } = new();
 
     public PublishOptions Publish { get; set; } = new();
+    public PythonOptions Python { get; set; } = new();
 
     public DavOptions Dav { get; set; } = new();
 
@@ -119,6 +120,14 @@ public sealed class DavOptions
 public sealed class PublishOptions
 {
     /// <summary>Off (<c>KUMBU_PUBLISH_ENABLED=false</c>), nothing is published, updated or read; withdrawing still works.</summary>
+    public bool Enabled { get; set; } = true;
+}
+
+/// <summary>Python blocks in notes, run in the browser (Python preview design §6.3).</summary>
+public sealed class PythonOptions
+{
+    /// <summary>Off (<c>KUMBU_PYTHON=false</c>), the web app doesn't run Python blocks and the Pyodide files (<c>/assets/pyodide-*</c>)
+    /// answer 404. The Python worker's script is still served, as the app shell's service worker keeps it; it runs nothing without Pyodide.</summary>
     public bool Enabled { get; set; } = true;
 }
 

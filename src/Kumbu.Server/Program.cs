@@ -305,8 +305,11 @@ app.Use(ApiPaths.RefuseDotSegmentsAsync);
 
 // The web app (web/, built into wwwroot): index.html changes with every build and must be revalidated, the
 // hashed files under /assets never change. Before routing: static files need no caller.
+var webContentTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+webContentTypes.Mappings[".wasm"] = "application/wasm"; // streaming compilation needs it (Pyodide, Argon2id)
 var webApp = new StaticFileOptions
 {
+    ContentTypeProvider = webContentTypes,
     OnPrepareResponse = context =>
     {
         // The reader page, s.html, and the skill page, k.html, are never cached (publish spec §3.12, skills design §3.12).
@@ -315,6 +318,21 @@ var webApp = new StaticFileOptions
             : ReaderPaths.Is(context.Context.Request.Path) ? "no-store" : "no-cache";
     },
 };
+// Switched off, Pyodide is not served (Python preview design §6.3). The Worker's script still is: the app shell's
+// service worker keeps it with the rest of /assets, and a file that doesn't answer would fail its install, offline
+// mode with it. Without Pyodide the script runs nothing.
+if (!app.Services.GetRequiredService<IOptions<KumbuOptions>>().Value.Python.Enabled)
+{
+    app.Use((context, next) =>
+    {
+        if (Security.IsPyodideFile(context.Request.Path))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return Task.CompletedTask;
+        }
+        return next(context);
+    });
+}
 app.UseDefaultFiles();
 app.UseStaticFiles(webApp);
 
