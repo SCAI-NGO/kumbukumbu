@@ -52,7 +52,7 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
           null and a sort direction that is neither ASC nor DESC are warnings: the query runs, with an error
           value (or null) in the cells they touch. So is a property the query uses, declared in
           {TypesFile}, with values that don't fit its type, once for each, with how many notes and
-          the first of them: those values keep their own.
+          the first 20 of them with their values: those values keep their own.
         query properties [path]
           The properties of the notes below a path (default: every vault): each with the types of
           its values, as they are written, the type declared in the vault's {TypesFile} before them
