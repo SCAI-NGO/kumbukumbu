@@ -6,13 +6,14 @@ import { useEditor } from "../../state/editor";
 import { useSession } from "../../state/session";
 import { fakeApi, json, renderApp, user } from "../../test/app";
 
-function api(byok = false, who: { role: string } = user) {
+function api(byok = false, who: { role: string } = user, curl = false) {
   return fakeApi({
+    "GET /api/account/fetch-sites": () => json(200, { sites: [], unopenable: false, anyHostOffered: false, anyHost: false }),
     "GET /api/admin/users": () => json(200, []),
     "GET /api/admin/deletions": () => json(200, { configured: true, restored: [] }),
     "GET /api/admin/invitations": () => json(200, []),
     "GET /api/account/embeddings-key": () => json(200, { offered: byok, keySaved: false, last4: null, refusedAt: null }),
-    "GET /api/session": () => json(200, { user: who, previousSignInAt: null }),
+    "GET /api/session": () => json(200, { user: who, previousSignInAt: null, curlEnabled: curl }),
     "GET /api/vaults": () => json(200, [{ name: "Work", notes: 3 }]),
     "GET /api/embeddings": () => json(200, []),
     "GET /api/changes": () => json(200, []),
@@ -63,6 +64,16 @@ describe("the settings window", () => {
     expect(await within(nav).findByRole("link", { name: "External" })).toHaveAttribute("aria-current", "page");
     expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Appearance", "Vaults", "Offline", "Access", "Skills", "Calendar", "External", "Security", "Your data", "About"]);
     expect(await within(window).findByRole("region", { name: "Embeddings" })).toBeInTheDocument();
+  });
+
+  it("adds Fetching where the server fetches from the web", async () => {
+    api(false, user, true);
+    renderApp("/settings/fetching");
+    const window = await settings();
+    const nav = within(window).getByRole("navigation", { name: "Settings" });
+    expect(await within(nav).findByRole("link", { name: "Fetching" })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Appearance", "Vaults", "Offline", "Access", "Skills", "Calendar", "Fetching", "Security", "Your data", "About"]);
+    expect(await within(window).findByRole("region", { name: "Fetching from the web" })).toBeInTheDocument();
   });
 
   it("each entry shows its sections only", async () => {

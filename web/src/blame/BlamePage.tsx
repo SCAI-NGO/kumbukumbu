@@ -46,7 +46,7 @@ export default function BlamePage() {
   const blame = useBlame(path);
   const errorFor = useErrorTextFor(path);
   const desktop = useDesktop();
-  // The one window whose address names a vault: it goes with the vault, which the location behind has already left.
+  // A window whose address names a vault: it goes with the vault, which the location behind has already left.
   const gone = useGoneWithVaults(path);
   const close = useCloseWindow();
   useEffect(() => {

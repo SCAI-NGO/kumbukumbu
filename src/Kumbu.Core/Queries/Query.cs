@@ -150,21 +150,32 @@ public sealed partial class Query
     private QueryNote Bind(IReadOnlyDictionary<string, IReadOnlyList<string>> arguments, bool check = false)
     {
         var values = new Dictionary<string, Value>(note.Properties.Values);
+        foreach (var (name, value) in Arguments(Params, arguments, "query", check)) values[name] = value;
+        return new QueryNote(note.Path, note.Content, new NoteProperties(values, null), note.Size, note.Created, note.Modified);
+    }
+
+    /// <summary>A call's arguments read as its parameters' types, and the defaults (or null) of those left out: the value of
+    /// each parameter by name. Throws <see cref="QueryError"/> (<c>unknown-param</c>, <c>missing-param</c>, <c>param-value</c>),
+    /// naming the <paramref name="what"/> called; <paramref name="check"/> lets a required parameter be left out. A named
+    /// source binds its parameters with it too.</summary>
+    internal static Dictionary<string, Value> Arguments(IReadOnlyList<QueryParam> parameters, IReadOnlyDictionary<string, IReadOnlyList<string>> arguments, string what, bool check = false)
+    {
         foreach (var name in arguments.Keys)
         {
-            if (Params.All(p => p.Name != name))
-                throw new QueryError("unknown-param", Params.Count == 0 ? $"The query takes no parameters, not '{name}'." : $"The query has no parameter '{name}'; it takes {string.Join(", ", Params.Select(p => p.Name))}.", 0) { Param = name };
+            if (parameters.All(p => p.Name != name))
+                throw new QueryError("unknown-param", parameters.Count == 0 ? $"The {what} takes no parameters, not '{name}'." : $"The {what} has no parameter '{name}'; it takes {string.Join(", ", parameters.Select(p => p.Name))}.", 0) { Param = name };
         }
 
-        foreach (var param in Params)
+        var values = new Dictionary<string, Value>();
+        foreach (var param in parameters)
         {
             if (arguments.TryGetValue(param.Name, out var given)) values[param.Name] = Argument(param, given);
             else if (param.Default is not null) values[param.Name] = param.Default;
-            else if (param.Required && !check) throw new QueryError("missing-param", $"The query needs the parameter '{param.Name}'{Describe(param)}.", 0) { Param = param.Name };
+            else if (param.Required && !check) throw new QueryError("missing-param", $"The {what} needs the parameter '{param.Name}'{Describe(param)}.", 0) { Param = param.Name };
             else values[param.Name] = NullValue.Instance;
         }
 
-        return new QueryNote(note.Path, note.Content, new NoteProperties(values, null), note.Size, note.Created, note.Modified);
+        return values;
     }
 
     // Each note once, its score set as the property named by As (null without a vector), so that one file is one
@@ -279,8 +290,9 @@ public sealed partial class Query
         return (YamlMappingNode)stream.Documents[0].RootNode;
     }
 
-    // The params: map of the frontmatter, each entry a map of type, required, default, options and description.
-    private static List<QueryParam> Parameters(QueryNote note)
+    /// <summary>The params: map of the frontmatter, each entry a map of type, required, default, options and description;
+    /// throws <see cref="QueryError"/> (<c>params</c>) when it can't be read. A named source declares its parameters so too.</summary>
+    internal static List<QueryParam> Parameters(QueryNote note)
     {
         if (!note.Properties.Values.ContainsKey("params")) return [];
         if (note.Properties.Problem is { } problem) throw Invalid(problem);

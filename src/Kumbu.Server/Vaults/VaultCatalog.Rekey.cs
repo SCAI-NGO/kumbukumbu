@@ -158,7 +158,7 @@ public sealed partial class VaultCatalog
     /// <summary>Whether this process found the owner of <paramref name="vaultId"/> deactivated, or her account deleted.</summary>
     internal bool OwnerInactive(string vaultId) => _ownerInactive.ContainsKey(vaultId);
 
-    private bool IsCurrentObject(UnlockedVault vault) =>
+    internal bool IsCurrentObject(UnlockedVault vault) =>
         !vault.Pending && !vault.Deleted && !IsDeleted(vault.Id) && !IsBusy(vault.Id) && HasCurrentKey(vault);
 
     /// <summary>
@@ -391,6 +391,8 @@ public sealed partial class VaultCatalog
         var old = new UnlockedVault(id, "", start.OldKey, Now, locks);
         var next = new UnlockedVault(id, "", start.NewKey, Now, locks);
         var (documents, damaged) = await RekeyPassesAsync(old, next, ct);
+        // The fetch log in batches too, never all of it in the finish: refusals are logged without limit.
+        await Curl.FetchLog.ResealAsync(db, id, start.OldKey, start.NewKey, ct);
 
         // The active memberships as the start left them; a revocation, departure, role change or a member's rotation
         // since then makes the finish conflict, and it is tried again with them as they are now.
@@ -414,7 +416,7 @@ public sealed partial class VaultCatalog
             {
                 using (var session = await StartSessionAsync(ct))
                 {
-                    await session.RunTransactionAsync((s, token) => FinishRekeyAsync(s, id, userId, userKey, start, members, token), cancellationToken: ct);
+                    await session.RunTransactionAsync((s, token) => FinishRekeyAsync(s, id, userId, userKey, start, members, started, token), cancellationToken: ct);
                 }
 
                 committed = true;
@@ -631,9 +633,12 @@ public sealed partial class VaultCatalog
     /// vault stays in its two-key period. In the same transaction each active member's slot is wrapped to K′ through
     /// her pin, and the memberships are sealed again under K′ (<see cref="Sharing.Memberships.FinishRekeyAsync"/>): a
     /// membership other than <paramref name="members"/> says aborts it with <see cref="Sharing.MembershipsChangedException"/>.
+    /// The fetch log entries the passes may have missed, those logged under K since <paramref name="started"/>, are sealed
+    /// again under K′, a bounded few (<see cref="Curl.FetchLog.ResealInAsync"/>).
     /// </summary>
     private async Task<bool> FinishRekeyAsync(
-        IClientSessionHandle s, string id, string userId, byte[] userKey, RekeyStart start, IReadOnlyDictionary<string, int> members, CancellationToken ct)
+        IClientSessionHandle s, string id, string userId, byte[] userKey, RekeyStart start, IReadOnlyDictionary<string, int> members, DateTime started,
+        CancellationToken ct)
     {
         var doc = await Vaults.Find(s, v => v.Id == id).FirstOrDefaultAsync(ct) ?? throw new VaultDeletedException();
         var f = Builders<SlotDocument>.Filter;
@@ -667,6 +672,7 @@ public sealed partial class VaultCatalog
         if (vault.MatchedCount != 1) throw Mismatch("the vault document");
         // Wrapped to the keys pinned under K, never to a key the database names (HARD RULE 3).
         await Sharing.Memberships.FinishRekeyAsync(db, log, s, id, start.OldKey, start.NewKey, members, ct);
+        await Curl.FetchLog.ResealInAsync(db, s, id, start.OldKey, start.NewKey, started, ct);
         // The members are told, and so are their keys and apps that lost the vault (collab design §8.3, §8.4); for the
         // owner it ends the offer of a re-encryption after a member left (§6.4). Only of a vault ever shared.
         if (members.Count > 0 || doc.RekeyEnded is { Count: > 0 }

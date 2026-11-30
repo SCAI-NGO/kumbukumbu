@@ -19,11 +19,11 @@ public sealed record ClientView(string Name, string Host, bool Verified);
 /// the right the connection acts with there until she is raised. <c>state</c> is <c>waiting</c>, <c>connected</c>, <c>needs_reconnect</c>,
 /// <c>revoked</c> or <c>expired</c>; <c>reason</c> (e.g. <c>rights_changed</c>) goes with the last three;
 /// <c>client</c> is null until an app was authorised. <c>publish</c>: the names of the vaults it may publish on ("May
-/// publish"), all among <c>vaults</c>.
+/// publish"), all among <c>vaults</c>. <c>mayFetch</c>: "May fetch from the web".
 /// </summary>
 public sealed record ConnectionView(
     string Id, string Name, string Url, IReadOnlyDictionary<string, string> Vaults, IReadOnlyDictionary<string, string> ActsAs, DateTime CreatedAt, DateTime? LastUsedAt, DateTime? ExpiresAt, DateTime? RevokedAt,
-    string State, string? Reason, ClientView? Client, string[] Publish, string Instructions = "list");
+    string State, string? Reason, ClientView? Client, string[] Publish, string Instructions = "list", bool MayFetch = false);
 
 /// <summary><c>vaults</c>: vault name → <c>read</c> or <c>write</c>. <c>expiresInDays</c>: 30, 90 or 365; left
 /// out or null, the connection doesn't expire. <c>publish</c>: as for an API key.</summary>
@@ -45,12 +45,14 @@ public sealed record ConsentView(string RequestId, ClientView Client, string Red
 
 /// <summary>A connection on the consent page: its name, vault name → <c>read</c> or <c>write</c>, <c>actsAs</c> as in
 /// <see cref="ConnectionView"/>, its expiry, the app it is authorised for now, if any, and <c>publish</c>, the vaults
-/// this grant may publish on (none if the app asked for read only).</summary>
+/// this grant may publish on (none if the app asked for read only), and <c>mayFetch</c>, whether it may fetch from the web
+/// now (off for a new one).</summary>
 public sealed record ConsentConnectionView(
-    string Name, IReadOnlyDictionary<string, string> Vaults, IReadOnlyDictionary<string, string> ActsAs, DateTime? ExpiresAt, ClientView? CurrentClient, string[] Publish);
+    string Name, IReadOnlyDictionary<string, string> Vaults, IReadOnlyDictionary<string, string> ActsAs, DateTime? ExpiresAt, ClientView? CurrentClient, string[] Publish, bool MayFetch = false);
 
-/// <summary><c>allow</c>: the user's Allow (true) or Deny (false).</summary>
-public sealed record ConsentDecisionRequest(bool Allow);
+/// <summary><c>allow</c>: the user's Allow (true) or Deny (false). <c>mayFetch</c>, with Allow: "May fetch from the web" for
+/// the connection from now on; left out, it stays as it is.</summary>
+public sealed record ConsentDecisionRequest(bool Allow, bool? MayFetch = null);
 
 /// <summary>Where the consent page sends the browser: back to the app, with a code or an error.</summary>
 public sealed record ConsentDecisionView(string Redirect);
@@ -71,6 +73,8 @@ public static class ConnectionApi
         group.MapPost("", CreateAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403, 409, 503);
         group.MapPut("/{id}/vaults", SetVaultsAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403, 404, 503);
         group.MapPut("/{id}/instructions", SetInstructionsAsync).Errors(400, 401, 403, 404);
+        // The password window only for switching on (checked inline): switching off takes a right away.
+        group.MapPut("/{id}/fetch", SetMayFetchAsync).Errors(400, 401, 403, 404);
         group.MapDelete("/{id}", RevokeAsync).Errors(401, 403, 404);
 
         // The consent page's calls (Ruling 8): session-only too, so the decision, a POST, also passes the Origin check
@@ -154,6 +158,9 @@ public static class ConnectionApi
             throw;
         }
 
+        // After the code's commit, before the app sees it: the app's first fetch finds the switch as she left it.
+        if (body.MayFetch is { } mayFetch) await connections.SetMayFetchAsync(caller.User!, request.ConnectionId!, mayFetch, ct);
+
         // After the commit: should this fail, the code is never seen and expires harmlessly within 60 s.
         await clients.MarkAuthorisedAsync(request.ClientId, ct);
         OAuthEndpoints.LogStep(log, "consent", "allowed", request.ConnectionId, clientHost, request.Id);
@@ -191,7 +198,8 @@ public static class ConnectionApi
             doc.ExpiresAt,
             meta.Client is { } c ? new ClientView(c.Name, c.Host, c.Verified) : null,
             // Capped as the code's issue caps it (OAuthTokens.IssueCodeAsync): none for an app that asked to read only.
-            request.ReadOnly ? [] : AccountApi.PublishNames(Connections.PublishOf(doc, meta), Names(open)));
+            request.ReadOnly ? [] : AccountApi.PublishNames(Connections.PublishOf(doc, meta), Names(open)),
+            doc.MayFetch);
         var renewal = doc.AuthorisedAt is not null || meta.Client is not null;
         if (doc.RevokedAt is not null) return ("revoked", view, renewal);
         if (time.GetUtcNow().UtcDateTime >= doc.ExpiresAt) return ("expired", view, renewal);
@@ -249,6 +257,14 @@ public static class ConnectionApi
             : throw ApiErrors.NotFound(NoSuchConnection);
     }
 
+    private static async Task<NoContent> SetMayFetchAsync(string id, MayFetchRequest body, RequestCaller caller, Connections connections, CancellationToken ct)
+    {
+        if (body.MayFetch) Security.RequirePasswordWindow(caller);
+        return !await IsOnlyHiddenAsync(id, caller, connections, ct) && await connections.SetMayFetchAsync(caller.User!, id, body.MayFetch, ct)
+            ? TypedResults.NoContent()
+            : throw ApiErrors.NotFound(NoSuchConnection);
+    }
+
     /// <summary>Whether the user's connection <paramref name="id"/> covers only vaults the session hides, so that it
     /// answers as one she doesn't have (<see cref="AccountApi.OnlyHidden"/>).</summary>
     private static async Task<bool> IsOnlyHiddenAsync(string id, RequestCaller caller, Connections connections, CancellationToken ct)
@@ -299,7 +315,8 @@ public static class ConnectionApi
             info.Reason,
             info.Client is { } client ? new ClientView(client.Name, client.Host, client.Verified) : null,
             AccountApi.PublishNames(info.Publish, Names(open)),
-            AccountApi.InstructionsText(info.Instructions));
+            AccountApi.InstructionsText(info.Instructions),
+            info.MayFetch);
     }
 
     private static string StateText(ConnectionState state) => state switch

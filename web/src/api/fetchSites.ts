@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { useQuery } from "@tanstack/react-query";
+import { api, call } from "./client";
+import type { components } from "./schema";
+
+export type FetchSitesView = components["schemas"]["FetchSitesView"];
+export type FetchSiteView = components["schemas"]["FetchSiteView"];
+export type FetchSiteRequest = components["schemas"]["FetchSiteRequest"];
+
+export const fetchSitesKey = ["fetch-sites"];
+
+/** The sites her agents may fetch from (named sources and curl design §3); asked only where the server fetches at all. */
+export const useFetchSites = (enabled: boolean) =>
+  useQuery({ queryKey: fetchSitesKey, queryFn: () => call(api.GET("/api/account/fetch-sites")), enabled });
+
+export const addFetchSite = (body: FetchSiteRequest) => call(api.POST("/api/account/fetch-sites", { body }));
+
+export const editFetchSite = (id: string, body: FetchSiteRequest) => call(api.PUT("/api/account/fetch-sites/{id}", { params: { path: { id } }, body }));
+
+export const removeFetchSite = (id: string) => call(api.DELETE("/api/account/fetch-sites/{id}", { params: { path: { id } } }));
+
+export const setFetchAnyHost = (on: boolean) => call(api.PUT("/api/account/fetch-sites/any-host", { body: { on } }));
+
+/**
+ * A host as the server takes one (§3.1), for the values of a link (§6.2): a name of ASCII labels, or `*.` and one of at
+ * least two labels, optionally `:port`; no address, no path. Lower case and without `:443`, as kept; null for anything else.
+ */
+export function parseHost(given: string): string | null {
+  const match = /^(\*\.)?([^:]+)(?::(\d{1,5}))?$/.exec(given.trim().toLowerCase());
+  if (!match) return null;
+  const [, wildcard = "", name, port] = match;
+  const labels = name.split(".");
+  if (name.length > 253 || labels.some((l) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(l))) return null;
+  // An address in any of its spellings: no top-level name is all digits.
+  const top = labels[labels.length - 1];
+  if (/^\d+$/.test(top) || top.startsWith("0x")) return null;
+  if (wildcard && labels.length < 2) return null;
+  if (port !== undefined && (Number(port) < 1 || Number(port) > 65535)) return null;
+  return wildcard + name + (port === undefined || Number(port) === 443 ? "" : `:${Number(port)}`);
+}
+
+/** A path prefix as the server takes one (§3.1): from `/`, printable ASCII without spaces, `?` or `#`, no `.` or `..` segment. */
+export function parsePrefix(given: string): string | null {
+  const prefix = given.trim();
+  if (!prefix.startsWith("/") || prefix.length > 1024 || !/^[!-~]+$/.test(prefix) || /[?#]/.test(prefix)) return null;
+  return prefix.split("/").some((s) => s === "." || s === "..") ? null : prefix;
+}

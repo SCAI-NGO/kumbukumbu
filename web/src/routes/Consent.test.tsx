@@ -280,4 +280,34 @@ describe("Consent", () => {
       expect(queryClient.getMutationCache().getAll()).toEqual([]);
     });
   });
+
+  describe("May fetch from the web", () => {
+    const session = (curl: boolean) => () => json(200, { user, previousSignInAt: null, curlEnabled: curl });
+
+    it("offers the switch, off, and allows with it", async () => {
+      const fetch = api({ "GET /api/session": session(true), "GET /api/oauth/requests/r1": () => json(200, { ...view, connection: { ...view.connection, mayFetch: false } }) });
+      renderApp("/consent?request=r1");
+      const fetchSwitch = await screen.findByRole("switch", { name: "May fetch from the web" });
+      expect(fetchSwitch).not.toBeChecked();
+      await userEvent.click(fetchSwitch);
+      await userEvent.click(screen.getByRole("button", { name: "Allow" }));
+      await waitFor(() => expect(assign).toHaveBeenCalledWith(redirect));
+      expect(await decisions(fetch)[0].clone().json()).toEqual({ allow: true, mayFetch: true });
+    });
+
+    it("starts from what a renewed connection has", async () => {
+      api({ "GET /api/session": session(true), "GET /api/oauth/requests/r1": () => json(200, { ...view, renewal: true, connection: { ...view.connection, mayFetch: true } }) });
+      renderApp("/consent?request=r1");
+      expect(await screen.findByRole("switch", { name: "May fetch from the web" })).toBeChecked();
+    });
+
+    it("offers no switch where the server doesn't fetch", async () => {
+      const fetch = api({ "GET /api/session": session(false) });
+      renderApp("/consent?request=r1");
+      await userEvent.click(await screen.findByRole("button", { name: "Allow" }));
+      await waitFor(() => expect(assign).toHaveBeenCalledWith(redirect));
+      expect(screen.queryByRole("switch", { name: "May fetch from the web" })).not.toBeInTheDocument();
+      expect(await decisions(fetch)[0].clone().json()).toEqual({ allow: true });
+    });
+  });
 });

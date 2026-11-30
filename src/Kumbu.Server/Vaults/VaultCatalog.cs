@@ -922,6 +922,8 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
 
                         // Not counted: a deletion's figure would otherwise tell how many AI links readers made.
                         await AiLinks.DeleteManyAsync(s, Builders<AiLinkDocument>.Filter.In(d => d.Vault, ids), cancellationToken: token);
+                        // Nor are their fetch log entries: the log isn't the vault's content.
+                        await Curl.FetchLog.DeleteOfVaultsInAsync(db, s, ids, token);
 
                         await Sharing.VaultEvents.DeleteAsync(db, s, ids, null, token);
                         // Their memberships, tombstones included (collab design §2.1): nothing is left to reach or name.
