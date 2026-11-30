@@ -617,7 +617,7 @@ const components: Components = {
     const python = fencedCode(node, "python") ?? fencedCode(node, "py");
     if (python && runner && noteQuery && !nested && python.properties.dataPython !== undefined) {
       return (
-        <div {...lines}>
+        <div {...lines} data-changed={python.properties.dataChanged} data-writer={python.properties.dataWriter}>
           <PythonBlock
             code={textOf(python).replace(/\n$/, "")}
             notePath={noteQuery.path}

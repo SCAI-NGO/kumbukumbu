@@ -2,6 +2,7 @@
 // A python block's output (preview spec §5.2): text as text, tables the app builds from column data, figures from PNG
 // bytes. Nothing from Python is rendered as HTML or Markdown.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { labelClass } from "../components/form";
 import type { Column, Frame } from "./columns";
 import type { FromWorker } from "./protocol";
 
@@ -127,7 +128,7 @@ export function PythonOutput({ items }: { items: OutputItem[] }) {
           case "text":
             return item.stream === "stderr" ? (
               <div key={i} className="my-1">
-                <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted">stderr</span>
+                <span className={labelClass}>stderr</span>
                 <pre className={`${preClass} mt-0 text-warning`}>{item.text.replace(/\n$/, "")}</pre>
               </div>
             ) : (

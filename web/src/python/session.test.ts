@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it, vi } from "vitest";
-import { type Answer, CUT, type FromWorker } from "./protocol";
-import { MEMORY, MISMATCH, pythonSession, readPyodideFiles, sessionFor } from "./session";
+import { type Answer, CUT } from "./protocol";
+import { MEMORY, MISMATCH, pythonSession, readPyodideFiles, type RunMessage, sessionFor } from "./session";
 
 class FakeWorker {
   posted: unknown[] = [];
@@ -47,7 +47,7 @@ function setup(
 describe("a note's Python session", () => {
   it("the first run loads, then runs", async () => {
     const { session, workers, files } = setup();
-    const seen: FromWorker[] = [];
+    const seen: RunMessage[] = [];
     const result = session.run("1 + 1", { title: "Sales" }, (m) => seen.push(m));
     expect(session.state()).toBe("loading");
     await tick();
@@ -61,7 +61,7 @@ describe("a note's Python session", () => {
     workers[0].emit({ kind: "value", text: "2" });
     workers[0].emit({ kind: "done", ms: 12 });
     expect(await result).toBe("done");
-    expect(seen).toEqual([{ kind: "loaded" }, { kind: "out", stream: "stdout", text: "hi\n" }, { kind: "value", text: "2" }, { kind: "done", ms: 12 }]);
+    expect(seen).toEqual([{ kind: "started", loading: true }, { kind: "loaded" }, { kind: "out", stream: "stdout", text: "hi\n" }, { kind: "value", text: "2" }, { kind: "done", ms: 12 }]);
     expect(session.state()).toBe("idle");
     // Loaded once: the next run goes straight in.
     void session.run("2", {}, () => {});
@@ -72,8 +72,9 @@ describe("a note's Python session", () => {
   it("a second run waits for the first", async () => {
     const { session, workers } = setup();
     const first = session.run("a", {}, () => {});
-    const secondSeen: FromWorker[] = [];
+    const secondSeen: RunMessage[] = [];
     const second = session.run("b", {}, (m) => secondSeen.push(m));
+    expect(secondSeen).toEqual([]);
     await tick();
     workers[0].emit({ kind: "loaded" });
     expect(workers[0].posted.filter((m) => (m as { kind: string }).kind === "run")).toHaveLength(1);
@@ -83,7 +84,35 @@ describe("a note's Python session", () => {
     expect(workers[0].posted[2]).toMatchObject({ kind: "run", code: "b" });
     workers[0].emit({ kind: "done", ms: 1 });
     expect(await second).toBe("done");
-    expect(secondSeen).toEqual([{ kind: "done", ms: 1 }]);
+    expect(secondSeen).toEqual([{ kind: "started", loading: false }, { kind: "done", ms: 1 }]);
+  });
+
+  it("a run whose turn comes after a stop loads Python again first", async () => {
+    const { session, workers } = setup();
+    const first = session.run("a", {}, () => {});
+    await tick();
+    workers[0].emit({ kind: "loaded" });
+    workers[0].emit({ kind: "fatal" });
+    expect(await first).toBe("failed");
+    const seen: RunMessage[] = [];
+    void session.run("b", {}, (m) => seen.push(m));
+    expect(seen).toEqual([{ kind: "started", loading: true }]);
+  });
+
+  it("says whether the note has a Worker, and when that changes", async () => {
+    const { session } = setup();
+    const changed = vi.fn();
+    const unsubscribe = session.subscribe(changed);
+    expect(session.alive()).toBe(false);
+    void session.run("a", {}, () => {});
+    expect(session.alive()).toBe(true);
+    expect(changed).toHaveBeenCalledTimes(1);
+    session.restart();
+    expect(session.alive()).toBe(false);
+    expect(changed).toHaveBeenCalledTimes(2);
+    unsubscribe();
+    void session.run("b", {}, () => {});
+    expect(changed).toHaveBeenCalledTimes(2);
   });
 
   it("stop terminates and the next run loads again", async () => {
@@ -113,7 +142,7 @@ describe("a note's Python session", () => {
 
   it("a worker error ends the run as failed with the memory sentence", async () => {
     const { session, workers, bridge } = setup();
-    const seen: FromWorker[] = [];
+    const seen: RunMessage[] = [];
     const result = session.run("x = [0] * 10**12", {}, (m) => seen.push(m));
     await tick();
     workers[0].emit({ kind: "loaded" });
@@ -136,14 +165,14 @@ describe("a note's Python session", () => {
           release = () => resolve({ id: (c as { id: number }).id, ok: "late" });
         }),
     );
-    const seen: FromWorker[] = [];
+    const seen: RunMessage[] = [];
     void session.run("await kumbu.table(0)", {}, (m) => seen.push(m));
     await tick();
     workers[0].emit({ kind: "loaded" });
     const call = { id: 1, call: "table", args: { ref: 0 } };
     workers[0].emit(call);
     expect(bridge.answer).toHaveBeenCalledWith(call);
-    expect(seen).toEqual([{ kind: "loaded" }]);
+    expect(seen).toEqual([{ kind: "started", loading: true }, { kind: "loaded" }]);
     release();
     await tick();
     expect(workers[0].posted.at(-1)).toEqual({ id: 1, ok: "late" });
@@ -161,7 +190,7 @@ describe("a note's Python session", () => {
 
   it("a message out of shape is dropped", async () => {
     const { session, workers, bridge } = setup();
-    const seen: FromWorker[] = [];
+    const seen: RunMessage[] = [];
     const result = session.run("1", {}, (m) => seen.push(m));
     await tick();
     workers[0].emit({ kind: "loaded" });
@@ -182,29 +211,29 @@ describe("a note's Python session", () => {
     workers[0].emit({ kind: "table", frame: { columns: [{ name: "a", kind: "number", values: [1, null] }] }, total: 2, totalColumns: 60 });
     workers[0].emit({ kind: "done", ms: 1 });
     expect(await result).toBe("done");
-    expect(seen.map((m) => (m as { kind: string }).kind)).toEqual(["loaded", "table", "done"]);
+    expect(seen.map((m) => (m as { kind: string }).kind)).toEqual(["started", "loaded", "table", "done"]);
     expect(bridge.answer).not.toHaveBeenCalled();
   });
 
   it("a worker error before Python has loaded says it is unavailable", async () => {
     const { session, workers } = setup();
-    const seen: FromWorker[] = [];
+    const seen: RunMessage[] = [];
     const result = session.run("1", {}, (m) => seen.push(m));
     await tick();
     workers[0].fail();
     expect(await result).toBe("failed");
-    expect(seen).toEqual([{ kind: "unavailable", message: expect.any(String) }]);
+    expect(seen).toEqual([{ kind: "started", loading: true }, { kind: "unavailable", message: expect.any(String) }]);
     expect(workers[0].terminated).toBe(true);
   });
 
   it("a worker that can't start Pyodide ends the run as unavailable", async () => {
     const { session, workers } = setup();
-    const seen: FromWorker[] = [];
+    const seen: RunMessage[] = [];
     const result = session.run("1", {}, (m) => seen.push(m));
     await tick();
     workers[0].emit({ kind: "unavailable", message: "no wasm" });
     expect(await result).toBe("failed");
-    expect(seen).toEqual([{ kind: "unavailable", message: "no wasm" }]);
+    expect(seen).toEqual([{ kind: "started", loading: true }, { kind: "unavailable", message: "no wasm" }]);
     expect(workers[0].terminated).toBe(true);
     void session.run("2", {}, () => {});
     await tick();
@@ -213,16 +242,16 @@ describe("a note's Python session", () => {
 
   it("files that can't be read end the run as unavailable", async () => {
     const { session, workers } = setup(undefined, vi.fn(async () => Promise.reject(new Error(MISMATCH))));
-    const seen: FromWorker[] = [];
+    const seen: RunMessage[] = [];
     const result = session.run("1", {}, (m) => seen.push(m));
     expect(await result).toBe("failed");
-    expect(seen).toEqual([{ kind: "unavailable", message: MISMATCH }]);
+    expect(seen).toEqual([{ kind: "started", loading: true }, { kind: "unavailable", message: MISMATCH }]);
     expect(workers[0].terminated).toBe(true);
   });
 
   it("a fatal error ends the worker as an error event does", async () => {
     const { session, workers, bridge } = setup();
-    const seen: FromWorker[] = [];
+    const seen: RunMessage[] = [];
     const result = session.run("1", {}, (m) => seen.push(m));
     await tick();
     workers[0].emit({ kind: "loaded" });
@@ -238,7 +267,7 @@ describe("a note's Python session", () => {
 
   it("the page bounds what a run sends", async () => {
     const { session, workers } = setup();
-    const seen: FromWorker[] = [];
+    const seen: RunMessage[] = [];
     const result = session.run("1", {}, (m) => seen.push(m));
     await tick();
     const w = workers[0];
@@ -268,14 +297,14 @@ describe("a note's Python session", () => {
 
   it("a figure over 10 MB is dropped", async () => {
     const { session, workers } = setup();
-    const seen: FromWorker[] = [];
+    const seen: RunMessage[] = [];
     const result = session.run("1", {}, (m) => seen.push(m));
     await tick();
     workers[0].emit({ kind: "loaded" });
     workers[0].emit({ kind: "figure", png: new ArrayBuffer(10 * 1024 * 1024 + 1), alt: "big" });
     workers[0].emit({ kind: "done", ms: 1 });
     await result;
-    expect(seen.map((m) => ("kind" in m ? m.kind : "call"))).toEqual(["loaded", "done"]);
+    expect(seen.map((m) => ("kind" in m ? m.kind : "call"))).toEqual(["started", "loaded", "done"]);
   });
 
   it("a file's bytes go to the worker transferred", async () => {

@@ -3,11 +3,11 @@
 // polite live region. Shared by the block in Read mode and its block editor.
 import { useQuery } from "@tanstack/react-query";
 import { LoaderCircle, Play, RotateCcw, Square } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { sessionQuery } from "../api/publications";
 import { useRunner } from "../queries/fakeRunner";
 import type { FromWorker } from "./protocol";
-import { MEMORY, sessionFor, type PythonSession } from "./session";
+import { MEMORY, sessionFor, type PythonSession, type RunMessage } from "./session";
 
 const STOPPED = "Python was stopped: variables are gone.";
 
@@ -60,11 +60,34 @@ function failureOf(traceback: string): string {
   return name ? `Failed: ${name}` : "Failed";
 }
 
-type Phase = { kind: "idle" } | { kind: "loading" | "running"; since: number };
+export type Phase = "idle" | "waiting" | "loading" | "running";
+
+const noSession = () => () => {};
+
+/**
+ * The polite live region's text. A sentence said again (a second "Finished in 0.8 s") is cleared first and set a
+ * moment later, as a screen reader announces only a change.
+ */
+export function useAnnouncer(): [string, (text: string) => void] {
+  const [live, setLive] = useState("");
+  const said = useRef("");
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const announce = (text: string) => {
+    clearTimeout(timer.current);
+    if (text === said.current) {
+      setLive("");
+      timer.current = setTimeout(() => setLive(text), 100);
+    } else setLive(text);
+    said.current = text;
+  };
+  return [live, announce];
+}
 
 /**
  * Run/Stop is one button whose label changes, so focus stays on it through a run. `onRun` comes before a run starts
- * (the output is cleared), `onMessage` with each of its messages.
+ * (the output is cleared), `onMessage` with each of its messages from the Worker, `onPhase` with each change of phase.
+ * A run waits while another of the note's runs goes (its blocks share one Python); its time counts from its turn.
  */
 export function PythonBar({
   code,
@@ -72,95 +95,113 @@ export function PythonBar({
   frontmatter,
   onRun,
   onMessage,
+  onPhase,
 }: {
   code: string;
   notePath: string;
   frontmatter(): unknown;
   onRun(): void;
   onMessage(m: FromWorker): void;
+  onPhase?(phase: Phase): void;
 }) {
   const runner = useRunner();
   const runnerRef = useRef(runner);
   runnerRef.current = runner;
-  const held = useRef<PythonSession | null>(null);
+  const [session, setSession] = useState<PythonSession | null>(null);
   useEffect(() => {
-    const { session, release } = sessionFor(notePath, (request) => runnerRef.current!(request));
-    held.current = session;
+    const held = sessionFor(notePath, (request) => runnerRef.current!(request));
+    setSession(held.session);
     return () => {
-      held.current = null;
-      release();
+      setSession(null);
+      held.release();
     };
   }, [notePath]);
+  // Restart is there while the note has a Python, whichever of its blocks started it.
+  const alive = useSyncExternalStore(session ? session.subscribe : noSession, () => session?.alive() ?? false);
 
-  const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [since, setSince] = useState(0);
   const [took, setTook] = useState<number | null>(null);
   const [line, setLine] = useState<string | null>(null);
-  const [live, setLive] = useState("");
-  const [ran, setRan] = useState(false);
+  const [live, announce] = useAnnouncer();
   const [, tick] = useState(0);
+  const button = useRef<HTMLButtonElement>(null);
+
+  const onPhaseRef = useRef(onPhase);
+  onPhaseRef.current = onPhase;
+  useEffect(() => onPhaseRef.current?.(phase), [phase]);
 
   useEffect(() => {
-    if (phase.kind !== "running") return;
+    if (phase !== "running") return;
     const timer = setInterval(() => tick((n) => n + 1), 1000);
     return () => clearInterval(timer);
-  }, [phase.kind]);
+  }, [phase]);
+
+  const running = () => {
+    setPhase("running");
+    setSince(Date.now());
+    announce("Running");
+  };
 
   const run = async () => {
-    const session = held.current;
     if (!session) return;
-    if (phase.kind !== "idle") return session.stop();
+    if (phase !== "idle") return session.stop();
     onRun();
     setLine(null);
     setTook(null);
-    setRan(true);
+    // Waiting until the session says the run's turn has come, which it may say at once.
+    setPhase("waiting");
+    announce("Waiting");
     let failure: string | null = null;
     let unavailable: string | null = null;
     let ms: number | null = null;
-    const result = session.run(code, frontmatter(), (m) => {
+    const ended = await session.run(code, frontmatter(), (m: RunMessage) => {
       if ("kind" in m) {
-        if (m.kind === "loaded") {
-          setPhase({ kind: "running", since: Date.now() });
-          setLive("Running");
-        } else if (m.kind === "error") failure ??= m.traceback;
+        if (m.kind === "started") {
+          if (!m.loading) return running();
+          setPhase("loading");
+          announce("Loading Python…");
+          return;
+        }
+        if (m.kind === "loaded") running();
+        else if (m.kind === "error") failure ??= m.traceback;
         else if (m.kind === "unavailable") unavailable = m.message;
         else if (m.kind === "done") ms = m.ms;
       }
       onMessage(m);
     });
-    const loading = session.state() === "loading";
-    setPhase({ kind: loading ? "loading" : "running", since: Date.now() });
-    setLive(loading ? "Loading Python…" : "Running");
-    const ended = await result;
-    setPhase({ kind: "idle" });
+    setPhase("idle");
     if (ended === "stopped") {
       setLine(STOPPED);
-      setLive("Stopped");
+      announce("Stopped");
     } else if (unavailable !== null) {
       setLine(`Python isn't available here: ${unavailable}`);
-      setLive(unavailable);
+      announce(unavailable);
     } else {
       setTook(ms);
-      setLive(ended === "done" ? `Finished in ${seconds(ms ?? 0)} s` : failureOf(failure ?? ""));
+      announce(ended === "done" ? `Finished in ${seconds(ms ?? 0)} s` : failureOf(failure ?? ""));
     }
   };
 
   const restart = () => {
-    held.current?.restart();
+    session?.restart();
     setLine(STOPPED);
-    setLive(STOPPED);
+    announce("Stopped");
+    // Restart goes once the note's Python has: focus moves to Run rather than to nowhere.
+    button.current?.focus();
   };
 
-  const busy = phase.kind !== "idle";
-  const button = "inline-flex min-h-8 items-center gap-1.5 rounded-[6px] px-2.5 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  const busy = phase !== "idle";
+  const buttonClass = "inline-flex min-h-8 items-center gap-1.5 rounded-[6px] px-2.5 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
   return (
     <div className="border-b border-line text-sm">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-2 py-1.5">
-        <button type="button" onClick={() => void run()} className={`${button} ${busy ? "border border-line bg-surface-2 text-text" : "bg-accent text-on-accent"}`}>
+        <button ref={button} type="button" onClick={() => void run()} className={`${buttonClass} ${busy ? "border border-line bg-surface-2 text-text" : "bg-accent text-on-accent"}`}>
           {busy ? <Square size={14} aria-hidden /> : <Play size={14} aria-hidden />}
           {busy ? "Stop" : "Run"}
         </button>
-        {ran && (
-          <button type="button" onClick={restart} className={`${button} border border-line bg-surface-2 text-text`}>
+        {alive && (
+          <button type="button" onClick={restart} className={`${buttonClass} border border-line bg-surface-2 text-text`}>
             <RotateCcw size={14} aria-hidden />
             Restart
           </button>
@@ -173,11 +214,13 @@ export function PythonBar({
         </p>
         <span className="inline-flex items-center gap-1.5 px-1 text-[13px] text-muted tabular-nums">
           {busy && <LoaderCircle size={14} aria-hidden className="animate-spin text-accent" />}
-          {phase.kind === "loading"
-            ? "Loading Python (30 MB, once)…"
-            : phase.kind === "running"
-              ? `Running… ${Math.floor((Date.now() - phase.since) / 1000)} s`
-              : took !== null && `${seconds(took)} s`}
+          {phase === "waiting"
+            ? "Waiting for the block before…"
+            : phase === "loading"
+              ? "Loading Python (30 MB, once)…"
+              : phase === "running"
+                ? `Running… ${Math.floor((Date.now() - since) / 1000)} s`
+                : took !== null && `${seconds(took)} s`}
         </span>
       </div>
       {line && <p className="px-3.5 pb-2 text-[13px] text-muted">{line}</p>}

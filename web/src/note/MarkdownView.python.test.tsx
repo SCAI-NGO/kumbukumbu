@@ -16,13 +16,14 @@ vi.mock("../python/PythonBlock", () => ({
 }));
 
 const { default: MarkdownView } = await import("./MarkdownView");
+type Highlight = import("./MarkdownView").Highlight;
 
 const NOTE = "/Work/Budget.md";
 const note = ["---", "title: Budget", "---", "# Budget", "", "```python", "a = 1", "```", "", "> ```py", "> b = 2", "> ```", "", "```js", "c", "```", ""].join("\n");
 
-function show(content: string, { nested = false, inNote = true, writable = true }: { nested?: boolean; inNote?: boolean; writable?: boolean } = {}) {
+function show(content: string, { nested = false, inNote = true, writable = true, highlight = null }: { nested?: boolean; inNote?: boolean; writable?: boolean; highlight?: Highlight | null } = {}) {
   const { body } = splitFrontmatter(content);
-  const view = <MarkdownView source={body} links={[]} tasksDisabled={false} onToggleTask={vi.fn()} path={NOTE} nested={nested} />;
+  const view = <MarkdownView source={body} links={[]} tasksDisabled={false} onToggleTask={vi.fn()} path={NOTE} nested={nested} highlight={highlight} />;
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
@@ -55,6 +56,14 @@ describe("python blocks in the note view", () => {
     const { body } = splitFrontmatter(note);
     expect(body.slice(0, first!.end as number).endsWith("```python\na = 1\n```")).toBe(true);
     expect(screen.getByText("c")).toBeInTheDocument();
+  });
+
+  it("carries an agent's change and its writer, as other blocks do", () => {
+    show(note, { highlight: { lines: new Set([7]), writer: "Claude" } });
+    const [first, second] = screen.getAllByTestId("python-block").map((b) => b.parentElement!);
+    expect(first).toHaveAttribute("data-changed", "true");
+    expect(first).toHaveAttribute("data-writer", "Claude");
+    expect(second).not.toHaveAttribute("data-changed");
   });
 
   it("can't be written to without write rights", () => {

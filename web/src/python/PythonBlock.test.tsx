@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, renderHook, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,25 +9,48 @@ import { NoteQuery } from "../queries/noteQuery";
 import type { FromWorker } from "./protocol";
 
 type Result = "done" | "stopped" | "failed";
+/** The note's session as a queue, its first run the current one: as the real one, but no Worker. */
 const fake = vi.hoisted(() => {
-  const runs: { code: string; frontmatter: unknown; on(m: unknown): void; end(r: string): void }[] = [];
-  const state = { now: "idle" as "idle" | "loading" | "running", loaded: false };
+  type Run = { code: string; frontmatter: unknown; on(m: unknown): void; end(r: string): void };
+  const runs: Run[] = [];
+  const state = { loaded: false, worker: false };
+  const listeners = new Set<() => void>();
+  const setWorker = (on: boolean) => {
+    if (state.worker === on) return;
+    state.worker = on;
+    for (const l of [...listeners]) l();
+  };
+  const turn = (r: Run) => {
+    setWorker(true);
+    r.on({ kind: "started", loading: !state.loaded });
+  };
   const session = {
     run: (code: string, frontmatter: unknown, on: (m: unknown) => void) =>
       new Promise<string>((end) => {
-        runs.push({ code, frontmatter, on, end });
-        state.now = state.loaded ? "running" : "loading";
+        const r = { code, frontmatter, on, end };
+        runs.push(r);
+        if (runs.length === 1) turn(r);
       }),
     stop: () => {
-      state.now = "idle";
       state.loaded = false;
+      setWorker(false);
       for (const r of runs.splice(0)) r.end("stopped");
     },
     restart: () => session.stop(),
-    state: () => state.now,
+    state: () => (runs.length === 0 ? "idle" : state.loaded ? "running" : "loading"),
+    alive: () => state.worker,
+    subscribe: (l: () => void) => {
+      listeners.add(l);
+      return () => void listeners.delete(l);
+    },
     dispose: () => {},
   };
-  return { runs, state, session, release: { count: 0 } };
+  /** Ends the current run; the next one's turn comes. */
+  const finish = (r: string) => {
+    runs.shift()!.end(r);
+    if (runs[0]) turn(runs[0]);
+  };
+  return { runs, state, session, finish, release: { count: 0 } };
 });
 
 vi.mock("./session", async (actual) => ({
@@ -37,22 +60,17 @@ vi.mock("./session", async (actual) => ({
 
 const { default: PythonBlock } = await import("./PythonBlock");
 const { MEMORY, MISMATCH } = await import("./session");
+const { useAnnouncer } = await import("./PythonBar");
 
 /** Sends `m` to the current run, as the Worker would. */
 const emit = (m: Exclude<FromWorker, { call: string }>) =>
   act(() => {
-    if (m.kind === "loaded") {
-      fake.state.loaded = true;
-      fake.state.now = "running";
-    }
+    if (m.kind === "loaded") fake.state.loaded = true;
     fake.runs[0]!.on(m);
   });
 /** Ends the current run. */
 const end = async (r: Result) => {
-  await act(async () => {
-    fake.state.now = "idle";
-    fake.runs.shift()!.end(r);
-  });
+  await act(async () => fake.finish(r));
 };
 
 function show({ enabled = true, canWrite = true, onKeep = vi.fn() }: { enabled?: boolean; canWrite?: boolean; onKeep?: () => void } = {}) {
@@ -75,8 +93,8 @@ class ModuleWorker {
 
 beforeEach(() => {
   fake.runs.length = 0;
-  fake.state.now = "idle";
   fake.state.loaded = false;
+  fake.state.worker = false;
   vi.stubGlobal("Worker", ModuleWorker);
   for (const name of ["createObjectURL", "revokeObjectURL"] as const) {
     if (!(name in URL)) Object.defineProperty(URL, name, { value: () => undefined, configurable: true, writable: true });
@@ -332,7 +350,68 @@ describe("a python block in Read mode", () => {
     await end("done");
     await user.click(screen.getByRole("button", { name: "Restart" }));
     expect(restart).toHaveBeenCalled();
-    expect(screen.getAllByText("Python was stopped: variables are gone.").length).toBeGreaterThan(0);
+    expect(screen.getByText("Python was stopped: variables are gone.")).toBeInTheDocument();
+    expect(live()).toHaveTextContent("Stopped");
+    // The note has no Python now: Restart goes, and focus moves to Run rather than to nowhere.
+    expect(screen.queryByRole("button", { name: "Restart" })).not.toBeInTheDocument();
+    expect(run()).toHaveFocus();
+  });
+
+  it("two blocks of a note share its Python: the second waits for the first, then runs", async () => {
+    const user = userEvent.setup();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(["session"], { pythonEnabled: true });
+    render(
+      <QueryClientProvider client={client}>
+        <PythonBlock code="a = 1" notePath="/Work/Budget.md" number={1} end={10} canWrite />
+        <PythonBlock code="a" notePath="/Work/Budget.md" number={2} end={20} canWrite />
+      </QueryClientProvider>,
+    );
+    const [first, second] = screen.getAllByRole("region");
+    const button = (b: HTMLElement) => within(b).getByRole("button", { name: /^(Run|Stop)$/ });
+    const status = (b: HTMLElement) => within(b).getByRole("status");
+    await user.click(button(first!));
+    expect(status(first!)).toHaveTextContent("Loading Python…");
+    // The Python the first block started is the note's: the second block can restart it too.
+    expect(within(second!).getByRole("button", { name: "Restart" })).toBeInTheDocument();
+    await user.click(button(second!));
+    expect(button(second!)).toHaveAccessibleName("Stop");
+    expect(status(second!)).toHaveTextContent("Waiting");
+    expect(within(second!).getByText("Waiting for the block before…")).toBeInTheDocument();
+    emit({ kind: "loaded" });
+    expect(status(first!)).toHaveTextContent("Running");
+    expect(status(second!)).toHaveTextContent("Waiting");
+    emit({ kind: "done", ms: 800 });
+    await end("done");
+    expect(status(first!)).toHaveTextContent("Finished in 0.8 s");
+    expect(status(second!)).toHaveTextContent("Running");
+    expect(within(second!).getByText("Running… 0 s")).toBeInTheDocument();
+    expect(fake.runs[0]!.code).toBe("a");
+  });
+
+  it("the same sentence said twice is said again: cleared, then set", async () => {
+    const { result } = renderHook(() => useAnnouncer());
+    act(() => result.current[1]("Stopped"));
+    expect(result.current[0]).toBe("Stopped");
+    act(() => result.current[1]("Stopped"));
+    expect(result.current[0]).toBe("");
+    await vi.waitFor(() => expect(result.current[0]).toBe("Stopped"));
+    act(() => result.current[1]("Running"));
+    expect(result.current[0]).toBe("Running");
+  });
+
+  it("Keep output and Clear wait for the run to end", async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(run());
+    emit({ kind: "loaded" });
+    emit({ kind: "value", text: "1" });
+    expect(screen.getByText("1")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Keep output" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
+    await end("done");
+    expect(screen.getByRole("button", { name: "Keep output" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Clear" })).toBeInTheDocument();
   });
 
   it("Keep output only with write rights", async () => {
@@ -352,6 +431,7 @@ describe("a python block in Read mode", () => {
     await user.click(run());
     emit({ kind: "loaded" });
     emit({ kind: "value", text: "1234.5" });
+    await end("done");
     expect(screen.getByRole("button", { name: "Clear" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Keep output" })).not.toBeInTheDocument();
   });

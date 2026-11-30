@@ -16,10 +16,17 @@ const FIGURE_BYTES = 10 * 1024 * 1024;
 const TABLES = 50;
 
 type Result = "done" | "stopped" | "failed";
+
+/**
+ * What a run hears: the Worker's messages, and the page's own `started` when its turn comes, Python loading first or
+ * not (a run waits while another of the note's runs, or loads). The Worker can't send `started`: `fits` drops it.
+ */
+export type RunMessage = FromWorker | { kind: "started"; loading: boolean };
+
 type Job = {
   code: string;
   frontmatter: unknown;
-  on(m: FromWorker): void;
+  on(m: RunMessage): void;
   end(r: Result): void;
   failed: boolean;
   text: number;
@@ -29,10 +36,13 @@ type Job = {
 };
 
 export interface PythonSession {
-  run(code: string, frontmatter: unknown, on: (m: FromWorker) => void): Promise<Result>;
+  run(code: string, frontmatter: unknown, on: (m: RunMessage) => void): Promise<Result>;
   stop(): void;
   restart(): void;
   state(): "idle" | "loading" | "running";
+  /** Whether the note has a Worker now, loading or loaded; `subscribe` hears when that changes. */
+  alive(): boolean;
+  subscribe(listener: () => void): () => void;
   dispose(): void;
 }
 
@@ -135,6 +145,10 @@ export function pythonSession(
   let current: Job | null = null;
   let disposed = false;
   const queue: Job[] = [];
+  const listeners = new Set<() => void>();
+  const changed = () => {
+    for (const l of [...listeners]) l();
+  };
 
   function send(job: Job) {
     worker!.postMessage({ kind: "run", code: job.code, notePath, frontmatter: job.frontmatter });
@@ -149,10 +163,12 @@ export function pythonSession(
 
   /** Ends the Worker and the calls it made; its late messages and answers no longer reach the session. */
   function end() {
+    const had = worker !== null;
     worker?.terminate();
     worker = null;
     loaded = false;
     deps.bridge.cancel();
+    if (had) changed();
   }
 
   /** The Worker is gone or unusable: the run fails with `m`, and the next run starts a new Worker. */
@@ -199,6 +215,7 @@ export function pythonSession(
   function start() {
     const w = deps.worker();
     worker = w;
+    changed();
     w.onmessage = (e: MessageEvent) => receive(w, e.data);
     w.onerror = (e: Event) => {
       e.preventDefault();
@@ -217,6 +234,7 @@ export function pythonSession(
   function next() {
     if (current || queue.length === 0) return;
     current = queue.shift()!;
+    current.on({ kind: "started", loading: !loaded });
     if (!worker) start();
     else if (loaded) send(current);
   }
@@ -239,6 +257,11 @@ export function pythonSession(
     stop,
     restart: stop,
     state: () => (current === null ? "idle" : loaded ? "running" : "loading"),
+    alive: () => worker !== null,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
     dispose() {
       disposed = true;
       stop();
