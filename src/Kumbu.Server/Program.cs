@@ -88,6 +88,7 @@ builder.Services.AddSingleton<IConfigureOptions<Microsoft.Extensions.Http.HttpCl
 // address the callback would see instead. No redirects: the callback only connects to the configured host and port.
 builder.Services.AddHttpClient<IPdfSidecar, PdfSidecar>(c => c.Timeout = Timeout.InfiniteTimeSpan)
     .ConfigurePrimaryHttpMessageHandler(sp => new SocketsHttpHandler { AllowAutoRedirect = false, MaxConnectionsPerServer = 8, PooledConnectionLifetime = TimeSpan.FromMinutes(2), UseProxy = false, ConnectCallback = sp.GetRequiredService<SidecarPeers>().ConnectAsync });
+builder.Services.AddSingleton(sp => new Kumbu.Server.Curl.CurlKey(sp.GetRequiredService<IOptions<KumbuOptions>>().Value.Curl, sp.GetRequiredService<ILogger<Kumbu.Server.Curl.CurlKey>>()));
 builder.Services.AddSingleton<PdfAnalyses>();
 builder.Services.AddSingleton<PdfAnalysisRunner>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<PdfAnalysisRunner>());

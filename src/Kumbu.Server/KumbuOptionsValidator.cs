@@ -37,6 +37,13 @@ public sealed partial class KumbuOptionsValidator(IHostEnvironment? environment 
     public const string QuotaDefaultMessage =
         "Kumbu:Quota:Default (KUMBU_QUOTA_DEFAULT) must be empty, 0 (no limit) or a size such as 2GB or 500MB (B, KB, MB, GB, TB; binary prefixes)";
 
+    public const string CurlKeyMessage =
+        "Kumbu:Curl:Key (KUMBU_CURL_KEY) or the file Kumbu:Curl:KeyFile (KUMBU_CURL_KEY_FILE) must hold 32 random bytes in base64 (generate them with: openssl rand -base64 32)";
+
+    public const string CurlKeyBothMessage = "Kumbu:Curl: set only one of Key and KeyFile";
+
+    public const string CurlLimitMessage = "Kumbu:Curl:PerHour, PerUser and Server must be 1 or more";
+
     public ValidateOptionsResult Validate(string? name, KumbuOptions options)
     {
         var failures = new List<string>();
@@ -73,6 +80,25 @@ public sealed partial class KumbuOptionsValidator(IHostEnvironment? environment 
             {
                 // The path is the admin's own setting; what the file holds is never repeated.
                 failures.Add($"Kumbu:Skills:GitHubTokenFile {options.Skills.GitHubTokenFile} {problem}");
+            }
+        }
+
+        var curl = options.Curl;
+        if (curl.PerHour < 1 || curl.PerUser < 1 || curl.Server < 1) failures.Add(CurlLimitMessage);
+        if (!string.IsNullOrEmpty(curl.Key) && !string.IsNullOrEmpty(curl.KeyFile))
+        {
+            failures.Add(CurlKeyBothMessage);
+        }
+        else if (!string.IsNullOrEmpty(curl.Key) || !string.IsNullOrEmpty(curl.KeyFile))
+        {
+            try
+            {
+                curl.ReadKey();
+            }
+            catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                // Never what the key or the file held.
+                failures.Add(CurlKeyMessage);
             }
         }
 

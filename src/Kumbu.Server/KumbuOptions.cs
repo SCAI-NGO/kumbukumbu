@@ -63,6 +63,8 @@ public sealed class KumbuOptions
 
     public PublishOptions Publish { get; set; } = new();
 
+    public CurlOptions Curl { get; set; } = new();
+
     public DavOptions Dav { get; set; } = new();
 
     public QuotaOptions Quota { get; set; } = new();
@@ -120,6 +122,49 @@ public sealed class PublishOptions
 {
     /// <summary>Off (<c>KUMBU_PUBLISH_ENABLED=false</c>), nothing is published, updated or read; withdrawing still works.</summary>
     public bool Enabled { get; set; } = true;
+}
+
+/// <summary>Fetching from the web for the vault, <c>sh curl</c> (named sources and curl design §3.2): off by default, a preview.</summary>
+public sealed class CurlOptions
+{
+    /// <summary>On (<c>KUMBU_CURL=true</c>), <c>curl</c> fetches for the people whose agents may; off, it answers that it is off.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>On (<c>KUMBU_CURL_ANY_HOST=true</c>), each person may let her agents fetch from any public site, without a key.</summary>
+    public bool AnyHost { get; set; }
+
+    /// <summary>Fetches per person per hour (<c>KUMBU_CURL_PER_HOUR</c>).</summary>
+    public int PerHour { get; set; } = 120;
+
+    /// <summary>Fetches running at once per person (<c>KUMBU_CURL_PER_USER</c>).</summary>
+    public int PerUser { get; set; } = 4;
+
+    /// <summary>Fetches running at once on the server (<c>KUMBU_CURL_SERVER</c>).</summary>
+    public int Server { get; set; } = 16;
+
+    /// <summary>The curl key (<c>KUMBU_CURL_KEY</c>): 32 random bytes in base64, which seal the people's sites. It is not in
+    /// the database, so a dump of it alone opens no key.</summary>
+    public string? Key { get; set; }
+
+    /// <summary>In place of <see cref="Key"/>: a file holding it, e.g. a Docker secret (<c>KUMBU_CURL_KEY_FILE</c>).</summary>
+    public string? KeyFile { get; set; }
+
+    /// <summary>With neither, the server makes the key here once (mode 0600), on a volume that outlives the container.</summary>
+    public string KeyPath { get; set; } = "/data/curl.key";
+
+    /// <summary>The key set, or the one in <see cref="KeyFile"/> (read now); null for neither. Throws when it isn't 32 bytes of base64.</summary>
+    public byte[]? ReadKey()
+    {
+        var text = !string.IsNullOrEmpty(Key) ? Key : string.IsNullOrEmpty(KeyFile) ? null : File.ReadAllText(KeyFile);
+        return text is null ? null : ParseKey(text);
+    }
+
+    /// <summary>The 32 bytes in <paramref name="text"/> (base64, line breaks around it ignored).</summary>
+    public static byte[] ParseKey(string text)
+    {
+        var key = Convert.FromBase64String(text.Trim());
+        return key.Length == 32 ? key : throw new FormatException("not 32 bytes");
+    }
 }
 
 /// <summary>The PDF sidecar, which parses PDFs and decodes images in a container of its own (<see cref="Attachments.PdfSidecar"/>).</summary>
