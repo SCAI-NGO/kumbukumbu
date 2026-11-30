@@ -51,10 +51,12 @@ public static partial class Properties
         var end = Outline.FrontmatterEnd(lines);
         if (end == 0) return new NoteProperties(NoValues, null);
 
+        var yaml = string.Join('\n', lines.Skip(1).Take(end - 2));
+        if (YamlNesting.TooDeep(yaml, Frontmatter.MaxDepth)) return new NoteProperties(NoValues, Frontmatter.TooLargeProblem);
         try
         {
             var stream = new YamlStream();
-            stream.Load(new StringReader(string.Join('\n', lines.Skip(1).Take(end - 2))));
+            stream.Load(new StringReader(yaml));
             return stream.Documents.FirstOrDefault()?.RootNode switch
             {
                 null => new NoteProperties(NoValues, null),

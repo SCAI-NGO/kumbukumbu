@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Text;
 using System.Text.RegularExpressions;
+using Kumbu.Core.Board;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 
@@ -80,6 +81,7 @@ public sealed partial class Base
     public static Base Parse(string yaml)
     {
         YamlNode? root;
+        if (YamlNesting.TooDeep(yaml, ExpressionParser.MaxDepth)) throw Invalid("The base is too large or nested too deeply.");
         try
         {
             var stream = new YamlStream();
