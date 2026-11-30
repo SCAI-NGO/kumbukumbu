@@ -93,6 +93,10 @@ public static class FetchRefusals
 
     /// <summary>No connection to the host could be made, or it ended before an answer.</summary>
     public const string Unreachable = "unreachable";
+
+    /// <summary>The caller gave the fetch up before it ended (the request went away): logged all the same, since the site
+    /// may have been reached.</summary>
+    public const string Cancelled = "cancelled";
 }
 
 /// <summary>An allowed site as <c>curl inspect</c> shows it: its label, hosts and path prefixes, and the headers sent with

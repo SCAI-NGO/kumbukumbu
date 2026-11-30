@@ -631,6 +631,7 @@ public sealed partial class VaultCatalog
     /// vault stays in its two-key period. In the same transaction each active member's slot is wrapped to K′ through
     /// her pin, and the memberships are sealed again under K′ (<see cref="Sharing.Memberships.FinishRekeyAsync"/>): a
     /// membership other than <paramref name="members"/> says aborts it with <see cref="Sharing.MembershipsChangedException"/>.
+    /// The vault's fetch log entries are sealed again under K′ too (<see cref="Curl.FetchLog.ResealInAsync"/>).
     /// </summary>
     private async Task<bool> FinishRekeyAsync(
         IClientSessionHandle s, string id, string userId, byte[] userKey, RekeyStart start, IReadOnlyDictionary<string, int> members, CancellationToken ct)
@@ -667,6 +668,7 @@ public sealed partial class VaultCatalog
         if (vault.MatchedCount != 1) throw Mismatch("the vault document");
         // Wrapped to the keys pinned under K, never to a key the database names (HARD RULE 3).
         await Sharing.Memberships.FinishRekeyAsync(db, log, s, id, start.OldKey, start.NewKey, members, ct);
+        await Curl.FetchLog.ResealInAsync(db, s, id, start.OldKey, start.NewKey, ct);
         // The members are told, and so are their keys and apps that lost the vault (collab design §8.3, §8.4); for the
         // owner it ends the offer of a re-encryption after a member left (§6.4). Only of a vault ever shared.
         if (members.Count > 0 || doc.RekeyEnded is { Count: > 0 }

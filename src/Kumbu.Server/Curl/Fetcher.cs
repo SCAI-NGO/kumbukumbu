@@ -28,6 +28,7 @@ public static class FetcherServices
             .RemoveAllLoggers();
         services.AddSingleton<FetchLimits>();
         services.AddScoped<IFetcher, Fetcher>();
+        services.AddScoped<IFetchLog>(sp => new FetchLog.ForCaller(sp.GetRequiredService<FetchLog>(), sp.GetRequiredService<RequestCaller>()));
         return services;
     }
 }
@@ -37,11 +38,12 @@ public static class FetcherServices
 /// fetch, only to a site she allowed (or any public host, where both she and the server allow that), with that site's
 /// headers only, over https, by GET, to a public address. Each redirect is a new decision of its own, with its own site's
 /// headers; never the previous hop's. A header's value is never in an answer, a message or the log: the server's log
-/// gets the host, the status or refusal, and the size.
+/// gets the host, the status or refusal, and the size. Every fetch tried, refused or given up included, is an entry of
+/// the fetch log (<see cref="FetchLog"/>).
 /// </summary>
 public sealed class Fetcher(
     RequestCaller caller, FetchSites sites, FetchLimits limits, IHttpClientFactory http, IHttpContextAccessor context, IOptions<KumbuOptions> options,
-    TimeProvider time, ILogger<Fetcher> log, ApiKeys keys, Connections connections) : IFetcher
+    TimeProvider time, ILogger<Fetcher> log, ApiKeys keys, Connections connections, FetchLog fetchLog) : IFetcher
 {
     public const int MaxBytes = 15 * 1024 * 1024;
     public const int MaxRedirects = 5;
@@ -79,12 +81,20 @@ public sealed class Fetcher(
     public async Task<FetchResult> FetchAsync(FetchRequest request, CancellationToken ct)
     {
         var url = request.Url;
+        var started = time.GetTimestamp();
+        var attempt = new Attempt();
         FetchResult result;
         try
         {
-            result = await PermissionAsync(ct) ?? UrlProblem(url) ?? await LimitedAsync(request, ct);
+            result = await PermissionAsync(ct) ?? UrlProblem(url) ?? await LimitedAsync(request, attempt, ct);
         }
-        catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested))
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Given up by the caller, no answer to give: logged all the same, since the site may have been reached.
+            await RecordAsync(request, FetchResult.Refused(FetchRefusals.Cancelled, ""), attempt, started);
+            throw;
+        }
+        catch (Exception e)
         {
             // Whatever else went wrong (the handler's connect timeout, a failure no one foresaw) is an answer too, never an
             // error past this exit. Logged by its type only: a runtime's text may hold the URL.
@@ -94,7 +104,28 @@ public sealed class Fetcher(
 
         // The one exit of every fetch, refusals included: the fetch log's entry goes here too.
         log.LogInformation("curl fetch from {Host}: {Status}, {Bytes} bytes", HostOf(url), result.Refusal ?? result.Status.ToString(System.Globalization.CultureInfo.InvariantCulture), result.Body.Length);
+        await RecordAsync(request, result, attempt, started);
         return result;
+    }
+
+    /// <summary>What the fetch learnt on its way that its answer doesn't carry: the site its URL matched.</summary>
+    private sealed class Attempt
+    {
+        public string? SiteId { get; set; }
+    }
+
+    /// <summary>The fetch's entry in the fetch log. A write that fails never changes the fetch's answer: it is the
+    /// server's error, logged by the exception's type only, as above. Written whatever happens to the request now.</summary>
+    private async Task RecordAsync(FetchRequest request, FetchResult result, Attempt attempt, long started)
+    {
+        try
+        {
+            await fetchLog.RecordAsync(caller, request, result, attempt.SiteId, time.GetElapsedTime(started), CancellationToken.None);
+        }
+        catch (Exception e)
+        {
+            log.LogError("The fetch log's entry of a fetch from {Host} wasn't written: {Exception}", HostOf(request.Url), e.GetType().Name);
+        }
     }
 
     public async Task<FetchSite?> SiteAsync(Uri url, CancellationToken ct)
@@ -128,7 +159,7 @@ public sealed class Fetcher(
             ? FetchResult.Refused(FetchRefusals.NotAllowed, "curl: a URL with user info isn't fetched; a key goes in a site's headers, in Settings → Fetching from the web")
         : null;
 
-    private async Task<FetchResult> LimitedAsync(FetchRequest request, CancellationToken ct)
+    private async Task<FetchResult> LimitedAsync(FetchRequest request, Attempt attempt, CancellationToken ct)
     {
         var userId = caller.User!.Id;
         if (limits.TryEnter(userId) is { } busy) return FetchResult.Refused(FetchRefusals.RateLimited, busy);
@@ -138,7 +169,7 @@ public sealed class Fetcher(
             using var either = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
             try
             {
-                return await FollowAsync(request, await sites.ReadAsync(userId, either.Token), either.Token);
+                return await FollowAsync(request, await sites.ReadAsync(userId, either.Token), attempt, either.Token);
             }
             catch (OperationCanceledException) when (timeout.IsCancellationRequested && !ct.IsCancellationRequested)
             {
@@ -152,7 +183,7 @@ public sealed class Fetcher(
     }
 
     /// <summary>The request and the redirects it leads to, each hop a decision of its own.</summary>
-    private async Task<FetchResult> FollowAsync(FetchRequest request, FetchSitesState state, CancellationToken ct)
+    private async Task<FetchResult> FollowAsync(FetchRequest request, FetchSitesState state, Attempt attempt, CancellationToken ct)
     {
         var client = http.CreateClient(FetcherServices.HttpClientName);
         var first = HostOf(request.Url);
@@ -160,6 +191,7 @@ public sealed class Fetcher(
         for (var hop = 0; ; hop++)
         {
             var site = FetchSites.Match(state.Sites, current);
+            if (hop == 0) attempt.SiteId = site?.Id;
             if (site is null && !AnyHostReaches(state, current))
             {
                 if (hop == 0 && state.Unopenable)

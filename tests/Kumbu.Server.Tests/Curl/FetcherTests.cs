@@ -24,6 +24,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
+using MongoDB.Bson;
 using MongoDB.Driver;
 
 namespace Kumbu.Server.Tests.Curl;
@@ -90,6 +91,7 @@ public sealed class FetcherTests(MongoFixture fixture) : IAsyncLifetime
         services.AddSingleton(_db);
         services.AddSingleton(sp => new CurlKey(curl, NullLogger<CurlKey>.Instance));
         services.AddSingleton<FetchSites>();
+        services.AddSingleton<FetchLog>();
         services.AddSingleton<VaultCatalog>();
         services.AddSingleton<ApiKeys>();
         services.AddSingleton<Connections>();
@@ -112,9 +114,14 @@ public sealed class FetcherTests(MongoFixture fixture) : IAsyncLifetime
         return new User(id, id, id, Roles.User, true, DateTime.UtcNow, null, null);
     }
 
-    private static Fetcher FetcherOf(ServiceProvider services, User user) =>
-        ActivatorUtilities.CreateInstance<Fetcher>(services, RequestCaller.ForSession(
-            user, RandomNumberGenerator.GetBytes(32), DateTime.UtcNow, false, services.GetRequiredService<VaultCatalog>()));
+    private static Fetcher FetcherOf(ServiceProvider services, User user) => ActivatorUtilities.CreateInstance<Fetcher>(services, Session(services, user));
+
+    private static RequestCaller Session(ServiceProvider services, User user) =>
+        RequestCaller.ForSession(user, RandomNumberGenerator.GetBytes(32), DateTime.UtcNow, false, services.GetRequiredService<VaultCatalog>());
+
+    /// <summary>The fetch log as <paramref name="user"/> sees it: her own entries, which have no vault here.</summary>
+    private static Task<IReadOnlyList<FetchLogEntry>> LoggedAsync(ServiceProvider services, User user) =>
+        services.GetRequiredService<FetchLog>().ListAsync(Session(services, user), new FetchLogQuery(null, null, null), FetchLog.MaxList, Ct);
 
     private static Task AllowAsync(ServiceProvider services, User user, string host, string? prefixes = null, params HeaderInput[] headers) =>
         services.GetRequiredService<FetchSites>().AddAsync(
@@ -659,11 +666,63 @@ public sealed class FetcherTests(MongoFixture fixture) : IAsyncLifetime
         var said = string.Join("\n", results.Select(r => $"{r.Message} {r.Reason} {r.ContentType} {Text(r)}")) + site;
         var logged = string.Join("\n", _log.Lines);
         Assert.NotEmpty(_log.Lines);
+        var entries = await LoggedAsync(services, user);
+        Assert.Equal(results.Length, entries.Count);
+        var fetchLog = string.Join("\n", entries) + string.Join("\n", (await _db.GetCollection<BsonDocument>(FetchLog.CollectionName).Find(new BsonDocument()).ToListAsync(Ct)).Select(d => d.ToJson()));
         foreach (var value in new[] { Token, OtherToken, "secret-query" })
         {
             Assert.DoesNotContain(value, said, StringComparison.Ordinal);
             Assert.DoesNotContain(value, logged, StringComparison.Ordinal);
+            Assert.DoesNotContain(value, fetchLog, StringComparison.Ordinal);
         }
+    }
+
+    // ---- The fetch log ----
+
+    [Fact]
+    public async Task Every_fetch_is_logged_with_its_status_site_and_size_and_never_its_query_string()
+    {
+        var (fetcher, services, user) = await GrafanaAsync();
+        _server.Handle = c => c.Request.Path.Value == "/missing"
+            ? Task.FromResult(c.Response.StatusCode = StatusCodes.Status404NotFound)
+            : c.Response.WriteAsync("time,value\n1,2\n");
+
+        await FetchAsync(fetcher, At("grafana.test", "/api/ds/query?from=now-1h"));
+        await FetchAsync(fetcher, At("grafana.test", "/missing?x=1"));
+        await FetchAsync(fetcher, "https://evil.example/collect?data=1");
+
+        var entries = await LoggedAsync(services, user);
+        Assert.Equal(["not_allowed", "404", "200"], entries.Select(e => e.Status));
+        var ok = entries[2];
+        Assert.Equal($"grafana.test:{Port}", ok.Host);
+        Assert.Equal("/api/ds/query", ok.Path);
+        Assert.Equal(15, ok.Bytes);
+        Assert.Equal("text/plain", ok.Sniffed);
+        Assert.Equal(("u1", FetchLog.WebApp), (ok.Person, ok.App));
+        Assert.Equal("/missing", entries[1].Path);
+        Assert.Equal(("evil.example", "/collect"), (entries[0].Host, entries[0].Path));
+        var site = (await services.GetRequiredService<FetchSites>().ReadAsync(user.Id, Ct)).Sites.Single().Id;
+        var docs = await _db.GetCollection<FetchDocument>(FetchLog.CollectionName).Find(d => d.User == user.Id).SortBy(d => d.Id).ToListAsync(Ct);
+        Assert.Equal([site, site, null], docs.Select(d => d.Site));
+        Assert.All(docs, d => Assert.Null(d.Vault));
+    }
+
+    [Fact]
+    public async Task A_log_that_cannot_be_written_leaves_the_fetch_s_answer_as_it_is()
+    {
+        var (fetcher, _, _) = await GrafanaAsync();
+        // Every insert into the log is refused by the database.
+        await _db.CreateCollectionAsync(
+            FetchLog.CollectionName,
+            new CreateCollectionOptions<BsonDocument> { Validator = new BsonDocument("never", new BsonDocument("$exists", true)) },
+            Ct);
+        _server.Handle = c => c.Response.WriteAsync("fine");
+
+        var result = await FetchAsync(fetcher, At("grafana.test", "/d"));
+
+        Assert.True(result.IsSuccess, result.Message);
+        Assert.Equal("fine", Text(result));
+        Assert.Contains(_log.Lines, l => l.StartsWith("Error Kumbu.Server.Curl.Fetcher: The fetch log's entry of a fetch from grafana.test", StringComparison.Ordinal));
     }
 
     // ---- Review round 1 ----

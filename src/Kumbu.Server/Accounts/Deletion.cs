@@ -313,6 +313,9 @@ public sealed class Deletion(
                     // Their memberships of other people's vaults, with the slots they reach them by; those vaults stay.
                     membershipCount = await Sharing.Memberships.DeleteOfMemberAsync(db, s, userId, token);
                     withdrawn = await CloseInAsync(s, closing, now, token);
+                    // Her fetches in the vaults that stay, and those without a vault, are kept for their counts, without her
+                    // (named sources and curl design §7); those of her vaults went with them.
+                    await Curl.FetchLog.RedactInAsync(db, s, userId, token);
                 },
                 ct,
                 // Before the vaults' slots go: the members' notices copy their aliases from them.

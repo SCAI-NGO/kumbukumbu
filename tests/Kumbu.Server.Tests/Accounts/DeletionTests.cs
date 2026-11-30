@@ -394,6 +394,64 @@ public sealed class DeletionTests(MongoFixture fixture)
         Assert.Equal(["anna", "bob"], (await Admin().ListUsersAsync(anna, Ct)).Select(u => u.Username).Order());
     }
 
+    /// <summary>A fetch log entry as the server keeps it in the clear (named sources and curl design §7); what it seals
+    /// doesn't matter here.</summary>
+    private async Task<ObjectId> FetchedAsync(string? userId, string? vaultId)
+    {
+        var doc = new BsonDocument
+        {
+            ["at"] = Now, ["status"] = "200", ["bytes"] = 10L, ["durationMs"] = 5L, ["details"] = new BsonBinaryData([1, 2, 3]), ["app"] = new BsonBinaryData([4]),
+            ["credential"] = new BsonDocument { ["kind"] = "agent", ["id"] = "k1" }, ["site"] = "s1",
+        };
+        if (userId is not null) doc["user"] = userId;
+        if (vaultId is not null) doc["vault"] = vaultId;
+        await Raw(Kumbu.Server.Curl.FetchLog.CollectionName).InsertOneAsync(doc, cancellationToken: Ct);
+        return doc["_id"].AsObjectId;
+    }
+
+    [Fact]
+    public async Task Deleting_an_account_redacts_its_fetches_elsewhere_and_a_deleted_vault_takes_its_own()
+    {
+        var (lea, key, _) = await SignedInAsync("lea");
+        var (bob, bobKey, _) = await SignedInAsync("bob");
+        var diary = await FilledVaultAsync(lea, key, "Tagebuch");
+        var work = await FilledVaultAsync(lea, key, "Arbeit");
+        var bobs = await FilledVaultAsync(bob, bobKey, "Tagebuch");
+        var inDiary = await FetchedAsync(lea.Id, diary.Id);
+        var inWork = await FetchedAsync(lea.Id, work.Id);
+        var inBobs = await FetchedAsync(lea.Id, bobs.Id);
+        var withoutVault = await FetchedAsync(lea.Id, null);
+        var bobsOwn = await FetchedAsync(bob.Id, bobs.Id);
+        var fetches = Raw(Kumbu.Server.Curl.FetchLog.CollectionName);
+        async Task<BsonDocument?> EntryAsync(ObjectId id) => await fetches.Find(new BsonDocument("_id", id)).FirstOrDefaultAsync(Ct);
+
+        Assert.NotNull(await Deletion().DeleteVaultAsync(lea, key, "Tagebuch", Password, "Tagebuch", null, Ct));
+
+        Assert.Null(await EntryAsync(inDiary));
+        Assert.NotNull(await EntryAsync(inWork));
+
+        Assert.True(await Deletion().DeleteOwnAccountAsync(lea, key, Password, "lea", Ct));
+
+        Assert.Null(await EntryAsync(inWork));
+        Assert.Equal(0, await CountAsync(Kumbu.Server.Curl.FetchLog.CollectionName, "user", lea.Id));
+        foreach (var id in new[] { inBobs, withoutVault })
+        {
+            var redacted = (await EntryAsync(id))!;
+            Assert.True(redacted["redacted"].AsBoolean);
+            Assert.False(redacted.Contains("user"));
+            Assert.False(redacted.Contains("credential"));
+            Assert.False(redacted.Contains("app"));
+            // What counts stays: the vault, the site, the time, the status, the size and the sealed details.
+            Assert.Equal(("200", 10L, "s1"), (redacted["status"].AsString, redacted["bytes"].ToInt64(), redacted["site"].AsString));
+            Assert.True(redacted.Contains("details"));
+        }
+
+        Assert.Equal(bobs.Id, (await EntryAsync(inBobs))!["vault"].AsString);
+        var untouched = (await EntryAsync(bobsOwn))!;
+        Assert.Equal(bob.Id, untouched["user"].AsString);
+        Assert.False(untouched.Contains("redacted"));
+    }
+
     [Fact]
     public async Task Deleting_an_admin_revokes_their_open_invitations_and_leaves_the_others()
     {

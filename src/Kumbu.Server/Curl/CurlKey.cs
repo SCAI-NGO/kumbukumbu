@@ -5,13 +5,15 @@ using Kumbu.Core.Crypto;
 namespace Kumbu.Server.Curl;
 
 /// <summary>
-/// The server's curl key (named sources and curl design §3.2), which seals the people's fetch sites. From
-/// <see cref="CurlOptions.Key"/>, else <see cref="CurlOptions.KeyFile"/>, else made once at <see cref="CurlOptions.KeyPath"/>
-/// (mode 0600) and kept; only while curl is on. It is never stored in the database, logged or returned.
+/// The server's curl key (named sources and curl design §3.2, §7), which seals the people's fetch sites and their fetch
+/// log entries without a vault. From <see cref="CurlOptions.Key"/>, else <see cref="CurlOptions.KeyFile"/>, else made once
+/// at <see cref="CurlOptions.KeyPath"/> (mode 0600) and kept; only while curl is on. It is never stored in the database,
+/// logged or returned.
 /// </summary>
 public sealed class CurlKey
 {
     private const string Label = "kumbu/v1/fetch-sites";
+    private const string LogLabel = "kumbu/v1/fetch-log";
 
     private readonly byte[]? key;
 
@@ -26,6 +28,11 @@ public sealed class CurlKey
         key is null ? throw new InvalidOperationException("Curl is off.") : Derive(key, userId);
 
     internal static byte[] Derive(byte[] key, string userId) => VaultCrypto.Derive(key, Label, System.Text.Encoding.UTF8.GetBytes(userId));
+
+    /// <summary>The key of her fetch log entries that belong to no vault (<see cref="FetchLog"/>): derived as
+    /// <see cref="ForUser"/>, for another purpose.</summary>
+    public byte[] ForLog(string userId) =>
+        key is null ? throw new InvalidOperationException("Curl is off.") : VaultCrypto.Derive(key, LogLabel, System.Text.Encoding.UTF8.GetBytes(userId));
 
     private static byte[] LoadOrMake(string path, ILogger log)
     {

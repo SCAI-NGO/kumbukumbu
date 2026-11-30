@@ -120,6 +120,7 @@ builder.Services.AddSingleton<UserCatalog>();
 builder.Services.AddSingleton<DiscreetVaults>();
 builder.Services.AddSingleton<EmbeddingsKeys>();
 builder.Services.AddSingleton<Kumbu.Server.Curl.FetchSites>();
+builder.Services.AddSingleton<Kumbu.Server.Curl.FetchLog>();
 // The shell gets a fetcher only with curl on; without one, curl answers that it is switched off.
 if (builder.Configuration.GetValue("Kumbu:Curl:Enabled", false)) Kumbu.Server.Curl.FetcherServices.AddFetcher(builder.Services);
 builder.Services.AddSingleton<CalendarSettings>();
@@ -353,6 +354,7 @@ app.MapBoardApi();
 app.MapCalendarApi();
 app.MapEmbeddingsKeyApi();
 app.MapFetchSitesApi();
+app.MapFetchLogApi();
 app.MapFavouritesApi();
 app.MapMirrorSlotsApi();
 app.MapFlagApi();
