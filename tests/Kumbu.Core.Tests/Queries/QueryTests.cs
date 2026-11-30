@@ -86,6 +86,28 @@ public class QueryTests
         Assert.Empty(query.Check(new DateTime(2026, 1, 1)));
     }
 
+    [Theory]
+    [InlineData("abstract")]
+    [InlineData("Gist of it")]
+    public void Meaning_reads_any_property_a_vault_may_list_as_semantic(string property)
+    {
+        var query = Query.Read(Note("Q.md", Ranked.Replace("property: summary", $"property: {property}")));
+
+        Assert.Equal(property, query.Meaning!.Property);
+    }
+
+    [Theory]
+    [InlineData("tags")]
+    [InlineData("aliases")]
+    [InlineData("cssclasses")]
+    public void Meaning_refuses_the_lists_obsidian_keeps(string property)
+    {
+        var e = Assert.Throws<QueryError>(() => Query.Read(Note("Q.md", Ranked.Replace("property: summary", $"property: {property}"))));
+
+        Assert.Equal("meaning", e.Code);
+        Assert.Contains($"'{property}'", e.Message);
+    }
+
     [Fact]
     public void A_note_written_with_crlf_holds_its_base_block()
     {

@@ -152,7 +152,7 @@ public sealed class SearchIndex : BackgroundService
             _log.LogInformation("Vault {VaultId}: {Count} notes and PDFs to chunk anew under {Scheme}", vault.Id, otherScheme, Bound.Scheme);
         }
 
-        Enqueue(vault, notes.Where(n => !IsCurrent(embeddings.GetValueOrDefault(n.Key), n.Value.Note.Version, provider.Driver)).Select(n => n.Key)
+        Enqueue(vault, notes.Where(n => !IsCurrent(embeddings.GetValueOrDefault(n.Key), n.Value.Note.Version, provider.Driver, semantic: vault.Semantic)).Select(n => n.Key)
             .Concat(pdfs.Where(p => !IsCurrent(embeddings.GetValueOrDefault(p.Key), p.Value, provider.Driver, pdf: true)).Select(p => p.Key))
             .Concat(embeddings.Keys.Where(p => !notes.ContainsKey(p) && !pdfs.ContainsKey(p))));
     }
@@ -216,10 +216,11 @@ public sealed class SearchIndex : BackgroundService
     /// <summary>Embedded by this model, at this version, chunked under the current scheme, and with vectors of the length
     /// the model gives now: under one key a provider's model can change its output length (no Dimensions configured),
     /// and such vectors don't compare. A note's embeddings stored before there were property vectors aren't current, so
-    /// the catch-up embeds its properties once (its chunks' vectors are reused); a PDF has no properties.</summary>
-    private bool IsCurrent(NoteEmbeddings? embeddings, string version, IEmbeddingDriver driver, bool pdf = false) =>
+    /// the catch-up embeds its properties once (its chunks' vectors are reused), and so are a note's embedded under
+    /// another list of the vault's semantic properties (<paramref name="semantic"/>, ADR 0054); a PDF has no properties.</summary>
+    private bool IsCurrent(NoteEmbeddings? embeddings, string version, IEmbeddingDriver driver, bool pdf = false, IReadOnlyList<string>? semantic = null) =>
         embeddings?.Model == driver.ModelKey && embeddings.Version == version && embeddings.Scheme == Bound.Scheme
-        && (pdf || embeddings.Properties is not null)
+        && (pdf || (embeddings.Properties is not null && embeddings.EmbeddedUnder(semantic!)))
         && embeddings.Chunks.All(c => FitsLength(c.Vector, driver)) && (embeddings.Properties ?? []).All(p => FitsLength(p.Vector, driver));
 
     /// <summary>A length of 0 is a remote model that hasn't answered yet: then any length fits.</summary>
@@ -310,10 +311,11 @@ public sealed class SearchIndex : BackgroundService
             }
 
             var note = entry.Note;
-            if (IsCurrent(vault.Embeddings.GetValueOrDefault(path), note.Version, driver)) return;
+            var semantic = vault.Semantic;
+            if (IsCurrent(vault.Embeddings.GetValueOrDefault(path), note.Version, driver, semantic: semantic)) return;
             var bound = Bound;
             await EmbedAsync(vault, path, filter, configured, note.Version,
-                [.. Chunker.Split(new Note(path, note.Content), bound).Select(c => (c.StartLine, c.Part, c.EmbeddingText))], PropertyTexts.Of(path, note.Content, bound), ct);
+                [.. Chunker.Split(new Note(path, note.Content), bound).Select(c => (c.StartLine, c.Part, c.EmbeddingText))], PropertyTexts.Of(path, note.Content, bound, semantic), ct, semantic);
         }
         finally
         {
@@ -356,7 +358,8 @@ public sealed class SearchIndex : BackgroundService
     /// under the vault's index gate.</summary>
     private async Task EmbedAsync(
         UnlockedVault vault, VaultPath path, FilterDefinition<SealedDocument> filter, EmbeddingProvider configured, string version,
-        IReadOnlyList<(int StartLine, int Part, string Text)> chunks, IReadOnlyList<(string Name, string Text)> properties, CancellationToken ct)
+        IReadOnlyList<(int StartLine, int Part, string Text)> chunks, IReadOnlyList<(string Name, string Text)> properties, CancellationToken ct,
+        IReadOnlyList<string>? semantic = null)
     {
         var provider = configured.Name;
         var driver = configured.Driver;
@@ -369,7 +372,8 @@ public sealed class SearchIndex : BackgroundService
         // A missing property list fails the comparison below, for a PDF as for a note, so the PDF's [] is stored once.
         if (vault.Embeddings.GetValueOrDefault(path) is { } stored && IsCurrent(stored, version, driver, pdf: true)
             && stored.Chunks.Select(c => (c.StartLine, c.Part, c.Hash)).SequenceEqual(chunks.Select((c, i) => (c.StartLine, c.Part, hashes[i])))
-            && stored.Properties is { } had && had.Select(p => (p.Name, p.Hash)).SequenceEqual(properties.Select((p, i) => (p.Name, hashes[chunks.Count + i]))))
+            && stored.Properties is { } had && had.Select(p => (p.Name, p.Hash)).SequenceEqual(properties.Select((p, i) => (p.Name, hashes[chunks.Count + i])))
+            && (semantic is null || stored.EmbeddedUnder(semantic)))
         {
             return;
         }
@@ -420,7 +424,8 @@ public sealed class SearchIndex : BackgroundService
         }
 
         var embeddings = new NoteEmbeddings(model, version, [.. chunks.Select((c, i) => new EmbeddedChunk(c.StartLine, hashes[i], known[hashes[i]], c.Part))], scheme,
-            [.. properties.Select((p, i) => new EmbeddedProperty(p.Name, hashes[chunks.Count + i], known[hashes[chunks.Count + i]]))]);
+            [.. properties.Select((p, i) => new EmbeddedProperty(p.Name, hashes[chunks.Count + i], known[hashes[chunks.Count + i]]))],
+            semantic is null || semantic.SequenceEqual(PropertyTexts.Defaults, StringComparer.Ordinal) ? null : semantic);
         // Again: embedding takes seconds, and meanwhile the owner may have switched the vault's provider
         // or deleted the vault.
         if (_providers.RouteOf(vault) != provider) return;

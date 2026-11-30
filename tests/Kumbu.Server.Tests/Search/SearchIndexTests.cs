@@ -961,4 +961,44 @@ public sealed class SearchIndexTests(MongoFixture fixture)
         Assert.Equal(("summary", SearchIndex.Hash("Sync\nOffline sync conflicts")), (property.Name, property.Hash));
         Assert.Equal("summary", Assert.Single(Assert.Single(await StoredEmbeddingsAsync(s)).Properties!).Name);
     }
+
+    private const string Abstracted = "---\nsummary: Offline sync conflicts\nabstract: Two copies meet\n---\n# Sync\nBody.\n";
+
+    [Fact]
+    public async Task Listing_a_property_as_semantic_embeds_its_values_and_nothing_else()
+    {
+        var s = await StartAsync();
+        await s.Store.TryCreateAsync(New("/Work/Sync.md", Abstracted), Ct);
+        await IdleAsync(s);
+        var before = s.Embedder.Seen.Count;
+
+        var vault = Assert.Single(await s.Catalog.OpenAsync(Token, Ct)).Vault;
+        await s.Catalog.SetSemanticAsync(vault, ["summary", "abstract"], Ct);
+        s.Index.CatchUp(vault);
+        await IdleAsync(s);
+
+        Assert.Equal(["Sync\nTwo copies meet"], SentSince(s, before));
+        Assert.Equal(["summary", "abstract"], Assert.Single(await StoredEmbeddingsAsync(s)).Properties!.Select(p => p.Name));
+        s.Index.CatchUp(vault);
+        Assert.Equal(0, s.Index.Queued);
+    }
+
+    [Fact]
+    public async Task Taking_a_property_off_the_list_drops_its_vector_and_the_list_is_kept()
+    {
+        var s = await StartAsync();
+        await s.Store.TryCreateAsync(New("/Work/Sync.md", Abstracted), Ct);
+        await IdleAsync(s);
+        var vault = Assert.Single(await s.Catalog.OpenAsync(Token, Ct)).Vault;
+
+        await s.Catalog.SetSemanticAsync(vault, ["abstract"], Ct);
+        s.Index.CatchUp(vault);
+        await IdleAsync(s);
+
+        Assert.Equal(["abstract"], Assert.Single(await StoredEmbeddingsAsync(s)).Properties!.Select(p => p.Name));
+        var later = await StartAsync(s.World);
+        Assert.Equal(["abstract"], Assert.Single(await later.Catalog.OpenAsync(Token, Ct)).Vault.Semantic);
+        await IdleAsync(later);
+        Assert.Empty(SentSince(later, 0));
+    }
 }

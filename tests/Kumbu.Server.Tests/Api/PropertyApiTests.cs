@@ -67,4 +67,103 @@ public sealed class PropertyApiTests(KumbuAppFactory app)
 
         Assert.Equal(["owner"], list.AsArray().Select(p => p!["name"]!.GetValue<string>()));
     }
+
+    private static IEnumerable<string?> Names(JsonNode list) => list.AsArray().Select(p => p!["name"]!.GetValue<string>());
+
+    [Fact]
+    public async Task The_semantic_list_is_summary_and_description_until_the_owner_changes_it()
+    {
+        var user = await RestClient.NewAsync(app.PublicApi, "Work");
+        await user.CreateAsync("a.md", "---\nsummary: A plan.\nabstract: Hens at night.\n---\n# A\n");
+
+        var before = await RestClient.JsonAsync(await user.GetAsync("/api/vaults/Work/properties/semantic"));
+        Assert.Equal(["summary", "description"], Names(before));
+        Assert.Equal(1, Property(before, "summary")["total"]!.GetValue<int>());
+        Assert.Equal(0, Property(before, "description")["total"]!.GetValue<int>());
+
+        using var changed = await user.SendAsync(HttpMethod.Put, "/api/vaults/Work/properties/semantic", new { properties = new[] { "abstract", "summary" } });
+
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        Assert.Equal(["abstract", "summary"], Names(await RestClient.JsonAsync(changed)));
+        Assert.Equal(["abstract", "summary"], Names(await RestClient.JsonAsync(await user.GetAsync("/api/vaults/Work/properties/semantic"))));
+        var properties = await RestClient.JsonAsync(await user.GetAsync("/api/vaults/Work/properties"));
+        Assert.Equal(1, Property(properties, "abstract")["semantic"]!["total"]!.GetValue<int>());
+        Assert.NotNull(Property(properties, "summary")["semantic"]);
+    }
+
+    [Theory]
+    [InlineData(MemberRole.Read)]
+    [InlineData(MemberRole.Write)]
+    public async Task Only_the_owner_changes_the_semantic_list_and_a_member_reads_it(MemberRole role)
+    {
+        var owner = await RestClient.NewAsync(app.PublicApi, "Work");
+        var member = await RestClient.NewAsync(app.PublicApi, "Own");
+        await owner.ShareWithAsync(member, "Team", role);
+
+        using var refused = await member.SendAsync(HttpMethod.Put, "/api/vaults/Team/properties/semantic", new { properties = new[] { "abstract" } });
+
+        Assert.Equal(HttpStatusCode.NotFound, refused.StatusCode);
+        Assert.Equal(["summary", "description"], Names(await RestClient.JsonAsync(await member.GetAsync("/api/vaults/Team/properties/semantic"))));
+    }
+
+    [Theory]
+    [InlineData("tags")]
+    [InlineData("")]
+    [InlineData("a\nb")]
+    public async Task A_semantic_list_refuses_a_name_that_cant_hold_a_text(string name)
+    {
+        var user = await RestClient.NewAsync(app.PublicApi, "Work");
+
+        using var response = await user.SendAsync(HttpMethod.Put, "/api/vaults/Work/properties/semantic", new { properties = new[] { "summary", name } });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_semantic_list_refuses_a_name_twice_and_more_than_twenty()
+    {
+        var user = await RestClient.NewAsync(app.PublicApi, "Work");
+
+        using var twice = await user.SendAsync(HttpMethod.Put, "/api/vaults/Work/properties/semantic", new { properties = new[] { "summary", "summary" } });
+        using var many = await user.SendAsync(HttpMethod.Put, "/api/vaults/Work/properties/semantic", new { properties = Enumerable.Range(0, 21).Select(i => $"p{i}").ToArray() });
+
+        Assert.Equal(HttpStatusCode.BadRequest, twice.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, many.StatusCode);
+    }
+
+    [Fact]
+    public async Task Setting_a_type_declares_it_in_types_json()
+    {
+        var user = await RestClient.NewAsync(app.PublicApi, "Work");
+        await user.CreateAsync("a.md", "---\nrating: 4\n---\n# A\n");
+
+        using var set = await user.SendAsync(HttpMethod.Put, "/api/vaults/Work/properties/rating/type", new { type = "number" });
+
+        Assert.Equal(HttpStatusCode.NoContent, set.StatusCode);
+        Assert.Equal("number", Property(await RestClient.JsonAsync(await user.GetAsync("/api/vaults/Work/properties")), "rating")["declared"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("semantic")]
+    [InlineData("colour")]
+    public async Task A_type_obsidian_hasnt_is_refused(string type)
+    {
+        var user = await RestClient.NewAsync(app.PublicApi, "Work");
+
+        using var response = await user.SendAsync(HttpMethod.Put, "/api/vaults/Work/properties/rating/type", new { type });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_reader_cant_set_a_type()
+    {
+        var owner = await RestClient.NewAsync(app.PublicApi, "Work");
+        var reader = await RestClient.NewAsync(app.PublicApi, "Own");
+        await owner.ShareWithAsync(reader, "Team", MemberRole.Read);
+
+        using var response = await reader.SendAsync(HttpMethod.Put, "/api/vaults/Team/properties/rating/type", new { type = "number" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
 }

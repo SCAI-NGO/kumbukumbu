@@ -56,7 +56,7 @@ public class TourTests
 
     [Fact]
     public void Names_every_frontmatter_key_the_server_reads() =>
-        Assert.All([.. CalendarKeys.Names, .. PropertyTexts.Names, NotRelated.Key, .. OtherKeys], k => Assert.True(Named(k), $"the tour doesn't name the key {k}"));
+        Assert.All([.. CalendarKeys.Names, .. PropertyTexts.Defaults, NotRelated.Key, .. OtherKeys], k => Assert.True(Named(k), $"the tour doesn't name the key {k}"));
 
     [Fact]
     public void Names_every_callout_type_that_does_something() =>

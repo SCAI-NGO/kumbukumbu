@@ -675,9 +675,11 @@ public class QueryCommandTests
         """;
 
     /// <summary>An index that gives the text's vector [1, 0] and the vectors it was given, and records each call.</summary>
-    private sealed class MeaningIndex(SemanticState state, Dictionary<string, float[]> vectors, string? reason = null) : ISearchIndex
+    private sealed class MeaningIndex(SemanticState state, Dictionary<string, float[]> vectors, string? reason = null, IReadOnlyList<string>? semantic = null) : ISearchIndex
     {
         public List<(VaultPath Vault, string Property, string Text)> Calls { get; } = [];
+
+        public Task<IReadOnlyList<string>> SemanticPropertiesAsync(VaultPath vault, CancellationToken ct) => Task.FromResult(semantic ?? PropertyTexts.Defaults);
 
         public Task<SemanticResult> SearchAsync(VaultPath scope, string query, int limit, CancellationToken ct) => throw new NotSupportedException();
 
@@ -793,6 +795,35 @@ public class QueryCommandTests
 
         Assert.True(result.IsError);
         Assert.StartsWith("query: /V/Queries/Related.md: param-value: ", result.Output);
+        Assert.Empty(index.Calls);
+    }
+
+    [Fact]
+    public async Task A_property_the_vault_lists_as_semantic_ranks()
+    {
+        var index = new MeaningIndex(SemanticState.Ready, new() { ["/V/Notes/Sync.md"] = [1, 0] }, semantic: ["abstract"]);
+        var (sh, store) = MeaningShell(index);
+        store.Put(new StoredNote(VaultPath.TryParse("/V/Queries/Related.md", out var related) ? related : throw new ArgumentException(),
+            Related.Replace("property: summary", "property: abstract"), 2, Writers.Seed, InMemoryNoteStore.Seeded, [], "", Ref: WriterRef.Server));
+
+        var result = await sh.RunAsync("query execute Related --param \"topic=offline sync\"", CancellationToken.None);
+
+        Assert.False(result.IsError, result.Output);
+        Assert.Equal([(VaultPath.TryParse("/V", out var v) ? v : default, "abstract", "offline sync")], index.Calls);
+    }
+
+    [Fact]
+    public async Task A_property_the_vault_doesnt_list_as_semantic_fails_and_sends_no_text()
+    {
+        var index = new MeaningIndex(SemanticState.Ready, [], semantic: ["description"]);
+        var (sh, _) = MeaningShell(index);
+
+        var run = await sh.RunAsync("query execute Related --param topic=sync", CancellationToken.None);
+        var check = await sh.RunAsync("query check Related", CancellationToken.None);
+
+        Assert.Equal("query: /V/Queries/Related.md: meaning: summary isn't searched by meaning in this vault: description is.", run.Output);
+        Assert.Equal("query: /V/Queries/Related.md: meaning: summary isn't searched by meaning in this vault: description is.", check.Output);
+        Assert.True(check.IsError);
         Assert.Empty(index.Calls);
     }
 }

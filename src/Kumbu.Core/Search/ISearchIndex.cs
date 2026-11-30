@@ -72,6 +72,9 @@ public interface ISearchIndex
     /// gives it with the notes' current vectors of <paramref name="property"/>: nothing else is sent.</summary>
     Task<MeaningResult> MeaningAsync(VaultPath vault, string property, string text, CancellationToken ct) =>
         Task.FromResult(new MeaningResult(SemanticState.Off, null, new Dictionary<VaultPath, float[]>(), "search by meaning is off on this server"));
+
+    /// <summary>The properties <paramref name="vault"/> (a vault's root path) searches by meaning (ADR 0054), in its order.</summary>
+    Task<IReadOnlyList<string>> SemanticPropertiesAsync(VaultPath vault, CancellationToken ct) => Task.FromResult(PropertyTexts.Defaults);
 }
 
 public sealed class NoSearchIndex : ISearchIndex

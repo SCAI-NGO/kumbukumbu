@@ -16,6 +16,14 @@ public sealed class PropertyTextsTests
         Assert.Equal([("summary", "Sync notes\nOffline sync conflicts"), ("description", "Sync notes\nHow two copies meet")], texts);
     }
 
+    [Fact]
+    public void Of_gives_the_listed_properties_in_list_order()
+    {
+        var texts = PropertyTexts.Of(Path, "---\nsummary: Offline sync\nabstract: Two copies meet\ngist: How\n---\n", ChunkBound.Fallback, ["gist", "abstract"]);
+
+        Assert.Equal([("gist", "Sync notes\nHow"), ("abstract", "Sync notes\nTwo copies meet")], texts);
+    }
+
     [Theory]
     [InlineData("---\nsummary: [a, b]\n---\n")]
     [InlineData("---\ndescription: \"  \"\n---\n")]
