@@ -73,10 +73,11 @@ Imported for the user (`kumbu` is there without `import`, and `import kumbu` wor
 | `await kumbu.query(path, view=None, **args)` | runs a named query (a query note, or a note with a ` ```base ` block) as the app runs it (ADR 0053), its parameters as keyword arguments: a `DataFrame` with the view's columns plus `file.path`; group and summary rows left out. All rows, not the view's `limit` (`rows` set to the bound), at most 100,000 rows, beyond which it raises `kumbu.TooLarge` rather than handing back a cut frame (our call: a silently cut DataFrame is wrong data). Arguments: `str` as it is; `int`, `float` and `bool` as their text; `date`/`datetime` as ISO 8601; a list or tuple of those as a multitext list; anything else `TypeError`. |
 | `await kumbu.csv(path, **options)` | a file of the vault read with `pandas.read_csv(…, **options)` (`sep=";"`, `decimal=","`). |
 | `await kumbu.file(path)` | a file's bytes (`bytes`). |
+| `kumbu.show(df)` | shows a `DataFrame` or `Series` as a table in the output (§5.2); not a coroutine, reads nothing. |
 
-Failures are Python exceptions with Kumbu²'s sentence: `kumbu.NotFound` ("No note or file /Work/x.csv"), `kumbu.NotAllowed`, `kumbu.TooLarge` (a file over 50 MB, the preview's bound per read), `kumbu.QueryFailed` (the engine's message and position). Nothing in the module writes.
+Failures are Python exceptions with Kumbu²'s sentence: `kumbu.NotFound` ("No note or file /Work/x.csv"), `kumbu.NotAllowed`, `kumbu.TooLarge` (a file over 50 MB, the preview's bound per read), `kumbu.QueryFailed` (the engine's message and position). Nothing in the module writes. The page answers five reading calls, `table`, `tables`, `note`, `query` and `file`; `csv` is `file` parsed in the Worker, and `show` stays there too.
 
-**The bridge.** Each call is a message from the Worker to the page (`{ id, call, args }`); the page validates it (known call, argument types and lengths, a path that parses as a vault path, at most 50 MB per answer, at most 8 calls in flight) and answers with the app's own readers: the note and file API with the session, the query router (`appRouter.ts`), offline from the kept copy where those work offline. The page never forwards a URL, header or method from the Worker: it only knows these seven calls. A run's calls end with the run (Stop, Restart).
+**The bridge.** Each call is a message from the Worker to the page (`{ id, call, args }`); the page validates it (known call, argument types and lengths, a path that parses as a vault path, at most 50 MB per answer, at most 8 calls in flight) and answers with the app's own readers: the note and file API with the session, the query router (`appRouter.ts`), offline from the kept copy where those work offline. The page never forwards a URL, header or method from the Worker: it only knows these five calls (the front matter comes with the run). A run's calls end with the run (Stop, Restart).
 
 ## 5. Running and output
 
@@ -87,7 +88,8 @@ The note has at most one Python (one Worker) per tab, started on the first Run. 
 ### 5.2 What is shown
 
 - `stdout` and `stderr` as text, in order, stderr marked; at most 1 MB per run, then "Output cut after 1 MB".
-- The value of the block's last expression, as a notebook does, as its `repr()`; a `DataFrame` as `to_string()` with pandas' row and column limits. Text only: no HTML from Python is rendered, and no Markdown, links or images in text are interpreted.
+- The value of the block's last expression, as a notebook does, as its `repr()`. Text only: no HTML from Python is rendered, and no Markdown, links or images in text are interpreted.
+- **Tables:** a `DataFrame` (or `Series`) as the last expression, or passed to `kumbu.show(df)` (any number of times, in order with the text), is shown as a table: the app builds a real `<table>` with a caption ("Table 1 of the block, 12 rows") and header cells from the frame's columns and values as strings, never from Python's HTML. The index is a column when it is named or not a plain range. At most 1,000 rows and 50 columns are shown and kept, then "Showing 1,000 of 52,340 rows". (The maintainer asked whether Python can write tables: not into existing tables in the preview, but its tables become real Markdown tables with Keep output, §5.3.)
 - Figures: matplotlib runs with the `agg` backend; after the run every open figure is saved as PNG (at 2× for sharp screens, at most 20 figures) and closed; `plt.show()` does nothing else. Each figure's alternative text is built from it: "Figure 1: " plus its suptitle or axes' titles and axis labels, or "Figure 1 of the block, without a title".
 - An exception as its traceback, the lines of the block's code numbered as in the block.
 
@@ -106,11 +108,17 @@ df["Spent"].sum()
 1234.5
 ```
 
+| Day | Spent |
+| --- | --- |
+| 1 | 400.5 |
+| 2 | 834 |
+
 ![Figure 1: Spent by Day](Budget-output-1-1.png)
 ````
 
-- The text in a ` ```output ` block (a fence long enough for its content), the figures as PNG files next to the note, named `<note name>-output-<block number>-<figure number>.png`, linked with their alternative text. Plain Markdown, readable as such in Obsidian and by agents (`cat`).
-- An output block already right after the block (and the figure links right after it) is replaced, not added to; figure files of the same name are overwritten through the files' versions (their history keeps the old ones). Files of figures the new output no longer has are left alone.
+- The text in a ` ```output ` block (a fence long enough for its content); each table as a Markdown table after it, a blank line around it, cells with `|` escaped and line breaks as spaces, so it opens in the table editor and can be charted and exported as CSV; the figures as PNG files next to the note, named `<note name>-output-<block number>-<figure number>.png`, linked with their alternative text. Plain Markdown, readable as such in Obsidian and by agents (`cat`).
+- The output's order is text, tables, figures, whatever the order of the run (a kept output is a summary, not a transcript).
+- An output block already right after the block (with the tables and figure links right after it, up to the next line that is none of these) is replaced, not added to; figure files of the same name are overwritten through the files' versions (their history keeps the old ones). Files of figures the new output no longer has are left alone.
 - Read mode only: one write of the note at its version (a conflict as for every write), after the figure files are saved.
 - Without write rights, Keep output isn't offered.
 
