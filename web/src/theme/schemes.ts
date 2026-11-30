@@ -28,6 +28,11 @@ export interface Tokens {
   flagBlue: string;
   flagPurple: string;
   flagYellow: string;
+  /** Highlighted code's text (python blocks, the code editor): keywords, strings, numbers, defined names; 4.5:1 on every ground. */
+  codeKeyword: string;
+  codeString: string;
+  codeNumber: string;
+  codeName: string;
 }
 
 export interface Scheme {
@@ -46,6 +51,8 @@ export interface Scheme {
 // The flags are each palette's red, green, blue, purple and yellow, lightened (dark schemes) or darkened (light ones)
 // to 3:1 where they fell short. Where a palette has none, Kumbu chose one near it: Dracula's blue, both Rosé Pines' green,
 // and Rosé Pine's blue (its pine is too dark on its grounds).
+// The code colours are the purple, green, yellow and blue flags, darkened (light schemes) or lightened (dark ones) in
+// steps of 1% towards black or white until they read at 4.5:1 on every ground: highlighted code is text, a flag a mark.
 export const schemes: readonly Scheme[] = [
   {
     id: "kumbu",
@@ -71,6 +78,10 @@ export const schemes: readonly Scheme[] = [
       flagBlue: "#6aa8f0",
       flagPurple: "#b08cf0",
       flagYellow: "#f0d048",
+      codeKeyword: "#b08cf0",
+      codeString: "#6cc070",
+      codeNumber: "#f0d048",
+      codeName: "#6aa8f0",
     },
   },
   {
@@ -99,6 +110,10 @@ export const schemes: readonly Scheme[] = [
       flagBlue: "#89b4fa",
       flagPurple: "#cba6f7",
       flagYellow: "#f9e2af",
+      codeKeyword: "#cba6f7",
+      codeString: "#a6e3a1",
+      codeNumber: "#f9e2af",
+      codeName: "#89b4fa",
     },
   },
   {
@@ -126,6 +141,10 @@ export const schemes: readonly Scheme[] = [
       flagBlue: "#1e66f5",
       flagPurple: "#8839ef",
       flagYellow: "#ae6f17",
+      codeKeyword: "#7d34dc",
+      codeString: "#2d701e",
+      codeNumber: "#885712",
+      codeName: "#1a59d5",
     },
   },
   {
@@ -154,6 +173,10 @@ export const schemes: readonly Scheme[] = [
       flagBlue: "#7aa2f7",
       flagPurple: "#bb9af7",
       flagYellow: "#e0af68",
+      codeKeyword: "#bb9af7",
+      codeString: "#9ece6a",
+      codeNumber: "#e0af68",
+      codeName: "#7aa2f7",
     },
   },
   {
@@ -182,6 +205,10 @@ export const schemes: readonly Scheme[] = [
       flagBlue: "#286cc8",
       flagPurple: "#894cd9",
       flagYellow: "#86683c",
+      codeKeyword: "#683aa5",
+      codeString: "#43592b",
+      codeNumber: "#664f2e",
+      codeName: "#1e5298",
     },
   },
   {
@@ -210,6 +237,10 @@ export const schemes: readonly Scheme[] = [
       flagBlue: "#83a598",
       flagPurple: "#d3869b",
       flagYellow: "#fabd2f",
+      codeKeyword: "#e2aebc",
+      codeString: "#bfc23c",
+      codeNumber: "#fabd2f",
+      codeName: "#a9c1b8",
     },
   },
   {
@@ -238,6 +269,10 @@ export const schemes: readonly Scheme[] = [
       flagBlue: "#076678",
       flagPurple: "#8f3f71",
       flagYellow: "#946110",
+      codeKeyword: "#7f3865",
+      codeString: "#57530a",
+      codeNumber: "#6f490c",
+      codeName: "#065968",
     },
   },
   {
@@ -266,6 +301,10 @@ export const schemes: readonly Scheme[] = [
       flagBlue: "#81a1c1",
       flagPurple: "#b690af",
       flagYellow: "#ebcb8b",
+      codeKeyword: "#cfb6ca",
+      codeString: "#adc599",
+      codeNumber: "#ebcb8b",
+      codeName: "#abc0d5",
     },
   },
   {
@@ -294,6 +333,10 @@ export const schemes: readonly Scheme[] = [
       flagBlue: "#7ea7ff",
       flagPurple: "#bd93f9",
       flagYellow: "#f1fa8c",
+      codeKeyword: "#c097f9",
+      codeString: "#50fa7b",
+      codeNumber: "#f1fa8c",
+      codeName: "#81a9ff",
     },
   },
   {
@@ -322,6 +365,10 @@ export const schemes: readonly Scheme[] = [
       flagBlue: "#3794d6",
       flagPurple: "#8488cd",
       flagYellow: "#b58900",
+      codeKeyword: "#a8abdc",
+      codeString: "#a8b74a",
+      codeNumber: "#cbac4d",
+      codeName: "#75b5e3",
     },
   },
   {
@@ -350,6 +397,10 @@ export const schemes: readonly Scheme[] = [
       flagBlue: "#227dbd",
       flagPurple: "#6c71c4",
       flagYellow: "#987300",
+      codeKeyword: "#545899",
+      codeString: "#576500",
+      codeNumber: "#775a00",
+      codeName: "#1b6395",
     },
   },
   {
@@ -378,6 +429,10 @@ export const schemes: readonly Scheme[] = [
       flagBlue: "#7fbbb3",
       flagPurple: "#d699b6",
       flagYellow: "#dbbc7f",
+      codeKeyword: "#dca7c0",
+      codeString: "#a7c080",
+      codeNumber: "#dbbc7f",
+      codeName: "#88c0b8",
     },
   },
   {
@@ -406,6 +461,10 @@ export const schemes: readonly Scheme[] = [
       flagBlue: "#3485b1",
       flagPurple: "#c05aa0",
       flagYellow: "#a57600",
+      codeKeyword: "#96467d",
+      codeString: "#5c6901",
+      codeNumber: "#815c00",
+      codeName: "#29698c",
     },
   },
   {
@@ -434,6 +493,10 @@ export const schemes: readonly Scheme[] = [
       flagBlue: "#6e9fd8",
       flagPurple: "#c4a7e7",
       flagYellow: "#f6c177",
+      codeKeyword: "#c4a7e7",
+      codeString: "#95c99a",
+      codeNumber: "#f6c177",
+      codeName: "#6e9fd8",
     },
   },
   {
@@ -462,6 +525,10 @@ export const schemes: readonly Scheme[] = [
       flagBlue: "#286983",
       flagPurple: "#907aa9",
       flagYellow: "#b27728",
+      codeKeyword: "#726086",
+      codeString: "#4b714d",
+      codeNumber: "#8e5f20",
+      codeName: "#286983",
     },
   },
   {
@@ -491,6 +558,10 @@ export const schemes: readonly Scheme[] = [
       flagBlue: "#61afef",
       flagPurple: "#c678dd",
       flagYellow: "#e5c07b",
+      codeKeyword: "#d396e4",
+      codeString: "#98c379",
+      codeNumber: "#e5c07b",
+      codeName: "#67b2f0",
     },
   },
   {
@@ -519,6 +590,10 @@ export const schemes: readonly Scheme[] = [
       flagBlue: "#4078f2",
       flagPurple: "#a626a4",
       flagYellow: "#ae7701",
+      codeKeyword: "#a626a4",
+      codeString: "#387137",
+      codeNumber: "#885d01",
+      codeName: "#3461c4",
     },
   },
 ];

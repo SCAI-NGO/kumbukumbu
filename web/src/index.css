@@ -31,6 +31,10 @@
   --flag-blue: #6aa8f0;
   --flag-purple: #b08cf0;
   --flag-yellow: #f0d048;
+  --code-keyword: #b08cf0;
+  --code-string: #6cc070;
+  --code-number: #f0d048;
+  --code-name: #6aa8f0;
 }
 
 [data-scheme="catppuccin-mocha"] {
@@ -57,6 +61,10 @@
   --flag-blue: #89b4fa;
   --flag-purple: #cba6f7;
   --flag-yellow: #f9e2af;
+  --code-keyword: #cba6f7;
+  --code-string: #a6e3a1;
+  --code-number: #f9e2af;
+  --code-name: #89b4fa;
 }
 
 [data-scheme="catppuccin-latte"] {
@@ -83,6 +91,10 @@
   --flag-blue: #1e66f5;
   --flag-purple: #8839ef;
   --flag-yellow: #ae6f17;
+  --code-keyword: #7d34dc;
+  --code-string: #2d701e;
+  --code-number: #885712;
+  --code-name: #1a59d5;
 }
 
 [data-scheme="tokyo-night"] {
@@ -109,6 +121,10 @@
   --flag-blue: #7aa2f7;
   --flag-purple: #bb9af7;
   --flag-yellow: #e0af68;
+  --code-keyword: #bb9af7;
+  --code-string: #9ece6a;
+  --code-number: #e0af68;
+  --code-name: #7aa2f7;
 }
 
 [data-scheme="tokyo-night-day"] {
@@ -135,6 +151,10 @@
   --flag-blue: #286cc8;
   --flag-purple: #894cd9;
   --flag-yellow: #86683c;
+  --code-keyword: #683aa5;
+  --code-string: #43592b;
+  --code-number: #664f2e;
+  --code-name: #1e5298;
 }
 
 [data-scheme="gruvbox-dark"] {
@@ -161,6 +181,10 @@
   --flag-blue: #83a598;
   --flag-purple: #d3869b;
   --flag-yellow: #fabd2f;
+  --code-keyword: #e2aebc;
+  --code-string: #bfc23c;
+  --code-number: #fabd2f;
+  --code-name: #a9c1b8;
 }
 
 [data-scheme="gruvbox-light"] {
@@ -187,6 +211,10 @@
   --flag-blue: #076678;
   --flag-purple: #8f3f71;
   --flag-yellow: #946110;
+  --code-keyword: #7f3865;
+  --code-string: #57530a;
+  --code-number: #6f490c;
+  --code-name: #065968;
 }
 
 [data-scheme="nord"] {
@@ -213,6 +241,10 @@
   --flag-blue: #81a1c1;
   --flag-purple: #b690af;
   --flag-yellow: #ebcb8b;
+  --code-keyword: #cfb6ca;
+  --code-string: #adc599;
+  --code-number: #ebcb8b;
+  --code-name: #abc0d5;
 }
 
 [data-scheme="dracula"] {
@@ -239,6 +271,10 @@
   --flag-blue: #7ea7ff;
   --flag-purple: #bd93f9;
   --flag-yellow: #f1fa8c;
+  --code-keyword: #c097f9;
+  --code-string: #50fa7b;
+  --code-number: #f1fa8c;
+  --code-name: #81a9ff;
 }
 
 [data-scheme="solarized-dark"] {
@@ -265,6 +301,10 @@
   --flag-blue: #3794d6;
   --flag-purple: #8488cd;
   --flag-yellow: #b58900;
+  --code-keyword: #a8abdc;
+  --code-string: #a8b74a;
+  --code-number: #cbac4d;
+  --code-name: #75b5e3;
 }
 
 [data-scheme="solarized-light"] {
@@ -291,6 +331,10 @@
   --flag-blue: #227dbd;
   --flag-purple: #6c71c4;
   --flag-yellow: #987300;
+  --code-keyword: #545899;
+  --code-string: #576500;
+  --code-number: #775a00;
+  --code-name: #1b6395;
 }
 
 [data-scheme="everforest-dark"] {
@@ -317,6 +361,10 @@
   --flag-blue: #7fbbb3;
   --flag-purple: #d699b6;
   --flag-yellow: #dbbc7f;
+  --code-keyword: #dca7c0;
+  --code-string: #a7c080;
+  --code-number: #dbbc7f;
+  --code-name: #88c0b8;
 }
 
 [data-scheme="everforest-light"] {
@@ -343,6 +391,10 @@
   --flag-blue: #3485b1;
   --flag-purple: #c05aa0;
   --flag-yellow: #a57600;
+  --code-keyword: #96467d;
+  --code-string: #5c6901;
+  --code-number: #815c00;
+  --code-name: #29698c;
 }
 
 [data-scheme="rose-pine"] {
@@ -369,6 +421,10 @@
   --flag-blue: #6e9fd8;
   --flag-purple: #c4a7e7;
   --flag-yellow: #f6c177;
+  --code-keyword: #c4a7e7;
+  --code-string: #95c99a;
+  --code-number: #f6c177;
+  --code-name: #6e9fd8;
 }
 
 [data-scheme="rose-pine-dawn"] {
@@ -395,6 +451,10 @@
   --flag-blue: #286983;
   --flag-purple: #907aa9;
   --flag-yellow: #b27728;
+  --code-keyword: #726086;
+  --code-string: #4b714d;
+  --code-number: #8e5f20;
+  --code-name: #286983;
 }
 
 [data-scheme="one-dark"] {
@@ -421,6 +481,10 @@
   --flag-blue: #61afef;
   --flag-purple: #c678dd;
   --flag-yellow: #e5c07b;
+  --code-keyword: #d396e4;
+  --code-string: #98c379;
+  --code-number: #e5c07b;
+  --code-name: #67b2f0;
 }
 
 [data-scheme="one-light"] {
@@ -447,6 +511,10 @@
   --flag-blue: #4078f2;
   --flag-purple: #a626a4;
   --flag-yellow: #ae7701;
+  --code-keyword: #a626a4;
+  --code-string: #387137;
+  --code-number: #885d01;
+  --code-name: #3461c4;
 }
 
 @theme inline {
@@ -600,28 +668,29 @@ html {
   }
 }
 
-/* Code, highlighted by Lezer's class names (classHighlighter): python blocks in Read mode and the code editor. The flag
-   colours, which every scheme sets for its own surface; a comment is italic too, so colour alone carries nothing. */
+/* Code, highlighted by Lezer's class names (classHighlighter): python blocks in Read mode and the code editor. Each
+   scheme's code colours are text, 4.5:1 on its grounds (contrast.test.ts); a comment is italic too, so colour alone
+   carries nothing. */
 .tok-keyword {
-  color: var(--flag-purple);
+  color: var(--code-keyword);
 }
 .tok-string,
 .tok-string2 {
-  color: var(--flag-green);
+  color: var(--code-string);
 }
 .tok-number,
 .tok-bool,
 .tok-atom {
-  color: var(--flag-yellow);
+  color: var(--code-number);
 }
 .tok-variableName.tok-definition,
 .tok-className {
-  color: var(--flag-blue);
+  color: var(--code-name);
 }
 .tok-comment {
   color: var(--muted);
   font-style: italic;
 }
 .tok-invalid {
-  color: var(--flag-red);
+  color: var(--warning);
 }

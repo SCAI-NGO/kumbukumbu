@@ -28,6 +28,7 @@ import {
   RemoveFormatting,
   Sigma,
   SquareCode,
+  SquareTerminal,
   Strikethrough,
   Table,
   Undo2,
@@ -113,7 +114,7 @@ function ToolButton({ name, keys, icon: Icon, active, onClick }: { name: string;
   );
 }
 
-/** Alt+Enter (⌥+Enter), which opens the table's or formula's editor at the caret: the editor's own key, not a Ctrl one. */
+/** Alt+Enter (⌥+Enter), which opens the table's, formula's or Python block's editor at the caret: the editor's own key, not a Ctrl one. */
 const editBlockText = () => `${isMac() ? "⌥" : "Alt"}+Enter`;
 
 /** Table and Formula (block editors spec §3.4): "Edit …" and highlighted where the caret is in one, else "Insert …". */
@@ -168,8 +169,8 @@ export default function EditorToolbar({
   onRead(): void;
   /** Hands the editor the toolbar's shortcuts, for the textarea's keydown. */
   onKeys(handler: (e: ReactKeyboardEvent) => void): void;
-  /** Whether the caret is in a table or a formula, and opening its editor (or a new one's). */
-  here: Record<"table" | "formula", boolean>;
+  /** Whether the caret is in a table, a formula or a Python block, and opening its editor (or a new table's or formula's). */
+  here: Record<BlockKind, boolean>;
   onBlock(kind: BlockKind): void;
 }) {
   // The state at the caret is read on every render: a caret move, a selection or a change renders again.
@@ -287,6 +288,8 @@ export default function EditorToolbar({
           onSelect: () => onBlock(b.kind),
           after: here[b.kind] ? <kbd className="font-sans text-xs text-muted">{editBlockText()}</kbd> : undefined,
         })),
+        // A Python block has no Insert: Code block writes one.
+        ...(here.python ? [{ label: "Edit Python block", icon: SquareTerminal, onSelect: () => onBlock("python"), after: <kbd className="font-sans text-xs text-muted">{editBlockText()}</kbd> }] : []),
       ],
     },
     cleanup: { heading: "Cleanup", items: [{ label: "Clear formatting", icon: RemoveFormatting, onSelect: () => change(clearFormatting), after: <Kbd keys={clearKeys} /> }] },
@@ -353,6 +356,7 @@ export default function EditorToolbar({
         {blockButtons.map((b) => (
           <BlockButton key={b.kind} name={`${here[b.kind] ? "Edit" : "Insert"} ${b.noun}`} here={here[b.kind]} icon={b.icon} onClick={() => onBlock(b.kind)} />
         ))}
+        {here.python && <BlockButton name="Edit Python block" here icon={SquareTerminal} onClick={() => onBlock("python")} />}
       </>
     ),
     cleanup: <ToolButton name="Clear formatting" keys={clearKeys} icon={RemoveFormatting} onClick={() => change(clearFormatting)} />,

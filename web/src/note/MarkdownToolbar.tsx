@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { LayoutTemplate, Sigma, Table } from "lucide-react";
+import { LayoutTemplate, Sigma, SquareTerminal, Table } from "lucide-react";
 import type { RefObject, SyntheticEvent } from "react";
 import { useVisualViewport } from "../hooks/useVisualViewport";
 import { isMac } from "../palette/usePaletteShortcut";
@@ -52,7 +52,7 @@ export default function MarkdownToolbar({
   /** Whether the templates' list is open, for the button's aria-expanded. */
   templatesOpen: boolean;
   /** Which kinds of block the caret is in. */
-  here: Record<"table" | "formula", boolean>;
+  here: Record<BlockKind, boolean>;
   onBlock(kind: BlockKind): void;
 }) {
   const keyboard = useVisualViewport();
@@ -104,6 +104,22 @@ export default function MarkdownToolbar({
             </button>
           );
         })}
+        {/* A Python block has no Insert: Code block writes one. */}
+        {withTools && here.python && (
+          <button
+            type="button"
+            aria-label="Edit Python block"
+            aria-pressed
+            aria-keyshortcuts="Alt+Enter"
+            title={`Edit Python block (${isMac() ? "⌥" : "Alt"}+Enter)`}
+            onPointerDown={keepFocus}
+            onMouseDown={keepFocus}
+            onClick={() => onBlock("python")}
+            className="flex h-11 min-w-11 flex-none items-center justify-center rounded-[10px] bg-accent/15 px-2.5 text-text focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <SquareTerminal size={18} strokeWidth={1.8} aria-hidden />
+          </button>
+        )}
         <button
           type="button"
           aria-label="Insert template"

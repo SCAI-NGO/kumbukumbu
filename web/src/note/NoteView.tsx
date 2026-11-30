@@ -58,6 +58,7 @@ import QueryEditorDialog from "../queries/edit/QueryEditor";
 import { startWrite } from "../shell/ModeToggle";
 import { carriedTo, dropCarried } from "../shell/carriedScroll";
 import { PaneSide, useOpenNote } from "../shell/openInPane";
+import { useNotePython } from "../python/useNotePython";
 
 // Write mode (the editor, its toolbar and the [[ list) is loaded apart from reading; fetched ahead once a note is
 // shown, so switching to Write rarely waits.
@@ -149,6 +150,8 @@ function keepCentred(article: HTMLElement, target: HTMLElement): () => void {
  */
 export default function NoteView({ path, panel = false, dim = false, clickToWrite = false }: { path: string; panel?: boolean; dim?: boolean; clickToWrite?: boolean }) {
   const note = useNote(path);
+  // The note's Python lives as long as the note is open here, in any mode (python preview spec §5.1).
+  useNotePython(path);
   const side = useContext(PaneSide) ?? "left";
   const focusedHere = useEditor((s) => s.focused === side);
   // The focused pane's mode is the store's `mode`, the other's its pane's; either only for the note this pane has: a pane

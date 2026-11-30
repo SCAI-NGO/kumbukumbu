@@ -53,6 +53,33 @@ function sharedPrefix(lines: string[]): string | null {
   return prefixes.every((p) => !p.slice(common.length).includes(">")) ? common : null;
 }
 
+/** Where a code line's container ends: `depth` quote markers, then whitespace up to the fence's `indent` columns. */
+function containerOf(line: string, depth: number, indent: number): string {
+  let at = 0;
+  for (let d = 0; d < depth; d++) {
+    const marker = /^[ \t]*>/.exec(line.slice(at));
+    if (!marker) return line.slice(0, at);
+    at += marker[0].length;
+  }
+  for (let column = 0; at < line.length && (line[at] === " " || line[at] === "\t"); at++) {
+    column = line[at] === "\t" ? column + 4 - (column % 4) : column + 1;
+    if (column > indent) break;
+  }
+  return line.slice(0, at);
+}
+
+/**
+ * The prefix a code block's lines share: their container's only (its quote markers and indentation), never the code's
+ * own text, so `>>> ` stays a prompt and `    ` the code's indentation. Null where the lines with code don't share
+ * one, or a blank line has more than it.
+ */
+function codePrefix(lines: string[], depth: number, indent: number): string | null {
+  const containers = lines.map((l) => containerOf(l, depth, indent));
+  const prefix = containers.find((c, i) => lines[i].slice(c.length).trim() !== "") ?? containers[0];
+  const shared = containers.every((c, i) => (lines[i].slice(c.length).trim() !== "" ? c === prefix : prefix.startsWith(c)));
+  return shared ? prefix : null;
+}
+
 /** A fenced block's lines: its opening fence, its closing one (null where its container or the note ends it) and its language. */
 type Fence = { open: number; close: number | null; language: string };
 
@@ -136,10 +163,11 @@ function find(source: string): Found[] {
   for (const { open, close, language } of fences) {
     // Only a closed block with code: an empty one has none to open, and one its container ends can't be written back exactly.
     if ((language !== "python" && language !== "py") || close === null || close === open + 1) continue;
-    const prefix = sharedPrefix(lines.slice(open + 1, close));
+    const own = containerPrefix.exec(lines[open])![0];
+    const prefix = codePrefix(lines.slice(open + 1, close), depthOf(own), indentOf(own));
     if (prefix === null) continue;
     const start = starts[open + 1] + Math.min(prefix.length, lines[open + 1].length);
-    const fence = starts[open] + containerPrefix.exec(lines[open])![0].length;
+    const fence = starts[open] + own.length;
     found.push({ block: { kind: "python", start, end: lineEnd(close - 1), prefix }, from: fence, to: lineEnd(close) });
   }
 

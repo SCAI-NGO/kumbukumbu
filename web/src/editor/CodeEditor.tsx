@@ -16,13 +16,14 @@ const windowKeys = new Set(["Escape", "Mod-Enter"]);
 
 // The app's tokens, which every colour scheme sets, light and dark; the code's colours are the tok-* classes (index.css).
 const theme = EditorView.theme({
-  "&": { height: "100%", backgroundColor: "var(--bg)", color: "var(--text-body)", fontSize: "13px" },
+  "&": { height: "100%", backgroundColor: "var(--bg)", color: "var(--text-body)" },
   "&.cm-focused": { outline: "2px solid var(--accent)", outlineOffset: "-2px" },
   ".cm-scroller": { fontFamily: "inherit", lineHeight: "1.6" },
   ".cm-content": { caretColor: "var(--accent)", padding: "8px 0" },
   ".cm-cursor": { borderLeftColor: "var(--accent)" },
   ".cm-gutters": { backgroundColor: "var(--surface)", color: "var(--muted)", borderRight: "1px solid var(--line)" },
-  ".cm-matchingBracket": { backgroundColor: "var(--surface-2)", outline: "1px solid var(--line)" },
+  // As the base theme's own rule for a focused editor, which would outrank a plain `.cm-matchingBracket`.
+  "&.cm-focused .cm-matchingBracket": { backgroundColor: "var(--surface-2)", outline: "1px solid var(--line)" },
 });
 
 /**
@@ -69,7 +70,9 @@ export default function CodeEditor({
             ...historyKeymap,
             ...defaultKeymap.filter((binding) => !binding.key || !windowKeys.has(binding.key)),
           ]),
-          EditorView.contentAttributes.of({ "aria-label": `${label} (Ctrl+M makes Tab move focus)` }),
+          // A tabindex, so a dialog's focus trap counts the editor among its controls (Shift+Tab out of it goes back);
+          // data-autofocus, so a dialog that opens with the editor in it already focuses the editor, not its first control.
+          EditorView.contentAttributes.of({ "aria-label": `${label} (Ctrl+M makes Tab move focus)`, tabindex: "0", ...(autoFocus ? { "data-autofocus": "" } : {}) }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) handlers.current.onChange(update.state.doc.toString());
           }),
@@ -92,5 +95,6 @@ export default function CodeEditor({
     if (current && current.state.doc.toString() !== value) current.dispatch({ changes: { from: 0, to: current.state.doc.length, insert: value } });
   }, [value]);
 
-  return <div ref={host} className="h-full min-h-0 font-mono" />;
+  // 16 px, as the app's text fields: iOS zooms in on smaller ones.
+  return <div ref={host} className="h-full min-h-0 font-mono text-[16px]" />;
 }

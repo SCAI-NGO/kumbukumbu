@@ -45,12 +45,19 @@ class ModuleWorker {
   }
 }
 
+// user-event's key events carry no keyCode, which a browser's do and CodeMirror reads for Tab in tab focus mode.
+const withKeyCode = (e: KeyboardEvent) => {
+  if (e.key === "Tab") Object.defineProperty(e, "keyCode", { value: 9 });
+};
+
 beforeEach(() => {
+  document.addEventListener("keydown", withKeyCode, true);
   fake.runs.length = 0;
   vi.stubGlobal("Worker", ModuleWorker);
 });
 
 afterEach(() => {
+  document.removeEventListener("keydown", withKeyCode, true);
   cleanup();
   vi.unstubAllGlobals();
 });
@@ -126,7 +133,19 @@ describe("the python block editor", () => {
     type(view, "y = 2");
     code.focus();
     await userEvent.keyboard("{Escape}");
-    expect(screen.getByRole("alertdialog", { name: "Discard your changes to this python block?" })).toBeInTheDocument();
+    expect(screen.getByRole("alertdialog", { name: "Discard your changes to this Python block?" })).toBeInTheDocument();
+  });
+
+  it("in tab focus mode, Shift+Tab goes back to the control before the editor, Tab on to the one after", async () => {
+    const { code } = await open();
+    expect(code).toHaveFocus();
+    await userEvent.keyboard("{Control>}m{/Control}");
+    expect(code).toHaveFocus();
+    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(screen.getByRole("link", { name: "Tell us what you need" })).toHaveFocus();
+    code.focus();
+    await userEvent.keyboard("{Tab}");
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
   });
 
   it("Ctrl+Enter in the editor is Done", async () => {

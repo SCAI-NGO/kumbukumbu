@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { lazy, Suspense, useEffect, useId, useRef, useState, type ComponentType, type KeyboardEvent, type RefObject } from "react";
+import { LoadBoundary, page } from "../../components/AppError";
 import { LeaveDialog } from "../../components/shownOnce";
 import { primaryButtonClass, secondaryButtonClass } from "../../components/form";
 import WindowFrame from "../../windows/WindowFrame";
@@ -39,7 +40,7 @@ export type Around = { before: string; after: string };
 
 const titles: Record<BlockKind, string> = { table: "Table", formula: "Formula", python: "Python" };
 // What the overlay's sentences call the block.
-const nouns: Record<BlockKind, string> = { table: "table", formula: "formula", python: "python block" };
+const nouns: Record<BlockKind, string> = { table: "table", formula: "formula", python: "Python block" };
 
 /**
  * A block editor over the textarea (spec §3): the window's robust look without an address, Cancel and Done (also
@@ -96,9 +97,21 @@ function BlockOverlay({
   return (
     <WindowFrame kind={kind === "table" ? "navigated" : "light"} robust title={titles[kind]} onClose={cancel}>
       <div onKeyDown={onKeyDown} className="flex h-full min-h-0 flex-col">
-        <Suspense>
-          <Editor text={text} name={name} path={path} note={opened.note} start={start} onChange={setNext} />
-        </Suspense>
+        {/* An editor's chunk that didn't load (one an update replaced) says so here, Cancel still there. */}
+        <LoadBoundary
+          fallback={
+            <div role="alert" className="m-4 flex flex-wrap items-center gap-3 rounded-[12px] border border-line bg-surface-2 px-3.5 py-2 text-sm text-text">
+              <p className="min-w-0 flex-1">This didn't load. Kumbu² may have been updated meanwhile. Reloading usually helps.</p>
+              <button type="button" onClick={page.reload} className={`${secondaryButtonClass} w-auto`}>
+                Reload
+              </button>
+            </div>
+          }
+        >
+          <Suspense>
+            <Editor text={text} name={name} path={path} note={opened.note} start={start} onChange={setNext} />
+          </Suspense>
+        </LoadBoundary>
         {changed && (
           <p role="alert" className="mx-4 mb-2 rounded-[12px] border border-line bg-surface-2 px-3.5 py-2 text-sm text-text">
             This {nouns[kind]} changed in the note meanwhile, so it isn't written. Cancel, and open it again.

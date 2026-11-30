@@ -12,13 +12,13 @@ function Harness({
   initial,
   onAttach = null,
   onFocus = () => {},
-  here = { table: false, formula: false },
+  here = { table: false, formula: false, python: false },
   onBlock = () => {},
 }: {
   initial: string;
   onAttach?: (() => void) | null;
   onFocus?: () => void;
-  here?: Record<"table" | "formula", boolean>;
+  here?: Record<"table" | "formula" | "python", boolean>;
   onBlock?: (kind: "table" | "formula") => void;
 }) {
   const [value, setValue] = useState(initial);
@@ -62,7 +62,7 @@ describe("the editor toolbar", () => {
 
   it("turns Table and Formula into Edit, highlighted and with Alt+Enter, where the caret is in one, and opens its editor", async () => {
     const onBlock = vi.fn();
-    editor("", 0, 0, { here: { table: true, formula: false }, onBlock });
+    editor("", 0, 0, { here: { table: true, formula: false, python: false }, onBlock });
     const table = screen.getByRole("button", { name: "Edit table" });
     expect(table).toHaveAttribute("aria-pressed", "true");
     expect(table).toHaveAttribute("aria-keyshortcuts", "Alt+Enter");
@@ -71,6 +71,19 @@ describe("the editor toolbar", () => {
     await userEvent.click(table);
     await userEvent.click(screen.getByRole("button", { name: "Insert formula" }));
     expect(onBlock.mock.calls).toEqual([["table"], ["formula"]]);
+  });
+
+  it("offers Edit Python block only where the caret is in one, and opens its editor", async () => {
+    const onBlock = vi.fn();
+    editor("", 0, 0, { onBlock });
+    expect(screen.queryByRole("button", { name: "Edit Python block" })).not.toBeInTheDocument();
+    cleanup();
+    editor("", 0, 0, { here: { table: false, formula: false, python: true }, onBlock });
+    const python = screen.getByRole("button", { name: "Edit Python block" });
+    expect(python).toHaveAttribute("aria-pressed", "true");
+    expect(python).toHaveAttribute("aria-keyshortcuts", "Alt+Enter");
+    await userEvent.click(python);
+    expect(onBlock).toHaveBeenCalledWith("python");
   });
 
   it("lists every button's shortcut in the app's list of shortcuts", () => {

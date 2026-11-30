@@ -180,7 +180,7 @@ export default function MarkdownEditor({
   };
   // The block editors (their spec §3): the toolbar follows the caret once it rests; a press or Alt+Enter asks afresh.
   const blockEditor = useBlockEditor(textarea, change, titleOf(path), path);
-  const [here, setHere] = useState<Record<"table" | "formula", boolean>>({ table: false, formula: false });
+  const [here, setHere] = useState<Record<BlockKind, boolean>>({ table: false, formula: false, python: false });
   const blockPause = useRef<ReturnType<typeof setTimeout>>(undefined);
   const followBlocks = useCallback(() => {
     clearTimeout(blockPause.current);
@@ -190,7 +190,8 @@ export default function MarkdownEditor({
       const blocks = blocksAt(area.value, area.selectionStart, area.selectionEnd);
       const table = !!blockOf(blocks, "table");
       const formula = !!blockOf(blocks, "formula");
-      setHere((h) => (h.table === table && h.formula === formula ? h : { table, formula }));
+      const python = !!blockOf(blocks, "python");
+      setHere((h) => (h.table === table && h.formula === formula && h.python === python ? h : { table, formula, python }));
     }, BLOCK_PAUSE_MS);
   }, []);
   useEffect(() => {
@@ -203,6 +204,8 @@ export default function MarkdownEditor({
     if (!area) return;
     const { selectionStart: start, selectionEnd: end } = area;
     const block = blockOf(blocksAt(area.value, start, end), kind);
+    // A Python block is only edited where it is; the caret has moved out of it since the bar showed.
+    if (!block && kind === "python") return;
     if (!block && kind === "table") {
       const { target, before, after } = tableInsertion(area.value, end);
       return blockEditor.edit(kind, target, { before, after });

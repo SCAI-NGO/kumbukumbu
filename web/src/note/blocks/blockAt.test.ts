@@ -154,6 +154,11 @@ describe("blockAt finds python blocks", () => {
     ["py, and an info string with more", '~~~py title="Sum"\nx‸\n~~~', "x", ""],
     ["a block in a quote", "> ```python\n> if x:‸\n>     y()\n> ```", "if x:\n    y()", "> "],
     ["a block in a list item", "- item\n\n  ```python\n  x‸\n  ```", "x", "  "],
+    ["a REPL transcript, its prompts code", "```python\n>>> x = 1‸\n>>> x\n```", ">>> x = 1\n>>> x", ""],
+    ["code lines starting with > among others", "```python\nx = 1‸\n> y\n```", "x = 1\n> y", ""],
+    ["code indented as a whole, its indentation kept", "```python\n    x‸\n    y\n```", "    x\n    y", ""],
+    ["a quote's code indented past the quote marker", "> ```python\n>     x‸\n>     y\n> ```", "    x\n    y", "> "],
+    ["a blank line in a quote without its space", "> ```python\n> x‸\n>\n> y\n> ```", "x\n\ny", "> "],
   ])("%s", (_, marked, text, prefix) => {
     expect(at(marked)).toEqual({ kind: "python", text, prefix });
   });
@@ -171,6 +176,7 @@ describe("blockAt finds python blocks", () => {
     ["a block its quote ends", "> ```python\n> x‸\n\nafter"],
     ["text after the block", "```python\nx\n```\na‸fter"],
     ["a comment", "%%\n```python\nx‸\n```\n%%"],
+    ["a quote's lines that don't share a prefix", "> ```python\n> x‸\n>y\n> ```"],
   ])("none for %s", (_, marked) => {
     expect(at(marked)).toBeNull();
   });
