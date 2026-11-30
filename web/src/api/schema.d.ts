@@ -1136,6 +1136,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/keys/{id}/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MayFetchRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/keys/{id}": {
         parameters: {
             query?: never;
@@ -3224,6 +3299,81 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": components["schemas"]["InstructionsRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connections/{id}/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MayFetchRequest"];
                 };
             };
             responses: {
@@ -13223,6 +13373,8 @@ export interface components {
             kind: string;
             publish: string[];
             instructions?: string;
+            /** @default false */
+            mayFetch: boolean;
         };
         ArchiveItem: {
             path: string;
@@ -13394,6 +13546,8 @@ export interface components {
             client: null | components["schemas"]["ClientView"];
             publish: string[];
             instructions?: string;
+            /** @default false */
+            mayFetch: boolean;
         };
         ConsentConnectionView: {
             name: string;
@@ -13407,9 +13561,12 @@ export interface components {
             expiresAt: null | string;
             currentClient: null | components["schemas"]["ClientView"];
             publish: string[];
+            /** @default false */
+            mayFetch: boolean;
         };
         ConsentDecisionRequest: {
             allow: boolean;
+            mayFetch?: null | boolean;
         };
         ConsentDecisionView: {
             redirect: string;
@@ -13450,6 +13607,7 @@ export interface components {
             /** Format: int32 */
             expiresInDays?: null | number | string;
             publish?: null | string[];
+            mayFetch?: null | boolean;
         };
         CreateCheckpointRequest: {
             name: string;
@@ -13879,6 +14037,9 @@ export interface components {
             repo: string;
             /** Format: date-time */
             addedAt: string;
+        };
+        MayFetchRequest: {
+            mayFetch: boolean;
         };
         MemberAccessView: {
             id: string;
@@ -14311,6 +14472,8 @@ export interface components {
             maxFileBytes: number | string;
             discreet: components["schemas"]["DiscreetView"];
             skillsNotice?: null | components["schemas"]["SkillsNoticeView"];
+            /** @default false */
+            curlEnabled: boolean;
         };
         SetConnectionVaultsRequest: {
             vaults: {

@@ -4,10 +4,12 @@ using System.Text;
 using System.Text.Unicode;
 using Kumbu.Core.Attachments;
 using Kumbu.Core.Curl;
+using Kumbu.Server.Accounts;
 using Kumbu.Server.Attachments;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Net;
 using Kumbu.Server.OAuth;
+using Kumbu.Server.Vaults;
 using Microsoft.Extensions.Options;
 
 namespace Kumbu.Server.Curl;
@@ -39,7 +41,7 @@ public static class FetcherServices
 /// </summary>
 public sealed class Fetcher(
     RequestCaller caller, FetchSites sites, FetchLimits limits, IHttpClientFactory http, IHttpContextAccessor context, IOptions<KumbuOptions> options,
-    TimeProvider time, ILogger<Fetcher> log) : IFetcher
+    TimeProvider time, ILogger<Fetcher> log, ApiKeys keys, Connections connections) : IFetcher
 {
     public const int MaxBytes = 15 * 1024 * 1024;
     public const int MaxRedirects = 5;
@@ -80,7 +82,7 @@ public sealed class Fetcher(
         FetchResult result;
         try
         {
-            result = Permission() ?? UrlProblem(url) ?? await LimitedAsync(request, ct);
+            result = await PermissionAsync(ct) ?? UrlProblem(url) ?? await LimitedAsync(request, ct);
         }
         catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested))
         {
@@ -97,7 +99,7 @@ public sealed class Fetcher(
 
     public async Task<FetchSite?> SiteAsync(Uri url, CancellationToken ct)
     {
-        if (Permission() is not null || url.Scheme != Uri.UriSchemeHttps) return null;
+        if (url.Scheme != Uri.UriSchemeHttps || await PermissionAsync(ct) is not null) return null;
         var state = await sites.ReadAsync(caller.User!.Id, ct);
         return FetchSites.Match(state.Sites, url)?.View()
             ?? (AnyHostReaches(state, url) ? new FetchSite(null, [], [], [], AnyHost: true) : null);
@@ -105,19 +107,19 @@ public sealed class Fetcher(
 
     /// <summary>
     /// Whether the caller may fetch from the web (design §3.4): a person's own session may; an API key or a connection
-    /// may not, until it is allowed in Access (the per-app flag joins here); a WebDAV share and the dev token never. The
-    /// refusal links to the app's place in Access.
+    /// only while its "May fetch from the web" is on, read afresh for each fetch; a device key, a WebDAV share and the dev
+    /// token never (a flag planted on a device's key counts for nothing). The refusal links to the app's row in Access.
     /// </summary>
-    private FetchResult? Permission() => caller.Kind switch
+    private async Task<FetchResult?> PermissionAsync(CancellationToken ct) => caller.Kind == CallerKind.Session ? null : caller.Credential switch
     {
-        CallerKind.Session => null,
-        CallerKind.ApiKey => NotPermitted("keys"),
-        CallerKind.Connection => NotPermitted("apps"),
-        _ => FetchResult.Refused(FetchRefusals.NotPermitted, "This app may not fetch from the web."),
+        ApiKeyCredential { Device: true } => NotPermitted(),
+        ApiKeyCredential key => await keys.MayFetchAsync(key.KeyId, caller.User!.Id, ct) ? null : NotPermitted($"keys#key-{key.KeyId}"),
+        ConnectionCredential connection => await connections.MayFetchAsync(connection.ConnectionId, caller.User!.Id, ct) ? null : NotPermitted($"apps#app-{connection.ConnectionId}"),
+        _ => NotPermitted(),
     };
 
-    private FetchResult NotPermitted(string tab) =>
-        FetchResult.Refused(FetchRefusals.NotPermitted, $"This app may not fetch from the web. Allow it: {Origin()}/settings/access/{tab}");
+    private FetchResult NotPermitted(string? row = null) =>
+        FetchResult.Refused(FetchRefusals.NotPermitted, "This app may not fetch from the web." + (row is null ? "" : $" Allow it: {Origin()}/settings/access/{row}"));
 
     /// <summary>Checked here as well as by <c>curl</c>: the server doesn't rely on its caller.</summary>
     private static FetchResult? UrlProblem(Uri url) =>

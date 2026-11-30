@@ -7,6 +7,7 @@ import { ownerLabel, useVaults, type VaultView } from "../api/notes";
 import type { components } from "../api/schema";
 import { FormError, labelClass, primaryButtonClass, secondaryButtonClass, TextField } from "../components/form";
 import { useDialog } from "../hooks/useDialog";
+import { FetchSwitch, useCurlEnabled } from "./MayFetch";
 import { CappedRight, isCapped, maintainSentence, MixedWarning, mixedVault } from "./rights";
 
 type Created = components["schemas"]["CreatedApiKeyView"];
@@ -185,12 +186,17 @@ export default function NewKeyDialog({ onClose, onCreated }: { onClose(): void; 
   const [publish, setPublish] = useState<string[]>([]);
   // A key that expires by itself is the safer default: a forgotten one stops working on its own.
   const [expiresInDays, setExpiresInDays] = useState(90);
+  // Off by default (named sources and curl design §3.4); offered only where the server fetches.
+  const curl = useCurlEnabled();
+  const [mayFetch, setMayFetch] = useState(false);
 
   const granted = grant(chosen);
   const ready = name.trim() !== "" && Object.keys(granted).length > 0;
 
   const create = useMutation({
-    mutationFn: () => call(api.POST("/api/keys", { body: { name, vaults: granted, ...publishing(publish), ...(expiresInDays ? { expiresInDays } : {}) } })),
+    mutationFn: () => call(api.POST("/api/keys", {
+          body: { name, vaults: granted, ...publishing(publish), ...(expiresInDays ? { expiresInDays } : {}), ...(curl && mayFetch ? { mayFetch: true } : {}) },
+        })),
     // The result carries the key: it goes to the reveal's state, not the client-wide mutation cache.
     gcTime: 0,
     onSuccess: (created) => {
@@ -227,6 +233,8 @@ export default function NewKeyDialog({ onClose, onCreated }: { onClose(): void; 
         <ExpiryPicker value={expiresInDays} onChange={setExpiresInDays}>
           From then on the key opens nothing, as if revoked; make a new one for the agent.
         </ExpiryPicker>
+
+        {curl && <FetchSwitch checked={mayFetch} onChange={setMayFetch} />}
 
         {create.isError && <FormError>{errorText(create.error)}</FormError>}
         <div className="flex gap-2">

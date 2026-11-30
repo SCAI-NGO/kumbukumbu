@@ -91,6 +91,8 @@ public sealed class FetcherTests(MongoFixture fixture) : IAsyncLifetime
         services.AddSingleton(sp => new CurlKey(curl, NullLogger<CurlKey>.Instance));
         services.AddSingleton<FetchSites>();
         services.AddSingleton<VaultCatalog>();
+        services.AddSingleton<ApiKeys>();
+        services.AddSingleton<Connections>();
         services.AddHttpContextAccessor();
         services.AddFetcher();
         var certificate = _server.Certificate;

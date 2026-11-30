@@ -10,6 +10,7 @@ import { timeText } from "../components/Sheet";
 import { date, expiryText, isExpired } from "./dates";
 import InstructionsMode from "./InstructionsMode";
 import KeyReveal from "./KeyReveal";
+import MayFetch, { useCurlEnabled, useLinkedRow } from "./MayFetch";
 import NewKeyDialog from "./NewKeyDialog";
 import RevokeDialog from "./RevokeDialog";
 import { CappedRight, MixedWarning, mixedVault } from "./rights";
@@ -28,6 +29,8 @@ export default function Keys({ onRevealChange }: { onRevealChange?(revealing: bo
   const [revoking, setRevoking] = useState<ApiKey | null>(null);
   const [order, setOrder] = useState<UsageOrder>("created");
   const vaults = useVaults();
+  const curl = useCurlEnabled();
+  useLinkedRow(keys.data !== undefined && !created);
 
   if (created) return <KeyReveal name={created.name} value={created.key} onDone={() => reveal(null)} />;
 
@@ -48,7 +51,7 @@ export default function Keys({ onRevealChange }: { onRevealChange?(revealing: bo
         {keys.data && keys.data.length > 0 && (
           <ul className="flex flex-col gap-3">
             {inUsageOrder(keys.data, order).map((key) => (
-              <KeyItem key={key.id} apiKey={key} vaults={vaults.data} onRevoke={() => setRevoking(key)} />
+              <KeyItem key={key.id} apiKey={key} vaults={vaults.data} curl={curl} onRevoke={() => setRevoking(key)} />
             ))}
           </ul>
         )}
@@ -68,12 +71,17 @@ export default function Keys({ onRevealChange }: { onRevealChange?(revealing: bo
   );
 }
 
-function KeyItem({ apiKey, vaults, onRevoke }: { apiKey: ApiKey; vaults: VaultView[] | undefined; onRevoke(): void }) {
+function KeyItem({ apiKey, vaults, curl, onRevoke }: { apiKey: ApiKey; vaults: VaultView[] | undefined; curl: boolean; onRevoke(): void }) {
   const revoked = apiKey.revokedAt !== null;
   const expired = isExpired(apiKey);
   const mixed = !revoked && !expired ? mixedVault(vaults, Object.keys(apiKey.vaults)) : null;
   return (
-    <li className={`flex flex-col gap-2 rounded-[12px] border border-line bg-surface p-4${revoked || expired ? " opacity-75" : ""}`}>
+    // Its id is where a refusal's link lands ("This app may not fetch from the web. Allow it: …#key-<id>").
+    <li
+      id={`key-${apiKey.id}`}
+      tabIndex={-1}
+      className={`flex flex-col gap-2 rounded-[12px] border border-line bg-surface p-4 focus:outline-2 focus:outline-accent${revoked || expired ? " opacity-75" : ""}`}
+    >
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="min-w-0 font-medium break-words text-text">
           {apiKey.name}
@@ -96,6 +104,8 @@ function KeyItem({ apiKey, vaults, onRevoke }: { apiKey: ApiKey; vaults: VaultVi
         {expiryText(apiKey)}
       </p>
       {apiKey.kind !== "device" && !revoked && !expired && <InstructionsMode kind="keys" id={apiKey.id} mode={apiKey.instructions} />}
+      {/* A device never fetches. */}
+      {curl && apiKey.kind !== "device" && !revoked && !expired && <MayFetch kind="keys" id={apiKey.id} mayFetch={apiKey.mayFetch} />}
       {/* An expired key opens nothing already; revoking it would change nothing. */}
       {!revoked && !expired && (
         <button type="button" onClick={onRevoke} aria-label={`Revoke ${apiKey.name}`} className={`${secondaryButtonClass} self-start`}>

@@ -74,6 +74,9 @@ public sealed record ApiKeyInfo(
 
     /// <summary>How skills reach the instructions this key is shown (<see cref="ApiKeys.SetInstructionsAsync"/>).</summary>
     public InstructionsMode Instructions { get; init; } = InstructionsMode.ListAndHint;
+
+    /// <summary>"May fetch from the web" (<see cref="ApiKeys.SetMayFetchAsync"/>).</summary>
+    public bool MayFetch { get; init; }
 }
 
 /// <summary>A key that was presented and checked: whose it is, the name its writes carry, and whether a device holds it.</summary>
@@ -125,16 +128,17 @@ public sealed class ApiKeys(IMongoDatabase db, VaultCatalog catalog, TimeProvide
     /// user, the key is derived through her membership, which records <paramref name="writerName"/> (the device's part
     /// of a device key's name; the name itself if null) as the key's display name. <paramref name="publish"/> names the
     /// vaults the key may publish on: of <paramref name="vaults"/>, the user's own, and never for a device (else
-    /// <see cref="ArgumentException"/>).
+    /// <see cref="ArgumentException"/>). <paramref name="mayFetch"/>: "May fetch from the web", never for a device either.
     /// </summary>
     public async Task<(string Key, ApiKeyInfo Info)> CreateAsync(
         User user, byte[] userKey, DateTime credentialReadAt, string name, IReadOnlyDictionary<string, KeyRight> vaults, CancellationToken ct,
-        int? expiresInDays = null, ApiKeyKind kind = ApiKeyKind.Agent, string? writerName = null, IReadOnlySet<string>? publish = null)
+        int? expiresInDays = null, ApiKeyKind kind = ApiKeyKind.Agent, string? writerName = null, IReadOnlySet<string>? publish = null, bool mayFetch = false)
     {
         var clean = WriterNames.Check(user, name, "An API key");
         if (vaults.Count == 0) throw new ArgumentException("An API key needs at least one vault.", nameof(vaults));
         publish ??= new HashSet<string>();
         if (kind == ApiKeyKind.Device && publish.Count > 0) throw new ArgumentException("A device never publishes.", nameof(publish));
+        if (kind == ApiKeyKind.Device && mayFetch) throw new ArgumentException(DeviceNeverFetches, nameof(mayFetch));
         if (expiresInDays is { } days && !ExpiryDays.Contains(days))
         {
             throw new ArgumentException($"An API key expires after {string.Join(", ", ExpiryDays.Order())} days, or never.", nameof(expiresInDays));
@@ -165,6 +169,7 @@ public sealed class ApiKeys(IMongoDatabase db, VaultCatalog catalog, TimeProvide
             Writer = VaultCrypto.Seal(WriterKey(key), Encoding.UTF8.GetBytes(clean), WriterContext(id, expiresAt, kind)),
             CreatedAt = Now,
             ExpiresAt = expiresAt,
+            MayFetch = mayFetch,
         };
 
         // The key and its slots in one transaction: a key never exists with only some of its vaults. The session
@@ -267,6 +272,37 @@ public sealed class ApiKeys(IMongoDatabase db, VaultCatalog catalog, TimeProvide
             : Builders<ApiKeyDocument>.Update.Unset(k => k.Instructions);
         return (await Keys.UpdateOneAsync(k => k.Id == keyId && k.User == user.Id && k.RevokedAt == null, update, cancellationToken: ct)).MatchedCount > 0;
     }
+
+    /// <summary>
+    /// Switches "May fetch from the web" for one of the user's keys (named sources and curl design §3.4): a plain field of
+    /// the document, which the fetcher reads on every fetch, so the key needs no renewal either way. False if the user has
+    /// no such key that isn't revoked; an <see cref="ArgumentException"/> for a device key, which never fetches.
+    /// </summary>
+    public async Task<bool> SetMayFetchAsync(User user, byte[] userKey, string keyId, bool mayFetch, CancellationToken ct)
+    {
+        await EnsureReadyAsync(ct);
+        var doc = await Keys.Find(k => k.Id == keyId && k.User == user.Id && k.RevokedAt == null).FirstOrDefaultAsync(ct);
+        if (doc is null) return false;
+        try
+        {
+            if (JsonSerializer.Deserialize<ApiKeyMeta>(VaultCrypto.Open(MetaKey(userKey, user.Id), doc.Meta, MetaContext(doc.Id)))!.Kind == DeviceKind)
+                throw new ArgumentException(DeviceNeverFetches);
+        }
+        catch (Exception e) when (e is CryptographicException or JsonException)
+        {
+            return false;
+        }
+
+        var update = mayFetch ? Builders<ApiKeyDocument>.Update.Set(k => k.MayFetch, true) : Builders<ApiKeyDocument>.Update.Unset(k => k.MayFetch);
+        return (await Keys.UpdateOneAsync(k => k.Id == keyId && k.User == user.Id && k.RevokedAt == null, update, cancellationToken: ct)).MatchedCount > 0;
+    }
+
+    /// <summary>Whether the key <paramref name="keyId"/> of <paramref name="userId"/> may fetch from the web, read afresh
+    /// for each fetch: switched off, it stops at the next one.</summary>
+    public async Task<bool> MayFetchAsync(string keyId, string userId, CancellationToken ct) =>
+        await Keys.Find(k => k.Id == keyId && k.User == userId && k.RevokedAt == null && k.MayFetch).AnyAsync(ct);
+
+    private const string DeviceNeverFetches = "A device never fetches from the web.";
 
     /// <summary>The mode of a key by its id: the default, list and hint, for one that has none set or isn't there.</summary>
     public async Task<InstructionsMode> InstructionsAsync(string keyId, CancellationToken ct)
@@ -479,6 +515,7 @@ public sealed class ApiKeys(IMongoDatabase db, VaultCatalog catalog, TimeProvide
             // Only among the vaults listed; a meta sealed before publishing existed has none: it may not.
             Publish = meta.Publish is { } publish ? publish.Where(vaults.ContainsKey).ToHashSet(StringComparer.Ordinal) : new HashSet<string>(),
             Instructions = ModeOf(doc.Instructions),
+            MayFetch = doc.MayFetch && meta.Kind != DeviceKind,
         };
     }
 
@@ -661,6 +698,11 @@ public sealed class ApiKeyDocument
     /// (<see cref="ApiKeys.SetInstructionsAsync"/>).</summary>
     [BsonElement("instructions"), BsonIgnoreIfNull]
     public string? Instructions { get; set; }
+
+    /// <summary>"May fetch from the web" (named sources and curl design §3.4): in the clear, a flag the server enforces on
+    /// each fetch, no key. Never for a device (<see cref="ApiKeys.SetMayFetchAsync"/>, <see cref="Curl.Fetcher"/>).</summary>
+    [BsonElement("mayFetch"), BsonIgnoreIfDefault]
+    public bool MayFetch { get; set; }
 }
 
 public sealed class ApiKeyNameTakenException(string name) : Exception($"You already have an API key or connection named '{name}'.");

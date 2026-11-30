@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api, call, HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
@@ -8,6 +9,7 @@ import { AuthScreen, FormError, primaryButtonClass, secondaryButtonClass } from 
 import Opening from "../components/Opening";
 import { useSession } from "../state/session";
 import { forgetLastNote } from "../shell/lastNote";
+import { FetchSwitch, useCurlEnabled } from "./MayFetch";
 import { ActsAs } from "./rights";
 
 type View = components["schemas"]["ConsentView"];
@@ -65,8 +67,19 @@ export default function Consent() {
     refetchOnWindowFocus: false,
   });
 
+  // "May fetch from the web", offered only where the server fetches: off for a new connection, as it is for a renewal.
+  const curl = useCurlEnabled();
+  const [mayFetch, setMayFetch] = useState<boolean | null>(null);
+  const fetching = mayFetch ?? request.data?.connection?.mayFetch === true;
+
   const decide = useMutation({
-    mutationFn: (allow: boolean) => call(api.POST("/api/oauth/requests/{id}/decision", { params: { path: { id } }, body: { allow } })),
+    mutationFn: (allow: boolean) =>
+      call(
+        api.POST("/api/oauth/requests/{id}/decision", {
+          params: { path: { id } },
+          body: allow && curl ? { allow, mayFetch: fetching } : { allow },
+        }),
+      ),
     gcTime: 0,
     // A full navigation (not the router): the app's address is another site.
     onSuccess: ({ redirect }) => window.location.assign(redirect),
@@ -144,6 +157,7 @@ export default function Consent() {
           </li>
         ))}
       </ul>
+      {curl && <FetchSwitch checked={fetching} disabled={busy} onChange={setMayFetch} />}
       {view.renewal && <p className="text-text-body">This renews the connection with the same vaults and rights.</p>}
       {connection.expiresAt && <p className="text-text-body">Expires {day.format(new Date(connection.expiresAt))}</p>}
       <p className="text-text-body">It returns to {host} afterwards.</p>

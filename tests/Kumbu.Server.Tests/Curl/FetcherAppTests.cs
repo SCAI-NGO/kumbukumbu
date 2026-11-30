@@ -6,6 +6,7 @@ using Kumbu.Server.Tests.Api;
 using Kumbu.Server.Tests.OAuth;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -62,11 +63,12 @@ public sealed class FetcherAppTests(KumbuAppFactory app) : IAsyncDisposable
         var api = Api(curl: true);
         var user = await RestClient.NewAsync(api);
         var key = await user.KeyAsync("agent", KeyRight.Write);
+        var id = (await api.Services.GetRequiredService<ApiKeys>().ListAsync(user.User, user.UserKey, Ct)).Single().Id;
 
         var result = await ShAsync(api, "mcp", key, "curl https://grafana.example.com/api/health");
 
         Assert.True(result.IsError);
-        Assert.Equal("This app may not fetch from the web. Allow it: https://kumbu.test/settings/access/keys", Text(result));
+        Assert.Equal($"This app may not fetch from the web. Allow it: https://kumbu.test/settings/access/keys#key-{id}", Text(result));
     }
 
     [Fact]
@@ -85,7 +87,7 @@ public sealed class FetcherAppTests(KumbuAppFactory app) : IAsyncDisposable
         var result = await ShAsync(api, $"mcp/c/{id}", access, "curl https://grafana.example.com/api/health");
 
         Assert.True(result.IsError);
-        Assert.Equal("This app may not fetch from the web. Allow it: https://kumbu.test/settings/access/apps", Text(result));
+        Assert.Equal($"This app may not fetch from the web. Allow it: https://kumbu.test/settings/access/apps#app-{id}", Text(result));
     }
 
     [Fact]
