@@ -97,7 +97,9 @@ public sealed partial class UrlTemplate
 
     /// <summary>The URL with each placeholder's value, escaped as one value (<see cref="Uri.EscapeDataString"/>): a
     /// <c>/</c>, <c>?</c>, <c>#</c>, <c>@</c> or <c>%</c> in it stays part of that value. A path segment's value must not
-    /// be empty, <c>.</c> or <c>..</c> (<see cref="QueryError"/> <c>param-value</c>). Throws
+    /// be empty, hold a <c>/</c> or <c>\</c>, or be <c>.</c> or <c>..</c>, also once decoded as a server may
+    /// (<see cref="PathSegment"/>): a server that decodes once more would read it as a change of path
+    /// (<see cref="QueryError"/> <c>param-value</c>). Throws
     /// <see cref="InvalidOperationException"/> for a template with problems, or a value missing.</summary>
     public Uri Bind(IReadOnlyDictionary<string, string> values)
     {
@@ -107,8 +109,8 @@ public sealed partial class UrlTemplate
         foreach (var (index, length, name, segment) in Enumerable.Reverse(placeholders))
         {
             var value = values.TryGetValue(name, out var v) ? v : throw new InvalidOperationException($"No value for {{{name}}}.");
-            if (segment && value is "" or "." or "..")
-                throw new QueryError("param-value", $"'{value}' is no value for the parameter '{name}': it is a path segment, so not empty, . or ..", 0) { Param = name };
+            if (segment && (value == "" || PathSegment.Decoded(value).AsSpan().IndexOfAny('/', '\\') >= 0 || PathSegment.StepsAside(value)))
+                throw new QueryError("param-value", $"'{value}' is no value for the parameter '{name}': it is one path segment, so not empty, . or .., and without / or \\ (also encoded)", 0) { Param = name };
             url.Remove(index, length).Insert(index, Uri.EscapeDataString(value));
         }
 

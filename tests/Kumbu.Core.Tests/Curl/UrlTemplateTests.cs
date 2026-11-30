@@ -98,26 +98,51 @@ public class UrlTemplateTests
     [InlineData("a\r\nHost: evil.example.org")]
     [InlineData("?#")]
     [InlineData("ä/ß")]
-    public void A_hostile_value_changes_neither_scheme_host_port_nor_the_number_of_segments(string value)
+    public void A_hostile_query_value_changes_neither_scheme_host_port_nor_the_path(string value)
     {
         var template = UrlTemplate.Parse("https://grafana.example.com:8443/api/{panel}/data?from={from}");
 
-        var uri = template.Bind(new Dictionary<string, string> { ["panel"] = value, ["from"] = value });
+        var uri = template.Bind(new Dictionary<string, string> { ["panel"] = "p", ["from"] = value });
 
         Assert.Equal("https", uri.Scheme);
         Assert.Equal("grafana.example.com", uri.Host);
         Assert.Equal(8443, uri.Port);
         Assert.Equal("", uri.UserInfo);
         Assert.Equal("", uri.Fragment);
-        Assert.Equal(["/", "api/", Uri.EscapeDataString(value) + "/", "data"], uri.Segments);
+        Assert.Equal(["/", "api/", "p/", "data"], uri.Segments);
         Assert.Equal("?from=" + Uri.EscapeDataString(value), uri.Query);
+    }
+
+    [Theory]
+    [InlineData("@evil.example.org")]
+    [InlineData(":80@evil.example.org")]
+    [InlineData("a\r\nHost: evil.example.org")]
+    [InlineData("?#")]
+    [InlineData("a;b")]
+    [InlineData("äß")]
+    public void A_hostile_segment_value_stays_one_segment(string value)
+    {
+        var uri = UrlTemplate.Parse("https://grafana.example.com:8443/api/{panel}/data")
+            .Bind(new Dictionary<string, string> { ["panel"] = value });
+
+        Assert.Equal("grafana.example.com", uri.Host);
+        Assert.Equal(["/", "api/", Uri.EscapeDataString(value) + "/", "data"], uri.Segments);
     }
 
     [Theory]
     [InlineData(".")]
     [InlineData("..")]
     [InlineData("")]
-    public void A_path_segment_is_never_empty_or_a_dot_segment(string value)
+    [InlineData("../../admin")]
+    [InlineData("x/../../y")]
+    [InlineData("a/b")]
+    [InlineData("\\evil.example.org")]
+    [InlineData("group%2Fproject")]
+    [InlineData("..%5cadmin")]
+    [InlineData("%2e%2e")]
+    [InlineData(".%2E")]
+    [InlineData("..;x")]
+    public void A_path_segment_is_never_empty_a_dot_segment_or_more_than_one_segment(string value)
     {
         var template = UrlTemplate.Parse("https://grafana.example.com/api/{panel}/data");
 

@@ -99,6 +99,36 @@ public sealed class FetchSitesTests(MongoFixture fixture)
         Assert.Null(FetchSites.Match(sites, new Uri("https://api.example.com/")));
     }
 
+    // A decoding server (or Tomcat's path parameters) would read these as a step out of /api/ into /admin.
+    [Theory]
+    [InlineData("https://api.example.com/api/..%2fadmin")]
+    [InlineData("https://api.example.com/api/%2E%2E%2Fadmin")]
+    [InlineData("https://api.example.com/api/..%5cadmin")]
+    [InlineData("https://api.example.com/api/..;/admin")]
+    [InlineData("https://api.example.com/api/x/.%2e/..;x/admin")]
+    public void A_dot_segment_in_any_encoding_matches_no_prefix(string url)
+    {
+        Site[] sites = [Saved("api", "api.example.com", "/api/")];
+
+        Assert.Null(FetchSites.Match(sites, new Uri(url)));
+    }
+
+    [Fact]
+    public void An_encoded_slash_inside_a_segment_stays_below_its_prefix()
+    {
+        Site[] sites = [Saved("gitlab", "gitlab.example.com", "/api/v4/")];
+
+        Assert.Equal("gitlab", FetchSites.Match(sites, new Uri("https://gitlab.example.com/api/v4/projects/group%2Fproject/issues"))?.Id);
+    }
+
+    [Fact]
+    public void A_site_without_prefixes_is_not_affected_by_dot_segments()
+    {
+        Site[] sites = [Saved("all", "api.example.com")];
+
+        Assert.Equal("all", FetchSites.Match(sites, new Uri("https://api.example.com/api/..%2fadmin"))?.Id);
+    }
+
     [Fact]
     public void An_exact_host_wins_over_a_wildcard_with_a_longer_prefix()
     {

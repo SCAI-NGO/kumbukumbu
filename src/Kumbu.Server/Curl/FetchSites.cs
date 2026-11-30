@@ -291,6 +291,8 @@ public sealed class FetchSites(IMongoDatabase db, CurlKey key, IOptions<KumbuOpt
     private static int LongestPrefix(IReadOnlyList<string> prefixes, string path)
     {
         if (prefixes.Count == 0) return 0;
+        // Uri resolves only plain dot segments; one a decoding server would still resolve could step out of any prefix.
+        if (path.Split('/').Any(PathSegment.StepsAside)) return -1;
         var longest = -1;
         foreach (var p in prefixes)
         {
