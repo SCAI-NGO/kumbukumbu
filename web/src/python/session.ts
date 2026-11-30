@@ -372,7 +372,11 @@ export async function readPyodideFiles(
 ): Promise<Record<string, ArrayBuffer>> {
   const fetched = async (url: string) => {
     const response = await fetchIt(url);
-    if (!response.ok) throw new Error(`Python's files could not be loaded: ${response.status}`);
+    // The error is the way in: it names the file and who can make the server serve it.
+    if (!response.ok)
+      throw new Error(
+        `${url} answered ${response.status}. Whoever runs this server: every file under ${__PYODIDE__} must be served, a proxy in front included.`,
+      );
     return response;
   };
   const read = async ({ name, sha256: expected }: { name: string; sha256: string }) => {

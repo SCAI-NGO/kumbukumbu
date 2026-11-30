@@ -26,6 +26,8 @@ public sealed class PythonPolicyTests : IDisposable
         File.WriteAllText(Path.Combine(assets, "pythonWorker-a", "b.js"), "1;");
         var pyodide = Directory.CreateDirectory(Path.Combine(assets, "pyodide-314.0.8")).FullName;
         File.WriteAllBytes(Path.Combine(pyodide, "pyodide.asm.wasm"), [0, 0x61, 0x73, 0x6d]);
+        foreach (var name in PyodideKinds)
+            File.WriteAllBytes(Path.Combine(pyodide, name), [1]);
         Directory.CreateDirectory(Path.Combine(assets, "x", "pyodide-1"));
         File.WriteAllText(Path.Combine(assets, "x", "pyodide-1", "a.js"), "1;");
         _web = app.WithWebHostBuilder(b => b.UseWebRoot(_webRoot));
@@ -51,6 +53,22 @@ public sealed class PythonPolicyTests : IDisposable
         Assert.DoesNotContain("'unsafe-eval'", Security.PythonWorkerPolicy, StringComparison.Ordinal);
         Assert.DoesNotContain("connect-src", Security.PythonWorkerPolicy, StringComparison.Ordinal);
     }
+
+    // One file of every kind the build puts into the Pyodide folder (web/scripts/pyodide.mjs).
+    public static readonly string[] PyodideKinds =
+        ["pyodide.mjs", "pyodide-lock.json", "python_stdlib.zip", "numpy-2.2.5-cp314-cp314-pyodide_2025_0_wasm32.whl"];
+
+    [Theory]
+    [MemberData(nameof(PyodideKindsData))]
+    public async Task Every_kind_of_Pyodide_file_is_served(string name)
+    {
+        using var response = await _web.CreateClient().GetAsync($"/assets/pyodide-314.0.8/{name}", Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(Security.PythonWorkerPolicy, Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
+    }
+
+    public static TheoryData<string> PyodideKindsData() => new(PyodideKinds);
 
     [Fact]
     public async Task Pyodide_files_get_it()

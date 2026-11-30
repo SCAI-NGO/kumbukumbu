@@ -513,6 +513,14 @@ describe("Pyodide's files", () => {
     await expect(readPyodideFiles(list, null, async () => new Response("evil"))).rejects.toThrow(MISMATCH);
   });
 
+  it("a file the server doesn't serve is named, with who can fix it", async () => {
+    const list = [{ name: "a.whl", sha256: await digest("good") }];
+    const refused = readPyodideFiles(list, null, async () => new Response("", { status: 404 }));
+    await expect(refused).rejects.toThrow(
+      `${__PYODIDE__}a.whl answered 404. Whoever runs this server: every file under ${__PYODIDE__} must be served, a proxy in front included.`,
+    );
+  });
+
   it("the build lists Pyodide's files with digests", () => {
     expect(__PYODIDE_FILES__.map((f) => f.name)).toContain("pyodide.asm.wasm");
     expect(__PYODIDE_FILES__.every((f) => /^[0-9a-f]{64}$/.test(f.sha256))).toBe(true);
