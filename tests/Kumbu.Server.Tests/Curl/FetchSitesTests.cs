@@ -106,7 +106,14 @@ public sealed class FetchSitesTests(MongoFixture fixture)
     [InlineData("https://api.example.com/api/..%5cadmin")]
     [InlineData("https://api.example.com/api/..;/admin")]
     [InlineData("https://api.example.com/api/x/.%2e/..;x/admin")]
-    public void A_dot_segment_in_any_encoding_matches_no_prefix(string url)
+    [InlineData("https://api.example.com/api/a;x%2F..%2F..%2Fadmin")]
+    [InlineData("https://api.example.com/api/a;x%5c..%5cadmin")]
+    [InlineData("https://api.example.com/api/..%3bx/admin")]
+    [InlineData("https://api.example.com/api/..%3B/admin")]
+    [InlineData("https://api.example.com/api/a%3bx%2F..%2Fadmin")]
+    [InlineData("https://api.example.com/api/a;x;y%2F..;z/admin")]
+    [InlineData("https://api.example.com/api/a%2F.%3Bq/admin")]
+    public void A_dot_segment_plain_or_encoded_once_matches_no_prefix(string url)
     {
         Site[] sites = [Saved("api", "api.example.com", "/api/")];
 

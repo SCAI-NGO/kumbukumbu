@@ -142,6 +142,9 @@ public class UrlTemplateTests
     [InlineData("%2e%2e")]
     [InlineData(".%2E")]
     [InlineData("..;x")]
+    [InlineData("..%3bx")]
+    [InlineData(".%3B")]
+    [InlineData("%2E%2E%3Bx")]
     public void A_path_segment_is_never_empty_a_dot_segment_or_more_than_one_segment(string value)
     {
         var template = UrlTemplate.Parse("https://grafana.example.com/api/{panel}/data");
