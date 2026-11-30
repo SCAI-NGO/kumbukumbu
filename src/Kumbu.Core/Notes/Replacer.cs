@@ -107,7 +107,7 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
         {
             // Checked alone first: wrapped in a group, "a)(b" would pass for a pattern.
             pattern = new Regex(find, flags, MatchTimeout);
-            if (options.Word) pattern = new Regex($@"(?<![\p{{L}}\p{{N}}_])(?:{find})(?![\p{{L}}\p{{N}}_])", flags, MatchTimeout);
+            if (options.Word) pattern = new Regex($@"(?<![\p{{L}}\p{{Nd}}_])(?:{find})(?![\p{{L}}\p{{Nd}}_])", flags, MatchTimeout);
         }
         catch (ArgumentException e)
         {

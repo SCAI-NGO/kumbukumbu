@@ -359,6 +359,17 @@ public class ReplacerTests
         Assert.Equal(new ReplaceMatch(1, "cat cats", 0, 3, "dog"), preview.Notes[0].Matches.Single());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Word_counts_only_decimal_digits_as_word_characters(bool regex)
+    {
+        // "²" is a number but no decimal digit: char.IsLetterOrDigit, the literal rule, lets it end a word.
+        var preview = await Preview(For(("/Work/n.md", "Kumbu² and Kumbu2")), "/Work", "Kumbu", null, new ReplaceOptions(Word: true, regex, false));
+
+        Assert.Equal(new ReplaceMatch(1, "Kumbu² and Kumbu2", 0, 5, ""), preview.Notes[0].Matches.Single());
+    }
+
     [Fact]
     public async Task Crlf_note_matches_at_line_end()
     {

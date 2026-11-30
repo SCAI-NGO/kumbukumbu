@@ -36,6 +36,13 @@ describe("compile", () => {
     expect(findAll("Überx Über", pattern("Über", { ...plain, word: true }))).toEqual([{ start: 6, end: 10 }]);
   });
 
+  it("counts only decimal digits as word characters, as the server does", () => {
+    // "²" is a number but no decimal digit.
+    for (const options of [plain, regex]) {
+      expect(findAll("Kumbu² and Kumbu2", pattern("Kumbu", { ...options, word: true }))).toEqual([{ start: 0, end: 5 }]);
+    }
+  });
+
   it("ignores case across Unicode", () => {
     expect(findAll("Über über", pattern("über", { ...plain, ignoreCase: true })).length).toBe(2);
   });

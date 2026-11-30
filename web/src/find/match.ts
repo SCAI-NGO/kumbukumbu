@@ -5,7 +5,7 @@
 export type FindOptions = { regex: boolean; ignoreCase: boolean; word: boolean };
 export type Found = { start: number; end: number };
 
-const wordEdge = "[\\p{L}\\p{N}_]";
+const wordEdge = "[\\p{L}\\p{Nd}_]";
 
 /** The pattern for `find`, or what is wrong with it. Always global, multiline and Unicode. */
 export function compile(find: string, options: FindOptions): RegExp | { error: string } {
