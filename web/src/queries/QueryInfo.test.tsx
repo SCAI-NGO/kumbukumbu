@@ -29,6 +29,19 @@ describe("QueryInfo", () => {
     expect(button).toHaveAttribute("aria-expanded", "false");
   });
 
+  it("offers Edit query… beside Edit in Write, and neither where the note can't be written", async () => {
+    const onEditQuery = vi.fn();
+    render(<QueryInfo params={params} onEdit={vi.fn()} onEditQuery={onEditQuery} />);
+    await userEvent.click(screen.getByRole("button", { name: "Query · 2 parameters" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit query…" }));
+    expect(onEditQuery).toHaveBeenCalled();
+    cleanup();
+    render(<QueryInfo params={params} />);
+    await userEvent.click(screen.getByRole("button", { name: "Query · 2 parameters" }));
+    expect(screen.queryByRole("button", { name: "Edit in Write" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit query…" })).not.toBeInTheDocument();
+  });
+
   it("is a plain Query chip on a phone", () => {
     render(<QueryInfo params={params} compact onEdit={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Query" })).toBeInTheDocument();

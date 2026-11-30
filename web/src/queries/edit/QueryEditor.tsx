@@ -12,6 +12,7 @@ import { LeaveDialog } from "../../components/shownOnce";
 import { vaultOf } from "../../api/paths";
 import WindowFrame from "../../windows/WindowFrame";
 import BaseBlock from "../BaseBlock";
+import { useRunner } from "../fakeRunner";
 import { baseBlocks, frontmatterOf, getIn } from "./baseYaml";
 import { NO_OPERAND, paramName, readFilters, type Condition, type FilterItem, type Filters, type Op, type Operand } from "./filters";
 import { askedParams, opsFor, saveDraft } from "./queryDraft";
@@ -265,6 +266,7 @@ function ConditionRow(props: {
 
 /** Result and YAML (C2): the YAML tab shows exactly what Save writes; the result runs it, after a pause in typing. */
 function Preview({ path, block, view, source, yaml, asked }: { path: string; block: number; view?: string; source: string; yaml: string; asked: string[] }) {
+  const runner = useRunner();
   const [tab, setTab] = useState<"result" | "yaml">("result");
   const [ran, setRan] = useState(source);
   useEffect(() => {
@@ -320,7 +322,10 @@ function Preview({ path, block, view, source, yaml, asked }: { path: string; blo
         ))}
       </div>
       <div role="tabpanel" id={`${id}-${tab}-panel`} aria-labelledby={`${id}-${tab}`}>
-        {tab === "result" ? (
+        {tab === "result" && !runner ? (
+          // Opened from the note's bar on a server that doesn't run queries yet: nothing to run it with.
+          <p className="text-muted">The result shows here once queries run on this server. The YAML tab shows what Save writes.</p>
+        ) : tab === "result" ? (
           <BaseBlock request={{ path, block, view, args, source: ran }} />
         ) : (
           <pre className="overflow-x-auto rounded-[10px] border border-line bg-bg p-3 font-mono text-[13px] text-text">{yaml}</pre>

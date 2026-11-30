@@ -28,7 +28,7 @@ import { changedLines } from "./lineDiff";
 import { clickToSource, lineStart } from "./clickToSource";
 import BacklinksList from "./BacklinksList";
 import { findBlock } from "./blocks";
-import { NoteQuery } from "../queries/noteQuery";
+import { NoteQuery, readQuery } from "../queries/noteQuery";
 import MarkdownView, { type Highlight } from "./MarkdownView";
 import { OutlineSheet } from "./NoteTools";
 import { atxHeading, headingLine, outline } from "./outline";
@@ -39,7 +39,7 @@ import { parseProperties, splitFrontmatter } from "./properties";
 import PropertyHint, { CHANGED_ELSEWHERE, type MoveSaid } from "./PropertyHint";
 import { useStoredOpen } from "./propertiesOpen";
 import PropertyTypeMenu from "../queries/edit/PropertyTypeMenu";
-import { BaseYamlError, editFrontmatter, setIn } from "../queries/edit/baseYaml";
+import { BaseYamlError, editFrontmatter, removeIn, setIn } from "../queries/edit/baseYaml";
 import { declaredTypes, isBuiltIn, misfitsOf, uiTypeOf, useVaultPropertiesPort, withArticle, type VaultProperty } from "../queries/edit/vaultProperties";
 import { foldCase } from "eidolon-core/links/text";
 import { taskToggle } from "./taskToggle";
@@ -651,6 +651,14 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
   // The "Edit query" dialog on a base block (queries spec 5.5, C6): it saves the note it opened on, as one save on its
   // version; a note changed meanwhile isn't written over, and the dialog says so.
   const [editingQuery, setEditingQuery] = useState<{ index: number; content: string } | null>(null);
+  // Edit query… from the note's bar (G1): the dialog on the note's first base block.
+  useEffect(() => {
+    if (noteTool !== "editQuery") return;
+    useEditor.getState().setNoteTool(null);
+    if (note.data && writeOn && !preview) setEditingQuery({ index: 0, content });
+  }, [noteTool]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A query note's `type` and `params` are read in its bar's indicator instead (G1).
+  const isQuery = useMemo(() => readQuery(path, content).isQuery, [path, content]);
   const saveQuery = useCallback(
     async (next: string): Promise<string | null> => {
       const opened = editingQuery?.content;
@@ -836,6 +844,7 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
                 onSuggestAgain={mayWrite && !preview && !notRelated.isPending ? suggestAgain : undefined}
                 vault={vaultOf(path)}
                 onFix={mayWrite && !preview ? fixValue : undefined}
+                hide={isQuery ? QUERY_KEYS : undefined}
               />
             )}
             {/* Its base blocks and embedded queries, one form driving them (queries spec 5.2, 5.3); the left pane's
@@ -888,8 +897,21 @@ export const notRelatedPath = (vault: string, entry: string) => {
 
 const entryTitle = (entry: string) => titleOf(notRelatedPath("v", entry));
 
+const QUERY_KEYS: ReadonlySet<string> = new Set(["type", "params"]);
+
+/** The front matter without the keys `hide` names, surgically: as written where it can't be taken apart. */
+function without(yaml: string, hide: ReadonlySet<string> | undefined) {
+  if (!hide) return yaml;
+  try {
+    return [...hide].reduce((text, key) => removeIn(text, [key]), yaml);
+  } catch (e) {
+    if (e instanceof BaseYamlError) return yaml;
+    throw e;
+  }
+}
+
 export function Properties({
-  yaml,
+  yaml: written,
   changed,
   still = false,
   foldable = false,
@@ -897,6 +919,7 @@ export function Properties({
   onSuggestAgain,
   vault = "",
   onFix,
+  hide,
 }: {
   yaml: string;
   changed: string | null;
@@ -909,7 +932,10 @@ export function Properties({
   vault?: string;
   /** Writes a value that doesn't fit its type as the one it already means (T4); the quick fix shows only with it. */
   onFix?: (key: string, value: string | number | boolean) => Promise<string | null>;
+  /** Keys left out of the box: a query note's `type` and `params`, which its indicator shows (queries spec G1). */
+  hide?: ReadonlySet<string>;
 }) {
+  const yaml = useMemo(() => without(written, hide), [written, hide]);
   const props = useMemo(() => parseProperties(yaml), [yaml]);
   const [open, setOpen] = useStoredOpen();
   const port = useVaultPropertiesPort();
