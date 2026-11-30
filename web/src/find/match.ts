@@ -10,9 +10,11 @@ const wordEdge = "[\\p{L}\\p{N}_]";
 /** The pattern for `find`, or what is wrong with it. Always global, multiline and Unicode. */
 export function compile(find: string, options: FindOptions): RegExp | { error: string } {
   const source = options.regex ? find : find.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const wrapped = options.word ? `(?<!${wordEdge})(?:${source})(?!${wordEdge})` : source;
+  const flags = `gmu${options.ignoreCase ? "i" : ""}`;
   try {
-    return new RegExp(wrapped, `gmu${options.ignoreCase ? "i" : ""}`);
+    // Checked alone first: wrapped in a group, "a)(b" would pass for a pattern.
+    const bare = new RegExp(source, flags);
+    return options.word ? new RegExp(`(?<!${wordEdge})(?:${source})(?!${wordEdge})`, flags) : bare;
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
   }
@@ -102,7 +104,8 @@ export function checkReplacement(replacement: string): string | null {
   for (let i = 0; i < replacement.length; i++) {
     if (replacement[i] !== "$") continue;
     const next = replacement[i + 1] ?? "";
-    if (next !== "" && "{`'_+".includes(next)) return `$${next} is not understood; write $<name> for a named group, $1 for a numbered one, $& for the whole match, $$ for a dollar sign`;
+    if (next === "<" && replacement.indexOf(">", i + 2) > i + 2) i = replacement.indexOf(">", i + 2);
+    else if (next !== "" && "{`'_+".includes(next)) return `$${next} is not understood; write $<name> for a named group, $1 for a numbered one, $& for the whole match, $$ for a dollar sign`;
     if (next === "$") i++;
   }
   return null;

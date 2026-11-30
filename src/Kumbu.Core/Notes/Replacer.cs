@@ -115,7 +115,7 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
         }
 
         string? template = null;
-        if (replacement is not null && (template = Template(replacement, pattern.GetGroupNumbers().Max(), out var templateError)) is null) return (null, templateError);
+        if (replacement is not null && (template = Template(replacement, pattern, out var templateError)) is null) return (null, templateError);
         return (new Call(path, find, replacement, options, pattern, template), null);
     }
 
@@ -423,13 +423,15 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
 
     /// <summary>
     /// A replacement in JavaScript's spelling, as the web app's find bar speaks it, in .NET's: $&amp; and $$ stay,
-    /// $&lt;name&gt; becomes ${name}, and $1 to $99 become ${n} as JavaScript reads them: two digits where that group
+    /// $&lt;name&gt; becomes ${name} where the pattern has that named group (else it stays as typed), and $1 to $99 become ${n} as JavaScript reads them: two digits where that group
     /// exists, else one digit and the next as text, else a dollar sign. .NET's own ${…}, $`, $', $_ and $+ are refused,
     /// and any other $ is a dollar sign.
     /// </summary>
-    private static string? Template(string replacement, int groups, out ShellResult? error)
+    private static string? Template(string replacement, Regex pattern, out ShellResult? error)
     {
         error = null;
+        var groups = pattern.GetGroupNumbers().Max();
+        var names = pattern.GetGroupNames().Where(n => !int.TryParse(n, out _)).ToHashSet();
         var result = new System.Text.StringBuilder(replacement.Length);
         for (var i = 0; i < replacement.Length; i++)
         {
@@ -449,7 +451,9 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
             }
             else if (next == '<' && replacement.IndexOf('>', i + 2) is var close && close > i + 2)
             {
-                result.Append("${").Append(replacement, i + 2, close - i - 2).Append('}');
+                // Only a named group of the pattern; any other name (or a number) stays as typed.
+                if (names.Contains(replacement[(i + 2)..close])) result.Append("${").Append(replacement, i + 2, close - i - 2).Append('}');
+                else result.Append("$$").Append(replacement, i + 1, close - i);
                 i = close;
             }
             else if (next is '{' or '`' or '\'' or '_' or '+')

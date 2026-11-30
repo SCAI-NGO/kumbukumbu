@@ -19,6 +19,10 @@ describe("compile", () => {
     expect(p).toEqual({ error: expect.any(String) });
   });
 
+  it("rejects a pattern that is only valid wrapped for a word", () => {
+    expect(compile("a)(b", { ...regex, word: true })).toEqual({ error: expect.any(String) });
+  });
+
   it("escapes a literal find", () => {
     expect(findAll("a.c abc", pattern("a.c", plain))).toEqual([{ start: 0, end: 3 }]);
   });
@@ -88,6 +92,11 @@ describe("replacement", () => {
     expect(apply("2024", "(\\d+)", "$2")).toBe("$2");
   });
 
+  it("keeps an unknown or numeric name literal", () => {
+    expect(apply("2024", "(?<y>\\d+)", "<$<z>>")).toBe("<$<z>>");
+    expect(apply("2024", "(\\d+)", "$<1>")).toBe("$<1>");
+  });
+
   it("keeps an unclosed name literal, as the server does", () => {
     expect(apply("2024", "(?<y>\\d+)", "$<y")).toBe("$<y");
   });
@@ -126,7 +135,7 @@ describe("checkReplacement", () => {
     expect(checkReplacement(r)).toContain("$<name>");
   });
 
-  it.each(["$1", "$<y>", "$&", "$$", "$$_", "$<y", "plain", "$0"])("accepts %s", (r) => {
+  it.each(["$1", "$<y>", "$&", "$$", "$$_", "$<y", "$<$_>", "plain", "$0"])("accepts %s", (r) => {
     expect(checkReplacement(r)).toBeNull();
   });
 });

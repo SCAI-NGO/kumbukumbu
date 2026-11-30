@@ -568,6 +568,14 @@ public class ReplacerTests
         Assert.Contains("$<name>", await PreviewError(For(("/Work/n.md", "2024\n")), @"\d+", replacement, RegexOn));
 
     [Fact]
+    public async Task Regex_unknown_name_stays_literal() =>
+        Assert.Equal("<$<z>>", await ApplyOne("2024", @"(?<y>\d+)", "<$<z>>", RegexOn));
+
+    [Fact]
+    public async Task Regex_numeric_name_stays_literal() =>
+        Assert.Equal("$<1>", await ApplyOne("2024", @"(\d+)", "$<1>", RegexOn));
+
+    [Fact]
     public async Task Regex_unclosed_name_stays_literal() =>
         Assert.Equal("$<y", await ApplyOne("2024", @"(?<y>\d+)", "$<y", RegexOn));
 
