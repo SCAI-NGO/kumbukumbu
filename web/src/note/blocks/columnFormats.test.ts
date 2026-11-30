@@ -47,11 +47,14 @@ describe("a cell formatted", () => {
     expect(formatCell("about 5", "number", "en-GB")).toBeNull();
   });
 
-  it("writes a number for CSV with a decimal comma when asked", () => {
-    expect(csvValue("1234.5", "currency:EUR", true)).toBe("1234,5");
-    expect(csvValue("0.1", "percent", true)).toBe("0,1");
-    expect(csvValue("1234.5", "number", false)).toBe("1234.5");
-    expect(csvValue("1.5", "text", true)).toBe("1.5");
-    expect(csvValue("2026-11-29", "date", true)).toBe("2026-11-29");
+  it("writes a number for CSV with a decimal comma when asked, in any column", () => {
+    expect(csvValue("1234.5", true)).toBe("1234,5");
+    expect(csvValue("0.1", true)).toBe("0,1");
+    expect(csvValue("1234.5", false)).toBe("1234.5");
+    expect(csvValue("7.5", true)).toBe("7,5");
+    expect(csvValue("7.5", false)).toBe("7.5");
+    expect(csvValue("2.0.1", true)).toBe("2.0.1");
+    expect(csvValue("12 €", true)).toBe("12 €");
+    expect(csvValue("2026-11-29", true)).toBe("2026-11-29");
   });
 });
