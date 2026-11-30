@@ -4,6 +4,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative } from "node:path";
 import react from "@vitejs/plugin-react";
+import { zipSync } from "fflate";
 import tailwindcss from "@tailwindcss/vite";
 import type { Plugin } from "vite";
 import { configDefaults, defineConfig } from "vitest/config";
@@ -82,6 +83,38 @@ function mathliveFontFiles(): Plugin {
   };
 }
 
+// The example vault (examples/Campy Data Science), as the ZIP that Settings → Your data → "Add example vault…" imports
+// with the import every ZIP goes through. Not under /assets: the app shell doesn't keep it for offline use, as an
+// import needs the server anyway. Dated by a fixed time, so the same notes always give the same bytes.
+const exampleFolder = join(import.meta.dirname, "../examples");
+const exampleName = "Campy Data Science";
+const exampleZip = "examples/campy-data-science.zip";
+
+function exampleVaultZip(): Uint8Array {
+  const root = join(exampleFolder, exampleName);
+  const entries = readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(exampleFolder, join(entry.parentPath, entry.name)).split("\\").join("/"))
+    .sort();
+  return zipSync(Object.fromEntries(entries.map((path) => [path, [readFileSync(join(exampleFolder, path)), { mtime: new Date("2026-11-30T12:00:00Z") }]])));
+}
+
+function exampleVault(): Plugin {
+  return {
+    name: "kumbu-example-vault",
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        if (request.url !== `/${exampleZip}`) return next();
+        response.setHeader("Content-Type", "application/zip");
+        response.end(exampleVaultZip());
+      });
+    },
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: exampleZip, source: exampleVaultZip() });
+    },
+  };
+}
+
 /**
  * The app shell's service worker (sw/worker.ts) as /sw.js, at the root so that its scope is the whole app, with the
  * list of this build's files written into it, each with its SHA-256, which the worker checks a kept file against
@@ -132,9 +165,9 @@ function appShell(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), pdfDecoders(), mathliveFontFiles(), appShell()],
+  plugins: [react(), tailwindcss(), pdfDecoders(), mathliveFontFiles(), exampleVault(), appShell()],
   // At the top level, so the tests have them too.
-  define: { __KUMBU_VERSION__: JSON.stringify(version), __PDF_DECODERS__: JSON.stringify(decoderFolder), __MATHLIVE_FONTS__: JSON.stringify(mathliveFolder), __PYODIDE__: JSON.stringify(pyodideFolder), __PYODIDE_FILES__: JSON.stringify(pyodideFiles) },
+  define: { __KUMBU_VERSION__: JSON.stringify(version), __EXAMPLE_VAULT__: JSON.stringify(`/${exampleZip}`), __PDF_DECODERS__: JSON.stringify(decoderFolder), __MATHLIVE_FONTS__: JSON.stringify(mathliveFolder), __PYODIDE__: JSON.stringify(pyodideFolder), __PYODIDE_FILES__: JSON.stringify(pyodideFiles) },
   server: { proxy: { "/api": server, "/mcp": server } },
   build: {
     // pdf.js (540 kB, loaded only to show a PDF) is the one chunk over Vite's 500 kB default; the app's stay far below.

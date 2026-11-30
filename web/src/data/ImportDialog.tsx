@@ -37,11 +37,11 @@ const touched = [["vaults"], ["tree"], ["search"], ["note"], ["links"], ["backli
  * makes vaults and takes uploads. Each existing vault is compared with its version list before anything is written, so
  * the one question about its differing notes comes first, then the batches run.
  */
-export default function ImportDialog({ onClose, importApi = serverImportApi }: { onClose(): void; importApi?: ImportApi }) {
+export default function ImportDialog({ onClose, example, importApi = serverImportApi }: { onClose(): void; example?: string; importApi?: ImportApi }) {
   const id = useId();
   const queryClient = useQueryClient();
   const vaults = useVaults();
-  const [view, setView] = useState<View>({ kind: "pick" });
+  const [view, setView] = useState<View>({ kind: example ? "reading" : "pick" });
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
   // Once versions are read, nothing must cut the import off: neither closing nor a reload into a new release.
   const busy = view.kind === "reading" || view.kind === "checking" || view.kind === "running";
@@ -65,6 +65,27 @@ export default function ImportDialog({ onClose, importApi = serverImportApi }: {
     return vault?.pending ? "Being re-encrypted" : vault && !vault.canWrite ? "Read only" : null;
   };
   const blocked = (name: string) => blocker(name) !== null;
+
+  // "Add example vault…": the ZIP the app ships (vite.config.ts), through the same preview and import as a chosen one.
+  useEffect(() => {
+    if (!example) return;
+    let live = true;
+    void (async () => {
+      let read: ImportVault[];
+      try {
+        const response = await fetch(new Request(new URL(example, window.location.origin)));
+        if (!response.ok) throw new Error(String(response.status));
+        read = await readImport(await response.blob(), "example.zip");
+      } catch {
+        if (live) setView({ kind: "pick", error: "The example vault couldn't be loaded. Try again when you're online." });
+        return;
+      }
+      if (live) setView({ kind: "preview", vaults: read });
+    })();
+    return () => {
+      live = false;
+    };
+  }, [example]);
 
   async function pick(file: File | undefined) {
     if (!file) return;
@@ -130,10 +151,19 @@ export default function ImportDialog({ onClose, importApi = serverImportApi }: {
         className="flex max-h-full w-full max-w-md flex-col gap-4 overflow-y-auto rounded-[14px] border border-line bg-surface-2 p-5"
       >
         <h2 id={`${id}-title`} className="text-lg font-bold text-text">
-          Import vaults
+          {example ? "Add example vault" : "Import vaults"}
         </h2>
 
-        {view.kind === "pick" && (
+        {view.kind === "pick" && example && (
+          <>
+            {view.error && <FormError>{view.error}</FormError>}
+            <button type="button" data-autofocus onClick={close} className={secondaryButtonClass}>
+              Close
+            </button>
+          </>
+        )}
+
+        {view.kind === "pick" && !example && (
           <>
             <p className="text-text-body">
               A ZIP such as Kumbu²'s export: each top-level folder becomes a vault. A ZIP of one Obsidian vault becomes one vault, named after the file.
@@ -156,13 +186,17 @@ export default function ImportDialog({ onClose, importApi = serverImportApi }: {
 
         {view.kind === "reading" && (
           <p role="status" className="text-text-body">
-            Reading the ZIP …
+            {example ? "Loading the example vault …" : "Reading the ZIP …"}
           </p>
         )}
 
         {view.kind === "preview" && (
           <>
-            <p className="text-text-body">Tick the vaults to import. A vault you have already is merged into; untick it to skip it.</p>
+            <p className="text-text-body">
+              {example
+                ? "Campy Data Science, a lab notebook in two experiments: a named source, Python in notes, tables with formulas, charts and queries. Start with its note Welcome. If you have it already, it is merged into."
+                : "Tick the vaults to import. A vault you have already is merged into; untick it to skip it."}
+            </p>
             {view.error && <FormError>{view.error}</FormError>}
             {vaults.isError && <FormError>{errorText(vaults.error)}</FormError>}
             <ul className="flex flex-col gap-2">

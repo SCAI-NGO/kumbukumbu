@@ -6,7 +6,9 @@ Vaults to import into Kumbu² and play with. Each folder here is one vault.
 
 A lab notebook that shows the data side of 0.8.0 from end to end: a named source fetches NOAA's CO₂ measurements with `sh curl`, a Python block (run in the browser) fits a trend and plots it, a table computes with formulas and draws a chart, and a query over notes feeds a second experiment, bigram against plain Huffman coding. Start with `Welcome.md`.
 
-**Import it** in the web app: zip the folder, then Settings → "Your data" → "Import vaults…". The folder's name becomes the vault's, and the notes expect it to be `Campy Data Science` (the named source writes to `/Campy Data Science/Data/`).
+**Add it** in the web app: Settings → "Your data" → **Add example vault…**. The app ships the vault as a ZIP (built from this folder, `web/vite.config.ts`) and imports it as any ZIP: a vault `Campy Data Science`, or merged into the one you have. The notes expect that name (the named source writes to `/Campy Data Science/Data/`).
+
+A ZIP of your own works too, with "Import vaults…":
 
 ```sh
 cd examples && zip -r ../campy-data-science.zip "Campy Data Science"
