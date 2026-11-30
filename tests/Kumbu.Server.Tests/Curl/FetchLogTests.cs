@@ -330,6 +330,87 @@ public sealed class FetchLogTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_vault_with_many_entries_finishes_its_re_key_in_batches_before_the_finish_and_they_stay_readable()
+    {
+        var api = Api();
+        var ann = await RestClient.NewAsync(api);
+        var vaultId = await ann.VaultIdAsync();
+        var log = api.Services.GetRequiredService<FetchLog>();
+        var catalog = api.Services.GetRequiredService<VaultCatalog>();
+        var session = Session(ann);
+        var refused = FetchResult.Refused(FetchRefusals.NotPermitted, "no");
+        const int count = 2 * FetchLog.ResealBatch + 201;
+        await log.RecordAsync(session, new FetchRequest(new Uri("https://data.example/first"), P("/Arbeit/Sources/first.md"), null), refused, null, TimeSpan.Zero, Ct);
+        for (var i = 1; i < count; i++)
+        {
+            await log.RecordAsync(session, new FetchRequest(new Uri($"https://data.example/{i}"), null, P("/Arbeit/a.csv")), refused, null, TimeSpan.Zero, Ct);
+        }
+
+        async Task<Dictionary<ObjectId, byte[]>> SealedAsync() =>
+            (await Fetches.Find(d => d.Vault == vaultId).ToListAsync(Ct)).ToDictionary(d => d.Id, d => d.Details!);
+        var before = await SealedAsync();
+        Assert.Equal(count, before.Count);
+        Dictionary<ObjectId, byte[]>? atFinish = null;
+        catalog.RekeyFaultAt = async point =>
+        {
+            if (point == "before-finish") atFinish ??= await SealedAsync();
+        };
+        try
+        {
+            await catalog.RekeyAsync(vaultId, ann.User.Id, ann.UserKey, Ct);
+        }
+        finally
+        {
+            catalog.RekeyFaultAt = null;
+        }
+
+        // Every entry was sealed again before the finish began: the finish has nothing of the log's size left to do.
+        Assert.NotNull(atFinish);
+        Assert.All(before, b => Assert.False(b.Value.AsSpan().SequenceEqual(atFinish![b.Key])));
+        var after = Session(ann);
+        var query = new FetchLogQuery("Arbeit", null, null);
+        Assert.Equal(count, (await log.SummaryAsync(after, query, Ct)).Sum(r => r.Count));
+        Assert.All(await log.ListAsync(after, query, FetchLog.MaxList, Ct), e => Assert.Equal("data.example", e.Host));
+        // The oldest too, found by its sealed source.
+        var first = Assert.Single(await log.ListAsync(after, new FetchLogQuery(null, P("/Arbeit/Sources/first.md"), null), 10, Ct));
+        Assert.Equal("/first", first.Path);
+    }
+
+    [Fact]
+    public async Task An_entry_logged_while_its_vault_is_re_keyed_is_sealed_for_its_person_and_readable_afterwards()
+    {
+        var api = Api();
+        var ann = await RestClient.NewAsync(api);
+        var vaultId = await ann.VaultIdAsync();
+        var log = api.Services.GetRequiredService<FetchLog>();
+        var catalog = api.Services.GetRequiredService<VaultCatalog>();
+        catalog.RekeyFaultAt = async point =>
+        {
+            if (point == "before-finish")
+            {
+                await log.RecordAsync(
+                    Session(ann), new FetchRequest(new Uri("https://data.example/during"), null, P("/Arbeit/a.csv")), FetchResult.Refused(FetchRefusals.NotAllowed, "no"), null,
+                    TimeSpan.Zero, Ct);
+            }
+        };
+        try
+        {
+            await catalog.RekeyAsync(vaultId, ann.User.Id, ann.UserKey, Ct);
+        }
+        finally
+        {
+            catalog.RekeyFaultAt = null;
+        }
+
+        var doc = Assert.Single(await EntriesOfAsync(ann.User));
+        Assert.Equal(vaultId, doc.Vault);
+        Assert.True(doc.UserSealed);
+        var entry = Assert.Single(await log.ListAsync(Session(ann), new FetchLogQuery("Arbeit", null, null), 10, Ct));
+        Assert.Equal(("data.example", "/during"), (entry.Host, entry.Path));
+        Assert.Equal(P("/Arbeit/a.csv"), entry.Target);
+    }
+
+    [Fact]
     public async Task The_vault_s_fetch_log_route_gives_the_summary_and_the_entries_of_a_period()
     {
         var api = Api();

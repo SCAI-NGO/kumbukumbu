@@ -20,14 +20,15 @@ namespace Kumbu.Server.Curl;
 /// The fetch log (named sources and curl design §7, decision 5): one entry per fetch tried, refusals included, in the
 /// collection <c>fetches</c>, kept 90 days. In the clear, so that counting and redaction need no key: the vault, the
 /// person, the credential (its kind and id), the site's id, the time, the status, bytes and duration. Sealed under the
-/// vault key (or, for an entry without a vault, under the person's key from the curl key): the source, the URL's host
+/// vault key (or, for an entry without a vault, and for one logged while its vault is being re-keyed, under the person's
+/// key from the curl key): the source, the URL's host
 /// and path without its query string (it may hold data, so it is never kept, sealed or not), the target, the content
 /// types, and apart from them the app's name, which a redaction removes with the person. Who sees what: a vault's owner
 /// and maintainers (by role, whatever the credential's right) every entry of it, a member her own; everyone her own
 /// entries without a vault. People are shown as the writers of notes are (<see cref="WriterLabels"/>): a member sees
 /// the owner by display name and every other member as "another user", the owner sees a member by her label.
 /// </summary>
-public sealed class FetchLog(IMongoDatabase db, CurlKey key, TimeProvider time)
+public sealed class FetchLog(IMongoDatabase db, CurlKey key, VaultCatalog catalog, TimeProvider time)
 {
     public const string CollectionName = "fetches";
 
@@ -69,6 +70,8 @@ public sealed class FetchLog(IMongoDatabase db, CurlKey key, TimeProvider time)
             Bytes = result.Body.Length,
             DurationMs = (long)duration.TotalMilliseconds,
         };
+        // Never under a key a re-keying is replacing: while it runs, under hers (UserSealed), which no pass has to reach.
+        doc.UserSealed = access is not null && !catalog.IsCurrentObject(access.Vault);
         var url = request.Url;
         var details = new FetchDetails(
             In(access, request.Source), url.IsDefaultPort ? url.IdnHost : $"{url.IdnHost}:{url.Port}", url.AbsolutePath, In(access, request.Target),
@@ -180,9 +183,10 @@ public sealed class FetchLog(IMongoDatabase db, CurlKey key, TimeProvider time)
     /// <summary>Binds a sealed part to its entry, its vault (or person) and what it is.</summary>
     internal static string Aad(string context, FetchDocument doc) => $"{context}:{doc.Vault ?? "user:" + doc.User}:{doc.Id}";
 
-    /// <summary>Under the vault key, or for none under the person's key from the curl key; nothing for neither (the dev token).</summary>
+    /// <summary>Under the vault key, or (<see cref="FetchDocument.UnderUserKey"/>) under the person's key from the curl key;
+    /// nothing for neither (the dev token).</summary>
     private byte[]? Seal(VaultAccess? access, FetchDocument doc, string context, byte[] plain) =>
-        access is not null ? access.Vault.SealFetchLog(plain, Aad(context, doc))
+        !doc.UnderUserKey ? access!.Vault.SealFetchLog(plain, Aad(context, doc))
         : doc.User is { } user ? VaultCrypto.Seal(key.ForLog(user), plain, Aad(context, doc))
         : null;
 
@@ -194,7 +198,7 @@ public sealed class FetchLog(IMongoDatabase db, CurlKey key, TimeProvider time)
         if (sealedBlob is null) return null;
         try
         {
-            return access is not null ? access.Vault.OpenFetchLog(sealedBlob, Aad(context, doc))
+            return !doc.UnderUserKey ? access!.Vault.OpenFetchLog(sealedBlob, Aad(context, doc))
                 : doc.User is { } user ? VaultCrypto.Open(key.ForLog(user), sealedBlob, Aad(context, doc))
                 : null;
         }
@@ -217,30 +221,77 @@ public sealed class FetchLog(IMongoDatabase db, CurlKey key, TimeProvider time)
         }
     }
 
+    /// <summary>How many entries a re-keying reseals at once: per batch of its passes, and at most in its finish.</summary>
+    internal const int ResealBatch = 500;
+
+    /// <summary>A re-keying stops passing over the log after this many passes that each still found something to change.</summary>
+    private const int MaxResealPasses = 10;
+
     /// <summary>
-    /// For a re-keying's finish (<see cref="VaultCatalog"/>), in its transaction: the sealed parts of the vault's entries,
-    /// opened under <paramref name="oldKey"/> and sealed under <paramref name="newKey"/>. One that doesn't open is left as
-    /// it is: it opened nothing before either. An entry logged after the transaction's read, under the old key, stays
-    /// under it and shows without its details.
+    /// For a re-keying, beside its passes over the vault's content and before its finish: the vault's entries under
+    /// <paramref name="oldKey"/>, sealed again under <paramref name="newKey"/>, in batches of <see cref="ResealBatch"/>,
+    /// each write conditional on what was read; passes repeat until one finds nothing to change. Since the run began,
+    /// entries of the vault are sealed under their person's key (<see cref="FetchDocument.UserSealed"/>), so the passes
+    /// end however many fetches are logged meanwhile. An entry that opens under neither key is left as it is.
     /// </summary>
-    internal static async Task ResealInAsync(IMongoDatabase db, IClientSessionHandle s, string vaultId, byte[] oldKey, byte[] newKey, CancellationToken ct)
+    internal static async Task ResealAsync(IMongoDatabase db, string vaultId, byte[] oldKey, byte[] newKey, CancellationToken ct)
     {
         var docs = db.GetCollection<FetchDocument>(CollectionName);
-        var update = Builders<FetchDocument>.Update;
-        var writes = new List<WriteModel<FetchDocument>>();
-        foreach (var doc in await docs.Find(s, d => d.Vault == vaultId).ToListAsync(ct))
+        var f = Builders<FetchDocument>.Filter;
+        for (var pass = 0; pass < MaxResealPasses; pass++)
         {
-            var fields = new List<UpdateDefinition<FetchDocument>>();
-            if (Reseal(doc, DetailsContext, doc.Details) is { } details) fields.Add(update.Set(d => d.Details, details));
-            if (Reseal(doc, AppContext, doc.App) is { } app) fields.Add(update.Set(d => d.App, app));
-            if (fields.Count > 0) writes.Add(new UpdateOneModel<FetchDocument>(Builders<FetchDocument>.Filter.Eq(d => d.Id, doc.Id), update.Combine(fields)));
+            var changed = 0;
+            ObjectId? after = null;
+            while (true)
+            {
+                var filter = f.Eq(d => d.Vault, vaultId) & f.Ne(d => d.UserSealed, true);
+                if (after is { } last) filter &= f.Gt(d => d.Id, last);
+                var page = await docs.Find(filter).SortBy(d => d.Id).Limit(ResealBatch).ToListAsync(ct);
+                if (page.Count == 0) break;
+                var writes = Resealed(page, vaultId, oldKey, newKey);
+                if (writes.Count > 0) await docs.BulkWriteAsync(writes, new BulkWriteOptions { IsOrdered = false }, ct);
+                changed += writes.Count;
+                after = page[^1].Id;
+            }
+
+            if (changed == 0) return;
+        }
+    }
+
+    /// <summary>
+    /// For a re-keying's finish, in its transaction: what <see cref="ResealAsync"/> may have missed, an entry that a
+    /// request sealed under the old key just as the run began. At most <see cref="ResealBatch"/> of those logged since
+    /// <paramref name="since"/>, so the finish's work doesn't grow with the log; any beyond show without their details.
+    /// </summary>
+    internal static async Task ResealInAsync(IMongoDatabase db, IClientSessionHandle s, string vaultId, byte[] oldKey, byte[] newKey, DateTime since, CancellationToken ct)
+    {
+        var docs = db.GetCollection<FetchDocument>(CollectionName);
+        var f = Builders<FetchDocument>.Filter;
+        var late = await docs.Find(s, f.Eq(d => d.Vault, vaultId) & f.Ne(d => d.UserSealed, true) & f.Gte(d => d.At, since))
+            .SortByDescending(d => d.At).Limit(ResealBatch).ToListAsync(ct);
+        var writes = Resealed(late, vaultId, oldKey, newKey);
+        if (writes.Count > 0) await docs.BulkWriteAsync(s, writes, cancellationToken: ct);
+    }
+
+    /// <summary>The writes that seal <paramref name="docs"/> under <paramref name="newKey"/>: none for one that already opens
+    /// under it, or opens under neither key. Each is conditional on the details it read.</summary>
+    private static List<WriteModel<FetchDocument>> Resealed(IEnumerable<FetchDocument> docs, string vaultId, byte[] oldKey, byte[] newKey)
+    {
+        var update = Builders<FetchDocument>.Update;
+        var f = Builders<FetchDocument>.Filter;
+        var writes = new List<WriteModel<FetchDocument>>();
+        foreach (var doc in docs)
+        {
+            if (doc.Details is not { } details || Opens(newKey, doc, DetailsContext, details) || Reseal(doc, DetailsContext, details) is not { } resealed) continue;
+            var change = update.Set(d => d.Details, resealed);
+            if (doc.App is { } app && Reseal(doc, AppContext, app) is { } name) change = change.Set(d => d.App, name);
+            writes.Add(new UpdateOneModel<FetchDocument>(f.Eq(d => d.Id, doc.Id) & f.Eq(d => d.Details, details), change));
         }
 
-        if (writes.Count > 0) await docs.BulkWriteAsync(s, writes, cancellationToken: ct);
+        return writes;
 
-        byte[]? Reseal(FetchDocument doc, string context, byte[]? sealedBlob)
+        byte[]? Reseal(FetchDocument doc, string context, byte[] sealedBlob)
         {
-            if (sealedBlob is null) return null;
             try
             {
                 return VaultCatalog.SealForVault(newKey, vaultId, Purpose, VaultCatalog.OpenForVault(oldKey, vaultId, Purpose, sealedBlob, Aad(context, doc)), Aad(context, doc));
@@ -248,6 +299,19 @@ public sealed class FetchLog(IMongoDatabase db, CurlKey key, TimeProvider time)
             catch (CryptographicException)
             {
                 return null;
+            }
+        }
+
+        bool Opens(byte[] vaultKey, FetchDocument doc, string context, byte[] sealedBlob)
+        {
+            try
+            {
+                VaultCatalog.OpenForVault(vaultKey, vaultId, Purpose, sealedBlob, Aad(context, doc));
+                return true;
+            }
+            catch (CryptographicException)
+            {
+                return false;
             }
         }
     }
@@ -384,6 +448,15 @@ public sealed class FetchDocument
 
     [BsonElement("redacted"), BsonIgnoreIfDefault]
     public bool Redacted { get; set; }
+
+    /// <summary>Of a vault, but sealed under the person's key from the curl key: logged while the vault was being
+    /// re-keyed, whose old key is on its way out and whose new one the request doesn't hold.</summary>
+    [BsonElement("userSealed"), BsonIgnoreIfDefault]
+    public bool UserSealed { get; set; }
+
+    /// <summary>Sealed under the person's key: without a vault, or <see cref="UserSealed"/>.</summary>
+    [BsonIgnore]
+    public bool UnderUserKey => Vault is null || UserSealed;
 }
 
 /// <summary>The credential a fetch was made with, as a write's reference names it (<see cref="WriterRef"/>): its kind
