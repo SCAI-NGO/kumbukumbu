@@ -2068,7 +2068,7 @@ public sealed class RekeyApiTests(KumbuAppFactory app)
         await Catalog.RekeyAsync(vaultId, owner.User.Id, owner.UserKey, Ct);
         foreach (var (collection, doc) in saved)
         {
-            await db.GetCollection<BsonDocument>(collection).ReplaceOneAsync(new BsonDocument("_id", doc["_id"]), doc, new ReplaceOptions { IsUpsert = true }, Ct);
+            await db.GetCollection<BsonDocument>(collection).ReplaceOneAsync(new BsonDocument("_id", doc["_id"]), doc, new MongoDB.Driver.ReplaceOptions { IsUpsert = true }, Ct);
         }
 
         using (var api = await owner.GetAsync(owner.Url("plan.md"), bearer: key))

@@ -4,11 +4,11 @@ import { expect, it } from "vitest";
 import { useOfflineMode } from "../offline/mode";
 import ModeChips from "./ModeChips";
 
-it("offline, Hybrid and Meaning stay, dimmed, with the reason, and the chosen mode is kept", () => {
+it("offline, Hybrid, Meaning and Text stay, dimmed, with the reason, and the chosen mode is kept", () => {
   render(<ModeChips mode="hybrid" onChange={() => {}} />);
   expect(screen.getByRole("button", { name: "Hybrid" })).toBeEnabled();
   act(() => useOfflineMode.setState({ offline: true }));
-  for (const name of ["Hybrid", "Meaning"]) {
+  for (const name of ["Hybrid", "Meaning", "Text"]) {
     expect(screen.getByRole("button", { name })).toBeDisabled();
     expect(screen.getByRole("button", { name })).toHaveAttribute(
       "title",

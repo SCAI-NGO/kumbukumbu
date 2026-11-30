@@ -427,7 +427,7 @@ public sealed class ClosingPeriodTests(KumbuAppFactory app)
     {
         foreach (var (collection, doc) in backup)
         {
-            await app.Database.GetCollection<BsonDocument>(collection).ReplaceOneAsync(new BsonDocument("_id", doc["_id"]), doc, new ReplaceOptions { IsUpsert = true }, Ct);
+            await app.Database.GetCollection<BsonDocument>(collection).ReplaceOneAsync(new BsonDocument("_id", doc["_id"]), doc, new MongoDB.Driver.ReplaceOptions { IsUpsert = true }, Ct);
         }
     }
 

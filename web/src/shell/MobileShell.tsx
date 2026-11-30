@@ -36,6 +36,7 @@ import UpdateBar from "../update/UpdateBar";
 import { movedPath, useEditor, type Side } from "../state/editor";
 import { useSession } from "../state/session";
 import { usePaletteShortcut } from "../palette/usePaletteShortcut";
+import { useFindVaultShortcut } from "../search/useFindVaultShortcut";
 import DeleteFileDialog from "../attachments/DeleteFileDialog";
 import { forgetLastNote, keepLastNote, loadLastNote, ordinary, settleStart, startSettled, treeHas, useLastNote } from "./lastNote";
 import Dock from "./Dock";
@@ -424,6 +425,7 @@ export default function MobileShell() {
   }, [graphColumn, graphDialogAllowed, toggleGraph, shownNote]);
 
   usePaletteShortcut();
+  useFindVaultShortcut();
   useConsoleShortcut();
   useShortcutsKey();
 

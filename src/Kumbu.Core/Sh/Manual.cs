@@ -75,20 +75,23 @@ public static class Manual
     public const string WriteDescription = """
         Create a note, or replace a note's whole content, in Kumbu² (a Markdown second brain; read it with the sh tool).
 
-        To create: leave out version. The path names a note (ending in .md), an SVG (.svg) or a text file in a
-        skill's folder (a script, say), in an existing vault (sh: ls); missing directories are fine.
-        It fails if the path exists. Any other file goes in with the upload tool.
+        To create: leave out version. The path names a note (ending in .md), an SVG (.svg), a data file (.csv,
+        .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml) or a text file in a skill's folder (a script, say), in an
+        existing vault (sh: ls); missing directories are fine. It fails if the path exists. Any other file goes in
+        with the upload tool.
         To replace: pass the version token you got from 'cat' (or from an earlier write or edit). If the note
         changed since, the write fails: cat it again and redo the change, so nobody's edit is lost.
         For small changes, appending or one section, use the edit tool instead; it doesn't resend the whole note.
         An SVG image (a path ending in .svg) is written the same way, always whole: well-formed XML with an svg
         root. Look at what you drew with sh 'img', read its source with 'cat', and write it again to correct it.
+        A data file is UTF-8 text of up to 15 MB, written whole, too: results you computed, as a CSV for sh 'csv',
+        a note's table or a Python block to read.
 
         Link to other notes as [text](/Folder/Note.md) (the path inside the vault, without the vault's name; %20 for spaces).
 
         Returns the new version token. Earlier versions stay recoverable (sh: history, restore).
-        message: optionally one line on why you wrote, kept with this version in the note's history; an SVG's or a
-        skill file's history keeps none. Shown by history. A write that changes nothing makes no version and so keeps
+        message: optionally one line on why you wrote, kept with this version in the note's history; a file's
+        history (an SVG's, a data file's, a skill file's) keeps none. Shown by history. A write that changes nothing makes no version and so keeps
         no message.
         The answer carries the note's link into the web app (it opens after sign-in): show it to the user.
         """;
@@ -140,8 +143,8 @@ public static class Manual
 
     public const string UploadDescription = """
         Put a file into a vault of Kumbu² (a Markdown second brain; read it with the sh tool): any file, an image, a
-        PDF, a spreadsheet, a CSV. Notes and a skill's text files are written with the write tool, an SVG with
-        either tool; everything else is uploaded here. Two steps:
+        PDF, a spreadsheet. Notes, data files (.csv, .json and the like) and a skill's text files are written with
+        the write tool, an SVG or a data file with either tool; everything else is uploaded here. Two steps:
 
         1. Call upload with the path the file is to have, e.g. /Work/images/diagram.png (the vault must exist and you
            need write access). It answers a one-time URL and a curl line.
@@ -168,10 +171,14 @@ public static class Manual
            them changed since the preview, nothing is written; preview again.
 
         path is a vault, a folder or one note (/Work, /Work/projects, /Work/plan.md). old_text matches
-        literally, case-sensitive; with word, only as a whole word (Hecate, not Hecates). A plan is valid for
-        one hour and once. Each changed note keeps the state before this session in its history
-        (sh: history, diff, restore). The replace is literal, in links too: the preview names links that
-        would lead nowhere afterwards. To rename a note, mv it first (that rewrites its links), then replace.
+        literally, case-sensitive; with word, only as a whole word (Hecate, not Hecates); with ignore_case,
+        regardless of case. With regex, old_text is a .NET regular expression, matched over the whole note
+        (^ and $ at each line; \n matches a line break), and new_text inserts groups as $1 or $<name>, the whole match
+        as $& and a dollar sign as $$; ${name} is not understood. Without regex, new_text is literal. A preview
+        holds at most 1,000 matches. A plan is valid for one hour and once. Each changed note keeps the state
+        before this session in its history (sh: history, diff, restore). The replace reaches into links too: the
+        preview names links that would lead nowhere afterwards. To rename a note, mv it first (that rewrites its
+        links), then replace.
         message: optionally one line on why, kept with each changed version and shown by history (given on the
         apply step). A note that does not change gets no version and so no message.
         The answer carries the note's link into the web app (it opens after sign-in): show it to the user.

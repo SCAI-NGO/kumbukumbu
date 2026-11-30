@@ -4,13 +4,15 @@ import { isMac } from "../palette/usePaletteShortcut";
 /**
  * Every keyboard shortcut of the app, in one place: the shortcuts window lists these, and a shortcut added to the app
  * gets its line here in the same change. `Mod` is Ctrl, and ⌘ on a Mac; a shortcut that keeps Ctrl on a Mac too (where
- * ⌘ with that key is the browser's or the system's) writes `Ctrl`.
+ * ⌘ with that key is the browser's or the system's) writes `Ctrl`. A shortcut whose keys differ on a Mac, like replace
+ * (⌘H hides the app there), gives them as `mac`.
  */
-export type Shortcut = { id: string; group: string; keys: string[]; does: string };
+export type Shortcut = { id: string; group: string; keys: string[]; mac?: string[]; does: string };
 
 export const shortcuts: Shortcut[] = [
   { id: "palette", group: "Everywhere", keys: ["Mod", "P"], does: "Open the command palette" },
   { id: "console", group: "Everywhere", keys: ["Ctrl", "`"], does: "Open the console" },
+  { id: "find-vault", group: "Everywhere", keys: ["Mod", "Shift", "F"], does: "Find and replace across a vault" },
   { id: "shortcuts", group: "Everywhere", keys: ["?"], does: "Show these shortcuts" },
   { id: "close", group: "Everywhere", keys: ["Esc"], does: "Close a window, dialog or menu" },
   { id: "tree", group: "Layout", keys: ["Mod", "\\"], does: "Show or hide the file tree" },
@@ -45,6 +47,10 @@ export const shortcuts: Shortcut[] = [
   { id: "properties", group: "Write mode", keys: ["Mod", ";"], does: "Add properties to a note without them" },
   { id: "clear", group: "Write mode", keys: ["Mod", "Shift", "Space"], does: "Clear formatting" },
   { id: "focus", group: "Write mode", keys: ["Mod", "Shift", "Enter"], does: "Focus mode" },
+  { id: "find", group: "Write mode", keys: ["Mod", "F"], does: "Find in the note" },
+  { id: "replace", group: "Write mode", keys: ["Ctrl", "H"], mac: ["⌥", "⌘", "F"], does: "Find and replace in the note" },
+  { id: "find-next", group: "Write mode", keys: ["Enter / F3"], does: "The next match (in the find bar)" },
+  { id: "find-previous", group: "Write mode", keys: ["Shift", "Enter / F3"], does: "The match before" },
   { id: "python-run", group: "Python editor", keys: ["Shift", "Enter"], does: "Run the block" },
   { id: "python-tab", group: "Python editor", keys: ["Ctrl", "M"], does: "Let Tab move the focus instead of indenting, or indent again" },
   { id: "palette-beside", group: "Command palette", keys: ["Mod", "Enter"], does: "Open the note in the right pane (split view)" },
@@ -62,7 +68,7 @@ export function keysOf(id: string): string[] {
   const shortcut = shortcuts.find((s) => s.id === id);
   if (!shortcut) throw new Error(`No shortcut ${id}`);
   const mac = isMac();
-  return shortcut.keys.map((k) => (k === "Mod" ? (mac ? "⌘" : "Ctrl") : k));
+  return (mac && shortcut.mac ? shortcut.mac : shortcut.keys).map((k) => (k === "Mod" ? (mac ? "⌘" : "Ctrl") : k));
 }
 
 /** `Ctrl+P`, for a title. */

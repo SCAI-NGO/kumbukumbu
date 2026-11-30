@@ -12,6 +12,8 @@ import { createOffline, offlineWrites, useNotKeptHere, useOfflineDraft } from ".
 import { useDesktop } from "../hooks/useDesktop";
 import { topDialog } from "../hooks/useDialog";
 import { useOffline } from "../offline/mode";
+import FindBar from "../find/FindBar";
+import { isFindKey, isReplaceKey } from "../find/keys";
 import { PaneSide, useOpenNote } from "../shell/openInPane";
 import { useEditor, type Pane, type Side } from "../state/editor";
 import { useSession } from "../state/session";
@@ -236,6 +238,21 @@ export default function MarkdownEditor({
   useEffect(() => {
     if (templates) setTemplateHint(null);
   }, [templates]);
+  // The find bar (find and replace spec): Ctrl+F opens it, Ctrl+H with the replace row; while it is open, it has the keys.
+  const [finding, setFinding] = useState<{ replace: boolean } | null>(null);
+  // The textarea, once mounted: the bar works on it.
+  const [findIn, setFindIn] = useState<HTMLTextAreaElement | null>(null);
+  useEffect(() => {
+    if (finding) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const replace = isReplaceKey(e);
+      if ((!replace && !isFindKey(e)) || e.defaultPrevented || topDialog() || useEditor.getState().focused !== side) return;
+      e.preventDefault();
+      setFinding({ replace });
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [finding, side]);
   const toggleTemplates = () => {
     useEditor.getState().setTemplates(!templates);
     if (templates) textarea.current?.focus({ preventScroll: true });
@@ -250,7 +267,9 @@ export default function MarkdownEditor({
     // A note that is only its heading (a day note, an entry made on a day): the caret on the line below, to write there.
     const below = area ? belowOnlyHeading(area.value) : null;
     if (below !== null) area!.setSelectionRange(below, below);
+    setFindIn(area);
     // Started by a click into the pane's text: the caret where it was clicked, its line where the click was on screen.
+    // By Ctrl+H in Read mode: there, at the first block in view, with find and replace open.
     const at = useEditor.getState().writeAt;
     if (!area || at?.path !== path || at.side !== side) return;
     useEditor.getState().setWriteAt(null);
@@ -258,6 +277,7 @@ export default function MarkdownEditor({
     area.setSelectionRange(offset, offset);
     const caret = caretOf(area);
     area.scrollTop += caret.top - (at.y - (caret.bottom - caret.top) / 2);
+    if (at.replace) setFinding({ replace: true });
   }, []);
 
   // Leaving Write mode: Read mode shows the caret's line where the caret was on screen.
@@ -490,32 +510,38 @@ export default function MarkdownEditor({
           />
         </>
       )}
+      {finding && findIn && (
+        <FindBar area={findIn} value={value} onChange={change} replace={finding.replace} onClose={() => setFinding(null)} />
+      )}
       <label htmlFor="markdown-source" className="sr-only">
         Markdown source
       </label>
-      <textarea
-        id="markdown-source"
-        ref={textarea}
-        value={value}
-        onChange={(e) => {
-          change(e.target.value);
-          completion.follow();
-          callouts.follow();
-          followBlocks();
-        }}
-        onSelect={() => {
-          completion.follow();
-          callouts.follow();
-          publish();
-          followBlocks();
-        }}
-        onKeyDown={onKeyDown}
-        {...completion.textareaProps}
-        {...callouts.textareaProps}
-        onBlur={() => saveNow()}
-        spellCheck={false}
-        className="min-h-0 w-full flex-1 resize-none border-0 bg-bg px-[22px] py-5 font-mono text-[16px] leading-[1.65] text-text-body caret-accent outline-none"
-      />
+      {/* One frame for the text and, behind it, the find bar's marks. */}
+      <div className="relative isolate flex min-h-0 flex-1 flex-col bg-bg">
+        <textarea
+          id="markdown-source"
+          ref={textarea}
+          value={value}
+          onChange={(e) => {
+            change(e.target.value);
+            completion.follow();
+            callouts.follow();
+            followBlocks();
+          }}
+          onSelect={() => {
+            completion.follow();
+            callouts.follow();
+            publish();
+            followBlocks();
+          }}
+          onKeyDown={onKeyDown}
+          {...completion.textareaProps}
+          {...callouts.textareaProps}
+          onBlur={() => saveNow()}
+          spellCheck={false}
+          className="relative z-[1] min-h-0 w-full flex-1 resize-none border-0 bg-transparent px-[22px] py-5 font-mono text-[16px] leading-[1.65] text-text-body caret-accent outline-none"
+        />
+      </div>
       {status === "error" && (
         <div role="alert" aria-label="Not saved" className="mx-3 mb-2 flex flex-none items-center rounded-[12px] border border-line bg-surface-2 py-1 pr-1.5 pl-3.5 text-sm text-text">
           <span className="mr-0.5">{"Not saved — "}</span>

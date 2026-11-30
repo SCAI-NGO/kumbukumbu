@@ -1847,3 +1847,38 @@ describe("Offline in a vault kept here, without a reload", () => {
     expect(within(bar).getByRole("button", { name: "Delete note" })).toHaveAttribute("title", "Delete note");
   });
 });
+
+describe("Find and replace in the note", () => {
+  it("Ctrl+F opens the bar with the selection as the find text, and Esc takes the focus back to the text", async () => {
+    editorApi();
+    const { u } = await openInWrite();
+    editorBox().setSelectionRange(2, 6);
+    expect(fireEvent.keyDown(editorBox(), { key: "f", code: "KeyF", ctrlKey: true })).toBe(false);
+    const field = await screen.findByRole("searchbox", { name: "Find" });
+    expect(field).toHaveValue("Plan");
+    expect(field).toHaveFocus();
+    expect(screen.getByRole("search", { name: "Find in note" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Replace with" })).toBeNull();
+    await u.keyboard("{Escape}");
+    expect(screen.queryByRole("search", { name: "Find in note" })).toBeNull();
+    expect(editorBox()).toHaveFocus();
+    expect([editorBox().selectionStart, editorBox().selectionEnd]).toEqual([2, 6]);
+  });
+
+  it("Ctrl+H opens it with the replace row", async () => {
+    editorApi();
+    await openInWrite();
+    expect(fireEvent.keyDown(editorBox(), { key: "h", code: "KeyH", ctrlKey: true })).toBe(false);
+    expect(await screen.findByRole("textbox", { name: "Replace with" })).toBeInTheDocument();
+  });
+
+  it("Ctrl+H in Read mode switches to Write with the replace row open", async () => {
+    editorApi();
+    renderApp(planUrl);
+    await screen.findByRole("heading", { name: "Plan", level: 1 });
+    expect(fireEvent.keyDown(document.body, { key: "h", code: "KeyH", ctrlKey: true })).toBe(false);
+    await screen.findByRole("textbox", { name: "Markdown source" });
+    expect(await screen.findByRole("textbox", { name: "Replace with" })).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Find" })).toHaveFocus();
+  });
+});

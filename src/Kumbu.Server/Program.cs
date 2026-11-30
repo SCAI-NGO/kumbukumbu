@@ -368,6 +368,7 @@ app.MapFlagApi();
 app.MapSimilarApi();
 app.MapRecentApi();
 app.MapCalloutsApi();
+app.MapReplaceApi();
 app.MapTagApi();
 app.MapPropertyApi();
 app.MapQueryApi();

@@ -138,7 +138,7 @@ public sealed class SvgWriteTests
         Assert.Equal("not even XML", (await shell.RunAsync("cat /Skills/pdf/logo.svg", Ct)).Output);
     }
 
-    private const string NotKept = "\nmessage not kept: an SVG's or a skill file's history keeps no messages";
+    private const string NotKept = "\nmessage not kept: a file's history keeps no messages, only a note's";
 
     [Fact]
     public async Task A_message_on_an_SVG_write_is_not_kept_and_the_answer_says_so()
