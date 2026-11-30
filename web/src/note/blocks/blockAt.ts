@@ -180,6 +180,13 @@ export function tableBlocks(source: string): Block[] {
   return last.found.filter((f) => f.block.kind === "table").map((f) => f.block).sort((a, b) => a.start - b.start);
 }
 
+/** Whether the line at `offset` is front matter or fenced code, where pasted text stays text. */
+export function inCodeOrFrontmatter(source: string, offset: number): boolean {
+  const lines = source.split("\n");
+  const line = source.slice(0, offset).split("\n").length - 1;
+  return line <= frontmatterEnd(lines) || codeLines(lines)[line];
+}
+
 /** The innermost block that holds the selection, or null (spec §3.2). */
 export const blockAt = (source: string, from: number, to = from): Block | null => blocksAt(source, from, to).at(-1) ?? null;
 
