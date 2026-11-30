@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ChartColumn, Code, Ellipsis, SlidersHorizontal, FilePlus, Grid3x3, LoaderCircle, RefreshCw, Sheet, Table, Terminal } from "lucide-react";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 import { titleOf } from "../api/paths";
 import type { ChartSettings } from "../note/blocks/chartSettings";
@@ -136,7 +136,7 @@ export default function BaseBlock(props: BaseBlockProps) {
   const editCell = useBlockCellEditing(props.request.path);
   // The view's chart as written; a change to it stays on this screen until Save writes it (ADR 0063).
   const shownName = result?.view ?? view ?? "";
-  const written = props.yaml === undefined ? null : viewChart(props.yaml, shownName);
+  const written = useMemo(() => (props.yaml === undefined ? null : viewChart(props.yaml, shownName)), [props.yaml, shownName]);
   const [draft, setDraft] = useState<{ place: string; chart: ChartSettings | null } | null>(null);
   const [chartSaving, setChartSaving] = useState<{ place: string; error: string | null; busy: boolean } | null>(null);
   const chartPlace = `${place}|${shownName}`;

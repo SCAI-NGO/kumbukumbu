@@ -66,6 +66,14 @@ describe("readFilters", () => {
     expect(read.items).toEqual([{ kind: "expression", text: "a >= 1" }, { kind: "group", yaml: "not:\n  - b" }]);
   });
 
+  it("reads a nested group with a long run of spaces in linear time", () => {
+    const run = " ".repeat(100_000);
+    const started = performance.now();
+    const read = readFilters(`filters:\n  or:\n    - a >= 1\n    - not:\n        - b${run}c\n`) as Filters;
+    expect(performance.now() - started).toBeLessThan(200);
+    expect(read.items[1]).toEqual({ kind: "group", yaml: `not:\n  - b${run}c` });
+  });
+
   it("refuses a root group it can't show", () => {
     expect(readFilters("filters:\n  not:\n    - a\n")).toEqual({ unreadable: "The filters are a not group; edit them in Write." });
   });

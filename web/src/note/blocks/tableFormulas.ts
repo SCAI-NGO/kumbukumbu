@@ -175,14 +175,25 @@ function ordered<K>(nodes: readonly K[], needs: (k: K) => Iterable<K>): { order:
 
 type Compiled = { column: number; name: string; expr: Expr | null; reads: Reads; problem: string | null };
 
-/** Computes every table of a note, in the order given (the note's); `content` is the note's text, for `this`. */
-export function computeTables(tables: readonly TableSource[], note: { content: string; now: string }): TableResult[] {
+/** How long Read mode computes a note's tables: the engine's steps undercount some work (the parts `split("")` builds
+ * count one step for 64), so a time bound keeps the page responsive. Not for the editor, whose values go into the note,
+ * where they mustn't depend on the device's speed. */
+const READ_MS = 1_000;
+
+// What stops the rest of a note's tables: the engine's budget past, or Read mode's time.
+type Run = { stopped: string | null; until: number | undefined };
+
+/** Computes every table of a note, in the order given (the note's); `content` is the note's text, for `this`. Past the
+ * budget, or past `until` (a `performance.now()` time), the remaining cells of the note are error values. */
+export function computeTables(tables: readonly TableSource[], note: { content: string; now: string; until?: number }): TableResult[] {
   const self = new QueryNote("note.md", note.content, Properties.read(note.content));
   const headers = new Map<string, readonly string[]>();
   for (const t of tables) if (t.id !== null && !headers.has(t.id)) headers.set(t.id, t.header);
 
+  // One evaluator for the whole note, so its tables share the engine's budget for a run: the steps and the size of the
+  // values over all of them. An evaluator each would let a note of many small tables take a budget per table.
+  const evaluator = new Evaluator();
   const compiled = tables.map((t) => {
-    const evaluator = new Evaluator();
     const formulas = t.formulas.flatMap(([name, text]): Compiled[] => {
       const column = t.header.indexOf(name);
       if (column < 0) return [];
@@ -206,10 +217,11 @@ export function computeTables(tables: readonly TableSource[], note: { content: s
   );
   const results: TableResult[] = new Array(tables.length);
   const done = new Map<string, Value>();
+  const run: Run = { stopped: null, until: note.until };
   for (const i of tableOrder.order) {
     const cycle = tableOrder.cycles.get(i);
     const problem = cycle ? `Tables in a cycle: ${cycle.map((j) => tables[j].id).join(" → ")}` : null;
-    results[i] = computeTable(tables[i], compiled[i], problem, self, note.now, done);
+    results[i] = computeTable(tables[i], compiled[i], problem, self, note.now, done, run);
     const id = tables[i].id;
     if (id !== null && !done.has(id)) done.set(id, tableValue(tables[i], results[i]));
   }
@@ -232,6 +244,7 @@ function computeTable(
   self: QueryNote,
   now: string,
   done: ReadonlyMap<string, Value>,
+  run: Run,
 ): TableResult {
   const entries = new Map(t.formats);
   const width = t.header.length;
@@ -248,7 +261,6 @@ function computeTable(
   }
   const computed = new Set(formulas.map((f) => f.column));
   const tablesValue = objectValue(done);
-  let stopped: string | null = null;
 
   cells.forEach((row, r) => {
     // A formula column not yet computed in this row reads as null.
@@ -256,7 +268,9 @@ function computeTable(
     const objectOf = (cs: readonly Value[]) => objectValue(new Map(t.header.map((h, c) => [h, cs[c]])));
     const prev = r === 0 ? NULL : objectOf(cells[r - 1]);
     for (const f of rowOrder.order) {
-      const problem = stopped ?? problems.get(f);
+      if (run.stopped === null && run.until !== undefined && performance.now() > run.until)
+        run.stopped = "The tables of the note take more than a second to compute.";
+      const problem = run.stopped ?? problems.get(f);
       if (problem !== undefined && problem !== null) {
         row[f.column] = errorValue(problem);
         continue;
@@ -269,9 +283,9 @@ function computeTable(
         row[f.column] = evaluator.evaluate(f.expr!, { note: new QueryNote("", "", { values, problem: null }), this: self, now });
       } catch (e) {
         if (!(e instanceof QueryError)) throw e;
-        // Past the budget, the remaining cells are error values (spec §4).
-        stopped = e.message;
-        row[f.column] = errorValue(stopped);
+        // Past the budget, the remaining cells of the note are error values (spec §4).
+        run.stopped = e.message;
+        row[f.column] = errorValue(e.message);
       }
     }
   });
@@ -280,7 +294,7 @@ function computeTable(
   const summary = t.header.map((h, c): Value | null => {
     const s = summaries.get(h);
     if (s === undefined || s === "") return null;
-    if (stopped !== null) return errorValue(stopped);
+    if (run.stopped !== null) return errorValue(run.stopped);
     const column = cells.map((row) => row[c]);
     const builtIn = SUMMARIES.get(s) ?? DATES.get(s);
     if (builtIn) return builtIn.gives(column);
@@ -394,11 +408,12 @@ export function tableSource(table: Table, id: string | null): TableSource {
   return { id, header, rows: table.rows.slice(1).map((r) => r.cells), formats: of("format"), formulas: of("formula"), summaries: of("summary") };
 }
 
-/** Every table of a note computed, at the reader's clock; null results where a note has no formulas or summaries. */
+/** Every table of a note computed for Read mode, at the reader's clock and within `READ_MS`; null results where a note has
+ * no formulas or summaries. */
 export function computeNote(source: string, now = localTime(Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone)) {
   const tables = noteTables(source);
   if (!tables.some((t) => t.table.columns.some((c) => c.formula || c.summary))) return { tables, results: null };
-  const results = computeTables(tables.map((t) => tableSource(t.table, t.id)), { content: source, now });
+  const results = computeTables(tables.map((t) => tableSource(t.table, t.id)), { content: source, now, until: performance.now() + READ_MS });
   return { tables, results };
 }
 

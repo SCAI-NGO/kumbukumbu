@@ -2,10 +2,12 @@
 import { Component, useEffect, type ReactNode } from "react";
 import { useRouteError } from "react-router-dom";
 import { keepUseAcrossReload } from "../api/use";
+import { forgetLastNote } from "../shell/lastNote";
+import { useSession } from "../state/session";
 import { AuthScreen, primaryButtonClass, secondaryButtonClass } from "./form";
 
 /** Indirect, so tests can watch it: jsdom's `location.reload` can't be replaced. */
-export const page = { reload: () => window.location.reload() };
+export const page = { reload: () => window.location.reload(), open: (url: string) => window.location.assign(url) };
 
 /**
  * Set for the one automatic reload after an update, so a chunk that is still missing afterwards shows the page
@@ -50,11 +52,25 @@ export function RouteError() {
     }
   }, [error]);
 
+  // A page that failed to render may be the note the app starts in: the way out starts at the vaults, without it.
+  const userId = useSession((s) => s.user?.id ?? null);
+  const openVaults = async () => {
+    await forgetLastNote(userId);
+    page.open("/");
+  };
+
   return (
     <AuthScreen title="This page didn't load" lead="Kumbu² may have been updated meanwhile. Reloading usually helps.">
-      <button type="button" onClick={page.reload} className={primaryButtonClass}>
-        Reload
-      </button>
+      <div className="flex flex-col gap-2.5">
+        <button type="button" onClick={page.reload} className={primaryButtonClass}>
+          Reload
+        </button>
+        {userId && !isChunkMissing(error) && (
+          <button type="button" onClick={() => void openVaults()} className={secondaryButtonClass}>
+            Open the vaults
+          </button>
+        )}
+      </div>
     </AuthScreen>
   );
 }
@@ -70,6 +86,44 @@ export class LoadBoundary extends Component<{ fallback: ReactNode; children: Rea
   render() {
     return this.state.failed ? this.props.fallback : this.props.children;
   }
+}
+
+/**
+ * A part of a page that failed to render: `fallback` takes its place, and the rest of the page stays. Note text decides
+ * what renders, and text a reader can't change mustn't take their app away. It renders again once `retry` changes
+ * (the text it shows was edited).
+ */
+export class RenderBoundary extends Component<
+  { fallback: ReactNode; retry?: unknown; onError?(error: unknown): void; children: ReactNode },
+  { failed: boolean; retry: unknown }
+> {
+  state = { failed: false, retry: this.props.retry };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  static getDerivedStateFromProps(props: { retry?: unknown }, state: { failed: boolean; retry: unknown }) {
+    return props.retry === state.retry ? null : { failed: false, retry: props.retry };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.error("Kumbu² render:", error);
+    this.props.onError?.(error);
+  }
+
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+/** In a block's place when it failed to render. */
+export function BlockFailed() {
+  return (
+    <p role="note" className="my-3 rounded-[10px] border border-line bg-surface px-3.5 py-3 text-[14px] text-muted">
+      This block couldn't be shown. The rest of the note is fine, and Write mode shows the block's text.
+    </p>
+  );
 }
 
 /** A sheet that failed to load, with the text open in the editor underneath kept: reloading is the user's call. */

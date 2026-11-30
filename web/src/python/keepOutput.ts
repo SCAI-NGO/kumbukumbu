@@ -58,7 +58,21 @@ export const figureName = (noteName: string, block: number, figure: number) => `
 
 const outputFence = /^[ \t]{0,3}(`{3,})output[ \t]*$/;
 const tableRow = /^[ \t]{0,3}\|/;
-const imageLine = /^[ \t]{0,3}!\[.*\]\(.*\)[ \t]*$/;
+const spaceOrTab = (c: string | undefined) => c === " " || c === "\t";
+
+/**
+ * Whether a line is an image link alone, as `/^[ \t]{0,3}!\[.*\]\(.*\)[ \t]*$/` reads it, by index: the pattern would
+ * look for the closing parenthesis from each `](` to the line's end again.
+ */
+function imageLine(line: string) {
+  if (/[\r\u2028\u2029]/.test(line)) return false;
+  let from = 0;
+  while (from < 3 && spaceOrTab(line[from])) from++;
+  if (!line.startsWith("![", from)) return false;
+  let to = line.length;
+  while (to > from + 2 && spaceOrTab(line[to - 1])) to--;
+  return line[to - 1] === ")" && line.lastIndexOf("](", to - 3) >= from + 2;
+}
 
 /**
  * Writes `kept` right after the block ending at `blockEnd` (an offset in `note`), in the note's own line ending and
@@ -88,7 +102,8 @@ export function replaceOutput(note: string, blockEnd: number, kept: string): str
     while (i < lines.length && blank(i)) i++;
     return i;
   };
-  const is = (i: number, re: RegExp) => i < lines.length && lines[i]!.text !== null && re.test(lines[i]!.text!);
+  const is = (i: number, re: RegExp | ((line: string) => boolean)) =>
+    i < lines.length && lines[i]!.text !== null && (typeof re === "function" ? re(lines[i]!.text!) : re.test(lines[i]!.text!));
   let end = -1; // offset in `rest` of the end of the last line taken
   const first = next(1);
   const open = first < lines.length && lines[first]!.text !== null ? outputFence.exec(lines[first]!.text!) : null;

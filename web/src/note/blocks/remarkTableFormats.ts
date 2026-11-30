@@ -110,8 +110,23 @@ export function remarkTableFormats(options: { locale?: string; now?: string } = 
   const locale = options.locale ?? (typeof navigator === "undefined" ? "en-GB" : navigator.language);
   return (tree: MdNode, file: { value?: unknown }) => {
     let computed: ReturnType<typeof computeNote> | null = null;
-    walk(tree, locale, () => (computed ??= computeNote(String(file.value ?? ""), options.now)));
+    walk(tree, locale, () => (computed ??= computedOnce(String(file.value ?? ""), options.now)));
   };
+}
+
+// The notes computed last, by their text and the minute (or the time given): a render runs the plugin again for the same
+// text, as when the note's links arrive, and a note's formulas may take the engine's whole budget, so they are computed
+// once. A few, for the panes open side by side; now() is at most a minute old, as a view that doesn't tick anyway.
+const computedNotes = new Map<string, ReturnType<typeof computeNote>>();
+
+function computedOnce(source: string, now: string | undefined) {
+  const key = `${now ?? Math.floor(Date.now() / 60_000)}\n${source}`;
+  let computed = computedNotes.get(key);
+  if (computed) computedNotes.delete(key);
+  else computed = computeNote(source, now);
+  computedNotes.set(key, computed);
+  if (computedNotes.size > 4) computedNotes.delete(computedNotes.keys().next().value!);
+  return computed;
 }
 
 /** A rehype plugin: the summary rows `remarkTableFormats` adds go from the table's body into its foot. */

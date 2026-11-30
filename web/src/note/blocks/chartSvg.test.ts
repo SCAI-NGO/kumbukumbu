@@ -109,4 +109,17 @@ describe("an axis' ticks", () => {
     expect(niceTicks(0.1, 0.34)).toEqual([0.1, 0.15, 0.2, 0.25, 0.3, 0.35]);
     expect(niceTicks(3, 3)).toEqual([2, 3, 4]);
   });
+
+  it("are the two values themselves where they lie closer together than a step can count", () => {
+    expect(niceTicks(1, 1.0000000000000002)).toEqual([1, 1.0000000000000002]);
+    expect(niceTicks(1e16, 1e16 + 2)).toEqual([1e16, 1e16 + 2]);
+    expect(niceTicks(1e16, 1e16 + 20).length).toBeLessThan(12);
+  });
+
+  it("are drawn for values that close together, and for very small ones", () => {
+    const line = (values: number[]): Plot => ({ type: "line", title: "", x: { name: "k", format: "" }, categories: values.map(String), series: [{ name: "n", colour: "#257de0", format: "", values }] });
+    expect(renderChart(line([1, 1.0000000000000002]), { locale: "en" })).toContain("</svg>");
+    expect(renderChart(line([0, 1e-120]), { locale: "en" })).toContain("</svg>");
+    expect(niceTicks(0, 1e-120).length).toBeGreaterThan(2);
+  });
 });

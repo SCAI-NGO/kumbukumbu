@@ -2,7 +2,7 @@
 import type { QueryParam } from "eidolon-core/query/query";
 import { X } from "lucide-react";
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { defaultTexts, widgetOf } from "./params";
+import { argOf, defaultTexts, widgetOf } from "./params";
 
 /** How a change came: typing (runs after a pause, the address replaced) or a commit (runs now, a new history entry). */
 export type ChangeKind = "typing" | "commit";
@@ -39,8 +39,8 @@ export default function ParamForm(props: ParamFormProps) {
 function Field({ param, values, errors, highlight, onChange, onLeave }: ParamFormProps & { param: QueryParam }) {
   const id = useId();
   const widget = widgetOf(param);
-  const given = values[param.name] ?? [];
-  const error = errors[param.name] ?? null;
+  const given = argOf(values, param.name);
+  const error = Object.hasOwn(errors, param.name) ? errors[param.name]! : null;
   const described = [param.description !== null && `${id}-desc`, error && `${id}-err`].filter(Boolean).join(" ") || undefined;
   const a11y = { "aria-describedby": described, "aria-invalid": error ? true : undefined, "aria-required": param.required || undefined };
   const change = (v: string[], kind: ChangeKind) => onChange(param.name, v, kind);

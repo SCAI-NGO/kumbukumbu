@@ -362,3 +362,26 @@ describe("a table's formulas and summaries (table formulas spec §2)", () => {
     expect(serialiseTable(setSummary(setFormula(parseTable(sheet), 2, null), 1, null))).toBe("| Day | Hours | Balance |\n|---|---|---|\n| 1 | 8 | 8 |");
   });
 });
+
+describe("a table's text, read and written in linear time", () => {
+  const quick = (run: () => unknown) => {
+    const started = performance.now();
+    run();
+    expect(performance.now() - started).toBeLessThan(200);
+  };
+
+  it("a long run of spaces or tabs in a cell", () => {
+    const run = " \t".repeat(50_000);
+    quick(() => expect(parseTable(`| name | n |\n| --- | --- |\n| a${run}b | 1 |`).rows[1].cells[0]).toBe(`a${run}b`));
+  });
+
+  it("a cell of many backslashes", () => {
+    const table = parseTable("| A | B |\n|---|---|\n| 1 | 2 |");
+    quick(() => expect(serialiseTable(setCell(table, 1, 0, `${"\\".repeat(100_000)}x`))).toContain("x | 2 |"));
+  });
+
+  it("still escapes a pipe no backslash escapes", () => {
+    const table = parseTable("| A |\n|---|\n| 1 |");
+    expect(serialiseTable(setCell(table, 1, 0, "a|b \\|c \\\\|d"))).toBe("| A |\n|---|\n| a\\|b \\|c \\\\\\|d |");
+  });
+});

@@ -12,7 +12,7 @@ import { mayChange, useBacklinks, useMayChange, useCreateNote, useDeleteNote, us
 import { boardUrl, crumbOf, folderOf, noteUrl, titleOf, vaultOf } from "../api/paths";
 import { useNotRelated } from "../api/similar";
 import { usePublications } from "../api/publications";
-import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
+import { LoadBoundary, LoadFailedSheet, RenderBoundary } from "../components/AppError";
 import { secondaryButtonClass } from "../components/form";
 import { topDialog, useDialog } from "../hooks/useDialog";
 import { isReplaceKey } from "../find/keys";
@@ -60,6 +60,8 @@ import { useKeptWritable, useNotKeptHere } from "../offline/writing";
 import QueryEditorDialog from "../queries/edit/QueryEditor";
 import { startWrite } from "../shell/ModeToggle";
 import { carriedTo, dropCarried } from "../shell/carriedScroll";
+import { noteFailed } from "../shell/lastNote";
+import { useSession } from "../state/session";
 import { PaneSide, useOpenNote } from "../shell/openInPane";
 import { useNotePython } from "../python/useNotePython";
 
@@ -874,6 +876,20 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
             )}
             {/* Its base blocks and embedded queries, one form driving them (queries spec 5.2, 5.3); the left pane's
                 arguments are the address's. */}
+            <RenderBoundary
+              retry={content}
+              onError={() => noteFailed(useSession.getState().user?.id ?? null, path)}
+              fallback={
+                <div role="note" className="my-3 flex flex-col items-start gap-2.5 rounded-[10px] border border-line bg-surface px-3.5 py-3 text-[14px] text-muted">
+                  <p>This note couldn't be shown in Read mode. Its text is unchanged, and Write mode shows it.</p>
+                  {writeOn && !preview && (
+                    <button type="button" onClick={() => void useEditor.getState().setMode("write")} className={secondaryButtonClass}>
+                      Open in Write mode
+                    </button>
+                  )}
+                </div>
+              }
+            >
             <NoteQuery
               path={path}
               content={content}
@@ -899,6 +915,7 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
                 ruleNotice={ruleNotice}
               />
             </NoteQuery>
+            </RenderBoundary>
           </article>
         )}
         {note.data && !panel && <BacklinksList path={path} />}

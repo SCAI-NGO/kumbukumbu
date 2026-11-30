@@ -7,6 +7,7 @@ import { Link } from "react-router-dom";
 import remarkGfm from "remark-gfm";
 import { useLinks, useNote } from "../api/notes";
 import { fileKindOf, fileUrl, inVault, isAttachment, namesKnownFormat, titleOf, vaultOf, viewUrl, type LightboxState, type NoteAt } from "../api/paths";
+import { BlockFailed, RenderBoundary } from "../components/AppError";
 import { fileKindIcon } from "../components/fileKindIcon";
 import { download } from "../data/exportUrl";
 import { useErrorTextFor } from "../discreet/errorText";
@@ -311,7 +312,11 @@ function WikiLink({ index, embed, children }: { index: number; embed: unknown; c
   const noteHref = useNoteHref();
   // Only a note, never this one, and only from the note shown (not from inside an embedded one).
   if (!checkpointLink && embed === "block" && link?.kind === "note" && path && link.path && link.path !== path) {
-    return <EmbeddedNote path={link.path} heading={embedHeading(link.raw)} block={subpathBlock(link.raw)} />;
+    return (
+      <RenderBoundary fallback={<BlockFailed />} retry={link.raw}>
+        <EmbeddedNote path={link.path} heading={embedHeading(link.raw)} block={subpathBlock(link.raw)} />
+      </RenderBoundary>
+    );
   }
   switch (link?.kind) {
     case "attachment":
@@ -608,7 +613,9 @@ const components: Components = {
     if (base && runner && noteQuery && !nested && base.properties.dataBase !== undefined) {
       return (
         <div {...lines}>
-          <NoteBaseBlock index={Number(base.properties.dataBase)} offset={node?.position?.start.offset ?? null} />
+          <RenderBoundary fallback={<BlockFailed />} retry={textOf(base)}>
+            <NoteBaseBlock index={Number(base.properties.dataBase)} offset={node?.position?.start.offset ?? null} />
+          </RenderBoundary>
         </div>
       );
     }
@@ -618,19 +625,23 @@ const components: Components = {
     if (python && runner && noteQuery && !nested && python.properties.dataPython !== undefined) {
       return (
         <div {...lines} data-changed={python.properties.dataChanged} data-writer={python.properties.dataWriter}>
-          <NotePythonBlock
-            code={textOf(python).replace(/\n$/, "")}
-            notePath={noteQuery.path}
-            number={Number(python.properties.dataPython)}
-            end={node?.position?.end.offset ?? 0}
-            canWrite={noteQuery.onWriteAt !== undefined}
-          />
+          <RenderBoundary fallback={<BlockFailed />} retry={textOf(python)}>
+            <NotePythonBlock
+              code={textOf(python).replace(/\n$/, "")}
+              notePath={noteQuery.path}
+              number={Number(python.properties.dataPython)}
+              end={node?.position?.end.offset ?? 0}
+              canWrite={noteQuery.onWriteAt !== undefined}
+            />
+          </RenderBoundary>
         </div>
       );
     }
     return code ? (
       <div {...lines} data-diagram data-changed={code.properties.dataChanged} data-writer={code.properties.dataWriter}>
-        <Mermaid source={textOf(code).replace(/\n$/, "")} order={Number(code.properties.dataDiagram ?? 0)} />
+        <RenderBoundary fallback={<BlockFailed />} retry={textOf(code)}>
+          <Mermaid source={textOf(code).replace(/\n$/, "")} order={Number(code.properties.dataDiagram ?? 0)} />
+        </RenderBoundary>
       </div>
     ) : (
       <pre {...lines} className="my-3 overflow-x-auto rounded-[10px] border border-line bg-surface px-3.5 py-3 font-mono text-[12.5px] leading-[1.6] text-text-body [&>code]:bg-transparent [&>code]:p-0" {...props} />

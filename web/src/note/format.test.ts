@@ -271,3 +271,21 @@ describe("addFrontmatter", () => {
     expect(state("Text\n\n---\n|").frontmatter).toBe(false);
   });
 });
+
+describe("a long line, read in linear time", () => {
+  it.each([
+    ["brackets", "[[".repeat(25_000)],
+    ["half Markdown links", "[a](".repeat(12_500)],
+    ["strike marks", "~~a ".repeat(12_500)],
+    ["highlight marks", "==a ".repeat(12_500)],
+    ["code spans", "`a` ".repeat(12_500)],
+    ["underscores and asterisks", " _a".repeat(8_000) + " a*".repeat(8_000)],
+  ])("of %s, for the toolbar's state and its edits", (_, line) => {
+    const value = `${line}\nText.\n`;
+    const started = performance.now();
+    formatState(value, 0, 0);
+    toggleLink(value, 0, 0);
+    clearFormatting(value, 0, 0);
+    expect(performance.now() - started).toBeLessThan(200);
+  });
+});

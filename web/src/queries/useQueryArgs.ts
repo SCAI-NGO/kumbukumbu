@@ -3,7 +3,7 @@ import { checkArgument, type QueryParam } from "eidolon-core/query/query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { ChangeKind } from "./ParamForm";
-import { argsOfSearch, missingParam, searchOfArgs } from "./params";
+import { argOf, argsOfSearch, missingParam, searchOfArgs } from "./params";
 
 /** Typing runs the query after this pause (G3); a choice, a switch, a date or Enter at once. */
 export const TYPING_MS = 300;
@@ -21,7 +21,7 @@ export const engineCheck: CheckArgument = (p, values) => {
 export type Blocked = { verb: "Fill in" | "Fix"; param: string };
 
 const firstInvalid = (params: readonly QueryParam[], args: Record<string, string[]>, check: CheckArgument) =>
-  params.find((p) => (args[p.name] ?? []).length > 0 && check(p, args[p.name]) !== null)?.name ?? null;
+  params.find((p) => argOf(args, p.name).length > 0 && check(p, argOf(args, p.name)) !== null)?.name ?? null;
 
 /**
  * A query note's arguments (5.2): the address is the truth (G5) where `inUrl`, else the form's own state (a query note
@@ -83,7 +83,7 @@ export function useQueryArgs(params: readonly QueryParam[], { inUrl, check = eng
     setShown((s) => new Set(s).add(name));
   };
 
-  const errors = Object.fromEntries(params.map((p) => [p.name, shown.has(p.name) && (draft[p.name] ?? []).length > 0 ? check(p, draft[p.name]) : null]));
+  const errors = Object.fromEntries(params.map((p) => [p.name, shown.has(p.name) && argOf(draft, p.name).length > 0 ? check(p, argOf(draft, p.name)) : null]));
   const invalid = firstInvalid(params, settled, check);
   const missing = missingParam(params, settled);
   const blocked: Blocked | null = invalid ? { verb: "Fix", param: invalid } : missing ? { verb: "Fill in", param: missing } : null;

@@ -43,6 +43,13 @@ export function frontmatterTags(value: string | string[]): string[] {
     .filter(isTag);
 }
 
+/** A tag without the slashes it ends in, cut by index: a pattern would try each slash of a long run again. */
+function withoutTrailingSlashes(tag: string) {
+  let end = tag.length;
+  while (end > 0 && tag[end - 1] === "/") end--;
+  return tag.slice(0, end);
+}
+
 /** The text's inline tags, each with where it starts and ends (the `#` included); wikilinks and `%% … %%` hold none. */
 export function findTags(text: string, startsClean = true): { tag: string; start: number; end: number }[] {
   const skipped: [number, number][] = [];
@@ -53,7 +60,7 @@ export function findTags(text: string, startsClean = true): { tag: string; start
     if (!/\s/.test(before) || skipped.some(([s, e]) => p >= s && p < e)) continue;
     let stop = p + 1;
     while (stop < text.length && isTagChar(text[stop])) stop++;
-    const tag = text.slice(p + 1, stop).replace(/\/+$/, "");
+    const tag = withoutTrailingSlashes(text.slice(p + 1, stop));
     if (isTag(tag)) {
       found.push({ tag: tag.normalize("NFC"), start: p, end: p + 1 + tag.length });
       p = stop - 1;
@@ -91,7 +98,7 @@ export function remarkTags() {
       const cut = (t: string) => {
         let end = 0;
         while (end < t.length && isTagChar(t[end])) end++;
-        return t.slice(0, end).replace(/\/+$/, "").normalize("NFC").toLowerCase();
+        return withoutTrailingSlashes(t.slice(0, end)).normalize("NFC").toLowerCase();
       };
       return new Set([...raw.matchAll(/\\#(\S+)/g)].map((m) => cut(m[1])));
     };

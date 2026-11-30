@@ -165,7 +165,7 @@ function sourceOf(text: string, path: Array<string | number>): string {
   const column = start - (text.lastIndexOf("\n", start - 1) + 1);
   return text
     .slice(start, node.range[1])
-    .replace(/\s+$/, "")
+    .trimEnd()
     .split("\n")
     .map((line, i) => (i === 0 ? line : line.slice(Math.min(column, line.length - line.trimStart().length))))
     .join("\n");
