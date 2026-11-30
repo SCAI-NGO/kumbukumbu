@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Banknote, CalendarDays, ChartColumn, Grid3x3, Download, FileUp, GripVertical, Hash, Highlighter, Minus, Percent, Plus, Redo2, Type, TextAlignCenter, TextAlignEnd, TextAlignStart, Undo2, X } from "lucide-react";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { isMac } from "../../palette/usePaletteShortcut";
 import type { BlockEditorProps } from "./BlockOverlay";
 import { isRawValue, parseFormat, type Format } from "./columnFormats";
 import ChartView, { download } from "./ChartView";
 import CsvImport from "./CsvImport";
 import FormatMenu from "./FormatMenu";
-import { delimiterName, delimiters, writeCsv, type Delimiter } from "./csv";
+import { delimiterName, delimiters, writeCsv, type CsvFormula, type Delimiter } from "./csv";
+import { csvRows } from "./csvFormulas";
+import { localTime } from "eidolon-core/read/queries";
+import { computeTables, noteTables, rawOf, referencesColumn, renameInFormula, renameReferences, tableSource, writeValues } from "./tableFormulas";
 import {
   addColumnsForExtras,
   deleteColumn,
@@ -24,8 +27,9 @@ import {
   setAlign,
   setCell,
   setFormat,
+  setFormula,
+  setSummary,
   tableFromRows,
-  tableRows,
   type Align,
   type Table,
 } from "./tableModel";
@@ -74,7 +78,7 @@ function writeCsvDelimiter(d: Delimiter) {
 }
 
 /** The table as a CSV file, saved by the browser. */
-const downloadCsv = (rows: string[][], delimiter: Delimiter, name: string) =>
+const downloadCsv = (rows: (string | CsvFormula)[][], delimiter: Delimiter, name: string) =>
   download(new Blob([writeCsv(rows, delimiter)], { type: "text/csv;charset=utf-8" }), `${name} table.csv`);
 
 /** A, B, …, Z, AA, AB, …: a column's name in the strip and in the cells' addresses. */
@@ -100,6 +104,9 @@ const expected: Record<Format["kind"], string> = {
 };
 
 type History = { past: Table[]; present: Table; future: Table[] };
+
+// A summary row's choices (table formulas spec §6): Bases' summaries; anything else is a formula over the column's values.
+const SUMMARY_NAMES = ["Sum", "Average", "Min", "Max", "Median", "Range", "Stddev", "Earliest", "Latest", "Empty", "Filled", "Unique", "Checked", "Unchecked"];
 type Drag = { axis: "col" | "row"; from: number; to: number; at: number };
 
 const cellSelector = (r: number, c: number) => `[data-cell="${r}:${c}"]`;
@@ -132,7 +139,7 @@ function Station({ label, onClick, place }: { label: string; onClick(): void; pl
  * letters above it and of row numbers beside it with the controls, + stations on every boundary, its own Undo and
  * Redo. The Markdown side is `tableModel`; this is its first view.
  */
-export default function TableEditor({ text, name, path, onChange }: BlockEditorProps) {
+export default function TableEditor({ text, name, path, note, start, onChange }: BlockEditorProps) {
   // No text is Insert table's: a new table (a blank line it goes on counts as none).
   const isNew = text.trim() === "";
   const [history, setHistory] = useState<History>(() => ({ past: [], present: isNew ? newTable() : parseTable(text), future: [] }));
@@ -142,17 +149,37 @@ export default function TableEditor({ text, name, path, onChange }: BlockEditorP
   const [importing, setImporting] = useState(false);
   const [formatting, setFormatting] = useState<number | null>(null);
   const [csvDelimiter, setCsvDelimiter] = useState(readCsvDelimiter);
+  // To CSV's options (table formulas spec §8): values and no summary row unless asked.
+  const [csvSummary, setCsvSummary] = useState(false);
+  const [csvFormulas, setCsvFormulas] = useState(false);
   const [view, setView] = useState<"table" | "chart">("table");
+  const [focused, setFocused] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
   const grid = useRef<HTMLDivElement>(null);
+  // A header cell's name as its focus found it: a rename carries the formulas' references along when the focus leaves.
+  const renaming = useRef<{ c: number; from: string } | null>(null);
+  const [now] = useState(() => localTime(Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone));
+
+  // The note's other tables, which formulas read by block id, and this one's place among them (spec §3, §4).
+  const tables = useMemo(() => (note === undefined ? [] : noteTables(note)), [note]);
+  const own = tables.findIndex((t) => t.block.start === start);
+  const id = own >= 0 ? tables[own].id : null;
+  const result = useMemo(() => {
+    if (!table.columns.some((c) => c.formula !== undefined || c.summary)) return null;
+    const sources = tables.map((t, i) => (i === own ? tableSource(table, id) : tableSource(t.table, t.id)));
+    if (own < 0) sources.push(tableSource(table, null));
+    return computeTables(sources, { content: note ?? "", now })[own < 0 ? sources.length - 1 : own];
+  }, [table, tables, own, id, note, now]);
   // The cell being edited: its typing is one step of Undo until the focus leaves it.
   const session = useRef<string | null>(null);
   const focusAfter = useRef<string | null>(null);
 
   useEffect(() => {
     // A new table is nothing while every cell is empty.
-    const written = isNew && isEmpty(table) ? null : serialiseTable(table);
+    // The formula columns' cells hold their computed values (spec §5).
+    const written = isNew && isEmpty(table) ? null : serialiseTable(result ? writeValues(table, result) : table);
     onChange(written === text ? null : written);
-  }, [table, text, isNew, onChange]);
+  }, [table, result, text, isNew, onChange]);
 
   useLayoutEffect(() => {
     if (!focusAfter.current) return;
@@ -166,14 +193,48 @@ export default function TableEditor({ text, name, path, onChange }: BlockEditorP
     focusAfter.current = focus ?? null;
     setHistory((h) => ({ past: [...h.past, h.present].slice(-HISTORY), present: next, future: [] }));
   };
-  const edit = (r: number, c: number, value: string) => {
-    const key = `${r}:${c}`;
+  // Typing in one place is one step of Undo until the focus leaves it.
+  const editWith = (key: string, change: (t: Table) => Table) => {
     const fresh = session.current !== key;
     session.current = key;
     setHistory((h) => {
-      const present = setCell(h.present, r, c, value);
+      const present = change(h.present);
       return fresh ? { past: [...h.past, h.present].slice(-HISTORY), present, future: [] } : { ...h, present, future: [] };
     });
+  };
+  const edit = (r: number, c: number, value: string) => editWith(`${r}:${c}`, (t) => setCell(t, r, c, value));
+  // What a body cell's typing does (spec §6): `=` makes its column a formula column, `'=` writes a text that starts with
+  // `=`, and a formula cell without its `=` turns the column back into values, the computed ones kept as data.
+  const type = (r: number, c: number, typed: string) => {
+    const key = `${r}:${c}`;
+    if (r === 0) return edit(r, c, typed);
+    if (table.columns[c].formula !== undefined) {
+      if (typed.startsWith("=")) return editWith(key, (t) => setFormula(t, c, typed.slice(1)));
+      return editWith(key, (t) => setCell(setFormula(result ? writeValues(t, result) : t, c, null), r, c, typed));
+    }
+    if (typed.startsWith("'=")) return edit(r, c, typed.slice(1));
+    if (typed.startsWith("=")) return editWith(key, (t) => setFormula(t, c, typed.slice(1)));
+    edit(r, c, typed);
+  };
+  // In the step of the header's typing: a rename carries its references along, or is refused where they would point
+  // elsewhere (spec §7).
+  const finishRename = (c: number) => {
+    const from = renaming.current?.c === c ? renaming.current.from : null;
+    renaming.current = null;
+    const to = table.rows[0].cells[c].trim();
+    if (from === null || from === "" || from === to) return;
+    const column = table.columns[c];
+    const read = table.columns.some((col) => col.formula !== undefined && renameInFormula(col.formula, from, "x") !== col.formula);
+    if (!read && column.formula === undefined && !column.summary && !column.format) return;
+    const clash = to === "" ? "a column with a formula, a format or a summary needs a name" : table.rows[0].cells.some((h, i) => i !== c && h.trim() === to) ? `another column is called '${to}'` : null;
+    if (clash) {
+      setHistory((h) => ({ ...h, present: setCell(h.present, 0, c, from) }));
+      setMessage(`Column ${columnName(c)} keeps its name '${from}': ${clash}.`);
+      return;
+    }
+    setHistory((h) => ({ ...h, present: renameReferences(h.present, from, to) }));
+    const elsewhere = id !== null && tables.some((t, i) => i !== own && t.table.columns.some((col) => col.formula !== undefined && referencesColumn(col.formula, id, from)));
+    setMessage(elsewhere ? `Another table's formulas read '${from}' of this one; they show "No column '${from}'" until you change them.` : null);
   };
   const undo = () => {
     session.current = null;
@@ -293,7 +354,15 @@ export default function TableEditor({ text, name, path, onChange }: BlockEditorP
           <FileUp size={14} aria-hidden />
           From CSV…
         </button>
-        <button type="button" onClick={() => downloadCsv(tableRows(table, csvDelimiter === ";"), csvDelimiter, name ?? "Note")} className={barButton}>
+        <button
+          type="button"
+          onClick={() => {
+            const { rows: csv, asValues } = csvRows(table, result, { decimalComma: csvDelimiter === ";", summary: csvSummary, formulas: csvFormulas });
+            downloadCsv(csv, csvDelimiter, name ?? "Note");
+            setMessage(asValues > 0 ? `${asValues === 1 ? "1 formula" : `${asValues} formulas`} exported as ${asValues === 1 ? "its value" : "values"}.` : null);
+          }}
+          className={barButton}
+        >
           <Download size={14} aria-hidden />
           To CSV
         </button>
@@ -314,6 +383,26 @@ export default function TableEditor({ text, name, path, onChange }: BlockEditorP
             </option>
           ))}
         </select>
+        {table.columns.some((c) => c.summary) && (
+          <label className={`${barButton} cursor-pointer`}>
+            <input type="checkbox" checked={csvSummary} onChange={(e) => setCsvSummary(e.target.checked)} className="accent-accent" />
+            Summary row
+          </label>
+        )}
+        {table.columns.some((c) => c.formula !== undefined || c.summary) && (
+          <label className={`${barButton} cursor-pointer`} title="A spreadsheet runs these formulas when it opens the file">
+            <input
+              type="checkbox"
+              checked={csvFormulas}
+              onChange={(e) => {
+                setCsvFormulas(e.target.checked);
+                setMessage(e.target.checked ? "A spreadsheet runs these formulas when it opens the file." : null);
+              }}
+              className="accent-accent"
+            />
+            Formulas as spreadsheet formulas
+          </label>
+        )}
         <button
           type="button"
           aria-pressed={highlight}
@@ -348,6 +437,11 @@ export default function TableEditor({ text, name, path, onChange }: BlockEditorP
                   <GripVertical size={12} aria-hidden />
                 </button>
                 <span className="flex-1 text-center font-medium">{name}</span>
+                {column.formula !== undefined && (
+                  <span role="img" aria-label="Formula column" title={`Formula of column ${name}: =${column.formula}`} className="font-serif italic text-text">
+                    ƒ
+                  </span>
+                )}
                 <button
                   type="button"
                   aria-label={`Format of column ${name}, now ${format.kind}`}
@@ -389,22 +483,36 @@ export default function TableEditor({ text, name, path, onChange }: BlockEditorP
               {row.cells.map((value, c) => {
                 const header = r === 0 && highlight;
                 const kind = parseFormat(table.columns[c].format).kind;
-                const wrong = r > 0 && !isRawValue(value.trim(), table.columns[c].format);
+                const formula = r > 0 ? table.columns[c].formula : undefined;
+                const computed = formula !== undefined ? result?.cells[r - 1]?.[c] : undefined;
+                const failed = computed?.kind === "error" ? computed.message : null;
+                // A formula cell shows its value, and its column's formula while it has the focus; a text that starts
+                // with = shows its escape.
+                const shown = formula !== undefined ? (focused === `${r}:${c}` ? `=${formula}` : failed !== null ? "⚠" : computed ? rawOf(computed) : value) : r > 0 && value.startsWith("=") ? `'${value}` : value;
+                const wrong = r > 0 && formula === undefined && !isRawValue(value.trim(), table.columns[c].format);
                 return (
                   <div key={c} data-highlight={header || undefined} className={`grid min-w-16 ${header ? "bg-accent/10 font-semibold text-text" : "bg-bg text-text-body"}`}>
                     <span aria-hidden className="invisible col-start-1 row-start-1 whitespace-pre px-2 py-1 text-[16px] leading-normal">
-                      {value}{" "}
+                      {shown}{" "}
                     </span>
                     <input
                       aria-label={`${columnName(c)}${r + 1}`}
                       data-cell={`${r}:${c}`}
-                      aria-invalid={wrong || undefined}
-                      title={wrong ? expected[kind] : undefined}
+                      aria-invalid={wrong || failed !== null || undefined}
+                      title={wrong ? expected[kind] : (failed ?? undefined)}
                       data-autofocus={r === 0 && c === 0 ? "" : undefined}
-                      value={value}
+                      value={shown}
                       spellCheck={false}
-                      onChange={(e) => edit(r, c, e.target.value)}
-                      onBlur={() => (session.current = null)}
+                      onChange={(e) => type(r, c, e.target.value)}
+                      onFocus={() => {
+                        setFocused(`${r}:${c}`);
+                        if (r === 0) renaming.current = { c, from: value.trim() };
+                      }}
+                      onBlur={() => {
+                        session.current = null;
+                        setFocused(null);
+                        if (r === 0) finishRename(c);
+                      }}
                       onKeyDown={onCellKey(r, c)}
                       onPaste={onPaste(r, c)}
                       className={`col-start-1 row-start-1 w-full min-w-0 bg-transparent px-2 py-1 text-[16px] leading-normal caret-accent outline-none focus:outline-2 focus:-outline-offset-2 focus:outline-accent ${alignText[table.columns[c].align]} ${wrong ? "underline decoration-dotted underline-offset-4" : ""}`}
@@ -414,6 +522,49 @@ export default function TableEditor({ text, name, path, onChange }: BlockEditorP
               })}
             </Fragment>
           ))}
+          <div className="flex items-center justify-center bg-surface-2 px-1 text-[11px] font-medium text-dim" title="Summary row">
+            Σ
+          </div>
+          {table.columns.map((column, c) => {
+            const summary = column.summary;
+            const custom = summary !== undefined && !SUMMARY_NAMES.includes(summary);
+            const v = result?.summary[c] ?? null;
+            const label = `Summary of column ${columnName(c)}`;
+            return (
+              <div key={c} data-summary={c} className="flex min-w-16 flex-col gap-1 border-t-2 border-line bg-surface px-1.5 py-1 text-sm">
+                <select
+                  aria-label={label}
+                  value={summary === undefined ? "" : custom ? "custom" : summary}
+                  onChange={(e) => commit(setSummary(table, c, e.target.value === "" ? null : e.target.value === "custom" ? "values.last()" : e.target.value))}
+                  className="h-7 rounded-[6px] border border-line bg-surface-2 px-1 text-xs text-text focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <option value="">None</option>
+                  {SUMMARY_NAMES.map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                  <option value="custom">Custom…</option>
+                </select>
+                {custom && (
+                  <input
+                    aria-label={`${label}, a formula over values`}
+                    data-cell={`s:${c}`}
+                    value={summary}
+                    spellCheck={false}
+                    onChange={(e) => editWith(`s:${c}`, (t) => setSummary(t, c, e.target.value))}
+                    onBlur={() => (session.current = null)}
+                    className="h-7 min-w-0 rounded-[6px] border border-line bg-bg px-1.5 font-mono text-xs text-text outline-none focus:outline-2 focus:-outline-offset-2 focus:outline-accent"
+                  />
+                )}
+                {v !== null && (
+                  <span data-summary-value className="px-0.5 font-semibold text-text" title={v.kind === "error" ? v.message : undefined}>
+                    {v.kind === "error" ? "⚠" : rawOf(v)}
+                  </span>
+                )}
+              </div>
+            );
+          })}
           {drag && (
             <div
               data-testid="drop-indicator"
@@ -424,6 +575,17 @@ export default function TableEditor({ text, name, path, onChange }: BlockEditorP
           )}
         </div>
       </div>
+      {(() => {
+        const [r, c] = (focused ?? "").split(":").map(Number);
+        const formula = focused !== null && r > 0 ? table.columns[c]?.formula : undefined;
+        const failed = formula !== undefined ? result?.cells[r - 1]?.[c] : undefined;
+        const hint = formula !== undefined ? `Formula of column ${columnName(c)}, for every row${failed?.kind === "error" ? `. ${failed.message}` : ""}` : message;
+        return hint && view === "table" ? (
+          <p role="status" className="flex-none border-t border-line px-4 py-2 text-sm text-muted">
+            {hint}
+          </p>
+        ) : null;
+      })()}
       {formatting !== null && (
         <FormatMenu
           column={columnName(formatting)}

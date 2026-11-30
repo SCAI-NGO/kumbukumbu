@@ -13,7 +13,15 @@ import TableEditor from "./TableEditor";
  * What an editor plugs in with (spec §3.1): the block's text, and its new text as it changes, null while it is unchanged;
  * the note's title and path, for a file the editor saves.
  */
-export type BlockEditorProps = { text: string; name?: string; path?: string; onChange(next: string | null): void };
+export type BlockEditorProps = {
+  text: string;
+  name?: string;
+  path?: string;
+  /** The note as the editor opened, and where the block starts in it: for what a table's formulas read of the note. */
+  note?: string;
+  start?: number;
+  onChange(next: string | null): void;
+};
 
 export type BlockKind = "table" | "formula";
 
@@ -54,7 +62,7 @@ function BlockOverlay({
   onClose(caret: [number, number]): void;
 }) {
   const { start, end, prefix } = target;
-  const [opened] = useState(() => ({ source: textarea.value.slice(start, end), caret: [textarea.selectionStart, textarea.selectionEnd] as [number, number] }));
+  const [opened] = useState(() => ({ note: textarea.value, source: textarea.value.slice(start, end), caret: [textarea.selectionStart, textarea.selectionEnd] as [number, number] }));
   const [text] = useState(() => blockText(textarea.value, target));
   const [next, setNext] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
@@ -80,7 +88,7 @@ function BlockOverlay({
   return (
     <WindowFrame kind={kind === "table" ? "navigated" : "light"} robust title={titles[kind]} onClose={cancel}>
       <div onKeyDown={onKeyDown} className="flex h-full min-h-0 flex-col">
-        <Editor text={text} name={name} path={path} onChange={setNext} />
+        <Editor text={text} name={name} path={path} note={opened.note} start={start} onChange={setNext} />
         {changed && (
           <p role="alert" className="mx-4 mb-2 rounded-[12px] border border-line bg-surface-2 px-3.5 py-2 text-sm text-text">
             This {kind} changed in the note meanwhile, so it isn't written. Cancel, and open it again.

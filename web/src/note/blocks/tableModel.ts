@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Block } from "./blockAt";
-import { csvValue, parseFormat } from "./columnFormats";
+import { parseFormat } from "./columnFormats";
 import { readChart, writeChart, type ChartType } from "./chartSettings";
-import { CLOSE, isClose, isOpen, OPEN, readSettings, writeSettings, type Settings } from "./tableSettings";
+import { CLOSE, isClose, isOpen, OPEN, readSettings, writeSettings, type ColumnSection, type Settings } from "./tableSettings";
 
 /**
  * A GFM table as the table editor reads and writes it (block editors spec §4.1, §4.2, §4.5): no React, so that later
@@ -28,7 +28,15 @@ export type Row = {
  * A column: the column it was read as (null for one the editor added), its alignment, its format's entry ("" for text),
  * and its part in the chart: "x", a series' colour (`#rrggbb`, or "" for its palette colour), or none (undefined).
  */
-export type Column = { origin: number | null; align: Align; format: string; chart?: string };
+export type Column = {
+  origin: number | null;
+  align: Align;
+  format: string;
+  chart?: string;
+  /** Its formula, which computes its cells (table formulas spec §2), and its summary; none where undefined. */
+  formula?: string;
+  summary?: string;
+};
 
 /** A table's chart beyond its columns' parts (chart preview spec §3). */
 export type Chart = { type: ChartType; title: string };
@@ -40,7 +48,7 @@ export type Table = {
    * The settings comment above the header (spec §4.7): its lines as read, what they say, and the columns' formats as
    * they opened (by name); null where the table has none.
    */
-  settings: { lines: Line[]; read: Settings; opened: [string, string][]; openedChart: string[] | null } | null;
+  settings: { lines: Line[]; read: Settings; opened: Record<ColumnSection, [string, string][]>; openedChart: string[] | null } | null;
   /** The chart, its columns marked on `columns`; null where the table has none. */
   chart: Chart | null;
   /** The header first, then the body. */
@@ -91,16 +99,19 @@ function alignOf(cell: string): Align {
   return left && right ? "centre" : left ? "left" : right ? "right" : "none";
 }
 
-/** The columns' formats by name, for the settings comment: text and unnamed columns left out, a name once. */
-function namedFormats(t: Pick<Table, "rows" | "columns">): [string, string][] {
+/** The columns' formats, formulas or summaries by name, for the settings comment: none and unnamed columns left out, a name once. */
+function named(t: Pick<Table, "rows" | "columns">, section: ColumnSection): [string, string][] {
   const seen = new Set<string>();
   return t.columns.flatMap((c, i): [string, string][] => {
     const name = t.rows[0].cells[i].trim();
     if (name === "" || seen.has(name)) return [];
     seen.add(name);
-    return c.format === "" || c.format === "text" ? [] : [[name, c.format]];
+    const value = section === "formats" ? c.format : section === "formulas" ? c.formula : c.summary;
+    return value === undefined || value === "" || (section === "formats" && value === "text") ? [] : [[name, value]];
   });
 }
+
+const namedAll = (t: Pick<Table, "rows" | "columns">) => ({ formats: named(t, "formats"), formulas: named(t, "formulas"), summaries: named(t, "summaries") });
 
 /** A table from its lines, as `blockAt` found it (spec §4.1): its settings comment if any, a header, a delimiter row, rows. */
 export function parseTable(text: string): Table {
@@ -121,7 +132,8 @@ export function parseTable(text: string): Table {
     return { cells: own, extra: cells.slice(width), source: body, opened: own, cr };
   };
   const rows = [lines[0], ...lines.slice(2)].map(row);
-  const formatOf = (i: number) => read?.formats.find(([name]) => name === rows[0].cells[i].trim())?.[1] ?? "";
+  const entryOf = (section: ColumnSection, i: number) => read?.[section].find(([name]) => name === rows[0].cells[i].trim())?.[1];
+  const formatOf = (i: number) => entryOf("formats", i) ?? "";
   const chartLines = read?.sections.find((s) => s.key === "chart")?.lines;
   const chart = chartLines ? readChart(chartLines) : null;
   const names = rows[0].cells.map((c) => c.trim());
@@ -131,12 +143,18 @@ export function parseTable(text: string): Table {
     return chart.x === names[i] ? "x" : chart.series.find(([n]) => n === names[i])?.[1];
   };
   const columns: Column[] = aligns.map((align, origin) => {
+    const column: Column = { origin, align, format: formatOf(origin) };
     const part = chartOf(origin);
-    return part === undefined ? { origin, align, format: formatOf(origin) } : { origin, align, format: formatOf(origin), chart: part };
+    if (part !== undefined) column.chart = part;
+    const formula = entryOf("formulas", origin);
+    if (formula !== undefined) column.formula = formula;
+    const summary = entryOf("summaries", origin);
+    if (summary !== undefined) column.summary = summary;
+    return column;
   });
   const own = chart ? { type: chart.type, title: chart.title } : null;
   return {
-    settings: read ? { lines: settingsLines, read, opened: namedFormats({ rows, columns }), openedChart: chartWritten({ rows, columns, chart: own }) } : null,
+    settings: read ? { lines: settingsLines, read, opened: namedAll({ rows, columns }), openedChart: chartWritten({ rows, columns, chart: own }) } : null,
     chart: own,
     rows,
     columns,
@@ -178,6 +196,9 @@ const sameCells = (a: string[], b: string[]) => a.length === b.length && a.every
 
 const samePairs = (a: [string, string][], b: [string, string][]) => a.length === b.length && a.every(([n, e], i) => n === b[i][0] && e === b[i][1]);
 
+const sameNamed = (a: ReturnType<typeof namedAll>, b: ReturnType<typeof namedAll>) =>
+  samePairs(a.formats, b.formats) && samePairs(a.formulas, b.formulas) && samePairs(a.summaries, b.summaries);
+
 /** The chart's section as written now: its columns by name, a name once; null without a chart. */
 function chartWritten(t: Pick<Table, "rows" | "columns" | "chart">): string[] | null {
   if (!t.chart) return null;
@@ -198,11 +219,11 @@ const sameLines = (a: string[] | null, b: string[] | null) => (a === null || b =
 
 /** The settings comment's lines: as read while the formats and the chart are as they opened, else written new (spec §4.7). */
 function settingsLines(t: Table): Line[] {
-  const now = namedFormats(t);
+  const now = namedAll(t);
   const chart = chartWritten(t);
-  if (t.settings && samePairs(now, t.settings.opened) && sameLines(chart, t.settings.openedChart)) return t.settings.lines;
-  if (!t.settings && !now.length && !chart) return [];
-  const body = writeSettings(t.settings?.read ?? null, now, chart);
+  if (t.settings && sameNamed(now, t.settings.opened) && sameLines(chart, t.settings.openedChart)) return t.settings.lines;
+  if (!t.settings && !now.formats.length && !now.formulas.length && !now.summaries.length && !chart) return [];
+  const body = writeSettings(t.settings?.read ?? null, { ...now, chart });
   return body ? [OPEN, ...body, CLOSE].map((b) => ({ body: b, cr: t.cr })) : [];
 }
 
@@ -266,6 +287,26 @@ export function setFormat(t: Table, c: number, entry: string): Table {
   return { ...t, columns: t.columns.map((col, i) => (i === c ? { ...col, format: entry, align: numeric && col.align === "none" ? "right" : col.align } : col)) };
 }
 
+/** Column `c`'s formula set, or taken away (null). */
+export const setFormula = (t: Table, c: number, formula: string | null): Table => ({
+  ...t,
+  columns: t.columns.map((col, i) => {
+    if (i !== c) return col;
+    const { formula: _, ...rest } = col;
+    return formula === null ? rest : { ...rest, formula };
+  }),
+});
+
+/** Column `c`'s summary set, or taken away (null). */
+export const setSummary = (t: Table, c: number, summary: string | null): Table => ({
+  ...t,
+  columns: t.columns.map((col, i) => {
+    if (i !== c) return col;
+    const { summary: _, ...rest } = col;
+    return summary === null ? rest : { ...rest, summary };
+  }),
+});
+
 /** The table's chart set, or taken away (null) with every column's part in it. */
 export const setChart = (t: Table, chart: Chart | null): Table =>
   chart ? { ...t, chart } : { ...t, chart: null, columns: t.columns.map(({ chart: _, ...col }) => col) };
@@ -326,9 +367,6 @@ export function tableFromRows(rows: string[][], old: Table): Table {
     cr: old.cr,
   };
 }
-
-/** The cells as the grid shows them, the header first (To CSV, spec §4.6); with a decimal comma in numeric columns where asked (§4.7). */
-export const tableRows = (t: Table, decimalComma = false) => t.rows.map((r, i) => (i === 0 ? r.cells : r.cells.map((c, j) => csvValue(c, t.columns[j].format, decimalComma))));
 
 /**
  * Where Insert table writes (spec §4.3): on the caret's line when it is empty, else after it; with a blank line before
