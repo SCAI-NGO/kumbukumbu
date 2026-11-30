@@ -98,7 +98,7 @@ public static class ApiErrors
         catch (Exception e) when (e is UsernameTakenException or ApiKeyNameTakenException or ConnectionNameTakenException or DavShareLabelTakenException or DavShareLimitException or PrimaryAdminExistsException or VaultNameTakenException
             or RotationConflictException or DiscreetListConflictException or RecoveryConflictException or PasswordConflictException
             or Sharing.MemberLimitException or Sharing.PendingLimitException or Sharing.AlreadyMemberException or RekeyRunningException
-            or Publishing.PublishingConflictException)
+            or Publishing.PublishingConflictException or Curl.FetchSitesConflictException)
         {
             return Result(StatusCodes.Status409Conflict, e.Message);
         }
@@ -110,7 +110,7 @@ public static class ApiErrors
         {
             return TypedResults.Json(new ApiError(e.Message, Code: e.Code), statusCode: StatusCodes.Status409Conflict);
         }
-        catch (InvitationUnusableException e)
+        catch (Exception e) when (e is InvitationUnusableException or Curl.InvalidSiteException)
         {
             return Result(StatusCodes.Status400BadRequest, e.Message);
         }

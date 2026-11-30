@@ -1,0 +1,335 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Globalization;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Kumbu.Core.Crypto;
+using Kumbu.Core.Curl;
+using Kumbu.Server.Accounts;
+using Microsoft.Extensions.Options;
+using MongoDB.Driver;
+
+namespace Kumbu.Server.Curl;
+
+/// <summary>A header of a site as kept, its value in plain: for the fetcher only, never for an answer or the log.</summary>
+public sealed record SiteHeader(string Id, string Name, string Prefix, string Value)
+{
+    /// <summary>What follows <c>Name: </c> on the wire: the prefix and the value, one space between, none without a prefix.</summary>
+    [JsonIgnore]
+    public string Sent => Prefix.Length == 0 ? Value : $"{Prefix} {Value}";
+
+    /// <summary>All of it that is ever shown: name, prefix and the value's last four characters (none for a value under
+    /// eight, which four would half give away).</summary>
+    [JsonIgnore]
+    public FetchHeader Masked => new(Name, Prefix, Value.Length >= 8 ? Value[^4..] : "");
+
+    /// <summary>Without the value, so that a log line or an exception that prints the record shows none.</summary>
+    public override string ToString() => $"SiteHeader {{ Id = {Id}, Name = {Name}, Prefix = {Prefix} }}";
+}
+
+/// <summary>A site a person lets her agents fetch from (named sources and curl design §3.1): hosts as kept
+/// (<c>grafana.example.com</c>, <c>*.example.com</c>, <c>host:8443</c>), path prefixes (none for the whole host), her label,
+/// when she added it, and the headers sent to it.</summary>
+public sealed record Site(string Id, IReadOnlyList<string> Hosts, IReadOnlyList<string> Prefixes, string? Label, DateTime CreatedAt, IReadOnlyList<SiteHeader> Headers)
+{
+    /// <summary>The site as <c>curl inspect</c> may show it: headers masked.</summary>
+    public FetchSite View() => new(Label, Hosts, Prefixes, [.. Headers.Select(h => h.Masked)]);
+}
+
+/// <summary>A site as given: <see cref="HeaderInput.Value"/> null keeps the value of the header <see cref="HeaderInput.Id"/>
+/// names (an edit that changes name or prefix only).</summary>
+public sealed record SiteInput(IReadOnlyList<string> Hosts, IReadOnlyList<string> Prefixes, string? Label, IReadOnlyList<HeaderInput> Headers);
+
+public sealed record HeaderInput(string? Id, string Name, string Prefix, string? Value);
+
+/// <summary>A person's sites: none and <paramref name="Unopenable"/> when they are kept but don't open under this server's
+/// curl key; <paramref name="AnyHost"/>, whether she lets her agents fetch from any public site, only where the server offers it.</summary>
+public sealed record FetchSitesState(IReadOnlyList<Site> Sites, bool Unopenable, bool AnyHost);
+
+/// <summary>A site that breaks a rule of §3.1: the message says which, and never holds a header's value.</summary>
+public sealed class InvalidSiteException(string message) : Exception(message);
+
+/// <summary>Two changes to a person's sites at once kept crossing: 409, try again.</summary>
+public sealed class FetchSitesConflictException() : Exception("Your sites changed elsewhere at the same moment; try again.");
+
+/// <summary>
+/// The sites of a person (named sources and curl design §3.2): one document on her user document, sealed under her key
+/// from the server's curl key (<see cref="CurlKey"/>), hosts as well as headers, since which services someone uses is hers
+/// too. Sealed under the curl key, not the user key, so the fetcher can open them for any session or app of hers. When they
+/// don't open (the curl key changed) there are none: nothing is fetched with half-opened data, and the next site saved
+/// replaces them. The any-host choice is plain: it names nothing.
+/// </summary>
+public sealed class FetchSites(IMongoDatabase db, CurlKey key, IOptions<KumbuOptions> options, TimeProvider time, ILogger<FetchSites> log)
+{
+    public const int MaxSites = 100;
+    public const int MaxHosts = 32;
+    public const int MaxPrefixes = 32;
+    public const int MaxHeaders = 8;
+    public const int MaxValue = 4096;
+    public const int MaxLabel = 200;
+    private const int MaxPrefixLength = 1024;
+    private const int MaxNameLength = 128;
+    private const int Attempts = 16;
+
+    private static readonly HashSet<string> ForbiddenNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Host", "Connection", "Content-Length", "Transfer-Encoding", "TE", "Upgrade", "Cookie",
+    };
+
+    private IMongoCollection<UserDocument> Users { get; } = db.GetCollection<UserDocument>("users");
+
+    public async Task<FetchSitesState> ReadAsync(string userId, CancellationToken ct)
+    {
+        var user = await Users.Find(u => u.Id == userId).Project(u => new { u.FetchSites, u.FetchAnyHost }).FirstOrDefaultAsync(ct);
+        var sites = Open(userId, user?.FetchSites);
+        return new FetchSitesState(sites ?? [], sites is null, options.Value.Curl.AnyHost && user?.FetchAnyHost == true);
+    }
+
+    /// <summary>The site of hers <paramref name="url"/> matches (<see cref="Match"/>), with the headers to send; null for none.</summary>
+    public async Task<Site?> MatchAsync(string userId, Uri url, CancellationToken ct) => Match((await ReadAsync(userId, ct)).Sites, url);
+
+    /// <summary>Adds a site; <see cref="InvalidSiteException"/> when it breaks a rule. Over sites that don't open, it is the only one.</summary>
+    public async Task<Site> AddAsync(string userId, SiteInput input, CancellationToken ct)
+    {
+        var given = Normalise(input);
+        return (await ChangeAsync(userId, sites =>
+        {
+            if (sites.Count >= MaxSites) throw new InvalidSiteException($"You can keep at most {MaxSites} sites.");
+            var site = Build(NewId(16), given, time.GetUtcNow().UtcDateTime, []);
+            CheckOverlap(sites, site);
+            return ([.. sites, site], site);
+        }, ct))!;
+    }
+
+    /// <summary>Replaces site <paramref name="id"/>, keeping its id, its time and the values of headers sent without one;
+    /// null when there is no such site.</summary>
+    public Task<Site?> EditAsync(string userId, string id, SiteInput input, CancellationToken ct)
+    {
+        var given = Normalise(input);
+        return ChangeAsync(userId, sites =>
+        {
+            var index = sites.FindIndex(s => s.Id == id);
+            if (index < 0) return (null, null);
+            var site = Build(id, given, sites[index].CreatedAt, sites[index].Headers);
+            CheckOverlap([.. sites.Where(s => s.Id != id)], site);
+            var changed = sites.ToList();
+            changed[index] = site;
+            return (changed, site);
+        }, ct);
+    }
+
+    /// <summary>Removes site <paramref name="id"/>; false when there is no such site.</summary>
+    public async Task<bool> RemoveAsync(string userId, string id, CancellationToken ct) =>
+        await ChangeAsync(userId, sites => sites.Find(s => s.Id == id) is { } gone ? ([.. sites.Where(s => s != gone)], gone) : (null, null), ct) is not null;
+
+    public async Task SetAnyHostAsync(string userId, bool on, CancellationToken ct) =>
+        await Users.UpdateOneAsync(u => u.Id == userId,
+            on ? Builders<UserDocument>.Update.Set(u => u.FetchAnyHost, true) : Builders<UserDocument>.Update.Unset(u => u.FetchAnyHost),
+            cancellationToken: ct);
+
+    /// <summary>
+    /// The site <paramref name="url"/> matches: of those with a host that matches (its port, 443 if none, the URL's) and
+    /// a prefix it lies below (or none), the one with the most specific host, exact before wildcard and then the longer
+    /// suffix, and then the longest prefix. A wildcard <c>*.example.com</c> matches every subdomain at any depth, not
+    /// <c>example.com</c> itself.
+    /// </summary>
+    public static Site? Match(IEnumerable<Site> sites, Uri url)
+    {
+        var host = url.IdnHost.TrimEnd('.').ToLowerInvariant();
+        Site? best = null;
+        var bestRank = (Exact: -1, Suffix: -1, Prefix: -1);
+        foreach (var site in sites)
+        {
+            var prefix = LongestPrefix(site.Prefixes, url.AbsolutePath);
+            if (prefix < 0) continue;
+            foreach (var kept in site.Hosts)
+            {
+                var (name, port) = SplitPort(kept);
+                if (port != url.Port) continue;
+                (int Exact, int Suffix, int Prefix) rank;
+                if (name.StartsWith("*.", StringComparison.Ordinal))
+                {
+                    if (!host.EndsWith(name[1..], StringComparison.Ordinal)) continue;
+                    rank = (0, name.Length - 2, prefix);
+                }
+                else
+                {
+                    if (host != name) continue;
+                    rank = (1, name.Length, prefix);
+                }
+
+                if (rank.CompareTo(bestRank) > 0) (best, bestRank) = (site, rank);
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>The input as kept: hosts lower case and as punycode, without the default port; prefixes, label and headers
+    /// checked against §3.1. <see cref="InvalidSiteException"/> names the first rule broken.</summary>
+    public static SiteInput Normalise(SiteInput input)
+    {
+        var hosts = input.Hosts.Select(NormaliseHost).Distinct(StringComparer.Ordinal).ToList();
+        if (hosts.Count == 0) throw new InvalidSiteException("A site needs at least one host.");
+        if (hosts.Count > MaxHosts) throw new InvalidSiteException($"A site has at most {MaxHosts} hosts.");
+        var prefixes = input.Prefixes.Select(NormalisePrefix).Distinct(StringComparer.Ordinal).ToList();
+        if (prefixes.Count > MaxPrefixes) throw new InvalidSiteException($"A site has at most {MaxPrefixes} path prefixes.");
+        var headers = input.Headers.Select(NormaliseHeader).ToList();
+        if (headers.Count > MaxHeaders) throw new InvalidSiteException($"A site sends at most {MaxHeaders} headers.");
+        if (headers.GroupBy(h => h.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice)
+            throw new InvalidSiteException($"The header {twice.Key} is there twice.");
+        var label = input.Label?.Trim();
+        if (label is { Length: > MaxLabel }) throw new InvalidSiteException($"A label is at most {MaxLabel} characters.");
+        if (label is not null && label.Any(char.IsControl)) throw new InvalidSiteException("A label is one line of text.");
+        return new SiteInput(hosts, prefixes, string.IsNullOrEmpty(label) ? null : label, headers);
+    }
+
+    private static string NormaliseHost(string given)
+    {
+        var text = given.Trim();
+        var refused = new InvalidSiteException(
+            $"'{text}' isn't a host this can fetch from: a name such as grafana.example.com, or *.example.com for its subdomains, optionally with :port; no address, no path.");
+        if (text.Contains('[', StringComparison.Ordinal) || text.Count(c => c == ':') > 1) throw refused;
+        var port = 443;
+        if (text.LastIndexOf(':') is var colon and >= 0)
+        {
+            var digits = text[(colon + 1)..];
+            if (digits.Length is 0 or > 5 || !digits.All(char.IsAsciiDigit)) throw refused;
+            port = int.Parse(digits, CultureInfo.InvariantCulture);
+            if (port is < 1 or > 65535) throw refused;
+            text = text[..colon];
+        }
+
+        var wildcard = text.StartsWith("*.", StringComparison.Ordinal);
+        var name = (wildcard ? text[2..] : text).ToLowerInvariant();
+        if (name.Length == 0 || name.Contains('*', StringComparison.Ordinal) || name.EndsWith('.')) throw refused;
+        string ascii;
+        try
+        {
+            ascii = new IdnMapping { UseStd3AsciiRules = true }.GetAscii(name).ToLowerInvariant();
+        }
+        catch (ArgumentException)
+        {
+            throw refused;
+        }
+
+        var labels = ascii.Split('.');
+        if (ascii.Length > 253 || labels.Any(l => l.Length is 0 or > 63 || l[0] == '-' || l[^1] == '-' || !l.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-')))
+            throw refused;
+        // An address in any of its spellings (10.0.0.1, 2130706433, 0x7f.1): no top-level name is all digits.
+        if (IPAddress.TryParse(ascii, out _) || labels[^1].All(char.IsAsciiDigit) || labels[^1].StartsWith("0x", StringComparison.Ordinal))
+            throw refused;
+        // *.com would be every site under a top-level name.
+        if (wildcard && labels.Length < 2) throw refused;
+        return (wildcard ? "*." : "") + ascii + (port == 443 ? "" : $":{port.ToString(CultureInfo.InvariantCulture)}");
+    }
+
+    private static string NormalisePrefix(string given)
+    {
+        var prefix = given.Trim();
+        if (!prefix.StartsWith('/') || prefix.Length > MaxPrefixLength || prefix.Any(c => c is < '!' or > '~' or '?' or '#')
+            || prefix.Split('/').Any(s => s is "." or ".."))
+            throw new InvalidSiteException($"'{prefix}' isn't a path prefix: it starts with /, such as /api/v1/, without spaces, ? or #.");
+        return prefix;
+    }
+
+    private static HeaderInput NormaliseHeader(HeaderInput given)
+    {
+        var name = given.Name.Trim();
+        if (name.Length is 0 or > MaxNameLength || !name.All(IsTokenChar))
+            throw new InvalidSiteException($"'{name}' isn't a header name: letters, digits and !#$%&'*+-.^_`|~ only.");
+        if (ForbiddenNames.Contains(name) || name.StartsWith("Proxy-", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidSiteException($"The header {name} is the server's to send, not a site's.");
+        var prefix = given.Prefix.Trim();
+        if (prefix.Length > MaxValue || !prefix.All(IsPrintable))
+            throw new InvalidSiteException($"The prefix of {name} is printable ASCII on one line.");
+        if (given.Value is { } value && (value.Length is 0 or > MaxValue || !value.All(IsPrintable)))
+            throw new InvalidSiteException($"The value of {name} is 1 to {MaxValue} characters of printable ASCII on one line.");
+        return given with { Name = name, Prefix = prefix };
+    }
+
+    /// <summary>An RFC 9110 token character.</summary>
+    private static bool IsTokenChar(char c) => char.IsAsciiLetterOrDigit(c) || "!#$%&'*+-.^_`|~".Contains(c, StringComparison.Ordinal);
+
+    private static bool IsPrintable(char c) => c is >= ' ' and <= '~';
+
+    private static Site Build(string id, SiteInput given, DateTime createdAt, IReadOnlyList<SiteHeader> before)
+    {
+        var headers = given.Headers.Select(h =>
+        {
+            var old = h.Id is null ? null : before.FirstOrDefault(b => b.Id == h.Id);
+            var value = h.Value ?? old?.Value ?? throw new InvalidSiteException($"The header {h.Name} needs a value.");
+            return new SiteHeader(old?.Id ?? NewId(8), h.Name, h.Prefix, value);
+        }).ToList();
+        return new Site(id, given.Hosts, given.Prefixes, given.Label, createdAt, headers);
+    }
+
+    /// <summary>Two sites with one host and one prefix would leave a URL without a most specific site.</summary>
+    private static void CheckOverlap(IReadOnlyList<Site> others, Site site)
+    {
+        var taken = others.SelectMany(Keys).ToHashSet(StringComparer.Ordinal);
+        if (Keys(site).FirstOrDefault(taken.Contains) is { } clash)
+            throw new InvalidSiteException($"{clash} is already in another of your sites.");
+
+        static IEnumerable<string> Keys(Site s) => s.Hosts.SelectMany(h => s.Prefixes.Count == 0 ? [h] : s.Prefixes.Select(p => h + p));
+    }
+
+    private static int LongestPrefix(IReadOnlyList<string> prefixes, string path)
+    {
+        if (prefixes.Count == 0) return 0;
+        var longest = -1;
+        foreach (var p in prefixes)
+        {
+            var below = p.EndsWith('/') ? path.StartsWith(p, StringComparison.Ordinal) : path == p || path.StartsWith(p + "/", StringComparison.Ordinal);
+            if (below && p.Length > longest) longest = p.Length;
+        }
+
+        return longest;
+    }
+
+    private static (string Name, int Port) SplitPort(string kept) =>
+        kept.LastIndexOf(':') is var colon and >= 0 ? (kept[..colon], int.Parse(kept[(colon + 1)..], CultureInfo.InvariantCulture)) : (kept, 443);
+
+    private static string NewId(int bytes) => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(bytes));
+
+    /// <summary>Reads, changes and writes her sites, only over what it read: a write between read and write starts it again.
+    /// <paramref name="change"/> answers null for nothing to write, or the sites and the site to return.</summary>
+    private async Task<Site?> ChangeAsync(string userId, Func<List<Site>, (List<Site>? Sites, Site? Result)> change, CancellationToken ct)
+    {
+        var f = Builders<UserDocument>.Filter;
+        for (var i = 0; i < Attempts; i++)
+        {
+            var stored = await Users.Find(u => u.Id == userId).Project(u => u.FetchSites).FirstOrDefaultAsync(ct);
+            var (sites, result) = change(Open(userId, stored) ?? []);
+            if (sites is null) return null;
+            var written = await Users.UpdateOneAsync(
+                f.Eq(u => u.Id, userId) & f.Eq(u => u.FetchSites, stored),
+                sites.Count == 0 ? Builders<UserDocument>.Update.Unset(u => u.FetchSites) : Builders<UserDocument>.Update.Set(u => u.FetchSites, Seal(userId, sites)),
+                cancellationToken: ct);
+            if (written.MatchedCount == 1) return result;
+        }
+
+        throw new FetchSitesConflictException();
+    }
+
+    /// <summary>Her sites; none for none, and null when they don't open (logged by the exception's type only).</summary>
+    private List<Site>? Open(string userId, byte[]? sealedSites)
+    {
+        if (sealedSites is null) return [];
+        try
+        {
+            return JsonSerializer.Deserialize<List<Site>>(VaultCrypto.Open(key.ForUser(userId), sealedSites, Context(userId))) ?? [];
+        }
+        catch (Exception e) when (e is CryptographicException or JsonException)
+        {
+            log.LogWarning("The fetch sites of user {UserId} do not open under this server's curl key: {Reason}", userId, e.GetType().Name);
+            return null;
+        }
+    }
+
+    private byte[] Seal(string userId, List<Site> sites) =>
+        VaultCrypto.Seal(key.ForUser(userId), JsonSerializer.SerializeToUtf8Bytes(sites), Context(userId));
+
+    private static string Context(string userId) => $"fetch-sites:{userId}";
+}

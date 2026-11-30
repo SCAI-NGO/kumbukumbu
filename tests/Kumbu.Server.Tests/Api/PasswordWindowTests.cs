@@ -121,6 +121,9 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         "POST /api/skills/shared",
         "POST /api/skills/shared/{id}/update",
         "PUT /api/account/embeddings-key",
+        "POST /api/account/fetch-sites",
+        "PUT /api/account/fetch-sites/{id}",
+        "PUT /api/account/fetch-sites/any-host",
     ];
 
     private const string Reading = "reading: the session reads anyway";
@@ -184,6 +187,8 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["GET /api/account/calendar"] = Reading,
         ["PUT /api/account/calendar"] = "the calendar's time zone and week: preferences, they widen no access",
         ["GET /api/account/favourites"] = Reading,
+        ["GET /api/account/fetch-sites"] = Reading,
+        ["DELETE /api/account/fetch-sites/{id}"] = "removing a site only narrows where agents may fetch",
         ["PUT /api/account/favourites"] = "what the palette shows first: a preference, it widens no access",
         ["POST /api/vaults"] = "a new empty vault reaches nothing new",
         ["PUT /api/vaults/{vault}/embeddings"] = "deliberate exception, security-architecture.md",
