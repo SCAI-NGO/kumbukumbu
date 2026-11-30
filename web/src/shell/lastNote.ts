@@ -102,6 +102,7 @@ export function loadLastNote(userId: string, opened: Promise<void>): Promise<voi
 }
 
 export async function keepLastNote(userId: string, path: string): Promise<void> {
+  if (failed.has(path)) return;
   const at = page;
   useKept.setState({ [userId]: path });
   const key = keyOf(await userKey(userId));
@@ -131,6 +132,16 @@ export function forgetLastNoteOf(user: string): void {
   loading.clear();
 }
 
+/** Notes whose Read view failed to render in this page load: the app doesn't start in one of them again. */
+const failed = new Set<string>();
+
+/** The note failed to render: it is no longer kept for the next start (nor kept again in this page load). */
+export function noteFailed(userId: string | null, path: string): void {
+  failed.add(path);
+  const kept = userId ? useKept.getState()[userId] : null;
+  if (userId && (kept === path || kept === undefined)) void forgetLastNote(userId);
+}
+
 /**
  * The user whose start this page load has settled: the kept note opens once, when the app starts, and never on a
  * later `/` (the vaults asked for, another tab's note kept meanwhile).
@@ -144,6 +155,7 @@ export function settleStart(userId: string | null): void {
 export function startOver(): void {
   page++;
   settled = null;
+  failed.clear();
   useKept.setState({}, true);
   loading.clear();
 }

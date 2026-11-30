@@ -10,14 +10,20 @@ import { rawText } from "./format";
 
 const record = (v: unknown): Record<string, unknown> | null => (v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 
-/** The view's place in the base and its chart; null where the view isn't written there (a base without views). */
+/**
+ * The view's place in the base and its chart; null where the view isn't written there (a base without views) or can't
+ * be read as the app writes it (views through an alias, a view that is no map): the block then shows no chart.
+ */
 export function viewChart(yaml: string, view: string): { index: number; chart: ChartSettings | null } | null {
-  let index: number;
   try {
-    index = readViews(yaml).findIndex((v) => v.name === view);
+    return readChart(yaml, view);
   } catch {
     return null;
   }
+}
+
+function readChart(yaml: string, view: string): { index: number; chart: ChartSettings | null } | null {
+  const index = readViews(yaml).findIndex((v) => v.name === view);
   if (index < 0) return null;
   const raw = record(getIn(yaml, ["views", index, "chart"]));
   if (!raw) return { index, chart: null };

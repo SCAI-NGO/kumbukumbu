@@ -5,7 +5,7 @@ import { errorText } from "../api/error-text";
 import { noteUrl } from "../api/paths";
 import ParamForm from "../queries/ParamForm";
 import { readQuery } from "../queries/noteQuery";
-import { missingParam, searchOfArgs } from "../queries/params";
+import { argOf, missingParam, searchOfArgs } from "../queries/params";
 import type { ListedQuery } from "../queries/queryList";
 import { engineCheck } from "../queries/useQueryArgs";
 
@@ -21,11 +21,11 @@ export default function QueryRunForm({ query, onRun }: { query: ListedQuery; onR
   if (note.isError) return <p className="px-3 py-2.5 text-sm text-muted">{errorText(note.error)}</p>;
   if (params === null) return <p className="px-3 py-2.5 text-sm text-muted">Loading …</p>;
 
-  const errors = Object.fromEntries(params.map((p) => [p.name, tried || (values[p.name] ?? []).length > 0 ? engineCheck(p, values[p.name] ?? []) : null]));
+  const errors = Object.fromEntries(params.map((p) => [p.name, tried || (argOf(values, p.name)).length > 0 ? engineCheck(p, argOf(values, p.name)) : null]));
   const missing = missingParam(params, values);
   const run = () => {
     setTried(true);
-    if (missing !== null || params.some((p) => engineCheck(p, values[p.name] ?? []) !== null)) return;
+    if (missing !== null || params.some((p) => engineCheck(p, argOf(values, p.name)) !== null)) return;
     const search = searchOfArgs(params, values, new URLSearchParams()).toString();
     onRun(`${noteUrl(query.path)}${search ? `?${search}` : ""}`);
   };

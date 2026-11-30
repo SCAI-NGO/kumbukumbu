@@ -89,6 +89,23 @@ describe("replaceOutput", () => {
     expect(replaceOutput(note, 15, kept)).toBe(`\`\`\`python\n1\n\`\`\`\n\n${kept}\n\n| mine |\n| --- |\n| x |\n\n![mine](m.png)\n`);
   });
 
+  it("reads a long line after the output in linear time", () => {
+    const block = "```python\n1\n```";
+    const line = `![${"](".repeat(25_000)}`;
+    const note = `${block}\n\n\`\`\`output\n0\n\`\`\`\n${line}\n`;
+    const started = performance.now();
+    const written = replaceOutput(note, block.length, kept);
+    expect(performance.now() - started).toBeLessThan(200);
+    expect(written).toBe(`${block}\n\n${kept}\n\n${line}\n`);
+  });
+
+  it("takes only image links a keep writes, as whole lines", () => {
+    const before = "```python\n1\n```\n\n```output\n0\n```\n\n";
+    const taken = (line: string) => !replaceOutput(`${before}${line}\n<!-- end of output -->\n`, 15, kept).includes(line);
+    expect(["![a](b.png)", "  ![a](b.png) \t", "![](x)", "![a](b) and ![c](d)", "![a]()"].map(taken)).toEqual([true, true, true, true, true]);
+    expect(["    ![a](b.png)", "![a](b.png) x", "![a]", "[a](b.png)", "![a](b.png\r)"].map(taken)).toEqual([false, false, false, false, false]);
+  });
+
   it("a kept output without its marker loses only the fence", () => {
     const note = "```python\n1\n```\n\n```output\n0\n```\n\n| mine |\n| --- |\n| x |\n";
     expect(replaceOutput(note, 15, kept)).toBe(`\`\`\`python\n1\n\`\`\`\n\n${kept}\n\n| mine |\n| --- |\n| x |\n`);

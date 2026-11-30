@@ -22,9 +22,14 @@ export function niceTicks(min: number, max: number): number[] {
   const power = 10 ** Math.floor(Math.log10(rough));
   const f = rough / power;
   const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * power;
+  const first = Math.floor(min / step + 1e-9);
+  const count = Math.ceil(max / step - 1e-9) - first;
+  // A step below the values' precision can't be counted in (nor a span past a float's range): the two values are the ticks.
+  if (step < Math.max(Math.abs(min), Math.abs(max)) * Number.EPSILON || !(count <= 12)) return [min, max];
+  // `toFixed` takes up to 100 digits; a smaller step keeps its float noise.
   const digits = Math.max(0, -Math.floor(Math.log10(step)) + 1);
   const ticks: number[] = [];
-  for (let i = Math.floor(min / step + 1e-9); i <= Math.ceil(max / step - 1e-9); i++) ticks.push(Number((i * step).toFixed(digits)));
+  for (let k = 0; k <= count; k++) ticks.push(digits > 100 ? (first + k) * step : Number(((first + k) * step).toFixed(digits)));
   return ticks;
 }
 

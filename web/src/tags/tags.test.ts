@@ -19,6 +19,13 @@ describe("inline tags, as the server reads them", () => {
     ["%% #hidden %% #shown", ["shown"]],
   ])("%s", (text, expected) => expect(tags(text)).toEqual(expected));
 
+  it("reads a tag with a long run of slashes in linear time", () => {
+    const started = performance.now();
+    findTags(`#a${"/".repeat(100_000)}b #c///`);
+    expect(performance.now() - started).toBeLessThan(200);
+    expect(tags("#c/// #d/e/")).toEqual(["c", "d/e"]);
+  });
+
   it("gives where each tag stands", () => {
     expect(findTags("see #a and #b.")).toEqual([
       { tag: "a", start: 4, end: 6 },
