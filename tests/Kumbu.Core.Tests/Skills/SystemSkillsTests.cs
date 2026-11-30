@@ -160,9 +160,16 @@ public class SystemSkillsTests
         var text = Skill("synthesize-knowledge");
         Assert.Contains("end by offering to add the proposed links", text);
         Assert.Contains(
-            "8. When the user says yes to proposed links, add each to its source note in a sentence of its own that says what connects the two, with a link to the report, and give each edit a message naming the synthesis. Then mark them in the report as added, with the date; a link the user turns down stays there as proposed.",
+            "8. When the user says yes to proposed links, add each to its source note in a sentence of its own that says what connects the two, with a link to the report, and give each edit a message naming the synthesis.",
             text);
+        Assert.Contains("Then mark them in the report as added, with the date; a link the user turns down stays there as proposed.", text);
     }
+
+    [Fact]
+    public void Synthesize_knowledge_adds_a_link_to_a_shared_note_only_when_the_other_note_and_the_report_are_there_too() =>
+        Assert.Contains(
+            "Step 6's rule holds for each sentence too: a source note in a vault shared with others gets it only if the other note and the report are in that vault; otherwise leave that link proposed and tell the user why.",
+            Skill("synthesize-knowledge"));
 
     [Fact]
     public void Synthesize_knowledge_searches_a_shared_starting_notes_vault_only_unless_asked() =>
