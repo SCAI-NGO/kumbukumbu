@@ -314,6 +314,8 @@ app.Use(ApiPaths.RefuseDotSegmentsAsync);
 // hashed files under /assets never change. Before routing: static files need no caller.
 var webContentTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
 webContentTypes.Mappings[".wasm"] = "application/wasm"; // streaming compilation needs it (Pyodide, Argon2id)
+// Pyodide's packages are wheels, zip archives; without a type the static files middleware answers 404.
+webContentTypes.Mappings[".whl"] = "application/zip";
 var webApp = new StaticFileOptions
 {
     ContentTypeProvider = webContentTypes,
