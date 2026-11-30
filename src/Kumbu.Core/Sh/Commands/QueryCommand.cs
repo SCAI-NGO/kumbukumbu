@@ -19,8 +19,11 @@ public sealed record ListedQuery(VaultPath Path, string Title, string? Sentence,
 /// calls them as it finds notes. A query runs over every file of its own vault, as Obsidian's Bases do (bases spec
 /// 2026-11-25 §1): its notes, archived ones too, typed by their YAML and the vault's declared types (bases-without-
 /// obsidian-bugs spec §2 item 4), and its other files.</summary>
-public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZone zone, ISearchIndex search, AttachmentWriter? files = null) : ICommand
+public sealed partial class QueryCommand(
+    INoteStore notes, Func<DateTime> now, ICallerZone zone, ISearchIndex search, AttachmentWriter? files = null, IHeavyCalls? heavy = null) : ICommand
 {
+    internal const string Busy = "query: the server is busy running queries; try again in a moment";
+
     private const string TypesFile = ".obsidian/types.json";
 
     private static readonly Option[] ExecuteSpec = [new(null, "view", TakesValue: true), new(null, "param", TakesValue: true)];
@@ -173,8 +176,8 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
         {
             "ls" => await LsAsync(rest, ct),
             "inspect" => await InspectAsync(rest, ct),
-            "execute" => await ExecuteAsync(rest, ct),
-            "check" => await CheckAsync(rest, ct),
+            "execute" => await HeavyAsync(() => ExecuteAsync(rest, ct), ct),
+            "check" => await HeavyAsync(() => CheckAsync(rest, ct), ct),
             "properties" => await PropertiesAsync(rest, ct),
             var other => ShellResult.Error(
                 $"query: {other} is not a form of query: ls, inspect, execute, check or properties (help query)"),
@@ -225,6 +228,15 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
         output.Add($"Views: {(query.ViewNames.Count > 0 ? string.Join(", ", query.ViewNames) : "one table of every note")}");
         output.Add($"Run it: query execute {SectionLookup.Quote(path)}" + string.Concat(query.Params.Where(p => p.Required).Select(p => $" --param {p.Name}=<{Query.Name(p.Type)}>")));
         return ShellResult.Ok(Lines.Join(output));
+    }
+
+    // A run and a check read the whole vault and evaluate text its writers chose: each takes one of the caller's places of
+    // the calls that cost seconds of CPU, as a run from the app does (POST …/query), so an agent can't start many at once.
+    private async Task<ShellResult> HeavyAsync(Func<Task<ShellResult>> work, CancellationToken ct)
+    {
+        using var place = heavy is null ? null : await heavy.TryStartAsync(ct);
+        if (heavy is not null && place is null) return ShellResult.Error(Busy);
+        return await work();
     }
 
     private async Task<ShellResult> ExecuteAsync(List<string> args, CancellationToken ct)
@@ -297,7 +309,7 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
         var (result, query, vault, types) = await RunAsync(path, note, view, arguments, rows, ct, block, sort);
         var files = vault.Keys.Select(n => n.Path).ToHashSet(StringComparer.Ordinal);
         var run = QueryRun.From(result, query.ViewNames, files.Contains);
-        return run with { Warnings = [.. run.Warnings, .. MismatchWarnings(query, vault, types)] };
+        return run with { Warnings = [.. run.Warnings, .. MismatchWarnings(query, vault, types, ct)] };
     }
 
     // One run, for the shell and the app alike: the vault read with its declared types, the query note as this with its
@@ -363,7 +375,10 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
             var warnings = problems.SelectMany(p => p.Warnings.Select(w => $"view {p.View ?? "(the table)"}: {Says(w.Code, w.Message, w.Expression, w.Position)}")).ToList();
             if (query.Meaning is { } meaning) warnings.AddRange(await ShadowedAsync(path, meaning.As, ct));
             var types = await TypesAsync(path.Segments[0], ct);
-            warnings.AddRange(Mismatched(query, await VaultAsync(path, types, noteTimes: false, ct), types));
+            var typesFile = VaultPath.Root.Child(path.Segments[0]).Child(".obsidian").Child("types.json");
+            if (await StoreAttachments.GetAsync(notes, typesFile, ct) is { Current.Size: > PropertyTypes.MaxBytes })
+                warnings.Add($"types-too-large: {typesFile.Value} is larger than {PropertyTypes.MaxBytes / 1024} KB, so none of its types are read");
+            warnings.AddRange(Mismatched(query, await VaultAsync(path, types, noteTimes: false, ct), types, ct));
             // Warnings leave a query that runs: each names what gives an error value in the cells it touches.
             if (problems.Any(p => p.Error is not null))
                 return ShellResult.Error(Lines.Join(problems.Where(p => p.Error is not null).Select(p => $"query: {path.Value}: view {p.View ?? "(the table)"}: {Says(p.Error!)}")
@@ -397,21 +412,34 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
     // change its rows, so it isn't told.
     private const int MismatchedShown = 20;
 
+    // Whether the query mentions a property walks the whole base: asked once for each name, not for each value, and the
+    // caller's token looked at for each note, as the rows do.
     private static List<(string Property, PropertyType Type, List<(QueryNote Note, VaultPath Path, Value Value)> Notes)> Mismatches(
-        Query query, Dictionary<QueryNote, VaultPath> vault, IReadOnlyDictionary<string, PropertyType> types) =>
-        vault
-            .SelectMany(file => file.Key.Properties.Values
-                .Select(p => (Name: p.Key, Type: PropertyTypes.Of(p.Key, types), p.Value, Note: file.Key, Path: file.Value))
-                .Where(p => p.Type is { } type && !Properties.Fits(p.Value, type)))
-            .Where(p => query.Mentions(p.Name))
+        Query query, Dictionary<QueryNote, VaultPath> vault, IReadOnlyDictionary<string, PropertyType> types, CancellationToken ct)
+    {
+        var mentioned = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var found = new List<(string Name, PropertyType? Type, Value Value, QueryNote Note, VaultPath Path)>();
+        foreach (var (note, path) in vault)
+        {
+            ct.ThrowIfCancellationRequested();
+            foreach (var (name, value) in note.Properties.Values)
+            {
+                if (PropertyTypes.Of(name, types) is not { } type || Properties.Fits(value, type)) continue;
+                if (!mentioned.TryGetValue(name, out var mentions)) mentioned[name] = mentions = query.Mentions(name);
+                if (mentions) found.Add((name, type, value, note, path));
+            }
+        }
+
+        return found
             .OrderBy(p => p.Path.Value, TextOrder.Default)
             .GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
             .OrderBy(g => g.Key, TextOrder.Default)
             .Select(g => (g.Key, g.First().Type!.Value, g.Select(p => (p.Note, p.Path, p.Value)).ToList()))
             .ToList();
+    }
 
-    private static IEnumerable<string> Mismatched(Query query, Dictionary<QueryNote, VaultPath> vault, IReadOnlyDictionary<string, PropertyType> types) =>
-        Mismatches(query, vault, types).Select(m =>
+    private static IEnumerable<string> Mismatched(Query query, Dictionary<QueryNote, VaultPath> vault, IReadOnlyDictionary<string, PropertyType> types, CancellationToken ct) =>
+        Mismatches(query, vault, types, ct).Select(m =>
         {
             var notes = m.Notes.Count == 1 ? "1 note has" : $"{m.Notes.Count:N0} notes have";
             // The property's name and the values are a note's text: each on one line, and short.
@@ -423,8 +451,8 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
         });
 
     // The same for a run as the app receives it, so its badge can tell them: the notes by their path in the vault, as its rows.
-    private static IEnumerable<RunWarning> MismatchWarnings(Query query, Dictionary<QueryNote, VaultPath> vault, IReadOnlyDictionary<string, PropertyType> types) =>
-        Mismatches(query, vault, types).Select(m => new RunWarning(
+    private static IEnumerable<RunWarning> MismatchWarnings(Query query, Dictionary<QueryNote, VaultPath> vault, IReadOnlyDictionary<string, PropertyType> types, CancellationToken ct) =>
+        Mismatches(query, vault, types, ct).Select(m => new RunWarning(
             "type-mismatch",
             $"{m.Property}: {(m.Notes.Count == 1 ? "1 value isn't" : $"{m.Notes.Count:N0} values aren't")} a {Query.Name(m.Type)}",
             null, m.Property, null,
@@ -500,6 +528,8 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
         var path = VaultPath.Root.Child(vault).Child(".obsidian").Child("types.json");
         var stored = await StoreAttachments.GetAsync(notes, path, ct);
         if (stored is not null && stored.Current.MediaType != AttachmentFormat.TextMediaType) return ShellResult.Error($"query: {path.Value} isn't a text file");
+        if (stored is not null && stored.Current.Size > PropertyTypes.MaxBytes)
+            return ShellResult.Error($"query: {path.Value}: types.json is larger than {PropertyTypes.MaxBytes / 1024} KB. Obsidian's file is a map with a map of types; fix it first.");
         string json;
         try
         {
@@ -629,11 +659,13 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
 
     private Task<IReadOnlyDictionary<string, PropertyType>> TypesAsync(string vault, CancellationToken ct) => DeclaredTypesAsync(notes, vault, ct);
 
-    /// <summary>The types the vault's .obsidian/types.json declares; none when it has none, or it isn't text.</summary>
+    /// <summary>The types the vault's .obsidian/types.json declares; none when it has none, it isn't text, or it is larger
+    /// than <see cref="PropertyTypes.MaxBytes"/> (<c>query check</c> tells).</summary>
     public static async Task<IReadOnlyDictionary<string, PropertyType>> DeclaredTypesAsync(INoteReader notes, string vault, CancellationToken ct)
     {
         var path = VaultPath.Root.Child(vault).Child(".obsidian").Child("types.json");
-        if (await StoreAttachments.GetAsync(notes, path, ct) is not { Current: var state } || state.MediaType != AttachmentFormat.TextMediaType) return PropertyTypes.None;
+        if (await StoreAttachments.GetAsync(notes, path, ct) is not { Current: var state } || state.MediaType != AttachmentFormat.TextMediaType
+            || state.Size > PropertyTypes.MaxBytes) return PropertyTypes.None;
         return await StoreAttachments.ReadBytesAsync(notes, path, state, ct) is { } bytes ? PropertyTypes.Read(StoreAttachments.Text(bytes)) : PropertyTypes.None;
     }
 

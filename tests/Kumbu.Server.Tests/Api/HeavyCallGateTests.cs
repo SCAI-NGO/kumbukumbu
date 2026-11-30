@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Net;
 using Kumbu.Server.Api;
+using ModelContextProtocol.Client;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -126,5 +127,61 @@ public sealed class HeavyCallGateTests(KumbuAppFactory app)
         });
 
         Assert.Contains("similar: the server is busy comparing notes; try again in a moment", answer);
+    }
+
+    [Fact]
+    public async Task Sh_query_execute_and_check_say_the_server_is_busy_while_the_accounts_place_is_taken()
+    {
+        var alice = await RestClient.NewAsync(Api, "Home");
+        await alice.CreateAsync("Due.md", "---\ntype: query\n---\n```base\nviews:\n  - type: table\n    name: All\n```\n");
+
+        var answers = new List<string>();
+        await WhileTakenAsync(alice, async () =>
+        {
+            foreach (var command in new[] { "query execute /Home/Due.md", "query check /Home/Due.md" })
+            {
+                using var response = await alice.SendAsync(HttpMethod.Post, "/api/console", new { call = "sh", command });
+                answers.Add(await response.Content.ReadAsStringAsync(Ct));
+            }
+        });
+
+        Assert.All(answers, a => Assert.Contains("query: the server is busy running queries; try again in a moment", a));
+        using var after = await alice.SendAsync(HttpMethod.Post, "/api/console", new { call = "sh", command = "query check /Home/Due.md" });
+        Assert.Contains("ok", await after.Content.ReadAsStringAsync(Ct));
+    }
+
+    [Fact]
+    public async Task The_property_overview_is_busy_while_the_accounts_place_is_taken()
+    {
+        var alice = await RestClient.NewAsync(Api, "Home");
+        await alice.CreateAsync("plan.md", "---\nstatus: open\n---\n# Plan\n");
+
+        await WhileTakenAsync(alice, () => BusyAsync(alice, "/api/vaults/Home/properties"));
+
+        await OkAsync(alice, "/api/vaults/Home/properties");
+    }
+
+    [Fact]
+    public async Task The_replace_tool_says_the_server_is_busy_while_the_callers_place_is_taken()
+    {
+        await using var client = await app.ConnectAsync();
+        var gate = app.Services.GetRequiredService<HeavyCallGate>();
+        var wait = gate.Wait;
+        gate.Wait = TimeSpan.Zero;
+        ModelContextProtocol.Protocol.CallToolResult result;
+        try
+        {
+            // The dev token's place is the server's own.
+            using var held = await gate.TryStartAsync("", Ct);
+            Assert.NotNull(held);
+            result = await client.CallToolAsync("replace", new Dictionary<string, object?> { ["path"] = "/Demo", ["old_text"] = "Hecate", ["new_text"] = "Selene" }, cancellationToken: Ct);
+        }
+        finally
+        {
+            gate.Wait = wait;
+        }
+
+        Assert.True(result.IsError);
+        Assert.Contains("replace: the server is busy; try again in a moment", string.Concat(result.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>().Select(c => c.Text)));
     }
 }

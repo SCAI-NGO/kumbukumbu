@@ -906,6 +906,8 @@ public sealed partial class Evaluator
             "contains" or "containsAll" or "containsAny" => Math.Max(1, arguments.Count),
             // A comparison costs less than a step: a quarter. A median sorts the numbers.
             "sort" or "median" => 1 + (int)Math.Log2(items + 1) / 4,
+            // These go through a text character by character, at some four times the cost of reading it: measured.
+            "title" or "reverse" or "split" when target is TextValue => 4,
             _ => 1,
         };
         Step((items + Work(target)) * times + arguments.Sum(Work) + (name is "format" or "relative" or "toFixed" ? Calendar : 0), at);
@@ -966,10 +968,10 @@ public sealed partial class Evaluator
             (ObjectValue o, "keys") => new ListValue(o.Values.Keys.Select(k => (Value)new TextValue(k)).ToList()),
             (ObjectValue o, "values") => new ListValue(o.Values.Values.ToList()),
             (LinkValue l, "asFile") => Vault(scope).File(l.Path) is { } file ? new FileValue(file) : NullValue.Instance,
-            (LinkValue l, "linksTo") => Vault(scope).File(l.Path) is { } file ? Bool(LinksTo(file, Argument(0), scope)) : new BooleanValue(false),
+            (LinkValue l, "linksTo") => Vault(scope).File(l.Path) is { } file ? Bool(LinksTo(file, Argument(0), scope, at)) : new BooleanValue(false),
             (FileValue f, "asLink") => new LinkValue(f.Note.Path, Argument(0) is NullValue ? null : Display(Argument(0))),
-            (FileValue f, "hasLink") => Bool(LinksTo(f.Note, Argument(0), scope)),
-            (FileValue f, "hasTag") => new BooleanValue(arguments.OfType<TextValue>().Any(a => HasTag(f.Note, a.Text))),
+            (FileValue f, "hasLink") => Bool(LinksTo(f.Note, Argument(0), scope, at)),
+            (FileValue f, "hasTag") => HasTags(f.Note, arguments, at),
             (FileValue f, "inFolder") => Bool(TextArgument(0) is { } folder ? InFolder(f.Note.Path, folder) : null),
             (FileValue f, "hasProperty") => Bool(TextArgument(0) is { } p ? f.Note.Properties.Values.ContainsKey(p) : null),
             (RegexValue r, "matches") => Bool(TextArgument(0) is { } s ? Matches(r, s, at) : null),
@@ -977,8 +979,9 @@ public sealed partial class Evaluator
         };
     }
 
-    // Whether the note links to a file, a link's file or a path read as a link from it; null for anything else.
-    private bool? LinksTo(QueryNote note, Value other, Scope scope)
+    // Whether the note links to a file, a link's file or a path read as a link from it; null for anything else. Its links
+    // are read as a list's items are: a step for each 64.
+    private bool? LinksTo(QueryNote note, Value other, Scope scope, Expr at)
     {
         var vault = Vault(scope);
         var path = other switch
@@ -989,7 +992,10 @@ public sealed partial class Evaluator
             TextValue t => Wikilink(t.Text) is var (target, _) ? vault.Resolve(note, target) ?? target : null,
             _ => null,
         };
-        return path is null ? null : vault.LinksOf(note).Any(l => l.Path == path);
+        if (path is null) return null;
+        var links = vault.LinksOf(note);
+        Step(links.Count / 64, at);
+        return links.Any(l => l.Path == path);
     }
 
     // JavaScript's Math.round: halves go up, so -2.5 rounds to -2.
@@ -1100,8 +1106,7 @@ public sealed partial class Evaluator
         foreach (var found in Matches(text, pattern, pattern is TextValue || ((RegexValue)pattern).Global, at))
         {
             result.Append(text, done, found.Index - done);
-            Substitute(result, by.Text, text, found);
-            if (result.Length > MaxSize) throw TooLarge(at);
+            if (!Substitute(result, by.Text, text, found)) throw TooLarge(at);
             done = found.Index + found.Text.Length;
         }
 
@@ -1109,11 +1114,13 @@ public sealed partial class Evaluator
         return new TextValue(result.ToString());
     }
 
-    // JavaScript's GetSubstitution: $$, $&, $`, $', $1 to $99 and $<name>; anything else stays as written.
-    private static void Substitute(StringBuilder into, string template, string text, Found found)
+    // JavaScript's GetSubstitution: $$, $&, $`, $', $1 to $99 and $<name>; anything else stays as written. False, with the
+    // rest left out, once the text grows past MaxSize: looked at before each part, as $' alone may be the whole text.
+    private static bool Substitute(StringBuilder into, string template, string text, Found found)
     {
         for (var i = 0; i < template.Length; i++)
         {
+            if (into.Length > MaxSize) return false;
             var next = i + 1 < template.Length ? template[i + 1] : '\0';
             if (template[i] != '$' || next == '\0')
             {
@@ -1148,6 +1155,8 @@ public sealed partial class Evaluator
                     continue;
             }
         }
+
+        return into.Length <= MaxSize;
     }
 
     // JavaScript's split: by a text (the empty one splits every character) or a regular expression, whose groups join the
@@ -1255,12 +1264,21 @@ public sealed partial class Evaluator
         return new TextValue($"{sign}{written[..^(int)f]}.{written[^(int)f..]}");
     }
 
-    // A tag holds its nested tags: "project" finds #project/kumbu, not #projects.
+    // Whether the note carries one of the tags asked for. A tag holds its nested tags: "project" finds #project/kumbu, not
+    // #projects. The note's tags are read once for each tag asked for, as a list's items are: a step for each 64.
+    private BooleanValue HasTags(QueryNote note, IReadOnlyList<Value> arguments, Expr at)
+    {
+        var asked = arguments.OfType<TextValue>().ToList();
+        Step((long)note.Tags.Count * asked.Count / 64, at);
+        return new BooleanValue(asked.Any(a => HasTag(note, a.Text)));
+    }
+
     private static bool HasTag(QueryNote note, string tag)
     {
         tag = "#" + tag.TrimStart('#');
+        var nested = tag + "/";
         return note.Tags.Any(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase)
-                                  || t.StartsWith(tag + "/", StringComparison.OrdinalIgnoreCase));
+                                  || t.StartsWith(nested, StringComparison.OrdinalIgnoreCase));
     }
 
     private static bool InFolder(string path, string folder)

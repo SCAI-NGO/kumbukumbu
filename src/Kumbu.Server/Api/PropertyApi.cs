@@ -127,11 +127,19 @@ public static class PropertyApi
         };
     }
 
-    /// <summary>Every property of the vault's notes, read as <c>query properties</c> reads them: the archive and dot
-    /// folders left out, as a query leaves them out; most notes first, then by name.</summary>
-    private static async Task<Ok<PropertyView[]>> ListAsync(string vault, INoteStore store, EncryptedNoteStore sealedStore, CancellationToken ct)
+    /// <summary>How many properties the overview lists: far more than a vault uses, and a bound on the answer when its
+    /// notes hold names by the thousand.</summary>
+    internal const int MaxListed = 1000;
+
+    /// <summary>The properties of the vault's notes, read as <c>query properties</c> reads them: the archive and dot
+    /// folders left out, as a query leaves them out; most notes first, then by name; the first <see cref="MaxListed"/>.
+    /// It reads every note of the vault, so it takes one of the places of the calls that cost seconds of CPU
+    /// (<see cref="HeavyCallGate"/>).</summary>
+    private static async Task<Ok<PropertyView[]>> ListAsync(
+        string vault, INoteStore store, EncryptedNoteStore sealedStore, HeavyCallGate gate, RequestCaller caller, CancellationToken ct)
     {
         var root = ApiPaths.Parse(vault, null, note: false);
+        using var place = await gate.StartAsync(caller.User?.Id ?? "", ct);
         var (_, notes) = await NoteApi.ReadScopeAsync(root.Value, store, ct);
         var declared = await QueryCommand.DeclaredTypesAsync(store, root.Segments[0], ct);
         var progress = await sealedStore.SemanticProgressAsync(root, ct) ?? throw ApiErrors.NotFound($"There is no vault '{root.Segments[0]}'.");
@@ -140,6 +148,7 @@ public static class PropertyApi
             .Select(n => (string.Join('/', n.Path.Segments.Skip(1)), n.Content));
 
         return TypedResults.Ok(PropertyOverview.Of(inVault, declared)
+            .Take(MaxListed)
             .Select(p => new PropertyView(
                 p.Name,
                 p.Declared is { } type ? Query.Name(type) : null,

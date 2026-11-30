@@ -53,7 +53,7 @@ public sealed class Shell
             new Csv(notes, marks),
             new Semsearch(notes, search ?? new Search.NoSearchIndex(), pixels, marks), new Similar(notes, search ?? new Search.NoSearchIndex(), mover.Time, heavy, marks),
             new Html(notes), new Xml(notes),
-            new QueryCommand(notes, _now, _zone, search ?? new Search.NoSearchIndex(), files),
+            new QueryCommand(notes, _now, _zone, search ?? new Search.NoSearchIndex(), files, heavy),
             .. pixels is null ? Array.Empty<ICommand>() : [new Img(notes, pixels), new PdfCommand(notes, pixels)],
             .. pixels is null || files is null ? Array.Empty<ICommand>() : [new PdfImages(notes, pixels, files, mover.Time)],
             new History(notes, () => writer.Now, labels), new Blame(notes, labels), new DiffCommand(notes, _checkpoints, labels, marks), new Restore(writer, _checkpoints, files),

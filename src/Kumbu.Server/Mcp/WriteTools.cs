@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.ComponentModel;
 using Kumbu.Core.Notes;
+using Kumbu.Core.Search;
 using Kumbu.Core.Sh;
 using Kumbu.Server.Metrics;
 using ModelContextProtocol.Protocol;
@@ -66,6 +67,7 @@ public static class WriteTools
     [McpServerTool(Name = "replace", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false), Description(Manual.ReplaceDescription)]
     public static async Task<CallToolResult> Replace(
         Replacer replacer,
+        IHeavyCalls heavy,
         DeepLinks links,
         [Description("A vault, folder or note to replace in, e.g. /Work or /Work/projects")] string path,
         [Description("The text to find, literally and case-sensitive; with regex, a regular expression")] string old_text,
@@ -76,5 +78,18 @@ public static class WriteTools
         [Description("Read old_text as a .NET regular expression; ^ and $ match at each line")] bool regex = false,
         [Description("Match regardless of case")] bool ignore_case = false,
         CancellationToken ct = default) =>
-        await ToolResult.RunAsync(KumbuMetrics.Tool.Replace, () => replacer.RunAsync(path, old_text, new_text, word, plan, ct, message, regex, ignore_case), links);
+        await ToolResult.RunAsync(KumbuMetrics.Tool.Replace, () => ReplaceAsync(replacer, heavy, path, old_text, new_text, word, plan, message, regex, ignore_case, ct), links);
+
+    internal const string ReplaceBusy = "replace: the server is busy; try again in a moment";
+
+    // A preview and an apply read every note below the path: each takes one of the caller's places of the calls that cost
+    // seconds of CPU, as the web app's replace does.
+    private static async Task<ShellResult> ReplaceAsync(
+        Replacer replacer, IHeavyCalls heavy, string path, string old_text, string new_text, bool word, string? plan, string? message, bool regex, bool ignore_case,
+        CancellationToken ct)
+    {
+        using var place = await heavy.TryStartAsync(ct);
+        if (place is null) return ShellResult.Error(ReplaceBusy);
+        return await replacer.RunAsync(path, old_text, new_text, word, plan, ct, message, regex, ignore_case);
+    }
 }
