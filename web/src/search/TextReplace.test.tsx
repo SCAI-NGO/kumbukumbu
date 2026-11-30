@@ -107,6 +107,7 @@ async function openText(path = "/notes/Work/Projects/plan.md") {
 async function replacing() {
   await openText();
   await userEvent.type(findField(), "old");
+  await userEvent.click(within(sheet()).getByRole("button", { name: "Replace" }));
   await userEvent.type(replaceField(), "new");
   await within(sheet()).findByRole("checkbox", { name: "/Work/a.md" });
 }
@@ -157,6 +158,41 @@ describe("find and replace across a vault", () => {
     expect([...sheet().querySelectorAll("mark")].map((m) => m.textContent)).toEqual(["old", "old"]);
     // No replacement, nothing to tick.
     expect(within(sheet()).queryByRole("checkbox")).toBeNull();
+    expect(within(sheet()).queryByRole("textbox", { name: "Replace with" })).toBeNull();
+  });
+
+  it("the Replace row opens from its button, and an empty replacement deletes the matches", async () => {
+    const { previews, applied } = api();
+    await openText();
+    await userEvent.type(findField(), "old");
+    await within(sheet()).findByText("2 matches in 2 notes");
+    const toggle = within(sheet()).getByRole("button", { name: "Replace" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(replaceField()).toHaveValue("");
+    // Open with nothing typed: a replace with nothing, with its plan and checkboxes.
+    await within(sheet()).findByRole("checkbox", { name: "/Work/a.md" });
+    expect(previews.at(-1)).toMatchObject({ find: "old", replace: "" });
+    await userEvent.click(within(sheet()).getByRole("button", { name: "Replace in 2 notes" }));
+    await screen.findByText("Replaced 12 in 4 notes");
+    expect(applied[0]).toMatchObject({ replace: "", notes: ["/Work/a.md", "/Work/Projects/b.md"] });
+    // Closed again, a plain find.
+    await userEvent.click(toggle);
+    await waitFor(() => expect(previews.at(-1)).toMatchObject({ replace: null }));
+    expect(within(sheet()).queryByRole("checkbox")).toBeNull();
+  });
+
+  it("Ctrl+Shift+F again, with Text mode open, takes the focus back to Find with its text selected", async () => {
+    api();
+    await openText();
+    await userEvent.type(findField(), "old");
+    await userEvent.click(within(sheet()).getByRole("button", { name: "Replace" }));
+    expect(replaceField()).toHaveFocus();
+    await pressFindVault();
+    const field = findField() as HTMLInputElement;
+    expect(field).toHaveFocus();
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, 3]);
   });
 
   it("results group by note with a labelled checkbox each, ticked", async () => {

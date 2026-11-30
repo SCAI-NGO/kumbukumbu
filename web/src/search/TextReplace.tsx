@@ -15,12 +15,14 @@ const SHOWN_MS = 8_000;
 const fieldClass =
   "h-12 min-w-0 flex-1 rounded-full border border-line bg-surface px-4 text-[16px] text-text outline-none placeholder:text-muted focus:border-accent aria-invalid:border-warning [&::-webkit-search-cancel-button]:hidden";
 
+const replaceToggleClass = "min-h-11 flex-none rounded-full border px-3.5 text-[13px] focus-visible:outline-2 focus-visible:outline-accent";
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * The search sheet's Text mode (find and replace spec, the vault find and replace): every match of the query in a vault
- * or a folder, by note; with a replacement, each line before and after and a checkbox per note, all ticked, and
- * "Replace in N notes" to apply the ticked ones in one batch. The query is the sheet's; `chips` are its mode chips.
+ * or a folder, by note; with the Replace row open, each line before and after and a checkbox per note, all ticked,
+ * and "Replace in N notes" to apply the ticked ones in one batch (an empty replacement deletes). The query is the sheet's; `chips` are its mode chips.
  */
 export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpen(path: string, line: number): void }) {
   const id = useId();
@@ -31,6 +33,8 @@ export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpe
   const vaults = useVaults({ passive: true }).data;
   const field = useRef<HTMLInputElement>(null);
   const [toggles, setToggles] = useState(readToggles);
+  // The Replace row, opened by its button: while it is open the replacement is sent, an empty one deleting the matches.
+  const [replacing, setReplacing] = useState(false);
   const [replacement, setReplacement] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -45,8 +49,8 @@ export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpe
   const compiled = find ? compile(find, { ignoreCase: !toggles.matchCase, word: toggles.word, regex: toggles.regex }) : null;
   const error = compiled && !(compiled instanceof RegExp) ? compiled.error : null;
   const replacementError = toggles.regex ? checkReplacement(replacement) : null;
-  // A replacement once one is typed; a find only before, and while the replacement can't be understood.
-  const replace = replacement !== "" && !replacementError ? replacement : null;
+  // A find only while the row is closed, and while the replacement can't be understood.
+  const replace = replacing && !replacementError ? replacement : null;
   const request = scope && find && !error ? { path: scope, find, replace, regex: toggles.regex, ignoreCase: !toggles.matchCase, word: toggles.word } : null;
   const preview = useReplacePreview(request);
   const data = preview.data;
@@ -63,7 +67,10 @@ export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpe
     setUnticked({ plan: data!.plan, paths });
   };
 
-  useEffect(() => field.current?.focus(), []);
+  useEffect(() => {
+    field.current?.focus();
+    field.current?.select();
+  }, []);
 
   const changed = () => setProblem(null);
   const setToggle = (key: keyof Toggles) => {
@@ -125,6 +132,7 @@ export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpe
               type="search"
               aria-label="Find"
               data-autofocus
+              data-text-find
               value={find}
               onChange={(e) => {
                 setFind(e.target.value);
@@ -143,35 +151,52 @@ export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpe
           <Toggle name="Match case" icon={CaseSensitive} on={toggles.matchCase} onClick={() => setToggle("matchCase")} />
           <Toggle name="Whole word" icon={WholeWord} on={toggles.word} onClick={() => setToggle("word")} />
           <Toggle name="Regular expression" icon={Regex} on={toggles.regex} onClick={() => setToggle("regex")} />
+          <button
+            type="button"
+            aria-expanded={replacing}
+            aria-controls={replacing ? `${id}-replace-row` : undefined}
+            onClick={() => {
+              setReplacing(!replacing);
+              changed();
+            }}
+            className={`${replaceToggleClass} ${replacing ? "border-accent bg-accent/15 text-accent-text" : "border-line text-text-body"}`}
+          >
+            Replace
+          </button>
         </div>
         {error && (
           <p id={`${id}-error`} className="px-4 text-sm text-warning">
             {error}
           </p>
         )}
-        <label htmlFor={`${id}-replace`} className="sr-only">
-          Replace with
-        </label>
-        <input
-          id={`${id}-replace`}
-          value={replacement}
-          onChange={(e) => {
-            setReplacement(e.target.value);
-            changed();
-          }}
-          aria-invalid={replacementError ? true : undefined}
-          aria-describedby={replacementError ? `${id}-replace-error` : undefined}
-          placeholder="Replace with"
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          className={fieldClass}
-        />
-        {replacementError && (
-          <p id={`${id}-replace-error`} className="px-4 text-sm text-warning">
-            {replacementError}
-          </p>
+        {replacing && (
+          <div id={`${id}-replace-row`} className="flex flex-col gap-2.5">
+            <label htmlFor={`${id}-replace`} className="sr-only">
+              Replace with
+            </label>
+            <input
+              autoFocus
+            id={`${id}-replace`}
+              value={replacement}
+              onChange={(e) => {
+                setReplacement(e.target.value);
+                changed();
+              }}
+              aria-invalid={replacementError ? true : undefined}
+              aria-describedby={replacementError ? `${id}-replace-error` : undefined}
+              placeholder="Replace with"
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              className={fieldClass}
+            />
+            {replacementError && (
+              <p id={`${id}-replace-error`} className="px-4 text-sm text-warning">
+                {replacementError}
+              </p>
+            )}
+          </div>
         )}
         <div className="flex flex-wrap items-center gap-2">
           <label htmlFor={`${id}-in`} className="text-sm text-text-body">

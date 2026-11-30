@@ -7,17 +7,26 @@ import { useWindows } from "../windows/store";
 
 /**
  * Ctrl+Shift+F (Cmd+Shift+F on a Mac) opens the search sheet in Text mode, to find and replace across a vault: in the
- * capture phase, so Write mode's text and its find bar never see it. Over the notes, a window or the sheet itself, as
- * the palette's key is; not over another dialog, nor over a window locked on a secret.
+ * capture phase, so Write mode's text and its find bar never see it; pressed again in Text mode, it goes back to the
+ * Find field. Over the notes, a window or the sheet itself, as the palette's key is; not over another dialog, nor over
+ * a window locked on a secret.
  */
 export function useFindVaultShortcut() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!isFindVaultKey(e)) return;
-      const { overlay, setOverlay, setSearchMode } = useEditor.getState();
+      const { overlay, searchMode, setOverlay, setSearchMode } = useEditor.getState();
       const top = topDialog();
       if (overlay !== "search" && top && (top.dataset.frame === undefined || useWindows.getState().lock !== null)) return;
       e.preventDefault();
+      // Already open: back to the Find field, its text selected, as the find bar's key does. Otherwise the field takes
+      // the focus as Text mode comes in.
+      const find = overlay === "search" && searchMode === "text" ? document.querySelector<HTMLInputElement>("[data-text-find]") : null;
+      if (find) {
+        find.focus();
+        find.select();
+        return;
+      }
       setSearchMode("text");
       setOverlay("search");
     };
