@@ -171,6 +171,7 @@ export const routes: RouteObject[] = [
               { path: "/shortcuts", handle: { window: true }, lazy: lazyPage(() => import("./shortcuts/ShortcutsPage")) },
               // A vault's route: a discreet note's address stays `/discreet` (neutralWindow.ts).
               { path: "/blame/:vault/*", handle: { window: true }, lazy: lazyPage(() => import("./blame/BlamePage")) },
+              { path: "/fetches/:vault", handle: { window: true }, lazy: lazyPage(() => import("./fetches/FetchLogPage")) },
               // What is the person's own, across the vaults the session shows: no vault in the address, as Recent.
               {
                 lazy: lazyPage(() => import("./me/MeWindow")),

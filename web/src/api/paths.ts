@@ -46,6 +46,9 @@ export const publishableAsNote = (vault: VaultView | undefined, path: string) =>
 /** The app's URL of a vault's gallery: its images and PDFs. */
 export const galleryUrl = (vault: string) => `/gallery/${encodeURIComponent(vault)}`;
 
+/** The app's URL of a vault's fetch log (named sources and curl design §6.3). */
+export const fetchLogUrl = (vault: string) => `/fetches/${encodeURIComponent(vault)}`;
+
 /**
  * What a path holds, as the server tells files apart (`kind`): "image", "pdf", "note", "folder" for an empty folder's
  * marker, "text" for a script or data file inside a skill's folder, or "file" for any other file, which is only

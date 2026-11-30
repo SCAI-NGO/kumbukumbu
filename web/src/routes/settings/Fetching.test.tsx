@@ -97,6 +97,21 @@ describe("Settings, Fetching from the web", () => {
     expect(within(site).getByRole("button", { name: "Edit grafana.example.com" })).toBeInTheDocument();
   });
 
+  it("links the usage line to the fetch log of the last fetch's vault, where there is one", async () => {
+    api({ "GET /api/vaults/Work/fetches": () => json(200, { days: 7, summary: [], entries: [] }) });
+    const router = renderApp("/settings/fetching");
+    const site = await item("grafana.example.com");
+    const link = within(site).getByRole("link", { name: "Fetch log of /Work" });
+    expect(link).toHaveTextContent(/^Fetch log$/);
+    expect(link).toHaveAttribute("href", "/fetches/Work");
+    // No vault (a URL to the output, or one she no longer has): nothing to link to.
+    expect(within(await item("*.data.gv.at")).queryByRole("link")).not.toBeInTheDocument();
+    expect(within(await item("quiet.example")).queryByRole("link")).not.toBeInTheDocument();
+
+    await userEvent.click(link);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/fetches/Work"));
+  });
+
   it("adds a site, its token sent as Bearer, with the example masked", async () => {
     const bodies: unknown[] = [];
     api({ "POST /api/account/fetch-sites": async (r) => (bodies.push(await r.json()), json(201, grafana)) });

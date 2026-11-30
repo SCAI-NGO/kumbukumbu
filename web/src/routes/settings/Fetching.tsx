@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { HttpError } from "../../api/client";
 import { errorText } from "../../api/error-text";
 import {
@@ -16,6 +16,7 @@ import {
   type FetchSiteRequest,
   type FetchSiteView,
 } from "../../api/fetchSites";
+import { fetchLogUrl } from "../../api/paths";
 import { sessionQuery } from "../../api/publications";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../../components/form";
 import { Section } from "./Section";
@@ -207,7 +208,18 @@ function SiteRow({ site, editId, onEdit, onRemoved }: { site: FetchSiteView; edi
           </p>
         ))
       )}
-      <p className="text-sm text-muted">{usage(site)}</p>
+      <p className="text-sm text-muted">
+        {usage(site)}
+        {/* Her own entries there, which she may see in any vault she has (§6.1); the server names none she no longer has. */}
+        {site.lastVault && (
+          <>
+            {" · "}
+            <Link to={fetchLogUrl(site.lastVault)} aria-label={`Fetch log of /${site.lastVault}`} className="text-accent underline">
+              Fetch log
+            </Link>
+          </>
+        )}
+      </p>
       {removing ? (
         <div role="group" aria-label={`Remove ${name}?`} className="flex flex-col gap-2 rounded-[12px] border border-line bg-surface-2 p-3">
           <p className="text-text-body">
