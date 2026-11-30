@@ -415,11 +415,16 @@ public sealed class AttachmentWriter(INoteStore notes, IAttachmentStore store, T
         new(format == AttachmentFormat.File ? AttachmentFormat.MediaTypeOf(bytes.Span) : format.MediaType,
             bytes.Length, image?.W, image?.H, VersionToken.Of(bytes.Span), await store.PutBlobAsync(path.Segments[0], bytes, ct));
 
+    private static bool IsDeclaredTypes(VaultPath path) =>
+        path.Segments is [_, ".obsidian", "types.json"];
+
     /// <summary>The checks of a new note's path (<see cref="NoteWriter"/>), for notes and attachments alike.</summary>
     private async Task<WriteResult?> CheckNewAsync(VaultPath path, CancellationToken ct)
     {
         if (path.Segments.Count < 2) return Fail(ShellErrorKind.Invalid, $"{ToolOf(path)}: {Shown(path)}: attachments live inside a vault, e.g. /Work/shot.png");
-        if (NoteNames.NameProblem(path) is { } problem) return Fail(ShellErrorKind.Invalid, $"{ToolOf(path)}: {Shown(path)}: {problem}");
+        // The vault's .obsidian/types.json is the one hidden file Kumbu² creates: the property types its queries read
+        // (query properties set), which a writer of the vault may declare as Obsidian does.
+        if (!IsDeclaredTypes(path) && NoteNames.NameProblem(path) is { } problem) return Fail(ShellErrorKind.Invalid, $"{ToolOf(path)}: {Shown(path)}: {problem}");
 
         if (!(await notes.ListVaultsAsync(ct)).Contains(path.Segments[0]))
         {
