@@ -1,6 +1,6 @@
 # Table formulas
 
-- **Date:** 2026-11-30. **Status:** proposed for 0.8.0, worked out with the maintainer on 2026-11-29 and 2026-11-30.
+- **Date:** 2026-11-30. **Status:** decided for 0.8.0 with the maintainer (2026-11-29 and 2026-11-30).
 - **Decisions:** ADR 0058; builds on the table's settings comment (ADR 0052, [block editors §4.7](2026-11-29-block-editor-overlays-design.md)), the chart preview (ADR 0056) and the Bases language ([Bases follow Obsidian](2026-11-25-bases-follow-obsidian-design.md), ADR 0039, 0041).
 
 ## 1. What and why
@@ -79,7 +79,7 @@ A name that is no column is an error value ("No column 'Hourz'"), shown in its c
 ## 7. Renaming
 
 - **In the table editor, a rename carries everything along** (the maintainer, 2026-11-30). Renaming a column renames its keys in `formats`, `formulas`, `summaries` and `chart`, and rewrites every reference to it in this table's formulas and summaries (`Hours`, `row["Hours"]`, `prev.Hours`). The editor finds them by the parser's positions, not by searching the text, so `"Hours"` inside a string stays as it is. A column that is renamed to the name of another column, or to an empty name, is refused with a message, because its formulas would then point somewhere else.
-- **References from other tables** of the note (`tables.december.Hours`) are outside the block the editor edits, so they aren't rewritten. Those formulas show "No column 'Hours'" until they are fixed. The editor says so when it renames a column that another table references.
+- **References from other tables** of the note (`tables.december.Hours`) are outside the block the editor edits, so they aren't rewritten. Those formulas show "No column 'Hours'" until they are fixed. The editor says so when it renames a column that another table references. *Why not rewrite them too:* the editor would have to change text outside the block it opened, which ADR 0050's write back doesn't do. The maintainer, 2026-11-30: the right trade-off for the first version; it may come later.
 - **In Write mode the user is responsible** (the maintainer, 2026-11-30): a rename by hand leaves the references, and the error values show where.
 
 ## 8. CSV

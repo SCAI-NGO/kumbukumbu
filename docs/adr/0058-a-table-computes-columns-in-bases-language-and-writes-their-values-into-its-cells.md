@@ -1,7 +1,7 @@
 # 0058. A table computes columns in Bases' language, and writes their values into its cells
 
 - **Date:** 2026-11-30
-- **Status:** Proposed
+- **Status:** Accepted
 - **Decided by:** the maintainer, on Claude's proposal
 - **Spec:** [table formulas](../superpowers/specs/2026-11-30-table-formulas-design.md)
 
