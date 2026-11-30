@@ -32,5 +32,10 @@ describe("prepareMath", () => {
     it("many formulas in one paragraph", () => quick("$x$ and ".repeat(100000)));
     it("unclosed $$ fences on every line", () => quick("$$ x\n".repeat(70000)));
     it("unclosed code spans", () => quick("a ` b $5 ".repeat(40000)));
+    it("a long run of spaces inside a line", () => {
+      const started = performance.now();
+      prepareMath(`$x$ a${" \t".repeat(50_000)}b`);
+      expect(performance.now() - started).toBeLessThan(200);
+    });
   });
 });

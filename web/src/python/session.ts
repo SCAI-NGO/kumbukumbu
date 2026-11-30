@@ -5,6 +5,7 @@ import { readNote } from "../api/notes";
 import type { Runner } from "../queries/contract";
 import { createBridge, responseOfFile } from "./bridge";
 import type { Frame } from "./columns";
+import { visible } from "./keepOutput";
 import { type Call, CUT, type FromWorker } from "./protocol";
 
 export const MEMORY = "Python stopped: it ran out of memory.";
@@ -17,6 +18,10 @@ const FIGURE_BYTES = 10 * 1024 * 1024;
 const TABLES = 50;
 // A table's text (its names and its text and date cells), all of a run's tables together: a cell has no bound of its own.
 const TABLE_TEXT = 2 * 1024 * 1024;
+// A run's cells, all its tables together: a number, a boolean or an empty cell holds no text, and each is drawn.
+const CELLS = 200_000;
+// What a Worker that couldn't start may say before Python has loaded: a line in the bar.
+const UNAVAILABLE = 300;
 // A figure's alt text, which the page shows under it and Keep output writes (kumbu.py's ALT).
 const ALT = 300;
 // The largest figure the page draws, in pixels: a 4096 × 4096 canvas, which every browser can make.
@@ -34,6 +39,12 @@ type Result = "done" | "stopped" | "failed";
 export type RunMessage = FromWorker | { kind: "started"; loading: boolean };
 
 type Job = {
+  /** The run's id, in every message of the run the Worker sends; what doesn't carry it is not the run's. */
+  id: string;
+  /** Sent to the Worker; until then no call is answered for it. */
+  sent: boolean;
+  /** The Worker said `done`: nothing more of the run is handed on. */
+  over: boolean;
   code: string;
   frontmatter: unknown;
   on(m: RunMessage): void;
@@ -44,6 +55,7 @@ type Job = {
   figures: number;
   tables: number;
   tableText: number;
+  cells: number;
   /** Settles once the run's figures so far are drawn and handed on; what comes after them waits for it. */
   pending: Promise<void> | null;
 };
@@ -121,6 +133,27 @@ function tableText(frame: Frame): number {
   return n;
 }
 
+/** The message without what the reader can't see (`visible`), in each of its texts. */
+function seen(m: Exclude<FromWorker, Call>): Exclude<FromWorker, Call> {
+  switch (m.kind) {
+    case "out":
+    case "value":
+      return m.text === CUT ? m : { ...m, text: visible(m.text) };
+    case "error":
+      return { ...m, traceback: visible(m.traceback) };
+    case "figure":
+      return { ...m, alt: visible(m.alt) };
+    case "table": {
+      const { index, columns } = m.frame;
+      const cell = (v: string | number | boolean | null) => (typeof v === "string" ? visible(v) : v);
+      const frame = { ...(index === undefined ? {} : { index: visible(index) }), columns: columns.map((c) => ({ ...c, name: visible(c.name), values: c.values.map(cell) })) };
+      return { ...m, frame: frame as Frame };
+    }
+    default:
+      return m;
+  }
+}
+
 /** The message within the run's bounds: as it is, cut, or dropped; the cut notice goes out once, after the last text that fits. */
 function bounded(job: Job, m: Exclude<FromWorker, Call>): Exclude<FromWorker, Call>[] {
   switch (m.kind) {
@@ -152,9 +185,11 @@ function bounded(job: Job, m: Exclude<FromWorker, Call>): Exclude<FromWorker, Ca
       return [{ ...m, alt: [...m.alt].slice(0, ALT).join("") }];
     case "table": {
       const text = tableText(m.frame);
-      if (job.tables >= TABLES || text > TABLE_TEXT - job.tableText) return [];
+      const cells = m.frame.columns.length * (m.frame.columns[0]?.values.length ?? 0);
+      if (job.tables >= TABLES || text > TABLE_TEXT - job.tableText || cells > CELLS - job.cells) return [];
       job.tables++;
       job.tableText += text;
+      job.cells += cells;
       return [m];
     }
     default:
@@ -183,7 +218,8 @@ export function pythonSession(
   };
 
   function send(job: Job) {
-    worker!.postMessage({ kind: "run", code: job.code, notePath, frontmatter: job.frontmatter });
+    job.sent = true;
+    worker!.postMessage({ kind: "run", run: job.id, code: job.code, notePath, frontmatter: job.frontmatter });
   }
 
   function finish(result: Result) {
@@ -224,9 +260,10 @@ export function pythonSession(
    */
   function deliver(job: Job, m: Exclude<FromWorker, Call>) {
     if (m.kind !== "figure") return after(job, () => job.on(m));
-    const drawn = deps.redraw(m.png).catch(() => null);
+    // One at a time: twenty canvases of 4,096 × 4,096 at once end a tab on a phone.
     job.pending = (job.pending ?? Promise.resolve()).then(async () => {
-      const png = await drawn;
+      if (current !== job) return;
+      const png = await deps.redraw(m.png).catch(() => null);
       if (current !== job) return;
       job.on(png ? { ...m, png } : { kind: "out", stream: "stderr", text: LEFT_OUT });
     });
@@ -235,30 +272,43 @@ export function pythonSession(
   /** The Worker died: before Python loaded, it couldn't start here; after, it ran out of memory (or crashed as if). */
   const died = () => fail(loaded ? { kind: "error", traceback: MEMORY } : { kind: "unavailable", message: "Python's worker stopped while loading." });
 
+  /**
+   * A message of the Worker. The note's code runs there and may post anything (audit 0.8.0 L8-04): `loaded` and
+   * `unavailable` count only while Python loads, and once loaded `unavailable` ends the Worker as a crash does; every
+   * other message, calls included, counts only with the id of the run sent last, which a block's code never sees, and
+   * only until that run's `done`.
+   */
   function receive(w: Worker, data: unknown) {
-    if (w !== worker || !isObject(data)) return;
-    if ("call" in data) {
+    if (w !== worker || !isObject(data) || !current) return;
+    const job = current;
+    const { run, ...rest } = data;
+    if (!("call" in rest)) {
+      if (rest.kind === "loaded" || rest.kind === "unavailable") {
+        if (!fits(rest)) return;
+        if (!loaded && rest.kind === "loaded") {
+          loaded = true;
+          job.on({ kind: "loaded" });
+          send(job);
+        } else if (!loaded) fail({ kind: "unavailable", message: [...visible(rest.message as string)].slice(0, UNAVAILABLE).join("") });
+        else if (rest.kind === "unavailable") died();
+        return;
+      }
+    }
+    if (!job.sent || job.over || run !== job.id) return;
+    if ("call" in rest) {
       // Answered to the Worker that asked, even after a Stop: a newer Worker counts its ids from the start.
-      if (typeof data.call === "string") {
-        void deps.bridge.answer(data).then((a) => w.postMessage(a, "ok" in a && a.ok instanceof ArrayBuffer ? [a.ok] : []));
+      if (typeof rest.call === "string") {
+        void deps.bridge.answer({ id: rest.id, call: rest.call, args: rest.args }).then((a) => w.postMessage(a, "ok" in a && a.ok instanceof ArrayBuffer ? [a.ok] : []));
       }
       return;
     }
-    if (!fits(data) || !current) return;
-    const m = data as Exclude<FromWorker, Call>;
-    const job = current;
+    if (!fits(rest)) return;
+    const m = seen(rest as Exclude<FromWorker, Call>);
     switch (m.kind) {
-      case "loaded":
-        if (loaded) return;
-        loaded = true;
-        job.on(m);
-        send(job);
-        return;
-      case "unavailable":
-        return fail(m);
       case "fatal":
         return died();
       case "done":
+        job.over = true;
         return after(job, () => {
           job.on(m);
           finish(job.failed ? "failed" : "done");
@@ -306,7 +356,7 @@ export function pythonSession(
     run(code, frontmatter, on) {
       if (disposed) return Promise.resolve("stopped");
       return new Promise<Result>((end) => {
-        queue.push({ code, frontmatter, on, end, failed: false, text: 0, cut: false, figures: 0, tables: 0, tableText: 0, pending: null });
+        queue.push({ id: crypto.randomUUID(), sent: false, over: false, code, frontmatter, on, end, failed: false, text: 0, cut: false, figures: 0, tables: 0, tableText: 0, cells: 0, pending: null });
         next();
       });
     },

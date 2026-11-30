@@ -63,14 +63,19 @@ export type Table = {
   cr: boolean;
 };
 
-const space = /^[ \t]*|[ \t]*$/g;
+const isBlank = (c: string | undefined) => c === " " || c === "\t";
 
 /**
  * A line's cells, as GFM splits them: at every pipe a backslash doesn't escape (a backslash takes the character after
  * it if that is a backslash or a pipe), the outer pipes aside. Cells are trimmed, `\|` read as `|`.
  */
 function splitRow(line: string) {
-  const s = line.replace(space, "");
+  // Trimmed by index: a pattern would try each start of a long run of spaces again.
+  let from = 0;
+  let to = line.length;
+  while (from < to && isBlank(line[from])) from++;
+  while (to > from && isBlank(line[to - 1])) to--;
+  const s = line.slice(from, to);
   const cells: string[] = [];
   let cell = "";
   let pipeAt = -1;
@@ -176,10 +181,16 @@ export const isEmpty = (t: Table) => t.rows.every((r) => r.cells.every((c) => c.
 
 /** A pipe written as `\|`, unless a backslash already escapes it; a line break, which a cell can't hold, as a space. */
 function escapeCell(cell: string) {
-  return cell
-    .replace(/\r?\n|\r/g, " ")
-    .trim()
-    .replace(/(\\*)\|/g, (all, slashes: string) => (slashes.length % 2 ? all : `${slashes}\\|`));
+  const s = cell.replace(/\r?\n|\r/g, " ").trim();
+  // In one pass, counting the backslashes before each pipe.
+  let out = "";
+  let slashes = 0;
+  for (const ch of s) {
+    if (ch === "|" && slashes % 2 === 0) out += "\\";
+    out += ch;
+    slashes = ch === "\\" ? slashes + 1 : 0;
+  }
+  return out;
 }
 
 /** A row written new (spec §4.2): the header's outer pipes, one space inside each pipe, no padding. */

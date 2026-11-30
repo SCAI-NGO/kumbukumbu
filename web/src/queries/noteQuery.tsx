@@ -23,6 +23,20 @@ export interface QueryShape {
  * `params:` can't be read has none here: its blocks run and fail with the engine's own message.
  */
 export function readQuery(path: string, content: string): QueryShape {
+  // Each note opened asks several times (its view, its pane, its blocks), and a base block of up to 1 MiB is read on the
+  // page's own thread: the last few texts read are kept, by path and the exact text.
+  const kept = readQueries.get(content);
+  if (kept?.path === path) return kept.shape;
+  const shape = readQueryNow(path, content);
+  readQueries.delete(content);
+  readQueries.set(content, { path, shape });
+  if (readQueries.size > 4) readQueries.delete(readQueries.keys().next().value!);
+  return shape;
+}
+
+const readQueries = new Map<string, { path: string; shape: QueryShape }>();
+
+function readQueryNow(path: string, content: string): QueryShape {
   const note = new QueryNote(path, content, Properties.read(content));
   const isQuery = Query.isQuery(note);
   try {

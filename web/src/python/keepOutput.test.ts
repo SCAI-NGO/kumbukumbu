@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { describe, expect, it, vi } from "vitest";
 import type { PutResult } from "../upload/putFile";
 import type { Frame } from "./columns";
@@ -87,6 +91,23 @@ describe("replaceOutput", () => {
   it("a user's table after the kept output survives a second keep", () => {
     const note = "```python\n1\n```\n\n```output\n0\n```\n\n| a |\n| --- |\n| 1 |\n\n<!-- end of output -->\n\n| mine |\n| --- |\n| x |\n\n![mine](m.png)\n";
     expect(replaceOutput(note, 15, kept)).toBe(`\`\`\`python\n1\n\`\`\`\n\n${kept}\n\n| mine |\n| --- |\n| x |\n\n![mine](m.png)\n`);
+  });
+
+  it("reads a long line after the output in linear time", () => {
+    const block = "```python\n1\n```";
+    const line = `![${"](".repeat(25_000)}`;
+    const note = `${block}\n\n\`\`\`output\n0\n\`\`\`\n${line}\n`;
+    const started = performance.now();
+    const written = replaceOutput(note, block.length, kept);
+    expect(performance.now() - started).toBeLessThan(200);
+    expect(written).toBe(`${block}\n\n${kept}\n\n${line}\n`);
+  });
+
+  it("takes only image links a keep writes, as whole lines", () => {
+    const before = "```python\n1\n```\n\n```output\n0\n```\n\n";
+    const taken = (line: string) => !replaceOutput(`${before}${line}\n<!-- end of output -->\n`, 15, kept).includes(line);
+    expect(["![a](b.png)", "  ![a](b.png) \t", "![](x)", "![a](b) and ![c](d)", "![a]()"].map(taken)).toEqual([true, true, true, true, true]);
+    expect(["    ![a](b.png)", "![a](b.png) x", "![a]", "[a](b.png)", "![a](b.png\r)"].map(taken)).toEqual([false, false, false, false, false]);
   });
 
   it("a kept output without its marker loses only the fence", () => {
@@ -214,10 +235,47 @@ describe("inert text", () => {
     const frame: Frame = { columns: [{ name: "[x](y)", kind: "text", values: ["![](https://x/y.png)", "[[Other note]]", "![[Other note]]", "#tag", "<b>hi</b>", "a_b *c* `d` ~e~ $f$ ==g== 50%", "trailing\\"] }] };
     const out = keptText([table(frame)], []);
     expect(out).toContain("| \\[x\\](y) |");
-    for (const cellText of ["\\!\\[\\](https://x/y.png)", "\\[\\[Other note\\]\\]", "\\!\\[\\[Other note\\]\\]", "\\#tag", "\\<b\\>hi\\</b\\>", "a\\_b \\*c\\* \\`d\\` \\~e\\~ \\$f\\$ \\=\\=g\\=\\= 50\\%", "trailing\\\\"]) expect(out).toContain(`| ${cellText} |`);
+    for (const cellText of ["`![](https://x/y.png)`", "\\[\\[Other note\\]\\]", "\\!\\[\\[Other note\\]\\]", "\\#tag", "\\<b\\>hi\\</b\\>", "a\\_b \\*c\\* \\`d\\` \\~e\\~ \\$f\\$ \\=\\=g\\=\\= 50\\%", "trailing\\\\"]) expect(out).toContain(`| ${cellText} |`);
   });
 
   it("figure link names are safe in a link: # ? ( ) and spaces", () => {
     expect(keptText([figure("F")], ["Q3 #2 (a)?-output-1-1.png"])).toContain("](Q3%20%232%20%28a%29%3F-output-1-1.png)");
+  });
+});
+
+describe("kept output carries what the reader saw (audit 0.8.0 D6)", () => {
+  const hidden = "\u200b\u200c\u202e\u2066\u{E0041}\ufe0f\u3164\u001b\u00ad";
+
+  it("no invisible or directional characters in text, cells, names or figure text", () => {
+    const frame: Frame = { columns: [{ name: `n${hidden}`, kind: "text", values: [`c${hidden}`] }] };
+    const out = keptText([text(`mean: 3.4${hidden}`), table(frame), figure(`Figure 1${hidden}`)], ["a.png"]);
+    expect(out).toBe(["```output", "mean: 3.4", "```", "", "| n |", "| --- |", "| c |", "", "![Figure 1](a.png)", "", "<!-- end of output -->"].join("\n"));
+  });
+
+  it("no blanks at a line's end; a cell's runs of white space are one space", () => {
+    expect(keptText([text("a  \t\nb \n\tc\t\n")], [])).toBe("```output\na\nb\n\tc\n```\n\n<!-- end of output -->");
+    const frame: Frame = { columns: [{ name: " a  b ", kind: "text", values: ["  x \t y  "] }] };
+    expect(keptText([table(frame)], [])).toContain("| a b |\n| --- |\n| x y |");
+  });
+
+  it("a lone carriage return or a line separator is a line end: inside a quote every line keeps the quote's prefix", () => {
+    expect(keptText([text("ok\r[a link](https://outside.example/) #tagged\u2028end\r\n")], [])).toBe(
+      "```output\nok\n[a link](https://outside.example/) #tagged\nend\n```\n\n<!-- end of output -->",
+    );
+    const note = "> ```python\n> print(1)\n> ```\n";
+    const out = replaceOutput(note, note.indexOf("```\n", 5) + 3, keptText([text("ok\rlive")], []));
+    expect(out.split("\n").filter((l) => l !== "").every((l) => l.startsWith(">"))).toBe(true);
+  });
+
+  it("a bare address in a cell or name is no link", () => {
+    const frame: Frame = { columns: [{ name: "https://evil.example/", kind: "text", values: ["see www.evil.example", "me@evil.example", "[x](HTTP://evil.example/)", "ftp://e.example", "`a|b` www.x.example", 3.5] }] };
+    const out = keptText([table(frame)], []);
+    const html = renderToStaticMarkup(createElement(Markdown, { remarkPlugins: [remarkGfm] }, out));
+    expect(html).toContain("<table>");
+    expect(html).not.toContain("<a");
+    expect(html).toContain("https://evil.example/");
+    expect(html).toContain("me@evil.example");
+    expect(html).toContain("<code>`a|b` www.x.example</code>");
+    expect(out).toContain("| 3.5 |");
   });
 });

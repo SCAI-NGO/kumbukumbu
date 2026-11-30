@@ -19,8 +19,11 @@ public sealed record ListedQuery(VaultPath Path, string Title, string? Sentence,
 /// calls them as it finds notes. A query runs over every file of its own vault, as Obsidian's Bases do (bases spec
 /// 2026-11-25 §1): its notes, archived ones too, typed by their YAML and the vault's declared types (bases-without-
 /// obsidian-bugs spec §2 item 4), and its other files.</summary>
-public sealed partial class QueryCommand(
-    INoteStore notes, Func<DateTime> now, ICallerZone zone, ISearchIndex search, AttachmentWriter? files = null, IHeavyCalls? heavy = null) : ICommand
+/// <param name="marks">Marks what another user wrote last, as cat does: the queries <c>ls</c> lists, the query note
+/// <c>inspect</c> and <c>execute</c> read, and the notes of the rows <c>execute</c> shows; none if null.</param>
+/// <param name="heavy">The caller's places of the calls that cost seconds of CPU, which <c>execute</c> and <c>check</c> take; none if null.</param>
+public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZone zone, ISearchIndex search, AttachmentWriter? files = null, WriterMarks? marks = null,
+    IHeavyCalls? heavy = null) : ICommand
 {
     internal const string Busy = "query: the server is busy running queries; try again in a moment";
 
@@ -64,7 +67,8 @@ public sealed partial class QueryCommand(
         query properties set <property> <type> <path>
           Declares the property's type in {TypesFile} of the path's vault, as Obsidian does,
           creating the file and keeping its other keys: text, multitext, number, checkbox, date,
-          datetime, aliases or tags. Only where you may write.
+          datetime, aliases or tags. Only where you may maintain the vault, as the types are its
+          structure: every query of the vault reads its properties by them.
 
         A query is a path, or the name of exactly one listed query (its file name, ignoring case).
 
@@ -191,12 +195,14 @@ public sealed partial class QueryCommand(
         if (args.Count == 1 && !CommandArgs.TryParsePath(Name, args[0], out scope, out var pathError)) return pathError!;
 
         var lines = new List<string>();
-        foreach (var (path, query) in await ListedAsync(scope, ct))
+        var listed = await ListedAsync(scope, ct);
+        foreach (var (path, query) in listed)
         {
             lines.Add($"{path.Value}: {Title(path, query.Note)}" + (query.Params.Count > 0 ? $" ({string.Join("; ", query.Params.Select(Short))})" : ""));
         }
 
-        return ShellResult.Ok(lines.Count > 0 ? Lines.Join(lines) : $"(no queries{(scope.IsRoot ? "" : $" below {scope.Value}")}; a note with 'type: query' and a ```base block is one, help query says how)");
+        if (lines.Count == 0) return ShellResult.Ok($"(no queries{(scope.IsRoot ? "" : $" below {scope.Value}")}; a note with 'type: query' and a ```base block is one, help query says how)");
+        return await MarkedAsync(ShellResult.Ok(Lines.Join(lines)), listed.Select(q => q.Path), ct);
     }
 
     private async Task<ShellResult> InspectAsync(List<string> args, CancellationToken ct)
@@ -227,7 +233,7 @@ public sealed partial class QueryCommand(
 
         output.Add($"Views: {(query.ViewNames.Count > 0 ? string.Join(", ", query.ViewNames) : "one table of every note")}");
         output.Add($"Run it: query execute {SectionLookup.Quote(path)}" + string.Concat(query.Params.Where(p => p.Required).Select(p => $" --param {p.Name}=<{Query.Name(p.Type)}>")));
-        return ShellResult.Ok(Lines.Join(output));
+        return await MarkedAsync(ShellResult.Ok(Lines.Join(output)), [path], ct);
     }
 
     // A run and a check read the whole vault and evaluate text its writers chose: each takes one of the caller's places of
@@ -271,8 +277,9 @@ public sealed partial class QueryCommand(
         var count = (result.Total > result.Rows.Count ? $"{result.Rows.Count:N0} of {result.Total:N0} rows"
             : result.Rows.Count == 1 ? "1 row" : $"{result.Rows.Count:N0} rows")
             + (result.Groups is { } g ? g.Count == 1 ? " in 1 group" : $" in {g.Count:N0} groups" : "");
-        if (result.Total == 0) return ShellResult.Ok($"{result.View}: no rows");
-        if (result.Rows.Count == 0) return ShellResult.Ok($"{result.View}: {count}");
+        // The view's name is the query note's text too.
+        if (result.Total == 0) return await MarkedAsync(ShellResult.Ok($"{result.View}: no rows"), [path], ct);
+        if (result.Rows.Count == 0) return await MarkedAsync(ShellResult.Ok($"{result.View}: {count}"), [path], ct);
         // An error in a cell is a value, as in Obsidian; told before the table, so a reader can't overlook it in a long column.
         var errors = result.Columns.Select((column, i) => (Column: column, Errors: result.Rows.Select(r => r.Cells[i]).OfType<ErrorValue>().ToList()))
             .Where(c => c.Errors.Count > 0)
@@ -289,16 +296,24 @@ public sealed partial class QueryCommand(
         var stored = vault.ToDictionary(v => v.Key.Path, v => v.Value, StringComparer.Ordinal);
         var rows = result.Rows.Select((r, i) => Row([stored[r.Note.Path].Value, .. groupOf is null ? [] : new[] { groupOf[i] }, .. r.Cells.Select(Evaluator.Display)])).ToList();
         var listed = TextFiles.Listed(Name, rows, "\n", "rows", "a limit in the view, or a filter, narrows it", Lines.Join(header).Length + 1);
-        return ShellResult.Ok(Lines.Join(header) + "\n" + listed.Output);
+        // The query note (its view, columns and formulas) and the notes of the rows the output limit left in: a row is one line.
+        var shown = listed.Output.Split('\n').Count(l => l.StartsWith("| ", StringComparison.Ordinal));
+        var marked = result.Rows.Take(Math.Max(1, shown)).Select(r => stored[r.Note.Path]).Prepend(path);
+        return await MarkedAsync(ShellResult.Ok(Lines.Join(header) + "\n" + listed.Output), marked, ct);
     }
+
+    private async Task<ShellResult> MarkedAsync(ShellResult result, IEnumerable<VaultPath> paths, CancellationToken ct) =>
+        marks is not null && await marks.NoticeAsync(paths, ct) is { } notice ? result with { Notice = notice } : result;
 
     /// <summary>
     /// Runs the query or base at <paramref name="path"/> as the app receives it (<c>POST /api/vaults/{vault}/query</c>):
     /// null when there is no note or <c>.base</c> file there. <paramref name="rows"/> replaces the view's <c>limit</c>
     /// for this run (queries UI plan §1). Throws <see cref="QueryError"/> for a call that can't run, and
-    /// <see cref="OperationCanceledException"/> at the next row once <paramref name="ct"/> is cancelled.
+    /// <see cref="OperationCanceledException"/> at the next row once <paramref name="ct"/> is cancelled. Without
+    /// <paramref name="meaning"/> a query that ranks by meaning fails before its text goes anywhere: a Python block's
+    /// runs, as search by meaning isn't in the Python preview (audit 0.8.0 D7).
     /// </summary>
-    public async Task<QueryRun?> RunAsync(VaultPath path, string? view, IReadOnlyDictionary<string, IReadOnlyList<string>> arguments, int? rows, CancellationToken ct, string? source = null, int? block = null, RunSort? sort = null)
+    public async Task<QueryRun?> RunAsync(VaultPath path, string? view, IReadOnlyDictionary<string, IReadOnlyList<string>> arguments, int? rows, CancellationToken ct, string? source = null, int? block = null, RunSort? sort = null, bool meaning = true)
     {
         QueryNote? note;
         if (Query.IsBaseFile(path.Value)) note = await BaseFileAsync(path, ct);
@@ -306,7 +321,7 @@ public sealed partial class QueryCommand(
         if (note is null) return null;
         // The text being edited, as this note: read only once the note itself is the caller's to read.
         if (source is not null) note = Query.IsBaseFile(path.Value) ? new QueryNote(note.Path, source, NoProperties) : NoteOf(path, source);
-        var (result, query, vault, types) = await RunAsync(path, note, view, arguments, rows, ct, block, sort);
+        var (result, query, vault, types) = await RunAsync(path, note, view, arguments, rows, ct, block, sort, meaning);
         var files = vault.Keys.Select(n => n.Path).ToHashSet(StringComparer.Ordinal);
         var run = QueryRun.From(result, query.ViewNames, files.Contains);
         return run with { Warnings = [.. run.Warnings, .. MismatchWarnings(query, vault, types, ct)] };
@@ -315,10 +330,12 @@ public sealed partial class QueryCommand(
     // One run, for the shell and the app alike: the vault read with its declared types, the query note as this with its
     // row's size and times, and the vectors for meaning.
     private async Task<(QueryResult Result, Query Query, Dictionary<QueryNote, VaultPath> Vault, IReadOnlyDictionary<string, PropertyType> Types)> RunAsync(
-        VaultPath path, QueryNote note, string? view, IReadOnlyDictionary<string, IReadOnlyList<string>> given, int? rows, CancellationToken ct, int? block = null, RunSort? sort = null)
+        VaultPath path, QueryNote note, string? view, IReadOnlyDictionary<string, IReadOnlyList<string>> given, int? rows, CancellationToken ct, int? block = null, RunSort? sort = null, bool meaningAllowed = true)
     {
         var query = Query.Read(note);
         if (block is { } index) query = query.Block(index);
+        if (!meaningAllowed && query.Meaning is not null)
+            throw new QueryError("meaning-refused", "This query searches by meaning, which a Python block can't run in the preview.", 0);
         // Before anything is read or sent: a property the vault doesn't search by meaning, or a text that may not go to
         // the provider, fails here.
         await SemanticAsync(path, query, ct);
@@ -376,8 +393,8 @@ public sealed partial class QueryCommand(
             if (query.Meaning is { } meaning) warnings.AddRange(await ShadowedAsync(path, meaning.As, ct));
             var types = await TypesAsync(path.Segments[0], ct);
             var typesFile = VaultPath.Root.Child(path.Segments[0]).Child(".obsidian").Child("types.json");
-            if (await StoreAttachments.GetAsync(notes, typesFile, ct) is { Current.Size: > PropertyTypes.MaxBytes })
-                warnings.Add($"types-too-large: {typesFile.Value} is larger than {PropertyTypes.MaxBytes / 1024} KB, so none of its types are read");
+            if (await StoreAttachments.GetAsync(notes, typesFile, ct) is { Current.Size: > PropertyTypes.MaxFileBytes })
+                warnings.Add($"types-too-large: {typesFile.Value} is larger than {PropertyTypes.MaxFileBytes / 1024} KB, so none of its types are read");
             warnings.AddRange(Mismatched(query, await VaultAsync(path, types, noteTimes: false, ct), types, ct));
             // Warnings leave a query that runs: each names what gives an error value in the cells it touches.
             if (problems.Any(p => p.Error is not null))
@@ -516,7 +533,7 @@ public sealed partial class QueryCommand(
     /// <summary>
     /// Declares a property's type in the vault's <c>.obsidian/types.json</c>, creating the file, for <c>query properties
     /// set</c> and the app alike: an Obsidian type name only, never <c>semantic</c> (which properties are searched by
-    /// meaning is the vault's list, ADR 0054), and only where the caller may write.
+    /// meaning is the vault's list, ADR 0054), and only where the caller may maintain the vault (ADR 0066).
     /// </summary>
     public static async Task<ShellResult> DeclareTypeAsync(INoteStore notes, AttachmentWriter files, string vault, string property, string type, CancellationToken ct)
     {
@@ -528,8 +545,8 @@ public sealed partial class QueryCommand(
         var path = VaultPath.Root.Child(vault).Child(".obsidian").Child("types.json");
         var stored = await StoreAttachments.GetAsync(notes, path, ct);
         if (stored is not null && stored.Current.MediaType != AttachmentFormat.TextMediaType) return ShellResult.Error($"query: {path.Value} isn't a text file");
-        if (stored is not null && stored.Current.Size > PropertyTypes.MaxBytes)
-            return ShellResult.Error($"query: {path.Value}: types.json is larger than {PropertyTypes.MaxBytes / 1024} KB. Obsidian's file is a map with a map of types; fix it first.");
+        if (stored is not null && stored.Current.Size > PropertyTypes.MaxFileBytes)
+            return ShellResult.Error($"query: {path.Value}: types.json is larger than {PropertyTypes.MaxFileBytes / 1024} KB. Obsidian's file is a map with a map of types; fix it first.");
         string json;
         try
         {
@@ -660,12 +677,12 @@ public sealed partial class QueryCommand(
     private Task<IReadOnlyDictionary<string, PropertyType>> TypesAsync(string vault, CancellationToken ct) => DeclaredTypesAsync(notes, vault, ct);
 
     /// <summary>The types the vault's .obsidian/types.json declares; none when it has none, it isn't text, or it is larger
-    /// than <see cref="PropertyTypes.MaxBytes"/> (<c>query check</c> tells).</summary>
+    /// than <see cref="PropertyTypes.MaxFileBytes"/> (<c>query check</c> tells).</summary>
     public static async Task<IReadOnlyDictionary<string, PropertyType>> DeclaredTypesAsync(INoteReader notes, string vault, CancellationToken ct)
     {
         var path = VaultPath.Root.Child(vault).Child(".obsidian").Child("types.json");
         if (await StoreAttachments.GetAsync(notes, path, ct) is not { Current: var state } || state.MediaType != AttachmentFormat.TextMediaType
-            || state.Size > PropertyTypes.MaxBytes) return PropertyTypes.None;
+            || state.Size > PropertyTypes.MaxFileBytes) return PropertyTypes.None;
         return await StoreAttachments.ReadBytesAsync(notes, path, state, ct) is { } bytes ? PropertyTypes.Read(StoreAttachments.Text(bytes)) : PropertyTypes.None;
     }
 

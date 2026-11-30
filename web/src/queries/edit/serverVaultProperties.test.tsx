@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Properties } from "../../note/NoteView";
 import { fakeApi, json, noContent } from "../../test/app";
 import { property } from "./fakeVaultProperties";
-import { OWNER_ONLY, READER_REFUSAL, serverVaultProperties } from "./serverVaultProperties";
+import { OWNER_ONLY, TYPE_REFUSAL, serverVaultProperties } from "./serverVaultProperties";
 import { VaultPropertiesContext } from "./vaultProperties";
 
 afterEach(() => {
@@ -77,19 +77,19 @@ describe("property types from the server", () => {
   });
 
   it("says that only the owner chooses semantic properties, and changes nothing", async () => {
-    const { puts } = server({ level: "write", member: true });
+    const { puts } = server({ level: "maintain", member: true });
     show();
     await change("Semantic text");
     expect(await screen.findByText(OWNER_ONLY)).toBeInTheDocument();
     expect(puts).toEqual([]);
   });
 
-  it("shows a reader the types without offering a change", async () => {
-    server({ level: "read" });
+  it.each(["read", "write"])("shows a member who may %s the types without offering a change", async (level) => {
+    server({ level });
     show();
     await userEvent.click(await screen.findByRole("button", { name: "Type of due" }));
     expect((screen.getByRole("radio", { name: "Date" }) as HTMLInputElement).checked).toBe(true);
-    expect(await screen.findByText(READER_REFUSAL)).toBeInTheDocument();
+    expect(await screen.findByText(TYPE_REFUSAL)).toBeInTheDocument();
     expect((screen.getByRole("radio", { name: "Text" }) as HTMLInputElement).disabled).toBe(true);
   });
 });

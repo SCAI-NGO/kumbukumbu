@@ -48,7 +48,8 @@ public static class PropertyApi
         var api = app.MapGroup("/api/vaults/{vault}/properties").AddEndpointFilter(ApiErrors.Filter);
         api.MapGet("", ListAsync).Errors(400, 401, 404, 503);
         api.MapGet("/semantic", SemanticAsync).Errors(400, 401, 404, 503);
-        api.MapPut("/semantic", SetSemanticAsync).Errors(400, 401, 404, 409, 503);
+        // Her sessions only, as /embeddings: no key or connection widens what the provider receives.
+        api.MapPut("/semantic", SetSemanticAsync).WithMetadata(SessionOnlyMetadata.Instance).Errors(400, 401, 403, 404, 409, 503);
         api.MapPut("/{name}/type", SetTypeAsync).Errors(400, 401, 403, 404, 409, 503);
     }
 
@@ -105,7 +106,7 @@ public static class PropertyApi
     /// <summary>
     /// Declares a property's type in the vault's <c>.obsidian/types.json</c>, creating the file, as <c>query properties
     /// set</c> does (<see cref="QueryCommand.DeclareTypeAsync"/>): an Obsidian type name only, and only where the caller
-    /// may write. No note is written.
+    /// may maintain the vault (ADR 0066). No note is written.
     /// </summary>
     private static async Task<NoContent> SetTypeAsync(
         string vault, string name, SetTypeRequest body, INoteStore store, NoteWriter notes, RequestCaller caller, CancellationToken ct)

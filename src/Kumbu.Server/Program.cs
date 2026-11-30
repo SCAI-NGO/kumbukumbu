@@ -77,7 +77,9 @@ builder.Services.AddSingleton(sp =>
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<VaultCatalog>();
 builder.Services.AddSingleton<Memberships>();
-builder.Services.AddSingleton<Plans>();
+builder.Services.AddSingleton<Plans.Store>();
+// Each account's own: a plan token is no good to any other account.
+builder.Services.AddScoped(sp => new Plans(sp.GetRequiredService<Plans.Store>(), sp.GetRequiredService<RequestCaller>().User?.Id ?? ""));
 builder.Services.AddHttpClient();
 // Every embedding provider's client (EmbeddingDrivers.HttpClientName), the admin's and people's own TensorX keys: no
 // redirects, which would carry the vault's text and the key to wherever the answer points, as the server's other
@@ -309,6 +311,8 @@ app.UseSecurityHeaders(publicUrl);
 app.Use(ApiErrors.BadRequestsAsync);
 // Dot segments in an /api URL are refused as the client sent them: Kestrel resolves them before routing.
 app.Use(ApiPaths.RefuseDotSegmentsAsync);
+// A script or a worker loaded from the API: no page of the app does (Security.RefuseScriptLoadsAsync).
+app.Use(Security.RefuseScriptLoadsAsync);
 
 // The web app (web/, built into wwwroot): index.html changes with every build and must be revalidated, the
 // hashed files under /assets never change. Before routing: static files need no caller.

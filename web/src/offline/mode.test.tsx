@@ -208,6 +208,15 @@ describe("the bar", () => {
   });
 });
 
+test("a vault's paused sync says so and offers Try again, naming no vault", async () => {
+  useOfflineMode.setState({ paused: true });
+  renderBar();
+  expect(screen.getByRole("status", { name: "Sync paused" })).toHaveTextContent(
+    "Syncing a vault on this device paused: Kumbu² didn't find it just now. It tries again when you reconnect.",
+  );
+  expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+});
+
 describe("who is signed in", () => {
   afterEach(() => vi.useRealTimers());
 

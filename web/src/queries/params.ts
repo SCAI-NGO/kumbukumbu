@@ -56,13 +56,22 @@ export function texts(v: Value): string[] {
   }
 }
 
+/**
+ * A parameter's values in a map of arguments. Parameters are named by the note, so a name may be one of
+ * `Object.prototype`'s (`constructor`, `__proto__`): only the map's own entries count.
+ */
+export const argOf = (args: Readonly<Record<string, string[]>>, name: string): string[] => (Object.hasOwn(args, name) ? args[name]! : []);
+
+/** A map of arguments without a prototype, so that any parameter name is a plain key. */
+export const noArgs = (): Record<string, string[]> => Object.create(null) as Record<string, string[]>;
+
 /** The arguments of an address (G5): each parameter's values, and what the link gave that the query doesn't take. */
 export function argsOfSearch(params: readonly QueryParam[], search: URLSearchParams): { args: Record<string, string[]>; ignored: string[] } {
   const names = new Set(params.map((p) => p.name));
-  const args: Record<string, string[]> = {};
+  const args = noArgs();
   const ignored: string[] = [];
   for (const [key, value] of search) {
-    if (names.has(key)) (args[key] ??= []).push(value);
+    if (names.has(key)) args[key] = [...argOf(args, key), value];
     else if (!APP_KEYS.has(key)) ignored.push(`${key}=${value}`);
   }
   return { args, ignored };
@@ -78,7 +87,7 @@ export function searchOfArgs(params: readonly QueryParam[], args: Record<string,
   const next = new URLSearchParams();
   for (const [key, value] of before) if (APP_KEYS.has(key)) next.append(key, value);
   for (const p of params) {
-    const given = (args[p.name] ?? []).filter((v) => v !== "");
+    const given = argOf(args, p.name).filter((v) => v !== "");
     const fallback = defaultTexts(p);
     if (given.length === 0 || (fallback !== null && same(given, fallback))) continue;
     for (const v of given) next.append(p.name, v);
@@ -95,4 +104,4 @@ export const callArgs = (args: Record<string, string[]>): Record<string, string 
 
 /** The first required parameter without a value or default: the block asks for it instead of running (G4). */
 export const missingParam = (params: readonly QueryParam[], args: Record<string, string[]>): string | null =>
-  params.find((p) => p.required && p.default === null && (args[p.name] ?? []).every((v) => v === ""))?.name ?? null;
+  params.find((p) => p.required && p.default === null && argOf(args, p.name).every((v) => v === ""))?.name ?? null;

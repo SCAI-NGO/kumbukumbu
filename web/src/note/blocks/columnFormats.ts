@@ -74,8 +74,10 @@ export function formatCell(raw: string, entry: string, locale: string): string |
   return new Intl.NumberFormat(locale, digits(fractionDigits(raw))).format(value);
 }
 
-/** A cell as To CSV writes it: the raw value, with a decimal comma in a numeric column where the delimiter asks. */
-export function csvValue(raw: string, entry: string, decimalComma: boolean) {
-  const kind = parseFormat(entry).kind;
-  return decimalComma && (kind === "number" || kind === "currency" || kind === "percent") && rawNumber.test(raw) ? raw.replace(".", ",") : raw;
+/**
+ * A cell as To CSV writes it: the raw value, a number with a decimal comma where the delimiter asks, in any column
+ * (a spreadsheet that splits on `;` reads `7.5` as text or a date, whatever the table's format said).
+ */
+export function csvValue(raw: string, decimalComma: boolean) {
+  return decimalComma && rawNumber.test(raw) ? raw.replace(".", ",") : raw;
 }

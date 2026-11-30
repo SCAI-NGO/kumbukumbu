@@ -558,12 +558,12 @@ public class QueryCommandTests
     {
         _store.AddTextFile("/V/.obsidian/types.json", "{\"types\": {\"age\": \"text\", \"age\": \"number\"}}");
         var twice = await Run("query properties set due date /V");
-        _store.AddTextFile("/V/.obsidian/types.json", "{\"types\": {\"a\": \"text\"}, \"x\": \"" + new string('x', PropertyTypes.MaxBytes) + "\"}");
+        _store.AddTextFile("/V/.obsidian/types.json", "{\"types\": {\"a\": \"text\"}, \"x\": \"" + new string('x', PropertyTypes.MaxFileBytes) + "\"}");
         var large = await Run("query properties set due date /V");
 
         Assert.Equal("query: /V/.obsidian/types.json: types.json has a key twice. Obsidian's file is a map with a map of types; fix it first.", twice.Output);
         Assert.True(twice.IsError);
-        Assert.Equal($"query: /V/.obsidian/types.json: types.json is larger than {PropertyTypes.MaxBytes / 1024} KB. Obsidian's file is a map with a map of types; fix it first.", large.Output);
+        Assert.Equal($"query: /V/.obsidian/types.json: types.json is larger than {PropertyTypes.MaxFileBytes / 1024} KB. Obsidian's file is a map with a map of types; fix it first.", large.Output);
         Assert.True(large.IsError);
     }
 
@@ -571,10 +571,10 @@ public class QueryCommandTests
     public async Task A_types_json_too_large_declares_nothing_and_check_says_so()
     {
         AddNote("/V/Q.md", "---\ntype: query\n---\n```base\nviews:\n  - type: table\n    name: All\n```\n");
-        _store.AddTextFile("/V/.obsidian/types.json", "{\"types\": {\"birthday\": \"date\"}, \"x\": \"" + new string('x', PropertyTypes.MaxBytes) + "\"}");
+        _store.AddTextFile("/V/.obsidian/types.json", "{\"types\": {\"birthday\": \"date\"}, \"x\": \"" + new string('x', PropertyTypes.MaxFileBytes) + "\"}");
 
         Assert.Empty(await QueryCommand.DeclaredTypesAsync(_store, "V", CancellationToken.None));
-        Assert.Contains($"warning: types-too-large: /V/.obsidian/types.json is larger than {PropertyTypes.MaxBytes / 1024} KB, so none of its types are read",
+        Assert.Contains($"warning: types-too-large: /V/.obsidian/types.json is larger than {PropertyTypes.MaxFileBytes / 1024} KB, so none of its types are read",
             (await Run("query check /V/Q.md")).Output);
     }
 
@@ -764,6 +764,23 @@ public class QueryCommandTests
             | /V/Notes/Hens.md | Hens | 0.6 |
             """), result);
         Assert.Equal([(VaultPath.TryParse("/V", out var v) ? v : default, "summary", "offline sync")], index.Calls);
+    }
+
+    [Fact]
+    public async Task A_run_that_may_not_search_by_meaning_refuses_one_that_does_and_sends_no_text()
+    {
+        var index = new MeaningIndex(SemanticState.Ready, []);
+        var (_, store) = MeaningShell(index);
+        var command = new QueryCommand(store, () => InMemoryNoteStore.Seeded, new FixedZone(TimeZoneInfo.Utc), index);
+        var path = VaultPath.TryParse("/V/Queries/Related.md", out var p) ? p : throw new InvalidOperationException();
+        var args = new Dictionary<string, IReadOnlyList<string>> { ["topic"] = ["the diary's first page"] };
+
+        var e = await Assert.ThrowsAsync<QueryError>(() => command.RunAsync(path, null, args, null, CancellationToken.None, meaning: false));
+
+        Assert.Equal("meaning-refused", e.Code);
+        Assert.Empty(index.Calls);
+        // A query without meaning runs as ever.
+        Assert.NotNull(await command.RunAsync(VaultPath.TryParse("/V/Notes/Plain.md", out var plain) ? plain : throw new InvalidOperationException(), null, new Dictionary<string, IReadOnlyList<string>>(), null, CancellationToken.None, source: "# Plain\n```base\nviews:\n  - type: table\n    name: All\n```\n", meaning: false));
     }
 
     [Fact]

@@ -13,7 +13,8 @@ export type Answer =
 
 export type ToWorker =
   | { kind: "load"; files: Record<string, ArrayBuffer> }
-  | { kind: "run"; code: string; notePath: string; frontmatter: unknown }
+  /** `run`: the run's id, which the Worker puts on every message of the run but `loaded` and `unavailable`. */
+  | { kind: "run"; run: string; code: string; notePath: string; frontmatter: unknown }
   | Answer;
 
 export type FromWorker =

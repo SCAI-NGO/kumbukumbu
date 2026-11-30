@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Banknote, CalendarDays, ChartColumn, Grid3x3, Download, FileUp, GripVertical, Hash, Highlighter, Minus, Percent, Plus, Redo2, Type, TextAlignCenter, TextAlignEnd, TextAlignStart, Undo2, X } from "lucide-react";
+import { Banknote, CalendarDays, ChartColumn, Grid3x3, Download, FileUp, FolderDown, GripVertical, Hash, Highlighter, Minus, Percent, Plus, Redo2, Type, TextAlignCenter, TextAlignEnd, TextAlignStart, Undo2, X } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { folderOf, inVault, vaultOf } from "../../api/paths";
 import { isMac } from "../../palette/usePaletteShortcut";
 import type { BlockEditorProps } from "./BlockOverlay";
 import { isRawValue, parseFormat, type Format } from "./columnFormats";
 import ChartView, { download } from "./ChartView";
 import CsvImport from "./CsvImport";
+import { SaveCsvToVault } from "./CsvVault";
 import FormatMenu from "./FormatMenu";
-import { delimiterName, delimiters, writeCsv, type CsvFormula, type Delimiter } from "./csv";
+import { delimiterName, delimiters, writeCsv, type Delimiter } from "./csv";
 import { csvRows } from "./csvFormulas";
 import { localTime } from "eidolon-core/read/queries";
 import { computeTables, noteTables, rawOf, referencesColumn, renameInFormula, renameReferences, tableSource, writeValues } from "./tableFormulas";
@@ -77,9 +79,8 @@ function writeCsvDelimiter(d: Delimiter) {
   }
 }
 
-/** The table as a CSV file, saved by the browser. */
-const downloadCsv = (rows: (string | CsvFormula)[][], delimiter: Delimiter, name: string) =>
-  download(new Blob([writeCsv(rows, delimiter)], { type: "text/csv;charset=utf-8" }), `${name} table.csv`);
+/** What To CSV says of the formulas it wrote as their values, if any. */
+const asValuesText = (n: number) => (n > 0 ? `${n === 1 ? "1 formula" : `${n} formulas`} exported as ${n === 1 ? "its value" : "values"}.` : null);
 
 /** A, B, …, Z, AA, AB, …: a column's name in the strip and in the cells' addresses. */
 function columnName(index: number) {
@@ -148,6 +149,7 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
   const [highlight, setHighlight] = useState(readHighlight);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [importing, setImporting] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [formatting, setFormatting] = useState<number | null>(null);
   const [csvDelimiter, setCsvDelimiter] = useState(readCsvDelimiter);
   // To CSV's options (table formulas spec §8): values and no summary row unless asked.
@@ -246,6 +248,12 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
     setHistory((h) => (h.future.length ? { past: [...h.past, h.present], present: h.future[0], future: h.future.slice(1) } : h));
   };
 
+  // To CSV's and Save to vault…'s text, with how many formulas went out as values.
+  const exported = (delimiter: Delimiter) => {
+    const { rows: csv, asValues } = csvRows(table, result, { decimalComma: delimiter === ";", summary: csvSummary, formulas: csvFormulas });
+    return { csv: writeCsv(csv, delimiter), asValues };
+  };
+
   const columns = table.columns.length;
   const rows = table.rows.length;
   const extras = extraCells(table);
@@ -254,7 +262,7 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
   // Ctrl/⌘+Z and Ctrl/⌘+Shift+Z are the editor's outside a cell; in one they are the cell's own.
   const onKeyDown = (e: KeyboardEvent) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== "z") return;
-    if (importing || formatting !== null || (e.target as HTMLElement).dataset.cell !== undefined) return;
+    if (importing || saving || formatting !== null || (e.target as HTMLElement).dataset.cell !== undefined) return;
     e.preventDefault();
     if (e.shiftKey) redo();
     else undo();
@@ -358,15 +366,21 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
         <button
           type="button"
           onClick={() => {
-            const { rows: csv, asValues } = csvRows(table, result, { decimalComma: csvDelimiter === ";", summary: csvSummary, formulas: csvFormulas });
-            downloadCsv(csv, csvDelimiter, name ?? "Note");
-            setMessage(asValues > 0 ? `${asValues === 1 ? "1 formula" : `${asValues} formulas`} exported as ${asValues === 1 ? "its value" : "values"}.` : null);
+            const { csv, asValues } = exported(csvDelimiter);
+            download(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${name ?? "Note"} table.csv`);
+            setMessage(asValuesText(asValues));
           }}
           className={barButton}
         >
           <Download size={14} aria-hidden />
           To CSV
         </button>
+        {path !== undefined && (
+          <button type="button" onClick={() => setSaving(true)} className={barButton}>
+            <FolderDown size={14} aria-hidden />
+            Save to vault…
+          </button>
+        )}
         <select
           aria-label="CSV delimiter"
           title="CSV delimiter"
@@ -601,10 +615,25 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
       )}
       {importing && (
         <CsvImport
+          vault={path === undefined ? undefined : vaultOf(path)}
+          folder={path === undefined ? undefined : folderOf(path)}
           onClose={() => setImporting(false)}
           onImport={(rows) => {
             setImporting(false);
             commit(tableFromRows(rows, table), cellSelector(0, 0));
+          }}
+        />
+      )}
+      {saving && path !== undefined && (
+        <SaveCsvToVault
+          vault={vaultOf(path)}
+          file={inVault(`${folderOf(path)}/${name ?? "Note"} table.${csvDelimiter === "\t" ? "tsv" : "csv"}`)}
+          csv={(tsv) => exported(tsv ? "\t" : csvDelimiter).csv}
+          onClose={() => setSaving(false)}
+          onSaved={(file) => {
+            setSaving(false);
+            const { asValues } = exported(csvDelimiter);
+            setMessage(`Saved as ${file}.${asValues > 0 ? ` ${asValuesText(asValues)}` : ""}`);
           }}
         />
       )}

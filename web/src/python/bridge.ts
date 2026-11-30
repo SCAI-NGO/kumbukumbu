@@ -183,7 +183,8 @@ export function createBridge(deps: BridgeDeps): { answer(call: unknown): Promise
           else throw bad("Query args must be an object of texts or lists of texts, up to 1,024 characters each");
         }
         if (ctl.signal.aborted) throw bad("Cancelled");
-        const run = deps.run({ path, ...(args.view === undefined ? {} : { view: args.view }), args: params, rows: MAX_ROWS });
+        // Search by meaning isn't in the preview (spec §1): its text would go to the vault's embedding provider.
+        const run = deps.run({ path, ...(args.view === undefined ? {} : { view: args.view }), args: params, rows: MAX_ROWS, meaning: false });
         const stop = () => run.stop();
         stops.add(stop);
         try {

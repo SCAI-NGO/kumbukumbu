@@ -284,6 +284,36 @@ public sealed class QueryApiTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task A_run_that_may_not_search_by_meaning_refuses_a_query_with_meaning_before_anything_is_sent()
+    {
+        // A Python block's runs (audit 0.8.0 D7): search by meaning isn't in the preview.
+        var user = await RestClient.NewAsync(app.PublicApi, "Work");
+        await user.CreateAsync("Close.md", """
+            ---
+            type: query
+            meaning:
+              property: summary
+              text: "hens and eggs"
+            ---
+            # Close
+            ```base
+            views:
+              - type: table
+                name: Closest
+                order: [file.basename, closeness]
+            ```
+            """);
+
+        var refused = await RunAsync(user, new { path = "Close.md", args = new { }, meaning = false });
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        var failure = JsonNode.Parse(await refused.Content.ReadAsStringAsync(Ct))!;
+        Assert.Equal("meaning-refused", failure["code"]!.GetValue<string>());
+        // Without the mark, or with meaning allowed, the same query runs as before.
+        Assert.Equal(HttpStatusCode.OK, (await RunAsync(user, new { path = "Close.md", args = new { }, meaning = true })).StatusCode);
+    }
+
+    [Fact]
     public async Task An_aborted_request_stops_the_run()
     {
         var user = await RestClient.NewAsync(app.PublicApi, "Work");

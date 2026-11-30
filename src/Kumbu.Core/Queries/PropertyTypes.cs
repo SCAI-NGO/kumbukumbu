@@ -54,21 +54,17 @@ public static class PropertyTypes
     /// <summary>The type of an Obsidian type name ("date"), matched exactly as types.json writes it; null for another name.</summary>
     public static PropertyType? Named(string name) => Names.TryGetValue(name, out var type) ? type : null;
 
-    /// <summary>How large a types.json may be to be read or written: some thousands of declarations, far more than a vault
-    /// has properties. It bounds what every run reads and what the cache below keeps (64 of them).</summary>
-    public const int MaxBytes = 256 * 1024;
-
     // The declarations by the SHA-256 of the text they were read from, so each query of an unchanged file gets the same
     // dictionary and a note's typed properties are found by reference, not by comparing every declaration. Bounded: a
-    // full cache starts over, and each text is at most MaxBytes.
+    // full cache starts over, and each text is at most MaxFileBytes.
     private const int Remembered = 64;
     private static readonly ConcurrentDictionary<string, IReadOnlyDictionary<string, PropertyType>> ByText = new(StringComparer.Ordinal);
 
-    /// <summary>The <c>types</c> of a <c>types.json</c>; a file that isn't one, or is larger than <see cref="MaxBytes"/>, or a
+    /// <summary>The <c>types</c> of a <c>types.json</c>; a file that isn't one, or is larger than <see cref="MaxFileBytes"/>, or a
     /// type name Obsidian doesn't have, declares nothing.</summary>
     public static IReadOnlyDictionary<string, PropertyType> Read(string json)
     {
-        if (Encoding.UTF8.GetByteCount(json) > MaxBytes) return None;
+        if (Encoding.UTF8.GetByteCount(json) > MaxFileBytes) return None;
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
         if (ByText.TryGetValue(key, out var known)) return known;
         if (ByText.Count >= Remembered) ByText.Clear();
@@ -99,6 +95,39 @@ public static class PropertyTypes
         }
     }
 
+    /// <summary>The largest <c>types.json</c> written: some thousands of declarations, far more than a vault has
+    /// properties, and small enough that reading it for every query costs nothing (security audit 0.8.0, L8-24).</summary>
+    public const int MaxFileBytes = 256 * 1024;
+
+    /// <summary>The <see cref="Problem"/> of a file over <see cref="MaxFileBytes"/>.</summary>
+    public const string TooLarge = "is larger than 256 KB, the limit for the vault's property types";
+
+    /// <summary>Why <paramref name="bytes"/> can't be the vault's <c>types.json</c>, or null: it is written as Obsidian
+    /// reads it, a JSON object whose <c>types</c> (if any) maps names to Obsidian's type names, so a write can't leave
+    /// the vault's queries reading nothing by accident, nor something no query understands.</summary>
+    public static string? Problem(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length > MaxFileBytes) return TooLarge;
+        try
+        {
+            using var document = JsonDocument.Parse(bytes.ToArray());
+            if (document.RootElement.ValueKind != JsonValueKind.Object) return "isn't a JSON object; Obsidian's file is {\"types\": {\"due\": \"date\"}}";
+            if (!document.RootElement.TryGetProperty("types", out var types)) return null;
+            if (types.ValueKind != JsonValueKind.Object) return "has types that aren't a JSON object of names and types";
+            foreach (var property in types.EnumerateObject())
+            {
+                if (property.Value.ValueKind != JsonValueKind.String || !Names.ContainsKey(property.Value.GetString()!))
+                    return $"declares {property.Name} as {property.Value.GetRawText()}, not a type: {string.Join(", ", TypeNames.SkipLast(1))} or {TypeNames[^1]}";
+            }
+
+            return null;
+        }
+        catch (JsonException e)
+        {
+            return $"isn't JSON: {e.Message}";
+        }
+    }
+
     /// <summary>The names Obsidian writes in types.json.</summary>
     public static IReadOnlyList<string> TypeNames { get; } = ["text", "multitext", "number", "checkbox", "date", "datetime", "aliases", "tags"];
 
@@ -108,10 +137,10 @@ public static class PropertyTypes
     /// an Obsidian type name: every other key kept, in its place, and a property already declared under another case
     /// keeps its name as written, as the declarations ignore case. Written as Obsidian writes the file, indented by two.
     /// Throws <see cref="FormatException"/> for a file that isn't a map with a map of <c>types</c>, that has a key twice,
-    /// or that is or would grow larger than <see cref="MaxBytes"/>: none is Obsidian's to overwrite.</summary>
+    /// or that is or would grow larger than <see cref="MaxFileBytes"/>: none is Obsidian's to overwrite.</summary>
     public static string Declare(string? json, string property, string type)
     {
-        if (json is not null && Encoding.UTF8.GetByteCount(json) > MaxBytes) throw new FormatException($"types.json is larger than {MaxBytes / 1024} KB.");
+        if (json is not null && Encoding.UTF8.GetByteCount(json) > MaxFileBytes) throw new FormatException($"types.json is larger than {MaxFileBytes / 1024} KB.");
         string written;
         try
         {
@@ -132,6 +161,6 @@ public static class PropertyTypes
             throw new FormatException("types.json has a key twice.", e);
         }
 
-        return Encoding.UTF8.GetByteCount(written) <= MaxBytes ? written : throw new FormatException($"types.json would grow larger than {MaxBytes / 1024} KB.");
+        return Encoding.UTF8.GetByteCount(written) <= MaxFileBytes ? written : throw new FormatException($"types.json would grow larger than {MaxFileBytes / 1024} KB.");
     }
 }

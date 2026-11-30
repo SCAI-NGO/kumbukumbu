@@ -15,13 +15,13 @@ const control = "flex size-11 items-center justify-center rounded-full text-mute
  * text: a tap on one would open a note under the presentation.
  */
 export default function Presentation({ path, text, line, onClose }: { path: string; text: string; line: number; onClose(): void }) {
-  const { slides, starts, mask } = useMemo(() => slidesOf(text), [text]);
+  const { slide, starts, mask } = useMemo(() => slidesOf(text), [text]);
   // The slide that holds `line`: 0 for the first.
   const [at, setAt] = useState(() => slideAt(starts, line));
   const ref = useDialog<HTMLDivElement>(onClose);
 
   useEffect(() => {
-    const step = (by: number) => setAt((n) => Math.max(0, Math.min(slides.length - 1, n + by)));
+    const step = (by: number) => setAt((n) => Math.max(0, Math.min(starts.length - 1, n + by)));
     // In the capture phase: before a focused button takes Space, and before the shell's shortcuts.
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
@@ -34,7 +34,7 @@ export default function Presentation({ path, text, line, onClose }: { path: stri
     };
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [slides.length]);
+  }, [starts.length]);
 
   // Full screen, asked for by what started the presentation (only a key press or a tap may): Escape there is the
   // browser's and ends full screen only, so the presentation ends with it, and full screen ends with the presentation.
@@ -56,8 +56,8 @@ export default function Presentation({ path, text, line, onClose }: { path: stri
       <div key={at} className="flex min-h-0 flex-1 overflow-y-auto">
         {/* Auto margins centre a short slide and let a long one scroll from its top. */}
         <div className="m-auto w-full max-w-4xl px-6 py-10 lg:px-12 lg:[zoom:1.5]">
-          {slides.length ? (
-            <MarkdownView source={slides[at]} mask={mask} links={undefined} tasksDisabled onToggleTask={noop} path={path} tagsStill />
+          {starts.length ? (
+            <MarkdownView source={slide(at)} mask={mask} links={undefined} tasksDisabled onToggleTask={noop} path={path} tagsStill />
           ) : (
             <p className="text-center text-text-body">This note has nothing to present.</p>
           )}
@@ -68,9 +68,9 @@ export default function Presentation({ path, text, line, onClose }: { path: stri
           <ChevronLeft size={20} aria-hidden />
         </button>
         <span aria-live="polite" className="min-w-12 text-center tabular-nums">
-          {slides.length ? `${at + 1} / ${slides.length}` : ""}
+          {starts.length ? `${at + 1} / ${starts.length}` : ""}
         </span>
-        <button type="button" aria-label="Next slide" disabled={at >= slides.length - 1} onClick={() => setAt(at + 1)} className={`${control} disabled:opacity-40`}>
+        <button type="button" aria-label="Next slide" disabled={at >= starts.length - 1} onClick={() => setAt(at + 1)} className={`${control} disabled:opacity-40`}>
           <ChevronRight size={20} aria-hidden />
         </button>
         <button type="button" aria-label="End presentation" onClick={onClose} className={control}>

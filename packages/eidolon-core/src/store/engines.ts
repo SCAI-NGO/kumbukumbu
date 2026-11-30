@@ -27,6 +27,11 @@ export interface MirrorEnginesOptions {
   /** A conflict copy made; with `came`, no copy: the note itself came back after a trash met an edit. */
   onConflict?(vaultId: string, original: string, copy: string, came?: CameBack): void;
   onAuthLost?(): void;
+  /**
+   * The vaults whose sync is paused after a 404 while the vault list still names them (a proxy's answer, say), every
+   * time that changes; empty once the next refresh or reconnect has started them again.
+   */
+  onPaused?(vaultIds: readonly string[]): void;
 }
 
 export class MirrorEngines {
@@ -34,6 +39,8 @@ export class MirrorEngines {
   private readonly host: VaultHost;
   private readonly queue = new SerialQueue();
   private stopped = false;
+  /** Vaults whose engine stopped at a 404 while still listed: the next refresh starts them again, not the 404's own. */
+  private readonly paused = new Set<string>();
   /** This tab leads the copy: its engines run here. */
   private leading = false;
 
@@ -85,7 +92,7 @@ export class MirrorEngines {
    * loses).
    */
   async refresh(recheck = false): Promise<void> {
-    await this.align(recheck, false);
+    await this.align(recheck, false, true);
   }
 
   /**
@@ -94,13 +101,20 @@ export class MirrorEngines {
    * backoff.
    */
   async reconnected(): Promise<void> {
-    await this.align(false, true);
+    await this.align(false, true, true);
   }
 
-  private async align(recheck: boolean, wake: boolean): Promise<void> {
+  private async align(recheck: boolean, wake: boolean, resume: boolean): Promise<void> {
     if (!this.leading || this.stopped || this.o.mirror.locked) return;
     const running = new Set(this.engines.values());
+    // A stopped engine the host still runs would stay stopped for good: forgotten, the host starts a new one if listed.
+    const resumed = resume ? [...this.paused] : [];
+    for (const id of resumed) {
+      this.paused.delete(id);
+      await this.host.drop(id);
+    }
     await this.host.refresh();
+    if (resumed.length > 0) this.o.onPaused?.([...this.paused]);
     const m = this.o.mirror;
     for (const vault of m.held()) if (!mirrors(m.choice, vault.id)) await m.purge(vault.id, false);
     await Promise.all([...this.engines.values()].filter((e) => recheck || (wake && running.has(e))).map((e) => e.check(recheck)));
@@ -164,6 +178,13 @@ export class MirrorEngines {
     });
   }
 
+  private async vaultGone(id: string): Promise<void> {
+    await this.align(false, false, false);
+    if (this.stopped || this.host.engine(id) === undefined) return;
+    this.paused.add(id);
+    this.o.onPaused?.([...this.paused]);
+  }
+
   private engineFor(ref: VaultRef): MirrorEngine {
     const o = this.o;
     let engine: SyncEngine | null = null;
@@ -186,7 +207,8 @@ export class MirrorEngines {
           onAuthLost: () => o.onAuthLost?.(),
           // Gone for this session, not the session lost: the vault list says what is left, and a vault it leaves out goes
           // from the copy as any other (onLeft).
-          onVaultGone: () => void this.refresh().catch(() => {}),
+          // Still listed after that, it pauses until the next refresh: starting it again at once would only meet the 404 again.
+          onVaultGone: () => void this.vaultGone(ref.id).catch(() => {}),
           // A failed list changes nothing: the engine's own retry comes, and so does the next refresh.
           onVaultChanged: () => void this.refresh().catch(() => {}),
           fetchPolicy: vault.downloadOrder(() => void sync.check(true), (path) => wanted(o.mirror.choice, vault, path)),
