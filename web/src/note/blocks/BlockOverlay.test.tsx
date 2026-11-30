@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { blockAt } from "./blockAt";
-import { useBlockEditor } from "./BlockOverlay";
+import { kindOf, useBlockEditor } from "./BlockOverlay";
 
 // The formula editor's field, which jsdom can't lay out.
 vi.mock("mathlive", () => import("./mathliveFake"));
+// The python editor's chunk, gone after an update: its import fails.
+vi.mock("../../python/PythonEditor", () => {
+  throw new Error("Failed to fetch dynamically imported module");
+});
 
 afterEach(() => {
   cleanup();
@@ -30,7 +34,7 @@ function Harness({ initial }: { initial: string }) {
   const open = () => {
     const area = textarea.current!;
     const block = blockAt(area.value, area.selectionStart, area.selectionEnd)!;
-    editor.edit(block.kind === "table" ? "table" : "formula", block);
+    editor.edit(kindOf(block), block);
   };
   return (
     <>
@@ -69,6 +73,19 @@ describe("the block overlay", () => {
     expect(screen.getByRole("textbox", { name: "A1" })).toHaveValue("a");
     expect(screen.getByRole("textbox", { name: "B2" })).toHaveValue("2");
     expect(screen.getByRole("textbox", { name: "A1" })).toHaveFocus();
+  });
+
+  it("says in the window that an editor didn't load, and Cancel still closes it", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const text = "```python\nx = 1\n```";
+    const { area } = await open(text, 12);
+    const dialog = screen.getByRole("dialog", { name: "Python" });
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("This didn't load. Kumbu² may have been updated meanwhile. Reloading usually helps.");
+    expect(within(dialog).getByRole("button", { name: "Reload" })).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(area).toHaveValue(text);
+    vi.mocked(console.error).mockRestore();
   });
 
   it("names a formula's window Formula", async () => {

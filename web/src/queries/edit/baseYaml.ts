@@ -306,6 +306,12 @@ export function baseBlocks(content: string): Region[] {
   return baseBlockLines(body).map((b) => regionOf(content, lines, b.open + 1, b.end, offset));
 }
 
+/** The YAML of the note's `index`th base block; "" where it has none. */
+export function blockYaml(content: string, index: number): string {
+  const region = baseBlocks(content)[index];
+  return region ? content.slice(region.start, region.end) : "";
+}
+
 function editRegion(content: string, region: Region, edit: (yaml: string) => string): string {
   const eol = content.includes("\r\n") ? "\r\n" : "\n";
   const before = content.slice(region.start, region.end);

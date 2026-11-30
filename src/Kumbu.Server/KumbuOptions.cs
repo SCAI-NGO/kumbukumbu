@@ -62,6 +62,7 @@ public sealed class KumbuOptions
     public PdfOptions Pdf { get; set; } = new();
 
     public PublishOptions Publish { get; set; } = new();
+    public PythonOptions Python { get; set; } = new();
 
     public CurlOptions Curl { get; set; } = new();
 
@@ -165,6 +166,14 @@ public sealed class CurlOptions
         var key = Convert.FromBase64String(text.Trim());
         return key.Length == 32 ? key : throw new FormatException("not 32 bytes");
     }
+}
+
+/// <summary>Python blocks in notes, run in the browser (Python preview design §6.3).</summary>
+public sealed class PythonOptions
+{
+    /// <summary>Off (<c>KUMBU_PYTHON=false</c>), the web app doesn't run Python blocks and the Pyodide files (<c>/assets/pyodide-*</c>)
+    /// answer 404. The Python worker's script is still served, as the app shell's service worker keeps it; it runs nothing without Pyodide.</summary>
+    public bool Enabled { get; set; } = true;
 }
 
 /// <summary>The PDF sidecar, which parses PDFs and decodes images in a container of its own (<see cref="Attachments.PdfSidecar"/>).</summary>

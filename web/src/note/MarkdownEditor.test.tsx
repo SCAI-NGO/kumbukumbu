@@ -708,9 +708,9 @@ describe("The block editors", () => {
   const withTable = "# Plan\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nAfter $x$.";
   const inTable = withTable.indexOf("| 1");
 
-  /** Write mode on the note with a table, the caret put at `caret` and left to rest. */
-  async function writeAt(caret: number) {
-    editorApi([ok], () => json(200, noteView(PLAN, withTable, "v1")));
+  /** Write mode on the note with a table (or `text`), the caret put at `caret` and left to rest. */
+  async function writeAt(caret: number, text = withTable) {
+    editorApi([ok], () => json(200, noteView(PLAN, text, "v1")));
     const opened = await openInWrite();
     const area = editorBox();
     area.setSelectionRange(caret, caret);
@@ -791,6 +791,35 @@ describe("The block editors", () => {
     const popover = screen.getByRole("dialog", { name: "Formula" });
     fireEvent.click(within(popover).getByRole("button", { name: "LaTeX" }));
     expect(within(popover).getByRole("textbox", { name: "LaTeX" })).toHaveValue("x");
+  });
+
+  const withPython = "# Plan\n\n```python\nx = 1\n```\n\nAfter $y$.";
+  const inPython = withPython.indexOf("x = 1");
+  const pythonCode = async () => screen.findByRole("textbox", { name: "Python code (Ctrl+M makes Tab move focus)" });
+
+  it("Alt+Enter in a python block opens the Python editor", async () => {
+    const { area } = await writeAt(inPython, withPython);
+    expect(fireEvent.keyDown(area, { key: "Enter", code: "Enter", altKey: true })).toBe(false);
+    expect(screen.getByRole("dialog", { name: "Python" })).toBeInTheDocument();
+    expect(await pythonCode()).toHaveTextContent("x = 1");
+  });
+
+  it("the bar offers Edit Python block where the caret is in one, and it opens the Python editor", async () => {
+    const { u, area } = await writeAt(withPython.length - 3, withPython);
+    expect(screen.queryByRole("button", { name: "Edit Python block" })).not.toBeInTheDocument();
+    area.setSelectionRange(inPython, inPython);
+    fireEvent.select(area);
+    await wait(300);
+    const edit = screen.getByRole("button", { name: "Edit Python block" });
+    expect(edit).toHaveAttribute("aria-pressed", "true");
+    await u.click(edit);
+    expect(await pythonCode()).toHaveTextContent("x = 1");
+  });
+
+  it("Insert formula beside a python block still opens a formula, not the Python editor", async () => {
+    const { u } = await writeAt(withPython.length - 3, withPython);
+    await u.click(screen.getByRole("button", { name: "Edit formula" }));
+    expect(screen.getByRole("dialog", { name: "Formula" })).toBeInTheDocument();
   });
 
   it("Alt+Enter where the caret is in no block is let through, and so is Ctrl+Alt+Enter in one", async () => {

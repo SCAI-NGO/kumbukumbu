@@ -3,10 +3,15 @@
 // connection, and nothing else. Built as /sw.js by vite.config.ts, which writes the build's list into it, each file
 // with its SHA-256 and type: a kept file is served only while its bytes are the build's, with headers of the
 // worker's own (kept.ts).
-import { asset, type Listed, page } from "./kept";
+import { asset, type Listed, page, pyodideFile } from "./kept";
 import { route } from "./shell";
 
 declare const self: ServiceWorkerGlobalScope;
+
+/** Pyodide's folder and files with their SHA-256, as the build lists them (vite.config.ts, scripts/pyodide.mjs). */
+declare const __PYODIDE__: string;
+declare const __PYODIDE_FILES__: { name: string; sha256: string }[];
+const pyodideDigests: Record<string, string> = Object.fromEntries(__PYODIDE_FILES__.map((f) => [__PYODIDE__ + f.name, f.sha256]));
 
 /** Written by the build: the cache's name, from the content of the files it lists, and those files with their SHA-256 and type. */
 const shell = "__KUMBU_SHELL__" as unknown as { name: string; files: Record<string, Listed> };
@@ -44,6 +49,9 @@ self.addEventListener("fetch", (event) => {
       event.respondWith(caches.open(shell.name).then((cache) => asset(cache, path, shell.files[path]!, () => fetch(request))));
       break;
     }
+    case "pyodide":
+      event.respondWith(pyodideFile(caches, new URL(request.url).pathname, () => fetch(request), pyodideDigests));
+      break;
     case "page":
       event.respondWith(caches.open(shell.name).then((cache) => page(cache, shell.files["/index.html"]!, () => fetch(request))));
       break;

@@ -24,6 +24,7 @@ public sealed record UserView(string Id, string Username, string Display, string
 /// <c>passwordWindowOpen</c>: whether the actions that need the password lately given go ahead without asking for it
 /// (a remembered session's normal window; always true for a normal session, and in the sign-in's answer).
 /// <c>publishEnabled</c>: whether this server publishes notes (<c>Kumbu:Publish:Enabled</c>); off, the web app hides it.
+/// <c>pythonEnabled</c>: whether this server lets the web app run Python blocks (<c>Kumbu:Python:Enabled</c>).
 /// <c>storageLimited</c>: whether a storage limit applies to the user, read from her limit without counting her storage;
 /// the shell's notice asks for the storage only then. <c>maxFileBytes</c>: the bound per file (<c>Kumbu:Vaults:MaxFileBytes</c>),
 /// so the web app refuses a larger upload before sending it. <c>discreet</c>: whether the session shows the discreet vaults now,
@@ -32,7 +33,7 @@ public sealed record UserView(string Id, string Username, string Display, string
 /// /api/account/skills-notice</c>); null when there is none. <c>curlEnabled</c>: whether this server fetches from the web
 /// (<c>Kumbu:Curl:Enabled</c>); off, the web app hides "May fetch from the web".</summary>
 public sealed record SessionView(
-    UserView User, DateTime? PreviousSignInAt, bool PasswordWindowOpen, bool PublishEnabled, bool StorageLimited, long MaxFileBytes,
+    UserView User, DateTime? PreviousSignInAt, bool PasswordWindowOpen, bool PublishEnabled, bool PythonEnabled, bool StorageLimited, long MaxFileBytes,
     DiscreetView Discreet, SkillsNoticeView? SkillsNotice = null, bool CurlEnabled = false);
 
 /// <summary><c>renamed</c>: the name the vault (or, with <c>alias</c>, the vault shared with her) has now.</summary>
@@ -288,7 +289,7 @@ public static class AccountApi
         }
 
         return TypedResults.Ok(new SessionView(
-            UserView.From(user), user.PreviousSignInAt, PasswordWindowOpen: true, options.Value.Publish.Enabled, await quota.LimitedAsync(user.Id, ct),
+            UserView.From(user), user.PreviousSignInAt, PasswordWindowOpen: true, options.Value.Publish.Enabled, options.Value.Python.Enabled, await quota.LimitedAsync(user.Id, ct),
             options.Value.Vaults.MaxFileBytes, DiscreetView.Hidden, notice, options.Value.Curl.Enabled));
     }
 
@@ -358,7 +359,7 @@ public static class AccountApi
     {
         await skills.EnsureAsync(caller.User!, caller.UserKey!, caller.CredentialReadAt!.Value, CancellationToken.None);
         return TypedResults.Ok(new SessionView(
-            UserView.From(caller.User!), caller.User!.PreviousSignInAt, caller.PasswordWindowOpen, options.Value.Publish.Enabled,
+            UserView.From(caller.User!), caller.User!.PreviousSignInAt, caller.PasswordWindowOpen, options.Value.Publish.Enabled, options.Value.Python.Enabled,
             await quota.LimitedAsync(caller.User.Id, ct), options.Value.Vaults.MaxFileBytes, DiscreetView.Of(caller.Discreet),
             await SkillsNoticeAsync(caller, skills, ct), options.Value.Curl.Enabled));
     }

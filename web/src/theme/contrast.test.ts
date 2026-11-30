@@ -18,6 +18,8 @@ function contrast(a: string, b: string): number {
 
 const textTokens = ["text", "textBody", "muted", "dim", "accentText", "warning"] as const satisfies readonly (keyof Tokens)[];
 const grounds = ["bg", "surface", "surface2"] as const satisfies readonly (keyof Tokens)[];
+// Highlighted code's colours (python blocks, the code editor): text, so 4.5:1 like every other.
+const codeTokens = ["codeKeyword", "codeString", "codeNumber", "codeName"] as const satisfies readonly (keyof Tokens)[];
 const flagTokens = ["flagRed", "flagGreen", "flagBlue", "flagPurple", "flagYellow"] as const satisfies readonly (keyof Tokens)[];
 
 describe("colour schemes", () => {
@@ -46,6 +48,10 @@ describe("colour schemes", () => {
         expect(contrast(scheme.tokens[text], scheme.tokens[ground])).toBeGreaterThanOrEqual(4.5);
       },
     );
+
+    it.each(codeTokens.flatMap((t) => grounds.map((g) => [t, g] as const)))("%s on %s is at least 4.5:1", (code, ground) => {
+      expect(contrast(scheme.tokens[code], scheme.tokens[ground])).toBeGreaterThanOrEqual(4.5);
+    });
 
     // A mark, not text: 3:1 (WCAG 1.4.11), as the green dot of a publication up to date.
     it.each(grounds)("success on %s is at least 3:1", (ground) => {

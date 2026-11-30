@@ -18,14 +18,14 @@ function Harness({
   tools?: boolean;
   onDone?: () => void;
   onBlock?: (kind: "table" | "formula") => void;
-  here?: { table: boolean; formula: boolean };
+  here?: { table: boolean; formula: boolean; python?: boolean };
 }) {
   const [value, setValue] = useState(initial);
   const ref = useRef<HTMLTextAreaElement>(null);
   return (
     <>
       <textarea aria-label="Markdown source" ref={ref} value={value} onChange={(e) => setValue(e.target.value)} />
-      <MarkdownToolbar textarea={ref} onChange={setValue} onDone={onDone} onTemplates={() => {}} templatesOpen={false} here={here} onBlock={onBlock} tools={tools} />
+      <MarkdownToolbar textarea={ref} onChange={setValue} onDone={onDone} onTemplates={() => {}} templatesOpen={false} here={{ python: false, ...here }} onBlock={onBlock} tools={tools} />
     </>
   );
 }
@@ -134,6 +134,18 @@ describe("the Markdown toolbar", () => {
     render(<Harness initial="" here={{ table: false, formula: true }} />);
     expect(screen.getByRole("button", { name: "Edit formula" })).toHaveAttribute("title", "Edit formula (⌥+Enter)");
     vi.unstubAllGlobals();
+  });
+
+  it("offers Edit Python block only where the caret is in one, and opens its editor", async () => {
+    const onBlock = vi.fn();
+    render(<Harness initial="" onBlock={onBlock} />);
+    expect(screen.queryByRole("button", { name: "Edit Python block" })).not.toBeInTheDocument();
+    cleanup();
+    render(<Harness initial="" onBlock={onBlock} here={{ table: false, formula: false, python: true }} />);
+    const python = screen.getByRole("button", { name: "Edit Python block" });
+    expect(python).toHaveAttribute("title", "Edit Python block (Alt+Enter)");
+    await userEvent.click(python);
+    expect(onBlock).toHaveBeenCalledWith("python");
   });
 
   it("has 44 px targets with accessible names, and Done", async () => {

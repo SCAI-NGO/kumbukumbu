@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { describe, expect, it } from "vitest";
-import { asset, type Kept, keptPage, page as appPage, sha256 } from "./kept";
-import { appPolicy, kdfWorkerPolicy } from "./policy";
+import { beforeAll, describe, expect, it } from "vitest";
+import { asset, type Kept, keptPage, page as appPage, type PyodideStore, pyodideFile, sha256 } from "./kept";
+import { appPolicy, kdfWorkerPolicy, pythonWorkerPolicy } from "./policy";
 
 const script = "export const app = 1;";
 const page = "<!doctype html><script type=module src=/assets/main.js></script>";
@@ -129,6 +129,14 @@ describe("what the worker answers", () => {
     expect(ownHeaders(workerAnswer)).toEqual({ ...own, type: "text/javascript", policy: kdfWorkerPolicy });
   });
 
+  it("a kept pythonWorker answers with the python policy", async () => {
+    const worker = "self.onmessage = () => {};";
+    const cache = await cacheOf({ "/assets/pythonWorker-B1x2.js": worker });
+    const answer = await asset(cache, "/assets/pythonWorker-B1x2.js", await listed(worker), offline);
+    expect(answer.headers.get("Content-Security-Policy")).toBe(pythonWorkerPolicy);
+    expect(await answer.text()).toBe(worker);
+  });
+
   it("keeps the bytes of a fresh answer, not the network's response", async () => {
     const cache = await cacheOf({});
     const fetched = async () => answered("https://kumbu.example/elsewhere/main.js", script, kept);
@@ -145,5 +153,97 @@ describe("what the worker answers", () => {
 describe("sha256", () => {
   it("is the hex digest the build writes", async () => {
     expect(await sha256(new TextEncoder().encode("abc"))).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  });
+});
+
+/** The origin's CacheStorage, by cache name, with the caches opened. */
+function storeOf(initial: Record<string, Record<string, string>> = {}): PyodideStore & { caches: Map<string, Map<string, Response>> } {
+  const caches = new Map(Object.entries(initial).map(([name, files]) => [name, new Map(Object.entries(files).map(([p, b]) => [p, new Response(b, { status: 200 })]))]));
+  return {
+    caches,
+    keys: async () => [...caches.keys()],
+    delete: async (name) => caches.delete(name),
+    open: async (name) => {
+      if (!caches.has(name)) caches.set(name, new Map());
+      const map = caches.get(name)!;
+      return { match: async (p) => map.get(p)?.clone(), put: async (p, r) => void map.set(p, r), delete: async (p) => map.delete(p) };
+    },
+  };
+}
+
+describe("a pyodide file", () => {
+  const path = "/assets/pyodide-314.0.8/pyodide.asm.wasm";
+  const wasm = "\0asm";
+  let digests: Record<string, string>;
+  beforeAll(async () => {
+    digests = { [path]: await sha256(new TextEncoder().encode(wasm)) };
+  });
+
+  it("is kept on first fetch and served offline with the python policy", async () => {
+    const store = storeOf();
+    const first = await pyodideFile(store, path, network(wasm), digests);
+    expect(first.headers.get("Content-Security-Policy")).toBe(pythonWorkerPolicy);
+    expect(first.headers.get("Content-Type")).toBe("application/wasm");
+    expect(first.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(store.caches.has("kumbu-pyodide-314.0.8")).toBe(true);
+    const again = await pyodideFile(store, path, offline, digests);
+    expect(again.status).toBe(200);
+    expect(again.headers.get("Content-Security-Policy")).toBe(pythonWorkerPolicy);
+    expect(await again.text()).toBe(wasm);
+  });
+
+  it("is served from the cache without asking the network", async () => {
+    const store = storeOf({ "kumbu-pyodide-314.0.8": { [path]: wasm } });
+    expect(await (await pyodideFile(store, path, offline, digests)).text()).toBe(wasm);
+  });
+
+  it("not fetched and not kept answers an error response", async () => {
+    const answer = await pyodideFile(storeOf(), path, offline, digests);
+    expect([answer.type, answer.status]).toEqual(["error", 0]);
+  });
+
+  it("not answered with 200 is passed on, not kept, and leaves no cache and another version's alone", async () => {
+    const store = storeOf({ "kumbu-pyodide-300.0.0": { "/assets/pyodide-300.0.0/a.js": "1;" } });
+    const answer = await pyodideFile(store, path, async () => new Response("no", { status: 404 }), digests);
+    expect(answer.status).toBe(404);
+    expect([...store.caches.keys()]).toEqual(["kumbu-pyodide-300.0.0"]);
+  });
+
+  it("is still answered, with the python policy, when keeping it fails", async () => {
+    const store = storeOf();
+    const open = store.open;
+    store.open = async (name) => ({ ...(await open(name)), put: async () => { throw new DOMException("quota", "QuotaExceededError"); } });
+    const answer = await pyodideFile(store, path, network(wasm), digests);
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get("Content-Security-Policy")).toBe(pythonWorkerPolicy);
+    expect(await answer.text()).toBe(wasm);
+  });
+
+  it("stored deletes the pyodide caches of other versions, and nothing else", async () => {
+    const store = storeOf({ "kumbu-pyodide-300.0.0": { "/assets/pyodide-300.0.0/a.js": "1;" }, "kumbu-shell-abc": { "/index.html": "x" } });
+    await pyodideFile(store, path, network(wasm), digests);
+    expect([...store.caches.keys()].sort()).toEqual(["kumbu-pyodide-314.0.8", "kumbu-shell-abc"]);
+  });
+
+  it("kept with bytes that aren't the build's is deleted and fetched again", async () => {
+    const store = storeOf({ "kumbu-pyodide-314.0.8": { [path]: "evil" } });
+    const answer = await pyodideFile(store, path, network(wasm), digests);
+    expect(answer.status).toBe(200);
+    expect(await answer.text()).toBe(wasm);
+    expect(await (await (await store.open("kumbu-pyodide-314.0.8")).match(path))!.text()).toBe(wasm);
+  });
+
+  it("fetched with bytes that aren't the build's answers 503 and is not kept", async () => {
+    const store = storeOf({ "kumbu-pyodide-314.0.8": { [path]: "evil" } });
+    const answer = await pyodideFile(store, path, network("also evil"), digests);
+    expect(answer.status).toBe(503);
+    expect(await (await store.open("kumbu-pyodide-314.0.8")).match(path)).toBeUndefined();
+  });
+
+  it("not in the build's list is passed on from the network and not kept", async () => {
+    const store = storeOf({ "kumbu-pyodide-314.0.8": { "/assets/pyodide-314.0.8/x.js": "kept" } });
+    const answer = await pyodideFile(store, "/assets/pyodide-314.0.8/x.js", network("net"), digests);
+    expect(await answer.text()).toBe("net");
+    expect(await (await (await store.open("kumbu-pyodide-314.0.8")).match("/assets/pyodide-314.0.8/x.js"))!.text()).toBe("kept");
   });
 });

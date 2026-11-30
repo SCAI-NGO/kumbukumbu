@@ -146,6 +146,42 @@ describe("blockAt finds formulas", () => {
   });
 });
 
+describe("blockAt finds python blocks", () => {
+  it.each([
+    ["the code between the fences", "```python\nx = 1‸\ny = 2\n```", "x = 1\ny = 2", ""],
+    ["the caret on a fence", "‸```python\nx\n```", "x", ""],
+    ["the caret on the closing fence", "```python\nx\n```‸", "x", ""],
+    ["py, and an info string with more", '~~~py title="Sum"\nx‸\n~~~', "x", ""],
+    ["a block in a quote", "> ```python\n> if x:‸\n>     y()\n> ```", "if x:\n    y()", "> "],
+    ["a block in a list item", "- item\n\n  ```python\n  x‸\n  ```", "x", "  "],
+    ["a REPL transcript, its prompts code", "```python\n>>> x = 1‸\n>>> x\n```", ">>> x = 1\n>>> x", ""],
+    ["code lines starting with > among others", "```python\nx = 1‸\n> y\n```", "x = 1\n> y", ""],
+    ["code indented as a whole, its indentation kept", "```python\n    x‸\n    y\n```", "    x\n    y", ""],
+    ["a quote's code indented past the quote marker", "> ```python\n>     x‸\n>     y\n> ```", "    x\n    y", "> "],
+    ["a blank line in a quote without its space", "> ```python\n> x‸\n>\n> y\n> ```", "x\n\ny", "> "],
+  ])("%s", (_, marked, text, prefix) => {
+    expect(at(marked)).toEqual({ kind: "python", text, prefix });
+  });
+
+  it("starts after the opening fence's line and ends before the closing fence's", () => {
+    const source = "Before\n\n```python\nx = 1\n```\n\nAfter";
+    expect(blockAt(source, 20)).toEqual({ kind: "python", start: 18, end: 23, prefix: "" });
+  });
+
+  it.each([
+    ["another language", "```js\nx‸\n```"],
+    ["a fence without a language", "```\nx‸\n```"],
+    ["an empty block", "```python\n‸```"],
+    ["a block without its closing fence", "```python\nx‸\n"],
+    ["a block its quote ends", "> ```python\n> x‸\n\nafter"],
+    ["text after the block", "```python\nx\n```\na‸fter"],
+    ["a comment", "%%\n```python\nx‸\n```\n%%"],
+    ["a quote's lines that don't share a prefix", "> ```python\n> x‸\n>y\n> ```"],
+  ])("none for %s", (_, marked) => {
+    expect(at(marked)).toBeNull();
+  });
+});
+
 type MathNode = { type: string; value?: string; position?: { start: { offset?: number }; end: { offset?: number } }; children?: MathNode[] };
 
 /** The maths remark finds in `source`, as Read mode runs it: prepared, with the dollars restored and `$$x$$` alone a display. */

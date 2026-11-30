@@ -19,7 +19,7 @@ import { useEditor, type Pane, type Side } from "../state/editor";
 import { useSession } from "../state/session";
 import { isWindowLocation, useWindows } from "../windows/store";
 import { blocksAt, type Block } from "./blocks/blockAt";
-import { useBlockEditor, type BlockKind } from "./blocks/BlockOverlay";
+import { kindOf, useBlockEditor, type BlockKind } from "./blocks/BlockOverlay";
 import { pastedRows, tableMarkdown, tablePaste } from "./blocks/pasteTable";
 import { tableInsertion } from "./blocks/tableModel";
 import { newFormula } from "./blocks/formulaValue";
@@ -53,7 +53,7 @@ const keepsPane = (side: Side, from: Location, to: Location) =>
 const BLOCK_PAUSE_MS = 250;
 
 /** The innermost block of a kind that holds the selection. */
-const blockOf = (blocks: Block[], kind: BlockKind) => blocks.findLast((b) => (b.kind === "table") === (kind === "table")) ?? null;
+const blockOf = (blocks: Block[], kind: BlockKind) => blocks.findLast((b) => kindOf(b) === kind) ?? null;
 
 /**
  * Write mode (MOBILE_EDITOR §4, §7): the raw Markdown in a plain textarea (16 px, so iOS doesn't zoom), saved as
@@ -183,7 +183,7 @@ export default function MarkdownEditor({
   };
   // The block editors (their spec §3): the toolbar follows the caret once it rests; a press or Alt+Enter asks afresh.
   const blockEditor = useBlockEditor(textarea, change, titleOf(path), path);
-  const [here, setHere] = useState<Record<BlockKind, boolean>>({ table: false, formula: false });
+  const [here, setHere] = useState<Record<BlockKind, boolean>>({ table: false, formula: false, python: false });
   const blockPause = useRef<ReturnType<typeof setTimeout>>(undefined);
   const followBlocks = useCallback(() => {
     clearTimeout(blockPause.current);
@@ -193,7 +193,8 @@ export default function MarkdownEditor({
       const blocks = blocksAt(area.value, area.selectionStart, area.selectionEnd);
       const table = !!blockOf(blocks, "table");
       const formula = !!blockOf(blocks, "formula");
-      setHere((h) => (h.table === table && h.formula === formula ? h : { table, formula }));
+      const python = !!blockOf(blocks, "python");
+      setHere((h) => (h.table === table && h.formula === formula && h.python === python ? h : { table, formula, python }));
     }, BLOCK_PAUSE_MS);
   }, []);
   useEffect(() => {
@@ -206,6 +207,8 @@ export default function MarkdownEditor({
     if (!area) return;
     const { selectionStart: start, selectionEnd: end } = area;
     const block = blockOf(blocksAt(area.value, start, end), kind);
+    // A Python block is only edited where it is; the caret has moved out of it since the bar showed.
+    if (!block && kind === "python") return;
     if (!block && kind === "table") {
       const { target, before, after } = tableInsertion(area.value, end);
       return blockEditor.edit(kind, target, { before, after });
@@ -257,7 +260,7 @@ export default function MarkdownEditor({
       const block = blocksAt(area.value, area.selectionStart, area.selectionEnd).at(-1);
       if (block) {
         e.preventDefault();
-        blockEditor.edit(block.kind === "table" ? "table" : "formula", block);
+        blockEditor.edit(kindOf(block), block);
         return;
       }
     }

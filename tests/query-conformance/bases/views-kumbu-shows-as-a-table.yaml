@@ -1,4 +1,4 @@
-description: A view of a type Kumbu² doesn't show yet (cards, list, kanban, or one it doesn't know) runs as a table and says so with view-type; the options of those types go with that warning, a table's rowHeight is ignored without one, and a key no view type has warns view-option (queries UI spec R3, §0b item 6).
+description: A view of a type Kumbu² doesn't show yet (cards, list, kanban, or one it doesn't know) runs as a table and says so with view-type; the options of those types go with that warning, a table's rowHeight and Kumbu²'s own chart (ADR 0063) are read without one, and a key no view type has warns view-option (queries UI spec R3, §0b item 6).
 source: kumbu
 reason: Obsidian 1.15.1 has Table, Cards, List and Kanban and shows each; Kumbu² shows a table for now and says what it left out, where Obsidian ignores what it doesn't know.
 notes:
@@ -28,6 +28,9 @@ base: |
       columnSize:
         file.name: 200
       image: cover
+      chart:
+        type: bar
+        x: file.name
     - type: table
       name: Odd
       colour: red
