@@ -24,6 +24,10 @@ export type Plot =
 
 const numberOf = (raw: string) => (rawNumber.test(raw.trim()) ? Number(raw.trim()) : null);
 
+/** A date's time on an xy chart's axis: a table's date, or a query result's date with a time (no zone, read as UTC). */
+const dateTimeRaw = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,7})?)?$/;
+const timeOf = (raw: string) => dateOf(raw)?.getTime() ?? (dateTimeRaw.test(raw) ? Date.parse(`${raw.slice(0, 23)}Z`) : null);
+
 /** The table's chart as data; a table without one draws its guess (`guessChart`). */
 export function plotOf(t: Table): Plot {
   if (!t.chart) t = guessChart(t);
@@ -46,7 +50,7 @@ export function plotOf(t: Table): Plot {
     const xOf = (r: number) => {
       if (xAt < 0) return r + 1;
       const raw = body[r].cells[xAt].trim();
-      return date ? (dateOf(raw)?.getTime() ?? null) : numberOf(raw);
+      return date ? timeOf(raw) : numberOf(raw);
     };
     return {
       type,
@@ -87,7 +91,8 @@ const numeric = (entry: string) => ["number", "currency", "percent"].includes(pa
 
 /**
  * A first chart for a table (spec §4.1): a bar chart, x the first column that isn't numbers, every column of numbers a
- * series in the palette's order. A column is numbers by its format, or where every cell it has is a number.
+ * series in the palette's order. A column is numbers by its format, or where every cell it has is a number. A column of
+ * dates is a measurement series' time: then an xy chart over the first of them (ADR 0063).
  */
 export function guessChart(t: Table): Table {
   const names = t.rows[0].cells.map((c) => c.trim());
@@ -96,8 +101,9 @@ export function guessChart(t: Table): Table {
     const cells = t.rows.slice(1).map((r) => r.cells[c].trim()).filter((v) => v !== "");
     return numeric(t.columns[c].format) || (cells.length > 0 && cells.every((v) => numberOf(v) !== null));
   };
-  let next = setChart(t, { type: "bar", title: "" });
-  const x = t.columns.findIndex((_, c) => usable(c) && !isNumbers(c));
+  const dates = t.columns.findIndex((col, c) => usable(c) && parseFormat(col.format).kind === "date");
+  let next = setChart(t, { type: dates >= 0 ? "xy" : "bar", title: "" });
+  const x = dates >= 0 ? dates : t.columns.findIndex((_, c) => usable(c) && !isNumbers(c));
   if (x >= 0) next = setColumnChart(next, x, "x");
   let n = 0;
   t.columns.forEach((_, c) => {

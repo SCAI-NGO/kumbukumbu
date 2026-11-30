@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// A query result as a chart (ADR 0063): the view's `chart` key, which names columns as the view's `order` does, read and
+// written through the surgical YAML; and the result's rows as the table the chart preview draws (ADR 0056).
+import { CHART_TYPES, colourOf, type ChartSettings } from "../note/blocks/chartSettings";
+import type { Table } from "../note/blocks/tableModel";
+import type { QueryRun, RunRow } from "./contract";
+import { getIn, quoted, removeIn, setIn, type YamlValue } from "./edit/baseYaml";
+import { readViews } from "./edit/views";
+import { rawText } from "./format";
+
+const record = (v: unknown): Record<string, unknown> | null => (v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+
+/** The view's place in the base and its chart; null where the view isn't written there (a base without views). */
+export function viewChart(yaml: string, view: string): { index: number; chart: ChartSettings | null } | null {
+  let index: number;
+  try {
+    index = readViews(yaml).findIndex((v) => v.name === view);
+  } catch {
+    return null;
+  }
+  if (index < 0) return null;
+  const raw = record(getIn(yaml, ["views", index, "chart"]));
+  if (!raw) return { index, chart: null };
+  const series = record(raw.series);
+  return {
+    index,
+    chart: {
+      type: CHART_TYPES.find((t) => t === raw.type) ?? "bar",
+      title: typeof raw.title === "string" ? raw.title : "",
+      x: typeof raw.x === "string" && raw.x !== "" ? raw.x : null,
+      series: series ? Object.entries(series).map(([name, colour]) => [name, colourOf(typeof colour === "string" ? colour : "")]) : [],
+    },
+  };
+}
+
+/** The base with view `index`'s chart set, or taken away (null). */
+export function withViewChart(yaml: string, index: number, chart: ChartSettings | null): string {
+  const at = ["views", index, "chart"];
+  if (!chart) return removeIn(yaml, at);
+  const value: Record<string, YamlValue> = { type: chart.type };
+  if (chart.title) value.title = chart.title;
+  if (chart.x !== null) value.x = chart.x;
+  if (chart.series.length) value.series = Object.fromEntries(chart.series.map(([name, colour]) => [name, quoted(colour)]));
+  return setIn(yaml, at, value);
+}
+
+/**
+ * The rows as the chart's table: a header of the result's columns, each cell its raw value; a column of dates is the
+ * date format's, so an xy chart places it in time. The chart's parts are marked on the columns by name, as a table's are.
+ */
+export function chartTable(run: Pick<QueryRun, "columns">, rows: readonly RunRow[], chart: ChartSettings | null): Table {
+  const line = (cells: string[]) => ({ cells, extra: [], source: null, opened: cells, cr: false });
+  const isDates = (c: number) => {
+    const cells = rows.map((r) => r.cells[c]).filter((cell) => cell && cell.t !== "null");
+    return cells.length > 0 && cells.every((cell) => cell!.t === "date");
+  };
+  return {
+    settings: null,
+    chart: chart ? { type: chart.type, title: chart.title } : null,
+    rows: [line([...run.columns]), ...rows.map((r) => line(run.columns.map((_, c) => (r.cells[c] ? rawText(r.cells[c]!) : ""))))],
+    columns: run.columns.map((name, c) => {
+      const part = !chart ? undefined : chart.x === name ? "x" : chart.series.find(([n]) => n === name)?.[1];
+      return { origin: c, align: "none" as const, format: isDates(c) ? "date" : "", ...(part !== undefined ? { chart: part } : {}) };
+    }),
+    delimiter: null,
+    lead: true,
+    trail: true,
+    cr: false,
+  };
+}
+
+/** What the chart view chose, by column name; null where the table has no chart. */
+export function chartOf(t: Table): ChartSettings | null {
+  if (!t.chart) return null;
+  const names = t.rows[0].cells;
+  const x = t.columns.findIndex((c) => c.chart === "x");
+  const series = t.columns.flatMap((c, i): [string, string][] => (c.chart === undefined || c.chart === "x" ? [] : [[names[i], c.chart]]));
+  return { type: t.chart.type, title: t.chart.title, x: x < 0 ? null : names[x], series };
+}

@@ -4,7 +4,9 @@ import { Properties } from "eidolon-core/query/properties";
 import { Query, type QueryParam } from "eidolon-core/query/query";
 import type { Value } from "eidolon-core/query/value";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { ChartSettings } from "../note/blocks/chartSettings";
 import BaseBlock from "./BaseBlock";
+import { blockYaml } from "./edit/baseYaml";
 import { queryCommand } from "./command";
 import ParamForm from "./ParamForm";
 import { callArgs } from "./params";
@@ -46,6 +48,8 @@ interface NoteQueryState {
   onAdd?(name: string): void;
   /** Opens the "Edit query" dialog on the note's base block `index` (C6). */
   onEditQuery?(index: number): void;
+  /** Writes the chart of view `view` of base block `block` (ADR 0063); resolves to why it couldn't, or null. */
+  onSaveChart?(block: number, view: number, chart: ChartSettings | null): Promise<string | null>;
 }
 
 const NoteQueryContext = createContext<NoteQueryState | null>(null);
@@ -66,13 +70,14 @@ export function NoteQuery(props: {
   onJump?(name: string): void;
   onAdd?(name: string): void;
   onEditQuery?(index: number): void;
+  onSaveChart?(block: number, view: number, chart: ChartSettings | null): Promise<string | null>;
   children: ReactNode;
 }) {
   const shape = useMemo(() => readQuery(props.path, props.content), [props.path, props.content]);
   const own = useMemo(() => ownProperties(props.content), [props.content]);
   const form = useQueryArgs(shape.isQuery ? shape.params : [], { inUrl: props.inUrl && shape.isQuery });
   const bodyStart = props.content.endsWith(props.body) ? props.content.length - props.body.length : 0;
-  const value: NoteQueryState = { path: props.path, content: props.content, shape, own, form, bodyStart, onWriteAt: props.onWriteAt, onJump: props.onJump, onAdd: props.onAdd, onEditQuery: props.onEditQuery };
+  const value: NoteQueryState = { path: props.path, content: props.content, shape, own, form, bodyStart, onWriteAt: props.onWriteAt, onJump: props.onJump, onAdd: props.onAdd, onEditQuery: props.onEditQuery, onSaveChart: props.onSaveChart };
   return <NoteQueryContext.Provider value={value}>{props.children}</NoteQueryContext.Provider>;
 }
 
@@ -99,6 +104,7 @@ export function NoteBaseBlock({ index, offset }: { index: number; offset: number
   const { ref, seen } = useSeen<HTMLDivElement>();
   const { shape, form } = nq;
   const args = callArgs(form.args);
+  const yaml = useMemo(() => blockYaml(nq.content, index), [nq.content, index]);
   // A position is the engine's, in the block's YAML: it starts on the line after the fence.
   const writeAt = (position: number | null) => {
     if (offset === null) return;
@@ -122,6 +128,8 @@ export function NoteBaseBlock({ index, offset }: { index: number; offset: number
           onShowCode={nq.onWriteAt ? writeAt : undefined}
           onGoTo={nq.onWriteAt ? writeAt : undefined}
           onEditQuery={nq.onEditQuery ? () => nq.onEditQuery!(index) : undefined}
+          yaml={yaml}
+          onSaveChart={nq.onSaveChart ? (view, chart) => nq.onSaveChart!(index, view, chart) : undefined}
         />
       ) : (
         <div className="my-3 h-24 rounded-[10px] border border-line bg-surface" aria-hidden />

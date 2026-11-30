@@ -102,3 +102,14 @@ Findings before the spec, with the decisions taken:
 4. *Choosing columns: per series a column picker, or a checkbox per column?* A checkbox per column, as one table is one kind of thing and a column one field (ADR 0052); a series is a column.
 5. *Saving over a file of the same name?* Asked, never silent.
 6. *Embed the saved file under the table?* Not in the preview (the maintainer).
+
+## 9. Charts of query results (added 2026-11-30)
+
+The base block in Read mode draws a query's result with the same view (ADR 0063).
+
+- **Where it is kept:** a `chart` key of the view, in the shape of a table's `chart` section (§3), its columns named as the view's `order` names them. Obsidian shows the view as a table and leaves the key alone; the engines know the key and warn of nothing.
+- **The switch:** Table / Chart in the block's header, beside the count. A view with a chart opens as its chart, one without as its table; the choice is kept per device, per note and view, as the header's sort is.
+- **Changes:** stay on the screen, with a bar saying so (Reset, and Save to query for someone who may write the note), as the header's sort does (queries spec R2). Save writes only the view's `chart` key, into the note as it is then, as one note save; a save that meets a newer version isn't written over it, and the bar says why. Save next to note (§7) is offered with Save to query, Download always.
+- **The data:** the rows the block has worked out (50, or all after Show all), each cell's raw value. A column whose cells are all dates is a date column: an XY chart places it in time, a date with a time included, and the first guess is an XY chart over it.
+- **Embeds** show the charts of the query note's first base block, and save none.
+- **Accessibility:** as §6: the picture's name and description, and the chart's data as a table below it.
