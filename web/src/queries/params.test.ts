@@ -3,7 +3,7 @@ import type { QueryParam } from "eidolon-core/query/query";
 import { describe, expect, it } from "vitest";
 import { argsOfSearch, callArgs, defaultTexts, missingParam, searchOfArgs, widgetOf } from "./params";
 
-const p = (over: Partial<QueryParam> & { name: string }): QueryParam => ({ type: "text", required: false, default: null, options: [], description: null, ...over });
+const p = (over: Partial<QueryParam> & { name: string }): QueryParam => ({ type: "text", required: false, default: null, options: [], min: null, max: null, description: null, ...over });
 
 describe("widgetOf", () => {
   it("picks the widget by type and options (G6)", () => {

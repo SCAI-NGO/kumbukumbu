@@ -28,6 +28,7 @@ import { changedLines } from "./lineDiff";
 import { clickToSource, lineStart } from "./clickToSource";
 import BacklinksList from "./BacklinksList";
 import { findBlock } from "./blocks";
+import { NoteQuery, readQuery } from "../queries/noteQuery";
 import MarkdownView, { type Highlight } from "./MarkdownView";
 import { OutlineSheet } from "./NoteTools";
 import { atxHeading, headingLine, outline } from "./outline";
@@ -38,7 +39,7 @@ import { parseProperties, splitFrontmatter } from "./properties";
 import PropertyHint, { CHANGED_ELSEWHERE, type MoveSaid } from "./PropertyHint";
 import { useStoredOpen } from "./propertiesOpen";
 import PropertyTypeMenu from "../queries/edit/PropertyTypeMenu";
-import { BaseYamlError, editFrontmatter, setIn } from "../queries/edit/baseYaml";
+import { BaseYamlError, editFrontmatter, removeIn, setIn } from "../queries/edit/baseYaml";
 import { declaredTypes, isBuiltIn, misfitsOf, uiTypeOf, useVaultPropertiesPort, withArticle, type VaultProperty } from "../queries/edit/vaultProperties";
 import { foldCase } from "eidolon-core/links/text";
 import { taskToggle } from "./taskToggle";
@@ -53,6 +54,7 @@ import { cameFromOf } from "../calendar/backLink";
 import { isFlag } from "../flags/api";
 import FlagLine from "../flags/FlagLine";
 import { useKeptWritable, useNotKeptHere } from "../offline/writing";
+import QueryEditorDialog from "../queries/edit/QueryEditor";
 import { startWrite } from "../shell/ModeToggle";
 import { carriedTo, dropCarried } from "../shell/carriedScroll";
 import { PaneSide, useOpenNote } from "../shell/openInPane";
@@ -646,6 +648,29 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
     },
     [rewrite],
   );
+  // The "Edit query" dialog on a base block (queries spec 5.5, C6): it saves the note it opened on, as one save on its
+  // version; a note changed meanwhile isn't written over, and the dialog says so.
+  const [editingQuery, setEditingQuery] = useState<{ index: number; content: string } | null>(null);
+  // The property an embedded query asks for, when its "Add" opened the dialog (5.3, E3).
+  const [addingName, setAddingName] = useState("");
+  // Edit query… from the note's bar (G1): the dialog on the note's first base block.
+  useEffect(() => {
+    if (noteTool !== "editQuery") return;
+    useEditor.getState().setNoteTool(null);
+    if (note.data && writeOn && !preview) setEditingQuery({ index: 0, content });
+  }, [noteTool]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A query note's `type` and `params` are read in its bar's indicator instead (G1).
+  const isQuery = useMemo(() => readQuery(path, content).isQuery, [path, content]);
+  const saveQuery = useCallback(
+    async (next: string): Promise<string | null> => {
+      const opened = editingQuery?.content;
+      const done = await rewrite((content): { content: string } | { refused: string } =>
+        content === opened ? { content: next } : { refused: "The note changed since you opened this; cancel, and open Edit query again." },
+      );
+      return "written" in done ? null : "text" in done ? done.text : done.refused;
+    },
+    [rewrite, editingQuery],
+  );
   // A value that doesn't fit its type, written as what it already means (spec 5.8, T4): only that node changes.
   const fixValue = useCallback(
     async (key: string, value: string | number | boolean): Promise<string | null> => {
@@ -821,27 +846,42 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
                 onSuggestAgain={mayWrite && !preview && !notRelated.isPending ? suggestAgain : undefined}
                 vault={vaultOf(path)}
                 onFix={mayWrite && !preview ? fixValue : undefined}
+                hide={isQuery ? QUERY_KEYS : undefined}
               />
             )}
-            <MarkdownView
-              source={shown.body}
-              mask={shown.mask}
-              links={links.data}
-              // In the live preview a tick would be written under the editor's text: it is ticked there.
-              tasksDisabled={save.isPending || !changes || preview}
-              onToggleTask={toggleTask}
-              onCreateMissing={createMissing}
-              highlight={highlight}
-              find={finding}
+            {/* Its base blocks and embedded queries, one form driving them (queries spec 5.2, 5.3); the left pane's
+                arguments are the address's. */}
+            <NoteQuery
               path={path}
-              ruleNotice={ruleNotice}
-            />
+              content={content}
+              body={shown.body}
+              inUrl={side === "left"}
+              onWriteAt={writeOn && !preview ? (offset) => void useEditor.getState().writeHere({ path, offset, y: (scroller.current?.getBoundingClientRect().top ?? 0) + 120 }) : undefined}
+              onEditQuery={writeOn && !preview ? (index) => setEditingQuery({ index, content }) : undefined}
+              onJump={writeOn && !preview ? (name) => void useEditor.getState().writeHere({ path, offset: propertyOffset(content, name), y: (scroller.current?.getBoundingClientRect().top ?? 0) + 120 }) : undefined}
+              onAdd={mayWrite && !preview ? (name) => (setAddingName(name), useEditor.getState().setNoteTool("addProperty")) : undefined}
+            >
+              <MarkdownView
+                source={shown.body}
+                mask={shown.mask}
+                links={links.data}
+                // In the live preview a tick would be written under the editor's text: it is ticked there.
+                tasksDisabled={save.isPending || !changes || preview}
+                onToggleTask={toggleTask}
+                onCreateMissing={createMissing}
+                highlight={highlight}
+                find={finding}
+                path={path}
+                ruleNotice={ruleNotice}
+              />
+            </NoteQuery>
           </article>
         )}
         {note.data && !panel && <BacklinksList path={path} />}
       </div>
       {noteTool === "outline" && note.data && !panel && <OutlineSheet headings={headings} onJump={jump} onClose={() => useEditor.getState().setNoteTool(null)} />}
-      {noteTool === "addProperty" && note.data && mayWrite && !preview && <AddPropertyDialog onAdd={addProp} onClose={() => useEditor.getState().setNoteTool(null)} />}
+      {noteTool === "addProperty" && note.data && mayWrite && !preview && <AddPropertyDialog name={addingName} onAdd={addProp} onClose={() => (setAddingName(""), useEditor.getState().setNoteTool(null))} />}
+      {editingQuery && <QueryEditorDialog path={path} content={editingQuery.content} block={editingQuery.index} onSave={saveQuery} onClose={() => setEditingQuery(null)} />}
     </>
   );
 }
@@ -861,8 +901,21 @@ export const notRelatedPath = (vault: string, entry: string) => {
 
 const entryTitle = (entry: string) => titleOf(notRelatedPath("v", entry));
 
+const QUERY_KEYS: ReadonlySet<string> = new Set(["type", "params"]);
+
+/** The front matter without the keys `hide` names, surgically: as written where it can't be taken apart. */
+function without(yaml: string, hide: ReadonlySet<string> | undefined) {
+  if (!hide) return yaml;
+  try {
+    return [...hide].reduce((text, key) => removeIn(text, [key]), yaml);
+  } catch (e) {
+    if (e instanceof BaseYamlError) return yaml;
+    throw e;
+  }
+}
+
 export function Properties({
-  yaml,
+  yaml: written,
   changed,
   still = false,
   foldable = false,
@@ -870,6 +923,7 @@ export function Properties({
   onSuggestAgain,
   vault = "",
   onFix,
+  hide,
 }: {
   yaml: string;
   changed: string | null;
@@ -882,7 +936,10 @@ export function Properties({
   vault?: string;
   /** Writes a value that doesn't fit its type as the one it already means (T4); the quick fix shows only with it. */
   onFix?: (key: string, value: string | number | boolean) => Promise<string | null>;
+  /** Keys left out of the box: a query note's `type` and `params`, which its indicator shows (queries spec G1). */
+  hide?: ReadonlySet<string>;
 }) {
+  const yaml = useMemo(() => without(written, hide), [written, hide]);
   const props = useMemo(() => parseProperties(yaml), [yaml]);
   const [open, setOpen] = useStoredOpen();
   const port = useVaultPropertiesPort();
@@ -1141,4 +1198,12 @@ export function DeleteNoteDialog({ path, open = true, onClose }: { path: string;
       </div>
     </div>
   );
+}
+
+/** Where a property's line starts in the note's frontmatter, for Write to put the caret there; the note's start if absent. */
+function propertyOffset(content: string, name: string): number {
+  const end = content.startsWith("---") ? content.indexOf("\n---", 3) : -1;
+  if (end < 0) return 0;
+  const line = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*:`, "m").exec(content.slice(0, end));
+  return line?.index ?? 0;
 }

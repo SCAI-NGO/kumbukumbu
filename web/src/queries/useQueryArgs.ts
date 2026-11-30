@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { QueryParam } from "eidolon-core/query/query";
+import { checkArgument, type QueryParam } from "eidolon-core/query/query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { ChangeKind } from "./ParamForm";
@@ -11,26 +11,10 @@ export const TYPING_MS = 300;
 /** A parameter's values checked as a call would check them: the message, or null when they're fine. */
 export type CheckArgument = (param: QueryParam, values: readonly string[]) => string | null;
 
-const describe = (p: QueryParam) => `, ${p.type}${p.description === null ? "" : `: ${p.description}`}`;
-const FORMS: Partial<Record<QueryParam["type"], RegExp>> = {
-  number: /^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/,
-  checkbox: /^(true|false)$/,
-  date: /^\d{4}-\d{2}-\d{2}$/,
-  datetime: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/,
-};
-
-/**
- * The checks of the engine's `argument`, in its words, until the core exports its own per-parameter check (Track A,
- * with `min`/`max`); the form then takes that one and its messages match the engine's by construction (G7).
- */
-export const basicCheck: CheckArgument = (p, values) => {
-  for (const raw of values) {
-    if (raw === "") continue;
-    const form = FORMS[p.type];
-    if (form && !form.test(raw)) return `'${raw}' is no value for the parameter '${p.name}'${describe(p)}.`;
-    if (p.options.length > 0 && !p.options.includes(raw)) return `'${raw}' is no value for the parameter '${p.name}': it is one of ${p.options.join(", ")}.`;
-  }
-  return null;
+/** The engine's own check of an argument (G7), so the form's messages are a run's; an empty field is no value. */
+export const engineCheck: CheckArgument = (p, values) => {
+  const given = values.filter((v) => v !== "");
+  return given.length === 0 ? null : checkArgument(p, given);
 };
 
 /** Why the block doesn't run: a required parameter has no value (G4), or one has a wrong one (G5, G7). */
@@ -45,7 +29,7 @@ const firstInvalid = (params: readonly QueryParam[], args: Record<string, string
  * Enter or leaving the field runs at once and makes a history entry, so Back doesn't undo keystrokes. What the link
  * gave that the query doesn't take is ignored and named (`ignored`), not refused: a link is not code.
  */
-export function useQueryArgs(params: readonly QueryParam[], { inUrl, check = basicCheck }: { inUrl: boolean; check?: CheckArgument }) {
+export function useQueryArgs(params: readonly QueryParam[], { inUrl, check = engineCheck }: { inUrl: boolean; check?: CheckArgument }) {
   const [search, setSearch] = useSearchParams();
   const fromUrl = useMemo(() => (inUrl ? argsOfSearch(params, search) : { args: {}, ignored: [] }), [inUrl, params, search]);
   const [draft, setDraft] = useState(fromUrl.args);

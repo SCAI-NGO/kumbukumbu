@@ -179,18 +179,38 @@ public class ConformanceTests
         }
     }
 
-    // A run's total, where the case gives one, and the run as the app receives it, where the case gives that: its JSON, in
+    // A run's total and its groups, where the case gives them, and the run as the app receives it, where the case gives that: its JSON, in
     // which a "*" stands for any text (an error's message, which the cells already check).
     private static void TotalAndContract(YamlMappingNode run, QueryResult result, IReadOnlyList<string> views, IReadOnlyDictionary<string, QueryNote> notes)
     {
         if (run.Children.TryGetValue("total", out var total))
             Assert.True(Text(total) == result.Total.ToString(CultureInfo.InvariantCulture), $"The total of {result.View}: expected {Text(total)}, got {result.Total}.");
+        if (run.Children.TryGetValue("groups", out var groups))
+        {
+            var wanted = ((YamlSequenceNode)groups).Children.Cast<YamlSequenceNode>().ToList();
+            var got = (result.Groups ?? []).Select((g, i) => $"{(i < wanted.Count && Matches(wanted[i][0], g.Value) ? Describe(wanted[i][0]) : Describe(g.Value))} | {g.Count}"
+                + (i < wanted.Count && wanted[i].Children.Count > 2 ? $" | {SummariesOf(g.Summaries, wanted[i][2])}" : ""));
+            Assert.Equal(string.Join("\n", wanted.Select(g => $"{Describe(g[0])} | {Text(g[1])}" + (g.Children.Count > 2 ? $" | {ExpectedSummaries(g[2])}" : ""))), string.Join("\n", got));
+        }
+        else Assert.True(result.Groups is null, $"{result.View} has no groupBy.");
+        if (run.Children.TryGetValue("summaries", out var summaries))
+            Assert.Equal(ExpectedSummaries(summaries), SummariesOf(result.Summaries ?? [], summaries));
         if (!run.Children.TryGetValue("contract", out var contract)) return;
         var expected = JsonNode.Parse(Text(contract))!;
         var actual = JsonSerializer.SerializeToNode(QueryRun.From(result, views, notes.ContainsKey), new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
         var shown = Wildcards(expected, actual);
         Assert.True(JsonNode.DeepEquals(expected, shown), $"The run of {result.View}: expected\n{expected.ToJsonString()}\ngot\n{shown?.ToJsonString()}");
     }
+
+    // Summaries as a case writes them: each [column, name, value, skipped].
+    private static string SummariesOf(IReadOnlyList<QuerySummary> summaries, YamlNode expected)
+    {
+        var wanted = ((YamlSequenceNode)expected).Children.Cast<YamlSequenceNode>().ToList();
+        return string.Join("; ", summaries.Select((x, i) => $"{x.Column} {x.Fn} {(i < wanted.Count && Matches(wanted[i][2], x.Value) ? Describe(wanted[i][2]) : Describe(x.Value))} {x.Skipped}"));
+    }
+
+    private static string ExpectedSummaries(YamlNode expected) =>
+        string.Join("; ", ((YamlSequenceNode)expected).Children.Cast<YamlSequenceNode>().Select(x => $"{Text(x[0])} {Text(x[1])} {Describe(x[2])} {Text(x[3])}"));
 
     private static JsonNode? Wildcards(JsonNode? expected, JsonNode? actual) => (expected, actual) switch
     {
@@ -276,12 +296,14 @@ public class ConformanceTests
         _ => Describe(expected) == Describe(actual),
     };
 
-    // A parameter as a case writes it: a map of its type, required, and its default, options and description where it has them.
+    // A parameter as a case writes it: a map of its type, required, and its default, options, min, max and description where it has them.
     private static string Describe(QueryParam p)
     {
         var parts = new List<string> { $"type: {Query.Name(p.Type)}", $"required: {(p.Required ? "true" : "false")}" };
         if (p.Default is not null) parts.Add($"default: {Describe(p.Default)}");
         if (p.Options.Count > 0) parts.Add($"options: [{string.Join(", ", p.Options)}]");
+        if (p.Min is { } min) parts.Add($"min: {Describe(new NumberValue(min))["number ".Length..]}");
+        if (p.Max is { } max) parts.Add($"max: {Describe(new NumberValue(max))["number ".Length..]}");
         if (p.Description is not null) parts.Add($"description: {p.Description}");
         return "{" + string.Join(", ", parts.Order(StringComparer.Ordinal)) + "}";
     }

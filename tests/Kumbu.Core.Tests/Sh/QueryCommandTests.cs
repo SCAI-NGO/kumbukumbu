@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Text;
 using Kumbu.Core.Attachments;
 using Kumbu.Core.Calendar;
 using Kumbu.Core.Notes;
@@ -6,6 +7,7 @@ using Kumbu.Core.Paths;
 using Kumbu.Core.Queries;
 using Kumbu.Core.Search;
 using Kumbu.Core.Sh;
+using Kumbu.Core.Sh.Commands;
 using Kumbu.Core.Tests.Fakes;
 using Microsoft.Extensions.Time.Testing;
 
@@ -21,6 +23,8 @@ public class QueryCommandTests
           month:
             type: number
             required: true
+            min: 1
+            max: 12
             description: The month, 1 to 12.
           kind:
             type: text
@@ -91,7 +95,7 @@ public class QueryCommandTests
         Assert.EndsWith("""
 
             Parameters:
-              month: number, required. The month, 1 to 12.
+              month: number, required, from 1 to 12. The month, 1 to 12.
               kind: text, default friend, one of friend, family
             Views: By day
             Run it: query execute /V/Queries/Birthdays.md --param month=<number>
@@ -116,6 +120,37 @@ public class QueryCommandTests
         var result = await Run("query execute /V/Queries/First.md");
 
         Assert.Equal("First: 1 of 3 rows\n| path | file.basename |\n| --- | --- |\n| /V/People/Ann.md | Ann |", result.Output);
+    }
+
+    [Fact]
+    public async Task Execute_names_each_row_s_group()
+    {
+        _store.AddTextFile("/V/Lists/By kind.base", "filters: file.inFolder(\"People\")\nviews:\n  - type: table\n    name: By kind\n    groupBy: { property: kind, direction: DESC }\n    order: [file.basename]\n");
+
+        Assert.Equal(ShellResult.Ok("""
+            By kind: 3 rows in 2 groups
+            | path | group: kind | file.basename |
+            | --- | --- | --- |
+            | /V/People/Ann.md | friend | Ann |
+            | /V/People/Cleo.md | friend | Cleo |
+            | /V/People/Dora.md | family | Dora |
+            """), await Run("query execute '/V/Lists/By kind.base'"));
+    }
+
+    [Fact]
+    public async Task Execute_tells_the_view_s_summaries_before_the_table()
+    {
+        _store.AddTextFile("/V/Lists/Kinds.base", "filters: file.inFolder(\"People\")\nviews:\n  - type: table\n    name: Kinds\n    order: [file.basename, kind]\n    summaries:\n      file.basename: Filled\n      kind: Sum\n");
+
+        Assert.Equal(ShellResult.Ok("""
+            Kinds: 3 rows
+            summaries: file.basename Filled 3; kind Sum (empty), 3 skipped
+            | path | file.basename | kind |
+            | --- | --- | --- |
+            | /V/People/Ann.md | Ann | friend |
+            | /V/People/Cleo.md | Cleo | friend |
+            | /V/People/Dora.md | Dora | family |
+            """), await Run("query execute /V/Lists/Kinds.base"));
     }
 
     [Fact]
@@ -442,9 +477,118 @@ public class QueryCommandTests
 
         Assert.Equal(ShellResult.Ok("""
             /T/Ratings.base: ok, 1 view (Ratings), 0 parameters; 2 warnings
-            warning: type-mismatch: 1 note has done values that aren't checkbox (first: /T/C.md)
-            warning: type-mismatch: 2 notes have rating values that aren't number (first: /T/A.md)
+            warning: type-mismatch: 1 note has done values that aren't checkbox
+              /T/C.md: maybe
+            warning: type-mismatch: 2 notes have rating values that aren't number
+              /T/A.md: 4,50
+              /T/B.md: high
             """), await Run("query check /T/Ratings.base"));
+    }
+
+    [Fact]
+    public async Task Check_names_the_first_20_notes_whose_values_do_not_fit_and_counts_the_rest()
+    {
+        _store.AddTextFile("/T/.obsidian/types.json", "{\"types\": {\"rating\": \"number\"}}");
+        for (var i = 1; i <= 22; i++) AddNote($"/T/N{i:D2}.md", $"---\nrating: bad {i}\n---\n");
+        _store.AddTextFile("/T/Ratings.base", "views:\n  - type: table\n    name: Ratings\n    order: [rating]\n");
+
+        var lines = (await Run("query check /T/Ratings.base")).Output.Split('\n');
+
+        Assert.Equal("warning: type-mismatch: 22 notes have rating values that aren't number", lines[1]);
+        Assert.Equal("  /T/N20.md: bad 20", lines[21]);
+        Assert.Equal("  and 2 more", lines[22]);
+        Assert.Equal(23, lines.Length);
+    }
+
+    [Fact]
+    public async Task A_run_warns_about_values_that_do_not_fit_with_the_notes_that_hold_them()
+    {
+        AddRatings();
+        var command = new QueryCommand(_store, () => InMemoryNoteStore.Seeded, new FixedZone(TimeZoneInfo.Utc), new NoSearchIndex());
+
+        var run = await command.RunAsync(VaultPath.TryParse("/T/Ratings.base", out var path) ? path : throw new InvalidOperationException(), null, new Dictionary<string, IReadOnlyList<string>>(), null, CancellationToken.None);
+
+        var warnings = run!.Warnings.Where(w => w.Code == "type-mismatch").ToList();
+        Assert.Equal(["done: 1 value isn't a checkbox", "rating: 2 values aren't a number"], warnings.Select(w => w.Message));
+        Assert.Equal([null, null], warnings.Select(w => w.View));
+        Assert.Equal(["done", "rating"], warnings.Select(w => w.Expression));
+        Assert.Equal([new RunWarningNote("A.md", "4,50"), new RunWarningNote("B.md", "high")], warnings[1].Notes);
+        Assert.Equal(2, warnings[1].NoteCount);
+    }
+
+    private async Task<string> TypesJson(string vault) =>
+        Encoding.UTF8.GetString(await StoreAttachments.ReadBytesAsync(_store, VaultPath.TryParse($"/{vault}/.obsidian/types.json", out var p) ? p : throw new InvalidOperationException(),
+            (await StoreAttachments.GetAsync(_store, p, CancellationToken.None))!.Current, CancellationToken.None) ?? []);
+
+    [Fact]
+    public async Task Properties_set_declares_a_type_creating_types_json()
+    {
+        AddNote("/N/A.md", "---\nrating: 4\n---\n");
+
+        Assert.Equal(ShellResult.Ok("rating: declared number, in /N/.obsidian/types.json"), await Run("query properties set rating number /N"));
+        Assert.Equal("{\n  \"types\": {\n    \"rating\": \"number\"\n  }\n}", await TypesJson("N"));
+        Assert.Contains("rating: number (declared), number, 1 note", (await Run("query properties /N")).Output);
+    }
+
+    [Fact]
+    public async Task Properties_set_keeps_every_other_key_and_the_name_as_written()
+    {
+        _store.AddTextFile("/V/.obsidian/types.json", "{\"types\": {\"Birthday\": \"date\", \"kind\": \"text\"}, \"other\": [1, 2]}");
+
+        Assert.False((await Run("query properties set birthday datetime /V/People")).IsError);
+        Assert.False((await Run("query properties set done checkbox /V")).IsError);
+
+        Assert.Equal("""
+            {
+              "types": {
+                "Birthday": "datetime",
+                "kind": "text",
+                "done": "checkbox"
+              },
+              "other": [
+                1,
+                2
+              ]
+            }
+            """, await TypesJson("V"));
+    }
+
+    [Theory]
+    [InlineData("query properties set rating money /V", "query: money is not a type: text, multitext, number, checkbox, date, datetime, aliases or tags")]
+    [InlineData("query properties set rating semantic /V", "query: semantic is not a type: which properties are searched by meaning is a list of the vault's own, not a type")]
+    [InlineData("query properties set rating number", "query: properties set needs a path in the vault (query properties set <property> <type> <path>)")]
+    [InlineData("query properties set '' number /V", "query: properties set needs a property's name")]
+    [InlineData("query properties set rating number /Nope", "query: /Nope: no such vault")]
+    public async Task Properties_set_refuses_what_it_cannot_declare(string line, string error)
+    {
+        _store.AddTextFile("/W/x.base", "");
+
+        var result = await Run(line);
+
+        Assert.True(result.IsError);
+        Assert.Equal(error, result.Output);
+    }
+
+    [Fact]
+    public async Task Properties_set_refuses_a_vault_the_caller_may_only_read()
+    {
+        var time = new FakeTimeProvider(InMemoryNoteStore.Seeded.AddDays(1));
+        var reader = new FixedCaller(Writers.Dev, CanWriteVault: _ => false);
+        var sh = new Shell(_store, new NoteWriter(_store, time, reader), new NoteMover(_store, time, reader));
+
+        var result = await sh.RunAsync("query properties set rating number /V", CancellationToken.None);
+
+        Assert.True(result.IsError);
+        Assert.StartsWith("query: ", result.Output);
+        Assert.DoesNotContain("rating", await TypesJson("V"));
+    }
+
+    [Fact]
+    public void Declaring_a_type_in_a_file_that_is_not_obsidian_s_is_an_error()
+    {
+        Assert.Throws<FormatException>(() => PropertyTypes.Declare("[1, 2]", "rating", "number"));
+        Assert.Throws<FormatException>(() => PropertyTypes.Declare("{\"types\": 3}", "rating", "number"));
+        Assert.Throws<FormatException>(() => PropertyTypes.Declare("{nope", "rating", "number"));
     }
 
     [Fact]

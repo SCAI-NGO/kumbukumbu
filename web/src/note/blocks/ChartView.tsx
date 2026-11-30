@@ -1,0 +1,244 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { useQueryClient } from "@tanstack/react-query";
+import { Download, FolderDown, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { errorText } from "../../api/error-text";
+import { folderOf, inVault, vaultOf } from "../../api/paths";
+import { putFile } from "../../upload/putFile";
+import { guessChart, PALETTE, plotOf, type Plot } from "./chartData";
+import { CHART_TYPES, type ChartType } from "./chartSettings";
+import { describePlot, renderChart } from "./chartSvg";
+import { formatCell } from "./columnFormats";
+import { setChart, setColumnChart, type Table } from "./tableModel";
+
+/** The chart's size in the editor and in an export; a PNG is drawn at twice it. */
+const WIDTH = 720;
+const HEIGHT = 420;
+
+const typeLabel: Record<ChartType, string> = { bar: "Bar", line: "Line", xy: "XY", pie: "Pie" };
+
+const barButton = "flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-sm text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent";
+
+/** A file the browser saves. */
+export function download(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  // In the document: Firefox ignores a click on a link outside it.
+  document.body.append(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+  }
+  // Not in the same tick: Safari can lose the download when the URL goes before it started.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** The SVG drawn on a canvas at twice its size, as PNG. */
+async function pngOf(svg: string): Promise<Blob> {
+  const image = new Image();
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = [WIDTH * 2, HEIGHT * 2];
+  canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("The PNG couldn't be drawn"))), "image/png"));
+}
+
+/** The chart's data as a table, the text alternative to its picture (spec §6). */
+function DataTable({ plot, locale }: { plot: Plot; locale: string }) {
+  const show = (v: number | null, format: string) => (v === null ? "" : (formatCell(String(v), format, locale) ?? String(v)));
+  const head = (cells: string[]) => (
+    <tr>
+      {cells.map((c, i) => (
+        <th key={i} scope="col" className="border-b border-line px-2 py-1 text-left font-semibold">
+          {c}
+        </th>
+      ))}
+    </tr>
+  );
+  const body = (rows: string[][]) =>
+    rows.map((r, i) => (
+      <tr key={i}>
+        {r.map((c, j) => (j === 0 ? <th key={j} scope="row" className="px-2 py-0.5 text-left font-normal">{c}</th> : <td key={j} className="px-2 py-0.5 tabular-nums">{c}</td>))}
+      </tr>
+    ));
+  let rows: string[][];
+  let header: string[];
+  if (plot.type === "pie") {
+    header = [plot.x.name, plot.series?.name ?? ""];
+    rows = plot.slices.map((s) => [s.label, show(s.value, plot.series?.format ?? "")]);
+  } else if (plot.type === "xy") {
+    header = ["Series", plot.x.name, "Value"];
+    rows = plot.series.flatMap((s) => s.points.map(([x, y]) => [s.name, show(x, plot.x.format), show(y, s.format)]));
+  } else {
+    header = [plot.x.name, ...plot.series.map((s) => s.name)];
+    rows = plot.categories.map((c, i) => [c, ...plot.series.map((s) => show(s.values[i], s.format))]);
+  }
+  return (
+    <table className="mt-3 text-sm text-text-body">
+      <caption className="mb-1 text-left text-xs font-semibold uppercase tracking-wide text-dim">Chart data</caption>
+      <thead>{head(header)}</thead>
+      <tbody>{body(rows)}</tbody>
+    </table>
+  );
+}
+
+type Saved = { kind: "idle" } | { kind: "saving" } | { kind: "exists"; ext: "svg" | "png"; version: string } | { kind: "saved"; file: string } | { kind: "error"; text: string };
+
+/**
+ * The table editor's chart view (chart preview spec §2): the type, a title, the x column and the series with their
+ * colours beside the chart, its data below it as a table, and its export. A table without a chart shows a first guess,
+ * written only once something is chosen; every choice is a step of the editor's Undo.
+ */
+export default function ChartView({ table, name, path, onChange }: { table: Table; name?: string; path?: string; onChange(next: Table): void }) {
+  const queryClient = useQueryClient();
+  const [saved, setSaved] = useState<Saved>({ kind: "idle" });
+  const locale = navigator.language || "en";
+  const shown = table.chart ? table : guessChart(table);
+  const chart = shown.chart!;
+  const plot = plotOf(shown);
+  const svg = renderChart(plot, { width: WIDTH, height: HEIGHT, locale });
+  const fileName = (ext: string) => `${name ?? "Note"} chart.${ext}`;
+
+  const names = shown.rows[0].cells.map((c) => c.trim());
+  const usable = names.flatMap((n, c) => (n !== "" && names.indexOf(n) === c ? [c] : []));
+  const xAt = shown.columns.findIndex((c) => c.chart === "x");
+  let seriesIndex = 0;
+
+  const bytes = async (ext: "svg" | "png") => (ext === "svg" ? new TextEncoder().encode(svg) : new Uint8Array(await (await pngOf(svg)).arrayBuffer()));
+  const save = async (ext: "svg" | "png", version?: string) => {
+    if (!path) return;
+    setSaved({ kind: "saving" });
+    const vault = vaultOf(path);
+    const file = inVault(`${folderOf(path)}/${fileName(ext)}`);
+    try {
+      const result = version === undefined ? await putFile(vault, file, await bytes(ext)) : await putFile(vault, file, await bytes(ext), version);
+      if (result.kind === "conflict") return setSaved({ kind: "exists", ext, version: result.current.version });
+      for (const queryKey of [["tree", vault], ["search"], ["changes"]]) void queryClient.invalidateQueries({ queryKey });
+      setSaved({ kind: "saved", file: fileName(ext) });
+    } catch (e) {
+      setSaved({ kind: "error", text: errorText(e) });
+    }
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-auto md:flex-row">
+      <div className="flex flex-none flex-col gap-3 border-b border-line px-4 py-3 md:w-64 md:border-r md:border-b-0">
+        <p className="rounded-[8px] bg-accent/10 px-2.5 py-1.5 text-xs text-text-body">
+          <span className="font-semibold">Preview.</span> Charts are a sketch of what we have in mind.{" "}
+          <a href="https://github.com/SCAI-NGO/kumbukumbu/issues" target="_blank" rel="noreferrer" className="text-accent-text underline underline-offset-[3px]">
+            Tell us what you need
+          </a>
+          .
+        </p>
+        <div role="radiogroup" aria-label="Chart type" className="flex gap-1">
+          {CHART_TYPES.map((type) => (
+            <button
+              key={type}
+              type="button"
+              role="radio"
+              aria-checked={chart.type === type}
+              onClick={() => onChange(setChart(shown, { ...chart, type }))}
+              className={`flex h-8 flex-1 items-center justify-center rounded-[8px] text-sm focus-visible:outline-2 focus-visible:outline-accent ${chart.type === type ? "bg-accent/15 text-text" : "text-muted hover:text-text"}`}
+            >
+              {typeLabel[type]}
+            </button>
+          ))}
+        </div>
+        <label className="flex flex-col gap-1 text-sm text-muted">
+          Title
+          <input
+            value={chart.title}
+            onChange={(e) => onChange(setChart(shown, { ...chart, title: e.target.value }))}
+            className="h-8 rounded-[8px] border border-line bg-surface-2 px-2 text-text focus-visible:outline-2 focus-visible:outline-accent"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm text-muted">
+          X axis
+          <select
+            value={xAt < 0 ? "" : String(xAt)}
+            onChange={(e) => (e.target.value === "" ? onChange(setColumnChart(shown, xAt, undefined)) : onChange(setColumnChart(shown, Number(e.target.value), "x")))}
+            className="h-8 rounded-[8px] border border-line bg-surface-2 px-1.5 text-text focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <option value="">Row number</option>
+            {usable.map((c) => (
+              <option key={c} value={String(c)}>
+                {names[c]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="mb-1 text-sm text-muted">{chart.type === "pie" ? "Series (the first is drawn)" : "Series"}</legend>
+          {usable
+            .filter((c) => c !== xAt)
+            .map((c) => {
+              const part = shown.columns[c].chart;
+              const on = part !== undefined;
+              const colour = part || PALETTE[seriesIndex % PALETTE.length];
+              if (on) seriesIndex++;
+              return (
+                <div key={c} className="flex items-center gap-2 text-sm text-text">
+                  <input id={`series-${c}`} type="checkbox" checked={on} onChange={() => onChange(setColumnChart(shown, c, on ? undefined : PALETTE[seriesIndex % PALETTE.length]))} className="accent-accent" />
+                  <label htmlFor={`series-${c}`} className="flex-1 truncate">
+                    {names[c]}
+                  </label>
+                  {on && chart.type !== "pie" && (
+                    <input type="color" aria-label={`Colour of ${names[c]}`} value={colour} onChange={(e) => onChange(setColumnChart(shown, c, e.target.value))} className="h-6 w-8 cursor-pointer rounded border border-line bg-transparent" />
+                  )}
+                </div>
+              );
+            })}
+        </fieldset>
+        {table.chart && (
+          <button type="button" onClick={() => onChange(setChart(table, null))} className={`${barButton} self-start`}>
+            <Trash2 size={14} aria-hidden />
+            Remove chart
+          </button>
+        )}
+      </div>
+      <div className="min-w-0 flex-1 px-4 py-3">
+        {/* The SVG is our own text, every text in it escaped (chartSvg); the wrapper is the picture for a screen reader. */}
+        <div role="img" aria-label={chart.title || `${typeLabel[chart.type]} chart`} aria-description={describePlot(plot)} className="w-full max-w-[720px] overflow-hidden rounded-[8px] border border-line [&>svg]:h-auto [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: svg.replace(' role="img"', ' aria-hidden="true"') }} />
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          <button type="button" onClick={() => download(new Blob([svg], { type: "image/svg+xml" }), fileName("svg"))} className={barButton}>
+            <Download size={14} aria-hidden />
+            Download SVG
+          </button>
+          <button type="button" onClick={() => void pngOf(svg).then((b) => download(b, fileName("png")))} className={barButton}>
+            <Download size={14} aria-hidden />
+            Download PNG
+          </button>
+          {path && (
+            <>
+              <button type="button" disabled={saved.kind === "saving"} onClick={() => void save("svg")} className={barButton}>
+                <FolderDown size={14} aria-hidden />
+                Save SVG next to note
+              </button>
+              <button type="button" disabled={saved.kind === "saving"} onClick={() => void save("png")} className={barButton}>
+                <FolderDown size={14} aria-hidden />
+                Save PNG next to note
+              </button>
+            </>
+          )}
+        </div>
+        <p aria-live="polite" className="min-h-5 text-sm text-muted">
+          {saved.kind === "saved" && `Saved as ${saved.file}`}
+          {saved.kind === "error" && saved.text}
+          {saved.kind === "exists" && (
+            <>
+              {fileName(saved.ext)} is there already.{" "}
+              <button type="button" onClick={() => void save(saved.ext, saved.version)} className="text-accent-text underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent">
+                Replace
+              </button>
+            </>
+          )}
+        </p>
+        <DataTable plot={plot} locale={locale} />
+      </div>
+    </div>
+  );
+}

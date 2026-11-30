@@ -1,0 +1,102 @@
+description: Average divides by the numbers it takes; a custom summary is a formula over values beside formulas:, named in a view as a built-in is; a name that is neither warns unknown-summary, and so does a summary of a column the view doesn't show.
+source: kumbu
+reason: Obsidian 1.15.1's Average divides by every value (10 and 20 here, where the numbers' means are 15 and 30), which ADR 0041 doesn't copy; the warnings say what Obsidian leaves blank.
+notes:
+  Items/Alpha.md: |
+    ---
+    status: active
+    price: 10
+    done: true
+    ---
+  Items/Beta.md: |
+    ---
+    status: active
+    price: 20
+    done: false
+    ---
+  Items/Gamma.md: |
+    ---
+    status: waiting
+    price: 0
+    done: true
+    ---
+  Items/Delta.md: |
+    ---
+    status: waiting
+    done: false
+    ---
+  Items/Epsilon.md: |
+    ---
+    status: done
+    price: cheap
+    done: true
+    ---
+  Items/Zeta.md: |
+    ---
+    price: 30
+    done: false
+    ---
+base: |
+  filters: file.inFolder("Items")
+  formulas:
+    double: price * 2
+  summaries:
+    Count: values.length
+    Doubled sum: values.sum() * 2
+  views:
+    - type: table
+      name: Averages
+      order: [price, formula.double]
+      summaries:
+        price: Average
+        formula.double: Average
+    - type: table
+      name: Custom
+      order: [price, done]
+      summaries:
+        price: Doubled sum
+        done: Count
+    - type: table
+      name: Unknown
+      filters: file.name == "Alpha"
+      order: [price]
+      summaries:
+        price: Nope
+        status: Count
+runs:
+  - view: Averages
+    columns: [price, formula.double]
+    rows:
+      - [number 10, number 20]
+      - [number 20, number 40]
+      - [null, null]
+      - [text cheap, error]
+      - [number 0, number 0]
+      - [number 30, number 60]
+    summaries:
+      - [price, Average, number 15, "1"]
+      - [formula.double, Average, number 30, "1"]
+  - view: Custom
+    columns: [price, done]
+    rows:
+      - [number 10, boolean true]
+      - [number 20, boolean false]
+      - [null, boolean false]
+      - [text cheap, boolean true]
+      - [number 0, boolean true]
+      - [number 30, boolean false]
+    summaries:
+      - [price, Doubled sum, number 120, "0"]
+      - [done, Count, number 6, "0"]
+  - view: Unknown
+    columns: [price]
+    rows: [[number 10]]
+    summaries: []
+    contract: |
+      {"view": "Unknown", "views": ["Averages", "Custom", "Unknown"], "columns": ["price"], "total": 1, "limit": null,
+       "rows": [{"path": "Items/Alpha.md", "isNote": true, "cells": [{"t": "number", "v": 10}], "group": null, "editable": null}],
+       "groups": null, "summaries": [],
+       "warnings": [
+         {"code": "unknown-summary", "message": "Kumbu² knows no summary 'Nope'; it is left out.", "view": "Unknown", "expression": "Nope", "position": 0, "notes": null, "noteCount": null},
+         {"code": "unknown-summary", "message": "The view shows no column 'status' to summarise; its summary is left out.", "view": "Unknown", "expression": "status", "position": 0, "notes": null, "noteCount": null}],
+       "meaning": null, "asOf": null}

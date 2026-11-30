@@ -1,0 +1,77 @@
+description: Errors make a group of their own after the one without a value; values without an order (checkboxes, as in a sort) group in the order their first rows come; a groupBy without a direction groups ascending, any other direction than ASC or DESC warns with sort-direction and groups ascending; a group's value is the cell's, and the run as the app receives it numbers each row's group.
+source: kumbu
+reason: The oracle didn't group by a formula that fails, nor by a direction Obsidian doesn't write; this follows the view's sort, where errors go after the empty values and a direction that is neither warns.
+notes:
+  Items/Alpha.md: |
+    ---
+    status: active
+    price: 10
+    done: true
+    ---
+  Items/Beta.md: |
+    ---
+    status: active
+    price: 20
+    done: false
+    ---
+  Items/Gamma.md: |
+    ---
+    status: waiting
+    price: 0
+    done: true
+    ---
+  Items/Delta.md: |
+    ---
+    status: waiting
+    done: false
+    ---
+  Items/Epsilon.md: |
+    ---
+    status: done
+    price: cheap
+    done: true
+    ---
+  Items/Zeta.md: |
+    ---
+    price: 30
+    done: false
+    ---
+base: |
+  filters: file.inFolder("Items")
+  formulas:
+    double: price * 2
+  views:
+    - type: table
+      name: Doubled
+      groupBy: { property: formula.double }
+      order: [file.name]
+    - type: table
+      name: Sideways
+      groupBy: { property: done, direction: sideways }
+      order: [file.name]
+      limit: 2
+runs:
+  - view: Doubled
+    columns: [file.name]
+    rows: [[text Gamma], [text Alpha], [text Beta], [text Zeta], [text Delta], [text Epsilon]]
+    groups: [[number 0, "1"], [number 20, "1"], [number 40, "1"], [number 60, "1"], [null, "1"], [error, "1"]]
+  - view: Sideways
+    columns: [file.name]
+    rows: [[text Alpha], [text Beta]]
+    groups: [[boolean true, "1"], [boolean false, "1"]]
+    contract: |
+      {
+        "view": "Sideways", "views": ["Doubled", "Sideways"], "columns": ["file.name"], "total": 6, "limit": 2,
+        "rows": [
+          {"path": "Items/Alpha.md", "isNote": true, "group": 0, "editable": null, "cells": [{"t": "text", "v": "Alpha"}]},
+          {"path": "Items/Beta.md", "isNote": true, "group": 1, "editable": null, "cells": [{"t": "text", "v": "Beta"}]}
+        ],
+        "groups": [
+          {"property": "done", "value": {"t": "checkbox", "v": true}, "count": 1, "summaries": []},
+          {"property": "done", "value": {"t": "checkbox", "v": false}, "count": 1, "summaries": []}
+        ],
+        "summaries": [],
+        "warnings": [{"code": "sort-direction", "message": "groupBy direction \"sideways\" is neither ASC nor DESC; grouping ascending", "view": "Sideways", "expression": "done", "position": 0, "notes": null, "noteCount": null}],
+        "meaning": null,
+        "asOf": null
+      }

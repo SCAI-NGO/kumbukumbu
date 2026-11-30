@@ -7,7 +7,8 @@ export function splitLines(text: string): string[] {
   return (text.endsWith("\n") ? text.slice(0, -1) : text).split("\n");
 }
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+// The info string runs to the end of the line, \r included: `.` stops at a \r, which would leave a CRLF note's fences unseen.
+const FENCE = /^ {0,3}(`{3,}|~{3,})([^\n]*)$/;
 
 /** Which lines belong to fenced code blocks (``` or ~~~), the fence lines included. */
 export function codeLines(lines: readonly string[]): boolean[] {

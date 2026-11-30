@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Archive, CalendarClock, CalendarDays, Camera, ChevronRight, CircleHelp, CircleUserRound, Columns2, Download, Ellipsis, Eye, EyeOff, FilePlus, Flag, Folder, FolderInput, FolderMinus, FolderPlus, History, Images, Link2, LogOut, Pencil, Settings, Sparkles, SquareKanban, SquareTerminal, Trash2, Upload, Users, Waypoints } from "lucide-react";
+import { Archive, CalendarClock, CalendarDays, Camera, ChevronRight, CircleHelp, CircleUserRound, Columns2, Download, Ellipsis, Eye, EyeOff, FilePlus, Flag, Folder, FolderInput, FolderMinus, FolderPlus, History, Images, Link2, LogOut, Pencil, Settings, Sparkles, SquareKanban, SquareTerminal, Table2, Trash2, Upload, Users, Waypoints } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
@@ -12,6 +12,7 @@ import { boardUrl, calendarUrl, folderOf, galleryUrl, inVault, markerOf, publish
 import { usePublications, usePublishEnabled } from "../api/publications";
 import { storageText } from "../api/storage";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
+import { isBaseFile, useQueryList } from "../queries/queryList";
 import { fileKindIcon } from "../components/fileKindIcon";
 import { FormError } from "../components/form";
 import { Menu, type MenuItem } from "../components/Menu";
@@ -357,9 +358,10 @@ const otherPaneId = "tree-other-pane";
  * A note's row: the current note (the focused pane's) marked with a fill; the note in the split view's other pane
  * (`other`) with an outline only, described as such.
  */
-function NoteButton({ path, fileKind, flag, current, other = false, unpublishable, onOpen }: { path: string; fileKind: FileKind; flag?: string | null; current: boolean; other?: boolean; unpublishable: boolean; onOpen(): void }) {
+function NoteButton({ path, fileKind, flag, current, other = false, query = false, unpublishable, onOpen }: { path: string; fileKind: FileKind; flag?: string | null; current: boolean; other?: boolean; query?: boolean; unpublishable: boolean; onOpen(): void }) {
   const { ref, ...truncated } = useTruncated<HTMLSpanElement>(path);
-  const Icon = fileKindIcon[fileKind];
+  // A query note or `.base` file has a small table for its icon (5.7, Q3).
+  const Icon = query ? Table2 : fileKindIcon[fileKind];
   const quiet = other && !current;
   return (
     <button
@@ -369,6 +371,8 @@ function NoteButton({ path, fileKind, flag, current, other = false, unpublishabl
       aria-describedby={quiet ? otherPaneId : undefined}
       onClick={onOpen}
       data-file-kind={fileKind}
+      data-query={query || undefined}
+      aria-label={query ? `${titleOf(path)} (query)` : undefined}
       {...truncated}
       className={`${rowClass} pl-[22px] ${current ? "bg-accent/15 text-accent-text" : quiet ? "text-text-body outline-1 -outline-offset-1 outline-accent/60" : "text-text-body"}`}
     >
@@ -597,6 +601,8 @@ export default function TreeDrawer(props: {
   const otherPath = useEditor((s) => (wide && s.panes.right ? s.panes[s.focused === "left" ? "right" : "left"]!.path : null));
   const openNote = useOpenNote();
   const tree = useTree(activeVault);
+  const queryList = useQueryList(useMemo(() => (activeVault ? [activeVault] : []), [activeVault]));
+  const queryPaths = useMemo(() => new Set(queryList?.map((q) => q.path)), [queryList]);
   // Offline the tree is the copy's. Where it has none (a vault not kept here, a discreet one too), the entries read
   // online before would lead nowhere: its line stands alone.
   const notKept = useOffline() && tree.isError;
@@ -919,6 +925,7 @@ export default function TreeDrawer(props: {
                       flag={row.flag}
                       current={row.path === currentPath}
                       other={row.path === otherPath}
+                      query={isBaseFile(row.path) || queryPaths.has(row.path)}
                       unpublishable={!!marks?.includes(row.path)}
                       onOpen={() => openEntry(row.path, row.fileKind)}
                     />

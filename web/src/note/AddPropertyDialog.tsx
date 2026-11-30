@@ -41,9 +41,10 @@ const sentenceOf = (said: AddSaid, name: string): ReactNode => {
  * Add property (spec §2.2): a name and a value, written by `onAdd` as the properties' last line, which answers why
  * it wasn't, or null once it was; the dialog then closes. The value is text, quoted where YAML would read it otherwise.
  */
-export default function AddPropertyDialog({ onAdd, onClose }: { onAdd(name: string, value: string): Promise<AddSaid | null>; onClose(): void }) {
+/** `name`: a property asked for (an embedded query's, E3): it is filled in, and the value takes the focus. */
+export default function AddPropertyDialog({ name: asked = "", onAdd, onClose }: { name?: string; onAdd(name: string, value: string): Promise<AddSaid | null>; onClose(): void }) {
   const id = useId();
-  const [name, setName] = useState("");
+  const [name, setName] = useState(asked);
   const [value, setValue] = useState("");
   return (
     <FormDialog
@@ -64,7 +65,7 @@ export default function AddPropertyDialog({ onAdd, onClose }: { onAdd(name: stri
         </label>
         <input
           id={`${id}-name`}
-          data-autofocus
+          data-autofocus={asked === "" || undefined}
           value={name}
           onChange={(e) => setName(e.target.value)}
           autoComplete="off"
@@ -78,7 +79,7 @@ export default function AddPropertyDialog({ onAdd, onClose }: { onAdd(name: stri
         <label htmlFor={`${id}-value`} className={labelClass}>
           Value
         </label>
-        <input id={`${id}-value`} value={value} onChange={(e) => setValue(e.target.value)} autoComplete="off" className={inputClass} />
+        <input id={`${id}-value`} data-autofocus={asked !== "" || undefined} value={value} onChange={(e) => setValue(e.target.value)} autoComplete="off" className={inputClass} />
       </div>
     </FormDialog>
   );

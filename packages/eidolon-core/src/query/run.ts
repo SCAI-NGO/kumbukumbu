@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // A run as the app receives it, from this engine in a tab or from the server's (Kumbu.Core Queries/QueryRun): one shape
 // whichever engine answered (ADR 0053), each cell carrying its type (queries UI plan §1).
-import type { QueryResult, RunSort } from "./base";
+import type { QueryResult, QuerySummary, RunSort } from "./base";
 import type { Value } from "./value";
 
 /** What the app asks for: a query or base by its path, a view (the first when left out), the arguments, `rows`, how
@@ -112,7 +112,11 @@ export function toCell(value: Value, exists: (path: string) => boolean): Cell {
 }
 
 /** A result as the app receives it. `views`: every view of the query; `exists`: whether a path is a file of the vault. */
+const summary = (x: QuerySummary, exists: (path: string) => boolean): RunSummary => ({ column: x.column, fn: x.fn, value: toCell(x.value, exists), skipped: x.skipped });
+
 export function toRun(result: QueryResult, views: readonly string[], exists: (path: string) => boolean): QueryRun {
+  // The rows come by group, so each group's count of them in turn says which group a row is in.
+  const groupOf = (result.groups ?? []).flatMap((g, i) => Array<number>(g.count).fill(i));
   return {
     view: result.view,
     // A base without views runs its one table, which has no name in the YAML to list.
@@ -120,9 +124,9 @@ export function toRun(result: QueryResult, views: readonly string[], exists: (pa
     columns: result.columns,
     total: result.total,
     limit: result.limit,
-    rows: result.rows.map((r) => ({ path: r.note.path, isNote: r.note.isNote, cells: r.cells.map((c) => toCell(c, exists)), group: null, editable: null })),
-    groups: null,
-    summaries: [],
+    rows: result.rows.map((r, i) => ({ path: r.note.path, isNote: r.note.isNote, cells: r.cells.map((c) => toCell(c, exists)), group: groupOf[i] ?? null, editable: null })),
+    groups: result.groups?.map((g) => ({ property: g.property, value: toCell(g.value, exists), count: g.count, summaries: g.summaries.map((x) => summary(x, exists)) })) ?? null,
+    summaries: result.summaries.map((x) => summary(x, exists)),
     warnings: result.warnings.map((w) => ({
       code: w.code, message: w.message, view: result.view, expression: w.expression, position: w.position, notes: null, noteCount: null,
     })),

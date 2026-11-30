@@ -1,0 +1,225 @@
+description: A view's summaries, one per column, each a built-in that is a formula over the column's values (Average, Empty, Filled, Max, Median, Min, Range, Stddev, Sum, Unique, Checked, Unchecked), over the rows the view's limit keeps and over each group's; the numeric ones take the numbers only, and skipped counts the values that are neither empty nor taken (a text or an error).
+source: obsidian 1.15.1
+notes:
+  Items/Alpha.md: |
+    ---
+    status: active
+    price: 10
+    done: true
+    ---
+  Items/Beta.md: |
+    ---
+    status: active
+    price: 20
+    done: false
+    ---
+  Items/Gamma.md: |
+    ---
+    status: waiting
+    price: 0
+    done: true
+    ---
+  Items/Delta.md: |
+    ---
+    status: waiting
+    done: false
+    ---
+  Items/Epsilon.md: |
+    ---
+    status: done
+    price: cheap
+    done: true
+    ---
+  Items/Zeta.md: |
+    ---
+    price: 30
+    done: false
+    ---
+base: |
+  filters: file.inFolder("Items")
+  formulas:
+    double: price * 2
+  views:
+    - type: table
+      name: Sums
+      order: [price, formula.double, done, status]
+      summaries:
+        price: Sum
+        formula.double: Filled
+        done: Checked
+        status: Filled
+    - type: table
+      name: Medians
+      order: [price, formula.double, done, status]
+      summaries:
+        price: Median
+        formula.double: Empty
+        done: Unchecked
+        status: Empty
+    - type: table
+      name: Spreads
+      order: [price, formula.double, done, status]
+      summaries:
+        price: Stddev
+        formula.double: Unique
+        done: Unique
+        status: Unique
+    - type: table
+      name: Ranges
+      order: [price, done]
+      summaries:
+        price: Range
+        done: Filled
+    - type: table
+      name: Maxima
+      order: [price, done]
+      summaries:
+        price: Max
+        done: Empty
+    - type: table
+      name: Minima
+      order: [price]
+      summaries:
+        price: Min
+    - type: table
+      name: Empties
+      order: [price]
+      summaries:
+        price: Empty
+    - type: table
+      name: Filled
+      order: [price]
+      summaries:
+        price: Filled
+    - type: table
+      name: Uniques
+      order: [price]
+      summaries:
+        price: Unique
+    - type: table
+      name: Grouped
+      groupBy: { property: status, direction: ASC }
+      order: [file.name, price]
+      limit: 3
+      summaries:
+        price: Sum
+runs:
+  - view: Sums
+    columns: [price, formula.double, done, status]
+    rows:
+      - [number 10, number 20, boolean true, text active]
+      - [number 20, number 40, boolean false, text active]
+      - [null, null, boolean false, text waiting]
+      - [text cheap, error, boolean true, text done]
+      - [number 0, number 0, boolean true, text waiting]
+      - [number 30, number 60, boolean false, null]
+    summaries:
+      - [price, Sum, number 60, "1"]
+      - [formula.double, Filled, number 5, "0"]
+      - [done, Checked, number 3, "0"]
+      - [status, Filled, number 5, "0"]
+  - view: Medians
+    columns: [price, formula.double, done, status]
+    rows:
+      - [number 10, number 20, boolean true, text active]
+      - [number 20, number 40, boolean false, text active]
+      - [null, null, boolean false, text waiting]
+      - [text cheap, error, boolean true, text done]
+      - [number 0, number 0, boolean true, text waiting]
+      - [number 30, number 60, boolean false, null]
+    summaries:
+      - [price, Median, number 15, "1"]
+      - [formula.double, Empty, number 1, "0"]
+      - [done, Unchecked, number 3, "0"]
+      - [status, Empty, number 1, "0"]
+  - view: Spreads
+    columns: [price, formula.double, done, status]
+    rows:
+      - [number 10, number 20, boolean true, text active]
+      - [number 20, number 40, boolean false, text active]
+      - [null, null, boolean false, text waiting]
+      - [text cheap, error, boolean true, text done]
+      - [number 0, number 0, boolean true, text waiting]
+      - [number 30, number 60, boolean false, null]
+    summaries:
+      - [price, Stddev, number 11.18, "1"]
+      - [formula.double, Unique, number 6, "0"]
+      - [done, Unique, number 2, "0"]
+      - [status, Unique, number 4, "0"]
+  - view: Ranges
+    columns: [price, done]
+    rows:
+      - [number 10, boolean true]
+      - [number 20, boolean false]
+      - [null, boolean false]
+      - [text cheap, boolean true]
+      - [number 0, boolean true]
+      - [number 30, boolean false]
+    summaries:
+      - [price, Range, number 30, "1"]
+      - [done, Filled, number 6, "0"]
+  - view: Maxima
+    columns: [price, done]
+    rows:
+      - [number 10, boolean true]
+      - [number 20, boolean false]
+      - [null, boolean false]
+      - [text cheap, boolean true]
+      - [number 0, boolean true]
+      - [number 30, boolean false]
+    summaries:
+      - [price, Max, number 30, "1"]
+      - [done, Empty, number 0, "0"]
+  - view: Minima
+    columns: [price]
+    rows:
+      - [number 10]
+      - [number 20]
+      - [null]
+      - [text cheap]
+      - [number 0]
+      - [number 30]
+    summaries:
+      - [price, Min, number 0, "1"]
+  - view: Empties
+    columns: [price]
+    rows:
+      - [number 10]
+      - [number 20]
+      - [null]
+      - [text cheap]
+      - [number 0]
+      - [number 30]
+    summaries:
+      - [price, Empty, number 1, "0"]
+  - view: Filled
+    columns: [price]
+    rows:
+      - [number 10]
+      - [number 20]
+      - [null]
+      - [text cheap]
+      - [number 0]
+      - [number 30]
+    summaries:
+      - [price, Filled, number 5, "0"]
+  - view: Uniques
+    columns: [price]
+    rows:
+      - [number 10]
+      - [number 20]
+      - [null]
+      - [text cheap]
+      - [number 0]
+      - [number 30]
+    summaries:
+      - [price, Unique, number 6, "0"]
+  - view: Grouped
+    total: 6
+    columns: [file.name, price]
+    rows: [[text Alpha, number 10], [text Beta, number 20], [text Delta, null]]
+    groups:
+      - [text active, "2", [[price, Sum, number 30, "0"]]]
+      - [text waiting, "1", [[price, Sum, null, "0"]]]
+    summaries:
+      - [price, Sum, number 30, "0"]

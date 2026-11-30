@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Globalization;
+using System.Text;
 using Kumbu.Core.Attachments;
 using Kumbu.Core.Calendar;
 using Kumbu.Core.Notes;
@@ -10,11 +11,15 @@ using Kumbu.Core.Sections;
 
 namespace Kumbu.Core.Sh.Commands;
 
+/// <summary>A named query as <c>query ls</c> lists it: its path, its title (the first heading, else the file name), the
+/// first sentence of its prose (null for a <c>.base</c> file or a note without prose) and its parameters.</summary>
+public sealed record ListedQuery(VaultPath Path, string Title, string? Sentence, IReadOnlyList<QueryParam> Params);
+
 /// <summary><c>query</c> (queries spec §7): the named queries, one surface for every one of them, so an agent finds and
 /// calls them as it finds notes. A query runs over every file of its own vault, as Obsidian's Bases do (bases spec
 /// 2026-11-25 §1): its notes, archived ones too, typed by their YAML and the vault's declared types (bases-without-
 /// obsidian-bugs spec §2 item 4), and its other files.</summary>
-public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZone zone, ISearchIndex search) : ICommand
+public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZone zone, ISearchIndex search, AttachmentWriter? files = null) : ICommand
 {
     private const string TypesFile = ".obsidian/types.json";
 
@@ -22,9 +27,9 @@ public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZo
 
     public string Name => "query";
 
-    public string Usage => "query ls [path] | inspect|check <query> | execute <query> [--view V] [--param name=value]... | properties [path]";
+    public string Usage => "query ls [path] | inspect|check <query> | execute <query> [--view V] [--param name=value]... | properties [path] | properties set <property> <type> <path>";
 
-    public string Summary => "the named queries: list, inspect, check and run them; the properties notes have";
+    public string Summary => "the named queries: list, inspect, check and run them; the properties notes have, and their types";
 
     public string Help { get; } = $"""
         query ls [path]
@@ -48,11 +53,15 @@ public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZo
           null and a sort direction that is neither ASC nor DESC are warnings: the query runs, with an error
           value (or null) in the cells they touch. So is a property the query uses, declared in
           {TypesFile}, with values that don't fit its type, once for each, with how many notes and
-          the first of them: those values keep their own.
+          the first 20 of them with their values: those values keep their own.
         query properties [path]
           The properties of the notes below a path (default: every vault): each with the types of
           its values, as they are written, the type declared in the vault's {TypesFile} before them
           (a run converts the values that fit it), and how many notes have it.
+        query properties set <property> <type> <path>
+          Declares the property's type in {TypesFile} of the path's vault, as Obsidian does,
+          creating the file and keeping its other keys: text, multitext, number, checkbox, date,
+          datetime, aliases or tags. Only where you may write.
 
         A query is a path, or the name of exactly one listed query (its file name, ignoring case).
 
@@ -63,6 +72,8 @@ public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZo
             month:
               type: number          text, multitext, number, checkbox, date or datetime
               required: true        or a default: 11; options: [..] holds it to values
+              min: 1                a number's range, both ends included
+              max: 12
               description: The month, 1 to 12.
           ---
           # Birthdays
@@ -236,7 +247,7 @@ public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZo
         Dictionary<QueryNote, VaultPath> vault;
         try
         {
-            (result, _, vault) = await RunAsync(path, note, options.Value("view"), arguments.ToDictionary(a => a.Key, a => (IReadOnlyList<string>)a.Value), null, ct);
+            (result, _, vault, _) = await RunAsync(path, note, options.Value("view"), arguments.ToDictionary(a => a.Key, a => (IReadOnlyList<string>)a.Value), null, ct);
         }
         catch (QueryError e)
         {
@@ -244,18 +255,26 @@ public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZo
         }
 
         // The rows the limit cut are told, so a reader knows the table isn't all there is (queries UI spec X2).
-        var count = result.Total > result.Rows.Count ? $"{result.Rows.Count:N0} of {result.Total:N0} rows"
-            : result.Rows.Count == 1 ? "1 row" : $"{result.Rows.Count:N0} rows";
+        var count = (result.Total > result.Rows.Count ? $"{result.Rows.Count:N0} of {result.Total:N0} rows"
+            : result.Rows.Count == 1 ? "1 row" : $"{result.Rows.Count:N0} rows")
+            + (result.Groups is { } g ? g.Count == 1 ? " in 1 group" : $" in {g.Count:N0} groups" : "");
         if (result.Total == 0) return ShellResult.Ok($"{result.View}: no rows");
         if (result.Rows.Count == 0) return ShellResult.Ok($"{result.View}: {count}");
         // An error in a cell is a value, as in Obsidian; told before the table, so a reader can't overlook it in a long column.
         var errors = result.Columns.Select((column, i) => (Column: column, Errors: result.Rows.Select(r => r.Cells[i]).OfType<ErrorValue>().ToList()))
             .Where(c => c.Errors.Count > 0)
             .Select(c => $"{(c.Errors.Count == 1 ? "1 error" : $"{c.Errors.Count:N0} errors")} in {c.Column}: {Clip(c.Errors[0].Message)}");
-        string[] header = [$"{result.View}: {count}", .. errors, Row(["path", .. result.Columns]), Row([.. Enumerable.Repeat("---", result.Columns.Count + 1)])];
+        // With groupBy, each row names its group's value in a column of its own after the path.
+        var groupOf = result.Groups?.SelectMany(g => Enumerable.Repeat(Evaluator.Display(g.Value), g.Count)).ToList();
+        string[] group = result.Groups is { Count: > 0 } groups ? [$"group: {groups[0].Property}"] : [];
+        // The view's summaries, over the rows its limit keeps, with what each left out.
+        string[] summaries = result.Summaries is { Count: > 0 } all
+            ? ["summaries: " + string.Join("; ", all.Select(x => $"{x.Column} {x.Fn} {(x.Value is NullValue ? "(empty)" : Clip(Evaluator.Display(x.Value)))}{(x.Skipped > 0 ? $", {x.Skipped:N0} skipped" : "")}"))]
+            : [];
+        string[] header = [$"{result.View}: {count}", .. summaries, .. errors, Row(["path", .. group, .. result.Columns]), Row([.. Enumerable.Repeat("---", result.Columns.Count + 1 + group.Length)])];
         // By path, not by instance: a run with meaning gives each note anew, with its score.
         var stored = vault.ToDictionary(v => v.Key.Path, v => v.Value, StringComparer.Ordinal);
-        var rows = result.Rows.Select(r => Row([stored[r.Note.Path].Value, .. r.Cells.Select(Evaluator.Display)])).ToList();
+        var rows = result.Rows.Select((r, i) => Row([stored[r.Note.Path].Value, .. groupOf is null ? [] : new[] { groupOf[i] }, .. r.Cells.Select(Evaluator.Display)])).ToList();
         var listed = TextFiles.Listed(Name, rows, "\n", "rows", "a limit in the view, or a filter, narrows it", Lines.Join(header).Length + 1);
         return ShellResult.Ok(Lines.Join(header) + "\n" + listed.Output);
     }
@@ -274,14 +293,15 @@ public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZo
         if (note is null) return null;
         // The text being edited, as this note: read only once the note itself is the caller's to read.
         if (source is not null) note = Query.IsBaseFile(path.Value) ? new QueryNote(note.Path, source, NoProperties) : NoteOf(path, source);
-        var (result, query, vault) = await RunAsync(path, note, view, arguments, rows, ct, block, sort);
+        var (result, query, vault, types) = await RunAsync(path, note, view, arguments, rows, ct, block, sort);
         var files = vault.Keys.Select(n => n.Path).ToHashSet(StringComparer.Ordinal);
-        return QueryRun.From(result, query.ViewNames, files.Contains);
+        var run = QueryRun.From(result, query.ViewNames, files.Contains);
+        return run with { Warnings = [.. run.Warnings, .. MismatchWarnings(query, vault, types)] };
     }
 
     // One run, for the shell and the app alike: the vault read with its declared types, the query note as this with its
     // row's size and times, and the vectors for meaning.
-    private async Task<(QueryResult Result, Query Query, Dictionary<QueryNote, VaultPath> Vault)> RunAsync(
+    private async Task<(QueryResult Result, Query Query, Dictionary<QueryNote, VaultPath> Vault, IReadOnlyDictionary<string, PropertyType> Types)> RunAsync(
         VaultPath path, QueryNote note, string? view, IReadOnlyDictionary<string, IReadOnlyList<string>> given, int? rows, CancellationToken ct, int? block = null, RunSort? sort = null)
     {
         var query = Query.Read(note);
@@ -289,7 +309,8 @@ public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZo
         // Before anything is read or sent: a text that may not go to the provider fails here.
         var text = query.Meaning is null ? null : query.MeaningText(given);
         query.CheckView(view);
-        var vault = await VaultAsync(path, await TypesAsync(path.Segments[0], ct), query.Mentions("ctime") || query.Mentions("mtime"), ct);
+        var types = await TypesAsync(path.Segments[0], ct);
+        var vault = await VaultAsync(path, types, query.Mentions("ctime") || query.Mentions("mtime"), ct);
         // The query note as this, with its size and times as its row has them.
         if (vault.Keys.FirstOrDefault(n => n.Path == note.Path) is { } row)
         {
@@ -297,7 +318,7 @@ public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZo
             if (block is { } again) query = query.Block(again);
         }
         var vectors = query.Meaning is { } meaning ? await VectorsAsync(path, meaning, text!, vault, ct) : null;
-        return (query.Run(view, given, vault.Keys, await LocalNowAsync(ct), ct, vectors, rows, sort), query, vault);
+        return (query.Run(view, given, vault.Keys, await LocalNowAsync(ct), ct, vectors, rows, sort), query, vault, types);
     }
 
     // The text's vector and each file's, by its path in the vault as the query reads it.
@@ -357,27 +378,48 @@ public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZo
     }
 
     // The properties the query mentions whose values don't fit their declared type in the notes a run reads: one warning
-    // each, as such a value keeps its own and the query runs (bases-without-obsidian-bugs spec §2 item 4). A property the
-    // query doesn't read can't change its rows, so it isn't told.
-    private static IEnumerable<string> Mismatched(Query query, Dictionary<QueryNote, VaultPath> vault, IReadOnlyDictionary<string, PropertyType> types) =>
+    // each, as such a value keeps its own and the query runs (bases-without-obsidian-bugs spec §2 item 4), with the first
+    // 20 notes and their values and how many there are (queries UI spec T1). A property the query doesn't read can't
+    // change its rows, so it isn't told.
+    private const int MismatchedShown = 20;
+
+    private static List<(string Property, PropertyType Type, List<(QueryNote Note, VaultPath Path, Value Value)> Notes)> Mismatches(
+        Query query, Dictionary<QueryNote, VaultPath> vault, IReadOnlyDictionary<string, PropertyType> types) =>
         vault
             .SelectMany(file => file.Key.Properties.Values
-                .Select(p => (Name: p.Key, Type: PropertyTypes.Of(p.Key, types), p.Value, Path: file.Value.Value))
+                .Select(p => (Name: p.Key, Type: PropertyTypes.Of(p.Key, types), p.Value, Note: file.Key, Path: file.Value))
                 .Where(p => p.Type is { } type && !Properties.Fits(p.Value, type)))
             .Where(p => query.Mentions(p.Name))
-            .OrderBy(p => p.Path, TextOrder.Default)
+            .OrderBy(p => p.Path.Value, TextOrder.Default)
             .GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
             .OrderBy(g => g.Key, TextOrder.Default)
-            .Select(g =>
-            {
-                var count = g.Select(p => p.Path).Distinct(StringComparer.Ordinal).Count();
-                var notes = count == 1 ? "1 note has" : $"{count:N0} notes have";
-                // The property's name is a note's text: on one line, and short.
-                return $"type-mismatch: {notes} {Clip(g.Key)} values that aren't {Query.Name(g.First().Type!.Value)} (first: {g.First().Path})";
-            });
+            .Select(g => (g.Key, g.First().Type!.Value, g.Select(p => (p.Note, p.Path, p.Value)).ToList()))
+            .ToList();
+
+    private static IEnumerable<string> Mismatched(Query query, Dictionary<QueryNote, VaultPath> vault, IReadOnlyDictionary<string, PropertyType> types) =>
+        Mismatches(query, vault, types).Select(m =>
+        {
+            var notes = m.Notes.Count == 1 ? "1 note has" : $"{m.Notes.Count:N0} notes have";
+            // The property's name and the values are a note's text: each on one line, and short.
+            return Lines.Join([
+                $"type-mismatch: {notes} {Clip(m.Property)} values that aren't {Query.Name(m.Type)}",
+                .. m.Notes.Take(MismatchedShown).Select(n => $"  {n.Path.Value}: {Clip(Evaluator.Display(n.Value))}"),
+                .. m.Notes.Count > MismatchedShown ? new[] { $"  and {m.Notes.Count - MismatchedShown:N0} more" } : [],
+            ]);
+        });
+
+    // The same for a run as the app receives it, so its badge can tell them: the notes by their path in the vault, as its rows.
+    private static IEnumerable<RunWarning> MismatchWarnings(Query query, Dictionary<QueryNote, VaultPath> vault, IReadOnlyDictionary<string, PropertyType> types) =>
+        Mismatches(query, vault, types).Select(m => new RunWarning(
+            "type-mismatch",
+            $"{m.Property}: {(m.Notes.Count == 1 ? "1 value isn't" : $"{m.Notes.Count:N0} values aren't")} a {Query.Name(m.Type)}",
+            null, m.Property, null,
+            m.Notes.Take(MismatchedShown).Select(n => new RunWarningNote(n.Note.Path, Clip(Evaluator.Display(n.Value)))).ToList(),
+            m.Notes.Count));
 
     private async Task<ShellResult> PropertiesAsync(List<string> args, CancellationToken ct)
     {
+        if (args.Count > 0 && args[0] == "set") return await SetTypeAsync(args.Skip(1).ToList(), ct);
         if (args.Count > 1) return ShellResult.Error($"query: too many arguments (query properties [path]){CommandArgs.QuoteHint}");
         var scope = VaultPath.Root;
         if (args.Count == 1 && !CommandArgs.TryParsePath(Name, args[0], out scope, out var pathError)) return pathError!;
@@ -416,7 +458,57 @@ public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZo
             })));
     }
 
+    private const string SetUsage = "query properties set <property> <type> <path>";
+
+    private async Task<ShellResult> SetTypeAsync(List<string> args, CancellationToken ct)
+    {
+        if (args.Count < 2) return ShellResult.Error($"query: properties set needs a property and a type ({SetUsage})");
+        if (args.Count > 3) return ShellResult.Error($"query: too many arguments ({SetUsage}){CommandArgs.QuoteHint}");
+        if (args.Count == 2) return ShellResult.Error($"query: properties set needs a path in the vault ({SetUsage})");
+        if (!CommandArgs.TryParsePath(Name, args[2], out var place, out var pathError)) return pathError!;
+        if (place.IsRoot || !(await notes.ListVaultsAsync(ct)).Contains(place.Segments[0])) return ShellResult.Error($"query: {(place.IsRoot ? "/" : "/" + place.Segments[0])}: no such vault");
+        if (files is null) return ShellResult.Error("query: this server keeps no files besides notes");
+        return await DeclareTypeAsync(notes, files, place.Segments[0], args[0], args[1], ct);
+    }
+
+    /// <summary>
+    /// Declares a property's type in the vault's <c>.obsidian/types.json</c>, creating the file, for <c>query properties
+    /// set</c> and the app alike: an Obsidian type name only, never <c>semantic</c> (which properties are searched by
+    /// meaning is the vault's list, ADR 0054), and only where the caller may write.
+    /// </summary>
+    public static async Task<ShellResult> DeclareTypeAsync(INoteStore notes, AttachmentWriter files, string vault, string property, string type, CancellationToken ct)
+    {
+        if (property.Length == 0 || property.Any(char.IsControl)) return ShellResult.Error("query: properties set needs a property's name");
+        if (property.Length > 256) return ShellResult.Error("query: a property's name is at most 256 characters");
+        if (type == "semantic") return ShellResult.Error("query: semantic is not a type: which properties are searched by meaning is a list of the vault's own, not a type");
+        if (PropertyTypes.Named(type) is null) return ShellResult.Error($"query: {Clip(type)} is not a type: {string.Join(", ", PropertyTypes.TypeNames.SkipLast(1))} or {PropertyTypes.TypeNames[^1]}");
+
+        var path = VaultPath.Root.Child(vault).Child(".obsidian").Child("types.json");
+        var stored = await StoreAttachments.GetAsync(notes, path, ct);
+        if (stored is not null && stored.Current.MediaType != AttachmentFormat.TextMediaType) return ShellResult.Error($"query: {path.Value} isn't a text file");
+        string json;
+        try
+        {
+            var text = stored is null ? null : await StoreAttachments.ReadBytesAsync(notes, path, stored.Current, ct) is { } bytes ? StoreAttachments.Text(bytes) : null;
+            json = PropertyTypes.Declare(text, property, type);
+        }
+        catch (FormatException e)
+        {
+            return ShellResult.Error($"query: {path.Value}: {e.Message} Obsidian's file is a map with a map of types; fix it first.");
+        }
+
+        var (written, _) = await files.WriteAsync(path.Value, Encoding.UTF8.GetBytes(json), null, stored?.Current.Version, ct);
+        if (written.IsError)
+            return written.Output.StartsWith("upload:", StringComparison.Ordinal) ? written with { Output = "query" + written.Output["upload".Length..] } : written;
+        return ShellResult.Ok($"{Clip(property)}: declared {type}, in {path.Value}");
+    }
+
     // The queries below a scope that say they are one, with the notes they are read from, in path order.
+    /// <summary>The named queries below <paramref name="scope"/>, as <c>query ls</c> lists them, for the web app's
+    /// search, palette and tree (queries UI spec 5.7).</summary>
+    public async Task<IReadOnlyList<ListedQuery>> ListAsync(VaultPath scope, CancellationToken ct) =>
+        [.. (await ListedAsync(scope, ct)).Select(q => new ListedQuery(q.Path, Title(q.Path, q.Query.Note), Query.IsBaseFile(q.Path.Value) ? null : Sentence(q.Query.Note), q.Query.Params))];
+
     private async Task<List<(VaultPath Path, (QueryNote Note, IReadOnlyList<QueryParam> Params) Query)>> ListedAsync(VaultPath scope, CancellationToken ct)
     {
         var listed = new List<(VaultPath, (QueryNote, IReadOnlyList<QueryParam>))>();
@@ -542,11 +634,47 @@ public sealed class QueryCommand(INoteStore notes, Func<DateTime> now, ICallerZo
             ? heading[2..].Trim()
             : Path.GetFileNameWithoutExtension(path.Name);
 
+    // The first sentence of the note's prose: its first paragraph that is neither a heading nor code, cut after the
+    // first full stop, question or exclamation mark followed by a space, and kept short.
+    private static string? Sentence(QueryNote note)
+    {
+        var lines = Lines.Split(note.Content);
+        var paragraph = new List<string>();
+        var fenced = false;
+        foreach (var line in lines.Skip(Outline.FrontmatterEnd(lines)))
+        {
+            var text = line.Trim();
+            if (text.StartsWith("```", StringComparison.Ordinal) || text.StartsWith("~~~", StringComparison.Ordinal))
+            {
+                if (paragraph.Count > 0) break;
+                fenced = !fenced;
+                continue;
+            }
+
+            if (fenced || text.StartsWith('#')) continue;
+            if (text.Length == 0)
+            {
+                if (paragraph.Count > 0) break;
+                continue;
+            }
+
+            paragraph.Add(text);
+        }
+
+        if (paragraph.Count == 0) return null;
+        var prose = string.Join(' ', paragraph);
+        var end = SentenceEnd().Match(prose);
+        return Clip(end.Success ? prose[..(end.Index + 1)] : prose);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"[.!?](?=\s)")]
+    private static partial System.Text.RegularExpressions.Regex SentenceEnd();
+
     private static string Short(QueryParam p) =>
         $"{p.Name}: {Query.Name(p.Type)}" + (p.Required ? ", required" : p.Default is not null ? $", default {Evaluator.Display(p.Default)}" : "");
 
     private static string Long(QueryParam p) =>
-        Short(p) + (p.Options.Count > 0 ? $", one of {string.Join(", ", p.Options)}" : "") + (p.Description is { } d ? $". {d}" : "");
+        Short(p) + (p.Options.Count > 0 ? $", one of {string.Join(", ", p.Options)}" : "") + (Query.Range(p) is { } r ? $", {r}" : "") + (p.Description is { } d ? $". {d}" : "");
 
     private static string Says(QueryError e) => Says(e.Code, e.Message, e.Expression, e.Position);
 

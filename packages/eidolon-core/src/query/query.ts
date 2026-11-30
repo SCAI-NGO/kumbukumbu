@@ -12,13 +12,15 @@ import { NULL, listValue, textValue, type Value } from "./value";
 import { child, readYaml, YamlProblem, type YamlNode } from "./yamlTree";
 
 /** A parameter a query note declares: its type, whether a call must give it, the value it takes when left out, the
- * values it is held to, and what it means. */
+ * values it is held to (its options, and for a number its range, both ends included), and what it means. */
 export type QueryParam = {
   readonly name: string;
   readonly type: PropertyType;
   readonly required: boolean;
   readonly default: Value | null;
   readonly options: readonly string[];
+  readonly min: number | null;
+  readonly max: number | null;
   readonly description: string | null;
 };
 
@@ -168,6 +170,18 @@ export class Query {
   }
 }
 
+/** A parameter's values checked as a call checks them: the message of the `param-value` it would throw, or null when
+ * they fit. What a form shows next to a field, in the engine's own words (queries UI spec G7). */
+export function checkArgument(param: QueryParam, given: readonly string[]): string | null {
+  try {
+    argument(param, given);
+    return null;
+  } catch (e) {
+    if (e instanceof QueryError) return e.message;
+    throw e;
+  }
+}
+
 function argument(param: QueryParam, given: readonly string[]): Value {
   if (param.type === "multitext") return listValue(given.map((g) => checked(param, g, textValue(g))));
   if (given.length !== 1) throw new QueryError("param-value", `The parameter '${param.name}' takes one value, not ${given.length}.`, 0, undefined, param.name);
@@ -178,8 +192,13 @@ function checked(param: QueryParam, raw: string, value: Value | null): Value {
   if (value === null) throw new QueryError("param-value", `'${raw}' is no value for the parameter '${param.name}'${describe(param)}.`, 0, undefined, param.name);
   if (param.options.length > 0 && !param.options.includes(raw))
     throw new QueryError("param-value", `'${raw}' is no value for the parameter '${param.name}': it is one of ${param.options.join(", ")}.`, 0, undefined, param.name);
+  if (value.kind === "number" && ((param.min !== null && !(value.number >= param.min)) || (param.max !== null && !(value.number <= param.max))))
+    throw new QueryError("param-value", `'${raw}' is no value for the parameter '${param.name}': it is ${range(param)}.`, 0, undefined, param.name);
   return value;
 }
+
+const range = (param: QueryParam): string =>
+  param.min !== null && param.max !== null ? `from ${param.min} to ${param.max}` : param.min !== null ? `at least ${param.min}` : `at most ${param.max}`;
 
 const describe = (param: QueryParam): string => `, ${name(param.type)}${param.description === null ? "" : `: ${param.description}`}`;
 
@@ -210,7 +229,8 @@ export function baseBlockLines(content: string): Array<{ readonly open: number; 
 
 function blocksOf(content: string): string[] {
   const lines = splitLines(content);
-  return baseBlockLines(content).map((b) => lines.slice(b.open + 1, b.end).join("\n"));
+  // A CRLF note's lines end in "\r"; the YAML library would keep the last one's in its value, which YamlDotNet doesn't.
+  return baseBlockLines(content).map((b) => lines.slice(b.open + 1, b.end).map((l) => (l.endsWith("\r") ? l.slice(0, -1) : l)).join("\n"));
 }
 
 function closes(line: string, fence: string): boolean {
@@ -254,7 +274,7 @@ function parameters(note: QueryNote): QueryParam[] {
   });
 }
 
-const SPEC_KEYS = new Set(["type", "required", "default", "options", "description"]);
+const SPEC_KEYS = new Set(["type", "required", "default", "options", "min", "max", "description"]);
 
 function parameter(paramName: string, spec: YamlMap): QueryParam {
   const scalar = (key: string): string | null => {
@@ -266,7 +286,7 @@ function parameter(paramName: string, spec: YamlMap): QueryParam {
 
   for (const [key] of spec.entries) {
     if (key.kind !== "scalar" || !SPEC_KEYS.has(key.value))
-      throw invalid(`The parameter '${paramName}' has '${key.kind === "scalar" ? key.value : ""}', which is none of type, required, default, options and description.`);
+      throw invalid(`The parameter '${paramName}' has '${key.kind === "scalar" ? key.value : ""}', which is none of type, required, default, options, min, max and description.`);
   }
 
   const typeName = scalar("type");
@@ -288,7 +308,19 @@ function parameter(paramName: string, spec: YamlMap): QueryParam {
     throw invalid(`The options of the parameter '${paramName}' are not a list of values.`);
   const options = (optionsNode?.kind === "seq" ? optionsNode.items : []).map((c) => (c as { value: string }).value);
 
-  const param: QueryParam = { name: paramName, type, required, default: null, options, description: scalar("description") };
+  const bound = (key: "min" | "max"): number | null => {
+    const text = scalar(key);
+    if (text === null) return null;
+    if (type !== "number") throw invalid(`The parameter '${paramName}' has ${key}, which only a number parameter takes.`);
+    const typed = Properties.typed(text, "number");
+    if (typed?.kind !== "number" || !Number.isFinite(typed.number)) throw invalid(`The ${key} of the parameter '${paramName}' is '${text}', not a number.`);
+    return typed.number;
+  };
+  const min = bound("min");
+  const max = bound("max");
+  if (min !== null && max !== null && min > max) throw invalid(`The parameter '${paramName}' has min ${min} above max ${max}.`);
+
+  const param: QueryParam = { name: paramName, type, required, default: null, options, min, max, description: scalar("description") };
   const defaultNode = child(spec, "default");
   if (defaultNode === undefined) return param;
   if (required) throw invalid(`The parameter '${paramName}' is required and has a default; a default makes it optional.`);

@@ -300,4 +300,36 @@ public sealed class QueryApiTests(KumbuAppFactory app)
         var next = await RunAsync(user, new { path = "Slow.md", args = new { }, rows = 1 });
         Assert.NotEqual(HttpStatusCode.ServiceUnavailable, next.StatusCode);
     }
+
+    [Fact]
+    public async Task The_vaults_queries_come_listed_with_their_first_sentence_and_parameters()
+    {
+        var user = await PeopleAsync();
+        await user.CreateAsync("Queries/Due.md", "---\ntype: query\n---\n# Due soon\n\nWhat is due in the next days. Sorted by date.\n\n```base\nviews:\n  - type: table\n    name: All\n```\n");
+        await user.CreateAsync("Plain.md", "# Plain\n\nA note that mentions a query but isn't one.\n");
+        await user.CreateFileAsync("Everyone.base", "views:\n  - type: table\n    name: All\n"u8.ToArray());
+
+        var listed = await OkAsync(await user.GetAsync("/api/vaults/Work/queries"));
+
+        Assert.Equal(["Everyone.base", "Queries/Birthdays.md", "Queries/Due.md"], listed.AsArray().Select(q => q!["path"]!.GetValue<string>()));
+        var due = listed[2]!;
+        Assert.Equal("Due soon", due["title"]!.GetValue<string>());
+        Assert.Equal("What is due in the next days.", due["sentence"]!.GetValue<string>());
+        Assert.Empty(due["params"]!.AsArray());
+        var month = listed[1]!["params"]![0]!;
+        Assert.Equal("month", month["name"]!.GetValue<string>());
+        Assert.Equal("number", month["type"]!.GetValue<string>());
+        Assert.True(month["required"]!.GetValue<bool>());
+        Assert.Null(listed[0]!["sentence"]);
+    }
+
+    [Fact]
+    public async Task The_queries_of_a_vault_the_caller_cant_read_are_not_found()
+    {
+        var user = await PeopleAsync();
+
+        using var response = await user.GetAsync("/api/vaults/Elsewhere/queries");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
 }

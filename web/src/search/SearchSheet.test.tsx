@@ -141,6 +141,19 @@ describe("the search sheet", () => {
     expect(useEditor.getState().overlay).toBe("none");
   });
 
+  it("lists queries instead of searching while the Queries filter is on (Q1)", async () => {
+    const searched: Searched[] = [];
+    api(() => view([]), searched);
+    await openSheet();
+    await userEvent.click(within(sheet()).getByRole("button", { name: "Queries" }));
+    expect(within(sheet()).getByRole("button", { name: "Queries" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(sheet()).getByRole("heading", { name: "Queries" })).toBeInTheDocument();
+    expect(within(sheet()).queryByRole("list", { name: "Recent notes" })).not.toBeInTheDocument();
+    await userEvent.type(input(), "due");
+    await new Promise((r) => setTimeout(r, 300));
+    expect(searched).toEqual([]);
+  });
+
   it("debounces by 200 ms and cancels the request of an older query", async () => {
     const searched: Searched[] = [];
     api(() => view([hit("/Work/plan.md")]), searched);

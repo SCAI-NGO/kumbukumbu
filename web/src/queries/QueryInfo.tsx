@@ -4,14 +4,17 @@ import { Table } from "lucide-react";
 import { useId, useState } from "react";
 import { defaultTexts } from "./params";
 
+const actionClass = "min-h-9 rounded-[8px] border border-line px-3 font-medium text-text focus-visible:outline-2 focus-visible:outline-accent";
+
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /**
  * The query note's indicator (G1): "Query · 5 parameters" in the window bar ("Query" on a phone), opening the parameter
  * schema in words, with Edit in Write; with Q5, how many notes embed it. The properties box hides `type` and `params`
- * in Read mode, so this is where they are read.
+ * in Read mode, so this is where they are read. Edit in Write (`onEdit`) and Edit query… (`onEditQuery`, the dialog of
+ * spec 5.5 on its first block) only where the note may be written.
  */
-export default function QueryInfo(props: { params: readonly QueryParam[]; compact?: boolean; usedIn?: number | null; onEdit(): void }) {
+export default function QueryInfo(props: { params: readonly QueryParam[]; compact?: boolean; usedIn?: number | null; onEdit?(): void; onEditQuery?(): void }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const { params } = props;
@@ -49,9 +52,20 @@ export default function QueryInfo(props: { params: readonly QueryParam[]; compac
             </dl>
           )}
           {props.usedIn != null && <p className="mt-2.5 text-[13px] text-muted">Used in {plural(props.usedIn, "note")}</p>}
-          <button type="button" onClick={props.onEdit} className="mt-3 min-h-9 rounded-[8px] border border-line px-3 font-medium text-text focus-visible:outline-2 focus-visible:outline-accent">
-            Edit in Write
-          </button>
+          {(props.onEdit || props.onEditQuery) && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {props.onEditQuery && (
+                <button type="button" onClick={props.onEditQuery} className={actionClass}>
+                  Edit query…
+                </button>
+              )}
+              {props.onEdit && (
+                <button type="button" onClick={props.onEdit} className={actionClass}>
+                  Edit in Write
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

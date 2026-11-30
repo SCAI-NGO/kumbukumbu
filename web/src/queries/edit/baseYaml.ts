@@ -325,6 +325,16 @@ export function editBaseBlock(content: string, index: number, edit: (yaml: strin
   return editRegion(content, region, edit);
 }
 
+/** The note's frontmatter as its YAML text; "" without one. */
+export function frontmatterOf(content: string): string {
+  const offset = content.startsWith(BOM) ? 1 : 0;
+  const lines = splitLines(content.slice(offset));
+  const end = frontmatterEnd(lines);
+  if (end === 0) return "";
+  const region = regionOf(content, lines, 1, end - 1, offset);
+  return content.slice(region.start, region.end);
+}
+
 /** The note with its frontmatter edited; a note without one gets one (a query note's `type`, `params` and `meaning`). */
 export function editFrontmatter(content: string, edit: (yaml: string) => string): string {
   const offset = content.startsWith(BOM) ? 1 : 0;

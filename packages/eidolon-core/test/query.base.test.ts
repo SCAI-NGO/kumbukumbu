@@ -224,3 +224,12 @@ test("a sort direction that is neither ASC nor DESC is a warning, and the key so
   const { warnings } = Base.parse(yaml).run(null, [note], null, NOW);
   expect(warnings).toEqual([{ code: "sort-direction", message: 'sort direction "up" is neither ASC nor DESC; sorting ascending', expression: "file.name", position: 0 }]);
 });
+
+test("a screen's rows cut the rows it shows, not the rows the summaries take", () => {
+  const notes = [1, 2, 3, 4].map((n) => new QueryNote(`n${n}.md`, `---\nprice: ${n}\n---\n`, Properties.read(`---\nprice: ${n}\n---\n`)));
+  const yaml = "views:\n  - type: table\n    name: Prices\n    order: [price]\n    limit: 3\n    groupBy: { property: price }\n    summaries:\n      price: Sum\n";
+  const result = Base.parse(yaml).run(null, notes, null, NOW, 1);
+  expect(result.rows).toHaveLength(1);
+  expect(result.summaries).toEqual([{ column: "price", fn: "Sum", value: { kind: "number", number: 6 }, skipped: 0 }]);
+  expect(result.groups?.map((g) => g.summaries[0]!.value)).toEqual([{ kind: "number", number: 1 }]);
+});

@@ -1,0 +1,70 @@
+description: A view of a type Kumbu² doesn't show yet (cards, list, kanban, or one it doesn't know) runs as a table and says so with view-type; the options of those types go with that warning, a table's rowHeight is ignored without one, and a key no view type has warns view-option (queries UI spec R3, §0b item 6).
+source: kumbu
+reason: Obsidian 1.15.1 has Table, Cards, List and Kanban and shows each; Kumbu² shows a table for now and says what it left out, where Obsidian ignores what it doesn't know.
+notes:
+  Items/A.md: ""
+base: |
+  filters: file.inFolder("Items")
+  views:
+    - type: cards
+      name: Cards
+      cardSize: 300
+      image: cover
+      imageFit: contain
+      imageAspectRatio: 1.5
+    - type: list
+      name: List
+      markers: number
+      indentProperties: true
+      separator: " · "
+    - type: kanban
+      name: Kanban
+      columnWidth: 300
+    - type: gallery
+      name: Gallery
+    - type: table
+      name: Tall
+      rowHeight: tall
+      columnSize:
+        file.name: 200
+      image: cover
+    - type: table
+      name: Odd
+      colour: red
+runs:
+  - view: Cards
+    columns: [file.name]
+    rows:
+      - [text A]
+    contract: |
+      {"view": "Cards", "views": ["Cards", "List", "Kanban", "Gallery", "Tall", "Odd"], "columns": ["file.name"], "total": 1, "limit": null, "rows": [{"path": "Items/A.md", "isNote": true, "group": null, "editable": null, "cells": [{"t": "text", "v": "A"}]}], "groups": null, "summaries": [], "warnings": [{"code": "view-type", "message": "Cards view arrives in Kumbu\u00b2 1.0; shown as a table until then.", "view": "Cards", "expression": "cards", "position": 0, "notes": null, "noteCount": null}], "meaning": null, "asOf": null}
+  - view: List
+    columns: [file.name]
+    rows:
+      - [text A]
+    contract: |
+      {"view": "List", "views": ["Cards", "List", "Kanban", "Gallery", "Tall", "Odd"], "columns": ["file.name"], "total": 1, "limit": null, "rows": [{"path": "Items/A.md", "isNote": true, "group": null, "editable": null, "cells": [{"t": "text", "v": "A"}]}], "groups": null, "summaries": [], "warnings": [{"code": "view-type", "message": "List view arrives in a later Kumbu\u00b2; shown as a table until then.", "view": "List", "expression": "list", "position": 0, "notes": null, "noteCount": null}], "meaning": null, "asOf": null}
+  - view: Kanban
+    columns: [file.name]
+    rows:
+      - [text A]
+    contract: |
+      {"view": "Kanban", "views": ["Cards", "List", "Kanban", "Gallery", "Tall", "Odd"], "columns": ["file.name"], "total": 1, "limit": null, "rows": [{"path": "Items/A.md", "isNote": true, "group": null, "editable": null, "cells": [{"t": "text", "v": "A"}]}], "groups": null, "summaries": [], "warnings": [{"code": "view-type", "message": "Kanban view arrives in a later Kumbu\u00b2; shown as a table until then.", "view": "Kanban", "expression": "kanban", "position": 0, "notes": null, "noteCount": null}], "meaning": null, "asOf": null}
+  - view: Gallery
+    columns: [file.name]
+    rows:
+      - [text A]
+    contract: |
+      {"view": "Gallery", "views": ["Cards", "List", "Kanban", "Gallery", "Tall", "Odd"], "columns": ["file.name"], "total": 1, "limit": null, "rows": [{"path": "Items/A.md", "isNote": true, "group": null, "editable": null, "cells": [{"t": "text", "v": "A"}]}], "groups": null, "summaries": [], "warnings": [{"code": "view-type", "message": "Kumbu\u00b2 has no 'gallery' view; shown as a table.", "view": "Gallery", "expression": "gallery", "position": 0, "notes": null, "noteCount": null}], "meaning": null, "asOf": null}
+  - view: Tall
+    columns: [file.name]
+    rows:
+      - [text A]
+    contract: |
+      {"view": "Tall", "views": ["Cards", "List", "Kanban", "Gallery", "Tall", "Odd"], "columns": ["file.name"], "total": 1, "limit": null, "rows": [{"path": "Items/A.md", "isNote": true, "group": null, "editable": null, "cells": [{"t": "text", "v": "A"}]}], "groups": null, "summaries": [], "warnings": [], "meaning": null, "asOf": null}
+  - view: Odd
+    columns: [file.name]
+    rows:
+      - [text A]
+    contract: |
+      {"view": "Odd", "views": ["Cards", "List", "Kanban", "Gallery", "Tall", "Odd"], "columns": ["file.name"], "total": 1, "limit": null, "rows": [{"path": "Items/A.md", "isNote": true, "group": null, "editable": null, "cells": [{"t": "text", "v": "A"}]}], "groups": null, "summaries": [], "warnings": [{"code": "view-option", "message": "Kumbu\u00b2 knows no view option 'colour'; it is ignored.", "view": "Odd", "expression": "colour", "position": 0, "notes": null, "noteCount": null}], "meaning": null, "asOf": null}

@@ -82,6 +82,12 @@ export const MethodReference: readonly LanguageEntry[] = [
   entry("slice", "list.slice(start, end)", "the items from start up to end (from the end when negative)"),
   entry("sort", "list.sort()", "the items in order: numbers, dates and texts each in theirs, empty values last"),
   entry("unique", "list.unique()", "the items, each once"),
+  entry("sum", "list.sum()", "the sum of the numbers in the list, null without one"),
+  entry("mean", "list.mean()", "the sum of the numbers in the list by how many there are, null without one"),
+  entry("median", "list.median()", "the middle of the numbers in the list (between the middle two of an even count), null without one"),
+  entry("stddev", "list.stddev()", "the population standard deviation of the numbers in the list, null without one"),
+  entry("max", "list.max()", "the largest of the numbers in the list, null without one"),
+  entry("min", "list.min()", "the smallest of the numbers in the list, null without one"),
   entry("abs", "number.abs()", "the number without its sign"),
   entry("floor", "number.floor()", "the number rounded down"),
   entry("ceil", "number.ceil()", "the number rounded up"),
@@ -764,8 +770,8 @@ export class Evaluator {
     // for each round of a sort; and what the arguments hold. What it builds counts in evaluateNode.
     const items = target.kind === "list" ? target.items.length : target.kind === "object" ? target.values.size : 0;
     const times = methodName === "contains" || methodName === "containsAll" || methodName === "containsAny" ? Math.max(1, args.length)
-      // A comparison costs less than a step: a quarter.
-      : methodName === "sort" ? 1 + Math.floor(Math.floor(Math.log2(items + 1)) / 4)
+      // A comparison costs less than a step: a quarter. A median sorts the numbers.
+      : methodName === "sort" || methodName === "median" ? 1 + Math.floor(Math.floor(Math.log2(items + 1)) / 4)
       : 1;
     const calendar = methodName === "format" || methodName === "relative" || methodName === "toFixed" ? CALENDAR : 0;
     this.step((items + work(target)) * times + args.reduce((sum, a) => sum + work(a), 0) + calendar, at);
@@ -833,10 +839,16 @@ export class Evaluator {
             return range === null ? NULL : listValue(items.slice(range[0], range[1]));
           }
           case "sort": return listValue([...items].sort(sorted));
+          case "sum":
+          case "mean":
+          case "median":
+          case "stddev":
+          case "max":
+          case "min": return ofNumbers(methodName, items.flatMap((i) => (i.kind === "number" && !Number.isNaN(i.number) ? [i.number] : [])));
           case "unique": {
             const seen = new Set<string>();
             return listValue(items.filter((i) => {
-              const k = key(i);
+              const k = uniqueKey(i);
               return !seen.has(k) && seen.add(k) !== undefined;
             }));
           }
@@ -1260,15 +1272,36 @@ export function rank(v: Value): number {
   }
 }
 
-// What makes two items of list.unique() the same: their type and value, without the conversions == makes, so 1 and "1"
-// stay two, as a JavaScript Set keeps them. A text has its length before it, so no text can end where another part begins.
-function key(v: Value): string {
+// The list methods summaries use, over the numbers of a list only, NaN not among them (Obsidian 1.15.1's, but mean divides by the numbers it
+// adds, not by every item: ADR 0041). Added in order, so both engines round alike.
+export function ofNumbers(method: string, numbers: number[]): Value {
+  if (numbers.length === 0) return NULL;
+  const sum = numbers.reduce((a, b) => a + b, 0);
+  const mean = sum / numbers.length;
+  switch (method) {
+    case "sum": return numberValue(sum);
+    case "mean": return numberValue(mean);
+    case "max": return numberValue(numbers.reduce((a, b) => (b > a ? b : a)));
+    case "min": return numberValue(numbers.reduce((a, b) => (b < a ? b : a)));
+    case "median": {
+      const sorted = [...numbers].sort((a, b) => a - b);
+      const middle = Math.floor(sorted.length / 2);
+      return numberValue(sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2);
+    }
+    default: return numberValue(Math.sqrt(numbers.reduce((a, b) => a + (b - mean) * (b - mean), 0) / numbers.length));
+  }
+}
+
+/** What makes two items of list.unique() the same, and two rows one group: their type and value, without the
+ * conversions == makes, so 1 and "1" stay two, as a JavaScript Set keeps them. A text has its length before it, so no
+ * text can end where another part begins. */
+export function uniqueKey(v: Value): string {
   const prefixed = (kind: string, text: string) => `${kind}${text.length}:${text}`;
   switch (v.kind) {
     case "text": return prefixed("t", v.text);
     case "number": return `n${v.number === 0 ? "0" : formatNumber(v.number)}`;
-    case "list": return `[${v.items.map(key).join(",")}]`;
-    case "object": return `{${[...v.values].map(([k, value]) => prefixed("", k) + key(value)).join(",")}}`;
+    case "list": return `[${v.items.map(uniqueKey).join(",")}]`;
+    case "object": return `{${[...v.values].map(([k, value]) => prefixed("", k) + uniqueKey(value)).join(",")}}`;
     case "file":
     case "noteRef": return prefixed("f", v.note.path);
     case "link": return prefixed("l", v.path);

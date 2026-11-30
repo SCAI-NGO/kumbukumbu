@@ -36,10 +36,10 @@ export function formatEntry(f: Format): string {
   return f.kind === "text" ? "" : f.kind === "currency" ? `currency:${f.code}${d}` : f.kind === "date" ? "date" : `${f.kind}${d}`;
 }
 
-const rawNumber = /^-?\d+(\.\d+)?$/;
+export const rawNumber = /^-?\d+(\.\d+)?$/;
 const rawDate = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-function dateOf(raw: string) {
+export function dateOf(raw: string) {
   const m = rawDate.exec(raw);
   if (!m) return null;
   const date = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
