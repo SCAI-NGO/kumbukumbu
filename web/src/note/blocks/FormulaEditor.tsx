@@ -31,13 +31,11 @@ export function FormulaBody({ text, onChange, inline = false, actions }: BlockEd
   useEffect(() => {
     let gone = false;
     let made: MathfieldElement | null = null;
-    loadMathLive().then(
-      (Mathfield) => {
+    loadMathLive()
+      .then((Mathfield) => {
         if (gone || !host.current) return;
         const mf = new Mathfield();
         made = mf;
-        // Escape is Cancel here; MathLive's own LaTeX mode would only stand in for the text below.
-        mf.keybindings = mf.keybindings.filter((k) => !k.key.includes("[Escape]"));
         mf.setValue(value.text, { silenceNotifications: true });
         mf.className = `block w-full rounded-[10px] border border-line bg-bg px-3 text-text ${inline ? "py-1.5 text-[22px]" : "py-4 text-[32px]"}`;
         mf.addEventListener("input", () => {
@@ -46,16 +44,21 @@ export function FormulaBody({ text, onChange, inline = false, actions }: BlockEd
           if (source.current) source.current.value = latex;
         });
         host.current.append(mf);
+        // Only now: MathLive throws on its keybindings while the field isn't in the document.
+        // Escape is Cancel here; MathLive's own LaTeX mode would only stand in for the text below.
+        mf.keybindings = mf.keybindings.filter((k) => !k.key.includes("[Escape]"));
         field.current = mf;
         // Into the field, unless the user went for the text meanwhile.
         if (!(document.activeElement instanceof HTMLTextAreaElement && host.current.closest("[role=dialog]")?.contains(document.activeElement))) mf.focus();
-      },
-      () => {
+      })
+      // A field that didn't load, or didn't start, leaves the text, and says so.
+      .catch(() => {
         if (gone) return;
+        made?.remove();
+        made = null;
         setFailed(true);
         setShowText(true);
-      },
-    );
+      });
     return () => {
       gone = true;
       made?.remove();

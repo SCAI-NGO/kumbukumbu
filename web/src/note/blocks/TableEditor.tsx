@@ -113,8 +113,9 @@ const cellSelector = (r: number, c: number) => `[data-cell="${r}:${c}"]`;
 
 const barButton = "flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-sm text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent";
 
-// A strip's small control: a glyph in text-dim, its ring inside it.
-const control = "flex size-4 flex-none items-center justify-center rounded-[4px] hover:text-text focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-accent";
+// A strip's small control: a glyph in text-dim, its ring inside it. Above the + stations, whose larger targets reach
+// over the controls beside a boundary: there the control is what the finger or pointer meant.
+const control = "relative z-20 flex size-4 flex-none items-center justify-center rounded-[4px] hover:text-text focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-accent";
 
 /**
  * An insert station on a boundary between two columns or rows: small and round, with a larger target for a finger;
@@ -420,7 +421,7 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
       </div>
       {view === "chart" && <ChartView table={table} name={name} path={path} onChange={(next) => commit(next)} />}
       <div hidden={view !== "table"} className="min-h-0 flex-1 overflow-auto px-4 py-3">
-        <div ref={grid} className="group/grid relative inline-grid gap-px border border-line bg-line" style={{ gridTemplateColumns: `auto repeat(${columns}, auto)` }}>
+        <div ref={grid} className="group/grid relative inline-grid min-w-max gap-px border border-line bg-line" style={{ gridTemplateColumns: `auto repeat(${columns}, auto)` }}>
           <div className="bg-surface-2" />
           {table.columns.map((column, c) => {
             const name = columnName(c);
