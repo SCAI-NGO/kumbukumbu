@@ -380,3 +380,16 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ```
+
+## Pyodide and its packages
+
+- Used in: the web app, which runs the Python of a note's code block in the browser (`web/scripts/pyodide.mjs` copies the files into `assets/pyodide-<version>/` at build; the npm package `pyodide` 314.0.8 is pinned in `web/package.json`)
+- Source: https://github.com/pyodide/pyodide (npm package `pyodide`); the packages' wheels from the Pyodide distribution, https://cdn.jsdelivr.net/pyodide/v314.0.8/full/, each checked against the SHA-256 in `pyodide-lock.json`
+- Licences: Pyodide MPL-2.0 (https://www.mozilla.org/MPL/2.0/); CPython PSF-2.0 (https://docs.python.org/3/license.html); numpy, pandas, contourpy, kiwisolver BSD-3-Clause; matplotlib under the Matplotlib licence (PSF-based, https://matplotlib.org/stable/project/license.html); Pillow MIT-CMU; fonttools MIT; cycler BSD-3-Clause; packaging Apache-2.0 or BSD-2-Clause; pyparsing MIT; python-dateutil Apache-2.0 or BSD-3-Clause; pytz MIT; six MIT
+- Each wheel carries its own licence file, served beside it. The Mozilla Public Licence covers Pyodide's files, which are served unmodified; their source is at the address above.
+
+## CodeMirror
+
+- Used in: the web app's code editor (the `@codemirror/*` and `@lezer/*` packages in `web/package.json`)
+- Source: https://github.com/codemirror
+- Licence: MIT, Copyright (C) by Marijn Haverbeke and others
