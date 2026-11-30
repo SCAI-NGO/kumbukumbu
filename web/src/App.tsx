@@ -35,12 +35,13 @@ export const queryClient = new QueryClient({
 });
 
 /** Where the app's query runs go (ADR 0053): the tab's Worker or the server. */
+const vaultProperties = serverVaultProperties(queryClient);
 export const queryRouter = createAppRouter(queryClient);
 
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <VaultPropertiesContext.Provider value={serverVaultProperties}>
+      <VaultPropertiesContext.Provider value={vaultProperties}>
         <CellEditingContext.Provider value={useCellEditing}>
           <QueryListContext.Provider value={serverQueryList}>
             <RunnerContext.Provider value={queryRouter.run}>
