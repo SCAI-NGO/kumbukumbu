@@ -651,6 +651,8 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
   // The "Edit query" dialog on a base block (queries spec 5.5, C6): it saves the note it opened on, as one save on its
   // version; a note changed meanwhile isn't written over, and the dialog says so.
   const [editingQuery, setEditingQuery] = useState<{ index: number; content: string } | null>(null);
+  // The property an embedded query asks for, when its "Add" opened the dialog (5.3, E3).
+  const [addingName, setAddingName] = useState("");
   // Edit query… from the note's bar (G1): the dialog on the note's first base block.
   useEffect(() => {
     if (noteTool !== "editQuery") return;
@@ -856,6 +858,8 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
               inUrl={side === "left"}
               onWriteAt={writeOn && !preview ? (offset) => void useEditor.getState().writeHere({ path, offset, y: (scroller.current?.getBoundingClientRect().top ?? 0) + 120 }) : undefined}
               onEditQuery={writeOn && !preview ? (index) => setEditingQuery({ index, content }) : undefined}
+              onJump={writeOn && !preview ? (name) => void useEditor.getState().writeHere({ path, offset: propertyOffset(content, name), y: (scroller.current?.getBoundingClientRect().top ?? 0) + 120 }) : undefined}
+              onAdd={mayWrite && !preview ? (name) => (setAddingName(name), useEditor.getState().setNoteTool("addProperty")) : undefined}
             >
               <MarkdownView
                 source={shown.body}
@@ -876,7 +880,7 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
         {note.data && !panel && <BacklinksList path={path} />}
       </div>
       {noteTool === "outline" && note.data && !panel && <OutlineSheet headings={headings} onJump={jump} onClose={() => useEditor.getState().setNoteTool(null)} />}
-      {noteTool === "addProperty" && note.data && mayWrite && !preview && <AddPropertyDialog onAdd={addProp} onClose={() => useEditor.getState().setNoteTool(null)} />}
+      {noteTool === "addProperty" && note.data && mayWrite && !preview && <AddPropertyDialog name={addingName} onAdd={addProp} onClose={() => (setAddingName(""), useEditor.getState().setNoteTool(null))} />}
       {editingQuery && <QueryEditorDialog path={path} content={editingQuery.content} block={editingQuery.index} onSave={saveQuery} onClose={() => setEditingQuery(null)} />}
     </>
   );
@@ -1194,4 +1198,12 @@ export function DeleteNoteDialog({ path, open = true, onClose }: { path: string;
       </div>
     </div>
   );
+}
+
+/** Where a property's line starts in the note's frontmatter, for Write to put the caret there; the note's start if absent. */
+function propertyOffset(content: string, name: string): number {
+  const end = content.startsWith("---") ? content.indexOf("\n---", 3) : -1;
+  if (end < 0) return 0;
+  const line = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*:`, "m").exec(content.slice(0, end));
+  return line?.index ?? 0;
 }
