@@ -23,7 +23,8 @@ export type FromWorker =
   /** The run failed outside Python (Pyodide's own fatal error, out of memory): the Worker is spent. */
   | { kind: "fatal" }
   | { kind: "out"; stream: "stdout" | "stderr"; text: string }
-  | { kind: "table"; frame: Frame; total: number }
+  /** A table cut to the bounds; `total` and `totalColumns` count the rows and columns of the whole frame. */
+  | { kind: "table"; frame: Frame; total: number; totalColumns: number }
   | { kind: "value"; text: string }
   | { kind: "figure"; png: ArrayBuffer; alt: string }
   | { kind: "error"; traceback: string }

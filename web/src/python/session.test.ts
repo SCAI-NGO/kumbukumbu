@@ -170,13 +170,16 @@ describe("a note's Python session", () => {
       "done",
       { kind: "html", text: "<b>" },
       { kind: "out", stream: "stdout", text: 3 },
-      { kind: "table", frame: { columns: [{ name: "a", kind: "number", values: [{}] }] }, total: 1 },
+      { kind: "table", frame: { columns: [{ name: "a", kind: "number", values: [{}] }] }, total: 1, totalColumns: 1 },
+      { kind: "table", frame: { columns: [{ name: "a", kind: "number", values: [1] }] }, total: 1 },
+      { kind: "table", frame: { columns: [{ name: "a", kind: "number", values: [1] }, { name: "b", kind: "number", values: [2] }] }, total: 1, totalColumns: 1 },
+      { kind: "table", frame: { columns: [{ name: "a", kind: "number", values: [1] }] }, total: 1, totalColumns: 1.5 },
       { kind: "figure", png: "data:", alt: "x" },
       { id: -1, call: 5 },
     ]) {
       workers[0].emit(m);
     }
-    workers[0].emit({ kind: "table", frame: { columns: [{ name: "a", kind: "number", values: [1, null] }] }, total: 2 });
+    workers[0].emit({ kind: "table", frame: { columns: [{ name: "a", kind: "number", values: [1, null] }] }, total: 2, totalColumns: 60 });
     workers[0].emit({ kind: "done", ms: 1 });
     expect(await result).toBe("done");
     expect(seen.map((m) => (m as { kind: string }).kind)).toEqual(["loaded", "table", "done"]);
@@ -245,11 +248,11 @@ describe("a note's Python session", () => {
     w.emit({ kind: "value", text: "more" });
     w.emit({ kind: "error", traceback: "late" });
     for (let i = 0; i < 21; i++) w.emit({ kind: "figure", png: new ArrayBuffer(8), alt: `Figure ${i + 1}` });
-    const table = (total: number, rows = 2) => ({ kind: "table", frame: { columns: [{ name: "a", kind: "number", values: Array(rows).fill(1) }] }, total });
+    const table = (total: number, rows = 2) => ({ kind: "table", frame: { columns: [{ name: "a", kind: "number", values: Array(rows).fill(1) }] }, total, totalColumns: 1 });
     w.emit(table(1));
     w.emit(table(2.5));
     w.emit(table(-1, 0));
-    w.emit({ kind: "table", frame: { columns: [{ name: "a", kind: "number", values: [1] }, { name: "b", kind: "number", values: [] }] }, total: 1 });
+    w.emit({ kind: "table", frame: { columns: [{ name: "a", kind: "number", values: [1] }, { name: "b", kind: "number", values: [] }] }, total: 1, totalColumns: 2 });
     for (let i = 0; i < 51; i++) w.emit(table(5));
     w.emit({ kind: "done", ms: 1 });
     expect(await result).toBe("failed");

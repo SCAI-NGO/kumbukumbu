@@ -44,6 +44,18 @@ class Refusal extends Error {
 const bad = (message: string) => new Refusal("TypeError", message);
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
+/** A note's front matter as Python's `dict`: `{}` where there is none, or it isn't a mapping. */
+export function frontmatterOf(content: string): Record<string, unknown> {
+  const { frontmatter } = splitFrontmatter(content);
+  if (frontmatter === null) return {};
+  try {
+    const data: unknown = parseYaml(frontmatter);
+    return isObject(data) ? data : {};
+  } catch {
+    return {};
+  }
+}
+
 /** A path from Python as an absolute vault path: relative to the note's folder, `.`/`..`/empty segments resolved, never above the vault. */
 function resolvePath(raw: unknown, notePath: string): string {
   if (typeof raw !== "string" || raw === "" || raw.length > MAX_PATH) throw bad("Path must be a text of 1 to 1,024 characters");
@@ -140,16 +152,7 @@ export function createBridge(deps: BridgeDeps): { answer(call: unknown): Promise
       case "note": {
         const { path, content } = await noteAt(ctl, resolvePath(args.path, deps.notePath));
         const { frontmatter, body } = splitFrontmatter(content);
-        let data: unknown = {};
-        if (frontmatter !== null) {
-          try {
-            data = parseYaml(frontmatter) ?? {};
-            if (!isObject(data)) data = {};
-          } catch {
-            data = {};
-          }
-        }
-        return { path, frontmatter: data, text: frontmatter === null ? body : body.replace(/^\n+/, "") };
+        return { path, frontmatter: frontmatterOf(content), text: frontmatter === null ? body : body.replace(/^\n+/, "") };
       }
       case "table":
       case "tables": {

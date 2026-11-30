@@ -197,17 +197,18 @@ def _shown(obj):
         df = df.reset_index(allow_duplicates=True)
         if idx.nlevels == 1:
             frame["index"] = str(df.columns[0])
+    columns = len(df.columns)
     df = df.iloc[:, :COLUMNS]
     frame["columns"] = [_column(str(name), df.iloc[:, i]) for i, name in enumerate(df.columns)]
-    return frame, total
+    return frame, total, columns
 
 
 def show(obj):
     """Shows a DataFrame or Series as a table in the block's output."""
     if not isinstance(obj, (_pd.DataFrame, _pd.Series)):
         raise TypeError("kumbu.show takes a DataFrame or a Series")
-    frame, total = _shown(obj)
-    _kumbu_host.table(_json.dumps(frame, allow_nan=False), total)
+    frame, total, columns = _shown(obj)
+    _kumbu_host.table(_json.dumps(frame, allow_nan=False), total, columns)
 
 
 def _alt(n, fig):

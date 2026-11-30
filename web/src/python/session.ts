@@ -41,10 +41,14 @@ const isText = (v: unknown) => typeof v === "string";
 const kinds = new Set(["number", "date", "text", "bool"]);
 const isCell = (v: unknown) => v === null || typeof v === "number" || typeof v === "string" || typeof v === "boolean";
 
-/** Whether a table's columns are of the protocol's shape and as long as each other, within the bounds, and its total at least as many rows. */
-function fitsTable(frame: unknown, total: unknown): boolean {
+/**
+ * Whether a table's columns are of the protocol's shape and as long as each other, within the bounds, and its totals
+ * at least as many rows and columns as it holds.
+ */
+function fitsTable(frame: unknown, total: unknown, totalColumns: unknown): boolean {
   if (!Number.isSafeInteger(total) || (total as number) < 0) return false;
   if (!isObject(frame) || !Array.isArray(frame.columns) || frame.columns.length > 50) return false;
+  if (!Number.isSafeInteger(totalColumns) || (totalColumns as number) < frame.columns.length) return false;
   if (frame.index !== undefined && !isText(frame.index)) return false;
   const rows = isObject(frame.columns[0]) && Array.isArray(frame.columns[0].values) ? frame.columns[0].values.length : 0;
   return (
@@ -78,7 +82,7 @@ function fits(m: Record<string, unknown>): boolean {
     case "figure":
       return m.png instanceof ArrayBuffer && isText(m.alt);
     case "table":
-      return fitsTable(m.frame, m.total);
+      return fitsTable(m.frame, m.total, m.totalColumns);
     default:
       return false;
   }

@@ -94,10 +94,10 @@ const host = {
       return a.ok instanceof ArrayBuffer ? ["bytes", a.ok] : ["json", json(a.ok)];
     });
   },
-  table(frame: string, total: number) {
+  table(frame: string, total: number, totalColumns: number) {
     const parsed = JSON.parse(frame) as { columns: { kind: string; values: unknown[] }[] };
     for (const c of parsed.columns) if (c.kind === "number") c.values = c.values.map((v) => (typeof v === "string" ? Number(v) : v));
-    send({ kind: "table", frame: parsed as Extract<FromWorker, { kind: "table" }>["frame"], total });
+    send({ kind: "table", frame: parsed as Extract<FromWorker, { kind: "table" }>["frame"], total, totalColumns });
   },
   value(text: string) {
     send({ kind: "value", text });
