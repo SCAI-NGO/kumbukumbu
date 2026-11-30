@@ -53,7 +53,8 @@ public static class Security
     /// it fetched (with its session) through an object URL. <c>worker-src 'self'</c> is what it would inherit, said
     /// explicitly: the only workers are pdf.js's, the password hash's and the app shell's service worker (<c>/sw.js</c>),
     /// files of the app; no <c>blob:</c> worker, and no WebAssembly (pdf.js runs without it, so no <c>'wasm-unsafe-eval'</c>;
-    /// the password hash worker has a policy of its own, <see cref="KdfWorkerPolicy"/>). Scripts
+    /// the password hash worker and the Python worker have policies of their own, <see cref="KdfWorkerPolicy"/> and
+    /// <see cref="PythonWorkerPolicy"/>). Scripts
     /// never get <c>'unsafe-eval'</c>: nothing in a PDF is compiled into code.
     /// </summary>
     public const string ContentSecurityPolicy =
@@ -68,10 +69,25 @@ public static class Security
     public const string KdfWorkerPolicy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; base-uri 'none'; form-action 'none'; " +
         "frame-ancestors 'none'; object-src 'none'";
 
+    /// <summary>
+    /// For the web app's Python worker (<c>/assets/pythonWorker-*.js</c>) and the Pyodide files it loads (<c>/assets/pyodide-*/</c>),
+    /// the second script that may compile WebAssembly (Python preview design §7.1). As for <see cref="KdfWorkerPolicy"/>, a dedicated
+    /// worker takes the policy of its own script. <c>connect-src</c> falls back to <c>'none'</c>: no network, the app's origin
+    /// included; <c>worker-src 'none'</c> keeps Python from starting one of the app's workers, which have the app's policy.
+    /// </summary>
+    public const string PythonWorkerPolicy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'none'; base-uri 'none'; " +
+        "form-action 'none'; frame-ancestors 'none'; object-src 'none'";
+
     /// <summary>Whether <paramref name="path"/> is the password hash worker's: a file directly under <c>/assets</c>, as the build names it.</summary>
     internal static bool IsKdfWorker(PathString path) =>
         path.StartsWithSegments("/assets", StringComparison.Ordinal, out var rest) && rest.Value is { } name
         && name.StartsWith("/kdfWorker-", StringComparison.Ordinal) && name.EndsWith(".js", StringComparison.Ordinal) && name.IndexOf('/', 1) < 0;
+
+    /// <summary>Whether <paramref name="path"/> is the Python worker's script (one segment under <c>/assets</c>) or a file of Pyodide, anywhere below <c>/assets/pyodide-*/</c>.</summary>
+    internal static bool IsPythonWorker(PathString path) =>
+        path.StartsWithSegments("/assets", StringComparison.Ordinal, out var rest) && rest.Value is { } name
+        && ((name.StartsWith("/pythonWorker-", StringComparison.Ordinal) && name.EndsWith(".js", StringComparison.Ordinal) && name.IndexOf('/', 1) < 0)
+            || (name.StartsWith("/pyodide-", StringComparison.Ordinal) && name.IndexOf('/', 1) > 0 && name.IndexOf('/', 1) < name.Length - 1));
 
     /// <summary>The same, for an endpoint marked <see cref="SameOriginFramesMetadata"/>: only its own origin may frame it.</summary>
     public static readonly string SameOriginFramesPolicy = ContentSecurityPolicy.Replace("frame-ancestors 'none'", "frame-ancestors 'self'", StringComparison.Ordinal);
@@ -133,6 +149,7 @@ public static class Security
                     : reader ? ReaderPagePolicy
                     : metadata?.GetMetadata<SameOriginFramesMetadata>() is not null ? SameOriginFramesPolicy
                     : IsKdfWorker(context.Request.Path) ? KdfWorkerPolicy
+                    : IsPythonWorker(context.Request.Path) ? PythonWorkerPolicy
                     : ContentSecurityPolicy;
                 if (httpsPublicUrl || (context.Request.IsHttps && !IsLoopbackHost(context.Request.Host.Host))) headers.StrictTransportSecurity = StrictTransportSecurity;
                 // API answers are per user and some carry a secret shown once (keys, codes, recovery keys):

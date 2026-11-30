@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Net;
+using Kumbu.Server.Api;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+
+namespace Kumbu.Server.Tests.Api;
+
+/// <summary>The Python Worker's policy and switch (Python preview design §6.3, §7.1): its script and the Pyodide files
+/// may compile WebAssembly and connect nowhere; every other asset keeps the app's policy.</summary>
+[Collection("app")]
+public sealed class PythonPolicyTests : IDisposable
+{
+    private readonly string _webRoot = Directory.CreateTempSubdirectory("kumbu-wwwroot-").FullName;
+    private readonly WebApplicationFactory<Program> _web;
+    private readonly KumbuAppFactory _app;
+
+    public PythonPolicyTests(KumbuAppFactory app)
+    {
+        _app = app;
+        File.WriteAllText(Path.Combine(_webRoot, "index.html"), "<!doctype html><title>Kumbu test shell</title>");
+        var assets = Directory.CreateDirectory(Path.Combine(_webRoot, "assets")).FullName;
+        File.WriteAllText(Path.Combine(assets, "index-abc.js"), "console.log(1);");
+        File.WriteAllText(Path.Combine(assets, "pythonWorker-abc.js"), "self.onmessage = () => {};");
+        Directory.CreateDirectory(Path.Combine(assets, "pythonWorker-a"));
+        File.WriteAllText(Path.Combine(assets, "pythonWorker-a", "b.js"), "1;");
+        var pyodide = Directory.CreateDirectory(Path.Combine(assets, "pyodide-314.0.8")).FullName;
+        File.WriteAllBytes(Path.Combine(pyodide, "pyodide.asm.wasm"), [0, 0x61, 0x73, 0x6d]);
+        Directory.CreateDirectory(Path.Combine(assets, "x", "pyodide-1"));
+        File.WriteAllText(Path.Combine(assets, "x", "pyodide-1", "a.js"), "1;");
+        _web = app.WithWebHostBuilder(b => b.UseWebRoot(_webRoot));
+    }
+
+    public void Dispose()
+    {
+        _web.Dispose();
+        Directory.Delete(_webRoot, recursive: true);
+    }
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Python_worker_script_gets_its_policy()
+    {
+        using var response = await _web.CreateClient().GetAsync("/assets/pythonWorker-abc.js", Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(Security.PythonWorkerPolicy, Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
+        Assert.Contains("'wasm-unsafe-eval'", Security.PythonWorkerPolicy, StringComparison.Ordinal);
+        Assert.Contains("worker-src 'none'", Security.PythonWorkerPolicy, StringComparison.Ordinal);
+        Assert.DoesNotContain("'unsafe-eval'", Security.PythonWorkerPolicy, StringComparison.Ordinal);
+        Assert.DoesNotContain("connect-src", Security.PythonWorkerPolicy, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Pyodide_files_get_it()
+    {
+        using var response = await _web.CreateClient().GetAsync("/assets/pyodide-314.0.8/pyodide.asm.wasm", Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/wasm", response.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(Security.PythonWorkerPolicy, Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
+    }
+
+    [Theory]
+    [InlineData("/assets/index-abc.js")]
+    [InlineData("/assets/pythonWorker-a/b.js")]
+    [InlineData("/assets/x/pyodide-1/a.js")]
+    public async Task Other_assets_keep_the_app_policy(string path)
+    {
+        using var response = await _web.CreateClient().GetAsync(path, Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(Security.ContentSecurityPolicy, Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
+    }
+
+    [Theory]
+    [InlineData("/assets/pythonWorker-abc.js")]
+    [InlineData("/assets/pyodide-314.0.8/pyodide.asm.wasm")]
+    public async Task Switched_off_hides_the_files(string path)
+    {
+        await using var off = _web.WithWebHostBuilder(b => b.UseSetting("Kumbu:Python:Enabled", "false"));
+
+        using var response = await off.CreateClient().GetAsync(path, Ct);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        using var app = await off.CreateClient().GetAsync("/assets/index-abc.js", Ct);
+        Assert.Equal(HttpStatusCode.OK, app.StatusCode);
+    }
+
+    [Fact]
+    public async Task Session_says_whether_python_is_on()
+    {
+        var user = await RestClient.NewAsync(_app.PublicApi, vault: "Work");
+        await using var off = _app.PublicApi.WithWebHostBuilder(b => b.UseSetting("Kumbu:Python:Enabled", "false"));
+
+        using var on = await user.GetAsync("/api/session");
+        using var disabled = await user.On(off).GetAsync("/api/session");
+
+        Assert.True((await RestClient.JsonAsync(on))["pythonEnabled"]!.GetValue<bool>());
+        Assert.False((await RestClient.JsonAsync(disabled))["pythonEnabled"]!.GetValue<bool>());
+    }
+}
