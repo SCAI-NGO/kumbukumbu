@@ -454,3 +454,23 @@ describe("a python block in Read mode", () => {
     expect(fake.runs[0]).toMatchObject({ code: "1 / 0\n", frontmatter: { title: "Budget", tags: ["money"] } });
   });
 });
+
+describe("Keep output's answer", () => {
+  it("says how the keep came out, disables the button meanwhile, and goes with Clear", async () => {
+    const user = userEvent.setup();
+    let finish!: (said: string) => void;
+    const onKeep = vi.fn(() => new Promise<string>((r) => (finish = r)));
+    show({ onKeep });
+    await user.click(run());
+    emit({ kind: "loaded" });
+    emit({ kind: "value", text: "1" });
+    await end("done");
+    await user.click(screen.getByRole("button", { name: "Keep output" }));
+    expect(screen.getByRole("button", { name: "Keep output" })).toBeDisabled();
+    await act(async () => finish("Output kept below the block."));
+    expect(screen.getByText("Output kept below the block.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Keep output" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    expect(screen.queryByText("Output kept below the block.")).not.toBeInTheDocument();
+  });
+});

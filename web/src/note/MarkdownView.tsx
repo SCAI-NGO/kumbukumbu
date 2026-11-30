@@ -16,7 +16,7 @@ import { drawing } from "../reader/diagramSize";
 import MermaidDiagram from "../reader/MermaidDiagram";
 import TagChip from "../tags/TagChip";
 import { remarkTags } from "../tags/tags";
-import PythonBlock from "../python/PythonBlock";
+import NotePythonBlock from "../python/NotePythonBlock";
 import { useDarkScheme } from "../theme/dark";
 import { useNoteHref } from "../shell/openInPane";
 import { useInWindow } from "../windows/context";
@@ -618,7 +618,7 @@ const components: Components = {
     if (python && runner && noteQuery && !nested && python.properties.dataPython !== undefined) {
       return (
         <div {...lines} data-changed={python.properties.dataChanged} data-writer={python.properties.dataWriter}>
-          <PythonBlock
+          <NotePythonBlock
             code={textOf(python).replace(/\n$/, "")}
             notePath={noteQuery.path}
             number={Number(python.properties.dataPython)}

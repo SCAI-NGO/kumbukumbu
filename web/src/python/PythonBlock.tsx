@@ -24,13 +24,24 @@ export default function PythonBlock({
   number: number;
   end: number;
   canWrite: boolean;
-  onKeep?(items: OutputItem[]): void;
+  /** Keeps the output in the note; says in a sentence how it came out. */
+  onKeep?(items: OutputItem[]): Promise<string | void> | void;
 }) {
   const unavailable = useUnavailable();
   const output = useOutput();
   const nq = useNoteQuery();
   // Keep output and Clear wait for the run to end: a half-made output is neither kept nor cleared under it.
   const [phase, setPhase] = useState<Phase>("idle");
+  const [kept, setKept] = useState<{ said: string; busy: boolean } | null>(null);
+  const clear = () => {
+    output.clear();
+    setKept(null);
+  };
+  const keep = async () => {
+    setKept({ said: "", busy: true });
+    const said = (await onKeep?.(output.items)) || "";
+    setKept({ said, busy: false });
+  };
   const pre = (
     <pre className={codeClass}>
       <code className="language-python">{code}</code>
@@ -39,7 +50,7 @@ export default function PythonBlock({
   return (
     <section aria-label={`Python block ${number}`} data-python-block={number} className="my-3 overflow-hidden rounded-[10px] border border-line bg-surface">
       {unavailable === null ? (
-        <PythonBar code={code} notePath={notePath} frontmatter={() => frontmatterOf(nq?.content ?? "")} onRun={output.clear} onMessage={output.take} onPhase={setPhase} />
+        <PythonBar code={code} notePath={notePath} frontmatter={() => frontmatterOf(nq?.content ?? "")} onRun={clear} onMessage={output.take} onPhase={setPhase} />
       ) : (
         unavailable && <Unavailable reason={unavailable} />
       )}
@@ -48,19 +59,21 @@ export default function PythonBlock({
         <div className="border-t border-line">
           <PythonOutput items={output.items} />
           {phase === "idle" && (
-            <div className="flex gap-2 px-2 pb-2">
+            <div className="flex flex-wrap gap-2 px-2 pb-2">
               {canWrite && (
                 <button
                   type="button"
-                  onClick={() => onKeep?.(output.items)}
+                  disabled={kept?.busy}
+                  onClick={() => void keep()}
                   className="min-h-8 rounded-[6px] border border-line bg-surface-2 px-2.5 text-sm font-medium text-text focus-visible:outline-2 focus-visible:outline-accent"
                 >
                   Keep output
                 </button>
               )}
-              <button type="button" onClick={output.clear} className="min-h-8 rounded-[6px] px-2.5 text-sm text-text-body focus-visible:outline-2 focus-visible:outline-accent">
+              <button type="button" onClick={clear} className="min-h-8 rounded-[6px] px-2.5 text-sm text-text-body focus-visible:outline-2 focus-visible:outline-accent">
                 Clear
               </button>
+              {kept?.said && <p aria-live="polite" className="self-center px-1 text-[13px] text-muted">{kept.said}</p>}
             </div>
           )}
         </div>
