@@ -7,12 +7,11 @@ import { download } from "../data/exportUrl";
 import { notOnDevice, OPENS_ONLINE } from "../offline/source";
 
 /**
- * A text file of a skill's folder as its text, in a `pre`: never rendered. A script, an HTML or an SVG file is data
- * here; React sets it as text, and no frame, object or object URL puts it on the page. The server serves it as
- * `text/plain` with a policy that forbids anything to run, as a second line. `path` is below `vault`.
+ * A file's bytes as UTF-8 text, fetched at `at`: null while it comes, "binary" when it isn't UTF-8 text, "failed" when
+ * it can't be fetched. `path` is below `vault`.
  */
-export default function TextFile({ vault, path, at = {} }: { vault: string; path: string; at?: FileAt }) {
-  const [state, setState] = useState<{ text: string } | "failed" | null>(null);
+export function useFileText(vault: string, path: string, at: FileAt = {}) {
+  const [state, setState] = useState<{ text: string } | "binary" | "failed" | null>(null);
   const { version, checkpoint } = at;
 
   useEffect(() => {
@@ -21,7 +20,12 @@ export default function TextFile({ vault, path, at = {} }: { vault: string; path
     void fetchFile(vault, path, { version, checkpoint }, "arrayBuffer", controller.signal)
       .then(({ data, response }) => {
         if (controller.signal.aborted) return;
-        setState(response.ok && data ? { text: new TextDecoder("utf-8").decode(data as ArrayBuffer) } : "failed");
+        if (!response.ok || !data) return setState("failed");
+        try {
+          setState({ text: new TextDecoder("utf-8", { fatal: true }).decode(data as ArrayBuffer) });
+        } catch {
+          setState("binary");
+        }
       })
       .catch(() => {
         if (!controller.signal.aborted) setState("failed");
@@ -29,10 +33,21 @@ export default function TextFile({ vault, path, at = {} }: { vault: string; path
     return () => controller.abort();
   }, [vault, path, version, checkpoint]);
 
+  return state;
+}
+
+/**
+ * A text file of a skill's folder as its text, in a `pre`: never rendered. A script, an HTML or an SVG file is data
+ * here; React sets it as text, and no frame, object or object URL puts it on the page. The server serves it as
+ * `text/plain` with a policy that forbids anything to run, as a second line. `path` is below `vault`.
+ */
+export default function TextFile({ vault, path, at = {} }: { vault: string; path: string; at?: FileAt }) {
+  const state = useFileText(vault, path, at);
+
   const href = fileAtUrl(vault, path, at);
   return (
     <div className="flex h-full w-full flex-col gap-3 overflow-hidden px-3 pt-[72px] pb-[88px]">
-      {state === "failed" ? (
+      {state === "failed" || state === "binary" ? (
         <p role="alert" className="text-[14px] text-[#a09d96]">
           {notOnDevice(`/${vault}/${path}`) ? OPENS_ONLINE : "The file couldn't be read."}
         </p>
@@ -42,7 +57,7 @@ export default function TextFile({ vault, path, at = {} }: { vault: string; path
           aria-label="File content"
           className="min-h-0 flex-1 overflow-auto rounded-[10px] bg-[#1a1a1e] p-3 font-mono text-[13px] leading-[1.5] whitespace-pre-wrap [overflow-wrap:anywhere] text-[#eceae4]"
         >
-          {state?.text}
+          {typeof state === "object" && state?.text}
         </pre>
       )}
       {/* A button, as the lightbox's: no link names the file's path. */}

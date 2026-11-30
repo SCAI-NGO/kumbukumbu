@@ -337,6 +337,26 @@ describe("Lightbox", () => {
     expect(await screen.findByRole("img", { name: "big.png" })).toBeInTheDocument();
   });
 
+  it("shows a CSV file as a table, keeping its link and paging", async () => {
+    api({
+      "GET /api/version/*": () => json(200, { ...fileInfo("/W/shots/runs.csv"), kind: "file", mediaType: "text/plain; charset=utf-8", width: undefined, height: undefined }),
+      "GET /api/files/W/shots/runs.csv": () => new Response("Name;Km\nAda;12\n", { headers: { "Content-Type": "text/plain; charset=utf-8" } }),
+    });
+    renderApp(opened("/W/shots/runs.csv", ["/W/shots/a.png", "/W/shots/runs.csv"]));
+    const table = await screen.findByRole("table", { name: "runs.csv" });
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Name", "Km"]);
+    expect(screen.queryByText("No preview for this file")).toBeNull();
+    expect(screen.getByText("File 2 of 2")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy link" })).toBeInTheDocument();
+  });
+
+  it("shows a CSV file past the text bound as a card", async () => {
+    api({ "GET /api/version/*": () => json(200, { ...fileInfo("/W/shots/big.csv"), kind: "file", mediaType: "application/octet-stream", size: MAX_ATTACHMENT_BYTES + 1, width: undefined, height: undefined }) });
+    renderApp(opened("/W/shots/big.csv", ["/W/shots/big.csv"]));
+    expect(await screen.findByText("Too large to preview here.")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
   it("goes by the server's kind: a .csv of bytes in an ordinary vault named Skills is a file", async () => {
     api({ "GET /api/version/*": () => json(200, { ...fileInfo("/Skills/x/data.csv"), kind: "file", mediaType: "application/octet-stream", width: undefined, height: undefined }) });
     renderApp(opened("/Skills/x/data.csv", ["/Skills/x/data.csv"]));

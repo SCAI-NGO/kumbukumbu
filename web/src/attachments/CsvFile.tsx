@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import type { FileAt } from "../api/paths";
+import { notOnDevice, OPENS_ONLINE } from "../offline/source";
+import { MAX_ROWS, previewCsv } from "./csvPreview";
+import { useFileText } from "./TextFile";
+
+const delimiterWords = { ";": "semicolons", ",": "commas", "\t": "tabs" } as const;
+
+const toggleClass =
+  "min-h-11 rounded-[8px] px-3 text-[14px] text-[#d9d6cf] aria-pressed:bg-[#3a3a40] aria-pressed:text-[#eceae4] focus-visible:outline-2 focus-visible:outline-[#f0a848]";
+
+/**
+ * A CSV or TSV file as a read-only table, or as its plain text: a look into it, no editing. The cells are set as text
+ * by React, so markup in a cell stays text. A file that isn't UTF-8 text shows `fallback`. `path` is below `vault`.
+ */
+export default function CsvFile({ vault, path, at = {}, name, fallback }: { vault: string; path: string; at?: FileAt; name: string; fallback: ReactNode }) {
+  const state = useFileText(vault, path, at);
+  const [view, setView] = useState<"table" | "text">("table");
+  const text = typeof state === "object" && state ? state.text : null;
+  const preview = useMemo(() => (text === null ? null : previewCsv(text, path)), [text, path]);
+
+  if (state === "binary") return <>{fallback}</>;
+
+  // The lightbox pages with the left and right arrows; inside the table they scroll it, as in any scrolled box.
+  const keepArrows = (e: KeyboardEvent) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") e.stopPropagation();
+  };
+
+  return (
+    <div className="flex h-full w-full flex-col gap-3 overflow-hidden px-3 pt-[72px] pb-[88px]">
+      {state === "failed" ? (
+        <p role="alert" className="text-[14px] text-[#a09d96]">
+          {notOnDevice(`/${vault}/${path}`) ? OPENS_ONLINE : "The file couldn't be read."}
+        </p>
+      ) : state === null ? (
+        <p className="text-[14px] text-[#a09d96]">Loading …</p>
+      ) : !preview ? (
+        <p className="text-[14px] text-[#a09d96]">This file is empty.</p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-3">
+            <div role="group" aria-label="Show as" className="flex gap-1 rounded-[10px] bg-[#232328] p-1">
+              <button type="button" aria-pressed={view === "table"} onClick={() => setView("table")} className={toggleClass}>
+                Table
+              </button>
+              <button type="button" aria-pressed={view === "text"} onClick={() => setView("text")} className={toggleClass}>
+                Text
+              </button>
+            </div>
+            <p className="text-[13px] text-[#a09d96]">
+              {preview.total > MAX_ROWS
+                ? `Showing the first ${MAX_ROWS.toLocaleString("en")} of ${preview.total.toLocaleString("en")} rows`
+                : `${preview.total.toLocaleString("en")} ${preview.total === 1 ? "row" : "rows"}`}
+              {` · separated by ${delimiterWords[preview.delimiter]}`}
+            </p>
+          </div>
+          {view === "table" ? (
+            <div
+              role="region"
+              aria-label={`${name} as a table`}
+              tabIndex={0}
+              onKeyDown={keepArrows}
+              className="min-h-0 flex-1 overflow-auto rounded-[10px] bg-[#1a1a1e] focus-visible:outline-2 focus-visible:outline-[#f0a848]"
+            >
+              <table aria-label={name} className="border-collapse text-left text-[13px] text-[#eceae4]">
+                <thead className="sticky top-0 bg-[#232328]">
+                  <tr>
+                    {preview.header.map((cell, i) => (
+                      <th key={i} scope="col" className="max-w-[24rem] truncate border-b border-[#3a3a40] px-3 py-2 font-medium whitespace-nowrap" title={cell}>
+                        {cell}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {preview.rows.map((row, r) => (
+                    <tr key={r} className="even:bg-[#202024]">
+                      {row.map((cell, i) => (
+                        <td key={i} className="max-w-[24rem] truncate px-3 py-1.5 whitespace-nowrap" title={cell}>
+                          {cell}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <pre
+              tabIndex={0}
+              aria-label="File content"
+              className="min-h-0 flex-1 overflow-auto rounded-[10px] bg-[#1a1a1e] p-3 font-mono text-[13px] leading-[1.5] whitespace-pre-wrap [overflow-wrap:anywhere] text-[#eceae4]"
+            >
+              {text}
+            </pre>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
