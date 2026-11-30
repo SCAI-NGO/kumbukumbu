@@ -321,4 +321,64 @@ describe("Import vaults… in Settings", () => {
       expect(within(dialog).getByRole("button", { name: "Import" })).toBeDisabled();
     });
   });
+
+  describe("Add example vault…", () => {
+    const example = zipSync({ "Campy Data Science/Welcome.md": strToU8("# Campy"), "Campy Data Science/Data/co2.csv": strToU8("year,mean\n") });
+
+    function exampleServer(example: () => Response) {
+      const uploads: Upload[] = [];
+      const created: string[] = [];
+      const files: string[] = [];
+      fakeApi({
+        "GET /api/session": () => json(200, { user, previousSignInAt: null }),
+        "GET /api/vaults": () => json(200, []),
+        "GET /api/embeddings": () => json(200, []),
+        "GET /examples/campy-data-science.zip": example,
+        "POST /api/vaults": async (request) => {
+          const { name } = (await request.json()) as { name: string };
+          created.push(name);
+          return json(201, { name, notes: 0, embeddings: "internal", pending: false, canWrite: true });
+        },
+        "POST /api/upload/*": async (request) => {
+          const body = (await request.json()) as { files: Upload["files"]; onConflict: string };
+          uploads.push({ vault: decodeURIComponent(new URL(request.url).pathname.split("/")[3]), ...body });
+          return json(200, { written: body.files.length, replaced: 0, skipped: [], conflicts: [] });
+        },
+        "PUT /api/files/*": (request) => {
+          files.push(decodeURIComponent(new URL(request.url).pathname));
+          return json(201, { version: "v1" });
+        },
+      });
+      return { uploads, created, files };
+    }
+
+    async function openExample() {
+      renderApp("/settings/data");
+      const section = await screen.findByRole("region", { name: "Your data" });
+      await userEvent.click(within(section).getByRole("button", { name: "Add example vault…" }));
+      return screen.findByRole("dialog", { name: "Add example vault" });
+    }
+
+    it("loads the ZIP the app ships and imports it as any ZIP", async () => {
+      const { uploads, created, files } = exampleServer(() => new Response(example, { status: 200, headers: { "Content-Type": "application/zip" } }));
+      const dialog = await openExample();
+      const vault = await within(dialog).findByRole("checkbox", { name: /Campy Data Science/ });
+      expect(vault).toBeChecked();
+      expect(within(dialog).queryByLabelText("Choose a ZIP")).not.toBeInTheDocument();
+      await userEvent.click(within(dialog).getByRole("button", { name: "Import" }));
+      expect(await within(dialog).findByText(/1 vault, 1 note/)).toBeInTheDocument();
+      expect(created).toEqual(["Campy Data Science"]);
+      expect(uploads.map((u) => u.vault)).toEqual(["Campy Data Science"]);
+      expect(files).toEqual(["/api/files/Campy Data Science/Data/co2.csv"]);
+    });
+
+    it("says so when the ZIP can't be loaded, and imports nothing", async () => {
+      const { uploads, created } = exampleServer(() => new Response(null, { status: 404 }));
+      const dialog = await openExample();
+      expect(await within(dialog).findByText("The example vault couldn't be loaded. Try again when you're online.")).toBeInTheDocument();
+      expect(within(dialog).getByRole("button", { name: "Close" })).toBeInTheDocument();
+      expect(created).toEqual([]);
+      expect(uploads).toEqual([]);
+    });
+  });
 });

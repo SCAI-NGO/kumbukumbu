@@ -28,11 +28,13 @@ export default function Data() {
 export function YourDataSection() {
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [example, setExample] = useState(false);
   return (
     <Section title="Your data">
       <p className="text-text-body">
         The export is a ZIP with a folder for each vault, with its Markdown notes, PDFs and images; each folder opens in Obsidian as a vault (no history, trash or checkpoints).
-        Importing such a ZIP makes a vault of each folder, or merges into the vault of that name.
+        Importing such a ZIP makes a vault of each folder, or merges into the vault of that name. The example vault Campy Data Science is a lab notebook
+        to try Python in notes, tables with formulas, charts, queries and named sources with.
       </p>
       <div className="flex flex-wrap gap-3">
         <button type="button" onClick={() => setExporting(true)} className={secondaryButtonClass}>
@@ -41,9 +43,13 @@ export function YourDataSection() {
         <button type="button" onClick={() => setImporting(true)} className={secondaryButtonClass}>
           Import vaults…
         </button>
+        <button type="button" onClick={() => setExample(true)} className={secondaryButtonClass}>
+          Add example vault…
+        </button>
       </div>
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}
       {importing && <ImportDialog onClose={() => setImporting(false)} />}
+      {example && <ImportDialog example={__EXAMPLE_VAULT__} onClose={() => setExample(false)} />}
     </Section>
   );
 }

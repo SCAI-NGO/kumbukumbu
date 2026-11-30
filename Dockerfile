@@ -11,6 +11,8 @@ COPY packages/eidolon-core/package.json packages/eidolon-core/
 RUN npm install -g pnpm@10.32.1 && pnpm install --frozen-lockfile
 COPY packages packages
 COPY web web
+# The example vault, which the web app ships as a ZIP (vite.config.ts).
+COPY examples examples
 # One version for the app and the server (set by the release workflow, .github/workflows/docker.yml): the web app
 # compares its own with the server's X-Kumbu-Version and reloads into a newer one. 0.0.0-dev turns that off.
 ARG VERSION=0.0.0-dev
