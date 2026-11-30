@@ -56,8 +56,8 @@ public sealed class Help(IReadOnlyDictionary<string, ICommand> commands) : IComm
               downloaded, but not read: pdf, img, pdfimages and rg say so, and an SVG can't be that large.
               People upload them (the web app, Obsidian, the upload tool, which takes an SVG too). The write
               tool takes notes, SVGs, data files (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml, as
-              UTF-8 text) and a skill's text files, and everything else is uploaded; the edit and replace tools
-              change notes only.
+              UTF-8 text) and a skill's text files, and everything else is uploaded; the edit tool changes
+              notes and appends lines to a data file, the replace tool changes notes only.
               An SVG, a data file and a skill's text file are written whole, as a note is (no version creates
               one, the version replaces it); an SVG once it is well-formed XML with an svg root. Draw an SVG, look at it with img,
               and write it again: cat prints its source after its line.

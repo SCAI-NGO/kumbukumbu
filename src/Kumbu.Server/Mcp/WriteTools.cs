@@ -27,7 +27,7 @@ public static class WriteTools
     public static async Task<CallToolResult> Edit(
         NoteWriter writer,
         DeepLinks links,
-        [Description("Absolute path of the note, e.g. /Work/projects/plan.md, or of one section: /Work/projects/plan.md#Goals")] string path,
+        [Description("Absolute path of the note, e.g. /Work/projects/plan.md, or of one section: /Work/projects/plan.md#Goals; or of a data file (.csv, …) to append to")] string path,
         [Description("Version token from cat or the last write/edit")] string version,
         [Description("The replacement text, or the text to append")] string? new_text = null,
         [Description("Text to replace; must occur exactly once (in the section, if the path has one). Leave out to append new_text")] string? old_text = null,
