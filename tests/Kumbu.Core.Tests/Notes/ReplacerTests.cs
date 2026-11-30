@@ -508,6 +508,45 @@ public class ReplacerTests
         Assert.Equal(["/Work/Hecate.md"], preview.NamedAfter);
     }
 
+    [Fact]
+    public async Task Find_needs_only_read_access()
+    {
+        var reader = new Replacer(_store, _time, _plans, new FixedCaller("reader", vault => vault != "Work"));
+        var options = new ReplaceOptions(false, false, false);
+
+        var (found, findError) = await reader.PreviewAsync("/Work", "Hecate", null, options, Ct);
+        var (preview, replaceError) = await reader.PreviewAsync("/Work", "Hecate", "Selene", options, Ct);
+
+        Assert.Null(findError);
+        Assert.Equal(4, found!.Total);
+        Assert.Null(preview);
+        Assert.Equal(Refusals.ReadOnly, replaceError!.Code);
+    }
+
+    [Fact]
+    public async Task Crlf_note_keeps_its_line_endings()
+    {
+        Assert.Equal("one\r\nthree\r\n", await ApplyOne("one\r\ntwo\r\n", "two", "three", new ReplaceOptions(false, false, false)));
+        Assert.Equal("1\r\ntwo\r\n", await ApplyOne("one\r\ntwo\r\n", "^one$", "1", RegexOn));
+    }
+
+    [Fact]
+    public async Task A_note_the_replace_leaves_as_it_is_is_not_written()
+    {
+        var store = new InMemoryNoteStore(("/Work/a.md", "a\n"), ("/Work/b.md", "A\n"));
+        var replacer = new Replacer(store, _time, _plans, new FixedCaller(Writers.Dev));
+        var options = new ReplaceOptions(false, false, IgnoreCase: true);
+        var preview = await Preview(replacer, "/Work", "a", "a", options);
+
+        var (result, error, _) = await replacer.ApplyAsync("/Work", "a", "a", options, preview.Plan!, null, null, Ct);
+
+        Assert.Null(error);
+        Assert.Equal((1, 1), (result!.Replaced, result.Notes));
+        Assert.Equal(["/Work/b.md"], result.Versions.Select(v => v.Path));
+        Assert.Empty((await store.GetAsync(P("/Work/a.md"), Ct))!.History);
+        Assert.Equal("a\n", await store.ReadAsync(P("/Work/b.md"), Ct));
+    }
+
     // --- edit replace_all ---
 
     [Fact]

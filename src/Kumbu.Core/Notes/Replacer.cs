@@ -88,7 +88,8 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
         if (!VaultPath.TryParse(pathText, out var path)) return (null, ShellResult.Error($"replace: {pathText}: paths must be absolute, e.g. /Work/projects"));
         // A folder may be named like a file (/Work/d.png/), so only an attachment that exists is refused.
         if (await StoreAttachments.GetAsync(store, path, ct) is not null && NoteWriter.NotText(Tool, path, await store.SkillsVaultAsync(ct)) is { } attachment) return (null, attachment);
-        if (caller.Refuse(Tool, path) is { } refused) return (null, refused);
+        // A find without a replacement writes nothing, so it needs no write access; the store already limits what is read.
+        if (replacement is not null && caller.Refuse(Tool, path) is { } refused) return (null, refused);
         if (path.IsRoot) return (null, ShellResult.Error("replace: works within one vault; give a vault, a folder or a note, e.g. /Work"));
         find = Normalize(find);
         replacement = replacement is null ? null : Normalize(replacement);
@@ -145,7 +146,7 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
         // A folder's replace may reach a structural file (the board's Board.md) the path itself doesn't name.
         foreach (var (note, _, _) in affected)
         {
-            if (caller.Refuse(Tool, note.Path) is { } refused) return (null, notes.Count, refused);
+            if (call.Replacement is not null && caller.Refuse(Tool, note.Path) is { } refused) return (null, notes.Count, refused);
         }
 
         var total = affected.Sum(x => x.Spans.Count);
@@ -342,8 +343,12 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
                 return (null, timeout, []);
             }
 
+            var replaced = Replace(text, spans);
+            // A note the replace leaves as it is (ignore_case, "a" for "a") gets no new version.
+            if (replaced == text) continue;
             total += spans.Count;
-            var content = Replace(text, spans);
+            // Matched with \n; a note written with \r\n keeps its line endings.
+            var content = current.Content.Contains("\r\n", StringComparison.Ordinal) ? replaced.Replace("\n", "\r\n", StringComparison.Ordinal) : replaced;
             if (System.Text.Encoding.UTF8.GetByteCount(content) > NoteWriter.MaxBytes)
             {
                 var tooLarge = $"{notePath.Value} would be larger than {NoteWriter.MaxBytes} bytes (1 MiB)";
