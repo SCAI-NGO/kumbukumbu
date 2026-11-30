@@ -4,7 +4,7 @@
 // from the npm package, whose integrity the pnpm lockfile pins; each wheel is fetched (or taken from .pyodide-cache/)
 // and checked against the SHA-256 in that package's pyodide-lock.json. A mismatch or a missing package fails the build.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -52,14 +52,23 @@ async function build() {
     let bytes;
     if (existsSync(cached)) {
       bytes = readFileSync(cached);
-    } else {
+      // A damaged cache entry is discarded and fetched again, once.
+      try {
+        verify(bytes, sha256, file);
+      } catch {
+        rmSync(cached);
+        bytes = undefined;
+      }
+    }
+    if (!bytes) {
       const url = `https://cdn.jsdelivr.net/pyodide/v${version}/full/${file}`;
-      const response = await fetch(url);
+      const response = await fetch(url, { signal: AbortSignal.timeout(120_000) });
       if (!response.ok) throw new Error(`${url}: ${response.status}`);
       bytes = new Uint8Array(await response.arrayBuffer());
+      verify(bytes, sha256, file);
+      writeFileSync(`${cached}.tmp`, bytes);
+      renameSync(`${cached}.tmp`, cached);
     }
-    verify(bytes, sha256, file);
-    if (!existsSync(cached)) writeFileSync(cached, bytes);
     writeFileSync(join(target, file), bytes);
     files.push(file);
   }
