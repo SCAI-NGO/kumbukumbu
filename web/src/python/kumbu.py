@@ -159,6 +159,8 @@ async def csv(path, **options):
 
 # What the block shows (spec §5.2).
 ROWS, COLUMNS, FIGURES, TEXT = 1000, 50, 20, 1024 * 1024
+# A figure's text, shown under it and written by Keep output; the page cuts it there too.
+ALT = 300
 CUT = "Output cut after 1 MB"
 
 
@@ -223,7 +225,8 @@ def _alt(n, fig):
                 parts.append(f"{title} ({', '.join(labels)})")
             elif title or labels:
                 parts.append(title or ", ".join(labels))
-    return f"Figure {n}: {'; '.join(parts)}" if parts else f"Figure {n} of the block, without a title"
+    alt = f"Figure {n}: {'; '.join(parts)}" if parts else f"Figure {n} of the block, without a title"
+    return alt[:ALT]
 
 
 def _figures():

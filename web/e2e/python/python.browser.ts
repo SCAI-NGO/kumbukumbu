@@ -32,11 +32,40 @@ test("runs pandas and matplotlib", async ({ page }) => {
   expect(await run(b)).toMatch(/^Finished in/);
   await expect(output(b).getByRole("table", { name: "Table 1 of the block, 2 rows" })).toBeVisible();
   await expect(output(b).getByRole("columnheader", { name: "a" })).toBeVisible();
-  await expect(output(b).getByRole("img")).toHaveCount(1);
-  // A PNG the browser could decode, from a blob: URL (no HTML from Python).
-  const figure = output(b).getByRole("img");
+  await expect(output(b).getByRole("figure")).toHaveCount(1);
+  // A PNG the browser could decode, from a blob: URL (no HTML from Python), its text shown under it.
+  const figure = output(b).getByRole("figure").locator("img");
   expect(await figure.getAttribute("src")).toMatch(/^blob:/);
   expect(await figure.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await expect(output(b).getByRole("figure")).toHaveAccessibleName("Figure 1 of the block, without a title");
+});
+
+test.describe(() => {
+  // Only to read the shown figure's bytes back from its blob: URL, which the app's connect-src doesn't allow.
+  test.use({ bypassCSP: true });
+
+  test("a figure is what the page drew: hidden bytes are gone, its text is cut and shown", async ({ page }) => {
+    // A hostile block posts its own figure: a real PNG with bytes after its end, and a long text.
+    const smuggle = [
+      "import io, js, matplotlib.pyplot as plt",
+      "from pyodide.ffi import to_js",
+      "fig = plt.figure(); plt.plot([1, 2]); buffer = io.BytesIO(); fig.savefig(buffer, format='png'); plt.close('all')",
+      "data = buffer.getvalue() + b'HIDDEN-AFTER-IEND' * 10",
+      "png = js.Uint8Array.new(len(data)); png.assign(data)",
+      "js.postMessage(to_js({'kind': 'figure', 'png': png.buffer, 'alt': 'Figure 9: ' + 'x' * 400}, dict_converter=js.Object.fromEntries))",
+    ].join("\n");
+    await open(page, [smuggle]);
+    const b = block(page, 1);
+    expect(await run(b)).toMatch(/^Finished in/);
+    const figure = output(b).getByRole("figure");
+    await expect(figure).toHaveCount(1);
+    await expect(figure).toHaveAccessibleName(("Figure 9: " + "x".repeat(400)).slice(0, 300));
+    await expect(figure.locator("figcaption")).toBeVisible();
+    const bytes = await figure.locator("img").evaluate(async (img: HTMLImageElement) => Array.from(new Uint8Array(await (await fetch(img.src)).arrayBuffer())));
+    // The PNG ends with its IEND chunk and its CRC; nothing of what was appended is left.
+    expect(bytes.slice(-8)).toEqual([0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]);
+    expect(String.fromCharCode(...bytes)).not.toContain("HIDDEN");
+  });
 });
 
 test("reads a table through the bridge", async ({ page }) => {
@@ -154,7 +183,7 @@ test("no CSP violation on the page", async ({ page, context }) => {
   await open(page, ['import pandas as pd; df = pd.DataFrame({"a":[1,2]}); df.plot(); df']);
   const b = block(page, 1);
   expect(await run(b)).toMatch(/^Finished in/);
-  await expect(output(b).getByRole("img")).toHaveCount(1);
+  await expect(output(b).getByRole("figure")).toHaveCount(1);
 
   expect(await page.evaluate(() => (window as unknown as { violations: string[] }).violations)).toEqual([]);
   expect(refused).toEqual([]);

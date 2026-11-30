@@ -4,6 +4,7 @@
 import { readNote } from "../api/notes";
 import type { Runner } from "../queries/contract";
 import { createBridge, responseOfFile } from "./bridge";
+import type { Frame } from "./columns";
 import { type Call, CUT, type FromWorker } from "./protocol";
 
 export const MEMORY = "Python stopped: it ran out of memory.";
@@ -14,6 +15,15 @@ const TEXT = 1024 * 1024;
 const FIGURES = 20;
 const FIGURE_BYTES = 10 * 1024 * 1024;
 const TABLES = 50;
+// A table's text (its names and its text and date cells), all of a run's tables together: a cell has no bound of its own.
+const TABLE_TEXT = 2 * 1024 * 1024;
+// A figure's alt text, which the page shows under it and Keep output writes (kumbu.py's ALT).
+const ALT = 300;
+// The largest figure the page draws, in pixels: a 4096 × 4096 canvas, which every browser can make.
+const PIXELS = 4096 * 4096;
+
+/** What a run's output says in place of a figure the page couldn't draw. */
+export const LEFT_OUT = "A figure was left out: it isn't a PNG of at most 16 million pixels that the page can draw.\n";
 
 type Result = "done" | "stopped" | "failed";
 
@@ -33,6 +43,9 @@ type Job = {
   cut: boolean;
   figures: number;
   tables: number;
+  tableText: number;
+  /** Settles once the run's figures so far are drawn and handed on; what comes after them waits for it. */
+  pending: Promise<void> | null;
 };
 
 export interface PythonSession {
@@ -98,6 +111,16 @@ function fits(m: Record<string, unknown>): boolean {
   }
 }
 
+/** How much text a table holds: its names, and its cells that are text (dates come as text too). */
+function tableText(frame: Frame): number {
+  let n = frame.index?.length ?? 0;
+  for (const c of frame.columns) {
+    n += c.name.length;
+    for (const v of c.values) if (typeof v === "string") n += v.length;
+  }
+  return n;
+}
+
 /** The message within the run's bounds: as it is, cut, or dropped; the cut notice goes out once, after the last text that fits. */
 function bounded(job: Job, m: Exclude<FromWorker, Call>): Exclude<FromWorker, Call>[] {
   switch (m.kind) {
@@ -126,11 +149,14 @@ function bounded(job: Job, m: Exclude<FromWorker, Call>): Exclude<FromWorker, Ca
     case "figure":
       if (job.figures >= FIGURES || m.png.byteLength > FIGURE_BYTES) return [];
       job.figures++;
-      return [m];
-    case "table":
-      if (job.tables >= TABLES) return [];
+      return [{ ...m, alt: [...m.alt].slice(0, ALT).join("") }];
+    case "table": {
+      const text = tableText(m.frame);
+      if (job.tables >= TABLES || text > TABLE_TEXT - job.tableText) return [];
       job.tables++;
+      job.tableText += text;
       return [m];
+    }
     default:
       return [m];
   }
@@ -138,7 +164,13 @@ function bounded(job: Job, m: Exclude<FromWorker, Call>): Exclude<FromWorker, Ca
 
 export function pythonSession(
   notePath: string,
-  deps: { worker(): Worker; files(): Promise<Record<string, ArrayBuffer>>; bridge: ReturnType<typeof createBridge> },
+  deps: {
+    worker(): Worker;
+    files(): Promise<Record<string, ArrayBuffer>>;
+    bridge: ReturnType<typeof createBridge>;
+    /** A figure's PNG drawn again by the page, null where it can't be (`redraw`). */
+    redraw(png: ArrayBuffer): Promise<ArrayBuffer | null>;
+  },
 ): PythonSession {
   let worker: Worker | null = null;
   let loaded = false;
@@ -178,6 +210,28 @@ export function pythonSession(
     finish("failed");
   }
 
+  /** Hands `then` on once the run's figures before it are drawn and handed on; not if the run has ended by then. */
+  function after(job: Job, then: () => void) {
+    if (!job.pending) return then();
+    job.pending = job.pending.then(() => {
+      if (current === job) then();
+    });
+  }
+
+  /**
+   * Hands a message of the run on, in the order it came. A figure is drawn again first (spec §7.2): what is shown and
+   * kept is pixels the page drew, never bytes the Worker hid in the file; one the page can't draw is left out, and says so.
+   */
+  function deliver(job: Job, m: Exclude<FromWorker, Call>) {
+    if (m.kind !== "figure") return after(job, () => job.on(m));
+    const drawn = deps.redraw(m.png).catch(() => null);
+    job.pending = (job.pending ?? Promise.resolve()).then(async () => {
+      const png = await drawn;
+      if (current !== job) return;
+      job.on(png ? { ...m, png } : { kind: "out", stream: "stderr", text: LEFT_OUT });
+    });
+  }
+
   /** The Worker died: before Python loaded, it couldn't start here; after, it ran out of memory (or crashed as if). */
   const died = () => fail(loaded ? { kind: "error", traceback: MEMORY } : { kind: "unavailable", message: "Python's worker stopped while loading." });
 
@@ -205,11 +259,13 @@ export function pythonSession(
       case "fatal":
         return died();
       case "done":
-        job.on(m);
-        return finish(job.failed ? "failed" : "done");
+        return after(job, () => {
+          job.on(m);
+          finish(job.failed ? "failed" : "done");
+        });
     }
     if (m.kind === "error") job.failed = true;
-    for (const b of bounded(job, m)) job.on(b);
+    for (const b of bounded(job, m)) deliver(job, b);
   }
 
   function start() {
@@ -250,7 +306,7 @@ export function pythonSession(
     run(code, frontmatter, on) {
       if (disposed) return Promise.resolve("stopped");
       return new Promise<Result>((end) => {
-        queue.push({ code, frontmatter, on, end, failed: false, text: 0, cut: false, figures: 0, tables: 0 });
+        queue.push({ code, frontmatter, on, end, failed: false, text: 0, cut: false, figures: 0, tables: 0, tableText: 0, pending: null });
         next();
       });
     },
@@ -267,6 +323,35 @@ export function pythonSession(
       stop();
     },
   };
+}
+
+/** A PNG's width and height from its header; null for bytes that aren't a PNG. */
+export function pngSize(png: ArrayBuffer): { width: number; height: number } | null {
+  if (png.byteLength < 24) return null;
+  const b = new Uint8Array(png, 0, 16);
+  const head = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]; // the signature, then IHDR's length and name
+  if (!head.every((v, i) => b[i] === v)) return null;
+  const view = new DataView(png);
+  return { width: view.getUint32(16), height: view.getUint32(20) };
+}
+
+/**
+ * A figure as the page shows and keeps it: decoded, drawn into a canvas of its size and encoded as PNG again, so bytes
+ * after the image's end and chunks that aren't pixels (text, metadata) are gone. Null for what isn't a PNG, is empty,
+ * has more than PIXELS or comes out over 10 MB; rejects when it doesn't decode.
+ */
+export async function redraw(png: ArrayBuffer): Promise<ArrayBuffer | null> {
+  const size = pngSize(png);
+  if (!size || size.width === 0 || size.height === 0 || size.width * size.height > PIXELS) return null;
+  const bitmap = await createImageBitmap(new Blob([png], { type: "image/png" }));
+  try {
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
+    const out = await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer();
+    return out.byteLength <= FIGURE_BYTES ? out : null;
+  } finally {
+    bitmap.close();
+  }
 }
 
 const hex = (bytes: ArrayBuffer) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -334,6 +419,7 @@ export function sessionFor(notePath: string, run: Runner): { session: PythonSess
       worker: () => new Worker(new URL("./pythonWorker.ts", import.meta.url), { type: "module", name: "python" }),
       files: pyodideFiles,
       bridge: createBridge({ readNote, fetchFile: responseOfFile, run: (request) => made.run(request), notePath }),
+      redraw,
     });
     shared.set(notePath, made);
     entry = made;

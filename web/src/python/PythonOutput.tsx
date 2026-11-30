@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A python block's output (preview spec §5.2): text as text, tables the app builds from column data, figures from PNG
 // bytes. Nothing from Python is rendered as HTML or Markdown.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { labelClass } from "../components/form";
 import type { Column, Frame } from "./columns";
 import type { FromWorker } from "./protocol";
@@ -116,6 +116,23 @@ function Table({ item, n }: { item: Extract<OutputItem, { kind: "table" }>; n: n
   );
 }
 
+/**
+ * A figure with its text shown under it, as Keep output writes it: nothing kept is hidden from the reader (spec §7.2).
+ * The caption names the figure (also by aria-labelledby, which every reader follows), so the image's own alt is empty
+ * and the text is read once.
+ */
+function Figure({ item }: { item: Extract<OutputItem, { kind: "figure" }> }) {
+  const caption = useId();
+  return (
+    <figure aria-labelledby={caption} className="my-2">
+      <img src={item.url} alt="" className="h-auto max-w-full rounded-[6px] bg-white" />
+      <figcaption id={caption} className="mt-1 text-[13px] text-muted">
+        {item.alt}
+      </figcaption>
+    </figure>
+  );
+}
+
 const preClass = "my-1 overflow-x-auto font-mono text-[12.5px] leading-[1.6] whitespace-pre-wrap break-words";
 
 /** The output of a run, in the order it came. */
@@ -145,7 +162,7 @@ export function PythonOutput({ items }: { items: OutputItem[] }) {
           case "table":
             return <Table key={i} item={item} n={++tables} />;
           case "figure":
-            return <img key={i} src={item.url} alt={item.alt} className="my-2 h-auto max-w-full rounded-[6px] bg-white" />;
+            return <Figure key={i} item={item} />;
         }
       })}
     </div>

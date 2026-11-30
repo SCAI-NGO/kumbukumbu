@@ -127,7 +127,7 @@ public sealed class PublishOptions
 public sealed class PythonOptions
 {
     /// <summary>Off (<c>KUMBU_PYTHON=false</c>), the web app doesn't run Python blocks and the Pyodide files (<c>/assets/pyodide-*</c>)
-    /// and the Python worker (<c>/assets/pythonWorker-*</c>) answer 404.</summary>
+    /// answer 404. The Python worker's script is still served, as the app shell's service worker keeps it; it runs nothing without Pyodide.</summary>
     public bool Enabled { get; set; } = true;
 }
 

@@ -256,7 +256,7 @@ describe("a python block in Read mode", () => {
     expect(screen.getByRole("rowheader", { name: "Mon" })).toBeInTheDocument();
   });
 
-  it("a figure is an img with its alt text from a blob URL, revoked when cleared", async () => {
+  it("a figure is an image from a blob URL with its text as a visible caption, said once; revoked when cleared", async () => {
     const user = userEvent.setup();
     show();
     await user.click(run());
@@ -264,11 +264,16 @@ describe("a python block in Read mode", () => {
     emit({ kind: "figure", png: new Uint8Array([137, 80, 78, 71]).buffer, alt: "Figure 1: Spent by Day" });
     emit({ kind: "done", ms: 3 });
     await end("done");
-    const img = screen.getByRole("img", { name: "Figure 1: Spent by Day" });
+    // What Keep output writes as the image's text is what the reader sees under it; the figure is named by its caption,
+    // and the image itself says nothing more, so a screen reader reads the text once.
+    const figure = screen.getByRole("figure", { name: "Figure 1: Spent by Day" });
+    expect(within(figure).getByText("Figure 1: Spent by Day")).toBeVisible();
+    const img = figure.querySelector("img")!;
+    expect(img).toHaveAttribute("alt", "");
     expect(img).toHaveAttribute("src", "blob:http://localhost/figure-1");
     expect((vi.mocked(URL.createObjectURL).mock.calls[0]![0] as Blob).type).toBe("image/png");
     await user.click(screen.getByRole("button", { name: "Clear" }));
-    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.queryByRole("figure")).not.toBeInTheDocument();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:http://localhost/figure-1");
   });
 

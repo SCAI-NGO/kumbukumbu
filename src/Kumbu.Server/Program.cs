@@ -318,12 +318,14 @@ var webApp = new StaticFileOptions
             : ReaderPaths.Is(context.Context.Request.Path) ? "no-store" : "no-cache";
     },
 };
-// Switched off, the Python worker and Pyodide are not served at all (Python preview design §6.3).
+// Switched off, Pyodide is not served (Python preview design §6.3). The Worker's script still is: the app shell's
+// service worker keeps it with the rest of /assets, and a file that doesn't answer would fail its install, offline
+// mode with it. Without Pyodide the script runs nothing.
 if (!app.Services.GetRequiredService<IOptions<KumbuOptions>>().Value.Python.Enabled)
 {
     app.Use((context, next) =>
     {
-        if (Security.IsPythonWorker(context.Request.Path))
+        if (Security.IsPyodideFile(context.Request.Path))
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             return Task.CompletedTask;

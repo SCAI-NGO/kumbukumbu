@@ -75,9 +75,9 @@ public sealed class PythonPolicyTests : IDisposable
     }
 
     [Theory]
-    [InlineData("/assets/pythonWorker-abc.js")]
     [InlineData("/assets/pyodide-314.0.8/pyodide.asm.wasm")]
-    public async Task Switched_off_hides_the_files(string path)
+    [InlineData("/assets//pyodide-314.0.8/pyodide.asm.wasm")]
+    public async Task Switched_off_hides_pyodide(string path)
     {
         await using var off = _web.WithWebHostBuilder(b => b.UseSetting("Kumbu:Python:Enabled", "false"));
 
@@ -86,6 +86,19 @@ public sealed class PythonPolicyTests : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         using var app = await off.CreateClient().GetAsync("/assets/index-abc.js", Ct);
         Assert.Equal(HttpStatusCode.OK, app.StatusCode);
+    }
+
+    // The app shell's service worker keeps the Worker's script with the rest of /assets (web/sw/shell.ts), and one file
+    // that doesn't answer fails its install: switched off, the script is still served, inert without Pyodide.
+    [Fact]
+    public async Task Switched_off_still_serves_the_worker_script()
+    {
+        await using var off = _web.WithWebHostBuilder(b => b.UseSetting("Kumbu:Python:Enabled", "false"));
+
+        using var response = await off.CreateClient().GetAsync("/assets/pythonWorker-abc.js", Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(Security.PythonWorkerPolicy, Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
     }
 
     [Fact]

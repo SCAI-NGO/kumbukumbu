@@ -83,11 +83,19 @@ public static class Security
         path.StartsWithSegments("/assets", StringComparison.Ordinal, out var rest) && rest.Value is { } name
         && name.StartsWith("/kdfWorker-", StringComparison.Ordinal) && name.EndsWith(".js", StringComparison.Ordinal) && name.IndexOf('/', 1) < 0;
 
-    /// <summary>Whether <paramref name="path"/> is the Python worker's script (one segment under <c>/assets</c>) or a file of Pyodide, anywhere below <c>/assets/pyodide-*/</c>.</summary>
+    /// <summary>Whether <paramref name="path"/> is the Python worker's script (one segment under <c>/assets</c>) or a file of Pyodide.</summary>
     internal static bool IsPythonWorker(PathString path) =>
-        path.StartsWithSegments("/assets", StringComparison.Ordinal, out var rest) && rest.Value is { } name
-        && ((name.StartsWith("/pythonWorker-", StringComparison.Ordinal) && name.EndsWith(".js", StringComparison.Ordinal) && name.IndexOf('/', 1) < 0)
-            || (name.StartsWith("/pyodide-", StringComparison.Ordinal) && name.IndexOf('/', 1) > 0 && name.IndexOf('/', 1) < name.Length - 1));
+        IsPyodideFile(path)
+        || (path.StartsWithSegments("/assets", StringComparison.Ordinal, out var rest) && rest.Value is { } name
+            && name.StartsWith("/pythonWorker-", StringComparison.Ordinal) && name.EndsWith(".js", StringComparison.Ordinal) && name.IndexOf('/', 1) < 0);
+
+    /// <summary>
+    /// Whether <paramref name="path"/> is a file of Pyodide, anywhere below <c>/assets/pyodide-*/</c>. Empty segments
+    /// before it count as none (<c>/assets//pyodide-…</c>): the static files serve that path as the same file.
+    /// </summary>
+    internal static bool IsPyodideFile(PathString path) =>
+        path.StartsWithSegments("/assets", StringComparison.Ordinal, out var rest) && rest.Value?.TrimStart('/') is { } name
+        && name.StartsWith("pyodide-", StringComparison.Ordinal) && name.IndexOf('/') > 0 && name.IndexOf('/') < name.Length - 1;
 
     /// <summary>The same, for an endpoint marked <see cref="SameOriginFramesMetadata"/>: only its own origin may frame it.</summary>
     public static readonly string SameOriginFramesPolicy = ContentSecurityPolicy.Replace("frame-ancestors 'none'", "frame-ancestors 'self'", StringComparison.Ordinal);
