@@ -44,9 +44,8 @@ public sealed class Tour : ICommand
         `when`, `until`, `task`, `upcoming`, `tz`, `closed`, `reason` → the calendar; `due` → a
         board card's date; `type: query`, `params`, `meaning` → a named query; `summary` and
         `description` → found by meaning; `not-related` → left out of similar notes; `aliases`
-        and `tags` as in Obsidian; `type: source`, `url`, `target` → a named source, which `curl`
-        fetches into the vault without the data passing through you (a preview).
-        → help calendar, help query, help curl
+        and `tags` as in Obsidian; `type: source`, `url`, `target` → a named source (6. Data).
+        → help calendar, help query
 
         4. Callouts that do something
         `> [!question]` is a question left for an agent. Answered, it is folded (`[!question]-`)
@@ -70,7 +69,9 @@ public sealed class Tour : ICommand
         so you read them without computing, and write them too when you add rows. Results of your
         own go into a data file (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml):
         `write` creates or replaces one whole, `edit` appends lines. `csv` reads one as a table;
-        `query` lists notes by their properties. → help csv, help query
+        `query` lists notes by their properties. `curl` fetches from the sites the person allowed
+        into a data file, the body never passing through you; a named source keeps such a fetch,
+        with its parameters, as a note (a preview). → help csv, help query, help curl
 
         7. Working on knowledge
         Synthesis finds what notes know together but never say → skills cat synthesize-knowledge;
