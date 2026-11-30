@@ -15,6 +15,7 @@ import { usePublications } from "../api/publications";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
 import { secondaryButtonClass } from "../components/form";
 import { topDialog, useDialog } from "../hooks/useDialog";
+import { isReplaceKey } from "../find/keys";
 import { useErrorTextFor, useUnnamedVault } from "../discreet/errorText";
 import { previewSide, useEditor, writingSide, type Live, type Side } from "../state/editor";
 import TagChip from "../tags/TagChip";
@@ -520,10 +521,16 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
   };
 
   // Ctrl+E (Cmd+E) in Read mode: Write, the caret at the first block in view and that block where it was on screen.
-  // The editor's own Ctrl+E goes back. The focused pane's only; not with a dialog open.
+  // The editor's own Ctrl+E goes back. The focused pane's only; not with a dialog open. Ctrl+H (⌥⌘F) is Write with find
+  // and replace open; Ctrl+F stays the browser's, which finds the rendered text well.
   useEffect(() => {
     if (mode !== "read" || !focusedHere || !writeOn || !note.data) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (isReplaceKey(e) && !e.defaultPrevented && !topDialog()) {
+        e.preventDefault();
+        useEditor.getState().setReplaceOnWrite({ path, side });
+        return void startWrite();
+      }
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.defaultPrevented || topDialog()) return;
       if (e.key.toLowerCase() !== "e" && e.code !== "KeyE") return;
       e.preventDefault();
@@ -535,7 +542,7 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [mode, focusedHere, writeOn, note.data, content, path]);
+  }, [mode, focusedHere, writeOn, note.data, content, path, side]);
 
   // Back in Read mode from Write: the caret's line's block at the height the caret was, found by the source line.
   useLayoutEffect(() => {
