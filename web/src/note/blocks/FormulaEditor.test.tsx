@@ -274,4 +274,48 @@ describe("without MathLive", () => {
     expect(latexOf(dialog)).toHaveValue("\\pi r^2");
     vi.doUnmock("mathlive");
   });
+
+  it("a field that loads but won't start leaves the text too, and says why", async () => {
+    vi.doMock("mathlive", async () => {
+      const { MathfieldElement: Fake } = await import("./mathliveFake");
+      // As MathLive 0.111 did to us, with keybindings set before the field was in the document.
+      class Broken extends Fake {
+        override get keybindings(): InstanceType<typeof Fake>["keybindings"] {
+          throw new Error("Mathfield not mounted");
+        }
+        override set keybindings(_: InstanceType<typeof Fake>["keybindings"]) {
+          throw new Error("Mathfield not mounted");
+        }
+      }
+      if (!customElements.get("math-field-broken")) customElements.define("math-field-broken", Broken);
+      return { MathfieldElement: Broken };
+    });
+    vi.resetModules();
+    const { useBlockEditor: freshEditor } = await import("./BlockOverlay");
+    function Broken() {
+      const [value, setValue] = useState(sentence);
+      const textarea = useRef<HTMLTextAreaElement>(null);
+      const editor = freshEditor(textarea, setValue);
+      return (
+        <>
+          <textarea aria-label="Markdown source" ref={textarea} value={value} onChange={(e) => setValue(e.target.value)} />
+          <button type="button" onClick={() => editor.edit("formula", blockAt(value, inSentence)!)}>
+            Edit
+          </button>
+          {editor.overlay}
+        </>
+      );
+    }
+    render(
+      <MemoryRouter>
+        <Broken />
+      </MemoryRouter>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const dialog = screen.getByRole("dialog", { name: "Formula" });
+    expect(await within(dialog).findByText(/couldn't load/)).toBeInTheDocument();
+    expect(latexOf(dialog)).toHaveValue("\\pi r^2");
+    expect(dialog.querySelector("math-field-broken")).toBeNull();
+    vi.doUnmock("mathlive");
+  });
 });

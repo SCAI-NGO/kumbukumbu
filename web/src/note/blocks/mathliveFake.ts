@@ -10,12 +10,23 @@ export class MathfieldElement extends HTMLElement {
   static soundsDirectory: string | null = "./sounds";
   static openUrl = (href: string) => void window.open(href, "_blank");
   mathVirtualKeyboardPolicy = "auto";
-  keybindings = [
+  #keybindings = [
     { key: "[Escape]", ifMode: "math", command: ["switchMode", "latex"] },
     { key: "shift+[Escape]", command: ["switchMode", "latex"] },
     { key: "alt+[Equal]", command: ["switchMode", "text"] },
   ];
   #value = "";
+
+  // As MathLive's own: its keybindings can only be read or set once the field is in the document.
+  get keybindings() {
+    if (!this.isConnected) throw new Error("Mathfield not mounted");
+    return this.#keybindings;
+  }
+
+  set keybindings(value) {
+    if (!this.isConnected) throw new Error("Mathfield not mounted");
+    this.#keybindings = value;
+  }
 
   // MathLive's field takes the focus as a control does.
   connectedCallback() {
