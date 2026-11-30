@@ -1853,3 +1853,53 @@ describe("Find and replace in the note", () => {
     expect(screen.getByRole("searchbox", { name: "Find" })).toHaveFocus();
   });
 });
+
+describe("Pasting a table", () => {
+  const sheet = "Item\tPrice\r\nTea\t3.5\r\n";
+  const table = "| Item | Price |\n| --- | --- |\n| Tea | 3.5 |";
+  const clipboard = (data: Record<string, string>) => ({ clipboardData: { getData: (type: string) => data[type] ?? "" } });
+  const caretAtEnd = () => editorBox().setSelectionRange(source.length, source.length);
+
+  it("makes rows from a spreadsheet a table at once, and the hint pastes them as text instead", async () => {
+    editorApi();
+    await openInWrite();
+    caretAtEnd();
+    expect(fireEvent.paste(editorBox(), clipboard({ "text/plain": sheet, "text/html": "<table><tr><td>Item</td></tr></table>" }))).toBe(false);
+    expect(editorBox()).toHaveValue(`${source}\n\n${table}`);
+    fireEvent.click(within(screen.getByRole("status", { name: "Paste" })).getByRole("button", { name: "paste as text" }));
+    expect(editorBox()).toHaveValue(`${source}Item\tPrice\nTea\t3.5\n`);
+    expect(screen.queryByRole("button", { name: "paste as text" })).not.toBeInTheDocument();
+  });
+
+  it("pastes CSV text as text, and the hint makes it a table", async () => {
+    editorApi();
+    await openInWrite();
+    caretAtEnd();
+    const csv = "Item;Price\nTea;3,5";
+    expect(fireEvent.paste(editorBox(), clipboard({ "text/plain": csv }))).toBe(true);
+    // What the browser then does: the text at the caret.
+    fireEvent.change(editorBox(), { target: { value: source + csv } });
+    fireEvent.click(screen.getByRole("button", { name: "make it a table" }));
+    expect(editorBox()).toHaveValue(`${source}\n\n| Item | Price |\n| --- | --- |\n| Tea | 3,5 |`);
+  });
+
+  it("leaves text that isn't a table, and a paste with Ctrl+Shift+V, as it is, without a hint", async () => {
+    editorApi();
+    await openInWrite();
+    caretAtEnd();
+    expect(fireEvent.paste(editorBox(), clipboard({ "text/plain": "Dear Ann, thanks.\nSee you, soon, I hope." }))).toBe(true);
+    fireEvent.keyDown(editorBox(), { key: "V", ctrlKey: true, shiftKey: true });
+    expect(fireEvent.paste(editorBox(), clipboard({ "text/plain": sheet, "text/html": "<table></table>" }))).toBe(true);
+    expect(editorBox()).toHaveValue(source);
+    expect(within(screen.getByRole("status", { name: "Paste" })).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("drops the hint at the next key", async () => {
+    editorApi();
+    const { u } = await openInWrite();
+    caretAtEnd();
+    fireEvent.paste(editorBox(), clipboard({ "text/plain": sheet, "text/html": "<table></table>" }));
+    await u.keyboard("x");
+    expect(screen.queryByRole("button", { name: "paste as text" })).not.toBeInTheDocument();
+  });
+});
