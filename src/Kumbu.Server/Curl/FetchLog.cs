@@ -25,8 +25,11 @@ namespace Kumbu.Server.Curl;
 /// and path without its query string (it may hold data, so it is never kept, sealed or not), the target, the content
 /// types, and apart from them the app's name, which a redaction removes with the person. Who sees what: a vault's owner
 /// and maintainers (by role, whatever the credential's right) every entry of it, a member her own; everyone her own
-/// entries without a vault. People are shown as the writers of notes are (<see cref="WriterLabels"/>): a member sees
-/// the owner by display name and every other member as "another user", the owner sees a member by her label.
+/// entries without a vault, the app that made one and her own session ("Fetches of my apps") only. People are shown as the
+/// writers of notes are (<see cref="WriterLabels"/>): a member sees the owner by display name and every other member as
+/// "another user", the owner sees a member by her label. Bounded (audit 0.8.0, S8-20): a path is kept to
+/// <see cref="MaxPath"/> characters, and past <see cref="RefusalsPerHour"/> refused tries of a person in an hour, a
+/// refusal is counted in the last entry of its kind (<see cref="FetchDocument.More"/>) instead of logged as one more.
 /// </summary>
 public sealed class FetchLog(IMongoDatabase db, CurlKey key, VaultCatalog catalog, TimeProvider time)
 {
@@ -39,6 +42,12 @@ public sealed class FetchLog(IMongoDatabase db, CurlKey key, VaultCatalog catalo
 
     /// <summary>The most entries a list gives (<c>curl log --list</c>, the window).</summary>
     public const int MaxList = 200;
+
+    /// <summary>The most of a URL's path kept; a longer one is cut, with its length.</summary>
+    public const int MaxPath = 1024;
+
+    /// <summary>Refused tries of a person logged one by one in an hour; past these, each is counted in the last of its kind.</summary>
+    public const int RefusalsPerHour = 20;
 
     public const string DeletedUser = "deleted user";
 
@@ -57,6 +66,8 @@ public sealed class FetchLog(IMongoDatabase db, CurlKey key, VaultCatalog catalo
     public async Task RecordAsync(RequestCaller caller, FetchRequest request, FetchResult result, string? siteId, TimeSpan duration, CancellationToken ct)
     {
         await EnsureReadyAsync(ct);
+        var now = time.GetUtcNow().UtcDateTime;
+        if (result.Refusal is { } refusal && caller.User?.Id is { } person && await FoldedAsync(person, caller.Reference.Id, refusal, now, ct)) return;
         var access = request.Vault is { } name ? (await caller.OpenVaultsAsync(ct)).FirstOrDefault(a => a.Name == name) : null;
         var doc = new FetchDocument
         {
@@ -65,8 +76,9 @@ public sealed class FetchLog(IMongoDatabase db, CurlKey key, VaultCatalog catalo
             User = caller.User?.Id,
             Credential = new FetchCredential { Kind = caller.Reference.Kind, Id = caller.Reference.Id },
             Site = siteId,
-            At = time.GetUtcNow().UtcDateTime,
+            At = now,
             Status = result.Refusal ?? result.Status.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Refused = result.Refusal is not null,
             Bytes = result.Body.Length,
             DurationMs = (long)duration.TotalMilliseconds,
         };
@@ -74,11 +86,27 @@ public sealed class FetchLog(IMongoDatabase db, CurlKey key, VaultCatalog catalo
         doc.UserSealed = access is not null && !catalog.IsCurrentObject(access.Vault);
         var url = request.Url;
         var details = new FetchDetails(
-            In(access, request.Source), url.IsDefaultPort ? url.IdnHost : $"{url.IdnHost}:{url.Port}", url.AbsolutePath, In(access, request.Target),
+            In(access, request.Source), url.IsDefaultPort ? url.IdnHost : $"{url.IdnHost}:{url.Port}", Bounded(url.AbsolutePath), In(access, request.Target),
             result.ContentType, result.Sniffed);
         doc.Details = Seal(access, doc, DetailsContext, JsonSerializer.SerializeToUtf8Bytes(details));
         doc.App = Seal(access, doc, AppContext, Encoding.UTF8.GetBytes(caller.Kind == CallerKind.Session ? WebApp : caller.Writer));
         await Docs.InsertOneAsync(doc, cancellationToken: ct);
+    }
+
+    private static string Bounded(string path) => path.Length <= MaxPath ? path : $"{path[..MaxPath]}… ({path.Length} characters)";
+
+    /// <summary>Past <see cref="RefusalsPerHour"/> refused tries of the person in the last hour, the refusal is counted in
+    /// her last entry of the same credential and status within that hour; false when it is to be logged as one.</summary>
+    private async Task<bool> FoldedAsync(string person, string? credential, string status, DateTime now, CancellationToken ct)
+    {
+        var f = Builders<FetchDocument>.Filter;
+        var hour = f.Eq(d => d.User, person) & f.Eq(d => d.Refused, true) & f.Gte(d => d.At, now.AddHours(-1));
+        if (await Docs.CountDocumentsAsync(hour, new CountOptions { Limit = RefusalsPerHour }, ct) < RefusalsPerHour) return false;
+        var last = await Docs.Find(hour & f.Eq(d => d.Credential!.Id, credential) & f.Eq(d => d.Status, status))
+            .SortByDescending(d => d.At).Project(d => d.Id).FirstOrDefaultAsync(ct);
+        if (last == ObjectId.Empty) return false;
+        await Docs.UpdateOneAsync(f.Eq(d => d.Id, last), Builders<FetchDocument>.Update.Inc(d => d.More, 1), cancellationToken: ct);
+        return true;
     }
 
     /// <summary>A path of the logged vault as the vault stores it; null for none, and for one in another vault, whose name
@@ -88,19 +116,25 @@ public sealed class FetchLog(IMongoDatabase db, CurlKey key, VaultCatalog catalo
 
     /// <summary>For the settings' usage line, of her own fetches with each of her sites, over every vault and none: how
     /// many in the log's 90 days, how many in the last 7, and the last one's app and vault, by her name for it; neither
-    /// for a vault she no longer has, whose key would open the app's name.</summary>
-    public async Task<IReadOnlyDictionary<string, SiteUsage>> UsageAsync(RequestCaller caller, CancellationToken ct)
+    /// for a vault she no longer has, whose key would open the app's name. Fetches into a vault her session hides aren't
+    /// counted, and neither are those without a vault of an app that covers only hidden vaults (<paramref name="hiddenApps"/>,
+    /// audit 0.8.0, L8-11).</summary>
+    public async Task<IReadOnlyDictionary<string, SiteUsage>> UsageAsync(RequestCaller caller, IReadOnlySet<string> hiddenApps, CancellationToken ct)
     {
         var me = caller.User!.Id;
         var since = time.GetUtcNow().UtcDateTime.AddDays(-7);
+        var vaults = (await caller.OpenVaultsAsync(ct)).ToDictionary(a => a.Id, StringComparer.Ordinal);
         var f = Builders<FetchDocument>.Filter;
         var groups = await Docs.Aggregate()
-            .Match(f.Eq(d => d.User, me) & f.Ne(d => d.Site, null))
+            .Match(f.Eq(d => d.User, me) & f.Ne(d => d.Site, null) & Visible(await caller.HiddenIdsAsync(ct), hiddenApps))
             .SortByDescending(d => d.At)
-            .Group(d => d.Site, g => new { Site = g.Key, Count = g.Count(), Recent = g.Sum(d => d.At >= since ? 1 : 0), Last = g.First() })
+            // More is absent on most entries, and $sum leaves out what is absent.
+            .Group(d => d.Site, g => new
+            {
+                Site = g.Key, Count = g.Count() + g.Sum(d => d.More), Recent = g.Sum(d => d.At >= since ? 1 : 0) + g.Sum(d => d.At >= since ? d.More : 0), Last = g.First(),
+            })
             .ToListAsync(ct);
         if (groups.Count == 0) return new Dictionary<string, SiteUsage>(StringComparer.Ordinal);
-        var vaults = (await caller.OpenVaultsAsync(ct)).ToDictionary(a => a.Id, StringComparer.Ordinal);
         return groups.ToDictionary(
             g => g.Site!,
             g =>
@@ -113,15 +147,23 @@ public sealed class FetchLog(IMongoDatabase db, CurlKey key, VaultCatalog catalo
             StringComparer.Ordinal);
     }
 
+    /// <summary>Entries of no vault her session hides, and none without a vault of an app among <paramref name="hiddenApps"/>
+    /// (one that covers only hidden vaults).</summary>
+    private static FilterDefinition<FetchDocument> Visible(IReadOnlySet<string> hiddenVaults, IReadOnlySet<string> hiddenApps)
+    {
+        var f = Builders<FetchDocument>.Filter;
+        return f.Nin(d => d.Vault, hiddenVaults) & (f.Ne(d => d.Vault, null) | f.Nin(d => d.Credential!.Id, hiddenApps));
+    }
+
     /// <summary>The entries <paramref name="query"/> asks for that <paramref name="caller"/> may see, counted by person,
     /// app and source, the most recent first.</summary>
-    public async Task<IReadOnlyList<FetchSummaryRow>> SummaryAsync(RequestCaller caller, FetchLogQuery query, CancellationToken ct)
+    public async Task<IReadOnlyList<FetchSummaryRow>> SummaryAsync(RequestCaller caller, FetchLogQuery query, CancellationToken ct, IReadOnlySet<string>? hiddenApps = null)
     {
         var rows = new Dictionary<(string Person, string App, string? Source), (int Count, DateTime Last, VaultPath? Source)>();
-        await foreach (var e in ReadAsync(caller, query, ct))
+        await foreach (var e in ReadAsync(caller, query with { Before = null }, hiddenApps, ct))
         {
             var group = (e.Person, e.App, e.Source?.Value);
-            rows[group] = rows.TryGetValue(group, out var row) ? (row.Count + 1, row.Last, row.Source) : (1, e.At, e.Source);
+            rows[group] = rows.TryGetValue(group, out var row) ? (row.Count + e.Tries, row.Last, row.Source) : (e.Tries, e.At, e.Source);
         }
 
         return [.. rows.Select(r => new FetchSummaryRow(r.Value.Count, r.Key.Person, r.Key.App, r.Value.Source, r.Value.Last)).OrderByDescending(r => r.Last)];
@@ -129,12 +171,12 @@ public sealed class FetchLog(IMongoDatabase db, CurlKey key, VaultCatalog catalo
 
     /// <summary>The entries <paramref name="query"/> asks for that <paramref name="caller"/> may see, newest first, at most
     /// <paramref name="limit"/> and never more than <see cref="MaxList"/>.</summary>
-    public async Task<IReadOnlyList<FetchLogEntry>> ListAsync(RequestCaller caller, FetchLogQuery query, int limit, CancellationToken ct)
+    public async Task<IReadOnlyList<FetchLogEntry>> ListAsync(RequestCaller caller, FetchLogQuery query, int limit, CancellationToken ct, IReadOnlySet<string>? hiddenApps = null)
     {
         limit = Math.Clamp(limit, 0, MaxList);
         var entries = new List<FetchLogEntry>();
         if (limit == 0) return entries;
-        await foreach (var e in ReadAsync(caller, query, ct))
+        await foreach (var e in ReadAsync(caller, query, hiddenApps, ct))
         {
             entries.Add(e);
             if (entries.Count == limit) break;
@@ -144,7 +186,8 @@ public sealed class FetchLog(IMongoDatabase db, CurlKey key, VaultCatalog catalo
     }
 
     /// <summary>The entries the caller may see, newest first, as she is shown them.</summary>
-    private async IAsyncEnumerable<FetchLogEntry> ReadAsync(RequestCaller caller, FetchLogQuery query, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    private async IAsyncEnumerable<FetchLogEntry> ReadAsync(
+        RequestCaller caller, FetchLogQuery query, IReadOnlySet<string>? hiddenApps, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         var me = caller.User?.Id;
         var vault = query.Vault ?? query.Source?.Vault;
@@ -155,14 +198,29 @@ public sealed class FetchLog(IMongoDatabase db, CurlKey key, VaultCatalog catalo
         var seen = new List<FilterDefinition<FetchDocument>>();
         foreach (var access in vaults.Values)
         {
-            seen.Add(SeesAll(access) ? f.Eq(d => d.Vault, access.Id) : f.Eq(d => d.Vault, access.Id) & f.Eq(d => d.User, me));
+            seen.Add(SeesAll(access) && !query.Own ? f.Eq(d => d.Vault, access.Id) : f.Eq(d => d.Vault, access.Id) & f.Eq(d => d.User, me));
         }
 
-        // Her own entries without a vault: they have no source, and belong to every vault's view and none.
-        if (vault is null && me is not null) seen.Add(f.Eq(d => d.Vault, null) & f.Eq(d => d.User, me));
+        // Her own entries without a vault: they have no source, and belong to every vault's view and none. Her session sees
+        // them all; a key or connection only its own, whatever vaults it covers (audit 0.8.0, L8-12).
+        if (vault is null && me is not null)
+        {
+            var own = f.Eq(d => d.Vault, null) & f.Eq(d => d.User, me);
+            if (caller.Kind != CallerKind.Session) own &= f.Eq(d => d.Credential!.Id, caller.Reference.Id);
+            else if (hiddenApps is { Count: > 0 }) own &= f.Nin(d => d.Credential!.Id, hiddenApps);
+            seen.Add(own);
+        }
+
         if (seen.Count == 0) yield break;
         var filter = f.Or(seen);
         if (query.Since is { } since) filter &= f.Gte(d => d.At, since);
+        if (query.Before is { } before)
+        {
+            var at = DateTime.SpecifyKind(before.At, DateTimeKind.Utc);
+            filter &= before.Id is { } id && ObjectId.TryParse(id, out var beforeId)
+                ? f.Lt(d => d.At, at) | (f.Eq(d => d.At, at) & f.Lt(d => d.Id, beforeId))
+                : f.Lt(d => d.At, at);
+        }
 
         await EnsureReadyAsync(ct);
         var people = new People(db, caller);
@@ -180,7 +238,7 @@ public sealed class FetchLog(IMongoDatabase db, CurlKey key, VaultCatalog catalo
                     : Open(access, doc, AppContext, doc.App) is { } name ? Encoding.UTF8.GetString(name) : NoApp;
                 yield return new FetchLogEntry(
                     DateTime.SpecifyKind(doc.At, DateTimeKind.Utc), person, app, source, details?.Host ?? "", details?.Path ?? "", Path(access, details?.Target), doc.Status, doc.Bytes,
-                    TimeSpan.FromMilliseconds(doc.DurationMs), details?.ContentType, details?.Sniffed);
+                    TimeSpan.FromMilliseconds(doc.DurationMs), details?.ContentType, details?.Sniffed, doc.Id.ToString(), 1 + doc.More);
             }
         }
     }
@@ -332,14 +390,20 @@ public sealed class FetchLog(IMongoDatabase db, CurlKey key, VaultCatalog catalo
         }
     }
 
-    /// <summary>For an account's deletion, in its transaction (design §7): her entries keep their counts, but lose her id,
-    /// her credential and its app's name, and show as <see cref="DeletedUser"/>.</summary>
-    internal static Task RedactInAsync(IMongoDatabase db, IClientSessionHandle s, string userId, CancellationToken ct) =>
-        db.GetCollection<FetchDocument>(CollectionName).UpdateManyAsync(
+    /// <summary>For an account's deletion, in its transaction (design §7): her entries in vaults keep their counts, but
+    /// lose her id, her credential and its app's name, and show as <see cref="DeletedUser"/>; those sealed under her key
+    /// lose their details too. Her entries without a vault go: they count for no vault and no one (audit 0.8.0, L8-13).</summary>
+    internal static async Task RedactInAsync(IMongoDatabase db, IClientSessionHandle s, string userId, CancellationToken ct)
+    {
+        var docs = db.GetCollection<FetchDocument>(CollectionName);
+        await docs.DeleteManyAsync(s, d => d.User == userId && d.Vault == null, cancellationToken: ct);
+        await docs.UpdateManyAsync(s, d => d.User == userId && d.UserSealed, Builders<FetchDocument>.Update.Unset(d => d.Details), cancellationToken: ct);
+        await docs.UpdateManyAsync(
             s,
             d => d.User == userId,
             Builders<FetchDocument>.Update.Unset(d => d.User).Unset(d => d.Credential).Unset(d => d.App).Set(d => d.Redacted, true),
             cancellationToken: ct);
+    }
 
     /// <summary>For the deletion of vaults, in its transaction: their entries go with them.</summary>
     internal static Task DeleteOfVaultsInAsync(IMongoDatabase db, IClientSessionHandle s, IReadOnlyCollection<string> vaultIds, CancellationToken ct) =>
@@ -354,6 +418,7 @@ public sealed class FetchLog(IMongoDatabase db, CurlKey key, VaultCatalog catalo
                 new CreateIndexModel<FetchDocument>(keys.Ascending(d => d.At), new CreateIndexOptions { ExpireAfter = Retention }),
                 new CreateIndexModel<FetchDocument>(keys.Ascending(d => d.Vault).Descending(d => d.At)),
                 new CreateIndexModel<FetchDocument>(keys.Ascending(d => d.User).Ascending(d => d.Site)),
+                new CreateIndexModel<FetchDocument>(keys.Ascending(d => d.User).Descending(d => d.At)),
             ],
             ct);
         _ready = true;
@@ -410,9 +475,9 @@ public sealed class FetchLog(IMongoDatabase db, CurlKey key, VaultCatalog catalo
     /// <summary><see cref="IFetchLog"/> for the caller of this request, for <c>curl log</c>.</summary>
     public sealed class ForCaller(FetchLog log, RequestCaller caller) : IFetchLog
     {
-        public Task<IReadOnlyList<FetchSummaryRow>> SummaryAsync(FetchLogQuery query, CancellationToken ct) => log.SummaryAsync(caller, query, ct);
+        public Task<IReadOnlyList<FetchSummaryRow>> SummaryAsync(FetchLogQuery query, CancellationToken ct) => log.SummaryAsync(caller, query with { Own = false }, ct);
 
-        public Task<IReadOnlyList<FetchLogEntry>> ListAsync(FetchLogQuery query, int limit, CancellationToken ct) => log.ListAsync(caller, query, limit, ct);
+        public Task<IReadOnlyList<FetchLogEntry>> ListAsync(FetchLogQuery query, int limit, CancellationToken ct) => log.ListAsync(caller, query with { Own = false }, limit, ct);
     }
 }
 
@@ -471,6 +536,14 @@ public sealed class FetchDocument
 
     [BsonElement("redacted"), BsonIgnoreIfDefault]
     public bool Redacted { get; set; }
+
+    /// <summary>A refusal: these are bounded per person and hour (<see cref="FetchLog.RefusalsPerHour"/>).</summary>
+    [BsonElement("refused"), BsonIgnoreIfDefault]
+    public bool Refused { get; set; }
+
+    /// <summary>How many more refusals of the same kind this entry stands for, counted instead of logged.</summary>
+    [BsonElement("more"), BsonIgnoreIfDefault]
+    public int More { get; set; }
 
     /// <summary>Of a vault, but sealed under the person's key from the curl key: logged while the vault was being
     /// re-keyed, whose old key is on its way out and whose new one the request doesn't hold.</summary>

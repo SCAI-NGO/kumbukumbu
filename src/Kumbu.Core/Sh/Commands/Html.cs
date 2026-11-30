@@ -16,7 +16,8 @@ namespace Kumbu.Core.Sh.Commands;
 /// and printing stop at <see cref="Budget"/>: AngleSharp's tree builder is quadratic in a page's depth, and some
 /// selectors in a page's length (<see cref="CssSelection"/>).
 /// </summary>
-public sealed class Html(INoteReader notes) : ICommand
+/// <param name="marks">Marks a file another user wrote last, as cat does; none if null.</param>
+public sealed class Html(INoteReader notes, WriterMarks? marks = null) : ICommand
 {
     private static readonly Option[] Spec = [new(null, "html"), new(null, "attr", TakesValue: true), new(null, "count")];
 
@@ -56,6 +57,13 @@ public sealed class Html(INoteReader notes) : ICommand
     public bool ReadsInput => false;
 
     public async Task<ShellResult> RunAsync(IReadOnlyList<string> args, string? input, CancellationToken ct)
+    {
+        var result = await ReadAsync(args, ct);
+        if (marks is null || result.IsError || !Options.TryParse(Name, args, Spec, out var options, out _)) return result;
+        return CommandArgs.TryParsePath(Name, options.Operands[0], out var file, out _) ? result with { Notice = await marks.NoticeAsync([file], ct) } : result;
+    }
+
+    private async Task<ShellResult> ReadAsync(IReadOnlyList<string> args, CancellationToken ct)
     {
         if (!Options.TryParse(Name, args, Spec, out var options, out var error)) return error;
         var modes = new[] { "html", "attr", "count" }.Where(options.Has).ToList();

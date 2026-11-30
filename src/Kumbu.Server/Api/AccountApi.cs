@@ -507,14 +507,14 @@ public static class AccountApi
         return TypedResults.Ok(list.Where(k => !onlyHidden(k.Vaults.Keys)).Select(k => KeyView(k, names)).ToArray());
     }
 
-    private static async Task<Created<CreatedApiKeyView>> CreateKeyAsync(CreateApiKeyRequest body, RequestCaller caller, ApiKeys keys, CancellationToken ct)
+    private static async Task<Created<CreatedApiKeyView>> CreateKeyAsync(CreateApiKeyRequest body, HttpContext http, RequestCaller caller, ApiKeys keys, CancellationToken ct)
     {
         var open = await caller.OpenVaultsAsync(ct);
         var names = open.ToDictionary(v => v.Id, v => v.Name, StringComparer.Ordinal);
         var vaults = RightsByVaultId(body.Vaults, names);
         var (key, info) = await keys.CreateAsync(
             caller.User!, caller.UserKey!, caller.CredentialReadAt!.Value, body.Name, vaults, ct, body.ExpiresInDays, publish: PublishByVaultId(body.Publish, names, SkillsVaultIds(open)),
-            mayFetch: body.MayFetch == true);
+            mayFetch: body.MayFetch == true && FetchSitesApi.CurlOn(http));
         return TypedResults.Created($"/api/keys/{info.Id}", new CreatedApiKeyView(key, KeyView(info, names)));
     }
 
@@ -539,8 +539,10 @@ public static class AccountApi
     }
 
     /// <summary>"May fetch from the web" for one of her keys; a key on hidden vaults only answers as one she doesn't have.</summary>
-    private static async Task<NoContent> SetKeyMayFetchAsync(string id, MayFetchRequest body, RequestCaller caller, ApiKeys keys, CancellationToken ct)
+    private static async Task<NoContent> SetKeyMayFetchAsync(string id, MayFetchRequest body, HttpContext http, RequestCaller caller, ApiKeys keys, CancellationToken ct)
     {
+        // With curl off the switch isn't shown, so an "on" is no one's choice (audit 0.8.0, L8-17).
+        if (body.MayFetch && !FetchSitesApi.CurlOn(http)) throw ApiErrors.NotFound(FetchSitesApi.CurlOffSentence);
         if (body.MayFetch) Security.RequirePasswordWindow(caller);
         var onlyHidden = await OnlyHiddenAsync(caller, ct);
         var hidden = (await keys.ListAsync(caller.User!, caller.UserKey!, ct)).Any(k => k.Id == id && onlyHidden(k.Vaults.Keys));

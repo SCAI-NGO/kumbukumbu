@@ -200,6 +200,11 @@ public sealed class UserDocument
     [BsonElement("fetchAnyHost"), BsonIgnoreIfDefault]
     public bool FetchAnyHost { get; set; }
 
+    /// <summary>The named sources another user wrote that she confirmed, one version each, newest last, as keyed hashes
+    /// (<see cref="Curl.SourceConfirmations"/>): they name nothing without the curl key; null until she confirms one.</summary>
+    [BsonElement("fetchConfirmed"), BsonIgnoreIfNull]
+    public string[]? FetchConfirmed { get; set; }
+
     public User ToUser() => new(Id, Username, Display, Role, Active, CreatedAt, LastSignInAt, PreviousSignInAt);
 }
 

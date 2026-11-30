@@ -119,7 +119,7 @@ services:
       Kumbu__Curl__Enabled: ${KUMBU_CURL:-false}
       Kumbu__Curl__AnyHost: ${KUMBU_CURL_ANY_HOST:-false}
       Kumbu__Curl__PerHour: ${KUMBU_CURL_PER_HOUR:-120}
-      Kumbu__Curl__PerUser: ${KUMBU_CURL_PER_USER:-4}
+      Kumbu__Curl__PerUser: ${KUMBU_CURL_PER_USER:-2}
       Kumbu__Curl__Server: ${KUMBU_CURL_SERVER:-16}
       Kumbu__Curl__Key: ${KUMBU_CURL_KEY:-}
       Kumbu__Curl__KeyFile: ${KUMBU_CURL_KEY_FILE:-}

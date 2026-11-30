@@ -97,7 +97,8 @@ public sealed class CalloutsCommand(INoteReader notes, WriterMarks? marks = null
 
         if (left > 0) output.Add($"[{left} more callouts; narrow the path or use --type]");
         var result = ShellResult.Ok(Lines.Join(output));
-        var shown = rows.Take(rows.Count - Math.Max(0, left - near.Count)).Select(r => r.Path);
+        // The callouts shown, then the lines under "Not callouts": text of the same notes, which the answer-questions skill has the agent read.
+        var shown = rows.Take(rows.Count - Math.Max(0, left - near.Count)).Concat(near.Take(Math.Max(0, near.Count - left))).Select(r => r.Path);
         return marks is not null && await marks.NoticeAsync(shown, ct) is { } written ? result with { Notice = written } : result;
     }
 

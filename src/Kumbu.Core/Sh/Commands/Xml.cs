@@ -14,7 +14,8 @@ namespace Kumbu.Core.Sh.Commands;
 /// evaluated over a navigator that checks the call's token at every step, as one can walk the document once for every
 /// node ('//*[count(//*) > 0]'): evaluating and printing stop at <see cref="Budget"/>.
 /// </summary>
-public sealed partial class Xml(INoteReader notes) : ICommand
+/// <param name="marks">Marks a file another user wrote last, as cat does; none if null.</param>
+public sealed partial class Xml(INoteReader notes, WriterMarks? marks = null) : ICommand
 {
     private static readonly Option[] Spec = [new(null, "xml"), new(null, "count"), new(null, "ns", TakesValue: true)];
 
@@ -77,6 +78,13 @@ public sealed partial class Xml(INoteReader notes) : ICommand
     private string Seconds => Budget.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture);
 
     public async Task<ShellResult> RunAsync(IReadOnlyList<string> args, string? input, CancellationToken ct)
+    {
+        var result = await ReadAsync(args, ct);
+        if (marks is null || result.IsError || !Options.TryParse(Name, args, Spec, out var options, out _)) return result;
+        return CommandArgs.TryParsePath(Name, options.Operands[0], out var file, out _) ? result with { Notice = await marks.NoticeAsync([file], ct) } : result;
+    }
+
+    private async Task<ShellResult> ReadAsync(IReadOnlyList<string> args, CancellationToken ct)
     {
         if (!Options.TryParse(Name, args, Spec, out var options, out var error)) return error;
         var modes = new[] { "xml", "count" }.Where(options.Has).ToList();

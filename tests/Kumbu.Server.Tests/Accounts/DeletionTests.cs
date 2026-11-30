@@ -434,9 +434,10 @@ public sealed class DeletionTests(MongoFixture fixture)
 
         Assert.Null(await EntryAsync(inWork));
         Assert.Equal(0, await CountAsync(Kumbu.Server.Curl.FetchLog.CollectionName, "user", lea.Id));
-        foreach (var id in new[] { inBobs, withoutVault })
+        // An entry without a vault was sealed to her alone, so it goes with her.
+        Assert.Null(await EntryAsync(withoutVault));
         {
-            var redacted = (await EntryAsync(id))!;
+            var redacted = (await EntryAsync(inBobs))!;
             Assert.True(redacted["redacted"].AsBoolean);
             Assert.False(redacted.Contains("user"));
             Assert.False(redacted.Contains("credential"));

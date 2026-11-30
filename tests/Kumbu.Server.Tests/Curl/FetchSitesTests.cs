@@ -113,11 +113,24 @@ public sealed class FetchSitesTests(MongoFixture fixture)
     [InlineData("https://api.example.com/api/a%3bx%2F..%2Fadmin")]
     [InlineData("https://api.example.com/api/a;x;y%2F..;z/admin")]
     [InlineData("https://api.example.com/api/a%2F.%3Bq/admin")]
-    public void A_dot_segment_plain_or_encoded_once_matches_no_prefix(string url)
+    // Escaped twice or more (audit 0.8.0, D4): a host that decodes again would read a step up too.
+    [InlineData("https://api.example.com/api/%252e%252e%252fadmin")]
+    [InlineData("https://api.example.com/api/..%252fadmin")]
+    [InlineData("https://api.example.com/api/%25252e%25252e/admin")]
+    [InlineData("https://api.example.com/api/..%253b/admin")]
+    public void A_dot_segment_plain_or_encoded_matches_no_prefix(string url)
     {
         Site[] sites = [Saved("api", "api.example.com", "/api/")];
 
         Assert.Null(FetchSites.Match(sites, new Uri(url)));
+    }
+
+    [Fact]
+    public void A_doubly_escaped_slash_inside_a_segment_stays_below_its_prefix()
+    {
+        Site[] sites = [Saved("gitlab", "gitlab.example.com", "/api/v4/")];
+
+        Assert.Equal("gitlab", FetchSites.Match(sites, new Uri("https://gitlab.example.com/api/v4/projects/group%252Fproject/issues"))?.Id);
     }
 
     [Fact]

@@ -3,14 +3,13 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { useParams } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { sizeText, timeText } from "../components/Sheet";
-import { useGoneWithVaults } from "../discreet/state";
+import { vaultOf } from "../api/paths";
+import { goneVault, useDiscreet, useGoneWithVaults } from "../discreet/state";
+import { secondaryButtonClass } from "../components/form";
 import NeedsConnection from "../offline/NeedsConnection";
 import { useCloseWindow } from "../windows/context";
 import WindowFrame from "../windows/WindowFrame";
-import { periods, useFetchLog, type FetchEntry, type FetchLogView, type FetchSummary, type Period } from "./api";
-
-/** The most entries the server lists (`curl log --list`). */
-const maxList = 200;
+import { periods, useFetchLog, type FetchEntry, type FetchSummary, type Period } from "./api";
 
 const periodText = (days: number) => (days === 1 ? "1 day" : `${days} days`);
 const lastText = (days: number) => (days === 1 ? "the last day" : `the last ${days} days`);
@@ -25,16 +24,22 @@ const caption = "pb-1 text-left text-[15px] font-bold text-text";
 
 /**
  * `/fetches/:vault`, a light window over the notes: the vault's fetch log as `curl log` gives it (named sources and curl
- * design §6.3), a summary and the entries over 1, 7 or 90 days. The server decides what the person sees of it: the
- * owner and maintainers every entry, a member her own; shown as it comes.
+ * design §6.3), a summary and the entries over 1, 7 or 90 days, 200 at a time with "Show older fetches". The server
+ * decides what the person sees of it: the owner and maintainers every entry, a member her own; shown as it comes.
+ * `/fetches` alone is "Fetches of my apps": her own fetches of every vault and none, the one view of those without a
+ * vault (audit 0.8.0, D3).
  */
 export default function FetchLogPage() {
-  const { vault = "" } = useParams();
+  const { vault } = useParams();
   const [days, setDays] = useState<Period>(7);
-  const log = useFetchLog(vault, days);
+  const log = useFetchLog(vault ?? null, days);
   const labelId = useId();
   // Its address names a vault: it goes with the vault, which the location behind has already left.
-  const gone = useGoneWithVaults(`/${vault}`);
+  const gone = useGoneWithVaults(vault === undefined ? null : `/${vault}`);
+  // Her own view spans vaults: one this tab hides again takes its rows with it.
+  const goneSet = useDiscreet((s) => s.gone);
+  const names = useDiscreet((s) => s.names);
+  const hidden = (path: string | null | undefined) => !!path && goneVault({ gone: goneSet, names }, vaultOf(path));
   const close = useCloseWindow();
   useEffect(() => {
     if (gone) close();
@@ -42,7 +47,7 @@ export default function FetchLogPage() {
 
   if (gone) return <></>;
   return (
-    <WindowFrame kind="navigated" robust={false} title="Fetch log" heading={vault}>
+    <WindowFrame kind="navigated" robust={false} title={vault === undefined ? "Fetches of my apps" : "Fetch log"} heading={vault}>
       <NeedsConnection sentence="The fetch log needs a connection. It's back when you are.">
         <div className="flex flex-col gap-5 px-3 py-3 lg:px-4">
           <div role="radiogroup" aria-labelledby={labelId} className="flex flex-wrap items-center gap-x-4">
@@ -58,15 +63,35 @@ export default function FetchLogPage() {
           </div>
           {log.isPending && <p className="text-sm text-muted">Loading …</p>}
           {log.isError && <p className="text-text">{errorText(log.error)}</p>}
-          {log.data && !log.isError && <Log view={log.data} />}
+          {log.data && !log.isError && (
+            <Log
+              days={Number(log.data.pages[0].days)}
+              summary={log.data.pages[0].summary.filter((r) => !hidden(r.source))}
+              entries={log.data.pages.flatMap((p) => p.entries).filter((e) => !hidden(e.source) && !hidden(e.target))}
+              older={log.hasNextPage ? () => void log.fetchNextPage() : undefined}
+              loading={log.isFetchingNextPage}
+            />
+          )}
         </div>
       </NeedsConnection>
     </WindowFrame>
   );
 }
 
-function Log({ view }: { view: FetchLogView }) {
-  if (view.entries.length === 0 && view.summary.length === 0) return <p className="text-text-body">No fetches in {lastText(Number(view.days))}.</p>;
+function Log({
+  days,
+  summary,
+  entries,
+  older,
+  loading,
+}: {
+  days: number;
+  summary: FetchSummary[];
+  entries: FetchEntry[];
+  older?: () => void;
+  loading: boolean;
+}) {
+  if (entries.length === 0 && summary.length === 0) return <p className="text-text-body">No fetches in {lastText(days)}.</p>;
   return (
     <>
       <Scroll>
@@ -82,7 +107,7 @@ function Log({ view }: { view: FetchLogView }) {
             </tr>
           </thead>
           <tbody>
-            {view.summary.map((row, i) => (
+            {summary.map((row, i) => (
               <SummaryRow key={i} row={row} />
             ))}
           </tbody>
@@ -101,13 +126,17 @@ function Log({ view }: { view: FetchLogView }) {
             </tr>
           </thead>
           <tbody>
-            {view.entries.map((entry, i) => (
+            {entries.map((entry, i) => (
               <EntryRow key={i} entry={entry} />
             ))}
           </tbody>
         </table>
       </Scroll>
-      {view.entries.length >= maxList && <p className="text-sm text-muted">The newest {maxList} fetches are listed.</p>}
+      {older && (
+        <button type="button" onClick={older} disabled={loading} className={`${secondaryButtonClass} self-start`}>
+          Show older fetches
+        </button>
+      )}
     </>
   );
 }
@@ -139,7 +168,11 @@ function EntryRow({ entry }: { entry: FetchEntry }) {
       <td className={td}>{entry.app}</td>
       {/* Without a source, the URL's host and path: the server never keeps its query string. */}
       <td className={`${td} font-mono break-all`}>{entry.source ?? `${entry.host}${entry.path}`}</td>
-      <td className={`${td} font-mono`}>{entry.status}</td>
+      <td className={`${td} font-mono`}>
+        {entry.status}
+        {/* Refusals past a few an hour are counted in one entry. */}
+        {Number(entry.tries) > 1 && <span className="font-sans"> ×{Number(entry.tries)}</span>}
+      </td>
       <td className={`${td} text-right whitespace-nowrap tabular-nums`}>{sizeText(Number(entry.bytes))}</td>
       <td className={`${td} font-mono break-all`}>{entry.target ?? <None />}</td>
     </tr>

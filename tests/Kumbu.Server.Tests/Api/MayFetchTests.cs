@@ -137,6 +137,19 @@ public sealed class MayFetchTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.StartsWith("This app may not fetch from the web.", (await user.ShAsync(Health, key)).Text, StringComparison.Ordinal);
     }
 
+    /// <summary>With curl off the app hides the switch, so an "on" is no one's choice (audit 0.8.0, L8-17).</summary>
+    [Fact]
+    public async Task With_curl_off_the_switch_can_not_be_turned_on()
+    {
+        var user = await RestClient.NewAsync(Api(curl: false));
+        var (_, id) = await NewKeyAsync(user, mayFetch: true);
+
+        Assert.False((await RowAsync(user, "/api/keys", id))["mayFetch"]!.GetValue<bool>());
+        using (var refused = await SwitchAsync(user, $"/api/keys/{id}/fetch", true)) Assert.Equal(HttpStatusCode.NotFound, refused.StatusCode);
+        using (var off = await SwitchAsync(user, $"/api/keys/{id}/fetch", false)) Assert.Equal(HttpStatusCode.NoContent, off.StatusCode);
+        Assert.False((await RowAsync(user, "/api/keys", id))["mayFetch"]!.GetValue<bool>());
+    }
+
     [Fact]
     public async Task A_key_can_be_made_with_the_switch_on()
     {

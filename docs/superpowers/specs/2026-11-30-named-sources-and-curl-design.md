@@ -160,7 +160,7 @@ At most 5, followed by hand. **Each hop is a new request to its URL**: https, al
 ### 8.3 Limits
 
 - Body at most **15 MB** after decompression (gzip, br, deflate accepted; counted while streaming, aborted beyond: no zip bombs); **30 s** in all; headers at most 64 KB.
-- **Per person: 120 fetches an hour, 4 at once; per server: 16 at once** (`Kumbu:Curl:PerHour`, `:PerUser`, `:Server`). Beyond: `rate_limited`, logged.
+- **Per person: 120 fetches an hour, 2 at once; per server: 16 at once** (`Kumbu:Curl:PerHour`, `:PerUser`, `:Server`). Beyond: `rate_limited`, logged. 2, not the first 4: with 4, four accounts held all 16 server slots (0.8.0 audit, L8-14).
 - A pipeline's output is capped as every command's (`OutputLimit`).
 
 ### 8.4 What the agent controls

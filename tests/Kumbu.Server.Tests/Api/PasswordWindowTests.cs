@@ -124,6 +124,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         "POST /api/account/fetch-sites",
         "PUT /api/account/fetch-sites/{id}",
         "PUT /api/account/fetch-sites/any-host",
+        "POST /api/account/fetch-sources/confirm",
     ];
 
     private const string Reading = "reading: the session reads anyway";
@@ -188,10 +189,13 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["PUT /api/account/calendar"] = "the calendar's time zone and week: preferences, they widen no access",
         ["GET /api/account/favourites"] = Reading,
         ["GET /api/account/fetch-sites"] = Reading,
+        ["GET /api/account/fetch-sources"] = Reading,
+        ["GET /api/account/fetches"] = Reading,
         ["DELETE /api/account/fetch-sites/{id}"] = "removing a site only narrows where agents may fetch",
         ["PUT /api/account/favourites"] = "what the palette shows first: a preference, it widens no access",
         ["POST /api/vaults"] = "a new empty vault reaches nothing new",
         ["PUT /api/vaults/{vault}/embeddings"] = "deliberate exception, security-architecture.md",
+        ["PUT /api/vaults/{vault}/properties/semantic"] = "as its sibling /embeddings: which properties go to the provider the owner already chose, in her session (ADR 0054)",
         ["POST /api/vaults/{vault}/trash/purge"] = "guarded inline: the password in the body, else the window (WebDAV design §3.11)",
         ["PUT /api/vaults/{vault}/name"] = "the owner's name for her vault: undone by renaming again, it removes no access (rename spec §1.4)",
         ["GET /api/files/{vault}/zip"] = "guarded inline: the ticket when the window is closed",

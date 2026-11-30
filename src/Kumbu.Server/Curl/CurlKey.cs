@@ -14,6 +14,7 @@ public sealed class CurlKey
 {
     private const string Label = "kumbu/v1/fetch-sites";
     private const string LogLabel = "kumbu/v1/fetch-log";
+    private const string ConfirmationLabel = "kumbu/v1/source-confirmations";
 
     private readonly byte[]? key;
 
@@ -33,6 +34,11 @@ public sealed class CurlKey
     /// <see cref="ForUser"/>, for another purpose.</summary>
     public byte[] ForLog(string userId) =>
         key is null ? throw new InvalidOperationException("Curl is off.") : VaultCrypto.Derive(key, LogLabel, System.Text.Encoding.UTF8.GetBytes(userId));
+
+    /// <summary>The key that names the sources she confirmed (<see cref="SourceConfirmations"/>): derived as
+    /// <see cref="ForUser"/>, for another purpose.</summary>
+    public byte[] ForConfirmations(string userId) =>
+        key is null ? throw new InvalidOperationException("Curl is off.") : VaultCrypto.Derive(key, ConfirmationLabel, System.Text.Encoding.UTF8.GetBytes(userId));
 
     private static byte[] LoadOrMake(string path, ILogger log)
     {

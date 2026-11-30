@@ -6,6 +6,7 @@ import { HttpError } from "../../api/client";
 import { errorText } from "../../api/error-text";
 import {
   addFetchSite,
+  confirmSource,
   editFetchSite,
   fetchSitesKey,
   parseHost,
@@ -13,10 +14,11 @@ import {
   removeFetchSite,
   setFetchAnyHost,
   useFetchSites,
+  useSourceConfirmation,
   type FetchSiteRequest,
   type FetchSiteView,
 } from "../../api/fetchSites";
-import { fetchLogUrl } from "../../api/paths";
+import { fetchLogUrl, myFetchesUrl } from "../../api/paths";
 import { sessionQuery } from "../../api/publications";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../../components/form";
 import { Section } from "./Section";
@@ -58,10 +60,14 @@ function usage(site: FetchSiteView): string {
 
 type Opened = { site?: FetchSiteView; hosts: string; prefixes: string };
 
-/** The form a link (§6.2) opens: its host, and its prefix where it parses; none for a host that doesn't. */
+/**
+ * The form a link (§6.2) opens: its host, and its prefix where it parses; none for a host that doesn't, nor for a
+ * wildcard: the server's refusals never link one, and a link that does may be an agent's way to every host under a
+ * suffix anyone can register (audit 0.8.0, L8-16). She can still type one herself.
+ */
 function linked(add: string | null, path: string | null): Opened | null {
   const host = parseHost(add ?? "");
-  return host ? { hosts: host, prefixes: parsePrefix(path ?? "") ?? "" } : null;
+  return host && !host.startsWith("*.") ? { hosts: host, prefixes: parsePrefix(path ?? "") ?? "" } : null;
 }
 
 /**
@@ -70,13 +76,17 @@ function linked(add: string | null, path: string | null): Opened | null {
  * (`?add=<host>&path=<prefix>`, §6.2, the way in from curl's refusal) opens the form filled in; nothing is saved until Save.
  */
 export default function Fetching() {
-  const curl = useQuery({ ...sessionQuery, select: (s) => s.curlEnabled === true }).data;
+  const curl = useQuery({
+    ...sessionQuery,
+    select: (s) => s.curlEnabled === true,
+  }).data;
   const sites = useFetchSites(curl === true);
   const queryClient = useQueryClient();
   const headingId = useId();
   const [params, setParams] = useSearchParams();
   const add = params.get("add");
   const path = params.get("path");
+  const confirm = params.get("confirm");
   const [opened, setOpened] = useState<Opened | null>(() => linked(add, path));
   // A link followed while the page is open (a refusal's link in a note, say) opens the form too.
   useEffect(() => {
@@ -119,6 +129,13 @@ export default function Fetching() {
       </p>
       <p className="text-text-body">Your agents can fetch data into your vaults with curl, from the sites you list here and no others.</p>
       <p className="text-text-body">Allowing a site trusts it with whatever an agent of yours puts into a URL, your notes included.</p>
+      <p className="text-text-body">
+        Every fetch of your apps, into a vault or not:{" "}
+        <Link to={myFetchesUrl} className="text-accent underline">
+          Fetches of my apps
+        </Link>
+      </p>
+      {confirm && <SourceConfirm path={confirm} onDone={() => setParams({}, { replace: true })} />}
       {sites.isError && <FormError>{errorText(sites.error)}</FormError>}
       {view?.unopenable && <p className="text-text">Your saved sites can't be opened on this server any more; add them again.</p>}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -139,7 +156,13 @@ export default function Fetching() {
               key={site.id}
               site={site}
               editId={editId(site)}
-              onEdit={() => setOpened({ site, hosts: site.hosts.join("\n"), prefixes: site.prefixes.join("\n") })}
+              onEdit={() =>
+                setOpened({
+                  site,
+                  hosts: site.hosts.join("\n"),
+                  prefixes: site.prefixes.join("\n"),
+                })
+              }
               onRemoved={() => setFocus(opened ? null : addId)}
             />
           ))}
@@ -167,6 +190,119 @@ export default function Fetching() {
       )}
     </Section>
   );
+}
+
+/**
+ * The confirmation a refusal links to (`?confirm=<path>`, audit 0.8.0, D5): a named source another user last changed runs
+ * with her sites and keys only once she has seen what it fetches where and confirmed it, once per version. The host is
+ * shown large, as the one value that decides where her key goes; the link may be an agent's.
+ */
+function SourceConfirm({ path, onDone }: { path: string; onDone(): void }) {
+  const id = useId();
+  const source = useSourceConfirmation(path);
+  const queryClient = useQueryClient();
+  const confirm = useMutation({
+    mutationFn: (version: string) => confirmSource(path, version),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["fetch-source", path] }),
+  });
+  const view = source.data;
+  const host = view?.url ? hostOf(view.url) : null;
+  const site = view?.site;
+  return (
+    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3 rounded-[12px] border border-line bg-surface-2 p-3">
+      <h3 id={`${id}-title`} className="font-semibold text-text">
+        Confirm a named source
+      </h3>
+      {source.isPending && <p className="text-sm text-muted">Loading …</p>}
+      {source.isError && <FormError>{errorText(source.error)}</FormError>}
+      {view && (
+        <>
+          <p className="text-text-body">
+            {view.byOther ? (
+              <>
+                <span className="font-semibold">{view.changedBy}</span> last changed <span className="font-mono break-all">{view.path}</span>. Your agents run
+                it with your own sites and keys only once you confirm this version; a later change asks again.
+              </>
+            ) : (
+              <>
+                You wrote <span className="font-mono break-all">{view.path}</span> last: it needs no confirmation.
+              </>
+            )}
+          </p>
+          <dl className="flex flex-col gap-2">
+            <div>
+              <dt className={labelClass}>Fetches from</dt>
+              <dd className="font-mono text-lg break-all text-text">{host ?? "no valid URL"}</dd>
+              {view.url && <dd className="font-mono text-sm break-all text-text-body">{view.url}</dd>}
+            </div>
+            <div>
+              <dt className={labelClass}>With</dt>
+              <dd className="text-text-body">
+                {!site ? (
+                  "None of your sites: it can't run until you allow its host."
+                ) : site.anyHost ? (
+                  "Any public site, without a key."
+                ) : (
+                  <>
+                    {site.label ? `${site.label} (${site.hosts.join(", ")})` : site.hosts.join(", ")}
+                    {site.headers.length === 0
+                      ? ", no key"
+                      : site.headers.map((h) => (
+                          <span key={h.name} className="font-mono">
+                            {`, ${h.name} ${h.prefix ? `${h.prefix} ` : ""}`}
+                            <Masked lastFour={h.lastFour} glyph="…" />
+                          </span>
+                        ))}
+                  </>
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt className={labelClass}>Writes into</dt>
+              <dd className="font-mono break-all text-text-body">
+                {view.target ?? <span className="font-sans">the agent's output, or the file the agent names</span>}
+              </dd>
+            </div>
+          </dl>
+          {view.problems.length > 0 && (
+            <ul className="text-sm text-text">
+              {view.problems.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+          )}
+          {confirm.isError && <FormError>{errorText(confirm.error)}</FormError>}
+          {view.confirmed || confirm.isSuccess ? (
+            <>
+              <p role="status" className="text-text">
+                Confirmed. Your agents can run this version of it.
+              </p>
+              <button type="button" onClick={onDone} className={`${secondaryButtonClass} self-start`}>
+                Done
+              </button>
+            </>
+          ) : (
+            view.byOther && (
+              <div className="flex gap-2">
+                <button type="button" onClick={onDone} className={secondaryButtonClass}>
+                  Cancel
+                </button>
+                <button type="button" disabled={confirm.isPending} onClick={() => confirm.mutate(view.version)} className={primaryButtonClass}>
+                  Confirm
+                </button>
+              </div>
+            )
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+/** The host of a source's URL as a site names it, its placeholders as they are; null for one that isn't a URL. */
+function hostOf(url: string): string | null {
+  const match = /^https:\/\/([^/?#]+)/i.exec(url);
+  return match ? match[1].toLowerCase() : null;
 }
 
 function SiteRow({ site, editId, onEdit, onRemoved }: { site: FetchSiteView; editId: string; onEdit(): void; onRemoved(): void }) {
@@ -227,9 +363,7 @@ function SiteRow({ site, editId, onEdit, onRemoved }: { site: FetchSiteView; edi
       </p>
       {removing ? (
         <div role="group" aria-label={`Remove ${name}?`} className="flex flex-col gap-2 rounded-[12px] border border-line bg-surface-2 p-3">
-          <p className="text-text-body">
-            Agents can no longer fetch from {site.hosts.join(", ")}; named sources that use it point to this page again.
-          </p>
+          <p className="text-text-body">Agents can no longer fetch from {site.hosts.join(", ")}; named sources that use it point to this page again.</p>
           {remove.isError && <FormError>{errorText(remove.error)}</FormError>}
           <div className="flex gap-2">
             <button ref={cancelRef} type="button" onClick={() => setRemoving(false)} className={secondaryButtonClass}>
@@ -255,10 +389,24 @@ function SiteRow({ site, editId, onEdit, onRemoved }: { site: FetchSiteView; edi
 }
 
 /** A header in the form: `id` and `lastFour` for a saved one, whose value stays unless `replacing` brings a new one. */
-type Row = { key: number; id?: string; name: string; prefix: string; value: string; lastFour?: string; replacing: boolean };
+type Row = {
+  key: number;
+  id?: string;
+  name: string;
+  prefix: string;
+  value: string;
+  lastFour?: string;
+  replacing: boolean;
+};
 
 let nextKey = 0;
-const bearer = (): Row => ({ key: nextKey++, name: "Authorization", prefix: "Bearer", value: "", replacing: false });
+const bearer = (): Row => ({
+  key: nextKey++,
+  name: "Authorization",
+  prefix: "Bearer",
+  value: "",
+  replacing: false,
+});
 const isBearer = (row: Row) => row.name.trim().toLowerCase() === "authorization" && row.prefix.trim() === "Bearer";
 const saved = (row: Row) => row.id !== undefined && !row.replacing;
 const lines = (text: string) =>
@@ -268,7 +416,8 @@ const lines = (text: string) =>
     .filter(Boolean);
 
 /** The server's refusal of a kept value that would go to a new host or port: the header's name. */
-const valueAgain = (error: unknown) => (error instanceof HttpError && error.status === 400 ? /^Enter the value of (.+?) again/.exec(error.message)?.[1] : undefined);
+const valueAgain = (error: unknown) =>
+  error instanceof HttpError && error.status === 400 ? /^Enter the value of (.+?) again/.exec(error.message)?.[1] : undefined;
 
 /**
  * The field a refusal of the site is about, told by the server's sentence (`FetchSites.Normalise`, `CheckOverlap`): its
@@ -293,10 +442,21 @@ function SiteForm({ opened, onDone }: { opened: Opened; onDone(): void }) {
   const [prefixes, setPrefixes] = useState(opened.prefixes);
   const [label, setLabel] = useState(site?.label ?? "");
   const [rows, setRows] = useState<Row[]>(() =>
-    (site?.headers ?? []).map((h) => ({ key: nextKey++, id: h.id, name: h.name, prefix: h.prefix, value: "", lastFour: h.lastFour, replacing: false })),
+    (site?.headers ?? []).map((h) => ({
+      key: nextKey++,
+      id: h.id,
+      name: h.name,
+      prefix: h.prefix,
+      value: "",
+      lastFour: h.lastFour,
+      replacing: false,
+    })),
   );
   const [expanded, setExpanded] = useState(() => !(rows.length === 0 || (rows.length === 1 && isBearer(rows[0]))));
-  const [valueError, setValueError] = useState<{ key: number; text: string } | null>(null);
+  const [valueError, setValueError] = useState<{
+    key: number;
+    text: string;
+  } | null>(null);
   const [focus, setFocus] = useState<string | null>(`${id}-hosts`);
   useEffect(() => {
     if (focus === null) return;
@@ -338,7 +498,12 @@ function SiteForm({ opened, onDone }: { opened: Opened; onDone(): void }) {
       hosts: lines(hosts),
       prefixes: lines(prefixes),
       label: label.trim() || null,
-      headers: sent.map((r) => ({ ...(r.id !== undefined && { id: r.id }), name: r.name.trim(), prefix: r.prefix.trim(), ...(r.value !== "" && { value: r.value }) })),
+      headers: sent.map((r) => ({
+        ...(r.id !== undefined && { id: r.id }),
+        name: r.name.trim(),
+        prefix: r.prefix.trim(),
+        ...(r.value !== "" && { value: r.value }),
+      })),
     });
   };
 
@@ -431,8 +596,8 @@ function SiteForm({ opened, onDone }: { opened: Opened; onDone(): void }) {
         />
         {fieldError === "prefixes" && <FieldError id={`${id}-prefixes-error`} error={save.error} />}
         <p id={`${id}-prefixes-hint`} className="text-sm text-muted">
-          One per line, such as /api/v1/; none for the whole host. A prefix narrows what agents fetch, but the host is the boundary:
-          allow only hosts you trust as a whole.
+          One per line, such as /api/v1/; none for the whole host. A prefix narrows what agents fetch, but the host is the boundary: allow only hosts you trust
+          as a whole.
         </p>
       </div>
       <div className="flex flex-col gap-1.5">
