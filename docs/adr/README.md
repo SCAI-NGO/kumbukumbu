@@ -71,5 +71,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0054](0054-any-text-property-can-be-semantic.md) | Any text property can be semantic, flagged in Kumbu²'s own configuration | Accepted |
 | [0055](0055-synthesis-ends-with-the-users-yes-to-its-links.md) | A synthesis run ends with the user's yes to its links | Accepted |
 | [0056](0056-a-chart-is-drawn-from-its-tables-settings.md) | A chart is drawn from its table's settings, by Kumbu²'s own SVG | Accepted |
+| [0059](0059-python-runs-in-a-worker-that-connects-nowhere.md) | Python in a note runs in the browser, in a Worker that connects nowhere | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.
