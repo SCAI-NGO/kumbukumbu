@@ -68,6 +68,8 @@ public sealed class FetchSitesTests(MongoFixture fixture)
         { "https://other.example.com/statusx", "b" },
         { "https://grafana.example.com./d/abc", "a" },
         { "https://xn--bcher-kva.example.com/", "b" },
+        { "http://grafana.example.com:443/", null },
+        { "http://grafana.example.com/", null },
     };
 
     [Theory]
@@ -147,6 +149,39 @@ public sealed class FetchSitesTests(MongoFixture fixture)
     public void A_host_that_is_no_name_or_matches_too_much_is_refused(string host)
     {
         Assert.Throws<InvalidSiteException>(() => FetchSites.Normalise(new SiteInput([host], [], null, [])));
+    }
+
+    [Theory]
+    [InlineData("glsa_secret-token-value-3f2a")]
+    [InlineData("Bearer glsa_secret-token-value-3f2a")]
+    [InlineData("https://glsa_secret-token-value-3f2a")]
+    public void A_refused_host_or_name_isnt_echoed_when_it_may_be_a_pasted_key(string typed)
+    {
+        var host = Assert.Throws<InvalidSiteException>(() => FetchSites.Normalise(new SiteInput([typed], [], null, [])));
+        var prefix = Assert.Throws<InvalidSiteException>(() => FetchSites.Normalise(new SiteInput(["example.com"], [typed], null, [])));
+        // A bare token is a well-formed header name; one with a space or a colon isn't, and isn't named back.
+        var name = typed.Contains(' ', StringComparison.Ordinal) || typed.Contains(':', StringComparison.Ordinal)
+            ? Assert.Throws<InvalidSiteException>(() => FetchSites.Normalise(Input("example.com", null, new HeaderInput(null, typed, "", "value-1234"))))
+            : prefix;
+
+        Assert.All(new[] { host, name, prefix }, e => Assert.DoesNotContain("glsa", e.Message, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_refused_host_that_looks_like_one_is_named()
+    {
+        Assert.Contains("'10.0.0.1'", Assert.Throws<InvalidSiteException>(() => FetchSites.Normalise(new SiteInput(["10.0.0.1"], [], null, []))).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Grafana\u202E")]
+    [InlineData("Gra\u200Bfana")]
+    [InlineData("Line\nbreak")]
+    public void A_label_is_plain_text_on_one_line(string escaped)
+    {
+        var label = System.Text.RegularExpressions.Regex.Unescape(escaped);
+
+        Assert.Throws<InvalidSiteException>(() => FetchSites.Normalise(new SiteInput(["example.com"], [], label, [])));
     }
 
     [Fact]
@@ -240,6 +275,8 @@ public sealed class FetchSitesTests(MongoFixture fixture)
         Assert.Equal("sk_0123456789", bare.Sent);
         Assert.Equal(new Kumbu.Core.Curl.FetchHeader("Authorization", "Bearer", "3f2a"), bearer.Masked);
         Assert.DoesNotContain(Token, bearer.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(Token, new HeaderInput("h1", "Authorization", "Bearer", Token).ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(Token, new Kumbu.Server.Api.FetchHeaderRequest("Authorization", "Bearer", Token, "h1").ToString(), StringComparison.Ordinal);
         Assert.Equal("", new SiteHeader("h3", "X-Pin", "", "1234567").Masked.LastFour);
     }
 
@@ -329,6 +366,49 @@ public sealed class FetchSitesTests(MongoFixture fixture)
         Assert.Equal(["/v2/"], kept.Prefixes);
         Assert.Equal(("X-Auth", "Token", Token), (kept.Headers[0].Name, kept.Headers[0].Prefix, kept.Headers[0].Value));
         Assert.Equal("team-0002", kept.Headers[1].Value);
+    }
+
+    [Fact]
+    public async Task A_kept_value_goes_to_no_host_it_wasnt_entered_for()
+    {
+        var sites = await WithUserAsync();
+        var site = await sites.AddAsync("u1", Input("grafana.example.com grafana2.example.com", null, new HeaderInput(null, "Authorization", "Bearer", Token)), Ct);
+        var auth = site.Headers[0].Id;
+
+        var moved = await Assert.ThrowsAsync<InvalidSiteException>(() =>
+            sites.EditAsync("u1", site.Id, Input("grafana.example.com attacker.example", null, new HeaderInput(auth, "Authorization", "Bearer", null)), Ct));
+        await Assert.ThrowsAsync<InvalidSiteException>(() =>
+            sites.EditAsync("u1", site.Id, Input("grafana.example.com:8443", null, new HeaderInput(auth, "Authorization", "Bearer", null)), Ct));
+        await Assert.ThrowsAsync<InvalidSiteException>(() =>
+            sites.EditAsync("u1", site.Id, Input("*.example.com", null, new HeaderInput(auth, "Authorization", "Bearer", null)), Ct));
+
+        Assert.DoesNotContain(Token, moved.Message, StringComparison.Ordinal);
+        Assert.Equal(["grafana.example.com", "grafana2.example.com"], Assert.Single((await sites.ReadAsync("u1", Ct)).Sites).Hosts);
+
+        Assert.NotNull(await sites.EditAsync("u1", site.Id, Input("grafana.example.com", null, new HeaderInput(auth, "Authorization", "Bearer", null)), Ct));
+        var narrowed = Assert.Single((await sites.ReadAsync("u1", Ct)).Sites);
+        Assert.Equal(["grafana.example.com"], narrowed.Hosts);
+        Assert.Equal(Token, narrowed.Headers[0].Value);
+
+        Assert.NotNull(await sites.EditAsync("u1", site.Id, Input("grafana.example.com attacker.example", null, new HeaderInput(auth, "Authorization", "Bearer", "a-new-value-0001")), Ct));
+        Assert.Equal("a-new-value-0001", Assert.Single((await sites.ReadAsync("u1", Ct)).Sites).Headers[0].Value);
+    }
+
+    [Fact]
+    public async Task The_sites_document_stays_under_256_kilobytes()
+    {
+        var sites = await WithUserAsync();
+        HeaderInput[] Full() => [.. Enumerable.Range(0, 8).Select(i => new HeaderInput(null, $"X-H{i}", "", new string('v', 4096)))];
+
+        var added = 0;
+        var e = await Assert.ThrowsAsync<InvalidSiteException>(async () =>
+        {
+            for (; added < 10; added++) await sites.AddAsync("u1", Input($"h{added}.example.com", null, Full()), Ct);
+        });
+
+        Assert.InRange(added, 6, 7);
+        Assert.Equal(added, (await sites.ReadAsync("u1", Ct)).Sites.Count);
+        Assert.Contains("too large", e.Message, StringComparison.Ordinal);
     }
 
     [Fact]

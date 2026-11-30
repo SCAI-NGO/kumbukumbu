@@ -23,7 +23,11 @@ public sealed record FetchSitesView(IReadOnlyList<FetchSiteView> Sites, bool Uno
 /// where on an edit a header with the <c>id</c> of a saved one and no <c>value</c> keeps its value.</summary>
 public sealed record FetchSiteRequest(IReadOnlyList<string> Hosts, IReadOnlyList<string>? Prefixes = null, string? Label = null, IReadOnlyList<FetchHeaderRequest>? Headers = null);
 
-public sealed record FetchHeaderRequest(string Name, string? Prefix = null, string? Value = null, string? Id = null);
+public sealed record FetchHeaderRequest(string Name, string? Prefix = null, string? Value = null, string? Id = null)
+{
+    /// <summary>Without the value, so that nothing that prints the request shows it.</summary>
+    public override string ToString() => $"FetchHeaderRequest {{ Id = {Id}, Name = {Name}, Prefix = {Prefix} }}";
+}
 
 public sealed record FetchAnyHostRequest(bool On);
 

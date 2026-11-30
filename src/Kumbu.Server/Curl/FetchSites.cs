@@ -41,7 +41,11 @@ public sealed record Site(string Id, IReadOnlyList<string> Hosts, IReadOnlyList<
 /// names (an edit that changes name or prefix only).</summary>
 public sealed record SiteInput(IReadOnlyList<string> Hosts, IReadOnlyList<string> Prefixes, string? Label, IReadOnlyList<HeaderInput> Headers);
 
-public sealed record HeaderInput(string? Id, string Name, string Prefix, string? Value);
+public sealed record HeaderInput(string? Id, string Name, string Prefix, string? Value)
+{
+    /// <summary>Without the value, as <see cref="SiteHeader.ToString"/>.</summary>
+    public override string ToString() => $"HeaderInput {{ Id = {Id}, Name = {Name}, Prefix = {Prefix} }}";
+}
 
 /// <summary>A person's sites: none and <paramref name="Unopenable"/> when they are kept but don't open under this server's
 /// curl key; <paramref name="AnyHost"/>, whether she lets her agents fetch from any public site, only where the server offers it.</summary>
@@ -68,6 +72,7 @@ public sealed class FetchSites(IMongoDatabase db, CurlKey key, IOptions<KumbuOpt
     public const int MaxHeaders = 8;
     public const int MaxValue = 4096;
     public const int MaxLabel = 200;
+    public const int MaxDocument = 256 * 1024;
     private const int MaxPrefixLength = 1024;
     private const int MaxNameLength = 128;
     private const int Attempts = 16;
@@ -96,7 +101,7 @@ public sealed class FetchSites(IMongoDatabase db, CurlKey key, IOptions<KumbuOpt
         return (await ChangeAsync(userId, sites =>
         {
             if (sites.Count >= MaxSites) throw new InvalidSiteException($"You can keep at most {MaxSites} sites.");
-            var site = Build(NewId(16), given, time.GetUtcNow().UtcDateTime, []);
+            var site = Build(NewId(16), given, time.GetUtcNow().UtcDateTime, null);
             CheckOverlap(sites, site);
             return ([.. sites, site], site);
         }, ct))!;
@@ -111,7 +116,7 @@ public sealed class FetchSites(IMongoDatabase db, CurlKey key, IOptions<KumbuOpt
         {
             var index = sites.FindIndex(s => s.Id == id);
             if (index < 0) return (null, null);
-            var site = Build(id, given, sites[index].CreatedAt, sites[index].Headers);
+            var site = Build(id, given, sites[index].CreatedAt, sites[index]);
             CheckOverlap([.. sites.Where(s => s.Id != id)], site);
             var changed = sites.ToList();
             changed[index] = site;
@@ -136,6 +141,8 @@ public sealed class FetchSites(IMongoDatabase db, CurlKey key, IOptions<KumbuOpt
     /// </summary>
     public static Site? Match(IEnumerable<Site> sites, Uri url)
     {
+        // Keys go over TLS only: an http URL has no site, whatever its host and port.
+        if (url.Scheme != Uri.UriSchemeHttps) return null;
         var host = url.IdnHost.TrimEnd('.').ToLowerInvariant();
         Site? best = null;
         var bestRank = (Exact: -1, Suffix: -1, Prefix: -1);
@@ -181,15 +188,18 @@ public sealed class FetchSites(IMongoDatabase db, CurlKey key, IOptions<KumbuOpt
             throw new InvalidSiteException($"The header {twice.Key} is there twice.");
         var label = input.Label?.Trim();
         if (label is { Length: > MaxLabel }) throw new InvalidSiteException($"A label is at most {MaxLabel} characters.");
-        if (label is not null && label.Any(char.IsControl)) throw new InvalidSiteException("A label is one line of text.");
+        if (label is not null && label.Any(c => char.IsControl(c) || char.GetUnicodeCategory(c) == UnicodeCategory.Format))
+            throw new InvalidSiteException("A label is one line of plain text.");
         return new SiteInput(hosts, prefixes, string.IsNullOrEmpty(label) ? null : label, headers);
     }
 
     private static string NormaliseHost(string given)
     {
         var text = given.Trim();
+        // What was typed is echoed only when it looks like a host: a token pasted into the wrong field never comes back.
+        var shown = text.Length is > 0 and <= 253 && text.All(c => char.IsLetterOrDigit(c) || c is '.' or '-' or '*' or ':') ? $"'{text}' isn't" : "That isn't";
         var refused = new InvalidSiteException(
-            $"'{text}' isn't a host this can fetch from: a name such as grafana.example.com, or *.example.com for its subdomains, optionally with :port; no address, no path.");
+            $"{shown} a host this can fetch from: a name such as grafana.example.com, or *.example.com for its subdomains, optionally with :port; no address, no path.");
         if (text.Contains('[', StringComparison.Ordinal) || text.Count(c => c == ':') > 1) throw refused;
         var port = 443;
         if (text.LastIndexOf(':') is var colon and >= 0)
@@ -230,7 +240,7 @@ public sealed class FetchSites(IMongoDatabase db, CurlKey key, IOptions<KumbuOpt
         var prefix = given.Trim();
         if (!prefix.StartsWith('/') || prefix.Length > MaxPrefixLength || prefix.Any(c => c is < '!' or > '~' or '?' or '#')
             || prefix.Split('/').Any(s => s is "." or ".."))
-            throw new InvalidSiteException($"'{prefix}' isn't a path prefix: it starts with /, such as /api/v1/, without spaces, ? or #.");
+            throw new InvalidSiteException("That isn't a path prefix: it starts with /, such as /api/v1/, without spaces, ? or #.");
         return prefix;
     }
 
@@ -238,7 +248,7 @@ public sealed class FetchSites(IMongoDatabase db, CurlKey key, IOptions<KumbuOpt
     {
         var name = given.Name.Trim();
         if (name.Length is 0 or > MaxNameLength || !name.All(IsTokenChar))
-            throw new InvalidSiteException($"'{name}' isn't a header name: letters, digits and !#$%&'*+-.^_`|~ only.");
+            throw new InvalidSiteException("That isn't a header name: letters, digits and !#$%&'*+-.^_`|~ only.");
         if (ForbiddenNames.Contains(name) || name.StartsWith("Proxy-", StringComparison.OrdinalIgnoreCase))
             throw new InvalidSiteException($"The header {name} is the server's to send, not a site's.");
         var prefix = given.Prefix.Trim();
@@ -254,12 +264,15 @@ public sealed class FetchSites(IMongoDatabase db, CurlKey key, IOptions<KumbuOpt
 
     private static bool IsPrintable(char c) => c is >= ' ' and <= '~';
 
-    private static Site Build(string id, SiteInput given, DateTime createdAt, IReadOnlyList<SiteHeader> before)
+    private static Site Build(string id, SiteInput given, DateTime createdAt, Site? before)
     {
         var headers = given.Headers.Select(h =>
         {
-            var old = h.Id is null ? null : before.FirstOrDefault(b => b.Id == h.Id);
+            var old = h.Id is null ? null : before?.Headers.FirstOrDefault(b => b.Id == h.Id);
             var value = h.Value ?? old?.Value ?? throw new InvalidSiteException($"The header {h.Name} needs a value.");
+            // A kept value goes only to hosts it was entered for: an edit that adds a host would carry it there unseen.
+            if (h.Value is null && !given.Hosts.All(before!.Hosts.Contains))
+                throw new InvalidSiteException($"Enter the value of {h.Name} again to send it to a new host.");
             return new SiteHeader(old?.Id ?? NewId(8), h.Name, h.Prefix, value);
         }).ToList();
         return new Site(id, given.Hosts, given.Prefixes, given.Label, createdAt, headers);
@@ -305,7 +318,7 @@ public sealed class FetchSites(IMongoDatabase db, CurlKey key, IOptions<KumbuOpt
             if (sites is null) return null;
             var written = await Users.UpdateOneAsync(
                 f.Eq(u => u.Id, userId) & f.Eq(u => u.FetchSites, stored),
-                sites.Count == 0 ? Builders<UserDocument>.Update.Unset(u => u.FetchSites) : Builders<UserDocument>.Update.Set(u => u.FetchSites, Seal(userId, sites)),
+                sites.Count == 0 ? Builders<UserDocument>.Update.Unset(u => u.FetchSites) : Builders<UserDocument>.Update.Set(u => u.FetchSites, Seal(userId, Serialised(sites))),
                 cancellationToken: ct);
             if (written.MatchedCount == 1) return result;
         }
@@ -328,8 +341,15 @@ public sealed class FetchSites(IMongoDatabase db, CurlKey key, IOptions<KumbuOpt
         }
     }
 
-    private byte[] Seal(string userId, List<Site> sites) =>
-        VaultCrypto.Seal(key.ForUser(userId), JsonSerializer.SerializeToUtf8Bytes(sites), Context(userId));
+    /// <summary>The sites as sealed; <see cref="InvalidSiteException"/> past <see cref="MaxDocument"/>, so one person's
+    /// sites stay a small part of her user document.</summary>
+    private static byte[] Serialised(List<Site> sites)
+    {
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(sites);
+        return bytes.Length <= MaxDocument ? bytes : throw new InvalidSiteException("Your sites would be too large to keep; remove some, or some of their headers.");
+    }
+
+    private byte[] Seal(string userId, byte[] serialised) => VaultCrypto.Seal(key.ForUser(userId), serialised, Context(userId));
 
     private static string Context(string userId) => $"fetch-sites:{userId}";
 }
