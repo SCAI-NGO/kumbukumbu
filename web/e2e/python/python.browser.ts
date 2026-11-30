@@ -45,14 +45,14 @@ test.describe(() => {
   test.use({ bypassCSP: true });
 
   test("a figure is what the page drew: hidden bytes are gone, its text is cut and shown", async ({ page }) => {
-    // A hostile block posts its own figure: a real PNG with bytes after its end, and a long text.
+    // A hostile block sends its own figure through the Worker's host module (a message it posted itself would lack the
+    // run's id and be dropped): a real PNG with bytes after its end, and a long text.
     const smuggle = [
-      "import io, js, matplotlib.pyplot as plt",
-      "from pyodide.ffi import to_js",
+      "import io, js, matplotlib.pyplot as plt, _kumbu_host",
       "fig = plt.figure(); plt.plot([1, 2]); buffer = io.BytesIO(); fig.savefig(buffer, format='png'); plt.close('all')",
       "data = buffer.getvalue() + b'HIDDEN-AFTER-IEND' * 10",
       "png = js.Uint8Array.new(len(data)); png.assign(data)",
-      "js.postMessage(to_js({'kind': 'figure', 'png': png.buffer, 'alt': 'Figure 9: ' + 'x' * 400}, dict_converter=js.Object.fromEntries))",
+      "_kumbu_host.figure(png, 'Figure 9: ' + 'x' * 400)",
     ].join("\n");
     await open(page, [smuggle]);
     const b = block(page, 1);
