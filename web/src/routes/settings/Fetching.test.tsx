@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useEditor } from "../../state/editor";
@@ -146,7 +146,8 @@ describe("Settings, Fetching from the web", () => {
     const form = await screen.findByRole("form", { name: "Add a site" });
     await userEvent.type(within(form).getByLabelText("Hosts"), "api.elevenlabs.io");
     const disclosure = within(form).getByRole("button", { name: "Change how it's sent" });
-    expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    // An action that shows the header list, not a toggle: it claims no expanded state it can't keep.
+    expect(disclosure).not.toHaveAttribute("aria-expanded");
     disclosure.focus();
     await userEvent.keyboard("{Enter}");
 
@@ -263,6 +264,22 @@ describe("Settings, Fetching from the web", () => {
     expect(fetch.mock.calls.every(([r]) => (r as Request).method === "GET")).toBe(true);
   });
 
+  it("opens the form from a link followed while the page is already open", async () => {
+    const fetch = api();
+    const router = renderApp("/settings/fetching");
+    await item("grafana.example.com");
+    expect(screen.queryByRole("form", { name: "Add a site" })).not.toBeInTheDocument();
+    await act(() => router.navigate("/settings/fetching?add=late.example&path=%2Fv2%2F"));
+    const form = await screen.findByRole("form", { name: "Add a site" });
+    expect(within(form).getByLabelText("Hosts")).toHaveValue("late.example");
+    expect(within(form).getByLabelText("Path prefixes (optional)")).toHaveValue("/v2/");
+
+    // Another link while the form is open fills it anew.
+    await act(() => router.navigate("/settings/fetching?add=later.example"));
+    await waitFor(() => expect(within(screen.getByRole("form", { name: "Add a site" })).getByLabelText("Hosts")).toHaveValue("later.example"));
+    expect(fetch.mock.calls.every(([r]) => (r as Request).method === "GET")).toBe(true);
+  });
+
   it("ignores a link's values that don't parse", async () => {
     api();
     renderApp("/settings/fetching?add=good.example&path=no-slash");
@@ -280,15 +297,70 @@ describe("Settings, Fetching from the web", () => {
     }
   });
 
-  it("asks once before removing a site", async () => {
+  it("asks once before removing a site, keeping focus on the question and back", async () => {
     let removed = 0;
-    api({ "DELETE /api/account/fetch-sites/s1": () => (removed++, noContent()) });
+    api({
+      "GET /api/account/fetch-sites": () => json(200, view(removed > 0 ? { sites: [data, quiet] } : {})),
+      "DELETE /api/account/fetch-sites/s1": () => (removed++, noContent()),
+    });
     renderApp("/settings/fetching");
     await userEvent.click(within(await item("grafana.example.com")).getByRole("button", { name: "Remove grafana.example.com" }));
-    const ask = await screen.findByRole("group", { name: "Remove grafana.example.com?" });
+    let ask = await screen.findByRole("group", { name: "Remove grafana.example.com?" });
     expect(ask).toHaveTextContent("Agents can no longer fetch from grafana.example.com; named sources that use it point to this page again.");
+    expect(within(ask).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(within(await item("grafana.example.com")).getByRole("button", { name: "Remove grafana.example.com" })).toHaveFocus();
+
+    await userEvent.keyboard("{Enter}");
+    ask = await screen.findByRole("group", { name: "Remove grafana.example.com?" });
     await userEvent.click(within(ask).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(removed).toBe(1));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add a site" })).toHaveFocus());
+    expect(screen.queryByText("grafana.example.com")).not.toBeInTheDocument();
+  });
+
+  it("gives focus back to what opened the form when it closes", async () => {
+    api({ "POST /api/account/fetch-sites": () => json(201, quiet) });
+    renderApp("/settings/fetching");
+    await userEvent.click(within(await item("grafana.example.com")).getByRole("button", { name: "Edit grafana.example.com" }));
+    let form = await screen.findByRole("form", { name: "Edit grafana.example.com" });
+    await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+    expect(within(await item("grafana.example.com")).getByRole("button", { name: "Edit grafana.example.com" })).toHaveFocus();
+
+    await userEvent.click(within(await section()).getByRole("button", { name: "Add a site" }));
+    form = await screen.findByRole("form", { name: "Add a site" });
+    await userEvent.type(within(form).getByLabelText("Hosts"), "quiet.example");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add a site" })).toHaveFocus());
+  });
+
+  it("shows a refused host or prefix on its field, anything else below the form", async () => {
+    const host = "'10.0.0.1' isn't a host this can fetch from: a name such as grafana.example.com, or *.example.com for its subdomains, optionally with :port; no address, no path.";
+    const prefix = "That isn't a path prefix: it starts with /, such as /api/v1/, without spaces, ? or #.";
+    const label = "A label is at most 200 characters.";
+    const answers = [host, prefix, label];
+    api({ "POST /api/account/fetch-sites": () => json(400, { error: answers.shift() }) });
+    renderApp("/settings/fetching");
+    await userEvent.click(await within(await section()).findByRole("button", { name: "Add a site" }));
+    const form = await screen.findByRole("form", { name: "Add a site" });
+    const hosts = within(form).getByLabelText("Hosts");
+    const prefixes = within(form).getByLabelText("Path prefixes (optional)");
+    await userEvent.type(hosts, "10.0.0.1");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(hosts).toHaveAttribute("aria-invalid", "true"));
+    expect(hosts).toHaveAccessibleDescription(expect.stringContaining(host));
+    expect(hosts).toHaveFocus();
+    expect(prefixes).not.toHaveAttribute("aria-invalid");
+
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(prefixes).toHaveAttribute("aria-invalid", "true"));
+    expect(prefixes).toHaveAccessibleDescription(expect.stringContaining(prefix));
+    expect(hosts).not.toHaveAttribute("aria-invalid");
+
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(await within(form).findByText(label)).toBeInTheDocument();
+    expect(hosts).not.toHaveAttribute("aria-invalid");
+    expect(prefixes).not.toHaveAttribute("aria-invalid");
   });
 
   it("offers any public site only where the server does", async () => {

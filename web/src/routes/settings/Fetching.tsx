@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { HttpError } from "../../api/client";
 import { errorText } from "../../api/error-text";
@@ -57,6 +57,12 @@ function usage(site: FetchSiteView): string {
 
 type Opened = { site?: FetchSiteView; hosts: string; prefixes: string };
 
+/** The form a link (§6.2) opens: its host, and its prefix where it parses; none for a host that doesn't. */
+function linked(add: string | null, path: string | null): Opened | null {
+  const host = parseHost(add ?? "");
+  return host ? { hosts: host, prefixes: parsePrefix(path ?? "") ?? "" } : null;
+}
+
 /**
  * Settings → "Fetching from the web" (named sources and curl design §6.1): the sites her agents may fetch from, each with
  * or without a key, and where the server offers it, any public site. Only where the server fetches at all. A link
@@ -68,21 +74,38 @@ export default function Fetching() {
   const queryClient = useQueryClient();
   const headingId = useId();
   const [params, setParams] = useSearchParams();
-  const [opened, setOpened] = useState<Opened | null>(() => {
-    const host = parseHost(params.get("add") ?? "");
-    return host ? { hosts: host, prefixes: parsePrefix(params.get("path") ?? "") ?? "" } : null;
-  });
+  const add = params.get("add");
+  const path = params.get("path");
+  const [opened, setOpened] = useState<Opened | null>(() => linked(add, path));
+  // A link followed while the page is open (a refusal's link in a note, say) opens the form too.
+  useEffect(() => {
+    const target = linked(add, path);
+    if (target) setOpened(target);
+  }, [add, path]);
+  // Where focus goes back to once what held it is gone: the control that opened the form, or "Add a site".
+  const [focus, setFocus] = useState<string | null>(null);
+  const addId = `${headingId}-add`;
+  const editId = (site: FetchSiteView) => `${headingId}-edit-${site.id}`;
   const anyHost = useMutation({
     mutationFn: setFetchAnyHost,
     onSuccess: (view) => queryClient.setQueryData(fetchSitesKey, view),
   });
 
+  const view = sites.data;
+  useEffect(() => {
+    if (focus === null) return;
+    const target = document.getElementById(focus);
+    if (!target) return;
+    target.focus();
+    setFocus(null);
+  }, [focus, opened, view]);
+
   if (curl === false) return <p className="text-text-body">This server doesn't fetch from the web.</p>;
   const close = () => {
+    setFocus(opened?.site && view?.sites.some((s) => s.id === opened.site!.id) ? editId(opened.site) : addId);
     setOpened(null);
     if (params.has("add") || params.has("path")) setParams({}, { replace: true });
   };
-  const view = sites.data;
 
   return (
     <Section title="Fetching from the web">
@@ -101,16 +124,22 @@ export default function Fetching() {
           Sites your agents may fetch from
         </h3>
         {view && !opened && (
-          <button type="button" onClick={() => setOpened({ hosts: "", prefixes: "" })} className={secondaryButtonClass}>
+          <button id={addId} type="button" onClick={() => setOpened({ hosts: "", prefixes: "" })} className={secondaryButtonClass}>
             Add a site
           </button>
         )}
       </div>
-      {opened && <SiteForm key={opened.site?.id ?? "new"} opened={opened} onDone={close} />}
+      {opened && <SiteForm key={opened.site?.id ?? `new:${opened.hosts}:${opened.prefixes}`} opened={opened} onDone={close} />}
       {view && view.sites.length > 0 && (
         <ul aria-labelledby={headingId} className="flex flex-col divide-y divide-line rounded-[12px] border border-line">
           {view.sites.map((site) => (
-            <SiteRow key={site.id} site={site} onEdit={() => setOpened({ site, hosts: site.hosts.join("\n"), prefixes: site.prefixes.join("\n") })} />
+            <SiteRow
+              key={site.id}
+              site={site}
+              editId={editId(site)}
+              onEdit={() => setOpened({ site, hosts: site.hosts.join("\n"), prefixes: site.prefixes.join("\n") })}
+              onRemoved={() => setFocus(opened ? null : addId)}
+            />
           ))}
         </ul>
       )}
@@ -134,12 +163,24 @@ export default function Fetching() {
   );
 }
 
-function SiteRow({ site, onEdit }: { site: FetchSiteView; onEdit(): void }) {
+function SiteRow({ site, editId, onEdit, onRemoved }: { site: FetchSiteView; editId: string; onEdit(): void; onRemoved(): void }) {
   const queryClient = useQueryClient();
   const [removing, setRemoving] = useState(false);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const removeRef = useRef<HTMLButtonElement>(null);
+  // The question takes focus when it opens, and gives it back to Remove when cancelled; a removed site's goes to "Add a site".
+  const asked = useRef(false);
+  useEffect(() => {
+    if (removing) cancelRef.current?.focus();
+    else if (asked.current) removeRef.current?.focus();
+    asked.current = removing;
+  }, [removing]);
   const remove = useMutation({
     mutationFn: () => removeFetchSite(site.id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: fetchSitesKey }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: fetchSitesKey });
+      onRemoved();
+    },
   });
   const name = site.hosts[0];
   return (
@@ -174,7 +215,7 @@ function SiteRow({ site, onEdit }: { site: FetchSiteView; onEdit(): void }) {
           </p>
           {remove.isError && <FormError>{errorText(remove.error)}</FormError>}
           <div className="flex gap-2">
-            <button type="button" onClick={() => setRemoving(false)} className={secondaryButtonClass}>
+            <button ref={cancelRef} type="button" onClick={() => setRemoving(false)} className={secondaryButtonClass}>
               Cancel
             </button>
             <button type="button" disabled={remove.isPending} onClick={() => remove.mutate()} className={secondaryButtonClass}>
@@ -184,10 +225,10 @@ function SiteRow({ site, onEdit }: { site: FetchSiteView; onEdit(): void }) {
         </div>
       ) : (
         <div className="flex gap-2">
-          <button type="button" aria-label={`Edit ${name}`} onClick={onEdit} className={secondaryButtonClass}>
+          <button id={editId} type="button" aria-label={`Edit ${name}`} onClick={onEdit} className={secondaryButtonClass}>
             Edit
           </button>
-          <button type="button" aria-label={`Remove ${name}`} onClick={() => setRemoving(true)} className={secondaryButtonClass}>
+          <button ref={removeRef} type="button" aria-label={`Remove ${name}`} onClick={() => setRemoving(true)} className={secondaryButtonClass}>
             Remove
           </button>
         </div>
@@ -211,6 +252,17 @@ const lines = (text: string) =>
 
 /** The server's refusal of a kept value that would go to a new host or port: the header's name. */
 const valueAgain = (error: unknown) => (error instanceof HttpError && error.status === 400 ? /^Enter the value of (.+?) again/.exec(error.message)?.[1] : undefined);
+
+/**
+ * The field a refusal of the site is about, told by the server's sentence (`FetchSites.Normalise`, `CheckOverlap`): its
+ * prefixes, or its hosts (a host that isn't one, too many or none, one already in another site); none for the rest.
+ */
+function fieldOf(error: unknown): "hosts" | "prefixes" | null {
+  if (!(error instanceof HttpError) || error.status !== 400) return null;
+  if (/path prefix/.test(error.message)) return "prefixes";
+  if (/a host this can fetch from|at least one host|at most \d+ hosts|is already in another of your sites/.test(error.message)) return "hosts";
+  return null;
+}
 
 /**
  * Add or Edit (§6.1): hosts, prefixes, label, and "Key or token (optional)" sent as `Authorization: Bearer …`; "Change
@@ -250,6 +302,8 @@ function SiteForm({ opened, onDone }: { opened: Opened; onDone(): void }) {
       onDone();
     },
     onError: (error) => {
+      const field = fieldOf(error);
+      if (field) return setFocus(`${id}-${field}`);
       const name = valueAgain(error);
       const row = name === undefined ? undefined : rows.find((r) => r.name.trim().toLowerCase() === name.toLowerCase());
       if (!row) return;
@@ -271,6 +325,7 @@ function SiteForm({ opened, onDone }: { opened: Opened; onDone(): void }) {
     });
   };
 
+  const fieldError = save.isError ? fieldOf(save.error) : null;
   const wildcards = lines(hosts).flatMap((h) => matches(h) ?? []);
   const first = lines(hosts)[0];
   const title = site ? `Edit ${site.hosts[0]}` : "Add a site";
@@ -323,12 +378,14 @@ function SiteForm({ opened, onDone }: { opened: Opened; onDone(): void }) {
           id={`${id}-hosts`}
           value={hosts}
           onChange={(e) => setHosts(e.target.value)}
-          aria-describedby={`${id}-hosts-hint${wildcards.length > 0 ? ` ${id}-wildcards` : ""}`}
+          aria-invalid={fieldError === "hosts" ? true : undefined}
+          aria-describedby={`${id}-hosts-hint${wildcards.length > 0 ? ` ${id}-wildcards` : ""}${fieldError === "hosts" ? ` ${id}-hosts-error` : ""}`}
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
           className={textareaClass}
         />
+        {fieldError === "hosts" && <FieldError id={`${id}-hosts-error`} error={save.error} />}
         <p id={`${id}-hosts-hint`} className="text-sm text-muted">
           One per line: grafana.example.com, or *.example.com for its subdomains; :port if it isn't 443.
         </p>
@@ -348,12 +405,14 @@ function SiteForm({ opened, onDone }: { opened: Opened; onDone(): void }) {
           id={`${id}-prefixes`}
           value={prefixes}
           onChange={(e) => setPrefixes(e.target.value)}
-          aria-describedby={`${id}-prefixes-hint`}
+          aria-invalid={fieldError === "prefixes" ? true : undefined}
+          aria-describedby={`${id}-prefixes-hint${fieldError === "prefixes" ? ` ${id}-prefixes-error` : ""}`}
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
           className={textareaClass}
         />
+        {fieldError === "prefixes" && <FieldError id={`${id}-prefixes-error`} error={save.error} />}
         <p id={`${id}-prefixes-hint`} className="text-sm text-muted">
           One per line, such as /api/v1/; none for the whole host.
         </p>
@@ -382,7 +441,6 @@ function SiteForm({ opened, onDone }: { opened: Opened; onDone(): void }) {
           <p className="text-sm text-muted">Sent as Authorization: Bearer …, a secret the server keeps encrypted and never shows again.</p>
           <button
             type="button"
-            aria-expanded={false}
             onClick={() => {
               const opening = rows.length > 0 ? rows : [bearer()];
               setRows(opening);
@@ -486,7 +544,7 @@ function SiteForm({ opened, onDone }: { opened: Opened; onDone(): void }) {
         </div>
       )}
 
-      {save.isError && !valueError && <FormError>{errorText(save.error)}</FormError>}
+      {save.isError && !valueError && !fieldError && <FormError>{errorText(save.error)}</FormError>}
       <div className="flex gap-2">
         <button type="button" onClick={onDone} className={secondaryButtonClass}>
           Cancel
@@ -499,3 +557,11 @@ function SiteForm({ opened, onDone }: { opened: Opened; onDone(): void }) {
   );
 }
 
+/** A refusal shown under the field it is about, and described on it. */
+function FieldError({ id, error }: { id: string; error: unknown }) {
+  return (
+    <p id={id} role="alert" className="text-sm text-text">
+      {errorText(error)}
+    </p>
+  );
+}
