@@ -169,7 +169,7 @@ export default function EditorToolbar({
   /** Hands the editor the toolbar's shortcuts, for the textarea's keydown. */
   onKeys(handler: (e: ReactKeyboardEvent) => void): void;
   /** Whether the caret is in a table or a formula, and opening its editor (or a new one's). */
-  here: Record<BlockKind, boolean>;
+  here: Record<"table" | "formula", boolean>;
   onBlock(kind: BlockKind): void;
 }) {
   // The state at the caret is read on every render: a caret move, a selection or a change renders again.

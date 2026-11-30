@@ -1,10 +1,34 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A ```python block of the note shown, in Read mode (preview spec §3.1): the bar, the code, and the output of its runs.
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNoteQuery } from "../queries/noteQuery";
 import { frontmatterOf } from "./bridge";
 import { PythonBar, Unavailable, useUnavailable, type Phase } from "./PythonBar";
 import { PythonOutput, useOutput, type OutputItem } from "./PythonOutput";
+
+type Highlight = (typeof import("./highlight"))["highlightPython"];
+// The highlighter (Lezer's python parser) loads with the first python block shown, not with the app; until then, and
+// should it not load, the code is plain.
+let highlighter: Highlight | null = null;
+let loading: Promise<void> | null = null;
+
+/** The code as spans with Lezer's tok-* classes, React elements from the parser's pieces: no HTML from a string. */
+function useHighlighted(code: string): ReactNode {
+  const [highlight, setHighlight] = useState(() => highlighter);
+  useEffect(() => {
+    if (highlight) return;
+    let gone = false;
+    loading ??= import("./highlight").then(
+      (m) => void (highlighter = m.highlightPython),
+      () => {},
+    );
+    void loading.then(() => !gone && setHighlight(() => highlighter));
+    return () => {
+      gone = true;
+    };
+  }, [highlight]);
+  return useMemo(() => (highlight ? highlight(code).map((p, i) => (p.classes ? <span key={i} className={p.classes}>{p.text}</span> : p.text)) : code), [highlight, code]);
+}
 
 const codeClass = "overflow-x-auto bg-surface px-3.5 py-3 font-mono text-[12.5px] leading-[1.6] text-text-body";
 
@@ -52,9 +76,10 @@ export default function PythonBlock({
     }
     if (keeping.current === mine) setKept({ said, busy: false });
   };
+  const highlighted = useHighlighted(code);
   const pre = (
     <pre className={codeClass}>
-      <code className="language-python">{code}</code>
+      <code className="language-python">{highlighted}</code>
     </pre>
   );
   return (

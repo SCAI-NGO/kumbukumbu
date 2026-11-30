@@ -17,7 +17,7 @@ import { useEditor, type Pane, type Side } from "../state/editor";
 import { useSession } from "../state/session";
 import { isWindowLocation, useWindows } from "../windows/store";
 import { blocksAt, type Block } from "./blocks/blockAt";
-import { useBlockEditor, type BlockKind } from "./blocks/BlockOverlay";
+import { kindOf, useBlockEditor, type BlockKind } from "./blocks/BlockOverlay";
 import { tableInsertion } from "./blocks/tableModel";
 import { newFormula } from "./blocks/formulaValue";
 import { caretOf, headOf } from "./caretOf";
@@ -50,7 +50,7 @@ const keepsPane = (side: Side, from: Location, to: Location) =>
 const BLOCK_PAUSE_MS = 250;
 
 /** The innermost block of a kind that holds the selection. */
-const blockOf = (blocks: Block[], kind: BlockKind) => blocks.findLast((b) => (b.kind === "table") === (kind === "table")) ?? null;
+const blockOf = (blocks: Block[], kind: BlockKind) => blocks.findLast((b) => kindOf(b) === kind) ?? null;
 
 /**
  * Write mode (MOBILE_EDITOR §4, §7): the raw Markdown in a plain textarea (16 px, so iOS doesn't zoom), saved as
@@ -180,7 +180,7 @@ export default function MarkdownEditor({
   };
   // The block editors (their spec §3): the toolbar follows the caret once it rests; a press or Alt+Enter asks afresh.
   const blockEditor = useBlockEditor(textarea, change, titleOf(path), path);
-  const [here, setHere] = useState<Record<BlockKind, boolean>>({ table: false, formula: false });
+  const [here, setHere] = useState<Record<"table" | "formula", boolean>>({ table: false, formula: false });
   const blockPause = useRef<ReturnType<typeof setTimeout>>(undefined);
   const followBlocks = useCallback(() => {
     clearTimeout(blockPause.current);
@@ -216,7 +216,7 @@ export default function MarkdownEditor({
       const block = blocksAt(area.value, area.selectionStart, area.selectionEnd).at(-1);
       if (block) {
         e.preventDefault();
-        blockEditor.edit(block.kind === "table" ? "table" : "formula", block);
+        blockEditor.edit(kindOf(block), block);
         return;
       }
     }

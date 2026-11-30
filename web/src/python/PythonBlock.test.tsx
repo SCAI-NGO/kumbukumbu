@@ -73,12 +73,12 @@ const end = async (r: Result) => {
   await act(async () => fake.finish(r));
 };
 
-function show({ enabled = true, canWrite = true, onKeep = vi.fn() }: { enabled?: boolean; canWrite?: boolean; onKeep?: () => void } = {}) {
+function show({ enabled = true, canWrite = true, onKeep = vi.fn(), code = "1 / 0\n" }: { enabled?: boolean; canWrite?: boolean; onKeep?: () => void; code?: string } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(["session"], { pythonEnabled: enabled });
   return render(
     <QueryClientProvider client={client}>
-      <PythonBlock code={"1 / 0\n"} notePath="/Work/Budget.md" number={1} end={42} canWrite={canWrite} onKeep={onKeep} />
+      <PythonBlock code={code} notePath="/Work/Budget.md" number={1} end={42} canWrite={canWrite} onKeep={onKeep} />
     </QueryClientProvider>,
   );
 }
@@ -119,8 +119,15 @@ describe("a python block in Read mode", () => {
     expect(screen.getByRole("button", { name: "Run" })).toBeInTheDocument();
     expect(screen.getByText(/Python runs in your browser\./)).toHaveTextContent("Preview. Python runs in your browser. Tell us what you need");
     expect(screen.getByRole("link", { name: "Tell us what you need" })).toHaveAttribute("href", "https://github.com/SCAI-NGO/kumbukumbu/issues");
-    expect(screen.getByText("1 / 0")).toBeInTheDocument();
+    expect(document.querySelector("code.language-python")).toHaveTextContent("1 / 0");
     expect(screen.queryByRole("button", { name: "Restart" })).not.toBeInTheDocument();
+  });
+
+  it("highlights the code: a keyword gets a highlight class", async () => {
+    show({ code: "import math\nmath.pi  # a circle\n" });
+    expect(await screen.findByText("import")).toHaveClass("tok-keyword");
+    expect(screen.getByText("# a circle")).toHaveClass("tok-comment");
+    expect(document.querySelector("code.language-python")).toHaveTextContent("import math math.pi # a circle", { normalizeWhitespace: true });
   });
 
   it("Run becomes Stop while running and back", async () => {
@@ -291,7 +298,7 @@ describe("a python block in Read mode", () => {
 
   it("switched off shows code and the switched-off line", () => {
     show({ enabled: false });
-    expect(screen.getByText("1 / 0")).toBeInTheDocument();
+    expect(document.querySelector("code.language-python")).toHaveTextContent("1 / 0");
     expect(screen.getByText("Python isn't available here: switched off on this server.")).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
@@ -406,7 +413,7 @@ describe("a python block in Read mode", () => {
     await user.click(run());
     emit({ kind: "loaded" });
     emit({ kind: "value", text: "1" });
-    expect(screen.getByText("1")).toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Output of the block" })).getByText("1")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Keep output" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
     await end("done");

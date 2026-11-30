@@ -599,3 +599,29 @@ html {
     opacity: 0;
   }
 }
+
+/* Code, highlighted by Lezer's class names (classHighlighter): python blocks in Read mode and the code editor. The flag
+   colours, which every scheme sets for its own surface; a comment is italic too, so colour alone carries nothing. */
+.tok-keyword {
+  color: var(--flag-purple);
+}
+.tok-string,
+.tok-string2 {
+  color: var(--flag-green);
+}
+.tok-number,
+.tok-bool,
+.tok-atom {
+  color: var(--flag-yellow);
+}
+.tok-variableName.tok-definition,
+.tok-className {
+  color: var(--flag-blue);
+}
+.tok-comment {
+  color: var(--muted);
+  font-style: italic;
+}
+.tok-invalid {
+  color: var(--flag-red);
+}

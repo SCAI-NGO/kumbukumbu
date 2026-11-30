@@ -52,7 +52,7 @@ export default function MarkdownToolbar({
   /** Whether the templates' list is open, for the button's aria-expanded. */
   templatesOpen: boolean;
   /** Which kinds of block the caret is in. */
-  here: Record<BlockKind, boolean>;
+  here: Record<"table" | "formula", boolean>;
   onBlock(kind: BlockKind): void;
 }) {
   const keyboard = useVisualViewport();

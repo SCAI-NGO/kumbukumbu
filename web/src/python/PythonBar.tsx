@@ -3,7 +3,7 @@
 // polite live region. Shared by the block in Read mode and its block editor.
 import { useQuery } from "@tanstack/react-query";
 import { LoaderCircle, Play, RotateCcw, Square } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore, type Ref } from "react";
 import { sessionQuery } from "../api/publications";
 import { useRunner } from "../queries/fakeRunner";
 import type { FromWorker } from "./protocol";
@@ -62,6 +62,9 @@ function failureOf(traceback: string): string {
 
 export type Phase = "idle" | "waiting" | "loading" | "running";
 
+/** What a keyboard shortcut does through the bar: `run` starts a run as Run does, and is nothing while one goes. */
+export type BarControl = { run(): void };
+
 const noSession = () => () => {};
 
 /**
@@ -97,6 +100,7 @@ export function PythonBar({
   onMessage,
   onPhase,
   said,
+  control,
 }: {
   code: string;
   notePath: string;
@@ -106,6 +110,7 @@ export function PythonBar({
   onPhase?(phase: Phase): void;
   /** A sentence of the block (Keep output's answer) for the bar's live region, which is the block's only one. */
   said?: string;
+  control?: Ref<BarControl>;
 }) {
   const runner = useRunner();
   const runnerRef = useRef(runner);
@@ -191,6 +196,8 @@ export function PythonBar({
       announce(ended === "done" ? `Finished in ${seconds(ms ?? 0)} s` : failureOf(failure ?? ""));
     }
   };
+
+  useImperativeHandle(control, () => ({ run: () => void (phase === "idle" && run()) }));
 
   const restart = () => {
     session?.restart();

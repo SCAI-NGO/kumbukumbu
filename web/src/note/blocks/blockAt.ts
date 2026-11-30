@@ -6,13 +6,14 @@ import { containerPrefix, prepareMath, type Formula } from "../prepareMath";
 import { isClose, isOpen, MAX_LINES, readSettings } from "./tableSettings";
 
 /**
- * A block an editor can open (spec §3.2): a table's lines, or a formula's LaTeX between its dollars or fences.
+ * A block an editor can open (spec §3.2): a table's lines, a formula's LaTeX between its dollars or fences, or a python
+ * block's code between its fences (python preview spec §3.2).
  * `start` is past the prefix of the block's first line, and every line after it starts with `prefix`, which the editor
  * doesn't see (`blockText`) and the write puts back (`withPrefix`).
  */
-export type Block = { kind: "table" | "math-block" | "math-inline"; start: number; end: number; prefix: string };
+export type Block = { kind: "table" | "math-block" | "math-inline" | "python"; start: number; end: number; prefix: string };
 
-/** A block and the stretch of text where a caret is in it: a table's whole lines, a formula with its dollars or fences. */
+/** A block and the stretch of text where a caret is in it: a table's whole lines, a formula or code with its dollars or fences. */
 type Found = { block: Block; from: number; to: number };
 
 // Quote markers and indentation: what a block's lines can share. A list's marker belongs to its first line only.
@@ -52,22 +53,36 @@ function sharedPrefix(lines: string[]): string | null {
   return prefixes.every((p) => !p.slice(common.length).includes(">")) ? common : null;
 }
 
+/** A fenced block's lines: its opening fence, its closing one (null where its container or the note ends it) and its language. */
+type Fence = { open: number; close: number | null; language: string };
+
 // Fenced code, as its lines' container prefixes leave it; a fence ends with its container (a quote less deep).
 function codeLines(lines: string[]) {
-  let fence: { mark: string; size: number; depth: number } | null = null;
-  return lines.map((line) => {
+  let fence: (Fence & { mark: string; size: number; depth: number }) | null = null;
+  const fences: Fence[] = [];
+  const code = lines.map((line, i) => {
     const prefix = containerPrefix.exec(line)![0];
     const content = line.slice(prefix.length);
     if (fence && depthOf(prefix) < fence.depth) fence = null;
     if (fence) {
       const close = /^(`{3,}|~{3,})[ \t\r]*$/.exec(content);
-      if (close && close[1][0] === fence.mark && close[1].length >= fence.size) fence = null;
+      if (close && close[1][0] === fence.mark && close[1].length >= fence.size) {
+        fence.close = i;
+        fence = null;
+      }
       return true;
     }
     const open = codeFence.exec(content);
-    if (open) fence = { mark: open[1][0], size: open[1].length, depth: depthOf(prefix) };
+    if (open) {
+      // The info string's first word, as the renderer takes the language; a backtick fence's info has no backtick.
+      const info = content.slice(open[1].length).trim();
+      const language = open[1][0] === "`" && info.includes("`") ? "" : info.split(/[ \t]/)[0];
+      fence = { open: i, close: null, language, mark: open[1][0], size: open[1].length, depth: depthOf(prefix) };
+      fences.push(fence);
+    }
     return !!open;
   });
+  return { code, fences };
 }
 
 function find(source: string): Found[] {
@@ -117,7 +132,17 @@ function find(source: string): Found[] {
     }
   }
 
-  const code = codeLines(lines);
+  const { code, fences } = codeLines(lines);
+  for (const { open, close, language } of fences) {
+    // Only a closed block with code: an empty one has none to open, and one its container ends can't be written back exactly.
+    if ((language !== "python" && language !== "py") || close === null || close === open + 1) continue;
+    const prefix = sharedPrefix(lines.slice(open + 1, close));
+    if (prefix === null) continue;
+    const start = starts[open + 1] + Math.min(prefix.length, lines[open + 1].length);
+    const fence = starts[open] + containerPrefix.exec(lines[open])![0].length;
+    found.push({ block: { kind: "python", start, end: lineEnd(close - 1), prefix }, from: fence, to: lineEnd(close) });
+  }
+
   const split = (i: number) => {
     const prefix = quoteAndIndent.exec(lines[i])![0];
     return { prefix, content: lines[i].slice(prefix.length) };
