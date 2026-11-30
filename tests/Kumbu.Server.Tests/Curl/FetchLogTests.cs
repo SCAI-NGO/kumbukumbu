@@ -222,6 +222,67 @@ public sealed class FetchLogTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task The_sites_answer_says_her_fetches_of_the_last_7_days_and_the_last_one_s_app_and_vault()
+    {
+        var api = Api();
+        var ann = await RestClient.NewAsync(api);
+        var agent = await KeyAsync(ann, "claude", mayFetch: true, await ann.VaultIdAsync());
+        await AllowAsync(ann, "localhost");
+        var bob = await RestClient.NewAsync(api);
+        await AllowAsync(bob, "localhost");
+        var bobKey = await KeyAsync(bob, "bobs agent", mayFetch: true, await bob.VaultIdAsync());
+
+        await ShAsync(ann, agent, "curl https://localhost/old -o /Arbeit/old.csv");
+        await ShAsync(ann, agent, "curl https://localhost/a -o /Arbeit/a.csv");
+        await ShAsync(ann, agent, "curl https://localhost/b -o /Arbeit/b.csv");
+        await ShAsync(bob, bobKey, "curl https://localhost/e -o /Arbeit/e.csv");
+        var old = (await EntriesOfAsync(ann.User))[0];
+        await Fetches.UpdateOneAsync(d => d.Id == old.Id, Builders<FetchDocument>.Update.Set(d => d.At, DateTime.UtcNow.AddDays(-10)), cancellationToken: Ct);
+
+        var site = await SiteAsync(ann, "localhost");
+        Assert.Equal(3, site["uses"]!.GetValue<int>());
+        Assert.Equal(2, site["recentUses"]!.GetValue<int>());
+        Assert.Equal("claude", site["lastApp"]!.GetValue<string>());
+        Assert.Equal("Arbeit", site["lastVault"]!.GetValue<string>());
+
+        // The last without a vault: in none.
+        await ShAsync(ann, agent, "curl https://localhost/c");
+        site = await SiteAsync(ann, "localhost");
+        Assert.Equal(3, site["recentUses"]!.GetValue<int>());
+        Assert.Equal("claude", site["lastApp"]!.GetValue<string>());
+        Assert.Null(site["lastVault"]);
+    }
+
+    [Fact]
+    public async Task The_sites_answer_names_no_vault_she_can_no_longer_see()
+    {
+        var api = Api();
+        var ann = await RestClient.NewAsync(api);
+        var bob = await RestClient.NewAsync(api);
+        var teamId = await bob.VaultIdAsync();
+        await bob.ShareWithAsync(ann, "Team", MemberRole.Write, label: "Ann");
+        var agent = await KeyAsync(ann, "claude", mayFetch: true, teamId);
+        await AllowAsync(ann, "localhost");
+
+        await ShAsync(ann, agent, "curl https://localhost/t -o /Team/t.csv");
+        Assert.Equal("Team", (await SiteAsync(ann, "localhost"))["lastVault"]!.GetValue<string>());
+        await api.Services.GetRequiredService<Memberships>().LeaveAsync(ann.User.Id, await Share.MembershipOfAsync(app.Database, ann, teamId), Ct);
+
+        var site = await SiteAsync(ann, "localhost");
+        Assert.Equal(1, site["recentUses"]!.GetValue<int>());
+        Assert.Null(site["lastVault"]);
+        Assert.Null(site["lastApp"]);
+    }
+
+    /// <summary>The site of <paramref name="user"/>'s whose first host is <paramref name="host"/>, as the sites' answer gives it.</summary>
+    private static async Task<System.Text.Json.Nodes.JsonNode> SiteAsync(RestClient user, string host)
+    {
+        using var response = await user.GetAsync("/api/account/fetch-sites");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await RestClient.JsonAsync(response))["sites"]!.AsArray().Single(s => s!["hosts"]![0]!.GetValue<string>() == host)!;
+    }
+
+    [Fact]
     public async Task Entries_go_after_90_days_by_a_ttl_index()
     {
         var api = Api();

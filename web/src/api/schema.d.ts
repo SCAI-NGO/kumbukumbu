@@ -2648,6 +2648,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vaults/{vault}/fetches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    days?: number | string;
+                };
+                header?: never;
+                path: {
+                    vault: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FetchLogView"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/account/favourites": {
         parameters: {
             query?: never;
@@ -13829,6 +13895,23 @@ export interface components {
         FetchAnyHostRequest: {
             on: boolean;
         };
+        FetchEntryView: {
+            /** Format: date-time */
+            at: string;
+            person: string;
+            app: string;
+            source: null | string;
+            host: string;
+            path: string;
+            target: null | string;
+            status: string;
+            /** Format: int64 */
+            bytes: number | string;
+            /** Format: int64 */
+            durationMs: number | string;
+            contentType: null | string;
+            sniffed: null | string;
+        };
         FetchHeaderRequest: {
             name: string;
             prefix?: null | string;
@@ -13840,6 +13923,12 @@ export interface components {
             name: string;
             prefix: string;
             lastFour: string;
+        };
+        FetchLogView: {
+            /** Format: int32 */
+            days: number | string;
+            summary: components["schemas"]["FetchSummaryView"][];
+            entries: components["schemas"]["FetchEntryView"][];
         };
         FetchSiteRequest: {
             hosts: string[];
@@ -13861,6 +13950,21 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             headers: components["schemas"]["FetchHeaderView"][];
+            /** Format: int32 */
+            uses: number | string;
+            /** Format: int32 */
+            recentUses: number | string;
+            lastApp: null | string;
+            lastVault: null | string;
+        };
+        FetchSummaryView: {
+            /** Format: int32 */
+            count: number | string;
+            person: string;
+            app: string;
+            source: null | string;
+            /** Format: date-time */
+            last: string;
         };
         FileConflictView: {
             error: string;

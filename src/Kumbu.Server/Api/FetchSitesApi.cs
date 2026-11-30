@@ -11,10 +11,12 @@ namespace Kumbu.Server.Api;
 public sealed record FetchHeaderView(string Id, string Name, string Prefix, string LastFour);
 
 /// <summary>A site: <c>hosts</c> as kept (lower case, punycode, <c>*.</c> for subdomains, <c>:port</c> when not 443),
-/// <c>prefixes</c> (none for the whole host), <c>label</c>, <c>createdAt</c>, <c>headers</c> masked, and <c>uses</c>: how
-/// many of her own fetches used it in the fetch log's 90 days, over every vault (design §7).</summary>
+/// <c>prefixes</c> (none for the whole host), <c>label</c>, <c>createdAt</c>, <c>headers</c> masked, and her own fetches
+/// with it, over every vault (design §6.1, §7): <c>uses</c> in the fetch log's 90 days, <c>recentUses</c> in the last 7,
+/// and the last one's <c>lastApp</c> and <c>lastVault</c> (her name for it; none for no vault, or one she no longer has).</summary>
 public sealed record FetchSiteView(
-    string Id, IReadOnlyList<string> Hosts, IReadOnlyList<string> Prefixes, string? Label, DateTimeOffset CreatedAt, IReadOnlyList<FetchHeaderView> Headers, int Uses);
+    string Id, IReadOnlyList<string> Hosts, IReadOnlyList<string> Prefixes, string? Label, DateTimeOffset CreatedAt, IReadOnlyList<FetchHeaderView> Headers,
+    int Uses, int RecentUses, string? LastApp, string? LastVault);
 
 /// <summary>Her sites. <c>unopenable</c>: she has sites this server can no longer open (its curl key changed), so none are
 /// listed and none used until she adds them again. <c>anyHostOffered</c>: whether this server lets her allow any public
@@ -61,18 +63,18 @@ public static class FetchSitesApi
             : ApiErrors.Result(StatusCodes.Status404NotFound, "Not found.");
 
     private static async Task<Ok<FetchSitesView>> ListAsync(RequestCaller caller, FetchSites sites, FetchLog log, IOptions<KumbuOptions> options, CancellationToken ct) =>
-        TypedResults.Ok(View(await sites.ReadAsync(caller.User!.Id, ct), await log.UsesAsync(caller.User!.Id, ct), options.Value));
+        TypedResults.Ok(View(await sites.ReadAsync(caller.User!.Id, ct), await log.UsageAsync(caller, ct), options.Value));
 
     private static async Task<Created<FetchSiteView>> AddAsync(FetchSiteRequest body, RequestCaller caller, FetchSites sites, CancellationToken ct)
     {
         var site = await sites.AddAsync(caller.User!.Id, Input(body), ct);
-        return TypedResults.Created($"/api/account/fetch-sites/{site.Id}", View(site, 0));
+        return TypedResults.Created($"/api/account/fetch-sites/{site.Id}", View(site, SiteUsage.None));
     }
 
     private static async Task<Ok<FetchSiteView>> EditAsync(string id, FetchSiteRequest body, RequestCaller caller, FetchSites sites, FetchLog log, CancellationToken ct)
     {
         var site = await sites.EditAsync(caller.User!.Id, id, Input(body), ct) ?? throw ApiErrors.NotFound(NoSuchSiteSentence);
-        return TypedResults.Ok(View(site, (await log.UsesAsync(caller.User!.Id, ct)).GetValueOrDefault(site.Id)));
+        return TypedResults.Ok(View(site, (await log.UsageAsync(caller, ct)).GetValueOrDefault(site.Id, SiteUsage.None)));
     }
 
     private static async Task<NoContent> RemoveAsync(string id, RequestCaller caller, FetchSites sites, CancellationToken ct) =>
@@ -83,16 +85,16 @@ public static class FetchSitesApi
     {
         if (!options.Value.Curl.AnyHost) throw ApiErrors.NotFound(AnyHostNotOfferedSentence);
         await sites.SetAnyHostAsync(caller.User!.Id, body.On, ct);
-        return TypedResults.Ok(View(await sites.ReadAsync(caller.User!.Id, ct), await log.UsesAsync(caller.User!.Id, ct), options.Value));
+        return TypedResults.Ok(View(await sites.ReadAsync(caller.User!.Id, ct), await log.UsageAsync(caller, ct), options.Value));
     }
 
     private static SiteInput Input(FetchSiteRequest body) =>
         new(body.Hosts, body.Prefixes ?? [], body.Label, [.. (body.Headers ?? []).Select(h => new HeaderInput(h.Id, h.Name, h.Prefix ?? "", h.Value))]);
 
-    private static FetchSitesView View(FetchSitesState state, IReadOnlyDictionary<string, int> uses, KumbuOptions options) =>
-        new([.. state.Sites.Select(s => View(s, uses.GetValueOrDefault(s.Id)))], state.Unopenable, options.Curl.AnyHost, state.AnyHost);
+    private static FetchSitesView View(FetchSitesState state, IReadOnlyDictionary<string, SiteUsage> usage, KumbuOptions options) =>
+        new([.. state.Sites.Select(s => View(s, usage.GetValueOrDefault(s.Id, SiteUsage.None)))], state.Unopenable, options.Curl.AnyHost, state.AnyHost);
 
-    private static FetchSiteView View(Site site, int uses) =>
+    private static FetchSiteView View(Site site, SiteUsage usage) =>
         new(site.Id, site.Hosts, site.Prefixes, site.Label, new DateTimeOffset(site.CreatedAt, TimeSpan.Zero),
-            [.. site.Headers.Select(h => new FetchHeaderView(h.Id, h.Name, h.Prefix, h.Masked.LastFour))], uses);
+            [.. site.Headers.Select(h => new FetchHeaderView(h.Id, h.Name, h.Prefix, h.Masked.LastFour))], usage.Uses, usage.Recent, usage.LastApp, usage.LastVault);
 }

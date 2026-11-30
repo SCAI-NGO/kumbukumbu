@@ -86,15 +86,31 @@ public sealed class FetchLog(IMongoDatabase db, CurlKey key, VaultCatalog catalo
     private static string? In(VaultAccess? access, VaultPath? path) =>
         access is not null && path is not null && path.Vault == access.Name ? access.ToVault(path).Value : null;
 
-    /// <summary>How many of her own fetches used each of her sites, over every vault and none: for the settings' usage line.</summary>
-    public async Task<IReadOnlyDictionary<string, int>> UsesAsync(string userId, CancellationToken ct)
+    /// <summary>For the settings' usage line, of her own fetches with each of her sites, over every vault and none: how
+    /// many in the log's 90 days, how many in the last 7, and the last one's app and vault, by her name for it; neither
+    /// for a vault she no longer has, whose key would open the app's name.</summary>
+    public async Task<IReadOnlyDictionary<string, SiteUsage>> UsageAsync(RequestCaller caller, CancellationToken ct)
     {
+        var me = caller.User!.Id;
+        var since = time.GetUtcNow().UtcDateTime.AddDays(-7);
         var f = Builders<FetchDocument>.Filter;
         var groups = await Docs.Aggregate()
-            .Match(f.Eq(d => d.User, userId) & f.Ne(d => d.Site, null))
-            .Group(d => d.Site, g => new { Site = g.Key, Count = g.Count() })
+            .Match(f.Eq(d => d.User, me) & f.Ne(d => d.Site, null))
+            .SortByDescending(d => d.At)
+            .Group(d => d.Site, g => new { Site = g.Key, Count = g.Count(), Recent = g.Sum(d => d.At >= since ? 1 : 0), Last = g.First() })
             .ToListAsync(ct);
-        return groups.ToDictionary(g => g.Site!, g => g.Count, StringComparer.Ordinal);
+        if (groups.Count == 0) return new Dictionary<string, SiteUsage>(StringComparer.Ordinal);
+        var vaults = (await caller.OpenVaultsAsync(ct)).ToDictionary(a => a.Id, StringComparer.Ordinal);
+        return groups.ToDictionary(
+            g => g.Site!,
+            g =>
+            {
+                VaultAccess? access = null;
+                if (g.Last.Vault is { } vault && !vaults.TryGetValue(vault, out access)) return new SiteUsage(g.Count, g.Recent, null, null);
+                var app = Open(access, g.Last, AppContext, g.Last.App) is { } name ? Encoding.UTF8.GetString(name) : null;
+                return new SiteUsage(g.Count, g.Recent, app, access?.Name);
+            },
+            StringComparer.Ordinal);
     }
 
     /// <summary>The entries <paramref name="query"/> asks for that <paramref name="caller"/> may see, counted by person,
@@ -398,6 +414,13 @@ public sealed class FetchLog(IMongoDatabase db, CurlKey key, VaultCatalog catalo
 
         public Task<IReadOnlyList<FetchLogEntry>> ListAsync(FetchLogQuery query, int limit, CancellationToken ct) => log.ListAsync(caller, query, limit, ct);
     }
+}
+
+/// <summary>Her fetches with one of her sites (<see cref="FetchLog.UsageAsync"/>): <c>Uses</c> over the log's 90 days,
+/// <c>Recent</c> over the last 7; the last one's app, and vault by her name for it, where she can see them.</summary>
+public sealed record SiteUsage(int Uses, int Recent, string? LastApp, string? LastVault)
+{
+    public static readonly SiteUsage None = new(0, 0, null, null);
 }
 
 /// <summary>What is sealed of an entry: paths as the vault stores them.</summary>
