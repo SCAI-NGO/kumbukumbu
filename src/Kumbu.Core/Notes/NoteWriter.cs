@@ -26,7 +26,11 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
     public const int MaxBytes = 1_048_576;
     public const int HistoryLimit = 10;
     public const int MaxMessage = 200;
-    private const string MessageNotKept = "\nmessage not kept: an SVG's or a skill file's history keeps no messages";
+    private const string MessageNotKept = "\nmessage not kept: a file's history keeps no messages, only a note's";
+
+    /// <summary>What <c>write</c> keeps, for the refusal of any other name.</summary>
+    private static readonly string WriteKeeps =
+        $"write keeps notes, SVGs, data files ({string.Join(", ", AttachmentFormat.DataExtensions)}) and a skill's text files, and other files are uploaded (the upload tool)";
     public static readonly TimeSpan TrashRetention = TimeSpan.FromDays(30);
 
     /// <summary>
@@ -154,10 +158,16 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
         if (!TryParse(tool, pathText, out var path, out var error)) return error;
         var skillsVault = await store.SkillsVaultAsync(ct);
         // A text file in a skill is an attachment of the text kind, written as given; so is an SVG, an image an agent
-        // draws, looks at with img and draws again (spec 2026-11-17).
-        if (AttachmentFormat.ForPath(path, skillsVault) is { } kept && (kept.Kind == AttachmentKind.Text || kept == AttachmentFormat.Svg))
+        // draws, looks at with img and draws again (spec 2026-11-17), and a data file, a file kept as text (ADR 0061).
+        if (AttachmentFormat.ForPath(path, skillsVault) is { } kept && (kept.Kind == AttachmentKind.Text || kept == AttachmentFormat.Svg || IsDataFile(kept, path)))
         {
             if (ForAttachments() is not { } files) return ShellResult.Error($"{tool}: {path.Name}: this server keeps no files besides notes") with { Kind = ShellErrorKind.Invalid };
+            // With a NUL byte, a file would be kept as bytes, out of reach of what reads text.
+            if (kept == AttachmentFormat.File && content.Contains('\0'))
+            {
+                return ShellResult.Error($"{tool}: {path.Name} contains a NUL byte; write keeps text only") with { Kind = ShellErrorKind.Invalid };
+            }
+
             var (written, stored) = await files.WriteAsync(path.Value, Encoding.UTF8.GetBytes(content), null, version, ct);
             if (written.IsError)
             {
@@ -643,10 +653,14 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
         FolderMarker.Is(path) ? ShellResult.Error($"{tool}: {path.Value}: No such file or directory")
         : AttachmentFormat.ForPath(path, skillsVault)?.Kind == AttachmentKind.Text ? ShellResult.Error($"{tool}: {path.Name} is a text file in a skill; replace it whole with write")
         : AttachmentFormat.ForPath(path, skillsVault) == AttachmentFormat.Svg ? ShellResult.Error($"{tool}: {path.Name} is an SVG; replace it whole with write")
+        : AttachmentFormat.ForPath(path, skillsVault) is { } kept && IsDataFile(kept, path) ? ShellResult.Error($"{tool}: {path.Name} is a data file; replace it whole with write")
         : AttachmentFormat.ForPath(path, skillsVault) == AttachmentFormat.File ? ShellResult.Error(tool == "write"
-            ? $"{tool}: {path.Value}: note names end in .md; write keeps notes, SVGs and a skill's text files, and other files are uploaded (the upload tool)"
+            ? $"{tool}: {path.Value}: note names end in .md; {WriteKeeps}"
             : $"{tool}: {path.Value}: note names end in .md; {tool} changes notes only")
         : path.IsAttachment ? ShellResult.Error($"{tool}: {path.Name} is an attachment; text tools can't change it") : null;
+
+    /// <summary>Whether a path kept as <paramref name="kept"/> is a data file: a file under a data extension (ADR 0061).</summary>
+    private static bool IsDataFile(AttachmentFormat kept, VaultPath path) => kept == AttachmentFormat.File && AttachmentFormat.IsDataName(path.Name);
 
     private static ShellResult? TooLarge(string tool, string content)
     {

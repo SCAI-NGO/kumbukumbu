@@ -63,6 +63,13 @@ public sealed record AttachmentFormat(string Extension, string MediaType, Attach
         ".py", ".sh", ".js", ".mjs", ".ts", ".json", ".yaml", ".yml", ".toml", ".txt", ".csv", ".xml", ".html", ".css", ".svg",
     ];
 
+    /// <summary>The extensions of data files <c>write</c> keeps anywhere, as text (case-insensitive; ADR 0061): what an agent
+    /// without a shell hands the data pipeline (<c>csv</c>, tables, Python). Scripts and pages stay in a skill's folder.</summary>
+    public static IReadOnlyList<string> DataExtensions { get; } = [".csv", ".tsv", ".json", ".jsonl", ".txt", ".yaml", ".yml", ".toml", ".xml"];
+
+    /// <summary>Whether <paramref name="name"/> ends in one of <see cref="DataExtensions"/>.</summary>
+    public static bool IsDataName(string name) => DataExtensions.Any(e => name.EndsWith(e, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>The extension-less names of text files a skill's folder keeps (case-insensitive).</summary>
     public static IReadOnlySet<string> TextNames { get; } = new HashSet<string>(
         ["LICENSE", "LICENCE", "COPYING", "NOTICE", "AUTHORS", "CHANGELOG", "README", "Makefile", "Dockerfile"], StringComparer.OrdinalIgnoreCase);

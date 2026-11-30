@@ -70,14 +70,14 @@ public sealed class TextAttachmentTests
         var replaced = await writer.WriteAsync("/Skills/pdf/run.py", "print(2)\n", created.Version!.Token, Ct, message: "print two");
 
         Assert.False(replaced.IsError, replaced.Output);
-        Assert.Equal("wrote /Skills/pdf/run.py\nmessage not kept: an SVG's or a skill file's history keeps no messages", replaced.Output);
+        Assert.Equal("wrote /Skills/pdf/run.py\nmessage not kept: a file's history keeps no messages, only a note's", replaced.Output);
     }
 
     [Fact]
     public async Task Write_outside_a_skill_folder_answers_as_before()
     {
         var (_, writer, _, _) = Make();
-        Assert.Equal("write: /Work/run.py: note names end in .md; write keeps notes, SVGs and a skill's text files, and other files are uploaded (the upload tool)", (await writer.WriteAsync("/Work/run.py", "x", null, Ct)).Output);
+        Assert.Equal("write: /Work/run.py: note names end in .md; write keeps notes, SVGs, data files (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml) and a skill's text files, and other files are uploaded (the upload tool)", (await writer.WriteAsync("/Work/run.py", "x", null, Ct)).Output);
     }
 
     [Fact]
@@ -115,8 +115,8 @@ public sealed class TextAttachmentTests
         var (store, writer, _, _) = Make(skillsVault: null);
         var work = await writer.WriteAsync("/Work/x/run.py", "print(1)\n", null, Ct);
         var skills = await writer.WriteAsync("/Skills/x/run.py", "print(1)\n", null, Ct);
-        Assert.Equal("write: /Work/x/run.py: note names end in .md; write keeps notes, SVGs and a skill's text files, and other files are uploaded (the upload tool)", work.Output);
-        Assert.Equal("write: /Skills/x/run.py: note names end in .md; write keeps notes, SVGs and a skill's text files, and other files are uploaded (the upload tool)", skills.Output);
+        Assert.Equal("write: /Work/x/run.py: note names end in .md; write keeps notes, SVGs, data files (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml) and a skill's text files, and other files are uploaded (the upload tool)", work.Output);
+        Assert.Equal("write: /Skills/x/run.py: note names end in .md; write keeps notes, SVGs, data files (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml) and a skill's text files, and other files are uploaded (the upload tool)", skills.Output);
         Assert.Null(await store.GetAttachmentAsync(P("/Skills/x/run.py"), Ct));
     }
 
@@ -128,7 +128,7 @@ public sealed class TextAttachmentTests
         var (store, writer, _, _) = Make(skillsVault: "Tools");
         var written = await writer.WriteAsync(path, "print(1)\n", null, Ct);
         Assert.True(written.IsError, written.Output);
-        Assert.Equal($"write: {path}: note names end in .md; write keeps notes, SVGs and a skill's text files, and other files are uploaded (the upload tool)", written.Output);
+        Assert.Equal($"write: {path}: note names end in .md; write keeps notes, SVGs, data files (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml) and a skill's text files, and other files are uploaded (the upload tool)", written.Output);
         Assert.Null(await store.GetAttachmentAsync(P(path), Ct));
         Assert.Null(await store.GetAsync(P(path), Ct));
     }

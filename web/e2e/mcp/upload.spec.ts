@@ -208,8 +208,8 @@ test("upload: the tool's description says what it is for, the two steps and what
   expect(tools.find((t) => t.name === "upload")?.description).toBe(
     [
       "Put a file into a vault of Kumbu² (a Markdown second brain; read it with the sh tool): any file, an image, a",
-      "PDF, a spreadsheet, a CSV. Notes and a skill's text files are written with the write tool, an SVG with",
-      "either tool; everything else is uploaded here. Two steps:",
+      "PDF, a spreadsheet. Notes, data files (.csv, .json and the like) and a skill's text files are written with",
+      "the write tool, an SVG or a data file with either tool; everything else is uploaded here. Two steps:",
       "",
       "1. Call upload with the path the file is to have, e.g. /Work/images/diagram.png (the vault must exist and you",
       "   need write access). It answers a one-time URL and a curl line.",
