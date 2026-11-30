@@ -774,6 +774,8 @@ export class Evaluator {
     const times = methodName === "contains" || methodName === "containsAll" || methodName === "containsAny" ? Math.max(1, args.length)
       // A comparison costs less than a step: a quarter. A median sorts the numbers.
       : methodName === "sort" || methodName === "median" ? 1 + Math.floor(Math.floor(Math.log2(items + 1)) / 4)
+      // These go through a text character by character, at some four times the cost of reading it: measured.
+      : (methodName === "title" || methodName === "reverse" || methodName === "split") && target.kind === "text" ? 4
       : 1;
     const calendar = methodName === "format" || methodName === "relative" || methodName === "toFixed" ? CALENDAR : 0;
     this.step((items + work(target)) * times + args.reduce((sum, a) => sum + work(a), 0) + calendar, at);
@@ -894,15 +896,20 @@ export class Evaluator {
         const file = this.vault(scope).file(target.path);
         switch (methodName) {
           case "asFile": return file === null ? NULL : fileValue(file);
-          case "linksTo": return file === null ? booleanValue(false) : bool(this.linksTo(file, argument(0), scope));
+          case "linksTo": return file === null ? booleanValue(false) : bool(this.linksTo(file, argument(0), scope, at));
           default: return missing();
         }
       }
       case "file":
         switch (methodName) {
           case "asLink": return linkValue(target.note.path, argument(0).kind === "null" ? null : display(argument(0)));
-          case "hasLink": return bool(this.linksTo(target.note, argument(0), scope));
-          case "hasTag": return booleanValue(args.some((a) => a.kind === "text" && hasTag(target.note, a.text)));
+          case "hasLink": return bool(this.linksTo(target.note, argument(0), scope, at));
+          case "hasTag": {
+            // The note's tags are read once for each tag asked for, as a list's items are: a step for each 64.
+            const asked = args.flatMap((a) => (a.kind === "text" ? [a.text] : []));
+            this.step(Math.floor((target.note.tags.length * asked.length) / 64), at);
+            return booleanValue(asked.some((tag) => hasTag(target.note, tag)));
+          }
           case "inFolder": return bool(textArgument(0) === null ? null : inFolder(target.note.path, textArgument(0)!));
           case "hasProperty": return bool(textArgument(0) === null ? null : target.note.properties.values.has(textArgument(0)!));
           default: return missing();
@@ -915,8 +922,9 @@ export class Evaluator {
     }
   }
 
-  // Whether the note links to a file, a link's file or a path read as a link from it; null for anything else.
-  private linksTo(note: QueryNote, other: Value, scope: Scope): boolean | null {
+  // Whether the note links to a file, a link's file or a path read as a link from it; null for anything else. Its links
+  // are read as a list's items are: a step for each 64.
+  private linksTo(note: QueryNote, other: Value, scope: Scope, at: Expr): boolean | null {
     const vault = this.vault(scope);
     let path: string | null;
     switch (other.kind) {
@@ -930,7 +938,10 @@ export class Evaluator {
       }
       default: path = null;
     }
-    return path === null ? null : vault.linksOf(note).some((l) => l.path === path);
+    if (path === null) return null;
+    const links = vault.linksOf(note);
+    this.step(Math.floor(links.length / 64), at);
+    return links.some((l) => l.path === path);
   }
 }
 
@@ -1136,8 +1147,10 @@ function replace(text: string, pattern: Value, replacement: Value, at: Expr, sea
   let result = "";
   let done = 0;
   for (const found of matches(text, pattern, pattern.kind === "text" || pattern.global, at, search)) {
-    result += text.slice(done, found.index) + substitute(replacement.text, text, found);
-    if (result.length > MAX_SIZE) throw tooLarge(at);
+    result += text.slice(done, found.index);
+    const by = substitute(replacement.text, text, found, MAX_SIZE - result.length);
+    if (by === null) throw tooLarge(at);
+    result += by;
     done = found.index + found.text.length;
   }
   return textValue(result + text.slice(done));
@@ -1145,10 +1158,12 @@ function replace(text: string, pattern: Value, replacement: Value, at: Expr, sea
 
 const isDigit = (c: string | undefined) => c !== undefined && c >= "0" && c <= "9";
 
-// JavaScript's GetSubstitution: $$, $&, $`, $', $1 to $99 and $<name>; anything else stays as written.
-function substitute(template: string, text: string, found: Found): string {
+// JavaScript's GetSubstitution: $$, $&, $`, $', $1 to $99 and $<name>; anything else stays as written. Null, with the
+// rest left out, once it grows past room: looked at before each part, as $' alone may be the whole text.
+function substitute(template: string, text: string, found: Found, room: number): string | null {
   let into = "";
   for (let i = 0; i < template.length; i++) {
+    if (into.length > room) return null;
     const next = template[i + 1];
     if (template[i] !== "$" || next === undefined) {
       into += template[i];
@@ -1176,7 +1191,7 @@ function substitute(template: string, text: string, found: Found): string {
     }
     i++;
   }
-  return into;
+  return into.length > room ? null : into;
 }
 
 // JavaScript's split: by a text (the empty one splits every character) or a regular expression, whose groups join the
@@ -1316,9 +1331,10 @@ export function uniqueKey(v: Value): string {
 // A tag holds its nested tags: "project" finds #project/kumbu, not #projects.
 function hasTag(note: QueryNote, tag: string): boolean {
   const wanted = foldCase(`#${tag.replace(/^#+/, "")}`);
+  const nested = `${wanted}/`;
   return note.tags.some((t) => {
     const folded = foldCase(t);
-    return folded === wanted || folded.startsWith(`${wanted}/`);
+    return folded === wanted || folded.startsWith(nested);
   });
 }
 
