@@ -32,4 +32,12 @@ describe("a table's chart settings", () => {
   it("leaves out an empty title and a missing x", () => {
     expect(writeChart({ type: "bar", title: "", x: null, series: [] })).toEqual(["chart:", "  type: bar"]);
   });
+
+  it("reads and writes the value axis's own ends, an end that isn't a number left to the data", () => {
+    const lines = ["chart:", "  type: line", "  y:", "    min: 0", "    max: 12.5"];
+    expect(readChart(lines)).toEqual({ type: "line", title: "", x: null, series: [], y: { min: 0, max: 12.5 } });
+    expect(writeChart(readChart(lines))).toEqual(lines);
+    expect(readChart(["chart:", "  type: bar", "  y:", "    min: low", "    max: -3"]).y).toEqual({ max: -3 });
+    expect(readChart(["chart:", "  type: bar", "  y:", "    min: low"]).y).toBeUndefined();
+  });
 });

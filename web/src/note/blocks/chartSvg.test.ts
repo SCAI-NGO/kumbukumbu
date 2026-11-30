@@ -59,6 +59,9 @@ describe("a chart drawn as SVG", () => {
     // The second point is a ninth of the way along, not half: x isn't evenly spaced.
     expect((xs[1] - xs[0]) / (xs[2] - xs[0])).toBeCloseTo(1 / 9, 5);
     expect(d.querySelector("[data-axis=x]")!.textContent).toContain("Mar 1, 2026");
+    // Ticks fall on whole days, none labelled twice.
+    const days = [...d.querySelectorAll("[data-axis=x] text")].map((t) => t.textContent).slice(0, -1);
+    expect(days).toEqual(["Mar 1, 2026", "Mar 4, 2026", "Mar 7, 2026", "Mar 10, 2026"]);
     expect(d.querySelectorAll("[data-legend]").length).toBe(0);
   });
 
@@ -71,6 +74,27 @@ describe("a chart drawn as SVG", () => {
 
   it("says so where there is nothing to draw", () => {
     expect(renderChart({ ...bar, series: [] }, { locale: "en" })).toContain("No numbers to draw");
+  });
+
+  it("says why it draws nothing and how to fix it, in the picture and in words", () => {
+    const empty = { ...bar, series: [], empty: { reason: "No series chosen", fix: "Tick a column of numbers under Series." } };
+    const d = doc(renderChart(empty, { locale: "en" }));
+    expect(d.querySelector("[data-empty]")!.textContent).toBe("No series chosen");
+    expect(d.documentElement.textContent).toContain("Tick a column of numbers under Series.");
+    expect(describePlot(empty)).toBe("Bar chart with nothing to draw: No series chosen. Tick a column of numbers under Series.");
+  });
+
+  it("spans the value axis from the ends the person set, the marks past them clipped", () => {
+    const labels = (p: Plot) => [...doc(renderChart(p, { locale: "en" })).querySelectorAll("[data-axis=y] text")].map((t) => t.textContent);
+    expect(labels({ ...bar, y: { min: 0, max: 10 } })).toEqual(["€0", "€2", "€4", "€6", "€8", "€10"]);
+    // An end that isn't a round tick is labelled too.
+    expect(labels({ ...bar, y: { min: 0, max: 10.5 } })).toEqual(["€0", "€2", "€4", "€6", "€8", "€10.5"]);
+    // One end set, the other the data's own.
+    expect(labels({ ...bar, y: { max: 20 } })).toEqual(["-€5", "€0", "€5", "€10", "€15", "€20"]);
+    expect(labels({ ...bar, y: { min: 2 } })).toEqual(["€2", "€2.5", "€3", "€3.5", "€4", "€4.5", "€5"]);
+    // Ends that would turn the axis around are the data's.
+    expect(labels({ ...bar, y: { min: 10, max: 0 } })).toEqual(labels(bar));
+    expect(renderChart({ ...bar, y: { min: 2 } }, { locale: "en" })).toMatch(/<svg x="[\d.]+" y="[\d.]+" width="[\d.]+" height="[\d.]+" viewBox="[^"]+" overflow="hidden"><rect data-mark="bar"/);
   });
 
   it("describes the chart in words", () => {

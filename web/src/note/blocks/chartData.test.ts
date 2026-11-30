@@ -57,6 +57,44 @@ describe("a chart's data from its table", () => {
   });
 });
 
+describe("an xy chart over dates written without a date format", () => {
+  const fun = (dates: string[]) => `| Task | Date | Fun |\n|---|---|---|\n${dates.map((d, i) => `| t${i} | ${d} | ${10 + i} |`).join("\n")}`;
+  const xy = 'chart:\n  type: xy\n  x: Date\n  series:\n    Fun: ""';
+
+  it("reads dates as people write them with dots, day first, and ISO dates, as time", () => {
+    for (const dates of [["29.11.2026", "30.11.2026", "1.12.2026"], ["2026-11-29", "2026-11-30", "2026-12-01"]]) {
+      const plot = plotOf(table(xy, fun(dates)));
+      expect(plot).toMatchObject({ x: { name: "Date", format: "date" } });
+      expect(plot.empty).toBeUndefined();
+      expect(plot.type === "xy" && plot.series[0].points).toEqual([[Date.UTC(2026, 10, 29), 10], [Date.UTC(2026, 10, 30), 11], [Date.UTC(2026, 11, 1), 12]]);
+    }
+  });
+
+  it("first guesses an xy chart over such a column", () => {
+    const g = guessChart(parseTable(fun(["29.11.2026", "30.11.2026"])));
+    expect(g.chart).toEqual({ type: "xy", title: "" });
+    expect(g.columns.map((c) => c.chart)).toEqual([undefined, "x", PALETTE[0]]);
+  });
+
+  it("says why it draws nothing, and what to do about it", () => {
+    expect(plotOf(table(xy, fun(["soon", "later"]))).empty).toEqual({
+      reason: "X axis “Date” has no numbers or dates",
+      fix: "Write dates as 2026-11-29 or 29.11.2026, or choose another X axis.",
+    });
+    expect(plotOf(table('chart:\n  type: xy\n  x: Date\n  series:\n    Task: ""', fun(["29.11.2026"]))).empty?.reason).toBe("“Task” has no numbers");
+    expect(plotOf(table("chart:\n  type: line\n  x: Date", fun(["29.11.2026"]))).empty?.reason).toBe("No series chosen");
+    expect(plotOf(table('chart:\n  type: pie\n  x: Date\n  series:\n    Task: ""', fun(["x"]))).empty?.reason).toBe("“Task” has no numbers above zero");
+  });
+
+  it("leaves a date that isn't one, or a date with slashes, out", () => {
+    expect(plotOf(table(xy, fun(["31.02.2026", "01/02/2026"]))).empty?.reason).toBe("X axis “Date” has no numbers or dates");
+  });
+
+  it("passes the value axis's own ends on", () => {
+    expect(plotOf(table('chart:\n  type: xy\n  x: Date\n  y:\n    min: 0\n  series:\n    Fun: ""', fun(["29.11.2026"])))).toMatchObject({ y: { min: 0 } });
+  });
+});
+
 describe("a first chart for a table without one", () => {
   it("takes the first column that isn't numbers as x, and every numeric column as a series", () => {
     const t = parseTable("| n | Month | Sales | Note |\n|---|---|---|---|\n| 1 | Jan | 3.5 | ok |\n| 2 | Feb | -1 | |");

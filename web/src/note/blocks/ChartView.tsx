@@ -6,9 +6,8 @@ import { errorText } from "../../api/error-text";
 import { folderOf, inVault, vaultOf } from "../../api/paths";
 import { putFile } from "../../upload/putFile";
 import { guessChart, PALETTE, plotOf, type Plot } from "./chartData";
-import { CHART_TYPES, type ChartType } from "./chartSettings";
-import { describePlot, renderChart } from "./chartSvg";
-import { formatCell } from "./columnFormats";
+import { CHART_TYPES, rangeOf, type ChartType, type YRange } from "./chartSettings";
+import { describePlot, renderChart, show as showValue } from "./chartSvg";
 import { setChart, setColumnChart, type Table } from "./tableModel";
 
 /** The chart's size in the editor and in an export; a PNG is drawn at twice it. */
@@ -49,7 +48,7 @@ async function pngOf(svg: string): Promise<Blob> {
 
 /** The chart's data as a table, the text alternative to its picture (spec §6). */
 function DataTable({ plot, locale }: { plot: Plot; locale: string }) {
-  const show = (v: number | null, format: string) => (v === null ? "" : (formatCell(String(v), format, locale) ?? String(v)));
+  const show = (v: number | null, format: string) => (v === null ? "" : showValue(v, format, locale));
   const head = (cells: string[]) => (
     <tr>
       {cells.map((c, i) => (
@@ -83,6 +82,51 @@ function DataTable({ plot, locale }: { plot: Plot; locale: string }) {
       <thead>{head(header)}</thead>
       <tbody>{body(rows)}</tbody>
     </table>
+  );
+}
+
+const bound = /^-?\d+([.,]\d+)?$/;
+
+/**
+ * The value axis's ends: empty is the data's own (auto). An end is kept as typed until it is a number, with a decimal
+ * point or comma; an end that would turn the axis around says so, and the chart leaves both to the data.
+ */
+function YAxis({ range, onChange }: { range: YRange | undefined; onChange(next: YRange | undefined): void }) {
+  const [typed, setTyped] = useState<{ min: string; max: string } | null>(null);
+  const text = typed ?? { min: range?.min?.toString() ?? "", max: range?.max?.toString() ?? "" };
+  const change = (end: "min" | "max", value: string) => {
+    const next = { ...text, [end]: value };
+    setTyped(next);
+    const read = (v: string) => (bound.test(v.trim()) ? v.trim().replace(",", ".") : undefined);
+    if ([next.min, next.max].every((v) => v.trim() === "" || read(v) !== undefined)) onChange(rangeOf(read(next.min), read(next.max)));
+  };
+  const wrong = (end: "min" | "max") => text[end].trim() !== "" && !bound.test(text[end].trim());
+  const turned = range?.min !== undefined && range.max !== undefined && range.min >= range.max;
+  const field = (end: "min" | "max", label: string) => (
+    <label className="flex flex-1 flex-col gap-1 text-xs text-muted">
+      {label}
+      <input
+        value={text[end]}
+        inputMode="decimal"
+        placeholder="auto"
+        aria-invalid={wrong(end) || turned}
+        onChange={(e) => change(end, e.target.value)}
+        onBlur={() => setTyped(null)}
+        className="h-8 w-full rounded-[8px] border border-line bg-surface-2 px-2 text-sm text-text placeholder:text-dim focus-visible:outline-2 focus-visible:outline-accent aria-invalid:border-warning"
+      />
+    </label>
+  );
+  return (
+    <fieldset className="flex flex-col gap-1">
+      <legend className="mb-1 text-sm text-muted">Y axis</legend>
+      <div className="flex gap-2">
+        {field("min", "Min")}
+        {field("max", "Max")}
+      </div>
+      <p aria-live="polite" className="text-xs text-muted">
+        {wrong("min") || wrong("max") ? "Write a number, such as 0 or 2.5, or leave it empty for auto." : turned ? "Min is above Max, so both are auto." : ""}
+      </p>
+    </fieldset>
   );
 }
 
@@ -193,6 +237,7 @@ export default function ChartView({ table, name, path, onChange }: { table: Tabl
               );
             })}
         </fieldset>
+        {chart.type !== "pie" && <YAxis range={chart.y} onChange={(y) => onChange(setChart(shown, { type: chart.type, title: chart.title, ...(y ? { y } : {}) }))} />}
         {table.chart && (
           <button type="button" onClick={() => onChange(setChart(table, null))} className={`${barButton} self-start`}>
             <Trash2 size={14} aria-hidden />

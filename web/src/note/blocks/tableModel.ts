@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Block } from "./blockAt";
 import { parseFormat } from "./columnFormats";
-import { readChart, writeChart, type ChartType } from "./chartSettings";
+import { readChart, writeChart, type ChartType, type YRange } from "./chartSettings";
 import { CLOSE, isClose, isOpen, OPEN, readSettings, writeSettings, type ColumnSection, type Settings } from "./tableSettings";
 
 /**
@@ -39,7 +39,7 @@ export type Column = {
 };
 
 /** A table's chart beyond its columns' parts (chart preview spec §3). */
-export type Chart = { type: ChartType; title: string };
+export type Chart = { type: ChartType; title: string; y?: YRange };
 
 type Line = { body: string; cr: boolean };
 
@@ -152,7 +152,7 @@ export function parseTable(text: string): Table {
     if (summary !== undefined) column.summary = summary;
     return column;
   });
-  const own = chart ? { type: chart.type, title: chart.title } : null;
+  const own = chart ? { type: chart.type, title: chart.title, ...(chart.y ? { y: chart.y } : {}) } : null;
   return {
     settings: read ? { lines: settingsLines, read, opened: namedAll({ rows, columns }), openedChart: chartWritten({ rows, columns, chart: own }) } : null,
     chart: own,

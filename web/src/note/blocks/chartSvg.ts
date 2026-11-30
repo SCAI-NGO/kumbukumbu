@@ -28,8 +28,8 @@ export function niceTicks(min: number, max: number): number[] {
   return ticks;
 }
 
-/** A value as its column shows it. */
-function show(v: number, entry: string, locale: string) {
+/** A value as its column shows it: a date's time as the date. */
+export function show(v: number, entry: string, locale: string) {
   if (parseFormat(entry).kind === "date") return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(v));
   const raw = String(v);
   return formatCell(raw, entry, locale) ?? new Intl.NumberFormat(locale, { maximumFractionDigits: 6 }).format(v);
@@ -58,6 +58,7 @@ const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.
 
 /** The chart in one sentence, for its `<desc>` and for a screen reader. */
 export function describePlot(p: Plot): string {
+  if (p.empty) return `${typeName[p.type]} with nothing to draw: ${p.empty.reason}. ${p.empty.fix}`;
   if (p.type === "pie") return p.series ? `${typeName.pie} of ${p.series.name} by ${p.x.name}, ${p.slices.length} slices.` : `${typeName.pie} without a series.`;
   const names = list(p.series.map((s) => s.name));
   if (p.type === "xy") return `${typeName.xy} of ${names} over ${p.x.name}, ${Math.max(0, ...p.series.map((s) => s.points.length))} points.`;
@@ -86,7 +87,11 @@ export function renderChart(p: Plot, { width = 720, height = 420, locale }: Rend
     top = 44;
   }
   const empty = p.type === "pie" ? p.slices.length === 0 : p.series.every((s) => ("values" in s ? s.values.every((v) => v === null) : s.points.length === 0));
-  if (empty) parts.push(text(width / 2, height / 2, "No numbers to draw", ` text-anchor="middle" font-size="14" fill="${INK.muted}"`));
+  if (p.empty || empty) {
+    const { reason, fix } = p.empty ?? { reason: "No numbers to draw", fix: "" };
+    parts.push(text(width / 2, height / 2 - (fix ? 10 : 0), reason, ` data-empty="" text-anchor="middle" font-size="14" font-weight="600" fill="${INK.text}"`));
+    if (fix) parts.push(text(width / 2, height / 2 + 14, fix, ` text-anchor="middle" font-size="13" fill="${INK.muted}"`));
+  }
   else if (p.type === "pie") pie(p, parts, top, width, height, locale);
   else {
     const series = p.series;
@@ -114,12 +119,31 @@ export function renderChart(p: Plot, { width = 720, height = 420, locale }: Rend
 type Box = { left: number; right: number; top: number; bottom: number };
 
 function axes(p: Exclude<Plot, { type: "pie" }>, parts: string[], box: Box, locale: string) {
+  // The marks are drawn in the plot's box and clipped to it (a nested viewport clips without an id that two charts on
+  // one page could share), a marker's width spare on every side; what lies past an end the person set is cut off.
+  const marks: string[] = [];
+  const clip = () => {
+    const r = 6;
+    const [x, y, w, h] = [box.left - r, box.top - r, box.right - box.left + 2 * r, box.bottom - box.top + 2 * r].map(n);
+    parts.push(`<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}" overflow="hidden">${marks.join("")}</svg>`);
+  };
 
   const ys = p.type === "xy" ? p.series.flatMap((s) => s.points.map((pt) => pt[1])) : p.series.flatMap((s) => s.values.filter((v): v is number => v !== null));
   // Bars stand on zero; lines and points span their values.
-  const [lo, hi] = p.type === "bar" ? [Math.min(0, ...ys), Math.max(0, ...ys)] : [Math.min(...ys), Math.max(...ys)];
-  const yTicks = niceTicks(lo, hi);
-  const [y0, y1] = [yTicks[0], yTicks[yTicks.length - 1]];
+  let [lo, hi] = p.type === "bar" ? [Math.min(0, ...ys), Math.max(0, ...ys)] : [Math.min(...ys), Math.max(...ys)];
+  // The ends the person set stand as set; one that would turn the axis around is left to the data.
+  const own = { min: p.y?.min, max: p.y?.max };
+  if (own.min !== undefined && own.max !== undefined && own.min >= own.max) own.min = own.max = undefined;
+  if (own.min !== undefined && own.min >= hi) hi = own.min + Math.max(1, Math.abs(own.min) * 0.1);
+  if (own.max !== undefined && own.max <= lo) lo = own.max - Math.max(1, Math.abs(own.max) * 0.1);
+  [lo, hi] = [own.min ?? lo, own.max ?? hi];
+  let yTicks = niceTicks(lo, hi);
+  const [y0, y1] = [own.min ?? yTicks[0], own.max ?? yTicks[yTicks.length - 1]];
+  yTicks = yTicks.filter((t) => t >= y0 - 1e-9 && t <= y1 + 1e-9);
+  // A set end is labelled; a round tick too close to it to read beside it gives way.
+  const gap = (y1 - y0) / 12;
+  const ends = [own.min, own.max].filter((e): e is number => e !== undefined);
+  yTicks = [...yTicks.filter((t) => ends.every((e) => t === e || Math.abs(t - e) >= gap)), ...ends.filter((e) => !yTicks.includes(e))].sort((a, b) => a - b);
   const yAt = (v: number) => box.bottom - ((v - y0) / (y1 - y0)) * (box.bottom - box.top);
   const yFormat = p.series[0]?.format ?? "";
   const yLabels = yTicks.map((t) => tickLabel(t, yFormat, locale, digitsOf(yTicks)));
@@ -141,8 +165,15 @@ function axes(p: Exclude<Plot, { type: "pie" }>, parts: string[], box: Box, loca
     let [x0, x1] = [Math.min(...xs), Math.max(...xs)];
     let xTicks: number[];
     if (date) {
-      if (x0 === x1) [x0, x1] = [x0 - 86400000, x1 + 86400000];
-      xTicks = [0, 1, 2, 3, 4].map((i) => x0 + ((x1 - x0) * i) / 4);
+      const day = 86400000;
+      if (x0 === x1) [x0, x1] = [x0 - day, x1 + day];
+      // Whole days where the span is days, so no day is labelled twice; within a day, five even ticks.
+      if (x1 - x0 >= day) {
+        const step = Math.ceil((x1 - x0) / day / 4) * day;
+        const first = Math.ceil(x0 / day) * day;
+        xTicks = [];
+        for (let t = first; t <= x1; t += step) xTicks.push(t);
+      } else xTicks = [0, 1, 2, 3, 4].map((i) => x0 + ((x1 - x0) * i) / 4);
       // A little room either side, so the first and last points and their labels aren't on the edge.
       const pad = (x1 - x0) * 0.04;
       [x0, x1] = [x0 - pad, x1 + pad];
@@ -154,10 +185,10 @@ function axes(p: Exclude<Plot, { type: "pie" }>, parts: string[], box: Box, loca
     parts.push(`<g data-axis="x">${xTicks.map((t) => xLabel(xAt(t), tickLabel(t, p.x.format, locale, digitsOf(xTicks)))).join("")}${axisName}</g>`);
     p.series.forEach((s, i) => {
       const path = s.points.map(([x, y], j) => `${j ? "L" : "M"}${n(xAt(x))} ${n(yAt(y))}`).join(" ");
-      parts.push(`<path data-mark="line" d="${path}" fill="none" stroke="${s.colour}" stroke-width="2" stroke-linejoin="round"/>`);
-      for (const [x, y] of s.points) parts.push(marker(SHAPES[i % SHAPES.length], xAt(x), yAt(y), s.colour, `${s.name}, ${show(x, p.x.format, locale)}: ${show(y, s.format, locale)}`));
+      marks.push(`<path data-mark="line" d="${path}" fill="none" stroke="${s.colour}" stroke-width="2" stroke-linejoin="round"/>`);
+      for (const [x, y] of s.points) marks.push(marker(SHAPES[i % SHAPES.length], xAt(x), yAt(y), s.colour, `${s.name}, ${show(x, p.x.format, locale)}: ${show(y, s.format, locale)}`));
     });
-    return;
+    return clip();
   }
 
   const count = p.categories.length;
@@ -172,12 +203,12 @@ function axes(p: Exclude<Plot, { type: "pie" }>, parts: string[], box: Box, loca
         if (v === null) return;
         const x = box.left + band * i + (band - inner) / 2 + width * j;
         const [a, b] = [yAt(Math.max(0, v)), yAt(Math.min(0, v))];
-        parts.push(
+        marks.push(
           `<rect data-mark="bar" x="${n(x + 1)}" y="${n(a)}" width="${n(Math.max(1, width - 2))}" height="${n(Math.max(1, b - a))}" rx="2" fill="${s.colour}"><title>${esc(`${s.name}, ${p.categories[i]}: ${show(v, s.format, locale)}`)}</title></rect>`,
         );
       }),
     );
-    return;
+    return clip();
   }
   p.series.forEach((s, j) => {
     let path = "";
@@ -187,11 +218,12 @@ function axes(p: Exclude<Plot, { type: "pie" }>, parts: string[], box: Box, loca
       path += `${path ? " " : ""}${pen ? "L" : "M"}${n(box.left + band * (i + 0.5))} ${n(yAt(v))}`;
       pen = true;
     });
-    parts.push(`<path data-mark="line" d="${path}" fill="none" stroke="${s.colour}" stroke-width="2" stroke-linejoin="round"/>`);
+    marks.push(`<path data-mark="line" d="${path}" fill="none" stroke="${s.colour}" stroke-width="2" stroke-linejoin="round"/>`);
     s.values.forEach((v, i) => {
-      if (v !== null) parts.push(marker(SHAPES[j % SHAPES.length], box.left + band * (i + 0.5), yAt(v), s.colour, `${s.name}, ${p.categories[i]}: ${show(v, s.format, locale)}`));
+      if (v !== null) marks.push(marker(SHAPES[j % SHAPES.length], box.left + band * (i + 0.5), yAt(v), s.colour, `${s.name}, ${p.categories[i]}: ${show(v, s.format, locale)}`));
     });
   });
+  clip();
 }
 
 function pie(p: Extract<Plot, { type: "pie" }>, parts: string[], top: number, width: number, height: number, locale: string) {
