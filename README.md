@@ -616,6 +616,8 @@ curl localhost:8080/healthz       # ok
 docker compose exec kumbu sh -c 'cat /recovery/*.recovery-key.txt'   # store these keys safely
 ```
 
+For a vault to play with that shows the data side of Kumbu² (a named source, Python in a note, tables with formulas, charts and queries), import the example vault *Campy Data Science*: see [examples/README.md](examples/README.md).
+
 Building from source needs the override `compose.build.yaml`: `.envrc` selects it (`export COMPOSE_FILE=compose.yaml:compose.build.yaml`; run `direnv allow`), and without direnv put the same `COMPOSE_FILE=…` line in `.env` (it is in `.env.example`). Without it, `compose.yaml` alone pulls the published image `ghcr.io/scai-ngo/kumbukumbu:latest` (see Images and releases), and `--build` has nothing to build. The commands below that say `--build` assume the override.
 
 For the web app, set `KUMBU_PUBLIC_URL` in `.env` to the address you open it at (e.g. `http://localhost:8080`; run `docker compose up -d` again so it takes effect), then create the first admin and open the link it prints, `…/join#<code>`:
