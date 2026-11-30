@@ -151,7 +151,7 @@ Forms with labels and described errors; the header list operable by keyboard; th
 
 - **HTTPS only**, GET only, port as allowed (§3.1).
 - Every connection through `Net/PublicAddresses.cs`' `ConnectCallback`: the server resolves the host itself, tries the resolved addresses in order and refuses every one that isn't public unicast (loopback, private, link-local incl. `169.254.169.254`, CGNAT, ULA, the IPv4-in-IPv6 forms, documentation and reserved ranges), and connects to the address it checked, so a DNS answer can't change between check and connection (rebinding). Compose service names resolve to private addresses and are refused by the same rule. No proxy (`UseProxy = false`), no cookies.
-- Own `HttpClient` (`fetch`), `AllowAutoRedirect = false`.
+- Own `HttpClient` (named `curl`), `AllowAutoRedirect = false`.
 
 ### 8.2 Redirects
 
