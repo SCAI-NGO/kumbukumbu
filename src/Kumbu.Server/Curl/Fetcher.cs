@@ -43,7 +43,7 @@ public static class FetcherServices
 /// </summary>
 public sealed class Fetcher(
     RequestCaller caller, FetchSites sites, FetchLimits limits, IHttpClientFactory http, IHttpContextAccessor context, IOptions<KumbuOptions> options,
-    TimeProvider time, ILogger<Fetcher> log, ApiKeys keys, Connections connections, FetchLog fetchLog) : IFetcher
+    TimeProvider time, ILogger<Fetcher> log, ApiKeys keys, Connections connections, FetchLog fetchLog, SourceConfirmations confirmations) : IFetcher
 {
     public const int MaxBytes = 15 * 1024 * 1024;
     public const int MaxRedirects = 5;
@@ -56,6 +56,12 @@ public sealed class Fetcher(
     private const int ExcerptChars = 500;
 
     private const int ExcerptBytes = ExcerptChars * 4;
+
+    /// <summary>The most of a declared content type kept and shown: its media type and charset, cut here (audit 0.8.0, L8-09).</summary>
+    internal const int MaxContentType = 100;
+
+    /// <summary>The longest first path segment the allow link suggests as a prefix; a longer one is left out of the link.</summary>
+    private const int MaxSuggestedSegment = 64;
 
     /// <summary>Kumbu² without its ², which a header's token can't hold (RFC 9110 §5.6.2).</summary>
     private static readonly string UserAgent = $"Kumbu/{BuildVersion.Semver} (+curl)";
@@ -86,7 +92,7 @@ public sealed class Fetcher(
         FetchResult result;
         try
         {
-            result = await PermissionAsync(ct) ?? UrlProblem(url) ?? await LimitedAsync(request, attempt, ct);
+            result = await PermissionAsync(ct) ?? UrlProblem(url) ?? await UnconfirmedAsync(request, ct) ?? await LimitedAsync(request, attempt, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -154,10 +160,27 @@ public sealed class Fetcher(
 
     /// <summary>Checked here as well as by <c>curl</c>: the server doesn't rely on its caller.</summary>
     private static FetchResult? UrlProblem(Uri url) =>
-        url.Scheme != Uri.UriSchemeHttps ? FetchResult.Refused(FetchRefusals.NotAllowed, "curl: only https URLs are fetched")
+        url.OriginalString.Length > FetchRequest.MaxUrl ? FetchResult.Refused(FetchRefusals.NotAllowed, $"curl: a URL is at most {FetchRequest.MaxUrl} characters long")
+        : url.Scheme != Uri.UriSchemeHttps ? FetchResult.Refused(FetchRefusals.NotAllowed, "curl: only https URLs are fetched")
         : url.UserInfo.Length > 0
             ? FetchResult.Refused(FetchRefusals.NotAllowed, "curl: a URL with user info isn't fetched; a key goes in a site's headers, in Settings → Fetching from the web")
         : null;
+
+    /// <summary>
+    /// A named source another user last wrote runs with her sites and keys only once she confirmed this version of it in
+    /// the app (audit 0.8.0, D5): its URL and target are another member's words. The refusal names what it would fetch
+    /// where and links to the confirmation, filled in; the person only confirms. Her own session is the person.
+    /// </summary>
+    private async Task<FetchResult?> UnconfirmedAsync(FetchRequest request, CancellationToken ct)
+    {
+        if (caller.Kind == CallerKind.Session || request.SourceByOther is not { } digest || request.Source is not { } source) return null;
+        if (await confirmations.IsConfirmedAsync(caller.User!.Id, digest, ct)) return null;
+        var url = request.Url;
+        return FetchResult.Refused(
+            FetchRefusals.NotConfirmed,
+            $"curl: {source.Value} was last changed by another user; it fetches {HostOf(url)}{url.AbsolutePath} with your sites and keys into {request.Target?.Value ?? "the output"}. "
+            + $"It runs once the person confirms this version of it: {Origin()}/settings/fetching?confirm={Uri.EscapeDataString(source.Value)}");
+    }
 
     private async Task<FetchResult> LimitedAsync(FetchRequest request, Attempt attempt, CancellationToken ct)
     {
@@ -290,18 +313,30 @@ public sealed class Fetcher(
             body.Write(chunk, 0, read);
         }
 
-        var contentType = response.Content.Headers.ContentType?.ToString();
-        if (!success) return FetchResult.Answer(status, response.ReasonPhrase, Excerpt(body.GetBuffer().AsSpan(0, (int)Math.Min(body.Length, bound))), contentType);
+        var contentType = ContentType(response.Content.Headers.ContentType);
+        // The standard phrase for the status, never the site's own words, which reach the agent and the log (L8-09).
+        var reason = Microsoft.AspNetCore.WebUtilities.ReasonPhrases.GetReasonPhrase(status) is { Length: > 0 } phrase ? phrase : null;
+        if (!success) return FetchResult.Answer(status, reason, Excerpt(body.GetBuffer().AsSpan(0, (int)Math.Min(body.Length, bound))), contentType);
         if (body.Length > MaxBytes)
         {
             return FetchResult.Refused(FetchRefusals.TooLarge, $"curl: the answer from {HostOf(request.Url)} is larger than {MaxBytes / 1024 / 1024} MB; nothing was kept");
         }
 
-        var bytes = body.ToArray();
+        // The stream's own buffer, not a copy of it: a running fetch holds its body once (L8-14).
+        var bytes = body.GetBuffer().AsMemory(0, (int)body.Length);
         var dimensions = request.Target is { } target && AttachmentFormat.ForPath(target) is { Kind: AttachmentKind.Image } format && format != AttachmentFormat.Svg
-            ? ImageHeader.Read(bytes, out _)
+            ? ImageHeader.Read(bytes.Span, out _)
             : null;
-        return FetchResult.Answer(status, response.ReasonPhrase, bytes, contentType, Sniff(bytes)) with { Dimensions = dimensions };
+        return FetchResult.Answer(status, reason, bytes, contentType, Sniff(bytes.Span)) with { Dimensions = dimensions };
+    }
+
+    /// <summary>The declared content type as kept: its media type and charset, nothing else the site put in it, and at most
+    /// <see cref="MaxContentType"/> characters; null for none.</summary>
+    internal static string? ContentType(System.Net.Http.Headers.MediaTypeHeaderValue? declared)
+    {
+        if (declared?.MediaType is not { } media) return null;
+        var kept = declared.CharSet is { Length: > 0 } charset ? $"{media}; charset={charset}" : media;
+        return kept.Length <= MaxContentType ? kept : kept[..MaxContentType];
     }
 
     /// <summary>At most <see cref="ExcerptChars"/> characters of the start of a body, as UTF-8: a sequence cut at the end
@@ -341,6 +376,7 @@ public sealed class Fetcher(
     private string AllowLink(Uri url)
     {
         var segment = url.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        if (segment?.Length > MaxSuggestedSegment) segment = null;
         return $"{Origin()}/settings/fetching?add={Uri.EscapeDataString(HostOf(url))}" + (segment is null ? "" : $"&path={Uri.EscapeDataString($"/{segment}/")}");
     }
 

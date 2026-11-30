@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using Kumbu.Core.Curl;
+using Kumbu.Core.Notes;
+using Kumbu.Core.Paths;
+using Kumbu.Core.Sh;
+using Kumbu.Core.Sh.Commands;
+using Kumbu.Server.Accounts;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Curl;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -35,6 +41,22 @@ public sealed record FetchHeaderRequest(string Name, string? Prefix = null, stri
 
 public sealed record FetchAnyHostRequest(bool On);
 
+/// <summary>A site a source's URL matches for her, as the confirmation shows it: <c>anyHost</c> when none does but she
+/// lets her agents fetch from any public site (sent without a key).</summary>
+public sealed record SourceSiteView(string? Label, IReadOnlyList<string> Hosts, IReadOnlyList<string> Prefixes, IReadOnlyList<FetchHeaderView> Headers, bool AnyHost);
+
+/// <summary>
+/// A named source as the person confirms it (audit 0.8.0, D5): its <c>path</c>, <c>url</c> with placeholders,
+/// <c>target</c>; <c>changedBy</c>, who last wrote it as she is shown writers, and <c>byOther</c>, whether that is another
+/// user; <c>site</c>, the site of hers it fetches from with its keys (none: none matches); <c>problems</c>;
+/// <c>version</c> names what she sees, and <c>confirmed</c> whether she already confirmed it.
+/// </summary>
+public sealed record SourceConfirmationView(
+    string Path, string? Url, string? Target, string ChangedBy, bool ByOther, SourceSiteView? Site, IReadOnlyList<string> Problems, string Version, bool Confirmed);
+
+/// <summary>The version of the source she saw (<see cref="SourceConfirmationView.Version"/>).</summary>
+public sealed record SourceConfirmRequest(string Path, string Version);
+
 /// <summary>
 /// The sites a person lets her agents fetch from (named sources and curl design §3, §6.1), for her session only: who may
 /// fetch where is set by a person by hand, never by an agent. Header values are write-only. Without curl on the server,
@@ -55,15 +77,67 @@ public static class FetchSitesApi
         sites.MapPut("/fetch-sites/any-host", SetAnyHostAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(401, 403, 404);
         sites.MapPut("/fetch-sites/{id}", EditAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403, 404, 409);
         sites.MapDelete("/fetch-sites/{id}", RemoveAsync).Errors(401, 403, 404, 409);
+        sites.MapGet("/fetch-sources", SourceAsync).Errors(400, 401, 403, 404);
+        // A confirmation spends her keys on another member's URL: as a site, it wants the password window.
+        sites.MapPost("/fetch-sources/confirm", ConfirmAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403, 404, 409);
     }
+
+    /// <summary>The ids of her keys and connections that cover only vaults her session hides (discreet design, Decision 9):
+    /// what they fetched without a vault isn't shown or counted while hidden.</summary>
+    internal static async Task<IReadOnlySet<string>> HiddenAppsAsync(RequestCaller caller, ApiKeys keys, Connections connections, CancellationToken ct)
+    {
+        if ((await caller.HiddenIdsAsync(ct)).Count == 0) return new HashSet<string>(StringComparer.Ordinal);
+        var onlyHidden = await AccountApi.OnlyHiddenAsync(caller, ct);
+        var ids = (await keys.ListAsync(caller.User!, caller.UserKey!, ct)).Where(k => onlyHidden(k.Vaults.Keys)).Select(k => k.Id)
+            .Concat((await connections.ListAsync(caller.User!, caller.UserKey!, ct)).Where(c => onlyHidden(c.Vaults.Keys)).Select(c => c.Id));
+        return ids.ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>The source at <c>path</c> as she would confirm it, read as her session reads notes.</summary>
+    private static async Task<Ok<SourceConfirmationView>> SourceAsync(
+        string path, INoteStore notes, IWriterLabels labels, [Microsoft.AspNetCore.Mvc.FromServices] IFetcher fetcher, RequestCaller caller, SourceConfirmations confirmations, CancellationToken ct)
+    {
+        var (source, note) = await FindAsync(path, notes, ct);
+        var byOther = (await new WriterMarks(notes, labels).ByOthersAsync([source.Path], ct)).Count > 0;
+        var (changedBy, _) = await labels.RenderAsync(source.Path.Vault!, note.LastWriter, note.Ref, ct);
+        var site = CurlCommand.Shape(source.Source) is { } shape ? await fetcher.SiteAsync(shape, ct) : null;
+        return TypedResults.Ok(new SourceConfirmationView(
+            source.Path.Value, source.Source.Url, source.Source.Target, changedBy, byOther,
+            site is null ? null : new SourceSiteView(site.Label, site.Hosts, site.Prefixes, [.. site.Headers.Select(h => new FetchHeaderView("", h.Name, h.Prefix, h.LastFour))], site.AnyHost),
+            source.Source.Problems, source.Digest, await confirmations.IsConfirmedAsync(caller.User!.Id, source.Digest, ct)));
+    }
+
+    /// <summary>Confirms the version she saw; 409 when the source changed since, so she looks again.</summary>
+    private static async Task<NoContent> ConfirmAsync(SourceConfirmRequest body, INoteStore notes, RequestCaller caller, SourceConfirmations confirmations, CancellationToken ct)
+    {
+        var (source, _) = await FindAsync(body.Path, notes, ct);
+        if (source.Digest != body.Version) throw new ApiException(StatusCodes.Status409Conflict, "This source changed while you looked at it; look at it again.");
+        await confirmations.ConfirmAsync(caller.User!.Id, source.Digest, ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<(ListedSource Source, StoredNote Note)> FindAsync(string path, INoteStore notes, CancellationToken ct)
+    {
+        if (!VaultPath.TryParse(path, out var parsed) || parsed.Vault is null) throw ApiErrors.BadRequest("Give the source's path, such as /Work/Sources/heating.md.");
+        var note = await notes.GetAsync(parsed, ct) ?? throw ApiErrors.NotFound($"You have no note {parsed.Value}.");
+        var source = ListedSource.Of(parsed, note.Content);
+        if (!SourceNote.IsSource(note.Content)) throw ApiErrors.BadRequest($"{parsed.Value} isn't a named source.");
+        return (source, note);
+    }
+
+    public const string CurlOffSentence = "This server doesn't fetch from the web.";
+
+    /// <summary>Whether the server fetches at all (<c>KUMBU_CURL</c>).</summary>
+    internal static bool CurlOn(HttpContext http) => http.RequestServices.GetRequiredService<IOptions<KumbuOptions>>().Value.Curl.Enabled;
 
     internal static async ValueTask<object?> Switched(EndpointFilterInvocationContext context, EndpointFilterDelegate next) =>
         context.HttpContext.RequestServices.GetRequiredService<IOptions<KumbuOptions>>().Value.Curl.Enabled
             ? await next(context)
             : ApiErrors.Result(StatusCodes.Status404NotFound, "Not found.");
 
-    private static async Task<Ok<FetchSitesView>> ListAsync(RequestCaller caller, FetchSites sites, FetchLog log, IOptions<KumbuOptions> options, CancellationToken ct) =>
-        TypedResults.Ok(View(await sites.ReadAsync(caller.User!.Id, ct), await log.UsageAsync(caller, ct), options.Value));
+    private static async Task<Ok<FetchSitesView>> ListAsync(
+        RequestCaller caller, FetchSites sites, FetchLog log, ApiKeys keys, Connections connections, IOptions<KumbuOptions> options, CancellationToken ct) =>
+        TypedResults.Ok(View(await sites.ReadAsync(caller.User!.Id, ct), await log.UsageAsync(caller, await HiddenAppsAsync(caller, keys, connections, ct), ct), options.Value));
 
     private static async Task<Created<FetchSiteView>> AddAsync(FetchSiteRequest body, RequestCaller caller, FetchSites sites, CancellationToken ct)
     {
@@ -71,21 +145,22 @@ public static class FetchSitesApi
         return TypedResults.Created($"/api/account/fetch-sites/{site.Id}", View(site, SiteUsage.None));
     }
 
-    private static async Task<Ok<FetchSiteView>> EditAsync(string id, FetchSiteRequest body, RequestCaller caller, FetchSites sites, FetchLog log, CancellationToken ct)
+    private static async Task<Ok<FetchSiteView>> EditAsync(
+        string id, FetchSiteRequest body, RequestCaller caller, FetchSites sites, FetchLog log, ApiKeys keys, Connections connections, CancellationToken ct)
     {
         var site = await sites.EditAsync(caller.User!.Id, id, Input(body), ct) ?? throw ApiErrors.NotFound(NoSuchSiteSentence);
-        return TypedResults.Ok(View(site, (await log.UsageAsync(caller, ct)).GetValueOrDefault(site.Id, SiteUsage.None)));
+        return TypedResults.Ok(View(site, (await log.UsageAsync(caller, await HiddenAppsAsync(caller, keys, connections, ct), ct)).GetValueOrDefault(site.Id, SiteUsage.None)));
     }
 
     private static async Task<NoContent> RemoveAsync(string id, RequestCaller caller, FetchSites sites, CancellationToken ct) =>
         await sites.RemoveAsync(caller.User!.Id, id, ct) ? TypedResults.NoContent() : throw ApiErrors.NotFound(NoSuchSiteSentence);
 
     private static async Task<Ok<FetchSitesView>> SetAnyHostAsync(
-        FetchAnyHostRequest body, RequestCaller caller, FetchSites sites, FetchLog log, IOptions<KumbuOptions> options, CancellationToken ct)
+        FetchAnyHostRequest body, RequestCaller caller, FetchSites sites, FetchLog log, ApiKeys keys, Connections connections, IOptions<KumbuOptions> options, CancellationToken ct)
     {
         if (!options.Value.Curl.AnyHost) throw ApiErrors.NotFound(AnyHostNotOfferedSentence);
         await sites.SetAnyHostAsync(caller.User!.Id, body.On, ct);
-        return TypedResults.Ok(View(await sites.ReadAsync(caller.User!.Id, ct), await log.UsageAsync(caller, ct), options.Value));
+        return TypedResults.Ok(View(await sites.ReadAsync(caller.User!.Id, ct), await log.UsageAsync(caller, await HiddenAppsAsync(caller, keys, connections, ct), ct), options.Value));
     }
 
     private static SiteInput Input(FetchSiteRequest body) =>

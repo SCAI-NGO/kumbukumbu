@@ -317,9 +317,10 @@ public sealed class FetchLogTests(KumbuAppFactory app) : IAsyncDisposable
 
         Assert.Empty(await EntriesOfAsync(bob.User));
         var kept = await Fetches.Find(Builders<FetchDocument>.Filter.In(d => d.Id, ids)).ToListAsync(Ct);
-        // Those of his own vault went with it; the others stay, without him.
-        Assert.Equal(3, kept.Count);
+        // Those of his own vault went with it, and the one without a vault (audit 0.8.0, L8-13); the others stay, without him.
+        Assert.Equal(2, kept.Count);
         Assert.DoesNotContain(kept, d => d.Vault == bobsVault);
+        Assert.DoesNotContain(kept, d => d.Vault == null);
         Assert.All(kept, d =>
         {
             Assert.True(d.Redacted);
@@ -399,7 +400,8 @@ public sealed class FetchLogTests(KumbuAppFactory app) : IAsyncDisposable
         var log = api.Services.GetRequiredService<FetchLog>();
         var catalog = api.Services.GetRequiredService<VaultCatalog>();
         var session = Session(ann);
-        var refused = FetchResult.Refused(FetchRefusals.NotPermitted, "no");
+        // Answers, not refusals: those past a few an hour are counted in one entry.
+        var refused = FetchResult.Answer(404, "Not Found", ReadOnlyMemory<byte>.Empty);
         const int count = 2 * FetchLog.ResealBatch + 201;
         await log.RecordAsync(session, new FetchRequest(new Uri("https://data.example/first"), P("/Arbeit/Sources/first.md"), null), refused, null, TimeSpan.Zero, Ct);
         for (var i = 1; i < count; i++)

@@ -92,6 +92,7 @@ public sealed class FetcherTests(MongoFixture fixture) : IAsyncLifetime
         services.AddSingleton(sp => new CurlKey(curl, NullLogger<CurlKey>.Instance));
         services.AddSingleton<FetchSites>();
         services.AddSingleton<FetchLog>();
+        services.AddSingleton<SourceConfirmations>();
         services.AddSingleton<VaultCatalog>();
         services.AddSingleton<ApiKeys>();
         services.AddSingleton<Connections>();
@@ -590,6 +591,40 @@ public sealed class FetcherTests(MongoFixture fixture) : IAsyncLifetime
         Assert.Equal("image/png", result.Sniffed);
         Assert.Equal((40, 30), result.Dimensions);
         Assert.Null((await FetchAsync(fetcher, At("grafana.test", "/render"), "/Work/panel.bin")).Dimensions);
+    }
+
+    /// <summary>What the site chose of the type and the status's phrase reaches the agent and the log only bounded
+    /// (audit 0.8.0, L8-09): the media type and charset, and the standard phrase.</summary>
+    [Fact]
+    public async Task Only_the_media_type_charset_and_the_standard_reason_phrase_are_kept()
+    {
+        var (fetcher, _, _) = await GrafanaAsync();
+        _server.Handle = c =>
+        {
+            c.Response.Headers.ContentType = $"text/csv; charset=utf-8; note=\"{new string('x', 3000)}\"";
+            c.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpResponseFeature>()!.ReasonPhrase = "OK " + new string('y', 3000);
+            return c.Response.WriteAsync("a,b\n");
+        };
+
+        var result = await FetchAsync(fetcher, At("grafana.test", "/x.csv"));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("text/csv; charset=utf-8", result.ContentType);
+        Assert.Equal("OK", result.Reason);
+    }
+
+    [Fact]
+    public async Task A_url_past_the_bound_is_refused_before_anything_and_its_link_suggests_no_long_prefix()
+    {
+        var (fetcher, _, _) = await GrafanaAsync();
+
+        var tooLong = await FetchAsync(fetcher, "https://grafana.test/" + new string('p', FetchRequest.MaxUrl));
+        var longSegment = await FetchAsync(fetcher, "https://evil.example/" + new string('s', 100) + "/x");
+
+        Assert.Equal(FetchRefusals.NotAllowed, tooLong.Refusal);
+        Assert.Equal($"curl: a URL is at most {FetchRequest.MaxUrl} characters long", tooLong.Message);
+        Assert.EndsWith("/settings/fetching?add=evil.example", longSegment.Message);
+        Assert.Empty(_server.Seen);
     }
 
     [Theory]
