@@ -139,11 +139,27 @@ describe("find and replace across a vault", () => {
     expect(screen.queryByRole("search", { name: "Find in note" })).toBeNull();
   });
 
+  it("Esc closes Text mode and gives the focus back where it came from", async () => {
+    api();
+    renderApp("/notes/Work/Projects/plan.md");
+    await screen.findByRole("heading", { name: "plan" });
+    await act(() => useEditor.getState().setMode("write"));
+    const source = await screen.findByRole("textbox", { name: "Markdown source" });
+    source.focus();
+    await pressFindVault();
+    await screen.findByRole("dialog", { name: "Search" });
+    expect(findField()).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Search" })).toBeNull();
+    expect(source).toHaveFocus();
+  });
+
   it("finds as it is typed, after the typing rests, marking each match", async () => {
     const { previews } = api();
     await openText();
     await userEvent.type(findField(), "old");
     await within(sheet()).findByText("2 matches in 2 notes");
+    expect(within(sheet()).getByRole("button", { name: "Line 3: the old plan" })).toBeInTheDocument();
     // One request for the rested query, a find only.
     expect(previews).toEqual([
       {
@@ -217,6 +233,9 @@ describe("find and replace across a vault", () => {
     await waitFor(() => expect([...sheet().querySelectorAll("ins")].map((m) => m.textContent)).toEqual(["new", "new"]));
     expect([...sheet().querySelectorAll("del")].map((m) => m.textContent)).toEqual(["old", "old"]);
     expect(sheet().querySelector("mark")).toBeNull();
+    // A button's content is flattened for its name: the name says the line before and after in words.
+    expect(within(sheet()).getByRole("button", { name: "Line 3: the old plan, becomes: the new plan" })).toBeInTheDocument();
+    expect(within(sheet()).getByRole("button", { name: "Line 1: old, becomes: new" })).toBeInTheDocument();
   });
 
   it("link warnings show above the list", async () => {
@@ -282,6 +301,7 @@ describe("find and replace across a vault", () => {
     await userEvent.click(within(sheet()).getByRole("button", { name: "Regular expression" }));
     await userEvent.type(findField(), "a(");
     expect(findField()).toHaveAttribute("aria-invalid", "true");
+    expect(findField()).toHaveAccessibleDescription(/./);
     await new Promise((r) => setTimeout(r, 300));
     expect(previews).toEqual([]);
   });

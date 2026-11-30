@@ -5,6 +5,7 @@ import { errorText } from "../api/error-text";
 import { useVaults } from "../api/notes";
 import { folderOf, vaultOf } from "../api/paths";
 import { primaryButtonClass } from "../components/form";
+import { topDialog } from "../hooks/useDialog";
 import { readToggles, Toggle, writeToggles, type Toggles } from "../find/FindBar";
 import { checkReplacement, compile } from "../find/match";
 import { useEditor } from "../state/editor";
@@ -13,7 +14,7 @@ import { ChangedSincePreview, useApplyReplace, useReplacePreview, type ReplacePr
 const SHOWN_MS = 8_000;
 
 const fieldClass =
-  "h-12 min-w-0 flex-1 rounded-full border border-line bg-surface px-4 text-[16px] text-text outline-none placeholder:text-muted focus:border-accent aria-invalid:border-warning [&::-webkit-search-cancel-button]:hidden";
+  "h-12 min-w-0 flex-1 rounded-full border border-line bg-surface px-4 text-[16px] text-text outline-none placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent aria-invalid:border-warning [&::-webkit-search-cancel-button]:hidden";
 
 const replaceToggleClass = "min-h-11 flex-none rounded-full border px-3.5 text-[13px] focus-visible:outline-2 focus-visible:outline-accent";
 
@@ -67,7 +68,10 @@ export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpe
     setUnticked({ plan: data!.plan, paths });
   };
 
+  // Switched to in an open sheet (a chip, Ctrl+Shift+F): Find takes the focus. As the sheet opens, its dialog gives it
+  // (`data-autofocus`), having first noted where the focus came from, to give it back on close.
   useEffect(() => {
+    if (!topDialog()?.contains(field.current)) return;
     field.current?.focus();
     field.current?.select();
   }, []);
@@ -176,7 +180,7 @@ export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpe
             </label>
             <input
               autoFocus
-            id={`${id}-replace`}
+              id={`${id}-replace`}
               value={replacement}
               onChange={(e) => {
                 setReplacement(e.target.value);
@@ -282,6 +286,8 @@ function Results({
                   <li key={i}>
                     <button
                       type="button"
+                      // A button's content is flattened into its name, so <del> and <ins> would run together: said in words.
+                      aria-label={`Line ${m.line}: ${m.lineText}${replacing ? `, becomes: ${m.lineText.slice(0, start)}${m.replacement}${m.lineText.slice(end)}` : ""}`}
                       onClick={() => onOpen(note.path, Number(m.line))}
                       className="flex min-h-11 w-full items-baseline gap-2.5 rounded-[8px] px-1 text-left text-[14px] text-text-body focus-visible:outline-2 focus-visible:outline-accent"
                     >

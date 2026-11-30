@@ -7,9 +7,9 @@ import { useWindows } from "../windows/store";
 
 /**
  * Ctrl+Shift+F (Cmd+Shift+F on a Mac) opens the search sheet in Text mode, to find and replace across a vault: in the
- * capture phase, so Write mode's text and its find bar never see it; pressed again in Text mode, it goes back to the
- * Find field. Over the notes, a window or the sheet itself, as the palette's key is; not over another dialog, nor over
- * a window locked on a secret.
+ * capture phase, ahead of Write mode's text and its find bar (whose own keys want Shift up, so they leave this one
+ * alone). Pressed again in Text mode, it goes back to the Find field. Over the notes, a window or the sheet itself, as
+ * the palette's key is; not over another dialog, nor over a window locked on a secret.
  */
 export function useFindVaultShortcut() {
   useEffect(() => {
