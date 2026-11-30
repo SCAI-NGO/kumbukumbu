@@ -309,6 +309,8 @@ app.UseSecurityHeaders(publicUrl);
 app.Use(ApiErrors.BadRequestsAsync);
 // Dot segments in an /api URL are refused as the client sent them: Kestrel resolves them before routing.
 app.Use(ApiPaths.RefuseDotSegmentsAsync);
+// A script or a worker loaded from the API: no page of the app does (Security.RefuseScriptLoadsAsync).
+app.Use(Security.RefuseScriptLoadsAsync);
 
 // The web app (web/, built into wwwroot): index.html changes with every build and must be revalidated, the
 // hashed files under /assets never change. Before routing: static files need no caller.

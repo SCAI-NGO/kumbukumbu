@@ -18,6 +18,8 @@ export interface RunRequest {
   readonly block?: number;
   readonly sort?: RunSort;
   readonly source?: string;
+  /** False: a query that ranks by meaning is refused, its text sent nowhere (a Python block's runs). */
+  readonly meaning?: false;
 }
 
 /** One run of one view, as the app shows it. */

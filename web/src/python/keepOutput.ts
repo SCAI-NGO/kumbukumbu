@@ -9,11 +9,43 @@ type Figure = Extract<OutputItem, { kind: "figure" }>;
 type Table = Extract<OutputItem, { kind: "table" }>;
 
 /**
+ * Text from Python without what the reader can't see (audit 0.8.0 D6): format and directional characters (zero-width,
+ * bidi marks and overrides, the tag block, the soft hyphen), the other default-ignorable ones (variation selectors,
+ * Hangul fillers), private-use and unassigned code points, lone surrogates and control characters but tab, line feed
+ * and carriage return. Applied where the page takes output in, so what is shown is what Keep output writes. It narrows
+ * the channel a block from someone else has into a shared note; it can't close it (spaces inside a line, digits, the
+ * order of rows can carry data too), which is why Keep output is for blocks the reader trusts.
+ */
+export const visible = (text: string) => text.replace(/[\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Default_Ignorable_Code_Point}\0-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/gu, "");
+
+/** A value from Python as the table showed it: what can't be seen dropped, runs of white space one space, none at either end. */
+const shown = (v: string | number | boolean | null) =>
+  visible(v === null ? "" : typeof v === "boolean" ? (v ? "True" : "False") : String(v))
+    .replace(/\s+/g, " ")
+    .trim();
+
+/**
  * Text from Python as Markdown text: line breaks as spaces, and what Markdown or Obsidian reads as syntax (backslash,
  * backtick, emphasis, brackets and links, `!`, HTML, tags, pipes, strike-through, highlights, maths, comments) escaped,
  * so a value from another note can't embed, link or tag in this one.
  */
-const inert = (v: string | number | boolean | null) => (v === null ? "" : typeof v === "boolean" ? (v ? "True" : "False") : String(v)).replace(/\r\n|\r|\n/g, " ").replace(/[\\`*_[\]!<>#|~=$%]/g, "\\$&");
+const inert = (v: string | number | boolean | null) => shown(v).replace(/[\\`*_[\]!<>#|~=$%]/g, "\\$&");
+
+// What GFM and Obsidian link without brackets: an address with a scheme, one starting with www., an e-mail address.
+const address = /(?:https?|ftp|mailto|xmpp):|www\.|@/i;
+
+/**
+ * A table's cell or column name: inert, and one holding an address as code, which links nothing (audit 0.8.0 L8-06):
+ * GFM finds bare addresses in the text after escapes are read, so escaping can't stop them. In a code span only a
+ * pipe needs its backslash, which the table reads first.
+ */
+function cell(v: string | number | boolean | null): string {
+  const text = shown(v);
+  if (!address.test(text)) return inert(v);
+  const ticks = "`".repeat(Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length)) + 1);
+  const pad = text.startsWith("`") || text.endsWith("`") ? " " : "";
+  return `${ticks}${pad}${text.replace(/\|/g, "\\|")}${pad}${ticks}`;
+}
 
 function tableText({ frame }: Table): string {
   const { columns } = frame;
@@ -21,9 +53,9 @@ function tableText({ frame }: Table): string {
   const rows = columns[0]!.values.length;
   const line = (cells: string[]) => `| ${cells.join(" | ")} |`;
   return [
-    line(columns.map((c) => inert(c.name))),
+    line(columns.map((c) => cell(c.name))),
     line(columns.map(() => "---")),
-    ...Array.from({ length: rows }, (_, r) => line(columns.map((c) => inert(c.values[r] ?? null)))),
+    ...Array.from({ length: rows }, (_, r) => line(columns.map((c) => cell(c.values[r] ?? null)))),
   ].join("\n");
 }
 
@@ -42,7 +74,13 @@ export function keptText(items: OutputItem[], figureNames: string[]): string {
   if (items.length === 0) return "";
   const body = items
     .flatMap((i) => (i.kind === "text" ? [i.text] : i.kind === "error" ? [i.traceback] : []))
-    .map((t) => t.replace(/\n$/, ""))
+    // Every line end as one: a lone carriage return would end a quote's or a list item's fence, the lines after it
+    // live Markdown.
+    .map((t) => t.replace(/\r\n?|[\u2028\u2029]/g, "\n").replace(/\n$/, ""))
+    .join("\n")
+    // No blanks at a line's end, which nobody sees: trimmed line by line, not by a pattern over the whole text.
+    .split("\n")
+    .map((line) => visible(line).trimEnd())
     .join("\n");
   const fence = "`".repeat(Math.max(3, ...(body.match(/`+/g) ?? []).map((run) => run.length + 1)));
   const parts = [`${fence}output\n${body === "" ? "" : `${body}\n`}${fence}`];
