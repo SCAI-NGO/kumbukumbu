@@ -14,6 +14,8 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    # A reviewer on this environment (the repository's settings, Environments) approves each publish.
+    environment: npm
     permissions:
       contents: read
       # The OpenID Connect token that trusted publishing and provenance need.
@@ -23,6 +25,11 @@ jobs:
         working-directory: packages/eidolon-core
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      # A tag can be pushed on any commit: only what has been merged into master goes out.
+      - name: Check the commit is on master
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/master || { echo "$GITHUB_SHA is not on master"; exit 1; }
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26

@@ -6,3 +6,5 @@ packages:
 
 overrides:
   '@napi-rs/canvas': '-'
+  # rehype-katex and Mermaid ask for KaTeX 0.16, which carries GHSA-238p-pmpm-9mq7; the app's own stylesheet is 0.19 already.
+  katex: ^0.19.1
