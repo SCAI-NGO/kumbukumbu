@@ -1144,7 +1144,7 @@ public sealed class EncryptedNoteStore(
             if (e.Properties?.FirstOrDefault(p => p.Name == property) is not { } stored || stored.Vector.Length != query.Length) continue;
             // The same version and chunking scheme as were embedded: the stored hash is current by construction, so the note isn't parsed again.
             if (!(e.Version == note.Version && e.Scheme == bound.Scheme)
-                && (Kumbu.Core.Search.PropertyTexts.Of(path, note.Content, bound).FirstOrDefault(p => p.Name == property) is not { Text: { } current }
+                && (Kumbu.Core.Search.PropertyTexts.Of(path, note.Content, bound, [property]).FirstOrDefault() is not { Text: { } current }
                     || Search.SearchIndex.Hash(current) != stored.Hash)) continue;
             vectors[access.ToCaller(path)] = stored.Vector;
         }
@@ -1152,8 +1152,13 @@ public sealed class EncryptedNoteStore(
         return new(Kumbu.Core.Search.SemanticState.Ready, query, vectors, null);
     }
 
+    /// <summary>The properties the vault searches by meaning (ADR 0054), in its owner's order; the default list for a
+    /// vault the caller can't open.</summary>
+    public async Task<IReadOnlyList<string>> SemanticPropertiesAsync(VaultPath vault, CancellationToken ct) =>
+        await VaultAsync(vault, ct) is { } access ? access.Vault.Semantic : Kumbu.Core.Search.PropertyTexts.Defaults;
+
     /// <summary>
-    /// For each semantic property of the vault (<see cref="Kumbu.Core.Search.PropertyTexts.Names"/>), how many notes
+    /// For each semantic property of the vault (<see cref="UnlockedVault.Semantic"/>, in its order), how many notes
     /// have a text for it (<c>Total</c>) and how many of those have its vector of the current model and of that text
     /// (<c>Embedded</c>), as <see cref="MeaningAsync"/> would use it. Without search by meaning none is embedded.
     /// Null for a vault the caller can't open.
@@ -1162,12 +1167,13 @@ public sealed class EncryptedNoteStore(
     {
         if (await VaultAsync(vault, ct) is not { } access) return null;
         var model = index?.Providers.Resolve(access.Vault)?.Driver.ModelKey;
-        var progress = Kumbu.Core.Search.PropertyTexts.Names.ToDictionary(n => n, _ => (Embedded: 0, Total: 0), StringComparer.Ordinal);
+        var semantic = access.Vault.Semantic;
+        var progress = semantic.ToDictionary(n => n, _ => (Embedded: 0, Total: 0), StringComparer.Ordinal);
         if (index is null)
         {
             foreach (var (path, (_, note)) in access.Vault.Notes)
             {
-                foreach (var (name, _) in Kumbu.Core.Search.PropertyTexts.Of(path, note.Content, Kumbu.Core.Search.ChunkBound.Fallback)) progress[name] = progress[name] with { Total = progress[name].Total + 1 };
+                foreach (var (name, _) in Kumbu.Core.Search.PropertyTexts.Of(path, note.Content, Kumbu.Core.Search.ChunkBound.Fallback, semantic)) progress[name] = progress[name] with { Total = progress[name].Total + 1 };
             }
 
             return progress;
@@ -1177,7 +1183,7 @@ public sealed class EncryptedNoteStore(
         foreach (var (path, (_, note)) in access.Vault.Notes)
         {
             var stored = access.Vault.Embeddings.TryGetValue(path, out var e) && e.Model == model ? e : null;
-            foreach (var (name, text) in Kumbu.Core.Search.PropertyTexts.Of(path, note.Content, bound))
+            foreach (var (name, text) in Kumbu.Core.Search.PropertyTexts.Of(path, note.Content, bound, semantic))
             {
                 var vector = stored?.Properties?.FirstOrDefault(p => p.Name == name);
                 var current = vector is not null && stored!.Scheme == bound.Scheme && Search.SearchIndex.Hash(text) == vector.Hash;

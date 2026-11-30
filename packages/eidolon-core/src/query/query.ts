@@ -24,7 +24,7 @@ export type QueryParam = {
   readonly description: string | null;
 };
 
-/** A query note's `meaning:`: the property (`summary` or `description`) whose vector each note is scored by, the text
+/** A query note's `meaning:`: the property (one of the vault's semantic properties, ADR 0054) whose vector each note is scored by, the text
  * it is compared with (a parameter's, or a literal: exactly one is set), the least score a row needs, if any, and the
  * name the score has in the base. */
 export type QueryMeaning = {
@@ -361,8 +361,9 @@ function meaningOf(note: QueryNote, params: readonly QueryParam[]): QueryMeaning
   };
 
   const property = scalar("property")?.value ?? null;
-  if (property === null) throw wrong("meaning needs a property: summary or description.");
-  if (property !== "summary" && property !== "description") throw wrong(`'${property}' is no property meaning compares: summary or description.`);
+  // Which properties are semantic is the vault's list (ADR 0054), which the server checks; a list Obsidian keeps has no text.
+  if (property === null || property === "") throw wrong("meaning needs a property: one the vault searches by meaning, such as summary.");
+  if (property === "tags" || property === "aliases" || property === "cssclasses") throw wrong(`'${property}' is no property meaning compares: Obsidian keeps it as a list, not a text.`);
 
   const text = scalar("text");
   if (text === null) throw wrong("meaning needs a text: a parameter's name, or a text in quotes.");

@@ -33,3 +33,12 @@ test("a blank text is param-value, and a literal text is the text whatever the a
   expect(fixed.meaning).toEqual({ property: "description", param: null, text: "offline sync", min: null, as: "closeness" });
   expect(fixed.meaningText(new Map())).toBe("offline sync");
 });
+
+test("any property a vault may search by meaning reads, but not a list Obsidian keeps (ADR 0054)", () => {
+  const with_ = (property: string) => {
+    const text = content.replace("property: summary", `property: ${property}`);
+    return () => Query.read(new QueryNote("Q.md", text, Properties.read(text)));
+  };
+  expect(with_("abstract")().meaning?.property).toBe("abstract");
+  for (const list of ["tags", "aliases", "cssclasses"]) expect(codeOf(with_(list))).toBe("meaning");
+});

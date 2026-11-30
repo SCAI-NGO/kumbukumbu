@@ -77,6 +77,10 @@ public sealed class UnlockedVault
     /// </summary>
     public DateTime Horizon { get; }
 
+    /// <summary>The properties whose values are embedded and searched by meaning (ADR 0054), in the owner's order. Set
+    /// under <see cref="Gate"/>, after the meta is written.</summary>
+    public IReadOnlyList<string> Semantic { get; set; } = Kumbu.Core.Search.PropertyTexts.Defaults;
+
     /// <summary>What the vault is marked as (<see cref="VaultKinds"/>), null for an ordinary vault.</summary>
     public string? Kind { get; init; }
 
@@ -482,7 +486,8 @@ public sealed class UnlockedVault
             path.Value, embeddings.Version,
             [.. embeddings.Chunks.Select(c => new EmbeddedChunkPayload(c.StartLine, c.Hash, Convert.ToBase64String(Halves(c.Vector)), c.Part))],
             embeddings.Model, embeddings.Scheme,
-            embeddings.Properties?.Select(e => new EmbeddedPropertyPayload(e.Name, e.Hash, Convert.ToBase64String(Halves(e.Vector)))).ToList()));
+            embeddings.Properties?.Select(e => new EmbeddedPropertyPayload(e.Name, e.Hash, Convert.ToBase64String(Halves(e.Vector)))).ToList(),
+            embeddings.Semantic?.ToList()));
 
     public (VaultPath Path, NoteEmbeddings Embeddings) OpenEmbeddings(SealedDocument doc)
     {
@@ -495,7 +500,7 @@ public sealed class UnlockedVault
 
         return (path, new NoteEmbeddings(
             p.Model ?? "arctic-m", p.Version, [.. p.Chunks.Select(c => new EmbeddedChunk(c.StartLine, c.Hash, Floats(Convert.FromBase64String(c.Vector)), c.Part))], p.Scheme,
-            p.Properties?.Select(e => new EmbeddedProperty(e.Name, e.Hash, Floats(Convert.FromBase64String(e.Vector)))).ToList()));
+            p.Properties?.Select(e => new EmbeddedProperty(e.Name, e.Hash, Floats(Convert.FromBase64String(e.Vector)))).ToList(), p.Semantic));
     }
 
     /// <summary>
@@ -958,13 +963,16 @@ internal sealed record MovePayload(
 /// <c>internal</c> was stored as null too. DisplayName: what callers see the vault as, once its owner renamed it; missing
 /// otherwise. EmbeddingsKey: the owner's own TensorX key, while Embeddings is <c>tensorx-byok</c>; it stays when the admin
 /// switches BYOK off, so that switching it on again restores the vault. EmbeddingsKeyId: the id the owner's key had when
-/// the copy was made; the copy counts only while it is her key's id now. Name, in every stored path, never changes after creation.</remarks>
+/// the copy was made; the copy counts only while it is her key's id now. Semantic: the properties searched by meaning
+/// (ADR 0054), once the owner changed the list; missing for <see cref="Kumbu.Core.Search.PropertyTexts.Defaults"/>. Name, in
+/// every stored path, never changes after creation.</remarks>
 internal sealed record VaultMeta(
     string Name,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Embeddings = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DisplayName = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EmbeddingsKey = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EmbeddingsKeyId = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EmbeddingsKeyId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? Semantic = null)
 {
     [JsonIgnore]
     public string Shown => DisplayName ?? Name;
@@ -976,9 +984,11 @@ internal sealed record EmbeddedChunkPayload(int StartLine, string Hash, string V
 internal sealed record EmbeddedPropertyPayload(string Name, string Hash, string Vector);
 
 /// <remarks>Model is missing in embeddings written before step 7b; step 7 had only arctic-m. Scheme is missing in
-/// embeddings written before structural chunking, Properties in those written before embeddable properties.</remarks>
+/// embeddings written before structural chunking, Properties in those written before embeddable properties, Semantic in
+/// those embedded under the default list.</remarks>
 internal sealed record EmbeddingsPayload(
-    string Path, string Version, List<EmbeddedChunkPayload> Chunks, string? Model = null, string? Scheme = null, List<EmbeddedPropertyPayload>? Properties = null);
+    string Path, string Version, List<EmbeddedChunkPayload> Chunks, string? Model = null, string? Scheme = null, List<EmbeddedPropertyPayload>? Properties = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? Semantic = null);
 
 /// <summary>
 /// A note's extract as sealed (graph backend spec §4.1): its path and the SHA-256 of the content it was made from (null in
@@ -1044,8 +1054,15 @@ public sealed record EmbeddedChunk(int StartLine, string Hash, float[] Vector, i
 /// don't compare. <paramref name="Scheme"/> is the chunking they were made with (<see cref="Kumbu.Core.Search.ChunkBound.Scheme"/>),
 /// null before there was one: chunks of another scheme have other boundaries. <paramref name="Properties"/> are the
 /// vectors of its embedded properties (<see cref="Kumbu.Core.Search.PropertyTexts"/>), null in embeddings stored before
-/// there were any.</summary>
-public sealed record NoteEmbeddings(string Model, string Version, IReadOnlyList<EmbeddedChunk> Chunks, string? Scheme = null, IReadOnlyList<EmbeddedProperty>? Properties = null);
+/// there were any; <paramref name="Semantic"/> the vault's list they were embedded under (ADR 0054), null for the
+/// default one.</summary>
+public sealed record NoteEmbeddings(
+    string Model, string Version, IReadOnlyList<EmbeddedChunk> Chunks, string? Scheme = null, IReadOnlyList<EmbeddedProperty>? Properties = null,
+    IReadOnlyList<string>? Semantic = null)
+{
+    /// <summary>Whether these were embedded under <paramref name="semantic"/>, the vault's list now.</summary>
+    public bool EmbeddedUnder(IReadOnlyList<string> semantic) => (Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults).SequenceEqual(semantic, StringComparer.Ordinal);
+}
 
 /// <summary>A property's vector, by its name, with the hash of the text it was made from, as a chunk's.</summary>
 public sealed record EmbeddedProperty(string Name, string Hash, float[] Vector);

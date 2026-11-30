@@ -1335,6 +1335,16 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
     }
 
     /// <summary>
+    /// The owner's list of the properties searched by meaning (ADR 0054), sealed in the meta as the provider is; the
+    /// default list is stored as none. The search index embeds what the list adds afterwards (<see cref="Search.SearchIndex.CatchUp"/>).
+    /// </summary>
+    internal Task SetSemanticAsync(UnlockedVault vault, IReadOnlyList<string> semantic, CancellationToken ct) =>
+        ChangeEmbeddingsAsync(
+            vault,
+            meta => meta with { Semantic = semantic.SequenceEqual(Kumbu.Core.Search.PropertyTexts.Defaults, StringComparer.Ordinal) ? null : [.. semantic] },
+            ct);
+
+    /// <summary>
     /// Takes the vault off its owner's own key, decided from the stored meta rather than the working set, which shows
     /// internal while BYOK is switched off: a choice of TensorX and any copy of the key go, and the vault is on internal.
     /// Nothing is written for a meta that has neither.
@@ -1411,6 +1421,7 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
             if (result.MatchedCount == 0) throw VaultBusyException.Just();
             (vault.EmbeddingProvider, vault.EmbeddingKey, vault.EmbeddingKeyId) = (changed.Embeddings ?? DefaultEmbeddingProvider, changed.EmbeddingsKey, changed.EmbeddingsKeyId);
             vault.DisplayName = meta.DisplayName;
+            vault.Semantic = changed.Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults;
         }
         finally
         {
@@ -1739,9 +1750,9 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
             // In its two-key period: named, so that it isn't reported missing or created again, and nothing else.
             // Never in the working set, never with a current key id, never announced to the search index.
             // Under its display name too: beside a new vault of the stored name, the stored one would name two vaults.
-            if (doc.RekeyStartedAt is not null) return new UnlockedVault(id, meta.Name, vaultKey, Now, LocksFor(id)) { Pending = true, Owner = owner, EmbeddingProvider = provider, EmbeddingKey = key, EmbeddingKeyId = keyId, DisplayName = meta.DisplayName, Kind = doc.Kind };
+            if (doc.RekeyStartedAt is not null) return new UnlockedVault(id, meta.Name, vaultKey, Now, LocksFor(id)) { Pending = true, Owner = owner, EmbeddingProvider = provider, EmbeddingKey = key, EmbeddingKeyId = keyId, DisplayName = meta.DisplayName, Kind = doc.Kind, Semantic = meta.Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults };
 
-            var vault = new UnlockedVault(id, meta.Name, vaultKey, Now, LocksFor(id)) { Owner = owner, EmbeddingProvider = provider, EmbeddingKey = key, EmbeddingKeyId = keyId, DisplayName = meta.DisplayName, Kind = doc.Kind };
+            var vault = new UnlockedVault(id, meta.Name, vaultKey, Now, LocksFor(id)) { Owner = owner, EmbeddingProvider = provider, EmbeddingKey = key, EmbeddingKeyId = keyId, DisplayName = meta.DisplayName, Kind = doc.Kind, Semantic = meta.Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults };
             // A dead copy (of a key the owner replaced or removed meanwhile) goes now; should another writer come
             // between, the next unlock tries again. It counts for nothing either way.
             if (meta.EmbeddingsKey is not null && keyId is null)

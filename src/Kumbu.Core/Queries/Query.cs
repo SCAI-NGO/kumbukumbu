@@ -11,7 +11,7 @@ namespace Kumbu.Core.Queries;
 /// what it means.</summary>
 public sealed record QueryParam(string Name, PropertyType Type, bool Required, Value? Default, IReadOnlyList<string> Options, double? Min, double? Max, string? Description);
 
-/// <summary>A query note's <c>meaning:</c>: the property (<c>summary</c> or <c>description</c>) whose vector each note
+/// <summary>A query note's <c>meaning:</c>: the property (one of the vault's semantic properties, ADR 0054) whose vector each note
 /// is scored by, the text it is compared with (a parameter's, or a literal: exactly one is set), the least score a row
 /// needs, if any, and the name the score has in the base.</summary>
 public sealed record QueryMeaning(string Property, string? Param, string? Text, double? Min, string As);
@@ -370,11 +370,13 @@ public sealed partial class Query
             ? node as YamlScalarNode ?? throw Wrong($"The {key} of meaning is not a single value.")
             : null;
 
+        // Which properties are semantic is the vault's list (ADR 0054), checked where the vault is known; a list Obsidian
+        // keeps has no text to compare.
         var property = Scalar("property")?.Value switch
         {
-            null => throw Wrong("meaning needs a property: summary or description."),
-            var p and ("summary" or "description") => p,
-            var p => throw Wrong($"'{p}' is no property meaning compares: summary or description."),
+            null or "" => throw Wrong("meaning needs a property: one the vault searches by meaning, such as summary."),
+            var p and ("tags" or "aliases" or "cssclasses") => throw Wrong($"'{p}' is no property meaning compares: Obsidian keeps it as a list, not a text."),
+            var p => p,
         };
 
         var text = Scalar("text") ?? throw Wrong("meaning needs a text: a parameter's name, or a text in quotes.");

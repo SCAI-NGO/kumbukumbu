@@ -133,10 +133,11 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
           past 1,000,000 steps or characters for one note and expression, or 5,000,000 steps for
           the run.
 
-        By meaning: a query note may rank its rows by how close each note's summary (or
-        description) is to a text, beside params:
+        By meaning: a query note may rank its rows by how close each note's summary (or another
+        property the vault searches by meaning: summary and description unless its owner
+        changed the list) is to a text, beside params:
           meaning:
-            property: summary       summary or description
+            property: summary       a property the vault searches by meaning
             text: topic             a text parameter's name, or a text of its own in quotes
             min: 0.5                optional: leaves out the notes less close (or without one)
             as: closeness           optional: the score's name in the base, default closeness
@@ -306,7 +307,9 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
     {
         var query = Query.Read(note);
         if (block is { } index) query = query.Block(index);
-        // Before anything is read or sent: a text that may not go to the provider fails here.
+        // Before anything is read or sent: a property the vault doesn't search by meaning, or a text that may not go to
+        // the provider, fails here.
+        await SemanticAsync(path, query, ct);
         var text = query.Meaning is null ? null : query.MeaningText(given);
         query.CheckView(view);
         var types = await TypesAsync(path.Segments[0], ct);
@@ -319,6 +322,16 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
         }
         var vectors = query.Meaning is { } meaning ? await VectorsAsync(path, meaning, text!, vault, ct) : null;
         return (query.Run(view, given, vault.Keys, await LocalNowAsync(ct), ct, vectors, rows, sort), query, vault, types);
+    }
+
+    // The meaning's property must be one of the vault's semantic properties (ADR 0054): another has no vectors.
+    private async Task SemanticAsync(VaultPath path, Query query, CancellationToken ct)
+    {
+        if (query.Meaning is not { } meaning) return;
+        var listed = await search.SemanticPropertiesAsync(VaultPath.Root.Child(path.Segments[0]), ct);
+        if (listed.Contains(meaning.Property, StringComparer.Ordinal)) return;
+        var named = listed.Count switch { 0 => "none is", 1 => $"{listed[0]} is", _ => $"{string.Join(", ", listed.SkipLast(1))} and {listed[^1]} are" };
+        throw new QueryError("meaning", $"{meaning.Property} isn't searched by meaning in this vault: {named}.", 0);
     }
 
     // The text's vector and each file's, by its path in the vault as the query reads it.
@@ -345,6 +358,7 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
         try
         {
             var query = Query.Read(note);
+            await SemanticAsync(path, query, ct);
             var problems = query.Check(await LocalNowAsync(ct));
             var warnings = problems.SelectMany(p => p.Warnings.Select(w => $"view {p.View ?? "(the table)"}: {Says(w.Code, w.Message, w.Expression, w.Position)}")).ToList();
             if (query.Meaning is { } meaning) warnings.AddRange(await ShadowedAsync(path, meaning.As, ct));
