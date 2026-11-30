@@ -5,11 +5,27 @@
 import type { PyodideInterface } from "pyodide";
 import type { PyProxy } from "pyodide/ffi";
 import kumbuSource from "./kumbu.py?raw";
-import type { Answer, Call, FromWorker, ToWorker } from "./protocol";
+import { type Answer, type Call, CUT, type FromWorker, type ToWorker } from "./protocol";
 
 const indexURL = __PYODIDE__;
 const TEXT = 1024 * 1024;
-const CUT = "Output cut after 1 MB";
+
+/**
+ * Removes `name` from `target` and every prototype it inherits it from. The Worker is of the app's origin, so the
+ * origin's storage and channels are in its reach unless taken away; the policy only stops connections.
+ */
+function remove(target: object, name: string) {
+  for (let o: object | null = target; o !== null; o = Object.getPrototypeOf(o)) {
+    if (Object.hasOwn(o, name)) delete (o as Record<string, unknown>)[name];
+  }
+  if (name in target) Object.defineProperty(target, name, { value: undefined, configurable: false, writable: false });
+}
+
+// Before any code from a note can run: the cache Pyodide's files are kept in (spec §6.2), the offline store's
+// IndexedDB, the app's BroadcastChannels (`kumbu-mirror:*`, `kumbu-mode`, `kumbu-discreet`), the offline leader's
+// Web Locks, the origin's file system and quota, and further workers.
+for (const name of ["caches", "indexedDB", "BroadcastChannel", "SharedWorker", "Worker", "cookieStore"]) remove(self, name);
+for (const name of ["locks", "storage", "serviceWorker"]) remove(self.navigator, name);
 
 const post = (m: FromWorker, transfer: Transferable[] = []) => self.postMessage(m, { transfer });
 
@@ -18,7 +34,11 @@ let pending: { stream: "stdout" | "stderr"; text: string } | null = null;
 let sentAt = 0;
 let written = 0;
 
+let timer: ReturnType<typeof setTimeout> | undefined;
+
 function flush() {
+  clearTimeout(timer);
+  timer = undefined;
   if (pending?.text) {
     post({ kind: "out", ...pending });
     sentAt = performance.now();
@@ -39,8 +59,10 @@ function writer(stream: "stdout" | "stderr") {
       pending = { stream, text: (pending?.text ?? "") + text };
       if (written >= TEXT) {
         flush();
-        post({ kind: "out", stream: "stderr", text: `\n${CUT}\n` });
+        post({ kind: "out", stream: "stderr", text: CUT });
       } else if (performance.now() - sentAt > 100 || pending.text.length > 64 * 1024) flush();
+      // Also when the block waits (on a call, say), with nothing written after.
+      else timer ??= setTimeout(flush, 100);
       return buffer.length;
     },
   };
@@ -87,6 +109,7 @@ const host = {
 };
 
 let runBlock: PyProxy | null = null;
+let isPythonError: (e: unknown) => boolean = () => false;
 
 async function load(files: Record<string, ArrayBuffer>) {
   // The only fetch Pyodide gets: the files the page handed over, by name; anything else is not there.
@@ -101,6 +124,7 @@ async function load(files: Record<string, ArrayBuffer>) {
   try {
     const { loadPyodide } = (await import(/* @vite-ignore */ `${indexURL}pyodide.mjs`)) as { loadPyodide: (o: object) => Promise<PyodideInterface> };
     const pyodide = await loadPyodide({ indexURL });
+    isPythonError = (e) => e instanceof pyodide.ffi.PythonError;
     pyodide.setStdout(writer("stdout"));
     pyodide.setStderr(writer("stderr"));
     await pyodide.loadPackage(["numpy", "pandas", "matplotlib"], { messageCallback: () => {} });
@@ -131,7 +155,14 @@ async function run(code: string, notePath: string, frontmatter: unknown) {
   try {
     await (runBlock as unknown as (c: string, p: string, f: string) => Promise<void>)(code, notePath, JSON.stringify(frontmatter ?? {}));
   } catch (e) {
-    send({ kind: "error", traceback: e instanceof Error ? e.message : String(e) });
+    // A Python exception that got past the block's own handling is output; anything else (Pyodide's fatal error, out
+    // of memory) leaves the Worker unusable, and the page ends it.
+    if (!isPythonError(e)) {
+      flush();
+      post({ kind: "fatal" });
+      return;
+    }
+    send({ kind: "error", traceback: (e as Error).message });
   }
   send({ kind: "done", ms: Math.round(performance.now() - started) });
 }

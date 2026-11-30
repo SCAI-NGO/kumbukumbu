@@ -7,6 +7,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import type { Plugin } from "vite";
 import { configDefaults, defineConfig } from "vitest/config";
+import { listing, pyodidePackage } from "./scripts/pyodide.mjs";
 import { contentType, precache } from "./sw/shell.ts";
 
 const server = "http://localhost:8083";
@@ -58,8 +59,11 @@ const mathliveFolder = `/assets/mathlive-${mathliveHash.digest("hex").slice(0, 1
 
 // Pyodide, for the Python preview: put into dist/assets/pyodide-<version>/ by scripts/pyodide.mjs after the build, and
 // imported by the Python worker at run time from there, never bundled.
-const pyodideVersion = JSON.parse(readFileSync(createRequire(import.meta.url).resolve("pyodide/package.json"), "utf8")).version;
-const pyodideFolder = `/assets/pyodide-${pyodideVersion}/`;
+// The page checks each of its files against the digests listed here, in the app's own script: the cache that keeps
+// them can be written by any page of the origin.
+const pyodide = pyodidePackage(import.meta.dirname);
+const pyodideFolder = `/assets/pyodide-${pyodide.version}/`;
+const pyodideFiles = listing(pyodide.source, pyodide.lock);
 
 function mathliveFontFiles(): Plugin {
   return {
@@ -130,7 +134,7 @@ function appShell(): Plugin {
 export default defineConfig({
   plugins: [react(), tailwindcss(), pdfDecoders(), mathliveFontFiles(), appShell()],
   // At the top level, so the tests have them too.
-  define: { __KUMBU_VERSION__: JSON.stringify(version), __PDF_DECODERS__: JSON.stringify(decoderFolder), __MATHLIVE_FONTS__: JSON.stringify(mathliveFolder), __PYODIDE__: JSON.stringify(pyodideFolder) },
+  define: { __KUMBU_VERSION__: JSON.stringify(version), __PDF_DECODERS__: JSON.stringify(decoderFolder), __MATHLIVE_FONTS__: JSON.stringify(mathliveFolder), __PYODIDE__: JSON.stringify(pyodideFolder), __PYODIDE_FILES__: JSON.stringify(pyodideFiles) },
   server: { proxy: { "/api": server, "/mcp": server } },
   build: {
     // pdf.js (540 kB, loaded only to show a PDF) is the one chunk over Vite's 500 kB default; the app's stay far below.

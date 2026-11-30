@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it, vi } from "vitest";
-import type { Answer, FromWorker } from "./protocol";
-import { MEMORY, pythonSession } from "./session";
+import { type Answer, CUT, type FromWorker } from "./protocol";
+import { MEMORY, MISMATCH, pythonSession, readPyodideFiles, sessionFor } from "./session";
 
 class FakeWorker {
   posted: unknown[] = [];
+  transfers: unknown[] = [];
   terminated = false;
   onmessage: ((e: MessageEvent) => void) | null = null;
   onerror: ((e: Event) => void) | null = null;
-  postMessage(m: unknown) {
+  postMessage(m: unknown, transfer?: unknown) {
     this.posted.push(m);
+    this.transfers.push(transfer);
   }
   terminate() {
     this.terminated = true;
@@ -24,10 +26,12 @@ class FakeWorker {
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
-function setup(answer: (call: unknown) => Promise<Answer> = async (c) => ({ id: (c as { id: number }).id, ok: "yes" })) {
+function setup(
+  answer: (call: unknown) => Promise<Answer> = async (c) => ({ id: (c as { id: number }).id, ok: "yes" }),
+  files = vi.fn(async (): Promise<Record<string, ArrayBuffer>> => ({ "pyodide.asm.wasm": new ArrayBuffer(4) })),
+) {
   const workers: FakeWorker[] = [];
   const bridge = { answer: vi.fn(answer), cancel: vi.fn() };
-  const files = vi.fn(async () => ({ "pyodide.asm.wasm": new ArrayBuffer(4) }));
   const session = pythonSession("/Work/n.md", {
     worker: () => {
       const w = new FakeWorker();
@@ -179,6 +183,110 @@ describe("a note's Python session", () => {
     expect(bridge.answer).not.toHaveBeenCalled();
   });
 
+  it("a worker error before Python has loaded says it is unavailable", async () => {
+    const { session, workers } = setup();
+    const seen: FromWorker[] = [];
+    const result = session.run("1", {}, (m) => seen.push(m));
+    await tick();
+    workers[0].fail();
+    expect(await result).toBe("failed");
+    expect(seen).toEqual([{ kind: "unavailable", message: expect.any(String) }]);
+    expect(workers[0].terminated).toBe(true);
+  });
+
+  it("a worker that can't start Pyodide ends the run as unavailable", async () => {
+    const { session, workers } = setup();
+    const seen: FromWorker[] = [];
+    const result = session.run("1", {}, (m) => seen.push(m));
+    await tick();
+    workers[0].emit({ kind: "unavailable", message: "no wasm" });
+    expect(await result).toBe("failed");
+    expect(seen).toEqual([{ kind: "unavailable", message: "no wasm" }]);
+    expect(workers[0].terminated).toBe(true);
+    void session.run("2", {}, () => {});
+    await tick();
+    expect(workers).toHaveLength(2);
+  });
+
+  it("files that can't be read end the run as unavailable", async () => {
+    const { session, workers } = setup(undefined, vi.fn(async () => Promise.reject(new Error(MISMATCH))));
+    const seen: FromWorker[] = [];
+    const result = session.run("1", {}, (m) => seen.push(m));
+    expect(await result).toBe("failed");
+    expect(seen).toEqual([{ kind: "unavailable", message: MISMATCH }]);
+    expect(workers[0].terminated).toBe(true);
+  });
+
+  it("a fatal error ends the worker as an error event does", async () => {
+    const { session, workers, bridge } = setup();
+    const seen: FromWorker[] = [];
+    const result = session.run("1", {}, (m) => seen.push(m));
+    await tick();
+    workers[0].emit({ kind: "loaded" });
+    workers[0].emit({ kind: "fatal" });
+    expect(await result).toBe("failed");
+    expect(seen.at(-1)).toEqual({ kind: "error", traceback: MEMORY });
+    expect(workers[0].terminated).toBe(true);
+    expect(bridge.cancel).toHaveBeenCalled();
+    void session.run("2", {}, () => {});
+    await tick();
+    expect(workers).toHaveLength(2);
+  });
+
+  it("the page bounds what a run sends", async () => {
+    const { session, workers } = setup();
+    const seen: FromWorker[] = [];
+    const result = session.run("1", {}, (m) => seen.push(m));
+    await tick();
+    const w = workers[0];
+    w.emit({ kind: "loaded" });
+    w.emit({ kind: "out", stream: "stdout", text: "x".repeat(1024 * 1024 - 2) });
+    w.emit({ kind: "out", stream: "stdout", text: "abcd" });
+    w.emit({ kind: "value", text: "more" });
+    w.emit({ kind: "error", traceback: "late" });
+    for (let i = 0; i < 21; i++) w.emit({ kind: "figure", png: new ArrayBuffer(8), alt: `Figure ${i + 1}` });
+    const table = (total: number, rows = 2) => ({ kind: "table", frame: { columns: [{ name: "a", kind: "number", values: Array(rows).fill(1) }] }, total });
+    w.emit(table(1));
+    w.emit(table(2.5));
+    w.emit(table(-1, 0));
+    w.emit({ kind: "table", frame: { columns: [{ name: "a", kind: "number", values: [1] }, { name: "b", kind: "number", values: [] }] }, total: 1 });
+    for (let i = 0; i < 51; i++) w.emit(table(5));
+    w.emit({ kind: "done", ms: 1 });
+    expect(await result).toBe("failed");
+    const texts = seen.filter((m) => "kind" in m && (m.kind === "out" || m.kind === "value" || m.kind === "error"));
+    expect(texts).toEqual([
+      { kind: "out", stream: "stdout", text: "x".repeat(1024 * 1024 - 2) },
+      { kind: "out", stream: "stdout", text: "ab" },
+      { kind: "out", stream: "stderr", text: CUT },
+    ]);
+    expect(seen.filter((m) => "kind" in m && m.kind === "figure")).toHaveLength(20);
+    expect(seen.filter((m) => "kind" in m && m.kind === "table")).toHaveLength(50);
+  });
+
+  it("a figure over 10 MB is dropped", async () => {
+    const { session, workers } = setup();
+    const seen: FromWorker[] = [];
+    const result = session.run("1", {}, (m) => seen.push(m));
+    await tick();
+    workers[0].emit({ kind: "loaded" });
+    workers[0].emit({ kind: "figure", png: new ArrayBuffer(10 * 1024 * 1024 + 1), alt: "big" });
+    workers[0].emit({ kind: "done", ms: 1 });
+    await result;
+    expect(seen.map((m) => ("kind" in m ? m.kind : "call"))).toEqual(["loaded", "done"]);
+  });
+
+  it("a file's bytes go to the worker transferred", async () => {
+    const bytes = new ArrayBuffer(3);
+    const { session, workers } = setup(async (c) => ({ id: (c as { id: number }).id, ok: bytes }));
+    void session.run("1", {}, () => {});
+    await tick();
+    workers[0].emit({ kind: "loaded" });
+    workers[0].emit({ id: 1, call: "file", args: { path: "a.csv" } });
+    await tick();
+    expect(workers[0].posted.at(-1)).toEqual({ id: 1, ok: bytes });
+    expect(workers[0].transfers.at(-1)).toEqual([bytes]);
+  });
+
   it("dispose terminates", async () => {
     const { session, workers } = setup();
     const result = session.run("1", {}, () => {});
@@ -188,5 +296,75 @@ describe("a note's Python session", () => {
     expect(workers[0].terminated).toBe(true);
     expect(await session.run("2", {}, () => {})).toBe("stopped");
     expect(workers).toHaveLength(1);
+  });
+});
+
+describe("Pyodide's files", () => {
+  const enc = (t: string) => new TextEncoder().encode(t);
+  const digest = async (t: string) =>
+    Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", enc(t))), (b) => b.toString(16).padStart(2, "0")).join("");
+
+  function store(kept: Record<string, string>) {
+    const deleted: string[] = [];
+    return {
+      deleted,
+      cache: {
+        match: vi.fn(async (url: string) => (url in kept ? new Response(kept[url]) : undefined)),
+        put: vi.fn(async () => {}),
+        delete: vi.fn(async (url: string) => {
+          deleted.push(url);
+          delete kept[url];
+          return true;
+        }),
+      },
+    };
+  }
+
+  it("are read from the cache and checked against the build's digests", async () => {
+    const list = [{ name: "a.whl", sha256: await digest("good") }];
+    const { cache } = store({ [`${__PYODIDE__}a.whl`]: "good" });
+    const fetchIt = vi.fn();
+    const files = await readPyodideFiles(list, cache, fetchIt);
+    expect(new TextDecoder().decode(files["a.whl"])).toBe("good");
+    expect(fetchIt).not.toHaveBeenCalled();
+  });
+
+  it("a kept file that doesn't match is deleted and fetched again", async () => {
+    const list = [{ name: "a.whl", sha256: await digest("good") }];
+    const { cache, deleted } = store({ [`${__PYODIDE__}a.whl`]: "evil" });
+    const fetchIt = vi.fn(async () => new Response("good"));
+    const files = await readPyodideFiles(list, cache, fetchIt);
+    expect(new TextDecoder().decode(files["a.whl"])).toBe("good");
+    expect(deleted).toEqual([`${__PYODIDE__}a.whl`]);
+    expect(fetchIt).toHaveBeenCalledOnce();
+  });
+
+  it("a file that still doesn't match is refused", async () => {
+    const list = [{ name: "a.whl", sha256: await digest("good") }];
+    const { cache } = store({});
+    await expect(readPyodideFiles(list, cache, async () => new Response("evil"))).rejects.toThrow(MISMATCH);
+    await expect(readPyodideFiles(list, null, async () => new Response("evil"))).rejects.toThrow(MISMATCH);
+  });
+
+  it("the build lists Pyodide's files with digests", () => {
+    expect(__PYODIDE_FILES__.map((f) => f.name)).toContain("pyodide.asm.wasm");
+    expect(__PYODIDE_FILES__.every((f) => /^[0-9a-f]{64}$/.test(f.sha256))).toBe(true);
+  });
+});
+
+describe("sessionFor", () => {
+  it("shares a note's session until its last holder lets go", async () => {
+    const run = vi.fn();
+    const a = sessionFor("/Work/shared.md", run);
+    const b = sessionFor("/Work/shared.md", run);
+    expect(b.session).toBe(a.session);
+    a.release();
+    a.release();
+    const c = sessionFor("/Work/shared.md", run);
+    expect(c.session).toBe(a.session);
+    b.release();
+    c.release();
+    expect(await a.session.run("1", {}, () => {})).toBe("stopped");
+    expect(sessionFor("/Work/shared.md", run).session).not.toBe(a.session);
   });
 });

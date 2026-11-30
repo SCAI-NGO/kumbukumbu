@@ -31,23 +31,50 @@ export function verify(bytes, sha256, file) {
   if (createHash("sha256").update(bytes).digest("hex") !== sha256) throw new Error(`checksum mismatch for ${file}`);
 }
 
-async function build() {
-  const web = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+// A file name of the folder: no path, and not hidden.
+const safeName = /^[\w+-][\w.+-]*$/;
+
+/**
+ * Pyodide's files for the preview with their SHA-256, as `files.json` and the app (vite.config.ts, `__PYODIDE_FILES__`)
+ * list them: the core files hashed from the npm package, the wheels by the lock's digests. The page checks each file
+ * against this list before handing it to the Worker, since any page of the origin can write the cache it is kept in.
+ */
+export function listing(source, lock) {
+  const core = coreFiles.map((name) => ({ name, sha256: createHash("sha256").update(readFileSync(join(source, name))).digest("hex") }));
+  const wheels = closure(lock, roots)
+    .sort()
+    .map((name) => {
+      const { file_name: file, sha256 } = lock.packages[name];
+      if (!safeName.test(file) || !file.endsWith(".whl")) throw new Error(`unexpected file name ${file} for ${name}`);
+      if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Error(`unexpected checksum for ${file}`);
+      return { name: file, sha256 };
+    });
+  return [...core, ...wheels];
+}
+
+/** The npm package's folder, its version and its lock. */
+export function pyodidePackage(web) {
   const packageJson = createRequire(import.meta.url).resolve("pyodide/package.json", { paths: [web] });
   const source = dirname(packageJson);
-  const version = JSON.parse(readFileSync(packageJson, "utf8")).version;
+  return {
+    source,
+    version: JSON.parse(readFileSync(packageJson, "utf8")).version,
+    lock: JSON.parse(readFileSync(join(source, "pyodide-lock.json"), "utf8")),
+  };
+}
+
+async function build() {
+  const web = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const { source, version, lock } = pyodidePackage(web);
   const target = join(web, "dist/assets", `pyodide-${version}`);
   const cache = join(web, ".pyodide-cache", version);
   mkdirSync(target, { recursive: true });
   mkdirSync(cache, { recursive: true });
 
-  const lock = JSON.parse(readFileSync(join(source, "pyodide-lock.json"), "utf8"));
-  const files = [...coreFiles];
+  const files = listing(source, lock);
   for (const file of coreFiles) writeFileSync(join(target, file), readFileSync(join(source, file)));
 
-  for (const name of closure(lock, roots).sort()) {
-    const { file_name: file, sha256 } = lock.packages[name];
-    if (!/^[\w.+-]+\.whl$/.test(file)) throw new Error(`unexpected file name ${file} for ${name}`);
+  for (const { name: file, sha256 } of files.filter((f) => f.name.endsWith(".whl"))) {
     const cached = join(cache, file);
     let bytes;
     if (existsSync(cached)) {
@@ -70,7 +97,6 @@ async function build() {
       renameSync(`${cached}.tmp`, cached);
     }
     writeFileSync(join(target, file), bytes);
-    files.push(file);
   }
   writeFileSync(join(target, "files.json"), JSON.stringify(files));
   console.log(`pyodide ${version}: ${files.length} files in ${target}`);
