@@ -500,4 +500,17 @@ describe("Keep output's answer", () => {
     expect(screen.queryAllByText("Output kept below the block.")).toHaveLength(0);
     expect(screen.getByRole("button", { name: "Keep output" })).not.toHaveAttribute("aria-disabled", "true");
   });
+
+  it("a keep that fails says so and Keep output can be pressed again", async () => {
+    const user = userEvent.setup();
+    const onKeep = vi.fn(() => Promise.reject(new Error("boom")));
+    show({ onKeep });
+    await user.click(run());
+    emit({ kind: "loaded" });
+    emit({ kind: "value", text: "1" });
+    await end("done");
+    await user.click(screen.getByRole("button", { name: "Keep output" }));
+    expect(screen.getAllByText("Couldn't keep the output. Try again.")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Keep output" })).not.toHaveAttribute("aria-disabled", "true");
+  });
 });

@@ -44,7 +44,12 @@ export default function PythonBlock({
     if (kept?.busy) return;
     const mine = ++keeping.current;
     setKept({ said: "", busy: true });
-    const said = (await onKeep?.(output.items)) || "";
+    let said: string;
+    try {
+      said = (await onKeep?.(output.items)) || "";
+    } catch {
+      said = "Couldn't keep the output. Try again.";
+    }
     if (keeping.current === mine) setKept({ said, busy: false });
   };
   const pre = (

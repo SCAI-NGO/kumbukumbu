@@ -122,6 +122,17 @@ describe("replaceOutput", () => {
     expect(twice).toBe(once.replace("> 1\n> ```\n>\n> <!--", "> 2\n> ```\n>\n> <!--"));
   });
 
+  it("a marker-less output at the end of a quoted block, or followed by text outside its container, loses only its fence", () => {
+    const fence = "> ```python\n> 1\n> ```\n>\n> ```output\n> 0\n> ```\n";
+    const end = fence.indexOf("> ```\n") + 5;
+    const wrote = "> ```python\n> 1\n> ```\n>\n> ```output\n> 1\n> ```\n>\n> <!-- end of output -->\n";
+    expect(replaceOutput(fence, end, kept)).toBe(wrote);
+    expect(replaceOutput(`${fence}Outside\n`, end, kept)).toBe(`${wrote}>\nOutside\n`);
+    const list = "- ```python\n  1\n  ```\n\n  ```output\n  0\n  ```\n- next\n";
+    const listEnd = list.indexOf("  ```\n") + 5;
+    expect(replaceOutput(list, listEnd, kept)).toBe("- ```python\n  1\n  ```\n\n  ```output\n  1\n  ```\n\n  <!-- end of output -->\n\n- next\n");
+  });
+
   it("a block in a list item keeps the item's indentation", () => {
     const note = "- ```python\n  1\n  ```\n- next\n";
     const end = note.indexOf("  ```\n") + 5;

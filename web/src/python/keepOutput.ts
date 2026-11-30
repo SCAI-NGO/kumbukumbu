@@ -101,7 +101,7 @@ export function replaceOutput(note: string, blockEnd: number, kept: string): str
       // Only what a keep writes may lie between the fence and the marker; the marker makes it all one output.
       let k = next(j + 1);
       for (;;) {
-        if (k < lines.length && lines[k]!.text!.trim() === MARKER) {
+        if (lines[k]?.text?.trim() === MARKER) {
           end = lines[k]!.to;
           break;
         }
