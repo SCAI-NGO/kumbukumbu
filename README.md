@@ -104,6 +104,7 @@ Every request under `/mcp` and `/api` needs a **caller**, one of: a **session** 
 - **The design is written down**, with its threat model and honest limits: [docs/security-architecture.md](docs/security-architecture.md). Decisions that shape the security model get an architecture decision record ([docs/adr/](docs/adr/README.md)).
 - **Pinned and signed builds.** The images are built by GitHub Actions from this repository, every third-party action pinned to a commit hash and every base image to a digest, the packages to their lock files. Dependabot proposes updates weekly, each as a pull request through CI. Every published image is signed with cosign (see "Images and releases").
 - **Hardening in the web app:** a strict Content Security Policy (scripts from the app's own origin only), files served in a sandbox, untrusted PDFs and images parsed only in a separate sidecar without network access (§7 of the security architecture).
+- **Reporting a vulnerability:** privately, through GitHub's private vulnerability reporting; see [SECURITY.md](SECURITY.md).
 
 ### Accounts, API keys and the REST API
 
