@@ -82,6 +82,8 @@ export const MethodReference: readonly LanguageEntry[] = [
   entry("slice", "list.slice(start, end)", "the items from start up to end (from the end when negative)"),
   entry("sort", "list.sort()", "the items in order: numbers, dates and texts each in theirs, empty values last"),
   entry("unique", "list.unique()", "the items, each once"),
+  entry("first", "list.first()", "the first item, null for an empty list"),
+  entry("last", "list.last()", "the last item, null for an empty list"),
   entry("sum", "list.sum()", "the sum of the numbers in the list, null without one"),
   entry("mean", "list.mean()", "the sum of the numbers in the list by how many there are, null without one"),
   entry("median", "list.median()", "the middle of the numbers in the list (between the middle two of an even count), null without one"),
@@ -834,6 +836,8 @@ export class Evaluator {
           case "flat": return built(items.flatMap((i) => (i.kind === "list" ? i.items : [i])), at);
           case "join": return join(target, textArgument(0) ?? ",", at);
           case "reverse": return listValue([...items].reverse());
+          case "first": return items[0] ?? NULL;
+          case "last": return items[items.length - 1] ?? NULL;
           case "slice": {
             const range = slice(items.length, argument(0), argument(1));
             return range === null ? NULL : listValue(items.slice(range[0], range[1]));
