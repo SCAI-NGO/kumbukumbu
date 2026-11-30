@@ -4,7 +4,8 @@
 // the build listed; the list lives in the worker's own script, which the browser keeps and compares with the
 // server's, out of any page's reach. The worker answers with those bytes and headers of its own, never with the
 // response it found in the cache.
-import { appPolicy, isKdfWorker, kdfWorkerPolicy } from "./policy";
+import { appPolicy, isKdfWorker, isPythonWorker, kdfWorkerPolicy, pythonWorkerPolicy } from "./policy";
+import { pyodideVersion } from "./shell";
 
 /** SHA-256 of `bytes`, in hex, as the build writes it into the worker (vite.config.ts). */
 export async function sha256(bytes: BufferSource): Promise<string> {
@@ -33,13 +34,17 @@ const isBuilds = async (status: number, bytes: ArrayBuffer, file: Listed) => sta
  * base its relative imports resolve against.
  */
 function answer(path: string, bytes: ArrayBuffer, file: Listed): Response {
+  return withHeaders(path, bytes, file.type);
+}
+
+function withHeaders(path: string, bytes: ArrayBuffer, type: string): Response {
   return new Response(bytes, {
     status: 200,
     headers: {
-      "Content-Type": file.type,
+      "Content-Type": type,
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "same-origin",
-      "Content-Security-Policy": isKdfWorker(path) ? kdfWorkerPolicy : appPolicy,
+      "Content-Security-Policy": isKdfWorker(path) ? kdfWorkerPolicy : isPythonWorker(path) ? pythonWorkerPolicy : appPolicy,
     },
   });
 }
@@ -82,4 +87,41 @@ export async function page(cache: Kept, file: Listed, fetchIt: () => Promise<Res
   } catch {
     return (await keptPage(cache, file)) ?? Response.error();
   }
+}
+
+/** The origin's CacheStorage, as far as the Pyodide files need it. */
+export interface PyodideStore {
+  open(name: string): Promise<Kept>;
+  keys(): Promise<string[]>;
+  delete(name: string): Promise<boolean>;
+}
+
+// The types the server gives the files of Pyodide (ASP.NET's static files); the one it doesn't know is served as bytes.
+const pyodideTypes: Record<string, string> = {
+  js: "text/javascript",
+  mjs: "text/javascript",
+  wasm: "application/wasm",
+  json: "application/json",
+  zip: "application/zip",
+};
+const pyodideType = (path: string) => pyodideTypes[path.slice(path.lastIndexOf(".") + 1)] ?? "application/octet-stream";
+
+/**
+ * A file of Pyodide, which the build doesn't list (so there is no digest to check it against): kept at its first
+ * fetch in the cache of its version, `kumbu-pyodide-<version>`, and served from there afterwards, with headers of the
+ * worker's own and the Python policy. Once a file of a version is kept, the caches of other versions are deleted, so
+ * only the version in use stays. A file of another status than 200 is passed on and not kept.
+ */
+export async function pyodideFile(store: PyodideStore, path: string, fetchIt: () => Promise<Response>): Promise<Response> {
+  const name = `kumbu-pyodide-${pyodideVersion(path)}`;
+  const cache = await store.open(name);
+  const kept = await cache.match(path);
+  if (kept?.status === 200) return withHeaders(path, await kept.arrayBuffer(), pyodideType(path));
+  const fresh = await fetchIt().catch(() => Response.error());
+  if (fresh.status !== 200) return fresh;
+  const bytes = await fresh.clone().arrayBuffer();
+  await cache.put(path, withHeaders(path, bytes, pyodideType(path)));
+  const others = (await store.keys()).filter((n) => n.startsWith("kumbu-pyodide-") && n !== name);
+  await Promise.all(others.map((n) => store.delete(n)));
+  return withHeaders(path, bytes, pyodideType(path));
 }

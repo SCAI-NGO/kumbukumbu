@@ -3,13 +3,19 @@
 // never a note, an attachment or an API answer. Shared by the worker (sw/worker.ts) and the build that lists its
 // files (vite.config.ts), so it uses nothing of the DOM or of Node.
 
+/** The version folder of a Pyodide file, `314.0.8` for `/assets/pyodide-314.0.8/pyodide.mjs`; undefined for any other path. */
+export function pyodideVersion(path: string): string | undefined {
+  return /^\/assets\/pyodide-([^/]+)\/.+/.exec(path)?.[1];
+}
+
 /**
  * The files to keep, from the build's file names and the public folder's: the app's page and everything under
- * /assets. Not the reader and skill pages (s.html, k.html), which strangers open and which are never cached, nor the
+ * /assets. Not Pyodide's files (assets/pyodide-<version>/, tens of megabytes the app needs only when a note runs Python):
+ * those are kept at their first use (kept.ts). Not the reader and skill pages (s.html, k.html), which strangers open and which are never cached, nor the
  * worker itself. Not the .woff and .ttf fonts: every browser with service workers takes the .woff2 the CSS names first.
  */
 export function precache(built: readonly string[], publicFiles: readonly string[]): string[] {
-  const assets = built.filter((name) => name.startsWith("assets/") && !/\.(woff|ttf)$/.test(name));
+  const assets = built.filter((name) => name.startsWith("assets/") && !name.startsWith("assets/pyodide-") && !/\.(woff|ttf)$/.test(name));
   return ["/index.html", ...assets.map((name) => `/${name}`), ...publicFiles.map((name) => `/${name}`)];
 }
 
@@ -33,7 +39,7 @@ export function contentType(path: string): string {
 }
 
 /** What the worker does with a request: answer it from the cache, try the network for a page first, or stay out. */
-export type Route = "asset" | "page" | null;
+export type Route = "asset" | "pyodide" | "page" | null;
 
 // Paths the server answers itself, never with the app's page: a navigation there (an attachment opened in a tab of
 // its own, an MCP client's sign-in, the reader page) goes to the server untouched.
@@ -49,5 +55,6 @@ export function route(request: { url: string; mode: RequestMode; method: string 
   const url = new URL(request.url);
   if (url.origin !== origin || serverPaths.test(url.pathname)) return null;
   if (request.mode === "navigate") return "page";
+  if (pyodideVersion(url.pathname) !== undefined) return "pyodide";
   return url.pathname !== "/index.html" && shell.has(url.pathname) ? "asset" : null;
 }

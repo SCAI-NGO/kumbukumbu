@@ -3,7 +3,7 @@
 // connection, and nothing else. Built as /sw.js by vite.config.ts, which writes the build's list into it, each file
 // with its SHA-256 and type: a kept file is served only while its bytes are the build's, with headers of the
 // worker's own (kept.ts).
-import { asset, type Listed, page } from "./kept";
+import { asset, type Listed, page, pyodideFile } from "./kept";
 import { route } from "./shell";
 
 declare const self: ServiceWorkerGlobalScope;
@@ -44,6 +44,9 @@ self.addEventListener("fetch", (event) => {
       event.respondWith(caches.open(shell.name).then((cache) => asset(cache, path, shell.files[path]!, () => fetch(request))));
       break;
     }
+    case "pyodide":
+      event.respondWith(pyodideFile(caches, new URL(request.url).pathname, () => fetch(request)));
+      break;
     case "page":
       event.respondWith(caches.open(shell.name).then((cache) => page(cache, shell.files["/index.html"]!, () => fetch(request))));
       break;
