@@ -3,33 +3,22 @@ import { useId, useMemo, useState, type ChangeEvent, type KeyboardEvent } from "
 import { useDialog } from "../../hooks/useDialog";
 import { primaryButtonClass, secondaryButtonClass } from "../../components/form";
 import { delimiterName, delimiters, MAX_TEXT, readCsv, type Delimiter } from "./csv";
+import { decodeCsv, VaultCsvPicker } from "./CsvVault";
 
 /** Rows the preview shows. */
 const PREVIEW = 5;
 
 /**
- * A file's text: UTF-8 where it is, else Windows-1252, which Excel writes a CSV in where it doesn't write UTF-8 (an
- * umlaut would otherwise break).
- */
-async function textOf(file: File) {
-  const bytes = await file.arrayBuffer();
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    return new TextDecoder("windows-1252").decode(bytes);
-  }
-}
-
-/**
  * From CSV… (block editors spec §4.6): a dialog over the grid to paste into or choose a file, a preview of how it is
- * read, and Replace table.
+ * read, and Replace table. With the note's `vault` and `folder` (`/Work/plans`), From vault… picks one of its CSV files.
  */
-export default function CsvImport({ onImport, onClose }: { onImport(rows: string[][]): void; onClose(): void }) {
+export default function CsvImport({ vault, folder, onImport, onClose }: { vault?: string; folder?: string; onImport(rows: string[][]): void; onClose(): void }) {
   const dialog = useDialog<HTMLDivElement>(onClose);
   const titleId = useId();
   const [text, setText] = useState("");
   const [chosen, setChosen] = useState<Delimiter | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
   const read = useMemo(() => (text.trim() === "" ? null : readCsv(text, chosen ?? undefined)), [text, chosen]);
   const rows = read && "rows" in read ? read.rows : null;
   const error = fileError ?? (read && "error" in read ? read.error : null);
@@ -51,7 +40,7 @@ export default function CsvImport({ onImport, onClose }: { onImport(rows: string
     if (file.size > MAX_TEXT) return setFileError("This file is more than 1 MiB, too much for a table in a note.");
     setFileError(null);
     setChosen(null);
-    setText(await textOf(file));
+    setText(decodeCsv(await file.arrayBuffer()));
   };
 
   return (
@@ -61,11 +50,29 @@ export default function CsvImport({ onImport, onClose }: { onImport(rows: string
           <h3 id={titleId} className="flex-1 font-bold text-text">
             From CSV
           </h3>
+          {vault !== undefined && folder !== undefined && (
+            <button type="button" aria-pressed={picking} onClick={() => setPicking(!picking)} className={secondaryButtonClass}>
+              From vault…
+            </button>
+          )}
           <label className={`${secondaryButtonClass} flex cursor-pointer items-center focus-within:outline-2 focus-within:outline-accent`}>
             Choose file…
             <input type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" onChange={(e) => void onFile(e)} className="sr-only" />
           </label>
         </div>
+        {picking && vault !== undefined && folder !== undefined && (
+          <VaultCsvPicker
+            vault={vault}
+            folder={folder}
+            onText={(t) => {
+              setPicking(false);
+              setFileError(null);
+              setChosen(null);
+              setText(t);
+            }}
+            onError={setFileError}
+          />
+        )}
         <textarea
           aria-label="CSV text"
           data-autofocus=""
