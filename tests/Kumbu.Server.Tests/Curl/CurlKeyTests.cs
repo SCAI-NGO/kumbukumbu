@@ -40,6 +40,29 @@ public sealed class CurlKeyTests : IDisposable
     }
 
     [Fact]
+    public void Empty_settings_count_as_unset()
+    {
+        // Compose passes KUMBU_CURL_KEY and KUMBU_CURL_KEY_FILE as empty strings when .env leaves them out.
+        var raw = RandomNumberGenerator.GetBytes(32);
+        File.WriteAllText(Path("secret"), Convert.ToBase64String(raw));
+        static IEnumerable<string>? Failures(CurlOptions c) =>
+            new KumbuOptionsValidator().Validate(null, new KumbuOptions { Mongo = new MongoOptions { ConnectionString = "mongodb://localhost" }, Curl = c }).Failures;
+
+        var neither = new CurlOptions { Enabled = true, Key = "", KeyFile = "", KeyPath = Path("curl.key") };
+        var fileOnly = new CurlOptions { Enabled = true, Key = "", KeyFile = Path("secret"), KeyPath = Path("none.key") };
+        var keyOnly = new CurlOptions { Enabled = true, Key = Convert.ToBase64String(raw), KeyFile = "", KeyPath = Path("none.key") };
+
+        Assert.Null(Failures(neither));
+        Assert.Null(Failures(fileOnly));
+        Assert.Null(Failures(keyOnly));
+        Assert.Equal(32, Load(neither).ForUser("u1").Length);
+        Assert.True(File.Exists(Path("curl.key")));
+        Assert.Equal(CurlKey.Derive(raw, "u1"), Load(fileOnly).ForUser("u1"));
+        Assert.Equal(CurlKey.Derive(raw, "u1"), Load(keyOnly).ForUser("u1"));
+        Assert.False(File.Exists(Path("none.key")));
+    }
+
+    [Fact]
     public void Made_once_and_kept()
     {
         var options = new CurlOptions { Enabled = true, KeyPath = Path("sub/curl.key") };

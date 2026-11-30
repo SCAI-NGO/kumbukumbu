@@ -118,6 +118,7 @@ export default function Fetching() {
         .
       </p>
       <p className="text-text-body">Your agents can fetch data into your vaults with curl, from the sites you list here and no others.</p>
+      <p className="text-text-body">Allowing a site trusts it with whatever an agent of yours puts into a URL, your notes included.</p>
       {sites.isError && <FormError>{errorText(sites.error)}</FormError>}
       {view?.unopenable && <p className="text-text">Your saved sites can't be opened on this server any more; add them again.</p>}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -153,10 +154,14 @@ export default function Fetching() {
               checked={anyHost.isPending ? anyHost.variables : view.anyHost}
               disabled={anyHost.isPending}
               onChange={(e) => anyHost.mutate(e.target.checked)}
+              aria-describedby={`${headingId}-any-hint`}
               className="size-5 shrink-0 accent-accent"
             />
             Let my agents fetch from any public site (without a key)
           </label>
+          <p id={`${headingId}-any-hint`} className="text-sm text-muted">
+            This trusts every public site with whatever an agent of yours puts into a URL.
+          </p>
           {anyHost.isError && <FormError>{errorText(anyHost.error)}</FormError>}
         </div>
       )}
@@ -426,7 +431,8 @@ function SiteForm({ opened, onDone }: { opened: Opened; onDone(): void }) {
         />
         {fieldError === "prefixes" && <FieldError id={`${id}-prefixes-error`} error={save.error} />}
         <p id={`${id}-prefixes-hint`} className="text-sm text-muted">
-          One per line, such as /api/v1/; none for the whole host.
+          One per line, such as /api/v1/; none for the whole host. A prefix narrows what agents fetch, but the host is the boundary:
+          allow only hosts you trust as a whole.
         </p>
       </div>
       <div className="flex flex-col gap-1.5">

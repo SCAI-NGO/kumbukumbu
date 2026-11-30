@@ -76,6 +76,17 @@ describe("Settings, Fetching from the web", () => {
     expect(within(region).getByRole("link", { name: "Tell us what you use it for" })).toHaveAttribute("href", "https://github.com/SCAI-NGO/kumbukumbu/issues");
   });
 
+  it("says what allowing a site trusts it with, and that a prefix doesn't move the boundary", async () => {
+    api();
+    renderApp("/settings/fetching");
+    expect(await section()).toHaveTextContent("Allowing a site trusts it with whatever an agent of yours puts into a URL, your notes included.");
+    await userEvent.click(await within(await section()).findByRole("button", { name: "Add a site" }));
+    const form = await screen.findByRole("form", { name: "Add a site" });
+    expect(within(form).getByLabelText("Path prefixes (optional)")).toHaveAccessibleDescription(
+      "One per line, such as /api/v1/; none for the whole host. A prefix narrows what agents fetch, but the host is the boundary: allow only hosts you trust as a whole.",
+    );
+  });
+
   it("lists the sites with their keys masked, their usage and what a wildcard matches", async () => {
     api();
     renderApp("/settings/fetching");
@@ -387,6 +398,7 @@ describe("Settings, Fetching from the web", () => {
     renderApp("/settings/fetching");
     const any = await within(await section()).findByRole("switch", { name: "Let my agents fetch from any public site (without a key)" });
     expect(any).not.toBeChecked();
+    expect(any).toHaveAccessibleDescription("This trusts every public site with whatever an agent of yours puts into a URL.");
     await userEvent.click(any);
     await waitFor(() => expect(bodies).toEqual([{ on: true }]));
     await waitFor(() => expect(any).toBeChecked());
