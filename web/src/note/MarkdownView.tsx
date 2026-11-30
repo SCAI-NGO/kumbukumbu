@@ -205,7 +205,7 @@ function EmbeddedNote({ path, heading, block }: { path: string; heading: string 
   const noteQuery = useNoteQuery();
   const shape = useMemo(() => (note.data && runner && noteQuery ? readQuery(path, note.data.content) : null), [note.data, runner, noteQuery, path]);
   if (shape?.isQuery && noteQuery && block === null) {
-    return <QueryEmbed path={path} view={heading} params={shape.params} own={noteQuery.own} onJump={noteQuery.onJump} onAdd={noteQuery.onAdd} />;
+    return <QueryEmbed path={path} view={heading} params={shape.params} own={noteQuery.own} onJump={noteQuery.onJump} onAdd={noteQuery.onAdd} content={note.data!.content} />;
   }
 
   return (

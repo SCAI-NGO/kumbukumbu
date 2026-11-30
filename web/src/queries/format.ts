@@ -85,7 +85,7 @@ export function cellText(cell: Cell, locale?: string): string {
 }
 
 /** A cell for a spreadsheet: raw values (ISO dates, plain numbers), so they stay values there. */
-function rawText(cell: Cell): string {
+export function rawText(cell: Cell): string {
   switch (cell.t) {
     case "checkbox":
       return cell.v ? "true" : "false";

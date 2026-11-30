@@ -77,5 +77,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0060](0060-the-server-fetches-only-from-sites-a-person-allowed.md) | The server fetches only from sites a person allowed, with that person's own keys | Accepted |
 | [0061](0061-write-keeps-data-files-as-text.md) | `write` keeps data files as text, besides notes | Accepted |
 | [0062](0062-edit-appends-lines-to-a-data-file.md) | `edit` appends lines to a data file | Accepted |
+| [0063](0063-a-query-view-keeps-its-chart-in-a-chart-key.md) | A query view keeps its chart in a `chart` key of the view | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Code, Ellipsis, SlidersHorizontal, FilePlus, LoaderCircle, RefreshCw, Sheet, Table, Terminal } from "lucide-react";
+import { ChartColumn, Code, Ellipsis, SlidersHorizontal, FilePlus, Grid3x3, LoaderCircle, RefreshCw, Sheet, Table, Terminal } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 import { titleOf } from "../api/paths";
+import type { ChartSettings } from "../note/blocks/chartSettings";
+import ChartView from "../note/blocks/ChartView";
 import { Menu, type MenuItem } from "../components/Menu";
 import { useCopied } from "../shell/useCopied";
 import { useInWindow } from "../windows/context";
@@ -13,6 +15,7 @@ import { countText, parseDate, toCsv, toMarkdown } from "./format";
 import ResultTable from "./ResultTable";
 import { useBlockCellEditing } from "./edit/useCellEditing";
 import { useRunner } from "./fakeRunner";
+import { chartOf, chartTable, viewChart } from "./resultChart";
 import type { Blocked } from "./useQueryArgs";
 
 /** Rows a block works out and shows before "Show all N" (F5). */
@@ -104,6 +107,10 @@ export interface BaseBlockProps {
   growBy?: number;
   /** Doesn't run: a parameter has no value (G4: in place of the table) or a wrong one (G7: over the last result, dimmed). */
   blocked?: Blocked | null;
+  /** The base's YAML as written, where its views' charts are read (ADR 0063). */
+  yaml?: string;
+  /** Writes view `index`'s chart, or takes it away (null); resolves to why it couldn't, or null. Only for people who may write the note. */
+  onSaveChart?(index: number, chart: ChartSettings | null): Promise<string | null>;
 }
 
 /**
@@ -127,6 +134,24 @@ export default function BaseBlock(props: BaseBlockProps) {
   const copied = useCopied("mt-2");
   const result = run.result;
   const editCell = useBlockCellEditing(props.request.path);
+  // The view's chart as written; a change to it stays on this screen until Save writes it (ADR 0063).
+  const shownName = result?.view ?? view ?? "";
+  const written = props.yaml === undefined ? null : viewChart(props.yaml, shownName);
+  const [draft, setDraft] = useState<{ place: string; chart: ChartSettings | null } | null>(null);
+  const [chartSaving, setChartSaving] = useState<{ place: string; error: string | null; busy: boolean } | null>(null);
+  const chartPlace = `${place}|${shownName}`;
+  const chart = draft?.place === chartPlace ? draft.chart : (written?.chart ?? null);
+  const changed = draft?.place === chartPlace && JSON.stringify(draft.chart) !== JSON.stringify(written?.chart ?? null);
+  const [shownAs, setShownAs] = useDeviceState<"table" | "chart" | null>(`shown:${place}`, null);
+  const asChart = (shownAs ?? (written?.chart ? "chart" : "table")) === "chart";
+  const saving = chartSaving?.place === chartPlace ? chartSaving : null;
+  const saveChart = async () => {
+    if (!written || !props.onSaveChart) return;
+    setChartSaving({ place: chartPlace, error: null, busy: true });
+    const error = await props.onSaveChart(written.index, chart);
+    setChartSaving({ place: chartPlace, error, busy: false });
+    if (error === null) setDraft(null);
+  };
 
   const cut = shownAll ?? Math.min(result?.limit ?? Infinity, BLOCK_ROWS);
   const rows = result ? result.rows.slice(0, cut) : [];
@@ -148,7 +173,7 @@ export default function BaseBlock(props: BaseBlockProps) {
   ];
 
   const views = result?.views ?? [];
-  const shownView = result?.view ?? view ?? "";
+  const shownView = shownName;
 
   return (
     <section
@@ -164,6 +189,20 @@ export default function BaseBlock(props: BaseBlockProps) {
           shownView && <span className="px-1.5 py-1 font-medium text-text">{shownView}</span>
         )}
         <div className="flex-1" />
+        {result && result.total > 0 && !run.failure && (
+          <div role="group" aria-label="Show as" className="flex gap-0.5">
+            {(["table", "chart"] as const).map((v) => {
+              const Icon = v === "table" ? Grid3x3 : ChartColumn;
+              const on = (v === "chart") === asChart;
+              return (
+                <button key={v} type="button" aria-pressed={on} onClick={() => setShownAs(v)} className={`inline-flex min-h-8 items-center gap-1.5 rounded-[6px] px-2 focus-visible:outline-2 focus-visible:outline-accent ${on ? "bg-surface-2 font-medium text-text" : "text-muted hover:text-text"}`}>
+                  <Icon size={14} aria-hidden />
+                  {v === "table" ? "Table" : "Chart"}
+                </button>
+              );
+            })}
+          </div>
+        )}
         {run.slow && run.running && (
           <>
             <span className="inline-flex items-center gap-1.5 text-muted">
@@ -230,6 +269,34 @@ export default function BaseBlock(props: BaseBlockProps) {
         <Failure failure={run.failure} onShowCode={props.onShowCode} />
       ) : result && result.total === 0 ? (
         <p className="px-3.5 py-5 text-muted">No rows match.</p>
+      ) : result && asChart ? (
+        <>
+          {changed && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-1.5 text-[13px]">
+              <span className="text-text-body">
+                {written && props.onSaveChart ? "The chart isn’t saved to the query yet." : "This chart stays on this screen; it isn’t saved."}
+                {saving?.error && <span className="ml-2 text-warning">{saving.error}</span>}
+              </span>
+              <div className="flex-1" />
+              <button type="button" onClick={() => setDraft(null)} className="min-h-8 px-1.5 text-text-body focus-visible:outline-2 focus-visible:outline-accent">
+                Reset
+              </button>
+              {written && props.onSaveChart && (
+                <button type="button" disabled={saving?.busy} onClick={() => void saveChart()} className="min-h-8 px-1.5 font-medium text-accent-text focus-visible:outline-2 focus-visible:outline-accent">
+                  Save to query
+                </button>
+              )}
+            </div>
+          )}
+          <div className={`flex min-h-0 flex-col ${run.running || blocked !== null ? "opacity-60" : ""}`}>
+            <ChartView
+              table={chartTable(result, rows, chart)}
+              name={titleOf(props.request.path)}
+              path={props.onSaveChart ? props.request.path : undefined}
+              onChange={(next) => setDraft({ place: chartPlace, chart: chartOf(next) })}
+            />
+          </div>
+        </>
       ) : result ? (
         <ResultTable
           result={result}

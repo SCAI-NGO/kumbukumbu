@@ -8,6 +8,7 @@ import { titleOf } from "../api/paths";
 import { useNoteHref } from "../shell/openInPane";
 import { useInWindow } from "../windows/context";
 import BaseBlock from "./BaseBlock";
+import { blockYaml } from "./edit/baseYaml";
 import { embedArgs, type EmbedProblem } from "./embedArgs";
 import { callArgs } from "./params";
 
@@ -65,6 +66,8 @@ export default function QueryEmbed(props: {
   onJump?(name: string): void;
   /** Adds the property, empty and focused, through Add frontmatter where the note has none (E3). */
   onAdd?(name: string): void;
+  /** The query note's text, whose first base block's views keep their charts (ADR 0063). */
+  content?: string;
 }) {
   const noteHref = useNoteHref();
   const inWindow = useInWindow();
@@ -108,7 +111,7 @@ export default function QueryEmbed(props: {
         <Problem problem={problem} onAdd={props.onAdd} onJump={props.onJump} />
       ) : (
         <div className="border-t border-line">
-          <BaseBlock bare pinned={props.view !== null} request={{ path: props.path, ...(props.view ? { view: props.view } : {}), args: callArgs(args) }} />
+          <BaseBlock bare pinned={props.view !== null} request={{ path: props.path, ...(props.view ? { view: props.view } : {}), args: callArgs(args) }} yaml={props.content === undefined ? undefined : blockYaml(props.content, 0)} />
         </div>
       )}
     </section>
