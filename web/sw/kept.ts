@@ -103,20 +103,38 @@ const pyodideTypes: Record<string, string> = {
 const pyodideType = (path: string) => pyodideTypes[path.slice(path.lastIndexOf(".") + 1)] ?? "application/octet-stream";
 
 /**
- * A file of Pyodide, which the build doesn't list (so there is no digest to check it against): kept at its first
- * fetch in the cache of its version, `kumbu-pyodide-<version>`, and served from there afterwards, with headers of the
- * worker's own and the Python policy. Once a file of a version is kept, the caches of other versions are deleted, so
- * only the version in use stays. A file of another status than 200 is passed on and not kept.
+ * A file of Pyodide, checked against the SHA-256 the build lists for it (`digests`, by path): any page of the origin
+ * can write the cache it is kept in, and the Python worker runs `pyodide.mjs` and `pyodide.asm.mjs` as they come from
+ * here. Kept at its first fetch in the cache of its version, `kumbu-pyodide-<version>`, and served from there
+ * afterwards, with headers of the worker's own and the Python policy. A kept file that isn't the build's is deleted
+ * and fetched again; fetched bytes that aren't the build's answer 503 and are not kept. A file the build doesn't list
+ * is passed on from the network and never kept. Once a file of a version is kept, the caches of other versions are
+ * deleted, so only the version in use stays. A file of another status than 200 is passed on and not kept.
  */
-export async function pyodideFile(store: PyodideStore, path: string, fetchIt: () => Promise<Response>): Promise<Response> {
+export async function pyodideFile(
+  store: PyodideStore,
+  path: string,
+  fetchIt: () => Promise<Response>,
+  digests: Record<string, string>,
+): Promise<Response> {
+  const expected = Object.hasOwn(digests, path) ? digests[path] : undefined;
+  if (expected === undefined) return fetchIt().catch(() => Response.error());
   const name = `kumbu-pyodide-${pyodideVersion(path)}`;
   // Opened only to put: opening creates the cache, and a failed fetch leaves none behind.
   const names = await store.keys();
-  const kept = names.includes(name) ? await (await store.open(name)).match(path) : undefined;
-  if (kept?.status === 200) return withHeaders(path, await kept.arrayBuffer(), pyodideType(path));
+  if (names.includes(name)) {
+    const cache = await store.open(name);
+    const kept = await cache.match(path);
+    if (kept?.status === 200) {
+      const bytes = await kept.arrayBuffer();
+      if ((await sha256(bytes)) === expected) return withHeaders(path, bytes, pyodideType(path));
+      await cache.delete(path);
+    }
+  }
   const fresh = await fetchIt().catch(() => Response.error());
   if (fresh.status !== 200) return fresh;
-  const bytes = await fresh.clone().arrayBuffer();
+  const bytes = await fresh.arrayBuffer();
+  if ((await sha256(bytes)) !== expected) return new Response(null, { status: 503 });
   const answer = withHeaders(path, bytes, pyodideType(path));
   // Keeping is an extra: a full quota must not stop Python, whose file the network answered well.
   try {

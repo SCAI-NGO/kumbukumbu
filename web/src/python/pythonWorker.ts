@@ -23,9 +23,12 @@ function remove(target: object, name: string) {
 
 // Before any code from a note can run: the cache Pyodide's files are kept in (spec §6.2), the offline store's
 // IndexedDB, the app's BroadcastChannels (`kumbu-mirror:*`, `kumbu-mode`, `kumbu-discreet`), the offline leader's
-// Web Locks, the origin's file system and quota, and further workers.
-for (const name of ["caches", "indexedDB", "BroadcastChannel", "SharedWorker", "Worker", "cookieStore"]) remove(self, name);
-for (const name of ["locks", "storage", "serviceWorker"]) remove(self.navigator, name);
+// Web Locks, the origin's file systems (the legacy one too), storage buckets and quota, and further workers.
+const fileSystems = ["requestFileSystem", "requestFileSystemSync", "resolveLocalFileSystemURL", "resolveLocalFileSystemSyncURL"];
+for (const name of ["caches", "indexedDB", "BroadcastChannel", "SharedWorker", "Worker", "cookieStore", ...fileSystems, ...fileSystems.map((n) => `webkit${n[0].toUpperCase()}${n.slice(1)}`)]) {
+  remove(self, name);
+}
+for (const name of ["locks", "storage", "storageBuckets", "serviceWorker"]) remove(self.navigator, name);
 
 const post = (m: FromWorker, transfer: Transferable[] = []) => self.postMessage(m, { transfer });
 
