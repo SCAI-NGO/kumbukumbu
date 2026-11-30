@@ -63,6 +63,7 @@ public sealed class Tour : ICommand
         Synthesis finds what notes know together but never say → skills cat synthesize-knowledge;
         it writes its hypotheses to a report note, each with its evidence and `source`. Questions
         left for you → skills cat answer-questions. Writing a query → skills cat create-query.
+        Numbers or a plot from tables and CSVs → skills cat write-data-science-query.
         PDFs and images into notes → skills cat ingest-attachments. Memory → skills cat project-memory.
         New skills → skills cat create-skill. A file of yours into a vault →
         skills cat kumbu-binary-upload. `skills ls` and `skills find` for the user's own.
