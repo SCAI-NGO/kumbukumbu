@@ -169,8 +169,8 @@ public static class Manual
 
         path is a vault, a folder or one note (/Work, /Work/projects, /Work/plan.md). old_text matches
         literally, case-sensitive; with word, only as a whole word (Hecate, not Hecates); with ignore_case,
-        regardless of case. With regex, old_text is a .NET regular expression, matched line by line (^ and $
-        at each line; \n to match across one), and new_text inserts groups as $1 or $<name>, the whole match
+        regardless of case. With regex, old_text is a .NET regular expression, matched over the whole note
+        (^ and $ at each line; \n matches a line break), and new_text inserts groups as $1 or $<name>, the whole match
         as $& and a dollar sign as $$; ${name} is not understood. Without regex, new_text is literal. A preview
         holds at most 1,000 matches. A plan is valid for one hour and once. Each changed note keeps the state
         before this session in its history (sh: history, diff, restore). The replace reaches into links too: the

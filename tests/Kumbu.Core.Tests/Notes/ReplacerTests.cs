@@ -547,6 +547,75 @@ public class ReplacerTests
         Assert.Equal("a\n", await store.ReadAsync(P("/Work/b.md"), Ct));
     }
 
+    [Fact]
+    public async Task Regex_numbered_group_followed_by_a_digit_is_the_group_and_the_digit() =>
+        Assert.Equal("20240", await ApplyOne("2024", @"(\d+)", "$10", RegexOn));
+
+    [Fact]
+    public async Task Regex_two_digit_group_where_it_exists() =>
+        Assert.Equal("l", await ApplyOne("abcdefghijkl", "(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)(k)(l)", "$12", RegexOn));
+
+    [Fact]
+    public async Task Regex_group_that_does_not_exist_stays_literal() =>
+        Assert.Equal("$2", await ApplyOne("2024", @"(\d+)", "$2", RegexOn));
+
+    [Theory]
+    [InlineData("$`")]
+    [InlineData("$'")]
+    [InlineData("$_")]
+    [InlineData("$+")]
+    public async Task Regex_refuses_the_other_dotnet_only_forms(string replacement) =>
+        Assert.Contains("$<name>", await PreviewError(For(("/Work/n.md", "2024\n")), @"\d+", replacement, RegexOn));
+
+    [Fact]
+    public async Task Regex_unclosed_name_stays_literal() =>
+        Assert.Equal("$<y", await ApplyOne("2024", @"(?<y>\d+)", "$<y", RegexOn));
+
+    [Fact]
+    public async Task A_note_that_takes_too_long_in_all_is_an_error()
+    {
+        // Each match looks ahead to the note's end: well under a millisecond each, far past 250 ms together.
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var error = await PreviewError(For(("/Work/n.md", new string('a', 40_000) + "b")), "a(?=[ab]*b)", null, RegexOn);
+
+        Assert.Contains("time limit", error);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), watch.Elapsed.ToString());
+    }
+
+    [Fact]
+    public async Task Preview_honours_cancellation()
+    {
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _replacer.PreviewAsync("/Work", "Hecate", null, new ReplaceOptions(false, false, false), cancelled.Token));
+    }
+
+    [Fact]
+    public async Task A_find_has_no_link_warnings_and_names_nothing()
+    {
+        var replacer = For(("/Work/Hecate.md", "h\n"), ("/Work/log.md", "See [[Hecate]].\n"));
+
+        var found = await Preview(replacer, "/Work/log.md", "Hecate", null, new ReplaceOptions(false, false, false));
+
+        Assert.Equal(1, found.Total);
+        Assert.Empty(found.LinkWarnings);
+        Assert.Empty(found.NamedAfter);
+    }
+
+    [Fact]
+    public async Task Apply_refuses_an_empty_selection()
+    {
+        var options = new ReplaceOptions(false, false, false);
+        var preview = await Preview(_replacer, "/Work", "Hecate", "Selene", options);
+
+        var (result, error, _) = await _replacer.ApplyAsync("/Work", "Hecate", "Selene", options, preview.Plan!, [], null, Ct);
+
+        Assert.Null(result);
+        Assert.Equal("replace: give at least one of the plan's notes", error!.Output);
+        Assert.False((await _replacer.ApplyAsync("/Work", "Hecate", "Selene", options, preview.Plan!, null, null, Ct)).Error is not null);
+    }
+
     // --- edit replace_all ---
 
     [Fact]

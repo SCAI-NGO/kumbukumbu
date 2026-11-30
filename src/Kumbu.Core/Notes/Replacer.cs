@@ -46,7 +46,10 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
     private const int ExcerptContext = 30;
     private const int MaxMatches = 1000;
 
-    /// <summary>Per note: a pattern that backtracks without end stops here, not the server.</summary>
+    /// <summary>
+    /// The time a pattern may take over one note, all its matches together; each match attempt has the same limit, so a
+    /// pattern that backtracks without end stops there.
+    /// </summary>
     private static readonly TimeSpan MatchTimeout = TimeSpan.FromMilliseconds(250);
 
     /// <summary>A checked call: the find and replacement with \n line endings; for a regex, its pattern and .NET replacement.</summary>
@@ -112,7 +115,7 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
         }
 
         string? template = null;
-        if (replacement is not null && (template = Template(replacement, out var templateError)) is null) return (null, templateError);
+        if (replacement is not null && (template = Template(replacement, pattern.GetGroupNumbers().Max(), out var templateError)) is null) return (null, templateError);
         return (new Call(path, find, replacement, options, pattern, template), null);
     }
 
@@ -136,6 +139,7 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
         var affected = new List<(Note Note, string Version, List<Span> Spans)>();
         foreach (var note in notes.OrderBy(n => n.Path.Value, TextOrder.Default))
         {
+            ct.ThrowIfCancellationRequested();
             // Matched with \n line endings, so a regex's $ ends a line of a note written with \r\n too.
             var text = Normalize(note.Content);
             if (!TrySpans(text, call, note.Path, out var spans, out var timeout)) return (null, notes.Count, timeout);
@@ -152,7 +156,8 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
         var total = affected.Sum(x => x.Spans.Count);
         if (total > MaxMatches) return (null, notes.Count, TooMany(total, affected.Count));
 
-        var (named, links) = await LinkWarningsAsync(call, affected.Select(x => (x.Note, x.Spans)).ToList(), ct);
+        // A find changes nothing, so it has no links to warn about and no names to change.
+        var (named, links) = call.Replacement is null ? ([], []) : await LinkWarningsAsync(call, affected.Select(x => (x.Note, x.Spans)).ToList(), ct);
         string? token = null;
         if (call.Replacement is { } replacement)
         {
@@ -314,6 +319,12 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
                 return (null, ShellResult.Error($"replace: {stranger} is not in this plan; give only notes the preview listed"), []);
             }
 
+            if (notes.Count == 0)
+            {
+                plans.Return(token, taken, taken.Created);
+                return (null, ShellResult.Error("replace: give at least one of the plan's notes"), []);
+            }
+
             var given = notes.ToHashSet(StringComparer.Ordinal);
             chosen = [.. taken.Notes.Where(n => given.Contains(n.Path.Value))];
         }
@@ -329,6 +340,7 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
         var total = 0;
         foreach (var (notePath, version) in chosen)
         {
+            ct.ThrowIfCancellationRequested();
             var current = await store.GetAsync(notePath, ct);
             if (current is null || current.Version != version)
             {
@@ -347,7 +359,7 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
             // A note the replace leaves as it is (ignore_case, "a" for "a") gets no new version.
             if (replaced == text) continue;
             total += spans.Count;
-            // Matched with \n; a note written with \r\n keeps its line endings.
+            // Matched with \n; a note written with \r\n keeps its line endings (all of them \r\n, if it mixed both).
             var content = current.Content.Contains("\r\n", StringComparison.Ordinal) ? replaced.Replace("\n", "\r\n", StringComparison.Ordinal) : replaced;
             if (System.Text.Encoding.UTF8.GetByteCount(content) > NoteWriter.MaxBytes)
             {
@@ -389,9 +401,16 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
             return true;
         }
 
+        spans = [];
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            spans = [.. call.Pattern.Matches(text).Select(m => new Span(m.Index, m.Length, call.Template is null ? "" : m.Result(call.Template)))];
+            for (var m = call.Pattern.Match(text); m.Success; m = m.NextMatch())
+            {
+                spans.Add(new Span(m.Index, m.Length, call.Template is null ? "" : m.Result(call.Template)));
+                if (watch.Elapsed > MatchTimeout) throw new RegexMatchTimeoutException();
+            }
+
             return true;
         }
         catch (RegexMatchTimeoutException)
@@ -403,10 +422,12 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
     }
 
     /// <summary>
-    /// A replacement in JavaScript's spelling, as the web app's find bar speaks it, in .NET's: $1, $&amp; and $$ stay,
-    /// $&lt;name&gt; becomes ${name}; .NET's own ${…}, $`, $', $_ and $+ are refused, and any other $ is a dollar sign.
+    /// A replacement in JavaScript's spelling, as the web app's find bar speaks it, in .NET's: $&amp; and $$ stay,
+    /// $&lt;name&gt; becomes ${name}, and $1 to $99 become ${n} as JavaScript reads them: two digits where that group
+    /// exists, else one digit and the next as text, else a dollar sign. .NET's own ${…}, $`, $', $_ and $+ are refused,
+    /// and any other $ is a dollar sign.
     /// </summary>
-    private static string? Template(string replacement, out ShellResult? error)
+    private static string? Template(string replacement, int groups, out ShellResult? error)
     {
         error = null;
         var result = new System.Text.StringBuilder(replacement.Length);
@@ -414,7 +435,18 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
         {
             var next = i + 1 < replacement.Length ? replacement[i + 1] : '\0';
             if (replacement[i] != '$') result.Append(replacement[i]);
-            else if (next is '$' or '&' or (>= '1' and <= '9')) result.Append('$').Append(replacement[++i]);
+            else if (next is '$' or '&') result.Append('$').Append(replacement[++i]);
+            else if (next is >= '1' and <= '9')
+            {
+                var two = i + 2 < replacement.Length && char.IsAsciiDigit(replacement[i + 2]) ? (next - '0') * 10 + (replacement[i + 2] - '0') : 0;
+                var group = two >= 1 && two <= groups ? two : next - '0';
+                if (group > groups) result.Append("$$");
+                else
+                {
+                    result.Append("${").Append(group).Append('}');
+                    i += group >= 10 ? 2 : 1;
+                }
+            }
             else if (next == '<' && replacement.IndexOf('>', i + 2) is var close && close > i + 2)
             {
                 result.Append("${").Append(replacement, i + 2, close - i - 2).Append('}');
