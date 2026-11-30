@@ -206,7 +206,8 @@ function SourceConfirm({ path, onDone }: { path: string; onDone(): void }) {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["fetch-source", path] }),
   });
   const view = source.data;
-  const host = view?.url ? hostOf(view.url) : null;
+  // The server's reading of the URL, never one of the page's own: the host decides where her key goes.
+  const host = view?.host ?? null;
   const site = view?.site;
   return (
     <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3 rounded-[12px] border border-line bg-surface-2 p-3">
@@ -297,12 +298,6 @@ function SourceConfirm({ path, onDone }: { path: string; onDone(): void }) {
       )}
     </section>
   );
-}
-
-/** The host of a source's URL as a site names it, its placeholders as they are; null for one that isn't a URL. */
-function hostOf(url: string): string | null {
-  const match = /^https:\/\/([^/?#]+)/i.exec(url);
-  return match ? match[1].toLowerCase() : null;
 }
 
 function SiteRow({ site, editId, onEdit, onRemoved }: { site: FetchSiteView; editId: string; onEdit(): void; onRemoved(): void }) {

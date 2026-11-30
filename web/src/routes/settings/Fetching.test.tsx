@@ -342,6 +342,7 @@ describe("Settings, Fetching from the web", () => {
     const source = {
       path: "/Team/Sources/rates.md",
       url: "https://grafana.example.com/api/rates?from={from}",
+      host: "grafana.example.com",
       target: "/Team/Data/rates.csv",
       changedBy: "another user",
       byOther: true,
@@ -371,6 +372,29 @@ describe("Settings, Fetching from the web", () => {
 
     expect(await within(card).findByRole("status")).toHaveTextContent("Confirmed.");
     expect(confirmed).toEqual([{ path: "/Team/Sources/rates.md", version: "v1" }]);
+  });
+
+  it("shows the host the server reads, not one of its own reading of the URL", async () => {
+    api({
+      "GET /api/account/fetch-sources": () =>
+        json(200, {
+          path: "/Team/Sources/rates.md",
+          url: "https://grafana.example.com@data.example/api/rates",
+          host: null,
+          target: null,
+          changedBy: "another user",
+          byOther: true,
+          site: null,
+          problems: [],
+          version: "v1",
+          confirmed: false,
+        }),
+    });
+    renderApp(`/settings/fetching?confirm=${encodeURIComponent("/Team/Sources/rates.md")}`);
+    const card = await screen.findByRole("region", { name: "Confirm a named source" });
+
+    expect(await within(card).findByText("no valid URL", { selector: "dd" })).toHaveClass("text-lg");
+    expect(within(card).queryByText(/^grafana\.example\.com/, { selector: "dd.text-lg" })).toBeNull();
   });
 
   it("asks once before removing a site, keeping focus on the question and back", async () => {

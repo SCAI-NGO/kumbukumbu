@@ -149,4 +149,47 @@ public sealed class FetchLogBoundsTests(KumbuAppFactory app) : IAsyncDisposable
         using var byKey = await ann.GetAsync("/api/account/fetches", agent);
         Assert.Equal(HttpStatusCode.Forbidden, byKey.StatusCode);
     }
+    [Fact]
+    public async Task A_refusal_is_counted_only_into_an_entry_of_its_own_vault()
+    {
+        var ann = await RestClient.NewAsync(Api());
+        var log = ann.Api.Services.GetRequiredService<FetchLog>();
+        var session = Session(ann);
+        var refused = FetchResult.Refused(FetchRefusals.NotAllowed, "no");
+        for (var i = 0; i < FetchLog.RefusalsPerHour; i++)
+        {
+            await log.RecordAsync(session, new FetchRequest(new Uri($"https://data.example/{i}"), null, P("/Arbeit/a.csv")), refused, null, TimeSpan.Zero, Ct);
+        }
+
+        await log.RecordAsync(session, new FetchRequest(new Uri("https://data.example/elsewhere"), null, null), refused, null, TimeSpan.Zero, Ct);
+
+        var withoutVault = Assert.Single(await Fetches.Find(d => d.User == ann.User.Id && d.Vault == null).ToListAsync(Ct));
+        Assert.Equal(0, withoutVault.More);
+        Assert.Equal(0, (await Fetches.Find(d => d.User == ann.User.Id && d.Vault != null).ToListAsync(Ct)).Sum(d => d.More));
+    }
+
+    [Fact]
+    public async Task Curl_log_in_a_session_leaves_out_an_app_of_hidden_vaults_only()
+    {
+        var api = Api();
+        var ann = await RestClient.NewAsync(api);
+        using (var created = await ann.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "Tagebuch" }))
+        {
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        }
+
+        var diaryId = await RestClient.Existing(api, ann.User, ann.UserKey, ann.Session, "Tagebuch").VaultIdAsync();
+        var diaryAgent = await KeyAsync(ann, "diary agent", diaryId);
+        await ShAsync(ann, diaryAgent, "curl https://data.example/collect/secret");
+        var services = api.Services;
+        IFetchLog For(RequestCaller caller) =>
+            new FetchLog.ForCaller(services.GetRequiredService<FetchLog>(), caller, services.GetRequiredService<ApiKeys>(), services.GetRequiredService<Connections>());
+        var hiding = RequestCaller.ForSession(
+            ann.User, ann.UserKey, DateTime.UtcNow, true, services.GetRequiredService<VaultCatalog>(),
+            new SessionDiscreet(false, null, DiscreetVaults.SealList(ann.User.Id, ann.UserKey, [diaryId]), null));
+
+        Assert.Empty(await For(hiding).ListAsync(new FetchLogQuery(null, null, null), 10, Ct));
+        Assert.Empty(await For(hiding).SummaryAsync(new FetchLogQuery(null, null, null), Ct));
+        Assert.Single(await For(Session(ann)).ListAsync(new FetchLogQuery(null, null, null), 10, Ct));
+    }
 }

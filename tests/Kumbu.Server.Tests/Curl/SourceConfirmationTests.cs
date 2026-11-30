@@ -128,4 +128,18 @@ public sealed class SourceConfirmationTests(KumbuAppFactory app) : IAsyncDisposa
 
         Assert.False(shown["byOther"]!.GetValue<bool>());
     }
+
+    [Fact]
+    public async Task The_host_shown_is_the_one_the_server_reads()
+    {
+        var (ann, bob, _) = await SharedAsync();
+        Assert.Equal("localhost", (await ShownAsync(bob, "/Team/Sources/rates.md"))["host"]!.GetValue<string>());
+
+        // Text before an @ or a backslash would make a host of its own to a reader by eye; the server fetches neither URL.
+        foreach (var url in new[] { "https://data.example@localhost/api/rates.json", @"https://data.example\@localhost/api/rates.json" })
+        {
+            await ChangeAsync(ann, Source.Replace("https://localhost/api/rates.json", url));
+            Assert.Null((await ShownAsync(bob, "/Team/Sources/rates.md"))["host"]);
+        }
+    }
 }
