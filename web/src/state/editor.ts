@@ -6,7 +6,7 @@ import type { Picked } from "../upload/collectFiles";
 
 export type Mode = "read" | "write";
 export type Overlay = "none" | "tree" | "search" | "upload" | "palette";
-export type SearchMode = "hybrid" | "meaning" | "exact";
+export type SearchMode = "hybrid" | "meaning" | "exact" | "text";
 /** The open note's tools in Read mode: its outline (a sheet), find in the note (a bar in place of the dock), or the Add property dialog. */
 export type NoteTool = "outline" | "find" | "addProperty" | "editQuery" | null;
 export type Find = { query: string; index: number; count: number };

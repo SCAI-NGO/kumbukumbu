@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { useEffect } from "react";
+import { isFindVaultKey } from "../find/keys";
+import { topDialog } from "../hooks/useDialog";
+import { useEditor } from "../state/editor";
+import { useWindows } from "../windows/store";
+
+/**
+ * Ctrl+Shift+F (Cmd+Shift+F on a Mac) opens the search sheet in Text mode, to find and replace across a vault: in the
+ * capture phase, so Write mode's text and its find bar never see it. Over the notes, a window or the sheet itself, as
+ * the palette's key is; not over another dialog, nor over a window locked on a secret.
+ */
+export function useFindVaultShortcut() {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!isFindVaultKey(e)) return;
+      const { overlay, setOverlay, setSearchMode } = useEditor.getState();
+      const top = topDialog();
+      if (overlay !== "search" && top && (top.dataset.frame === undefined || useWindows.getState().lock !== null)) return;
+      e.preventDefault();
+      setSearchMode("text");
+      setOverlay("search");
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, []);
+}

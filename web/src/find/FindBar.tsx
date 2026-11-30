@@ -16,12 +16,12 @@ const LIMIT = 10_000;
 /** How long typing rests before the count is announced. */
 const ANNOUNCE_MS = 300;
 
-type Toggles = { matchCase: boolean; word: boolean; regex: boolean };
+export type Toggles = { matchCase: boolean; word: boolean; regex: boolean };
 const togglesKey = "kumbu.findToggles";
 const off: Toggles = { matchCase: false, word: false, regex: false };
 
-// Remembered per browser; where storage is blocked, they start off.
-function readToggles(): Toggles {
+// Remembered per browser, for the bar and the search sheet alike; where storage is blocked, they start off.
+export function readToggles(): Toggles {
   try {
     const stored = JSON.parse(localStorage.getItem(togglesKey) ?? "null") as Partial<Toggles> | null;
     return { matchCase: stored?.matchCase === true, word: stored?.word === true, regex: stored?.regex === true };
@@ -30,7 +30,7 @@ function readToggles(): Toggles {
   }
 }
 
-function writeToggles(toggles: Toggles) {
+export function writeToggles(toggles: Toggles) {
   try {
     localStorage.setItem(togglesKey, JSON.stringify(toggles));
   } catch {
@@ -54,7 +54,7 @@ const fieldClass =
 const textButtonClass =
   "min-h-11 flex-none rounded-[10px] border border-line bg-surface-2 px-3 text-sm text-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent";
 
-function Toggle({ name, icon: Icon, on, onClick }: { name: string; icon: LucideIcon; on: boolean; onClick(): void }) {
+export function Toggle({ name, icon: Icon, on, onClick }: { name: string; icon: LucideIcon; on: boolean; onClick(): void }) {
   return (
     <button type="button" aria-label={name} title={name} aria-pressed={on} onClick={onClick} className={toggleClass}>
       <Icon size={19} strokeWidth={1.9} aria-hidden />
