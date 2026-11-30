@@ -56,21 +56,21 @@ public sealed class McpClientTests(KumbuAppFactory app)
     }
 
     [Fact]
-    public void Writes_path_and_content_parameters_name_notes_SVGs_and_skill_text_files()
+    public void Writes_path_and_content_parameters_name_notes_SVGs_data_and_skill_text_files()
     {
         var parameters = typeof(Kumbu.Server.Mcp.WriteTools).GetMethod(nameof(Kumbu.Server.Mcp.WriteTools.Write))!.GetParameters();
         string Text(string name) => parameters.Single(p => p.Name == name).GetCustomAttribute<DescriptionAttribute>()!.Description;
-        Assert.Contains("Absolute path of the note, SVG or skill text file", Text("path"));
+        Assert.Contains("Absolute path of the note, SVG, data file (.csv, .json, …) or skill text file", Text("path"));
         Assert.Contains("Markdown for a note", Text("content"));
     }
 
     [Fact]
-    public void Writes_message_parameter_says_an_SVG_and_a_skill_file_keep_none()
+    public void Writes_message_parameter_says_a_file_keeps_none()
     {
         var message = typeof(Kumbu.Server.Mcp.WriteTools).GetMethod(nameof(Kumbu.Server.Mcp.WriteTools.Write))!
             .GetParameters().Single(p => p.Name == "message");
         var description = message.GetCustomAttribute<DescriptionAttribute>()!.Description;
-        Assert.Contains("kept with this version in the note's history; an SVG's or a skill file's history keeps none", description);
+        Assert.Contains("kept with this version in the note's history; a file's history keeps none", description);
     }
 
     [Fact]

@@ -16,10 +16,10 @@ public static class WriteTools
     public static async Task<CallToolResult> Write(
         NoteWriter writer,
         DeepLinks links,
-        [Description("Absolute path of the note, SVG or skill text file, e.g. /Work/projects/plan.md")] string path,
-        [Description("The full content (Markdown for a note)")] string content,
+        [Description("Absolute path of the note, SVG, data file (.csv, .json, …) or skill text file, e.g. /Work/projects/plan.md")] string path,
+        [Description("The full content (Markdown for a note, UTF-8 text for a file)")] string content,
         [Description("Version token from cat or the last write/edit; leave out to create a new note")] string? version = null,
-        [Description("Optional: one line on why, kept with this version in the note's history; an SVG's or a skill file's history keeps none (at most 200 characters)")] string? message = null,
+        [Description("Optional: one line on why, kept with this version in the note's history; a file's history keeps none (at most 200 characters)")] string? message = null,
         CancellationToken ct = default) =>
         await ToolResult.RunAsync(KumbuMetrics.Tool.Write, () => writer.WriteAsync(path, content, version, ct, message), links);
 
@@ -27,7 +27,7 @@ public static class WriteTools
     public static async Task<CallToolResult> Edit(
         NoteWriter writer,
         DeepLinks links,
-        [Description("Absolute path of the note, e.g. /Work/projects/plan.md, or of one section: /Work/projects/plan.md#Goals")] string path,
+        [Description("Absolute path of the note, e.g. /Work/projects/plan.md, or of one section: /Work/projects/plan.md#Goals; or of a data file (.csv, …) to append to")] string path,
         [Description("Version token from cat or the last write/edit")] string version,
         [Description("The replacement text, or the text to append")] string? new_text = null,
         [Description("Text to replace; must occur exactly once (in the section, if the path has one). Leave out to append new_text")] string? old_text = null,

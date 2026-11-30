@@ -26,7 +26,11 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
     public const int MaxBytes = 1_048_576;
     public const int HistoryLimit = 10;
     public const int MaxMessage = 200;
-    private const string MessageNotKept = "\nmessage not kept: an SVG's or a skill file's history keeps no messages";
+    private const string MessageNotKept = "\nmessage not kept: a file's history keeps no messages, only a note's";
+
+    /// <summary>What <c>write</c> keeps, for the refusal of any other name.</summary>
+    private static readonly string WriteKeeps =
+        $"write keeps notes, SVGs, data files ({string.Join(", ", AttachmentFormat.DataExtensions)}) and a skill's text files, and other files are uploaded (the upload tool)";
     public static readonly TimeSpan TrashRetention = TimeSpan.FromDays(30);
 
     /// <summary>
@@ -154,10 +158,16 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
         if (!TryParse(tool, pathText, out var path, out var error)) return error;
         var skillsVault = await store.SkillsVaultAsync(ct);
         // A text file in a skill is an attachment of the text kind, written as given; so is an SVG, an image an agent
-        // draws, looks at with img and draws again (spec 2026-11-17).
-        if (AttachmentFormat.ForPath(path, skillsVault) is { } kept && (kept.Kind == AttachmentKind.Text || kept == AttachmentFormat.Svg))
+        // draws, looks at with img and draws again (spec 2026-11-17), and a data file, a file kept as text (ADR 0061).
+        if (AttachmentFormat.ForPath(path, skillsVault) is { } kept && (kept.Kind == AttachmentKind.Text || kept == AttachmentFormat.Svg || IsDataFile(kept, path)))
         {
             if (ForAttachments() is not { } files) return ShellResult.Error($"{tool}: {path.Name}: this server keeps no files besides notes") with { Kind = ShellErrorKind.Invalid };
+            // With a NUL byte, a file would be kept as bytes, out of reach of what reads text.
+            if (kept == AttachmentFormat.File && content.Contains('\0'))
+            {
+                return ShellResult.Error($"{tool}: {path.Name} contains a NUL byte; write keeps text only") with { Kind = ShellErrorKind.Invalid };
+            }
+
             var (written, stored) = await files.WriteAsync(path.Value, Encoding.UTF8.GetBytes(content), null, version, ct);
             if (written.IsError)
             {
@@ -224,7 +234,15 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
 
         var (notePath, fragment) = SectionAddress.Split(pathText);
         if (!TryParse(tool, notePath, out var path, out var error)) return error;
-        if (NotText(tool, path, await store.SkillsVaultAsync(ct)) is { } attachment) return attachment;
+        var skillsVault = await store.SkillsVaultAsync(ct);
+        if (AttachmentFormat.ForPath(path, skillsVault) is { } kept && IsDataFile(kept, path))
+        {
+            return oldText is null && fragment is null && !replaceSection
+                ? await AppendToFileAsync(path, version, newText, message, ct)
+                : ShellResult.Error(AppendOnly(path));
+        }
+
+        if (NotText(tool, path, skillsVault) is { } attachment) return attachment;
         if (caller.Refuse(tool, path) is { } refused) return refused;
         if (replaceSection && fragment is null)
         {
@@ -643,10 +661,62 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
         FolderMarker.Is(path) ? ShellResult.Error($"{tool}: {path.Value}: No such file or directory")
         : AttachmentFormat.ForPath(path, skillsVault)?.Kind == AttachmentKind.Text ? ShellResult.Error($"{tool}: {path.Name} is a text file in a skill; replace it whole with write")
         : AttachmentFormat.ForPath(path, skillsVault) == AttachmentFormat.Svg ? ShellResult.Error($"{tool}: {path.Name} is an SVG; replace it whole with write")
+        : AttachmentFormat.ForPath(path, skillsVault) is { } kept && IsDataFile(kept, path) ? ShellResult.Error(tool == "edit"
+            ? AppendOnly(path)
+            : $"{tool}: {path.Name} is a data file; append to it with edit, or replace it whole with write")
         : AttachmentFormat.ForPath(path, skillsVault) == AttachmentFormat.File ? ShellResult.Error(tool == "write"
-            ? $"{tool}: {path.Value}: note names end in .md; write keeps notes, SVGs and a skill's text files, and other files are uploaded (the upload tool)"
+            ? $"{tool}: {path.Value}: note names end in .md; {WriteKeeps}"
             : $"{tool}: {path.Value}: note names end in .md; {tool} changes notes only")
         : path.IsAttachment ? ShellResult.Error($"{tool}: {path.Name} is an attachment; text tools can't change it") : null;
+
+    private static string AppendOnly(VaultPath path) =>
+        $"edit: {path.Name} is a data file; edit only appends to it (new_text without old_text), and write replaces it whole";
+
+    /// <summary>
+    /// Appends <paramref name="newText"/> to a data file, on a new line, and ends it with a line break: rows added to a
+    /// CSV without resending it (ADR 0061). A new version of the file, through the attachment writer, as <c>write</c>.
+    /// </summary>
+    private async Task<ShellResult> AppendToFileAsync(VaultPath path, string version, string newText, string? message, CancellationToken ct)
+    {
+        const string tool = "edit";
+        if (ForAttachments() is not { } files) return ShellResult.Error($"{tool}: {path.Name}: this server keeps no files besides notes") with { Kind = ShellErrorKind.Invalid };
+        if (caller.Refuse(tool, path) is { } refused) return refused;
+        if (newText.Contains('\0')) return ShellResult.Error($"{tool}: {path.Name} contains a NUL byte; {tool} keeps text only") with { Kind = ShellErrorKind.Invalid };
+        if (store is not IAttachmentStore attachments || await attachments.GetAttachmentAsync(path, ct) is not { } existing)
+        {
+            return ShellResult.Error($"{tool}: {path.Value}: No such file or directory") with { Kind = ShellErrorKind.NotFound };
+        }
+
+        if (existing.Version != version)
+        {
+            return ShellResult.Error(
+                $"{tool}: {path.Value} has changed since version {version} (it is now {existing.Version}); cat it again and redo the change") with { Kind = ShellErrorKind.Conflict };
+        }
+
+        if (existing.Current.MediaType != AttachmentFormat.TextMediaType)
+        {
+            return ShellResult.Error($"{tool}: {path.Name} isn't text (it is kept as bytes); replace it whole with write") with { Kind = ShellErrorKind.Invalid };
+        }
+
+        // Text up to 15 MB, so read whole; the write below refuses a result over the bound.
+        var current = await StoreAttachments.ReadBytesAsync(store, path, existing.Current, ct);
+        if (current is null) return ShellResult.Error($"{tool}: {path.Value}: No such file or directory") with { Kind = ShellErrorKind.NotFound };
+        var separator = current.Length > 0 && current[^1] != (byte)'\n' ? "\n" : "";
+        var added = newText.EndsWith('\n') ? newText : newText + "\n";
+        var bytes = current.Concat(Encoding.UTF8.GetBytes(separator + added)).ToArray();
+
+        var (written, _) = await files.WriteAsync(path.Value, bytes, null, version, ct);
+        if (written.IsError)
+        {
+            return written.Output.StartsWith("upload:", StringComparison.Ordinal) ? written with { Output = tool + written.Output["upload".Length..] } : written;
+        }
+
+        var answer = $"appended {Lines.Count(newText.TrimEnd('\n'))} to {path.Value}";
+        return written with { Output = message is not null ? answer + MessageNotKept : answer };
+    }
+
+    /// <summary>Whether a path kept as <paramref name="kept"/> is a data file: a file under a data extension (ADR 0061).</summary>
+    private static bool IsDataFile(AttachmentFormat kept, VaultPath path) => kept == AttachmentFormat.File && AttachmentFormat.IsDataName(path.Name);
 
     private static ShellResult? TooLarge(string tool, string content)
     {

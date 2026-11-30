@@ -260,10 +260,11 @@ public class HelpTests
     }
 
     [Fact]
-    public void Write_description_says_an_SVG_and_a_skill_file_keep_no_message()
+    public void Write_description_says_a_file_keeps_no_message_and_names_the_data_files()
     {
         var text = System.Text.RegularExpressions.Regex.Replace(Manual.WriteDescription, @"\s+", " ");
-        Assert.Contains("kept with this version in the note's history; an SVG's or a skill file's history keeps none", text);
+        Assert.Contains("kept with this version in the note's history; a file's history (an SVG's, a data file's, a skill file's) keeps none", text);
+        Assert.Contains("a data file (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml)", text);
     }
 
     [Fact]
@@ -310,8 +311,8 @@ public class HelpTests
     {
         var text = System.Text.RegularExpressions.Regex.Replace((await Run("help attachments")).Output, @"\s+", " ");
         Assert.Contains("People upload them (the web app, Obsidian, the upload tool, which takes an SVG too).", text);
-        Assert.Contains("The write tool takes notes, SVGs and a skill's text files, and everything else is uploaded; the edit and replace tools change notes only.", text);
-        Assert.Contains("An SVG and a skill's text file are written whole, as a note is (no version creates one, the version replaces it);", text);
+        Assert.Contains("The write tool takes notes, SVGs, data files (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml, as UTF-8 text) and a skill's text files, and everything else is uploaded; the edit tool changes notes and appends lines to a data file, the replace tool changes notes only.", text);
+        Assert.Contains("An SVG, a data file and a skill's text file are written whole, as a note is (no version creates one, the version replaces it);", text);
         Assert.DoesNotContain("since they only write text", text);
     }
 
