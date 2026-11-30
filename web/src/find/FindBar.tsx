@@ -135,7 +135,14 @@ export default function FindBar({
     if (!pattern) return;
     const all = findAll(area.value, pattern, LIMIT);
     if (!all.length) return;
-    const next = all[(currentOf(all, from) + by + all.length) % all.length];
+    const at = all[currentOf(all, from)];
+    let next: Found;
+    if (area.selectionStart === at.start && area.selectionEnd === at.end) next = all[(all.indexOf(at) + by + all.length) % all.length];
+    else {
+      // The caret has left the current match (a click, typing): on from the caret, the first at or after it or the last before it.
+      const caret = area.selectionStart;
+      next = by === 1 ? all[currentOf(all, caret)] : (all.findLast((m) => m.start < caret) ?? all[all.length - 1]);
+    }
     setFrom(next.start);
     show(next);
   };

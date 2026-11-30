@@ -100,6 +100,26 @@ describe("FindBar", () => {
     expect(selected()).toEqual([6, 7]);
   });
 
+  it("steps from the caret once it has left the current match", async () => {
+    const u = userEvent.setup();
+    render(<Harness initial="a1 a2 a3 a4" />);
+    await u.type(findField(), "a");
+    expect(selected()).toEqual([0, 1]);
+    source().setSelectionRange(4, 4);
+    fireEvent.keyDown(source(), { key: "F3" });
+    expect(selected()).toEqual([6, 7]);
+    expect(count()).toHaveTextContent("3 of 4");
+    source().setSelectionRange(7, 7);
+    fireEvent.keyDown(source(), { key: "F3", shiftKey: true });
+    expect(selected()).toEqual([6, 7]);
+    source().setSelectionRange(1, 1);
+    fireEvent.keyDown(source(), { key: "F3", shiftKey: true });
+    expect(selected()).toEqual([0, 1]);
+    source().setSelectionRange(0, 0);
+    fireEvent.keyDown(source(), { key: "F3", shiftKey: true });
+    expect(selected()).toEqual([9, 10]);
+  });
+
   it("toggles are buttons with aria-pressed, change the count and are remembered", async () => {
     const u = userEvent.setup();
     render(<Harness initial="Apple apple pineapple" />);
