@@ -66,6 +66,7 @@ public sealed class FetcherTests(MongoFixture fixture) : IAsyncLifetime
         ["four.test"] = [IPAddress.Parse("127.0.0.2"), IPAddress.Parse("127.0.0.4"), IPAddress.Parse("127.0.0.5"), IPAddress.Loopback],
         ["five.test"] = [IPAddress.Parse("127.0.0.2"), IPAddress.Parse("127.0.0.4"), IPAddress.Parse("127.0.0.5"), IPAddress.Parse("127.0.0.6"), IPAddress.Loopback],
         ["hole.test"] = [IPAddress.Parse("127.0.0.3"), IPAddress.Loopback],
+        ["onlyhole.test"] = [IPAddress.Parse("127.0.0.3")],
     };
 
     /// <summary>The test's DNS: the names above, every other <c>.test</c> name to 127.0.0.1, an address literal as itself.</summary>
@@ -75,7 +76,9 @@ public sealed class FetcherTests(MongoFixture fixture) : IAsyncLifetime
         : host.EndsWith(".test", StringComparison.OrdinalIgnoreCase) ? Task.FromResult<IPAddress[]>([IPAddress.Loopback])
         : throw new SocketException((int)SocketError.HostNotFound);
 
-    private ServiceProvider Services(CurlOptions? curl = null)
+    /// <summary><paramref name="handler"/>: in place of the TLS client, for a test of what the fetcher does with a failure;
+    /// <paramref name="connectTimeout"/>: the handler's, shorter than production's.</summary>
+    private ServiceProvider Services(CurlOptions? curl = null, Func<HttpMessageHandler>? handler = null, TimeSpan? connectTimeout = null)
     {
         curl ??= new CurlOptions();
         curl.Enabled = true;
@@ -91,12 +94,12 @@ public sealed class FetcherTests(MongoFixture fixture) : IAsyncLifetime
         services.AddHttpContextAccessor();
         services.AddFetcher();
         var certificate = _server.Certificate;
-        services.AddHttpClient(FetcherServices.HttpClientName).ConfigurePrimaryHttpMessageHandler(() =>
+        services.AddHttpClient(FetcherServices.HttpClientName).ConfigurePrimaryHttpMessageHandler(handler ?? (() =>
         {
-            var handler = Fetcher.Handler(Resolve, allowLoopback: true, port: Port);
-            handler.SslOptions.RemoteCertificateValidationCallback = (_, presented, _, _) => presented?.GetCertHashString() == certificate.GetCertHashString();
-            return handler;
-        });
+            var tls = Fetcher.Handler(Resolve, allowLoopback: true, port: Port, connectTimeout: connectTimeout);
+            tls.SslOptions.RemoteCertificateValidationCallback = (_, presented, _, _) => presented?.GetCertHashString() == certificate.GetCertHashString();
+            return tls;
+        }));
         return services.BuildServiceProvider();
     }
 
@@ -729,37 +732,15 @@ public sealed class FetcherTests(MongoFixture fixture) : IAsyncLifetime
         var five = await FetchAsync(fetcher, "https://five.test/");
 
         Assert.Equal(FetchRefusals.Unreachable, five.Refusal);
-        Assert.Equal("curl: five.test can't be reached", five.Message);
+        Assert.Equal("curl: five.test couldn't be reached; nothing was kept", five.Message);
         Assert.Single(_server.Seen);
     }
 
     [Fact]
     public async Task An_address_that_doesnt_answer_is_given_up_for_the_next()
     {
-        // A listener on 127.0.0.3 whose queue is full and that never accepts: a connection to it gets no answer.
-        using var hole = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-        hole.Bind(new IPEndPoint(IPAddress.Parse("127.0.0.3"), Port));
-        hole.Listen(0);
-        var filling = new List<Socket>();
-        try
+        using var hole = await HoleAsync();
         {
-            while (true)
-            {
-                var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-                filling.Add(socket);
-                using var wait = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
-                try
-                {
-                    await socket.ConnectAsync(new IPEndPoint(IPAddress.Parse("127.0.0.3"), Port), wait.Token);
-                }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
-
-                Assert.True(filling.Count < 50, "the listener's queue never filled");
-            }
-
             var services = Services();
             var user = await UserAsync();
             await AllowAsync(services, user, "hole.test");
@@ -770,9 +751,111 @@ public sealed class FetcherTests(MongoFixture fixture) : IAsyncLifetime
             Assert.True(result.IsSuccess, result.Message);
             Assert.InRange(DateTime.UtcNow - started, PublicAddresses.Curl.PerAddress - TimeSpan.FromSeconds(1), PublicAddresses.Curl.PerAddress + TimeSpan.FromSeconds(5));
         }
-        finally
+    }
+
+    [Fact]
+    public async Task A_connection_past_the_connect_timeout_ends_as_unreachable_through_the_one_exit()
+    {
+        using var hole = await HoleAsync();
+        var services = Services(connectTimeout: TimeSpan.FromSeconds(1));
+        var user = await UserAsync();
+        await AllowAsync(services, user, "onlyhole.test");
+
+        var result = await FetchAsync(FetcherOf(services, user), "https://onlyhole.test/");
+
+        Assert.Equal(FetchRefusals.Unreachable, result.Refusal);
+        Assert.Equal("curl: onlyhole.test couldn't be reached; nothing was kept", result.Message);
+        Assert.Contains(_log.Lines, l => l.Contains("curl fetch from onlyhole.test", StringComparison.Ordinal) && l.Contains(FetchRefusals.Unreachable, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Any_failure_becomes_unreachable_logged_by_its_type_only()
+    {
+        var services = Services(handler: () => new ThrowingHandler());
+        var user = await UserAsync();
+        await AllowAsync(services, user, "grafana.test", null, Bearer(Token));
+
+        var result = await FetchAsync(FetcherOf(services, user), "https://grafana.test/d?secret-query=1");
+
+        Assert.Equal(FetchRefusals.Unreachable, result.Refusal);
+        Assert.Equal("curl: grafana.test couldn't be reached; nothing was kept", result.Message);
+        var logged = string.Join("\n", _log.Lines);
+        Assert.Contains(nameof(InvalidCastException), logged, StringComparison.Ordinal);
+        Assert.DoesNotContain(ThrowingHandler.Text, logged, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret-query", logged, StringComparison.Ordinal);
+        Assert.DoesNotContain(Token, logged, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_callers_own_cancellation_is_not_an_answer()
+    {
+        var (fetcher, _, _) = await GrafanaAsync();
+        _server.Handle = c => Task.Delay(Timeout.Infinite, c.RequestAborted);
+        using var cancel = new CancellationTokenSource();
+
+        var fetching = fetcher.FetchAsync(new FetchRequest(new Uri(At("grafana.test")), null, null), cancel.Token);
+        await _server.ArrivedAsync(1);
+        cancel.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => fetching);
+    }
+
+    [Fact]
+    public async Task An_answer_in_broken_brotli_ends_as_unreachable()
+    {
+        var (fetcher, _, _) = await GrafanaAsync();
+        _server.Handle = async c =>
         {
-            foreach (var socket in filling) socket.Dispose();
+            c.Response.Headers.ContentEncoding = "br";
+            await c.Response.Body.WriteAsync("this is no brotli at all, only text that claims to be"u8.ToArray());
+        };
+
+        var result = await FetchAsync(fetcher, At("grafana.test", "/broken"));
+
+        Assert.Equal(FetchRefusals.Unreachable, result.Refusal);
+        Assert.Equal($"curl: the answer from grafana.test:{Port} broke off; nothing was kept", result.Message);
+    }
+
+    /// <summary>A failure no one planned for, with a text that must not reach the log.</summary>
+    private sealed class ThrowingHandler : HttpMessageHandler
+    {
+        public const string Text = "runtime-detail-that-stays-out";
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            throw new InvalidCastException(Text);
+    }
+
+    /// <summary>A listener on 127.0.0.3 at the server's port whose queue is full and that never accepts: a connection to it
+    /// gets no answer (Linux drops the SYN of a full queue).</summary>
+    private async Task<IDisposable> HoleAsync()
+    {
+        var hole = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        hole.Bind(new IPEndPoint(IPAddress.Parse("127.0.0.3"), Port));
+        hole.Listen(0);
+        var sockets = new List<Socket> { hole };
+        while (true)
+        {
+            var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            sockets.Add(socket);
+            using var wait = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+            try
+            {
+                await socket.ConnectAsync(new IPEndPoint(IPAddress.Parse("127.0.0.3"), Port), wait.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                return new Sockets(sockets);
+            }
+
+            Assert.True(sockets.Count < 50, "the listener's queue never filled");
+        }
+    }
+
+    private sealed class Sockets(List<Socket> sockets) : IDisposable
+    {
+        public void Dispose()
+        {
+            foreach (var socket in sockets) socket.Dispose();
         }
     }
 

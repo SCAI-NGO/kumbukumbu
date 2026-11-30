@@ -58,8 +58,9 @@ public sealed class Fetcher(
 
     /// <summary>The handler of <see cref="FetcherServices.HttpClientName"/>. <paramref name="resolve"/>,
     /// <paramref name="allowLoopback"/> and <paramref name="port"/> (every connection to this port, whatever the URL's) are
-    /// the tests' way to a server on this machine; the server passes DNS, false and none.</summary>
-    internal static SocketsHttpHandler Handler(Func<string, CancellationToken, Task<IPAddress[]>> resolve, bool allowLoopback, int? port = null) => new()
+    /// the tests' way to a server on this machine, and <paramref name="connectTimeout"/> their way to a shorter bound; the
+    /// server passes DNS, false and none.</summary>
+    internal static SocketsHttpHandler Handler(Func<string, CancellationToken, Task<IPAddress[]>> resolve, bool allowLoopback, int? port = null, TimeSpan? connectTimeout = null) => new()
     {
         AllowAutoRedirect = false,
         UseCookies = false,
@@ -69,14 +70,26 @@ public sealed class Fetcher(
         MaxResponseHeadersLength = MaxHeadersKilobytes,
         // The whole connection, resolving and every address tried included: an attempt outlives the request that started it
         // (the handler runs it apart), so it needs a bound of its own.
-        ConnectTimeout = ConnectTimeout,
+        ConnectTimeout = connectTimeout ?? ConnectTimeout,
         ConnectCallback = (c, ct) => PublicAddresses.ConnectAsync(c.DnsEndPoint.Host, port ?? c.DnsEndPoint.Port, allowLoopback, resolve, PublicAddresses.Curl, ct),
     };
 
     public async Task<FetchResult> FetchAsync(FetchRequest request, CancellationToken ct)
     {
         var url = request.Url;
-        var result = Permission() ?? UrlProblem(url) ?? await LimitedAsync(request, ct);
+        FetchResult result;
+        try
+        {
+            result = Permission() ?? UrlProblem(url) ?? await LimitedAsync(request, ct);
+        }
+        catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested))
+        {
+            // Whatever else went wrong (the handler's connect timeout, a failure no one foresaw) is an answer too, never an
+            // error past this exit. Logged by its type only: a runtime's text may hold the URL.
+            log.LogWarning("curl fetch from {Host} failed with {Exception}", HostOf(url), e.GetType().Name);
+            result = Unreachable(url);
+        }
+
         // The one exit of every fetch, refusals included: the fetch log's entry goes here too.
         log.LogInformation("curl fetch from {Host}: {Status}, {Bytes} bytes", HostOf(url), result.Refusal ?? result.Status.ToString(System.Globalization.CultureInfo.InvariantCulture), result.Body.Length);
         return result;
@@ -180,7 +193,7 @@ public sealed class Fetcher(
             catch (HttpRequestException)
             {
                 // The exception's text is left out: it is the runtime's, not ours to pass on.
-                return FetchResult.Refused(FetchRefusals.Unreachable, $"curl: {HostOf(current)} can't be reached");
+                return Unreachable(current);
             }
 
             using (response)
@@ -191,9 +204,10 @@ public sealed class Fetcher(
                     {
                         return await AnswerAsync(response, request, ct);
                     }
-                    catch (Exception e) when (e is IOException or InvalidDataException or HttpRequestException)
+                    catch (Exception e) when (e is not OperationCanceledException)
                     {
-                        // Reset mid-body, or a gzip or brotli stream that doesn't decode. The text stays the runtime's.
+                        // Reset mid-body, or a gzip (InvalidDataException) or brotli (InvalidOperationException) stream that
+                        // doesn't decode. The text stays the runtime's.
                         return FetchResult.Refused(FetchRefusals.Unreachable, $"curl: the answer from {HostOf(current)} broke off; nothing was kept");
                     }
                 }
@@ -217,6 +231,9 @@ public sealed class Fetcher(
             }
         }
     }
+
+    private static FetchResult Unreachable(Uri url) =>
+        FetchResult.Refused(FetchRefusals.Unreachable, $"curl: {HostOf(url)} couldn't be reached; nothing was kept");
 
     /// <summary>Any public site (design §3.3), where she and the server allow it: on port 443 only; another port needs a site.</summary>
     private static bool AnyHostReaches(FetchSitesState state, Uri url) => state.AnyHost && url.Scheme == Uri.UriSchemeHttps && url.Port == 443;
