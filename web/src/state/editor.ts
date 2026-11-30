@@ -8,7 +8,7 @@ export type Mode = "read" | "write";
 export type Overlay = "none" | "tree" | "search" | "upload" | "palette";
 export type SearchMode = "hybrid" | "meaning" | "exact";
 /** The open note's tools in Read mode: its outline (a sheet), find in the note (a bar in place of the dock), or the Add property dialog. */
-export type NoteTool = "outline" | "find" | "addProperty" | null;
+export type NoteTool = "outline" | "find" | "addProperty" | "editQuery" | null;
 export type Find = { query: string; index: number; count: number };
 export type BeforeRead = (options?: { reread?: boolean }) => Promise<boolean>;
 /** The open editor's text and the version it goes on, while any of it isn't saved. */

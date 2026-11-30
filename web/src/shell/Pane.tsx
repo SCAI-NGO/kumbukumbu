@@ -6,8 +6,10 @@ import { NO_SUCH_NOTE } from "../discreet/errorText";
 import { useDiscreet, useGoneWithVaults } from "../discreet/state";
 import NoteView from "../note/NoteView";
 import { useOffline } from "../offline/mode";
+import QueryIndicator, { useQueryShape } from "../queries/edit/QueryIndicator";
 import { useKeptWritable, useNotKeptHere } from "../offline/writing";
 import { previewSide, useEditor, type Side } from "../state/editor";
+import { startWrite } from "./ModeToggle";
 import NoteBar from "./NoteBar";
 import { PaneSide, useOpenNote } from "./openInPane";
 
@@ -100,13 +102,25 @@ export default function Pane({
     openNote(link.path, { side: "right", state: link.at });
   };
 
+  // A query note's indicator, in Read mode, where its properties box leaves out `type` and `params` (queries spec G1).
+  const shape = useQueryShape(path);
+  const writable = changes && !readOnly && !needsConnection && !preview;
+  const query = shape?.isQuery && !writing && (
+    <QueryIndicator
+      path={path}
+      params={shape.params}
+      onEdit={writable ? startWrite : undefined}
+      onEditQuery={writable && shape.blocks > 0 ? () => useEditor.getState().setNoteTool("editQuery") : undefined}
+    />
+  );
+
   const dim = split && !focused;
   const content = gone ? (
     // Empty while the hide goes on; reached again later (a bookmark, say), said as a discreet note's 404 is.
     <div className="flex-1 px-[22px] pt-[22px]">{!hiding && <p className="text-text-body">{NO_SUCH_NOTE}</p>}</div>
   ) : (
     <>
-      {(changes || split || onSplit) && (
+      {(changes || split || onSplit || query) && (
         <NoteBar
           title={split ? titleOf(path) : null}
           dim={dim}
@@ -118,6 +132,7 @@ export default function Pane({
           onSwap={split ? onSwap : null}
           needsConnection={needsConnection}
           renameNeedsConnection={offline}
+          query={query || null}
         />
       )}
       <NoteView key={path} path={path} panel={panel} dim={dim} clickToWrite={split} />

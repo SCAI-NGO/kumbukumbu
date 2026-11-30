@@ -77,6 +77,12 @@ public sealed partial class Evaluator
         new("slice", "list.slice(start, end)", "the items from start up to end (from the end when negative)"),
         new("sort", "list.sort()", "the items in order: numbers, dates and texts each in theirs, empty values last"),
         new("unique", "list.unique()", "the items, each once"),
+        new("sum", "list.sum()", "the sum of the numbers in the list, null without one"),
+        new("mean", "list.mean()", "the sum of the numbers in the list by how many there are, null without one"),
+        new("median", "list.median()", "the middle of the numbers in the list (between the middle two of an even count), null without one"),
+        new("stddev", "list.stddev()", "the population standard deviation of the numbers in the list, null without one"),
+        new("max", "list.max()", "the largest of the numbers in the list, null without one"),
+        new("min", "list.min()", "the smallest of the numbers in the list, null without one"),
         new("abs", "number.abs()", "the number without its sign"),
         new("floor", "number.floor()", "the number rounded down"),
         new("ceil", "number.ceil()", "the number rounded up"),
@@ -896,8 +902,8 @@ public sealed partial class Evaluator
         var times = name switch
         {
             "contains" or "containsAll" or "containsAny" => Math.Max(1, arguments.Count),
-            // A comparison costs less than a step: a quarter.
-            "sort" => 1 + (int)Math.Log2(items + 1) / 4,
+            // A comparison costs less than a step: a quarter. A median sorts the numbers.
+            "sort" or "median" => 1 + (int)Math.Log2(items + 1) / 4,
             _ => 1,
         };
         Step((items + Work(target)) * times + arguments.Sum(Work) + (name is "format" or "relative" or "toFixed" ? Calendar : 0), at);
@@ -938,6 +944,8 @@ public sealed partial class Evaluator
             (ListValue l, "slice") => Slice(l.Items.Count, Argument(0), Argument(1)) is (var from, var to) ? new ListValue(l.Items.Take(from..to).ToList()) : NullValue.Instance,
             (ListValue l, "sort") => new ListValue(l.Items.Order(Comparer<Value>.Create(Sorted)).ToList()),
             (ListValue l, "unique") => new ListValue(l.Items.DistinctBy(UniqueKey, StringComparer.Ordinal).ToList()),
+            (ListValue l, "sum" or "mean" or "median" or "stddev" or "max" or "min") =>
+                OfNumbers(name, l.Items.OfType<NumberValue>().Select(n => n.Number).Where(n => !double.IsNaN(n)).ToList()),
             (NumberValue n, "abs") => new NumberValue(Math.Abs(n.Number)),
             (NumberValue n, "floor") => new NumberValue(Math.Floor(n.Number)),
             (NumberValue n, "ceil") => new NumberValue(Math.Ceiling(n.Number)),
@@ -1442,6 +1450,27 @@ public sealed partial class Evaluator
         if (Compare(a, b) is { } order) return order;
         if (Rank(a) == Rank(b) && Plain(a) is { } x && Plain(b) is { } y) return double.IsNaN(x).CompareTo(double.IsNaN(y));
         return Rank(a).CompareTo(Rank(b));
+    }
+
+    // The list methods summaries use, over the numbers of a list only, NaN not among them (Obsidian 1.15.1's, but mean
+    // divides by the numbers it adds, not by every item: ADR 0041). Added in order, so both engines round alike.
+    private static Value OfNumbers(string method, List<double> numbers)
+    {
+        if (numbers.Count == 0) return NullValue.Instance;
+        var sum = numbers.Aggregate(0.0, (a, b) => a + b);
+        var mean = sum / numbers.Count;
+        switch (method)
+        {
+            case "sum": return new NumberValue(sum);
+            case "mean": return new NumberValue(mean);
+            case "max": return new NumberValue(numbers.Aggregate((a, b) => b > a ? b : a));
+            case "min": return new NumberValue(numbers.Aggregate((a, b) => b < a ? b : a));
+            case "median":
+                var sorted = numbers.Order().ToList();
+                var middle = sorted.Count / 2;
+                return new NumberValue(sorted.Count % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2);
+            default: return new NumberValue(Math.Sqrt(numbers.Aggregate(0.0, (a, b) => a + (b - mean) * (b - mean)) / numbers.Count));
+        }
     }
 
     /// <summary>What makes two items of list.unique() the same, and two rows one group: their type and value, without
