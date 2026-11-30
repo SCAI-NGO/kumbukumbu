@@ -55,10 +55,11 @@ public sealed class Help(IReadOnlyDictionary<string, ICommand> commands) : IComm
               that format. A file and a folder never share a name. A file larger than {AttachmentFormat.MaxBytes / (1024 * 1024)} MB is kept and
               downloaded, but not read: pdf, img, pdfimages and rg say so, and an SVG can't be that large.
               People upload them (the web app, Obsidian, the upload tool, which takes an SVG too). The write
-              tool takes notes, SVGs and a skill's text files, and everything else is uploaded; the edit and
-              replace tools change notes only.
-              An SVG and a skill's text file are written whole, as a note is (no version creates one, the version
-              replaces it); an SVG once it is well-formed XML with an svg root. Draw an SVG, look at it with img,
+              tool takes notes, SVGs, data files (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml, as
+              UTF-8 text) and a skill's text files, and everything else is uploaded; the edit and replace tools
+              change notes only.
+              An SVG, a data file and a skill's text file are written whole, as a note is (no version creates
+              one, the version replaces it); an SVG once it is well-formed XML with an svg root. Draw an SVG, look at it with img,
               and write it again: cat prints its source after its line.
               A note links to one by its name with the extension: ![[shot.png]], ![alt](/Screens/shot.png),
               [[report.pdf]], [[data.csv]]; the rules are those of 'help links'.

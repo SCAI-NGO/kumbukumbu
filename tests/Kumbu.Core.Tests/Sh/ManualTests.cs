@@ -41,14 +41,14 @@ public class ManualTests
     {
         var text = Flat(Manual.WriteDescription);
         Assert.DoesNotContain("The path must end in .md", text);
-        Assert.Contains("The path names a note (ending in .md), an SVG (.svg) or a text file in a skill's folder (a script, say), in an existing vault (sh: ls); missing directories are fine. It fails if the path exists. Any other file goes in with the upload tool.", text);
+        Assert.Contains("The path names a note (ending in .md), an SVG (.svg), a data file (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml) or a text file in a skill's folder (a script, say), in an existing vault (sh: ls); missing directories are fine. It fails if the path exists. Any other file goes in with the upload tool.", text);
     }
 
     [Fact]
-    public void Manual_upload_says_an_SVG_goes_either_way()
+    public void Manual_upload_says_an_SVG_and_a_data_file_go_either_way()
     {
         var text = Flat(Manual.UploadDescription);
-        Assert.Contains("Notes and a skill's text files are written with the write tool, an SVG with either tool; everything else is uploaded here.", text);
+        Assert.Contains("Notes, data files (.csv, .json and the like) and a skill's text files are written with the write tool, an SVG or a data file with either tool; everything else is uploaded here.", text);
         Assert.DoesNotContain("The write tool writes notes, SVGs and a skill's text files", text);
     }
 
