@@ -22,7 +22,7 @@ Python in notes is a preview: the user runs a ```python block in their browser, 
    | `kumbu.show(df)` | shows a DataFrame or Series as a table in the output. Not a coroutine. |
 
    - Paths are vault paths (`/Work/Data/run.csv`); a relative one is relative to the note's folder.
-   - Types: a table's columns are typed by their format. Numbers are numbers, a percent is the fraction its cell holds (`12%` is 0.12), dates are `datetime64`, everything else is text. Where the format says nothing, a column is a number, date or bool only if every non-empty cell is a plain value of that kind; a number with a leading zero (`007`) or more than 15 digits stays text, as an identifier would. An empty header is `column_N` (N its position, from 1) and a repeated one is `A`, `A.1`, `A.2` in column order, so address columns by those names. Empty cells are missing values (`NaN`, `NaT`, `<NA>`).
+   - Types: a table's columns are typed by their format. Numbers are numbers, a percent is the fraction its cell holds (a cell `12%` holds `0.12`, so multiply by 100 to show a percentage), dates are `datetime64`, everything else is text. Where the format says nothing, a column is a number, date or bool only if every non-empty cell is a plain value of that kind; a number with a leading zero (`007`) or more than 15 digits stays text, as an identifier would. An empty header is `column_N` (N its position, from 1) and a repeated one is `A`, `A.1`, `A.2` in column order, so address columns by those names. An empty cell is a missing value of its column's type: `None` in a text column, `NaN` in a number column, `NaT` in a date column and `<NA>` in a bool column; use `dropna()` or `fillna()` as usual.
    - A query's arguments are `str`, `int`, `float`, `bool`, `date` or `datetime`, or a list of them for a multitext parameter; anything else is a `TypeError`. A query gives all its rows, up to 100,000.
    - Failures are exceptions with a sentence: `kumbu.NotFound`, `kumbu.NotAllowed`, `kumbu.TooLarge` (a file over 50 MB, a query over 100,000 rows), `kumbu.QueryFailed` (the engine's message and position). Nothing in the module writes: the block can't change a note.
    - The packages are numpy, pandas and matplotlib, and only those; import them as usual (`import pandas as pd`). There is no network, no file is written, and no package can be installed: if the analysis needs scikit-learn or scipy, say so and do it with numpy and pandas, or ask the user.
@@ -116,17 +116,17 @@ Python in notes is a preview: the user runs a ```python block in their browser, 
            "Characters": len(text),
            "Plain bits": plain,
            "Bigram bits": paired,
-           "Saved": 1 - paired / plain,
+           "Saved (bits only)": f"{1 - paired / plain:.0%}",
            "Plain symbols": plain_symbols,
            "Bigram symbols": paired_symbols,
        })
 
-   # The bits are those of the coded text alone: the code table has to be stored too, and the symbols columns show how big it gets.
+   # "Saved" counts the bits of the coded text alone, not the code table that has to be stored too; the symbols columns show how big it gets.
    pd.DataFrame(rows)
    ```
 
    Don't write the user's data into the block: read it through the module, so the block still works when the data changes. Texts or numbers the experiment makes up itself, as above, belong in the block.
-4. Agents can't run it: nothing in your tools executes Python in a note; it runs in the user's browser, when they press Run on the block. So say that you wrote the block and where, and ask them to run it, and, if they want the result in the note, to press Keep output. Don't claim a result you haven't seen, and don't compute it yourself and present it as the block's.
+4. Agents can't run it: nothing in your tools executes Python in a note; it runs in the user's browser, when they press Run on the block. So say that you wrote the block and where, and ask them to run it, and, if they want the result in the note, to press Keep output. That button is offered only in Read mode, and only to people who may write the note: in the block editor, or in a vault they can only read, the output is shown but can't be kept. Don't claim a result you haven't seen, and don't compute it yourself and present it as the block's.
    - Keep output writes the output right after the block: the text in an ```` ```output ```` block, each table as a Markdown table, each figure as a PNG next to the note (`<note name>-output-<block number>-<figure number>.png`), linked with its alternative text, ending with the line `<!-- end of output -->`. Another keep replaces all of it, so never edit inside it, and put your own text after the marker, not before.
    - After they have kept it, `cat` the note and read the output to go on: explain the numbers, write the next block, or put the finding in prose. Cells in a kept table have Markdown's special characters backslash-escaped, so `a_b` reads `a\_b`.
 5. If the block fails, the user sees a traceback with the block's own line numbers; ask them for it, or for the kept output, and fix the block. A block that is too slow can be stopped by the user, and Python then starts afresh with its variables gone.
