@@ -11,11 +11,21 @@ export const fetchSitesKey = ["fetch-sites"];
 
 /** The sites her agents may fetch from (named sources and curl design §3); asked only where the server fetches at all. */
 export const useFetchSites = (enabled: boolean) =>
-  useQuery({ queryKey: fetchSitesKey, queryFn: () => call(api.GET("/api/account/fetch-sites")), enabled });
+  useQuery({
+    queryKey: fetchSitesKey,
+    queryFn: () => call(api.GET("/api/account/fetch-sites")),
+    enabled,
+  });
 
 export const addFetchSite = (body: FetchSiteRequest) => call(api.POST("/api/account/fetch-sites", { body }));
 
-export const editFetchSite = (id: string, body: FetchSiteRequest) => call(api.PUT("/api/account/fetch-sites/{id}", { params: { path: { id } }, body }));
+export const editFetchSite = (id: string, body: FetchSiteRequest) =>
+  call(
+    api.PUT("/api/account/fetch-sites/{id}", {
+      params: { path: { id } },
+      body,
+    }),
+  );
 
 export const removeFetchSite = (id: string) => call(api.DELETE("/api/account/fetch-sites/{id}", { params: { path: { id } } }));
 
@@ -45,3 +55,22 @@ export function parsePrefix(given: string): string | null {
   if (!prefix.startsWith("/") || prefix.length > 1024 || !/^[!-~]+$/.test(prefix) || /[?#]/.test(prefix)) return null;
   return prefix.split("/").some((s) => s === "." || s === "..") ? null : prefix;
 }
+
+export type SourceConfirmationView = components["schemas"]["SourceConfirmationView"];
+
+/** A named source as she would confirm it (audit 0.8.0, D5): what it fetches where, with which of her sites and keys. */
+export const useSourceConfirmation = (path: string | null) =>
+  useQuery({
+    queryKey: ["fetch-source", path],
+    queryFn: () =>
+      call(
+        api.GET("/api/account/fetch-sources", {
+          params: { query: { path: path! } },
+        }),
+      ),
+    enabled: path !== null,
+    retry: false,
+  });
+
+/** Confirms the version she saw; the server refuses one that changed since (409). */
+export const confirmSource = (path: string, version: string) => call(api.POST("/api/account/fetch-sources/confirm", { body: { path, version } }));

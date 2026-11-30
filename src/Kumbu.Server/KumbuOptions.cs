@@ -137,8 +137,9 @@ public sealed class CurlOptions
     /// <summary>Fetches per person per hour (<c>KUMBU_CURL_PER_HOUR</c>).</summary>
     public int PerHour { get; set; } = 120;
 
-    /// <summary>Fetches running at once per person (<c>KUMBU_CURL_PER_USER</c>).</summary>
-    public int PerUser { get; set; } = 4;
+    /// <summary>Fetches running at once per person (<c>KUMBU_CURL_PER_USER</c>): two of the server's sixteen by default, so
+    /// that a few accounts can't hold every slot (audit 0.8.0, L8-14).</summary>
+    public int PerUser { get; set; } = 2;
 
     /// <summary>Fetches running at once on the server (<c>KUMBU_CURL_SERVER</c>).</summary>
     public int Server { get; set; } = 16;

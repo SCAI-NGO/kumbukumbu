@@ -6,8 +6,13 @@ using Kumbu.Core.Sh.Commands;
 
 namespace Kumbu.Core.Curl;
 
-/// <summary>A named source and the note it is read from.</summary>
-public sealed record ListedSource(VaultPath Path, SourceNote Source);
+/// <summary>A named source and the note it is read from; <paramref name="Digest"/> names this version of it (its path and
+/// text), for the person's confirmation of a source another user wrote (audit 0.8.0, D5).</summary>
+public sealed record ListedSource(VaultPath Path, SourceNote Source, string Digest)
+{
+    public static ListedSource Of(VaultPath path, string content) =>
+        new(path, SourceNote.Read(content), Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(path.Value + "\n" + content))));
+}
 
 /// <summary>The named sources the caller can read, found as named queries are (<see cref="QueryCommand"/>): listed below a
 /// path, outside the archive, in path order; named by a path, or by the file name of exactly one listed source, ignoring case.</summary>
@@ -21,7 +26,7 @@ public sealed class Sources(INoteReader notes)
         [.. (await notes.ReadNotesUnderAsync(scope, ct))
             .Where(n => !ArchiveFolder.Contains(n.Path) && n.Content.Contains("source", StringComparison.Ordinal) && SourceNote.IsSource(n.Content))
             .OrderBy(n => n.Path.Value, TextOrder.Default)
-            .Select(n => new ListedSource(n.Path, SourceNote.Read(n.Content)))];
+            .Select(n => ListedSource.Of(n.Path, n.Content))];
 
     /// <summary>A source by its path (any note: one without <c>type: source</c> has that as its problem), or by the file
     /// name of the one listed source that has it; else the error to answer with.</summary>
@@ -31,7 +36,7 @@ public sealed class Sources(INoteReader notes)
         {
             if (!CommandArgs.TryParsePath(Command, arg, out var path, out var pathError)) return (null, pathError);
             var read = await CommandArgs.ReadNoteAsync(Command, notes, path, ct);
-            return read.IsError ? (null, read) : (new ListedSource(path, SourceNote.Read(read.Output)), null);
+            return read.IsError ? (null, read) : (ListedSource.Of(path, read.Output), null);
         }
 
         var named = (await ListAsync(VaultPath.Root, ct))

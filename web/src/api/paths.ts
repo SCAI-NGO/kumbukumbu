@@ -49,6 +49,9 @@ export const galleryUrl = (vault: string) => `/gallery/${encodeURIComponent(vaul
 /** The app's URL of a vault's fetch log (named sources and curl design §6.3). */
 export const fetchLogUrl = (vault: string) => `/fetches/${encodeURIComponent(vault)}`;
 
+/** The app's URL of "Fetches of my apps": her own fetches of every vault and none (audit 0.8.0, D3). */
+export const myFetchesUrl = "/fetches";
+
 /**
  * What a path holds, as the server tells files apart (`kind`): "image", "pdf", "note", "folder" for an empty folder's
  * marker, "text" for a script or data file inside a skill's folder, or "file" for any other file, which is only

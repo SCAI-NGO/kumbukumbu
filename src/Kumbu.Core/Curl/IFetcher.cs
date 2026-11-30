@@ -20,9 +20,13 @@ public interface IFetcher
 
 /// <summary>A fetch: the URL (https, absolute, no user info, a source's placeholders bound), the named source it came
 /// from (null for a URL given as it is), and the attachment it is written to (null when the body is the output). For
-/// the fetch log.</summary>
-public sealed record FetchRequest(Uri Url, VaultPath? Source, VaultPath? Target)
+/// the fetch log. <paramref name="SourceByOther"/>: the source's <see cref="ListedSource.Digest"/> when another user
+/// last wrote it; the server then fetches only once the person confirmed that version (audit 0.8.0, D5).</summary>
+public sealed record FetchRequest(Uri Url, VaultPath? Source, VaultPath? Target, string? SourceByOther = null)
 {
+    /// <summary>The longest URL fetched, in characters: a URL's path goes into the fetch log, and nothing needs more.</summary>
+    public const int MaxUrl = 8192;
+
     /// <summary>The vault the fetch is logged in: the source's, else the target's; null for a URL to the output.</summary>
     public string? Vault => Source?.Vault ?? Target?.Vault;
 }
@@ -79,6 +83,9 @@ public static class FetchRefusals
 
     /// <summary>The app (key or connection) may not fetch from the web.</summary>
     public const string NotPermitted = "not_permitted";
+
+    /// <summary>The named source was last changed by another user, and the person hasn't confirmed this version of it.</summary>
+    public const string NotConfirmed = "not_confirmed";
 
     /// <summary>The server's curl switch is off.</summary>
     public const string SwitchedOff = "switched_off";

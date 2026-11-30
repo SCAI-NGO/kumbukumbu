@@ -159,7 +159,8 @@ public static class ConnectionApi
         }
 
         // After the code's commit, before the app sees it: the app's first fetch finds the switch as she left it.
-        if (body.MayFetch is { } mayFetch) await connections.SetMayFetchAsync(caller.User!, request.ConnectionId!, mayFetch, ct);
+        // With curl off the switch isn't shown, so an "on" is no one's choice (audit 0.8.0, L8-17).
+        if (body.MayFetch is { } mayFetch && (!mayFetch || FetchSitesApi.CurlOn(http))) await connections.SetMayFetchAsync(caller.User!, request.ConnectionId!, mayFetch, ct);
 
         // After the commit: should this fail, the code is never seen and expires harmlessly within 60 s.
         await clients.MarkAuthorisedAsync(request.ClientId, ct);
@@ -257,8 +258,9 @@ public static class ConnectionApi
             : throw ApiErrors.NotFound(NoSuchConnection);
     }
 
-    private static async Task<NoContent> SetMayFetchAsync(string id, MayFetchRequest body, RequestCaller caller, Connections connections, CancellationToken ct)
+    private static async Task<NoContent> SetMayFetchAsync(string id, MayFetchRequest body, HttpContext http, RequestCaller caller, Connections connections, CancellationToken ct)
     {
+        if (body.MayFetch && !FetchSitesApi.CurlOn(http)) throw ApiErrors.NotFound(FetchSitesApi.CurlOffSentence);
         if (body.MayFetch) Security.RequirePasswordWindow(caller);
         return !await IsOnlyHiddenAsync(id, caller, connections, ct) && await connections.SetMayFetchAsync(caller.User!, id, body.MayFetch, ct)
             ? TypedResults.NoContent()

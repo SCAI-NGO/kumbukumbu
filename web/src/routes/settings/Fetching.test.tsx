@@ -145,7 +145,12 @@ describe("Settings, Fetching from the web", () => {
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(bodies).toEqual([
-        { hosts: ["grafana.example.com"], prefixes: ["/api/"], label: "Grafana", headers: [{ name: "Authorization", prefix: "Bearer", value: "glsa_secret3f2a" }] },
+        {
+          hosts: ["grafana.example.com"],
+          prefixes: ["/api/"],
+          label: "Grafana",
+          headers: [{ name: "Authorization", prefix: "Bearer", value: "glsa_secret3f2a" }],
+        },
       ]),
     );
     await waitFor(() => expect(screen.queryByRole("form", { name: "Add a site" })).not.toBeInTheDocument());
@@ -192,7 +197,9 @@ describe("Settings, Fetching from the web", () => {
     await userEvent.type(within(second).getByLabelText("Value"), "org-12345678");
     within(form).getByRole("button", { name: "Add a header" }).focus();
     await userEvent.keyboard("{Enter}");
-    within(within(form).getByRole("group", { name: "Header 3" })).getByRole("button", { name: "Remove header 3" }).focus();
+    within(within(form).getByRole("group", { name: "Header 3" }))
+      .getByRole("button", { name: "Remove header 3" })
+      .focus();
     await userEvent.keyboard("{Enter}");
     expect(within(form).queryByRole("group", { name: "Header 3" })).not.toBeInTheDocument();
 
@@ -314,13 +321,56 @@ describe("Settings, Fetching from the web", () => {
     expect(within(form).getByLabelText("Path prefixes (optional)")).toHaveValue("");
     cleanup();
 
-    for (const add of ["10.0.0.1", "evil.example/x", "*", "evil.example:99999", "a..b"]) {
+    // A wildcard too: the server's links never carry one (audit 0.8.0, L8-16).
+    for (const add of ["10.0.0.1", "evil.example/x", "*", "evil.example:99999", "a..b", "*.github.io", "*.co.uk"]) {
       api();
       renderApp(`/settings/fetching?add=${encodeURIComponent(add)}&path=%2Fd%2F`);
       await item("grafana.example.com");
       expect(screen.queryByRole("form", { name: "Add a site" })).not.toBeInTheDocument();
       cleanup();
     }
+  });
+
+  it("links to her apps' own fetches", async () => {
+    api();
+    renderApp("/settings/fetching");
+    expect(within(await section()).getByRole("link", { name: "Fetches of my apps" })).toHaveAttribute("href", "/fetches");
+  });
+
+  it("shows a source another user changed, with its host large, and confirms the version she saw", async () => {
+    const confirmed: unknown[] = [];
+    const source = {
+      path: "/Team/Sources/rates.md",
+      url: "https://grafana.example.com/api/rates?from={from}",
+      target: "/Team/Data/rates.csv",
+      changedBy: "another user",
+      byOther: true,
+      site: {
+        label: "Grafana",
+        hosts: ["grafana.example.com"],
+        prefixes: ["/api/"],
+        headers: [{ id: "", name: "Authorization", prefix: "Bearer", lastFour: "3f2a" }],
+        anyHost: false,
+      },
+      problems: [],
+      version: "v1",
+      confirmed: false,
+    };
+    api({
+      "GET /api/account/fetch-sources": () => json(200, { ...source, confirmed: confirmed.length > 0 }),
+      "POST /api/account/fetch-sources/confirm": async (r) => (confirmed.push(await r.json()), noContent()),
+    });
+    renderApp(`/settings/fetching?confirm=${encodeURIComponent(source.path)}`);
+    const card = await screen.findByRole("region", { name: "Confirm a named source" });
+    expect(await within(card).findByText("grafana.example.com", { selector: "dd" })).toHaveClass("text-lg");
+    expect(card).toHaveTextContent("another user last changed /Team/Sources/rates.md.");
+    expect(card).toHaveTextContent("/Team/Data/rates.csv");
+    expect(within(card).getByText("key ending in 3 f 2 a")).toBeInTheDocument();
+
+    await userEvent.click(within(card).getByRole("button", { name: "Confirm" }));
+
+    expect(await within(card).findByRole("status")).toHaveTextContent("Confirmed.");
+    expect(confirmed).toEqual([{ path: "/Team/Sources/rates.md", version: "v1" }]);
   });
 
   it("asks once before removing a site, keeping focus on the question and back", async () => {
@@ -361,7 +411,8 @@ describe("Settings, Fetching from the web", () => {
   });
 
   it("shows a refused host or prefix on its field, anything else below the form", async () => {
-    const host = "'10.0.0.1' isn't a host this can fetch from: a name such as grafana.example.com, or *.example.com for its subdomains, optionally with :port; no address, no path.";
+    const host =
+      "'10.0.0.1' isn't a host this can fetch from: a name such as grafana.example.com, or *.example.com for its subdomains, optionally with :port; no address, no path.";
     const prefix = "That isn't a path prefix: it starts with /, such as /api/v1/, without spaces, ? or #.";
     const label = "A label is at most 200 characters.";
     const answers = [host, prefix, label];
