@@ -171,6 +171,7 @@ export const routes: RouteObject[] = [
               { path: "/shortcuts", handle: { window: true }, lazy: lazyPage(() => import("./shortcuts/ShortcutsPage")) },
               // A vault's route: a discreet note's address stays `/discreet` (neutralWindow.ts).
               { path: "/blame/:vault/*", handle: { window: true }, lazy: lazyPage(() => import("./blame/BlamePage")) },
+              { path: "/fetches/:vault", handle: { window: true }, lazy: lazyPage(() => import("./fetches/FetchLogPage")) },
               // What is the person's own, across the vaults the session shows: no vault in the address, as Recent.
               {
                 lazy: lazyPage(() => import("./me/MeWindow")),
@@ -195,6 +196,7 @@ export const routes: RouteObject[] = [
                   { path: "/settings/skills", element: <Navigate to="/settings/skills/installed" replace /> },
                   { path: "/settings/calendar", lazy: lazyPage(() => import("./routes/settings/Calendar")) },
                   { path: "/settings/external", lazy: lazyPage(() => import("./routes/settings/External")) },
+                  { path: "/settings/fetching", lazy: lazyPage(() => import("./routes/settings/Fetching")) },
                   { path: "/settings/security", lazy: lazyPage(() => import("./routes/settings/Security")) },
                   { path: "/settings/data", lazy: lazyPage(() => import("./routes/settings/Data")) },
                   { path: "/settings/admin/:tab", lazy: lazyPage(() => import("./routes/settings/Admin")) },

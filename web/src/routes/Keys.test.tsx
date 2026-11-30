@@ -601,3 +601,63 @@ describe("Keys in a window", () => {
     expect(router.state.location.pathname).toBe("/");
   });
 });
+
+describe("May fetch from the web", () => {
+  const device = { ...listed, id: "k3", name: "Obsidian on Laptop", kind: "device" };
+
+  function fetching(curl: boolean, overrides: Record<string, (r: Request) => Response | Promise<Response>> = {}) {
+    return api({
+      "GET /api/session": () => json(200, { user, previousSignInAt: null, passwordWindowOpen: true, curlEnabled: curl }),
+      "GET /api/keys": () => json(200, [{ ...listed, kind: "agent", mayFetch: false }, device]),
+      ...overrides,
+    });
+  }
+
+  it("offers a switch per agent key, off, never for a device", async () => {
+    fetching(true);
+    renderApp("/settings/access/keys");
+    const item = (await screen.findByText("Laptop")).closest("li")!;
+    expect(await within(item).findByRole("switch", { name: "May fetch from the web" })).not.toBeChecked();
+    const obsidian = screen.getByText("Obsidian on Laptop").closest("li")!;
+    expect(within(obsidian).queryByRole("switch", { name: "May fetch from the web" })).not.toBeInTheDocument();
+  });
+
+  it("offers no switch where the server doesn't fetch", async () => {
+    fetching(false);
+    renderApp("/settings/access/keys");
+    const item = (await screen.findByText("Laptop")).closest("li")!;
+    await screen.findByRole("button", { name: "Revoke Laptop" });
+    expect(within(item).queryByRole("switch", { name: "May fetch from the web" })).not.toBeInTheDocument();
+  });
+
+  it("switches it at once, without a new key", async () => {
+    const bodies: unknown[] = [];
+    fetching(true, { "PUT /api/keys/k1/fetch": async (r) => (bodies.push(await r.json()), noContent()) });
+    renderApp("/settings/access/keys");
+    const item = (await screen.findByText("Laptop")).closest("li")!;
+    await userEvent.click(await within(item).findByRole("switch", { name: "May fetch from the web" }));
+    await waitFor(() => expect(bodies).toEqual([{ mayFetch: true }]));
+  });
+
+  it("brings the key the refusal links to into view, focused", async () => {
+    fetching(true);
+    renderApp("/settings/access/keys#key-k1");
+    const item = (await screen.findByText("Laptop")).closest("li")!;
+    await waitFor(() => expect(item).toHaveFocus());
+    expect(item).toHaveAttribute("id", "key-k1");
+  });
+
+  it("is off in a new key unless switched on", async () => {
+    const bodies: unknown[] = [];
+    fetching(true, { "POST /api/keys": async (r) => (bodies.push(await r.json()), json(409, { error: "taken" })) });
+    renderApp("/settings/access/keys");
+    const dialog = await openNewKey();
+    await userEvent.type(within(dialog).getByLabelText("Name"), "Claude");
+    await userEvent.click(within(within(dialog).getByRole("group", { name: "Work" })).getByLabelText("Read"));
+    const fetchSwitch = await within(dialog).findByRole("switch", { name: "May fetch from the web" });
+    expect(fetchSwitch).not.toBeChecked();
+    await userEvent.click(fetchSwitch);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Create key" }));
+    await waitFor(() => expect(bodies).toEqual([{ name: "Claude", vaults: { Work: "read" }, expiresInDays: 90, mayFetch: true }]));
+  });
+});

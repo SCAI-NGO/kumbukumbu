@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Archive, CalendarClock, CalendarDays, Camera, ChevronRight, CircleHelp, CircleUserRound, Columns2, Download, Ellipsis, Eye, EyeOff, FilePlus, Flag, Folder, FolderInput, FolderMinus, FolderPlus, History, Images, Link2, LogOut, Pencil, Settings, Sparkles, SquareKanban, SquareTerminal, Table2, Trash2, Upload, Users, Waypoints } from "lucide-react";
+import { Archive, CalendarClock, CalendarDays, Camera, ChevronRight, CircleHelp, CircleUserRound, Columns2, Download, Ellipsis, Eye, EyeOff, FilePlus, Flag, Folder, FolderInput, FolderMinus, FolderPlus, Globe, History, Images, Link2, LogOut, Pencil, Settings, Sparkles, SquareKanban, SquareTerminal, Table2, Trash2, Upload, Users, Waypoints } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
@@ -8,7 +8,7 @@ import { useBoardAction } from "../api/board";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
 import { atLeast, fileKindOfEntry, findFolder, mayChange, ownerLabel, useEmbeddingProviders, useLevel, useTree, useVaults, type Level, type TreeFolder, type VaultView } from "../api/notes";
-import { boardUrl, calendarUrl, folderOf, galleryUrl, inVault, markerOf, publishableAsNote, titleOf, vaultOf, viewUrl, type FileKind, type LightboxState } from "../api/paths";
+import { boardUrl, calendarUrl, fetchLogUrl, folderOf, galleryUrl, inVault, markerOf, publishableAsNote, titleOf, vaultOf, viewUrl, type FileKind, type LightboxState } from "../api/paths";
 import { usePublications, usePublishEnabled } from "../api/publications";
 import { storageText } from "../api/storage";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
@@ -33,6 +33,7 @@ import { goneVault, useDiscreet } from "../discreet/state";
 import { useEditor } from "../state/editor";
 import { useWide } from "../hooks/useWide";
 import { useOpenNote } from "./openInPane";
+import { useCurlEnabled } from "../routes/MayFetch";
 import { labelOf } from "../shortcuts/registry";
 import { isPhone } from "../update/InstallHint";
 import { extOf, photoName } from "../upload/photoName";
@@ -624,6 +625,7 @@ export default function TreeDrawer(props: {
   const keepOffline = useKeepOffline(active?.id);
   const membership = active?.membership;
   const embeddings = active?.embeddings;
+  const curl = useCurlEnabled();
   // Offline after a reload, before the list is in, what the copy knows of the vault (`useLevel`), as the note's menu.
   const level = useLevel(activeVault);
   const createBoard = useBoardAction(activeVault ?? "");
@@ -771,6 +773,10 @@ export default function TreeDrawer(props: {
     setOverlay("none");
     navigate(galleryUrl(vault));
   };
+  const openFetchLog = (vault: string) => {
+    setOverlay("none");
+    navigate(fetchLogUrl(vault));
+  };
   /** A note opens as the note; an attachment in the lightbox, which pages through its folder's attachments. */
   const openEntry = (path: string, fileKind: FileKind) => {
     if (!docked) setOverlay("none");
@@ -815,6 +821,8 @@ export default function TreeDrawer(props: {
           // Her side of a vault shared with her: owner, role, provider, her name for it, and leaving.
           ...(active?.membership ? [{ label: "Shared with you…", icon: Users, onSelect: () => setMember(true), needsConnection: true }] : []),
           { label: "Export as ZIP…", icon: Download, onSelect: () => setExporting(true), needsConnection: true },
+          // Every member may open it: the server shows the owner and maintainers every entry, a member her own.
+          ...(curl ? [{ label: "Fetch log…", icon: Globe, onSelect: () => openFetchLog(activeVault), needsConnection: true }] : []),
         ]
       : []),
     ...(owner && embeddings && providers.data?.some((p) => p.external) ? [{ label: "Search by meaning…", icon: Sparkles, onSelect: () => setChoosingEmbeddings(true), needsConnection: true }] : []),

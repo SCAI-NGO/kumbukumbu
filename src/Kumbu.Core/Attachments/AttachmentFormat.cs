@@ -226,7 +226,7 @@ public sealed record AttachmentFormat(string Extension, string MediaType, Attach
         return content.Contains((byte)0) ? $"{name} contains a NUL byte; a skill's folder keeps text only" : null;
     }
 
-    private string Description => MediaType switch
+    internal string Description => MediaType switch
     {
         "application/pdf" => "a PDF document",
         "image/png" => "a PNG image",

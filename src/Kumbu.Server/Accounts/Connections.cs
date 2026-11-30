@@ -63,6 +63,9 @@ public sealed record ConnectionInfo(
 
     /// <summary>How skills reach the instructions this connection is shown (<see cref="Connections.SetInstructionsAsync"/>).</summary>
     public InstructionsMode Instructions { get; init; } = InstructionsMode.ListAndHint;
+
+    /// <summary>"May fetch from the web" (<see cref="Connections.SetMayFetchAsync"/>).</summary>
+    public bool MayFetch { get; init; }
 }
 
 /// <summary>
@@ -198,6 +201,21 @@ public sealed class Connections(IMongoDatabase db, VaultCatalog catalog, TimePro
             : Builders<ConnectionDocument>.Update.Unset(c => c.Instructions);
         return (await Docs.UpdateOneAsync(c => c.Id == id && c.User == user.Id && c.RevokedAt == null, update, cancellationToken: ct)).MatchedCount > 0;
     }
+
+    /// <summary>Switches "May fetch from the web" for one of the user's connections (named sources and curl design §3.4): a
+    /// plain field, read on every fetch, so the app needs no reconnect. False if the user has no such connection that isn't
+    /// revoked.</summary>
+    public async Task<bool> SetMayFetchAsync(User user, string id, bool mayFetch, CancellationToken ct)
+    {
+        await EnsureReadyAsync(ct);
+        var update = mayFetch ? Builders<ConnectionDocument>.Update.Set(c => c.MayFetch, true) : Builders<ConnectionDocument>.Update.Unset(c => c.MayFetch);
+        return (await Docs.UpdateOneAsync(c => c.Id == id && c.User == user.Id && c.RevokedAt == null, update, cancellationToken: ct)).MatchedCount > 0;
+    }
+
+    /// <summary>Whether the connection <paramref name="id"/> of <paramref name="userId"/> may fetch from the web, read
+    /// afresh for each fetch: switched off, it stops at the next one.</summary>
+    public async Task<bool> MayFetchAsync(string id, string userId, CancellationToken ct) =>
+        await Docs.Find(c => c.Id == id && c.User == userId && c.RevokedAt == null && c.MayFetch).AnyAsync(ct);
 
     /// <summary>The mode of a connection by its id: the default, list and hint, for one that has none set or isn't there.</summary>
     public async Task<InstructionsMode> InstructionsAsync(string id, CancellationToken ct)
@@ -472,6 +490,7 @@ public sealed class Connections(IMongoDatabase db, VaultCatalog catalog, TimePro
         {
             Publish = PublishOf(doc, meta),
             Instructions = ApiKeys.ModeOf(doc.Instructions),
+            MayFetch = doc.MayFetch,
         };
     }
 
@@ -758,6 +777,11 @@ public sealed class ConnectionDocument
     /// <summary>In the clear, as it is no right: <c>hint</c> for hint only; absent for list and hint.</summary>
     [BsonElement("instructions"), BsonIgnoreIfNull]
     public string? Instructions { get; set; }
+
+    /// <summary>"May fetch from the web" (named sources and curl design §3.4): in the clear, a flag the server enforces on
+    /// each fetch, no key, so switching it needs no new tokens (<see cref="Connections.SetMayFetchAsync"/>).</summary>
+    [BsonElement("mayFetch"), BsonIgnoreIfDefault]
+    public bool MayFetch { get; set; }
 }
 
 public sealed class ConnectionNameTakenException(string name) : Exception($"You already have an API key or connection named '{name}'.");

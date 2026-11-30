@@ -11,6 +11,7 @@ import { CopyButton } from "../components/shownOnce";
 import { useDialog } from "../hooks/useDialog";
 import ConnectorReveal from "./ConnectorReveal";
 import InstructionsMode from "./InstructionsMode";
+import MayFetch, { useCurlEnabled, useLinkedRow } from "./MayFetch";
 import NewConnectionDialog from "./NewConnectionDialog";
 import { grant, publishing, RightsPicker, type Right } from "./NewKeyDialog";
 import { date } from "./dates";
@@ -66,13 +67,15 @@ export default function Connections({ subtitle, onRevealChange }: { subtitle?: s
   const [revoking, setRevoking] = useState<Connection | null>(null);
   const [order, setOrder] = useState<UsageOrder>("created");
   const vaults = useVaults();
+  const curl = useCurlEnabled();
+  useLinkedRow(connections.data !== undefined && !created);
 
   if (created) return <ConnectorReveal connection={created} onDone={() => reveal(null)} />;
 
   const live = inUsageOrder(connections.data?.filter((c) => !isOver(c)) ?? [], order);
   const over = inUsageOrder(connections.data?.filter(isOver) ?? [], order);
 
-  const item = (c: Connection) => <ConnectionItem key={c.id} connection={c} vaults={vaults.data} onChange={() => setChanging(c)} onRevoke={() => setRevoking(c)} />;
+  const item = (c: Connection) => <ConnectionItem key={c.id} connection={c} vaults={vaults.data} curl={curl} onChange={() => setChanging(c)} onRevoke={() => setRevoking(c)} />;
 
   return (
     <section aria-labelledby="connections-title" className="flex min-w-0 flex-col gap-6">
@@ -115,12 +118,29 @@ export default function Connections({ subtitle, onRevealChange }: { subtitle?: s
   );
 }
 
-function ConnectionItem({ connection: c, vaults, onChange, onRevoke }: { connection: Connection; vaults: VaultView[] | undefined; onChange(): void; onRevoke(): void }) {
+function ConnectionItem({
+  connection: c,
+  vaults,
+  curl,
+  onChange,
+  onRevoke,
+}: {
+  connection: Connection;
+  vaults: VaultView[] | undefined;
+  curl: boolean;
+  onChange(): void;
+  onRevoke(): void;
+}) {
   const over = isOver(c);
   const mixed = over ? null : mixedVault(vaults, Object.keys(c.vaults));
   const expiry = c.expiresAt ? `${c.state === "expired" ? "Expired" : "Expires"} ${date(c.expiresAt)}` : "Doesn't expire";
   return (
-    <li className={`flex min-w-0 flex-col gap-2 rounded-[12px] border border-line bg-surface p-4${over ? " opacity-75" : ""}`}>
+    // Its id is where a refusal's link lands ("This app may not fetch from the web. Allow it: …#app-<id>").
+    <li
+      id={`app-${c.id}`}
+      tabIndex={-1}
+      className={`flex min-w-0 flex-col gap-2 rounded-[12px] border border-line bg-surface p-4 focus:outline-2 focus:outline-accent${over ? " opacity-75" : ""}`}
+    >
       <h3 className="min-w-0 font-medium break-words text-text">{c.name}</h3>
       {c.client && (
         <p className="text-sm break-words text-text-body">
@@ -149,6 +169,7 @@ function ConnectionItem({ connection: c, vaults, onChange, onRevoke }: { connect
       </p>
       <p className="text-sm text-text">{statusText(c)}</p>
       {!over && <InstructionsMode kind="connections" id={c.id} mode={c.instructions} />}
+      {curl && !over && <MayFetch kind="connections" id={c.id} mayFetch={c.mayFetch} />}
       {c.state === "needs_reconnect" && <p className="text-sm text-muted">Use Reconnect in the app.</p>}
       {!over && (
         <div className="flex flex-wrap gap-2">

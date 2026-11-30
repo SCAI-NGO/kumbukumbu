@@ -88,6 +88,7 @@ builder.Services.AddSingleton<IConfigureOptions<Microsoft.Extensions.Http.HttpCl
 // address the callback would see instead. No redirects: the callback only connects to the configured host and port.
 builder.Services.AddHttpClient<IPdfSidecar, PdfSidecar>(c => c.Timeout = Timeout.InfiniteTimeSpan)
     .ConfigurePrimaryHttpMessageHandler(sp => new SocketsHttpHandler { AllowAutoRedirect = false, MaxConnectionsPerServer = 8, PooledConnectionLifetime = TimeSpan.FromMinutes(2), UseProxy = false, ConnectCallback = sp.GetRequiredService<SidecarPeers>().ConnectAsync });
+builder.Services.AddSingleton(sp => new Kumbu.Server.Curl.CurlKey(sp.GetRequiredService<IOptions<KumbuOptions>>().Value.Curl, sp.GetRequiredService<ILogger<Kumbu.Server.Curl.CurlKey>>()));
 builder.Services.AddSingleton<PdfAnalyses>();
 builder.Services.AddSingleton<PdfAnalysisRunner>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<PdfAnalysisRunner>());
@@ -118,6 +119,10 @@ builder.Services.AddSingleton(_ => new Argon2Kdf());
 builder.Services.AddSingleton<UserCatalog>();
 builder.Services.AddSingleton<DiscreetVaults>();
 builder.Services.AddSingleton<EmbeddingsKeys>();
+builder.Services.AddSingleton<Kumbu.Server.Curl.FetchSites>();
+builder.Services.AddSingleton<Kumbu.Server.Curl.FetchLog>();
+// The shell gets a fetcher only with curl on; without one, curl answers that it is switched off.
+if (builder.Configuration.GetValue("Kumbu:Curl:Enabled", false)) Kumbu.Server.Curl.FetcherServices.AddFetcher(builder.Services);
 builder.Services.AddSingleton<CalendarSettings>();
 builder.Services.AddSingleton<Favourites>();
 builder.Services.AddSingleton<MirrorSlots>();
@@ -251,6 +256,8 @@ builder.Services.AddMcpServer(o =>
     .WithTools([typeof(ShTool), typeof(WriteTools), typeof(BoardTool), typeof(UploadTool)]);
 
 var app = builder.Build();
+// The curl key is made on the first start with curl on, so an unwritable key path fails now, not at the first fetch.
+if (app.Services.GetRequiredService<IOptions<KumbuOptions>>().Value.Curl.Enabled) app.Services.GetRequiredService<Kumbu.Server.Curl.CurlKey>();
 if (metricsEnabled) KumbuMetrics.ReadOnScrape(app.Services.GetRequiredService<SearchIndex>(), app.Services.GetRequiredService<VaultCatalog>(), app.Services.GetRequiredService<Kumbu.Server.Sharing.Memberships>());
 
 if (bootstrapCommand)
@@ -364,6 +371,8 @@ app.MapHistoryApi();
 app.MapBoardApi();
 app.MapCalendarApi();
 app.MapEmbeddingsKeyApi();
+app.MapFetchSitesApi();
+app.MapFetchLogApi();
 app.MapFavouritesApi();
 app.MapMirrorSlotsApi();
 app.MapFlagApi();

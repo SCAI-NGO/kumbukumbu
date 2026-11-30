@@ -1,0 +1,419 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { useEditor } from "../../state/editor";
+import { useSession } from "../../state/session";
+import { fakeApi, json, noContent, renderApp, user } from "../../test/app";
+
+const grafana = {
+  id: "s1",
+  hosts: ["grafana.example.com"],
+  prefixes: ["/api/"],
+  label: "Grafana",
+  createdAt: "2026-11-30T10:00:00Z",
+  headers: [{ id: "h1", name: "Authorization", prefix: "Bearer", lastFour: "3f2a" }],
+  uses: 400,
+  recentUses: 112,
+  lastApp: "Claude Code",
+  lastVault: "Work",
+};
+const data = {
+  id: "s2",
+  hosts: ["*.data.gv.at"],
+  prefixes: [],
+  label: null,
+  createdAt: "2026-11-30T10:00:00Z",
+  headers: [],
+  uses: 1,
+  recentUses: 1,
+  lastApp: "web app",
+  lastVault: null,
+};
+const quiet = { ...data, id: "s3", hosts: ["quiet.example"], uses: 0, recentUses: 0, lastApp: null };
+const view = (extra: object = {}) => ({ sites: [grafana, data, quiet], unopenable: false, anyHostOffered: false, anyHost: false, ...extra });
+
+type Handlers = Record<string, (r: Request) => Response | Promise<Response>>;
+
+function api(overrides: Handlers = {}, curl = true) {
+  return fakeApi({
+    "GET /api/session": () => json(200, { user, previousSignInAt: null, passwordWindowOpen: true, curlEnabled: curl }),
+    "GET /api/vaults": () => json(200, [{ name: "Work", notes: 3, embeddings: "internal", level: "owner" }]),
+    "GET /api/account/preferences": () => json(200, { askPasswordForDownloads: true }),
+    "GET /api/vault-events": () => json(200, []),
+    "GET /api/account/storage": () => json(200, { used: 4096, limit: null }),
+    "GET /api/account/embeddings-key": () => json(200, { offered: false, keySaved: false, last4: null, refusedAt: null }),
+    "GET /api/account/fetch-sites": () => json(200, view()),
+    ...overrides,
+  });
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  useSession.getState().reset();
+  useEditor.getState().reset();
+});
+
+const section = () => screen.findByRole("region", { name: "Fetching from the web" });
+const sites = async () => within(await section()).findByRole("list", { name: "Sites your agents may fetch from" });
+const item = async (host: string) => (await within(await sites()).findByText(host)).closest("li")!;
+
+describe("Settings, Fetching from the web", () => {
+  it("isn't there where the server doesn't fetch", async () => {
+    const fetch = api({}, false);
+    renderApp("/settings/fetching");
+    expect(await screen.findByText("This server doesn't fetch from the web.")).toBeInTheDocument();
+    expect(fetch.mock.calls.some(([r]) => new URL((r as Request).url).pathname === "/api/account/fetch-sites")).toBe(false);
+  });
+
+  it("is marked as a preview, asking what it is used for", async () => {
+    api();
+    renderApp("/settings/fetching");
+    const region = await section();
+    expect(region).toHaveTextContent("Preview.");
+    expect(within(region).getByRole("link", { name: "Tell us what you use it for" })).toHaveAttribute("href", "https://github.com/SCAI-NGO/kumbukumbu/issues");
+  });
+
+  it("says what allowing a site trusts it with, and that a prefix doesn't move the boundary", async () => {
+    api();
+    renderApp("/settings/fetching");
+    expect(await section()).toHaveTextContent("Allowing a site trusts it with whatever an agent of yours puts into a URL, your notes included.");
+    await userEvent.click(await within(await section()).findByRole("button", { name: "Add a site" }));
+    const form = await screen.findByRole("form", { name: "Add a site" });
+    expect(within(form).getByLabelText("Path prefixes (optional)")).toHaveAccessibleDescription(
+      "One per line, such as /api/v1/; none for the whole host. A prefix narrows what agents fetch, but the host is the boundary: allow only hosts you trust as a whole.",
+    );
+  });
+
+  it("lists the sites with their keys masked, their usage and what a wildcard matches", async () => {
+    api();
+    renderApp("/settings/fetching");
+    const site = await item("grafana.example.com");
+    expect(site).toHaveTextContent("/api/");
+    expect(site).toHaveTextContent("Grafana");
+    expect(site).toHaveTextContent("Key: Authorization Bearer …3f2a");
+    // Read out as a person would say it, never as "dot dot dot three f two a".
+    expect(within(site).getByText("key ending in 3 f 2 a")).toHaveClass("sr-only");
+    expect(within(site).getByText("…3f2a")).toHaveAttribute("aria-hidden", "true");
+    expect(site).toHaveTextContent("112 fetches in the last 7 days, last by Claude Code in /Work");
+
+    const wildcard = await item("*.data.gv.at");
+    expect(wildcard).toHaveTextContent("No key");
+    expect(wildcard).toHaveTextContent("Matches a.data.gv.at and b.c.data.gv.at, not data.gv.at");
+    expect(wildcard).toHaveTextContent("1 fetch in the last 7 days, last by web app");
+    expect(wildcard).not.toHaveTextContent(" in /");
+    expect(await item("quiet.example")).toHaveTextContent("No fetches in the last 90 days");
+    expect(within(site).getByRole("button", { name: "Edit grafana.example.com" })).toBeInTheDocument();
+  });
+
+  it("links the usage line to the fetch log of the last fetch's vault, where there is one", async () => {
+    api({ "GET /api/vaults/Work/fetches": () => json(200, { days: 7, summary: [], entries: [] }) });
+    const router = renderApp("/settings/fetching");
+    const site = await item("grafana.example.com");
+    const link = within(site).getByRole("link", { name: "Fetch log of /Work" });
+    expect(link).toHaveTextContent(/^Fetch log$/);
+    expect(link).toHaveAttribute("href", "/fetches/Work");
+    // No vault (a URL to the output, or one she no longer has): nothing to link to.
+    expect(within(await item("*.data.gv.at")).queryByRole("link")).not.toBeInTheDocument();
+    expect(within(await item("quiet.example")).queryByRole("link")).not.toBeInTheDocument();
+
+    await userEvent.click(link);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/fetches/Work"));
+  });
+
+  it("adds a site, its token sent as Bearer, with the example masked", async () => {
+    const bodies: unknown[] = [];
+    api({ "POST /api/account/fetch-sites": async (r) => (bodies.push(await r.json()), json(201, grafana)) });
+    renderApp("/settings/fetching");
+    await userEvent.click(await within(await section()).findByRole("button", { name: "Add a site" }));
+    const form = await screen.findByRole("form", { name: "Add a site" });
+    await userEvent.type(within(form).getByLabelText("Hosts"), "grafana.example.com");
+    await userEvent.type(within(form).getByLabelText("Path prefixes (optional)"), "/api/");
+    await userEvent.type(within(form).getByLabelText("Label (optional)"), "Grafana");
+    const token = within(form).getByLabelText("Key or token (optional)");
+    expect(token).toHaveAttribute("type", "password");
+    await userEvent.type(token, "glsa_secret3f2a");
+
+    const example = within(form).getByRole("group", { name: "Resolved example" });
+    expect(example).toHaveTextContent('curl -H "Authorization: Bearer ••••3f2a');
+    expect(example).toHaveTextContent("key ending in 3 f 2 a");
+    expect(example).toHaveTextContent("https://grafana.example.com/api/…");
+    expect(example).not.toHaveTextContent("glsa_secret");
+
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(bodies).toEqual([
+        { hosts: ["grafana.example.com"], prefixes: ["/api/"], label: "Grafana", headers: [{ name: "Authorization", prefix: "Bearer", value: "glsa_secret3f2a" }] },
+      ]),
+    );
+    await waitFor(() => expect(screen.queryByRole("form", { name: "Add a site" })).not.toBeInTheDocument());
+  });
+
+  it("adds a site without a key, and says under a wildcard host what it matches", async () => {
+    const bodies: unknown[] = [];
+    api({ "POST /api/account/fetch-sites": async (r) => (bodies.push(await r.json()), json(201, data)) });
+    renderApp("/settings/fetching");
+    await userEvent.click(await within(await section()).findByRole("button", { name: "Add a site" }));
+    const form = await screen.findByRole("form", { name: "Add a site" });
+    const hosts = within(form).getByLabelText("Hosts");
+    await userEvent.type(hosts, "*.data.gv.at{Enter}open.example");
+    expect(hosts).toHaveAccessibleDescription(expect.stringContaining("Matches a.data.gv.at and b.c.data.gv.at, not data.gv.at"));
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(bodies).toEqual([{ hosts: ["*.data.gv.at", "open.example"], prefixes: [], label: null, headers: [] }]));
+  });
+
+  it("changes how a key is sent: several headers, added and removed by keyboard", async () => {
+    const bodies: unknown[] = [];
+    api({ "POST /api/account/fetch-sites": async (r) => (bodies.push(await r.json()), json(201, grafana)) });
+    renderApp("/settings/fetching");
+    await userEvent.click(await within(await section()).findByRole("button", { name: "Add a site" }));
+    const form = await screen.findByRole("form", { name: "Add a site" });
+    await userEvent.type(within(form).getByLabelText("Hosts"), "api.elevenlabs.io");
+    const disclosure = within(form).getByRole("button", { name: "Change how it's sent" });
+    // An action that shows the header list, not a toggle: it claims no expanded state it can't keep.
+    expect(disclosure).not.toHaveAttribute("aria-expanded");
+    disclosure.focus();
+    await userEvent.keyboard("{Enter}");
+
+    const first = within(form).getByRole("group", { name: "Header 1" });
+    expect(within(first).getByLabelText("Name")).toHaveValue("Authorization");
+    expect(within(first).getByLabelText("Name")).toHaveFocus();
+    await userEvent.clear(within(first).getByLabelText("Name"));
+    await userEvent.type(within(first).getByLabelText("Name"), "xi-api-key");
+    await userEvent.clear(within(first).getByLabelText("Prefix"));
+    await userEvent.type(within(first).getByLabelText("Value"), "sk_eleven_9b1c");
+
+    within(form).getByRole("button", { name: "Add a header" }).focus();
+    await userEvent.keyboard("{Enter}");
+    const second = within(form).getByRole("group", { name: "Header 2" });
+    await userEvent.type(within(second).getByLabelText("Name"), "X-Org");
+    await userEvent.type(within(second).getByLabelText("Value"), "org-12345678");
+    within(form).getByRole("button", { name: "Add a header" }).focus();
+    await userEvent.keyboard("{Enter}");
+    within(within(form).getByRole("group", { name: "Header 3" })).getByRole("button", { name: "Remove header 3" }).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(within(form).queryByRole("group", { name: "Header 3" })).not.toBeInTheDocument();
+
+    const example = within(form).getByRole("group", { name: "Resolved example" });
+    expect(example).toHaveTextContent('-H "xi-api-key: ••••9b1c');
+    expect(example).toHaveTextContent('-H "X-Org: ••••5678');
+
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(bodies).toEqual([
+        {
+          hosts: ["api.elevenlabs.io"],
+          prefixes: [],
+          label: null,
+          headers: [
+            { name: "xi-api-key", prefix: "", value: "sk_eleven_9b1c" },
+            { name: "X-Org", prefix: "", value: "org-12345678" },
+          ],
+        },
+      ]),
+    );
+  });
+
+  it("edits a site, keeping a saved value by its id and never showing it", async () => {
+    const bodies: unknown[] = [];
+    api({ "PUT /api/account/fetch-sites/s1": async (r) => (bodies.push(await r.json()), json(200, grafana)) });
+    renderApp("/settings/fetching");
+    await userEvent.click(within(await item("grafana.example.com")).getByRole("button", { name: "Edit grafana.example.com" }));
+    const form = await screen.findByRole("form", { name: "Edit grafana.example.com" });
+    expect(within(form).getByLabelText("Hosts")).toHaveValue("grafana.example.com");
+    expect(within(form).getByLabelText("Path prefixes (optional)")).toHaveValue("/api/");
+    const replace = within(form).getByRole("button", { name: "Replace the key" });
+    expect(replace.parentElement).toHaveTextContent("Key or token: …3f2akey ending in 3 f 2 a");
+    expect(within(form).queryByLabelText("Key or token (optional)")).not.toBeInTheDocument();
+    await userEvent.clear(within(form).getByLabelText("Label (optional)"));
+    await userEvent.type(within(form).getByLabelText("Label (optional)"), "Dashboards");
+
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(bodies).toEqual([
+        { hosts: ["grafana.example.com"], prefixes: ["/api/"], label: "Dashboards", headers: [{ id: "h1", name: "Authorization", prefix: "Bearer" }] },
+      ]),
+    );
+  });
+
+  it("asks for a key's value again when an edit gains a host, with the server's error on the field", async () => {
+    const bodies: unknown[] = [];
+    const again = "Enter the value of Authorization again to send it to a new host.";
+    api({
+      "PUT /api/account/fetch-sites/s1": async (r) => {
+        bodies.push(await r.json());
+        return bodies.length === 1 ? json(400, { error: again }) : json(200, grafana);
+      },
+    });
+    renderApp("/settings/fetching");
+    await userEvent.click(within(await item("grafana.example.com")).getByRole("button", { name: "Edit grafana.example.com" }));
+    const form = await screen.findByRole("form", { name: "Edit grafana.example.com" });
+    await userEvent.type(within(form).getByLabelText("Hosts"), "{Enter}grafana2.example.com");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+
+    const token = await within(form).findByLabelText("Key or token (optional)");
+    expect(token).toHaveAttribute("aria-invalid", "true");
+    expect(token).toHaveAccessibleDescription(expect.stringContaining(again));
+    expect(token).toHaveFocus();
+    await userEvent.type(token, "glsa_new_secret_77aa");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1]).toEqual({
+      hosts: ["grafana.example.com", "grafana2.example.com"],
+      prefixes: ["/api/"],
+      label: "Grafana",
+      headers: [{ id: "h1", name: "Authorization", prefix: "Bearer", value: "glsa_new_secret_77aa" }],
+    });
+  });
+
+  it("opens a site's headers at once when they aren't a single Bearer token", async () => {
+    const eleven = { ...grafana, id: "s4", hosts: ["api.elevenlabs.io"], headers: [{ id: "h9", name: "xi-api-key", prefix: "", lastFour: "9b1c" }] };
+    api({ "GET /api/account/fetch-sites": () => json(200, view({ sites: [eleven] })) });
+    renderApp("/settings/fetching");
+    expect(await item("api.elevenlabs.io")).toHaveTextContent("Key: xi-api-key …9b1c");
+    await userEvent.click(within(await item("api.elevenlabs.io")).getByRole("button", { name: "Edit api.elevenlabs.io" }));
+    const form = await screen.findByRole("form", { name: "Edit api.elevenlabs.io" });
+    const header = within(form).getByRole("group", { name: "Header 1" });
+    expect(within(header).getByLabelText("Name")).toHaveValue("xi-api-key");
+    expect(within(header).getByText("key ending in 9 b 1 c")).toBeInTheDocument();
+    expect(within(header).getByRole("button", { name: "Replace the value of xi-api-key" })).toBeInTheDocument();
+  });
+
+  it("opens the form from a link with the host and path filled in, and saves nothing by itself", async () => {
+    const fetch = api();
+    renderApp("/settings/fetching?add=evil.example%3A8443&path=%2Fd%2F");
+    const form = await screen.findByRole("form", { name: "Add a site" });
+    expect(within(form).getByLabelText("Hosts")).toHaveValue("evil.example:8443");
+    expect(within(form).getByLabelText("Path prefixes (optional)")).toHaveValue("/d/");
+    expect(fetch.mock.calls.every(([r]) => (r as Request).method === "GET")).toBe(true);
+  });
+
+  it("opens the form from a link followed while the page is already open", async () => {
+    const fetch = api();
+    const router = renderApp("/settings/fetching");
+    await item("grafana.example.com");
+    expect(screen.queryByRole("form", { name: "Add a site" })).not.toBeInTheDocument();
+    await act(() => router.navigate("/settings/fetching?add=late.example&path=%2Fv2%2F"));
+    const form = await screen.findByRole("form", { name: "Add a site" });
+    expect(within(form).getByLabelText("Hosts")).toHaveValue("late.example");
+    expect(within(form).getByLabelText("Path prefixes (optional)")).toHaveValue("/v2/");
+
+    // Another link while the form is open fills it anew.
+    await act(() => router.navigate("/settings/fetching?add=later.example"));
+    await waitFor(() => expect(within(screen.getByRole("form", { name: "Add a site" })).getByLabelText("Hosts")).toHaveValue("later.example"));
+    expect(fetch.mock.calls.every(([r]) => (r as Request).method === "GET")).toBe(true);
+  });
+
+  it("ignores a link's values that don't parse", async () => {
+    api();
+    renderApp("/settings/fetching?add=good.example&path=no-slash");
+    const form = await screen.findByRole("form", { name: "Add a site" });
+    expect(within(form).getByLabelText("Hosts")).toHaveValue("good.example");
+    expect(within(form).getByLabelText("Path prefixes (optional)")).toHaveValue("");
+    cleanup();
+
+    for (const add of ["10.0.0.1", "evil.example/x", "*", "evil.example:99999", "a..b"]) {
+      api();
+      renderApp(`/settings/fetching?add=${encodeURIComponent(add)}&path=%2Fd%2F`);
+      await item("grafana.example.com");
+      expect(screen.queryByRole("form", { name: "Add a site" })).not.toBeInTheDocument();
+      cleanup();
+    }
+  });
+
+  it("asks once before removing a site, keeping focus on the question and back", async () => {
+    let removed = 0;
+    api({
+      "GET /api/account/fetch-sites": () => json(200, view(removed > 0 ? { sites: [data, quiet] } : {})),
+      "DELETE /api/account/fetch-sites/s1": () => (removed++, noContent()),
+    });
+    renderApp("/settings/fetching");
+    await userEvent.click(within(await item("grafana.example.com")).getByRole("button", { name: "Remove grafana.example.com" }));
+    let ask = await screen.findByRole("group", { name: "Remove grafana.example.com?" });
+    expect(ask).toHaveTextContent("Agents can no longer fetch from grafana.example.com; named sources that use it point to this page again.");
+    expect(within(ask).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(within(await item("grafana.example.com")).getByRole("button", { name: "Remove grafana.example.com" })).toHaveFocus();
+
+    await userEvent.keyboard("{Enter}");
+    ask = await screen.findByRole("group", { name: "Remove grafana.example.com?" });
+    await userEvent.click(within(ask).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(removed).toBe(1));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add a site" })).toHaveFocus());
+    expect(screen.queryByText("grafana.example.com")).not.toBeInTheDocument();
+  });
+
+  it("gives focus back to what opened the form when it closes", async () => {
+    api({ "POST /api/account/fetch-sites": () => json(201, quiet) });
+    renderApp("/settings/fetching");
+    await userEvent.click(within(await item("grafana.example.com")).getByRole("button", { name: "Edit grafana.example.com" }));
+    let form = await screen.findByRole("form", { name: "Edit grafana.example.com" });
+    await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+    expect(within(await item("grafana.example.com")).getByRole("button", { name: "Edit grafana.example.com" })).toHaveFocus();
+
+    await userEvent.click(within(await section()).getByRole("button", { name: "Add a site" }));
+    form = await screen.findByRole("form", { name: "Add a site" });
+    await userEvent.type(within(form).getByLabelText("Hosts"), "quiet.example");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add a site" })).toHaveFocus());
+  });
+
+  it("shows a refused host or prefix on its field, anything else below the form", async () => {
+    const host = "'10.0.0.1' isn't a host this can fetch from: a name such as grafana.example.com, or *.example.com for its subdomains, optionally with :port; no address, no path.";
+    const prefix = "That isn't a path prefix: it starts with /, such as /api/v1/, without spaces, ? or #.";
+    const label = "A label is at most 200 characters.";
+    const answers = [host, prefix, label];
+    api({ "POST /api/account/fetch-sites": () => json(400, { error: answers.shift() }) });
+    renderApp("/settings/fetching");
+    await userEvent.click(await within(await section()).findByRole("button", { name: "Add a site" }));
+    const form = await screen.findByRole("form", { name: "Add a site" });
+    const hosts = within(form).getByLabelText("Hosts");
+    const prefixes = within(form).getByLabelText("Path prefixes (optional)");
+    await userEvent.type(hosts, "10.0.0.1");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(hosts).toHaveAttribute("aria-invalid", "true"));
+    expect(hosts).toHaveAccessibleDescription(expect.stringContaining(host));
+    expect(hosts).toHaveFocus();
+    expect(prefixes).not.toHaveAttribute("aria-invalid");
+
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(prefixes).toHaveAttribute("aria-invalid", "true"));
+    expect(prefixes).toHaveAccessibleDescription(expect.stringContaining(prefix));
+    expect(hosts).not.toHaveAttribute("aria-invalid");
+
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(await within(form).findByText(label)).toBeInTheDocument();
+    expect(hosts).not.toHaveAttribute("aria-invalid");
+    expect(prefixes).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("offers any public site only where the server does", async () => {
+    const bodies: unknown[] = [];
+    api({
+      "GET /api/account/fetch-sites": () => json(200, view({ anyHostOffered: true })),
+      "PUT /api/account/fetch-sites/any-host": async (r) => (bodies.push(await r.json()), json(200, view({ anyHostOffered: true, anyHost: true }))),
+    });
+    renderApp("/settings/fetching");
+    const any = await within(await section()).findByRole("switch", { name: "Let my agents fetch from any public site (without a key)" });
+    expect(any).not.toBeChecked();
+    expect(any).toHaveAccessibleDescription("This trusts every public site with whatever an agent of yours puts into a URL.");
+    await userEvent.click(any);
+    await waitFor(() => expect(bodies).toEqual([{ on: true }]));
+    await waitFor(() => expect(any).toBeChecked());
+    cleanup();
+
+    api();
+    renderApp("/settings/fetching");
+    await item("grafana.example.com");
+    expect(screen.queryByRole("switch", { name: /any public site/ })).not.toBeInTheDocument();
+  });
+
+  it("says when the saved sites can't be opened on this server any more", async () => {
+    api({ "GET /api/account/fetch-sites": () => json(200, view({ sites: [], unopenable: true })) });
+    renderApp("/settings/fetching");
+    expect(await within(await section()).findByText("Your saved sites can't be opened on this server any more; add them again.")).toBeInTheDocument();
+    expect(await within(await section()).findByRole("button", { name: "Add a site" })).toBeInTheDocument();
+  });
+});

@@ -190,6 +190,16 @@ public sealed class UserDocument
     [BsonElement("favouritesSealed"), BsonIgnoreIfNull]
     public byte[]? FavouritesSealed { get; set; }
 
+    /// <summary>Her fetch sites, hosts and headers, sealed under her key from the server's curl key, not the user key, so
+    /// that the fetcher can use them for any session or app of hers (<see cref="Curl.FetchSites"/>); null until she adds one.</summary>
+    [BsonElement("fetchSites"), BsonIgnoreIfNull]
+    public byte[]? FetchSites { get; set; }
+
+    /// <summary>"Let my agents fetch from any public site (without a key)": stored only when on, and counting only where the
+    /// server offers it (<c>KUMBU_CURL_ANY_HOST</c>). Plain: it names nothing.</summary>
+    [BsonElement("fetchAnyHost"), BsonIgnoreIfDefault]
+    public bool FetchAnyHost { get; set; }
+
     public User ToUser() => new(Id, Username, Display, Role, Active, CreatedAt, LastSignInAt, PreviousSignInAt);
 }
 

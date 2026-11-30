@@ -30,10 +30,11 @@ public sealed record UserView(string Id, string Username, string Display, string
 /// so the web app refuses a larger upload before sending it. <c>discreet</c>: whether the session shows the discreet vaults now,
 /// and until when (null: until it ends or hides them); never revealed in the sign-in's answer. <c>skillsNotice</c>: the
 /// vault or alias renamed to make room for the vault Skills, until she dismisses it (<c>DELETE
-/// /api/account/skills-notice</c>); null when there is none.</summary>
+/// /api/account/skills-notice</c>); null when there is none. <c>curlEnabled</c>: whether this server fetches from the web
+/// (<c>Kumbu:Curl:Enabled</c>); off, the web app hides "May fetch from the web".</summary>
 public sealed record SessionView(
     UserView User, DateTime? PreviousSignInAt, bool PasswordWindowOpen, bool PublishEnabled, bool PythonEnabled, bool StorageLimited, long MaxFileBytes,
-    DiscreetView Discreet, SkillsNoticeView? SkillsNotice = null);
+    DiscreetView Discreet, SkillsNoticeView? SkillsNotice = null, bool CurlEnabled = false);
 
 /// <summary><c>renamed</c>: the name the vault (or, with <c>alias</c>, the vault shared with her) has now.</summary>
 public sealed record SkillsNoticeView(string Renamed, bool Alias)
@@ -85,15 +86,19 @@ public sealed record ReencryptRequest(string Password);
 /// it may publish on ("May publish"), all among <c>vaults</c>.</summary>
 public sealed record ApiKeyView(
     string Id, string Name, string Prefix, IReadOnlyDictionary<string, string> Vaults, DateTime CreatedAt, DateTime? LastUsedAt, DateTime? RevokedAt,
-    DateTime? ExpiresAt, string Kind, string[] Publish, string Instructions = "list");
+    DateTime? ExpiresAt, string Kind, string[] Publish, string Instructions = "list", bool MayFetch = false);
 
 /// <summary><c>mode</c>: <c>list</c> (the skills listed in the instructions, with a hint) or <c>hint</c> (the hint only).</summary>
 public sealed record InstructionsRequest(string Mode);
 
 /// <summary><c>vaults</c>: vault name → <c>read</c> or <c>write</c>. <c>expiresInDays</c>: 30, 90 or 365; left
 /// out or null, the key doesn't expire. <c>publish</c>: the names of the vaults it may publish on, among <c>vaults</c>
-/// and her own; left out or null, none.</summary>
-public sealed record CreateApiKeyRequest(string Name, IReadOnlyDictionary<string, string> Vaults, int? ExpiresInDays = null, IReadOnlyList<string>? Publish = null);
+/// and her own; left out or null, none. <c>mayFetch</c>: "May fetch from the web"; left out, off.</summary>
+public sealed record CreateApiKeyRequest(
+    string Name, IReadOnlyDictionary<string, string> Vaults, int? ExpiresInDays = null, IReadOnlyList<string>? Publish = null, bool? MayFetch = null);
+
+/// <summary><c>mayFetch</c>: "May fetch from the web" for an API key or a connection (named sources and curl design §3.4).</summary>
+public sealed record MayFetchRequest(bool MayFetch);
 
 /// <summary><c>key</c> is shown here once and never again.</summary>
 public sealed record CreatedApiKeyView(string Key, ApiKeyView ApiKey);
@@ -222,6 +227,8 @@ public static class AccountApi
         account.MapDelete("/keys/{id}", RevokeKeyAsync).Errors(401, 403, 404);
         // No password window: a preference about the text of the instructions, no right.
         account.MapPut("/keys/{id}/instructions", SetKeyInstructionsAsync).Errors(400, 401, 403, 404);
+        // The password window only for switching on (checked inline): switching off takes a right away.
+        account.MapPut("/keys/{id}/fetch", SetKeyMayFetchAsync).Errors(400, 401, 403, 404);
 
         // Made and revoked while WebDAV is switched off too: the shares wait for it to be on again.
         account.MapGet("/dav-shares", ListDavSharesAsync).Errors(401, 403, 503);
@@ -283,7 +290,7 @@ public static class AccountApi
 
         return TypedResults.Ok(new SessionView(
             UserView.From(user), user.PreviousSignInAt, PasswordWindowOpen: true, options.Value.Publish.Enabled, options.Value.Python.Enabled, await quota.LimitedAsync(user.Id, ct),
-            options.Value.Vaults.MaxFileBytes, DiscreetView.Hidden, notice));
+            options.Value.Vaults.MaxFileBytes, DiscreetView.Hidden, notice, options.Value.Curl.Enabled));
     }
 
     private static async Task<Ok<InvitationPeekView>> PeekInvitationAsync(
@@ -354,7 +361,7 @@ public static class AccountApi
         return TypedResults.Ok(new SessionView(
             UserView.From(caller.User!), caller.User!.PreviousSignInAt, caller.PasswordWindowOpen, options.Value.Publish.Enabled, options.Value.Python.Enabled,
             await quota.LimitedAsync(caller.User.Id, ct), options.Value.Vaults.MaxFileBytes, DiscreetView.Of(caller.Discreet),
-            await SkillsNoticeAsync(caller, skills, ct)));
+            await SkillsNoticeAsync(caller, skills, ct), options.Value.Curl.Enabled));
     }
 
     /// <summary>The notice of the vault Skills as the session may show it (<see cref="ShownAsync"/>).</summary>
@@ -506,7 +513,8 @@ public static class AccountApi
         var names = open.ToDictionary(v => v.Id, v => v.Name, StringComparer.Ordinal);
         var vaults = RightsByVaultId(body.Vaults, names);
         var (key, info) = await keys.CreateAsync(
-            caller.User!, caller.UserKey!, caller.CredentialReadAt!.Value, body.Name, vaults, ct, body.ExpiresInDays, publish: PublishByVaultId(body.Publish, names, SkillsVaultIds(open)));
+            caller.User!, caller.UserKey!, caller.CredentialReadAt!.Value, body.Name, vaults, ct, body.ExpiresInDays, publish: PublishByVaultId(body.Publish, names, SkillsVaultIds(open)),
+            mayFetch: body.MayFetch == true);
         return TypedResults.Created($"/api/keys/{info.Id}", new CreatedApiKeyView(key, KeyView(info, names)));
     }
 
@@ -526,6 +534,17 @@ public static class AccountApi
         var onlyHidden = await OnlyHiddenAsync(caller, ct);
         var hidden = (await keys.ListAsync(caller.User!, caller.UserKey!, ct)).Any(k => k.Id == id && onlyHidden(k.Vaults.Keys));
         return !hidden && await keys.SetInstructionsAsync(caller.User!, caller.UserKey!, id, mode, ct)
+            ? TypedResults.NoContent()
+            : throw ApiErrors.NotFound("You have no such API key that isn't revoked.");
+    }
+
+    /// <summary>"May fetch from the web" for one of her keys; a key on hidden vaults only answers as one she doesn't have.</summary>
+    private static async Task<NoContent> SetKeyMayFetchAsync(string id, MayFetchRequest body, RequestCaller caller, ApiKeys keys, CancellationToken ct)
+    {
+        if (body.MayFetch) Security.RequirePasswordWindow(caller);
+        var onlyHidden = await OnlyHiddenAsync(caller, ct);
+        var hidden = (await keys.ListAsync(caller.User!, caller.UserKey!, ct)).Any(k => k.Id == id && onlyHidden(k.Vaults.Keys));
+        return !hidden && await keys.SetMayFetchAsync(caller.User!, caller.UserKey!, id, body.MayFetch, ct)
             ? TypedResults.NoContent()
             : throw ApiErrors.NotFound("You have no such API key that isn't revoked.");
     }
@@ -781,7 +800,8 @@ public static class AccountApi
         info.ExpiresAt,
         info.Kind == ApiKeyKind.Device ? "device" : "agent",
         PublishNames(info.Publish, names),
-        InstructionsText(info.Instructions));
+        InstructionsText(info.Instructions),
+        info.MayFetch);
 
     /// <summary>As <see cref="KeyView"/>: a vault that no longer opens for the user isn't listed by name, nor a lost
     /// vault the session hides by id.</summary>

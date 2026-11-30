@@ -29,6 +29,7 @@ public sealed class UnlockedVault
     private readonly byte[] _blobKey;
     private readonly byte[] _largeBlobKey;
     private readonly IReadOnlyDictionary<string, byte[]> _membershipKeys;
+    private readonly byte[] _fetchLogKey;
     private long _lastUsed;
 
     /// <summary>Taken by a graph's build; internal for the tests.</summary>
@@ -67,6 +68,7 @@ public sealed class UnlockedVault
         }
 
         _membershipKeys = membershipKeys;
+        _fetchLogKey = VaultCrypto.Derive(vaultKey, Curl.FetchLog.Purpose, salt);
         Horizon = now;
         Touch(now);
     }
@@ -327,6 +329,12 @@ public sealed class UnlockedVault
     /// writers, writer ids: <see cref="VaultCatalog.SealForVault"/>), so that the writers of an entry can be shown
     /// without the vault key itself.</summary>
     internal byte[] OpenForMembership(string purpose, byte[] sealedBlob, string aad) => VaultCrypto.Open(_membershipKeys[purpose], sealedBlob, aad);
+
+    /// <summary>Seals what the fetch log keeps of an entry of this vault under the vault key (<see cref="Curl.FetchLog"/>),
+    /// as <see cref="VaultCatalog.SealForVault"/> does with <see cref="Curl.FetchLog.Purpose"/>.</summary>
+    internal byte[] SealFetchLog(byte[] plain, string aad) => VaultCrypto.Seal(_fetchLogKey, plain, aad);
+
+    internal byte[] OpenFetchLog(byte[] sealedBlob, string aad) => VaultCrypto.Open(_fetchLogKey, sealedBlob, aad);
 
     /// <summary>The revision is part of the context, so a blob only opens next to the revision it was written with.</summary>
     public byte[] SealNote(ObjectId docId, StoredNote note) => Seal($"note:{Id}:{docId}:{note.Revision}", Payload.From(note));

@@ -397,3 +397,37 @@ describe("Skills in the instructions", () => {
     await waitFor(() => expect(bodies).toEqual([{ mode: "hint" }]));
   });
 });
+
+describe("May fetch from the web", () => {
+  const session = (curl: boolean) => () => json(200, { user, previousSignInAt: null, passwordWindowOpen: true, curlEnabled: curl });
+
+  it("offers a switch per connection, off, and switches it without a reconnect", async () => {
+    const bodies: unknown[] = [];
+    api([{ ...base, mayFetch: false }], {
+      "GET /api/session": session(true),
+      "PUT /api/connections/c1/fetch": async (r) => (bodies.push(await r.json()), noContent()),
+    });
+    renderApp("/settings/access/apps");
+    const item = (await screen.findByRole("heading", { name: "Work" })).closest("li")!;
+    const fetchSwitch = await within(item).findByRole("switch", { name: "May fetch from the web" });
+    expect(fetchSwitch).not.toBeChecked();
+    await userEvent.click(fetchSwitch);
+    await waitFor(() => expect(bodies).toEqual([{ mayFetch: true }]));
+  });
+
+  it("offers no switch where the server doesn't fetch", async () => {
+    api([{ ...base, mayFetch: false }], { "GET /api/session": session(false) });
+    renderApp("/settings/access/apps");
+    const item = (await screen.findByRole("heading", { name: "Work" })).closest("li")!;
+    await within(item).findByRole("button", { name: "Revoke Work" });
+    expect(within(item).queryByRole("switch", { name: "May fetch from the web" })).not.toBeInTheDocument();
+  });
+
+  it("brings the connection the refusal links to into view, focused", async () => {
+    api([{ ...base, mayFetch: false }], { "GET /api/session": session(true) });
+    renderApp("/settings/access/apps#app-c1");
+    const item = (await screen.findByRole("heading", { name: "Work" })).closest("li")!;
+    await waitFor(() => expect(item).toHaveFocus());
+    expect(item).toHaveAttribute("id", "app-c1");
+  });
+});

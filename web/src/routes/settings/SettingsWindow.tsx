@@ -5,6 +5,7 @@ import NeedsConnection from "../../offline/NeedsConnection";
 import TabbedWindow from "../../windows/TabbedWindow";
 import type { NavEntry } from "../../windows/WindowNav";
 import { useIsAdmin } from "../admin/AdminOnly";
+import { useCurlEnabled } from "../MayFetch";
 
 /**
  * The maintainer's order (windows design, "Settings"): Kumbu² is built around agents, so Access stands high, Skills close by.
@@ -19,18 +20,23 @@ const entries: NavEntry[] = [
   { to: "/settings/skills/installed", label: "Skills", match: "/settings/skills" },
   { to: "/settings/calendar", label: "Calendar", match: "/settings/calendar" },
   { to: "/settings/external", label: "External", match: "/settings/external" },
+  { to: "/settings/fetching", label: "Fetching", match: "/settings/fetching" },
   { to: "/settings/security", label: "Security", match: "/settings/security" },
   { to: "/settings/data", label: "Your data", match: "/settings/data" },
   { to: "/settings/admin/users", label: "Admin", match: "/settings/admin", tone: "admin" },
   { to: "/settings/about", label: "About", match: "/settings/about" },
 ];
 
-/** The settings. External holds the services this server lets a person bring along; where it offers none, the entry goes. Admin is for admins only. */
+/**
+ * The settings. External holds the services this server lets a person bring along; where it offers none, the entry goes.
+ * Fetching is there only where the server fetches from the web. Admin is for admins only.
+ */
 export default function SettingsWindow() {
   const external = useByok().data?.offered === true;
+  const fetching = useCurlEnabled();
   const admin = useIsAdmin() === true;
   const { pathname } = useLocation();
-  const shown = entries.filter((e) => (e.match !== "/settings/external" || external) && (e.match !== "/settings/admin" || admin));
+  const shown = entries.filter((e) => (e.match !== "/settings/external" || external) && (e.match !== "/settings/fetching" || fetching) && (e.match !== "/settings/admin" || admin));
   return (
     <TabbedWindow title="Settings" entries={shown}>
       {/* Offline, Offline itself is the one page that works (offline mode design §3a). */}
