@@ -13,15 +13,20 @@ public sealed record QueryRow(QueryNote Note, IReadOnlyList<Value> Cells);
 /// in place of the view's own <c>sort</c> for one run.</summary>
 public sealed record RunSort(string Column, string Direction);
 
-/// <summary>One group of a view with <c>groupBy</c>: the property as written, the value its rows share, and how many rows
-/// it holds.</summary>
-public sealed record QueryGroup(string Property, Value Value, int Count);
+/// <summary>One summary of a view: the column as written in <c>order</c>, the summary's name as the view names it, what it
+/// gives, and how many of the column's values it leaves out (neither empty nor of the kind it takes, as a text is to Sum).</summary>
+public sealed record QuerySummary(string Column, string Fn, Value Value, int Skipped);
+
+/// <summary>One group of a view with <c>groupBy</c>: the property as written, the value its rows share, how many rows it
+/// holds, and the view's summaries over the group's rows.</summary>
+public sealed record QueryGroup(string Property, Value Value, int Count, IReadOnlyList<QuerySummary> Summaries);
 
 /// <summary>What a view of a base gives: its name, its columns as written in <c>order</c>, its rows (by group, then by
 /// sort), what its expressions name that doesn't exist, how many rows the filters let through before any cut
-/// (<c>Total</c>), the view's own <c>limit</c> (null without one), and its groups in order (null without
-/// <c>groupBy</c>; their counts add up to the rows).</summary>
-public sealed record QueryResult(string View, IReadOnlyList<string> Columns, IReadOnlyList<QueryRow> Rows, IReadOnlyList<QueryWarning> Warnings, int Total, int? Limit, IReadOnlyList<QueryGroup>? Groups = null);
+/// (<c>Total</c>), the view's own <c>limit</c> (null without one), its groups in order (null without <c>groupBy</c>;
+/// their counts add up to the rows), and its summaries. A summary takes the rows the view's <c>limit</c> keeps, never
+/// fewer for a screen's <c>rows</c>, so it doesn't change with how much of the view a screen shows.</summary>
+public sealed record QueryResult(string View, IReadOnlyList<string> Columns, IReadOnlyList<QueryRow> Rows, IReadOnlyList<QueryWarning> Warnings, int Total, int? Limit, IReadOnlyList<QueryGroup>? Groups = null, IReadOnlyList<QuerySummary>? Summaries = null);
 
 /// <summary>A base in Obsidian's format (a <c>.base</c> file, or a <c>```base</c> block of a query note): filters,
 /// formulas and views with their columns, sort and limit. A view without a name or a filter group that isn't one makes the
@@ -35,13 +40,15 @@ public sealed partial class Base
     private readonly YamlNode? filters;
     private readonly IReadOnlyDictionary<string, string> formulas;
     private readonly IReadOnlyList<YamlMappingNode> views;
+    private readonly IReadOnlyDictionary<string, string> summaries;
 
-    private Base(YamlNode? root, YamlNode? filters, IReadOnlyDictionary<string, string> formulas, IReadOnlyList<YamlMappingNode> views)
+    private Base(YamlNode? root, YamlNode? filters, IReadOnlyDictionary<string, string> formulas, IReadOnlyList<YamlMappingNode> views, IReadOnlyDictionary<string, string> summaries)
     {
         this.root = root;
         this.filters = filters;
         this.formulas = formulas;
         this.views = views;
+        this.summaries = summaries;
     }
 
     /// <summary>Whether a text of the base holds <paramref name="word"/>, as YAML reads its values: what reads something
@@ -84,7 +91,7 @@ public sealed partial class Base
             throw Invalid($"The base isn't valid YAML: {e.Message}");
         }
 
-        if (root is null) return new Base(null, null, new Dictionary<string, string>(), []);
+        if (root is null) return new Base(null, null, new Dictionary<string, string>(), [], new Dictionary<string, string>());
         if (root is not YamlMappingNode map) throw Invalid("The base is not a map of keys and values.");
         Budget(map);
 
@@ -93,6 +100,13 @@ public sealed partial class Base
             null => new Dictionary<string, string>(),
             YamlMappingNode f => f.Children.ToDictionary(e => Text(e.Key), e => Text(e.Value), StringComparer.Ordinal),
             _ => throw Invalid("formulas is not a map of names and expressions."),
+        };
+        // A base's own summaries, beside formulas: a name and a formula over values, which a view names as it does a built-in.
+        var summaries = Child(map, "summaries") switch
+        {
+            null => new Dictionary<string, string>(),
+            YamlMappingNode f => f.Children.ToDictionary(e => Text(e.Key), e => Text(e.Value), StringComparer.Ordinal),
+            _ => throw Invalid("summaries is not a map of names and expressions."),
         };
         var views = Child(map, "views") switch
         {
@@ -111,7 +125,7 @@ public sealed partial class Base
             if (Child(view, "filters") is { } own) CheckGroups(own, 0);
         }
 
-        return new Base(map, Child(map, "filters"), formulas, views);
+        return new Base(map, Child(map, "filters"), formulas, views, summaries);
     }
 
     // A name is a text, as YAML reads it: one that is quoted, or plain and neither null, a boolean nor a number.
@@ -188,9 +202,38 @@ public sealed partial class Base
         int? limit = view is not null && Scalar(view, "limit") is { } l
             ? int.TryParse(l, out var n) && n >= 0 ? n : throw Invalid("limit is not a whole number.")
             : null;
-
+        // The view's summaries: a column it shows and a summary of the base's or a built-in (the base's first); any other
+        // warns, and is left out.
+        var summaryWarnings = new List<QueryWarning>();
+        var asked = new List<(int Index, Func<List<Value>, QuerySummary> Summary)>();
         var files = notes.ToList();
         var vault = new QueryVault(files);
+        // A summary's formula reads values as a property of a note of its own, and this as the view's other expressions do.
+        Scope SummaryScope(List<Value> values) =>
+            new(new QueryNote("", "", new NoteProperties(new Dictionary<string, Value> { ["values"] = new ListValue(values) }, null)), self, now) { Vault = vault };
+        switch (view is null ? null : Child(view, "summaries"))
+        {
+            case null: break;
+            case YamlMappingNode summaryMap:
+                foreach (var (k, v) in summaryMap.Children)
+                {
+                    var (column, fn) = (Text(k), Text(v));
+                    var at = columns.IndexOf(column);
+                    if (at < 0) summaryWarnings.Add(new QueryWarning("unknown-summary", $"The view shows no column '{column}' to summarise; its summary is left out.", column, 0));
+                    else if (summaries.TryGetValue(fn, out var formula))
+                    {
+                        var expr = QueryError.In(formula, () => evaluator.Compile(formula));
+                        asked.Add((at, values => new QuerySummary(column, fn, evaluator.Evaluate(expr, SummaryScope(values)), 0)));
+                    }
+                    else if (BuiltIns.TryGetValue(fn, out var builtIn))
+                        asked.Add((at, values => new QuerySummary(column, fn, builtIn.Gives(values), values.Count(x => x is not NullValue && !builtIn.Takes(x)))));
+                    else summaryWarnings.Add(new QueryWarning("unknown-summary", $"Kumbu² knows no summary '{fn}'; it is left out.", fn, 0));
+                }
+
+                break;
+            default: throw Invalid("summaries is not a map of columns and summaries.");
+        }
+
         var kept = files
             .OrderBy(note => note.Path, StringComparer.Ordinal)
             .Select(note =>
@@ -207,37 +250,76 @@ public sealed partial class Base
         // The limit cuts the sorted rows, and what it keeps is grouped (spec §0b item 2). Rows of one value make one group,
         // in the view's sort; the groups go by their value as a sort key does, those of values without an order
         // (checkboxes, lists) as their first rows came.
+        // The summaries take the rows the view's limit keeps (and each group's of them), whatever a screen shows of them.
         var shown = sorted.Take(rows ?? limit ?? int.MaxValue).ToList();
+        var summarised = sorted.Take(limit ?? int.MaxValue).ToList();
+        List<QuerySummary> SummariesOf(List<(Scope Scope, List<Value> Keys)> of) =>
+            asked.Select(a => a.Summary(of.Select(r => evaluator.Evaluate(cells[a.Index], r.Scope)).ToList())).ToList();
         List<QueryGroup>? groups = null;
         if (groupBy is { } by)
         {
-            var buckets = new List<(Value Value, List<(Scope Scope, List<Value> Keys)> Rows)>();
-            var byKey = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (var r in shown)
+            List<(string Key, Value Value, List<(Scope Scope, List<Value> Keys)> Rows)> BucketsOf(List<(Scope Scope, List<Value> Keys)> of)
             {
-                var value = evaluator.Evaluate(by.Expr, r.Scope);
-                var key = Evaluator.UniqueKey(value);
-                if (byKey.TryGetValue(key, out var at)) buckets[at].Rows.Add(r);
-                else
+                var buckets = new List<(string Key, Value Value, List<(Scope Scope, List<Value> Keys)> Rows)>();
+                var byKey = new Dictionary<string, int>(StringComparer.Ordinal);
+                foreach (var r in of)
                 {
-                    byKey[key] = buckets.Count;
-                    buckets.Add((value, [r]));
+                    var value = evaluator.Evaluate(by.Expr, r.Scope);
+                    var key = Evaluator.UniqueKey(value);
+                    if (byKey.TryGetValue(key, out var at)) buckets[at].Rows.Add(r);
+                    else
+                    {
+                        byKey[key] = buckets.Count;
+                        buckets.Add((key, value, [r]));
+                    }
                 }
+
+                return buckets;
             }
 
-            var ordered = buckets.OrderBy(b => (b.Rows[0].Scope, new List<Value> { b.Value }), new KeyOrder([by.Descending])).ToList();
-            groups = ordered.Select(b => new QueryGroup(by.Property, b.Value, b.Rows.Count)).ToList();
+            var ordered = BucketsOf(shown).OrderBy(b => (b.Rows[0].Scope, new List<Value> { b.Value }), new KeyOrder([by.Descending])).ToList();
+            var whole = asked.Count == 0 ? [] : BucketsOf(summarised).ToDictionary(b => b.Key, b => b.Rows, StringComparer.Ordinal);
+            groups = ordered.Select(b => new QueryGroup(by.Property, b.Value, b.Rows.Count, asked.Count == 0 ? [] : SummariesOf(whole[b.Key]))).ToList();
             shown = ordered.SelectMany(b => b.Rows).ToList();
         }
 
-        return new QueryResult(name, columns, shown
+        var shownRows = shown
             .Select(r =>
             {
                 ct.ThrowIfCancellationRequested();
                 return new QueryRow(r.Scope.Note, cells.Select(c => evaluator.Evaluate(c, r.Scope)).ToList());
             })
-            .ToList(), [.. view is null ? [] : ViewWarnings(view), .. evaluator.Warnings, .. sortWarnings], kept.Count, limit, groups);
+            .ToList();
+        var summaryResults = SummariesOf(summarised);
+        return new QueryResult(name, columns, shownRows, [.. view is null ? [] : ViewWarnings(view), .. evaluator.Warnings, .. sortWarnings, .. summaryWarnings], kept.Count, limit, groups, summaryResults);
     }
+
+    // Obsidian 1.15.1's summaries, each over a column's values: what it takes of them, and what it gives. The numeric ones
+    // take the numbers (Average divides by them, ADR 0041), Checked and Unchecked the checkboxes, the others every value.
+    // Their work is the cells', which the evaluator charges as it works them out (ADR 0040); a pass over them adds no more
+    // than a cell costs. A base's own summaries go through the evaluator, which charges theirs.
+    private static Value Hundredths(Value v) => v is NumberValue n ? new NumberValue(Math.Floor(n.Number * 100 + 0.5) / 100) : v;
+
+    private static List<double> NumbersOf(List<Value> values) =>
+        values.OfType<NumberValue>().Select(n => n.Number).Where(n => !double.IsNaN(n)).ToList();
+
+    private static bool IsNumber(Value v) => v is NumberValue n && !double.IsNaN(n.Number);
+
+    private static readonly Dictionary<string, (Func<Value, bool> Takes, Func<List<Value>, Value> Gives)> BuiltIns = new(StringComparer.Ordinal)
+    {
+        ["Average"] = (IsNumber, v => Hundredths(Evaluator.OfNumbers("mean", NumbersOf(v)))),
+        ["Empty"] = (_ => true, v => new NumberValue(v.Count(x => x is NullValue))),
+        ["Filled"] = (_ => true, v => new NumberValue(v.Count(x => x is not NullValue))),
+        ["Max"] = (IsNumber, v => Evaluator.OfNumbers("max", NumbersOf(v))),
+        ["Median"] = (IsNumber, v => Evaluator.OfNumbers("median", NumbersOf(v))),
+        ["Min"] = (IsNumber, v => Evaluator.OfNumbers("min", NumbersOf(v))),
+        ["Range"] = (IsNumber, v => NumbersOf(v) is { Count: > 0 } n ? new NumberValue(n.Max() - n.Min()) : NullValue.Instance),
+        ["Stddev"] = (IsNumber, v => Hundredths(Evaluator.OfNumbers("stddev", NumbersOf(v)))),
+        ["Sum"] = (IsNumber, v => Hundredths(Evaluator.OfNumbers("sum", NumbersOf(v)))),
+        ["Unique"] = (_ => true, v => new NumberValue(v.Select(Evaluator.UniqueKey).Distinct(StringComparer.Ordinal).Count())),
+        ["Checked"] = (x => x is BooleanValue, v => new NumberValue(v.Count(x => x is BooleanValue { Boolean: true }))),
+        ["Unchecked"] = (x => x is BooleanValue, v => new NumberValue(v.Count(x => x is BooleanValue { Boolean: false }))),
+    };
 
     // The keys a view may have in Obsidian 1.15.1: those of every view, then the options of Table (rowHeight), Cards, List
     // and Kanban (spec §0b item 6). Kumbu² shows a table only, so a table's own option is ignored without a word, and

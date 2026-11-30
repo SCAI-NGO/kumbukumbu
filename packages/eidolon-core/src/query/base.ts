@@ -3,12 +3,12 @@
 // columns, sort and limit (Kumbu.Core Queries/Base). A view without a name or a filter group that isn't one makes the whole
 // base an error (as in Obsidian); any other fault is found when a view runs, so one broken view or formula doesn't take
 // the others down. The cases are in tests/query-conformance/bases.
-import { Evaluator, order as ordered, truthy, uniqueKey, type Scope } from "./evaluator";
+import { Evaluator, ofNumbers, order as ordered, truthy, uniqueKey, type Scope } from "./evaluator";
 import { QueryError, inExpression, type QueryWarning } from "./errors";
 import type { Expr } from "./expr";
 import { ExpressionParser } from "./parser";
-import type { QueryNote } from "./note";
-import { textValue, type Value } from "./value";
+import { QueryNote } from "./note";
+import { listValue, NULL, numberValue, textValue, type Value } from "./value";
 import { QueryVault } from "./vault";
 import { child, readYaml, YamlProblem, type YamlNode } from "./yamlTree";
 
@@ -21,12 +21,19 @@ export type QueryRow = { readonly note: QueryNote; readonly cells: readonly Valu
  * own `sort` for one run. */
 export interface RunSort { readonly column: string; readonly direction: "ASC" | "DESC" }
 
-/** One group of a view with `groupBy`: the property as written, the value its rows share, and how many rows it holds. */
-export type QueryGroup = { readonly property: string; readonly value: Value; readonly count: number };
+/** One summary of a view: the column as written in `order`, the summary's name as the view names it, what it gives, and
+ * how many of the column's values it leaves out (neither empty nor of the kind it takes, as a text is to Sum). */
+export type QuerySummary = { readonly column: string; readonly fn: string; readonly value: Value; readonly skipped: number };
+
+/** One group of a view with `groupBy`: the property as written, the value its rows share, how many rows it holds, and the
+ * view's summaries over the group's rows. */
+export type QueryGroup = { readonly property: string; readonly value: Value; readonly count: number; readonly summaries: readonly QuerySummary[] };
 
 /** What a view of a base gives: its name, its columns as written in `order`, its rows (by group, then by sort), how many
  * rows the filters let through before any cut (`total`), the view's own `limit` (null without one), its groups in order
- * (null without `groupBy`; their counts add up to the rows), and what its expressions name that doesn't exist. */
+ * (null without `groupBy`; their counts add up to the rows), its summaries, and what its expressions name that doesn't
+ * exist. A summary takes the rows the view's `limit` keeps, never fewer for a screen's `rows`, so it doesn't change with
+ * how much of the view a screen shows. */
 export type QueryResult = {
   readonly view: string;
   readonly columns: readonly string[];
@@ -34,6 +41,7 @@ export type QueryResult = {
   readonly total: number;
   readonly limit: number | null;
   readonly groups: readonly QueryGroup[] | null;
+  readonly summaries: readonly QuerySummary[];
   readonly warnings: readonly QueryWarning[];
 };
 
@@ -89,11 +97,36 @@ function viewWarnings(view: YamlMap): QueryWarning[] {
   return warnings;
 }
 
+// Obsidian 1.15.1's summaries, each over a column's values: what it takes of them, and what it gives. The numeric ones
+// take the numbers (Average divides by them, ADR 0041), Checked and Unchecked the checkboxes, the others every value.
+// Their work is the cells', which the evaluator charges as it works them out (ADR 0040); a pass over them adds no more
+// than a cell costs. A base's own summaries go through the evaluator, which charges theirs.
+const hundredths = (v: Value): Value => (v.kind === "number" ? numberValue(Math.floor(v.number * 100 + 0.5) / 100) : v);
+const numbersOf = (values: readonly Value[]) => values.flatMap((v) => (v.kind === "number" && !Number.isNaN(v.number) ? [v.number] : []));
+const isNumber = (v: Value) => v.kind === "number" && !Number.isNaN(v.number);
+const isBoolean = (v: Value) => v.kind === "boolean";
+const any = () => true;
+const BUILT_INS: ReadonlyMap<string, { takes: (v: Value) => boolean; gives: (values: readonly Value[]) => Value }> = new Map([
+  ["Average", { takes: isNumber, gives: (v) => hundredths(ofNumbers("mean", numbersOf(v))) }],
+  ["Empty", { takes: any, gives: (v) => numberValue(v.filter((x) => x.kind === "null").length) }],
+  ["Filled", { takes: any, gives: (v) => numberValue(v.filter((x) => x.kind !== "null").length) }],
+  ["Max", { takes: isNumber, gives: (v) => ofNumbers("max", numbersOf(v)) }],
+  ["Median", { takes: isNumber, gives: (v) => ofNumbers("median", numbersOf(v)) }],
+  ["Min", { takes: isNumber, gives: (v) => ofNumbers("min", numbersOf(v)) }],
+  ["Range", { takes: isNumber, gives: (v) => (numbersOf(v).length === 0 ? NULL : numberValue(Math.max(...numbersOf(v)) - Math.min(...numbersOf(v)))) }],
+  ["Stddev", { takes: isNumber, gives: (v) => hundredths(ofNumbers("stddev", numbersOf(v))) }],
+  ["Sum", { takes: isNumber, gives: (v) => hundredths(ofNumbers("sum", numbersOf(v))) }],
+  ["Unique", { takes: any, gives: (v) => numberValue(new Set(v.map(uniqueKey)).size) }],
+  ["Checked", { takes: isBoolean, gives: (v) => numberValue(v.filter((x) => x.kind === "boolean" && x.boolean).length) }],
+  ["Unchecked", { takes: isBoolean, gives: (v) => numberValue(v.filter((x) => x.kind === "boolean" && !x.boolean).length) }],
+]);
+
 export class Base {
   private constructor(
     private readonly filters: YamlNode | undefined,
     private readonly formulas: ReadonlyMap<string, string>,
     private readonly views: readonly YamlMap[],
+    private readonly summaries: ReadonlyMap<string, string>,
   ) {}
 
   get viewNames(): string[] {
@@ -110,12 +143,16 @@ export class Base {
       throw invalid(e.tooLarge ? "The base is too large or nested too deeply." : `The base isn't valid YAML: ${e.message}`);
     }
 
-    if (root === null) return new Base(undefined, new Map(), []);
+    if (root === null) return new Base(undefined, new Map(), [], new Map());
     if (root.kind !== "map") throw invalid("The base is not a map of keys and values.");
 
     const formulaNode = child(root, "formulas");
     if (formulaNode !== undefined && formulaNode.kind !== "map") throw invalid("formulas is not a map of names and expressions.");
     const formulas = new Map((formulaNode?.entries ?? []).map(([k, v]) => [textOf(k), textOf(v)] as const));
+    // A base's own summaries, beside formulas: a name and a formula over values, which a view names as it does a built-in.
+    const summaryNode = child(root, "summaries");
+    if (summaryNode !== undefined && summaryNode.kind !== "map") throw invalid("summaries is not a map of names and expressions.");
+    const summaries = new Map((summaryNode?.entries ?? []).map(([k, v]) => [textOf(k), textOf(v)] as const));
 
     const viewsNode = child(root, "views");
     if (viewsNode !== undefined && !(viewsNode.kind === "seq" && viewsNode.items.every((v) => v.kind === "map")))
@@ -133,7 +170,7 @@ export class Base {
       if (own !== undefined) checkGroups(own, 0);
     }
 
-    return new Base(all, formulas, views);
+    return new Base(all, formulas, views, summaries);
   }
 
   /** Runs a view (by name; the first when null) over the notes; `now` is "yyyy-MM-ddTHH:mm:ss". `rows`, when given,
@@ -200,10 +237,30 @@ export class Base {
       limit = n;
     }
     if (rows !== undefined && !(Number.isInteger(rows) && rows >= 0)) throw new RangeError("rows is not a whole number.");
+    // The view's summaries: a column it shows and a summary of the base's or a built-in (the base's first); any other
+    // warns, and is left out.
+    const summaryNode = view === null ? undefined : child(view, "summaries");
+    if (summaryNode !== undefined && summaryNode.kind !== "map") throw invalid("summaries is not a map of columns and summaries.");
+    const summaryWarnings: QueryWarning[] = [];
+    const asked: Array<{ column: string; fn: string; index: number; summary: (values: readonly Value[]) => QuerySummary }> = [];
+    for (const [k, v] of summaryNode?.entries ?? []) {
+      const [col, fn] = [textOf(k), textOf(v)];
+      const index = columns.indexOf(col);
+      const own = this.summaries.get(fn);
+      const builtIn = BUILT_INS.get(fn);
+      if (index < 0) summaryWarnings.push({ code: "unknown-summary", message: `The view shows no column '${col}' to summarise; its summary is left out.`, expression: col, position: 0 });
+      else if (own === undefined && builtIn === undefined) summaryWarnings.push({ code: "unknown-summary", message: `Kumbu² knows no summary '${fn}'; it is left out.`, expression: fn, position: 0 });
+      else if (own !== undefined) {
+        const expr = inExpression(own, () => evaluator.compile(own));
+        asked.push({ column: col, fn, index, summary: (values) => ({ column: col, fn, value: evaluator.evaluate(expr, summaryScope(values)), skipped: 0 }) });
+      } else asked.push({ column: col, fn, index, summary: (values) => ({ column: col, fn, value: builtIn!.gives(values), skipped: values.filter((x) => x.kind !== "null" && !builtIn!.takes(x)).length }) });
+    }
     const cut = rows ?? limit ?? Number.POSITIVE_INFINITY;
 
     const files = [...notes];
     const vault = new QueryVault(files);
+    // A summary's formula reads values as a property of a note of its own, and this as the view's other expressions do.
+    const summaryScope = (values: readonly Value[]): Scope => ({ note: new QueryNote("", "", { values: new Map([["values", listValue(values)]]), problem: null }), this: self, now, vault });
     const kept = files
       .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
       .map((note): Scope => ({ note, this: self, now, vault }))
@@ -215,21 +272,28 @@ export class Base {
     // The limit cuts the sorted rows, and what it keeps is grouped (spec §0b item 2). Rows of one value make one group,
     // in the view's sort; the groups go by their value as a sort key does, those of values without an order (checkboxes,
     // lists) as their first rows came.
+    // The summaries take the rows the view's limit keeps (and each group's of them), whatever a screen shows of them.
     let shown = kept.slice(0, cut);
+    const summarised = kept.slice(0, limit ?? Number.POSITIVE_INFINITY);
+    const summariesOf = (of: typeof kept) => asked.map((a) => a.summary(of.map((r) => evaluator.evaluate(cells[a.index]!, r.scope))));
     let groups: QueryGroup[] | null = null;
     if (groupBy !== null) {
       const by = groupBy;
-      const buckets = new Map<string, { value: Value; rows: typeof shown }>();
-      for (const r of shown) {
-        const value = evaluator.evaluate(by.expr, r.scope);
-        const key = uniqueKey(value);
-        const bucket = buckets.get(key);
-        if (bucket === undefined) buckets.set(key, { value, rows: [r] });
-        else bucket.rows.push(r);
-      }
-      const ordered = [...buckets.values()].sort((x, y) => keyOrder([x.value], [y.value], [by.descending]));
-      groups = ordered.map((b) => ({ property: by.property, value: b.value, count: b.rows.length }));
-      shown = ordered.flatMap((b) => b.rows);
+      const bucketsOf = (of: typeof kept) => {
+        const buckets = new Map<string, { value: Value; rows: typeof kept }>();
+        for (const r of of) {
+          const value = evaluator.evaluate(by.expr, r.scope);
+          const key = uniqueKey(value);
+          const bucket = buckets.get(key);
+          if (bucket === undefined) buckets.set(key, { value, rows: [r] });
+          else bucket.rows.push(r);
+        }
+        return buckets;
+      };
+      const ordered = [...bucketsOf(shown).entries()].sort(([, x], [, y]) => keyOrder([x.value], [y.value], [by.descending]));
+      const whole = asked.length === 0 ? new Map() : bucketsOf(summarised);
+      groups = ordered.map(([key, b]) => ({ property: by.property, value: b.value, count: b.rows.length, summaries: asked.length === 0 ? [] : summariesOf(whole.get(key)!.rows) }));
+      shown = ordered.flatMap(([, b]) => b.rows);
     }
 
     return {
@@ -237,9 +301,10 @@ export class Base {
       columns,
       rows: shown.map((r) => ({ note: r.scope.note, cells: cells.map((c) => evaluator.evaluate(c, r.scope)) })),
       groups,
+      summaries: summariesOf(summarised),
       total: kept.length,
       limit,
-      warnings: [...(view === null ? [] : viewWarnings(view)), ...evaluator.warnings, ...sortWarnings],
+      warnings: [...(view === null ? [] : viewWarnings(view)), ...evaluator.warnings, ...sortWarnings, ...summaryWarnings],
     };
   }
 }

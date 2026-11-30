@@ -136,6 +136,22 @@ public class QueryCommandTests
     }
 
     [Fact]
+    public async Task Execute_tells_the_view_s_summaries_before_the_table()
+    {
+        _store.AddTextFile("/V/Lists/Kinds.base", "filters: file.inFolder(\"People\")\nviews:\n  - type: table\n    name: Kinds\n    order: [file.basename, kind]\n    summaries:\n      file.basename: Filled\n      kind: Sum\n");
+
+        Assert.Equal(ShellResult.Ok("""
+            Kinds: 3 rows
+            summaries: file.basename Filled 3; kind Sum (empty), 3 skipped
+            | path | file.basename | kind |
+            | --- | --- | --- |
+            | /V/People/Ann.md | Ann | friend |
+            | /V/People/Cleo.md | Cleo | friend |
+            | /V/People/Dora.md | Dora | family |
+            """), await Run("query execute /V/Lists/Kinds.base"));
+    }
+
+    [Fact]
     public async Task Execute_holds_the_rows_to_the_view_s_filters()
     {
         var result = await Run("query execute /V/Queries/Birthdays.md --param month=11 --param kind=family");

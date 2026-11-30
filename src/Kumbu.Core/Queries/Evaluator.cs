@@ -1454,7 +1454,7 @@ public sealed partial class Evaluator
 
     // The list methods summaries use, over the numbers of a list only, NaN not among them (Obsidian 1.15.1's, but mean
     // divides by the numbers it adds, not by every item: ADR 0041). Added in order, so both engines round alike.
-    private static Value OfNumbers(string method, List<double> numbers)
+    internal static Value OfNumbers(string method, List<double> numbers)
     {
         if (numbers.Count == 0) return NullValue.Instance;
         var sum = numbers.Aggregate(0.0, (a, b) => a + b);

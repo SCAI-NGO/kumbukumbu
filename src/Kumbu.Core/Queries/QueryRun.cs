@@ -37,11 +37,13 @@ public sealed record QueryRun(
         result.Limit,
         // The rows come by group, so each group's count of them in turn says which group a row is in.
         result.Rows.Select((r, i) => new RunRow(r.Note.Path, r.Note.IsNote, r.Cells.Select(c => Cell.Of(c, exists)).ToList(), GroupOf(result, i), null)).ToList(),
-        result.Groups?.Select(g => new RunGroup(g.Property, Cell.Of(g.Value, exists), g.Count, [])).ToList(),
-        [],
+        result.Groups?.Select(g => new RunGroup(g.Property, Cell.Of(g.Value, exists), g.Count, g.Summaries.Select(x => Summary(x, exists)).ToList())).ToList(),
+        (result.Summaries ?? []).Select(x => Summary(x, exists)).ToList(),
         result.Warnings.Select(w => new RunWarning(w.Code, w.Message, result.View, w.Expression, w.Position, null, null)).ToList(),
         null,
         null);
+
+    private static RunSummary Summary(QuerySummary x, Func<string, bool> exists) => new(x.Column, x.Fn, Cell.Of(x.Value, exists), x.Skipped);
 
     private static int? GroupOf(QueryResult result, int row)
     {

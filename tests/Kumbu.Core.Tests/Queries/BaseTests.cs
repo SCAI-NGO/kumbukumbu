@@ -144,4 +144,17 @@ public class BaseTests
         Assert.Empty(evaluator.Warnings);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"took {watch.Elapsed}");
     }
+
+    [Fact]
+    public void A_screen_s_rows_cut_the_rows_it_shows_not_the_rows_the_summaries_take()
+    {
+        var notes = Enumerable.Range(1, 4).Select(n => new QueryNote($"n{n}.md", $"---\nprice: {n}\n---\n", Properties.Read($"---\nprice: {n}\n---\n"))).ToList();
+        var yaml = "views:\n  - type: table\n    name: Prices\n    order: [price]\n    limit: 3\n    groupBy: { property: price }\n    summaries:\n      price: Sum\n";
+
+        var result = Base.Parse(yaml).Run(null, notes, null, DateTime.UnixEpoch, TestContext.Current.CancellationToken, rows: 1);
+
+        Assert.Single(result.Rows);
+        Assert.Equal([new QuerySummary("price", "Sum", new NumberValue(6), 0)], result.Summaries);
+        Assert.Equal([new NumberValue(1)], result.Groups!.Select(g => g.Summaries[0].Value));
+    }
 }
