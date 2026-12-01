@@ -139,7 +139,10 @@ public sealed class SourceConfirmationTests(KumbuAppFactory app) : IAsyncDisposa
         foreach (var url in new[] { "https://data.example@localhost/api/rates.json", @"https://data.example\@localhost/api/rates.json" })
         {
             await ChangeAsync(ann, Source.Replace("https://localhost/api/rates.json", url));
-            Assert.Null((await ShownAsync(bob, "/Team/Sources/rates.md"))["host"]);
+            var shown = await ShownAsync(bob, "/Team/Sources/rates.md");
+            Assert.Null(shown["host"]);
+            // Bob's localhost site would match the parsed URL, but without a host it can't run: no site, no key named.
+            Assert.Null(shown["site"]);
         }
     }
 }
