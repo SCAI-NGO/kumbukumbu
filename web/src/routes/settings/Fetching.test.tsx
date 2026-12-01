@@ -449,6 +449,10 @@ describe("Settings, Fetching from the web", () => {
 
     expect(await within(card).findByText("no valid URL", { selector: "dd" })).toHaveClass("text-lg");
     expect(within(card).queryByText(/^grafana\.example\.com/, { selector: "dd.text-lg" })).toBeNull();
+    // Nothing is fetched from such a URL: no site to allow, nothing to confirm.
+    expect(within(card).getByText("Nothing: this URL can't be fetched.", { selector: "dd" })).toBeInTheDocument();
+    expect(within(card).queryByRole("link", { name: /^Allow / })).toBeNull();
+    expect(within(card).queryByRole("button", { name: "Confirm" })).toBeNull();
   });
 
   it("asks once before removing a site, keeping focus on the question and back", async () => {

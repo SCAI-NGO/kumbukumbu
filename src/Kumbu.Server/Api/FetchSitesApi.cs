@@ -104,8 +104,9 @@ public static class FetchSitesApi
         var byOther = (await new WriterMarks(notes, labels).ByOthersAsync([source.Path], ct)).Count > 0;
         var (changedBy, _) = await labels.RenderAsync(source.Path.Vault!, note.LastWriter, note.Ref, ct);
         var shape = CurlCommand.Shape(source.Source);
-        var site = shape is null ? null : await fetcher.SiteAsync(shape, ct);
         var host = shape is { Scheme: "https", UserInfo: "" } ? shape.IsDefaultPort ? shape.IdnHost : $"{shape.IdnHost}:{shape.Port}" : null;
+        // Without a host the server fetches nothing, so the card names no site and no key that would be sent.
+        var site = host is null ? null : await fetcher.SiteAsync(shape!, ct);
         return TypedResults.Ok(new SourceConfirmationView(
             source.Path.Value, source.Source.Url, host, source.Source.Target, changedBy, byOther,
             site is null ? null : new SourceSiteView(site.Label, site.Hosts, site.Prefixes, [.. site.Headers.Select(h => new FetchHeaderView("", h.Name, h.Prefix, h.LastFour))], site.AnyHost),

@@ -245,17 +245,14 @@ function SourceConfirm({ path, onDone }: { path: string; onDone(): void }) {
             <div>
               <dt className={labelClass}>With</dt>
               <dd className="text-text-body">
-                {!site ? (
+                {!host ? (
+                  "Nothing: this URL can't be fetched."
+                ) : !site ? (
                   <>
-                    None of your sites: it can't run until you allow its host.
-                    {host && (
-                      <>
-                        {" "}
-                        <Link to={`?${new URLSearchParams({ confirm: path, add: host })}`} className="text-accent underline">
-                          Allow {host}
-                        </Link>
-                      </>
-                    )}
+                    None of your sites: it can't run until you allow its host.{" "}
+                    <Link to={`?${new URLSearchParams({ confirm: path, add: host })}`} className="text-accent underline">
+                      Allow {host}
+                    </Link>
                   </>
                 ) : site.anyHost ? (
                   "Any public site, without a key."
@@ -304,9 +301,11 @@ function SourceConfirm({ path, onDone }: { path: string; onDone(): void }) {
                 <button type="button" onClick={onDone} className={secondaryButtonClass}>
                   Cancel
                 </button>
-                <button type="button" disabled={confirm.isPending} onClick={() => confirm.mutate(view.version)} className={primaryButtonClass}>
-                  Confirm
-                </button>
+                {host && (
+                  <button type="button" disabled={confirm.isPending} onClick={() => confirm.mutate(view.version)} className={primaryButtonClass}>
+                    Confirm
+                  </button>
+                )}
               </div>
             )
           )}
