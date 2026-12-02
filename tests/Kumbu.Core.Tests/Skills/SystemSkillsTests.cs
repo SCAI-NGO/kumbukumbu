@@ -162,7 +162,10 @@ public class SystemSkillsTests
         Assert.Contains(
             "8. When the user says yes to proposed links, add each to its source note in a sentence of its own that says what connects the two, with a link to the report, and give each edit a message naming the synthesis.",
             text);
-        Assert.Contains("Then mark them in the report as added, with the date; a link the user turns down stays there as proposed.", text);
+        Assert.Contains(
+            "Then mark them in the report as added, with the date, and a link the user turns down as turned down, with the date: it stays there, so the user can still say yes later and a later run doesn't offer it again.",
+            text);
+        Assert.DoesNotContain("stays there as proposed", text);
     }
 
     [Fact]
