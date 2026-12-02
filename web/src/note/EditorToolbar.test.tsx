@@ -170,3 +170,49 @@ describe("the editor toolbar", () => {
     expect(onAttach).toHaveBeenCalled();
   });
 });
+
+describe("the editor toolbar where the row is narrow", () => {
+  // jsdom has no ResizeObserver: this one reports the row `width` px wide as it starts observing.
+  function narrow(width: number) {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private callback: (entries: { contentRect: { width: number } }[]) => void) {}
+        observe() {
+          this.callback([{ contentRect: { width } }]);
+        }
+        disconnect() {}
+      },
+    );
+  }
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps Table and Formula in Insert while Attachment and Code block go into ⋯ (1400 px with the side panel)", async () => {
+    narrow(766);
+    editor("", 0, 0, { onAttach: () => {} });
+    const insert = within(screen.getByRole("toolbar", { name: "Formatting" })).getByRole("group", { name: "Insert" });
+    expect(within(insert).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Insert table", "Insert formula"]);
+    await userEvent.click(screen.getByRole("button", { name: "More formatting" }));
+    const menu = screen.getByRole("menu");
+    expect(within(menu).getAllByRole("group").map((g) => g.textContent?.match(/^(Insert|Cleanup)/)?.[0])).toEqual(["Insert", "Cleanup"]);
+    expect(within(menu).getByRole("menuitem", { name: /Code block/ })).toBeInTheDocument();
+    expect(within(menu).queryByRole("menuitem", { name: /Insert table/ })).toBeNull();
+  });
+
+  it("puts all of Insert into one section of ⋯ once Table and Formula fold too", async () => {
+    narrow(500);
+    editor("", 0, 0, { onAttach: () => {} });
+    expect(within(screen.getByRole("toolbar", { name: "Formatting" })).queryByRole("group", { name: "Insert" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "More formatting" }));
+    const menu = screen.getByRole("menu");
+    const insert = within(menu).getAllByRole("group").filter((g) => g.textContent?.startsWith("Insert"));
+    expect(insert).toHaveLength(1);
+    expect(within(insert[0]).getAllByRole("menuitem").map((i) => i.textContent?.replace(/\(.*$|Ctrl.*$|⌘.*$|Alt.*$/, "").trim())).toEqual([
+      "Attachment",
+      "Code block",
+      "Add properties",
+      "Insert table",
+      "Insert formula",
+    ]);
+  });
+});
