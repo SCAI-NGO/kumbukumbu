@@ -85,21 +85,23 @@ it("keeps a link whose text a comment empties, as the fair copy does", () => {
 });
 
 describe("reads comments in linear time", () => {
-  // The fastest of three runs of a note of `size` characters.
-  const time = (before: string, middle: string, after: string, size: number) => {
+  // The fastest of seven runs, each reading a note of `size` characters `times` times.
+  const time = (before: string, middle: string, after: string, size: number, times: number) => {
     const n = Math.floor(size / (before.length + after.length));
     const note = before.repeat(n) + middle + after.repeat(n);
     let best = Infinity;
-    for (let run = 0; run < 3; run++) {
+    for (let run = 0; run < 7; run++) {
       const started = performance.now();
-      commentRanges(note);
+      for (let i = 0; i < times; i++) commentRanges(note);
       best = Math.min(best, performance.now() - started);
     }
     return best;
   };
 
-  // Eight times the text takes about eight times as long when linear, sixty-four when quadratic; timed at sizes
-  // small enough that a quadratic reading fails here rather than running for minutes.
+  // A note eight times as long, read once, takes about as long as the short one read eight times when linear, eight
+  // times as long when quadratic. Both runs do the same work when linear, so a loaded machine slows them alike: a
+  // short run that escapes preemption no longer skews the ratio. Timed at sizes small enough that a quadratic reading
+  // fails here rather than running for minutes.
   it.each([
     ["%", "", ""],
     ["`", "", ""],
@@ -110,12 +112,12 @@ describe("reads comments in linear time", () => {
     ["<!", "<!---->", "---->"],
     ["%%<!--", "", ""],
   ])("%j %j %j", (before, middle, after) => {
-    time(before, middle, after, 2 ** 14);
-    const small = time(before, middle, after, 2 ** 14);
+    time(before, middle, after, 2 ** 14, 8);
+    const small = time(before, middle, after, 2 ** 14, 8);
     // A slow small note fails before the large one could run for long.
     expect(small).toBeLessThan(1000);
-    const large = time(before, middle, after, 2 ** 17);
+    const large = time(before, middle, after, 2 ** 17, 1);
     expect(large).toBeLessThan(5000);
-    expect(large / Math.max(small, 1)).toBeLessThan(24);
+    expect(large / Math.max(small, 1)).toBeLessThan(3);
   });
 });
