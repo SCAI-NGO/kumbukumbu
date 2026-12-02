@@ -69,7 +69,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0052](0052-a-table-keeps-its-settings-in-a-comment-and-raw-values-in-its-cells.md) | A table keeps its settings in a comment above it, and raw values in its cells | Accepted |
 | [0053](0053-a-query-runs-where-its-vaults-data-is.md) | A query runs where its vault's data is | Accepted |
 | [0054](0054-any-text-property-can-be-semantic.md) | Any text property can be semantic, flagged in Kumbu²'s own configuration | Accepted |
-| [0055](0055-synthesis-ends-with-the-users-yes-to-its-links.md) | A synthesis run ends with the user's yes to its links | Accepted |
+| [0055](0055-synthesis-ends-with-the-users-yes-to-its-links.md) | A synthesis run ends with the user's yes to its links | Superseded in part by [0069](0069-turned-down-synthesis-links-are-marked-not-left-as-proposed.md) |
 | [0056](0056-a-chart-is-drawn-from-its-tables-settings.md) | A chart is drawn from its table's settings, by Kumbu²'s own SVG | Accepted |
 | [0057](0057-the-agents-replace-is-the-web-apps-replace-across-notes.md) | The agents' replace is the web app's replace across notes | Accepted |
 | [0058](0058-a-table-computes-columns-in-bases-language-and-writes-their-values-into-its-cells.md) | A table computes columns in Bases' language, and writes their values into its cells | Accepted |
@@ -83,5 +83,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0066](0066-the-vaults-property-types-are-its-structure.md) | The vault's property types are part of its structure | Accepted |
 | [0067](0067-a-source-someone-else-wrote-runs-once-its-runner-confirmed-it.md) | A source someone else wrote runs only once the person running it confirmed that version | Accepted |
 | [0068](0068-a-fetch-without-a-vault-is-its-own-apps.md) | A fetch without a vault is seen by its own app and the person's session | Accepted |
+| [0069](0069-turned-down-synthesis-links-are-marked-not-left-as-proposed.md) | Turned-down synthesis links are marked, not left as proposed | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

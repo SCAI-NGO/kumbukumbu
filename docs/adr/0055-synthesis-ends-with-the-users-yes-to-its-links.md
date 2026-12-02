@@ -1,7 +1,7 @@
 # 0055. A synthesis run ends with the user's yes to its links
 
 - **Date:** 2026-11-29
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by [0069](0069-turned-down-synthesis-links-are-marked-not-left-as-proposed.md) where a link is turned down
 - **Decided by:** Chris
 - **Spec:** [knowledge synthesis](../superpowers/specs/2026-11-22-knowledge-synthesis-design.md) §3.9
 
