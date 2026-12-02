@@ -141,32 +141,48 @@ public static class FetchSitesApi
             ? await next(context)
             : ApiErrors.Result(StatusCodes.Status404NotFound, "Not found.");
 
+    /// <summary>Opening her sites settles her fetch keys (fetch keys at rest design §2 #5, #6): the preview's sites move, and
+    /// her apps that may fetch get the slots they lack, so the link of an app's refusal is all it takes.</summary>
     private static async Task<Ok<FetchSitesView>> ListAsync(
-        RequestCaller caller, FetchSites sites, FetchLog log, ApiKeys keys, Connections connections, IOptions<KumbuOptions> options, CancellationToken ct) =>
-        TypedResults.Ok(View(await sites.ReadAsync(caller.User!.Id, ct), await log.UsageAsync(caller, await HiddenAppsAsync(caller, keys, connections, ct), ct), options.Value));
+        RequestCaller caller, FetchSites sites, FetchKeys fetchKeys, FetchLog log, ApiKeys keys, Connections connections, IOptions<KumbuOptions> options, CancellationToken ct) =>
+        TypedResults.Ok(View(await ReadAsync(caller, sites, fetchKeys, ct), await log.UsageAsync(caller, await HiddenAppsAsync(caller, keys, connections, ct), ct), options.Value));
 
-    private static async Task<Created<FetchSiteView>> AddAsync(FetchSiteRequest body, RequestCaller caller, FetchSites sites, CancellationToken ct)
+    /// <summary>A change is sealed under her fetch key, made for her first site; then her apps that may fetch get their slots of it.</summary>
+    private static async Task<Created<FetchSiteView>> AddAsync(FetchSiteRequest body, RequestCaller caller, FetchSites sites, FetchKeys fetchKeys, CancellationToken ct)
     {
-        var site = await sites.AddAsync(caller.User!.Id, Input(body), ct);
+        var site = await sites.AddAsync(caller.User!.Id, await fetchKeys.EnsureAsync(caller.User!.Id, caller.UserKey!, ct), Input(body), ct);
+        await fetchKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
         return TypedResults.Created($"/api/account/fetch-sites/{site.Id}", View(site, SiteUsage.None));
     }
 
     private static async Task<Ok<FetchSiteView>> EditAsync(
-        string id, FetchSiteRequest body, RequestCaller caller, FetchSites sites, FetchLog log, ApiKeys keys, Connections connections, CancellationToken ct)
+        string id, FetchSiteRequest body, RequestCaller caller, FetchSites sites, FetchKeys fetchKeys, FetchLog log, ApiKeys keys, Connections connections, CancellationToken ct)
     {
-        var site = await sites.EditAsync(caller.User!.Id, id, Input(body), ct) ?? throw ApiErrors.NotFound(NoSuchSiteSentence);
+        var site = await sites.EditAsync(caller.User!.Id, await fetchKeys.EnsureAsync(caller.User!.Id, caller.UserKey!, ct), id, Input(body), ct)
+            ?? throw ApiErrors.NotFound(NoSuchSiteSentence);
+        await fetchKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
         return TypedResults.Ok(View(site, (await log.UsageAsync(caller, await HiddenAppsAsync(caller, keys, connections, ct), ct)).GetValueOrDefault(site.Id, SiteUsage.None)));
     }
 
-    private static async Task<NoContent> RemoveAsync(string id, RequestCaller caller, FetchSites sites, CancellationToken ct) =>
-        await sites.RemoveAsync(caller.User!.Id, id, ct) ? TypedResults.NoContent() : throw ApiErrors.NotFound(NoSuchSiteSentence);
+    private static async Task<NoContent> RemoveAsync(string id, RequestCaller caller, FetchSites sites, FetchKeys fetchKeys, CancellationToken ct) =>
+        await sites.RemoveAsync(caller.User!.Id, await fetchKeys.EnsureAsync(caller.User!.Id, caller.UserKey!, ct), id, ct)
+            ? TypedResults.NoContent()
+            : throw ApiErrors.NotFound(NoSuchSiteSentence);
 
     private static async Task<Ok<FetchSitesView>> SetAnyHostAsync(
-        FetchAnyHostRequest body, RequestCaller caller, FetchSites sites, FetchLog log, ApiKeys keys, Connections connections, IOptions<KumbuOptions> options, CancellationToken ct)
+        FetchAnyHostRequest body, RequestCaller caller, FetchSites sites, FetchKeys fetchKeys, FetchLog log, ApiKeys keys, Connections connections, IOptions<KumbuOptions> options,
+        CancellationToken ct)
     {
         if (!options.Value.Curl.AnyHost) throw ApiErrors.NotFound(AnyHostNotOfferedSentence);
         await sites.SetAnyHostAsync(caller.User!.Id, body.On, ct);
-        return TypedResults.Ok(View(await sites.ReadAsync(caller.User!.Id, ct), await log.UsageAsync(caller, await HiddenAppsAsync(caller, keys, connections, ct), ct), options.Value));
+        return TypedResults.Ok(View(await ReadAsync(caller, sites, fetchKeys, ct), await log.UsageAsync(caller, await HiddenAppsAsync(caller, keys, connections, ct), ct), options.Value));
+    }
+
+    /// <summary>Her sites as her session opens them, settled first; sealed under a fetch key that doesn't open, as none that open.</summary>
+    private static async Task<FetchSitesState> ReadAsync(RequestCaller caller, FetchSites sites, FetchKeys fetchKeys, CancellationToken ct)
+    {
+        var state = await sites.ReadAsync(caller.User!.Id, await fetchKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct), ct);
+        return state.Locked ? state with { Locked = false, Unopenable = true } : state;
     }
 
     private static SiteInput Input(FetchSiteRequest body) =>

@@ -5,8 +5,9 @@ using Kumbu.Core.Crypto;
 namespace Kumbu.Server.Curl;
 
 /// <summary>
-/// The server's curl key (named sources and curl design §3.2, §7), which seals the people's fetch sites and their fetch
-/// log entries without a vault. From <see cref="CurlOptions.Key"/>, else <see cref="CurlOptions.KeyFile"/>, else made once
+/// The server's curl key (named sources and curl design §3.2, §7), which seals the people's fetch log entries without a
+/// vault and the sources they confirmed, and opens the 0.8.0 preview's fetch sites until they move under their person's
+/// fetch key (fetch keys at rest design §4). From <see cref="CurlOptions.Key"/>, else <see cref="CurlOptions.KeyFile"/>, else made once
 /// at <see cref="CurlOptions.KeyPath"/> (mode 0600) and kept; only while curl is on. It is never stored in the database,
 /// logged or returned.
 /// </summary>
@@ -24,7 +25,7 @@ public sealed class CurlKey
         key = options.ReadKey() ?? LoadOrMake(options.KeyPath, log);
     }
 
-    /// <summary>The key of one person's sites: derived from the curl key, with her id as salt.</summary>
+    /// <summary>The key of one person's sites as the 0.8.0 preview sealed them: derived from the curl key, with her id as salt.</summary>
     public byte[] ForUser(string userId) =>
         key is null ? throw new InvalidOperationException("Curl is off.") : Derive(key, userId);
 

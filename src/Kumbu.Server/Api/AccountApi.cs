@@ -251,8 +251,8 @@ public static class AccountApi
 
     private static async Task<Ok<SessionView>> SignInAsync(
         SignInRequest body, HttpContext http, UserCatalog users, Sessions sessions, Rekeying rekeying, AccountLimits limits, Pairings pairings,
-        StorageQuota quota, Skills.SkillsVaults skills, DiscreetVaults discreet, VaultCatalog catalog, IOptions<KumbuOptions> options, ILoggerFactory logs,
-        CancellationToken ct)
+        StorageQuota quota, Skills.SkillsVaults skills, DiscreetVaults discreet, VaultCatalog catalog, Curl.FetchKeys fetchKeys, IOptions<KumbuOptions> options,
+        ILoggerFactory logs, CancellationToken ct)
     {
         if (limits.SignIn(http, body.Username) is { } retryAfter) throw ApiErrors.TooMany(retryAfter);
         // Unknown user, wrong password and inactive user all answer the same; Argon2 runs for each of them.
@@ -279,6 +279,8 @@ public static class AccountApi
         rekeying.ResumePending(user, userKey);
         // Never fails the sign-in, and not cancellable by the client, as at the join.
         await skills.EnsureAsync(user, userKey, readAt, CancellationToken.None);
+        // Her fetch keys likewise (fetch keys at rest design §2 #5): the preview's sites move, her apps get their slots.
+        await fetchKeys.SettleAsync(user.Id, userKey, CancellationToken.None);
         SkillsNoticeView? notice = null;
         if (await skills.NoticeAsync(user, userKey, ct) is { } rename)
         {
@@ -355,9 +357,10 @@ public static class AccountApi
 
     /// <summary>The session's user; a kept session, which may not sign in for weeks, gets the vault Skills here.</summary>
     private static async Task<Ok<SessionView>> Session(
-        RequestCaller caller, StorageQuota quota, Skills.SkillsVaults skills, IOptions<KumbuOptions> options, CancellationToken ct)
+        RequestCaller caller, StorageQuota quota, Skills.SkillsVaults skills, Curl.FetchKeys fetchKeys, IOptions<KumbuOptions> options, CancellationToken ct)
     {
         await skills.EnsureAsync(caller.User!, caller.UserKey!, caller.CredentialReadAt!.Value, CancellationToken.None);
+        await fetchKeys.SettleAsync(caller.User!.Id, caller.UserKey!, CancellationToken.None);
         return TypedResults.Ok(new SessionView(
             UserView.From(caller.User!), caller.User!.PreviousSignInAt, caller.PasswordWindowOpen, options.Value.Publish.Enabled, options.Value.Python.Enabled,
             await quota.LimitedAsync(caller.User.Id, ct), options.Value.Vaults.MaxFileBytes, DiscreetView.Of(caller.Discreet),
@@ -507,7 +510,8 @@ public static class AccountApi
         return TypedResults.Ok(list.Where(k => !onlyHidden(k.Vaults.Keys)).Select(k => KeyView(k, names)).ToArray());
     }
 
-    private static async Task<Created<CreatedApiKeyView>> CreateKeyAsync(CreateApiKeyRequest body, HttpContext http, RequestCaller caller, ApiKeys keys, CancellationToken ct)
+    private static async Task<Created<CreatedApiKeyView>> CreateKeyAsync(
+        CreateApiKeyRequest body, HttpContext http, RequestCaller caller, ApiKeys keys, Curl.FetchKeys fetchKeys, CancellationToken ct)
     {
         var open = await caller.OpenVaultsAsync(ct);
         var names = open.ToDictionary(v => v.Id, v => v.Name, StringComparer.Ordinal);
@@ -515,6 +519,8 @@ public static class AccountApi
         var (key, info) = await keys.CreateAsync(
             caller.User!, caller.UserKey!, caller.CredentialReadAt!.Value, body.Name, vaults, ct, body.ExpiresInDays, publish: PublishByVaultId(body.Publish, names, SkillsVaultIds(open)),
             mayFetch: body.MayFetch == true && FetchSitesApi.CurlOn(http));
+        // Its slot of her fetch key, wrapped to the public key it was made with (fetch keys at rest design §2 #4).
+        if (info.MayFetch) await fetchKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
         return TypedResults.Created($"/api/keys/{info.Id}", new CreatedApiKeyView(key, KeyView(info, names)));
     }
 
@@ -539,16 +545,18 @@ public static class AccountApi
     }
 
     /// <summary>"May fetch from the web" for one of her keys; a key on hidden vaults only answers as one she doesn't have.</summary>
-    private static async Task<NoContent> SetKeyMayFetchAsync(string id, MayFetchRequest body, HttpContext http, RequestCaller caller, ApiKeys keys, CancellationToken ct)
+    private static async Task<NoContent> SetKeyMayFetchAsync(
+        string id, MayFetchRequest body, HttpContext http, RequestCaller caller, ApiKeys keys, Curl.FetchKeys fetchKeys, CancellationToken ct)
     {
         // With curl off the switch isn't shown, so an "on" is no one's choice (audit 0.8.0, L8-17).
         if (body.MayFetch && !FetchSitesApi.CurlOn(http)) throw ApiErrors.NotFound(FetchSitesApi.CurlOffSentence);
         if (body.MayFetch) Security.RequirePasswordWindow(caller);
         var onlyHidden = await OnlyHiddenAsync(caller, ct);
         var hidden = (await keys.ListAsync(caller.User!, caller.UserKey!, ct)).Any(k => k.Id == id && onlyHidden(k.Vaults.Keys));
-        return !hidden && await keys.SetMayFetchAsync(caller.User!, caller.UserKey!, id, body.MayFetch, ct)
-            ? TypedResults.NoContent()
-            : throw ApiErrors.NotFound("You have no such API key that isn't revoked.");
+        if (hidden || !await keys.SetMayFetchAsync(caller.User!, caller.UserKey!, id, body.MayFetch, ct)) throw ApiErrors.NotFound("You have no such API key that isn't revoked.");
+        // Switched on, the key gets its slot of her fetch key here, in the session that holds it (fetch keys at rest design §2 #4).
+        if (body.MayFetch) await fetchKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
+        return TypedResults.NoContent();
     }
 
     private static async Task<NoContent> RevokeKeyAsync(string id, RequestCaller caller, ApiKeys keys, CancellationToken ct) =>

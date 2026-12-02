@@ -190,10 +190,21 @@ public sealed class UserDocument
     [BsonElement("favouritesSealed"), BsonIgnoreIfNull]
     public byte[]? FavouritesSealed { get; set; }
 
-    /// <summary>Her fetch sites, hosts and headers, sealed under her key from the server's curl key, not the user key, so
-    /// that the fetcher can use them for any session or app of hers (<see cref="Curl.FetchSites"/>); null until she adds one.</summary>
+    /// <summary>Her fetch key (fetch keys at rest design §3), sealed under a key derived from the user key
+    /// (<see cref="Curl.FetchKeys"/>), and sealed again when the user key changes (<see cref="UserKeyRotation"/>); null
+    /// until her sites are first sealed under it. Her apps that may fetch hold it in slots of their own.</summary>
+    [BsonElement("fetchKey"), BsonIgnoreIfNull]
+    public byte[]? FetchKey { get; set; }
+
+    /// <summary>Her fetch sites, hosts and headers, sealed under her fetch key (<see cref="Curl.FetchSites"/>); null until
+    /// she adds one, or while her sites are still the preview's (<see cref="PreviewFetchSites"/>).</summary>
+    [BsonElement("fetchSitesSealed"), BsonIgnoreIfNull]
+    public byte[]? FetchSitesSealed { get; set; }
+
+    /// <summary>Her fetch sites as the 0.8.0 preview kept them, sealed under her key from the server's curl key; moved under
+    /// her fetch key at her next visit (<see cref="Curl.FetchKeys.SettleAsync"/>), and used by her apps until then.</summary>
     [BsonElement("fetchSites"), BsonIgnoreIfNull]
-    public byte[]? FetchSites { get; set; }
+    public byte[]? PreviewFetchSites { get; set; }
 
     /// <summary>"Let my agents fetch from any public site (without a key)": stored only when on, and counting only where the
     /// server offers it (<c>KUMBU_CURL_ANY_HOST</c>). Plain: it names nothing.</summary>

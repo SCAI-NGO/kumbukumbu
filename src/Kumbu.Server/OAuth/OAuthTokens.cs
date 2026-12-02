@@ -172,6 +172,17 @@ public sealed class OAuthTokens(
             ExpiresAt = expiresAt,
             PurgeAt = expiresAt + CodeRetention,
         };
+        // A new key pair for the family this code starts (fetch keys at rest design §2 #3), its private key carried by the
+        // code to the tokens; the connection's slot of her fetch key goes with the old public key, and the consent, which
+        // holds her fetch key, wraps it again.
+        byte[] fetchPublic;
+        using (var pair = Kumbu.Core.Crypto.MemberSlotCrypto.NewKeyPair())
+        {
+            var scalar = Kumbu.Core.Crypto.MemberSlotCrypto.PrivateOf(pair);
+            record.FetchPrivate = Curl.FetchKeys.SealPrivate(tokenId, code, scalar);
+            fetchPublic = Kumbu.Core.Crypto.MemberSlotCrypto.PublicOf(pair);
+        }
+
         var connected = new ConnectedClient(client.Name, client.Host, client.Verified);
 
         using var session = await catalog.StartSessionAsync(ct);
@@ -221,7 +232,7 @@ public sealed class OAuthTokens(
                 // None for a connection whose vaults the session all hides: the code is issued as any other.
                 if (kept.Count > 0) await catalog.Slots.InsertManyAsync(s, kept, cancellationToken: token);
                 await connections.SetClientAsync(s, user, userKey, connectionId, connected, token);
-                await ConnectionDocs.UpdateOneAsync(s, c => c.Id == connectionId, Wrapped, cancellationToken: token);
+                await ConnectionDocs.UpdateOneAsync(s, c => c.Id == connectionId, Wrapped.Set(c => c.FetchPublicKey, fetchPublic).Unset(c => c.FetchSlot), cancellationToken: token);
                 return true;
             },
             cancellationToken: ct);
@@ -252,6 +263,7 @@ public sealed class OAuthTokens(
         var found = await Docs.Find(d => d.Lookup == lookup).FirstOrDefaultAsync(ct);
         if (found is null || found.Kind != OAuthTokenKinds.Code) return Refused("token", null, null, "invalid_grant", InvalidCode);
         var keys = found.UsedAt is null && found.RevokedAt is null ? await catalog.OpenConnectionSlotsAsync(found.ConnectionId, found.Id, exchange.Code, ct) : [];
+        var fetchPrivate = FetchPrivateOf(found.Id, exchange.Code, found.FetchPrivate);
 
         var access = Secrets.New(AccessPrefix);
         var refresh = Secrets.New(RefreshPrefix);
@@ -279,8 +291,8 @@ public sealed class OAuthTokens(
                     return TokenResult.Failure("invalid_grant", InvalidCode);
                 }
 
-                // Spent now, whatever comes next; committed with the answer.
-                await Docs.UpdateOneAsync(s, d => d.Id == code.Id, Builders<OAuthTokenDocument>.Update.Set(d => d.UsedAt, now), cancellationToken: token);
+                // Spent now, whatever comes next; committed with the answer. Its fetch private key goes with it.
+                await Docs.UpdateOneAsync(s, d => d.Id == code.Id, Builders<OAuthTokenDocument>.Update.Set(d => d.UsedAt, now).Unset(d => d.FetchPrivate), cancellationToken: token);
                 if (!(now < code.ExpiresAt)) return TokenResult.Failure("invalid_grant", InvalidCode);
                 // The code's expiry, sealed into its grant, is checked below too: a changed expiresAt extends nothing.
                 if (!string.Equals(exchange.ClientId, code.ClientId, StringComparison.Ordinal)
@@ -332,8 +344,8 @@ public sealed class OAuthTokens(
                 await Docs.InsertManyAsync(
                     s,
                     [
-                        Record(refreshId, OAuthTokenKinds.Refresh, refresh, code, grant with { ExpiresAt = connectionExpiresAt }, now, connectionExpiresAt, connectionExpiresAt),
-                        Record(accessId, OAuthTokenKinds.Access, access, code, grant with { ExpiresAt = accessExpiresAt }, now, accessExpiresAt, accessExpiresAt + AccessRetention),
+                        Record(refreshId, OAuthTokenKinds.Refresh, refresh, code, grant with { ExpiresAt = connectionExpiresAt }, now, connectionExpiresAt, connectionExpiresAt, fetchPrivate),
+                        Record(accessId, OAuthTokenKinds.Access, access, code, grant with { ExpiresAt = accessExpiresAt }, now, accessExpiresAt, accessExpiresAt + AccessRetention, fetchPrivate),
                     ],
                     cancellationToken: token);
                 await catalog.Slots.InsertManyAsync(
@@ -344,7 +356,7 @@ public sealed class OAuthTokens(
                     ],
                     cancellationToken: token);
                 await Docs.UpdateOneAsync(s, d => d.Id == code.Id, Builders<OAuthTokenDocument>.Update.Set(d => d.Issued, refreshId), cancellationToken: token);
-                var update = Wrapped.Unset(c => c.TokensRevokedAt).Unset(c => c.TokensRevokedReason);
+                var update = FetchPublic(Wrapped.Unset(c => c.TokensRevokedAt).Unset(c => c.TokensRevokedReason), connection, fetchPrivate);
                 if (connection.AuthorisedAt is null) update = update.Set(c => c.AuthorisedAt, now);
                 await ConnectionDocs.UpdateOneAsync(s, c => c.Id == code.ConnectionId, update, cancellationToken: token);
 
@@ -388,6 +400,7 @@ public sealed class OAuthTokens(
         // For the log only; resolved before the transaction, so that nothing can fail between its commit and the answer.
         var clientHost = await clients.HostAsync(found.ClientId, ct);
         var keys = found.UsedAt is null && found.RevokedAt is null ? await catalog.OpenConnectionSlotsAsync(found.ConnectionId, found.Id, refreshToken, ct) : [];
+        var fetchPrivate = FetchPrivateOf(found.Id, refreshToken, found.FetchPrivate);
 
         var access = Secrets.New(AccessPrefix);
         var refresh = Secrets.New(RefreshPrefix);
@@ -467,7 +480,8 @@ public sealed class OAuthTokens(
                         .Set(d => d.UsedAt, now)
                         .Set(d => d.PurgeAt, now + UsedRetention)
                         .Set(d => d.Successor, SealKept(refreshToken, old.Id, kept))
-                        .Unset(d => d.Grant),
+                        .Unset(d => d.Grant)
+                        .Unset(d => d.FetchPrivate),
                     cancellationToken: token);
                 if (spent.ModifiedCount == 0) return null;
 
@@ -475,8 +489,8 @@ public sealed class OAuthTokens(
                 await Docs.InsertManyAsync(
                     s,
                     [
-                        Record(refreshId, OAuthTokenKinds.Refresh, refresh, old, grant with { ExpiresAt = connectionExpiresAt }, now, connectionExpiresAt, connectionExpiresAt),
-                        Record(accessId, OAuthTokenKinds.Access, access, old, grant with { ExpiresAt = accessExpiresAt }, now, accessExpiresAt, accessExpiresAt + AccessRetention),
+                        Record(refreshId, OAuthTokenKinds.Refresh, refresh, old, grant with { ExpiresAt = connectionExpiresAt }, now, connectionExpiresAt, connectionExpiresAt, fetchPrivate),
+                        Record(accessId, OAuthTokenKinds.Access, access, old, grant with { ExpiresAt = accessExpiresAt }, now, accessExpiresAt, accessExpiresAt + AccessRetention, fetchPrivate),
                     ],
                     cancellationToken: token);
                 await catalog.Slots.InsertManyAsync(
@@ -490,7 +504,7 @@ public sealed class OAuthTokens(
                 if (old.Parent is { } parent)
                     await Docs.UpdateOneAsync(s, d => d.Id == parent && d.Kind == OAuthTokenKinds.Refresh, Builders<OAuthTokenDocument>.Update.Unset(d => d.Successor), cancellationToken: token);
                 // Written here too, so that this conflicts with any revocation of the connection's tokens or vault deletion, which write it.
-                await ConnectionDocs.UpdateOneAsync(s, c => c.Id == old.ConnectionId, Wrapped.Set(c => c.LastUsedAt, now), cancellationToken: token);
+                await ConnectionDocs.UpdateOneAsync(s, c => c.Id == old.ConnectionId, FetchPublic(Wrapped.Set(c => c.LastUsedAt, now), connection, fetchPrivate), cancellationToken: token);
 
                 return new TokenResult(new TokenPair(access, refresh, ExpiresIn(accessExpiresAt, now), kept.Scope), null, null);
             },
@@ -650,8 +664,27 @@ public sealed class OAuthTokens(
     }
 
     /// <summary>A token's record, issued from <paramref name="parent"/> (the code, or the refresh token it rotates).</summary>
+    /// <summary>The fetch private key <paramref name="sealedPrivate"/> holds, opened with its token; a new one for a token
+    /// from before 1.0.0, which carries none (fetch keys at rest design §2 #7), so that its next pair does.</summary>
+    private static byte[] FetchPrivateOf(string tokenId, string token, byte[]? sealedPrivate)
+    {
+        if (Curl.FetchKeys.OpenPrivate(tokenId, token, sealedPrivate) is { } scalar) return scalar;
+        using var pair = Kumbu.Core.Crypto.MemberSlotCrypto.NewKeyPair();
+        return Kumbu.Core.Crypto.MemberSlotCrypto.PrivateOf(pair);
+    }
+
+    /// <summary>The connection's public key set from the private key its new tokens carry; when it changes, its slot of her
+    /// fetch key goes in the same write, so that a slot present always opens with the current tokens.</summary>
+    private static UpdateDefinition<ConnectionDocument> FetchPublic(UpdateDefinition<ConnectionDocument> update, ConnectionDocument connection, byte[] fetchPrivate)
+    {
+        var fetchPublic = Curl.FetchKeys.PublicOf(fetchPrivate);
+        return connection.FetchPublicKey is { } current && current.AsSpan().SequenceEqual(fetchPublic)
+            ? update
+            : update.Set(c => c.FetchPublicKey, fetchPublic).Unset(c => c.FetchSlot);
+    }
+
     private static OAuthTokenDocument Record(
-        string id, string kind, string token, OAuthTokenDocument parent, OAuthGrant grant, DateTime now, DateTime? expiresAt, DateTime? purgeAt) => new()
+        string id, string kind, string token, OAuthTokenDocument parent, OAuthGrant grant, DateTime now, DateTime? expiresAt, DateTime? purgeAt, byte[] fetchPrivate) => new()
         {
             Id = id,
             Kind = kind,
@@ -664,6 +697,7 @@ public sealed class OAuthTokens(
             CreatedAt = now,
             ExpiresAt = expiresAt,
             PurgeAt = purgeAt,
+            FetchPrivate = Curl.FetchKeys.SealPrivate(id, token, fetchPrivate),
         };
 
     /// <summary>An access token lives <see cref="AccessLifetime"/>, never past the connection's expiry; whole milliseconds,
@@ -895,6 +929,12 @@ public sealed class OAuthTokenDocument
     /// once that pair's refresh token is used in turn, and by a revocation.</summary>
     [BsonElement("successor"), BsonIgnoreIfNull]
     public byte[]? Successor { get; set; }
+
+    /// <summary>The private key of the connection's fetch key pair (fetch keys at rest design §2 #3), sealed under
+    /// <c>HKDF(token, "kumbu/v1/oauth-fetch")</c> (<see cref="Curl.FetchKeys"/>): carried from the code to its tokens and
+    /// from each refresh token to the next pair, and gone once the token is spent. Null for a token from before 1.0.0.</summary>
+    [BsonElement("fetchPrivate"), BsonIgnoreIfNull]
+    public byte[]? FetchPrivate { get; set; }
 
     /// <summary>When MongoDB's TTL index removes the record.</summary>
     [BsonElement("purgeAt"), BsonIgnoreIfNull]

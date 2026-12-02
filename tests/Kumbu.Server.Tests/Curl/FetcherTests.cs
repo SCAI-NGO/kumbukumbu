@@ -92,6 +92,7 @@ public sealed class FetcherTests(MongoFixture fixture) : IAsyncLifetime
         services.AddSingleton(_db);
         services.AddSingleton(sp => new CurlKey(curl, NullLogger<CurlKey>.Instance));
         services.AddSingleton<FetchSites>();
+        services.AddSingleton<FetchKeys>();
         services.AddSingleton<FetchLog>();
         services.AddSingleton<SourceConfirmations>();
         services.AddSingleton<VaultCatalog>();
@@ -112,22 +113,25 @@ public sealed class FetcherTests(MongoFixture fixture) : IAsyncLifetime
     private async Task<User> UserAsync(string id = "u1", bool anyHost = false)
     {
         await _db.GetCollection<UserDocument>("users").InsertOneAsync(
-            new UserDocument { Id = id, Username = id, Display = id, Role = Roles.User, Active = true, FetchAnyHost = anyHost }, cancellationToken: Ct);
+            new UserDocument { Id = id, Username = id, Display = id, Role = Roles.User, Active = true, FetchAnyHost = anyHost, KeyId = UserCatalog.KeyId(UserKey, id) }, cancellationToken: Ct);
         return new User(id, id, id, Roles.User, true, DateTime.UtcNow, null, null);
     }
 
     private static Fetcher FetcherOf(ServiceProvider services, User user) => ActivatorUtilities.CreateInstance<Fetcher>(services, Session(services, user));
 
+    /// <summary>Every user's user key in these tests, which opens her fetch key.</summary>
+    private static readonly byte[] UserKey = RandomNumberGenerator.GetBytes(32);
+
     private static RequestCaller Session(ServiceProvider services, User user) =>
-        RequestCaller.ForSession(user, RandomNumberGenerator.GetBytes(32), DateTime.UtcNow, false, services.GetRequiredService<VaultCatalog>());
+        RequestCaller.ForSession(user, UserKey, DateTime.UtcNow, false, services.GetRequiredService<VaultCatalog>());
 
     /// <summary>The fetch log as <paramref name="user"/> sees it: her own entries, which have no vault here.</summary>
     private static Task<IReadOnlyList<FetchLogEntry>> LoggedAsync(ServiceProvider services, User user) =>
         services.GetRequiredService<FetchLog>().ListAsync(Session(services, user), new FetchLogQuery(null, null, null), FetchLog.MaxList, Ct);
 
-    private static Task AllowAsync(ServiceProvider services, User user, string host, string? prefixes = null, params HeaderInput[] headers) =>
-        services.GetRequiredService<FetchSites>().AddAsync(
-            user.Id, new SiteInput([host], prefixes is null ? [] : [.. prefixes.Split(' ')], null, headers), Ct);
+    private static async Task AllowAsync(ServiceProvider services, User user, string host, string? prefixes = null, params HeaderInput[] headers) =>
+        await services.GetRequiredService<FetchSites>().AddAsync(
+            user.Id, await services.GetRequiredService<FetchKeys>().EnsureAsync(user.Id, UserKey, Ct), new SiteInput([host], prefixes is null ? [] : [.. prefixes.Split(' ')], null, headers), Ct);
 
     private static HeaderInput Bearer(string value) => new(null, "Authorization", "Bearer", value);
 
@@ -779,7 +783,7 @@ public sealed class FetcherTests(MongoFixture fixture) : IAsyncLifetime
         Assert.Equal(("u1", FetchLog.WebApp), (ok.Person, ok.App));
         Assert.Equal("/missing", entries[1].Path);
         Assert.Equal(("evil.example", "/collect"), (entries[0].Host, entries[0].Path));
-        var site = (await services.GetRequiredService<FetchSites>().ReadAsync(user.Id, Ct)).Sites.Single().Id;
+        var site = (await services.GetRequiredService<FetchSites>().ReadAsync(user.Id, await services.GetRequiredService<FetchKeys>().OpenAsync(user.Id, UserKey, Ct), Ct)).Sites.Single().Id;
         var docs = await _db.GetCollection<FetchDocument>(FetchLog.CollectionName).Find(d => d.User == user.Id).SortBy(d => d.Id).ToListAsync(Ct);
         Assert.Equal([site, site, null], docs.Select(d => d.Site));
         Assert.All(docs, d => Assert.Null(d.Vault));
@@ -1012,7 +1016,7 @@ public sealed class FetcherTests(MongoFixture fixture) : IAsyncLifetime
     {
         var services = Services();
         await _db.GetCollection<UserDocument>("users").InsertOneAsync(
-            new UserDocument { Id = "u1", Username = "u1", Display = "u1", Role = Roles.User, Active = true, FetchSites = RandomNumberGenerator.GetBytes(80) }, cancellationToken: Ct);
+            new UserDocument { Id = "u1", Username = "u1", Display = "u1", Role = Roles.User, Active = true, PreviewFetchSites = RandomNumberGenerator.GetBytes(80) }, cancellationToken: Ct);
         var user = new User("u1", "u1", "u1", Roles.User, true, DateTime.UtcNow, null, null);
 
         var result = await FetchAsync(FetcherOf(services, user), At("grafana.test"));

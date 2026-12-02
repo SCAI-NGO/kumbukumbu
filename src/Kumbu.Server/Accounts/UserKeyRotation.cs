@@ -84,6 +84,9 @@ public sealed record PreparedRotation(
 
     /// <summary>Her own TensorX key (BYOK), sealed again under the new user key.</summary>
     public ListReseal EmbeddingsKey { get; init; } = new(null, null);
+
+    /// <summary>Her fetch key (fetch keys at rest design §2 #2), sealed again under the new user key.</summary>
+    public ListReseal FetchKey { get; init; } = new(null, null);
 }
 
 /// <summary>Something the rotation was prepared from changed before it was applied; nothing was written.</summary>
@@ -174,7 +177,22 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
             DavShareMetas = shares,
             DiscreetList = await PrepareDiscreetListAsync(userId, oldUserKey, newUserKey, ct),
             EmbeddingsKey = await PrepareEmbeddingsKeyAsync(userId, oldUserKey, newUserKey, ct),
+            FetchKey = await PrepareFetchKeyAsync(userId, oldUserKey, newUserKey, ct),
         };
+    }
+
+    /// <summary>Her fetch key sealed again under the new key; one that doesn't open with the old key is left as it is.</summary>
+    private async Task<ListReseal> PrepareFetchKeyAsync(string userId, byte[] oldUserKey, byte[] newUserKey, CancellationToken ct)
+    {
+        var old = await Users.Find(u => u.Id == userId).Project(u => u.FetchKey).FirstOrDefaultAsync(ct);
+        if (old is null) return new ListReseal(null, null);
+        if (Curl.FetchKeys.Open(userId, oldUserKey, old, out var failure) is not { } key)
+        {
+            log.LogWarning("The fetch key of user {UserId} does not open: {Reason}; it is left as it is", userId, failure);
+            return new ListReseal(old, old);
+        }
+
+        return new ListReseal(old, Curl.FetchKeys.Seal(userId, newUserKey, key));
     }
 
     /// <summary>The list of discreet vaults sealed again under the new key; one that doesn't open with the old key is
@@ -327,6 +345,18 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
             Require(await Users.UpdateOneAsync(session, keyUnchanged, Builders<UserDocument>.Update.Set(u => u.EmbeddingsKey, resealedKey), cancellationToken: ct));
         }
         else if (!await Users.Find(session, keyUnchanged).AnyAsync(ct))
+        {
+            throw new RotationConflictException();
+        }
+
+        // Her fetch key likewise: one made meanwhile, under the old user key, would leave her sites unopenable.
+        var fetch = rotation.FetchKey;
+        var fetchUnchanged = users.Eq(u => u.Id, userId) & (fetch.Old is { } oldFetch ? users.Eq(u => u.FetchKey, oldFetch) : users.Exists(u => u.FetchKey, false));
+        if (fetch.New is { } resealedFetch)
+        {
+            Require(await Users.UpdateOneAsync(session, fetchUnchanged, Builders<UserDocument>.Update.Set(u => u.FetchKey, resealedFetch), cancellationToken: ct));
+        }
+        else if (!await Users.Find(session, fetchUnchanged).AnyAsync(ct))
         {
             throw new RotationConflictException();
         }

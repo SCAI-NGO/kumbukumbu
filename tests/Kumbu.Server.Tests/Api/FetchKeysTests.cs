@@ -1,0 +1,298 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Net;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Kumbu.Core.Crypto;
+using Kumbu.Server.Accounts;
+using Kumbu.Server.Curl;
+using Kumbu.Server.OAuth;
+using Kumbu.Server.Tests.OAuth;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using MongoDB.Driver;
+
+namespace Kumbu.Server.Tests.Api;
+
+/// <summary>Fetch keys unreadable at rest (fetch keys at rest design, ADR 0070): her sites under her fetch key, which her
+/// sessions open with the user key and each app that may fetch with its own slot; the preview's sites move at her next visit.</summary>
+[Collection("app")]
+public sealed class FetchKeysTests(KumbuAppFactory app) : IAsyncDisposable
+{
+    private const string Callback = "https://claude.test/cb";
+
+    /// <summary>A fetch from her one site, localhost: past the sites, the next refusal is the address check.</summary>
+    private const string Fetch = "curl https://localhost/api/health";
+
+    private const string PastTheSites = "resolves to no public address";
+    private const string Locked = "curl: this app can use your saved sites once you open Kumbu² again: https://kumbu.test/settings/fetching";
+    private const string Token = "glsa_secret-token-value-3f2a";
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private readonly List<WebApplicationFactory<Program>> _apis = [];
+
+    private readonly string _curlKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+
+    private WebApplicationFactory<Program> Api()
+    {
+        var api = app.PublicApi.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Kumbu:Curl:Enabled", "true");
+            b.UseSetting("Kumbu:Curl:Key", _curlKey);
+        });
+        _apis.Add(api);
+        return api;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var api in _apis) await api.DisposeAsync();
+    }
+
+    private static IMongoDatabase Db(RestClient user) => user.Api.Services.GetRequiredService<IMongoDatabase>();
+
+    private static IMongoCollection<UserDocument> Users(RestClient user) => Db(user).GetCollection<UserDocument>("users");
+
+    private static IMongoCollection<ApiKeyDocument> Keys(RestClient user) => Db(user).GetCollection<ApiKeyDocument>(ApiKeys.CollectionName);
+
+    private static IMongoCollection<ConnectionDocument> ConnectionDocs(RestClient user) => Db(user).GetCollection<ConnectionDocument>(Connections.CollectionName);
+
+    private static async Task AllowLocalhostAsync(RestClient user)
+    {
+        using var added = await user.SendAsync(HttpMethod.Post, "/api/account/fetch-sites", new { hosts = new[] { "localhost" }, headers = new[] { new { name = "Authorization", prefix = "Bearer", value = Token } } });
+        Assert.Equal(HttpStatusCode.Created, added.StatusCode);
+    }
+
+    private static async Task<(string Key, string Id)> NewKeyAsync(RestClient user, bool mayFetch)
+    {
+        using var created = await user.SendAsync(HttpMethod.Post, "/api/keys", new { name = "agent", vaults = new Dictionary<string, string> { [user.Vault] = "write" }, mayFetch });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var json = await RestClient.JsonAsync(created);
+        return (json["key"]!.GetValue<string>(), json["apiKey"]!["id"]!.GetValue<string>());
+    }
+
+    /// <summary>Opening Settings → Fetching from the web, which settles her fetch keys.</summary>
+    private static async Task OpenSettingsAsync(RestClient user)
+    {
+        using var list = await user.GetAsync("/api/account/fetch-sites");
+        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+    }
+
+    [Fact]
+    public async Task Her_sites_are_sealed_under_her_fetch_key_which_only_her_user_key_opens()
+    {
+        var user = await RestClient.NewAsync(Api());
+
+        await AllowLocalhostAsync(user);
+
+        var doc = await Users(user).Find(u => u.Id == user.User.Id).FirstAsync(Ct);
+        Assert.Null(doc.PreviewFetchSites);
+        Assert.NotNull(doc.FetchSitesSealed);
+        var fetchKey = FetchKeys.Open(user.User.Id, user.UserKey, doc.FetchKey, out _);
+        Assert.NotNull(fetchKey);
+        Assert.Null(FetchKeys.Open(user.User.Id, RandomNumberGenerator.GetBytes(32), doc.FetchKey, out _));
+        // The database and the curl key together: nothing.
+        Assert.ThrowsAny<CryptographicException>(() => VaultCrypto.Open(CurlKey.Derive(Convert.FromBase64String(_curlKey), user.User.Id), doc.FetchSitesSealed!, $"fetch-sites:{user.User.Id}"));
+        Assert.Equal(Token, JsonDocument.Parse(VaultCrypto.Open(fetchKey!, doc.FetchSitesSealed!, $"fetch-sites:{user.User.Id}")).RootElement[0].GetProperty("Headers")[0].GetProperty("Value").GetString());
+    }
+
+    [Fact]
+    public async Task A_key_made_to_fetch_opens_her_sites_through_its_slot()
+    {
+        var user = await RestClient.NewAsync(Api());
+        await AllowLocalhostAsync(user);
+
+        var (key, id) = await NewKeyAsync(user, mayFetch: true);
+
+        var doc = await Keys(user).Find(k => k.Id == id).FirstAsync(Ct);
+        Assert.NotNull(doc.FetchPublicKey);
+        Assert.NotNull(doc.FetchSlot);
+        Assert.Contains(PastTheSites, (await user.ShAsync(Fetch, key)).Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_key_switched_on_later_gets_its_slot_without_a_new_key_and_loses_it_when_switched_off()
+    {
+        var user = await RestClient.NewAsync(Api());
+        await AllowLocalhostAsync(user);
+        var (key, id) = await NewKeyAsync(user, mayFetch: false);
+        Assert.Null((await Keys(user).Find(k => k.Id == id).FirstAsync(Ct)).FetchSlot);
+
+        using (var on = await user.SendAsync(HttpMethod.Put, $"/api/keys/{id}/fetch", new { mayFetch = true })) Assert.Equal(HttpStatusCode.NoContent, on.StatusCode);
+
+        Assert.NotNull((await Keys(user).Find(k => k.Id == id).FirstAsync(Ct)).FetchSlot);
+        Assert.Contains(PastTheSites, (await user.ShAsync(Fetch, key)).Text, StringComparison.Ordinal);
+
+        using (var off = await user.SendAsync(HttpMethod.Put, $"/api/keys/{id}/fetch", new { mayFetch = false })) Assert.Equal(HttpStatusCode.NoContent, off.StatusCode);
+
+        var after = await Keys(user).Find(k => k.Id == id).FirstAsync(Ct);
+        Assert.Null(after.FetchSlot);
+        Assert.False(after.MayFetch);
+    }
+
+    [Fact]
+    public async Task A_flag_planted_in_the_database_reaches_no_site_with_her_keys()
+    {
+        var user = await RestClient.NewAsync(Api());
+        await AllowLocalhostAsync(user);
+        var (key, id) = await NewKeyAsync(user, mayFetch: false);
+
+        await Keys(user).UpdateOneAsync(k => k.Id == id, Builders<ApiKeyDocument>.Update.Set(k => k.MayFetch, true), cancellationToken: Ct);
+
+        Assert.Equal(Locked, (await user.ShAsync(Fetch, key)).Text);
+    }
+
+    [Fact]
+    public async Task A_key_from_before_leaves_its_public_key_at_its_first_fetch_and_gets_its_slot_at_her_next_visit()
+    {
+        var user = await RestClient.NewAsync(Api());
+        await AllowLocalhostAsync(user);
+        var (key, id) = await NewKeyAsync(user, mayFetch: true);
+        // As a key made by 0.8.0: the flag, and nothing of the key pair.
+        await Keys(user).UpdateOneAsync(k => k.Id == id, Builders<ApiKeyDocument>.Update.Unset(k => k.FetchPublicKey).Unset(k => k.FetchSlot), cancellationToken: Ct);
+        await OpenSettingsAsync(user);
+        Assert.Null((await Keys(user).Find(k => k.Id == id).FirstAsync(Ct)).FetchSlot);
+
+        Assert.Equal(Locked, (await user.ShAsync(Fetch, key)).Text);
+        Assert.NotNull((await Keys(user).Find(k => k.Id == id).FirstAsync(Ct)).FetchPublicKey);
+
+        await OpenSettingsAsync(user);
+
+        Assert.Contains(PastTheSites, (await user.ShAsync(Fetch, key)).Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_previews_sites_serve_her_apps_until_her_next_visit_moves_them_under_her_fetch_key()
+    {
+        var user = await RestClient.NewAsync(Api());
+        var (key, id) = await NewKeyAsync(user, mayFetch: true);
+        // Her sites as 0.8.0 kept them, and her key as 0.8.0 made it.
+        Site[] preview = [new("s1", ["localhost"], [], null, DateTime.UnixEpoch, [new SiteHeader("h1", "Authorization", "Bearer", Token)])];
+        await Users(user).UpdateOneAsync(
+            u => u.Id == user.User.Id,
+            Builders<UserDocument>.Update
+                .Set(u => u.PreviewFetchSites, VaultCrypto.Seal(CurlKey.Derive(Convert.FromBase64String(_curlKey), user.User.Id), JsonSerializer.SerializeToUtf8Bytes(preview), $"fetch-sites:{user.User.Id}"))
+                .Unset(u => u.FetchKey).Unset(u => u.FetchSitesSealed),
+            cancellationToken: Ct);
+        await Keys(user).UpdateOneAsync(k => k.Id == id, Builders<ApiKeyDocument>.Update.Unset(k => k.FetchPublicKey).Unset(k => k.FetchSlot), cancellationToken: Ct);
+
+        Assert.Contains(PastTheSites, (await user.ShAsync(Fetch, key)).Text, StringComparison.Ordinal);
+
+        // Loading the web app with her session is a visit.
+        using (var session = await user.GetAsync("/api/session")) Assert.Equal(HttpStatusCode.OK, session.StatusCode);
+
+        var doc = await Users(user).Find(u => u.Id == user.User.Id).FirstAsync(Ct);
+        Assert.Null(doc.PreviewFetchSites);
+        Assert.NotNull(doc.FetchSitesSealed);
+        Assert.NotNull((await Keys(user).Find(k => k.Id == id).FirstAsync(Ct)).FetchSlot);
+        Assert.Contains(PastTheSites, (await user.ShAsync(Fetch, key)).Text, StringComparison.Ordinal);
+        using var list = await user.GetAsync("/api/account/fetch-sites");
+        Assert.Equal("localhost", (await RestClient.JsonAsync(list))["sites"]![0]!["hosts"]![0]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Re_encrypting_seals_her_fetch_key_again_and_her_sites_stay_hers()
+    {
+        var user = await RestClient.NewAsync(Api());
+        await AllowLocalhostAsync(user);
+        var before = FetchKeys.Open(user.User.Id, user.UserKey, (await Users(user).Find(u => u.Id == user.User.Id).FirstAsync(Ct)).FetchKey, out _);
+
+        using (var reencrypted = await user.SendAsync(HttpMethod.Post, "/api/account/reencrypt", new { password = RestClient.Password }))
+        {
+            Assert.Equal(HttpStatusCode.OK, reencrypted.StatusCode);
+        }
+
+        var newKey = (await user.Api.Services.GetRequiredService<Sessions>().ResolveAsync(user.Session, Ct, touch: false))!.Value.UserKey;
+        var sealedKey = (await Users(user).Find(u => u.Id == user.User.Id).FirstAsync(Ct)).FetchKey;
+        Assert.Null(FetchKeys.Open(user.User.Id, user.UserKey, sealedKey, out _));
+        Assert.Equal(before, FetchKeys.Open(user.User.Id, newKey, sealedKey, out _));
+        using var list = await user.GetAsync("/api/account/fetch-sites");
+        var json = await RestClient.JsonAsync(list);
+        Assert.False(json["unopenable"]!.GetValue<bool>());
+        Assert.Equal("localhost", json["sites"]![0]!["hosts"]![0]!.GetValue<string>());
+    }
+
+    // ---- Connections ----
+
+    private static async Task<(OAuthFlow Flow, string Id)> ConnectAsync(WebApplicationFactory<Program> api, RestClient user)
+    {
+        using var created = await user.SendAsync(HttpMethod.Post, "/api/connections", new { name = "claude", vaults = new Dictionary<string, string> { [user.Vault] = "write" } });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var id = (await RestClient.JsonAsync(created))["id"]!.GetValue<string>();
+        using (var on = await user.SendAsync(HttpMethod.Put, $"/api/connections/{id}/fetch", new { mayFetch = true })) Assert.Equal(HttpStatusCode.NoContent, on.StatusCode);
+        var flow = await OAuthFlow.StartAsync(api, user, id, await OAuthFlow.RegisterAsync(api, Callback), Callback);
+        await flow.AllowAsync();
+        return (flow, id);
+    }
+
+    private static async Task<(string Access, string Refresh)> PairAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var json = await RestClient.JsonAsync(response);
+        return (json["access_token"]!.GetValue<string>(), json["refresh_token"]!.GetValue<string>());
+    }
+
+    private static async Task<string> ConnectionShAsync(WebApplicationFactory<Program> api, string id, string token, string command)
+    {
+        var transport = new ModelContextProtocol.Client.HttpClientTransport(
+            new ModelContextProtocol.Client.HttpClientTransportOptions
+            {
+                Endpoint = new Uri(api.Server.BaseAddress, $"mcp/c/{id}"),
+                AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = $"Bearer {token}" },
+            },
+            api.CreateClient(),
+            Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance,
+            ownsHttpClient: false);
+        await using var client = await ModelContextProtocol.Client.McpClient.CreateAsync(transport, cancellationToken: Ct);
+        var result = await client.CallToolAsync("sh", new Dictionary<string, object?> { ["command"] = command }, cancellationToken: Ct);
+        return Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(Assert.Single(result.Content)).Text;
+    }
+
+    [Fact]
+    public async Task A_connection_carries_its_key_pair_from_code_to_tokens_and_across_a_refresh()
+    {
+        var api = Api();
+        var user = await RestClient.NewAsync(api);
+        await AllowLocalhostAsync(user);
+        var (flow, id) = await ConnectAsync(api, user);
+        var publicKey = (await ConnectionDocs(user).Find(c => c.Id == id).FirstAsync(Ct)).FetchPublicKey;
+        Assert.NotNull(publicKey);
+        Assert.NotNull((await ConnectionDocs(user).Find(c => c.Id == id).FirstAsync(Ct)).FetchSlot);
+
+        var (access, refresh) = await PairAsync(await flow.TokenAsync());
+        Assert.Contains(PastTheSites, await ConnectionShAsync(api, id, access, Fetch), StringComparison.Ordinal);
+
+        var (renewed, _) = await PairAsync(await flow.RefreshAsync(refresh));
+
+        var after = await ConnectionDocs(user).Find(c => c.Id == id).FirstAsync(Ct);
+        Assert.Equal(publicKey, after.FetchPublicKey);
+        Assert.NotNull(after.FetchSlot);
+        Assert.Contains(PastTheSites, await ConnectionShAsync(api, id, renewed, Fetch), StringComparison.Ordinal);
+        // Spent, the refresh token carries nothing any more.
+        var tokens = Db(user).GetCollection<OAuthTokenDocument>(OAuthTokens.CollectionName);
+        Assert.Null((await tokens.Find(t => t.ConnectionId == id && t.UsedAt != null && t.Kind == "refresh").FirstAsync(Ct)).FetchPrivate);
+    }
+
+    [Fact]
+    public async Task A_connection_from_before_gets_a_key_pair_at_its_refresh_and_its_slot_at_her_next_visit()
+    {
+        var api = Api();
+        var user = await RestClient.NewAsync(api);
+        await AllowLocalhostAsync(user);
+        var (flow, id) = await ConnectAsync(api, user);
+        var (_, refresh) = await PairAsync(await flow.TokenAsync());
+        // As a connection authorised by 0.8.0: its tokens carry no key pair, and it has neither public key nor slot.
+        var tokens = Db(user).GetCollection<OAuthTokenDocument>(OAuthTokens.CollectionName);
+        await tokens.UpdateManyAsync(t => t.ConnectionId == id, Builders<OAuthTokenDocument>.Update.Unset(t => t.FetchPrivate), cancellationToken: Ct);
+        await ConnectionDocs(user).UpdateOneAsync(c => c.Id == id, Builders<ConnectionDocument>.Update.Unset(c => c.FetchPublicKey).Unset(c => c.FetchSlot), cancellationToken: Ct);
+
+        var (access, _) = await PairAsync(await flow.RefreshAsync(refresh));
+
+        Assert.NotNull((await ConnectionDocs(user).Find(c => c.Id == id).FirstAsync(Ct)).FetchPublicKey);
+        Assert.Equal(Locked, await ConnectionShAsync(api, id, access, Fetch));
+
+        await OpenSettingsAsync(user);
+
+        Assert.Contains(PastTheSites, await ConnectionShAsync(api, id, access, Fetch), StringComparison.Ordinal);
+    }
+}

@@ -122,6 +122,7 @@ builder.Services.AddSingleton<UserCatalog>();
 builder.Services.AddSingleton<DiscreetVaults>();
 builder.Services.AddSingleton<EmbeddingsKeys>();
 builder.Services.AddSingleton<Kumbu.Server.Curl.FetchSites>();
+builder.Services.AddSingleton<Kumbu.Server.Curl.FetchKeys>();
 builder.Services.AddSingleton<Kumbu.Server.Curl.FetchLog>();
 builder.Services.AddSingleton<Kumbu.Server.Curl.SourceConfirmations>();
 // The shell gets a fetcher only with curl on; without one, curl answers that it is switched off.
