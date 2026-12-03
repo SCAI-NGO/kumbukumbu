@@ -848,13 +848,13 @@ describe("peek", () => {
   ])("refuses %s without a request", async (line, said) => {
     const { fetch, posted } = peekApi();
     await open("/Work");
-    // The shell's start reads the last note first; its own requests (the vaults, the favourites) follow it.
-    const url = (c: unknown[]) => String(c[0] instanceof Request ? c[0].url : c[0]);
-    await waitFor(() => expect(fetch.mock.calls.some((c) => url(c).endsWith("/api/account/favourites"))).toBe(true));
-    const before = fetch.mock.calls.length;
+    // The shell's start-up queries (the session, the vaults, the favourites) may still refetch while the line
+    // runs, so this counts only what a peek would ask for: the note, its links, the console.
+    const peekRequests = () =>
+      fetch.mock.calls.filter(([r]) => /^\/api\/(notes|links|backlinks|console)(\/|$)/.test(new URL((r as Request).url).pathname));
     await run(line);
     expect(posted).toEqual([]);
-    expect(fetch.mock.calls.length).toBe(before);
+    expect(peekRequests()).toEqual([]);
     expect(lines()).toEqual(["/Work", `> ${line}`, `! Error: ${said}`]);
   });
 

@@ -303,7 +303,9 @@ public sealed class PdfAnalyses(VaultCatalog catalog, ILogger<PdfAnalyses> log)
     private async Task<HeaderRecord?> ReadHeaderAsync(UnlockedVault vault, byte[] blobId, IClientSessionHandle? session, CancellationToken ct)
     {
         var filter = F.Eq(d => d.Vault, vault.Id) & F.Eq(d => d.BlobId, blobId) & F.Eq(d => d.Part, 0);
-        var doc = await (session is null ? catalog.PdfParts.Find(filter) : catalog.PdfParts.Find(session, filter)).FirstOrDefaultAsync(ct);
+        // Without a snapshot, read at majority: a local read sees a store's transaction before it is majority-committed,
+        // and the snapshot of a TextAsync right after it would then find no analysis yet.
+        var doc = await (session is null ? catalog.PdfParts.WithReadConcern(ReadConcern.Majority).Find(filter) : catalog.PdfParts.Find(session, filter)).FirstOrDefaultAsync(ct);
         if (doc is null) return null;
         try
         {
