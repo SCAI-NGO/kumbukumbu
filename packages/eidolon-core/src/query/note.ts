@@ -10,6 +10,7 @@ const encoder = new TextEncoder();
 
 export class QueryNote {
   private tagList: readonly string[] | undefined;
+  private tagKeySet: ReadonlySet<string> | undefined;
   /** The size in bytes; left out, the UTF-8 length of the text, as a note's is. */
   readonly size: number;
 
@@ -49,5 +50,22 @@ export class QueryNote {
       this.tagList = [...first.values()];
     }
     return this.tagList;
+  }
+
+  /**
+   * Each tag, folded, with every tag it is nested in (#project/kumbu gives #PROJECT and #PROJECT/KUMBU): what
+   * file.hasTag looks a tag up in, folded once rather than for each tag asked.
+   */
+  get tagKeys(): ReadonlySet<string> {
+    if (this.tagKeySet === undefined) {
+      const keys = new Set<string>();
+      for (const tag of this.tags) {
+        const folded = foldCase(tag);
+        for (let slash = folded.indexOf("/"); slash >= 0; slash = folded.indexOf("/", slash + 1)) keys.add(folded.slice(0, slash));
+        keys.add(folded);
+      }
+      this.tagKeySet = keys;
+    }
+    return this.tagKeySet;
   }
 }

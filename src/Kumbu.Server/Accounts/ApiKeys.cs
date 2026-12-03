@@ -170,6 +170,8 @@ public sealed class ApiKeys(IMongoDatabase db, VaultCatalog catalog, TimeProvide
             CreatedAt = Now,
             ExpiresAt = expiresAt,
             MayFetch = mayFetch,
+            // Public, and only what the key itself derives (fetch keys at rest design §2 #3): a device never fetches.
+            FetchPublicKey = kind == ApiKeyKind.Device ? null : Curl.FetchKeys.ApiKeyPublic(id, key),
         };
 
         // The key and its slots in one transaction: a key never exists with only some of its vaults. The session
@@ -275,8 +277,9 @@ public sealed class ApiKeys(IMongoDatabase db, VaultCatalog catalog, TimeProvide
 
     /// <summary>
     /// Switches "May fetch from the web" for one of the user's keys (named sources and curl design §3.4): a plain field of
-    /// the document, which the fetcher reads on every fetch, so the key needs no renewal either way. False if the user has
-    /// no such key that isn't revoked; an <see cref="ArgumentException"/> for a device key, which never fetches.
+    /// the document, which the fetcher reads on every fetch, so the key needs no renewal either way. Off takes the key's
+    /// slot of her fetch key with it; on, the caller settles her fetch keys, which wraps it (<see cref="Curl.FetchKeys.SettleAsync"/>).
+    /// False if the user has no such key that isn't revoked; an <see cref="ArgumentException"/> for a device key, which never fetches.
     /// </summary>
     public async Task<bool> SetMayFetchAsync(User user, byte[] userKey, string keyId, bool mayFetch, CancellationToken ct)
     {
@@ -293,7 +296,7 @@ public sealed class ApiKeys(IMongoDatabase db, VaultCatalog catalog, TimeProvide
             return false;
         }
 
-        var update = mayFetch ? Builders<ApiKeyDocument>.Update.Set(k => k.MayFetch, true) : Builders<ApiKeyDocument>.Update.Unset(k => k.MayFetch);
+        var update = mayFetch ? Builders<ApiKeyDocument>.Update.Set(k => k.MayFetch, true) : Builders<ApiKeyDocument>.Update.Unset(k => k.MayFetch).Unset(k => k.FetchSlot);
         return (await Keys.UpdateOneAsync(k => k.Id == keyId && k.User == user.Id && k.RevokedAt == null, update, cancellationToken: ct)).MatchedCount > 0;
     }
 
@@ -703,6 +706,16 @@ public sealed class ApiKeyDocument
     /// each fetch, no key. Never for a device (<see cref="ApiKeys.SetMayFetchAsync"/>, <see cref="Curl.Fetcher"/>).</summary>
     [BsonElement("mayFetch"), BsonIgnoreIfDefault]
     public bool MayFetch { get; set; }
+
+    /// <summary>The public key of the key pair derived from the API key (fetch keys at rest design §2 #3), in the clear:
+    /// set at creation, or for a key from before 1.0.0 at its first fetch; null for a device.</summary>
+    [BsonElement("fetchPublicKey"), BsonIgnoreIfNull]
+    public byte[]? FetchPublicKey { get; set; }
+
+    /// <summary>Her fetch key, wrapped to <see cref="FetchPublicKey"/> (<see cref="Curl.FetchKeys"/>): only while
+    /// <see cref="MayFetch"/> is on.</summary>
+    [BsonElement("fetchSlot"), BsonIgnoreIfNull]
+    public byte[]? FetchSlot { get; set; }
 }
 
 public sealed class ApiKeyNameTakenException(string name) : Exception($"You already have an API key or connection named '{name}'.");

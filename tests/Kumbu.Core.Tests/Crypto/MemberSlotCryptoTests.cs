@@ -167,4 +167,42 @@ public class MemberSlotCryptoTests
     private const string VectorSlot =
         "01042869c8078bf995aa0339d502e60977bb78c32aa727c4ed2c3f3dc7b15021144a7a679a70591ea329a1a902398e111751e6b2ce0796b06d0a0d73bc0590e6aaac0124294930c8be17eb855e254a027772f2489b6817e79293b20077b4152d204d8bd41b7e746dd5f6bd343200861709774336094b959ac100702415f49d";
     private const string VectorVaultKey = "5bd5416be78c9f5c9da1410840af32ceb8fd82c17e4c7989aaeb573798aa41f6";
+
+    [Fact]
+    public void A_slot_of_another_kind_opens_only_as_that_kind()
+    {
+        using var app = MemberSlotCrypto.NewKeyPair();
+        var slot = MemberSlotCrypto.WrapFor("kumbu/v1/fetch-slot", MemberSlotCrypto.PublicOf(app), VaultKey, Aad);
+
+        Assert.Equal(VaultKey, MemberSlotCrypto.UnwrapFor("kumbu/v1/fetch-slot", app, slot, Aad));
+        Assert.ThrowsAny<CryptographicException>(() => MemberSlotCrypto.Unwrap(app, slot, Aad));
+        Assert.ThrowsAny<CryptographicException>(() => MemberSlotCrypto.UnwrapFor("kumbu/v1/fetch-slot", app, MemberSlotCrypto.Wrap(MemberSlotCrypto.PublicOf(app), VaultKey, Aad), Aad));
+    }
+
+    [Fact]
+    public void A_private_scalar_kept_away_is_the_same_key_pair_again()
+    {
+        using var pair = MemberSlotCrypto.NewKeyPair();
+        var scalar = MemberSlotCrypto.PrivateOf(pair);
+
+        using var again = MemberSlotCrypto.FromPrivate(scalar);
+
+        Assert.Equal(32, scalar.Length);
+        Assert.Equal(MemberSlotCrypto.PublicOf(pair), MemberSlotCrypto.PublicOf(again));
+        Assert.Equal(VaultKey, MemberSlotCrypto.Unwrap(again, MemberSlotCrypto.Wrap(MemberSlotCrypto.PublicOf(pair), VaultKey, Aad), Aad));
+    }
+
+    [Fact]
+    public void Only_a_scalar_of_the_curve_makes_a_key_pair()
+    {
+        var order = Convert.FromHexString("FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551");
+        var belowOrder = (byte[])order.Clone();
+        belowOrder[^1]--;
+
+        Assert.False(MemberSlotCrypto.IsScalar(new byte[32]));
+        Assert.False(MemberSlotCrypto.IsScalar(order));
+        Assert.False(MemberSlotCrypto.IsScalar(new byte[31]));
+        Assert.True(MemberSlotCrypto.IsScalar(belowOrder));
+        Assert.ThrowsAny<CryptographicException>(() => MemberSlotCrypto.FromPrivate(order));
+    }
 }

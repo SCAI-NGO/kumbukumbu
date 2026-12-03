@@ -106,7 +106,7 @@ public static class ConnectionApi
     /// </summary>
     private static async Task<Ok<ConsentDecisionView>> DecideAsync(
         string id, ConsentDecisionRequest body, HttpContext http, RequestCaller caller, AuthorizationRequests requests, OAuthClients clients, OAuthTokens tokens,
-        Connections connections, VaultCatalog catalog, IOptions<KumbuOptions> options, TimeProvider time, ILoggerFactory logs, CancellationToken ct)
+        Connections connections, VaultCatalog catalog, Curl.FetchKeys fetchKeys, IOptions<KumbuOptions> options, TimeProvider time, ILoggerFactory logs, CancellationToken ct)
     {
         // Allow authorises an app, so it needs the password window; Deny is cleaning up and is never asked.
         if (body.Allow) Security.RequirePasswordWindow(caller);
@@ -161,6 +161,9 @@ public static class ConnectionApi
         // After the code's commit, before the app sees it: the app's first fetch finds the switch as she left it.
         // With curl off the switch isn't shown, so an "on" is no one's choice (audit 0.8.0, L8-17).
         if (body.MayFetch is { } mayFetch && (!mayFetch || FetchSitesApi.CurlOn(http))) await connections.SetMayFetchAsync(caller.User!, request.ConnectionId!, mayFetch, ct);
+        // The code carries a new key pair, and the connection lost its slot to the old one: wrapped again to the new one
+        // here, while the session holds her fetch key (fetch keys at rest design §3).
+        await fetchKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
 
         // After the commit: should this fail, the code is never seen and expires harmlessly within 60 s.
         await clients.MarkAuthorisedAsync(request.ClientId, ct);
@@ -258,13 +261,15 @@ public static class ConnectionApi
             : throw ApiErrors.NotFound(NoSuchConnection);
     }
 
-    private static async Task<NoContent> SetMayFetchAsync(string id, MayFetchRequest body, HttpContext http, RequestCaller caller, Connections connections, CancellationToken ct)
+    private static async Task<NoContent> SetMayFetchAsync(
+        string id, MayFetchRequest body, HttpContext http, RequestCaller caller, Connections connections, Curl.FetchKeys fetchKeys, CancellationToken ct)
     {
         if (body.MayFetch && !FetchSitesApi.CurlOn(http)) throw ApiErrors.NotFound(FetchSitesApi.CurlOffSentence);
         if (body.MayFetch) Security.RequirePasswordWindow(caller);
-        return !await IsOnlyHiddenAsync(id, caller, connections, ct) && await connections.SetMayFetchAsync(caller.User!, id, body.MayFetch, ct)
-            ? TypedResults.NoContent()
-            : throw ApiErrors.NotFound(NoSuchConnection);
+        if (await IsOnlyHiddenAsync(id, caller, connections, ct) || !await connections.SetMayFetchAsync(caller.User!, id, body.MayFetch, ct)) throw ApiErrors.NotFound(NoSuchConnection);
+        // As for a key: switched on, its slot is wrapped here, to the key pair its tokens carry.
+        if (body.MayFetch) await fetchKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
+        return TypedResults.NoContent();
     }
 
     /// <summary>Whether the user's connection <paramref name="id"/> covers only vaults the session hides, so that it

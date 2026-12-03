@@ -68,6 +68,8 @@ public sealed class SourceConfirmationTests(KumbuAppFactory app) : IAsyncDisposa
         Assert.Equal(HttpStatusCode.Created, added.StatusCode);
         var (key, _) = await api.Services.GetRequiredService<ApiKeys>().CreateAsync(
             bob.User, bob.UserKey, DateTime.UtcNow, "agent", new Dictionary<string, KeyRight> { [vaultId] = KeyRight.Write }, Ct, mayFetch: true);
+        // As the endpoint that makes a key does: its slot of Bob's fetch key.
+        await api.Services.GetRequiredService<Kumbu.Server.Curl.FetchKeys>().SettleAsync(bob.User.Id, bob.UserKey, Ct);
         return (ann, bob, key);
     }
 

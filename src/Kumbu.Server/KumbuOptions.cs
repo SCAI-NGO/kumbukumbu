@@ -144,8 +144,9 @@ public sealed class CurlOptions
     /// <summary>Fetches running at once on the server (<c>KUMBU_CURL_SERVER</c>).</summary>
     public int Server { get; set; } = 16;
 
-    /// <summary>The curl key (<c>KUMBU_CURL_KEY</c>): 32 random bytes in base64, which seal the people's sites. It is not in
-    /// the database, so a dump of it alone opens no key.</summary>
+    /// <summary>The curl key (<c>KUMBU_CURL_KEY</c>): 32 random bytes in base64, which seal the fetch log's entries without a
+    /// vault and the confirmations of sources, and open the 0.8.0 preview's sites until they move under their person's fetch
+    /// key. It is not in the database.</summary>
     public string? Key { get; set; }
 
     /// <summary>In place of <see cref="Key"/>: a file holding it, e.g. a Docker secret (<c>KUMBU_CURL_KEY_FILE</c>).</summary>

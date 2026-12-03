@@ -203,12 +203,13 @@ public sealed class Connections(IMongoDatabase db, VaultCatalog catalog, TimePro
     }
 
     /// <summary>Switches "May fetch from the web" for one of the user's connections (named sources and curl design §3.4): a
-    /// plain field, read on every fetch, so the app needs no reconnect. False if the user has no such connection that isn't
-    /// revoked.</summary>
+    /// plain field, read on every fetch, so the app needs no reconnect. Off takes the connection's slot of her fetch key with
+    /// it; on, the caller settles her fetch keys, which wraps it (<see cref="Curl.FetchKeys.SettleAsync"/>). False if the user
+    /// has no such connection that isn't revoked.</summary>
     public async Task<bool> SetMayFetchAsync(User user, string id, bool mayFetch, CancellationToken ct)
     {
         await EnsureReadyAsync(ct);
-        var update = mayFetch ? Builders<ConnectionDocument>.Update.Set(c => c.MayFetch, true) : Builders<ConnectionDocument>.Update.Unset(c => c.MayFetch);
+        var update = mayFetch ? Builders<ConnectionDocument>.Update.Set(c => c.MayFetch, true) : Builders<ConnectionDocument>.Update.Unset(c => c.MayFetch).Unset(c => c.FetchSlot);
         return (await Docs.UpdateOneAsync(c => c.Id == id && c.User == user.Id && c.RevokedAt == null, update, cancellationToken: ct)).MatchedCount > 0;
     }
 
@@ -782,6 +783,16 @@ public sealed class ConnectionDocument
     /// each fetch, no key, so switching it needs no new tokens (<see cref="Connections.SetMayFetchAsync"/>).</summary>
     [BsonElement("mayFetch"), BsonIgnoreIfDefault]
     public bool MayFetch { get; set; }
+
+    /// <summary>The public key of its current token family's key pair (fetch keys at rest design §2 #3), in the clear: set
+    /// at every code, exchange and refresh from the private key the tokens carry; whenever it changes, the slot goes.</summary>
+    [BsonElement("fetchPublicKey"), BsonIgnoreIfNull]
+    public byte[]? FetchPublicKey { get; set; }
+
+    /// <summary>Her fetch key, wrapped to <see cref="FetchPublicKey"/> (<see cref="Curl.FetchKeys"/>): only while
+    /// <see cref="MayFetch"/> is on.</summary>
+    [BsonElement("fetchSlot"), BsonIgnoreIfNull]
+    public byte[]? FetchSlot { get; set; }
 }
 
 public sealed class ConnectionNameTakenException(string name) : Exception($"You already have an API key or connection named '{name}'.");

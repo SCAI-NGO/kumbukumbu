@@ -138,6 +138,9 @@ public sealed class ApiKeyCredential(string keyId, string apiKey, bool device = 
     /// <summary>One of the user's devices holds the key (<see cref="Accounts.ApiKeyKind.Device"/>): it never publishes.</summary>
     public bool Device => device;
 
+    /// <summary>The key itself, for the one thing derived from it beyond its slots: its fetch key pair (<see cref="Curl.FetchKeys"/>).</summary>
+    internal string Secret => apiKey;
+
     /// <summary>A device's slots never carry "May publish"; one planted into them counts for nothing.</summary>
     public async Task<IReadOnlyList<VaultAccess>> OpenAsync(VaultCatalog catalog, CancellationToken ct)
     {
@@ -163,6 +166,11 @@ public sealed class ConnectionCredential(string connectionId, string tokenId, st
     private IReadOnlyList<VaultAccess>? _opened;
 
     public string ConnectionId => connectionId;
+
+    /// <summary>The access token's record and the token, for the fetch key pair its record carries (<see cref="Curl.FetchKeys"/>).</summary>
+    internal string TokenId => tokenId;
+
+    internal string Secret => token;
 
     public async Task<IReadOnlyList<VaultAccess>> OpenAsync(VaultCatalog catalog, CancellationToken ct) =>
         _opened ??= await catalog.OpenForConnectionAsync(connectionId, tokenId, token, ct);
