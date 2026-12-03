@@ -1,7 +1,7 @@
 # 0060. The server fetches only from sites a person allowed, with that person's own keys
 
 - **Date:** 2026-11-30
-- **Status:** Accepted; superseded in part by [0070](0070-a-persons-fetch-sites-open-only-with-her-own-credentials.md) where the sites are sealed under the curl key
+- **Status:** Accepted; superseded in part by [0071](0071-a-persons-fetch-sites-open-only-with-her-own-credentials.md) where the sites are sealed under the curl key
 - **Decided by:** Chris, with Claude
 - **Spec:** [Named sources and `sh curl`](../superpowers/specs/2026-11-30-named-sources-and-curl-design.md)
 

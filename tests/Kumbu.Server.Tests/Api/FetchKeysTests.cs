@@ -13,7 +13,7 @@ using MongoDB.Driver;
 
 namespace Kumbu.Server.Tests.Api;
 
-/// <summary>Fetch keys unreadable at rest (fetch keys at rest design, ADR 0070): her sites under her fetch key, which her
+/// <summary>Fetch keys unreadable at rest (fetch keys at rest design, ADR 0071): her sites under her fetch key, which her
 /// sessions open with the user key and each app that may fetch with its own slot; the preview's sites move at her next visit.</summary>
 [Collection("app")]
 public sealed class FetchKeysTests(KumbuAppFactory app) : IAsyncDisposable

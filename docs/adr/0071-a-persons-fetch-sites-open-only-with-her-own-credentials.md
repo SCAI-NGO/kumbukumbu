@@ -1,4 +1,4 @@
-# 0070. A person's fetch sites open only with her own credentials
+# 0071. A person's fetch sites open only with her own credentials
 
 - **Date:** 2026-12-02
 - **Status:** Accepted

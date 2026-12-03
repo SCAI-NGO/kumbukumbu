@@ -74,7 +74,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0057](0057-the-agents-replace-is-the-web-apps-replace-across-notes.md) | The agents' replace is the web app's replace across notes | Accepted |
 | [0058](0058-a-table-computes-columns-in-bases-language-and-writes-their-values-into-its-cells.md) | A table computes columns in Bases' language, and writes their values into its cells | Accepted |
 | [0059](0059-python-runs-in-a-worker-that-connects-nowhere.md) | Python in a note runs in the browser, in a Worker that connects nowhere | Accepted |
-| [0060](0060-the-server-fetches-only-from-sites-a-person-allowed.md) | The server fetches only from sites a person allowed, with that person's own keys | Superseded in part by [0070](0070-a-persons-fetch-sites-open-only-with-her-own-credentials.md) |
+| [0060](0060-the-server-fetches-only-from-sites-a-person-allowed.md) | The server fetches only from sites a person allowed, with that person's own keys | Superseded in part by [0071](0071-a-persons-fetch-sites-open-only-with-her-own-credentials.md) |
 | [0061](0061-write-keeps-data-files-as-text.md) | `write` keeps data files as text, besides notes | Accepted |
 | [0062](0062-edit-appends-lines-to-a-data-file.md) | `edit` appends lines to a data file | Accepted |
 | [0063](0063-a-query-view-keeps-its-chart-in-a-chart-key.md) | A query view keeps its chart in a `chart` key of the view | Accepted |
@@ -84,6 +84,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0067](0067-a-source-someone-else-wrote-runs-once-its-runner-confirmed-it.md) | A source someone else wrote runs only once the person running it confirmed that version | Accepted |
 | [0068](0068-a-fetch-without-a-vault-is-its-own-apps.md) | A fetch without a vault is seen by its own app and the person's session | Accepted |
 | [0069](0069-turned-down-synthesis-links-are-marked-not-left-as-proposed.md) | Turned-down synthesis links are marked, not left as proposed | Accepted |
-| [0070](0070-a-persons-fetch-sites-open-only-with-her-own-credentials.md) | A person's fetch sites open only with her own credentials | Accepted |
+| [0070](0070-the-device-key-at-rest-is-left-to-obsidian-for-1-0.md) | The device key at rest is left to Obsidian for 1.0 | Accepted |
+| [0071](0071-a-persons-fetch-sites-open-only-with-her-own-credentials.md) | A person's fetch sites open only with her own credentials | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

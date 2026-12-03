@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-02
 - **Decided by:** Chris, with Claude (thread "Encrypt fetch keys at rest"; the promise of ADR 0060 and the 0.8.0 release notes)
-- **ADR:** [0070](../../adr/0070-a-persons-fetch-sites-open-only-with-her-own-credentials.md), superseding the storage part of [0060](../../adr/0060-the-server-fetches-only-from-sites-a-person-allowed.md)
+- **ADR:** [0071](../../adr/0071-a-persons-fetch-sites-open-only-with-her-own-credentials.md), superseding the storage part of [0060](../../adr/0060-the-server-fetches-only-from-sites-a-person-allowed.md)
 - **Builds on:** [Named sources and `sh curl`](2026-11-30-named-sources-and-curl-design.md) §3.2, §3.4
 
 ## 1. Scope
