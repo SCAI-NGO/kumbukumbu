@@ -1330,12 +1330,7 @@ export function uniqueKey(v: Value): string {
 
 // A tag holds its nested tags: "project" finds #project/kumbu, not #projects.
 function hasTag(note: QueryNote, tag: string): boolean {
-  const wanted = foldCase(`#${tag.replace(/^#+/, "")}`);
-  const nested = `${wanted}/`;
-  return note.tags.some((t) => {
-    const folded = foldCase(t);
-    return folded === wanted || folded.startsWith(nested);
-  });
+  return note.tagKeys.has(foldCase(`#${tag.replace(/^#+/, "")}`));
 }
 
 function inFolder(path: string, folder: string): boolean {
