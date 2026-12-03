@@ -49,7 +49,8 @@ describe("the Me window", () => {
     await userEvent.click(within(tabs).getByRole("link", { name: "Callouts" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/me/callouts"));
     expect(router.state.historyAction).toBe("REPLACE");
-    expect(within(tabs).getByRole("link", { name: "Callouts" })).toHaveAttribute("aria-current", "page");
+    // The router's state moves at once, the window renders the navigation later.
+    await waitFor(() => expect(within(tabs).getByRole("link", { name: "Callouts" })).toHaveAttribute("aria-current", "page"));
 
     // One history entry for the whole window: Back leaves it.
     await act(() => router.navigate(-1));

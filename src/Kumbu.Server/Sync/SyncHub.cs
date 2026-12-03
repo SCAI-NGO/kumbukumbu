@@ -899,10 +899,7 @@ public sealed class SyncHub(VaultCatalog catalog, ApiKeys keys, Sessions session
                     if (_presence.TryRemove(key, out var message) && _vaults.ContainsKey(key.Vault) && !await SendAsync(message, ct)) return;
                 }
 
-                while (_notices.TryDequeue(out var notice))
-                {
-                    if (!await SendAsync(notice, ct)) return;
-                }
+                if (!await SendNoticesAsync(ct)) return;
 
                 if (!await SendRenamedAsync(ct)) return;
 
@@ -929,26 +926,34 @@ public sealed class SyncHub(VaultCatalog catalog, ApiKeys keys, Sessions session
             return true;
         }
 
+        /// <summary>Each notice taken from the queue under the send lock: a close coming meanwhile finds it either sent or
+        /// still queued, and then sends it before its close frame (<see cref="CloseAsync"/>).</summary>
+        private async Task<bool> SendNoticesAsync(CancellationToken ct)
+        {
+            while (!_notices.IsEmpty)
+            {
+                await _sending.WaitAsync(ct);
+                try
+                {
+                    if (!_notices.TryDequeue(out var notice)) return true;
+                    if (!await SendLockedAsync(notice, ct)) return false;
+                }
+                finally
+                {
+                    _sending.Release();
+                }
+            }
+
+            return true;
+        }
+
         /// <summary>False once the socket can't be sent to any more.</summary>
         private async Task<bool> SendAsync(string message, CancellationToken ct)
         {
             await _sending.WaitAsync(ct);
             try
             {
-                if (socket.State != WebSocketState.Open) return false;
-                using var send = CancellationTokenSource.CreateLinkedTokenSource(ct, _sends.Token);
-                send.CancelAfter(SendTimeout);
-                try
-                {
-                    await Observed(socket.SendAsync(Encoding.UTF8.GetBytes(message), WebSocketMessageType.Text, endOfMessage: true, send.Token)).WaitAsync(send.Token);
-                    return true;
-                }
-                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-                {
-                    // Timed out, or the connection is being closed: a send that can't finish leaves the socket unusable.
-                    socket.Abort();
-                    return false;
-                }
+                return await SendLockedAsync(message, ct);
             }
             finally
             {
@@ -956,8 +961,28 @@ public sealed class SyncHub(VaultCatalog catalog, ApiKeys keys, Sessions session
             }
         }
 
+        /// <summary><see cref="SendAsync"/>, its caller holding the send lock.</summary>
+        private async Task<bool> SendLockedAsync(string message, CancellationToken ct)
+        {
+            if (socket.State != WebSocketState.Open) return false;
+            using var send = CancellationTokenSource.CreateLinkedTokenSource(ct, _sends.Token);
+            send.CancelAfter(SendTimeout);
+            try
+            {
+                await Observed(socket.SendAsync(Encoding.UTF8.GetBytes(message), WebSocketMessageType.Text, endOfMessage: true, send.Token)).WaitAsync(send.Token);
+                return true;
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                // Timed out, or the connection is being closed: a send that can't finish leaves the socket unusable.
+                socket.Abort();
+                return false;
+            }
+        }
+
         /// <summary>Bounded: a send under way is cancelled first, and a socket that won't take the close frame in time is
-        /// aborted. <paramref name="last"/>: a frame sent just before the close, instead of anything still queued.</summary>
+        /// aborted. The notices still queued go out before the close (a recovery tells the mirror, then ends the session),
+        /// and <paramref name="last"/>, a frame sent just before it, after them; the hints and presence still queued don't.</summary>
         public async Task CloseAsync(WebSocketCloseStatus status, string reason, string? last = null)
         {
             lock (_gate)
@@ -981,9 +1006,17 @@ public sealed class SyncHub(VaultCatalog catalog, ApiKeys keys, Sessions session
                 if (socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
                 {
                     using var timeout = new CancellationTokenSource(CloseTimeout);
-                    if (last is not null && socket.State == WebSocketState.Open)
+                    if (socket.State == WebSocketState.Open)
                     {
-                        await Observed(socket.SendAsync(Encoding.UTF8.GetBytes(last), WebSocketMessageType.Text, endOfMessage: true, timeout.Token)).WaitAsync(timeout.Token);
+                        while (_notices.TryDequeue(out var notice))
+                        {
+                            await Observed(socket.SendAsync(Encoding.UTF8.GetBytes(notice), WebSocketMessageType.Text, endOfMessage: true, timeout.Token)).WaitAsync(timeout.Token);
+                        }
+
+                        if (last is not null)
+                        {
+                            await Observed(socket.SendAsync(Encoding.UTF8.GetBytes(last), WebSocketMessageType.Text, endOfMessage: true, timeout.Token)).WaitAsync(timeout.Token);
+                        }
                     }
 
                     await socket.CloseOutputAsync(status, reason, timeout.Token).WaitAsync(timeout.Token);

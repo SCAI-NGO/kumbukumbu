@@ -63,7 +63,7 @@ It runs on each caret move, after the typing pauses as the live preview does, ov
 
 ### 3.4 The toolbar
 
-Both toolbars get two buttons, **Table** (lucide `Table`) and **Formula** (lucide `Sigma`): the editor toolbar above the text from 1024 px (toolbars spec, PR #384) in its Insert group after Code block, so they fold into ⋯ with it; and the phone's bottom bar (`MarkdownToolbar.tsx`) before Insert template. Each does both jobs:
+Both toolbars get two buttons, **Table** (lucide `Table`) and **Formula** (lucide `Sigma`): the editor toolbar above the text from 1024 px (toolbars spec, PR #384) in its Insert group after Code block, where they stay after the rest of Insert and Blocks have folded into ⋯ (toolbars spec §3, changed 2026-12-02); and the phone's bottom bar (`MarkdownToolbar.tsx`) before Insert template. Each does both jobs:
 
 - **Caret in a block of its kind**: the button is highlighted (`bg-accent/15`, `aria-pressed`) and its label is "Edit table" / "Edit formula". Pressed, the editor opens on that block.
 - **Elsewhere**: its label is "Insert table" / "Insert formula", and the editor opens on a new block (§4.3, §5.4); Done inserts it, Cancel inserts nothing.

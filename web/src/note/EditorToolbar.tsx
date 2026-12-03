@@ -42,7 +42,7 @@ import { calloutIcon, calloutName } from "./calloutIcons";
 import { calloutTypes } from "./callouts";
 import { addFrontmatter, clearFormatting, formatState, setHeading, toggleBlock, toggleCallout, toggleCodeBlock, toggleInline, toggleLink, type Block, type Inline } from "./format";
 import { apply, type Edit } from "./textEdit";
-import { fold, type Group } from "./toolbarGroups";
+import { fold, shownIn, type Group } from "./toolbarGroups";
 
 /** A shortcut: Ctrl (⌘ on a Mac), with Shift or Alt (⌥) or neither, and the key by its place (`code`), so that it holds on every layout. */
 type Keys = { shift?: boolean; alt?: boolean; code: string; key: string };
@@ -148,7 +148,8 @@ const Kbd = ({ keys }: { keys: Keys }) => <kbd className="font-sans text-xs text
  * The editor toolbar above the note in Write mode (toolbars spec §3): History, Heading ▾, Inline, Blocks with Callout ▾,
  * Insert, Cleanup, and Focus mode at the end. Every button writes plain Markdown and is a toggle; each shows whether its
  * format is on at the caret, and has a shortcut, in its tooltip, that works while the caret is in the note. Where the row
- * is too narrow, Cleanup, Insert, Blocks and Inline fold into ⋯ in that order; History and Heading stay.
+ * is too narrow, Cleanup, Insert's Attachment, Code block and Add properties, Blocks, Table and Formula, and Inline fold
+ * into ⋯ in that order; History and Heading stay.
  */
 export default function EditorToolbar({
   textarea,
@@ -282,6 +283,11 @@ export default function EditorToolbar({
         ...(onAttach ? [{ label: "Attachment", icon: Paperclip, onSelect: onAttach, needsConnection: true, after: <Kbd keys={attachKeys} /> }] : []),
         { label: "Code block" + on(state?.codeBlock), icon: SquareCode, onSelect: () => change(toggleCodeBlock), after: <Kbd keys={codeBlockKeys} /> },
         ...(bare ? [{ label: "Add properties", icon: ListPlus, onSelect: () => change(addFrontmatter), after: <Kbd keys={propertiesKeys} /> }] : []),
+      ],
+    },
+    editors: {
+      heading: "Insert",
+      items: [
         ...blockButtons.map((b) => ({
           label: `${here[b.kind] ? "Edit" : "Insert"} ${b.noun}`,
           icon: b.icon,
@@ -353,6 +359,10 @@ export default function EditorToolbar({
         {onAttach && <ToolButton name="Attachment" keys={attachKeys} icon={Paperclip} onClick={onAttach} />}
         <ToolButton name="Code block" keys={codeBlockKeys} icon={SquareCode} active={!!state?.codeBlock} onClick={() => change(toggleCodeBlock)} />
         {bare && <ToolButton name="Add properties" keys={propertiesKeys} icon={ListPlus} onClick={() => change(addFrontmatter)} />}
+      </>
+    ),
+    editors: (
+      <>
         {blockButtons.map((b) => (
           <BlockButton key={b.kind} name={`${here[b.kind] ? "Edit" : "Insert"} ${b.noun}`} here={here[b.kind]} icon={b.icon} onClick={() => onBlock(b.kind)} />
         ))}
@@ -363,20 +373,29 @@ export default function EditorToolbar({
   };
 
   const { shown, folded } = fold(width);
+  // Insert's two parts are one group on the row, and one section in ⋯.
+  const visible = [...new Set(shown.map(shownIn))];
+  const sections = folded
+    .filter((g) => g !== "editors" || !folded.includes("insert"))
+    .map((g) =>
+      g === "insert" && folded.includes("editors") ? { heading: "Insert", items: [...menuItems.insert.items, ...menuItems.editors.items] } : menuItems[g as keyof typeof menuItems],
+    );
   return (
     <div ref={row} role="toolbar" aria-label="Formatting" className="flex flex-none items-center border-b border-line bg-bg px-2 py-1">
-      {shown.map((g, i) => (
+      {visible.map((g, i) => (
         <Fragment key={g}>
           {i > 0 && <span aria-hidden className="mx-1 h-5 w-px flex-none bg-line" />}
           <div role="group" aria-label={g[0].toUpperCase() + g.slice(1)} className="flex flex-none items-center">
-            {parts[g]}
+            {shown.filter((part) => shownIn(part) === g).map((part) => (
+              <Fragment key={part}>{parts[part]}</Fragment>
+            ))}
           </div>
         </Fragment>
       ))}
       {folded.length > 0 && (
         <>
           <span aria-hidden className="mx-1 h-5 w-px flex-none bg-line" />
-          <Menu label="More formatting" title="More formatting" items={[]} sections={folded.map((g) => menuItems[g as keyof typeof menuItems])} placement="below" className={buttonClass}>
+          <Menu label="More formatting" title="More formatting" items={[]} sections={sections} placement="below" className={buttonClass}>
             <Ellipsis size={17} aria-hidden />
           </Menu>
         </>

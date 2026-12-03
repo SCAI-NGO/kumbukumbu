@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# `pnpm e2e`, `pnpm e2e:0.5.0` and `pnpm e2e:0.6.0`: the stack up, Playwright with the given arguments, the stack
+# `pnpm e2e` and the version scripts: the stack up, Playwright with the given arguments, the stack
 # down again. Two phases, so a failure in the parallel tests doesn't skip the serial ones: first setup, mcp, desktop
 # and phone, then serial and serial-phone on the same setup. Exits with Playwright's worse exit code.
 set -uo pipefail
