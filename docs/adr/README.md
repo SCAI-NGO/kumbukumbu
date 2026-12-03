@@ -84,5 +84,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0067](0067-a-source-someone-else-wrote-runs-once-its-runner-confirmed-it.md) | A source someone else wrote runs only once the person running it confirmed that version | Accepted |
 | [0068](0068-a-fetch-without-a-vault-is-its-own-apps.md) | A fetch without a vault is seen by its own app and the person's session | Accepted |
 | [0069](0069-turned-down-synthesis-links-are-marked-not-left-as-proposed.md) | Turned-down synthesis links are marked, not left as proposed | Accepted |
+| [0070](0070-the-device-key-at-rest-is-left-to-obsidian-for-1-0.md) | The device key at rest is left to Obsidian for 1.0 | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.
