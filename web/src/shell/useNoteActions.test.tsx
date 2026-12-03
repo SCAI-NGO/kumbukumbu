@@ -27,6 +27,7 @@ const ORIGINAL = "---\nwhen: 2026-11-20\ntags: [plan]\n---\n# inbox\n\nText.";
 const note = (path: string) => ({ name: path.split("/").at(-1)!, path, size: 10 });
 const tree = (vault: string) => ({ damaged: 0, root: { name: vault, path: `/${vault}`, folders: [], notes: [note(`/${vault}/inbox.md`)] } });
 const notePath = (r: Request) => decodeURIComponent(new URL(r.url).pathname.slice("/api/notes".length));
+const publication = (link: string) => ({ path: "/Work/inbox.md", snapshotAt: "2026-11-18T09:00:00Z", older: false, changedAt: null, publishedBy: "you", link });
 const view = (path: string, content: string, version: string) => ({ path, content, version, lastWriter: "ada", lastWriteAt: "2026-11-18T09:00:00Z" });
 
 /**
@@ -39,12 +40,16 @@ function server({
   vaults = [{ name: "Work", notes: 1, embeddings: "internal" }] as unknown[],
   content = ORIGINAL,
   publish = false,
+  published = null as string | null,
 } = {}) {
   const state = { content, version: "v1", events: [] as string[], copies: [] as { path: string; body: Record<string, unknown> }[] };
   fakeApi({
     "GET /api/session": () => json(200, { user, previousSignInAt: null, publishEnabled: publish }),
     "GET /api/vaults": () => json(200, vaults),
-    ...(publish ? { "GET /api/vaults/Work/publications": () => json(200, { publications: [], unpublishable: [] }) } : {}),
+    ...(publish || published
+      ? { "GET /api/vaults/Work/publications": () => json(200, { publications: published ? [publication(published)] : [], unpublishable: [] }) }
+      : {}),
+    ...(published ? { "GET /api/publications/Work/inbox.md": () => json(200, publication(published)) } : {}),
     "GET /api/embeddings": () => json(200, []),
     "GET /api/vaults/Work/tree": () => json(200, tree("Work")),
     "GET /api/vaults/Shared/tree": () => json(200, tree("Shared")),
@@ -173,6 +178,36 @@ describe("the note's actions", () => {
       "Flag",
       "Add to calendar…",
     ]);
+  });
+
+  it("copies_the_published_link_of_a_published_note", async () => {
+    server({ publish: true, published: "https://kumbu.example/p/abc123" });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    renderApp("/notes/Work/inbox.md");
+    await screen.findByRole("heading", { name: "inbox" });
+    await openMenu();
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Copy published link" }));
+    expect(writeText).toHaveBeenCalledWith("https://kumbu.example/p/abc123");
+    expect(await screen.findByText("Copied")).toBeInTheDocument();
+  });
+
+  it("offers_no_published_link_for_a_note_not_published_or_while_publishing_is_off", async () => {
+    server({ publish: true });
+    renderApp("/notes/Work/inbox.md");
+    await screen.findByRole("heading", { name: "inbox" });
+    await openMenu();
+    await screen.findByRole("menuitem", { name: "Publish…" });
+    expect(screen.queryByRole("menuitem", { name: "Copy published link" })).not.toBeInTheDocument();
+    cleanup();
+
+    // Switched off, the link reads nothing (publish spec §3.6): the bar offers none either.
+    server({ publish: false, published: "https://kumbu.example/p/abc123" });
+    renderApp("/notes/Work/inbox.md");
+    await screen.findByRole("region", { name: "Publication" });
+    await openMenu();
+    await screen.findByRole("menuitem", { name: "Add to favourites" });
+    expect(screen.queryByRole("menuitem", { name: "Copy published link" })).not.toBeInTheDocument();
   });
 
   it("who_wrote_what_opens_its_window_over_the_note", async () => {

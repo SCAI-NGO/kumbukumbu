@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { CopyPlus, Flag, FolderInput, History, ListPlus, Presentation, Star, TextSearch, Trash2, Users, Waypoints } from "lucide-react";
+import { CopyPlus, Flag, FolderInput, Globe, History, ListPlus, Presentation, Star, TextSearch, Trash2, Users, Waypoints } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { mayChange, useDuplicateNote, useLevel, useNoteText, useTree, useVaults } from "../api/notes";
 import { blameUrl, inVault, publishableAsNote, vaultOf } from "../api/paths";
 import { useOpenNote } from "./openInPane";
-import { usePublications, usePublishEnabled } from "../api/publications";
+import { usePublication, usePublications, usePublishEnabled } from "../api/publications";
 import { useFavourites } from "../api/favourites";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
 import { topDialog } from "../hooks/useDialog";
@@ -104,10 +104,14 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
   // Her marks, which keep working while publishing is switched off (spec §3.6, decision 20), and what is published.
   const publications = usePublications(noteVault?.name ?? "", ownNote).data;
   // Not in Write mode: publishing, as History's restore and Add property, acts on the saved text while unsaved text is on screen.
-  const mayPublish =
-    mode === "read" &&
-    !preview &&
-    ownNote && publishEnabled === true && publications !== undefined && !publications.publications.some((p) => p.path === path) && publishableAsNote(noteVault, path ?? "");
+  const published = !!publications?.publications.some((p) => p.path === path);
+  const mayPublish = mode === "read" && !preview && ownNote && publishEnabled === true && publications !== undefined && !published && publishableAsNote(noteVault, path ?? "");
+  // Its link, as the bar copies it: for the owner only, and only while the server publishes, as switched off the link
+  // reads nothing. The bar's query, so a published note makes no second request; its answer is cached for the bar
+  // whatever the switch says, so the conditions are checked here too.
+  const mayCopyLink = ownNote && published && publishEnabled === true;
+  const link = usePublication(path ?? "", mayCopyLink).data?.link;
+  const publishedLink = mayCopyLink ? link : undefined;
   const marking = useMarking(publications?.publications.map((p) => p.path));
   const publishingActions =
     path && ownNote
@@ -177,6 +181,7 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
         ...(mayPresent ? [{ label: "Start presentation…", icon: Presentation, onSelect: () => present.current(false) }] : []),
         ...(shell.onGraph ? [{ label: "Open graph…", icon: Waypoints, onSelect: () => shell.onGraph!(path) }] : []),
         ...copyItems(path, noteNamesInVault, true, copied.copy),
+        ...(publishedLink ? [{ label: "Copy published link", icon: Globe, onSelect: () => copied.copy(publishedLink) }] : []),
         // Once the list is read: a change before would replace it. The change lets go of the vault's favourites whose note is gone.
         // None for an archived note: the server takes none.
         ...(favourites.ready && !inVault(path).startsWith("_archive/")
