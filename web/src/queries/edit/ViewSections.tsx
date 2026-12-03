@@ -46,6 +46,12 @@ export default function ViewSections({
     moved.current = { column: c!, up: by < 0 };
     set({ order });
   };
+  // Focus stays on the arrow that moved the column; at the end of the list that arrow turns off and would drop the
+  // focus to the page, so the other one takes it.
+  const keepsFocus = (i: number, up: boolean) => {
+    const atEnd = moved.current!.up ? i === 0 : i === columns.length - 1;
+    return up === (moved.current!.up !== atEnd);
+  };
   const add = () => {
     const c = adding.trim();
     if (c === "" || columns.includes(c)) return;
@@ -73,7 +79,7 @@ export default function ViewSections({
                 aria-label={`Move ${c} up`}
                 disabled={i === 0}
                 ref={(el) => {
-                  if (el && moved.current?.column === c && moved.current.up) el.focus();
+                  if (el && moved.current?.column === c && keepsFocus(i, true)) el.focus();
                 }}
                 onClick={() => move(i, -1)}
                 className={iconButton}
@@ -85,7 +91,7 @@ export default function ViewSections({
                 aria-label={`Move ${c} down`}
                 disabled={i === columns.length - 1}
                 ref={(el) => {
-                  if (el && moved.current?.column === c && !moved.current.up) el.focus();
+                  if (el && moved.current?.column === c && keepsFocus(i, false)) el.focus();
                 }}
                 onClick={() => move(i, 1)}
                 className={iconButton}

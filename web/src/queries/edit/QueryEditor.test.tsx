@@ -167,11 +167,22 @@ describe("Edit query: columns, order and limit", () => {
 
   it("moves a column, keeping focus on the button that moved it", async () => {
     const u = userEvent.setup();
+    show(NOTE.replace("    name: Open\n", "    name: Open\n    order:\n      - file.name\n      - status\n      - due\n"));
+    await u.click(screen.getByRole("button", { name: "Move due up" }));
+    expect(within(screen.getByRole("list", { name: "Columns" })).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["file.name", "due", "status"]);
+    expect(screen.getByRole("button", { name: "Move due up" })).toHaveFocus();
+    expect(await yamlTab(u)).toContain("order:\n      - file.name\n      - due\n      - status");
+  });
+
+  it("moves the focus to the other arrow when a column reaches the end, where its own one turns off", async () => {
+    const u = userEvent.setup();
     show(VIEWS);
     await u.click(screen.getByRole("button", { name: "Move status up" }));
     expect(within(screen.getByRole("list", { name: "Columns" })).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["status", "file.name"]);
+    expect(screen.getByRole("button", { name: "Move status up" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Move status down" })).toHaveFocus();
+    await u.click(screen.getByRole("button", { name: "Move status down" }));
     expect(screen.getByRole("button", { name: "Move status up" })).toHaveFocus();
-    expect(await yamlTab(u)).toContain("order:\n      - status\n      - file.name\n");
   });
 
   it("adds a column from the vault's properties", async () => {
