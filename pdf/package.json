@@ -17,15 +17,15 @@
     "eval:figures": "tsc -p tsconfig.eval.json && node eval-dist/eval/figures.js"
   },
   "dependencies": {
-    "@napi-rs/canvas": "1.1.1",
+    "@napi-rs/canvas": "1.2.1",
     "omggif": "1.0.10",
     "pdfjs-dist": "6.5.438"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "@types/omggif": "1.0.5",
     "pdf-lib": "^1.17.1",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   }
 }
