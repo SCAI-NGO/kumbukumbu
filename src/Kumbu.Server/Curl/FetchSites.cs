@@ -47,9 +47,11 @@ public sealed record HeaderInput(string? Id, string Name, string Prefix, string?
     public override string ToString() => $"HeaderInput {{ Id = {Id}, Name = {Name}, Prefix = {Prefix} }}";
 }
 
-/// <summary>A person's sites: none and <paramref name="Unopenable"/> when they are kept but don't open under this server's
-/// curl key; <paramref name="AnyHost"/>, whether she lets her agents fetch from any public site, only where the server offers it.</summary>
-public sealed record FetchSitesState(IReadOnlyList<Site> Sites, bool Unopenable, bool AnyHost);
+/// <summary>A person's sites: none and <paramref name="Unopenable"/> when they are kept but don't open (the preview's under
+/// another curl key, or hers under a fetch key that isn't the one sealing them); none and <paramref name="Locked"/> when they are
+/// sealed under her fetch key and the caller holds none (an app without its slot yet); <paramref name="AnyHost"/>, whether
+/// she lets her agents fetch from any public site, only where the server offers it.</summary>
+public sealed record FetchSitesState(IReadOnlyList<Site> Sites, bool Unopenable, bool AnyHost, bool Locked = false);
 
 /// <summary>A site that breaks a rule of §3.1: the message says which, and never holds a header's value.</summary>
 public sealed class InvalidSiteException(string message) : Exception(message);
@@ -58,11 +60,13 @@ public sealed class InvalidSiteException(string message) : Exception(message);
 public sealed class FetchSitesConflictException() : Exception("Your sites changed elsewhere at the same moment; try again.");
 
 /// <summary>
-/// The sites of a person (named sources and curl design §3.2): one document on her user document, sealed under her key
-/// from the server's curl key (<see cref="CurlKey"/>), hosts as well as headers, since which services someone uses is hers
-/// too. Sealed under the curl key, not the user key, so the fetcher can open them for any session or app of hers. When they
-/// don't open (the curl key changed) there are none: nothing is fetched with half-opened data, and the next site saved
-/// replaces them. The any-host choice is plain: it names nothing.
+/// The sites of a person (named sources and curl design §3.2, fetch keys at rest design §3): one blob on her user document,
+/// sealed under her fetch key (<see cref="FetchKeys"/>), hosts as well as headers, since which services someone uses is hers
+/// too. Her sessions and the apps that may fetch open the fetch key, each with its own credential; the server holds no key
+/// of its own to them. The 0.8.0 preview's sites, sealed under her key from the curl key (<see cref="CurlKey"/>), are read
+/// until they move (<see cref="MoveAsync"/>), and every change writes them under the fetch key. When they don't open there
+/// are none: nothing is fetched with half-opened data, and the next site saved replaces them. The any-host choice is plain:
+/// it names nothing.
 /// </summary>
 public sealed class FetchSites(IMongoDatabase db, CurlKey key, IOptions<KumbuOptions> options, TimeProvider time, ILogger<FetchSites> log)
 {
@@ -84,21 +88,37 @@ public sealed class FetchSites(IMongoDatabase db, CurlKey key, IOptions<KumbuOpt
 
     private IMongoCollection<UserDocument> Users { get; } = db.GetCollection<UserDocument>("users");
 
-    public async Task<FetchSitesState> ReadAsync(string userId, CancellationToken ct)
+    /// <summary>Her sites as <paramref name="fetchKey"/> opens them, the caller's (null for none: <see cref="FetchSitesState.Locked"/>
+    /// once her sites are sealed under her fetch key), or the preview's while they haven't moved.</summary>
+    public async Task<FetchSitesState> ReadAsync(string userId, byte[]? fetchKey, CancellationToken ct)
     {
-        var user = await Users.Find(u => u.Id == userId).Project(u => new { u.FetchSites, u.FetchAnyHost }).FirstOrDefaultAsync(ct);
-        var sites = Open(userId, user?.FetchSites);
-        return new FetchSitesState(sites ?? [], sites is null, options.Value.Curl.AnyHost && user?.FetchAnyHost == true);
+        var user = await Users.Find(u => u.Id == userId).Project(u => new { u.FetchSitesSealed, u.PreviewFetchSites, u.FetchAnyHost }).FirstOrDefaultAsync(ct);
+        var anyHost = options.Value.Curl.AnyHost && user?.FetchAnyHost == true;
+        if (user?.FetchSitesSealed is not null && fetchKey is null) return new FetchSitesState([], false, anyHost, Locked: true);
+        var sites = Open(userId, fetchKey, user?.FetchSitesSealed, user?.PreviewFetchSites);
+        return new FetchSitesState(sites ?? [], sites is null, anyHost);
     }
 
-    /// <summary>The site of hers <paramref name="url"/> matches (<see cref="Match"/>), with the headers to send; null for none.</summary>
-    public async Task<Site?> MatchAsync(string userId, Uri url, CancellationToken ct) => Match((await ReadAsync(userId, ct)).Sites, url);
+    /// <summary>Moves the preview's sites under <paramref name="fetchKey"/>, her fetch key, and removes them (fetch keys at
+    /// rest design §4); true if it did. Sites that don't open under the curl key stay as they are, for the settings to say so.</summary>
+    public async Task<bool> MoveAsync(string userId, byte[] fetchKey, CancellationToken ct)
+    {
+        var f = Builders<UserDocument>.Filter;
+        var stored = await Users.Find(u => u.Id == userId).Project(u => new { u.FetchSitesSealed, u.PreviewFetchSites }).FirstOrDefaultAsync(ct);
+        if (stored?.PreviewFetchSites is not { } preview || stored.FetchSitesSealed is not null || OpenPreview(userId, preview) is not { } sites) return false;
+        var written = await Users.UpdateOneAsync(
+            f.Eq(u => u.Id, userId) & f.Eq(u => u.PreviewFetchSites, preview) & f.Exists(u => u.FetchSitesSealed, false),
+            Write(userId, fetchKey, sites),
+            cancellationToken: ct);
+        return written.MatchedCount == 1;
+    }
 
-    /// <summary>Adds a site; <see cref="InvalidSiteException"/> when it breaks a rule. Over sites that don't open, it is the only one.</summary>
-    public async Task<Site> AddAsync(string userId, SiteInput input, CancellationToken ct)
+    /// <summary>Adds a site under <paramref name="fetchKey"/>, her fetch key; <see cref="InvalidSiteException"/> when it
+    /// breaks a rule. Over sites that don't open, it is the only one.</summary>
+    public async Task<Site> AddAsync(string userId, byte[] fetchKey, SiteInput input, CancellationToken ct)
     {
         var given = Normalise(input);
-        return (await ChangeAsync(userId, sites =>
+        return (await ChangeAsync(userId, fetchKey, sites =>
         {
             if (sites.Count >= MaxSites) throw new InvalidSiteException($"You can keep at most {MaxSites} sites.");
             var site = Build(NewId(16), given, time.GetUtcNow().UtcDateTime, null);
@@ -109,10 +129,10 @@ public sealed class FetchSites(IMongoDatabase db, CurlKey key, IOptions<KumbuOpt
 
     /// <summary>Replaces site <paramref name="id"/>, keeping its id, its time and the values of headers sent without one;
     /// null when there is no such site.</summary>
-    public Task<Site?> EditAsync(string userId, string id, SiteInput input, CancellationToken ct)
+    public Task<Site?> EditAsync(string userId, byte[] fetchKey, string id, SiteInput input, CancellationToken ct)
     {
         var given = Normalise(input);
-        return ChangeAsync(userId, sites =>
+        return ChangeAsync(userId, fetchKey, sites =>
         {
             var index = sites.FindIndex(s => s.Id == id);
             if (index < 0) return (null, null);
@@ -125,8 +145,8 @@ public sealed class FetchSites(IMongoDatabase db, CurlKey key, IOptions<KumbuOpt
     }
 
     /// <summary>Removes site <paramref name="id"/>; false when there is no such site.</summary>
-    public async Task<bool> RemoveAsync(string userId, string id, CancellationToken ct) =>
-        await ChangeAsync(userId, sites => sites.Find(s => s.Id == id) is { } gone ? ([.. sites.Where(s => s != gone)], gone) : (null, null), ct) is not null;
+    public async Task<bool> RemoveAsync(string userId, byte[] fetchKey, string id, CancellationToken ct) =>
+        await ChangeAsync(userId, fetchKey, sites => sites.Find(s => s.Id == id) is { } gone ? ([.. sites.Where(s => s != gone)], gone) : (null, null), ct) is not null;
 
     public async Task SetAnyHostAsync(string userId, bool on, CancellationToken ct) =>
         await Users.UpdateOneAsync(u => u.Id == userId,
@@ -317,17 +337,18 @@ public sealed class FetchSites(IMongoDatabase db, CurlKey key, IOptions<KumbuOpt
 
     /// <summary>Reads, changes and writes her sites, only over what it read: a write between read and write starts it again.
     /// <paramref name="change"/> answers null for nothing to write, or the sites and the site to return.</summary>
-    private async Task<Site?> ChangeAsync(string userId, Func<List<Site>, (List<Site>? Sites, Site? Result)> change, CancellationToken ct)
+    private async Task<Site?> ChangeAsync(string userId, byte[] fetchKey, Func<List<Site>, (List<Site>? Sites, Site? Result)> change, CancellationToken ct)
     {
         var f = Builders<UserDocument>.Filter;
         for (var i = 0; i < Attempts; i++)
         {
-            var stored = await Users.Find(u => u.Id == userId).Project(u => u.FetchSites).FirstOrDefaultAsync(ct);
-            var (sites, result) = change(Open(userId, stored) ?? []);
+            var stored = await Users.Find(u => u.Id == userId).Project(u => new { u.FetchSitesSealed, u.PreviewFetchSites }).FirstOrDefaultAsync(ct);
+            var (sites, result) = change(Open(userId, fetchKey, stored?.FetchSitesSealed, stored?.PreviewFetchSites) ?? []);
             if (sites is null) return null;
+            // Only over what it read, both fields: the preview's sites moved meanwhile are a change like any other.
             var written = await Users.UpdateOneAsync(
-                f.Eq(u => u.Id, userId) & f.Eq(u => u.FetchSites, stored),
-                sites.Count == 0 ? Builders<UserDocument>.Update.Unset(u => u.FetchSites) : Builders<UserDocument>.Update.Set(u => u.FetchSites, Seal(userId, Serialised(sites))),
+                f.Eq(u => u.Id, userId) & f.Eq(u => u.FetchSitesSealed, stored?.FetchSitesSealed) & f.Eq(u => u.PreviewFetchSites, stored?.PreviewFetchSites),
+                Write(userId, fetchKey, sites),
                 cancellationToken: ct);
             if (written.MatchedCount == 1) return result;
         }
@@ -335,17 +356,40 @@ public sealed class FetchSites(IMongoDatabase db, CurlKey key, IOptions<KumbuOpt
         throw new FetchSitesConflictException();
     }
 
-    /// <summary>Her sites; none for none, and null when they don't open (logged by the exception's type only).</summary>
-    private List<Site>? Open(string userId, byte[]? sealedSites)
+    /// <summary>Her sites sealed under her fetch key, none unset; the preview's go with every write.</summary>
+    private static UpdateDefinition<UserDocument> Write(string userId, byte[] fetchKey, List<Site> sites)
     {
-        if (sealedSites is null) return [];
+        var u = Builders<UserDocument>.Update;
+        return (sites.Count == 0 ? u.Unset(d => d.FetchSitesSealed) : u.Set(d => d.FetchSitesSealed, VaultCrypto.Seal(fetchKey, Serialised(sites), Context(userId))))
+            .Unset(d => d.PreviewFetchSites);
+    }
+
+    /// <summary>Her sites: under <paramref name="fetchKey"/> once sealed under it, else the preview's; none for none, and null
+    /// when they don't open (logged by the exception's type only).</summary>
+    private List<Site>? Open(string userId, byte[]? fetchKey, byte[]? sealedSites, byte[]? preview)
+    {
+        if (sealedSites is null) return preview is null ? [] : OpenPreview(userId, preview);
         try
         {
-            return JsonSerializer.Deserialize<List<Site>>(VaultCrypto.Open(key.ForUser(userId), sealedSites, Context(userId))) ?? [];
+            return JsonSerializer.Deserialize<List<Site>>(VaultCrypto.Open(fetchKey ?? throw new CryptographicException("No fetch key."), sealedSites, Context(userId))) ?? [];
         }
         catch (Exception e) when (e is CryptographicException or JsonException)
         {
-            log.LogWarning("The fetch sites of user {UserId} do not open under this server's curl key: {Reason}", userId, e.GetType().Name);
+            log.LogWarning("The fetch sites of user {UserId} do not open under her fetch key: {Reason}", userId, e.GetType().Name);
+            return null;
+        }
+    }
+
+    /// <summary>The preview's sites, under her key from the curl key; null when they don't open, or with curl off.</summary>
+    private List<Site>? OpenPreview(string userId, byte[] preview)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<List<Site>>(VaultCrypto.Open(key.ForUser(userId), preview, Context(userId))) ?? [];
+        }
+        catch (Exception e) when (e is CryptographicException or JsonException or InvalidOperationException)
+        {
+            log.LogWarning("The preview's fetch sites of user {UserId} do not open under this server's curl key: {Reason}", userId, e.GetType().Name);
             return null;
         }
     }
@@ -357,8 +401,6 @@ public sealed class FetchSites(IMongoDatabase db, CurlKey key, IOptions<KumbuOpt
         var bytes = JsonSerializer.SerializeToUtf8Bytes(sites);
         return bytes.Length <= MaxDocument ? bytes : throw new InvalidSiteException("Your sites would be too large to keep; remove some, or some of their headers.");
     }
-
-    private byte[] Seal(string userId, byte[] serialised) => VaultCrypto.Seal(key.ForUser(userId), serialised, Context(userId));
 
     private static string Context(string userId) => $"fetch-sites:{userId}";
 }

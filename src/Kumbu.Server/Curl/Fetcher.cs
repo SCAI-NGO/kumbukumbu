@@ -45,7 +45,7 @@ public static class FetcherServices
 /// </summary>
 public sealed class Fetcher(
     RequestCaller caller, FetchSites sites, FetchLimits limits, IHttpClientFactory http, IHttpContextAccessor context, IOptions<KumbuOptions> options,
-    TimeProvider time, ILogger<Fetcher> log, ApiKeys keys, Connections connections, FetchLog fetchLog, SourceConfirmations confirmations) : IFetcher
+    TimeProvider time, ILogger<Fetcher> log, ApiKeys keys, Connections connections, FetchLog fetchLog, SourceConfirmations confirmations, FetchKeys fetchKeys) : IFetcher
 {
     public const int MaxBytes = 15 * 1024 * 1024;
     public const int MaxRedirects = 5;
@@ -141,7 +141,7 @@ public sealed class Fetcher(
     public async Task<FetchSite?> SiteAsync(Uri url, CancellationToken ct)
     {
         if (url.Scheme != Uri.UriSchemeHttps || await PermissionAsync(ct) is not null) return null;
-        var state = await sites.ReadAsync(caller.User!.Id, ct);
+        var state = await sites.ReadAsync(caller.User!.Id, await fetchKeys.ForCallerAsync(caller, ct), ct);
         return FetchSites.Match(state.Sites, url)?.View()
             ?? (AnyHostReaches(state, url) ? new FetchSite(null, [], [], [], AnyHost: true) : null);
     }
@@ -196,7 +196,12 @@ public sealed class Fetcher(
             using var either = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
             try
             {
-                return await FollowAsync(request, await sites.ReadAsync(userId, either.Token), attempt, either.Token);
+                var state = await sites.ReadAsync(userId, await fetchKeys.ForCallerAsync(caller, either.Token), either.Token);
+                // Her sites are sealed under her fetch key, and this app holds no slot of it yet (fetch keys at rest design
+                // §2 #6): which site the URL is, and with which headers, can't be told; her next visit makes the slot.
+                if (state.Locked)
+                    return FetchResult.Refused(FetchRefusals.NotAllowed, $"curl: this app can use your saved sites once you open Kumbu² again: {Origin()}/settings/fetching");
+                return await FollowAsync(request, state, attempt, either.Token);
             }
             catch (OperationCanceledException) when (timeout.IsCancellationRequested && !ct.IsCancellationRequested)
             {

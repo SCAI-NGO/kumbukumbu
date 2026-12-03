@@ -6,7 +6,9 @@ using Kumbu.Server.Accounts;
 using Kumbu.Server.Tests.OAuth;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using MongoDB.Driver;
 
 namespace Kumbu.Server.Tests.Api;
 
@@ -177,7 +179,7 @@ public sealed class FetchSitesApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Under_another_curl_key_the_sites_are_reported_unopenable_and_new_ones_replace_them()
+    public async Task Under_another_curl_key_her_sites_stay_hers_since_they_are_sealed_under_her_fetch_key()
     {
         var user = await RestClient.NewAsync(Api());
         await AddAsync(user, Grafana);
@@ -185,12 +187,26 @@ public sealed class FetchSitesApiTests(KumbuAppFactory app) : IAsyncDisposable
 
         var list = await ListAsync(moved);
 
+        Assert.False(list["unopenable"]!.GetValue<bool>());
+        Assert.Single(list["sites"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task Under_another_curl_key_the_previews_sites_are_reported_unopenable_and_new_ones_replace_them()
+    {
+        var user = await RestClient.NewAsync(Api());
+        // Sites as the 0.8.0 preview kept them, under a curl key this server doesn't have.
+        await user.Api.Services.GetRequiredService<IMongoDatabase>().GetCollection<UserDocument>("users").UpdateOneAsync(
+            u => u.Id == user.User.Id, Builders<UserDocument>.Update.Set(u => u.PreviewFetchSites, RandomNumberGenerator.GetBytes(80)), cancellationToken: TestContext.Current.CancellationToken);
+
+        var list = await ListAsync(user);
+
         Assert.True(list["unopenable"]!.GetValue<bool>());
         Assert.Empty(list["sites"]!.AsArray());
 
-        await AddAsync(moved, new { hosts = new[] { "data.example.org" } });
+        await AddAsync(user, new { hosts = new[] { "data.example.org" } });
 
-        var after = await ListAsync(moved);
+        var after = await ListAsync(user);
         Assert.False(after["unopenable"]!.GetValue<bool>());
         Assert.Equal("data.example.org", Assert.Single(after["sites"]!.AsArray())!["hosts"]![0]!.GetValue<string>());
     }

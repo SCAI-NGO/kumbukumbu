@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using Kumbu.Core.Crypto;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Curl;
 using Microsoft.Extensions.Logging;
@@ -11,7 +13,7 @@ using MongoDB.Driver;
 namespace Kumbu.Server.Tests.Curl;
 
 /// <summary>A person's fetch sites (named sources and curl design §3.1, §3.2): what a site may be, which one a URL
-/// matches, and that they are kept sealed under the curl key.</summary>
+/// matches, and that they are kept sealed under her fetch key, the preview's under the curl key until they move.</summary>
 [Collection("mongo")]
 public sealed class FetchSitesTests(MongoFixture fixture)
 {
@@ -22,6 +24,8 @@ public sealed class FetchSitesTests(MongoFixture fixture)
     private readonly IMongoDatabase _db = fixture.NewDatabase();
 
     private readonly string _curlKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+
+    private readonly byte[] _fetchKey = VaultCrypto.NewKey();
 
     private FetchSites Sites(string? curlKey = null, bool anyHost = false, ILogger<FetchSites>? log = null)
     {
@@ -333,17 +337,17 @@ public sealed class FetchSitesTests(MongoFixture fixture)
     // ---- Kept sealed ----
 
     [Fact]
-    public async Task Sites_are_kept_sealed_hosts_and_keys_alike()
+    public async Task Sites_are_kept_sealed_under_her_fetch_key_hosts_and_keys_alike()
     {
         var sites = await WithUserAsync();
 
-        var site = await sites.AddAsync("u1", Input("grafana.example.com", "/api/", new HeaderInput(null, "Authorization", "Bearer", Token)) with { Label = "Grafana" }, Ct);
+        var site = await sites.AddAsync("u1", _fetchKey, Input("grafana.example.com", "/api/", new HeaderInput(null, "Authorization", "Bearer", Token)) with { Label = "Grafana" }, Ct);
 
-        var read = await sites.ReadAsync("u1", Ct);
+        var read = await sites.ReadAsync("u1", _fetchKey, Ct);
         Assert.False(read.Unopenable);
         var kept = Assert.Single(read.Sites);
         Assert.Equal((site.Id, "Grafana", "grafana.example.com", "/api/", Token), (kept.Id, kept.Label, kept.Hosts[0], kept.Prefixes[0], kept.Headers[0].Value));
-        var stored = await _db.GetCollection<UserDocument>("users").Find(u => u.Id == "u1").Project(u => u.FetchSites).FirstAsync(Ct);
+        var stored = await _db.GetCollection<UserDocument>("users").Find(u => u.Id == "u1").Project(u => u.FetchSitesSealed).FirstAsync(Ct);
         Assert.NotNull(stored);
         var text = Encoding.Latin1.GetString(stored);
         Assert.DoesNotContain(Token, text, StringComparison.Ordinal);
@@ -354,12 +358,12 @@ public sealed class FetchSitesTests(MongoFixture fixture)
     public async Task The_match_carries_the_headers_to_send()
     {
         var sites = await WithUserAsync();
-        await sites.AddAsync("u1", Input("grafana.example.com", null, new HeaderInput(null, "Authorization", "Bearer", Token)), Ct);
+        await sites.AddAsync("u1", _fetchKey, Input("grafana.example.com", null, new HeaderInput(null, "Authorization", "Bearer", Token)), Ct);
 
-        var match = await sites.MatchAsync("u1", new Uri("https://grafana.example.com/api/x"), Ct);
+        var read = (await sites.ReadAsync("u1", _fetchKey, Ct)).Sites;
 
-        Assert.Equal($"Bearer {Token}", Assert.Single(match!.Headers).Sent);
-        Assert.Null(await sites.MatchAsync("u1", new Uri("https://elsewhere.example.com/"), Ct));
+        Assert.Equal($"Bearer {Token}", Assert.Single(FetchSites.Match(read, new Uri("https://grafana.example.com/api/x"))!.Headers).Sent);
+        Assert.Null(FetchSites.Match(read, new Uri("https://elsewhere.example.com/")));
     }
 
     [Fact]
@@ -367,46 +371,121 @@ public sealed class FetchSitesTests(MongoFixture fixture)
     {
         var sites = await WithUserAsync();
         await WithUserAsync("u2");
-        await sites.AddAsync("u1", Input("grafana.example.com"), Ct);
+        await sites.AddAsync("u1", _fetchKey, Input("grafana.example.com"), Ct);
         var users = _db.GetCollection<UserDocument>("users");
-        var hers = await users.Find(u => u.Id == "u1").Project(u => u.FetchSites).FirstAsync(Ct);
+        var hers = await users.Find(u => u.Id == "u1").Project(u => u.FetchSitesSealed).FirstAsync(Ct);
 
-        await users.UpdateOneAsync(u => u.Id == "u2", Builders<UserDocument>.Update.Set(u => u.FetchSites, hers), cancellationToken: Ct);
+        await users.UpdateOneAsync(u => u.Id == "u2", Builders<UserDocument>.Update.Set(u => u.FetchSitesSealed, hers), cancellationToken: Ct);
 
-        Assert.True((await sites.ReadAsync("u2", Ct)).Unopenable);
+        Assert.True((await sites.ReadAsync("u2", _fetchKey, Ct)).Unopenable);
     }
 
     [Fact]
-    public async Task Under_another_curl_key_the_sites_are_unopenable_match_nothing_and_are_replaced_by_new_ones()
+    public async Task Without_a_fetch_key_her_sites_are_locked_and_the_curl_key_opens_none_of_them()
     {
         var sites = await WithUserAsync();
-        await sites.AddAsync("u1", Input("grafana.example.com", null, new HeaderInput(null, "Authorization", "Bearer", Token)), Ct);
-        var log = new CapturedLog();
-        var other = Sites(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)), log: new LoggerFactory([log]).CreateLogger<FetchSites>());
+        await sites.AddAsync("u1", _fetchKey, Input("grafana.example.com", null, new HeaderInput(null, "Authorization", "Bearer", Token)), Ct);
 
-        var read = await other.ReadAsync("u1", Ct);
+        var locked = await sites.ReadAsync("u1", null, Ct);
+
+        Assert.True(locked.Locked);
+        Assert.Empty(locked.Sites);
+        var stored = await _db.GetCollection<UserDocument>("users").Find(u => u.Id == "u1").Project(u => u.FetchSitesSealed).FirstAsync(Ct);
+        Assert.ThrowsAny<CryptographicException>(() => VaultCrypto.Open(CurlKey.Derive(Convert.FromBase64String(_curlKey), "u1"), stored!, "fetch-sites:u1"));
+    }
+
+    [Fact]
+    public async Task Under_another_fetch_key_the_sites_are_unopenable_match_nothing_and_are_replaced_by_new_ones()
+    {
+        var log = new CapturedLog();
+        await WithUserAsync();
+        var sites = Sites(log: new LoggerFactory([log]).CreateLogger<FetchSites>());
+        await sites.AddAsync("u1", _fetchKey, Input("grafana.example.com", null, new HeaderInput(null, "Authorization", "Bearer", Token)), Ct);
+        var other = VaultCrypto.NewKey();
+
+        var read = await sites.ReadAsync("u1", other, Ct);
 
         Assert.True(read.Unopenable);
         Assert.Empty(read.Sites);
-        Assert.Null(await other.MatchAsync("u1", new Uri("https://grafana.example.com/"), Ct));
         Assert.Contains(log.Lines, l => l.Contains("u1", StringComparison.Ordinal));
-        Assert.False(await other.RemoveAsync("u1", "anything", Ct));
+        Assert.False(await sites.RemoveAsync("u1", other, "anything", Ct));
 
-        await other.AddAsync("u1", Input("data.example.org"), Ct);
+        await sites.AddAsync("u1", other, Input("data.example.org"), Ct);
 
-        var after = await other.ReadAsync("u1", Ct);
+        var after = await sites.ReadAsync("u1", other, Ct);
         Assert.False(after.Unopenable);
         Assert.Equal("data.example.org", Assert.Single(after.Sites).Hosts[0]);
+    }
+
+    // ---- The preview's sites (fetch keys at rest design §4) ----
+
+    /// <summary>Her sites as the 0.8.0 preview sealed them, under her key from the curl key.</summary>
+    private async Task SeedPreviewAsync(string userId, string curlKey, params Site[] sites) =>
+        await _db.GetCollection<UserDocument>("users").UpdateOneAsync(
+            u => u.Id == userId,
+            Builders<UserDocument>.Update.Set(u => u.PreviewFetchSites, VaultCrypto.Seal(CurlKey.Derive(Convert.FromBase64String(curlKey), userId), JsonSerializer.SerializeToUtf8Bytes(sites), $"fetch-sites:{userId}")),
+            cancellationToken: Ct);
+
+    private static Site Keyed(string id, string host) => new(id, [host], [], null, DateTime.UnixEpoch, [new SiteHeader("h1", "Authorization", "Bearer", Token)]);
+
+    [Fact]
+    public async Task The_previews_sites_are_read_by_anyone_until_they_move()
+    {
+        var sites = await WithUserAsync();
+        await SeedPreviewAsync("u1", _curlKey, Keyed("s1", "grafana.example.com"));
+
+        Assert.Equal(Token, Assert.Single((await sites.ReadAsync("u1", null, Ct)).Sites).Headers[0].Value);
+        Assert.Equal("s1", Assert.Single((await sites.ReadAsync("u1", _fetchKey, Ct)).Sites).Id);
+    }
+
+    [Fact]
+    public async Task Moving_seals_the_previews_sites_under_her_fetch_key_and_removes_them()
+    {
+        var sites = await WithUserAsync();
+        await SeedPreviewAsync("u1", _curlKey, Keyed("s1", "grafana.example.com"));
+
+        Assert.True(await sites.MoveAsync("u1", _fetchKey, Ct));
+
+        var user = await _db.GetCollection<UserDocument>("users").Find(u => u.Id == "u1").FirstAsync(Ct);
+        Assert.Null(user.PreviewFetchSites);
+        Assert.NotNull(user.FetchSitesSealed);
+        Assert.Equal(Token, Assert.Single((await sites.ReadAsync("u1", _fetchKey, Ct)).Sites).Headers[0].Value);
+        Assert.True((await sites.ReadAsync("u1", null, Ct)).Locked);
+        Assert.False(await sites.MoveAsync("u1", _fetchKey, Ct));
+    }
+
+    [Fact]
+    public async Task A_change_to_the_previews_sites_writes_them_under_her_fetch_key()
+    {
+        var sites = await WithUserAsync();
+        await SeedPreviewAsync("u1", _curlKey, Keyed("s1", "grafana.example.com"));
+
+        await sites.AddAsync("u1", _fetchKey, Input("data.example.org"), Ct);
+
+        var user = await _db.GetCollection<UserDocument>("users").Find(u => u.Id == "u1").FirstAsync(Ct);
+        Assert.Null(user.PreviewFetchSites);
+        Assert.Equal(["s1", null], (await sites.ReadAsync("u1", _fetchKey, Ct)).Sites.Select(s => s.Id == "s1" ? "s1" : null));
+    }
+
+    [Fact]
+    public async Task The_previews_sites_under_another_curl_key_are_unopenable_and_stay_where_they_are()
+    {
+        var sites = await WithUserAsync();
+        await SeedPreviewAsync("u1", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)), Keyed("s1", "grafana.example.com"));
+
+        Assert.True((await sites.ReadAsync("u1", null, Ct)).Unopenable);
+        Assert.False(await sites.MoveAsync("u1", _fetchKey, Ct));
+        Assert.NotNull(await _db.GetCollection<UserDocument>("users").Find(u => u.Id == "u1").Project(u => u.PreviewFetchSites).FirstAsync(Ct));
     }
 
     [Fact]
     public async Task A_new_host_asks_for_every_kept_value_at_once()
     {
         var sites = await WithUserAsync();
-        var site = await sites.AddAsync("u1", Input("api.example.com", null,
+        var site = await sites.AddAsync("u1", _fetchKey, Input("api.example.com", null,
             new HeaderInput(null, "Authorization", "Bearer", Token), new HeaderInput(null, "X-Org-Id", "", "org-00001")), Ct);
 
-        var asked = await Assert.ThrowsAsync<InvalidSiteException>(() => sites.EditAsync("u1", site.Id, Input("api.example.com api2.example.com", null,
+        var asked = await Assert.ThrowsAsync<InvalidSiteException>(() => sites.EditAsync("u1", _fetchKey, site.Id, Input("api.example.com api2.example.com", null,
             new HeaderInput(site.Headers[0].Id, "Authorization", "Bearer", null), new HeaderInput(site.Headers[1].Id, "X-Org-Id", "", null)), Ct));
 
         Assert.Equal("Enter the values of Authorization and X-Org-Id again to send them to a new host.", asked.Message);
@@ -416,15 +495,15 @@ public sealed class FetchSitesTests(MongoFixture fixture)
     public async Task Editing_keeps_a_value_not_sent_again_and_replaces_one_that_is()
     {
         var sites = await WithUserAsync();
-        var site = await sites.AddAsync("u1", Input("api.example.com", null,
+        var site = await sites.AddAsync("u1", _fetchKey, Input("api.example.com", null,
             new HeaderInput(null, "Authorization", "Bearer", Token), new HeaderInput(null, "X-Team", "", "team-0001")), Ct);
         var (auth, team) = (site.Headers[0].Id, site.Headers[1].Id);
 
-        var edited = await sites.EditAsync("u1", site.Id, Input("api.example.com", "/v2/",
+        var edited = await sites.EditAsync("u1", _fetchKey, site.Id, Input("api.example.com", "/v2/",
             new HeaderInput(auth, "X-Auth", "Token", null), new HeaderInput(team, "X-Team", "", "team-0002")), Ct);
 
         Assert.NotNull(edited);
-        var kept = Assert.Single((await sites.ReadAsync("u1", Ct)).Sites);
+        var kept = Assert.Single((await sites.ReadAsync("u1", _fetchKey, Ct)).Sites);
         Assert.Equal(site.CreatedAt, kept.CreatedAt);
         Assert.Equal(["/v2/"], kept.Prefixes);
         Assert.Equal(("X-Auth", "Token", Token), (kept.Headers[0].Name, kept.Headers[0].Prefix, kept.Headers[0].Value));
@@ -435,26 +514,26 @@ public sealed class FetchSitesTests(MongoFixture fixture)
     public async Task A_kept_value_goes_to_no_host_it_wasnt_entered_for()
     {
         var sites = await WithUserAsync();
-        var site = await sites.AddAsync("u1", Input("grafana.example.com grafana2.example.com", null, new HeaderInput(null, "Authorization", "Bearer", Token)), Ct);
+        var site = await sites.AddAsync("u1", _fetchKey, Input("grafana.example.com grafana2.example.com", null, new HeaderInput(null, "Authorization", "Bearer", Token)), Ct);
         var auth = site.Headers[0].Id;
 
         var moved = await Assert.ThrowsAsync<InvalidSiteException>(() =>
-            sites.EditAsync("u1", site.Id, Input("grafana.example.com attacker.example", null, new HeaderInput(auth, "Authorization", "Bearer", null)), Ct));
+            sites.EditAsync("u1", _fetchKey, site.Id, Input("grafana.example.com attacker.example", null, new HeaderInput(auth, "Authorization", "Bearer", null)), Ct));
         await Assert.ThrowsAsync<InvalidSiteException>(() =>
-            sites.EditAsync("u1", site.Id, Input("grafana.example.com:8443", null, new HeaderInput(auth, "Authorization", "Bearer", null)), Ct));
+            sites.EditAsync("u1", _fetchKey, site.Id, Input("grafana.example.com:8443", null, new HeaderInput(auth, "Authorization", "Bearer", null)), Ct));
         await Assert.ThrowsAsync<InvalidSiteException>(() =>
-            sites.EditAsync("u1", site.Id, Input("*.example.com", null, new HeaderInput(auth, "Authorization", "Bearer", null)), Ct));
+            sites.EditAsync("u1", _fetchKey, site.Id, Input("*.example.com", null, new HeaderInput(auth, "Authorization", "Bearer", null)), Ct));
 
         Assert.DoesNotContain(Token, moved.Message, StringComparison.Ordinal);
-        Assert.Equal(["grafana.example.com", "grafana2.example.com"], Assert.Single((await sites.ReadAsync("u1", Ct)).Sites).Hosts);
+        Assert.Equal(["grafana.example.com", "grafana2.example.com"], Assert.Single((await sites.ReadAsync("u1", _fetchKey, Ct)).Sites).Hosts);
 
-        Assert.NotNull(await sites.EditAsync("u1", site.Id, Input("grafana.example.com", null, new HeaderInput(auth, "Authorization", "Bearer", null)), Ct));
-        var narrowed = Assert.Single((await sites.ReadAsync("u1", Ct)).Sites);
+        Assert.NotNull(await sites.EditAsync("u1", _fetchKey, site.Id, Input("grafana.example.com", null, new HeaderInput(auth, "Authorization", "Bearer", null)), Ct));
+        var narrowed = Assert.Single((await sites.ReadAsync("u1", _fetchKey, Ct)).Sites);
         Assert.Equal(["grafana.example.com"], narrowed.Hosts);
         Assert.Equal(Token, narrowed.Headers[0].Value);
 
-        Assert.NotNull(await sites.EditAsync("u1", site.Id, Input("grafana.example.com attacker.example", null, new HeaderInput(auth, "Authorization", "Bearer", "a-new-value-0001")), Ct));
-        Assert.Equal("a-new-value-0001", Assert.Single((await sites.ReadAsync("u1", Ct)).Sites).Headers[0].Value);
+        Assert.NotNull(await sites.EditAsync("u1", _fetchKey, site.Id, Input("grafana.example.com attacker.example", null, new HeaderInput(auth, "Authorization", "Bearer", "a-new-value-0001")), Ct));
+        Assert.Equal("a-new-value-0001", Assert.Single((await sites.ReadAsync("u1", _fetchKey, Ct)).Sites).Headers[0].Value);
     }
 
     [Fact]
@@ -466,11 +545,11 @@ public sealed class FetchSitesTests(MongoFixture fixture)
         var added = 0;
         var e = await Assert.ThrowsAsync<InvalidSiteException>(async () =>
         {
-            for (; added < 10; added++) await sites.AddAsync("u1", Input($"h{added}.example.com", null, Full()), Ct);
+            for (; added < 10; added++) await sites.AddAsync("u1", _fetchKey, Input($"h{added}.example.com", null, Full()), Ct);
         });
 
         Assert.InRange(added, 6, 7);
-        Assert.Equal(added, (await sites.ReadAsync("u1", Ct)).Sites.Count);
+        Assert.Equal(added, (await sites.ReadAsync("u1", _fetchKey, Ct)).Sites.Count);
         Assert.Contains("too large", e.Message, StringComparison.Ordinal);
     }
 
@@ -478,37 +557,37 @@ public sealed class FetchSitesTests(MongoFixture fixture)
     public async Task A_header_without_a_value_needs_one_it_had()
     {
         var sites = await WithUserAsync();
-        var site = await sites.AddAsync("u1", Input("api.example.com"), Ct);
+        var site = await sites.AddAsync("u1", _fetchKey, Input("api.example.com"), Ct);
 
-        await Assert.ThrowsAsync<InvalidSiteException>(() => sites.AddAsync("u1", Input("b.example.com", null, new HeaderInput(null, "Authorization", "Bearer", null)), Ct));
-        await Assert.ThrowsAsync<InvalidSiteException>(() => sites.EditAsync("u1", site.Id, Input("api.example.com", null, new HeaderInput("unknown", "Authorization", "Bearer", null)), Ct));
+        await Assert.ThrowsAsync<InvalidSiteException>(() => sites.AddAsync("u1", _fetchKey, Input("b.example.com", null, new HeaderInput(null, "Authorization", "Bearer", null)), Ct));
+        await Assert.ThrowsAsync<InvalidSiteException>(() => sites.EditAsync("u1", _fetchKey, site.Id, Input("api.example.com", null, new HeaderInput("unknown", "Authorization", "Bearer", null)), Ct));
     }
 
     [Fact]
     public async Task A_host_and_prefix_another_site_has_is_refused()
     {
         var sites = await WithUserAsync();
-        var first = await sites.AddAsync("u1", Input("api.example.com", "/v1/"), Ct);
-        await sites.AddAsync("u1", Input("api.example.com", "/v2/"), Ct);
+        var first = await sites.AddAsync("u1", _fetchKey, Input("api.example.com", "/v1/"), Ct);
+        await sites.AddAsync("u1", _fetchKey, Input("api.example.com", "/v2/"), Ct);
 
-        await Assert.ThrowsAsync<InvalidSiteException>(() => sites.AddAsync("u1", Input("API.example.com", "/v1/"), Ct));
-        await Assert.ThrowsAsync<InvalidSiteException>(() => sites.EditAsync("u1", first.Id, Input("api.example.com", "/v2/"), Ct));
-        Assert.NotNull(await sites.EditAsync("u1", first.Id, Input("api.example.com", "/v1/ /v3/"), Ct));
-        Assert.NotNull(await sites.AddAsync("u1", Input("api.example.com"), Ct));
+        await Assert.ThrowsAsync<InvalidSiteException>(() => sites.AddAsync("u1", _fetchKey, Input("API.example.com", "/v1/"), Ct));
+        await Assert.ThrowsAsync<InvalidSiteException>(() => sites.EditAsync("u1", _fetchKey, first.Id, Input("api.example.com", "/v2/"), Ct));
+        Assert.NotNull(await sites.EditAsync("u1", _fetchKey, first.Id, Input("api.example.com", "/v1/ /v3/"), Ct));
+        Assert.NotNull(await sites.AddAsync("u1", _fetchKey, Input("api.example.com"), Ct));
     }
 
     [Fact]
     public async Task Removing_a_site_removes_it_and_the_last_one_the_document()
     {
         var sites = await WithUserAsync();
-        var a = await sites.AddAsync("u1", Input("a.example.com"), Ct);
-        var b = await sites.AddAsync("u1", Input("b.example.com"), Ct);
+        var a = await sites.AddAsync("u1", _fetchKey, Input("a.example.com"), Ct);
+        var b = await sites.AddAsync("u1", _fetchKey, Input("b.example.com"), Ct);
 
-        Assert.True(await sites.RemoveAsync("u1", a.Id, Ct));
-        Assert.False(await sites.RemoveAsync("u1", a.Id, Ct));
-        Assert.Equal([b.Id], (await sites.ReadAsync("u1", Ct)).Sites.Select(s => s.Id));
-        Assert.True(await sites.RemoveAsync("u1", b.Id, Ct));
-        Assert.Null(await _db.GetCollection<UserDocument>("users").Find(u => u.Id == "u1").Project(u => u.FetchSites).FirstAsync(Ct));
+        Assert.True(await sites.RemoveAsync("u1", _fetchKey, a.Id, Ct));
+        Assert.False(await sites.RemoveAsync("u1", _fetchKey, a.Id, Ct));
+        Assert.Equal([b.Id], (await sites.ReadAsync("u1", _fetchKey, Ct)).Sites.Select(s => s.Id));
+        Assert.True(await sites.RemoveAsync("u1", _fetchKey, b.Id, Ct));
+        Assert.Null(await _db.GetCollection<UserDocument>("users").Find(u => u.Id == "u1").Project(u => u.FetchSitesSealed).FirstAsync(Ct));
     }
 
     [Fact]
@@ -519,10 +598,10 @@ public sealed class FetchSitesTests(MongoFixture fixture)
 
         await offered.SetAnyHostAsync("u1", true, Ct);
 
-        Assert.True((await offered.ReadAsync("u1", Ct)).AnyHost);
-        Assert.False((await notOffered.ReadAsync("u1", Ct)).AnyHost);
+        Assert.True((await offered.ReadAsync("u1", _fetchKey, Ct)).AnyHost);
+        Assert.False((await notOffered.ReadAsync("u1", _fetchKey, Ct)).AnyHost);
         await offered.SetAnyHostAsync("u1", false, Ct);
-        Assert.False((await offered.ReadAsync("u1", Ct)).AnyHost);
+        Assert.False((await offered.ReadAsync("u1", _fetchKey, Ct)).AnyHost);
     }
 
     [Fact]
@@ -530,8 +609,8 @@ public sealed class FetchSitesTests(MongoFixture fixture)
     {
         var sites = await WithUserAsync();
 
-        await Task.WhenAll(Enumerable.Range(0, 6).Select(i => sites.AddAsync("u1", Input($"h{i}.example.com"), Ct)));
+        await Task.WhenAll(Enumerable.Range(0, 6).Select(i => sites.AddAsync("u1", _fetchKey, Input($"h{i}.example.com"), Ct)));
 
-        Assert.Equal(6, (await sites.ReadAsync("u1", Ct)).Sites.Count);
+        Assert.Equal(6, (await sites.ReadAsync("u1", _fetchKey, Ct)).Sites.Count);
     }
 }
