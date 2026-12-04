@@ -173,32 +173,61 @@ export function usePublish(path: string) {
   });
 }
 
+type Walk = { depth: number; without: string[]; expected: string[] };
+
+const updateCopy = (path: string, walk?: Walk) =>
+  bundled(
+    api.PUT("/api/publications/{vault}/{path}", {
+      params: params(path),
+      ...(walk ? { body: { depth: walk.depth, without: walk.without.map(inItsVault), expected: walk.expected.map(inItsVault) } } : {}),
+    }),
+  );
+
 /** Makes a new copy under the same link; a closed password window asks for the password first. */
 export function useUpdatePublication(path: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (walk?: { depth: number; without: string[]; expected: string[] }) =>
-      bundled(
-        api.PUT("/api/publications/{vault}/{path}", {
-          params: params(path),
-          ...(walk ? { body: { depth: walk.depth, without: walk.without.map(inItsVault), expected: walk.expected.map(inItsVault) } } : {}),
-        }),
-      ),
+    mutationFn: (walk?: Walk) => updateCopy(path, walk),
     gcTime: 0,
     onSettled: () => invalidate(queryClient, path),
   });
 }
 
+/** The same for any of a list's notes, named as it is called: a single note's copy, not a bundle's. */
+export function useUpdateCopy() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (path: string) => updateCopy(path),
+    gcTime: 0,
+    onSettled: (_, __, path) => invalidate(queryClient, path),
+  });
+}
+
+const withdraw = async (path: string) => void (await call(api.DELETE("/api/publications/{vault}/{path}", { params: params(path) })));
+
 /** Withdraws the link: its copy is deleted. Works while publishing is switched off too. */
 export function useWithdraw(path: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async () => void (await call(api.DELETE("/api/publications/{vault}/{path}", { params: params(path) }))),
+    mutationFn: () => withdraw(path),
     // Withdrawn, it is known not to be published: asked again, it would answer 404 until the list says so.
     onSuccess: () => queryClient.setQueryData(["publication", path], null),
     onSettled: (_, error) => invalidate(queryClient, path, { note: !!error }),
   });
 }
+
+/** The same for any of a list's notes, named as it is called. */
+export function useWithdrawAny() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: withdraw,
+    onSuccess: (_, path) => queryClient.setQueryData(["publication", path], null),
+    onSettled: (_, error, path) => invalidate(queryClient, path, { note: !!error }),
+  });
+}
+
+/** The note's link, asked for when it is wanted and not kept (the overview never holds one). */
+export const fetchLink = (queryClient: QueryClient, path: string) => queryClient.fetchQuery(publicationQuery(path)).then((p) => p?.link ?? null);
 
 /** Whether a mark covers `path`: its own, or a folder's above it (publish spec §3.6). */
 export const covered = (marks: readonly string[], path: string) => marks.some((m) => path === m || path.startsWith(`${m}/`));
