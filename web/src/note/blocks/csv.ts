@@ -107,3 +107,23 @@ const quoted = (text: string, delimiter: Delimiter) => (text.includes(delimiter)
 /** The rows as CSV for a spreadsheet: UTF-8 with a byte order mark (Excel reads umlauts then), CRLF line ends. */
 export const writeCsv = (rows: (string | CsvFormula)[][], delimiter: Delimiter) =>
   "\uFEFF" + rows.map((r) => r.map((c) => (typeof c === "string" ? field(c, delimiter) : quoted(c.formula, delimiter))).join(delimiter) + "\r\n").join("");
+
+const csvKey = "kumbu.csvDelimiter";
+
+// To CSV's delimiter is this browser's choice (spec §4.6), semicolon unless changed.
+export function readCsvDelimiter(): Delimiter {
+  try {
+    const stored = localStorage.getItem(csvKey);
+    return delimiters.find((d) => d === stored) ?? ";";
+  } catch {
+    return ";";
+  }
+}
+
+export function writeCsvDelimiter(d: Delimiter) {
+  try {
+    localStorage.setItem(csvKey, d);
+  } catch {
+    // Not remembered; it holds while the editor is open.
+  }
+}

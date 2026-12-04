@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQueryClient } from "@tanstack/react-query";
+import { isMac } from "../palette/usePaletteShortcut";
+import { Pencil } from "lucide-react";
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useBlocker, type BlockerFunction, type Location } from "react-router-dom";
 import { versionOf } from "eidolon-core/engine/version";
@@ -53,6 +55,11 @@ const keepsPane = (side: Side, from: Location, to: Location) =>
 const BLOCK_PAUSE_MS = 250;
 
 /** The innermost block of a kind that holds the selection. */
+/** The Edit button's height: it stands on the line above its block. */
+const EDIT_BUTTON_PX = 32;
+const editNoun: Record<BlockKind, string> = { table: "table", formula: "formula", python: "Python block" };
+const keepFocus = (e: { preventDefault(): void }) => e.preventDefault();
+
 const blockOf = (blocks: Block[], kind: BlockKind) => blocks.findLast((b) => kindOf(b) === kind) ?? null;
 
 /**
@@ -185,6 +192,18 @@ export default function MarkdownEditor({
   const blockEditor = useBlockEditor(textarea, change, titleOf(path), path);
   const [here, setHere] = useState<Record<BlockKind, boolean>>({ table: false, formula: false, python: false });
   const blockPause = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // The Edit button beside the block the caret rests in (Chris, 2026-12-04: Alt+Enter alone is hard to find), always
+  // there, on the line above the block's first, at the frame's right.
+  const [editHere, setEditHere] = useState<{ kind: BlockKind; start: number } | null>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const [editTop, setEditTop] = useState<number | null>(null);
+  const placeEdit = useCallback(() => {
+    const area = textarea.current;
+    if (!area || !frame.current || !editHere) return setEditTop(null);
+    const lineTop = caretOf(area, area.value.lastIndexOf("\n", editHere.start - 1) + 1).top - frame.current.getBoundingClientRect().top;
+    setEditTop(Math.max(4, Math.min(lineTop - EDIT_BUTTON_PX, frame.current.clientHeight - EDIT_BUTTON_PX - 4)));
+  }, [editHere]);
+  useLayoutEffect(placeEdit, [placeEdit]);
   const followBlocks = useCallback(() => {
     clearTimeout(blockPause.current);
     blockPause.current = setTimeout(() => {
@@ -195,6 +214,8 @@ export default function MarkdownEditor({
       const formula = !!blockOf(blocks, "formula");
       const python = !!blockOf(blocks, "python");
       setHere((h) => (h.table === table && h.formula === formula && h.python === python ? h : { table, formula, python }));
+      const inner = blocks.at(-1);
+      setEditHere((e) => (inner ? (e?.start === inner.start && e.kind === kindOf(inner) ? e : { kind: kindOf(inner), start: inner.start }) : null));
     }, BLOCK_PAUSE_MS);
   }, []);
   useEffect(() => {
@@ -317,6 +338,9 @@ export default function MarkdownEditor({
     const caret = caretOf(area);
     area.scrollTop += caret.top - (at.y - (caret.bottom - caret.top) / 2);
     if (at.replace) setFinding({ replace: true });
+    // By a block's Edit in Read mode: its editor, and Read mode again once it closes.
+    const block = at.block ? blocksAt(area.value, offset).at(-1) : undefined;
+    if (block) blockEditor.edit(kindOf(block), block, undefined, () => void useEditor.getState().endWrite());
   }, []);
 
   // Leaving Write mode: Read mode shows the caret's line where the caret was on screen.
@@ -556,7 +580,7 @@ export default function MarkdownEditor({
         Markdown source
       </label>
       {/* One frame for the text and, behind it, the find bar's marks. */}
-      <div className="relative isolate flex min-h-0 flex-1 flex-col bg-bg">
+      <div ref={frame} className="relative isolate flex min-h-0 flex-1 flex-col bg-bg">
         <textarea
           id="markdown-source"
           ref={textarea}
@@ -575,12 +599,28 @@ export default function MarkdownEditor({
           }}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
+          onScroll={placeEdit}
           {...completion.textareaProps}
           {...callouts.textareaProps}
           onBlur={() => saveNow()}
           spellCheck={false}
           className="relative z-[1] min-h-0 w-full flex-1 resize-none border-0 bg-transparent px-[22px] py-5 font-mono text-[16px] leading-[1.65] text-text-body caret-accent outline-none"
         />
+        {editHere && editTop !== null && !blockEditor.editing && (
+          <button
+            type="button"
+            title={`Edit ${editNoun[editHere.kind]} (${isMac() ? "⌥" : "Alt"}+Enter)`}
+            aria-keyshortcuts="Alt+Enter"
+            onPointerDown={keepFocus}
+            onMouseDown={keepFocus}
+            onClick={() => editBlock(editHere.kind)}
+            style={{ top: editTop, height: EDIT_BUTTON_PX }}
+            className="absolute right-4 z-[2] flex items-center gap-1.5 rounded-[8px] border border-line bg-surface px-2.5 text-sm text-text shadow-sm hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <Pencil size={15} strokeWidth={1.9} aria-hidden />
+            Edit {editNoun[editHere.kind]}
+          </button>
+        )}
       </div>
       {status === "error" && (
         <div role="alert" aria-label="Not saved" className="mx-3 mb-2 flex flex-none items-center rounded-[12px] border border-line bg-surface-2 py-1 pr-1.5 pl-3.5 text-sm text-text">

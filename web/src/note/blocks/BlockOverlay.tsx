@@ -146,7 +146,7 @@ function BlockOverlay({
  * whatever opened it.
  */
 export function useBlockEditor(textarea: RefObject<HTMLTextAreaElement | null>, onChange: (value: string) => void, name?: string, path?: string) {
-  const [open, setOpen] = useState<{ kind: BlockKind; target: Target; editor: ComponentType<BlockEditorProps>; around?: Around } | null>(null);
+  const [open, setOpen] = useState<{ kind: BlockKind; target: Target; editor: ComponentType<BlockEditorProps>; around?: Around; then?: () => void } | null>(null);
   const back = useRef<[number, number] | null>(null);
   useEffect(() => {
     const area = textarea.current;
@@ -161,6 +161,7 @@ export function useBlockEditor(textarea: RefObject<HTMLTextAreaElement | null>, 
   const close = (caret: [number, number]) => {
     back.current = caret;
     setOpen(null);
+    open?.then?.();
   };
   const overlay =
     open && area ? (
@@ -170,7 +171,8 @@ export function useBlockEditor(textarea: RefObject<HTMLTextAreaElement | null>, 
         <BlockOverlay textarea={area} kind={open.kind} target={open.target} around={open.around} editor={open.editor} name={name} path={path} onChange={onChange} onClose={close} />
       )
     ) : null;
-  const edit = (kind: BlockKind, target: Target, around?: Around) =>
-    setOpen({ kind, target, around, editor: kind === "table" ? TableEditor : kind === "python" ? PythonEditor : formulaEditor(target) });
+  /** `then` runs once the editor has closed, after Done or Cancel. */
+  const edit = (kind: BlockKind, target: Target, around?: Around, then?: () => void) =>
+    setOpen({ kind, target, around, then, editor: kind === "table" ? TableEditor : kind === "python" ? PythonEditor : formulaEditor(target) });
   return { edit, editing: open !== null, overlay };
 }

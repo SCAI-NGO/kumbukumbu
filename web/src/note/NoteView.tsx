@@ -2,13 +2,13 @@
 // Adapted from chatsundere (apps/user-client/src/routes/app/projects/file.tsx)
 import { lazy, Suspense, useCallback, useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, X } from "lucide-react";
+import { ChevronRight, Copy, Pencil, X } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { deviceOf } from "../api/activity";
 import { errorText, isNotFound } from "../api/error-text";
 import { collectFromDrop } from "../upload/collectFiles";
 import type { NoteVersion } from "../api/history";
-import { mayChange, useBacklinks, useMayChange, useCreateNote, useDeleteNote, useLevel, useLinks, useNote, useSaveNote, useVaults } from "../api/notes";
+import { mayChange, useBacklinks, useMayChange, useCreateNote, useDeleteNote, useLevel, useLinks, useNote, useSaveNote, useVaults, treeQuery, type TreeView } from "../api/notes";
 import { boardUrl, crumbOf, folderOf, noteUrl, titleOf, vaultOf } from "../api/paths";
 import { useNotRelated } from "../api/similar";
 import { usePublications } from "../api/publications";
@@ -27,6 +27,10 @@ import { storedAutoRefresh } from "./autoRefresh";
 import { BarButton, ChangeText, ElsewhereBar, GoneText, useChangedElsewhere, useTimeout } from "./ChangedElsewhere";
 import { changedLines } from "./lineDiff";
 import { clickToSource, lineStart } from "./clickToSource";
+import { ReadActionsContext, type ReadActions } from "./ReadActions";
+import { formulaOffset } from "./readActions";
+import { noteNames, wikiLinkText } from "../shell/copyItems";
+import { PointMenu, type MenuPoint } from "../components/PointMenu";
 import BacklinksList from "./BacklinksList";
 import { findBlock } from "./blocks";
 import { NoteQuery, readQuery } from "../queries/noteQuery";
@@ -88,7 +92,8 @@ function EditorLoadFailed() {
 }
 
 /** Links, task boxes, buttons, the properties box and what else answers a click of its own: no Write mode from these. */
-const OWN_CLICK = "a, button, input, label, select, summary, textarea, [role=button], [role=checkbox], [aria-label=Properties]";
+// A formula has its own: its menu (read view actions spec).
+const OWN_CLICK = "a, button, input, label, select, summary, textarea, [role=button], [role=checkbox], [aria-label=Properties], .katex";
 
 /** How long a plain click waits for a second one before it starts Write mode: a double click selects a word. */
 const DOUBLE_CLICK_MS = 200;
@@ -527,6 +532,41 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
     }, DOUBLE_CLICK_MS);
   };
 
+  // Read mode's copy and edit buttons (read view actions spec): the note's link for Copy link, as the file's menu writes it;
+  // Edit opens the block's editor in Write mode, where the note may be written there.
+  // The tree as the shell has it, read at the press: watching it here would ask for it again with each note opened.
+  const noteLink = useCallback(() => {
+    const tree = queryClient.getQueryData<TreeView>(treeQuery(vaultOf(path)).queryKey);
+    return wikiLinkText(path, tree && noteNames(tree.root));
+  }, [queryClient, path]);
+  const editAt = useCallback((offset: number, y: number) => void useEditor.getState().writeHere({ path, offset, y, block: true }), [path]);
+  const readActions = useMemo<ReadActions>(
+    () => ({ content, noteLink, onEdit: writeOn && !preview ? editAt : undefined }),
+    [content, noteLink, writeOn, preview, editAt],
+  );
+
+  // A click on a formula of the note shown: its menu, Copy LaTeX and Edit, at the click.
+  const [formula, setFormula] = useState<{ latex: string; offset: number | null; at: MenuPoint } | null>(null);
+  const formulaClick = (e: MouseEvent) => {
+    if (mode !== "read" || e.button !== 0 || !(e.target instanceof Element) || !article.current) return;
+    const katex = e.target.closest(".katex");
+    const block = katex?.closest<HTMLElement>("[data-line]");
+    if (!katex || !block || katex.closest(".k-embed") || !article.current.contains(block)) return;
+    const latex = katex.querySelector('annotation[encoding="application/x-tex"]')?.textContent ?? null;
+    if (latex === null) return;
+    e.preventDefault();
+    const same = [...block.querySelectorAll(".katex")].filter((k) => k.querySelector('annotation[encoding="application/x-tex"]')?.textContent === latex);
+    const offset = formulaOffset(content, Number(block.dataset.line), Number(block.dataset.lineEnd ?? block.dataset.line), latex, same.indexOf(katex));
+    setFormula({ latex, offset, at: { left: e.clientX, top: e.clientY } });
+  };
+  const copyLatex = async (latex: string) => {
+    try {
+      await navigator.clipboard.writeText(latex);
+    } catch {
+      // The menu has closed; nothing copied leaves the clipboard as it was.
+    }
+  };
+
   // Ctrl+E (Cmd+E) in Read mode: Write, the caret at the first block in view and that block where it was on screen.
   // The editor's own Ctrl+E goes back. The focused pane's only; not with a dialog open. Ctrl+H (⌥⌘F) the same, with
   // find and replace open from there; Ctrl+F stays the browser's, which finds the rendered text well.
@@ -861,7 +901,7 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
         {/* A read again that failed leaves the note it has: the error only where there is none (F-16). */}
         {note.isError && !note.data && <p className="mt-4 text-text-body">{noteError}</p>}
         {note.data && (
-          <article ref={article} className="mt-4">
+          <article ref={article} onClick={formulaClick} className="mt-4">
             {parts.frontmatter !== null && (
               <Properties
                 yaml={parts.frontmatter}
@@ -901,6 +941,7 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
               onJump={writeOn && !preview ? (name) => void useEditor.getState().writeHere({ path, offset: propertyOffset(content, name), y: (scroller.current?.getBoundingClientRect().top ?? 0) + 120 }) : undefined}
               onAdd={mayWrite && !preview ? (name) => (setAddingName(name), useEditor.getState().setNoteTool("addProperty")) : undefined}
             >
+              <ReadActionsContext.Provider value={readActions}>
               <MarkdownView
                 source={shown.body}
                 mask={shown.mask}
@@ -914,12 +955,24 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
                 path={path}
                 ruleNotice={ruleNotice}
               />
+              </ReadActionsContext.Provider>
             </NoteQuery>
             </RenderBoundary>
           </article>
         )}
         {note.data && !panel && <BacklinksList path={path} />}
       </div>
+      {formula && (
+        <PointMenu
+          label="Formula"
+          at={formula.at}
+          onClose={() => setFormula(null)}
+          items={[
+            { label: "Copy LaTeX", icon: Copy, onSelect: () => void copyLatex(formula.latex) },
+            ...(readActions.onEdit && formula.offset !== null ? [{ label: "Edit formula", icon: Pencil, onSelect: () => readActions.onEdit!(formula.offset!, formula.at.top) }] : []),
+          ]}
+        />
+      )}
       {noteTool === "outline" && note.data && !panel && <OutlineSheet headings={headings} onJump={jump} onClose={() => useEditor.getState().setNoteTool(null)} />}
       {noteTool === "addProperty" && note.data && mayWrite && !preview && <AddPropertyDialog name={addingName} onAdd={addProp} onClose={() => (setAddingName(""), useEditor.getState().setNoteTool(null))} />}
       {editingQuery && <QueryEditorDialog path={path} content={editingQuery.content} block={editingQuery.index} onSave={saveQuery} onClose={() => setEditingQuery(null)} />}

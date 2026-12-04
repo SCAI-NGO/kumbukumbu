@@ -31,6 +31,7 @@ import { remarkFind } from "./findInNote";
 import { maskComments, remarkMaskedComments } from "./comments";
 import { remarkHighlights } from "./highlights";
 import { section } from "./outline";
+import { HeadingActions, headingRoom, TableFrame, useReadActions } from "./ReadActions";
 import { prepareMath, remarkRestoreDollars } from "./prepareMath";
 import { splitFrontmatter } from "./properties";
 import { embedHeading, isExternalUrl, remarkWikiLinks, subpathBlock, subpathHeading, type LinkView } from "./wikiLinks";
@@ -474,6 +475,30 @@ function useLines(node: HastNode | undefined) {
   return line === undefined ? {} : { "data-line": line, "data-line-end": node!.position!.end.line };
 }
 
+/**
+ * A heading; in the note shown, with its copy buttons at the right of its row (read view actions spec). Its name stays its
+ * text: the buttons' labels are no part of it.
+ */
+function Heading({ as: Tag, node, className, children, ...props }: { as: "h1" | "h2" | "h3" | "h4" | "h5" | "h6"; node: HastNode | undefined } & ComponentPropsWithoutRef<"h2">) {
+  const lines = useLines(node);
+  const line = useLine(node);
+  const actions = useReadActions();
+  const id = useId();
+  if (!actions || line === undefined || !node) {
+    return (
+      <Tag {...lines} className={className} {...props}>
+        {children}
+      </Tag>
+    );
+  }
+  return (
+    <Tag {...lines} className={`${className} ${headingRoom}`} aria-labelledby={id} {...props}>
+      <span id={id}>{children}</span>
+      <HeadingActions line={line} name={node.children.map(textOf).join("").trim()} />
+    </Tag>
+  );
+}
+
 const calloutIcons: Record<CalloutKind, LucideIcon> = { note: Pencil, tip: Lightbulb, info: Info, warning: TriangleAlert, danger: OctagonAlert, quote: Quote };
 
 // Tokens only: the kinds differ by icon and title first; warnings and dangers also take the accent.
@@ -551,14 +576,14 @@ const components: Components = {
       </CalloutTitle>
     </summary>
   ),
-  h1: ({ node, ...props }) => <h1 {...useLines(node)} tabIndex={-1} className="mt-6 mb-3 text-[28px] leading-tight font-bold text-text first:mt-0 focus:outline-none" {...props} />,
+  h1: ({ node, ...props }) => <Heading as="h1" node={node} tabIndex={-1} className="mt-6 mb-3 text-[28px] leading-tight font-bold text-text first:mt-0 focus:outline-none" {...props} />,
   h2: ({ node, ...props }) => (
-    <h2 {...useLines(node)} className="mt-7 mb-2.5 font-mono text-[12px] leading-[1.4] font-semibold tracking-[0.08em] text-accent-text uppercase first:mt-0" {...props} id={useHeadingId(props.id)} />
+    <Heading as="h2" node={node} className="mt-7 mb-2.5 font-mono text-[12px] leading-[1.4] font-semibold tracking-[0.08em] text-accent-text uppercase first:mt-0" {...props} id={useHeadingId(props.id)} />
   ),
-  h3: ({ node, ...props }) => <h3 {...useLines(node)} className="mt-5 mb-2 text-[17px] font-bold text-text" {...props} />,
-  h4: ({ node, ...props }) => <h4 {...useLines(node)} className="mt-4 mb-1.5 text-[16px] font-bold text-text" {...props} />,
-  h5: ({ node, ...props }) => <h5 {...useLines(node)} className="mt-4 mb-1.5 text-[15px] font-bold text-text-body" {...props} />,
-  h6: ({ node, ...props }) => <h6 {...useLines(node)} className="mt-4 mb-1.5 text-[14px] font-semibold text-muted" {...props} />,
+  h3: ({ node, ...props }) => <Heading as="h3" node={node} className="mt-5 mb-2 text-[17px] font-bold text-text" {...props} />,
+  h4: ({ node, ...props }) => <Heading as="h4" node={node} className="mt-4 mb-1.5 text-[16px] font-bold text-text" {...props} />,
+  h5: ({ node, ...props }) => <Heading as="h5" node={node} className="mt-4 mb-1.5 text-[15px] font-bold text-text-body" {...props} />,
+  h6: ({ node, ...props }) => <Heading as="h6" node={node} className="mt-4 mb-1.5 text-[14px] font-semibold text-muted" {...props} />,
   // Find's matches take the accent, `==highlights==` (highlights.ts) a highlighter's yellow. dataFind is a number
   // from 0, so test for presence.
   mark: ({ node, ...props }) =>
@@ -660,8 +685,10 @@ const components: Components = {
     );
   },
   table: ({ node, ...props }) => (
-    <div {...useLines(node)} className="my-3 overflow-x-auto">
-      <table className="border-collapse text-[15px] [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_tfoot_td]:border-t-2 [&_tfoot_td]:font-semibold" {...props} />
+    <div {...useLines(node)} className="my-3">
+      <TableFrame line={useLine(node)}>
+        <table className="border-collapse text-[15px] [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_tfoot_td]:border-t-2 [&_tfoot_td]:font-semibold" {...props} />
+      </TableFrame>
     </div>
   ),
   // react-markdown's default urlTransform already drops dangerous protocols (javascript: and the like).
