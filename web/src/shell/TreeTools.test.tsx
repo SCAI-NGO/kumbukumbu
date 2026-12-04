@@ -303,7 +303,7 @@ describe("the toolbar", () => {
     const router = await openDrawer({ root: withBoard });
     await userEvent.click(within(toolbar()).getByRole("button", { name: "Actions for Notes" }));
     const items = screen.getAllByRole("menuitem").map(menuText);
-    expect(items.slice(0, 4)).toEqual(["New note here", "New folder…", "Upload here", "Trash"]);
+    expect(items.slice(0, 4)).toEqual(["New note here", "New folder…", "Upload here…", "Trash"]);
     expect(items).toEqual(expect.arrayContaining(["Calendar", "Board"]));
     expect(items.indexOf("Recent changes")).toBe(items.indexOf("Gallery") + 1);
     await userEvent.click(screen.getByRole("menuitem", { name: "Recent changes" }));
@@ -364,7 +364,7 @@ describe("the toolbar where the row is narrow", () => {
     // Calendar and Board are in the vault's menu already, so they aren't added twice.
     expect(items.slice(0, 4)).toEqual(["Upload", "Recent changes", "Find in this vault", "Collapse all"]);
     // Once each: Upload is the root's Upload here, Recent changes no longer further down.
-    expect(items).not.toContain("Upload here");
+    expect(items).not.toContain("Upload here…");
     expect(items.filter((i) => i === "Recent changes")).toHaveLength(1);
     await userEvent.keyboard("{Escape}");
 

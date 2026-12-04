@@ -20,6 +20,8 @@ const smallButton =
 /** A removed folder is named as the folder ("Drafts/", its name as it is) and placed by its parent; anything else by its file. */
 const nameOf = (path: string) => (isMarker(path) ? `${folderOf(path).slice(folderOf(path).lastIndexOf("/") + 1)}/` : titleOf(path));
 const placeOf = (path: string) => crumbOf(isMarker(path) ? folderOf(path) : path);
+/** A removed folder holds what went with it (UX package spec §2): restored and deleted with it. */
+const filesText = (n: number) => (n === 1 ? "1 file" : `${n} files`);
 
 /**
  * The vault's removed notes, images and PDFs, most recently removed first, each with its kind's icon, when it goes
@@ -118,7 +120,7 @@ function TrashRow({ entry, onRestored, onPurge }: { entry: TrashEntry; onRestore
         </button>
       </div>
       <p className="text-sm text-muted">
-        Removed {ago(entry.deletedAt)} by {entry.deletedBy} · {isMarker(entry.path) ? "" : `${sizeText(Number(entry.size))} · `}gone for good {ago(entry.expiresAt, Date.now(), true)}
+        Removed {ago(entry.deletedAt)} by {entry.deletedBy} · {isMarker(entry.path) ? (entry.files ? `${filesText(Number(entry.files))} · ${sizeText(Number(entry.size))} · ` : "") : `${sizeText(Number(entry.size))} · `}gone for good {ago(entry.expiresAt, Date.now(), true)}
       </p>
       {onPurge && (
         <div>

@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   Brackets,
+  Camera,
   CalendarCheck,
   CalendarClock,
   CalendarPlus,
   CalendarX,
   Columns2,
   CopyPlus,
+  FilePlus,
   Eye,
   EyeOff,
   File,
   Flag,
   FolderInput,
+  FolderPlus,
   Globe,
   History,
   Link,
@@ -22,6 +25,7 @@ import {
   Star,
   TextSearch,
   Trash2,
+  Upload,
   Users,
   Waypoints,
   type LucideIcon,
@@ -36,7 +40,7 @@ type Command = {
   label: string;
   icon: LucideIcon;
   /** Its block in a menu (spec §0.1). */
-  group: "open" | "copy" | "organise" | "publish" | "danger";
+  group: "create" | "open" | "copy" | "organise" | "publish" | "danger";
   danger?: true;
   /** The shortcut that does the same (an id of the shortcuts window), and where it is bound. */
   key?: { shortcut: string; in: Place };
@@ -45,9 +49,14 @@ type Command = {
 /**
  * Every command of a note's or file's menu, defined once (UX package spec §9.1): the tree's menu, the open note's menu,
  * Shift+F10 and the palette show it with the same label, icon and key. `note.` acts on a note, `file.` on a note or
- * an attachment, `mark.` on a note, file or folder.
+ * an attachment, `folder.` on a folder, `mark.` on a note, file or folder; Copy file path and Rename or move… on a
+ * folder too.
  */
 export const commands = {
+  "folder.new-note": { label: "New note here", icon: FilePlus, group: "create" },
+  "folder.new-folder": { label: "New folder…", icon: FolderPlus, group: "create" },
+  "folder.upload": { label: "Upload here…", icon: Upload, group: "create" },
+  "folder.photo": { label: "Take photo", icon: Camera, group: "create" },
   "note.open-beside": { label: "Open beside", icon: Columns2, group: "open" },
   "note.graph": { label: "Open graph…", icon: Waypoints, group: "open" },
   "note.find": { label: "Find in note", icon: TextSearch, group: "open" },
@@ -73,6 +82,7 @@ export const commands = {
   "note.publish": { label: "Publish…", icon: Share2, group: "publish" },
   "mark.prevent-publishing": { label: "Prevent publishing", icon: EyeOff, group: "publish" },
   "mark.allow-publishing": { label: "Allow publishing", icon: Eye, group: "publish" },
+  "folder.trash": { label: "Move to trash", icon: Trash2, group: "danger", danger: true },
   "file.trash": { label: "Move to trash", icon: Trash2, group: "danger", danger: true, key: { shortcut: "tree-trash", in: "tree" } },
 } satisfies Record<string, Command>;
 

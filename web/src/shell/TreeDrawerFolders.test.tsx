@@ -234,68 +234,77 @@ describe("a menu inside the phone drawer", () => {
   });
 });
 
-describe("removing a folder", () => {
-  it("Remove folder is offered only on an empty folder", async () => {
+describe("moving a folder to the trash", () => {
+  const restored = { ...marker, path: "/Work/A/B/.vaultkeep" };
+
+  it("is on every folder but the vault's, with what it holds", async () => {
     api();
     await openDrawer();
-    // A holds only the kept folder B: not empty.
-    expect(await menuOf("A")).not.toContain("Remove folder");
+    // A holds only the kept folder B: no files.
+    expect(await menuOf("A")).toContain("Move to trashempty");
     await userEvent.keyboard("{Escape}");
-    expect(await menuOf("Drafts")).not.toContain("Remove folder");
+    expect(await menuOf("Drafts")).toContain("Move to trash…1 file");
     await userEvent.keyboard("{Escape}");
-    expect(await menuOf("Work")).not.toContain("Remove folder");
-    await userEvent.keyboard("{Escape}");
-
-    await userEvent.click(folderRow("A"));
-    expect(await menuOf("B")).toContain("Remove folder");
+    expect((await menuOf("Work")).filter((label) => label.startsWith("Move to trash"))).toEqual([]);
   });
 
-  it("Remove folder deletes the marker and the folder goes", async () => {
+  it("an empty folder goes at once, and Undo brings it back", async () => {
     const fetch = api({
-      "DELETE /api/files/Work/A/B/.vaultkeep": () => {
+      "POST /api/folders/trash": () => {
         root.folders[0].folders = [];
+        return noContent();
+      },
+      "POST /api/restore/Work/A/B/.vaultkeep": () => {
+        root.folders[0].folders = [folder("/Work/A/B")];
+        return json(200, restored);
+      },
+    });
+    await openDrawer();
+    await userEvent.click(folderRow("A"));
+    await menuOf("B");
+    await userEvent.click(screen.getByRole("menuitem", { name: /^Move to trash/ }));
+
+    await waitFor(() => expect(within(drawer()).queryByRole("button", { name: /^B\s*\d/ })).not.toBeInTheDocument());
+    expect(await Promise.all(requests(fetch, "POST").map((r) => r.json()))).toEqual([{ path: "/Work/A/B/" }]);
+    expect(screen.getByRole("status")).toHaveTextContent("“B” moved to trash · Undo");
+
+    await userEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));
+    await within(drawer()).findByRole("button", { name: /^B\s*\d/ });
+    expect(requests(fetch, "POST").map((r) => new URL(r.url).pathname)).toEqual(["/api/folders/trash", "/api/restore/Work/A/B/.vaultkeep"]);
+  });
+
+  it("a folder with files asks inside the menu, naming them, before it goes", async () => {
+    const fetch = api({
+      "POST /api/folders/trash": () => {
+        root.folders = root.folders.filter((f) => f.path !== "/Work/Drafts");
         return noContent();
       },
     });
     await openDrawer();
-    await userEvent.click(folderRow("A"));
-    await menuOf("B");
-    await userEvent.click(screen.getByRole("menuitem", { name: "Remove folder" }));
+    await menuOf("Drafts");
+    await userEvent.click(screen.getByRole("menuitem", { name: /^Move to trash…/ }));
 
-    await waitFor(() => expect(within(drawer()).queryByRole("button", { name: /^B\s*\d/ })).not.toBeInTheDocument());
-    expect(requests(fetch, "DELETE").map((r) => new URL(r.url).pathname + new URL(r.url).search)).toEqual(["/api/files/Work/A/B/.vaultkeep"]);
+    const menu = screen.getByRole("menu");
+    expect(menu).toHaveTextContent("Move “Drafts” to trash?");
+    expect(menu).toHaveTextContent("1 note");
+    await userEvent.click(within(menu).getByRole("button", { name: "Cancel" }));
+    expect(requests(fetch, "POST")).toEqual([]);
+
+    await userEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: /^Move to trash…/ }));
+    await userEvent.click(within(screen.getByRole("menu")).getByRole("button", { name: "Move 1 file to trash" }));
+    await waitFor(() => expect(within(drawer()).queryByText("Drafts")).not.toBeInTheDocument());
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("“Drafts” and 1 file moved to trash · Undo");
   });
 
-  it("Remove folder can't be chosen again while its request is on its way", async () => {
-    let answer: (r: Response) => void = () => {};
-    const fetch = api({ "DELETE /api/files/Work/A/B/.vaultkeep": () => new Promise<Response>((resolve) => (answer = resolve)) });
+  it("copies a folder's path", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    api();
     await openDrawer();
-    await userEvent.click(folderRow("A"));
-    await menuOf("B");
-    await userEvent.click(screen.getByRole("menuitem", { name: "Remove folder" }));
-    await waitFor(() => expect(requests(fetch, "DELETE")).toHaveLength(1));
-
-    await menuOf("B");
-    expect(screen.getByRole("menuitem", { name: "Remove folder" })).toBeDisabled();
-    root.folders[0].folders = [];
-    answer(noContent());
-    await waitFor(() => expect(within(drawer()).queryByRole("button", { name: /^B\s*\d/ })).not.toBeInTheDocument());
-  });
-
-  it("a folder removed meanwhile goes all the same", async () => {
-    api({
-      "DELETE /api/files/Work/A/B/.vaultkeep": () => {
-        root.folders[0].folders = [];
-        return json(404, { error: "No such file or directory" });
-      },
-    });
-    await openDrawer();
-    await userEvent.click(folderRow("A"));
-    await menuOf("B");
-    await userEvent.click(screen.getByRole("menuitem", { name: "Remove folder" }));
-
-    await waitFor(() => expect(within(drawer()).queryByRole("button", { name: /^B\s*\d/ })).not.toBeInTheDocument());
-    expect(within(drawer()).queryByRole("alert")).not.toBeInTheDocument();
+    await menuOf("Drafts");
+    await userEvent.click(screen.getByRole("menuitem", { name: "Copy file path" }));
+    expect(writeText).toHaveBeenCalledWith("/Work/Drafts");
   });
 });
 
@@ -303,20 +312,25 @@ describe("folders of a vault shared with the user", () => {
   const shared = (level: string) =>
     api({ "GET /api/vaults": () => json(200, [{ name: "Work", notes: 2, embeddings: "internal", canWrite: level !== "read", level, owner: '"Alice"', shared: true }]) });
 
-  it("a reader gets no folder actions, not even Remove folder on an empty one, and the dock makes nothing", async () => {
+  it("a reader gets no folder actions, and the dock makes nothing", async () => {
     shared("read");
     await openDrawer();
     await userEvent.click(folderRow("A"));
     await within(drawer()).findByText("B");
-    for (const name of ["A", "B", "Drafts"]) expect(within(drawer()).queryByRole("button", { name: `Actions for ${name}` })).not.toBeInTheDocument();
+    // Copy file path alone: reading is enough for it.
+    for (const name of ["A", "B", "Drafts"]) {
+      await userEvent.click(within(drawer()).getByRole("button", { name: `Actions for ${name}` }));
+      expect(screen.getAllByRole("menuitem").map(menuText)).toEqual(["Copy file path"]);
+      await userEvent.keyboard("{Escape}");
+    }
     await userEvent.keyboard("{Escape}");
     await userEvent.click(screen.getByRole("button", { name: "New" }));
     expect(screen.getByRole("menuitem", { name: "New folder…" })).toBeDisabled();
   });
 
   it.each([
-    ["write", ["New note here", "New folder…", "Upload here"]],
-    ["maintain", ["New note here", "New folder…", "Upload here", "Rename or move…", "Remove folder"]],
+    ["write", ["New note here", "New folder…", "Upload here…", "Copy file path"]],
+    ["maintain", ["New note here", "New folder…", "Upload here…", "Copy file path", "Rename or move…", "Move to trashempty"]],
   ])("the board's folder moves or goes only from maintain (%s)", async (level, items) => {
     shared(level);
     root.folders.push(folder("/Work/Board"));
@@ -333,7 +347,7 @@ describe("folders of a vault shared with the user", () => {
     shared("write");
     root.folders.push(folder("/Work/Board"));
     await openDrawer();
-    expect(await menuOf("Board")).toEqual(["New note here", "New folder…", "Upload here", "Take photo"]);
+    expect(await menuOf("Board")).toEqual(["New note here", "New folder…", "Upload here…", "Take photo", "Copy file path"]);
   });
 });
 
@@ -413,7 +427,8 @@ describe("a new note in the board's folder", () => {
   it("a reader is offered no new note in the board's folder", async () => {
     boardApi("read");
     await openDrawer();
-    expect(within(drawer()).queryByRole("button", { name: "Actions for Board" })).not.toBeInTheDocument();
+    await menuOf("Board");
+    expect(screen.queryByRole("menuitem", { name: "New note here" })).not.toBeInTheDocument();
   });
 
   it.each([

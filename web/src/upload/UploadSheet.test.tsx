@@ -254,12 +254,12 @@ describe("the upload", () => {
     expect(sent.map((s) => s.paths[0])).toEqual(["Vault/bulk/n000.md", "Vault/more/n000.md", "Vault/more/n000.md", "Vault/last.md"]);
   });
 
-  it('uploads into a folder from the drawer\'s "Upload here"', async () => {
+  it('uploads into a folder from the drawer\'s "Upload here…"', async () => {
     const { sent } = uploadApi([]);
     renderApp("/notes/Work/inbox.md");
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
     await userEvent.click(await screen.findByRole("button", { name: "Actions for projects" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Upload here" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Upload here…" }));
 
     const sheet = await screen.findByRole("dialog", { name: "Upload" });
     expect(within(sheet).getByText("Into Work / projects")).toBeInTheDocument();
@@ -397,7 +397,7 @@ describe("images and PDFs", () => {
     renderApp("/notes/Work/inbox.md");
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
     await userEvent.click(await screen.findByRole("button", { name: "Actions for projects" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Upload here" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Upload here…" }));
     const sheet = await screen.findByRole("dialog", { name: "Upload" });
 
     // A phone names the file in NFD; it goes up in NFC, as the server stores it.

@@ -30,10 +30,13 @@ public sealed record NoteVersionView(
 
 /// <summary>A removed note or attachment; <c>expiresAt</c>: when it leaves the trash for good, <c>size</c> in bytes (a
 /// note's UTF-8), <c>lines</c> 0 for an attachment. <c>kind</c> and <c>mediaType</c> as in the tree; a removed folder is its marker,
-/// <c>/Work/Drafts/.vaultkeep</c> with the kind <c>folder</c>.</summary>
+/// <c>/Work/Drafts/.vaultkeep</c> with the kind <c>folder</c>, one entry for everything removed with it: <c>files</c> counts
+/// its notes and attachments (subfolders' markers left out), <c>size</c> sums them, and restoring or purging the entry
+/// takes them all (UX package spec §2).</summary>
 public sealed record TrashEntryView(
     string Path, string Version, DateTime DeletedAt, string DeletedBy, DateTime ExpiresAt, int Lines, long Size,
-    string Kind = "note", string MediaType = NoteApi.NoteMediaType);
+    string Kind = "note", string MediaType = NoteApi.NoteMediaType,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Files = null);
 
 /// <summary>The vault's removed notes and attachments (both in <c>notes</c>), most recently removed first; each stays <c>retentionDays</c>.</summary>
 public sealed record TrashView(int RetentionDays, IReadOnlyList<TrashEntryView> Notes);
@@ -191,7 +194,15 @@ public static class HistoryApi
         var notePath = ApiPaths.Parse(vault, path, PathKind.NoteOrAttachment);
         await NoteApi.RequireVaultAsync(store, notePath, ct);
         NoteApi.Refuse(caller, "restore", notePath);
-        if (notePath.IsAttachment) return await RestoreAttachmentAsync(notePath, body, store, writer, labels, ct);
+        if (notePath.IsAttachment)
+        {
+            // A removed folder comes back whole: its marker, then what went with it, subfolders before their files.
+            var folder = await TrashedFolderAsync(store, notePath, body.Version, ct);
+            var restored = await RestoreAttachmentAsync(notePath, body, store, writer, labels, ct);
+            if (folder is not null) await RestoreMembersAsync(folder, writer, ct);
+            return restored;
+        }
+
         var existing = await store.GetAsync(notePath, ct);
         if (existing is not null && body.Expected is not null && existing.Version != body.Expected) return NoteApi.Conflict(existing, body.Expected);
         var result = await Gone(() => writer.RestoreAsync(notePath, body.Version, ct));
@@ -204,6 +215,27 @@ public static class HistoryApi
         throw new ApiException(
             existing is not null && body.Version is null ? StatusCodes.Status400BadRequest : known ? StatusCodes.Status409Conflict : StatusCodes.Status404NotFound,
             result.Output);
+    }
+
+    /// <summary>Restores what went to the trash with a folder; what stays (a note made at its path since, say) is named.</summary>
+    private static async Task RestoreMembersAsync(TrashedFolder folder, NoteWriter writer, CancellationToken ct)
+    {
+        var attachments = writer.ForAttachments()!;
+        var stayed = new List<string>();
+        foreach (var file in folder.Files.OrderBy(f => !FolderMarker.Is(f.Attachment.Path)).ThenBy(f => f.Attachment.Path.Segments.Count))
+        {
+            if ((await Gone(() => attachments.RestoreAsync(file.Attachment.Path.Value, file.Attachment.Version, ct))).IsError) stayed.Add(file.Attachment.Path.Value);
+        }
+
+        foreach (var note in folder.Notes)
+        {
+            if ((await Gone(() => writer.RestoreAsync(note.Note.Path, note.Note.Version, ct))).IsError) stayed.Add(note.Note.Path.Value);
+        }
+
+        if (stayed.Count > 0)
+        {
+            throw new ApiException(StatusCodes.Status409Conflict, $"The folder is back, but these stay in the trash, as something is at their place now: {string.Join(", ", stayed)}.");
+        }
     }
 
     private static async Task<Results<Ok<NoteView>, Ok<FileStateView>, Conflict<ConflictView>, Conflict<FileConflictView>>> RestoreAttachmentAsync(
@@ -249,8 +281,12 @@ public static class HistoryApi
     {
         var root = ApiPaths.Parse(vault, null, note: false);
         await NoteApi.RequireVaultAsync(store, root, ct);
+        var trashedNotes = await store.ListTrashAsync(root, ct);
+        var trashedFiles = store is IAttachmentStore attachments ? await attachments.ListAttachmentTrashAsync(root, ct) : [];
+        var folders = TrashedFolders(trashedNotes, trashedFiles);
+        var inFolders = folders.SelectMany(f => f.Notes.Cast<object>().Concat(f.Files)).ToHashSet(ReferenceEqualityComparer.Instance);
         var notes = new List<TrashEntryView>();
-        foreach (var t in await store.ListTrashAsync(root, ct))
+        foreach (var t in trashedNotes.Where(t => !inFolders.Contains(t)))
         {
             notes.Add(new TrashEntryView(
                 t.Note.Path.Value, t.Note.Version, t.DeletedAt, (await labels.RenderAsync(t.Note.Path.Segments[0], t.DeletedBy, t.Ref, ct)).Display, t.DeletedAt + NoteWriter.TrashRetention,
@@ -258,15 +294,61 @@ public static class HistoryApi
         }
 
         var files = new List<TrashEntryView>();
-        foreach (var t in store is IAttachmentStore attachments ? await attachments.ListAttachmentTrashAsync(root, ct) : [])
+        foreach (var t in trashedFiles.Where(t => !inFolders.Contains(t)))
         {
+            var folder = folders.FirstOrDefault(f => ReferenceEquals(f.Marker, t));
             files.Add(new TrashEntryView(
                 t.Attachment.Path.Value, t.Attachment.Version, t.DeletedAt, (await labels.RenderAsync(t.Attachment.Path.Segments[0], t.DeletedBy, t.Ref, ct)).Display, t.DeletedAt + NoteWriter.TrashRetention,
-                0, t.Attachment.Current.Size, AttachmentFormat.KindOf(t.Attachment.Path.Value), t.Attachment.Current.MediaType));
+                0, folder?.Size ?? t.Attachment.Current.Size, AttachmentFormat.KindOf(t.Attachment.Path.Value), t.Attachment.Current.MediaType, folder?.Count));
         }
 
         // Stable: entries removed at one instant keep the order each list gives them.
         return TypedResults.Ok(new TrashView(NoteWriter.TrashRetention.Days, [.. notes.Concat(files).OrderByDescending(e => e.DeletedAt)]));
+    }
+
+    /// <summary>A removed folder: its marker, and the notes and attachments below it (subfolders' markers too) that went
+    /// to the trash in the same removal, at the same instant. Removed earlier, a note keeps its own entry.</summary>
+    internal sealed record TrashedFolder(TrashedAttachment Marker, IReadOnlyList<TrashedNote> Notes, IReadOnlyList<TrashedAttachment> Files)
+    {
+        public int Count => Notes.Count + Files.Count(f => !FolderMarker.Is(f.Attachment.Path));
+
+        public long Size => Notes.Sum(n => (long)Encoding.UTF8.GetByteCount(n.Note.Content)) + Files.Sum(f => f.Attachment.Current.Size);
+
+        public IEnumerable<TrashEntryRef> Members =>
+            Notes.Select(n => new TrashEntryRef(n.Note.Path, n.Note.Version)).Concat(Files.Select(f => new TrashEntryRef(f.Attachment.Path, f.Attachment.Version)));
+    }
+
+    /// <summary>The removed folders among these trash entries, the outermost first: a subfolder removed with its folder is
+    /// part of it, not a folder of its own.</summary>
+    internal static List<TrashedFolder> TrashedFolders(IReadOnlyList<TrashedNote> notes, IReadOnlyList<TrashedAttachment> files)
+    {
+        var folders = new List<TrashedFolder>();
+        var taken = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        foreach (var marker in files.Where(f => FolderMarker.Is(f.Attachment.Path)).OrderBy(f => f.Attachment.Path.Segments.Count))
+        {
+            if (taken.Contains(marker)) continue;
+            var below = FolderMarker.FolderOf(marker.Attachment.Path).Value + "/";
+            bool With(VaultPath path, DateTime at) => at == marker.DeletedAt && path.Value.StartsWith(below, StringComparison.Ordinal);
+            var folder = new TrashedFolder(
+                marker,
+                [.. notes.Where(n => With(n.Note.Path, n.DeletedAt))],
+                [.. files.Where(f => !ReferenceEquals(f, marker) && With(f.Attachment.Path, f.DeletedAt))]);
+            taken.UnionWith(folder.Notes);
+            taken.UnionWith(folder.Files);
+            folders.Add(folder);
+        }
+
+        return folders;
+    }
+
+    /// <summary>The removed folder whose marker is this trash entry (its version, or the most recently removed one).</summary>
+    private static async Task<TrashedFolder?> TrashedFolderAsync(INoteStore store, VaultPath marker, string? version, CancellationToken ct)
+    {
+        if (!FolderMarker.Is(marker) || store is not IAttachmentStore attachments) return null;
+        var folder = FolderMarker.FolderOf(marker);
+        var files = await attachments.ListAttachmentTrashAsync(folder, ct);
+        var entry = files.FirstOrDefault(f => f.Attachment.Path == marker && (version is null || f.Attachment.Version == version));
+        return entry is null ? null : TrashedFolders(await store.ListTrashAsync(folder, ct), files).FirstOrDefault(f => ReferenceEquals(f.Marker, entry));
     }
 
     /// <summary>
@@ -293,6 +375,12 @@ public static class HistoryApi
         var name = root.Segments[0];
         if (caller.Level(name) != AccessLevel.Owner) throw new NotPermittedException($"Only the owner of {name} can empty its trash.");
         var entries = body.Entries?.Select(e => Entry(name, e)).ToList();
+        // A removed folder's entry goes with everything removed with it.
+        foreach (var entry in entries?.ToList() ?? [])
+        {
+            if (await TrashedFolderAsync(store, entry.Path, entry.Version, ct) is { } folder) entries!.AddRange(folder.Members);
+        }
+
         var deleted = await store.PurgeTrashAsync(name, entries, ct);
         if (deleted > 0) quota.Recount(caller.User!.Id);
         return TypedResults.Ok(new PurgedTrashView(deleted));

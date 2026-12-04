@@ -293,7 +293,7 @@ describe("the shell", () => {
     renderApp("/notes/Work/inbox.md");
     await openDrawer();
     await userEvent.click(await within(drawer()).findByRole("button", { name: "Actions for Work" }));
-    expect(screen.getByRole("menuitem", { name: "Upload here" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Upload here…" })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Search by meaning…" })).not.toBeInTheDocument();
   });
 
@@ -1006,7 +1006,8 @@ describe("vaults shared with the user", () => {
     await within(drawer()).findByText("Sweets");
     // Reading, the trash, activity, checkpoints, the calendar, the gallery, recent changes, pairing her own device, her side of the sharing, the export and leaving stay; nothing that writes, nor the owner's choices.
     expect(await menuItems("Actions for Rezepte")).toEqual(["Trash", "Activity", "Checkpoints", "Calendar", "Gallery", "Recent changes", "Connect Obsidian…", "Shared with you…", "Export as ZIP…", "Leave this vault…"]);
-    expect(within(drawer()).queryByRole("button", { name: "Actions for Sweets" })).not.toBeInTheDocument();
+    // A folder's path is a reader's to copy, and nothing else.
+    expect(await menuItems("Actions for Sweets")).toEqual(["Copy file path"]);
     expect(await menuItems("Actions for soup")).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path"]);
   });
 
@@ -1030,10 +1031,10 @@ describe("vaults shared with the user", () => {
     // A note beside it can be changed; the board's definition and its folder can't, and the definition is only copied.
     expect(await menuItems("Actions for plan")).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path", "Rename or move…", "Add to calendar…", "Move to trash"]);
     expect(within(drawer()).getAllByRole("button", { name: "Actions for Board" })).toHaveLength(2);
-    expect(await menuItems("Actions for Board")).toEqual(["New note here", "New folder…", "Upload here"]);
+    expect(await menuItems("Actions for Board")).toEqual(["New note here", "New folder…", "Upload here…", "Copy file path"]);
     expect(await menuItems("Actions for Board", 1)).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path"]);
     expect(await menuItems("Actions for garten")).toEqual(
-      expect.arrayContaining(["New note here", "New folder…", "Upload here", "Trash", "Board", "Export as ZIP…"]),
+      expect.arrayContaining(["New note here", "New folder…", "Upload here…", "Trash", "Board", "Export as ZIP…"]),
     );
   });
 

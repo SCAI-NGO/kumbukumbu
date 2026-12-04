@@ -836,16 +836,14 @@ public static class NoteApi
     {
         if (!body.Path.EndsWith('/') || !VaultPath.TryParse(body.Path, out var folder) || folder.Segments.Count < 2)
         {
-            throw ApiErrors.BadRequest("'path' is the path of a folder in a vault, ending in '/', e.g. /Work/_archive/Manual 2026-11-08 213005/.");
+            throw ApiErrors.BadRequest("'path' is the path of a folder in a vault, ending in '/', e.g. /Work/Plans/.");
         }
 
         if (body.Path.Contains('\\')) throw ApiErrors.BadRequest("Paths separate folders with '/', not '\\'.");
         // As in URL paths: a path names one place exactly, never one reached by stepping up.
         if (body.Path.Split('/').Any(seg => seg is "." or "..")) throw ApiErrors.BadRequest("Paths may not contain '.' or '..' segments.");
-        if (!ArchiveFolder.Contains(folder) || folder.Segments.Count <= 2)
-        {
-            throw ApiErrors.BadRequest($"Only a folder in a vault's archive goes to the trash this way, e.g. /{folder.Vault}/_archive/Manual 2026-11-08 213005/.");
-        }
+        // The archive itself is no folder to trash: what it holds goes item by item.
+        if (folder == ArchiveFolder.Of(folder.Segments[0])) throw ApiErrors.BadRequest($"The archive itself can't go to the trash, only what it holds, e.g. /{folder.Segments[0]}/_archive/Manual 2026-11-08 213005/.");
 
         await RequireVaultAsync(store, folder, ct);
         // The trailing '/' says "the folder": a file of that name is not one.

@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Archive, CalendarClock, CalendarDays, Camera, ChevronRight, CircleHelp, CircleUserRound, Download, Ellipsis, Eye, EyeOff, FilePlus, Flag, Folder, FolderInput, FolderMinus, FolderPlus, Globe, History, Images, Link2, LogOut, Pencil, Settings, Sparkles, SquareKanban, SquareTerminal, Table2, Trash2, Upload, Users } from "lucide-react";
+import { Archive, CalendarClock, CalendarDays, ChevronRight, CircleHelp, CircleUserRound, Download, Ellipsis, Eye, EyeOff, Flag, Folder, Globe, History, Images, Link2, LogOut, Pencil, Settings, Sparkles, SquareKanban, SquareTerminal, Table2, Trash2, Users } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
 import { useBoardAction } from "../api/board";
-import { api, call } from "../api/client";
+import { api } from "../api/client";
 import { errorText } from "../api/error-text";
 import { atLeast, fileKindOfEntry, findFolder, mayChange, ownerLabel, useEmbeddingProviders, useLevel, useTree, useVaults, type Level, type TreeFolder, type VaultView } from "../api/notes";
-import { boardUrl, calendarUrl, fetchLogUrl, folderOf, galleryUrl, inVault, markerOf, publishableAsNote, titleOf, vaultOf, viewUrl, type FileKind, type LightboxState } from "../api/paths";
+import { boardUrl, calendarUrl, fetchLogUrl, folderOf, galleryUrl, inVault, publishableAsNote, titleOf, vaultOf, viewUrl, type FileKind, type LightboxState } from "../api/paths";
 import { usePublications, usePublishEnabled } from "../api/publications";
 import { storageText } from "../api/storage";
 import { entry, type Place } from "../commands/registry";
@@ -41,7 +40,8 @@ import { extOf, photoName } from "../upload/photoName";
 import { useSession } from "../state/session";
 import AccessList from "./AccessList";
 import { useMarking } from "./ConfirmMark";
-import { copyItems, noteNames, type NoteNames } from "./copyItems";
+import { copyItems, filePathText, noteNames, type NoteNames } from "./copyItems";
+import { folderTrashItem, useTrashFolder } from "./FolderTrash";
 import MemberPanel, { LeaveVaultDialog } from "./MemberPanel";
 import ConnectObsidianDialog from "./ConnectObsidianDialog";
 import DeleteVaultDialog from "./DeleteVaultDialog";
@@ -130,10 +130,10 @@ type FolderActions = {
   onNewNote(folder: string): void;
   onNewFolder(parent: string): void;
   onMove(subject: MoveSubject): void;
-  onRemove(folder: string): void;
+  onTrash(folder: TreeFolder): void;
   /** Take photo: the camera, its photo into `folder`. */
   onPhoto(folder: string): void;
-  removing: boolean;
+  copy(text: string): void;
   /** The caller's level in the vault: below `write` a folder has no actions, and the board's folder wants `maintain`. */
   level: Level;
   publishing: Publishing | null;
@@ -142,11 +142,10 @@ type FolderActions = {
 };
 
 /**
- * The items of a folder's menu (the vault's root too, which can't be moved; the toolbar's menu adds the vault's own
- * entries to them). An empty folder shown in the tree is there only by its marker, so it can be removed: without
- * asking, as the trash keeps it.
+ * The items of a folder's menu (the vault's root too, which can't be moved nor trashed; the toolbar's menu adds the
+ * vault's own entries to them), in the blocks of UX package spec §2: create, copy, organise, publish, Move to trash.
  */
-function folderItems(folder: TreeFolder, { onNewNote, onNewFolder, onMove, onRemove, onPhoto, removing, level, publishing, keepOffline }: FolderActions): MenuItem[] {
+function folderItems(folder: TreeFolder, { onNewNote, onNewFolder, onMove, onTrash, onPhoto, copy, level, publishing, keepOffline }: FolderActions): MenuItem[] {
   const inner = folder.path.split("/").length > 2;
   const writes = atLeast(level, "write");
   const moves = inner && mayChange(level, folder.path);
@@ -154,20 +153,21 @@ function folderItems(folder: TreeFolder, { onNewNote, onNewFolder, onMove, onRem
   return [
     ...(writes
       ? [
-          { label: "New note here", icon: FilePlus, onSelect: () => onNewNote(folder.path) },
-          { label: "New folder…", icon: FolderPlus, onSelect: () => onNewFolder(folder.path), needsConnection: true },
-          { id: "upload", label: "Upload here", icon: Upload, onSelect: () => useEditor.getState().openUpload(folder.path), needsConnection: true },
-          // Only where the browser opens a camera: on a desktop it would open the file chooser, as Upload here does.
-          ...(isPhone() ? [{ label: "Take photo", icon: Camera, onSelect: () => onPhoto(folder.path), needsConnection: true }] : []),
+          entry("folder.new-note", () => onNewNote(folder.path)),
+          entry("folder.new-folder", () => onNewFolder(folder.path), { needsConnection: true }),
+          // The toolbar finds it by its id: the root's Upload here… is its Upload tool.
+          entry("folder.upload", () => useEditor.getState().openUpload(folder.path), { id: "upload", needsConnection: true }),
+          // Only where the browser opens a camera: on a desktop it would open the file chooser, as Upload here… does.
+          ...(isPhone() ? [entry("folder.photo", () => onPhoto(folder.path), { needsConnection: true })] : []),
         ]
       : []),
-    ...(moves ? [{ label: "Rename or move…", icon: FolderInput, onSelect: () => onMove({ kind: "folder", path: folder.path }), needsConnection: true }] : []),
-    ...(moves && folder.folders.length === 0 && folder.notes.length === 0
-      ? [{ label: "Remove folder", icon: FolderMinus, onSelect: () => onRemove(folder.path), disabled: removing, needsConnection: true }]
-      : []),
+    // The vault's own path is its name: the vault menu has it otherwise.
+    ...(inner ? [entry("file.copy-path", () => copy(filePathText(folder.path)))] : []),
+    ...(moves ? [entry("file.rename", () => onMove({ kind: "folder", path: folder.path }), { needsConnection: true })] : []),
     // The vault itself is no folder to mark.
     ...(inner ? entriesOf(publishing, folder.path, false) : []),
     ...keepOffline(inVault(folder.path)),
+    ...(moves ? [folderTrashItem(folder, onTrash)] : []),
   ];
 }
 
@@ -643,16 +643,7 @@ export default function TreeDrawer(props: {
   // Offline after a reload, before the list is in, what the copy knows of the vault (`useLevel`), as the note's menu.
   const level = useLevel(activeVault);
   const createBoard = useBoardAction(activeVault ?? "");
-  const queryClient = useQueryClient();
-  // A 404: removed meanwhile, which is what was asked.
-  const removeFolder = useMutation({
-    mutationFn: async (folder: string) => {
-      const vault = vaultOf(folder);
-      const result = await api.DELETE("/api/files/{vault}/{path}", { params: { path: { vault, path: markerOf(folder) } } });
-      if (result.response.status !== 404) await call(Promise.resolve(result));
-    },
-    onSuccess: (_, folder) => queryClient.invalidateQueries({ queryKey: ["tree", vaultOf(folder)] }),
-  });
+  const trashFolder = useTrashFolder();
   // Her own vault's alone: a member is told nothing of marks, nor offered publishing (publish spec §3.10).
   const ownVault = !!active && active.owner == null && level === "owner";
   const publishEnabled = usePublishEnabled();
@@ -751,12 +742,12 @@ export default function TreeDrawer(props: {
     onNewNote,
     onNewFolder,
     onMove,
-    onRemove: (folder) => removeFolder.mutate(folder),
+    onTrash: (folder) => void trashFolder(folder),
     onPhoto: (folder) => {
       photoFolder.current = folder;
       camera.current?.click();
     },
-    removing: removeFolder.isPending,
+    copy: copied.copy,
     level,
     publishing: publishingActions,
     keepOffline,
@@ -888,11 +879,6 @@ export default function TreeDrawer(props: {
       {createBoard.isError && (
         <div className="flex-none px-[18px] pb-2.5">
           <FormError>{errorText(createBoard.error)}</FormError>
-        </div>
-      )}
-      {removeFolder.isError && (
-        <div className="flex-none px-[18px] pb-2.5">
-          <FormError>{errorText(removeFolder.error)}</FormError>
         </div>
       )}
       {marking.error && (
