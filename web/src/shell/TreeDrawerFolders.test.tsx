@@ -736,7 +736,7 @@ describe("leaving the vault from its menu", () => {
     const account = within(drawer()).getByRole("navigation", { name: "Account" });
     await within(account).findByRole("link", { name: "Console" });
     act(() => useOfflineMode.setState({ offline: true }));
-    for (const name of ["What's on", "Me", "Console"]) {
+    for (const name of ["What's on", "Recent changes", "Me", "Console"]) {
       const link = within(account).getByRole("link", { name: new RegExp(`^${name}`) });
       expect(link).toHaveAttribute("aria-disabled", "true");
       expect(link).toHaveAttribute("title", "Needs a connection");

@@ -861,20 +861,20 @@ describe("What's on and the badge, as the discreet vaults are hidden again", () 
       },
     });
     const router = renderApp("/recent");
-    expect(await screen.findByRole("link", { name: /Brief/ })).toBeInTheDocument();
+    expect(await screen.findByRole("listitem", { name: "Brief" })).toBeInTheDocument();
     await waitFor(() => expect(useDiscreet.getState().revealed).toBe(true));
-    // A vault switched off and words typed: the page asks with other filters than the ones the rows came with.
-    await userEvent.click(screen.getByRole("button", { name: "Work" }));
-    await userEvent.type(screen.getByRole("searchbox", { name: "Find by name" }), "Tage");
+    // One vault chosen and words typed: the page asks with other filters than the ones the rows came with.
+    await userEvent.click(screen.getByRole("button", { name: "Tagebuch" }));
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search changes" }), "Tage");
     await waitFor(() => expect(asked.at(-1)).toBe("Tage"));
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-    expect(screen.getByRole("link", { name: /Brief/ })).toBeInTheDocument();
+    expect(screen.getByRole("listitem", { name: "Brief" })).toBeInTheDocument();
     hidden = true;
     act(hiddenInAnotherTab);
     await waitFor(() => expect(document.body).not.toHaveTextContent("Tagebuch"));
-    expect(screen.queryByRole("link", { name: /Brief/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("searchbox", { name: "Find by name" })).toHaveValue("");
-    expect(await screen.findByRole("link", { name: /Report/ })).toBeInTheDocument();
+    expect(screen.queryByRole("listitem", { name: "Brief" })).not.toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Search changes" })).toHaveValue("");
+    expect(await screen.findByRole("listitem", { name: "Report" })).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent("Tagebuch");
     expect(router.state.location.pathname).toBe("/recent");
   });
@@ -920,13 +920,13 @@ describe("What's on and the badge, as the discreet vaults are hidden again", () 
     });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const router = renderApp("/recent", queryClient);
-    expect(await screen.findByRole("link", { name: /Brief/ })).toBeInTheDocument();
+    expect(await screen.findByRole("listitem", { name: "Brief" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tagebuch" })).toBeInTheDocument();
     await waitFor(() => expect(useDiscreet.getState().revealed).toBe(true));
     hidden = true;
     await act(() => hideAgain(queryClient, router.navigate, { tell: false, pathname: "/recent" }));
-    await waitFor(() => expect(screen.queryByRole("link", { name: /Brief/ })).not.toBeInTheDocument());
-    expect(await screen.findByRole("link", { name: /Report/ })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("listitem", { name: "Brief" })).not.toBeInTheDocument());
+    expect(await screen.findByRole("listitem", { name: "Report" })).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent("Tagebuch");
     expect(router.state.location.pathname).toBe("/recent");
   });
