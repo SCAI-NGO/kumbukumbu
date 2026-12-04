@@ -16,7 +16,8 @@ function api(overrides: Record<string, (r: Request) => Response | Promise<Respon
   });
 }
 
-const tab = (name: string) => within(screen.getByRole("tablist", { name: "Access" })).getByRole("tab", { name });
+// A tab's name is its label and, once its list is in, its count.
+const tab = (name: string) => within(screen.getByRole("tablist", { name: "Access" })).getByRole("tab", { name: new RegExp(`^${name}( \\d+)?$`) });
 
 afterEach(() => {
   cleanup();
@@ -31,20 +32,53 @@ describe("Access", () => {
     const router = renderApp("/access");
 
     expect(within(await screen.findByRole("dialog", { name: "Settings" })).getByRole("tablist", { name: "Access" })).toBeInTheDocument();
-    const tabs = within(screen.getByRole("tablist", { name: "Access" })).getAllByRole("tab");
-    expect(tabs.map((t) => t.textContent)).toEqual(["API keys", "Apps", "WebDAV"]);
+    expect(screen.getByText("Everything that opens your vaults without you signing in: agents, apps and drives.")).toBeInTheDocument();
+    const tabs = () => within(screen.getByRole("tablist", { name: "Access" })).getAllByRole("tab");
+    await waitFor(() => expect(tabs().map((t) => t.textContent)).toEqual(["API keys 0", "Apps 0", "WebDAV 0"]));
     expect(tab("API keys")).toHaveAttribute("aria-selected", "true");
     expect(tab("Apps")).toHaveAttribute("aria-selected", "false");
-    expect(screen.getByRole("tabpanel", { name: "API keys" })).toContainElement(screen.getByRole("button", { name: "New key" }));
-    expect(screen.queryByRole("heading", { name: "Connections" })).not.toBeInTheDocument();
+    expect(screen.getByRole("tabpanel", { name: /^API keys/ })).toContainElement(screen.getByRole("button", { name: "New key" }));
+    expect(screen.queryByText("For apps that sign in through OAuth: claude.ai, ChatGPT.")).not.toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/settings/access/keys");
+  });
+
+  it("counts what still opens something on each tab, in the neutral selected state", async () => {
+    const live = { id: "k1", name: "Laptop", prefix: "Ab12", vaults: { Work: "write" }, createdAt: "2026-10-01T09:00:00Z", lastUsedAt: null, revokedAt: null, expiresAt: null, kind: "agent", publish: [], mayFetch: false };
+    const share = { id: "s1", username: "ada.s1", label: "PC", vaults: { Work: "read" }, createdAt: "2026-10-01T09:00:00Z", lastUsedAt: null, revokedAt: null, expiresAt: null, lostVaults: [] };
+    api({
+      "GET /api/keys": () => json(200, [live, { ...live, id: "k2", revokedAt: "2026-10-02T09:00:00Z" }, { ...live, id: "k3", expiresAt: "2026-01-01T09:00:00Z" }]),
+      "GET /api/connections": () => json(200, [connection, { ...connection, id: "c2", state: "revoked" }, { ...connection, id: "c3", state: "needs_reconnect" }]),
+      "GET /api/dav-shares": () => json(200, { enabled: true, shares: [{ ...share, revokedAt: "2026-10-02T09:00:00Z" }] }),
+    });
+    renderApp("/settings/access/keys");
+
+    await waitFor(() => expect(tab("API keys")).toHaveAccessibleName("API keys 1"));
+    expect(tab("Apps")).toHaveAccessibleName("Apps 2");
+    expect(tab("WebDAV")).toHaveAccessibleName("WebDAV 0");
+    expect(tab("API keys")).toHaveClass("bg-raised", "text-text");
+    expect(tab("API keys")).not.toHaveClass("bg-accent");
+    expect(tab("Apps")).not.toHaveClass("bg-raised");
+  });
+
+  it.each([
+    ["keys", "For agents that run on a machine: Claude Code, scripts.", "New key"],
+    ["apps", "For apps that sign in through OAuth: claude.ai, ChatGPT.", "Connect an app"],
+    ["dav", "For file managers and sync tools: Dolphin, Finder, rclone.", "New share"],
+  ])("the %s tab has its hint and its button, at normal width, in one row", async (id, hint, button) => {
+    api();
+    renderApp(`/settings/access/${id}`);
+
+    const new_ = await screen.findByRole("button", { name: button });
+    expect(new_).toHaveClass("bg-accent");
+    expect(new_).not.toHaveClass("w-full");
+    expect(new_.parentElement).toContainElement(screen.getByText(hint));
   });
 
   it("the tab is in the URL", async () => {
     api();
     const router = renderApp("/settings/access/apps");
 
-    expect(await screen.findByRole("heading", { name: "Connections" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Connect an app" })).toBeInTheDocument();
     expect(tab("Apps")).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByRole("button", { name: "New key" })).not.toBeInTheDocument();
     expect(tab("API keys")).toHaveAttribute("href", "/settings/access/keys");
@@ -53,7 +87,7 @@ describe("Access", () => {
     await userEvent.click(tab("WebDAV"));
     await waitFor(() => expect(router.state.location.pathname).toBe("/settings/access/dav"));
     expect(tab("WebDAV")).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tabpanel", { name: "WebDAV" })).toBeInTheDocument();
+    expect(screen.getByRole("tabpanel", { name: /^WebDAV/ })).toBeInTheDocument();
 
     await userEvent.keyboard("{ArrowLeft}");
     await waitFor(() => expect(router.state.location.pathname).toBe("/settings/access/apps"));
@@ -73,14 +107,6 @@ describe("Access", () => {
     expect(tab("API keys")).toHaveAttribute("aria-selected", "true");
   });
 
-  it("the apps tab has the MCP subtitle", async () => {
-    api();
-    renderApp("/settings/access/apps");
-
-    const panel = await screen.findByRole("tabpanel", { name: "Apps" });
-    expect(within(panel).getByText("MCP via OAuth: claude.ai connectors, ChatGPT and others")).toBeInTheDocument();
-  });
-
   it("a new connection's address has the page to itself, without the tabs, until done", async () => {
     api({ "POST /api/connections": () => json(201, connection) });
     renderApp("/settings/access/apps");
@@ -88,7 +114,8 @@ describe("Access", () => {
 
     expect(await screen.findByText(connection.url)).toBeInTheDocument();
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
-    expect(screen.queryByText("MCP via OAuth: claude.ai connectors, ChatGPT and others")).not.toBeInTheDocument();
+    expect(screen.queryByText("For apps that sign in through OAuth: claude.ai, ChatGPT.")).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Everything that opens your vaults/)).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(await screen.findByRole("tablist", { name: "Access" })).toBeInTheDocument();
@@ -120,7 +147,7 @@ describe("Access", () => {
   it("Home and End move to the first and the last tab, in place of the current entry", async () => {
     api();
     const router = renderApp(["/", "/settings/access/apps"]);
-    await screen.findByRole("heading", { name: "Connections" });
+    await screen.findByRole("button", { name: "Connect an app" });
     tab("Apps").focus();
 
     await userEvent.keyboard("{End}");

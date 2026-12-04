@@ -38,6 +38,8 @@ export interface DataItem {
   title: string;
   /** The title in mono: a domain, say. */
   mono?: boolean;
+  /** Under the title, before the meta, wrapping where the meta is cut: the vaults an access opens, with its caveats. */
+  detail?: ReactNode;
   /** One muted line: path, dates, counts, who. */
   meta?: string;
   /** A link at the end of the meta line: "Fetch log". */
@@ -58,6 +60,8 @@ export interface DataItem {
   /** More to search; title, meta and tags always are. */
   searchText?: string;
   sortKeys?: Record<string, string | number>;
+  /** The row's element id, where a link lands: a refusal's `#key-<id>`. */
+  anchor?: string;
 }
 
 /** The status and tag chips chosen: a status at a time, tags combined with OR. */
