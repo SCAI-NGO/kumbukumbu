@@ -133,7 +133,7 @@ function Panel({ vault, membership, onClose }: { vault: VaultView; membership: s
           <dd>
             <LevelText vault={vault} />
           </dd>
-          <dt className={labelClass}>Search by meaning</dt>
+          <dt className={labelClass}>Semantic search</dt>
           <dd className="min-w-0 break-words">
             {provider?.label ?? vault.embeddings}
             {provider?.external && <span className="block text-sm text-muted">Its notes go to this provider; so do your searches that take it in.</span>}

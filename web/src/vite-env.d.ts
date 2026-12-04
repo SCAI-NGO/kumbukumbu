@@ -15,5 +15,5 @@ declare const __PYODIDE__: string;
 /** Pyodide's files with their SHA-256, as the build lists them (scripts/pyodide.mjs, vite.config.ts). */
 declare const __PYODIDE_FILES__: { name: string; sha256: string }[];
 
-/** The example vault as a ZIP, `/examples/campy-data-science.zip` (vite.config.ts), for Settings → Your data. */
+/** The example vault as a ZIP, `/examples/campy-data-science.zip` (vite.config.ts), for Settings → Account → Data. */
 declare const __EXAMPLE_VAULT__: string;

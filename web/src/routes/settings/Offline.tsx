@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Settings, Offline (offline mode design §3a): the copy on this device, which vaults it keeps, the attachments and
+// Settings, This device (offline mode design §3a, "Settings, Offline"): the copy on this device, which vaults it keeps, the attachments and
 // their budget, what is kept offline whole, the browser's storage, and the devices with a copy.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { attachmentKind, isMarker } from "eidolon-core/engine/paths";

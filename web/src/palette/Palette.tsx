@@ -6,6 +6,7 @@ import { createPortal, flushSync } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { favouriteKey, useFavourites, type Favourite, type FavouriteInput } from "../api/favourites";
 import { treeQuery, useByok, useVaults, type TreeView } from "../api/notes";
+import { useCurlEnabled } from "../routes/MayFetch";
 import { crumbOf, inVault, noteUrl, titleOf, vaultOf, viewUrl } from "../api/paths";
 import { usePublishEnabled } from "../api/publications";
 import { useMarketplaces } from "../api/skills";
@@ -61,8 +62,9 @@ function useRows(typed: boolean, favourites: Favourite[]): { commands: Row[]; va
   // As the Skills window decides its tabs.
   const shared = usePublishEnabled() === true;
   const marketplaces = useMarketplaces().data?.enabled === true;
-  // As the settings window decides its External entry.
+  // As the settings window decides External's tabs.
   const external = useByok().data?.offered === true;
+  const fetching = useCurlEnabled();
   const vaults = useVaults().data;
   // Each vault's tree as the drawer has it, from the cache where it was read before.
   const trees = useQueries({
@@ -75,12 +77,12 @@ function useRows(typed: boolean, favourites: Favourite[]): { commands: Row[]; va
   });
   return useMemo(
     () => ({
-      commands: commandRows({ admin, shared, marketplaces, external }),
+      commands: commandRows({ admin, shared, marketplaces, external, fetching }),
       vaults: vaultRows(vaults ?? []),
       notes: (vaults ?? []).flatMap((v, i) => (trees[i] ? noteRows(v.name, trees[i].tree.root) : [])),
       trees: new Map((vaults ?? []).flatMap((v, i) => (trees[i] ? [[v.name, trees[i]] as const] : []))),
     }),
-    [admin, shared, marketplaces, external, vaults, trees],
+    [admin, shared, marketplaces, external, fetching, vaults, trees],
   );
 }
 

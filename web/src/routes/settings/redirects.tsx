@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Navigate, useLocation, useParams } from "react-router-dom";
 
-/** `/settings` before it had a page per entry: its anchors went to sections now on About, Security and Appearance. */
+/** `/settings` before it had a page per entry: its anchors went to sections now on About, Account › Privacy and Appearance. */
 export function SettingsMoved() {
   const { hash } = useLocation();
-  const page = hash === "#install" ? "about" : hash === "#discreet-vaults" ? "security" : "appearance";
+  const page = hash === "#install" ? "about" : hash === "#discreet-vaults" ? "account/privacy" : "appearance";
   return <Navigate to={`/settings/${page}${hash}`} replace />;
+}
+
+/** Security before it was Account's Sign-in and Keys (spec §11.1): its link to the discreet vaults goes to Privacy. */
+export function SecurityMoved() {
+  const { hash } = useLocation();
+  return <Navigate to={`/settings/account/${hash === "#discreet-vaults" ? "privacy" : "sign-in"}${hash}`} replace />;
 }
 
 /** Access and Skills before they were in the settings: `/access/:tab`, `/skills/:tab`, in bookmarks and older links. */

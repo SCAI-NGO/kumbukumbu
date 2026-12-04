@@ -7,7 +7,7 @@ import { commandRows, noteRows, staleNotes, vaultRows } from "./rows";
 const note = (path: string, kind = "note") => ({ name: path.split("/").pop()!, path, size: 1, kind, mediaType: "text/markdown" });
 const folder = (path: string, notes: ReturnType<typeof note>[], folders: TreeFolder[] = []): TreeFolder => ({ name: path.split("/").pop()!, path, notes, folders });
 
-const off = { shared: false, marketplaces: false, external: false };
+const off = { shared: false, marketplaces: false, external: false, fetching: false };
 
 describe("commandRows", () => {
   it("offers the Skills tabs Shared and Marketplaces only where they are enabled", () => {
@@ -18,9 +18,31 @@ describe("commandRows", () => {
     expect(keys({ ...off, marketplaces: true })).toContain("command:settings.skills.marketplaces");
   });
 
-  it("offers External only where the server offers a service of one's own", () => {
-    expect(commandRows({ ...off, admin: false }).map((r) => r.key)).not.toContain("command:settings.external");
-    expect(commandRows({ ...off, admin: false, external: true }).find((r) => r.key === "command:settings.external")).toMatchObject({ place: "Settings", name: "External", run: { to: "/settings/external" } });
+  it("offers External's tabs only where the server offers them", () => {
+    const keys = commandRows({ ...off, admin: false }).map((r) => r.key);
+    expect(keys).not.toContain("command:settings.external");
+    expect(keys).not.toContain("command:settings.external.fetching");
+    expect(commandRows({ ...off, admin: false, external: true }).find((r) => r.key === "command:settings.external")).toMatchObject({
+      place: "Settings / External",
+      name: "Semantic search",
+      run: { to: "/settings/external/semantic-search" },
+    });
+    expect(commandRows({ ...off, admin: false, fetching: true }).find((r) => r.key === "command:settings.external.fetching")).toMatchObject({
+      place: "Settings / External",
+      name: "Web fetching",
+      run: { to: "/settings/external/web-fetching" },
+    });
+  });
+
+  it("follows the settings navigation: Editor, This device and Account's tabs, Security's and Your data's keys kept for pinned rows", () => {
+    const rows = commandRows({ ...off, admin: false });
+    const at = (key: string) => rows.find((r) => r.key === `command:${key}`);
+    expect(at("settings.editor")).toMatchObject({ place: "Settings", name: "Editor", run: { to: "/settings/editor" } });
+    expect(at("settings.device")).toMatchObject({ place: "Settings", name: "This device", run: { to: "/settings/this-device" } });
+    expect(at("settings.security")).toMatchObject({ place: "Settings / Account", name: "Sign-in", run: { to: "/settings/account/sign-in" } });
+    expect(at("settings.account.keys")).toMatchObject({ place: "Settings / Account", name: "Keys", run: { to: "/settings/account/keys" } });
+    expect(at("settings.account.privacy")).toMatchObject({ place: "Settings / Account", name: "Privacy", run: { to: "/settings/account/privacy" } });
+    expect(at("settings.data")).toMatchObject({ place: "Settings / Account", name: "Data", run: { to: "/settings/account/data" } });
   });
 
   it("opens What's on, Published and Callouts in the Me window", () => {

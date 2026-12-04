@@ -51,7 +51,7 @@ describe("SharedBanner", () => {
     });
     renderIt(<SharedBanner vault="garten" />);
     const banner = await screen.findByRole("region", { name: "Embedding provider changed" });
-    await waitFor(() => expect(banner).toHaveTextContent('"Alice" changed how garten is searched by meaning: its notes now go to Remote Embeddings.'));
+    await waitFor(() => expect(banner).toHaveTextContent('"Alice" changed semantic search in garten: its notes now go to Remote Embeddings.'));
     expect(banner).toHaveTextContent("your searches leave garten out");
     expect(within(banner).getByRole("button", { name: "Leave this vault" })).toBeInTheDocument();
 
@@ -89,7 +89,7 @@ describe("SharedBanner", () => {
     fakeApi({ "GET /api/vaults": () => json(200, [garten({ owner: "the owner", ownerUsername: null, providerChanged: true })]), "GET /api/embeddings": () => json(200, providers) });
     renderIt(<SharedBanner vault="garten" />);
     const banner = await screen.findByRole("region", { name: "Embedding provider changed" });
-    await waitFor(() => expect(banner).toHaveTextContent("The owner changed how garten is searched by meaning"));
+    await waitFor(() => expect(banner).toHaveTextContent("The owner changed semantic search in garten"));
   });
 
   it("says why a note can't be changed where no banner does", async () => {

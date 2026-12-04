@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useEditor } from "../../state/editor";
@@ -133,63 +133,10 @@ describe("Settings: Appearance", () => {
     expect(screen.queryByRole("region", { name: "Install as an app" })).not.toBeInTheDocument();
   });
 
-  it("refreshes Read mode by itself only once chosen, kept on this device", async () => {
-    mockSystem(true);
+  it("holds the theme only: changes made elsewhere are Editor's, downloads Account's", async () => {
     api();
     renderApp("/settings/appearance");
-    const box = await within(await screen.findByRole("region", { name: "Changes made elsewhere" })).findByRole("checkbox", { name: "Refresh Read mode automatically" });
-    expect(box).not.toBeChecked();
-
-    await userEvent.click(box);
-    expect(box).toBeChecked();
-    expect({ ...localStorage }).toEqual({ "kumbu.autoRefresh": "on" });
-
-    await userEvent.click(box);
-    expect(localStorage.length).toBe(0);
-  });
-
-  it("asks for the password before downloads of several files go without it", async () => {
-    const bodies: unknown[] = [];
-    api({
-      "PUT /api/account/preferences": async (r) => {
-        const body = (await r.json()) as { askPasswordForDownloads: boolean; password?: string };
-        bodies.push(body);
-        if (body.password === "wrong") return json(400, { error: "The password is wrong." });
-        return json(200, { askPasswordForDownloads: body.askPasswordForDownloads });
-      },
-    });
-    renderApp("/settings/appearance");
-    const downloads = await screen.findByRole("region", { name: "Downloads" });
-    const box = within(downloads).getByRole("checkbox", { name: "Ask for my password when downloading several files" });
-    await waitFor(() => expect(box).toBeChecked());
-
-    await userEvent.click(box);
-    let dialog = await screen.findByRole("alertdialog", { name: "Download several files without the password?" });
-    // Nothing changes before the password is given.
-    expect(box).toBeChecked();
-    expect(bodies).toEqual([]);
-    await userEvent.type(within(dialog).getByLabelText("Your password"), "wrong");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Turn off" }));
-    expect(await within(dialog).findByText("The password is wrong.")).toBeInTheDocument();
-    expect(box).toBeChecked();
-
-    // Cancelled: it stays on.
-    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(box).toBeChecked();
-
-    await userEvent.click(box);
-    dialog = await screen.findByRole("alertdialog", { name: "Download several files without the password?" });
-    expect(within(dialog).getByLabelText("Your password")).toHaveValue("");
-    await userEvent.type(within(dialog).getByLabelText("Your password"), "secret");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Turn off" }));
-    await waitFor(() => expect(box).not.toBeChecked());
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    expect(bodies.at(-1)).toEqual({ askPasswordForDownloads: false, password: "secret" });
-
-    // Back on needs no password.
-    await userEvent.click(box);
-    await waitFor(() => expect(box).toBeChecked());
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    expect(bodies.at(-1)).toEqual({ askPasswordForDownloads: true });
+    await screen.findByRole("region", { name: "Theme" });
+    expect(screen.getAllByRole("region").map((r) => document.getElementById(r.getAttribute("aria-labelledby")!)?.textContent)).toEqual(["Theme"]);
   });
 });

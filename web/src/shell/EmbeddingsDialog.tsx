@@ -61,7 +61,7 @@ export default function EmbeddingsDialog({
       >
         <div>
           <h2 id={`${id}-title`} className="text-[22px] font-bold break-words text-text">
-            Search by meaning in {vault}
+            Semantic search in {vault}
           </h2>
           <p className="mt-1 text-text-body">
             To find notes by what they mean, each section is turned into numbers by a language model. Choose where that model runs.

@@ -124,7 +124,6 @@ export default function Fetching() {
     setFocus(null);
   }, [focus, opened, view, addId]);
 
-  if (curl === false) return <p className="text-text-body">This server doesn't fetch from the web.</p>;
   const close = () => {
     setFocus(opened?.site && view?.sites.some((s) => s.id === opened.site!.id) ? { site: titleOf(opened.site) } : { add: true });
     setOpened(null);

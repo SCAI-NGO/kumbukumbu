@@ -149,7 +149,7 @@ export default function SearchSheet() {
                     <p className="text-text-body">No notes found.</p>
                     {searchMode === "exact" && !offline && (
                       <button type="button" onClick={() => setSearchMode("meaning")} className={secondaryButtonClass}>
-                        Search by meaning instead
+                        Semantic search instead
                       </button>
                     )}
                   </div>

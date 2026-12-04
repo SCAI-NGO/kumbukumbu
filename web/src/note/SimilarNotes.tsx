@@ -9,9 +9,9 @@ import { useOfflineMode } from "../offline/mode";
 import { useOpenNote } from "../shell/openInPane";
 
 const said: Record<Exclude<SimilarNotesView["state"], "ready">, string> = {
-  off: "Similar notes need search by meaning, which is off for this vault.",
-  preparing: "Search by meaning is getting ready. Try again in a moment.",
-  unindexed: "This note isn't indexed by meaning yet. Try again in a moment.",
+  off: "Similar notes need semantic search, which is off for this vault.",
+  preparing: "Semantic search is getting ready. Try again in a moment.",
+  unindexed: "This note isn't indexed for semantic search yet. Try again in a moment.",
 };
 
 const icon = "flex size-11 flex-none items-center justify-center rounded-[10px] text-dim hover:text-text focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";

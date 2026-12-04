@@ -81,14 +81,14 @@ describe("offline, a page that needs a connection says so in its pane", () => {
     expect(await screen.findByRole("link", { name: "Back to the notes" })).toBeInTheDocument();
   });
 
-  it("a Settings page, with the entries still there to reach Offline", async () => {
+  it("a Settings page, with the entries still there to reach This device", async () => {
     await dropsAndComesBack("/settings/appearance", "These settings need a connection. They're back when you are.");
     act(() => useOfflineMode.setState({ offline: true }));
-    expect(await screen.findByRole("link", { name: "Offline" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "This device" })).toBeInTheDocument();
   });
 
-  it("but not Settings, Offline", async () => {
-    renderApp("/settings/offline");
+  it("but not Settings, This device", async () => {
+    renderApp("/settings/this-device");
     await waitFor(() => expect(screen.queryByText("Opening your notes…")).toBeNull());
     act(() => useOfflineMode.setState({ offline: true }));
     expect(await screen.findByText("Keep my notes on this device")).toBeInTheDocument();
