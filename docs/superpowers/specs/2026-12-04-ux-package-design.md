@@ -155,6 +155,15 @@ One modal, the same pattern as Settings (sidebar and content), titled "History �
 
 Doors: the vault menu's "History…" (or the toolbar's clock) → Changes; the vault menu's "Trash" → Trash; Undo toasts may offer "View in trash" → Trash.
 
+**Decisions in the build (PR 10).**
+
+- The hub is a window with an address per tab, `/history/{vault}/changes` … `/fetch-log`, as Settings and Me are: a link opens it at a tab, the tab survives a reload, and like the fetch log's address before it, the address names the vault, so it goes with the vault when that is hidden again (`neutralWindow.ts`). `/fetches/{vault}` leads to its tab; `/fetches` stays the window "Fetch log, all vaults".
+- **Access** comes with Me › Access history (§11.6, PR 17), which it filters; until then the hub has five tabs.
+- Activity and Checkpoints are their sheets as they were, in place (`InPlace`): a step of one (a comparison, a restore's preview) keeps its title and its way back, and what they open (a note, the lightbox, a checkpoint) takes the window's place.
+- Changes is Recent changes with every other vault switched off, on `ListView` with the server's search, and its flag chips; the global Recent changes stays where it is until §7 (PR 11).
+- The vault menu keeps only Trash, as §3 has it; History… is the toolbar's clock, and its entry in ⋯ when the row is narrow. The palette's vault level lists History… among the vault's views; it is no favourite, as the server keeps no kind for it.
+- "View in trash" on the Undo toast is left out: the toast's Undo already brings the note back.
+
 ---
 
 ## 5. Delete vault dialog

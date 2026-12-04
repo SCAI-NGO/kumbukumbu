@@ -10,6 +10,8 @@ export type Action = {
   onSelect(): void;
   /** The thing to do now ("Update copy"): an accent button, and the row counts as one that needs doing (spec §0.11). */
   now?: boolean;
+  /** An accent outline: the row's one way back (the trash's Restore), weightier than a ghost, short of the accent fill. */
+  outline?: boolean;
   disabled?: boolean;
 };
 
@@ -20,6 +22,8 @@ export type Removal = {
   /** What happens, in plain words: "Agents can no longer fetch from it. The stored key is deleted." */
   consequence: string;
   run(): void;
+  /** The caller confirms it in a dialog of its own (one that asks for the password, say): the icon runs it at once. */
+  dialog?: boolean;
 };
 
 export type Tone = "neutral" | "warn" | "danger" | "ok";

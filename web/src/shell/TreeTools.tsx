@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { historyUrl } from "../api/paths";
 import {
   ArrowDownAZ,
   ArrowDownZA,
@@ -56,7 +57,7 @@ const iconTarget = `${target} relative size-12 flex-none justify-center text-mut
 /**
  * The tree's toolbar, one row directly above the folders (UX package spec §3), the tree's tools first: + New note,
  * New folder, Sort ▾ (six orders), Show current note, Collapse all; then the vault's views: Find in this vault, its
- * Calendar (with its share of What's on), its Board, Recent changes across the vaults; and the vault's menu. What the
+ * Calendar (with its share of What's on), its Board, its History hub; and the vault's menu. What the
  * person can't do (`writes`) isn't offered. Where the row is too narrow (its width followed live, as the sidebar is
  * resized), `cut` moves tools by priority to the top of the menu, in two blocks, the tree's and the views. Find opens
  * the search by name and flag over the vault the tree shows; closing it (✕ or Escape) clears it and gives the full tree
@@ -69,7 +70,7 @@ export default function TreeTools({
   onNewFolder,
   onReveal,
   onCollapse,
-  onRecent,
+  onHistory,
   calendar,
   board,
   menu,
@@ -89,8 +90,8 @@ export default function TreeTools({
   /** Opens the folders down to the open note and brings it into view; null while no note of this vault is open. */
   onReveal: (() => void) | null;
   onCollapse(): void;
-  /** Recent changes, a page of its own: the drawer around the tree closes. */
-  onRecent(): void;
+  /** The vault's History hub (UX package spec §4), a window of its own: the drawer around the tree closes. */
+  onHistory(): void;
   calendar: { open(): void; share?: { count: number; overdue: boolean } };
   /** Null while the vault has no board. */
   board: (() => void) | null;
@@ -164,7 +165,7 @@ export default function TreeTools({
       "find",
       "calendar",
       ...(board ? (["board"] as const) : []),
-      "recent",
+      "history",
       "menu",
     ];
     const { shown, inMenu } = cut(room.width, tools, room.newNote);
@@ -183,7 +184,7 @@ export default function TreeTools({
       if (t === "find") return [entry("vault.find", findOpen)];
       if (t === "calendar") return [entry("vault.calendar", calendar.open, { after: share && <Badge count={share.count} overdue={share.overdue} />, needsConnection: true })];
       if (t === "board") return [entry("vault.board", () => board?.(), { needsConnection: true })];
-      if (t === "recent") return [entry("vault.recent", onRecent, { needsConnection: true })];
+      if (t === "history") return [entry("vault.history", onHistory, { group: "views", needsConnection: true })];
       return [];
     });
     const items = [...moved, ...menu];
@@ -233,18 +234,18 @@ export default function TreeTools({
         </button>
       ),
       // A link, so it can open in a tab of its own; a plain tap goes the menu's way.
-      recent: (
+      history: (
         <Link
-          to="/recent"
-          aria-label="Recent changes"
-          title={offline ? NEEDS_CONNECTION : "Recent changes"}
+          to={historyUrl(vault)}
+          aria-label="History"
+          title={offline ? NEEDS_CONNECTION : "History"}
           aria-disabled={offline || undefined}
           onClick={(e) => {
             // A link can't be disabled: offline it goes nowhere.
             if (offline) return e.preventDefault();
             if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
             e.preventDefault();
-            onRecent();
+            onHistory();
           }}
           className={iconTarget}
         >

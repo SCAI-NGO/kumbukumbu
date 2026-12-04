@@ -6,7 +6,7 @@ import { useShallow } from "zustand/react/shallow";
 import { api } from "../api/client";
 import { errorText } from "../api/error-text";
 import { atLeast, fileKindOfEntry, findFolder, mayChange, ownerLabel, useLevel, useTree, useVaults, type Level, type TreeFolder, type VaultView } from "../api/notes";
-import { boardUrl, calendarUrl, folderOf, inVault, publishableAsNote, titleOf, vaultOf, viewUrl, type FileKind, type LightboxState } from "../api/paths";
+import { boardUrl, calendarUrl, folderOf, historyUrl, inVault, publishableAsNote, titleOf, vaultOf, viewUrl, type FileKind, type LightboxState } from "../api/paths";
 import { usePublications, usePublishEnabled } from "../api/publications";
 import { storageText } from "../api/storage";
 import { entry, type Place } from "../commands/registry";
@@ -572,9 +572,8 @@ function DrawerFrame({ style, className, children, after }: { style: CSSProperti
 }
 
 /**
- * The tree from the left: the active vault's tree, then the vault switcher and the account row at the bottom. The
- * vault's menu also opens its trash, its activity and its checkpoints (`onVaultSheet`), as sheets over it, and a dimmed
- * entry below the tree its archive, which the tree leaves out. Below the
+ * The tree from the left: the active vault's tree, then the vault switcher and the account row at the bottom. A dimmed
+ * entry below the tree opens its archive (`onVaultSheet`), which the tree leaves out, as a sheet over it. Below the
  * desktop breakpoint a drawer over the note, which a note opened from it closes; from there on (`docked`) a sidebar
  * beside the note that stays open and is no dialog, so the focus moves freely between it and the note.
  */
@@ -732,10 +731,10 @@ export default function TreeDrawer(props: {
     if (row.folder.path === `/${vault}/Board` && hasBoard) return { label: "Board, open the board", open: () => openBoard(vault) };
     return undefined;
   };
-  // Across the vaults, a page of its own as the calendar.
-  const openRecent = () => {
+  const openHistory = () => {
+    if (!activeVault) return;
     setOverlay("none");
-    navigate("/recent");
+    navigate(historyUrl(activeVault));
   };
   /** A note opens as the note; an attachment in the lightbox, which pages through its folder's attachments. */
   const openEntry = (path: string, fileKind: FileKind) => {
@@ -750,7 +749,6 @@ export default function TreeDrawer(props: {
   // The active vault's share of What's on, on its Calendar.
   const share = useBadge().vaults.get(activeVault ?? "");
   const vaultMenu = useVaultMenu(activeVault, {
-    onVaultSheet,
     say: copied.say,
     // Only where the browser opens a camera: on a desktop it would open the file chooser, as Upload… does.
     photo: isPhone() ? folderActions.onPhoto : undefined,
@@ -799,7 +797,7 @@ export default function TreeDrawer(props: {
           onNewFolder={() => onNewFolder(placeFor(tree.data.root.path))}
           onReveal={currentPath && vaultOf(currentPath) === activeVault ? () => reveal(currentPath) : null}
           onCollapse={() => useEditor.getState().collapseFolders()}
-          onRecent={openRecent}
+          onHistory={openHistory}
           calendar={{ open: () => openCalendar(activeVault), share }}
           board={hasBoard ? () => openBoard(activeVault) : null}
           menu={vaultMenu.items}

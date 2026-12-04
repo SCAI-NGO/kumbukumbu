@@ -56,6 +56,7 @@ function signedIn({ level = "owner", root = tree.root, extra = {} }: { level?: s
     "GET /api/search": () => json(200, { results: [], notIndexed: 0, notice: null }),
     "GET /api/version/*": () => json(404, { error: "No such file" }),
     "GET /api/recent": () => json(200, { items: [], more: false, vaults: ["Notes"] }),
+    "GET /api/vaults/Notes/trash": () => json(200, { retentionDays: 30, notes: [] }),
     ...extra,
   });
 }
@@ -223,7 +224,7 @@ describe("the toolbar", () => {
       "Find in this vault",
       "Calendar",
       "Board",
-      "Recent changes",
+      "History",
       "Actions for Notes",
     ]);
     expect(toolbar().compareDocumentPosition(within(drawer()).getAllByRole("list")[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -250,7 +251,7 @@ describe("the toolbar", () => {
 
   it("offers no New note, New folder or Upload… to someone who only reads", async () => {
     await openDrawer({ level: "read" });
-    expect(tools()).toEqual(["Sort: Name, A to Z", "Show current note", "Collapse all", "Find in this vault", "Calendar", "Recent changes", "Actions for Notes"]);
+    expect(tools()).toEqual(["Sort: Name, A to Z", "Show current note", "Collapse all", "Find in this vault", "Calendar", "History", "Actions for Notes"]);
     await userEvent.click(within(toolbar()).getByRole("button", { name: "Actions for Notes" }));
     expect(screen.queryByRole("menuitem", { name: "Upload…" })).not.toBeInTheDocument();
   });
@@ -290,14 +291,14 @@ describe("the toolbar", () => {
     expect(useEditor.getState().overlay).toBe("none");
   });
 
-  it("Recent changes is the clock, and opens its page across the vaults", async () => {
+  it("History is the clock, and opens the vault's History hub at Changes (spec §3, §4)", async () => {
     const router = await openDrawer();
-    const item = within(toolbar()).getByRole("link", { name: "Recent changes" });
-    expect(item).toHaveAttribute("href", "/recent");
+    const item = within(toolbar()).getByRole("link", { name: "History" });
+    expect(item).toHaveAttribute("href", "/history/Notes/changes");
     expect(item.querySelector("svg")).not.toBeNull();
     await userEvent.click(item);
-    await waitFor(() => expect(router.state.location.pathname).toBe("/recent"));
-    expect(await screen.findByRole("dialog", { name: "Recent changes" })).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.pathname).toBe("/history/Notes/changes"));
+    expect(await screen.findByRole("dialog", { name: /History · Notes/ })).toBeInTheDocument();
     expect(useEditor.getState().overlay).toBe("none");
   });
 
@@ -308,7 +309,7 @@ describe("the toolbar", () => {
     // Each block ends at a divider; nothing of the toolbar is here.
     const blocks = [...menu.children].reduce<string[][]>((all, el) => (el.getAttribute("role") === "separator" ? [...all, []] : (all.at(-1)!.push(menuText(el)), all)), [[]]);
     expect(blocks).toEqual([
-      ["Upload…", "Gallery", "Trash", "Activity", "Checkpoints"],
+      ["Upload…", "Gallery", "Trash"],
       ["Share…", "Connect Obsidian…"],
       ["Export as ZIP…", "Rename vault…"],
       ["Delete vault…"],
@@ -324,11 +325,11 @@ describe("the toolbar", () => {
     expect(del).toHaveClass("text-danger");
   });
 
-  it("while Find by name is open, the row is the search's: Sort and Recent changes drop out, Search the contents… stays", async () => {
+  it("while Find by name is open, the row is the search's: Sort and History drop out, Search the contents… stays", async () => {
     await openDrawer();
     await find("pump");
     expect(within(drawer()).queryByRole("group", { name: "Tools for this vault" })).not.toBeInTheDocument();
-    expect(within(drawer()).queryByRole("link", { name: "Recent changes" })).not.toBeInTheDocument();
+    expect(within(drawer()).queryByRole("link", { name: "History" })).not.toBeInTheDocument();
     expect(within(drawer()).queryByRole("button", { name: /^Sort:/ })).not.toBeInTheDocument();
     expect(within(drawer()).getByRole("button", { name: "Search the contents…" })).toBeInTheDocument();
   });
@@ -376,9 +377,9 @@ describe("the toolbar where the row is narrow", () => {
     await userEvent.click(within(toolbar()).getByRole("button", { name: "Actions for Notes" }));
     const items = screen.getAllByRole("menuitem").map(menuText);
     // Sort… names the order shown.
-    expect(items.slice(0, 6)).toEqual(["Sort…Name, A to Z", "Show current note", "Collapse all", "Board", "Recent changes", "Upload…"]);
+    expect(items.slice(0, 6)).toEqual(["Sort…Name, A to Z", "Show current note", "Collapse all", "Board", "History…", "Upload…"]);
     // Once each, and a divider after each block.
-    expect(items.filter((i) => i === "Recent changes")).toHaveLength(1);
+    expect(items.filter((i) => i === "History…")).toHaveLength(1);
     expect(screen.getByRole("menuitem", { name: "Collapse all" }).nextElementSibling).toHaveAttribute("role", "separator");
     await userEvent.keyboard("{Escape}");
 
@@ -393,7 +394,7 @@ describe("the toolbar where the row is narrow", () => {
     resize(220);
     expect(tools()).toEqual(["New note", "New folder", "Actions for Notes"]);
     await userEvent.click(within(toolbar()).getByRole("button", { name: "Actions for Notes" }));
-    expect(screen.getAllByRole("menuitem").map(menuText).slice(0, 8)).toEqual(["Sort…Name, A to Z", "Show current note", "Collapse all", "Find in this vault…", "Calendar", "Board", "Recent changes", "Upload…"]);
+    expect(screen.getAllByRole("menuitem").map(menuText).slice(0, 8)).toEqual(["Sort…Name, A to Z", "Show current note", "Collapse all", "Find in this vault…", "Calendar", "Board", "History…", "Upload…"]);
     // Sort… opens its six orders in place, the one shown ticked.
     await userEvent.click(screen.getByRole("menuitem", { name: /^Sort…/ }));
     expect(screen.getByRole("menuitemradio", { name: "Name, A to Z" })).toHaveAttribute("aria-checked", "true");
@@ -420,18 +421,18 @@ describe("the toolbar where the row is narrow", () => {
     renderApp("/notes/Notes/inbox.md", queryClient);
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
     await within(drawer()).findByText("later");
-    expect(tools()).toEqual(["Sort: Name, A to Z", "Show current note", "Find in this vault", "Calendar", "Recent changes", "Actions for Notes"]);
+    expect(tools()).toEqual(["Sort: Name, A to Z", "Show current note", "Find in this vault", "Calendar", "History", "Actions for Notes"]);
     level = "write";
     await act(() => queryClient.invalidateQueries({ queryKey: ["vaults"] }));
     await waitFor(() => expect(tools()).toEqual(["New note", "New folder", "Find in this vault", "Calendar", "Actions for Notes"]));
   });
 
-  it("Recent changes from ⋯ does what its button does", async () => {
+  it("History… from ⋯ does what its button does", async () => {
     const router = await openDrawer();
     resize(220);
     await userEvent.click(within(toolbar()).getByRole("button", { name: "Actions for Notes" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Recent changes" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/recent"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "History…" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/history/Notes/changes"));
     expect(useEditor.getState().overlay).toBe("none");
   });
 });
@@ -555,8 +556,8 @@ describe("the toolbar offline", () => {
   it("keeps what needs a connection in its place, dimmed, with the reason as its title", async () => {
     await openDrawer({ root: withBoard });
     act(() => useOfflineMode.setState({ offline: true }));
-    for (const name of ["New folder", "Calendar", "Board", "Recent changes"]) {
-      const link = name === "Recent changes";
+    for (const name of ["New folder", "Calendar", "Board", "History"]) {
+      const link = name === "History";
       const target = within(toolbar()).getByRole(link ? "link" : "button", { name });
       if (link) expect(target).toHaveAttribute("aria-disabled", "true");
       else expect(target).toBeDisabled();

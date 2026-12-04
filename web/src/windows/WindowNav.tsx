@@ -12,6 +12,10 @@ export type NavEntry = {
   match: string;
   /** `admin`: the entry is admin territory, in the warning colour. */
   tone?: "admin";
+  /** A count after the label, muted: the trash's entries. */
+  count?: number;
+  /** Before it, a divider: what follows is of another kind (the History hub's Fetch log, an audit). */
+  divided?: boolean;
 };
 
 /**
@@ -62,8 +66,9 @@ export default function WindowNav({ label, entries }: { label: string; entries: 
         const current = pathname.startsWith(e.match);
         const look = e.tone === "admin" ? `text-warning ${current ? "bg-warning/15 font-bold" : ""}` : `text-text ${current ? "bg-surface font-bold" : ""}`;
         return (
+        <div key={e.to} className="contents">
+        {e.divided && <hr className="my-2 border-line" />}
         <Link
-          key={e.to}
           to={e.to}
           replace
           aria-current={current ? "page" : undefined}
@@ -76,7 +81,10 @@ export default function WindowNav({ label, entries }: { label: string; entries: 
           className={`flex min-h-12 items-center rounded-lg px-3 focus-visible:outline-2 focus-visible:outline-accent ${look} ${lock !== null ? "opacity-50" : ""}`}
         >
           {e.label}
+          {e.count !== undefined && e.count > 0 && " "}
+          {e.count !== undefined && e.count > 0 && <span className="ml-auto pl-2 text-sm font-normal text-muted">{e.count}</span>}
         </Link>
+        </div>
         );
       })}
     </nav>

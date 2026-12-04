@@ -77,9 +77,6 @@ const loadMoveDialog = () =>
     return m;
   });
 const MoveDialog = lazy(loadMoveDialog);
-const TrashSheet = lazy(() => import("./TrashSheet"));
-const CheckpointsSheet = lazy(() => import("./CheckpointsSheet"));
-const ActivitySheet = lazy(() => import("./ActivitySheet"));
 const ArchiveSheet = lazy(() => import("./ArchiveSheet"));
 const loadSearch = () => import("../search/SearchSheet");
 const SearchSheet = lazy(loadSearch);
@@ -293,7 +290,7 @@ export default function MobileShell() {
   const [vaultSheet, setVaultSheet] = useState<VaultSheet | null>(null);
   // The vault the palette stands in, and its menu (UX package spec §9.2): held here, as its dialogs outlive the palette.
   const [paletteVault, setPaletteVault] = useState<string | null>(null);
-  const paletteMenu = useVaultMenu(paletteVault, { onVaultSheet: setVaultSheet, say: (text) => showToast(text) });
+  const paletteMenu = useVaultMenu(paletteVault, { say: (text) => showToast(text) });
   useEffect(() => {
     if (paletteMenu.error != null) showToast(errorText(paletteMenu.error));
   }, [paletteMenu.error]);
@@ -713,15 +710,7 @@ export default function MobileShell() {
       {vaultSheet && (
         <LoadBoundary fallback={<LoadFailedSheet onClose={() => setVaultSheet(null)} />}>
           <Suspense>
-            {vaultSheet.kind === "trash" ? (
-              <TrashSheet vault={vaultSheet.vault} onClose={() => setVaultSheet(null)} />
-            ) : vaultSheet.kind === "activity" ? (
-              <ActivitySheet vault={vaultSheet.vault} onClose={() => setVaultSheet(null)} onOpenTrash={() => setVaultSheet({ kind: "trash", vault: vaultSheet.vault })} />
-            ) : vaultSheet.kind === "archive" ? (
-              <ArchiveSheet vault={vaultSheet.vault} onClose={() => setVaultSheet(null)} />
-            ) : (
-              <CheckpointsSheet vault={vaultSheet.vault} onClose={() => setVaultSheet(null)} />
-            )}
+            <ArchiveSheet vault={vaultSheet.vault} onClose={() => setVaultSheet(null)} />
           </Suspense>
         </LoadBoundary>
       )}

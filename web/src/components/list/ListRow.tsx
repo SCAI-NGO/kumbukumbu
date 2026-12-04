@@ -41,7 +41,7 @@ export function PrimaryButton({ action }: { action: NonNullable<DataItem["primar
       disabled={action.disabled}
       onClick={action.onSelect}
       className={`min-h-9 flex-none rounded-[8px] px-3 text-[14px] font-medium disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent ${
-        action.now ? "bg-accent text-on-accent" : "border border-line text-text hover:bg-surface-2"
+        action.now ? "bg-accent text-on-accent" : action.outline ? "border border-accent text-accent-text hover:bg-surface-2" : "border border-line text-text hover:bg-surface-2"
       }`}
     >
       {action.label}
@@ -54,7 +54,7 @@ export function RowTools({ item, onRemove, removeRef }: { item: DataItem; onRemo
   return (
     <>
       {item.removal && (
-        <button ref={removeRef} type="button" aria-label={item.removal.label} title={item.removal.label} onClick={onRemove} className={iconButtonClass}>
+        <button ref={removeRef} type="button" aria-label={item.removal.label} title={item.removal.label} onClick={item.removal.dialog ? item.removal.run : onRemove} className={iconButtonClass}>
           <Trash2 size={18} aria-hidden />
         </button>
       )}

@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { useEffect } from "react";
+import { Navigate, Outlet, useParams } from "react-router-dom";
+import { useTrash } from "../api/history";
+import { historyUrl } from "../api/paths";
+import { useGoneWithVaults } from "../discreet/state";
+import NeedsConnection from "../offline/NeedsConnection";
+import { useCurlEnabled } from "../routes/MayFetch";
+import { useCloseWindow } from "../windows/context";
+import TabbedWindow from "../windows/TabbedWindow";
+import type { NavEntry } from "../windows/WindowNav";
+
+/**
+ * A vault's History hub (UX package spec §4): one window, as Settings, titled "History · Work", its tabs Changes,
+ * Activity, Checkpoints and Trash (with its count), then, as an audit apart, the Fetch log where the server fetches.
+ * Its address names the vault: it goes with the vault when that is hidden again.
+ */
+export default function HistoryWindow() {
+  const vault = useParams().vault!;
+  const trash = useTrash(vault);
+  const curl = useCurlEnabled();
+  const gone = useGoneWithVaults(`/${vault}`);
+  const close = useCloseWindow();
+  useEffect(() => {
+    if (gone) close();
+  }, [gone, close]);
+  if (gone) return <></>;
+
+  const entry = (tab: Parameters<typeof historyUrl>[1] & string, label: string, more: Partial<NavEntry> = {}): NavEntry => ({
+    to: historyUrl(vault, tab),
+    label,
+    match: historyUrl(vault, tab),
+    ...more,
+  });
+  const entries = [
+    entry("changes", "Changes"),
+    entry("activity", "Activity"),
+    entry("checkpoints", "Checkpoints"),
+    entry("trash", "Trash", { count: trash.data?.notes.length }),
+    ...(curl ? [entry("fetch-log", "Fetch log", { divided: true })] : []),
+  ];
+  return (
+    <TabbedWindow title={`History · ${vault}`} entries={entries}>
+      <NeedsConnection sentence="History needs a connection. It's back when you are.">
+        <Outlet />
+      </NeedsConnection>
+    </TabbedWindow>
+  );
+}
+
+/** `/history/Work` and the fetch log's old address, `/fetches/Work`: to the tab they mean. */
+export function ToChanges() {
+  return <Navigate to={historyUrl(useParams().vault!, "changes")} replace />;
+}
+
+export function ToFetchLog() {
+  return <Navigate to={historyUrl(useParams().vault!, "fetch-log")} replace />;
+}

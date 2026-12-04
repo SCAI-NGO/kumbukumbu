@@ -724,7 +724,7 @@ describe("leaving the vault from its menu", () => {
     await userEvent.keyboard("{Escape}");
 
     await menuOf("Work");
-    for (const name of ["Upload…", "Trash", "Activity", "Checkpoints", "Share…", "Rename vault…", "Connect Obsidian…", "Export as ZIP…", "Delete vault…"])
+    for (const name of ["Upload…", "Trash", "Share…", "Rename vault…", "Connect Obsidian…", "Export as ZIP…", "Delete vault…"])
       expect(item(name)).toBeDisabled();
     // The gallery shows what the copy holds.
     expect(item("Gallery")).toBeEnabled();

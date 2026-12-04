@@ -46,11 +46,13 @@ describe("commandRows", () => {
 });
 
 describe("vaultRows", () => {
-  it("lists the vault, its board, calendar and gallery", () => {
+  it("lists the vault, its board, calendar, gallery and History hub", () => {
     const rows = vaultRows([{ name: "Work" } as VaultView]);
-    expect(rows.map((r) => r.key)).toEqual(["vault:Work", "board:Work", "calendar:Work", "gallery:Work"]);
-    expect(rows.map((r) => r.place)).toEqual(["Vault", "Work", "Work", "Work"]);
+    expect(rows.map((r) => r.key)).toEqual(["vault:Work", "board:Work", "calendar:Work", "gallery:Work", "vault-history:Work"]);
+    expect(rows.map((r) => r.place)).toEqual(["Vault", "Work", "Work", "Work", "Work"]);
     expect(rows[1].run).toEqual({ to: "/board/Work" });
+    expect(rows[4]).toMatchObject({ name: "History…", run: { to: "/history/Work/changes" } });
+    expect(rows[4].favourite).toBeUndefined();
   });
 });
 
