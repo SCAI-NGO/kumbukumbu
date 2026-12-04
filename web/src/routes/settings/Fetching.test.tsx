@@ -114,13 +114,13 @@ describe("Settings, Fetching from the web", () => {
     const site = await item("grafana.example.com");
     const link = within(site).getByRole("link", { name: "Fetch log of /Work" });
     expect(link).toHaveTextContent(/^Fetch log$/);
-    expect(link).toHaveAttribute("href", "/fetches/Work");
+    expect(link).toHaveAttribute("href", "/history/Work/fetch-log");
     // No vault (a URL to the output, or one she no longer has): nothing to link to.
     expect(within(await item("*.data.gv.at")).queryByRole("link")).not.toBeInTheDocument();
     expect(within(await item("quiet.example")).queryByRole("link")).not.toBeInTheDocument();
 
     await userEvent.click(link);
-    await waitFor(() => expect(router.state.location.pathname).toBe("/fetches/Work"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/history/Work/fetch-log"));
   });
 
   it("adds a site, its token sent as Bearer, with the example masked", async () => {
