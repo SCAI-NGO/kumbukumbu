@@ -25,6 +25,9 @@ export const primaryButtonClass =
   "min-h-12 w-full rounded-[12px] bg-accent px-4 font-medium text-on-accent disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 export const secondaryButtonClass =
   "min-h-11 rounded-[10px] border border-line bg-surface-2 px-4 text-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent";
+/** What can't be undone (UX package spec §0.2, §0.6): solid red, and neutral grey while it can't be pressed, never a dimmed red. */
+export const dangerButtonClass =
+  "min-h-12 rounded-[12px] bg-danger-solid px-4 font-medium text-on-danger disabled:bg-raised disabled:text-dim focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 export function TextField(props: {
   label: string;

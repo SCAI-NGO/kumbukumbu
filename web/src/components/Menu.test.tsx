@@ -350,4 +350,43 @@ describe("Menu", () => {
     fireEvent.click(history);
     expect(onSelect).not.toHaveBeenCalled();
   });
+
+  it("draws a divider between blocks only, never one an absent item leaves behind", async () => {
+    layout({ top: 100, bottom: 130, left: 900, right: 940 });
+    const items = [
+      { label: "Open beside", icon: Pencil, onSelect, group: "open" },
+      { label: "Copy wiki link", icon: Pencil, onSelect, group: "copy" },
+      { label: "Copy file path", icon: Pencil, onSelect, group: "copy" },
+      { label: "Move to trash", icon: Pencil, onSelect, group: "danger", danger: true, hint: "Del" },
+    ];
+    render(
+      <Menu label="Actions" placement="below" className="b" items={items}>
+        ⋯
+      </Menu>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Actions" }));
+    const menu = screen.getByRole("menu");
+    expect([...menu.children].map((c) => (c.getAttribute("role") === "separator" ? "—" : c.textContent))).toEqual([
+      "Open beside",
+      "—",
+      "Copy wiki link",
+      "Copy file path",
+      "—",
+      "Move to trashDel",
+    ]);
+    expect(screen.getByRole("menuitem", { name: /Move to trash/ })).toHaveClass("text-danger");
+  });
+
+  it("renders a row of its own, which may close the menu", async () => {
+    layout({ top: 100, bottom: 130, left: 900, right: 940 });
+    const items = [{ label: "Flag", icon: Pencil, onSelect, render: (close: () => void) => <button onClick={close}>Red flag</button> }];
+    render(
+      <Menu label="Actions" placement="below" className="b" items={items}>
+        ⋯
+      </Menu>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Actions" }));
+    await userEvent.click(within(screen.getByRole("group", { name: "Flag" })).getByRole("button", { name: "Red flag" }));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
 });
