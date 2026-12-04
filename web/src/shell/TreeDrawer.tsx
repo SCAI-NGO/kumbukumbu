@@ -523,7 +523,7 @@ function AccountRow() {
         <CircleUserRound size={16} aria-hidden className="text-muted" />
         Me …
       </Link>
-      <Link to={offline ? "/settings/this-device" : "/settings/appearance"} onClick={close} className={link}>
+      <Link to={offline ? "/settings/this-device/overview" : "/settings/appearance"} onClick={close} className={link}>
         <Settings size={16} aria-hidden className="text-muted" />
         Settings …
       </Link>

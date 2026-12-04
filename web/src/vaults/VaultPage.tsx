@@ -74,7 +74,7 @@ export default function VaultPage() {
     // "Search", not "Semantic search": the tabs already fill the row where "On this device" wraps.
     ...(own ? [tab("search", "Search", () => <SearchTab vault={vault} />)] : []),
     tab("on-this-device", "On this device", () => <DeviceTab vault={vault} />),
-    tab("danger", "Danger", () => <DangerTab vault={vault} />),
+    { ...tab("danger", "Danger", () => <DangerTab vault={vault} />), danger: true },
   ];
 
   return (
@@ -217,7 +217,7 @@ function DeviceTab({ vault }: { vault: VaultView }) {
     return (
       <p className="text-text-body">
         Keep my notes on this device is off here. Turn it on in{" "}
-        <Link to="/settings/this-device" className="text-accent-text underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent">
+        <Link to="/settings/this-device/offline" className="text-accent-text underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent">
           This device
         </Link>
         , then keep {vault.name} here.

@@ -16,7 +16,7 @@ const entries: NavEntry[] = [
   { to: "/settings/appearance", label: "Appearance", match: "/settings/appearance" },
   { to: "/settings/editor", label: "Editor", match: "/settings/editor" },
   { to: "/settings/vaults", label: "Vaults", match: "/settings/vaults" },
-  { to: "/settings/this-device", label: "This device", match: "/settings/this-device" },
+  { to: "/settings/this-device/overview", label: "This device", match: "/settings/this-device" },
   { to: "/settings/access/keys", label: "Access", match: "/settings/access" },
   { to: "/settings/skills/installed", label: "Skills", match: "/settings/skills" },
   { to: "/settings/calendar", label: "Calendar", match: "/settings/calendar" },

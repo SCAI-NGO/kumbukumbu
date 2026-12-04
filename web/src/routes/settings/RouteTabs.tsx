@@ -2,12 +2,13 @@
 import { Fragment, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 
-export type RouteTab = { id: string; label: string; panel: () => ReactNode };
+/** `danger`: the label in the danger colour, selected or not, as the vault menu's Delete vault… (a page's Danger tab). */
+export type RouteTab = { id: string; label: string; panel: () => ReactNode; danger?: boolean };
 
 // Selected is raised and neutral (UX package spec §0.9): the accent is for the primary action only.
-const tabClass = (on: boolean) =>
+const tabClass = (on: boolean, danger?: boolean) =>
   `flex min-h-11 flex-1 items-center justify-center rounded-[10px] px-3 text-sm focus-visible:outline-2 focus-visible:outline-accent ${
-    on ? "bg-raised font-medium text-text" : "text-text-body hover:bg-surface-2"
+    on ? `bg-raised font-medium ${danger ? "text-danger" : "text-text"}` : `${danger ? "text-danger" : "text-text-body"} hover:bg-surface-2`
   }`;
 
 /**
@@ -50,7 +51,7 @@ export default function RouteTabs({ label, base, tabs }: { label: string; base: 
             aria-selected={t.id === current.id}
             aria-controls={t.id === current.id ? `${prefix}-panel` : undefined}
             tabIndex={t.id === current.id ? 0 : -1}
-            className={tabClass(t.id === current.id)}
+            className={tabClass(t.id === current.id, t.danger)}
           >
             {t.label}
           </Link>

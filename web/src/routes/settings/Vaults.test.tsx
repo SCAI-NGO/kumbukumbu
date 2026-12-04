@@ -161,6 +161,9 @@ describe("the vault page (UX package spec §11.4)", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/settings/vaults/Work/overview"));
     expect(header.closest("header")).toHaveTextContent("3 notes · 2 MB · shared with 2 people");
     expect((await screen.findByRole("tablist", { name: "Vault" })).textContent).toBe("OverviewSharingAgentsPropertiesSearchOn this deviceDanger");
+    // Danger in the danger colour, as This device's.
+    expect(screen.getByRole("tab", { name: "Danger" })).toHaveClass("text-danger");
+    expect(screen.getByRole("tab", { name: "Overview" })).not.toHaveClass("text-danger");
     await userEvent.click(screen.getByRole("button", { name: "Open vault" }));
     expect(useEditor.getState().activeVault).toBe("Work");
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
@@ -280,7 +283,7 @@ describe("the vault page (UX package spec §11.4)", () => {
     renderApp("/settings/vaults/Work/on-this-device");
     const panel = await screen.findByRole("tabpanel");
     expect(await within(panel).findByText(/Keep my notes on this device is off here/)).toBeInTheDocument();
-    expect(within(panel).getByRole("link", { name: "This device" })).toHaveAttribute("href", "/settings/this-device");
+    expect(within(panel).getByRole("link", { name: "This device" })).toHaveAttribute("href", "/settings/this-device/offline");
     expect(panel).toHaveTextContent("Turn it on in This device, then keep Work here.");
   });
 
