@@ -1008,8 +1008,8 @@ describe("vaults shared with the user", () => {
 
     await openDrawer();
     await within(drawer()).findByText("Sweets");
-    // Reading, the gallery, the trash, activity, checkpoints, her side of the sharing, pairing her own device, the export and leaving stay; nothing that writes, nor the owner's choices.
-    expect(await menuItems("Actions for Rezepte")).toEqual(["Gallery", "Trash", "Shared with you…", "Connect Obsidian…", "Export as ZIP…", "Leave this vault…"]);
+    // Reading, the gallery, the trash, activity, checkpoints, her side of the sharing, agent access, pairing her own device, the export and leaving stay; nothing that writes, nor the owner's choices.
+    expect(await menuItems("Actions for Rezepte")).toEqual(["Gallery", "Trash", "Shared with you…", "Agent access…", "Connect Obsidian…", "Export as ZIP…", "Leave this vault…"]);
     // A folder's path is a reader's to copy, and nothing else.
     expect(await menuItems("Actions for Sweets")).toEqual(["Copy file path"]);
     expect(await menuItems("Actions for soup")).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path"]);

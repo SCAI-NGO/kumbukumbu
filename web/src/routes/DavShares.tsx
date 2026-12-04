@@ -13,10 +13,8 @@ import ListView from "../components/list/ListView";
 import { AccessToolbar, inUsageOrder, type UsageOrder } from "./accessList";
 import DavConnect from "./DavConnect";
 import { endText, isOver, usedText } from "./dates";
-import NewShareDialog from "./NewShareDialog";
 import RevokeDialog from "./RevokeDialog";
 import { vaultSummary } from "./rights";
-import { useReveal } from "./useReveal";
 
 type DavShare = components["schemas"]["DavShareView"];
 
@@ -24,18 +22,14 @@ type DavShare = components["schemas"]["DavShareView"];
  * The user's WebDAV shares (WebDAV design §3.2, §3.13): made here, the password shown once on the connect page,
  * revoked here. Listed and made while the server has WebDAV switched off too; they work once it is on.
  */
-export default function DavShares({ onRevealChange }: { onRevealChange?(revealing: boolean): void }) {
+export default function DavShares({ onNew }: { onNew(): void }) {
   const shares = useQuery({ queryKey: ["dav-shares"], queryFn: () => call(api.GET("/api/dav-shares")) });
-  const [creating, setCreating] = useState(false);
-  // The new password lives here, in component state only, until the connect page is done.
-  const [created, reveal] = useReveal<{ share: DavShare; password: string }>(onRevealChange);
   // A share's connect page from its row: no password, which the app doesn't have any more.
   const [connecting, setConnecting] = useState<DavShare | null>(null);
   const [revoking, setRevoking] = useState<DavShare | null>(null);
   const [order, setOrder] = useState<UsageOrder>("newest");
   const vaults = useVaults();
 
-  if (created) return <DavConnect share={created.share} password={created.password} onDone={() => reveal(null)} />;
   if (connecting) return <DavConnect share={connecting} onDone={() => setConnecting(null)} />;
 
   const list = shares.data?.shares;
@@ -46,7 +40,7 @@ export default function DavShares({ onRevealChange }: { onRevealChange?(revealin
       order={order}
       onOrder={setOrder}
       sortable={(list?.length ?? 0) > 1}
-      create={{ label: "New share", onClick: () => setCreating(true) }}
+      create={{ label: "New share", onClick: onNew }}
     />
   );
   // A revoked or expired share mounts nothing: neither the steps nor revoking would help.
@@ -76,16 +70,6 @@ export default function DavShares({ onRevealChange }: { onRevealChange?(revealin
         history={(over) => `${over.length} revoked or expired`}
       />
 
-
-      {creating && (
-        <NewShareDialog
-          onClose={() => setCreating(false)}
-          onCreated={({ password, share }) => {
-            setCreating(false);
-            reveal({ share, password });
-          }}
-        />
-      )}
       {revoking && <RevokeDialog share={revoking} onClose={() => setRevoking(null)} />}
     </>
   );

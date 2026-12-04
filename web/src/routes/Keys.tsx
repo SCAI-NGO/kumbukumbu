@@ -12,31 +12,23 @@ import type { DataItem } from "../components/list/items";
 import ListView from "../components/list/ListView";
 import { endText, isOver, usedText } from "./dates";
 import { useInstructionsMode } from "./InstructionsMode";
-import KeyReveal from "./KeyReveal";
 import { useCurlEnabled, useLinkedRow, useMayFetch } from "./MayFetch";
-import NewKeyDialog from "./NewKeyDialog";
 import RevokeDialog from "./RevokeDialog";
 import { AccessToolbar, inUsageOrder, kindBadgeClass, VaultDetail, type UsageOrder } from "./accessList";
 import { mixedVault, vaultSummary } from "./rights";
-import { useReveal } from "./useReveal";
 
 type ApiKey = components["schemas"]["ApiKeyView"];
 
 /** The user's API keys for agents: made here, shown once, revoked here. */
-export default function Keys({ onRevealChange }: { onRevealChange?(revealing: boolean): void }) {
+export default function Keys({ onNew }: { onNew(): void }) {
   const keys = useQuery({ queryKey: ["keys"], queryFn: () => call(api.GET("/api/keys")) });
-  const [creating, setCreating] = useState(false);
-  // The new key lives here, in component state only, until the reveal is done.
-  const [created, reveal] = useReveal<{ name: string; key: string }>(onRevealChange);
   const [revoking, setRevoking] = useState<ApiKey | null>(null);
   const [order, setOrder] = useState<UsageOrder>("newest");
   const vaults = useVaults();
   const curl = useCurlEnabled();
   const instructions = useInstructionsMode("keys");
   const fetching = useMayFetch("keys");
-  useLinkedRow(keys.data !== undefined && !created);
-
-  if (created) return <KeyReveal name={created.name} value={created.key} onDone={() => reveal(null)} />;
+  useLinkedRow(keys.data !== undefined);
 
   const toolbar = (
     <AccessToolbar
@@ -45,7 +37,7 @@ export default function Keys({ onRevealChange }: { onRevealChange?(revealing: bo
       order={order}
       onOrder={setOrder}
       sortable={(keys.data?.length ?? 0) > 1}
-      create={{ label: "New key", onClick: () => setCreating(true) }}
+      create={{ label: "New key", onClick: onNew }}
     />
   );
   const actionsOf = (key: ApiKey): MenuItem[] | undefined => {
@@ -74,16 +66,6 @@ export default function Keys({ onRevealChange }: { onRevealChange?(revealing: bo
         history={(over) => `${over.length} revoked or expired`}
       />
 
-
-      {creating && (
-        <NewKeyDialog
-          onClose={() => setCreating(false)}
-          onCreated={({ key, apiKey }) => {
-            setCreating(false);
-            reveal({ name: apiKey.name, key });
-          }}
-        />
-      )}
       {revoking && <RevokeDialog apiKey={revoking} onClose={() => setRevoking(null)} />}
     </>
   );

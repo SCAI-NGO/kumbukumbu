@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useBoardAction } from "../api/board";
 import { atLeast, findFolder, useEmbeddingProviders, useLevel, useTree, useVaults } from "../api/notes";
-import { boardUrl, galleryUrl, historyUrl } from "../api/paths";
+import { agentAccess, boardUrl, galleryUrl, historyUrl } from "../api/paths";
 import { entry } from "../commands/registry";
 import type { MenuItem } from "../components/Menu";
 import { exportUrl } from "../data/exportUrl";
@@ -49,9 +49,9 @@ export function useVaultMenu(
   // A dialog about a vault hidden again goes with it: the docked sidebar and the shell stay mounted.
   useEffect(() => useDiscreet.subscribe((s) => setDialog((d) => (d && goneVault(s, d.vault) ? null : d))), []);
 
-  const leave = (to: string) => {
+  const leave = (to: string, state?: unknown) => {
     useEditor.getState().setOverlay("none");
-    navigate(to);
+    navigate(to, { state });
   };
   const root = tree.data?.root.path;
   const hasBoard = !!(vault && tree.data && findFolder(tree.data.root, `/${vault}/Board`)?.notes.some((n) => n.name === "Board.md"));
@@ -80,6 +80,8 @@ export function useVaultMenu(
         ...(owner ? [entry("vault.share", () => setDialog({ kind: "share", vault }), { needsConnection: true })] : []),
         // Her side of a vault shared with her: owner, role, provider, her name for it, and leaving.
         ...(membership ? [entry("vault.shared-with-you", () => setDialog({ kind: "member", vault }), { needsConnection: true })] : []),
+        // For her own vault and one shared with her alike: a credential's right on it is capped at her role.
+        entry("vault.agent-access", () => leave(agentAccess(vault).to, agentAccess(vault).state), { needsConnection: true }),
         entry("vault.connect-obsidian", () => setDialog({ kind: "connect", vault }), { needsConnection: true }),
         ...keepOffline("").map((item) => ({ ...item, group: "share" })),
         // Only in the mode, as the switch in Settings: outside it the menu tells nothing.

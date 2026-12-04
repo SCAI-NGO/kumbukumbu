@@ -182,6 +182,6 @@ async function connect() {
   await userEvent.click(await screen.findByRole("button", { name: "Connect an app" }));
   const dialog = screen.getByRole("dialog", { name: "Connect an app" });
   await userEvent.type(within(dialog).getByLabelText("Name"), "Work");
-  await userEvent.click(within(within(dialog).getByRole("group", { name: "Work" })).getByLabelText("Read and write"));
-  await userEvent.click(within(dialog).getByRole("button", { name: "Connect an app" }));
+  await userEvent.click(within(within(dialog).getByRole("group", { name: "Work" })).getByLabelText("Write"));
+  await userEvent.click(within(dialog).getByRole("button", { name: "Connect app" }));
 }

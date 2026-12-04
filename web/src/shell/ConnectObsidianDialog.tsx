@@ -9,7 +9,7 @@ import { FormError, labelClass, primaryButtonClass, secondaryButtonClass } from 
 import { timeText } from "../components/Sheet";
 import { CopyButton } from "../components/shownOnce";
 import { useDialog } from "../hooks/useDialog";
-import { ExpiryPicker } from "../routes/NewKeyDialog";
+import { ExpiryPicker } from "../routes/accessForm";
 import RevokeDialog from "../routes/RevokeDialog";
 import { maintainSentence } from "../routes/rights";
 

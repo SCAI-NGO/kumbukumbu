@@ -42,32 +42,32 @@ afterEach(() => {
   useSession.getState().reset();
 });
 
-describe("NewShareDialog", () => {
+describe("a new WebDAV share", () => {
   it("has no May publish checkbox", async () => {
     api();
     const dialog = await openNewShare();
-    await userEvent.click(within(await within(dialog).findByRole("group", { name: "Work" })).getByLabelText("Read and write"));
+    await userEvent.click(within(await within(dialog).findByRole("group", { name: "Work" })).getByLabelText("Write"));
     expect(within(dialog).queryByRole("checkbox")).not.toBeInTheDocument();
     expect(within(dialog).queryByText("May publish")).not.toBeInTheDocument();
   });
 
-  it("needs a label and a vault", async () => {
+  it("needs a name and a vault", async () => {
     api();
     const dialog = await openNewShare();
     const create = within(dialog).getByRole("button", { name: "Create share" });
     expect(create).toBeDisabled();
-    await userEvent.type(within(dialog).getByLabelText("Label"), "Work PC");
+    await userEvent.type(within(dialog).getByLabelText("Name"), "Work PC");
     expect(create).toBeDisabled();
     await userEvent.click(within(await within(dialog).findByRole("group", { name: "Work" })).getByLabelText("Read"));
     expect(create).toBeEnabled();
   });
 
-  it("posts label, vaults and expiry", async () => {
+  it("posts the name as its label, the vaults and the expiry", async () => {
     const bodies: unknown[] = [];
     api({ "POST /api/dav-shares": async (r) => (bodies.push(await r.json()), json(201, { password, share })) });
     const dialog = await openNewShare();
-    await userEvent.type(within(dialog).getByLabelText("Label"), "Work PC");
-    await userEvent.click(within(await within(dialog).findByRole("group", { name: "Work" })).getByLabelText("Read and write"));
+    await userEvent.type(within(dialog).getByLabelText("Name"), "Work PC");
+    await userEvent.click(within(await within(dialog).findByRole("group", { name: "Work" })).getByLabelText("Write"));
     await userEvent.click(within(within(dialog).getByRole("group", { name: "Personal" })).getByLabelText("Maintain"));
     // An API key's choices, 90 days unless chosen otherwise.
     const expiry = within(dialog).getByRole("group", { name: "Expires after" });
@@ -82,8 +82,8 @@ describe("NewShareDialog", () => {
     const bodies: unknown[] = [];
     api({ "POST /api/dav-shares": async (r) => (bodies.push(await r.json()), json(201, { password, share })) });
     const dialog = await openNewShare();
-    await userEvent.type(within(dialog).getByLabelText("Label"), "Work PC");
-    await userEvent.click(within(await within(dialog).findByRole("group", { name: "Work" })).getByLabelText("Read and write"));
+    await userEvent.type(within(dialog).getByLabelText("Name"), "Work PC");
+    await userEvent.click(within(await within(dialog).findByRole("group", { name: "Work" })).getByLabelText("Write"));
     await userEvent.click(within(dialog).getByLabelText("Never"));
     await userEvent.click(within(dialog).getByRole("button", { name: "Create share" }));
     await screen.findByText(password);
@@ -99,8 +99,8 @@ describe("NewShareDialog", () => {
       "POST /api/session/confirm": () => noContent(),
     });
     const dialog = await openNewShare();
-    await userEvent.type(within(dialog).getByLabelText("Label"), "Work PC");
-    await userEvent.click(within(await within(dialog).findByRole("group", { name: "Work" })).getByLabelText("Read and write"));
+    await userEvent.type(within(dialog).getByLabelText("Name"), "Work PC");
+    await userEvent.click(within(await within(dialog).findByRole("group", { name: "Work" })).getByLabelText("Write"));
     await userEvent.click(within(dialog).getByRole("button", { name: "Create share" }));
 
     const prompt = await screen.findByRole("alertdialog", { name: "Confirm your password" });
@@ -113,8 +113,8 @@ describe("NewShareDialog", () => {
   it("shows the server's sentence on a refusal", async () => {
     api({ "POST /api/dav-shares": () => json(409, { error: "You have a share with this label already." }) });
     const dialog = await openNewShare();
-    await userEvent.type(within(dialog).getByLabelText("Label"), "Work PC");
-    await userEvent.click(within(await within(dialog).findByRole("group", { name: "Work" })).getByLabelText("Read and write"));
+    await userEvent.type(within(dialog).getByLabelText("Name"), "Work PC");
+    await userEvent.click(within(await within(dialog).findByRole("group", { name: "Work" })).getByLabelText("Write"));
     await userEvent.click(within(dialog).getByRole("button", { name: "Create share" }));
     expect(await within(dialog).findByText("You have a share with this label already.")).toBeInTheDocument();
   });
