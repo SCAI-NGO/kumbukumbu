@@ -6,7 +6,7 @@ import { useLocation, useMatch, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
 import { errorText } from "../api/error-text";
 import { onRefusal } from "../api/client";
-import { atLeast, groupVaults, levelOf, refusalOf, useCreateUntitled, useLevel, useNote, useNoteLoaded, useNoteMissing, useShownVaults, useTree, useVaults, type ShownVault, type VaultView } from "../api/notes";
+import { atLeast, refusalOf, useCreateUntitled, useLevel, useNote, useNoteLoaded, useNoteMissing, useShownVaults, useTree, useVaults } from "../api/notes";
 import { besideOf, folderOf, noteUrl, paneUrl, pathFromRoute, vaultOf } from "../api/paths";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
 import { primaryButtonClass, secondaryButtonClass } from "../components/form";
@@ -42,6 +42,7 @@ import { useFindVaultShortcut } from "../search/useFindVaultShortcut";
 import DeleteFileDialog from "../attachments/DeleteFileDialog";
 import { forgetLastNote, keepLastNote, loadLastNote, ordinary, settleStart, startSettled, treeHas, useLastNote } from "./lastNote";
 import Dock from "./Dock";
+import VaultsList from "../vaults/VaultsList";
 import type { MoveSubject } from "./MoveDialog";
 import NewFolderDialog from "./NewFolderDialog";
 import NewVaultDialog from "./NewVaultDialog";
@@ -116,65 +117,48 @@ function VaultOverview({ onNewVault }: { onNewVault(): void }) {
       </div>
     );
   }
-  // The copy's vaults, after an offline start, in one list, not as hers: it doesn't know whose they are.
-  const { own, shared } = groupVaults(vaults.data.filter((v): v is VaultView => !v.fromCopy));
+  // The copy's vaults, after an offline start, in one list, not as hers: it doesn't know whose they are, nor their
+  // counts, sizes or members, which the Vaults list compares.
   const kept = vaults.data.filter((v) => v.fromCopy);
-  const title = kept.length > 0 ? "On this device" : "Your vaults";
-  const item = (v: ShownVault) => (
-    <li key={v.name}>
-      <button
-        type="button"
-        aria-current={v.name === activeVault ? "true" : undefined}
-        onClick={() => open(v.name)}
-        className={`flex min-h-12 w-full items-center justify-between gap-3 rounded-[12px] border px-4 text-left focus-visible:outline-2 focus-visible:outline-accent ${
-          v.name === activeVault ? "border-accent bg-accent/15 font-medium text-accent-text" : "border-line bg-surface text-text"
-        }`}
-      >
-        <span className="truncate font-medium">{v.name}</span>
-        <span className="flex-none font-mono text-[12px] text-dim">
-          {v.fromCopy
-            ? v.level === "read"
-              ? "Read only"
-              : null
-            : v.pending
-              ? "Being re-encrypted"
-              : levelOf(v) === "read"
-                ? "Read only"
-                : v.notes === 1
-                  ? "1 note"
-                  : `${v.notes} notes`}
-        </span>
-      </button>
-    </li>
-  );
+  if (kept.length === 0)
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-[22px] pt-[22px] pb-7">
+        {notice && (
+          <p role="status" className="text-text-body">
+            {notice}
+          </p>
+        )}
+        <VaultsList level={1} />
+      </div>
+    );
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-[22px] pt-[22px] pb-7">
-      <h1 className="text-[28px] leading-tight font-bold text-text">{title}</h1>
+      <h1 className="text-[28px] leading-tight font-bold text-text">On this device</h1>
       {notice && (
         <p role="status" className="mt-2 text-text-body">
           {notice}
         </p>
       )}
-      <ul aria-label={title} className="mt-4 flex flex-col gap-2">
-        {[...own, ...kept].map(item)}
+      <ul aria-label="On this device" className="mt-4 flex flex-col gap-2">
+        {kept.map((v) => (
+          <li key={v.name}>
+            <button
+              type="button"
+              aria-current={v.name === activeVault ? "true" : undefined}
+              onClick={() => open(v.name)}
+              className={`flex min-h-12 w-full items-center justify-between gap-3 rounded-[12px] border px-4 text-left focus-visible:outline-2 focus-visible:outline-accent ${
+                v.name === activeVault ? "border-accent bg-accent/15 font-medium text-accent-text" : "border-line bg-surface text-text"
+              }`}
+            >
+              <span className="truncate font-medium">{v.name}</span>
+              <span className="flex-none font-mono text-[12px] text-dim">{v.level === "read" ? "Read only" : null}</span>
+            </button>
+          </li>
+        ))}
       </ul>
       <button type="button" onClick={onNewVault} className={`${secondaryButtonClass} mt-4`}>
         New vault
       </button>
-      {shared.length > 0 && (
-        <>
-          <h2 className="mt-8 text-[22px] leading-tight font-bold text-text">Shared with me</h2>
-          {shared.map(({ key, owner, vaults: list }) => (
-            <section key={key} className="mt-4">
-              {/* The owner's display name, as she typed it: quoted by the server, so it reads as a name and nothing more. */}
-              <h3 className="truncate font-mono text-[12px] tracking-[0.08em] text-muted uppercase">{owner}</h3>
-              <ul aria-label={`Shared by ${owner}`} className="mt-2 flex flex-col gap-2">
-                {list.map(item)}
-              </ul>
-            </section>
-          ))}
-        </>
-      )}
     </div>
   );
 }

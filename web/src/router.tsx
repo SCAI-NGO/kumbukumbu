@@ -204,6 +204,7 @@ export const routes: RouteObject[] = [
                   { path: "/settings/appearance", lazy: lazyPage(() => import("./routes/settings/Appearance")) },
                   { path: "/settings/editor", lazy: lazyPage(() => import("./routes/settings/Editor")) },
                   { path: "/settings/vaults", lazy: lazyPage(() => import("./routes/settings/Vaults")) },
+                  { path: "/settings/vaults/:vault/:tab?", lazy: lazyPage(() => import("./vaults/VaultPage")) },
                   { path: "/settings/this-device", lazy: lazyPage(() => import("./routes/settings/Offline")) },
                   { path: "/settings/access/:tab", lazy: lazyPage(() => import("./routes/Access")) },
                   { path: "/settings/access", element: <Navigate to="/settings/access/keys" replace /> },

@@ -67,7 +67,9 @@ async function withCopy(offline: boolean, vaults: () => Response | Promise<Respo
 }
 
 const asked = (fetch: ReturnType<typeof fakeApi>) => fetch.mock.calls.map(([r]) => `${(r as Request).method} ${new URL((r as Request).url).pathname}`);
-const overview = () => screen.findByRole("list", { name: "Your vaults" });
+// The Vaults list (UX package spec §11.4): a table, a row per vault, its Notes in a cell.
+const overview = async () => (await screen.findByRole("region", { name: "Your vaults" })).querySelector("table")!;
+const listed = (table: HTMLElement) => within(table).getAllByRole("row").slice(1).map((r) => `${r.getAttribute("aria-label")} ${within(r).getAllByRole("cell")[1]?.textContent}`);
 const entries = (list: HTMLElement) => within(list).getAllByRole("button").map((b) => b.textContent);
 
 describe("after an offline start, the list never read", () => {
@@ -77,7 +79,7 @@ describe("after an offline start, the list never read", () => {
     // Not under "Your vaults": the copy doesn't know whose they are.
     const list = await screen.findByRole("list", { name: "On this device" });
     expect(screen.getByRole("heading", { level: 1, name: "On this device" })).toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: "Your vaults" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Your vaults" })).toBeNull();
     // The one never named is left out; Team says it is read only, Work nothing the copy doesn't know.
     expect(entries(list)).toEqual(["Team" + "Read only", "Work"]);
     expect(screen.queryByText(/notes?$/)).toBeNull();
@@ -146,14 +148,14 @@ describe("the server's list, when there is one", () => {
   it("online, the overview shows it as before, with the copy unlocked", async () => {
     const { queryClient } = await withCopy(false, () => json(200, serverList));
     renderApp("/", queryClient);
-    expect(entries(await overview())).toEqual(["Home1 note", "Work6 notes"]);
+    expect(listed(await overview())).toEqual(["Home 1", "Work 6"]);
   });
 
   it("online, a list that can't be read says so, and the copy's vaults stand in for nothing", async () => {
     const { queryClient } = await withCopy(false, () => json(500, { error: "Down." }));
     renderApp("/", queryClient);
     expect(await screen.findByText("The server can't be reached right now. Try again in a moment.")).toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: "Your vaults" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Your vaults" })).toBeNull();
   });
 
   it("offline after it was read, the switcher dims a vault this device doesn't keep, and says so", async () => {
@@ -216,13 +218,13 @@ describe("the server's list, when there is one", () => {
   it("offline after it was read, the overview keeps showing it", async () => {
     const { queryClient } = await withCopy(false, () => json(200, serverList));
     renderApp("/", queryClient);
-    expect(entries(await overview())).toEqual(["Home1 note", "Work6 notes"]);
+    expect(listed(await overview())).toEqual(["Home 1", "Work 6"]);
     act(() => {
       setOfflineSource(new OfflineSource(useOfflineCopy.getState().mirror!));
       useOfflineMode.setState({ offline: true });
     });
     // Asked again as the app is on every switch: still the list read online, not the copy's.
     await act(() => queryClient.invalidateQueries({ queryKey: ["vaults"] }));
-    expect(entries(await overview())).toEqual(["Home1 note", "Work6 notes"]);
+    expect(listed(await overview())).toEqual(["Home 1", "Work 6"]);
   });
 });

@@ -224,7 +224,8 @@ describe("the vault's fetch log", () => {
     api((days) => ({ days: Number(days), summary: [], entries: [] }));
     renderApp("/fetches/Work");
     expect(await screen.findByText("No fetches in the last 7 days.")).toBeInTheDocument();
-    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    // None of its own; the app behind the window may show the Vaults list's.
+    expect(screen.queryByRole("table", { name: /fetch/i })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "1 day" }));
     expect(await screen.findByText("No fetches in the last day.")).toBeInTheDocument();
   });

@@ -137,6 +137,6 @@ describe("Settings: Appearance", () => {
     api();
     renderApp("/settings/appearance");
     await screen.findByRole("region", { name: "Theme" });
-    expect(screen.getAllByRole("region").map((r) => document.getElementById(r.getAttribute("aria-labelledby")!)?.textContent)).toEqual(["Theme"]);
+    expect(within(screen.getByRole("dialog", { name: "Settings" })).getAllByRole("region").map((r) => document.getElementById(r.getAttribute("aria-labelledby")!)?.textContent)).toEqual(["Theme"]);
   });
 });

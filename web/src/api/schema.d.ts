@@ -13572,6 +13572,9 @@ export interface components {
              * @default 0
              */
             archive: number | string;
+            vaults?: null | {
+                [key: string]: number | string;
+            };
         };
         ActivityFileView: {
             path: string;

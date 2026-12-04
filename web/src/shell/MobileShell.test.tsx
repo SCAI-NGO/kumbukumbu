@@ -65,6 +65,8 @@ function signedInApi(extra: Parameters<typeof fakeApi>[0] = {}, who = user) {
 
 const drawer = () => screen.getByRole("dialog", { name: "File tree" });
 const rows = () => within(drawer()).getAllByRole("listitem").map((li) => li.textContent);
+/** Opens a vault from the overview at /, by its row's Open (a click on the row itself opens its page). */
+const openFromOverview = async (name: string) => userEvent.click(within(await screen.findByRole("row", { name })).getByRole("button", { name: "Open" }));
 
 async function openDrawer() {
   await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
@@ -489,12 +491,11 @@ describe("the shell", () => {
     expect(screen.queryByRole("dialog", { name: "File tree" })).not.toBeInTheDocument();
     expect(useEditor.getState().recentPaths).toContain("/Work/inbox.md");
     // The vault you are in is marked, as in the switcher.
-    const list = screen.getByRole("list", { name: "Your vaults" });
-    expect(within(list).getByRole("button", { name: /^Work/ })).toHaveAttribute("aria-current", "true");
-    expect(within(list).getByRole("button", { name: /^Home/ })).not.toHaveAttribute("aria-current");
+    expect(await screen.findByRole("row", { name: "Work" })).toHaveTextContent("open now");
+    expect(screen.getByRole("row", { name: "Home" })).not.toHaveTextContent("open now");
 
-    // A vault chosen there opens its tree, as from the overview at the start.
-    await userEvent.click(within(screen.getByRole("list", { name: "Your vaults" })).getByRole("button", { name: /^Home/ }));
+    // A vault opened there opens its tree, as from the overview at the start.
+    await openFromOverview("Home");
     expect(await screen.findByRole("dialog", { name: "File tree" })).toBeInTheDocument();
     expect(useEditor.getState().activeVault).toBe("Home");
   });
@@ -593,7 +594,7 @@ describe("the shell", () => {
   it("shows the vaults at / when no note was opened yet, and opens one in the drawer", async () => {
     signedInApi();
     renderApp("/");
-    await userEvent.click(await screen.findByRole("button", { name: /^Work/ }));
+    await openFromOverview("Work");
     expect(useEditor.getState().activeVault).toBe("Work");
     await waitFor(() => expect(rows()).toEqual(["projects3 items", "zeta1 item", "inbox", "readme"]));
   });
@@ -608,9 +609,9 @@ describe("the shell", () => {
       "GET /api/vaults/Home/tree": () => json(503, { error: "This vault is being re-encrypted; try again in a moment." }),
     });
     renderApp("/");
-    expect(await screen.findByRole("button", { name: /^Home/ })).toHaveTextContent("Being re-encrypted");
-    expect(screen.getByRole("button", { name: /^Work/ })).toHaveTextContent("6 notes");
-    await userEvent.click(screen.getByRole("button", { name: /^Home/ }));
+    expect(await screen.findByRole("row", { name: "Home" })).toHaveTextContent("Being re-encrypted");
+    expect(screen.getByRole("row", { name: "Work" })).toHaveTextContent("6");
+    await openFromOverview("Home");
     expect(await within(await screen.findByRole("dialog", { name: "File tree" })).findByText("This vault is being re-encrypted; try again in a moment.")).toBeInTheDocument();
   });
 
@@ -909,7 +910,7 @@ describe("the first vault", () => {
     vaultsApi([skills, welcome]);
     useEditor.getState().setActiveVault("Skills");
     renderApp("/");
-    await screen.findByRole("button", { name: /^Welcome/ });
+    await screen.findByRole("row", { name: "Welcome" });
     expect(useEditor.getState().activeVault).toBe("Skills");
   });
 });
@@ -940,7 +941,6 @@ describe("vaults shared with the user", () => {
       "GET /api/vaults/garten/tree": () => json(200, tree("garten", ["plan.md"], [{ name: "Board", notes: ["Board.md"] }])),
       "GET /api/vaults/Beete/tree": () => json(200, tree("Beete", ["plan.md"], [{ name: "Board", notes: ["Board.md"] }])),
     });
-  const names = (list: HTMLElement) => within(list).getAllByRole("button").map((b) => b.textContent?.replace(/\d+ notes?$|Read only$/, ""));
   const menuItems = async (label: string, at = 0) => {
     await userEvent.click(within(drawer()).getAllByRole("button", { name: label })[at]);
     const items = screen.getAllByRole("menuitem").map(menuText);
@@ -948,17 +948,16 @@ describe("vaults shared with the user", () => {
     return items;
   };
 
-  it("groups shared vaults under 'Shared with me' by owner", async () => {
+  it("lists shared vaults after her own, each naming its owner", async () => {
     sharedApi();
     renderApp("/");
-    expect(names(await screen.findByRole("list", { name: "Your vaults" }))).toEqual(["Home", "Work"]);
-    expect(screen.getByRole("heading", { name: "Shared with me" })).toBeInTheDocument();
-    expect(names(screen.getByRole("list", { name: 'Shared by "Alice"' }))).toEqual(["garten", "Beete"]);
-    expect(names(screen.getByRole("list", { name: 'Shared by "Carol"' }))).toEqual(["Rezepte"]);
-    expect(within(screen.getByRole("list", { name: 'Shared by "Carol"' })).getByRole("button")).toHaveTextContent("Read only");
+    await screen.findByRole("row", { name: "Rezepte" });
+    expect(screen.getAllByRole("row").slice(1).map((r) => r.getAttribute("aria-label"))).toEqual(["Home", "Work", "Rezepte", "garten", "Beete"]);
+    expect(screen.getByRole("row", { name: "garten" })).toHaveTextContent('from "Alice"');
+    expect(screen.getByRole("row", { name: "Rezepte" })).toHaveTextContent('from "Carol"');
 
     // The drawer's switcher: her own first, then each owner's.
-    await userEvent.click(screen.getByRole("button", { name: /^garten/ }));
+    await openFromOverview("garten");
     await userEvent.click(within(drawer()).getByRole("button", { name: "Switch vault: garten" }));
     const switcher = screen.getByRole("dialog", { name: "Vaults" });
     expect(within(switcher).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home", "Work", "garten", "Beete", "Rezepte", "Your name for this vault…", "New vault", "All vaults", "More vaults…"]);
@@ -978,10 +977,10 @@ describe("vaults shared with the user", () => {
       "GET /api/vaults/garten/tree": () => json(200, tree("garten", ["plan.md"])),
     });
     renderApp("/");
-    expect(names(await screen.findByRole("list", { name: 'Shared by "Alice" (alice)' }))).toEqual(["garten"]);
-    expect(names(screen.getByRole("list", { name: 'Shared by "Alice" (mallory)' }))).toEqual(["Beete"]);
+    expect(await screen.findByRole("row", { name: "garten" })).toHaveTextContent('from "Alice" (alice)');
+    expect(screen.getByRole("row", { name: "Beete" })).toHaveTextContent('from "Alice" (mallory)');
 
-    await userEvent.click(screen.getByRole("button", { name: /^garten/ }));
+    await openFromOverview("garten");
     await userEvent.click(within(drawer()).getByRole("button", { name: "Switch vault: garten" }));
     const switcher = screen.getByRole("dialog", { name: "Vaults" });
     expect(within(switcher).getByRole("list", { name: 'Shared by "Alice" (alice)' })).toHaveTextContent("garten");

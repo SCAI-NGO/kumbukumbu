@@ -19,7 +19,8 @@ const editable = (target: EventTarget | null) =>
  * Every list of Kumbu² (UX package spec §10.3): a header with the title, the count and the page's action; a search,
  * always, that `/` focuses; status and tag chips where they have something to choose; the items in their sections, what
  * needs doing first; the archived ones collapsed at the end; pages above `pageSize`. With `columns`, the table variant
- * (§10.4). With `search`, the caller asks the server and the list shows what it gets, ranked as it comes.
+ * (§10.4). With `search`, the caller asks the server and the list shows what it gets, ranked as it comes. With `onOpen`,
+ * a table's row is a door to a page of its own (the Vaults list, §11.4): a click on it, or Enter, opens it.
  */
 export default function ListView<T extends DataItem>({
   title,
@@ -34,6 +35,7 @@ export default function ListView<T extends DataItem>({
   autoFocus = false,
   searchFrom = 0,
   pageSize = 50,
+  onOpen,
 }: {
   title: string;
   /** The things it lists, in the plural and lower case: "users". */
@@ -53,6 +55,7 @@ export default function ListView<T extends DataItem>({
   /** The search shows from this many items on: a short list is read at a glance (§6, no name filter below about 8 people). */
   searchFrom?: number;
   pageSize?: number;
+  onOpen?(item: T): void;
 }) {
   const [own, setOwn] = useState("");
   const query = remote ? remote.value : own;
@@ -108,7 +111,9 @@ export default function ListView<T extends DataItem>({
       rows[Math.max(0, Math.min(rows.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
     } else if (e.target === row && e.key === "Enter") {
       e.preventDefault();
-      row.querySelector<HTMLButtonElement>("[data-primary]:not([disabled])")?.click();
+      const open = onOpen && items.find((item) => item.id === row.dataset.id);
+      if (open) onOpen(open);
+      else row.querySelector<HTMLButtonElement>("[data-primary]:not([disabled])")?.click();
     } else if ((e.shiftKey && e.key === "F10") || e.key === "ContextMenu") {
       const menu = row.querySelector<HTMLButtonElement>('[aria-label^="Actions for"]');
       if (!menu) return;
@@ -166,7 +171,7 @@ export default function ListView<T extends DataItem>({
         {nothing ? (
           <p className="py-6 text-[14px] text-muted">{q ? `No ${things} match “${q}”.` : empty}</p>
         ) : columns ? (
-          <Table columns={columns} items={onPage} sort={sort} onSort={(key) => setSort((s) => (s?.key === key ? { key, direction: s.direction === "ascending" ? "descending" : "ascending" } : { key, direction: "ascending" }))} />
+          <Table columns={columns} items={onPage} onOpen={onOpen} sort={sort} onSort={(key) => setSort((s) => (s?.key === key ? { key, direction: s.direction === "ascending" ? "descending" : "ascending" } : { key, direction: "ascending" }))} />
         ) : (
           sections.map(({ group, items: of }) => {
             const rows = of.filter((i) => visible.has(i.id));
@@ -225,52 +230,67 @@ function Rows({ items }: { items: readonly DataItem[] }) {
 function Table<T extends DataItem>({
   columns,
   items,
+  onOpen,
   sort,
   onSort,
 }: {
   columns: Column<T>[];
   items: readonly T[];
+  onOpen?(item: T): void;
   sort: { key: string; direction: "ascending" | "descending" } | null;
   onSort(key: string): void;
 }) {
   return (
-    <table className="w-full border-collapse text-left text-[14px]">
-      <thead>
-        <tr className="border-b border-line">
-          {columns.map((c) => {
-            const direction = sort?.key === c.key ? sort.direction : undefined;
-            return (
-              <th key={c.key} scope="col" aria-sort={direction ?? (c.sortable ? "none" : undefined)} className="px-3 py-2 font-mono text-[11px] font-normal uppercase tracking-[0.08em] text-muted">
-                {c.sortable ? (
-                  <button type="button" onClick={() => onSort(c.key)} className="inline-flex items-center gap-1 uppercase hover:text-text focus-visible:outline-2 focus-visible:outline-accent">
-                    {c.label}
-                    {direction === "ascending" && <ArrowUp size={12} aria-hidden />}
-                    {direction === "descending" && <ArrowDown size={12} aria-hidden />}
-                  </button>
-                ) : (
-                  c.label
-                )}
-              </th>
-            );
-          })}
-          <th scope="col" className="w-0">
-            <span className="sr-only">Actions</span>
-          </th>
-        </tr>
-      </thead>
-      <tbody className="divide-y divide-line">
-        {items.map((item) => (
-          <TableRow key={item.id} item={item} columns={columns} />
-        ))}
-      </tbody>
-    </table>
+    // A phone's width scrolls the columns rather than squeezing them.
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse text-left text-[14px]">
+        <thead>
+          <tr className="border-b border-line">
+            {columns.map((c) => {
+              const direction = sort?.key === c.key ? sort.direction : undefined;
+              return (
+                <th key={c.key} scope="col" aria-sort={direction ?? (c.sortable ? "none" : undefined)} className="px-3 py-2 font-mono text-[11px] font-normal uppercase tracking-[0.08em] text-muted">
+                  {c.sortable ? (
+                    <button type="button" onClick={() => onSort(c.key)} className="inline-flex items-center gap-1 uppercase hover:text-text focus-visible:outline-2 focus-visible:outline-accent">
+                      {c.label}
+                      {direction === "ascending" && <ArrowUp size={12} aria-hidden />}
+                      {direction === "descending" && <ArrowDown size={12} aria-hidden />}
+                    </button>
+                  ) : (
+                    c.label
+                  )}
+                </th>
+              );
+            })}
+            <th scope="col" className="w-0">
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {items.map((item) => (
+            <TableRow key={item.id} item={item} columns={columns} onOpen={onOpen} />
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
-function TableRow<T extends DataItem>({ item, columns }: { item: T; columns: Column<T>[] }) {
+/** Whether a click landed on one of the row's own controls, which keep it. */
+const onControl = (target: EventTarget) => target instanceof Element && target.closest("button, a, input, select, textarea, [role=menu]") !== null;
+
+function TableRow<T extends DataItem>({ item, columns, onOpen }: { item: T; columns: Column<T>[]; onOpen?(item: T): void }) {
   const { removing, setRemoving, removeRef } = useRemoving();
   return (
-    <tr data-row tabIndex={0} aria-label={item.title} className="focus-visible:outline-2 focus-visible:outline-accent">
+    <tr
+      data-row
+      data-id={item.id}
+      tabIndex={0}
+      aria-label={item.title}
+      onClick={onOpen && ((e) => !onControl(e.target) && onOpen(item))}
+      className={`focus-visible:outline-2 focus-visible:outline-accent${onOpen ? " cursor-pointer hover:bg-surface-2" : ""}`}
+    >
       {columns.map((c, i) => (
         <td key={c.key} className="px-3 py-2 align-middle">
           {i === 0 ? (

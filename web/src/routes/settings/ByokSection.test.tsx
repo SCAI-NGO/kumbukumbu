@@ -50,7 +50,7 @@ describe("Settings, External: Semantic search with your own key", () => {
   it("isn't on the Vaults page any more", async () => {
     api(none);
     renderApp("/settings/vaults");
-    await screen.findByRole("region", { name: "Vaults" });
+    await within(await screen.findByRole("dialog", { name: "Settings" })).findByRole("region", { name: "Your vaults" });
     expect(screen.queryByRole("region", { name: "Semantic search" })).not.toBeInTheDocument();
   });
 

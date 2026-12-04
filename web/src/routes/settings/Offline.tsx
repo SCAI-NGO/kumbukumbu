@@ -14,6 +14,7 @@ import ConfirmTyped from "../../components/ConfirmTyped";
 import { FormError, inputClass, secondaryButtonClass } from "../../components/form";
 import { useOfflineCopy } from "../../offline/copy";
 import { chooseOffline } from "../../offline/engines";
+import { keepVault } from "../../offline/onDevice";
 import { storageUse } from "../../offline/ports";
 import { NEEDS_CONNECTION, openCopy, switchCutShort, useOffline } from "../../offline/mode";
 import { turnOff, turnOn } from "../../offline/turnOn";
@@ -192,10 +193,7 @@ function VaultsSection({ mirror }: { mirror: SealedMirror }) {
     const waiting = mirror.vault(vault.id)?.waiting() ?? 0;
     if (!keep && waiting > 0 && dropping === null) return setDropping({ vault, waiting });
     setDropping(null);
-    void choose((c) => {
-      const ids = c.all ? listed.map((v) => v.id) : c.vaults;
-      return { ...c, all: false, vaults: keep ? [...new Set([...ids, vault.id])] : ids.filter((id) => id !== vault.id) };
-    });
+    void choose((c) => keepVault(c, listed.map((v) => v.id), vault.id, keep));
   };
   return (
     <Section title="Vaults on this device">
