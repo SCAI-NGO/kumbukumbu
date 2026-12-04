@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { DEFAULT_CHOICE, type OfflineChoice } from "eidolon-core/store/choice";
+import { DEFAULT_CHOICE, mirrors, type OfflineChoice } from "eidolon-core/store/choice";
 import type { SealedMirror } from "eidolon-core/store/mirror";
 import { describe, expect, test } from "vitest";
-import { keepVault, onDevice, onDeviceText } from "./onDevice";
+import { keepNewVaults, keepVault, onDevice, onDeviceText } from "./onDevice";
 
 const entry = (path: string, here = true) => ({ path, remote: "r1", local: here ? "l1" : undefined });
 
@@ -34,11 +34,27 @@ describe("how much of a vault is on this device (UX package spec §11.4)", () =>
     expect(onDeviceText(onDevice(m, { id: "v", notes: 2 }))).toBe("All");
   });
 
-  test("keeping a vault or not names the vaults one by one; All my vaults goes off, the others stay", () => {
+  test("with Keep new vaults on, a vault not kept is left out by name; the switch stays on", () => {
     const all = { ...DEFAULT_CHOICE, all: true };
-    expect(keepVault(all, ["v", "w"], "w", false)).toMatchObject({ all: false, vaults: ["v"] });
-    expect(keepVault({ ...DEFAULT_CHOICE, all: false, vaults: ["v"] }, ["v", "w"], "w", true)).toMatchObject({ all: false, vaults: ["v", "w"] });
-    expect(keepVault({ ...DEFAULT_CHOICE, all: false, vaults: ["v"] }, ["v", "w"], "v", true)).toMatchObject({ vaults: ["v"] });
+    const most = keepVault(all, "w", false);
+    expect(most).toMatchObject({ all: true, except: ["w"] });
+    expect(keepVault(most, "w", true)).toMatchObject({ all: true, except: [] });
+  });
+
+  test("with Keep new vaults off, the vaults kept are named one by one", () => {
+    expect(keepVault({ ...DEFAULT_CHOICE, all: false, vaults: ["v"] }, "w", true)).toMatchObject({ all: false, vaults: ["v", "w"] });
+    expect(keepVault({ ...DEFAULT_CHOICE, all: false, vaults: ["v"] }, "v", true)).toMatchObject({ vaults: ["v"] });
+    expect(keepVault({ ...DEFAULT_CHOICE, all: false, vaults: ["v", "w"] }, "v", false)).toMatchObject({ all: false, vaults: ["w"] });
+  });
+
+  test("switching Keep new vaults changes no vault there is: only those to come", () => {
+    const on = keepNewVaults({ ...DEFAULT_CHOICE, all: false, vaults: ["v"] }, ["v", "w"], true);
+    expect(on).toMatchObject({ all: true, vaults: [], except: ["w"] });
+    for (const id of ["v", "w"]) expect(mirrors(on, id)).toBe(id === "v");
+    expect(mirrors(on, "new")).toBe(true);
+    const off = keepNewVaults(on, ["v", "w"], false);
+    expect(off).toMatchObject({ all: false, vaults: ["v"], except: [] });
+    expect(mirrors(off, "new")).toBe(false);
   });
 
   test("a vault chosen but not held yet: none of the list's notes are here", () => {

@@ -45,9 +45,14 @@ describe("commandRows", () => {
     expect(at("settings.data")).toMatchObject({ place: "Settings / Account", name: "Data", run: { to: "/settings/account/data" } });
   });
 
-  it("opens What's on, Published and Callouts in the Me window", () => {
+  it("opens What's on, Published, Callouts and Access history in the Me window", () => {
     const rows = commandRows({ ...off, admin: false });
-    for (const [key, name, to] of [["open.whatson", "What's on", "/me/whats-on"], ["open.published", "Published", "/me/published"], ["open.callouts", "Callouts", "/me/callouts"]])
+    for (const [key, name, to] of [
+      ["open.whatson", "What's on", "/me/whats-on"],
+      ["open.published", "Published", "/me/published"],
+      ["open.callouts", "Callouts", "/me/callouts"],
+      ["open.access-history", "Access history", "/me/access-history"],
+    ])
       expect(rows.find((r) => r.key === `command:${key}`)).toMatchObject({ place: "Me", name, run: { to } });
   });
 

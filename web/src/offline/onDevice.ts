@@ -20,12 +20,25 @@ export function onDevice(mirror: SealedMirror | null, vault: { id: string; notes
 }
 
 /**
- * The choice with `id` kept here or not (Settings › This device and the vault page alike): All my vaults goes off, and
- * the vaults it kept, `listed`, stay chosen one by one, so nothing else goes.
+ * The choice with `id` kept here or not (the vault page's On this device): with Keep new vaults on, it is left out by
+ * name, else chosen by name, so no other vault changes and the switch stays as it is.
  */
-export function keepVault(c: OfflineChoice, listed: string[], id: string, keep: boolean): OfflineChoice {
-  const ids = c.all ? listed : c.vaults;
-  return { ...c, all: false, vaults: keep ? [...new Set([...ids, id])] : ids.filter((v) => v !== id) };
+export function keepVault(c: OfflineChoice, id: string, keep: boolean): OfflineChoice {
+  if (c.all) {
+    const except = (c.except ?? []).filter((v) => v !== id);
+    return { ...c, except: keep ? except : [...except, id] };
+  }
+  return { ...c, vaults: keep ? [...new Set([...c.vaults, id])] : c.vaults.filter((v) => v !== id) };
+}
+
+/**
+ * Keep new vaults on this device, or not (UX package spec §11.5): only the vaults to come change. The vaults there are,
+ * `listed`, keep their place either way: named as left out once it is on, named as kept once it is off.
+ */
+export function keepNewVaults(c: OfflineChoice, listed: readonly string[], on: boolean): OfflineChoice {
+  if (on === c.all) return c;
+  const kept = listed.filter((id) => mirrors(c, id));
+  return on ? { ...c, all: true, vaults: [], except: listed.filter((id) => !kept.includes(id)) } : { ...c, all: false, vaults: kept, except: [] };
 }
 
 /** "All", "2 of 3" or "Online only". */

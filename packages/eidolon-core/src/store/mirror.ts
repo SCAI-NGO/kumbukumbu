@@ -6,7 +6,7 @@
 // the mirror slot's id and token (the token is kept in the clear by design, §4.6: the server's key needs the user key
 // too), the mirror key wrapped under the password, and the idle limit of the last sign-in. Everything else is sealed
 // (vault.ts). The key is only ever in the tab's memory.
-import { DEFAULT_CHOICE, heldOnly, without, type OfflineChoice } from "./choice";
+import { DEFAULT_CHOICE, heldOnly, mirrors, without, type OfflineChoice } from "./choice";
 import { fromBase64Url, toBase64Url, unwrapWithPassword, wrapWithPassword, type PasswordWrap } from "./crypto";
 import type { SlotAnswer, SlotVault, StorePorts, TabMessage } from "./ports";
 import { MirrorLockedError, Records, VaultMirror, type VaultMeta } from "./vault";
@@ -236,11 +236,11 @@ export class SealedMirror {
     mirror.chosen = (await r.openJson<OfflineChoice>(await mirror.choiceKey(), await p.storage.get(await mirror.choiceKey()))) ?? DEFAULT_CHOICE;
     if (vaults !== null) await mirror.align(vaults);
     // A vault chosen and not held may be re-keyed (purged by align, adopted again by the engines): its entries stay.
-    // With All my vaults that is any vault listed, and any at all offline, where nothing says which. Online, a chosen
-    // vault the listing no longer has is gone for good: its entries go.
+    // With Keep new vaults that is any vault listed but those left out, and any at all offline, where nothing says which.
+    // Online, a chosen vault the listing no longer has is gone for good: its entries go.
     if (!mirror.chosen.all || vaults !== null) {
       const listed = vaults === null ? null : new Set(vaults.map((v) => v.id));
-      const chosen = mirror.chosen.all ? [...listed!] : mirror.chosen.vaults.filter((id) => listed === null || listed.has(id));
+      const chosen = mirror.chosen.all ? [...listed!].filter((id) => mirrors(mirror.chosen, id)) : mirror.chosen.vaults.filter((id) => listed === null || listed.has(id));
       const keep = new Set([...mirror.vaults.keys(), ...chosen]);
       if (heldOnly(mirror.chosen, keep) !== mirror.chosen) await mirror.choose((c) => heldOnly(c, keep));
     }
