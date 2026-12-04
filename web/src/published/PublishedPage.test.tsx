@@ -31,8 +31,12 @@ function api(publications: unknown[], extra: Parameters<typeof fakeApi>[0] = {},
   });
 }
 
-const list = async () => screen.findByRole("list", { name: "Published notes" });
+const list = async () => screen.findByRole("region", { name: "Published" });
 const rows = async () => within(await list()).findAllByRole("listitem");
+const actions = async (title: string) => {
+  await userEvent.click(within(await list()).getByRole("button", { name: `Actions for ${title}` }));
+  return screen.getByRole("menu");
+};
 
 describe("Published", () => {
   it("is a window of its own", async () => {
@@ -42,30 +46,36 @@ describe("Published", () => {
     expect(await rows()).toHaveLength(1);
   });
 
-  it("lists her publications with who published them, and whether the copy is older", async () => {
+  it("lists her publications by vault and title, the changed ones on top, and who else published them", async () => {
     api([fresh, stale]);
     renderApp("/me/published");
     const items = await rows();
-    expect(items).toHaveLength(2);
+    expect(items.map((i) => i.getAttribute("aria-label"))).toEqual(["plan", "Questions"]);
+    expect(within(await list()).getByRole("group", { name: "Work" })).toBeInTheDocument();
 
-    expect(items[0]).toHaveTextContent("Snapshot of 5 Nov 2026, 14:32");
-    expect(items[0]).toHaveTextContent("Up to date");
-    expect(items[0]).toHaveTextContent("by you");
-    expect(items[0]).toHaveAttribute("data-tone", "green");
-    expect(within(items[0]).getByRole("link", { name: "/Work/Routing/Questions.md" })).toHaveAttribute("href", "/notes/Work/Routing/Questions.md");
+    expect(items[0]).toHaveTextContent("snapshot 4 Nov 2026, 09:05 · by “Claude”");
+    expect(within(items[0]).getByText("Changed")).toBeInTheDocument();
+    expect(within(items[0]).getByRole("button", { name: "Update copy" })).toBeInTheDocument();
 
-    expect(items[1]).toHaveTextContent("Snapshot of 4 Nov 2026, 09:05");
-    expect(items[1]).toHaveTextContent("Copy is older than the note");
-    expect(items[1]).toHaveTextContent("by “Claude”");
-    expect(items[1]).not.toHaveTextContent("by you");
-    expect(items[1]).toHaveAttribute("data-tone", "yellow");
-    expect(screen.getByText("1 of 2 copies is older than its note.")).toBeInTheDocument();
+    expect(items[1]).toHaveTextContent("Routing · snapshot 5 Nov 2026, 14:32");
+    expect(items[1]).not.toHaveTextContent("by");
+    expect(within(items[1]).queryByText("Changed")).toBeNull();
+    expect(within(items[1]).getByRole("button", { name: "Copy link" })).toBeInTheDocument();
+  });
+
+  it("copies an up-to-date note's link, asked for as it copies", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    api([fresh], { "GET /api/publications/Work/Routing/Questions.md": () => json(200, { ...fresh, link: "https://kumbu.example/s#code" }) });
+    renderApp("/me/published");
+    await userEvent.click(within((await rows())[0]).getByRole("button", { name: "Copy link" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("https://kumbu.example/s#code"));
   });
 
   it("names a bundle's linked notes", async () => {
     api([{ ...fresh, notes: 3, depth: 1, without: [] }]);
     renderApp("/me/published");
-    expect((await rows())[0]).toHaveTextContent("with 2 linked notes");
+    expect((await rows())[0]).toHaveTextContent("2 linked notes");
   });
 
   it("offers Update copy only where the copy is older, and updates it in place", async () => {
@@ -80,10 +90,10 @@ describe("Published", () => {
     });
     renderApp("/me/published");
     const items = await rows();
-    expect(within(items[0]).queryByRole("button", { name: /Update copy/ })).toBeNull();
-    await userEvent.click(within(items[1]).getByRole("button", { name: "Update copy of /Work/plan.md" }));
+    expect(within(items[1]).queryByRole("button", { name: "Update copy" })).toBeNull();
+    await userEvent.click(within(items[0]).getByRole("button", { name: "Update copy" }));
     expect(put).toHaveBeenCalledTimes(1);
-    await waitFor(async () => expect((await rows())[1]).toHaveTextContent("Up to date"));
+    await waitFor(async () => expect(within(await list()).queryByText("Changed")).toBeNull());
   });
 
   it("shows a bundle's list before updating it, as the note's bar does", async () => {
@@ -91,7 +101,7 @@ describe("Published", () => {
       "GET /api/publication-previews/Work/plan.md": () => json(200, { notes: [{ path: "/Work/plan.md", title: "plan", depth: 0 }, { path: "/Work/b.md", title: "b", depth: 1 }], leftOut: [], plain: [], bytes: 0, tooMany: false, tooLarge: false }),
     });
     renderApp("/me/published");
-    await userEvent.click(within((await rows())[0]).getByRole("button", { name: "Update copy of /Work/plan.md" }));
+    await userEvent.click(within((await rows())[0]).getByRole("button", { name: "Update copy" }));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 
@@ -108,9 +118,9 @@ describe("Published", () => {
         { ...stale, copied: [{ path: stale.path, version: "v1" }] },
       ], { "GET /api/notes/Work/plan.md": note });
       renderApp("/me/published");
-      const items = await rows();
-      expect(within(items[0]).queryByRole("button", { name: /Compare/ })).toBeNull();
-      await userEvent.click(within(items[1]).getByRole("button", { name: "Compare copy of /Work/plan.md" }));
+      expect(within(await actions("Questions")).queryByRole("menuitem", { name: /Compare/ })).toBeNull();
+      await userEvent.keyboard("{Escape}");
+      await userEvent.click(within(await actions("plan")).getByRole("menuitem", { name: "Compare with the copy" }));
       const sheet = await screen.findByRole("dialog", { name: "Compare plan" });
       expect(within(sheet).queryByRole("button", { name: "Against the version before" })).toBeNull();
       expect(await within(sheet).findByRole("list", { name: "Published copy" })).toHaveTextContent("Old line.");
@@ -120,7 +130,7 @@ describe("Published", () => {
     it("says so when the version the copy was made from is no longer kept", async () => {
       api([{ ...stale, copied: [{ path: stale.path, version: "gone" }] }], { "GET /api/notes/Work/plan.md": note });
       renderApp("/me/published");
-      await userEvent.click(within((await rows())[0]).getByRole("button", { name: "Compare copy of /Work/plan.md" }));
+      await userEvent.click(within(await actions("plan")).getByRole("menuitem", { name: "Compare with the copy" }));
       expect(await within(await screen.findByRole("dialog", { name: "Compare plan" })).findByText("This version is no longer kept")).toBeInTheDocument();
     });
 
@@ -131,7 +141,7 @@ describe("Published", () => {
           json(200, { path: "/Work/b.md", content: new URL(r.url).searchParams.get("version") ? "B then." : "B now.", version: "b2", lastWriter: "ada", lastWriteAt: "2026-11-17T09:00:00Z" }),
       });
       renderApp("/me/published");
-      await userEvent.click(within((await rows())[0]).getByRole("button", { name: "Compare copy of /Work/plan.md" }));
+      await userEvent.click(within(await actions("plan")).getByRole("menuitem", { name: "Compare with the copy" }));
       const sheet = await screen.findByRole("dialog", { name: "Compare plan" });
       await userEvent.selectOptions(within(sheet).getByLabelText("Note of the copy"), "/Work/b.md");
       expect(await within(sheet).findByRole("list", { name: "Published copy" })).toHaveTextContent("B then.");
@@ -146,12 +156,12 @@ describe("Published", () => {
     });
     api([], { "GET /api/publications": () => json(200, listed), "DELETE /api/publications/Work/plan.md": remove });
     renderApp("/me/published");
-    await userEvent.click(within((await rows())[1]).getByRole("button", { name: "Unpublish /Work/plan.md" }));
+    await userEvent.click(within(await actions("plan")).getByRole("menuitem", { name: "Unpublish…" }));
     const ask = await screen.findByRole("alertdialog");
     await userEvent.click(within(ask).getByRole("button", { name: "Keep" }));
     expect(remove).not.toHaveBeenCalled();
 
-    await userEvent.click(within((await rows())[1]).getByRole("button", { name: "Unpublish /Work/plan.md" }));
+    await userEvent.click(within(await actions("plan")).getByRole("menuitem", { name: "Unpublish…" }));
     await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Unpublish" }));
     expect(remove).toHaveBeenCalledTimes(1);
     await waitFor(async () => expect(await rows()).toHaveLength(1));
@@ -162,23 +172,23 @@ describe("Published", () => {
     renderApp("/me/published");
     const item = (await rows())[0];
     expect(screen.getByText(/Publishing is switched off on this server/)).toBeInTheDocument();
-    expect(within(item).queryByRole("button", { name: /Update copy/ })).toBeNull();
-    expect(within(item).getByRole("button", { name: "Unpublish /Work/plan.md" })).toBeInTheDocument();
+    expect(within(item).queryByRole("button", { name: "Update copy" })).toBeNull();
+    expect(within(item).queryByRole("button", { name: "Copy link" })).toBeNull();
+    expect(within(await actions("plan")).getByRole("menuitem", { name: "Unpublish…" })).toBeInTheDocument();
   });
 
   it("opens a note in the split view's focused pane, the other kept", async () => {
     api([stale]);
     useEditor.setState({ currentPath: "/Work/b.md", focused: "right", panes: { left: { path: "/Work/a.md", mode: "read" }, right: { path: "/Work/b.md", mode: "read" } } });
-    renderApp("/me/published");
-    const link = await within(await list()).findByRole("link", { name: "/Work/plan.md" });
-    expect(decodeURIComponent(link.getAttribute("href")!)).toBe("/notes/Work/a.md?beside=Work/plan.md");
+    const router = renderApp("/me/published");
+    await userEvent.click(within(await actions("plan")).getByRole("menuitem", { name: "Open note" }));
+    await waitFor(() => expect(decodeURIComponent(router.state.location.pathname + router.state.location.search)).toBe("/notes/Work/a.md?beside=Work/plan.md"));
   });
 
   it("says when there are none", async () => {
     api([]);
     renderApp("/me/published");
-    expect(await screen.findByText("No published notes.")).toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: "Published notes" })).toBeNull();
+    expect(await screen.findByText("The notes you publish appear here, with their links.")).toBeInTheDocument();
   });
 
   it("opens a published note in place of the window", async () => {
@@ -193,7 +203,7 @@ describe("Published", () => {
       "POST /api/ws-ticket": () => json(503, { error: "later" }),
     });
     const router = renderApp(["/", "/me/published"]);
-    await userEvent.click(await within(await list()).findByRole("link", { name: "/Work/plan.md" }));
+    await userEvent.click(within(await actions("plan")).getByRole("menuitem", { name: "Open note" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Work/plan.md"));
     expect(router.state.historyAction).toBe("REPLACE");
   });

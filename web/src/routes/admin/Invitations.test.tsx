@@ -28,6 +28,7 @@ function api(extra: Parameters<typeof fakeApi>[0] = {}) {
     "GET /api/session": () => json(200, { user: admin, previousSignInAt: null }),
     "GET /api/vaults": () => json(200, []),
     "GET /api/admin/invitations": () => json(200, [used, open]),
+    "GET /api/admin/users": () => json(200, [{ id: "u2", username: "bob", display: "Bob", role: "user", active: true }]),
     ...extra,
   });
 }
@@ -46,32 +47,35 @@ async function createInvitation(queryClient?: QueryClient) {
     },
   });
   const router = renderApp("/settings/admin/invitations", queryClient);
-  await userEvent.click(await screen.findByRole("button", { name: "New invitation" }));
+  await userEvent.click(await screen.findByRole("button", { name: "New invitation…" }));
   return { fetch, router, bodies, dialog: screen.getByRole("dialog", { name: "New invitation" }) };
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-10-22T09:00:00Z") });
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(min-width: 64rem)", media: query, addEventListener() {}, removeEventListener() {} }));
 });
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   useSession.getState().reset();
 });
 
 describe("Admin invitations", () => {
-  it("lists invitations with role, state, expiry and note", async () => {
+  it("lists open invitations by their note, with the role and when they expire, the used ones collapsed", async () => {
     api();
     renderApp("/settings/admin/invitations");
-    const first = within(await screen.findByRole("listitem", { name: "Invitation for a user" }));
-    expect(first.getByText("Open")).toBeInTheDocument();
-    expect(first.getByText("For Bob")).toBeInTheDocument();
-    expect(first.getByText(/Expires 27 Oct 2026/)).toBeInTheDocument();
-    const second = within(screen.getByRole("listitem", { name: "Invitation for an admin" }));
-    expect(second.getByText("Used")).toBeInTheDocument();
-    expect(second.queryByRole("button", { name: /Revoke/ })).not.toBeInTheDocument();
+    const first = within(await screen.findByRole("listitem", { name: "For Bob" }));
+    expect(first.getByText("User")).toBeInTheDocument();
+    expect(first.getByText("expires in 5 days · created 20 Oct 2026")).toBeInTheDocument();
+    expect(screen.queryByRole("listitem", { name: "Admin invitation" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "1 used ›" }));
+    const second = within(screen.getByRole("listitem", { name: "Admin invitation" }));
+    expect(second.getByText("used 21 Oct 2026 by @bob")).toBeInTheDocument();
+    expect(second.queryByRole("button", { name: /Actions for/ })).not.toBeInTheDocument();
   });
 
   it("does not ask a plain user's session for invitations", async () => {
@@ -87,36 +91,7 @@ describe("Admin invitations", () => {
     expect(await screen.findByRole("tab", { name: "Users" })).toHaveAttribute("href", "/settings/admin/users");
   });
 
-  it("revokes an open invitation after asking", async () => {
-    let revoked = false;
-    api({
-      "GET /api/admin/invitations": () => json(200, revoked ? [used] : [used, open]),
-      "DELETE /api/admin/invitations/i1": () => {
-        revoked = true;
-        return noContent();
-      },
-    });
-    renderApp("/settings/admin/invitations");
-    await userEvent.click(await screen.findByRole("button", { name: "Revoke invitation for a user" }));
-    const dialog = screen.getByRole("alertdialog", { name: "Revoke this invitation?" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Revoke" }));
-    await waitFor(() => expect(screen.queryByRole("listitem", { name: "Invitation for a user" })).not.toBeInTheDocument());
-  });
-
-  it("filters invitations by note and status", async () => {
-    api();
-    renderApp("/settings/admin/invitations");
-    await userEvent.type(await screen.findByRole("searchbox", { name: "Filter by note" }), "bob");
-    expect(screen.getAllByRole("listitem")).toHaveLength(1);
-    expect(screen.getByText("For Bob")).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("button", { name: "Show all" }));
-    await userEvent.click(screen.getByRole("radio", { name: "Used 1" }));
-    expect(screen.getAllByRole("listitem")).toHaveLength(1);
-    expect(screen.queryByText("For Bob")).not.toBeInTheDocument();
-  });
-
-  it("keeps the chosen status after a revoke", async () => {
+  it("revokes an open invitation from its ⋯ after asking", async () => {
     let revoked = false;
     api({
       "GET /api/admin/invitations": () => json(200, revoked ? [used, { ...open, state: "revoked", revokedAt: "2026-10-22T09:00:00Z" }] : [used, open]),
@@ -126,12 +101,22 @@ describe("Admin invitations", () => {
       },
     });
     renderApp("/settings/admin/invitations");
-    await userEvent.click(await screen.findByRole("radio", { name: "Open 1" }));
-    await userEvent.click(screen.getByRole("button", { name: "Revoke invitation for a user" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Actions for For Bob" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Revoke…" }));
     const dialog = screen.getByRole("alertdialog", { name: "Revoke this invitation?" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Revoke" }));
-    expect(await screen.findByText("No invitations match.")).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "Open 0" })).toBeChecked();
+    expect(await screen.findByRole("button", { name: "1 used · 1 revoked ›" })).toBeInTheDocument();
+    expect(screen.queryByRole("listitem", { name: "For Bob" })).not.toBeInTheDocument();
+  });
+
+  it("searches invitations by their note and filters by role", async () => {
+    api({ "GET /api/admin/invitations": () => json(200, [used, open, { ...open, id: "i3", note: "For Cleo", role: "admin" }]) });
+    renderApp("/settings/admin/invitations");
+    await userEvent.type(await screen.findByRole("searchbox", { name: "Search invitations" }), "bob");
+    expect(screen.getAllByRole("listitem").map((l) => l.getAttribute("aria-label"))).toEqual(["For Bob"]);
+    await userEvent.clear(screen.getByRole("searchbox", { name: "Search invitations" }));
+    await userEvent.click(screen.getByRole("button", { name: "Admin 2" }));
+    expect(screen.getAllByRole("listitem").map((l) => l.getAttribute("aria-label"))).toEqual(["For Cleo"]);
   });
 
   it("asks for role, expiry (1, 7, 30 days) and a note, defaulting to a user for 7 days", async () => {
@@ -164,7 +149,7 @@ describe("Admin invitations", () => {
   it("shows the server's sentence for a wrong password and keeps the dialog open", async () => {
     api({ "POST /api/admin/invitations": () => json(400, { error: "Your password is wrong." }) });
     renderApp("/settings/admin/invitations");
-    await userEvent.click(await screen.findByRole("button", { name: "New invitation" }));
+    await userEvent.click(await screen.findByRole("button", { name: "New invitation…" }));
     const dialog = screen.getByRole("dialog", { name: "New invitation" });
     await userEvent.click(within(dialog).getByLabelText("Admin"));
     await userEvent.type(within(dialog).getByLabelText("Your password"), "not my password");
@@ -198,7 +183,7 @@ describe("Admin invitations", () => {
     expect(writeText).toHaveBeenCalledWith(link);
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.queryByText(link)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "New invitation" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New invitation…" })).toBeInTheDocument();
   });
 
   it("asks once before leaving without having copied the link", async () => {
@@ -234,7 +219,7 @@ describe("Admin invitations", () => {
   it("shows the server's sentence when creating fails", async () => {
     api({ "POST /api/admin/invitations": () => json(400, { error: "An invitation is valid for 1 to 30 days." }) });
     renderApp("/settings/admin/invitations");
-    await userEvent.click(await screen.findByRole("button", { name: "New invitation" }));
+    await userEvent.click(await screen.findByRole("button", { name: "New invitation…" }));
     await userEvent.click(screen.getByRole("button", { name: "Create invitation" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("An invitation is valid for 1 to 30 days.");
   });

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Ellipsis, Trash2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Link } from "react-router-dom";
 import { Menu } from "../Menu";
 import { dangerButtonClass } from "../form";
 import type { DataItem, Tone } from "./items";
@@ -49,11 +50,11 @@ export function PrimaryButton({ action }: { action: NonNullable<DataItem["primar
 }
 
 /** The row's ⋯ and its quiet remove icon: the parts after the primary action. */
-export function RowTools({ item, onRemove }: { item: DataItem; onRemove(): void }) {
+export function RowTools({ item, onRemove, removeRef }: { item: DataItem; onRemove(): void; removeRef?: RefObject<HTMLButtonElement | null> }) {
   return (
     <>
       {item.removal && (
-        <button type="button" aria-label={item.removal.label} title={item.removal.label} onClick={item.removal.dialog ? item.removal.run : onRemove} className={iconButtonClass}>
+        <button ref={removeRef} type="button" aria-label={item.removal.label} title={item.removal.label} onClick={item.removal.dialog ? item.removal.run : onRemove} className={iconButtonClass}>
           <Trash2 size={18} aria-hidden />
         </button>
       )}
@@ -84,23 +85,53 @@ export function ConfirmRemoval({ item, onCancel }: { item: DataItem; onCancel():
   );
 }
 
+/** The removal's state: a cancelled question gives focus back to the remove icon. */
+export function useRemoving() {
+  const [removing, setRemoving] = useState(false);
+  const removeRef = useRef<HTMLButtonElement>(null);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!removing && asked.current) removeRef.current?.focus();
+    asked.current = removing;
+  }, [removing]);
+  return { removing, setRemoving, removeRef };
+}
+
+/** The title over its meta line, the meta's link at its end. */
+export function TitleBlock({ item }: { item: DataItem }) {
+  return (
+    <div className="min-w-0 flex-1">
+      <p className={`truncate text-[15px] text-text${item.mono ? " font-mono" : ""}`}>{item.title}</p>
+      {(item.meta || item.link) && (
+        <p className="truncate text-[13px] text-muted">
+          {item.meta}
+          {item.meta && item.link && " · "}
+          {item.link && (
+            <Link to={item.link.to} aria-label={item.link.ariaLabel} className="text-accent-text underline underline-offset-[3px]">
+              {item.link.label}
+            </Link>
+          )}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /**
  * One item as one row (UX package spec §10.2): icon, title over a muted meta line, its status pill, its primary action,
  * a quiet remove icon and its ⋯. No cards, no buttons stacked under it.
  */
 export default function ListRow({ item, children }: { item: DataItem; children?: ReactNode }) {
-  const [removing, setRemoving] = useState(false);
+  const { removing, setRemoving, removeRef } = useRemoving();
   return (
     <div className="flex min-h-14 flex-wrap items-center gap-3 px-3 py-2">
       <ItemIcon icon={item.icon} />
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[15px] text-text">{item.title}</p>
-        {item.meta && <p className="truncate text-[13px] text-muted">{item.meta}</p>}
-      </div>
+      <TitleBlock item={item} />
       {children}
+      {item.badge}
       {item.status && <StatusPill {...item.status} />}
       {item.primaryAction && !removing && <PrimaryButton action={item.primaryAction} />}
-      {removing ? <ConfirmRemoval item={item} onCancel={() => setRemoving(false)} /> : <RowTools item={item} onRemove={() => setRemoving(true)} />}
+      {removing ? <ConfirmRemoval item={item} onCancel={() => setRemoving(false)} /> : <RowTools item={item} removeRef={removeRef} onRemove={() => setRemoving(true)} />}
     </div>
   );
 }
