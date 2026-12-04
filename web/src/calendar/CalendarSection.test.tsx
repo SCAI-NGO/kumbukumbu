@@ -229,6 +229,8 @@ async function weekSection() {
 }
 
 const lastBody = async (fetch: ReturnType<typeof fakeApi>) => (await bodiesOf(fetch, "PUT", "/api/account/calendar")).at(-1);
+/** The element's background utilities. */
+const backgrounds = (element: Element) => [...element.classList].filter((c) => c.startsWith("bg-"));
 
 describe("the person's week", () => {
   it("is one strip of seven tiles, the browser's weekend off until someone chooses", async () => {
@@ -245,10 +247,16 @@ describe("the person's week", () => {
       "Sunday: Day off. Click to change.",
     ]);
     expect(tiles(calendar)[0].parentElement).toHaveClass("grid-cols-7");
-    // Drawn as the calendar shades them.
-    expect(tiles(calendar)[5]).toHaveClass(dayShade.off);
+    // Drawn as the calendar shades them, with no second background: two bg- classes are decided by the stylesheet's
+    // order, and bg-bg comes after the shade there.
+    expect(backgrounds(tiles(calendar)[5])).toEqual([dayShade.off]);
+    expect(backgrounds(tiles(calendar)[0])).toEqual(["bg-bg"]);
     const legend = within(calendar).getByRole("list", { name: "Legend" });
     expect(legend).toHaveTextContent(/Workday.*Lighter day.*Day off/);
+    const swatches = within(legend)
+      .getAllByRole("listitem")
+      .map((item) => backgrounds(item.querySelector("span")!));
+    expect(swatches).toEqual([["bg-bg"], [dayShade.lighter], [dayShade.off]]);
     expect(within(calendar).queryByRole("button", { name: RESET })).not.toBeInTheDocument();
   });
 

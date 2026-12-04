@@ -743,3 +743,9 @@ The bug of What's on showing an entry's title one character per line is fixed on
 ## Theme tokens
 
 `danger` is each scheme's red (its `flag-red`), `danger-solid` (`#d13f3f`) with `on-danger` (white) the solid button: the review's `#dc4a4a` gives white text a contrast of 4.1:1, under the 4.5:1 that WCAG AA asks of normal text; `#d13f3f` gives 4.7:1. `raised` is the neutral selected state, the scheme's text mixed 10 % into its raised surface.
+
+### Fixes after 0.9.0-pre.1
+
+From the maintainer's hand test on staging.
+
+- **Your week's tiles and legend take the calendar's shade alone.** They carried `bg-bg` beside the shade (`dayShade`), and with two background classes on one element the stylesheet's order decides: `bg-bg` comes after the arbitrary `color-mix` classes, so every tile and swatch showed the page's colour. A workday's tile keeps `bg-bg`; a lighter day or a day off has only the calendar's class, and a test holds each tile to one background class.
