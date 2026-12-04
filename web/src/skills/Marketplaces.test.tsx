@@ -63,6 +63,19 @@ afterEach(() => {
 });
 
 describe("Marketplaces", () => {
+  it("gives the repository field the whole width, with Add below it at its own width", async () => {
+    api({ marketplaces: [] });
+    renderApp("/settings/skills/marketplaces");
+    const field = await screen.findByLabelText("Repository");
+    const add = screen.getByRole("button", { name: "Add" });
+    // jsdom measures nothing: the classes that decide it. A w-full button beside a flex-1 field (its basis 0) took the
+    // whole row and left the field a sliver (found in 0.9.0-pre.1).
+    expect(field).toHaveClass("w-full");
+    expect(field).not.toHaveClass("flex-1");
+    expect(add).not.toHaveClass("w-full");
+    expect(add.parentElement).not.toBe(field.parentElement);
+  });
+
   it("adds and removes a marketplace", async () => {
     const repos = ["alice/skills"];
     let added: unknown;
