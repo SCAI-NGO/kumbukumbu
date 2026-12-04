@@ -346,6 +346,14 @@ The same `DataItem`s with the same search and filters, as a table with sortable 
 - The search ranks with the palette's `titleRank`, so a list and the palette answer the same query alike; meta, tags and `searchText` rank after every title match.
 - The rows are a list of focusable items, not a grid: ↑↓ move between rows, Tab reaches the buttons within one. Shift+F10 and the context key open its "⋯".
 
+**Decisions in the build (PR 9).**
+
+- `DataItem` gains three fields the four lists need: `mono` (a domain's title), `badge` (a key's "Bearer …1379", which is no status to filter by) and `link` (at the end of the meta line: a site's "Fetch log"). Equal values sort by title in either direction.
+- **Invitations:** no "Copy link". The server keeps only an HMAC of an invitation's code, so the link exists once, in the reveal after creating it; a new invitation is the way to a new link. The role is the status pill, so "Admin" and "User" are its filter chips; Revoke… keeps its dialog. "Used by @user" is text: there is no page of one user to link to.
+- **Published:** Copy link asks the server for the link as it copies (through `ClipboardItem` where the browser has it, so the click still counts), so the overview still never holds every code at once. Open note, Open public page, Compare with the copy and Unpublish… are in ⋯; the title is no longer the link to the note. The "n of m copies are older" line goes: the "Changed" chip says it.
+- **Fetching:** the remove confirmation is the row's own (§10.2), with the stored key named where there is one. Focus goes back to the row's Edit… when its form closes, to "Add a site…" after a removal.
+- **Users:** Deactivated is a neutral pill, so a deactivated user doesn't jump to the top as something to do. The storage limit is a small dialog under ⋯ whose choice applies at once, a size on Enter or leaving the field. "Make user" (a demotion) runs at once, as it did. Created goes; Last active stays as a column.
+
 ---
 
 ## 11. Settings restructure (first block)

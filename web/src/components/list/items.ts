@@ -110,13 +110,14 @@ export function sectionsOf<T extends DataItem>(items: readonly T[]): { sections:
   };
 }
 
-/** A column's value to sort by: its sort key, else the title. */
+/** A column's value to sort by: its sort key, else the title; equal values by title, whichever the direction. */
 export function sortItems<T extends DataItem>(items: readonly T[], key: string, direction: "ascending" | "descending"): T[] {
   const value = (i: T) => i.sortKeys?.[key] ?? i.title;
-  const sorted = [...items].sort((a, b) => {
+  const sign = direction === "ascending" ? 1 : -1;
+  return [...items].sort((a, b) => {
     const x = value(a);
     const y = value(b);
-    return typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
+    const by = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
+    return sign * by || a.title.localeCompare(b.title);
   });
-  return direction === "ascending" ? sorted : sorted.reverse();
 }
