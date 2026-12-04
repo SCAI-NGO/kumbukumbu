@@ -94,6 +94,23 @@ describe("the note's menu from the keyboard (UX package spec §9.2)", () => {
     expect(crumbs()).toEqual(["Kumbu²"]);
   });
 
+  it("tab_goes_down_to_the_first_row_with_a_level_when_the_highlighted_one_has_none", async () => {
+    await readNote();
+    shiftF10();
+    await screen.findByRole("dialog", { name: "Favourites and commands" });
+    await userEvent.keyboard("{Backspace}");
+    expect(crumbs()).toEqual(["Kumbu²", "Work"]);
+    // Board is highlighted, the first of Open; the note below it is the one row with a level (found in 0.9.0-pre.1).
+    expect(within(palette()!).getByRole("option", { selected: true })).toHaveAccessibleName("Board, Work");
+    await userEvent.keyboard("{Tab}");
+    expect(crumbs()).toEqual(["Kumbu²", "Work", "inbox"]);
+    expect(within(palette()!).getByRole("group", { name: "View" })).toBeInTheDocument();
+    // At the note's level no row has one: Tab stays.
+    await userEvent.keyboard("{Tab}");
+    expect(crumbs()).toEqual(["Kumbu²", "Work", "inbox"]);
+    expect(screen.getByRole("combobox")).toHaveFocus();
+  });
+
   it("esc_returns_focus_to_the_editor_at_the_same_caret", async () => {
     const source = await writeNote();
     source.setSelectionRange(5, 5);
