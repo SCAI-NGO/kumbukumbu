@@ -107,7 +107,7 @@ public sealed class MarketplaceApiTests(KumbuAppFactory app)
         var store = new EncryptedNoteStore(user.Api.Services.GetRequiredService<VaultCatalog>(), new UserCredential(user.User.Id, user.UserKey));
         var path = VaultPath.TryParse(folder, out var p) ? p : throw new ArgumentException(folder);
         var notes = await store.ListNotesUnderAsync(path, Ct);
-        var files = await StoreAttachments.UnderAsync(store, path, Ct);
+        var files = await StoreAttachments.FilesUnderAsync(store, path, Ct);
         return [.. notes.Concat(files.Select(f => f.Path)).Select(f => f.Value[(folder.Length + 1)..]).Order(StringComparer.Ordinal)];
     }
 

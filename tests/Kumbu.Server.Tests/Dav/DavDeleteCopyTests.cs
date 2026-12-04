@@ -106,7 +106,8 @@ public sealed class DavDeleteCopyTests(KumbuAppFactory app)
         var notes = await store.ListTrashAsync(P("/Work/Ideas"), Ct);
         var files = await store.ListAttachmentTrashAsync(P("/Work/Ideas"), Ct);
         Assert.Equal(["/Work/Ideas/Deep/b.md", "/Work/Ideas/Deep/c.md", "/Work/Ideas/a.md"], notes.Select(t => t.Note.Path.Value).Order(StringComparer.Ordinal));
-        Assert.Single(files);
+        // With the folders' markers (ADR 0072).
+        Assert.Equal(["/Work/Ideas/.vaultkeep", "/Work/Ideas/Deep/.vaultkeep", "/Work/Ideas/shot.png"], files.Select(f => f.Attachment.Path.Value).Order(StringComparer.Ordinal));
         Assert.Single(notes.Select(t => t.DeletedAt).Concat(files.Select(f => f.DeletedAt)).Distinct());
         Assert.Single(notes.Select(t => t.Changeset?.Id).Concat(files.Select(f => f.Changeset?.Id)).Distinct());
         Assert.Empty(await store.ListNotesUnderAsync(P("/Work/Ideas"), Ct));

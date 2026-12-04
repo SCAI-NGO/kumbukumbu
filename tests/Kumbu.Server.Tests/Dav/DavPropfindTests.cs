@@ -78,7 +78,6 @@ public sealed class DavPropfindTests(KumbuAppFactory app)
         await owner.CreateAsync("plan.md", "# Plan");
         await owner.CreateAsync("Ideas/Routing.md", "[[Questions]]");
         await owner.CreateFileAsync("diagram.png", FileApiTests.Png(2, 2));
-        await owner.CreateFileAsync("Ideas/.vaultkeep", []);
         await owner.CreateFileAsync("Drafts/.vaultkeep", []);
 
         var vault = await DavAssert.MultistatusAsync(await dav.PropfindAsync("/dav/Work/", depth: "1"));

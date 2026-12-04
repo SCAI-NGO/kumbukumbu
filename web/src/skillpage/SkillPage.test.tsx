@@ -160,18 +160,18 @@ describe("SkillPage", () => {
       "GET /api/k/zip": () => new Response(new Blob(["PK"]), { status: 200 }),
     });
     const { unmount } = render(<SkillPage />);
+    // The revoke timer is a real one, set by the download; the fake timers' count can't see it, and jsdom sets its own
+    // as the focused button leaves the document.
+    const timers = vi.spyOn(globalThis, "setTimeout");
     await userEvent.click(await screen.findByRole("button", { name: "Download as .zip" }));
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
     expect(revoke).not.toHaveBeenCalled();
+    const revokeTimer = timers.mock.results[timers.mock.calls.findIndex(([run]) => String(run).includes("revokeObjectURL"))].value;
 
-    vi.useFakeTimers();
-    try {
-      unmount();
-      expect(revoke).toHaveBeenCalledWith("blob:http://localhost/0");
-      expect(vi.getTimerCount()).toBe(0);
-    } finally {
-      vi.useRealTimers();
-    }
+    const cleared = vi.spyOn(globalThis, "clearTimeout");
+    unmount();
+    expect(revoke).toHaveBeenCalledWith("blob:http://localhost/0");
+    expect(cleared).toHaveBeenCalledWith(revokeTimer);
   });
 
   it("says when the zip can't be saved", async () => {

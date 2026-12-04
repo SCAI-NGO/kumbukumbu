@@ -527,8 +527,9 @@ public sealed class SyncApiTests(KumbuAppFactory app) : IAsyncDisposable
 
         Assert.False(since["full"]!.GetValue<bool>());
         Assert.True(since["attachments"]!.GetValue<bool>());
-        Assert.Equal(["/Arbeit/a.md", "/Arbeit/img/shot.png"], Paths(since));
-        Assert.Equal(["note", "image"], since["notes"]!.AsArray().Select(n => n!["kind"]!.GetValue<string>()));
+        // The folder the move made comes with its marker (ADR 0072).
+        Assert.Equal(["/Arbeit/a.md", "/Arbeit/img/.vaultkeep", "/Arbeit/img/shot.png"], Paths(since));
+        Assert.Equal(["note", "folder", "image"], since["notes"]!.AsArray().Select(n => n!["kind"]!.GetValue<string>()));
         Assert.Equal(["/Arbeit/report.pdf", "/Arbeit/shot.png"], Paths(since, "deleted"));
     }
 
@@ -593,7 +594,8 @@ public sealed class SyncApiTests(KumbuAppFactory app) : IAsyncDisposable
         await user.CreateFileAsync("_skills/x/run.py", "print(1)\n"u8.ToArray());
 
         var full = await JsonAsync(await user.GetAsync(AttachmentsUrl(user)));
-        Assert.Equal(["/Arbeit/plan.md"], Paths(full));
+        // The folders, by their markers (ADR 0072), but not the text file in them.
+        Assert.Equal(["/Arbeit/_skills/.vaultkeep", "/Arbeit/_skills/x/.vaultkeep", "/Arbeit/plan.md"], Paths(full));
 
         _time.Advance(TimeSpan.FromMinutes(10));
         var cursor = Cursor(full);
@@ -611,12 +613,13 @@ public sealed class SyncApiTests(KumbuAppFactory app) : IAsyncDisposable
         await user.CreateFileAsync("x/run.py", "print(1)\n"u8.ToArray());
         using (var put = await user.SendContentAsync(HttpMethod.Put, "/api/files/Skills/x/run.py", new ByteArrayContent("print(1)\n"u8.ToArray()))) Assert.Equal(HttpStatusCode.Created, put.StatusCode);
 
-        Assert.Empty(Paths(await JsonAsync(await user.GetAsync(AttachmentsUrl(user)))));
+        // Each folder by its marker (ADR 0072), the text file only where it is one.
+        Assert.Equal(["/Tools/x/.vaultkeep"], Paths(await JsonAsync(await user.GetAsync(AttachmentsUrl(user)))));
         var unmarked = await JsonAsync(await user.GetAsync("/api/vaults/Skills/versions?attachments=1"));
-        Assert.Equal(["/Skills/x/run.py"], Paths(unmarked));
-        Assert.Equal("file", unmarked["notes"]![0]!["kind"]!.GetValue<string>());
+        Assert.Equal(["/Skills/x/.vaultkeep", "/Skills/x/run.py"], Paths(unmarked));
+        Assert.Equal("file", unmarked["notes"]![1]!["kind"]!.GetValue<string>());
         var marked = await JsonAsync(await user.GetAsync(AttachmentsUrl(user) + "&text=1"));
-        Assert.Equal("text", marked["notes"]![0]!["kind"]!.GetValue<string>());
+        Assert.Equal("text", marked["notes"]![1]!["kind"]!.GetValue<string>());
     }
 
     [Fact]
@@ -627,8 +630,8 @@ public sealed class SyncApiTests(KumbuAppFactory app) : IAsyncDisposable
         await user.CreateFileAsync("_skills/x/run.py", "print(1)\n"u8.ToArray());
 
         var full = await JsonAsync(await user.GetAsync(AttachmentsUrl(user) + "&text=1"));
-        Assert.Equal(["/Arbeit/_skills/x/run.py", "/Arbeit/plan.md"], Paths(full));
-        Assert.Equal(["text", "note"], full["notes"]!.AsArray().Select(n => n!["kind"]!.GetValue<string>()));
+        Assert.Equal(["/Arbeit/_skills/.vaultkeep", "/Arbeit/_skills/x/.vaultkeep", "/Arbeit/_skills/x/run.py", "/Arbeit/plan.md"], Paths(full));
+        Assert.Equal(["folder", "folder", "text", "note"], full["notes"]!.AsArray().Select(n => n!["kind"]!.GetValue<string>()));
 
         _time.Advance(TimeSpan.FromMinutes(10));
         var cursor = Cursor(full);

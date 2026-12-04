@@ -236,7 +236,7 @@ internal sealed class SkillCopier(EncryptedNoteStore store, NoteWriter writer, P
         // from their records; the notes, small and at most this many, are measured once read, before the files are.
         var prefix = folder.Value.Length + 1;
         var notePaths = await store.ListNotesUnderAsync(folder, ct);
-        var attachments = await StoreAttachments.UnderAsync(store, folder, ct);
+        var attachments = await StoreAttachments.FilesUnderAsync(store, folder, ct);
         if (notePaths.Count + attachments.Count > MarketplaceIndex.MaxSkillFiles)
         {
             throw ApiErrors.BadRequest($"{folder.Value} has {notePaths.Count + attachments.Count} files; a skill has at most {MarketplaceIndex.MaxSkillFiles} files.");
