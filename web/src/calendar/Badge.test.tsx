@@ -124,9 +124,6 @@ describe("the badge", () => {
     // The toolbar's Calendar carries the vault's share, as its description: its name stays what it does.
     const tools = within(drawer()).getByRole("group", { name: "Tools for this vault" });
     expect(within(tools).getByRole("button", { name: "Calendar" })).toHaveAccessibleDescription("2 on, some overdue");
-    await userEvent.click(within(tools).getByRole("button", { name: "Actions for Work" }));
-    expect(within(screen.getByRole("menuitem", { name: /^Calendar/ })).getByText("2 on, some overdue")).toBeInTheDocument();
-    await userEvent.keyboard("{Escape}");
 
     await userEvent.click(within(drawer()).getByRole("button", { name: "Switch vault: Work" }));
     const vaults = screen.getByRole("dialog", { name: "Vaults" });

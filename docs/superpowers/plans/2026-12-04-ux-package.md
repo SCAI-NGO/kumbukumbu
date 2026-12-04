@@ -7,7 +7,7 @@ Spec: [`2026-12-04-ux-package-design.md`](../specs/2026-12-04-ux-package-design.
 3. **Folder markers on the server** (§2, data model). `.vaultkeep` in every folder, written wherever a folder comes into being; an idempotent migration when a vault is opened; ADR 0072. xUnit first.
 4. **Command registry** (§9.1). Every command defined once; the note menu, the Shift+F10 menu and the palette read from it; "Note history…".
 5. **Folder menu** (§2), as the registry's folder scope. Copy file path; Move to trash with the count, the inline confirmation and Undo; a folder in the trash as one entry, restored as a whole.
-6. **Vault menu** (§3), as the registry's vault scope. The fixed blocks; the toolbar's overflow by priority; the clock opens the History hub.
+6. **Vault menu** (§3), as the registry's vault scope. The fixed blocks; the toolbar's overflow by priority; Upload… moves from the toolbar into the menu. Until the History hub (10) takes them in, Activity, Checkpoints and Fetch log… stay in the menu's first block and the clock stays Recent changes; Agent access… comes with its dialog (14).
 7. **Palette with levels** (§9.2–9.4). The scope stack with breadcrumbs, Shift+F10 at the note's level, title search with "Elsewhere".
 8. **Lists** (§10). `DataItem`, `ListRow`, `ListView` (search, automatic tag filters, collapsed history, paging) and the table variant.
 9. **Lists migrated** (§10.5): Admin › Users as a table, Admin › Invitations, Me › Published, Settings › Fetching.

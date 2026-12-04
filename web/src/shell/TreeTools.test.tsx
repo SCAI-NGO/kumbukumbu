@@ -212,19 +212,18 @@ describe("finding in the tree", () => {
 });
 
 describe("the toolbar", () => {
-  it("is one row directly above the folders: the structure first, then the vault's other tools and its menu", async () => {
+  it("is one row directly above the folders: the tree's tools first, then the vault's views and its menu", async () => {
     await openDrawer({ root: withBoard });
     expect(tools()).toEqual([
       "New note",
       "New folder",
       "Sort: Name, A to Z",
-      "Reveal the open note",
+      "Show current note",
       "Collapse all",
       "Find in this vault",
       "Calendar",
       "Board",
       "Recent changes",
-      "Upload",
       "Actions for Notes",
     ]);
     expect(toolbar().compareDocumentPosition(within(drawer()).getAllByRole("list")[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -241,7 +240,7 @@ describe("the toolbar", () => {
     expect(newNote).toHaveTextContent("New note");
     expect(newNote.querySelector(".bg-accent")).not.toBeNull();
     const icons = [...toolbar().querySelectorAll("button, a")].filter((el) => el !== newNote);
-    expect(icons).toHaveLength(10);
+    expect(icons).toHaveLength(9);
     for (const icon of icons) {
       expect(icon).toHaveClass("size-12");
       expect(icon).toHaveAttribute("title", icon.getAttribute("aria-label"));
@@ -249,9 +248,11 @@ describe("the toolbar", () => {
     }
   });
 
-  it("offers no New note, New folder or Upload to someone who only reads", async () => {
+  it("offers no New note, New folder or Upload… to someone who only reads", async () => {
     await openDrawer({ level: "read" });
-    expect(tools()).toEqual(["Sort: Name, A to Z", "Reveal the open note", "Collapse all", "Find in this vault", "Calendar", "Recent changes", "Actions for Notes"]);
+    expect(tools()).toEqual(["Sort: Name, A to Z", "Show current note", "Collapse all", "Find in this vault", "Calendar", "Recent changes", "Actions for Notes"]);
+    await userEvent.click(within(toolbar()).getByRole("button", { name: "Actions for Notes" }));
+    expect(screen.queryByRole("menuitem", { name: "Upload…" })).not.toBeInTheDocument();
   });
 
   it("New note makes a note in the open note's folder, here the vault's root", async () => {
@@ -269,9 +270,10 @@ describe("the toolbar", () => {
     expect(body).toEqual({ content: "# " });
   });
 
-  it("Upload opens the upload into the vault's root", async () => {
+  it("Upload… in the vault's menu opens the upload into the vault's root", async () => {
     await openDrawer();
-    await userEvent.click(within(toolbar()).getByRole("button", { name: "Upload" }));
+    await userEvent.click(within(toolbar()).getByRole("button", { name: "Actions for Notes" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Upload…" }));
     expect(await screen.findByRole("dialog", { name: "Upload" })).toBeInTheDocument();
     expect(useEditor.getState().upload?.folder).toBe("/Notes");
   });
@@ -299,16 +301,27 @@ describe("the toolbar", () => {
     expect(useEditor.getState().overlay).toBe("none");
   });
 
-  it("the vault's menu keeps Calendar and Board, and offers Recent changes after the gallery", async () => {
-    const router = await openDrawer({ root: withBoard });
+  it("the vault's menu, where the row has room, is its fixed part alone, in blocks (spec §3)", async () => {
+    await openDrawer({ root: withBoard });
     await userEvent.click(within(toolbar()).getByRole("button", { name: "Actions for Notes" }));
-    const items = screen.getAllByRole("menuitem").map(menuText);
-    expect(items.slice(0, 4)).toEqual(["New note here", "New folder…", "Upload here…", "Trash"]);
-    expect(items).toEqual(expect.arrayContaining(["Calendar", "Board"]));
-    expect(items.indexOf("Recent changes")).toBe(items.indexOf("Gallery") + 1);
-    await userEvent.click(screen.getByRole("menuitem", { name: "Recent changes" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/recent"));
-    expect(useEditor.getState().overlay).toBe("none");
+    const menu = screen.getByRole("menu");
+    // Each block ends at a divider; nothing of the toolbar is here.
+    const blocks = [...menu.children].reduce<string[][]>((all, el) => (el.getAttribute("role") === "separator" ? [...all, []] : (all.at(-1)!.push(menuText(el)), all)), [[]]);
+    expect(blocks).toEqual([
+      ["Upload…", "Gallery", "Trash", "Activity", "Checkpoints"],
+      ["Share…", "Connect Obsidian…"],
+      ["Export as ZIP…", "Rename vault…"],
+      ["Delete vault…"],
+    ]);
+  });
+
+  it("Trash and Delete vault… have different icons, and Delete vault… is red", async () => {
+    await openDrawer();
+    await userEvent.click(within(toolbar()).getByRole("button", { name: "Actions for Notes" }));
+    const trash = screen.getByRole("menuitem", { name: "Trash" });
+    const del = screen.getByRole("menuitem", { name: "Delete vault…" });
+    expect(trash.querySelector("svg")!.getAttribute("class")).not.toBe(del.querySelector("svg")!.getAttribute("class"));
+    expect(del).toHaveClass("text-danger");
   });
 
   it("while Find by name is open, the row is the search's: Sort and Recent changes drop out, Search the contents… stays", async () => {
@@ -356,37 +369,48 @@ describe("the toolbar where the row is narrow", () => {
     });
   });
 
-  it("keeps the structure in the row, and moves the vault's other tools to the top of ⋯, following the width live", async () => {
+  it("moves tools by priority to the top of ⋯, the tree's block then the views', following the width live", async () => {
     await openDrawer({ root: withBoard });
-    expect(tools()).toEqual(["New note", "New folder", "Sort: Name, A to Z", "Reveal the open note", "Actions for Notes"]);
+    // 301 px: the tree's tools (priority 1) go first, then the views from the right.
+    expect(tools()).toEqual(["New note", "New folder", "Find in this vault", "Calendar", "Actions for Notes"]);
     await userEvent.click(within(toolbar()).getByRole("button", { name: "Actions for Notes" }));
     const items = screen.getAllByRole("menuitem").map(menuText);
-    // Calendar and Board are in the vault's menu already, so they aren't added twice.
-    expect(items.slice(0, 4)).toEqual(["Upload", "Recent changes", "Find in this vault", "Collapse all"]);
-    // Once each: Upload is the root's Upload here, Recent changes no longer further down.
-    expect(items).not.toContain("Upload here…");
+    // Sort… names the order shown.
+    expect(items.slice(0, 6)).toEqual(["Sort…Name, A to Z", "Show current note", "Collapse all", "Board", "Recent changes", "Upload…"]);
+    // Once each, and a divider after each block.
     expect(items.filter((i) => i === "Recent changes")).toHaveLength(1);
+    expect(screen.getByRole("menuitem", { name: "Collapse all" }).nextElementSibling).toHaveAttribute("role", "separator");
     await userEvent.keyboard("{Escape}");
 
-    // Wider: everything is back in the row.
+    // Wider: everything is back in the row, and the menu is its fixed part.
     resize(700);
-    expect(tools()).toHaveLength(11);
+    expect(tools()).toHaveLength(10);
     await userEvent.click(within(toolbar()).getByRole("button", { name: "Actions for Notes" }));
-    expect(screen.getAllByRole("menuitem")[0]).toHaveTextContent("New note here");
+    expect(screen.getAllByRole("menuitem")[0]).toHaveTextContent("Upload…");
     await userEvent.keyboard("{Escape}");
 
-    // Narrower: the structure goes too, from the right; Sort ▾ comes as its own section of ⋯.
+    // Medium: New note and New folder; the views follow the tree's tools into ⋯, in the toolbar's order.
     resize(220);
     expect(tools()).toEqual(["New note", "New folder", "Actions for Notes"]);
     await userEvent.click(within(toolbar()).getByRole("button", { name: "Actions for Notes" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Modified, newest first" }));
+    expect(screen.getAllByRole("menuitem").map(menuText).slice(0, 8)).toEqual(["Sort…Name, A to Z", "Show current note", "Collapse all", "Find in this vault…", "Calendar", "Board", "Recent changes", "Upload…"]);
+    // Sort… opens its six orders in place, the one shown ticked.
+    await userEvent.click(screen.getByRole("menuitem", { name: /^Sort…/ }));
+    expect(screen.getByRole("menuitemradio", { name: "Name, A to Z" })).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(screen.getByRole("menuitemradio", { name: "Modified, newest first" }));
     expect(shown()).toEqual(["Garden", "Board", "Pump", "later", "inbox"]);
     await userEvent.click(within(toolbar()).getByRole("button", { name: "Actions for Notes" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Find in this vault" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Find in this vault…" }));
     expect(within(drawer()).getByRole("searchbox", { name: "Find by name" })).toHaveFocus();
     // Closed again, the focus goes back to ⋯, where Find sits.
     await userEvent.keyboard("{Escape}");
     expect(within(toolbar()).getByRole("button", { name: "Actions for Notes" })).toHaveFocus();
+
+    // Narrowest: New folder… joins the tree's block, first.
+    resize(150);
+    expect(tools()).toEqual(["New note", "Actions for Notes"]);
+    await userEvent.click(within(toolbar()).getByRole("button", { name: "Actions for Notes" }));
+    expect(screen.getAllByRole("menuitem").map(menuText).slice(0, 2)).toEqual(["New folder…", "Sort…Modified, newest first"]);
   });
 
   it("cuts the row again when New note comes, as the person may write after all", async () => {
@@ -396,19 +420,15 @@ describe("the toolbar where the row is narrow", () => {
     renderApp("/notes/Notes/inbox.md", queryClient);
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
     await within(drawer()).findByText("later");
-    expect(tools()).toEqual(["Sort: Name, A to Z", "Reveal the open note", "Collapse all", "Find in this vault", "Calendar", "Actions for Notes"]);
+    expect(tools()).toEqual(["Sort: Name, A to Z", "Show current note", "Find in this vault", "Calendar", "Recent changes", "Actions for Notes"]);
     level = "write";
     await act(() => queryClient.invalidateQueries({ queryKey: ["vaults"] }));
-    await waitFor(() => expect(tools()).toEqual(["New note", "New folder", "Sort: Name, A to Z", "Reveal the open note", "Actions for Notes"]));
+    await waitFor(() => expect(tools()).toEqual(["New note", "New folder", "Find in this vault", "Calendar", "Actions for Notes"]));
   });
 
-  it("Upload and Recent changes from ⋯ do what their buttons do", async () => {
+  it("Recent changes from ⋯ does what its button does", async () => {
     const router = await openDrawer();
-    await userEvent.click(within(toolbar()).getByRole("button", { name: "Actions for Notes" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Upload" }));
-    expect(await screen.findByRole("dialog", { name: "Upload" })).toBeInTheDocument();
-    expect(useEditor.getState().upload?.folder).toBe("/Notes");
-    act(() => useEditor.getState().setOverlay("tree"));
+    resize(220);
     await userEvent.click(within(toolbar()).getByRole("button", { name: "Actions for Notes" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Recent changes" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/recent"));
@@ -495,7 +515,7 @@ describe("the tree's structure tools", () => {
     await waitFor(() => expect(fetch.mock.calls.map(([r]) => `${r.method} ${new URL(r.url).pathname}`)).toContain("PUT /api/files/Notes/Pump/Parts/.vaultkeep"));
   });
 
-  it("Collapse all closes every folder; Reveal opens the way to the open note and puts the focus on it", async () => {
+  it("Collapse all closes every folder; Show current note opens the way to the open note and puts the focus on it", async () => {
     signedIn();
     renderApp("/notes/Notes/Pump/Certificate.md");
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
@@ -504,7 +524,7 @@ describe("the tree's structure tools", () => {
     expect(shown()).toContain("beds");
     await userEvent.click(within(toolbar()).getByRole("button", { name: "Collapse all" }));
     expect(shown()).toEqual(["Garden", "Pump", "inbox", "later"]);
-    await userEvent.click(within(toolbar()).getByRole("button", { name: "Reveal the open note" }));
+    await userEvent.click(within(toolbar()).getByRole("button", { name: "Show current note" }));
     expect(shown()).toEqual(["Garden", "Pump", "Certificate", "manual.pdf", "inbox", "later"]);
     await waitFor(() => expect(within(drawer()).getByRole("button", { name: /^Certificate/ })).toHaveFocus());
     expect(within(drawer()).getByRole("button", { name: /^Certificate/ })).toHaveAttribute("aria-current", "page");
@@ -535,7 +555,7 @@ describe("the toolbar offline", () => {
   it("keeps what needs a connection in its place, dimmed, with the reason as its title", async () => {
     await openDrawer({ root: withBoard });
     act(() => useOfflineMode.setState({ offline: true }));
-    for (const name of ["Upload", "Calendar", "Board", "Recent changes"]) {
+    for (const name of ["New folder", "Calendar", "Board", "Recent changes"]) {
       const link = name === "Recent changes";
       const target = within(toolbar()).getByRole(link ? "link" : "button", { name });
       if (link) expect(target).toHaveAttribute("aria-disabled", "true");

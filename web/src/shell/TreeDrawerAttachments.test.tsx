@@ -82,22 +82,22 @@ describe("attachments in the tree", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/view/Work/data.xlsx"));
   });
 
-  it("the vault's menu opens its gallery, beside the board", async () => {
+  it("the vault's menu opens its gallery, after Upload…", async () => {
     const router = await openDrawer();
     await userEvent.click(within(drawer()).getByRole("button", { name: "Actions for Work" }));
     const items = screen.getAllByRole("menuitem").map(menuText);
-    expect(items.indexOf("Gallery")).toBe(items.indexOf("Create board") + 1);
+    expect(items.indexOf("Gallery")).toBe(items.indexOf("Upload…") + 1);
     await userEvent.click(screen.getByRole("menuitem", { name: "Gallery" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/gallery/Work"));
   });
 
-  it("the tree's vault menu has Calendar for every vault", async () => {
+  it("the tree's toolbar has Calendar for every vault, and the vault's menu doesn't repeat it", async () => {
     const router = await openDrawer();
     await userEvent.click(within(drawer()).getByRole("button", { name: "Actions for Work" }));
-    const items = screen.getAllByRole("menuitem").map(menuText);
-    // Every vault has a calendar: no folder to look for first, and before the board.
-    expect(items.indexOf("Calendar")).toBe(items.indexOf("Create board") - 1);
-    await userEvent.click(screen.getByRole("menuitem", { name: "Calendar" }));
+    expect(screen.queryByRole("menuitem", { name: "Calendar" })).not.toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    // Every vault has a calendar: no folder to look for first.
+    await userEvent.click(within(drawer()).getByRole("button", { name: "Calendar" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/calendar/Work"));
   });
 

@@ -123,7 +123,7 @@ describe("new folders", () => {
     expect(useEditor.getState().selectedFolder).toBeNull();
   });
 
-  it("New folder in the vault's menu and in the dock", async () => {
+  it("New folder in the toolbar and in the dock", async () => {
     const fetch = api({
       "PUT /api/files/Work/Ideas/.vaultkeep": makes(() => root, "/Work/Ideas"),
       // Made meanwhile, elsewhere: there is the folder, as asked.
@@ -133,8 +133,7 @@ describe("new folders", () => {
       },
     });
     await openDrawer();
-    await menuOf("Work");
-    await userEvent.click(screen.getByRole("menuitem", { name: "New folder…" }));
+    await userEvent.click(within(drawer()).getByRole("button", { name: "New folder" }));
     await createFolder("Ideas");
     await waitFor(() => expect(folderRow("Ideas")).toHaveAttribute("aria-current", "true"));
 
@@ -153,8 +152,7 @@ describe("new folders", () => {
   it("a name that exists as a folder says so, selects it and writes nothing", async () => {
     const fetch = api();
     await openDrawer();
-    await menuOf("Work");
-    await userEvent.click(screen.getByRole("menuitem", { name: "New folder…" }));
+    await userEvent.click(within(drawer()).getByRole("button", { name: "New folder" }));
     const dialog = await createFolder("Drafts");
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent('A folder named "Drafts" exists already.');
@@ -185,8 +183,7 @@ describe("new folders", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("A folder name can't be empty, “.” or “..”.");
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
-    await menuOf("Work");
-    await userEvent.click(screen.getByRole("menuitem", { name: "New folder…" }));
+    await userEvent.click(within(drawer()).getByRole("button", { name: "New folder" }));
     const again = await createFolder("Drafts/");
     expect(await within(again).findByRole("alert")).toHaveTextContent('A folder named "Drafts" exists already.');
     expect(folderRow("Drafts")).toHaveAttribute("aria-current", "true");
@@ -727,7 +724,7 @@ describe("leaving the vault from its menu", () => {
     await userEvent.keyboard("{Escape}");
 
     await menuOf("Work");
-    for (const name of ["Trash", "Activity", "Checkpoints", "Calendar", "Recent changes", "Share…", "Rename vault…", "Connect Obsidian…", "Export as ZIP…", "Delete vault…"])
+    for (const name of ["Upload…", "Trash", "Activity", "Checkpoints", "Share…", "Rename vault…", "Connect Obsidian…", "Export as ZIP…", "Delete vault…"])
       expect(item(name)).toBeDisabled();
     // The gallery shows what the copy holds.
     expect(item("Gallery")).toBeEnabled();

@@ -48,9 +48,10 @@ describe("Keep offline in the tree's menus", () => {
     const { result } = renderHook(() => useKeepOffline("v"));
     await act(async () => result.current("Scans")[0]!.onSelect());
     expect(mirror.choice.kept).toEqual({ v: ["Scans"] });
-    expect(result.current("Scans").map((i) => i.label)).toEqual(["Don't keep offline"]);
+    // One entry that shows its state (UX package spec §0.4): ticked while kept.
+    expect(result.current("Scans").map((i) => [i.label, i.checked])).toEqual([["Keep offline", true]]);
     expect(result.current("Scans/2026")).toEqual([]);
-    expect(result.current("Scanned").map((i) => i.label)).toEqual(["Keep offline"]);
+    expect(result.current("Scanned").map((i) => [i.label, i.checked])).toEqual([["Keep offline", false]]);
     await act(async () => result.current("Scans")[0]!.onSelect());
     expect(mirror.choice.kept).toEqual({ v: [] });
   });

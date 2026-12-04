@@ -1,31 +1,49 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  Activity,
+  ArrowDownUp,
   Brackets,
-  Camera,
   CalendarCheck,
   CalendarClock,
+  CalendarDays,
   CalendarPlus,
   CalendarX,
+  Camera,
+  ChevronsDownUp,
   Columns2,
   CopyPlus,
-  FilePlus,
+  Download,
   Eye,
   EyeOff,
   File,
+  FilePlus,
   Flag,
   FolderInput,
   FolderPlus,
   Globe,
   History,
+  Images,
   Link,
+  Link2,
   ListPlus,
   ListTodo,
+  LocateFixed,
+  LogOut,
+  Milestone,
+  Pencil,
   Presentation,
+  ScrollText,
+  Search,
   Share2,
+  Sparkles,
+  SquareKanban,
   Star,
   TextSearch,
+  Trash,
   Trash2,
+  TriangleAlert,
   Upload,
+  UserRound,
   Users,
   Waypoints,
   type LucideIcon,
@@ -40,7 +58,7 @@ type Command = {
   label: string;
   icon: LucideIcon;
   /** Its block in a menu (spec §0.1). */
-  group: "create" | "open" | "copy" | "organise" | "publish" | "danger";
+  group: "create" | "open" | "copy" | "organise" | "publish" | "danger" | "tree" | "views" | "share";
   danger?: true;
   /** The shortcut that does the same (an id of the shortcuts window), and where it is bound. */
   key?: { shortcut: string; in: Place };
@@ -83,6 +101,32 @@ export const commands = {
   "mark.prevent-publishing": { label: "Prevent publishing", icon: EyeOff, group: "publish" },
   "mark.allow-publishing": { label: "Allow publishing", icon: Eye, group: "publish" },
   "folder.trash": { label: "Move to trash", icon: Trash2, group: "danger", danger: true },
+  // The toolbar's tools, in the vault menu where the row has no room for them (spec §3): the tree's, then the views.
+  "tree.sort": { label: "Sort…", icon: ArrowDownUp, group: "tree" },
+  "tree.reveal": { label: "Show current note", icon: LocateFixed, group: "tree" },
+  "tree.collapse": { label: "Collapse all", icon: ChevronsDownUp, group: "tree" },
+  "vault.find": { label: "Find in this vault…", icon: Search, group: "views" },
+  "vault.calendar": { label: "Calendar", icon: CalendarDays, group: "views" },
+  "vault.board": { label: "Board", icon: SquareKanban, group: "views" },
+  "vault.recent": { label: "Recent changes", icon: History, group: "views" },
+  // The vault menu's fixed part (spec §3).
+  "vault.upload": { label: "Upload…", icon: Upload, group: "open" },
+  "vault.gallery": { label: "Gallery", icon: Images, group: "open" },
+  // The vault's model for Semantic search (spec §0.10, §11.8).
+  "vault.semantic-search": { label: "Semantic search…", icon: Sparkles, group: "open" },
+  "vault.trash": { label: "Trash", icon: Trash, group: "open" },
+  "vault.activity": { label: "Activity", icon: Activity, group: "open" },
+  "vault.checkpoints": { label: "Checkpoints", icon: Milestone, group: "open" },
+  "vault.fetch-log": { label: "Fetch log…", icon: ScrollText, group: "open" },
+  // Made from the template at once, so no ellipsis: that would promise a dialog.
+  "vault.create-board": { label: "Create board", icon: SquareKanban, group: "open" },
+  "vault.share": { label: "Share…", icon: Users, group: "share" },
+  "vault.shared-with-you": { label: "Shared with you…", icon: UserRound, group: "share" },
+  "vault.connect-obsidian": { label: "Connect Obsidian…", icon: Link2, group: "share" },
+  "vault.export": { label: "Export as ZIP…", icon: Download, group: "organise" },
+  "vault.rename": { label: "Rename vault…", icon: Pencil, group: "organise" },
+  "vault.delete": { label: "Delete vault…", icon: TriangleAlert, group: "danger", danger: true },
+  "vault.leave": { label: "Leave this vault…", icon: LogOut, group: "danger", danger: true },
   "file.trash": { label: "Move to trash", icon: Trash2, group: "danger", danger: true, key: { shortcut: "tree-trash", in: "tree" } },
 } satisfies Record<string, Command>;
 

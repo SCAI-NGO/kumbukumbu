@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal, flushSync } from "react-dom";
-import type { LucideIcon } from "lucide-react";
+import { Check, type LucideIcon } from "lucide-react";
 import { NEEDS_CONNECTION, useOffline } from "../offline/mode";
 
 /** The least a list is given where the screen has less room on its side: three items. */
@@ -21,6 +21,8 @@ export interface MenuItem {
   after?: ReactNode;
   /** A shortcut that does the same, at the item's end in mono (UX package spec §1): only keys Kumbu² binds. */
   hint?: string;
+  /** A switch: shown ticked while on, and told as checked (spec §0.4); selecting it turns it the other way. */
+  checked?: boolean;
   /** A tooltip: why a disabled item is disabled, say. */
   title?: string;
   /** Destructive: in red, last and alone (spec §0.2). */
@@ -231,7 +233,7 @@ export function MenuList(props: {
   };
 
   const renderItem = (item: MenuItem, key: string, divided: boolean) => {
-    const { label, icon: Icon, after, hint, danger } = item;
+    const { label, icon: Icon, after, hint, danger, checked } = item;
     const unreachable = offline && item.needsConnection === true;
     const divider = divided && <div key={`${key}-divider`} role="separator" className="mx-2 my-1 h-px bg-line" />;
     // Offline, a row that needs a connection is the plain item, dimmed with the reason, as any other.
@@ -248,7 +250,8 @@ export function MenuList(props: {
       <button
         key={key}
         type="button"
-        role="menuitem"
+        role={checked === undefined ? "menuitem" : "menuitemcheckbox"}
+        aria-checked={checked}
         title={item.title}
         // The hint is for the eye; assistive technology hears the keys from here.
         aria-keyshortcuts={hint === "Del" ? "Delete" : hint}
@@ -265,9 +268,10 @@ export function MenuList(props: {
         ) : (
           label
         )}
-        {(after || hint) && (
+        {(after || hint || checked) && (
           <span className="ml-auto flex items-center gap-2 pl-4">
             {after}
+            {checked && <Check size={18} aria-hidden className="text-accent-text" />}
             {hint && (
               <kbd aria-hidden className="font-mono text-[12px] text-dim">
                 {hint}

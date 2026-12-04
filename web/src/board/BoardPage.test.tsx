@@ -594,12 +594,13 @@ describe("the board from the vault menu", () => {
     expect(fetch.mock.calls.some(([r]) => (r as Request).method === "POST" && new URL((r as Request).url).pathname === "/api/vaults/Work/board")).toBe(true);
   });
 
-  it("opens the board the vault has", async () => {
+  it("opens the board the vault has from the toolbar, and offers no other", async () => {
     const boardFolder = { name: "Board", path: "/Work/Board", folders: [], notes: [{ name: "Board.md", path: "/Work/Board/Board.md", size: 80 }] };
     shell({ damaged: 0, root: { name: "Work", path: "/Work", folders: [boardFolder], notes: [inbox] } });
     await openVaultMenu();
     expect(screen.queryByRole("menuitem", { name: "Create board" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("menuitem", { name: "Board" }));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(within(screen.getByRole("group", { name: "Tools for this vault" })).getByRole("button", { name: "Board" }));
 
     expect(await screen.findByRole("list", { name: "Backlog" })).toBeInTheDocument();
   });

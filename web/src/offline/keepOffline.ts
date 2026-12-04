@@ -2,7 +2,7 @@
 // "Keep offline" in the tree's folder and vault menus (design §3a, "Settings, Offline" item 4; §6): every attachment
 // below the folder stays on this device, whatever its size. Set where the folder is; Settings lists them.
 import { isKept, mirrors } from "eidolon-core/store/choice";
-import { CloudDownload, CloudOff } from "lucide-react";
+import { CloudDownload } from "lucide-react";
 import { useReducer } from "react";
 import type { MenuItem } from "../components/Menu";
 import { useOfflineCopy } from "./copy";
@@ -21,7 +21,7 @@ export function useKeepOffline(vaultId: string | undefined): (folder: string) =>
     const kept = mirror.choice.kept[vaultId] ?? [];
     if (kept.includes(folder)) {
       const remove = () => void chooseOffline(mirror, (c) => ({ ...c, kept: { ...c.kept, [vaultId]: (c.kept[vaultId] ?? []).filter((f) => f !== folder) } })).then(changed);
-      return [{ label: "Don't keep offline", icon: CloudOff, onSelect: remove }];
+      return [{ label: "Keep offline", icon: CloudDownload, checked: true, onSelect: remove }];
     }
     if (folder !== "" && isKept(mirror.choice, vaultId, `${folder}/x`)) return [];
     // A folder kept whole takes the folders kept below it into itself.
@@ -30,6 +30,6 @@ export function useKeepOffline(vaultId: string | undefined): (folder: string) =>
         ...c,
         kept: { ...c.kept, [vaultId]: [...(c.kept[vaultId] ?? []).filter((f) => folder !== "" && !f.startsWith(`${folder}/`)), folder] },
       })).then(changed);
-    return [{ label: "Keep offline", icon: CloudDownload, onSelect: keep }];
+    return [{ label: "Keep offline", icon: CloudDownload, checked: false, onSelect: keep }];
   };
 }

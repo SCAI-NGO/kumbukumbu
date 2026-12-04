@@ -293,8 +293,8 @@ describe("the shell", () => {
     renderApp("/notes/Work/inbox.md");
     await openDrawer();
     await userEvent.click(await within(drawer()).findByRole("button", { name: "Actions for Work" }));
-    expect(screen.getByRole("menuitem", { name: "Upload here…" })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Search by meaning…" })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Upload…" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Semantic search…" })).not.toBeInTheDocument();
   });
 
   it("lets the owner send a vault to an external provider only after saying what that sends", async () => {
@@ -312,7 +312,7 @@ describe("the shell", () => {
     renderApp("/notes/Work/inbox.md");
     await openDrawer();
     await userEvent.click(await within(drawer()).findByRole("button", { name: "Actions for Work" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Search by meaning…" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Semantic search…" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Search by meaning in Work" });
     expect(within(dialog).getByRole("radio", { name: /On this server/ })).toBeChecked();
@@ -339,7 +339,7 @@ describe("the shell", () => {
 
     // Opened again, it shows the choice, and going back says what that means.
     await userEvent.click(within(drawer()).getByRole("button", { name: "Actions for Work" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Search by meaning…" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Semantic search…" }));
     const again = await screen.findByRole("dialog", { name: "Search by meaning in Work" });
     await waitFor(() => expect(within(again).getByRole("radio", { name: /TensorX/ })).toBeChecked());
     await userEvent.click(within(again).getByRole("radio", { name: /On this server/ }));
@@ -358,7 +358,7 @@ describe("the shell", () => {
     renderApp("/notes/Work/inbox.md");
     await openDrawer();
     await userEvent.click(await within(drawer()).findByRole("button", { name: "Actions for Work" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Search by meaning…" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Semantic search…" }));
     const dialog = await screen.findByRole("dialog", { name: "Search by meaning in Work" });
 
     const radio = await within(dialog).findByRole("radio", { name: /TensorX \(your own key\)/ });
@@ -374,7 +374,7 @@ describe("the shell", () => {
     renderApp("/notes/Work/inbox.md");
     await openDrawer();
     await userEvent.click(await within(drawer()).findByRole("button", { name: "Actions for Work" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Search by meaning…" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Semantic search…" }));
     const dialog = await screen.findByRole("dialog", { name: "Search by meaning in Work" });
 
     await waitFor(() => expect(within(dialog).getByRole("radio", { name: /TensorX/ })).toBeChecked());
@@ -390,7 +390,7 @@ describe("the shell", () => {
     renderApp("/notes/Work/inbox.md");
     await openDrawer();
     await userEvent.click(await within(drawer()).findByRole("button", { name: "Actions for Work" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Search by meaning…" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Semantic search…" }));
     const dialog = await screen.findByRole("dialog", { name: "Search by meaning in Work" });
     expect(dialog).not.toHaveTextContent("shared with");
 
@@ -407,7 +407,7 @@ describe("the shell", () => {
     renderApp("/notes/Work/inbox.md");
     await openDrawer();
     await userEvent.click(await within(drawer()).findByRole("button", { name: "Actions for Work" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Search by meaning…" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Semantic search…" }));
     const dialog = await screen.findByRole("dialog", { name: "Search by meaning in Work" });
     await waitFor(() => expect(within(dialog).getByRole("radio", { name: /TensorX/ })).toBeChecked());
     await userEvent.click(within(dialog).getByRole("radio", { name: /On this server/ }));
@@ -422,7 +422,7 @@ describe("the shell", () => {
     renderApp("/notes/Work/inbox.md");
     await openDrawer();
     await userEvent.click(await within(drawer()).findByRole("button", { name: "Actions for Work" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Search by meaning…" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Semantic search…" }));
     const dialog = await screen.findByRole("dialog", { name: "Search by meaning in Work" });
     await userEvent.click(within(dialog).getByRole("radio", { name: /TensorX/ }));
     expect(within(dialog).getByRole("note")).toHaveTextContent("The text of every section in Work is sent to TensorX");
@@ -438,7 +438,7 @@ describe("the shell", () => {
     renderApp("/notes/Work/inbox.md");
     await openDrawer();
     await userEvent.click(await within(drawer()).findByRole("button", { name: "Actions for Work" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Search by meaning…" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Semantic search…" }));
     const dialog = await screen.findByRole("dialog", { name: "Search by meaning in Work" });
 
     expect(dialog).toHaveTextContent("Not available right now: the embedding provider TensorX answered 503 Service Unavailable.");
@@ -1004,8 +1004,8 @@ describe("vaults shared with the user", () => {
 
     await openDrawer();
     await within(drawer()).findByText("Sweets");
-    // Reading, the trash, activity, checkpoints, the calendar, the gallery, recent changes, pairing her own device, her side of the sharing, the export and leaving stay; nothing that writes, nor the owner's choices.
-    expect(await menuItems("Actions for Rezepte")).toEqual(["Trash", "Activity", "Checkpoints", "Calendar", "Gallery", "Recent changes", "Connect Obsidian…", "Shared with you…", "Export as ZIP…", "Leave this vault…"]);
+    // Reading, the gallery, the trash, activity, checkpoints, her side of the sharing, pairing her own device, the export and leaving stay; nothing that writes, nor the owner's choices.
+    expect(await menuItems("Actions for Rezepte")).toEqual(["Gallery", "Trash", "Activity", "Checkpoints", "Shared with you…", "Connect Obsidian…", "Export as ZIP…", "Leave this vault…"]);
     // A folder's path is a reader's to copy, and nothing else.
     expect(await menuItems("Actions for Sweets")).toEqual(["Copy file path"]);
     expect(await menuItems("Actions for soup")).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path"]);
@@ -1034,7 +1034,7 @@ describe("vaults shared with the user", () => {
     expect(await menuItems("Actions for Board")).toEqual(["New note here", "New folder…", "Upload here…", "Copy file path"]);
     expect(await menuItems("Actions for Board", 1)).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path"]);
     expect(await menuItems("Actions for garten")).toEqual(
-      expect.arrayContaining(["New note here", "New folder…", "Upload here…", "Trash", "Board", "Export as ZIP…"]),
+      expect.arrayContaining(["Upload…", "Gallery", "Trash", "Export as ZIP…"]),
     );
   });
 
@@ -1113,11 +1113,12 @@ describe("vaults shared with the user", () => {
     expect(await menuItems("Actions for Board")).toContain("Rename or move…");
     expect(await menuItems("Actions for Board", 1)).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path", "Rename or move…", "Move to trash"]);
     const items = await menuItems("Actions for Beete");
-    expect(items).toContain("Board");
+    // The board is the toolbar's; a vault that has one isn't offered another.
+    expect(items).not.toContain("Create board");
     // A member may pair her own device; sharing and the embedding provider stay the owner's.
     expect(items).toContain("Connect Obsidian…");
     expect(items).not.toContain("Share…");
-    expect(items).not.toContain("Search by meaning…");
+    expect(items).not.toContain("Semantic search…");
   });
 
   describe("publishing", () => {

@@ -5,7 +5,9 @@ import {
   CalendarArrowDown,
   CalendarArrowUp,
   CalendarDays,
+  Check,
   ChevronsDownUp,
+  ChevronRight,
   ClockArrowDown,
   ClockArrowUp,
   Ellipsis,
@@ -16,14 +18,14 @@ import {
   Search,
   SquareKanban,
   TextSearch,
-  Upload,
   X,
   type LucideIcon,
 } from "lucide-react";
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import Badge from "../calendar/Badge";
-import { Menu, type MenuItem, type MenuSection } from "../components/Menu";
+import { entry } from "../commands/registry";
+import { Menu, type MenuItem } from "../components/Menu";
 import type { FlagName } from "../flags/api";
 import FlagChips from "../flags/FlagChips";
 import { NEEDS_CONNECTION, useOffline } from "../offline/mode";
@@ -52,13 +54,13 @@ const target = "flex min-h-12 items-center rounded-[8px] focus-visible:outline-2
 const iconTarget = `${target} relative size-12 flex-none justify-center text-muted disabled:opacity-40 aria-disabled:opacity-40`;
 
 /**
- * The tree's toolbar, one row directly above the folders (toolbars spec §5), the vault's structure first: + New note,
- * New folder, Sort ▾ (six orders), Reveal the open note, Collapse all; then Find in this vault, the vault's Calendar
- * (with its share of What's on), its Board, Recent changes across the vaults, Upload, and the vault's menu. What the
+ * The tree's toolbar, one row directly above the folders (UX package spec §3), the tree's tools first: + New note,
+ * New folder, Sort ▾ (six orders), Show current note, Collapse all; then the vault's views: Find in this vault, its
+ * Calendar (with its share of What's on), its Board, Recent changes across the vaults; and the vault's menu. What the
  * person can't do (`writes`) isn't offered. Where the row is too narrow (its width followed live, as the sidebar is
- * resized), `cut` moves the other tools, then the structure's from the right, to the top of the menu. Find opens the search
- * by name and flag over the vault the tree shows; closing it (✕ or Escape) clears it and gives the full tree back;
- * Search the contents… hands the words to the search sheet, for a search by words and meaning.
+ * resized), `cut` moves tools by priority to the top of the menu, in two blocks, the tree's and the views. Find opens
+ * the search by name and flag over the vault the tree shows; closing it (✕ or Escape) clears it and gives the full tree
+ * back; Search the contents… hands the words to the search sheet, for a search by words and meaning.
  */
 export default function TreeTools({
   vault,
@@ -67,7 +69,6 @@ export default function TreeTools({
   onNewFolder,
   onReveal,
   onCollapse,
-  onUpload,
   onRecent,
   calendar,
   board,
@@ -88,16 +89,12 @@ export default function TreeTools({
   /** Opens the folders down to the open note and brings it into view; null while no note of this vault is open. */
   onReveal: (() => void) | null;
   onCollapse(): void;
-  onUpload(): void;
   /** Recent changes, a page of its own: the drawer around the tree closes. */
   onRecent(): void;
   calendar: { open(): void; share?: { count: number; overdue: boolean } };
   /** Null while the vault has no board. */
   board: (() => void) | null;
-  /**
-   * The vault's menu. Its items with the `id` of a tool (the root's Upload here is `upload`, Recent changes `recent`)
-   * give way to that tool where the row moves it into the menu, so each is there once.
-   */
+  /** The vault's menu: its fixed part, below the tools the row has no room for. */
   menu: MenuItem[];
   /** The flags some note of the vault carries: Find by name's chips. */
   flags: readonly FlagName[];
@@ -168,7 +165,6 @@ export default function TreeTools({
       "calendar",
       ...(board ? (["board"] as const) : []),
       "recent",
-      ...(writes ? (["upload"] as const) : []),
       "menu",
     ];
     const { shown, inMenu } = cut(room.width, tools, room.newNote);
@@ -177,20 +173,20 @@ export default function TreeTools({
       icon: orderIcons[o.order],
       onSelect: () => onOrder(o.order),
     }));
-    const revealLabel = onReveal ? "Reveal the open note" : "Reveal the open note (none is open here)";
-    // The vault's menu has Calendar and Board already; Upload here and Recent changes give way to the moved ones.
+    const revealLabel = onReveal ? "Show current note" : "Show current note (none is open here)";
+    // In the toolbar's order, the tree's block, then the views' (spec §3); dividers come between the blocks.
     const moved: MenuItem[] = inMenu.flatMap((t): MenuItem[] => {
-      if (t === "newFolder") return [{ label: "New folder", icon: FolderPlus, onSelect: onNewFolder, needsConnection: true }];
-      if (t === "reveal") return [{ label: "Reveal the open note", icon: LocateFixed, onSelect: () => onReveal?.(), disabled: !onReveal }];
-      if (t === "collapse") return [{ label: "Collapse all", icon: ChevronsDownUp, onSelect: onCollapse }];
-      if (t === "upload") return [{ label: "Upload", icon: Upload, onSelect: onUpload, needsConnection: true }];
-      if (t === "recent") return [{ label: "Recent changes", icon: History, onSelect: onRecent, needsConnection: true }];
-      if (t === "find") return [{ label: "Find in this vault", icon: Search, onSelect: findOpen }];
+      if (t === "newFolder") return [entry("folder.new-folder", onNewFolder, { group: "tree", needsConnection: true })];
+      if (t === "sort") return [entry("tree.sort", () => {}, { render: (close) => <SortInMenu order={order} onOrder={onOrder} close={close} /> })];
+      if (t === "reveal") return [entry("tree.reveal", () => onReveal?.(), { disabled: !onReveal })];
+      if (t === "collapse") return [entry("tree.collapse", onCollapse)];
+      if (t === "find") return [entry("vault.find", findOpen)];
+      if (t === "calendar") return [entry("vault.calendar", calendar.open, { after: share && <Badge count={share.count} overdue={share.overdue} />, needsConnection: true })];
+      if (t === "board") return [entry("vault.board", () => board?.(), { needsConnection: true })];
+      if (t === "recent") return [entry("vault.recent", onRecent, { needsConnection: true })];
       return [];
     });
-    const items = [...moved, ...menu.filter((i) => !(i.id && inMenu.includes(i.id as Tool)))];
-    // Sort ▾ moved into ⋯ comes as its own section, its six orders.
-    const sections: MenuSection[] = inMenu.includes("sort") ? [{ heading: "Sort", items: orderItems }] : [];
+    const items = [...moved, ...menu];
     const targets: Record<Tool, ReactNode> = {
       newNote: (
         <button ref={newNote} type="button" onClick={onNewNote} className={`${target} flex-none`}>
@@ -211,7 +207,7 @@ export default function TreeTools({
         </Menu>
       ),
       reveal: (
-        <button type="button" aria-label="Reveal the open note" title={revealLabel} disabled={!onReveal} onClick={() => onReveal?.()} className={iconTarget}>
+        <button type="button" aria-label="Show current note" title={revealLabel} disabled={!onReveal} onClick={() => onReveal?.()} className={iconTarget}>
           <LocateFixed size={20} aria-hidden />
         </button>
       ),
@@ -255,14 +251,9 @@ export default function TreeTools({
           <History size={20} aria-hidden />
         </Link>
       ),
-      upload: (
-        <button type="button" aria-label="Upload" {...reach("Upload")} onClick={onUpload} className={iconTarget}>
-          <Upload size={20} aria-hidden />
-        </button>
-      ),
       menu: (
         <div className="ml-auto flex-none">
-          <Menu label={`Actions for ${vault}`} title={`Actions for ${vault}`} items={items} sections={sections} placement="below" className={iconTarget}>
+          <Menu label={`Actions for ${vault}`} title={`Actions for ${vault}`} items={items} placement="below" className={iconTarget}>
             <Ellipsis size={20} aria-hidden />
           </Menu>
         </div>
@@ -308,5 +299,48 @@ export default function TreeTools({
         Search the contents…
       </button>
     </div>
+  );
+}
+
+/**
+ * Sort… in the vault menu (spec §3): the six orders open in place, the one shown ticked; a choice closes the menu.
+ */
+function SortInMenu({ order, onOrder, close }: { order: TreeOrder; onOrder(order: TreeOrder): void; close(): void }) {
+  const [open, setOpen] = useState(false);
+  const row = "-mx-2 -my-1 flex min-h-12 w-[calc(100%+1rem)] items-center gap-2.5 rounded-[8px] px-3 text-left text-[15px] text-text hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent";
+  const { icon: Icon, label } = entry("tree.sort", () => {});
+  return (
+    <>
+      <button type="button" role="menuitem" aria-expanded={open} onClick={() => setOpen(!open)} className={row}>
+        <Icon size={18} strokeWidth={1.8} aria-hidden className="text-muted" />
+        {label}
+        <span className="ml-auto pl-4 text-[13px] text-muted">{orderLabel(order)}</span>
+        <ChevronRight size={16} aria-hidden className={`text-muted ${open ? "rotate-90" : ""}`} />
+      </button>
+      {open && (
+        <div role="group" aria-label="Sort" className="mt-1 flex flex-col">
+          {treeOrders.map((o) => {
+            const OrderIcon = orderIcons[o.order];
+            return (
+              <button
+                key={o.order}
+                type="button"
+                role="menuitemradio"
+                aria-checked={o.order === order}
+                onClick={() => {
+                  close();
+                  onOrder(o.order);
+                }}
+                className={`${row} pl-8`}
+              >
+                <OrderIcon size={18} strokeWidth={1.8} aria-hidden className="text-muted" />
+                {o.label}
+                {o.order === order && <Check size={18} aria-hidden className="ml-auto text-accent-text" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </>
   );
 }
