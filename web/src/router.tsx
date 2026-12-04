@@ -183,6 +183,7 @@ export const routes: RouteObject[] = [
                   { path: "/history/:vault/activity", lazy: async () => ({ Component: (await import("./history/tabs")).ActivityTab }) },
                   { path: "/history/:vault/checkpoints", lazy: async () => ({ Component: (await import("./history/tabs")).CheckpointsTab }) },
                   { path: "/history/:vault/trash", lazy: lazyPage(() => import("./history/TrashTab")) },
+                  { path: "/history/:vault/access", lazy: async () => ({ Component: (await import("./history/tabs")).AccessTab }) },
                   { path: "/history/:vault/fetch-log", lazy: async () => ({ Component: (await import("./history/tabs")).FetchLogTab }) },
                 ],
               },
@@ -195,6 +196,7 @@ export const routes: RouteObject[] = [
                   { path: "/me/published", lazy: lazyPage(() => import("./published/PublishedPage")) },
                   // The choice kept per device names types, never a vault.
                   { path: "/me/callouts", lazy: lazyPage(() => import("./callouts/CalloutsPage")) },
+                  { path: "/me/access-history", lazy: lazyPage(() => import("./me/AccessHistory")) },
                 ],
               },
               {

@@ -236,9 +236,27 @@ describe("the vault page (UX package spec §11.4)", () => {
     const panel = await screen.findByRole("tabpanel");
     expect(await within(panel).findByText(/Keep my notes on this device is off here/)).toBeInTheDocument();
     expect(within(panel).getByRole("link", { name: "This device" })).toHaveAttribute("href", "/settings/this-device");
+    expect(panel).toHaveTextContent("Turn it on in This device, then keep Work here.");
   });
 
-  it("On this device: the switch keeps the vault on this device, as This device's list does", async () => {
+  it("has no list of access events below: that is Me › Access history now", async () => {
+    api();
+    renderApp("/settings/vaults");
+    await row("Work");
+    expect(screen.queryByRole("region", { name: "Shared vaults" })).not.toBeInTheDocument();
+  });
+
+  it("On this device: with Keep new vaults on, turning one vault off leaves it out by name and leaves the rest", async () => {
+    api();
+    const mirror = copy({ all: true });
+    renderApp("/settings/vaults/Work/on-this-device");
+    const toggle = await screen.findByRole("switch", { name: "Keep Work on this device" });
+    expect(toggle).toBeChecked();
+    await userEvent.click(toggle);
+    await waitFor(() => expect(mirror.choice).toMatchObject({ all: true, except: ["v-work"] }));
+  });
+
+  it("On this device: the switch keeps the vault on this device, the one place it is chosen", async () => {
     api();
     const mirror = copy({ all: false, vaults: ["v-diary"] });
     renderApp("/settings/vaults/Work/on-this-device");

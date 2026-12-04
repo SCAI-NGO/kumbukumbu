@@ -234,16 +234,23 @@ public static class SharingApi
     }
 
     /// <summary>
-    /// The caller's own events as a member, across the vaults shared with her (collab design §8.3): her role changes,
-    /// her removal and her leaving, also of a vault she no longer reaches, and the vaults' own events while she is a
-    /// member. Nothing of another member's.
+    /// The caller's access history (UX package spec §11.6), newest first, at most 100: her own events as a member,
+    /// across the vaults shared with her (collab design §8.3): her role changes, her removal and her leaving, also of a
+    /// vault she no longer reaches, and the vaults' own events while she is a member; nothing of another member's. And
+    /// as an owner, who came into her vaults, whose role she changed, who was removed or left. Nothing of a vault her
+    /// session hides.
     /// </summary>
     private static async Task<Ok<VaultEventView[]>> EventsAsync(
         RequestCaller caller, Vaults.EncryptedNoteStore store, Memberships memberships, MongoDB.Driver.IMongoDatabase db, CancellationToken ct)
     {
-        var aliases = (await store.UnlockedVaultsAsync(ct)).Where(a => a.Membership is not null).ToDictionary(a => a.Id, a => a.Name, StringComparer.Ordinal);
-        var events = await VaultEvents.OfMemberEverywhereAsync(db, caller.User!.Id, aliases, await caller.HiddenIdsAsync(ct), memberships.DisplayNameAsync, ct);
-        return TypedResults.Ok(events.Select(e => new VaultEventView(e.Event.Kind, e.Event.At, e.Text, e.Event.Role, e.Vault)).ToArray());
+        var unlocked = await store.UnlockedVaultsAsync(ct);
+        var hidden = await caller.HiddenIdsAsync(ct);
+        var aliases = unlocked.Where(a => a.Membership is not null).ToDictionary(a => a.Id, a => a.Name, StringComparer.Ordinal);
+        var asMember = await VaultEvents.OfMemberEverywhereAsync(db, caller.User!.Id, aliases, hidden, memberships.DisplayNameAsync, ct);
+        var asOwner = await VaultEvents.OfOwnerAccessAsync(db, [.. unlocked.Where(a => a.IsOwner && a.Membership is null && !hidden.Contains(a.Id))], memberships.DisplayNameAsync, ct);
+        return TypedResults.Ok(asMember.Select(e => (e.Event, Vault: e.Vault, e.Text)).Concat(asOwner.Select(e => (e.Event, Vault: (string?)e.Vault, e.Text)))
+            .OrderByDescending(e => e.Event.At).Take(100)
+            .Select(e => new VaultEventView(e.Event.Kind, e.Event.At, e.Text, e.Event.Role, e.Vault)).ToArray());
     }
 
     /// <summary>The member leaves a vault shared with her: as a revocation, bound to her as the member.</summary>

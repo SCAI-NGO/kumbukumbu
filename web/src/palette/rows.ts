@@ -75,6 +75,7 @@ export function commandRows({
     go("open.whatson", "Me", "What's on", "/me/whats-on"),
     go("open.published", "Me", "Published", "/me/published"),
     go("open.callouts", "Me", "Callouts", "/me/callouts"),
+    go("open.access-history", "Me", "Access history", "/me/access-history"),
     go("open.recent", "Open", "Recent changes", "/recent"),
     go("open.console", "Open", "Console", "/console"),
     ...schemes.map((s) => command(`scheme.${s.id}`, "Colour scheme", s.name, { scheme: s.id })),

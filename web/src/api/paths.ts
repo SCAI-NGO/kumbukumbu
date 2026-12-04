@@ -47,7 +47,7 @@ export const publishableAsNote = (vault: VaultView | undefined, path: string) =>
 export const galleryUrl = (vault: string) => `/gallery/${encodeURIComponent(vault)}`;
 
 /** A tab of a vault's History hub (UX package spec §4). */
-export type HistoryTab = "changes" | "activity" | "checkpoints" | "trash" | "fetch-log";
+export type HistoryTab = "changes" | "activity" | "checkpoints" | "trash" | "access" | "fetch-log";
 
 /**
  * Settings › Access with the new-access dialog for a vault (UX package spec §8), as Agent access… opens it: the vault

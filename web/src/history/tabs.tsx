@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { historyUrl } from "../api/paths";
 import { InPlace } from "../components/Sheet";
 import { FetchLog } from "../fetches/FetchLogPage";
+import { AccessList } from "../me/AccessHistory";
 import ActivitySheet from "../shell/ActivitySheet";
 import CheckpointsSheet from "../shell/CheckpointsSheet";
 
@@ -26,6 +27,11 @@ export function CheckpointsTab() {
       <CheckpointsSheet vault={useParams().vault!} onClose={stay} />
     </InPlace>
   );
+}
+
+/** Me › Access history for this vault alone (UX package spec §4, §11.6). */
+export function AccessTab() {
+  return <AccessList vault={useParams().vault!} />;
 }
 
 export function FetchLogTab() {
