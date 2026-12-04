@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The devices that keep an offline copy of the user's notes, each with Rename and "Remove offline copy" (design §3a, §4.4): in
-// Settings, This device, and right after a password change, as a copy elsewhere still opens with the old password.
+// The devices that keep an offline copy of the user's notes, as rows with Rename… and "Remove offline copy…" in their ⋯
+// (design §3a, §4.4; UX package spec §11.5): in Settings, This device, and right after a password change, as a copy
+// elsewhere still opens with the old password.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { OfflineError, RejectedError } from "eidolon-core/engine/ports";
+import { MonitorSmartphone, Pencil, Trash2 } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { errorText } from "../../api/error-text";
+import type { DataItem } from "../../components/list/items";
+import ListView from "../../components/list/ListView";
 import { PasswordField } from "../../components/PasswordField";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../../components/form";
 import { useDialog } from "../../hooks/useDialog";
@@ -21,7 +25,7 @@ export function failureText(e: unknown): string {
 export const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
 export const changes = (n: number) => plural(n, "change", "changes");
 
-/** The list, and the removal dialog; `othersOnly` leaves this browser's own copy out. */
+/** The list, and its dialogs; `othersOnly` leaves this browser's own copy out. */
 export function DeviceCopies(props: { othersOnly?: boolean }) {
   const queryClient = useQueryClient();
   const devices = useQuery({ queryKey: ["offline-devices"], queryFn: listDeviceCopies });
@@ -40,34 +44,31 @@ export function DeviceCopies(props: { othersOnly?: boolean }) {
       await queryClient.invalidateQueries({ queryKey: ["offline-devices"] });
     },
   });
-  const shown = devices.data?.filter((d) => !props.othersOnly || !d.current);
+  const shown = devices.data?.filter((d) => !props.othersOnly || !d.current) ?? [];
   const withPassword = removing !== null && needsPassword(removing);
+  const items = shown.map(
+    (d): DataItem => ({
+      id: d.id,
+      icon: MonitorSmartphone,
+      title: d.label,
+      meta: deviceDetail(d),
+      actions: [
+        { label: "Rename…", icon: Pencil, group: "organise", onSelect: () => setRenaming(d) },
+        // This browser's own copy goes under "Remove the copy from this device", which counts what it hasn't uploaded.
+        ...(d.current ? [] : [{ label: "Remove offline copy…", icon: Trash2, group: "danger", danger: true, onSelect: () => setRemoving(d) }]),
+      ],
+    }),
+  );
   return (
     <>
       {devices.isError && <p className="text-muted">The list needs a connection.</p>}
-      {shown?.length === 0 && <p className="text-muted">{props.othersOnly ? "No other device keeps a copy of your notes." : "No device keeps a copy of your notes."}</p>}
-      {shown && shown.length > 0 && (
-        <ul aria-label="Devices with a copy" className="flex flex-col gap-2">
-          {shown.map((d) => (
-            <li key={d.id} className="flex min-h-11 flex-wrap items-center gap-3">
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="break-words text-text">{d.label}</span>
-                <span className="text-sm text-muted">{deviceDetail(d)}</span>
-              </span>
-              <span className="flex gap-2">
-                <button type="button" aria-label={`Rename ${d.label}`} onClick={() => setRenaming(d)} className={secondaryButtonClass}>
-                  Rename
-                </button>
-                {!d.current && (
-                  <button type="button" onClick={() => setRemoving(d)} className={secondaryButtonClass}>
-                    Remove offline copy
-                  </button>
-                )}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ListView
+        title="Devices with a copy"
+        things="devices"
+        items={items}
+        searchFrom={8}
+        empty={!devices.data ? "" : props.othersOnly ? "No other device keeps a copy of your notes." : "No device keeps a copy of your notes."}
+      />
       {renaming && (
         <RenameDialog
           device={renaming}

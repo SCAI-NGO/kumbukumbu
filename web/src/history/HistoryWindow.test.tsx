@@ -57,7 +57,7 @@ describe("the History hub", () => {
     const window = await hub();
     const nav = within(window).getByRole("navigation", { name: "History · Work" });
     await within(nav).findByRole("link", { name: "Trash 1" });
-    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Changes", "Activity", "Checkpoints", "Trash 1", "Fetch log"]);
+    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Changes", "Activity", "Checkpoints", "Trash 1", "Access", "Fetch log"]);
     expect(within(nav).getByRole("link", { name: "Changes" })).toHaveAttribute("aria-current", "page");
     expect(nav.querySelector("hr")).not.toBeNull();
   });

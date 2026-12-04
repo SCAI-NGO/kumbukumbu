@@ -11,10 +11,12 @@ const MB = 1_048_576;
 export const BUDGETS = [250 * MB, 500 * MB, 1024 * MB, 2048 * MB] as const;
 
 export interface OfflineChoice {
-  /** "All my vaults": new and newly shared vaults follow. */
+  /** "Keep new vaults on this device": every vault, new and newly shared ones too, but those in `except`. */
   all: boolean;
   /** The vaults chosen one by one, while `all` is off. */
   vaults: string[];
+  /** The vaults left out one by one while `all` is on; absent in a choice from before the switch was for new vaults. */
+  except?: string[];
   /** Bytes for the attachments opened online (not those under Keep offline, nor the small ones). */
   budget: number;
   /** Per vault, the folders kept offline whole; "" is the whole vault. */
@@ -26,7 +28,7 @@ export interface OfflineChoice {
 export const DEFAULT_CHOICE: OfflineChoice = { all: true, vaults: [], budget: 500 * MB, kept: {}, opened: {} };
 
 export function mirrors(choice: OfflineChoice, vault: string): boolean {
-  return choice.all || choice.vaults.includes(vault);
+  return choice.all ? !(choice.except ?? []).includes(vault) : choice.vaults.includes(vault);
 }
 
 /** Below a folder kept offline, or in a vault kept whole. */
@@ -89,12 +91,13 @@ export function forget(choice: OfflineChoice, evicted: Map<string, string[]>): O
   return { ...choice, opened };
 }
 
-/** The choice without the vault: none of its folders kept or attachments opened, and not chosen. Unchanged: itself. */
+/** The choice without the vault: none of its folders kept or attachments opened, neither chosen nor left out. Unchanged: itself. */
 export function without(choice: OfflineChoice, vault: string): OfflineChoice {
-  if (!choice.vaults.includes(vault) && !(vault in choice.kept) && !(vault in choice.opened)) return choice;
+  const except = choice.except ?? [];
+  if (!choice.vaults.includes(vault) && !except.includes(vault) && !(vault in choice.kept) && !(vault in choice.opened)) return choice;
   const { [vault]: _kept, ...kept } = choice.kept;
   const { [vault]: _opened, ...opened } = choice.opened;
-  return { ...choice, vaults: choice.vaults.filter((v) => v !== vault), kept, opened };
+  return { ...choice, vaults: choice.vaults.filter((v) => v !== vault), except: except.filter((v) => v !== vault), kept, opened };
 }
 
 /**
