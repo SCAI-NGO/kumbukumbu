@@ -2,7 +2,7 @@
 
 **Status:** agreed in design review, 2026-12-04
 **Scope:** desktop. Mobile turns these menus into modals with the existing mechanism; the order, groups and labels below apply there unchanged.
-**Not in this package:** explorer toolbar, editor, command palette (Ctrl+P) and unified search. Those are a separate review.
+**Not in this package:** explorer toolbar and editor. Those are a separate review. (§9, the command registry and the palette, joined the package the same day.)
 
 ---
 
@@ -47,7 +47,7 @@ Move to trash                  Del          (red)
 - **Flag swatch row** replaces the Flag modal as the primary way to flag: six colour swatches (Red, Green, Blue, Purple, Yellow, White), divider, Done (✓) and Important (!), divider, No flag (⊘). One click sets the flag and closes the menu; the current flag shows a ring. Hit target ≥ 24 px per swatch; `aria-label` and tooltip with the flag name. The Flag dialog stays as a keyboard fallback; in it, the current flag is marked with a check, not with the focus background. Digits 1–8 select.
 - **Publishing**: the toggle label is dynamic: "Prevent publishing" (eye-off icon) when publishable, "Allow publishing" (eye icon) when not. When unpublishable, "Publish…" is disabled, shows a lock icon at the right and the tooltip "This note is marked as unpublishable"; no "(unpublishable)" suffix.
 - **Move to trash** replaces "Delete note". No confirmation; a toast "“{name}” moved to trash · Undo" for about 6 s.
-- Shortcut hints right-aligned in mono, muted, only for keys Kumbu² binds (§10).
+- Shortcut hints right-aligned in mono, muted, only for keys Kumbu² binds (§11).
 
 Acceptance: five blocks with dividers in this order; flagging from the menu takes one click, the current flag visible as a ring in the menu and as an icon in the tree; the unpublishable state shows in the menu label, the disabled Publish with its lock, and eye-off in the tree; Move to trash has no dialog and its Undo restores the note in place.
 
@@ -71,11 +71,11 @@ Move to trash         empty                 (empty, red, no ellipsis)
 ```
 
 - **Copy file path** added: the address agents use.
-- **Move to trash**: the entry shows the count in muted text, `{n} files` or `empty`, the same number the tree shows next to the folder (§10.3).
+- **Move to trash**: the entry shows the count in muted text, `{n} files` or `empty`, the same number the tree shows next to the folder (§11.3).
   - Empty folder: no confirmation, straight to the trash, Undo toast.
   - Non-empty folder: inline confirmation inside the menu: title "Move “{folder}” to trash?", breakdown "{a} notes, {b} attachments{, c subfolders}", buttons "Cancel" and a red "Move {n} files to trash". After it, the toast "“{folder}” and {n} files moved to trash · Undo".
   - In the trash the folder is **one entry**; restoring it restores the whole subtree.
-- **Folder unpublishable** applies to everything inside, notes added later included (§10.2).
+- **Folder unpublishable** applies to everything inside, notes added later included (§11.2).
 
 ### Folder lifecycle — data model
 
@@ -86,7 +86,7 @@ Folders were derived from note paths: deleting the last file silently deleted th
 - Deleting the last file in a folder leaves the folder in place, without a prompt.
 - Migration: a marker for every existing folder that has none. Idempotent.
 
-**Decision (2026-12-04): `.vaultkeep` in every folder, not a new `.folder.md`.** The empty `.vaultkeep` marker already exists (it kept folders made with "New folder…"); WebDAV and the Obsidian plugin know it, and the plugin is frozen. A marker in every folder, rather than one written only when a folder would otherwise vanish, gives one simple invariant: a folder exists because its marker does. Folder properties in frontmatter, the reason for `.folder.md`, are not needed today. Recorded in an ADR with the change.
+**Decision (2026-12-04): `.vaultkeep` in every folder, not a new `.folder.md`** ([ADR 0072](../../adr/0072-every-folder-holds-its-marker.md)). The empty `.vaultkeep` marker already exists (it kept folders made with "New folder…"); WebDAV and the Obsidian plugin know it, and the plugin is frozen. A marker in every folder, rather than one written only when a folder would otherwise vanish, gives one simple invariant: a folder exists because its marker does. Folder properties in frontmatter, the reason for `.folder.md`, are not needed today. Recorded in an ADR with the change.
 
 ---
 
@@ -215,7 +215,51 @@ Changes apply right away. Agents connect via Agent access…
 
 ---
 
-## 9. Cross-cutting checklist
+## 9. Command registry and command palette (Ctrl+P / Shift+F10)
+
+### 9.1 One command registry
+
+Every command is defined **once**: id, label, icon, group, scope (`global` / `vault` / `note` / `folder` / `settings`), shortcut, keywords, an availability predicate (e.g. "publishable") and whether it opens a scope (drills down). The note menu (§1), the folder menu (§2), the vault menu with its overflow (§3) and the palette are views of the registry: a new command shows up everywhere, with the same label, icon and shortcut. Today the explorer's note menu and the Shift+F10 menu have diverged; the registry makes that impossible. The "…" menus stay dropdown menus beside their object; **Shift+F10 opens the palette** at the note's level.
+
+### 9.2 Scope stack
+
+```
+Kumbu²                          ← Ctrl+P opens here (top level)
+  › {Vault}                     ← vault level = vault menu
+    › {Note}                    ← note level = note menu; Shift+F10 opens here
+  › Settings                    ← settings pages
+```
+
+- The current path is shown as breadcrumb tokens inside the search field ("Kumbu² › Work › Plan"); each token is clickable. Rows that open a level show a trailing `›`.
+- **Top level** (empty input), as keyboard-navigable rows: *Open notes* (every open note, drills into it) · *Vaults* (drills into the vault) · *Create* (New note, New vault…) · *Go to* (What's on, Recent changes, Settings ›).
+- **Vault level:** *Open* (Board, Calendar, Gallery, History…, Trash) · *Notes in {vault}* (recent, drill) · *Manage* (Share {vault}…, Agent access…, Upload…, New note here, New folder…, Export as ZIP…, Rename vault…) · *Danger* (Delete vault…).
+- **Note level** (= the Shift+F10 menu, the order of §1 plus the editor's extras): *View* (Find in note, Start presentation…, Open beside, Open graph…) · *History* (**Note history…**, renamed from "History" so it doesn't clash with the vault's History hub; Who wrote what) · *Copy* · *Organise* (Rename or move…, Duplicate, Add to favourites, Flag…, Add to calendar…, Add property…) · *Publish* · *Danger* (Move to trash, red).
+
+### 9.3 Keyboard
+
+↑/↓ move the selection (the first row selected by default); ↵ runs the selected command or opens its level; Tab opens the selected row's level; ⇧↵ opens a note beside; ⌫ on an empty input goes up one level; Esc clears the input, and on an empty input closes. A footer bar shows these keys.
+
+### 9.4 Search
+
+- Typing filters the current level first. Below it, "Elsewhere" ("Everywhere" at the top level) shows up to five matches from all levels: notes, vaults, and vault and note actions with their object in the label ("Share Work…").
+- The last row, always: "Search note contents for “{q}”" (full text, as today).
+- **Titles, not paths**: a title starting with the query, then a word of it starting with the query, then a title containing it. The path is shown, not searched (today "share" lists every note of a vault whose name holds "share").
+- Settings pages are settings, not commands: their own group, labelled with their section ("Access › API keys").
+- Groups are capped at about four rows, with "Show all {n}" for a large level.
+
+### 9.5 Acceptance
+
+- [ ] Ctrl+P on an empty input shows the top level, all of it reachable with ↑↓
+- [ ] Shift+F10 opens at the note's level with the full breadcrumb; ⌫ climbs to the vault, then the top
+- [ ] "share" offers "Share {vault}…" and lists no note just because its vault's name holds "share"
+- [ ] Every entry of the §1–3 menus is in the palette with the same label and shortcut
+- [ ] The note level's history entry reads "Note history…"
+
+**Decisions (2026-12-04).** The registry comes before the folder and vault menus, so those are built as its views from the start; the note menu of §1 (built first) becomes its note scope. The folder level in the stack (Vault › Folder › Note) is optional and left out of 0.9.0. Shortcuts follow §11.1: only keys Kumbu² binds are shown.
+
+---
+
+## 10. Cross-cutting checklist
 
 - [ ] Ellipsis: one character `…`, no preceding space, only where a dialog follows
 - [ ] Destructive buttons and entries: the danger token; disabled state neutral grey
@@ -226,12 +270,13 @@ Changes apply right away. Agents connect via Agent access…
 
 ---
 
-## 10. Open points, resolved from the code
+## 11. Open points, resolved from the code
 
 1. **Shortcuts.** Menus show only keys Kumbu² binds. Ctrl+N is the browser's, Ctrl+H is replace and Ctrl+Shift+C inline code in Write mode, and Ctrl+Enter opens beside only in the command palette: those hints are left out. "Find in this vault…" shows the existing Ctrl+Shift+F. F2 (rename or move) and Del (move to trash) are bound on the focused tree row, the keys every file manager uses.
 2. **Folder unpublishable** is inherited today: a mark covers every path below it (`covered` in `web/src/api/publications.ts`, the same rule on the server), notes added later included, and marks follow their folder when it moves. Nothing to change.
 3. **The tree's count** is the folder's notes and attachments, recursively, without markers. The menu and the confirmation use the same count.
-4. Toolbar, editor, command palette (Ctrl+P) and unified search: a separate review, not in 0.9.0.
+4. **Folder level in the palette**: optional, left out of 0.9.0.
+5. Toolbar and editor: a separate review, not in 0.9.0.
 
 ## Theme tokens
 
