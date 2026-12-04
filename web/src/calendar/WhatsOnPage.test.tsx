@@ -87,6 +87,16 @@ describe("What's on", () => {
     expect(document.body.textContent).not.toMatch(/problem/i);
   });
 
+  it("gives the list the window's width, so a title wraps by words, not one character a line", async () => {
+    api(whatsOn([dentist]));
+    renderApp("/me/whats-on");
+    const list = await within(await page()).findByRole("list");
+    // jsdom lays nothing out, so the classes stand in for the layout. Each item is a size container, which adds no
+    // width of its own: under the window's flex column with auto margins, a list without a width shrank to nothing.
+    expect(list.parentElement).toHaveClass("w-full");
+    expect(within(list).getByRole("link", { name: "Zahnarzt" })).toHaveClass("min-w-0", "break-words");
+  });
+
   it("an appointment before its time reads today and the time", async () => {
     const call = entryView("Call", { when: "2026-11-13T14:00", until: "2026-11-13T15:00", time: "14:00", state: "ongoing", span: "14:00", beforeTime: true, firstDay: "2026-11-13", lastDay: "2026-11-13" });
     const meeting = entryView("Meeting", { when: "2026-11-13T09:00", until: "2026-11-13T15:00", time: "09:00", state: "ongoing", span: "until 15:00", firstDay: "2026-11-13", lastDay: "2026-11-13" });
