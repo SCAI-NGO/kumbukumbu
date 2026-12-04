@@ -3,6 +3,7 @@ using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 using Kumbu.Core.Crypto;
+using MongoDB.Bson;
 using MongoDB.Driver;
 
 namespace Kumbu.Server.Accounts;
@@ -14,6 +15,10 @@ namespace Kumbu.Server.Accounts;
 /// the session ends or the vaults are hidden, and when there was none. <c>Revealed</c> alone says whether the vaults
 /// are shown now: a timed reveal that has run out keeps its <c>RevealUntil</c> (the late save reads it).
 /// </summary>
+/// <summary>A live session in the user's list: its slot's id, its device (<see cref="Sessions.DeviceOf"/>), its last use
+/// (to the minute, <see cref="Sessions.ResolveAsync"/>) and whether it is the caller's own.</summary>
+public sealed record SessionEntry(string Id, string? Device, DateTime LastActiveAt, bool Current);
+
 public sealed record SessionDiscreet(bool Revealed, DateTime? RevealUntil, byte[]? SealedList, byte[]? LateSave)
 {
     /// <summary>When the reveal shown now ends; null if the vaults aren't shown, or are until the session ends.</summary>
@@ -60,9 +65,10 @@ public sealed class Sessions(IMongoDatabase db, TimeProvider time)
     /// change that lands while the sign-in is still in Argon2 refuses the session too.
     /// <see cref="CredentialsChangedException"/> if the user no longer exists (deleted meanwhile), is inactive, or has
     /// another user key now (rotated meanwhile). A <paramref name="remember"/>ed session lasts longer and opens its
-    /// normal window with the password just given.
+    /// normal window with the password just given. <paramref name="device"/>: its name in the session list
+    /// (<see cref="DeviceOf"/>).
     /// </summary>
-    public async Task<string> StartAsync(User user, byte[] userKey, DateTime credentialReadAt, CancellationToken ct, bool remember = false)
+    public async Task<string> StartAsync(User user, byte[] userKey, DateTime credentialReadAt, CancellationToken ct, bool remember = false, string? device = null)
     {
         await EnsureReadyAsync(ct);
         var secret = RandomNumberGenerator.GetBytes(SecretBytes);
@@ -77,6 +83,7 @@ public sealed class Sessions(IMongoDatabase db, TimeProvider time)
             CreatedAt = credentialReadAt,
             ExpiresAt = now + (remember ? RememberedAbsoluteTimeout : AbsoluteTimeout),
             LastUsedAt = now,
+            Device = device,
         };
         if (remember)
         {
@@ -262,6 +269,59 @@ public sealed class Sessions(IMongoDatabase db, TimeProvider time)
         var sessions = filter.Eq(s => s.User, userId) & filter.Eq(s => s.Kind, UserSlotDocument.Session);
         if (exceptSecret is not null && Decode(exceptSecret) is { } bytes) sessions &= filter.Ne(s => s.Lookup, Lookup(bytes));
         await Slots.DeleteManyAsync(sessions, ct);
+    }
+
+    /// <summary>
+    /// The user's live sessions by the rules of <see cref="ResolveAsync"/>, the most recently used first, with the one of
+    /// <paramref name="currentSecret"/> marked. Touches nothing and deletes nothing: a dead slot is left to the next
+    /// resolve or the TTL index.
+    /// </summary>
+    public async Task<IReadOnlyList<SessionEntry>> ListAsync(string userId, string? currentSecret, CancellationToken ct)
+    {
+        await EnsureReadyAsync(ct);
+        var user = await Users.Find(u => u.Id == userId).FirstOrDefaultAsync(ct);
+        if (user is null || !user.Active) return [];
+        var current = currentSecret is not null && Decode(currentSecret) is { } bytes ? Lookup(bytes) : null;
+        var now = Now;
+        var slots = await Slots.Find(s => s.User == userId && s.Kind == UserSlotDocument.Session).ToListAsync(ct);
+        return
+        [
+            .. slots
+                .Where(s => s.ExpiresAt is { } expiresAt && now < expiresAt && s.LastUsedAt is { } lastUsed && now - lastUsed <= IdleLimit(s) && !(s.CreatedAt <= user.CredentialsChangedAt))
+                .OrderByDescending(s => s.LastUsedAt)
+                .Select(s => new SessionEntry(s.Id.ToString(), s.Device, s.LastUsedAt!.Value, current is not null && s.Lookup is { } lookup && lookup.AsSpan().SequenceEqual(current))),
+        ];
+    }
+
+    /// <summary>Signs out one other session of the user, by its id from <see cref="ListAsync"/>. False if there is no such
+    /// session of hers, or it is the one of <paramref name="currentSecret"/>, which signs out as any other (<see cref="EndAsync"/>).</summary>
+    public async Task<bool> EndOneAsync(string userId, string id, string? currentSecret, CancellationToken ct)
+    {
+        if (!ObjectId.TryParse(id, out var slotId)) return false;
+        var filter = Builders<UserSlotDocument>.Filter;
+        var match = filter.Eq(s => s.Id, slotId) & filter.Eq(s => s.User, userId) & filter.Eq(s => s.Kind, UserSlotDocument.Session);
+        if (currentSecret is not null && Decode(currentSecret) is { } bytes) match &= filter.Ne(s => s.Lookup, Lookup(bytes));
+        return (await Slots.DeleteOneAsync(match, ct)).DeletedCount > 0;
+    }
+
+    private static readonly (string Mark, string Name)[] Browsers = [("Edg/", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"), ("Safari/", "Safari")];
+
+    private static readonly (string[] Marks, string Name)[] Systems =
+    [
+        (["Android"], "Android"), (["iPhone", "iPad"], "iOS"), (["Mac OS X", "Macintosh"], "macOS"), (["Windows"], "Windows"), (["CrOS"], "ChromeOS"), (["Linux"], "Linux"),
+    ];
+
+    /// <summary>
+    /// A session's name in the list, "Firefox on Linux", by the same rules as the web app's name for a device's offline
+    /// copy (<c>web/src/offline/deviceLabel.ts</c>); "A browser" for one not recognised, null without a User-Agent. Only
+    /// the name is kept, never the header: it tells the sessions apart, and says no more about the device.
+    /// </summary>
+    internal static string? DeviceOf(string? userAgent)
+    {
+        if (string.IsNullOrWhiteSpace(userAgent)) return null;
+        var browser = Browsers.FirstOrDefault(b => userAgent.Contains(b.Mark, StringComparison.Ordinal)).Name ?? "A browser";
+        var system = Systems.FirstOrDefault(s => s.Marks.Any(m => userAgent.Contains(m, StringComparison.Ordinal))).Name;
+        return system is null ? browser : $"{browser} on {system}";
     }
 
     /// <summary>Ends every session of the user inside the caller's transaction (deactivating the user).</summary>

@@ -11,7 +11,7 @@ import { errorText } from "../api/error-text";
 import { ownerLabel, useVaults, type VaultView } from "../api/notes";
 import { agentAccess } from "../api/paths";
 import { storageText } from "../api/storage";
-import { dangerButtonClass, FormError, primaryButtonClass } from "../components/form";
+import { dangerButtonClass, dangerGhostButtonClass, FormError, primaryButtonClass } from "../components/form";
 import type { DataItem } from "../components/list/items";
 import ListView from "../components/list/ListView";
 import { goneVault, useDiscreet } from "../discreet/state";
@@ -252,10 +252,6 @@ function DangerRow({ title, children, action }: { title: string; children: React
   );
 }
 
-/** A red ghost: outlined in the danger colour, for a step that a dialog still asks about. */
-const dangerGhostClass =
-  "min-h-11 flex-none rounded-[10px] border border-danger px-4 text-[15px] font-medium text-danger hover:bg-danger/10 focus-visible:outline-2 focus-visible:outline-accent";
-
 /** Re-encrypt and Delete for her own vault (spec §5); Leave for one shared with her. */
 function DangerTab({ vault }: { vault: VaultView }) {
   const [asking, setAsking] = useState<"rekey" | "delete" | "leave" | null>(null);
@@ -268,7 +264,7 @@ function DangerTab({ vault }: { vault: VaultView }) {
           title={`Leave ${vault.name}`}
           action={
             vault.membership && (
-              <button type="button" onClick={() => setAsking("leave")} className={dangerGhostClass}>
+              <button type="button" onClick={() => setAsking("leave")} className={dangerGhostButtonClass}>
                 Leave vault…
               </button>
             )
@@ -289,7 +285,7 @@ function DangerTab({ vault }: { vault: VaultView }) {
       <DangerRow
         title={`Re-encrypt ${vault.name}`}
         action={
-          <button type="button" onClick={() => (setDone(null), setAsking("rekey"))} className={dangerGhostClass}>
+          <button type="button" onClick={() => (setDone(null), setAsking("rekey"))} className={dangerGhostButtonClass}>
             Re-encrypt…
           </button>
         }

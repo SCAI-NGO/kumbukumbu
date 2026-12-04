@@ -218,6 +218,14 @@ public sealed class UserCatalog(
             && CryptographicOperations.FixedTimeEquals(opened, userKey);
     }
 
+    /// <summary>When the user's password was set and their recovery key made: the dates of their slots, never what is in
+    /// them. A re-encryption keeps the password's date (<see cref="UserKeyRotation.PrepareAsync"/>).</summary>
+    internal async Task<(DateTime? PasswordSetAt, DateTime? RecoveryKeyMadeAt)> CredentialDatesAsync(string userId, CancellationToken ct)
+    {
+        await EnsureReadyAsync(ct);
+        return ((await FindSlotAsync(userId, UserSlotDocument.Password, ct))?.CreatedAt, (await FindSlotAsync(userId, UserSlotDocument.Recovery, ct))?.CreatedAt);
+    }
+
     /// <summary>Whether the user exists and their account is active.</summary>
     internal Task<bool> IsActiveAsync(string userId, CancellationToken ct) => Users.Find(u => u.Id == userId && u.Active).AnyAsync(ct);
 

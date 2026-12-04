@@ -59,7 +59,7 @@ const exported = { "Work/a.md": "A", "Work/b.md": "B", "Work/.DS_Store": "ds", "
 
 async function openAndPick(file: File, queryClient?: QueryClient) {
   renderApp("/settings/account/data", queryClient);
-  const section = await screen.findByRole("region", { name: "Your data" });
+  const section = await screen.findByRole("group", { name: "Import vaults" });
   await userEvent.click(within(section).getByRole("button", { name: "Import vaults…" }));
   const dialog = await screen.findByRole("dialog", { name: "Import vaults" });
   await userEvent.upload(within(dialog).getByLabelText("Choose a ZIP"), file);
@@ -322,7 +322,7 @@ describe("Import vaults… in Settings", () => {
     });
   });
 
-  describe("Add example vault…", () => {
+  describe("Start from the example: Campy Data Science", () => {
     const example = zipSync({ "Campy Data Science/Welcome.md": strToU8("# Campy"), "Campy Data Science/Data/co2.csv": strToU8("year,mean\n") });
 
     function exampleServer(example: () => Response) {
@@ -353,9 +353,11 @@ describe("Import vaults… in Settings", () => {
     }
 
     async function openExample() {
-      renderApp("/settings/account/data");
-      const section = await screen.findByRole("region", { name: "Your data" });
-      await userEvent.click(within(section).getByRole("button", { name: "Add example vault…" }));
+      // Vaults › New vault…, "Start from the example" (UX package spec §11.9).
+      renderApp("/settings/vaults");
+      const settings = await screen.findByRole("dialog", { name: "Settings" });
+      await userEvent.click(await within(settings).findByRole("button", { name: "New vault…" }));
+      await userEvent.click(within(screen.getByRole("dialog", { name: "New vault" })).getByRole("button", { name: "Start from the example: Campy Data Science" }));
       return screen.findByRole("dialog", { name: "Add example vault" });
     }
 

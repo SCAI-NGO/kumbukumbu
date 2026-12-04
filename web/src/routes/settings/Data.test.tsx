@@ -24,6 +24,12 @@ function mockSystem(dark: boolean) {
   vi.stubGlobal("matchMedia", (q: string) => ({ matches: dark && q.includes("dark"), addEventListener() {}, removeEventListener() {} }));
 }
 
+/** Delete account… opens the dialog that asks for everything. */
+async function deleteDialog() {
+  await userEvent.click(within(await screen.findByRole("group", { name: "Delete account" })).getByRole("button", { name: "Delete account…" }));
+  return screen.getByRole("alertdialog", { name: "Delete your account?" });
+}
+
 beforeEach(() => {
   localStorage.clear();
   delete document.documentElement.dataset.scheme;
@@ -38,16 +44,24 @@ afterEach(() => {
   useEditor.getState().reset();
 });
 
-describe("Settings: Your data", () => {
-  it("has a section Your data, with the export of one's vaults, then Delete account", async () => {
+describe("Settings, Account › Data", () => {
+  it("has a row each for Export, Import and Delete account, and no example vault", async () => {
     mockSystem(true);
     api();
     renderApp("/settings/account/data");
-    const yourData = await screen.findByRole("region", { name: "Your data" });
-    expect(within(yourData).getByRole("button", { name: "Export my vaults…" })).toBeInTheDocument();
-    expect(yourData).toHaveTextContent(/each folder opens in Obsidian as a vault \(no history, trash or checkpoints\)/);
+    const exporting = await screen.findByRole("group", { name: "Export my vaults" });
+    expect(within(exporting).getByRole("button", { name: "Export my vaults…" })).toBeInTheDocument();
+    expect(exporting).toHaveTextContent(/each folder opens in Obsidian as a vault \(no history, trash or checkpoints\)/);
+    expect(within(screen.getByRole("group", { name: "Import vaults" })).getByRole("button", { name: "Import vaults…" })).toBeInTheDocument();
+    const remove = screen.getByRole("group", { name: "Delete account" });
+    expect(remove).toHaveClass("border-danger/60");
+    expect(within(remove).getByRole("button", { name: "Delete account…" })).toBeEnabled();
     const titles = within(screen.getByRole("dialog", { name: "Settings" })).getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(titles.slice(1)).toEqual(["Your data", "Delete account"]);
+    expect(titles.slice(1)).toEqual(["Export my vaults", "Import vaults", "Delete account"]);
+    // It moved to Vaults › New vault…
+    expect(screen.queryByRole("button", { name: "Add example vault…" })).not.toBeInTheDocument();
+    // No password field sits open on the page.
+    expect(screen.queryByLabelText("Current password")).not.toBeInTheDocument();
   });
 
   it("deletes the account with the password and the username typed, and goes to sign-in", async () => {
@@ -61,7 +75,7 @@ describe("Settings: Your data", () => {
       "GET /api/session": () => (deleted ? json(401, { error: "Sign in first." }) : json(200, { user, previousSignInAt: null })),
     });
     const router = renderApp("/settings/account/data");
-    const form = await screen.findByRole("region", { name: "Delete account" });
+    const form = await deleteDialog();
     const button = within(form).getByRole("button", { name: "Delete my account" });
     await userEvent.type(within(form).getByLabelText("Current password"), "my password, long");
     expect(button).toBeDisabled();
@@ -80,7 +94,7 @@ describe("Settings: Your data", () => {
     useOfflineCopy.getState().set(mirror.header as never, mirror as unknown as SealedMirror);
     api({ "POST /api/account/delete": () => noContent() });
     const router = renderApp("/settings/account/data");
-    const form = await screen.findByRole("region", { name: "Delete account" });
+    const form = await deleteDialog();
     await userEvent.type(within(form).getByLabelText("Current password"), "my password, long");
     await userEvent.type(within(form).getByLabelText("Type ada to confirm"), "ada");
     await userEvent.click(within(form).getByRole("button", { name: "Delete my account" }));
@@ -103,7 +117,7 @@ describe("Settings: Your data", () => {
       "POST /api/account/delete": async (r) => (bodies.push(await r.json()), noContent()),
     });
     renderApp("/settings/account/data");
-    const form = await screen.findByRole("region", { name: "Delete account" });
+    const form = await deleteDialog();
     const group = await within(form).findByRole("group", { name: "Your shared vaults" });
     // Only her own vaults with an active member; not one shared with nobody, nor one that is somebody else's.
     expect(group).toHaveTextContent("Gartenarbeit");
@@ -130,7 +144,7 @@ describe("Settings: Your data", () => {
       "POST /api/account/delete": async (r) => (bodies.push(await r.json()), noContent()),
     });
     renderApp("/settings/account/data");
-    const form = await screen.findByRole("region", { name: "Delete account" });
+    const form = await deleteDialog();
     await within(form).findByRole("group", { name: "Your shared vaults" });
     await userEvent.type(within(form).getByLabelText("Current password"), "my password, long");
     await userEvent.type(within(form).getByLabelText("Type ada to confirm"), "ada");
@@ -145,7 +159,7 @@ describe("Settings: Your data", () => {
       "POST /api/account/delete": async (r) => (bodies.push(await r.json()), noContent()),
     });
     renderApp("/settings/account/data");
-    const form = await screen.findByRole("region", { name: "Delete account" });
+    const form = await deleteDialog();
     await userEvent.type(within(form).getByLabelText("Current password"), "my password, long");
     await userEvent.type(within(form).getByLabelText("Type ada to confirm"), "ada");
     expect(within(form).queryByRole("radio")).not.toBeInTheDocument();
@@ -156,7 +170,7 @@ describe("Settings: Your data", () => {
   it("shows the server's sentence when the account deletion is refused", async () => {
     api({ "POST /api/account/delete": () => json(400, { error: "The password is wrong." }) });
     renderApp("/settings/account/data");
-    const form = await screen.findByRole("region", { name: "Delete account" });
+    const form = await deleteDialog();
     await userEvent.type(within(form).getByLabelText("Current password"), "wrong password, long");
     await userEvent.type(within(form).getByLabelText("Type ada to confirm"), "ada");
     await userEvent.click(within(form).getByRole("button", { name: "Delete my account" }));
@@ -166,8 +180,8 @@ describe("Settings: Your data", () => {
   it("offers the primary admin no account deletion", async () => {
     api({ "GET /api/session": () => json(200, { user: { ...user, role: "primary_admin" }, previousSignInAt: null }) });
     renderApp("/settings/account/data");
-    const form = await screen.findByRole("region", { name: "Delete account" });
-    expect(form).toHaveTextContent("the server always needs one");
-    expect(within(form).queryByRole("button")).not.toBeInTheDocument();
+    const remove = await screen.findByRole("group", { name: "Delete account" });
+    expect(remove).toHaveTextContent("the server always needs one");
+    expect(within(remove).getByRole("button", { name: "Delete account…" })).toBeDisabled();
   });
 });

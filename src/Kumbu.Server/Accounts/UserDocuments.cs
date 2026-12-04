@@ -275,6 +275,11 @@ public sealed class UserSlotDocument
     [BsonElement("remembered"), BsonIgnoreIfDefault]
     public bool Remembered { get; set; }
 
+    /// <summary>Sessions only: what the session list calls it ("Firefox on Linux", <see cref="Sessions.DeviceOf"/>),
+    /// worked out from the sign-in's User-Agent, which isn't kept; null without one, and for sessions from before.</summary>
+    [BsonElement("device"), BsonIgnoreIfNull]
+    public string? Device { get; set; }
+
     /// <summary>A remembered session's normal window: when the password was last given (sign-in or confirmation).</summary>
     [BsonElement("confirmedAt"), BsonIgnoreIfNull]
     public DateTime? ConfirmedAt { get; set; }

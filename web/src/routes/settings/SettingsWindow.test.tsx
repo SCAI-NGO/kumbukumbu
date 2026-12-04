@@ -20,6 +20,8 @@ function api(byok = false, who: { role: string } = user, curl = false) {
     "GET /api/member-notices": () => json(200, []),
     "POST /api/ws-ticket": () => json(503, { error: "later" }),
     "GET /api/account/preferences": () => json(200, { askPasswordForDownloads: true }),
+    "GET /api/account/credentials": () => json(200, { passwordChangedAt: null, recoveryKeyMadeAt: null }),
+    "GET /api/sessions": () => json(200, []),
     "GET /api/vault-events": () => json(200, []),
     "GET /api/account/storage": () => json(200, { used: 4096, limit: null }),
     "GET /api/keys": () => json(200, []),
@@ -112,21 +114,23 @@ describe("the settings window", () => {
   });
 
   it.each([
-    ["sign-in", ["Password", "Sessions"]],
-    ["keys", ["Recovery key", "Re-encrypt my vaults"]],
-    ["privacy", ["Discreet vaults", "Downloads"]],
-    ["data", ["Your data", "Delete account"]],
-  ])("Account's %s tab shows its sections only", async (tab, names) => {
+    ["sign-in", ["Password", "Passkeys"]],
+    ["keys", ["Recovery key", "Re-encrypt all my vaults"]],
+    ["privacy", ["Discreet vaults", "Ask for my password before downloading several files"]],
+    ["data", ["Export my vaults", "Import vaults", "Delete account"]],
+  ])("Account's %s tab shows its rows only", async (tab, names) => {
     api();
     renderApp(`/settings/account/${tab}`);
     const window = await settings();
     const tabs = await within(window).findByRole("tablist", { name: "Account" });
     expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Sign-in", "Keys", "Privacy", "Data"]);
-    for (const name of names) expect(await within(window).findByRole("region", { name })).toBeInTheDocument();
+    for (const name of names) expect(await within(window).findByRole("group", { name })).toBeInTheDocument();
     const shown = within(window)
-      .getAllByRole("region")
+      .getAllByRole("group")
       .map((r) => document.getElementById(r.getAttribute("aria-labelledby")!)?.textContent);
     expect(shown).toEqual(names);
+    // The sessions are a list of their own, under the rows.
+    expect(within(window).queryAllByRole("region", { name: "Sessions" })).toHaveLength(tab === "sign-in" ? 1 : 0);
     expect(within(within(window).getByRole("navigation", { name: "Settings" })).getByRole("link", { name: "Account" })).toHaveAttribute("aria-current", "page");
   });
 

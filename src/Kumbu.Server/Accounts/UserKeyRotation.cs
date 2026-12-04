@@ -147,7 +147,11 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
         var connections = await Accounts.Connections.PrepareResealAsync(db, userId, oldUserKey, newUserKey, log, ct);
         var shares = await DavShares.PrepareResealAsync(db, userId, oldUserKey, newUserKey, log, ct);
         var kept = keepSessionSecret is null ? null : await Sessions.PrepareKeepAsync(db, userId, keepSessionSecret, newUserKey, now, ct);
-        var passwordUsed = (await UserSlots.Find(s => s.User == userId && s.Kind == UserSlotDocument.Password).FirstOrDefaultAsync(ct))?.Wrapped;
+        var passwordSlot = await UserSlots.Find(s => s.User == userId && s.Kind == UserSlotDocument.Password).FirstOrDefaultAsync(ct);
+        var passwordUsed = passwordSlot?.Wrapped;
+        // The slot's createdAt is when its password was set (Settings › Account's "Last changed"): outside a recovery the
+        // password stays the same, so its new slot keeps the date.
+        var passwordSetAt = recoveryUsed is null && passwordSlot is not null ? passwordSlot.CreatedAt : now;
         var (keypair, memberSlots, damaged) = await PrepareKeypairAsync(userId, oldUserKey, newUserKey, ct);
 
         var recoveryKey = RecoveryKey.New();
@@ -155,7 +159,7 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
             userId,
             newUserKey,
             RecoveryKey.Format(recoveryKey),
-            await UserCatalog.PasswordSlotAsync(kdf, userId, newUserKey, password, now, ct),
+            await UserCatalog.PasswordSlotAsync(kdf, userId, newUserKey, password, passwordSetAt, ct),
             UserCatalog.RecoverySlot(userId, newUserKey, recoveryKey, now),
             recoveryUsed,
             kept,
