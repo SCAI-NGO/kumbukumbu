@@ -351,12 +351,13 @@ describe("Admin users", () => {
     expect(screen.queryByRole("button", { name: "Delete again…" })).not.toBeInTheDocument();
   });
 
-  it("says on the users page when deletions aren't listed, so a restore won't be noticed", async () => {
-    api(admin, { "GET /api/admin/deletions": () => json(200, { configured: false, restored: [] }) });
+  it("leaves a missing list of deletions to the Server tab's health", async () => {
+    const fetch = api(admin, { "GET /api/admin/deletions": () => json(200, { configured: false, restored: [] }) });
     renderApp("/settings/admin/users");
-    const note = await screen.findByRole("note");
-    expect(note).toHaveTextContent("The server keeps no list of deleted users outside the database, so a backup restore that brings one back won't be noticed.");
-    expect(within(note).getByRole("link", { name: "How to set it" })).toHaveAttribute("href", "https://github.com/SCAI-NGO/kumbukumbu#privacy-requests");
+    await screen.findByRole("row", { name: "Bob" });
+    await vi.waitFor(() => expect(fetch.mock.calls.some(([r]) => new URL(r.url).pathname === "/api/admin/deletions")).toBe(true));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(/keeps no list of deleted users/)).not.toBeInTheDocument();
   });
 
   it("shows the server's sentence when the restore check fails", async () => {

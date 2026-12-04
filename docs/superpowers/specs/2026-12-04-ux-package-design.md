@@ -596,6 +596,14 @@ The Users table and the Invitations list are §10.5. Besides:
 - **Server tab:** **Server health**, one row per check, a green tick or a yellow warning with "How to fix" (today `Kumbu:Deletions:Path`, moved here from above the user list); **Configuration from `.env`**, read-only with its source ("Default storage limit: {value} · set in .env (`{VAR}`)"), editable with the SaaS work without a new layout.
 - **Growth rule:** past five tabs (SaaS: plans, billing, …) Admin becomes an area of its own with a side navigation, like the vault page, never a tab bar of eight.
 
+### Decisions in the build (PR 20)
+
+- **The tabs are the shared `RouteTabs`**, neutral when selected, at `/settings/admin/{users,invitations,server}`; `/settings/admin`, `/admin` and `/admin/{tab}` lead there as before, and an address naming no tab of Admin's goes to Users. The palette gains a row for Server; the rows for Users and Invitations keep their keys.
+- **The Server tab reads one new endpoint, `GET /api/admin/server`** (admins only): `deletionsListed`, `defaultQuota` in bytes (null: no limit) and `privacyContact` (null: not set). The web app can't know the default storage limit otherwise: a user's `limitBytes` is the default's only while no override is set, and a server whose users all have one would show nothing. The health comes along, so the tab asks once; `GET /api/admin/deletions` keeps its `configured`, as clients may read it.
+- **The configuration lists what the other tabs act on, nothing secret**: the default storage limit (Users' "The server's default") and the privacy contact (the signature of the reply to a privacy request, which is a placeholder without it). Each row names its variable in `.env`, as Compose takes it; a key, token or password is never sent, not even as "set".
+- **"set in .env ({VAR})" names where to change it, whether it is set or not.** The server can't tell a value from `.env` from its default, and needn't: an unset value reads as what it means ("No limit", "Not set: the reply to a privacy request ends in a placeholder").
+- **Health has one check today**, the list of deleted users, with "How to fix" leading to the README's Privacy requests; its sentence names `Kumbu:Deletions:Path`, since Compose sets it itself and there is no `.env` variable for it. A passing check says what it guards, so a green tick is not an empty row. The restore warning with "Delete again…" stays on Users: it is about users, and acts on them.
+
 ### 11.11 Skills
 
 Tabs Installed · Try · Shared · Marketplaces. **Shared and Marketplaces only move to `ListView`/`ListRow` (§10).**

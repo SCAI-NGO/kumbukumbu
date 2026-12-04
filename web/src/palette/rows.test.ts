@@ -54,6 +54,7 @@ describe("commandRows", () => {
   it("gives admin rows only to admins", () => {
     expect(commandRows({ ...off, admin: false }).some((r) => r.key.startsWith("command:admin."))).toBe(false);
     expect(commandRows({ ...off, admin: true }).find((r) => r.key === "command:admin.users")).toMatchObject({ place: "Settings / Admin", name: "Users", run: { to: "/settings/admin/users" } });
+    expect(commandRows({ ...off, admin: true }).find((r) => r.key === "command:admin.server")).toMatchObject({ place: "Settings / Admin", name: "Server", run: { to: "/settings/admin/server" } });
   });
 
   it("has one colour-scheme row per scheme", () => {
