@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import type { MenuItem } from "../Menu";
 import { titleRank } from "../../palette/levels";
 
@@ -29,8 +30,14 @@ export interface DataItem {
   icon?: LucideIcon | { avatar: string };
   /** The thing's own name, never a path. */
   title: string;
+  /** The title in mono: a domain, say. */
+  mono?: boolean;
   /** One muted line: path, dates, counts, who. */
   meta?: string;
+  /** A link at the end of the meta line: "Fetch log". */
+  link?: { label: string; to: string; ariaLabel?: string };
+  /** A badge after the title that is no status to filter by: "Bearer …1379". */
+  badge?: ReactNode;
   /** Only where it says something (spec §0.13). */
   status?: { label: string; tone: Tone };
   primaryAction?: Action;

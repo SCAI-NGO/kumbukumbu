@@ -116,6 +116,13 @@ describe("ListView", () => {
     expect(run).toHaveBeenCalledOnce();
   });
 
+  it("gives focus back to the remove icon when the removal is cancelled", async () => {
+    render(<ListView title="Sites" things="sites" items={[item("example.com", { removal: { label: "Remove example.com", consequence: "Gone.", run: () => {} } })]} empty="" />);
+    await userEvent.click(screen.getByRole("button", { name: "Remove example.com" }));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Remove example.com" })).toHaveFocus();
+  });
+
   describe("the table variant", () => {
     const items = [item("ada", { sortKeys: { vaults: 3 } }), item("bob", { sortKeys: { vaults: 12 } }), item("cy", { sortKeys: { vaults: 1 } })];
     const columns = [

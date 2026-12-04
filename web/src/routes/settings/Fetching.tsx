@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { HttpError } from "../../api/client";
 import { errorText } from "../../api/error-text";
@@ -20,7 +20,11 @@ import {
 } from "../../api/fetchSites";
 import { fetchLogUrl, myFetchesUrl } from "../../api/paths";
 import { sessionQuery } from "../../api/publications";
+import { Globe } from "lucide-react";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../../components/form";
+import type { DataItem } from "../../components/list/items";
+import { StatusPill } from "../../components/list/ListRow";
+import ListView from "../../components/list/ListView";
 import { Section } from "./Section";
 
 /** The most headers a site sends (§3.1). */
@@ -93,10 +97,16 @@ export default function Fetching() {
     const target = linked(add, path);
     if (target) setOpened(target);
   }, [add, path]);
-  // Where focus goes back to once what held it is gone: the control that opened the form, or "Add a site".
-  const [focus, setFocus] = useState<string | null>(null);
+  // Where focus goes back to once what held it is gone: the row's Edit that opened the form, or "Add a site…".
+  const [focus, setFocus] = useState<{ add: true } | { site: string } | null>(null);
   const addId = `${headingId}-add`;
-  const editId = (site: FetchSiteView) => `${headingId}-edit-${site.id}`;
+  const remove = useMutation({
+    mutationFn: (site: FetchSiteView) => removeFetchSite(site.id),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: fetchSitesKey });
+      if (!opened) setFocus({ add: true });
+    },
+  });
   const anyHost = useMutation({
     mutationFn: setFetchAnyHost,
     onSuccess: (view) => queryClient.setQueryData(fetchSitesKey, view),
@@ -105,15 +115,18 @@ export default function Fetching() {
   const view = sites.data;
   useEffect(() => {
     if (focus === null) return;
-    const target = document.getElementById(focus);
+    const target =
+      "add" in focus
+        ? document.getElementById(addId)
+        : [...document.querySelectorAll<HTMLElement>("[data-row]")].find((r) => r.getAttribute("aria-label") === focus.site)?.querySelector<HTMLElement>("[data-primary]");
     if (!target) return;
     target.focus();
     setFocus(null);
-  }, [focus, opened, view]);
+  }, [focus, opened, view, addId]);
 
   if (curl === false) return <p className="text-text-body">This server doesn't fetch from the web.</p>;
   const close = () => {
-    setFocus(opened?.site && view?.sites.some((s) => s.id === opened.site!.id) ? editId(opened.site) : addId);
+    setFocus(opened?.site && view?.sites.some((s) => s.id === opened.site!.id) ? { site: titleOf(opened.site) } : { add: true });
     setOpened(null);
     if (params.has("add") || params.has("path")) {
       // A confirmation the form was opened from stays, to be confirmed with the site now allowed.
@@ -134,45 +147,34 @@ export default function Fetching() {
         .
       </p>
       <p className="text-text-body">Your agents can fetch data into your vaults with curl, from the sites you list here and no others.</p>
-      <p className="text-text-body">Allowing a site trusts it with whatever an agent of yours puts into a URL, your notes included.</p>
+      <p className="text-text-body">
+        Allowing a site trusts it with whatever an agent of yours puts into a URL, <strong className="font-semibold text-warning">your notes included</strong>.
+      </p>
       <p className="text-text-body">
         Every fetch of your apps, into a vault or not:{" "}
         <Link to={myFetchesUrl} className="text-accent underline">
-          Fetches of my apps
+          Fetch log, all vaults
         </Link>
       </p>
       {confirm && <SourceConfirm path={confirm} onDone={() => setParams({}, { replace: true })} />}
       {sites.isError && <FormError>{errorText(sites.error)}</FormError>}
       {view?.unopenable && <p className="text-text">Your saved sites can't be opened on this server any more; add them again.</p>}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id={headingId} className="font-semibold text-text">
-          Sites your agents may fetch from
-        </h3>
-        {view && !opened && (
-          <button id={addId} type="button" onClick={() => setOpened({ hosts: "", prefixes: "" })} className={secondaryButtonClass}>
-            Add a site
-          </button>
-        )}
-      </div>
       {opened && <SiteForm key={opened.site?.id ?? `new:${opened.hosts}:${opened.prefixes}`} opened={opened} onDone={close} />}
-      {view && view.sites.length > 0 && (
-        <ul aria-labelledby={headingId} className="flex flex-col divide-y divide-line rounded-[12px] border border-line">
-          {view.sites.map((site) => (
-            <SiteRow
-              key={site.id}
-              site={site}
-              editId={editId(site)}
-              onEdit={() =>
-                setOpened({
-                  site,
-                  hosts: site.hosts.join("\n"),
-                  prefixes: site.prefixes.join("\n"),
-                })
-              }
-              onRemoved={() => setFocus(opened ? null : addId)}
-            />
-          ))}
-        </ul>
+      {remove.isError && <FormError>{errorText(remove.error)}</FormError>}
+      {view && (
+        <ListView
+          title="Sites your agents may fetch from"
+          things="sites"
+          empty="The sites you allow appear here."
+          action={
+            !opened && (
+              <button id={addId} type="button" onClick={() => setOpened({ hosts: "", prefixes: "" })} className={secondaryButtonClass}>
+                Add a site…
+              </button>
+            )
+          }
+          items={view.sites.map((site) => siteItem(site, () => setOpened({ site, hosts: site.hosts.join("\n"), prefixes: site.prefixes.join("\n") }), () => remove.mutate(site)))}
+        />
       )}
       {view?.anyHostOffered && (
         <div className="flex flex-col gap-1">
@@ -315,87 +317,43 @@ function SourceConfirm({ path, onDone }: { path: string; onDone(): void }) {
   );
 }
 
-function SiteRow({ site, editId, onEdit, onRemoved }: { site: FetchSiteView; editId: string; onEdit(): void; onRemoved(): void }) {
-  const queryClient = useQueryClient();
-  const [removing, setRemoving] = useState(false);
-  const cancelRef = useRef<HTMLButtonElement>(null);
-  const removeRef = useRef<HTMLButtonElement>(null);
-  // The question takes focus when it opens, and gives it back to Remove when cancelled; a removed site's goes to "Add a site".
-  const asked = useRef(false);
-  useEffect(() => {
-    if (removing) cancelRef.current?.focus();
-    else if (asked.current) removeRef.current?.focus();
-    asked.current = removing;
-  }, [removing]);
-  const remove = useMutation({
-    mutationFn: () => removeFetchSite(site.id),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: fetchSitesKey });
-      onRemoved();
-    },
-  });
-  const name = site.hosts[0];
-  return (
-    <li className="flex flex-col gap-1.5 px-3 py-3">
-      <div className="flex flex-col gap-0.5">
-        {site.hosts.map((host) => (
-          <div key={host}>
-            <p className="font-mono break-all text-text">
-              {host}
-              {site.prefixes.length > 0 && <span className="text-text-body"> {site.prefixes.join(" ")}</span>}
-            </p>
-            {matches(host) && <p className="text-sm text-muted">{matches(host)}</p>}
-          </div>
-        ))}
-      </div>
-      {site.label && <p className="text-text-body">{site.label}</p>}
-      {site.headers.length === 0 ? (
-        <p className="text-sm text-text-body">No key</p>
-      ) : (
-        site.headers.map((h) => (
-          <p key={h.id} className="font-mono text-sm break-all text-text-body">
-            Key: {h.name} {h.prefix && `${h.prefix} `}
-            <Masked lastFour={h.lastFour} glyph="…" />
-          </p>
-        ))
-      )}
-      <p className="text-sm text-muted">
-        {usage(site)}
-        {/* Her own entries there, which she may see in any vault she has (§6.1); the server names none she no longer has. */}
-        {site.lastVault && (
-          <>
-            {" · "}
-            <Link to={fetchLogUrl(site.lastVault)} aria-label={`Fetch log of /${site.lastVault}`} className="text-accent underline">
-              Fetch log
-            </Link>
-          </>
+const titleOf = (site: FetchSiteView) => site.hosts.join(", ");
+
+/**
+ * A site as a row (UX package spec §10.5): its hosts in mono, its key as a badge by its last four, the usage line with
+ * the fetch log of the last fetch's vault, Edit…, and the remove icon, confirmed in the row.
+ */
+function siteItem(site: FetchSiteView, onEdit: () => void, onRemove: () => void): DataItem {
+  const wildcards = site.hosts.flatMap((h) => matches(h) ?? []);
+  return {
+    id: site.id,
+    icon: Globe,
+    mono: true,
+    title: titleOf(site),
+    meta: [site.prefixes.join(" "), site.label ?? "", ...wildcards, usage(site)].filter(Boolean).join(" · "),
+    searchText: site.headers.map((h) => `${h.name} ${h.prefix}`).join(" "),
+    // Her own entries there, which she may see in any vault she has (§6.1); the server names none she no longer has.
+    ...(site.lastVault ? { link: { label: "Fetch log", to: fetchLogUrl(site.lastVault), ariaLabel: `Fetch log of /${site.lastVault}` } } : {}),
+    badge: (
+      <span className="flex flex-none flex-wrap gap-1">
+        {site.headers.length === 0 ? (
+          <StatusPill label="No key" tone="neutral" />
+        ) : (
+          site.headers.map((h) => (
+            <span key={h.id} className="rounded-full bg-raised px-2.5 py-0.5 font-mono text-[12px] text-text-body">
+              {h.prefix || h.name} <Masked lastFour={h.lastFour} glyph="…" />
+            </span>
+          ))
         )}
-      </p>
-      {removing ? (
-        <div role="group" aria-label={`Remove ${name}?`} className="flex flex-col gap-2 rounded-[12px] border border-line bg-surface-2 p-3">
-          <p className="text-text-body">Agents can no longer fetch from {site.hosts.join(", ")}; named sources that use it point to this page again.</p>
-          {remove.isError && <FormError>{errorText(remove.error)}</FormError>}
-          <div className="flex gap-2">
-            <button ref={cancelRef} type="button" onClick={() => setRemoving(false)} className={secondaryButtonClass}>
-              Cancel
-            </button>
-            <button type="button" disabled={remove.isPending} onClick={() => remove.mutate()} className={secondaryButtonClass}>
-              Remove
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="flex gap-2">
-          <button id={editId} type="button" aria-label={`Edit ${name}`} onClick={onEdit} className={secondaryButtonClass}>
-            Edit
-          </button>
-          <button ref={removeRef} type="button" aria-label={`Remove ${name}`} onClick={() => setRemoving(true)} className={secondaryButtonClass}>
-            Remove
-          </button>
-        </div>
-      )}
-    </li>
-  );
+      </span>
+    ),
+    primaryAction: { label: "Edit…", onSelect: onEdit },
+    removal: {
+      label: `Remove ${site.hosts[0]}`,
+      consequence: `Agents can no longer fetch from ${site.hosts.join(", ")}.${site.headers.length > 0 ? " The stored key is deleted." : ""} Named sources that use it point to this page again.`,
+      run: onRemove,
+    },
+  };
 }
 
 /** A header in the form: `id` and `lastFour` for a saved one, whose value stays unless `replacing` brings a new one. */
