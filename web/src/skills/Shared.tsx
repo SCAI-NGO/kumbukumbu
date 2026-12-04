@@ -4,6 +4,8 @@ import { useId, useState } from "react";
 import { errorText } from "../api/error-text";
 import { updateSharedSkill, useSharedSkills, withdrawSharedSkill, type SharedSkillView } from "../api/skills";
 import { FormError, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
+import type { DataItem } from "../components/list/items";
+import ListView from "../components/list/ListView";
 import { CopyButton, LeaveDialog, useLeaveGuard } from "../components/shownOnce";
 import { useDialog } from "../hooks/useDialog";
 import { useWindowLock } from "../windows/context";
@@ -14,87 +16,49 @@ const dayAndTime = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "sh
 export const sharingAnew = "Copies made from the old link will be told their source is gone and get no more updates.";
 
 /**
- * Her skills shared by link (skills design §3.12): when each copy was taken, Update when the skill changed since, and
- * Withdraw. No link: it was shown once, when the skill was shared, and while it exists no second one is made.
+ * Her skills shared by link (skills design §3.12, UX package spec §11.11), on the shared list: when each copy was taken,
+ * "Update copy" when the skill changed since, and Withdraw link, confirmed in the row. No link: it was shown once, when
+ * the skill was shared, and while it exists no second one is made.
  */
 export default function Shared() {
   const shared = useSharedSkills();
+  const queryClient = useQueryClient();
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["skills"] });
+  const update = useMutation({ mutationFn: updateSharedSkill, onSuccess: refresh });
+  const withdraw = useMutation({ mutationFn: withdrawSharedSkill, onSuccess: refresh });
   if (shared.isPending) return <p className="text-text-body">Loading…</p>;
   if (shared.isError) return <FormError>{errorText(shared.error)}</FormError>;
-  if (shared.data.length === 0) return <p className="text-text-body">No skill is shared by link.</p>;
+  const error = update.error ?? withdraw.error;
   return (
     <>
       <p className="text-text-body">A link was shown once, when you shared its skill. To give someone a new one, withdraw the link and share the skill again.</p>
-      <ul className="flex flex-col gap-3">
-        {shared.data.map((s) => (
-          <SharedItem key={s.id} item={s} />
-        ))}
-      </ul>
+      {error && <FormError>{errorText(error)}</FormError>}
+      <ListView
+        title="Shared"
+        things="shared skills"
+        items={shared.data.map((s) => itemOf(s, { busy: update.isPending, update: () => update.mutate(s.id), withdraw: () => withdraw.mutate(s.id) }))}
+        empty="No skill is shared by link."
+      />
     </>
   );
 }
 
-function SharedItem({ item }: { item: SharedSkillView }) {
-  const queryClient = useQueryClient();
-  const [asking, setAsking] = useState(false);
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["skills"] });
-  const update = useMutation({ mutationFn: () => updateSharedSkill(item.id), onSuccess: refresh });
-  const withdraw = useMutation({
-    mutationFn: () => withdrawSharedSkill(item.id),
-    onSuccess: refresh,
-    onSettled: () => setAsking(false),
-  });
-  const error = update.error ?? withdraw.error;
-
-  return (
-    <li className="flex min-w-0 flex-col gap-2 rounded-[12px] border border-line p-3">
-      <h3 className="font-mono text-sm font-bold break-words text-text">{item.path}</h3>
-      <p className="text-text-body">
-        Shared {dayAndTime.format(new Date(item.snapshotAt))}
-        {item.changed && " · the skill changed since"}
-      </p>
-      {error && <FormError>{errorText(error)}</FormError>}
-      <div className="flex flex-wrap gap-2">
-        {item.changed && (
-          <button type="button" disabled={update.isPending} onClick={() => update.mutate()} className={secondaryButtonClass}>
-            Update
-          </button>
-        )}
-        <button type="button" onClick={() => setAsking(true)} className={secondaryButtonClass}>
-          Withdraw
-        </button>
-      </div>
-      {asking && <ConfirmWithdraw busy={withdraw.isPending} onKeep={() => setAsking(false)} onWithdraw={() => withdraw.mutate()} />}
-    </li>
-  );
-}
-
-function ConfirmWithdraw({ busy, onKeep, onWithdraw }: { busy: boolean; onKeep(): void; onWithdraw(): void }) {
-  const dialog = useDialog<HTMLDivElement>(onKeep);
-  const id = useId();
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-bg/80 p-4 sm:items-center">
-      <div
-        ref={dialog}
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={`${id}-title`}
-        className="flex w-full max-w-sm flex-col gap-4 rounded-[14px] border border-line bg-surface-2 p-5"
-      >
-        <p id={`${id}-title`} className="text-text-body">
-          Withdraw the link? Whoever has it can't open the skill any more, and copies made from it get no more updates.
-        </p>
-        <div className="flex gap-3">
-          <button type="button" data-autofocus onClick={onKeep} className={`${secondaryButtonClass} flex-1`}>
-            Keep
-          </button>
-          <button type="button" disabled={busy} onClick={onWithdraw} className={`${primaryButtonClass} flex-1`}>
-            Withdraw
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+function itemOf(s: SharedSkillView, on: { busy: boolean; update(): void; withdraw(): void }): DataItem {
+  const name = s.path.split("/").at(-1) ?? s.path;
+  return {
+    id: s.id,
+    title: name,
+    mono: true,
+    meta: `${s.path} · shared ${dayAndTime.format(new Date(s.snapshotAt))}`,
+    // Changed since the copy: the thing to do now, on top (spec §0.11).
+    ...(s.changed ? { status: { label: "Changed", tone: "warn" as const }, primaryAction: { label: "Update copy", now: true, disabled: on.busy, onSelect: on.update } } : {}),
+    removal: {
+      label: "Withdraw link",
+      question: `Withdraw the link to ${name}?`,
+      consequence: "Whoever has it can't open the skill any more, and copies made from it get no more updates.",
+      run: on.withdraw,
+    },
+  };
 }
 
 /** What a link gives out, said before every Share: the files as they are, a photo's metadata with it (a note's

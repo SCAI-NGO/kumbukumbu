@@ -34,6 +34,8 @@ function api(extra: Parameters<typeof fakeApi>[0] = {}) {
 
 async function open() {
   renderApp("/settings/skills/installed");
+  // The row opens in place; Review is inside.
+  await userEvent.click(within((await screen.findByText(copy.name)).closest("li")!).getByRole("button", { expanded: false }));
   await userEvent.click(await screen.findByRole("button", { name: "Review" }));
   return screen.findByRole("dialog", { name: /^Review the update of/ });
 }
