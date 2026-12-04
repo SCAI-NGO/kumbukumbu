@@ -65,8 +65,10 @@ function WhatsOn({ view, kept }: { view: WhatsOnView; kept?: string }) {
     renderLater: (entry) => <LaterMenu entry={entry} onProblem={say} onMoved={onMoved} />,
   };
   const unread = view.couldntReadVaults[0];
+  // `w-full`: its items are size containers, which give it no width of their own; under the window's flex column with
+  // auto margins it would shrink to nothing, a title one character a line.
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-4">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
       {(problem ?? closing.problem) && <FormError>{problem ?? closing.problem}</FormError>}
       {view.items.length === 0 ? (
         <p className="text-text-body">Nothing on. Enjoy it.</p>
