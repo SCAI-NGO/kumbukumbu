@@ -43,6 +43,8 @@ interface EditorState {
   panes: Panes;
   focused: Side;
   overlay: Overlay;
+  /** The level the palette opens at (UX package spec §9.2): the top with Ctrl+P, the note's with Shift+F10. */
+  paletteAt: "top" | "note";
   /** Folder paths (`/Work/projects`) that are open in the drawer. */
   expandedFolders: Record<string, boolean>;
   /** The folder the drawer marks (`/Work/projects`): one just made, or found by its name; until a note is opened. */
@@ -151,6 +153,7 @@ interface EditorState {
   refused: { path: string; code: RefusalCode; at: number } | null;
   setRefused(refused: { path: string; code: RefusalCode; at: number } | null): void;
   setOverlay(overlay: Overlay): void;
+  openPalette(at: "top" | "note"): void;
   /** Opens the upload sheet for `folder` (`/Work/projects`), with the files of a drop if there was one; `start`: sent at once. */
   openUpload(folder: string, dropped?: Picked[], start?: boolean, onWritten?: (paths: string[]) => void): void;
   toggleFolder(path: string): void;
@@ -199,6 +202,7 @@ const initial = {
   panes: { left: { path: null, mode: "read" }, right: null } as Panes,
   focused: "left" as Side,
   overlay: "none" as Overlay,
+  paletteAt: "top" as "top" | "note",
   expandedFolders: {},
   selectedFolder: null as string | null,
   revealing: false,
@@ -413,7 +417,8 @@ export const useEditor = create<EditorState>()(focusedInStep((set, get) => ({
   setReading: (reading) => set({ reading }),
   setDraft: (draft) => set({ draft }),
   setScrollTarget: (scrollTarget) => set({ scrollTarget }),
-  setOverlay: (overlay) => set({ overlay }),
+  setOverlay: (overlay) => set({ overlay, paletteAt: "top" }),
+  openPalette: (paletteAt) => set({ overlay: "palette", paletteAt }),
   openUpload: (folder, dropped, start = false, onWritten) => set({ overlay: "upload", upload: { folder, dropped: dropped ?? null, start, onWritten } }),
   toggleFolder: (path) => set((s) => ({ expandedFolders: { ...s.expandedFolders, [path]: !s.expandedFolders[path] } })),
   revealFolder: (path) =>

@@ -332,8 +332,9 @@ describe("the note's actions", () => {
       return fetch(r);
     });
     await writeMore(queryClient);
+    // Shift+F10: the palette at the note's level.
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Markdown source" }), { key: "F10", code: "F10", shiftKey: true });
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Duplicate" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Duplicate, inbox" }));
     // Hidden, the vault is no longer listed.
     listed.length = 0;
     act(() => useDiscreet.setState({ gone: new Set(["Work"]) }));

@@ -130,7 +130,7 @@ const MAX = 8;
 
 /**
  * The notes (and attachments) for a query, best first: the notes whose own name is the query (ignoring case, `.md`
- * dropped); then as the palette ranks them (`wordMatch`): every word of the query in the note's folder or name, those
+ * dropped); then by `wordMatch`: every word of the query in the note's folder or name, those
  * where each starts a word first; then those that hold every word in their own name before those that need the folder
  * (the list shows 8, and the note named as typed must not fall off it); then by name. Last, the notes whose path holds
  * the query as typed (`projects/pl`, `/pro`). Searched within the vault, so without its name. An empty query lists

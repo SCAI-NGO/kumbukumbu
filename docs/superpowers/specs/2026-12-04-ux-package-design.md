@@ -261,6 +261,8 @@ Kumbu²                          ← Ctrl+P opens here (top level)
 
 **Decisions (2026-12-04).** The registry comes before the folder and vault menus, so those are built as its views from the start; the note menu of §1 (built first) becomes its note scope. The folder level in the stack (Vault › Folder › Note) is optional and left out of 0.9.0. Shortcuts follow §13.1: only keys Kumbu² binds are shown.
 
+**Decisions in the build (PR 7).** The top level keeps the favourites and the recent notes above the four groups: both are there today, and a level that drops them would take a habit away. Only the open note has a level of its own, since its menu is the one the shell holds; another note in "Notes in {vault}" opens. Groups are capped only while searching: a level's own blocks are short and shown whole. Search takes the query as one phrase over titles (a note's title, a command's label, a vault's name); the note's place stays beside it. The vault menu's entries and dialogs are one hook (`useVaultMenu`), so the tree's ⋯ and the palette's vault level are the same entries, and the palette's dialogs outlive it in the shell.
+
 ---
 
 ## 10. Lists: one building block for every list

@@ -3,11 +3,10 @@ import { Archive, CalendarClock, ChevronRight, CircleHelp, CircleUserRound, Elli
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
-import { useBoardAction } from "../api/board";
 import { api } from "../api/client";
 import { errorText } from "../api/error-text";
-import { atLeast, fileKindOfEntry, findFolder, mayChange, ownerLabel, useEmbeddingProviders, useLevel, useTree, useVaults, type Level, type TreeFolder, type VaultView } from "../api/notes";
-import { boardUrl, calendarUrl, fetchLogUrl, folderOf, galleryUrl, inVault, publishableAsNote, titleOf, vaultOf, viewUrl, type FileKind, type LightboxState } from "../api/paths";
+import { atLeast, fileKindOfEntry, findFolder, mayChange, ownerLabel, useLevel, useTree, useVaults, type Level, type TreeFolder, type VaultView } from "../api/notes";
+import { boardUrl, calendarUrl, folderOf, inVault, publishableAsNote, titleOf, vaultOf, viewUrl, type FileKind, type LightboxState } from "../api/paths";
 import { usePublications, usePublishEnabled } from "../api/publications";
 import { storageText } from "../api/storage";
 import { entry, type Place } from "../commands/registry";
@@ -24,29 +23,19 @@ import { PENDING_NOTICE, signOutOffline } from "../offline/unlock";
 import { topDialog, useDialog } from "../hooks/useDialog";
 import { sidebarStep, useSidebarWidth } from "../hooks/useSidebarWidth";
 import { useTruncated } from "../hooks/useTruncated";
-import { exportUrl } from "../data/exportUrl";
-import ExportConfirm from "../data/ExportConfirm";
-import { useMarkDiscreet } from "../discreet/api";
 import DiscreetPill, { DiscreetFrame, useRevealed } from "../discreet/DiscreetPill";
 import PinDialog from "../discreet/PinDialog";
 import { goneVault, useDiscreet } from "../discreet/state";
 import { useEditor } from "../state/editor";
 import { useWide } from "../hooks/useWide";
 import { useOpenNote } from "./openInPane";
-import { useCurlEnabled } from "../routes/MayFetch";
 import { labelOf } from "../shortcuts/registry";
 import { isPhone } from "../update/InstallHint";
 import { extOf, photoName } from "../upload/photoName";
 import { useSession } from "../state/session";
-import AccessList from "./AccessList";
 import { useMarking } from "./ConfirmMark";
 import { copyItems, filePathText, noteNames, type NoteNames } from "./copyItems";
 import { folderTrashItem, useTrashFolder } from "./FolderTrash";
-import MemberPanel, { LeaveVaultDialog } from "./MemberPanel";
-import ConnectObsidianDialog from "./ConnectObsidianDialog";
-import DeleteVaultDialog from "./DeleteVaultDialog";
-import EmbeddingsDialog from "./EmbeddingsDialog";
-import RenameVaultDialog from "./RenameVaultDialog";
 import type { MoveSubject } from "./MoveDialog";
 import { publishingItems } from "./publishingItems";
 import { filterTree, usedFlags } from "./treeFilter";
@@ -64,6 +53,7 @@ import FlagIcon from "../flags/FlagIcon";
 import VaultSwitcher from "./VaultSwitcher";
 import { forgetLastNote } from "./lastNote";
 import { useKeepOffline } from "../offline/keepOffline";
+import { useVaultMenu, type VaultSheet } from "./vaultMenu";
 
 const PublishDialog = lazy(() => import("./PublishDialog"));
 
@@ -297,7 +287,7 @@ export const trashItem = (asks: boolean, onSelect: () => void, place: Place): Me
 export type DeleteSubject = { kind: "note"; path: string } | { kind: "attachment"; path: string; version: string };
 
 /** A sheet of the vault's that opens over the tree: from its menu, or the archive from its entry below the tree. */
-export type VaultSheet = { kind: "trash" | "activity" | "checkpoints" | "archive"; vault: string };
+export type { VaultSheet } from "./vaultMenu";
 
 /**
  * The menu of a note or attachment, which copying gives entries at any level. An attachment moves as one (its extension
@@ -622,26 +612,13 @@ export default function TreeDrawer(props: {
   const notKept = offline && tree.isError;
   const navigate = useNavigate();
   const vaults = useVaults();
-  const providers = useEmbeddingProviders();
-  const [choosingEmbeddings, setChoosingEmbeddings] = useState(false);
-  const [connecting, setConnecting] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const [sharing, setSharing] = useState(false);
-  const [member, setMember] = useState(false);
   const [askingPin, setAskingPin] = useState(false);
-  const [deletingVault, setDeletingVault] = useState<string | null>(null);
-  const [renamingVault, setRenamingVault] = useState<string | null>(null);
-  const [leaving, setLeaving] = useState<{ vault: string; membership: string } | null>(null);
   const sidebar = useSidebarWidth();
   const [resizing, setResizing] = useState(false);
   const active = vaults.data?.find((v) => v.name === activeVault);
   const keepOffline = useKeepOffline(active?.id);
-  const membership = active?.membership;
-  const embeddings = active?.embeddings;
-  const curl = useCurlEnabled();
   // Offline after a reload, before the list is in, what the copy knows of the vault (`useLevel`), as the note's menu.
   const level = useLevel(activeVault);
-  const createBoard = useBoardAction(activeVault ?? "");
   const trashFolder = useTrashFolder();
   // Her own vault's alone: a member is told nothing of marks, nor offered publishing (publish spec §3.10).
   const ownVault = !!active && active.owner == null && level === "owner";
@@ -692,20 +669,7 @@ export default function TreeDrawer(props: {
     () =>
       useDiscreet.subscribe((s, previous) => {
         if (s.gone === previous.gone && s.names === previous.names) return;
-        setRenamingVault((vault) => (goneVault(s, vault) ? null : vault));
-        setDeletingVault((vault) => (goneVault(s, vault) ? null : vault));
-        setLeaving((left) => (goneVault(s, left?.vault) ? null : left));
         setPublishing((path) => (path && goneVault(s, vaultOf(path)) ? null : path));
-        // The dialogs of the active vault: as the hide begins it is still the one being hidden (the drawer then moves to
-        // an ordinary vault, and an open dialog would carry on with that one instead).
-        const active = useEditor.getState().activeVault;
-        if (active && s.gone.has(active) && !previous.gone.has(active)) {
-          setSharing(false);
-          setMember(false);
-          setConnecting(false);
-          setExporting(false);
-          setChoosingEmbeddings(false);
-        }
       }),
     [],
   );
@@ -773,14 +737,6 @@ export default function TreeDrawer(props: {
     setOverlay("none");
     navigate("/recent");
   };
-  const openGallery = (vault: string) => {
-    setOverlay("none");
-    navigate(galleryUrl(vault));
-  };
-  const openFetchLog = (vault: string) => {
-    setOverlay("none");
-    navigate(fetchLogUrl(vault));
-  };
   /** A note opens as the note; an attachment in the lightbox, which pages through its folder's attachments. */
   const openEntry = (path: string, fileKind: FileKind) => {
     if (!docked) setOverlay("none");
@@ -789,69 +745,16 @@ export default function TreeDrawer(props: {
     const paths = folder?.notes.filter((n) => fileKindOfEntry(n) !== "note").map((n) => n.path) ?? [path];
     navigate(viewUrl(path), { state: { paths } satisfies LightboxState });
   };
-  // Offered only where the admin set up an external provider: otherwise there is nothing to choose. Like pairing a
-  // device with a vault shared with her, which comes later, it is the owner's alone; making a board wants `maintain`.
-  const owner = level === "owner";
-  // While the discreet vaults are shown, an amber frame around the sidebar (spec §3.7), and the mark in the vault's menu.
+  // While the discreet vaults are shown, an amber frame around the sidebar (spec §3.7).
   const revealed = useRevealed();
-  const markDiscreet = useMarkDiscreet();
   // The active vault's share of What's on, on its Calendar.
   const share = useBadge().vaults.get(activeVault ?? "");
-  // The vault menu's fixed part (UX package spec §3), in its blocks: open, share, organise, danger. Offline, all of the
-  // vault's own entries but the gallery need a connection (offline mode design §3).
-  const root = tree.data?.root.path;
-  const vaultItems: MenuItem[] = activeVault
-    ? [
-        ...(root && atLeast(level, "write")
-          ? [
-              entry("vault.upload", () => useEditor.getState().openUpload(root), { needsConnection: true }),
-              // Only where the browser opens a camera: on a desktop it would open the file chooser, as Upload… does.
-              ...(isPhone() ? [entry("folder.photo", () => folderActions.onPhoto(root), { group: "open", needsConnection: true })] : []),
-            ]
-          : []),
-        entry("vault.gallery", () => openGallery(activeVault)),
-        ...(owner && embeddings && providers.data?.some((p) => p.external) ? [entry("vault.semantic-search", () => setChoosingEmbeddings(true), { needsConnection: true })] : []),
-        entry("vault.trash", () => onVaultSheet({ kind: "trash", vault: activeVault }), { needsConnection: true }),
-        // Until the History hub takes them in (spec §4).
-        entry("vault.activity", () => onVaultSheet({ kind: "activity", vault: activeVault }), { needsConnection: true }),
-        entry("vault.checkpoints", () => onVaultSheet({ kind: "checkpoints", vault: activeVault }), { needsConnection: true }),
-        // Every member may open it: the server shows the owner and maintainers every entry, a member her own.
-        ...(curl ? [entry("vault.fetch-log", () => openFetchLog(activeVault), { needsConnection: true })] : []),
-        // The board itself is a view of the toolbar's; making one wants `maintain`.
-        ...(!hasBoard && atLeast(level, "maintain")
-          ? [entry("vault.create-board", () => createBoard.mutate({ kind: "create" }, { onSuccess: () => openBoard(activeVault) }), { needsConnection: true })]
-          : []),
-        ...(owner ? [entry("vault.share", () => setSharing(true), { needsConnection: true })] : []),
-        // Her side of a vault shared with her: owner, role, provider, her name for it, and leaving.
-        ...(membership ? [entry("vault.shared-with-you", () => setMember(true), { needsConnection: true })] : []),
-        entry("vault.connect-obsidian", () => setConnecting(true), { needsConnection: true }),
-        ...keepOffline("").map((item) => ({ ...item, group: "share" })),
-        // Only in the mode, as the switch in Settings: outside it the menu tells nothing.
-        ...(revealed && active && active.kind !== "skills"
-          ? [
-              {
-                label: "Discreet",
-                icon: EyeOff,
-                group: "share",
-                checked: !!active.discreet,
-                disabled: markDiscreet.isPending,
-                needsConnection: true,
-                onSelect: () => {
-                  const next = !active.discreet;
-                  markDiscreet.mutate({ vault: active.name, discreet: next }, { onSuccess: () => copied.say(next ? "Marked as discreet" : "No longer discreet") });
-                },
-              },
-            ]
-          : []),
-        entry("vault.export", () => setExporting(true), { needsConnection: true }),
-        // Held as chosen: the rename changes the active vault before the dialog closes.
-        ...(owner ? [entry("vault.rename", () => setRenamingVault(activeVault), { needsConnection: true })] : []),
-        // The dialog Settings has, with the name typed and the password.
-        ...(owner ? [entry("vault.delete", () => setDeletingVault(activeVault), { needsConnection: true })] : []),
-        // A member's way out. Held as chosen: leaving forgets the active vault before the dialog closes.
-        ...(membership ? [entry("vault.leave", () => setLeaving({ vault: activeVault, membership }), { needsConnection: true })] : []),
-      ]
-    : [];
+  const vaultMenu = useVaultMenu(activeVault, {
+    onVaultSheet,
+    say: copied.say,
+    // Only where the browser opens a camera: on a desktop it would open the file chooser, as Upload… does.
+    photo: isPhone() ? folderActions.onPhoto : undefined,
+  });
 
   // F2 and Del on a file's row, as in file managers (UX package spec §10.1): Rename or move… and Move to trash, where
   // its menu offers them. Not on the row's ⋯, whose keys are the menu's.
@@ -877,19 +780,14 @@ export default function TreeDrawer(props: {
           <h2 tabIndex={-1} data-autofocus={docked ? undefined : true} className="mt-0.5 truncate text-[22px] font-bold text-text focus:outline-none">{activeVault ?? "No vault yet"}</h2>
         </div>
       </div>
-      {createBoard.isError && (
+      {vaultMenu.error != null && (
         <div className="flex-none px-[18px] pb-2.5">
-          <FormError>{errorText(createBoard.error)}</FormError>
+          <FormError>{errorText(vaultMenu.error)}</FormError>
         </div>
       )}
       {marking.error && (
         <div className="flex-none px-[18px] pb-2.5">
           <FormError>{errorText(marking.error)}</FormError>
-        </div>
-      )}
-      {markDiscreet.isError && (
-        <div className="flex-none px-[18px] pb-2.5">
-          <FormError>{errorText(markDiscreet.error)}</FormError>
         </div>
       )}
       {copied.status}
@@ -904,7 +802,7 @@ export default function TreeDrawer(props: {
           onRecent={openRecent}
           calendar={{ open: () => openCalendar(activeVault), share }}
           board={hasBoard ? () => openBoard(activeVault) : null}
-          menu={vaultItems}
+          menu={vaultMenu.items}
           flags={flagsInUse}
           search={search}
           onSearch={setSearch}
@@ -977,7 +875,7 @@ export default function TreeDrawer(props: {
 
       <div className="flex flex-none flex-col gap-2.5 border-t border-line px-3 pt-3 pb-[max(20px,env(safe-area-inset-bottom))]">
         {revealed && <DiscreetPill />}
-        <VaultSwitcher onNewVault={onNewVault} onRename={() => setMember(true)} onMoreVaults={() => setAskingPin(true)} />
+        <VaultSwitcher onNewVault={onNewVault} onRename={vaultMenu.openMember} onMoreVaults={() => setAskingPin(true)} />
         <AccountRow />
       </div>
       {revealed && <DiscreetFrame />}
@@ -1000,8 +898,7 @@ export default function TreeDrawer(props: {
           e.target.value = "";
         }}
       />
-      {sharing && activeVault && <AccessList vault={activeVault} onClose={() => setSharing(false)} />}
-      {member && activeVault && <MemberPanel vault={activeVault} onClose={() => setMember(false)} />}
+      {vaultMenu.dialogs}
       {askingPin && (
         <PinDialog
           onClose={() => setAskingPin(false)}
@@ -1011,10 +908,6 @@ export default function TreeDrawer(props: {
           }}
         />
       )}
-      {renamingVault && <RenameVaultDialog vault={renamingVault} onClose={() => setRenamingVault(null)} />}
-      {deletingVault && <DeleteVaultDialog vault={deletingVault} onClose={() => setDeletingVault(null)} />}
-      {leaving && <LeaveVaultDialog vault={leaving.vault} membership={leaving.membership} onClose={() => setLeaving(null)} />}
-      {connecting && activeVault && <ConnectObsidianDialog vault={activeVault} onClose={() => setConnecting(false)} />}
       {marking.question}
       {publishing && (
         <LoadBoundary fallback={<LoadFailedSheet onClose={() => setPublishing(null)} />}>
@@ -1022,18 +915,6 @@ export default function TreeDrawer(props: {
             <PublishDialog path={publishing} onClose={() => setPublishing(null)} />
           </Suspense>
         </LoadBoundary>
-      )}
-      {exporting && activeVault && (
-        <ExportConfirm title={`Export ${activeVault}?`} href={exportUrl([activeVault])} onClose={() => setExporting(false)} />
-      )}
-      {choosingEmbeddings && activeVault && embeddings && providers.data && (
-        <EmbeddingsDialog
-          vault={activeVault}
-          current={embeddings}
-          providers={providers.data}
-          members={Number(active?.members ?? 0)}
-          onClose={() => setChoosingEmbeddings(false)}
-        />
       )}
     </>
   );

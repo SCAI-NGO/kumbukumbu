@@ -6,21 +6,9 @@ import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
 import { fakeApi, json, renderApp, user } from "../test/app";
 
-const rect = (r: Partial<DOMRect>) => ({ x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, toJSON() {}, ...r }) as DOMRect;
-const DOCK_BUTTON = { top: 740, bottom: 788, left: 880, right: 928 };
-const CARET = { left: 300, top: 200, bottom: 226 };
-const MENU = { width: 192, height: 300 };
-
 beforeEach(() => {
   vi.stubGlobal("innerHeight", 800);
   vi.stubGlobal("innerWidth", 1000);
-  // jsdom has no layout: the dock's ⋯ sits at the bottom right, the caret's mark where the test says.
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    if (this.getAttribute("aria-label") === "Note actions" && this.closest("nav")) return rect(DOCK_BUTTON);
-    if (this.getAttribute("role") === "menu") return rect(MENU);
-    if (this.dataset.caret !== undefined) return rect(CARET);
-    return rect({});
-  });
 });
 
 afterEach(() => {
@@ -51,7 +39,9 @@ function server() {
   });
 }
 
-const pointMenu = () => screen.queryAllByRole("menu", { name: "Note actions" })[0] ?? null;
+const palette = () => screen.queryByRole("dialog", { name: "Favourites and commands" });
+/** The breadcrumb in the palette's field: where it stands. */
+const crumbs = () => within(screen.getByRole("navigation", { name: "Palette level" })).getAllByRole("button").map((b) => b.textContent);
 const shiftF10 = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "F10", code: "F10", shiftKey: true });
 
 async function readNote() {
@@ -69,71 +59,62 @@ async function writeNote() {
   return (await screen.findByRole("textbox", { name: "Markdown source" })) as HTMLTextAreaElement;
 }
 
-describe("the note's menu from the keyboard", () => {
-  it("shift_f10_in_read_mode_opens_the_note_menu_at_the_dock_button", async () => {
+describe("the note's menu from the keyboard (UX package spec §9.2)", () => {
+  it("shift_f10_opens_the_palette_at_the_note_level", async () => {
     await readNote();
     expect(shiftF10()).toBe(false);
-    const menu = await screen.findByRole("menu", { name: "Note actions" });
-    // Where the dock's own menu opens: above the button, ending at its right edge.
-    expect(menu.style.top).toBe(`${DOCK_BUTTON.top - 8 - MENU.height}px`);
-    expect(menu.style.left).toBe(`${DOCK_BUTTON.right - MENU.width}px`);
-    expect(within(menu).getAllByRole("menuitem")[0]).toHaveFocus();
-    expect(within(menu).getByRole("menuitem", { name: "Find in note" })).toBeInTheDocument();
-  });
-
-  it("in_read_mode_it_ends_at_the_dock_button_even_with_room_to_the_right", async () => {
-    // A wide window: room to the button's right, where a menu from its right edge would open.
-    vi.stubGlobal("innerWidth", 1280);
-    await readNote();
-    shiftF10();
-    const menu = await screen.findByRole("menu", { name: "Note actions" });
-    expect(menu.style.left).toBe(`${DOCK_BUTTON.right - MENU.width}px`);
+    await screen.findByRole("dialog", { name: "Favourites and commands" });
+    expect(crumbs()).toEqual(["Kumbu²", "Work", "inbox"]);
+    expect(within(palette()!).getByRole("group", { name: "View" })).toBeInTheDocument();
+    expect(within(palette()!).getByRole("option", { name: "Find in note, inbox" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox")).toHaveFocus();
   });
 
   it("context_menu_key_too", async () => {
     await readNote();
     expect(fireEvent.keyDown(document.body, { key: "ContextMenu", code: "ContextMenu" })).toBe(false);
-    await screen.findByRole("menu", { name: "Note actions" });
+    await screen.findByRole("dialog", { name: "Favourites and commands" });
+    expect(crumbs()).toEqual(["Kumbu²", "Work", "inbox"]);
   });
 
-  it("shift_f10_in_write_mode_opens_at_the_caret", async () => {
-    const source = await writeNote();
-    source.setSelectionRange(5, 5);
-    expect(shiftF10()).toBe(false);
-    const menu = await screen.findByRole("menu", { name: "Note actions" });
-    // Below the caret's line, from where it stands.
-    expect(menu.style.left).toBe(`${CARET.left}px`);
-    expect(menu.style.top).toBe(`${CARET.bottom + 4}px`);
+  it("backspace_on_the_empty_field_climbs_to_the_vault_then_the_top", async () => {
+    await readNote();
+    shiftF10();
+    await screen.findByRole("dialog", { name: "Favourites and commands" });
+    await userEvent.keyboard("{Backspace}");
+    expect(crumbs()).toEqual(["Kumbu²", "Work"]);
+    expect(within(palette()!).getByRole("group", { name: "Notes in Work" })).toBeInTheDocument();
+    await userEvent.keyboard("{Backspace}");
+    expect(crumbs()).toEqual(["Kumbu²"]);
+    // Ctrl+P after it opens at the top again.
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(palette()).not.toBeInTheDocument());
+    fireEvent.keyDown(document.body, { key: "p", code: "KeyP", ctrlKey: true });
+    await screen.findByRole("dialog", { name: "Favourites and commands" });
+    expect(crumbs()).toEqual(["Kumbu²"]);
   });
 
   it("esc_returns_focus_to_the_editor_at_the_same_caret", async () => {
     const source = await writeNote();
     source.setSelectionRange(5, 5);
     shiftF10();
-    const menu = await screen.findByRole("menu", { name: "Note actions" });
+    await screen.findByRole("dialog", { name: "Favourites and commands" });
     expect(source).not.toHaveFocus();
     await userEvent.keyboard("{Escape}");
-    expect(menu).not.toBeInTheDocument();
+    await waitFor(() => expect(palette()).not.toBeInTheDocument());
     expect(source).toHaveFocus();
     expect(source.selectionStart).toBe(5);
-    // Still Write mode: Escape closed the menu only.
+    // Still Write mode: Escape closed the palette only.
     expect(useEditor.getState().mode).toBe("write");
   });
 
-  it("not_over_a_dialog_or_the_palette", async () => {
+  it("not_over_a_dialog_or_another_menu", async () => {
     await readNote();
-    act(() => useEditor.getState().setOverlay("palette"));
-    await screen.findByRole("dialog");
-    shiftF10();
-    expect(pointMenu()).toBeNull();
-    act(() => useEditor.getState().setOverlay("none"));
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-
     // Nor while another menu is open: the dock's own.
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
     expect(screen.getAllByRole("menu")).toHaveLength(1);
     shiftF10();
-    expect(screen.getAllByRole("menu")).toHaveLength(1);
+    expect(palette()).toBeNull();
     await userEvent.keyboard("{Escape}");
 
     // Nor over a dialog the menu opened.
@@ -141,7 +122,7 @@ describe("the note's menu from the keyboard", () => {
     await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move…" }));
     await screen.findByRole("dialog");
     shiftF10();
-    expect(pointMenu()).toBeNull();
+    expect(palette()).toBeNull();
   });
 
   it("nothing_without_an_open_note", async () => {
@@ -149,23 +130,23 @@ describe("the note's menu from the keyboard", () => {
     renderApp({ pathname: "/", state: { overview: true } });
     await screen.findByRole("navigation", { name: "Vault actions" });
     expect(shiftF10()).toBe(true);
-    expect(screen.queryByRole("menu")).toBeNull();
+    expect(palette()).toBeNull();
   });
 
   it("items_fit_the_mode", async () => {
     await writeNote();
     shiftF10();
-    const menu = await screen.findByRole("menu", { name: "Note actions" });
-    const labels = within(menu).getAllByRole("menuitem").map((item) => item.textContent);
-    expect(labels).toContain("Duplicate");
-    expect(labels).not.toContain("Find in note");
-    expect(labels).not.toContain("Note history…");
+    await screen.findByRole("dialog", { name: "Favourites and commands" });
+    const labels = within(palette()!).getAllByRole("option").map((o) => o.getAttribute("aria-label"));
+    expect(labels).toContain("Duplicate, inbox");
+    expect(labels).not.toContain("Find in note, inbox");
+    expect(labels).not.toContain("Note history…, inbox");
   });
 
   it("the_browser_menu_after_the_key_is_kept_away_but_not_a_later_right_click", async () => {
     await readNote();
     fireEvent.keyDown(document.body, { key: "ContextMenu", code: "ContextMenu" });
-    await screen.findByRole("menu", { name: "Note actions" });
+    await screen.findByRole("dialog", { name: "Favourites and commands" });
     vi.useFakeTimers();
     // Windows raises the browser's menu after the key's keyup.
     fireEvent.keyUp(document.activeElement!, { key: "ContextMenu", code: "ContextMenu" });
@@ -174,11 +155,11 @@ describe("the note's menu from the keyboard", () => {
     expect(fireEvent.contextMenu(document.body, { button: 2 })).toBe(true);
   });
 
-  it("the_key_held_down_keeps_the_browser_menu_away_while_ours_is_open", async () => {
+  it("the_key_held_down_keeps_the_browser_menu_away_while_the_palette_is_open", async () => {
     await readNote();
     shiftF10();
-    await screen.findByRole("menu", { name: "Note actions" });
+    await screen.findByRole("dialog", { name: "Favourites and commands" });
     expect(fireEvent.keyDown(document.activeElement!, { key: "F10", code: "F10", shiftKey: true, repeat: true })).toBe(false);
-    expect(screen.getAllByRole("menu")).toHaveLength(1);
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
   });
 });
