@@ -338,6 +338,14 @@ The same `DataItem`s with the same search and filters, as a table with sortable 
 
 **Decision (2026-12-04).** `ListView` comes right after the palette and before the History hub, Recent changes, Share and Access, so those are built on it from the start; the four lists of §10.5 move onto it in the pull request after. "Every other list" is migrated as it is touched, not in 0.9.0.
 
+**Decisions in the build (PR 8).**
+
+- `actions` are the menu's own entries (`MenuItem`, from the command registry), not a second `Action` shape: the row's "⋯" is the same `Menu` every other "⋯" is, so it gets its blocks, switches and offline dimming for free.
+- A destructive action has a field of its own, `removal` (its label, its consequence, what it runs), shown as the quiet icon and confirmed inline; one per item is all §10.5 asks for.
+- A status chip is offered only where choosing it leaves something out: with every item "Changed", a "Changed" chip filters nothing (§0.12).
+- The search ranks with the palette's `titleRank`, so a list and the palette answer the same query alike; meta, tags and `searchText` rank after every title match.
+- The rows are a list of focusable items, not a grid: ↑↓ move between rows, Tab reaches the buttons within one. Shift+F10 and the context key open its "⋯".
+
 ---
 
 ## 11. Settings restructure (first block)
