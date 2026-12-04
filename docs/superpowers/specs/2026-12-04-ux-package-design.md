@@ -218,6 +218,15 @@ Changes apply right away. Agents connect via Agent access…
 - The list grouped by time: "Today", "Yesterday", "Last week", … as small mono headers. Each row: icon · title · `path` · who; the vault as a chip on the right.
 - Empty state: "Nothing changed here lately."
 
+### Decisions in the build (PR 11)
+
+- **One vault at a time.** "Only the selected chip is filled" reads as a single choice: All vaults, or one vault, which sends every other vault the answer listed as `skip`. Pressed again, a vault lets go and All vaults is chosen. The earlier chips that switched several vaults off each are gone; nobody reached for "all but two" that the search and the History hub's Changes don't serve better.
+- **Any flag goes from these two lists.** The swatch row has no "any"; the tree's Find by name keeps Any flag, where it finds what is marked at all. Changes in the History hub takes the same row and the same time headers, so the two lists read alike.
+- **The 500 newest, paged by the list.** The page asks the server for its maximum (500) and ListView pages through them 50 at a time, as Changes does; "Show more" goes. Older changes are a search away.
+- **Time headers:** Today and Yesterday by the calendar, then Last week (7 days back), Last month (30 days), Older. Each row still says how long ago, as a header covers a span.
+- **A row opens with Open** (and Enter on the row), as everywhere on ListView; the title is no link any more.
+- **Help says what it is**, in words, its title naming the keyboard shortcuts it shows for now.
+
 ---
 
 ## 8. Settings › Access and "Agent access…"
