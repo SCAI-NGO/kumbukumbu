@@ -89,7 +89,7 @@ public sealed class AttachmentStoreTests(MongoFixture fixture)
         Assert.NotNull(read);
         Assert.Equal(attachment with { History = [] }, read with { History = [] });
         Assert.Equal(attachment.History, read.History);
-        Assert.Equal([P("/Work/Screens/shot.png")], (await later.ListAttachmentsUnderAsync(P("/Work/Screens"), Ct)).Select(a => a.Path));
+        Assert.Equal([P("/Work/Screens/.vaultkeep"), P("/Work/Screens/shot.png")], (await later.ListAttachmentsUnderAsync(P("/Work/Screens"), Ct)).Select(a => a.Path).OrderBy(p => p.Value, StringComparer.Ordinal));
         Assert.Empty(await later.ListAttachmentsUnderAsync(P("/Work/Other"), Ct));
         Assert.Equal(bytes, await ReadBlobAsync(later, read.Current.BlobId));
         Assert.Equal(older, await ReadBlobAsync(later, read.History[0].State.BlobId));
@@ -242,7 +242,7 @@ public sealed class AttachmentStoreTests(MongoFixture fixture)
         var (world, catalog, store) = await WorldAsync();
         var bytes = Png(5000);
         var a = await CreateAsync(store, "/Work/a.png", bytes);
-        var b = await CreateAsync(store, "/Work/Copy/b.png", bytes.ToArray());
+        var b = await CreateAsync(store, "/Work/b-copy.png", bytes.ToArray());
         Assert.Equal(a.Current.BlobId, b.Current.BlobId);
         Assert.Equal(1, await Raw(world, "blobs").CountDocumentsAsync(FilterDefinition<BsonDocument>.Empty, cancellationToken: Ct));
 
@@ -553,9 +553,11 @@ public sealed class AttachmentStoreTests(MongoFixture fixture)
         Assert.Null(await store.GetAttachmentAsync(P("/Work/v1.2"), Ct));
         Assert.Null(await store.GetAsync(P("/Work/Makefile/x.md"), Ct));
 
-        // The folder emptied in the same batch makes room.
+        // The folder stays while its marker does (ADR 0072): removed in the same batch with what it holds, it makes room.
         var note = (await store.GetAsync(P("/Work/v1.2/notes.md"), Ct))!;
-        Assert.Empty(await store.TryCommitAsync(new NoteBatch { Trashes = { note }, AttachmentCreates = { onFolder } }, Writers.Dev, WriterRef.Server, T0, Ct));
+        Assert.Equal([P("/Work/v1.2")], await store.TryCommitAsync(new NoteBatch { Trashes = { note }, AttachmentCreates = { onFolder } }, Writers.Dev, WriterRef.Server, T0, Ct));
+        var marker = (await store.GetAttachmentAsync(P("/Work/v1.2/.vaultkeep"), Ct))!;
+        Assert.Empty(await store.TryCommitAsync(new NoteBatch { Trashes = { note }, AttachmentTrashes = { marker }, AttachmentCreates = { onFolder } }, Writers.Dev, WriterRef.Server, T0, Ct));
     }
 
     [Fact]

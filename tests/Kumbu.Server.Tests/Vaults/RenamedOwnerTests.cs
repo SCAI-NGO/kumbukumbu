@@ -924,7 +924,7 @@ public sealed class RenamedOwnerTests(KumbuAppFactory app)
 
         var withFiles = (await GetAsync(w, "/api/vaults/Garten/versions?attachments=1", bearer)).Json;
         Assert.Equal(
-            ["/Garten/Bilder/a.png", "/Garten/plan.md", "/Garten/x.pdf"],
+            ["/Garten/Bilder/.vaultkeep", "/Garten/Bilder/a.png", "/Garten/plan.md", "/Garten/x.pdf"],
             withFiles["notes"]!.AsArray().Select(n => n!["path"]!.GetValue<string>()).Order(StringComparer.Ordinal));
         Assert.Equal(StateOf(withFiles), withFiles["state"]!.GetValue<string>());
 

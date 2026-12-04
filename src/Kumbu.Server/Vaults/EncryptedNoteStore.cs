@@ -184,13 +184,20 @@ public sealed class EncryptedNoteStore(
         var vault = a.Vault;
         note = Stored(a, note);
         note = note with { Authorship = Authorship.After(null, note) };
-        return await WriteAsync(vault, [note.Path], async session =>
+        await PutMarkerBlobAsync(a, [note.Path], ct);
+        var paths = new List<VaultPath> { note.Path };
+        return await WriteAsync(vault, paths, async session =>
         {
             var id = ObjectId.GenerateNewId();
             WriterRef.RequireStorable(note.Ref);
             if (Clash(vault, [], [note.Path]) is not null) return null;
             if (!await InsertNoteAsync(session, vault, id, note, ct)) return null;
-            return () => vault.Notes = vault.Notes.SetItem(note.Path, (id, note));
+            if (await InsertMarkersAsync(session, vault, [], [note.Path], note.LastWriter, note.Ref, note.LastWriteAt, note.Changeset, paths, ct) is not { } marked) return null;
+            return () =>
+            {
+                vault.Notes = vault.Notes.SetItem(note.Path, (id, note));
+                marked();
+            };
         }, ct, adding: Bytes(note.Content));
     }
 
@@ -254,6 +261,7 @@ public sealed class EncryptedNoteStore(
             throw new InvalidOperationException("A binary file inside a skill's folder; nothing was written.");
         }
 
+        await PutMarkerBlobAsync(access, Placed(batch), ct);
         VaultPath? conflict = null;
         IReadOnlyList<ObjectId> withdrawn = [];
         var written = await WriteAsync(vault, paths, async session =>
@@ -384,12 +392,12 @@ public sealed class EncryptedNoteStore(
                 });
             }
 
-            var placed = batch.Creates.Select(c => c.Path).Concat(batch.AttachmentCreates.Select(c => c.Path))
-                .Concat(batch.AttachmentRestores.Select(r => r.Restored.Path))
-                .Concat(batch.Moves.Select(m => m.Target.Path)).Concat(batch.AttachmentMoves.Select(m => m.Target.Path)).ToList();
+            var placed = Placed(batch);
             var leaving = batch.Trashes.Select(t => t.Path).Concat(batch.AttachmentTrashes.Select(t => t.Path))
-                .Concat(batch.Moves.Select(m => m.Current.Path)).Concat(batch.AttachmentMoves.Select(m => m.Current.Path));
+                .Concat(batch.Moves.Select(m => m.Current.Path)).Concat(batch.AttachmentMoves.Select(m => m.Current.Path)).ToList();
             if (Clash(vault, leaving, placed) is { } clash) return Refuse(clash);
+            if (await InsertMarkersAsync(session, vault, leaving, placed, by, byRef, at, batch.Changeset, paths, ct) is not { } marked) return Refuse(placed[0]);
+            apply.Add(marked);
 
             await RequireBlobsAsync(session, vault, NamedBlobs(batch), ct);
             withdrawn = await FollowAsync(session, access, batch, by, byRef, at, ct);
@@ -451,6 +459,59 @@ public sealed class EncryptedNoteStore(
         stored.ExceptWith(leaving);
         stored.UnionWith(placed);
         return FileOrFolder.Clash(placed, stored);
+    }
+
+    /// <summary>Where the batch puts a note or a file: what it creates, restores and moves to.</summary>
+    private static List<VaultPath> Placed(NoteBatch batch) =>
+    [
+        .. batch.Creates.Select(c => c.Path), .. batch.AttachmentCreates.Select(c => c.Path), .. batch.AttachmentRestores.Select(r => r.Restored.Path),
+        .. batch.Moves.Select(m => m.Target.Path), .. batch.AttachmentMoves.Select(m => m.Target.Path),
+    ];
+
+    /// <summary>
+    /// The folders of <paramref name="placed"/> that hold no marker once <paramref name="leaving"/> has left (ADR 0072):
+    /// every folder holds one, written wherever a folder comes into being, so that it stays when its last file leaves.
+    /// A marker the write places itself is its folder's.
+    /// </summary>
+    private static List<VaultPath> UnmarkedFolders(UnlockedVault vault, IEnumerable<VaultPath> leaving, IEnumerable<VaultPath> placed)
+    {
+        var placing = placed.ToHashSet();
+        var gone = leaving.Where(FolderMarker.Is).ToHashSet();
+        return [.. placing.SelectMany(FileOrFolder.FoldersAbove).Distinct()
+            .Where(f => FolderMarker.In(f) is var m && !placing.Contains(m) && (!vault.Attachments.ContainsKey(m) || gone.Contains(m)))];
+    }
+
+    /// <summary>The bytes of a marker (none) put before a write that will need one, as every blob is put before the
+    /// transaction that names it; the transaction looks for the markers its folders need again, under the gate.</summary>
+    private async Task PutMarkerBlobAsync(VaultAccess access, IEnumerable<VaultPath> placed, CancellationToken ct)
+    {
+        if (UnmarkedFolders(access.Vault, [], placed).Count > 0) await PutBlobAsync(access.Name, ReadOnlyMemory<byte>.Empty, ct);
+    }
+
+    /// <summary>
+    /// In the write's transaction, under the vault's gate: a marker for every folder of <paramref name="placed"/> that
+    /// holds none, written as the write's own, its paths added to <paramref name="paths"/> so that the change record has
+    /// them. What to change in the working set once the transaction committed, or null if a marker's path was taken.
+    /// </summary>
+    private async Task<Action?> InsertMarkersAsync(
+        IClientSessionHandle session, UnlockedVault vault, IEnumerable<VaultPath> leaving, IEnumerable<VaultPath> placed,
+        string by, WriterRef? byRef, DateTime at, Changeset? changeset, List<VaultPath> paths, CancellationToken ct)
+    {
+        var folders = UnmarkedFolders(vault, leaving, placed);
+        if (folders.Count == 0) return () => { };
+        var blob = Convert.ToBase64String(vault.BlobId([]));
+        var markers = new List<(ObjectId Id, StoredAttachment Marker)>();
+        foreach (var folder in folders)
+        {
+            var marker = new StoredAttachment(FolderMarker.In(folder), FolderMarker.State(blob), 1, by, at, [], changeset, byRef);
+            var id = ObjectId.GenerateNewId();
+            if (!await InsertAttachmentAsync(session, vault, id, marker, ct)) return null;
+            markers.Add((id, marker));
+        }
+
+        await RequireBlobsAsync(session, vault, [(markers[0].Marker.Path, blob)], ct);
+        paths.AddRange(markers.Select(m => m.Marker.Path));
+        return () => vault.Attachments = vault.Attachments.SetItems(markers.Select(m => KeyValuePair.Create(m.Marker.Path, m)));
     }
 
     /// <summary>
@@ -1387,7 +1448,9 @@ public sealed class EncryptedNoteStore(
         // The entry's size as the working set has it now, for the quota's check; the transaction reads it again.
         var adding = vault.Trash.Where(t => t.Trashed.Note.Path == path && (version is null || t.Trashed.Note.Version == version))
             .Select(t => Bytes(t.Trashed.Note.Content)).DefaultIfEmpty(0).Max();
-        var written = await WriteAsync(vault, [path], async session =>
+        await PutMarkerBlobAsync(access, [path], ct);
+        var paths = new List<VaultPath> { path };
+        var written = await WriteAsync(vault, paths, async session =>
         {
             var latest = vault.Trash
                 .Where(t => t.Trashed.Note.Path == path && (version is null || t.Trashed.Note.Version == version))
@@ -1404,10 +1467,12 @@ public sealed class EncryptedNoteStore(
             if (!await InsertNoteAsync(session, vault, id, restored, ct)) return null;
             var removed = await catalog.Trash.DeleteOneAsync(session, F.Eq(d => d.Id, latest.Id) & F.Eq(d => d.PathId, vault.PathId(path)), cancellationToken: ct);
             if (removed.DeletedCount == 0) return null;
+            if (await InsertMarkersAsync(session, vault, [], [path], writer, reference, at, changeset, paths, ct) is not { } marked) return null;
             return () =>
             {
                 vault.Notes = vault.Notes.SetItem(path, (id, restored));
                 vault.Trash = vault.Trash.Remove(latest);
+                marked();
             };
         }, ct, adding);
         return written ? Shown(access, restored!) : null;
@@ -1713,7 +1778,39 @@ public sealed class EncryptedNoteStore(
         }
 
         _byId = byName.Values.ToDictionary(a => a.Id, StringComparer.Ordinal);
-        return _vaults = byName;
+        _vaults = byName;
+        foreach (var access in byName.Values) await KeepFoldersAsync(access, ct);
+        return byName;
+    }
+
+    /// <summary>
+    /// The markers the folders of a vault written before every folder held one lack (ADR 0072), written by the server
+    /// once the vault is opened: looked for once per unlock, and idempotent, since it writes only what is missing, under
+    /// the gate. A vault that takes no write now (busy, read-only, gone) is looked at again on the next request.
+    /// </summary>
+    private async Task KeepFoldersAsync(VaultAccess access, CancellationToken ct)
+    {
+        var vault = access.Vault;
+        if (vault.Pending || vault.FoldersKept) return;
+        try
+        {
+            if (UnmarkedFolders(vault, [], [.. vault.Notes.Keys, .. vault.Attachments.Keys]).Count > 0)
+            {
+                await PutBlobAsync(access.Name, ReadOnlyMemory<byte>.Empty, ct);
+                var paths = new List<VaultPath>();
+                var written = await UnderGateAsync(
+                    vault, paths,
+                    session => InsertMarkersAsync(session, vault, [], [.. vault.Notes.Keys, .. vault.Attachments.Keys], Writers.Seed, WriterRef.Server, catalog.Now, null, paths, ct),
+                    access, null, ct);
+                if (!written) return;
+            }
+
+            vault.FoldersKept = true;
+        }
+        catch (Exception e) when (e is VaultUnavailableException or VaultDeletedException or VaultReadOnlyException or MongoException)
+        {
+            // Not now: the next request looks again.
+        }
     }
 
     /// <summary>A path of the vault as the caller sees it, for what the store says about it.</summary>

@@ -16,6 +16,11 @@ public static class StoreAttachments
     public static async Task<IReadOnlyList<StoredAttachment>> UnderAsync(INoteReader notes, VaultPath folder, CancellationToken ct) =>
         notes is IAttachmentStore store ? await store.ListAttachmentsUnderAsync(folder, ct) : [];
 
+    /// <summary>The files below <paramref name="folder"/>, without the folders' markers: what a skill, a publication or
+    /// a count of files holds (every folder holds a marker, ADR 0072).</summary>
+    public static async Task<IReadOnlyList<StoredAttachment>> FilesUnderAsync(INoteReader notes, VaultPath folder, CancellationToken ct) =>
+        [.. (await UnderAsync(notes, folder, ct)).Where(a => !FolderMarker.Is(a.Path))];
+
     /// <summary>The paths of the attachments below <paramref name="folder"/>; null if the reader can't tell, so links to
     /// attachments can't be resolved.</summary>
     public static async Task<IReadOnlyList<VaultPath>?> PathsUnderAsync(INoteReader notes, VaultPath folder, CancellationToken ct) =>

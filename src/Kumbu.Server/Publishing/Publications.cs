@@ -768,7 +768,7 @@ internal sealed partial class Publications(VaultCatalog catalog, PublicationStor
                 if (await notes.GetAsync(path, ct) is { } note) current.Add(new PublishedFile(access.ToVault(path).Value, note.Version));
             }
 
-            foreach (var attachment in await StoreAttachments.UnderAsync(notes, folder, ct)) current.Add(new PublishedFile(access.ToVault(attachment.Path).Value, attachment.Version));
+            foreach (var attachment in await StoreAttachments.FilesUnderAsync(notes, folder, ct)) current.Add(new PublishedFile(access.ToVault(attachment.Path).Value, attachment.Version));
             states.Add(new SkillPublicationState(entry.Id, folder, entry.SnapshotAt, !current.SetEquals(entry.Files)));
         }
 
@@ -803,7 +803,7 @@ internal sealed partial class Publications(VaultCatalog catalog, PublicationStor
             if (await notes.GetAsync(path, ct) is { } note) noteFiles.Add(note);
         }
 
-        var attachments = await StoreAttachments.UnderAsync(notes, folder, ct);
+        var attachments = await StoreAttachments.FilesUnderAsync(notes, folder, ct);
         if (noteFiles.Count == 0 && attachments.Count == 0) throw new PublishRefusedException($"{folder}: no such skill", ShellErrorKind.NotFound);
         if (noteFiles.FirstOrDefault(n => n.Path == folder.Child(SkillPaths.Manifest)) is not { } manifest)
         {

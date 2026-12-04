@@ -79,7 +79,7 @@ public sealed class AddSkillTests(KumbuAppFactory app)
     {
         var store = new EncryptedNoteStore(user.Api.Services.GetRequiredService<VaultCatalog>(), new UserCredential(user.User.Id, user.UserKey));
         var notes = await store.ListNotesUnderAsync(P(folder), Ct);
-        var files = await StoreAttachments.UnderAsync(store, P(folder), Ct);
+        var files = await StoreAttachments.FilesUnderAsync(store, P(folder), Ct);
         return [.. notes.Concat(files.Select(f => f.Path)).Select(p => p.Value[(folder.Length + 1)..]).Order(StringComparer.Ordinal)];
     }
 

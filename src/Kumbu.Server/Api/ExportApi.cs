@@ -146,8 +146,8 @@ public static class ExportApi
         var entries = (await view.ReadNotesUnderAsync(root, ct))
             .Select(n => ExportEntry.OfNote(n.Path, n.Content, made))
             .Concat((await view.ListAttachmentsUnderAsync(root, ct)).Select(a => ExportEntry.OfFile(a.Path, view, a.Current.BlobId, made)))
-            .OrderBy(e => e.Path.Value, StringComparer.Ordinal)
             .ToList();
+        entries = [.. WithoutKeptMarkers(entries).OrderBy(e => e.Path.Value, StringComparer.Ordinal)];
         var zone = Zone(tz);
         await export.RecordMemberExportsAsync([root.Segments[0]]);
         export.Log.LogInformation(
@@ -193,7 +193,7 @@ public static class ExportApi
             var files = FileApi.Files(store);
             entries.AddRange((await files.ListAttachmentsUnderAsync(root, ct)).Select(a => ExportEntry.OfFile(a.Path, files, a.Current.BlobId, a.LastWriteAt)));
 
-            content.Add((root.Segments[0] + "/", [.. entries.OrderBy(e => e.Path.Value, StringComparer.Ordinal)]));
+            content.Add((root.Segments[0] + "/", [.. WithoutKeptMarkers(entries).OrderBy(e => e.Path.Value, StringComparer.Ordinal)]));
         }
 
         await export.RecordMemberExportsAsync(roots.Select(r => r.Segments[0]));
@@ -290,6 +290,14 @@ public static class ExportApi
     /// common. A note brings its text; a file only where its bytes are (<paramref name="Files"/>, <paramref name="BlobId"/>),
     /// opened when its entry is written.
     /// </summary>
+    /// <summary>The entries without the markers of folders that hold something else: every folder holds one (ADR 0072),
+    /// but the ZIP needs only an empty folder's, which would be missing from it otherwise.</summary>
+    private static IEnumerable<ExportEntry> WithoutKeptMarkers(IReadOnlyList<ExportEntry> entries)
+    {
+        var holding = entries.SelectMany(e => FileOrFolder.FoldersAbove(FolderMarker.Is(e.Path) ? FolderMarker.FolderOf(e.Path) : e.Path)).ToHashSet();
+        return entries.Where(e => !FolderMarker.Is(e.Path) || !holding.Contains(FolderMarker.FolderOf(e.Path)));
+    }
+
     private sealed record ExportEntry(VaultPath Path, DateTime WrittenAt, string? Content, IAttachmentStore? Files, string? BlobId)
     {
         public bool IsNote => Content is not null;

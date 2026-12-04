@@ -389,8 +389,9 @@ public sealed class RekeyTests(MongoFixture fixture) : IAsyncDisposable
 
         var summary = await Catalog().RekeyAsync(id, a.User.Id, a.Key, Ct);
 
-        // notes (6 with the moved one gone: plan, a, b, neu), trash 1, moves 1, embeddings 4, links 4, checkpoints 2, texts 1.
-        Assert.Equal(17, summary.Documents);
+        // notes (6 with the moved one gone: plan, a, b, neu), trash 1, moves 1, embeddings 4, links 4, checkpoints 2, texts 1,
+        // and the marker of ideen/ with its blob.
+        Assert.Equal(19, summary.Documents);
         Assert.Equal(0, summary.Damaged);
         Assert.NotEqual(oldKey, await VaultKeyAsync(a.Key, id));
         Assert.Equal(before, await SnapshotAsync(Store(a)));
@@ -766,7 +767,7 @@ public sealed class RekeyTests(MongoFixture fixture) : IAsyncDisposable
         var summary = await Catalog().RekeyAsync(id, a.User.Id, a.Key, Ct);
 
         Assert.Equal(1, summary.Damaged);
-        Assert.Equal(17, summary.Documents);
+        Assert.Equal(19, summary.Documents);
         Assert.Equal(raw, (await Raw("notes").Find(new BsonDocument("_id", damaged)).SingleAsync(Ct)).ToJson());
         Assert.Single(_log.Lines, l => l.Contains($"Document {damaged} of vault {id}", StringComparison.Ordinal) && l.Contains("neither key", StringComparison.Ordinal));
         Assert.Equal(1, await Store(a).CountDamagedAsync(P("/Arbeit"), Ct));
@@ -1561,7 +1562,7 @@ public sealed class RekeyTests(MongoFixture fixture) : IAsyncDisposable
         // The owner's request does, and waits for the run.
         var summary = await runner.RunAsync(id, a.User.Id, a.Key).WaitAsync(TimeSpan.FromSeconds(30), Ct);
         Assert.Equal(2, attempts);
-        Assert.Equal(17, summary.Documents);
+        Assert.Equal(19, summary.Documents);
         // A vault that isn't the user's ends the entry, and the wait, at once.
         await Assert.ThrowsAsync<VaultNotRekeyableException>(() => runner.RunAsync(id, a.User.Id, VaultCrypto.NewKey()).WaitAsync(TimeSpan.FromSeconds(30), Ct));
     }
@@ -1690,7 +1691,7 @@ public sealed class RekeyTests(MongoFixture fixture) : IAsyncDisposable
         // Not pending anywhere, since nothing began: the retry re-keys the vault, it doesn't report a re-keying that never ran.
         var summary = await runner.RunAsync(id, a.User.Id, a.Key).WaitAsync(TimeSpan.FromSeconds(30), Ct);
 
-        Assert.Equal(17, summary.Documents);
+        Assert.Equal(19, summary.Documents);
         Assert.NotEqual(oldKey, await VaultKeyAsync(a.Key, id));
         Assert.Equal("# Plan\n\nalpha beta gamma, take 3\n", await Store(a).ReadAsync(P("/Arbeit/plan.md"), Ct));
     }
