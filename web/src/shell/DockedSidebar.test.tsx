@@ -154,7 +154,7 @@ describe("the sidebar on the desktop", () => {
   it("leaves the shortcut alone while a dialog is open", async () => {
     await open();
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Delete note" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move…" }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     await userEvent.keyboard("{Control>}\\{/Control}");
     expect(toggle()).toHaveAttribute("aria-expanded", "true");

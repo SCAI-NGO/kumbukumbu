@@ -47,11 +47,21 @@ const header = () => screen.findByRole("group", { name: "Flag" });
 const flagSheet = () => screen.findByRole("dialog", { name: "Flag" });
 const posts = (fetch: ReturnType<typeof flagged>) => bodiesOf(fetch, "POST", "/api/vaults/Work/flag");
 
-/** ⋯ → Flag, once the flag is read again (the choices wait for it). */
+/** Flag in the command palette, which opens the Flag dialog. */
+async function fromPalette() {
+  await userEvent.click(screen.getByRole("button", { name: "Favourites and commands (Ctrl+P)" }));
+  const palette = await screen.findByRole("dialog", { name: "Favourites and commands" });
+  await userEvent.type(within(palette).getByRole("combobox"), "flag");
+  await userEvent.click(await within(palette).findByRole("option", { name: "Flag, Certificate" }));
+}
+
+/**
+ * The Flag dialog, the keyboard's way to a flag beside the menus' swatches, from the command palette, once the flag is
+ * read again (the choices wait for it).
+ */
 async function openFromMenu() {
   await screen.findByRole("heading", { level: 1, name: "Note" });
-  await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
-  await userEvent.click(await screen.findByRole("menuitem", { name: "Flag" }));
+  await fromPalette();
   const sheet = await flagSheet();
   await waitFor(() => expect(within(sheet).getByRole("button", { name: "No flag" })).toBeEnabled());
   return sheet;
@@ -65,7 +75,7 @@ describe("the flag menu", () => {
     renderApp(`/notes${CERT}`);
     const sheet = await openFromMenu();
     const choices = within(sheet).getAllByRole("button").filter((b) => b.hasAttribute("aria-pressed"));
-    expect(choices.map((b) => b.textContent)).toEqual(["Red", "Green", "Blue", "Purple", "Yellow", "White", "Done", "Important", "No flag"]);
+    expect(choices.map((b) => b.textContent!.replace(/\d$/, ""))).toEqual(["Red", "Green", "Blue", "Purple", "Yellow", "White", "Done", "Important", "No flag"]);
     for (const choice of choices) expect(choice.querySelector("svg")).not.toBeNull();
     expect(within(sheet).getByRole("button", { name: "Blue" })).toHaveAttribute("aria-pressed", "true");
     expect(within(sheet).getByRole("button", { name: "Red" })).toHaveAttribute("aria-pressed", "false");
@@ -110,7 +120,7 @@ describe("the flag menu", () => {
     expect(within(line).getByRole("img", { name: "Red flag" })).toBeInTheDocument();
     expect(within(line).queryByRole("button")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
-    expect(screen.queryByRole("menuitem", { name: "Flag" })).not.toBeInTheDocument();
+    expect(within(screen.getByRole("menu")).queryByRole("group", { name: "Flag" })).not.toBeInTheDocument();
   });
 
   it("a text flag says where to change it and offers nothing", async () => {
@@ -176,6 +186,40 @@ describe("the flag menu", () => {
     await waitFor(async () => expect(await posts(fetch)).toEqual([{ path: CERT, flag: null }, { path: CERT, flag: "purple" }]));
   });
 
+  it("the note's ⋯ sets a flag in one click on its swatch, and closes", async () => {
+    const fetch = flagged(flagView("blue"));
+    renderApp(`/notes${CERT}`);
+    await screen.findByRole("heading", { level: 1, name: "Note" });
+    await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
+    const swatches = within(await screen.findByRole("menu")).getByRole("group", { name: "Flag" });
+    await waitFor(() => expect(within(swatches).getByRole("button", { name: "Blue flag" })).toHaveAttribute("aria-pressed", "true"));
+    await userEvent.click(within(swatches).getByRole("button", { name: "Red flag" }));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(await toastText()).toBe("Flagged Red · Undo");
+    expect(await posts(fetch)).toEqual([{ path: CERT, flag: "red" }]);
+    expect(screen.queryByRole("dialog", { name: "Flag" })).not.toBeInTheDocument();
+  });
+
+  it("✓ on an open task from the swatches asks the question the dialog asks", async () => {
+    flagged(flagView(null, { openTask: true }));
+    renderApp(`/notes${CERT}`);
+    await screen.findByRole("heading", { level: 1, name: "Note" });
+    await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
+    await userEvent.click(within(await screen.findByRole("menu")).getByRole("button", { name: "Done" }));
+    expect(await screen.findByRole("alertdialog", { name: "Also mark it done in the calendar?" })).toBeInTheDocument();
+  });
+
+  it("the dialog checks the note's flag and takes a digit", async () => {
+    const fetch = flagged(flagView("blue"));
+    renderApp(`/notes${CERT}`);
+    const sheet = await openFromMenu();
+    expect(within(sheet).getByRole("button", { name: "Blue" }).querySelector(".lucide-check")).not.toBeNull();
+    expect(within(sheet).getByRole("button", { name: "Red" }).querySelector(".lucide-check")).toBeNull();
+    await userEvent.keyboard("5");
+    await screen.findByRole("status", { name: "Flag changed" });
+    expect(await posts(fetch)).toEqual([{ path: CERT, flag: "yellow" }]);
+  });
+
   it.each([
     ["Important", "Marked important · Undo"],
     ["Red", "Flagged Red · Undo"],
@@ -215,8 +259,7 @@ describe("the flag menu", () => {
     renderApp(`/notes${CERT}`);
     await within(await header()).findByRole("button", { name: "Blue flag" });
     gated = true;
-    await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Flag" }));
+    await fromPalette();
     const sheet = await flagSheet();
     await waitFor(() => expect(within(sheet).getByRole("button", { name: "No flag" })).toBeDisabled());
     gated = false;
@@ -245,8 +288,7 @@ describe("the flag menu", () => {
     renderApp(`/notes${CERT}`);
     await userEvent.click(within(await openFromMenu()).getByRole("button", { name: "Red" }));
     await screen.findByRole("status", { name: "Flag changed" });
-    await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Flag" }));
+    await fromPalette();
     await flagSheet();
     act(() => useDiscreet.setState({ gone: new Set(["Work"]) }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Flag" })).not.toBeInTheDocument());

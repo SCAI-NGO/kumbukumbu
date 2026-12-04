@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { menuText } from "../test/menu";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useCallback, useRef, useState, type KeyboardEvent } from "react";
@@ -135,7 +136,7 @@ describe("the editor toolbar", () => {
   it("offers question among Obsidian's callout types and writes it as Markdown", async () => {
     const area = editor("", 0);
     await userEvent.click(screen.getByRole("button", { name: "Callout" }));
-    const names = screen.getAllByRole("menuitem").map((i) => i.textContent);
+    const names = screen.getAllByRole("menuitem").map(menuText);
     for (const type of ["Note", "Question", "Tip", "Warning", "Danger", "Quote"]) expect(names.some((n) => n?.startsWith(type))).toBe(true);
     await userEvent.click(screen.getByRole("menuitem", { name: /Question/ }));
     expect(area).toHaveValue("> [!question]\n> ");

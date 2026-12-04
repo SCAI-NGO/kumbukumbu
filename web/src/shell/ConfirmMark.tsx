@@ -45,7 +45,7 @@ function ConfirmMark({ busy, onKeep, onMark }: { busy: boolean; onKeep(): void; 
             Keep
           </button>
           <button type="button" disabled={busy} onClick={onMark} className={`${primaryButtonClass} flex-1`}>
-            Mark unpublishable
+            Prevent publishing
           </button>
         </div>
       </div>

@@ -84,7 +84,8 @@ function server({
   return state;
 }
 
-const labels = () => screen.getAllByRole("menuitem").map((item) => item.textContent);
+/** The items' labels, without the shortcut each may show at its end. */
+const labels = () => screen.getAllByRole("menuitem").map((item) => item.textContent!.replace(/(Del|F2)$/, ""));
 
 async function openMenu() {
   await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
@@ -131,16 +132,17 @@ describe("the note's actions", () => {
       "Who wrote what",
       "Start presentation…",
       "Open graph…",
-      "Copy file path",
-      "Copy link",
+      "Copy wiki link",
       "Copy markdown link",
+      "Copy file path",
       "Add to favourites",
       "Duplicate",
-      "Rename or move",
-      "Delete note",
-      "Flag",
+      "Rename or move…",
       "Add to calendar…",
+      "Move to trash",
     ]);
+    // Flag is its swatch row, between Rename or move… and Add to calendar….
+    expect(within(screen.getByRole("menu")).getByRole("group", { name: "Flag" })).toBeInTheDocument();
   });
 
   it("write_mode_offers_nothing_that_acts_on_the_saved_text", async () => {
@@ -171,12 +173,12 @@ describe("the note's actions", () => {
       "History",
       "Who wrote what",
       "Add to favourites",
-      "Publish…",
-      "Mark unpublishable",
       "Duplicate",
-      "Rename or move",
+      "Rename or move…",
       "Flag",
       "Add to calendar…",
+      "Publish…",
+      "Prevent publishing",
     ]);
   });
 

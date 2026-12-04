@@ -234,10 +234,11 @@ export function MenuList(props: {
     const { label, icon: Icon, after, hint, danger } = item;
     const unreachable = offline && item.needsConnection === true;
     const divider = divided && <div key={`${key}-divider`} role="separator" className="mx-2 my-1 h-px bg-line" />;
-    if (item.render) {
+    // Offline, a row that needs a connection is the plain item, dimmed with the reason, as any other.
+    if (item.render && !unreachable) {
       return [
         divider,
-        <div key={key} role="group" aria-label={label} className="px-2 py-1">
+        <div key={key} className="px-2 py-1">
           {item.render(props.onDismiss)}
         </div>,
       ];
@@ -249,6 +250,8 @@ export function MenuList(props: {
         type="button"
         role="menuitem"
         title={item.title}
+        // The hint is for the eye; assistive technology hears the keys from here.
+        aria-keyshortcuts={hint === "Del" ? "Delete" : hint}
         disabled={item.disabled || unreachable}
         onClick={() => props.onChoose(item)}
         className={`flex min-h-12 w-full items-center gap-2.5 rounded-[8px] px-3 text-left text-[15px] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent ${danger ? "text-danger hover:bg-danger/12" : "text-text hover:bg-surface"}`}
@@ -265,7 +268,11 @@ export function MenuList(props: {
         {(after || hint) && (
           <span className="ml-auto flex items-center gap-2 pl-4">
             {after}
-            {hint && <kbd className="font-mono text-[12px] text-dim">{hint}</kbd>}
+            {hint && (
+              <kbd aria-hidden className="font-mono text-[12px] text-dim">
+                {hint}
+              </kbd>
+            )}
           </span>
         )}
       </button>,

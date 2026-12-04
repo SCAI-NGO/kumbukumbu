@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { FlagOff, X } from "lucide-react";
+import { Check, FlagOff, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { create } from "zustand";
+import { useQueryClient } from "@tanstack/react-query";
 import { errorText } from "../api/error-text";
 import { vaultOf } from "../api/paths";
 import { isStructural } from "../api/notes";
@@ -10,7 +11,7 @@ import { goneVault, useDiscreet } from "../discreet/state";
 import { primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { Sheet } from "../components/Sheet";
 import { useDialog } from "../hooks/useDialog";
-import { FLAGS, isFlag, useFlag, useSetFlag, type FlagName, type SetFlagRequest } from "./api";
+import { FLAGS, flagQuery, isFlag, useFlag, useSetFlag, type FlagName, type FlagView, type SetFlagRequest } from "./api";
 import FlagIcon, { flagLabel } from "./FlagIcon";
 
 const SHOWN_MS = 8_000;
@@ -46,6 +47,7 @@ export function useFlagging(onWritten?: (flag: FlagName | null) => void) {
   const written = useFlagMessage((s) => (s.written?.owner === owner && s.asking === null ? s.written : null));
   const flag = useFlag(path);
   const set = useSetFlag();
+  const queryClient = useQueryClient();
 
   const close = () => {
     setPath(null);
@@ -75,17 +77,21 @@ export function useFlagging(onWritten?: (flag: FlagName | null) => void) {
   // What Undo puts back is the flag as read now: while it is read again (on opening), the cached one may be old.
   const reading = flag.isFetching;
 
-  const write = (request: SetFlagRequest) => {
+  const write = (request: SetFlagRequest, before = previous) => {
     setProblem(null);
     set.mutate(request, {
       onSuccess: () => {
         close();
         onWritten?.(request.flag);
         useFlagMessage.setState({
-          written: { owner, path: request.path, previous, flag: request.flag, closed: request.calendar === "close", n: ++writes },
+          written: { owner, path: request.path, previous: before, flag: request.flag, closed: request.calendar === "close", n: ++writes },
         });
       },
-      onError: (err) => setProblem(errorText(err)),
+      // A pick from a menu's swatches has no sheet open: the sheet opens to say why.
+      onError: (err) => {
+        setPath(request.path);
+        setProblem(errorText(err));
+      },
     });
   };
   const choose = (chosen: FlagName | null) => {
@@ -133,14 +139,32 @@ export function useFlagging(onWritten?: (flag: FlagName | null) => void) {
       {written && <FlagToast key={written.n} written={written} onDone={() => dismiss(written.n)} />}
     </>
   );
-  return {
-    open: (note: string) => {
-      setProblem(null);
-      setAsking(false);
-      setPath(note);
-    },
-    element,
+  const open = (note: string) => {
+    setProblem(null);
+    setAsking(false);
+    setPath(note);
   };
+  /**
+   * A flag picked in a menu's swatch row (UX package spec §1), in one click: the flag is read first, and only where the
+   * sheet has something to say (the flag is the text's, the note can only be read, ✓ on an open to-do) does it open.
+   */
+  const pick = async (note: string, chosen: FlagName | null) => {
+    let view: FlagView;
+    try {
+      view = await queryClient.fetchQuery(flagQuery(note));
+    } catch {
+      return open(note);
+    }
+    const before = isFlag(view.flag) ? view.flag : null;
+    if (chosen === before) return;
+    if (view.inText || !view.canWrite) return open(note);
+    if (chosen === "done" && view.openTask) {
+      open(note);
+      return setAsking(true);
+    }
+    write({ path: note, flag: chosen }, before);
+  };
+  return { open, pick, element };
 }
 
 function FlagSheet({ onClose, children }: { onClose(): void; children: ReactNode }) {
@@ -152,18 +176,35 @@ function FlagSheet({ onClose, children }: { onClose(): void; children: ReactNode
 }
 
 const choiceClass =
-  "flex min-h-12 w-full items-center gap-3 rounded-[10px] px-3 text-left text-[15px] text-text hover:bg-surface-2 aria-pressed:bg-accent/15 aria-pressed:font-medium disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent";
+  "flex min-h-12 w-full items-center gap-3 rounded-[10px] px-3 text-left text-[15px] text-text hover:bg-surface-2 aria-pressed:font-medium disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent";
 
-/** The eight flags and No flag, each by its icon and its name; the note's own is marked. */
+/** The note's own flag: a check at the row's end, as the background is hover's and focus's (UX package spec §0.4). */
+const Current = ({ on }: { on: boolean }) => (on ? <Check size={18} aria-hidden className="ml-auto text-accent-text" /> : null);
+
+/**
+ * The eight flags and No flag, each by its icon and its name; the note's own is checked. The keyboard's fallback for
+ * the menus' swatches: the digits 1 to 8 choose a flag, 0 No flag.
+ */
 function FlagChoices({ current, busy, onChoose }: { current: FlagName | null; busy: boolean; onChoose(flag: FlagName | null): void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (busy || e.ctrlKey || e.metaKey || e.altKey || !/^[0-8]$/.test(e.key)) return;
+      e.preventDefault();
+      onChoose(e.key === "0" ? null : FLAGS[Number(e.key) - 1]!);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  });
   return (
     <div className="flex flex-col pb-2">
-      {FLAGS.map((flag) => (
+      {FLAGS.map((flag, i) => (
         <button key={flag} type="button" aria-pressed={current === flag} disabled={busy} onClick={() => onChoose(flag)} className={choiceClass}>
           <span className="flex size-6 items-center justify-center">
             <FlagIcon flag={flag} size={20} decorative />
           </span>
           {flagLabel[flag]}
+          <Current on={current === flag} />
+          <kbd aria-hidden className={`${current === flag ? "" : "ml-auto"} font-mono text-[12px] text-dim`}>{i + 1}</kbd>
         </button>
       ))}
       <button type="button" aria-pressed={current === null} disabled={busy} onClick={() => onChoose(null)} className={choiceClass}>
@@ -171,6 +212,8 @@ function FlagChoices({ current, busy, onChoose }: { current: FlagName | null; bu
           <FlagOff size={20} strokeWidth={1.8} aria-hidden className="text-muted" />
         </span>
         No flag
+        <Current on={current === null} />
+        <kbd aria-hidden className={`${current === null ? "" : "ml-auto"} font-mono text-[12px] text-dim`}>0</kbd>
       </button>
     </div>
   );

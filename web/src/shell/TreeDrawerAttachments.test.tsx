@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { menuText } from "../test/menu";
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -84,7 +85,7 @@ describe("attachments in the tree", () => {
   it("the vault's menu opens its gallery, beside the board", async () => {
     const router = await openDrawer();
     await userEvent.click(within(drawer()).getByRole("button", { name: "Actions for Work" }));
-    const items = screen.getAllByRole("menuitem").map((i) => i.textContent);
+    const items = screen.getAllByRole("menuitem").map(menuText);
     expect(items.indexOf("Gallery")).toBe(items.indexOf("Create board") + 1);
     await userEvent.click(screen.getByRole("menuitem", { name: "Gallery" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/gallery/Work"));
@@ -93,7 +94,7 @@ describe("attachments in the tree", () => {
   it("the tree's vault menu has Calendar for every vault", async () => {
     const router = await openDrawer();
     await userEvent.click(within(drawer()).getByRole("button", { name: "Actions for Work" }));
-    const items = screen.getAllByRole("menuitem").map((i) => i.textContent);
+    const items = screen.getAllByRole("menuitem").map(menuText);
     // Every vault has a calendar: no folder to look for first, and before the board.
     expect(items.indexOf("Calendar")).toBe(items.indexOf("Create board") - 1);
     await userEvent.click(screen.getByRole("menuitem", { name: "Calendar" }));
@@ -103,12 +104,12 @@ describe("attachments in the tree", () => {
   it("renames or moves an attachment from its menu in the tree, keeping its extension", async () => {
     await openDrawer();
     await userEvent.click(within(drawer()).getByRole("button", { name: "Actions for report.pdf" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move…" }));
     const dialog = await screen.findByRole("dialog", { name: /report\.pdf/ });
     expect(within(dialog).getByRole("textbox")).toHaveValue("report");
   });
 
-  it("deletes an attachment from its menu in the tree, at the version the tree shows", async () => {
+  it("moves an attachment to the trash from its menu in the tree, at the version the tree shows, with Undo", async () => {
     const deleted: string[] = [];
     await openDrawer({
       "DELETE /api/files/*": (r) => {
@@ -118,11 +119,10 @@ describe("attachments in the tree", () => {
       },
     });
     await userEvent.click(within(drawer()).getByRole("button", { name: "Actions for report.pdf" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
-    const dialog = await screen.findByRole("dialog", { name: "Delete report.pdf?" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Move to trash" }));
     await waitFor(() => expect(deleted).toEqual(["/api/files/Work/report.pdf?version=v-/Work/report.pdf"]));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete report.pdf?" })).toBeNull());
+    expect(screen.queryByRole("dialog", { name: /report\.pdf/ })).toBeNull();
+    expect(await screen.findByText("“report.pdf” moved to trash")).toBeInTheDocument();
   });
 
   it("offers an attachment Copy file path only, and says inside the drawer it was copied", async () => {
@@ -130,9 +130,9 @@ describe("attachments in the tree", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
     await userEvent.click(within(drawer()).getByRole("button", { name: "Actions for report.pdf" }));
-    const items = screen.getAllByRole("menuitem").map((i) => i.textContent);
+    const items = screen.getAllByRole("menuitem").map(menuText);
     expect(items[0]).toBe("Copy file path");
-    expect(items).not.toContain("Copy link");
+    expect(items).not.toContain("Copy wiki link");
     expect(items).not.toContain("Copy markdown link");
     await userEvent.click(screen.getByRole("menuitem", { name: "Copy file path" }));
     expect(writeText).toHaveBeenCalledWith("/Work/report.pdf");
@@ -143,7 +143,7 @@ describe("attachments in the tree", () => {
     await openDrawer();
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denied")) } });
     await userEvent.click(within(drawer()).getByRole("button", { name: "Actions for plan" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Copy link" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Copy wiki link" }));
     expect(await within(drawer()).findByText("Couldn't copy. Copy it by hand.")).toBeInTheDocument();
   });
 
@@ -155,12 +155,12 @@ describe("attachments in the tree", () => {
     });
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
     await userEvent.click(within(drawer()).getByRole("button", { name: "Actions for plan" }));
-    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Open graph…", "Copy file path", "Copy link", "Copy markdown link"]);
+    expect(screen.getAllByRole("menuitem").map(menuText)).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path"]);
     await userEvent.click(screen.getByRole("menuitem", { name: "Copy markdown link" }));
     expect(writeText).toHaveBeenCalledWith("[plan](/plan.md)");
   });
 
-  it("deletes a note from its menu in the tree and stays on the open note when that is another", async () => {
+  it("moves a note to the trash from its menu in the tree and stays on the open note when that is another", async () => {
     const deleted: string[] = [];
     const router = await openDrawer(
       {
@@ -172,11 +172,30 @@ describe("attachments in the tree", () => {
       "/notes/Work/elsewhere.md",
     );
     await userEvent.click(within(drawer()).getByRole("button", { name: "Actions for plan" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Delete note" }));
-    const dialog = await screen.findByRole("dialog", { name: "Delete plan?" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Move to trash" }));
     await waitFor(() => expect(deleted).toEqual(["/api/notes/Work/plan.md"]));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete plan?" })).toBeNull());
+    expect(await screen.findByText("“plan” moved to trash")).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/notes/Work/elsewhere.md");
+  });
+
+  it("takes F2 and Del on a file's row: Rename or move… and Move to trash", async () => {
+    const deleted: string[] = [];
+    await openDrawer(
+      {
+        "DELETE /api/notes/*": (r) => {
+          deleted.push(decodeURIComponent(new URL(r.url).pathname));
+          return new Response(null, { status: 204 });
+        },
+      },
+      "/notes/Work/elsewhere.md",
+    );
+    const plan = within(drawer()).getByRole("button", { name: /^plan/ });
+    plan.focus();
+    await userEvent.keyboard("{F2}");
+    expect(await screen.findByRole("dialog", { name: "Rename or move plan" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    within(drawer()).getByRole("button", { name: /^plan/ }).focus();
+    await userEvent.keyboard("{Delete}");
+    await waitFor(() => expect(deleted).toEqual(["/api/notes/Work/plan.md"]));
   });
 });

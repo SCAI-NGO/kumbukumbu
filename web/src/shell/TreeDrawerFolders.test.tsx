@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { menuText } from "../test/menu";
 import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -58,7 +59,7 @@ async function openDrawer() {
 
 async function menuOf(name: string) {
   await userEvent.click(within(drawer()).getByRole("button", { name: `Actions for ${name}` }));
-  return screen.getAllByRole("menuitem").map((i) => i.textContent);
+  return screen.getAllByRole("menuitem").map(menuText);
 }
 
 async function createFolder(name: string) {
@@ -139,7 +140,7 @@ describe("new folders", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Close file tree" }));
     await userEvent.click(screen.getByRole("button", { name: "New" }));
-    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["New note", "New folder…", "Upload"]);
+    expect(screen.getAllByRole("menuitem").map(menuText)).toEqual(["New note", "New folder…", "Upload"]);
     // The dock's folder: the open note's, which is the vault's root here.
     await userEvent.click(screen.getByRole("menuitem", { name: "New folder…" }));
     await createFolder("Drafts/Later");
@@ -315,7 +316,7 @@ describe("folders of a vault shared with the user", () => {
 
   it.each([
     ["write", ["New note here", "New folder…", "Upload here"]],
-    ["maintain", ["New note here", "New folder…", "Upload here", "Rename or move", "Remove folder"]],
+    ["maintain", ["New note here", "New folder…", "Upload here", "Rename or move…", "Remove folder"]],
   ])("the board's folder moves or goes only from maintain (%s)", async (level, items) => {
     shared(level);
     root.folders.push(folder("/Work/Board"));
@@ -323,7 +324,7 @@ describe("folders of a vault shared with the user", () => {
     expect(await menuOf("Board")).toEqual(items);
     await userEvent.keyboard("{Escape}");
     // Any other folder is a writer's to move.
-    expect(await menuOf("Drafts")).toContain("Rename or move");
+    expect(await menuOf("Drafts")).toContain("Rename or move…");
   });
 
   it("on a touch device a writer may also take a photo there, after Upload here", async () => {
@@ -703,7 +704,7 @@ describe("leaving the vault from its menu", () => {
     act(() => useOfflineMode.setState({ offline: true }));
     const item = (name: string) => screen.getByRole("menuitem", { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) });
     await menuOf("Drafts");
-    for (const name of ["New folder…", "Upload here", "Rename or move"]) {
+    for (const name of ["New folder…", "Upload here", "Rename or move…"]) {
       expect(item(name)).toBeDisabled();
       expect(item(name)).toHaveTextContent("Needs a connection");
     }

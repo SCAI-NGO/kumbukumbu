@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { menuText } from "../test/menu";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -49,7 +50,7 @@ async function menuOf(name: string) {
   await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
   await within(drawer()).findByText("Drafts");
   await userEvent.click(within(drawer()).getByRole("button", { name: `Actions for ${name}` }));
-  return screen.getAllByRole("menuitem").map((i) => i.textContent);
+  return screen.getAllByRole("menuitem").map(menuText);
 }
 
 /** Take photo in the Drafts folder's menu, and the camera giving back `file` after `meanwhile`. */
@@ -85,7 +86,7 @@ describe("Take photo", () => {
   it("is offered on a touch device for a writer, after Upload here", async () => {
     pointer(true);
     api();
-    expect(await menuOf("Drafts")).toEqual(["New note here", "New folder…", "Upload here", "Take photo", "Rename or move"]);
+    expect(await menuOf("Drafts")).toEqual(["New note here", "New folder…", "Upload here", "Take photo", "Rename or move…"]);
   });
 
   it("is not offered on a desktop", async () => {

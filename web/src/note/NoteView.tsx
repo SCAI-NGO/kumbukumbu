@@ -13,7 +13,7 @@ import { boardUrl, crumbOf, folderOf, noteUrl, titleOf, vaultOf } from "../api/p
 import { useNotRelated } from "../api/similar";
 import { usePublications } from "../api/publications";
 import { LoadBoundary, LoadFailedSheet, RenderBoundary } from "../components/AppError";
-import { secondaryButtonClass } from "../components/form";
+import { dangerButtonClass, secondaryButtonClass } from "../components/form";
 import { topDialog, useDialog } from "../hooks/useDialog";
 import { isReplaceKey } from "../find/keys";
 import { useErrorTextFor, useUnnamedVault } from "../discreet/errorText";
@@ -1150,10 +1150,40 @@ export function Properties({
  * lead nowhere) are named here first. Afterwards, if it was an open note (`open`), the folder's next note opens, or
  * the vaults, or in the split view the other pane stays; another note's deletion leaves the page as it is.
  */
-export function DeleteNoteDialog({ path, open = true, onClose }: { path: string; open?: boolean; onClose(): void }) {
-  const backlinks = useBacklinks(path);
+/**
+ * Moves a note to the trash and leaves its place, for the dialog and for the menus' Move to trash: the right pane
+ * writing while the left pane's note goes is saved first, as Done saves it (`closePane`); if that fails, nothing is
+ * trashed and the answer is "unsaved". `open`: the note is shown in a pane, which then shows what comes next.
+ */
+export function useTrashNote() {
   const remove = useDeleteNote();
   const navigate = useNavigate();
+  const trash = async (path: string, open: boolean): Promise<"trashed" | "unsaved"> => {
+    const s = useEditor.getState();
+    if (s.panes.right && s.panes.left.path === path && writingSide(s) === "right") {
+      await s.endWrite();
+      if (writingSide(useEditor.getState()) !== null) return "unsaved";
+    }
+    const next = await remove.mutateAsync(path);
+    const split = !!useEditor.getState().panes.right;
+    useEditor.getState().forgetNote(path);
+    if (open) {
+      // In the split view its pane closes and the other stays, the only one; else the folder's next note opens.
+      const { left } = useEditor.getState().panes;
+      navigate(split && left.path ? noteUrl(left.path) : next ? noteUrl(next) : "/", { replace: true });
+    }
+    return "trashed";
+  };
+  return { trash, remove };
+}
+
+/**
+ * Asks before a published note goes to the trash (UX package spec §0.5: its link is withdrawn, which Undo can't give
+ * back), naming the notes whose links to it then lead nowhere.
+ */
+export function DeleteNoteDialog({ path, open = true, onClose }: { path: string; open?: boolean; onClose(): void }) {
+  const backlinks = useBacklinks(path);
+  const { trash, remove } = useTrashNote();
   const dialog = useDialog<HTMLDivElement>(onClose);
   const sources = [...new Set((backlinks.data ?? []).map((b) => b.path))];
   // Only the owner learns what a deletion withdraws; a member's question would only tell her it is published.
@@ -1165,35 +1195,22 @@ export function DeleteNoteDialog({ path, open = true, onClose }: { path: string;
   const [unsaved, setUnsaved] = useState(false);
 
   const confirm = async () => {
-    // The left pane's note going while the right pane writes: the right one takes its place, and its editor goes with
-    // its place, so its text is saved first as Done saves it (`closePane`); if that fails, nothing is deleted.
-    const s = useEditor.getState();
-    if (s.panes.right && s.panes.left.path === path && writingSide(s) === "right") {
-      setUnsaved(false);
-      await s.endWrite();
-      if (writingSide(useEditor.getState()) !== null) return setUnsaved(true);
+    setUnsaved(false);
+    try {
+      if ((await trash(path, open)) === "unsaved") return setUnsaved(true);
+      onClose();
+    } catch {
+      // `remove` says why, below.
     }
-    remove.mutate(path, {
-      onSuccess: (next) => {
-        const split = !!useEditor.getState().panes.right;
-        useEditor.getState().forgetNote(path);
-        onClose();
-        if (!open) return;
-        // In the split view its pane closes and the other stays, the only one; else the folder's next note opens.
-        const { left } = useEditor.getState().panes;
-        navigate(split && left.path ? noteUrl(left.path) : next ? noteUrl(next) : "/", { replace: true });
-      },
-    });
   };
 
   return (
     <div className="absolute inset-0 z-30 flex items-end justify-center bg-black/55 p-3 sm:items-center">
       <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="delete-note-title" className="k-sheet flex w-full max-w-md flex-col gap-3 rounded-[16px] border border-line bg-surface p-[18px]">
         <h2 id="delete-note-title" className="text-[20px] font-bold text-text">
-          Delete {titleOf(path)}?
+          Move {titleOf(path)} to trash?
         </h2>
-        <p className="text-text-body">It goes to the vault's trash.</p>
-        {own && published && <p className="text-text-body">It is published: deleting it withdraws the link.</p>}
+        {own && published && <p className="text-text-body">It is published: moving it to the trash withdraws the link, and restoring it doesn't publish it again.</p>}
         {backlinks.isPending ? (
           <p className="text-sm text-muted">Looking for notes that link here …</p>
         ) : backlinks.isError ? (
@@ -1231,9 +1248,9 @@ export function DeleteNoteDialog({ path, open = true, onClose }: { path: string;
             type="button"
             disabled={remove.isPending}
             onClick={() => void confirm()}
-            className="min-h-11 flex-1 rounded-[10px] bg-accent px-4 font-medium text-on-accent disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className={`${dangerButtonClass} flex-1`}
           >
-            Delete
+            Move to trash
           </button>
         </div>
       </div>

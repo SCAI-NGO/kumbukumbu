@@ -491,8 +491,7 @@ describe("the URL after a change to a pane's note", () => {
 
   it("leaves the other pane as the only one when a pane's note is deleted", async () => {
     const { router, u } = await split("/notes/Work/a.md?beside=Work/b.md", { "DELETE /api/notes/Work/b.md": () => new Response(null, { status: 204 }) });
-    await u.click(within(pane("right")).getByRole("button", { name: "Delete note" }));
-    await u.click(within(await screen.findByRole("dialog", { name: "Delete b?" })).getByRole("button", { name: "Delete" }));
+    await u.click(within(pane("right")).getByRole("button", { name: "Move to trash" }));
     await waitFor(() => expect(at(router)).toBe("/notes/Work/a.md"));
     expect(panes()).toEqual(["/Work/a.md", null]);
   });
@@ -608,8 +607,7 @@ describe("deleting the left pane's note while the right pane writes", () => {
     await u.click(within(within(pane("right")).getByRole("group", { name: "This note" })).getByText("b"));
     await u.click(screen.getByRole("button", { name: "Write" }));
     await u.type(await within(pane("right")).findByRole("textbox", { name: "Markdown source" }), " d");
-    await u.click(within(pane("left")).getByRole("button", { name: "Delete note" }));
-    await u.click(within(await screen.findByRole("dialog", { name: "Delete a?" })).getByRole("button", { name: "Delete" }));
+    await u.click(within(pane("left")).getByRole("button", { name: "Move to trash" }));
     await waitFor(() => expect(at(router)).toBe("/notes/Work/b.md"));
     expect(puts).toEqual([{ path: "/Work/b.md", content: "# Note b\n\nSee [[next b]].\n d" }]);
     expect(deleted).toEqual(["/Work/a.md"]);
@@ -630,10 +628,8 @@ describe("deleting the left pane's note while the right pane writes", () => {
     await u.click(screen.getByRole("button", { name: "Write" }));
     const right = await within(pane("right")).findByRole("textbox", { name: "Markdown source" });
     await u.type(right, " d");
-    await u.click(within(pane("left")).getByRole("button", { name: "Delete note" }));
-    const dialog = await screen.findByRole("dialog", { name: "Delete a?" });
-    await u.click(within(dialog).getByRole("button", { name: "Delete" }));
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent("The other pane's text couldn't be saved, so a wasn't deleted.");
+    await u.click(within(pane("left")).getByRole("button", { name: "Move to trash" }));
+    expect(await screen.findByText("The other pane's text couldn't be saved, so “a” wasn't moved to trash.")).toBeInTheDocument();
     await new Promise((r) => setTimeout(r, 300));
     expect(deleted).toEqual([]);
     expect(at(router)).toBe("/notes/Work/a.md?beside=Work/b.md");
@@ -995,7 +991,7 @@ describe("the live preview", () => {
     const { u } = await split("/notes/Work/a.md", entry);
     await u.click(screen.getByRole("button", { name: "Note actions" }));
     // In a reading pane of its own.
-    expect(await screen.findByRole("menuitem", { name: "Flag" })).toBeInTheDocument();
+    expect(await within(screen.getByRole("menu")).findByRole("group", { name: "Flag" })).toBeInTheDocument();
     await u.keyboard("{Escape}");
     await u.click(screen.getByRole("button", { name: "Split view" }));
     await within(pane("left")).findByRole("textbox", { name: "Markdown source" });
@@ -1005,7 +1001,8 @@ describe("the live preview", () => {
     const labels = screen.getAllByRole("menuitem").map((item) => item.textContent);
     expect(labels).toContain("Find in note");
     expect(labels).toContain("Duplicate");
-    for (const write of ["Add property…", "Flag", "Add to calendar…", "History"]) expect(labels).not.toContain(write);
+    for (const write of ["Add property…", "Add to calendar…", "History"]) expect(labels).not.toContain(write);
+    expect(within(screen.getByRole("menu")).queryByRole("group", { name: "Flag" })).not.toBeInTheDocument();
   });
 
   it("writes nothing from the preview, not even with Add property asked for", async () => {

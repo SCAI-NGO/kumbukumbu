@@ -27,13 +27,15 @@ const untyped = api as unknown as { GET<T>(url: string, init: Init): Answer<T>; 
 
 /** The note's flag, for its header and the flag menu: asked only for a note shown, or whose menu is open. */
 export function useFlag(path: string | null, enabled = true) {
-  return useQuery({
-    queryKey: ["flag", path],
-    queryFn: () => call(untyped.GET<FlagView>("/api/vaults/{vault}/flag", { params: { path: { vault: vaultOf(path!) }, query: { path: path! } } })),
-    enabled: enabled && path !== null,
-    retry: false,
-  });
+  return useQuery({ ...flagQuery(path ?? ""), enabled: enabled && path !== null });
 }
+
+/** The note's flag as `useFlag` asks for it, for a pick that reads it once before writing. */
+export const flagQuery = (path: string) => ({
+  queryKey: ["flag", path],
+  queryFn: () => call(untyped.GET<FlagView>("/api/vaults/{vault}/flag", { params: { path: { vault: vaultOf(path) }, query: { path } } })),
+  retry: false,
+});
 
 /**
  * Sets, changes or removes a note's flag, once the editor's text is saved (as the calendar's writes). The flag's view is

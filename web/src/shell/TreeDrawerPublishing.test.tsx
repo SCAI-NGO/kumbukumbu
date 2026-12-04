@@ -28,7 +28,7 @@ const publication = (path: string) => ({ path, snapshotAt: "2026-11-05T14:32:00Z
 const owned = { name: "Work", notes: 3, embeddings: "internal" };
 const shared = { ...owned, owner: '"Alice"', level: "maintain", shared: true, membership: "m1" };
 
-const publishingItems = ["Publish…", "Publish… (unpublishable)", "Mark unpublishable", "Allow publishing"];
+const publishingItems = ["Publish…", "Prevent publishing", "Allow publishing"];
 
 /**
  * The server's state: the marks change with the PUTs and DELETEs on `/api/unpublishable`, and follow `Private`'s move.
@@ -143,7 +143,7 @@ describe("publishing in the tree", () => {
 
     api();
     renderApp("/notes/Work/_skills/x/SKILL.md");
-    await waitFor(async () => expect((await noteMenu()).map((i) => i.label)).toContain("Mark unpublishable"));
+    await waitFor(async () => expect((await noteMenu()).map((i) => i.label)).toContain("Prevent publishing"));
     expect((await noteMenu()).map((i) => i.label)).not.toContain("Publish…");
   });
 
@@ -168,15 +168,14 @@ describe("publishing in the tree", () => {
     await openDrawer();
     await waitFor(() => expect(within(row("Private")).getByRole("img", { name: "Unpublishable" })).toBeInTheDocument());
     const inbox = await labels("inbox");
-    expect(inbox).toContain("Mark unpublishable");
+    expect(inbox).toContain("Prevent publishing");
     expect(inbox).not.toContain("Publish…");
-    expect(inbox).not.toContain("Publish… (unpublishable)");
     expect(await labels("Private")).toContain("Allow publishing");
-    expect(await labels("Routing")).toContain("Mark unpublishable");
+    expect(await labels("Routing")).toContain("Prevent publishing");
 
     await userEvent.click(screen.getByRole("button", { name: "Close file tree" }));
     const actions = (await noteMenu()).map((i) => i.label);
-    expect(actions).toContain("Mark unpublishable");
+    expect(actions).toContain("Prevent publishing");
     expect(actions).not.toContain("Publish…");
     cleanup();
 
@@ -202,8 +201,7 @@ describe("publishing in the tree", () => {
     expect(await labels("inbox")).toContain("Publish…");
 
     const secret = await menuOf("secret");
-    expect(secret).toContainEqual({ label: "Publish… (unpublishable)", disabled: true });
-    expect(secret.map((i) => i.label)).not.toContain("Publish…");
+    expect(secret).toContainEqual({ label: "Publish…", disabled: true });
     expect(await labels("Questions")).toContain("Publish…");
     // The folder holds no note of its own to publish.
     expect(await labels("Routing")).not.toContain("Publish…");
@@ -212,8 +210,7 @@ describe("publishing in the tree", () => {
     await userEvent.click(row("secret"));
     expect(await screen.findByRole("heading", { name: "secret" })).toBeInTheDocument();
     const actions = await noteMenu();
-    expect(actions).toContainEqual({ label: "Publish… (unpublishable)", disabled: true });
-    expect(actions.map((i) => i.label)).not.toContain("Publish…");
+    expect(actions).toContainEqual({ label: "Publish…", disabled: true });
 
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
     await userEvent.click(within(drawer()).getByRole("button", { name: "Actions for Questions" }));
@@ -227,7 +224,7 @@ describe("publishing in the tree", () => {
     expect(within(row("Private")).queryByRole("img", { name: "Unpublishable" })).toBeNull();
 
     await userEvent.click(within(drawer()).getByRole("button", { name: "Actions for Private" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Mark unpublishable" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Prevent publishing" }));
     await waitFor(() => expect(within(row("Private")).getByRole("img", { name: "Unpublishable" })).toBeInTheDocument());
     expect(requests(fetch, "PUT", "/api/unpublishable").map((r) => new URL(r.url).pathname)).toEqual(["/api/unpublishable/Work/Private"]);
     expect(state.marks).toEqual(["/Work/Private"]);
@@ -245,7 +242,7 @@ describe("publishing in the tree", () => {
     await waitFor(async () => expect(await labels("Questions")).toContain("Publish…"));
     const inbox = await labels("inbox");
     expect(inbox).not.toContain("Publish…");
-    expect(inbox).toContain("Mark unpublishable");
+    expect(inbox).toContain("Prevent publishing");
     cleanup();
 
     // Unknown marks could hold one that covers the note: the dock offers Publish only once they are in, as the tree does.
@@ -258,7 +255,6 @@ describe("publishing in the tree", () => {
     expect(requests(fetch, "GET", "/api/publications/Work/inbox.md")).toHaveLength(0);
     const actions = (await noteMenu()).map((i) => i.label);
     expect(actions).not.toContain("Publish…");
-    expect(actions).not.toContain("Publish… (unpublishable)");
   });
 
   it("asks before a mark withdraws a published link, and only then", async () => {
@@ -268,7 +264,7 @@ describe("publishing in the tree", () => {
 
     // The folder covers a published note: asked, and Keep is where the focus starts.
     await userEvent.click(within(drawer()).getByRole("button", { name: "Actions for Private" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Mark unpublishable" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Prevent publishing" }));
     let ask = await screen.findByRole("alertdialog", { name: question });
     expect(within(ask).getByRole("button", { name: "Keep" })).toHaveFocus();
     await userEvent.click(within(ask).getByRole("button", { name: "Keep" }));
@@ -276,25 +272,25 @@ describe("publishing in the tree", () => {
     expect(requests(fetch, "PUT", "/api/unpublishable")).toHaveLength(0);
 
     await userEvent.click(within(drawer()).getByRole("button", { name: "Actions for Private" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Mark unpublishable" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Prevent publishing" }));
     ask = await screen.findByRole("alertdialog", { name: question });
-    await userEvent.click(within(ask).getByRole("button", { name: "Mark unpublishable" }));
+    await userEvent.click(within(ask).getByRole("button", { name: "Prevent publishing" }));
     await waitFor(() => expect(state.marks).toEqual(["/Work/Private"]));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 
     // Nothing published below Routing: no question.
     await userEvent.click(within(drawer()).getByRole("button", { name: "Actions for Routing" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Mark unpublishable" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Prevent publishing" }));
     await waitFor(() => expect(state.marks).toEqual(["/Work/Private", "/Work/Routing"]));
     expect(screen.queryByRole("alertdialog")).toBeNull();
 
     // The dock's entry for the open, published note asks the same.
     await userEvent.click(screen.getByRole("button", { name: "Close file tree" }));
     await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Mark unpublishable" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Prevent publishing" }));
     ask = await screen.findByRole("alertdialog", { name: question });
     expect(within(ask).getByRole("button", { name: "Keep" })).toHaveFocus();
-    await userEvent.click(within(ask).getByRole("button", { name: "Mark unpublishable" }));
+    await userEvent.click(within(ask).getByRole("button", { name: "Prevent publishing" }));
     await waitFor(() => expect(state.marks).toEqual(["/Work/Private", "/Work/Routing", "/Work/inbox.md"]));
   });
 
@@ -308,7 +304,7 @@ describe("publishing in the tree", () => {
     await waitFor(() => expect(within(inSidebar("Private")).getByRole("img", { name: "Unpublishable" })).toBeInTheDocument());
 
     await userEvent.click(within(sidebar).getByRole("button", { name: "Actions for Private" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move…" }));
     const dialog = await screen.findByRole("dialog", { name: "Rename or move Private" });
     await userEvent.selectOptions(within(dialog).getByLabelText("Folder"), "/Work/Routing");
     await userEvent.click(within(dialog).getByRole("button", { name: "Move" }));

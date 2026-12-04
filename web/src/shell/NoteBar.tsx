@@ -57,7 +57,7 @@ export default function NoteBar({
         </button>
       )}
       {onDelete && (
-        <button type="button" aria-label="Delete note" title={needsConnection ? NEEDS_CONNECTION : "Delete note"} disabled={needsConnection} onClick={onDelete} className={buttonClass}>
+        <button type="button" aria-label="Move to trash" title={needsConnection ? NEEDS_CONNECTION : "Move to trash"} disabled={needsConnection} onClick={onDelete} className={buttonClass}>
           <Trash2 size={19} strokeWidth={1.8} aria-hidden />
         </button>
       )}

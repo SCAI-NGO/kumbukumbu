@@ -86,7 +86,7 @@ describe("Rename or move", () => {
     // The shell fetched the dialog ahead; give that a moment to land.
     await new Promise((r) => setTimeout(r, 50));
 
-    fireEvent.click(screen.getByRole("menuitem", { name: "Rename or move" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename or move…" }));
 
     // Within the click itself: rendered directly, not suspending for a chunk already in.
     expect(screen.getByRole("dialog", { name: "Rename or move inbox" })).toBeInTheDocument();
@@ -97,7 +97,7 @@ describe("Rename or move", () => {
     const { moves } = api(() => json(200, { message: "moved /Work/inbox.md to /Work/archive/todo.md; rewrote 2 links in /Work/archive/old.md", path: "/Work/archive/todo.md", version: "v2" }));
     const router = renderApp("/notes/Work/inbox.md");
     await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move…" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Rename or move inbox" });
     expect(dialog).toHaveTextContent("Links to this note in other notes are updated to the new place");
@@ -124,7 +124,7 @@ describe("Rename or move", () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const router = renderApp("/notes/Work/inbox.md", queryClient);
     await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move…" }));
     const dialog = await screen.findByRole("dialog", { name: "Rename or move inbox" });
     await userEvent.clear(within(dialog).getByLabelText("Name"));
     await userEvent.type(within(dialog).getByLabelText("Name"), "todo");
@@ -148,7 +148,7 @@ describe("Rename or move", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
     const drawer = screen.getByRole("dialog", { name: "File tree" });
     await userEvent.click(await within(drawer).findByRole("button", { name: "Actions for projects" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move…" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Rename or move projects" });
     const folder = within(dialog).getByLabelText("Folder");
@@ -169,7 +169,7 @@ describe("Rename or move", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
     const drawer = screen.getByRole("dialog", { name: "File tree" });
     await userEvent.click(await within(drawer).findByRole("button", { name: "Actions for archive" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move…" }));
     const dialog = await screen.findByRole("dialog", { name: "Rename or move archive" });
     const name = within(dialog).getByLabelText("Name");
     await userEvent.clear(name);
@@ -185,17 +185,17 @@ describe("Rename or move", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
     const drawer = screen.getByRole("dialog", { name: "File tree" });
     await userEvent.click(within(drawer).getByRole("button", { name: "Actions for Work" }));
-    expect(screen.queryByRole("menuitem", { name: "Rename or move" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Rename or move…" })).not.toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await userEvent.click(await within(drawer).findByRole("button", { name: "Actions for inbox" }));
-    expect(screen.getByRole("menuitem", { name: "Rename or move" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Rename or move…" })).toBeInTheDocument();
   });
 
   it("refuses a name that is taken by a folder, and shows the server's refusal", async () => {
     const { moves } = api(() => json(409, { error: "There is a note at /Work/archive/old.md already." }));
     renderApp("/notes/Work/inbox.md");
     await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move…" }));
     const dialog = await screen.findByRole("dialog", { name: "Rename or move inbox" });
     const name = within(dialog).getByLabelText("Name");
 

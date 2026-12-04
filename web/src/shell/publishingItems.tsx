@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Eye, EyeOff, Share2 } from "lucide-react";
+import { Eye, EyeOff, Lock, Share2 } from "lucide-react";
 import { covered } from "../api/publications";
 import type { MenuItem } from "../components/Menu";
 
@@ -28,11 +28,16 @@ export function publishingItems({
 }): MenuItem[] {
   const blocked = !!marks && covered(marks, path);
   const marked = !!marks?.includes(path);
-  // Publishing and its marks are the server's: each needs a connection.
+  // Publishing and its marks are the server's: each needs a connection. The mark's label says what selecting it does
+  // (UX package spec §1); a mark on a folder above shows in Publish's lock, and is lifted on that folder.
   return [
     ...(note && mayPublish && marks
-      ? [blocked ? { label: "Publish… (unpublishable)", icon: Share2, onSelect: () => {}, disabled: true } : { label: "Publish…", icon: Share2, onSelect: onPublish }]
+      ? [
+          blocked
+            ? { label: "Publish…", icon: Share2, onSelect: () => {}, disabled: true, title: "This note is marked as unpublishable", after: <Lock size={14} aria-label="Unpublishable" className="text-dim" /> }
+            : { label: "Publish…", icon: Share2, onSelect: onPublish },
+        ]
       : []),
-    ...(!marks ? [] : marked ? [{ label: "Allow publishing", icon: Eye, onSelect: () => onMark(false) }] : [{ label: "Mark unpublishable", icon: EyeOff, onSelect: () => onMark(true) }]),
-  ].map((item) => ({ ...item, needsConnection: true }));
+    ...(!marks ? [] : marked ? [{ label: "Allow publishing", icon: Eye, onSelect: () => onMark(false) }] : [{ label: "Prevent publishing", icon: EyeOff, onSelect: () => onMark(true) }]),
+  ].map((item) => ({ ...item, needsConnection: true, group: "publish" }));
 }

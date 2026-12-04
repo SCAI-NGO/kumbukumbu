@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { CopyPlus, Flag, FolderInput, Globe, History, ListPlus, Presentation, Star, TextSearch, Trash2, Users, Waypoints } from "lucide-react";
+import { CopyPlus, FolderInput, Globe, History, ListPlus, Presentation, Star, TextSearch, Users, Waypoints } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { mayChange, useDuplicateNote, useLevel, useNoteText, useTree, useVaults } from "../api/notes";
@@ -14,6 +14,8 @@ import type { MenuItem } from "../components/Menu";
 import { useNoteEntry } from "../calendar/api";
 import { calendarItems, useRemoveFromCalendar, useTaskSwitch } from "../calendar/DateDialog";
 import { goneVault, useDiscreet } from "../discreet/state";
+import { useFlag } from "../flags/api";
+import { flagItem } from "../flags/flagItem";
 import { flaggable } from "../flags/FlagMenu";
 import DuplicateNotice from "../note/DuplicateNotice";
 import { parseProperties, splitFrontmatter } from "../note/properties";
@@ -23,7 +25,7 @@ import { previewSide, useEditor } from "../state/editor";
 import { useMarking } from "./ConfirmMark";
 import { copyItems, noteNames } from "./copyItems";
 import type { MoveSubject } from "./MoveDialog";
-import type { DeleteSubject } from "./TreeDrawer";
+import { trashItem, type DeleteSubject, type OnFlag } from "./TreeDrawer";
 import { publishingItems } from "./publishingItems";
 import { useCopied } from "./useCopied";
 
@@ -46,7 +48,7 @@ export interface NoteActionsShell {
   onMove(subject: MoveSubject): void;
   onDelete(subject: DeleteSubject): void;
   onDate(path: string): void;
-  onFlag(path: string): void;
+  onFlag: OnFlag;
   /** Shows the note's graph; absent where the graph isn't offered (a phone in Write mode). */
   onGraph?(path: string): void;
 }
@@ -167,21 +169,24 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [mayPresent]);
 
+  // Asked by the note's header already; read here for the swatches' ring.
+  const flag = useFlag(path && flaggable(path) ? path : null).data?.flag;
+  // The blocks of UX package spec §1: open and view, copy, organise, publish, and Move to trash last, alone and in red.
   const items: MenuItem[] = path
     ? [
         ...(mode === "read"
           ? [
-              { label: "Find in note", icon: TextSearch, onSelect: () => useEditor.getState().setNoteTool("find") },
+              { label: "Find in note", icon: TextSearch, onSelect: () => useEditor.getState().setNoteTool("find"), group: "open" },
               // Not in the preview: a version restored would go under the editor's text.
-              ...(preview ? [] : [{ label: "History", icon: History, onSelect: () => setHistory(path), needsConnection: true }]),
+              ...(preview ? [] : [{ label: "History", icon: History, onSelect: () => setHistory(path), needsConnection: true, group: "open" }]),
               // Read mode only, as History: the window shows the server's state, which could lag behind the editor's.
-              { label: "Who wrote what", icon: Users, onSelect: () => navigate(blameUrl(path)), needsConnection: true },
+              { label: "Who wrote what", icon: Users, onSelect: () => navigate(blameUrl(path)), needsConnection: true, group: "open" },
             ]
           : []),
-        ...(mayPresent ? [{ label: "Start presentation…", icon: Presentation, onSelect: () => present.current(false) }] : []),
-        ...(shell.onGraph ? [{ label: "Open graph…", icon: Waypoints, onSelect: () => shell.onGraph!(path) }] : []),
+        ...(mayPresent ? [{ label: "Start presentation…", icon: Presentation, onSelect: () => present.current(false), group: "open" }] : []),
+        ...(shell.onGraph ? [{ label: "Open graph…", icon: Waypoints, onSelect: () => shell.onGraph!(path), group: "open" }] : []),
         ...copyItems(path, noteNamesInVault, true, copied.copy),
-        ...(publishedLink ? [{ label: "Copy published link", icon: Globe, onSelect: () => copied.copy(publishedLink) }] : []),
+        ...(publishedLink ? [{ label: "Copy published link", icon: Globe, onSelect: () => copied.copy(publishedLink), group: "copy" }] : []),
         // Once the list is read: a change before would replace it. The change lets go of the vault's favourites whose note is gone.
         // None for an archived note: the server takes none.
         ...(favourites.ready && !inVault(path).startsWith("_archive/")
@@ -192,27 +197,28 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
                 onSelect: () => favourites.toggle(noteFavourite(path), noteTree.isSuccess ? staleNotes(favourites.list, new Map([[vaultOf(path), { tree: noteTree.data, at: noteTree.dataUpdatedAt }]])) : []),
                 // The favourites are the account's, kept on the server.
                 needsConnection: true,
+                group: "organise",
               },
             ]
           : []),
-        ...publishingActions,
         ...(noteChanges
           ? needing([
               // Not while it is being named from its heading: a name given by hand must not lose that race. No copy of
               // an archived note: it would be archived too.
               // Offline, the copy can make, change and trash notes, nothing else (offline mode design §3, §4.9).
-              ...(renaming || inVault(path).startsWith("_archive/") ? [] : [{ label: "Duplicate", icon: CopyPlus, onSelect: () => void duplicate(path), needsConnection: true }]),
-              ...(renaming ? [] : [{ label: "Rename or move", icon: FolderInput, onSelect: () => shell.onMove({ kind: "note", path }), needsConnection: true }]),
-              { label: "Delete note", icon: Trash2, onSelect: () => shell.onDelete({ kind: "note", path }) },
+              ...(renaming || inVault(path).startsWith("_archive/") ? [] : [{ label: "Duplicate", icon: CopyPlus, onSelect: () => void duplicate(path), needsConnection: true, group: "organise" }]),
+              ...(renaming ? [] : [{ label: "Rename or move…", icon: FolderInput, onSelect: () => shell.onMove({ kind: "note", path }), needsConnection: true, group: "organise" }]),
               ...(preview
                 ? []
                 : [
-                    ...(flaggable(path) ? [{ label: "Flag", icon: Flag, onSelect: () => shell.onFlag(path), needsConnection: true }] : []),
-                    ...calendarItems(path, dated, shell.onDate, removeDate, switchTask),
+                    ...(flaggable(path) ? [flagItem(flag, (chosen) => shell.onFlag(path, chosen), () => shell.onFlag(path))] : []),
+                    ...calendarItems(path, dated, shell.onDate, removeDate, switchTask).map((item) => ({ ...item, group: "organise" })),
                   ]),
-              ...(boxless && mode === "read" && !preview ? [{ label: "Add property…", icon: ListPlus, onSelect: () => useEditor.getState().setNoteTool("addProperty") }] : []),
+              ...(boxless && mode === "read" && !preview ? [{ label: "Add property…", icon: ListPlus, onSelect: () => useEditor.getState().setNoteTool("addProperty"), group: "organise" }] : []),
             ])
           : []),
+        ...publishingActions,
+        ...(noteChanges ? needing([trashItem(ownNote && published, () => shell.onDelete({ kind: "note", path }))]) : []),
       ]
     : [];
 
