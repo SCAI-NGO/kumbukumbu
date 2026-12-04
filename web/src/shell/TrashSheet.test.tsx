@@ -93,6 +93,19 @@ describe("TrashSheet", () => {
     expect(purges).toEqual([{ entries: [{ path: "/Work/old.md", version: "t1" }] }]);
   });
 
+  it("names what a removed folder holds", async () => {
+    fakeApi({
+      "GET /api/session": () => json(200, { user, previousSignInAt: null, passwordWindowOpen: true, publishEnabled: false }),
+      "GET /api/vaults": () => json(200, [{ name: "Work", notes: 1, embeddings: "internal", pending: false, canWrite: true, level: "owner" }]),
+      "GET /api/vaults/Work/trash": () => json(200, { retentionDays: 30, notes: [{ ...entry("/Work/Plans/.vaultkeep", "e3b0c44298fc"), kind: "folder", lines: 0, size: 2048, files: 3 }] }),
+      "GET /api/account/storage": () => json(200, { used: 1, limit: null }),
+    });
+    renderSheet();
+    const list = await screen.findByRole("list", { name: "Removed notes" });
+    expect(list).toHaveTextContent("Plans/");
+    expect(list).toHaveTextContent("3 files · 2.0 KB");
+  });
+
   it("offers neither to a member", async () => {
     api({ level: "maintain" });
     const queryClient = renderSheet();

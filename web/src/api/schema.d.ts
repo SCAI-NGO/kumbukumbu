@@ -15005,6 +15005,8 @@ export interface components {
             kind: string;
             /** @default text/markdown */
             mediaType: string;
+            /** Format: int32 */
+            files?: number | string | null;
         };
         TrashFolderRequest: {
             path: string;
