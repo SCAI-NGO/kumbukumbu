@@ -44,8 +44,12 @@ async function openMenu(revealed: boolean) {
   await waitFor(() => expect(queryClient.getQueryState(["vaults"])).toMatchObject({ status: "success", fetchStatus: "idle" }));
   await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
   await userEvent.click(await within(drawer()).findByRole("button", { name: "Actions for Work" }));
-  return screen.getAllByRole("menuitem").map(menuText);
+  return items();
 }
+
+/** The menu's entries in their order, switches among them. */
+const items = () => [...screen.getByRole("menu").querySelectorAll("[role^=menuitem]")].map(menuText);
+const discreet = () => screen.getByRole("menuitemcheckbox", { name: "Discreet" });
 
 beforeEach(() => {
   window.innerWidth = 390;
@@ -63,7 +67,7 @@ afterEach(() => {
 
 describe("Discreet in the vault's menu", () => {
   // The menu as it was before the entry: outside the mode nothing tells whether a vault is discreet.
-  const before = ["New note here", "New folder…", "Upload here…", "Trash", "Activity", "Checkpoints", "Calendar", "Create board", "Gallery", "Recent changes", "Share…", "Rename vault…", "Connect Obsidian…", "Export as ZIP…", "Delete vault…"];
+  const before = ["Upload…", "Gallery", "Trash", "Activity", "Checkpoints", "Create board", "Share…", "Connect Obsidian…", "Export as ZIP…", "Rename vault…", "Delete vault…"];
 
   // While hidden the server leaves discreet vaults out; a list that still names one is read again.
   it.each([
@@ -73,24 +77,23 @@ describe("Discreet in the vault's menu", () => {
     api(false, vault, {}, others);
     const items = await openMenu(false);
     expect(items).not.toContain("Discreet");
-    expect(items).not.toContain("Not discreet");
     expect(items).toEqual(before);
   });
 
-  it("on a touch device lists Take photo after Upload here, and is otherwise as before", async () => {
+  it("on a touch device lists Take photo after Upload…, and is otherwise as before", async () => {
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(pointer: coarse)", addEventListener() {}, removeEventListener() {} }));
     localStorage.setItem("kumbu.installHint", "dismissed");
     api(false, own);
     const items = await openMenu(false);
-    expect(items).toEqual([...before.slice(0, 3), "Take photo", ...before.slice(3)]);
+    expect(items).toEqual([before[0], "Take photo", ...before.slice(1)]);
   });
 
-  it("offers Discreet for an unmarked vault, just before Delete vault…, and confirms the mark", async () => {
+  it("offers Discreet, unticked, for an unmarked vault beside Keep offline's kin, and confirms the mark", async () => {
     const fetch = api(true, own, { "PUT /api/account/discreet/vaults/Work": () => noContent() });
     const items = await openMenu(true);
-    expect(items.indexOf("Discreet")).toBe(items.indexOf("Delete vault…") - 1);
-    expect(items).not.toContain("Not discreet");
-    await userEvent.click(screen.getByRole("menuitem", { name: "Discreet" }));
+    expect(items.indexOf("Discreet")).toBe(items.indexOf("Connect Obsidian…") + 1);
+    expect(discreet()).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(discreet());
     const status = drawer().querySelector("[aria-live='polite']")!;
     await waitFor(() => expect(status).toHaveTextContent("Marked as discreet"));
     const [put] = marks(fetch);
@@ -108,38 +111,37 @@ describe("Discreet in the vault's menu", () => {
     });
     await openMenu(true);
     await waitFor(() => expect(localStorage.getItem(key)).toBe("/Work/inbox.md"));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Discreet" }));
+    await userEvent.click(discreet());
     await waitFor(() => expect(drawer().querySelector("[aria-live='polite']")).toHaveTextContent("Marked as discreet"));
     expect(kept).toBeNull();
   });
 
-  it("offers Not discreet for a marked vault, and confirms the unmarking", async () => {
+  it("shows Discreet ticked for a marked vault, and confirms the unmarking", async () => {
     const fetch = api(true, { ...own, discreet: true }, { "PUT /api/account/discreet/vaults/Work": () => noContent() });
-    const items = await openMenu(true);
-    expect(items).toContain("Not discreet");
-    expect(items).not.toContain("Discreet");
-    await userEvent.click(screen.getByRole("menuitem", { name: "Not discreet" }));
+    await openMenu(true);
+    expect(discreet()).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(discreet());
     await waitFor(() => expect(drawer().querySelector("[aria-live='polite']")).toHaveTextContent("No longer discreet"));
     expect(await marks(fetch)[0].json()).toEqual({ discreet: false });
   });
 
-  it("is there for a vault shared with her, just before Leave this vault…", async () => {
+  it("is there for a vault shared with her, with Leave this vault… last", async () => {
     api(true, shared);
     const items = await openMenu(true);
-    expect(items.indexOf("Discreet")).toBe(items.indexOf("Leave this vault…") - 1);
+    expect(items.indexOf("Discreet")).toBe(items.indexOf("Connect Obsidian…") + 1);
+    expect(items.at(-1)).toBe("Leave this vault…");
   });
 
   it("isn't there for the vault Skills", async () => {
     api(true, { ...own, kind: "skills" });
     const items = await openMenu(true);
     expect(items).not.toContain("Discreet");
-    expect(items).not.toContain("Not discreet");
   });
 
   it("says so when the mark fails", async () => {
     api(true, own, { "PUT /api/account/discreet/vaults/Work": () => json(500, { error: "later" }) });
     await openMenu(true);
-    await userEvent.click(screen.getByRole("menuitem", { name: "Discreet" }));
+    await userEvent.click(discreet());
     expect(await within(drawer()).findByText("The server can't be reached right now. Try again in a moment.")).toBeInTheDocument();
     expect(drawer().querySelector("[aria-live='polite']")).not.toHaveTextContent("Marked as discreet");
   });
@@ -149,9 +151,9 @@ describe("Discreet in the vault's menu", () => {
     const held = new Promise<Response>((resolve) => (release = () => resolve(noContent())));
     api(true, own, { "PUT /api/account/discreet/vaults/Work": () => held });
     await openMenu(true);
-    await userEvent.click(screen.getByRole("menuitem", { name: "Discreet" }));
+    await userEvent.click(discreet());
     await userEvent.click(within(drawer()).getByRole("button", { name: "Actions for Work" }));
-    expect(screen.getByRole("menuitem", { name: "Discreet" })).toBeDisabled();
+    expect(discreet()).toBeDisabled();
     release();
     await waitFor(() => expect(drawer().querySelector("[aria-live='polite']")).toHaveTextContent("Marked as discreet"));
   });

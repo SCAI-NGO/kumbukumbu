@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Archive, CalendarClock, CalendarDays, ChevronRight, CircleHelp, CircleUserRound, Download, Ellipsis, Eye, EyeOff, Flag, Folder, Globe, History, Images, Link2, LogOut, Pencil, Settings, Sparkles, SquareKanban, SquareTerminal, Table2, Trash2, Users } from "lucide-react";
+import { Archive, CalendarClock, ChevronRight, CircleHelp, CircleUserRound, Ellipsis, EyeOff, Folder, LogOut, Settings, SquareTerminal, Table2 } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
@@ -155,8 +155,7 @@ function folderItems(folder: TreeFolder, { onNewNote, onNewFolder, onMove, onTra
       ? [
           entry("folder.new-note", () => onNewNote(folder.path)),
           entry("folder.new-folder", () => onNewFolder(folder.path), { needsConnection: true }),
-          // The toolbar finds it by its id: the root's Upload here… is its Upload tool.
-          entry("folder.upload", () => useEditor.getState().openUpload(folder.path), { id: "upload", needsConnection: true }),
+          entry("folder.upload", () => useEditor.getState().openUpload(folder.path), { needsConnection: true }),
           // Only where the browser opens a camera: on a desktop it would open the file chooser, as Upload here… does.
           ...(isPhone() ? [entry("folder.photo", () => onPhoto(folder.path), { needsConnection: true })] : []),
         ]
@@ -798,59 +797,61 @@ export default function TreeDrawer(props: {
   const markDiscreet = useMarkDiscreet();
   // The active vault's share of What's on, on its Calendar.
   const share = useBadge().vaults.get(activeVault ?? "");
-  // Offline, all of the vault's own entries but the gallery need a connection (offline mode design §3).
-  const vaultItems: MenuItem[] = [
-    ...(activeVault
-      ? [
-          { label: "Trash", icon: Trash2, onSelect: () => onVaultSheet({ kind: "trash", vault: activeVault }), needsConnection: true },
-          { label: "Activity", icon: History, onSelect: () => onVaultSheet({ kind: "activity", vault: activeVault }), needsConnection: true },
-          { label: "Checkpoints", icon: Flag, onSelect: () => onVaultSheet({ kind: "checkpoints", vault: activeVault }), needsConnection: true },
-          // Every vault has a calendar, a view of its notes with a time: nothing to make first, nothing to look for.
-          { label: "Calendar", icon: CalendarDays, onSelect: () => openCalendar(activeVault), after: share && <Badge count={share.count} overdue={share.overdue} />, needsConnection: true },
-          // Made from the template at once, so no ellipsis: that would promise a dialog.
-          ...(hasBoard
-            ? [{ label: "Board", icon: SquareKanban, onSelect: () => openBoard(activeVault), needsConnection: true }]
-            : atLeast(level, "maintain")
-              ? [{ label: "Create board", icon: SquareKanban, onSelect: () => createBoard.mutate({ kind: "create" }, { onSuccess: () => openBoard(activeVault) }), needsConnection: true }]
-              : []),
-          { label: "Gallery", icon: Images, onSelect: () => openGallery(activeVault) },
-          { id: "recent", label: "Recent changes", icon: History, onSelect: openRecent, needsConnection: true },
-          ...(owner
-            ? [
-                { label: "Share…", icon: Users, onSelect: () => setSharing(true), needsConnection: true },
-                // Held as chosen: the rename changes the active vault before the dialog closes.
-                { label: "Rename vault…", icon: Pencil, onSelect: () => setRenamingVault(activeVault), needsConnection: true },
-              ]
-            : []),
-          { label: "Connect Obsidian…", icon: Link2, onSelect: () => setConnecting(true), needsConnection: true },
-          // Her side of a vault shared with her: owner, role, provider, her name for it, and leaving.
-          ...(active?.membership ? [{ label: "Shared with you…", icon: Users, onSelect: () => setMember(true), needsConnection: true }] : []),
-          { label: "Export as ZIP…", icon: Download, onSelect: () => setExporting(true), needsConnection: true },
-          // Every member may open it: the server shows the owner and maintainers every entry, a member her own.
-          ...(curl ? [{ label: "Fetch log…", icon: Globe, onSelect: () => openFetchLog(activeVault), needsConnection: true }] : []),
-        ]
-      : []),
-    ...(owner && embeddings && providers.data?.some((p) => p.external) ? [{ label: "Search by meaning…", icon: Sparkles, onSelect: () => setChoosingEmbeddings(true), needsConnection: true }] : []),
-    // Only in the mode, as the switch in Settings: outside it the menu tells nothing. The icon says what selecting does.
-    ...(revealed && active && active.kind !== "skills"
-      ? [
-          {
-            label: active.discreet ? "Not discreet" : "Discreet",
-            icon: active.discreet ? Eye : EyeOff,
-            disabled: markDiscreet.isPending,
-            needsConnection: true,
-            onSelect: () => {
-              const next = !active.discreet;
-              markDiscreet.mutate({ vault: active.name, discreet: next }, { onSuccess: () => copied.say(next ? "Marked as discreet" : "No longer discreet") });
-            },
-          },
-        ]
-      : []),
-    // Last, away from the everyday entries; the dialog Settings has, with the name typed and the password.
-    ...(owner && activeVault ? [{ label: "Delete vault…", icon: Trash2, onSelect: () => setDeletingVault(activeVault), needsConnection: true }] : []),
-    // A member's way out, last for the same reason. Held as chosen: leaving forgets the active vault before the dialog closes.
-    ...(membership && activeVault ? [{ label: "Leave this vault…", icon: LogOut, onSelect: () => setLeaving({ vault: activeVault, membership }), needsConnection: true }] : []),
-  ];
+  // The vault menu's fixed part (UX package spec §3), in its blocks: open, share, organise, danger. Offline, all of the
+  // vault's own entries but the gallery need a connection (offline mode design §3).
+  const root = tree.data?.root.path;
+  const vaultItems: MenuItem[] = activeVault
+    ? [
+        ...(root && atLeast(level, "write")
+          ? [
+              entry("vault.upload", () => useEditor.getState().openUpload(root), { needsConnection: true }),
+              // Only where the browser opens a camera: on a desktop it would open the file chooser, as Upload… does.
+              ...(isPhone() ? [entry("folder.photo", () => folderActions.onPhoto(root), { group: "open", needsConnection: true })] : []),
+            ]
+          : []),
+        entry("vault.gallery", () => openGallery(activeVault)),
+        ...(owner && embeddings && providers.data?.some((p) => p.external) ? [entry("vault.semantic-search", () => setChoosingEmbeddings(true), { needsConnection: true })] : []),
+        entry("vault.trash", () => onVaultSheet({ kind: "trash", vault: activeVault }), { needsConnection: true }),
+        // Until the History hub takes them in (spec §4).
+        entry("vault.activity", () => onVaultSheet({ kind: "activity", vault: activeVault }), { needsConnection: true }),
+        entry("vault.checkpoints", () => onVaultSheet({ kind: "checkpoints", vault: activeVault }), { needsConnection: true }),
+        // Every member may open it: the server shows the owner and maintainers every entry, a member her own.
+        ...(curl ? [entry("vault.fetch-log", () => openFetchLog(activeVault), { needsConnection: true })] : []),
+        // The board itself is a view of the toolbar's; making one wants `maintain`.
+        ...(!hasBoard && atLeast(level, "maintain")
+          ? [entry("vault.create-board", () => createBoard.mutate({ kind: "create" }, { onSuccess: () => openBoard(activeVault) }), { needsConnection: true })]
+          : []),
+        ...(owner ? [entry("vault.share", () => setSharing(true), { needsConnection: true })] : []),
+        // Her side of a vault shared with her: owner, role, provider, her name for it, and leaving.
+        ...(membership ? [entry("vault.shared-with-you", () => setMember(true), { needsConnection: true })] : []),
+        entry("vault.connect-obsidian", () => setConnecting(true), { needsConnection: true }),
+        ...keepOffline("").map((item) => ({ ...item, group: "share" })),
+        // Only in the mode, as the switch in Settings: outside it the menu tells nothing.
+        ...(revealed && active && active.kind !== "skills"
+          ? [
+              {
+                label: "Discreet",
+                icon: EyeOff,
+                group: "share",
+                checked: !!active.discreet,
+                disabled: markDiscreet.isPending,
+                needsConnection: true,
+                onSelect: () => {
+                  const next = !active.discreet;
+                  markDiscreet.mutate({ vault: active.name, discreet: next }, { onSuccess: () => copied.say(next ? "Marked as discreet" : "No longer discreet") });
+                },
+              },
+            ]
+          : []),
+        entry("vault.export", () => setExporting(true), { needsConnection: true }),
+        // Held as chosen: the rename changes the active vault before the dialog closes.
+        ...(owner ? [entry("vault.rename", () => setRenamingVault(activeVault), { needsConnection: true })] : []),
+        // The dialog Settings has, with the name typed and the password.
+        ...(owner ? [entry("vault.delete", () => setDeletingVault(activeVault), { needsConnection: true })] : []),
+        // A member's way out. Held as chosen: leaving forgets the active vault before the dialog closes.
+        ...(membership ? [entry("vault.leave", () => setLeaving({ vault: activeVault, membership }), { needsConnection: true })] : []),
+      ]
+    : [];
 
   // F2 and Del on a file's row, as in file managers (UX package spec §10.1): Rename or move… and Move to trash, where
   // its menu offers them. Not on the row's ⋯, whose keys are the menu's.
@@ -900,11 +901,10 @@ export default function TreeDrawer(props: {
           onNewFolder={() => onNewFolder(placeFor(tree.data.root.path))}
           onReveal={currentPath && vaultOf(currentPath) === activeVault ? () => reveal(currentPath) : null}
           onCollapse={() => useEditor.getState().collapseFolders()}
-          onUpload={() => useEditor.getState().openUpload(tree.data.root.path)}
           onRecent={openRecent}
           calendar={{ open: () => openCalendar(activeVault), share }}
           board={hasBoard ? () => openBoard(activeVault) : null}
-          menu={[...folderItems(tree.data.root, folderActions), ...vaultItems]}
+          menu={vaultItems}
           flags={flagsInUse}
           search={search}
           onSearch={setSearch}
