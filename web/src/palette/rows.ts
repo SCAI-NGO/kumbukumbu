@@ -70,7 +70,13 @@ export function commandRows({
     go("settings.account.privacy", "Settings / Account", "Privacy", "/settings/account/privacy"),
     go("settings.data", "Settings / Account", "Data", "/settings/account/data"),
     // The keys stay as they were before Admin and the Me window: a pinned row keeps working.
-    ...(admin ? [go("admin.users", "Settings / Admin", "Users", "/settings/admin/users"), go("admin.invitations", "Settings / Admin", "Invitations", "/settings/admin/invitations")] : []),
+    ...(admin
+      ? [
+          go("admin.users", "Settings / Admin", "Users", "/settings/admin/users"),
+          go("admin.invitations", "Settings / Admin", "Invitations", "/settings/admin/invitations"),
+          go("admin.server", "Settings / Admin", "Server", "/settings/admin/server"),
+        ]
+      : []),
     go("settings.about", "Settings", "About", "/settings/about"),
     go("open.whatson", "Me", "What's on", "/me/whats-on"),
     go("open.published", "Me", "Published", "/me/published"),

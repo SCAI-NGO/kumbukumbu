@@ -169,6 +169,13 @@ public sealed record RestoredUserView(string Id, string Username, string Display
 /// restored user can't be detected. <c>restored</c>: the users on it that exist again.</summary>
 public sealed record DeletionsView(bool Configured, IReadOnlyList<RestoredUserView> Restored);
 
+/// <summary>Admin › Server (UX package spec §11.10): its health and what <c>.env</c> configures for the admin's other
+/// tabs. <c>deletionsListed</c>: <c>Kumbu:Deletions:Path</c> is set, so a restore that brings a deleted user back is
+/// noticed. <c>defaultQuota</c>: <c>Kumbu:Quota:Default</c> in bytes, null for no limit. <c>privacyContact</c>:
+/// <c>Kumbu:Privacy:Contact</c>, which signs the reply to a privacy request, or null. Nothing secret: no key, token or
+/// password is among them.</summary>
+public sealed record AdminServerView(bool DeletionsListed, long? DefaultQuota, string? PrivacyContact);
+
 /// <summary>Deleting again every user a restore brought back: the admin's own current password.</summary>
 public sealed record RepeatDeletionsRequest(string Password);
 
@@ -254,6 +261,7 @@ public static class AccountApi
         account.MapPost("/admin/users/{id}/delete", DeleteUserAsync).Errors(400, 401, 403, 404, 429);
         account.MapGet("/admin/deletions", ListDeletionsAsync).Errors(401, 403);
         account.MapPost("/admin/deletions/repeat", RepeatDeletionsAsync).Errors(400, 401, 403, 429);
+        account.MapGet("/admin/server", ServerAsync).Errors(401, 403);
         account.MapGet("/admin/invitations", ListInvitationsAsync).Errors(401, 403);
         account.MapPost("/admin/invitations", CreateInvitationAsync).Errors(400, 401, 403, 429);
         account.MapDelete("/admin/invitations/{id}", RevokeInvitationAsync).Errors(401, 403, 404);
@@ -716,6 +724,14 @@ public static class AccountApi
     private static async Task<Ok<DeletionsView>> ListDeletionsAsync(RequestCaller caller, RestoredDeletions restored, CancellationToken ct) =>
         TypedResults.Ok(new DeletionsView(
             restored.Configured, (await restored.ListAsync(caller.User!, ct)).Select(u => new RestoredUserView(u.Id, u.Username, u.Display)).ToArray()));
+
+    private static async Task<Ok<AdminServerView>> ServerAsync(
+        RequestCaller caller, Admin admin, RestoredDeletions restored, StorageQuota quota, IOptions<KumbuOptions> options, CancellationToken ct)
+    {
+        await admin.RequireAdminAsync(caller.User!, ct);
+        var contact = options.Value.Privacy.Contact;
+        return TypedResults.Ok(new AdminServerView(restored.Configured, quota.Default, string.IsNullOrWhiteSpace(contact) ? null : contact.Trim()));
+    }
 
     /// <summary>After a restore: every user it brought back is deleted again, one receipt each.</summary>
     private static async Task<Ok<DeletionReceiptView[]>> RepeatDeletionsAsync(

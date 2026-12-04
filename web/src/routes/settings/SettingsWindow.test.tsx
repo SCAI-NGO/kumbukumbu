@@ -12,6 +12,7 @@ function api(byok = false, who: { role: string } = user, curl = false) {
     "GET /api/admin/users": () => json(200, []),
     "GET /api/admin/deletions": () => json(200, { configured: true, restored: [] }),
     "GET /api/admin/invitations": () => json(200, []),
+    "GET /api/admin/server": () => json(200, { deletionsListed: true, defaultQuota: null, privacyContact: null }),
     "GET /api/account/embeddings-key": () => json(200, { offered: byok, keySaved: false, last4: null, refusedAt: null }),
     "GET /api/session": () => json(200, { user: who, previousSignInAt: null, curlEnabled: curl }),
     "GET /api/vaults": () => json(200, [{ name: "Work", notes: 3 }]),
@@ -170,13 +171,19 @@ describe("the settings window", () => {
     expect(within(nav).queryByRole("link", { name: "Admin" })).not.toBeInTheDocument();
   });
 
-  it("Admin has Users and Invitations as tabs that replace inside the window", async () => {
+  it("Admin has Users, Invitations and Server as neutral tabs that replace inside the window", async () => {
     api(false, { ...user, role: "admin" });
     const router = renderApp(["/", "/settings/admin/users"]);
     const window = await settings();
     expect(within(within(window).getByRole("navigation", { name: "Settings" })).getByRole("link", { name: "Admin" })).toHaveAttribute("aria-current", "page");
     const tabs = await within(window).findByRole("tablist", { name: "Admin" });
-    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Users", "Invitations"]);
+    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Users", "Invitations", "Server"]);
+    // Coral stays the navigation's identity only (UX package spec §11.10): the selected tab is raised and neutral.
+    const selected = within(tabs).getByRole("tab", { name: "Users" });
+    expect(selected).toHaveAttribute("aria-selected", "true");
+    expect(selected).toHaveClass("bg-raised");
+    expect(selected).not.toHaveClass("bg-warning");
+    expect(within(tabs).getByRole("tab", { name: "Server" })).not.toHaveClass("text-warning");
     await userEvent.click(within(tabs).getByRole("tab", { name: "Invitations" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/settings/admin/invitations"));
     expect(router.state.historyAction).toBe("REPLACE");
@@ -196,6 +203,8 @@ describe("the settings window", () => {
     ["/admin/invitations", "/settings/admin/invitations"],
     ["/admin", "/settings/admin/users"],
     ["/settings/admin", "/settings/admin/users"],
+    ["/admin/server", "/settings/admin/server"],
+    ["/settings/admin/nothing", "/settings/admin/users"],
   ])("takes %s to %s", async (from, to) => {
     api(false, { ...user, role: "admin" });
     const router = renderApp(from);

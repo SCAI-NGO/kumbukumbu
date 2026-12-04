@@ -6,6 +6,7 @@ import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
 import { fakeApi, json, renderApp, user } from "../test/app";
 import { bodiesOf } from "../test/calendar";
+import { dayShade } from "./dayLevels";
 import { forgetZonePreset } from "./preferences";
 
 const ZONES = ["America/New_York", "Asia/Tokyo", "Europe/London", "Europe/Vienna", "Pacific/Auckland"];
@@ -36,12 +37,13 @@ function api(zone: string | null, overrides: Parameters<typeof fakeApi>[0] = {},
 
 function browserIn(zone: string) {
   const real = Intl.DateTimeFormat;
-  vi.spyOn(Intl, "DateTimeFormat").mockImplementation(((...args: ConstructorParameters<typeof Intl.DateTimeFormat>) => {
+  // A function, not an arrow: the app constructs it with `new` too.
+  vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function (...args: ConstructorParameters<typeof Intl.DateTimeFormat>) {
     const format = new real(...args);
     const resolved = format.resolvedOptions();
     format.resolvedOptions = () => ({ ...resolved, timeZone: zone });
     return format;
-  }) as unknown as typeof Intl.DateTimeFormat);
+  } as unknown as typeof Intl.DateTimeFormat);
 }
 
 beforeEach(() => {
@@ -111,23 +113,46 @@ describe("the calendar's time zone", () => {
     expect(await bodiesOf(fetch, "PUT", "/api/account/calendar")).toEqual([]);
   });
 
-  it("searches and saves a zone", async () => {
+  it("saves a zone the moment it is chosen from the search, and says so", async () => {
     const fetch = api("Europe/Vienna");
     renderApp("/settings/calendar");
     const calendar = await section();
-    expect(await within(calendar).findByText(/Europe\/Vienna/)).toBeInTheDocument();
-    const field = within(calendar).getByLabelText("Your time zone");
+    const field = within(calendar).getByRole("combobox", { name: "Your time zone" });
+    expect(field).toHaveValue("Europe/Vienna");
+    // Autosave: no Save button.
+    expect(within(calendar).queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
     await userEvent.clear(field);
     await userEvent.type(field, "lond");
-    const matches = within(calendar).getByRole("list", { name: "Matching time zones" });
-    expect(within(matches).queryByRole("button", { name: "Asia/Tokyo" })).not.toBeInTheDocument();
-    await userEvent.click(within(matches).getByRole("button", { name: "Europe/London" }));
+    expect(field).toHaveAttribute("aria-expanded", "true");
+    const options = within(calendar).getByRole("listbox", { name: "Time zones" });
+    expect(within(options).queryByRole("option", { name: "Asia/Tokyo" })).not.toBeInTheDocument();
+    await userEvent.click(within(options).getByRole("option", { name: "Europe/London" }));
     expect(field).toHaveValue("Europe/London");
-    await userEvent.click(within(calendar).getByRole("button", { name: "Save" }));
+    expect(field).toHaveAttribute("aria-expanded", "false");
     await waitFor(async () => expect(await bodiesOf(fetch, "PUT", "/api/account/calendar")).toEqual([{ zone: "Europe/London" }]));
-    expect(await within(calendar).findByRole("status")).toHaveTextContent("Saved.");
-    expect(calendar).toHaveTextContent("Your calendar shows times in Europe/London.");
-    expect(calendar).not.toHaveTextContent(/UTC|server/i);
+    expect(await within(calendar).findByRole("status")).toHaveTextContent("Saved");
+    expect(calendar).not.toHaveTextContent(/server/i);
+  });
+
+  it("chooses a zone by keyboard", async () => {
+    const fetch = api("Europe/Vienna");
+    renderApp("/settings/calendar");
+    const calendar = await section();
+    const field = within(calendar).getByRole("combobox", { name: "Your time zone" });
+    await userEvent.clear(field);
+    await userEvent.type(field, "e");
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    const second = within(calendar).getAllByRole("option")[1];
+    expect(second).toHaveAttribute("aria-selected", "true");
+    expect(field).toHaveAttribute("aria-activedescendant", second.id);
+    await userEvent.keyboard("{Enter}");
+    await waitFor(async () => expect(await bodiesOf(fetch, "PUT", "/api/account/calendar")).toEqual([{ zone: second.textContent }]));
+    // Escape closes the list and saves nothing.
+    await userEvent.clear(field);
+    await userEvent.type(field, "tok");
+    await userEvent.keyboard("{Escape}");
+    expect(field).toHaveAttribute("aria-expanded", "false");
+    expect(await bodiesOf(fetch, "PUT", "/api/account/calendar")).toHaveLength(1);
   });
 
   it("searches with spaces for underscores", async () => {
@@ -137,7 +162,7 @@ describe("the calendar's time zone", () => {
     const field = within(calendar).getByLabelText("Your time zone");
     await userEvent.clear(field);
     await userEvent.type(field, "new york");
-    expect(within(calendar).getByRole("button", { name: "America/New_York" })).toBeInTheDocument();
+    expect(within(calendar).getByRole("option", { name: "America/New_York" })).toBeInTheDocument();
   });
 
   it("an unknown zone shows the server's sentence", async () => {
@@ -146,71 +171,118 @@ describe("the calendar's time zone", () => {
     const calendar = await section();
     const field = within(calendar).getByLabelText("Your time zone");
     await userEvent.clear(field);
-    await userEvent.type(field, "Mars/Olympus");
-    await userEvent.click(within(calendar).getByRole("button", { name: "Save" }));
+    await userEvent.type(field, "Mars/Olympus{Enter}");
     expect(await within(calendar).findByText(/Mars\/Olympus is not a time zone; choose one from the list/)).toBeInTheDocument();
-    expect(calendar).toHaveTextContent("Your calendar shows times in Europe/Vienna.");
+    expect(within(calendar).queryByRole("status")).not.toBeInTheDocument();
   });
 
-  it("without a zone list, the field is a plain text field", async () => {
+  it("says the zone's offset and that it matches this device", async () => {
+    browserIn("Asia/Tokyo");
+    api("Asia/Tokyo");
+    renderApp("/settings/calendar");
+    const calendar = await section();
+    expect(within(calendar).getByLabelText("Your time zone")).toHaveAccessibleDescription("UTC+09:00 · matches this device");
+    expect(within(calendar).queryByRole("button", { name: "Use it" })).not.toBeInTheDocument();
+  });
+
+  it("offers this device's zone where it differs", async () => {
+    browserIn("America/New_York");
+    const fetch = api("Asia/Tokyo");
+    renderApp("/settings/calendar");
+    const calendar = await section();
+    const field = within(calendar).getByLabelText("Your time zone");
+    expect(field).toHaveAccessibleDescription("UTC+09:00 · This device is on America/New_York.");
+    await userEvent.click(within(calendar).getByRole("button", { name: "Use it" }));
+    await waitFor(async () => expect(await bodiesOf(fetch, "PUT", "/api/account/calendar")).toEqual([{ zone: "America/New_York" }]));
+    await waitFor(() => expect(field).toHaveValue("America/New_York"));
+    expect(field).toHaveAccessibleDescription(expect.stringContaining("matches this device"));
+  });
+
+  it("without a zone list, the field is a plain text field, saved on Enter", async () => {
     vi.spyOn(Intl, "supportedValuesOf").mockImplementation(() => {
       throw new TypeError("not supported");
     });
     const fetch = api("Europe/Vienna");
     renderApp("/settings/calendar");
     const calendar = await section();
-    const field = within(calendar).getByLabelText("Your time zone");
+    const field = within(calendar).getByRole("textbox", { name: "Your time zone" });
     await userEvent.clear(field);
-    await userEvent.type(field, "Asia/Tokyo");
-    expect(within(calendar).queryByRole("list", { name: "Matching time zones" })).not.toBeInTheDocument();
-    await userEvent.click(within(calendar).getByRole("button", { name: "Save" }));
+    await userEvent.type(field, "Asia/Tokyo{Enter}");
+    expect(within(calendar).queryByRole("listbox")).not.toBeInTheDocument();
     await waitFor(async () => expect(await bodiesOf(fetch, "PUT", "/api/account/calendar")).toEqual([{ zone: "Asia/Tokyo" }]));
   });
 });
 
-const WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const RESET = "Use my browser's weekend";
 
-/** The level pressed on each day of the section's week, Monday first. */
-const pressed = (calendar: HTMLElement) =>
-  WEEK.map((day) => {
-    const on = within(within(calendar).getByRole("group", { name: day })).getAllByRole("button", { pressed: true });
-    return on.map((b) => b.textContent).join();
-  });
+/** The day tiles of the section's week, Monday first. */
+const tiles = (calendar: HTMLElement) => within(within(calendar).getByRole("group", { name: "Your week" })).getAllByRole("button", { name: /Click to change/ });
 
-const level = (calendar: HTMLElement, day: string, name: string) => within(within(calendar).getByRole("group", { name: day })).getByRole("button", { name });
+/** Each day's state as its tile names it, Monday first. */
+const states = (calendar: HTMLElement) => tiles(calendar).map((t) => /: (.+)\. Click to change\.$/.exec(t.getAttribute("aria-label") ?? "")?.[1]);
 
 /** The section once the week can be chosen. */
 async function weekSection() {
   const calendar = await section();
-  await waitFor(() => expect(level(calendar, "Monday", "Day off")).toBeEnabled());
+  await waitFor(() => expect(tiles(calendar)[0]).toBeEnabled());
   return calendar;
 }
 
+const lastBody = async (fetch: ReturnType<typeof fakeApi>) => (await bodiesOf(fetch, "PUT", "/api/account/calendar")).at(-1);
+
 describe("the person's week", () => {
-  it("shows the browser's weekend as days off until someone chooses", async () => {
+  it("is one strip of seven tiles, the browser's weekend off until someone chooses", async () => {
     api("Europe/Vienna");
     renderApp("/settings/calendar");
     const calendar = await weekSection();
-    expect(within(calendar).getByRole("group", { name: "Your week" })).toBeInTheDocument();
-    expect(pressed(calendar)).toEqual(["Workday", "Workday", "Workday", "Workday", "Workday", "Day off", "Day off"]);
+    expect(tiles(calendar).map((t) => t.getAttribute("aria-label"))).toEqual([
+      "Monday: Workday. Click to change.",
+      "Tuesday: Workday. Click to change.",
+      "Wednesday: Workday. Click to change.",
+      "Thursday: Workday. Click to change.",
+      "Friday: Workday. Click to change.",
+      "Saturday: Day off. Click to change.",
+      "Sunday: Day off. Click to change.",
+    ]);
+    expect(tiles(calendar)[0].parentElement).toHaveClass("grid-cols-7");
+    // Drawn as the calendar shades them.
+    expect(tiles(calendar)[5]).toHaveClass(dayShade.off);
+    const legend = within(calendar).getByRole("list", { name: "Legend" });
+    expect(legend).toHaveTextContent(/Workday.*Lighter day.*Day off/);
     expect(within(calendar).queryByRole("button", { name: RESET })).not.toBeInTheDocument();
   });
 
-  it("a tap saves at once, all seven days as shown", async () => {
+  it("a click cycles a day through Workday, Lighter day and Day off, saved at once", async () => {
     const fetch = api("Europe/Vienna");
     renderApp("/settings/calendar");
     const calendar = await weekSection();
-    await userEvent.click(level(calendar, "Monday", "Day off"));
-    await waitFor(async () =>
-      expect(await bodiesOf(fetch, "PUT", "/api/account/calendar")).toEqual([{ days: ["off", "workday", "workday", "workday", "workday", "off", "off"] }]),
-    );
-    await waitFor(() => expect(pressed(calendar)).toEqual(["Day off", "Workday", "Workday", "Workday", "Workday", "Day off", "Day off"]));
-    // A second tap sends the week as it now is.
-    await userEvent.click(level(calendar, "Friday", "Lighter day"));
-    await waitFor(async () =>
-      expect((await bodiesOf(fetch, "PUT", "/api/account/calendar")).at(-1)).toEqual({ days: ["off", "workday", "workday", "workday", "lighter", "off", "off"] }),
-    );
+    await userEvent.click(tiles(calendar)[4]);
+    await waitFor(async () => expect(await lastBody(fetch)).toEqual({ days: ["workday", "workday", "workday", "workday", "lighter", "off", "off"] }));
+    expect(states(calendar)[4]).toBe("Lighter day");
+    expect(tiles(calendar)[4]).toHaveClass(dayShade.lighter);
+    expect(await within(calendar).findByRole("status")).toHaveTextContent("Saved");
+    // Quickly, as a keyboard does: each press goes out, in order, from what the strip shows.
+    tiles(calendar)[4].focus();
+    await userEvent.keyboard("{Enter}{Enter}");
+    await waitFor(async () => expect(await lastBody(fetch)).toEqual({ days: ["workday", "workday", "workday", "workday", "workday", "off", "off"] }));
+    expect(await bodiesOf(fetch, "PUT", "/api/account/calendar")).toHaveLength(3);
+    expect(tiles(calendar)[4]).toHaveFocus();
+    expect(states(calendar)[4]).toBe("Workday");
+  });
+
+  it("sets the week from a preset chip, the chip of the week as it is pressed", async () => {
+    const fetch = api("Europe/Vienna");
+    renderApp("/settings/calendar");
+    const calendar = await weekSection();
+    const presets = within(calendar).getByRole("group", { name: "Presets" });
+    expect(within(presets).getByRole("button", { name: "Mon–Fri" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(within(presets).getByRole("button", { name: "Short Friday" }));
+    await waitFor(async () => expect(await lastBody(fetch)).toEqual({ days: ["workday", "workday", "workday", "workday", "lighter", "off", "off"] }));
+    expect(within(presets).getByRole("button", { name: "Short Friday" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(presets).getByRole("button", { name: "Short Friday" })).toHaveClass("bg-raised");
+    expect(within(presets).getByRole("button", { name: "Mon–Fri" })).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(within(presets).getByRole("button", { name: "Mon–Sat" }));
+    await waitFor(async () => expect(await lastBody(fetch)).toEqual({ days: ["workday", "workday", "workday", "workday", "workday", "workday", "off"] }));
   });
 
   it("Use my browser's weekend shows only while a choice is stored, and returns to not chosen", async () => {
@@ -218,35 +290,20 @@ describe("the person's week", () => {
     renderApp("/settings/calendar");
     const calendar = await weekSection();
     expect(within(calendar).queryByRole("button", { name: RESET })).not.toBeInTheDocument();
-    await userEvent.click(level(calendar, "Sunday", "Workday"));
+    await userEvent.click(tiles(calendar)[6]);
     const reset = await within(calendar).findByRole("button", { name: RESET });
     await waitFor(() => expect(reset).toBeEnabled());
     await userEvent.click(reset);
-    await waitFor(async () => expect((await bodiesOf(fetch, "PUT", "/api/account/calendar")).at(-1)).toEqual({ days: null }));
+    await waitFor(async () => expect(await lastBody(fetch)).toEqual({ days: null }));
     await waitFor(() => expect(within(calendar).queryByRole("button", { name: RESET })).not.toBeInTheDocument());
-    expect(pressed(calendar)).toEqual(["Workday", "Workday", "Workday", "Workday", "Workday", "Day off", "Day off"]);
-  });
-
-  it("the chosen level stands out, and every day is laid out alike", async () => {
-    api("Europe/Vienna", {}, ["off", "workday", "workday", "workday", "lighter", "workday", "workday"]);
-    renderApp("/settings/calendar");
-    const calendar = await weekSection();
-    expect(level(calendar, "Monday", "Day off")).toHaveClass("bg-accent", "text-on-accent", "font-bold");
-    expect(level(calendar, "Monday", "Workday")).not.toHaveClass("bg-accent");
-    expect(level(calendar, "Monday", "Workday")).not.toHaveClass("font-bold");
-    // The name above the switch on a narrow screen, beside it on a wide one: never one way for some days, the other for the rest.
-    for (const day of WEEK) {
-      const row = within(calendar).getByRole("group", { name: day });
-      expect(row).toHaveClass("flex-col", "sm:flex-row");
-      expect(row).not.toHaveClass("flex-wrap");
-    }
+    expect(states(calendar)).toEqual(["Workday", "Workday", "Workday", "Workday", "Workday", "Day off", "Day off"]);
   });
 
   it("shows a stored week", async () => {
     api("Europe/Vienna", {}, ["off", "workday", "workday", "workday", "lighter", "workday", "workday"]);
     renderApp("/settings/calendar");
     const calendar = await weekSection();
-    expect(pressed(calendar)).toEqual(["Day off", "Workday", "Workday", "Workday", "Lighter day", "Workday", "Workday"]);
+    expect(states(calendar)).toEqual(["Day off", "Workday", "Workday", "Workday", "Lighter day", "Workday", "Workday"]);
     expect(within(calendar).getByRole("button", { name: RESET })).toBeInTheDocument();
   });
 
@@ -256,8 +313,7 @@ describe("the person's week", () => {
     const calendar = await section();
     const field = within(calendar).getByLabelText("Your time zone");
     await userEvent.clear(field);
-    await userEvent.type(field, "Asia/Tokyo");
-    await userEvent.click(within(calendar).getByRole("button", { name: "Save" }));
+    await userEvent.type(field, "Asia/Tokyo{Enter}");
     await waitFor(async () => expect(await bodiesOf(fetch, "PUT", "/api/account/calendar")).toEqual([{ zone: "Asia/Tokyo" }]));
   });
 });

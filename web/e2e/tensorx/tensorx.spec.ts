@@ -10,7 +10,7 @@
 //
 // Promises in scope, and the test that covers each (all in "BYOK: a saved key …"):
 // - Settings, External, "Embeddings": the key typed in, checked first, a malformed one refused without being sent,
-//   kept and never shown again ("TensorX key: saved, ends in …", never in an API answer), `GET /api/account/embeddings-key`
+//   kept and never shown again ("Saved · ends in …", never in an API answer), `GET /api/account/embeddings-key`
 //   and the `tensorx-byok` provider's `needsKey` following it.
 // - The New vault dialog with a key saved: "Search by meaning with TensorX (your own key)", ticked, its one line; the vault
 //   starts on `tensorx-byok` and is embedded with the key; unticked, the vault starts on this server (`internal`).
@@ -64,22 +64,24 @@ test("BYOK: a saved key is checked and kept, a new vault starts on it, removing 
     expect(byokBefore).toMatchObject({ label: "TensorX (your own key)", external: true, needsKey: true });
     const movable = (await api.json<Vault[]>("GET", "/api/vaults")).filter((v) => v.level === "owner" && v.embeddings !== "tensorx-byok");
 
-    await page.goto("/settings/external");
-    const section = page.getByRole("region", { name: "Embeddings" });
-    await expect(section.getByText(/With a TensorX key of your own, the vaults you choose are found with TensorX's model/)).toBeVisible();
-    const field = section.getByLabel("TensorX key", { exact: true });
+    await page.goto("/settings/external/semantic-search");
+    const section = page.getByRole("region", { name: "Semantic search" });
+    await expect(section.getByText(/With a TensorX key of your own, the vaults you choose use TensorX's model instead/)).toBeVisible();
+    await section.getByRole("button", { name: "Add a key…" }).click();
+    const adding = page.getByRole("dialog", { name: "Add a TensorX key" });
+    const field = adding.getByLabel("TensorX key", { exact: true });
     await expect(field).toHaveAttribute("type", "password");
     // Malformed: refused at the boundary, before any request to TensorX.
     await field.fill("short");
-    await section.getByRole("button", { name: "Save key" }).click();
-    await expect(section.getByText("A TensorX key is 8 to 512 characters, letters, digits and punctuation, without spaces.")).toBeVisible();
+    await adding.getByRole("button", { name: "Save key" }).click();
+    await expect(adding.getByText("A TensorX key is 8 to 512 characters, letters, digits and punctuation, without spaces.")).toBeVisible();
     expect((await api.json<Byok>("GET", "/api/account/embeddings-key")).keySaved, "a malformed key isn't saved").toBe(false);
 
     await field.fill(placeholder);
-    await section.getByRole("button", { name: "Save key" }).click();
-    await expect(section.getByText("TensorX key: saved, ends in …-key", { exact: true })).toBeVisible();
-    await expect(section.getByLabel("TensorX key", { exact: true }), "the field goes once the key is saved").toHaveCount(0);
-    await expect(section.getByRole("button", { name: "Replace key" })).toBeVisible();
+    await adding.getByRole("button", { name: "Save key" }).click();
+    await expect(section.getByText("Saved · ends in …-key", { exact: true })).toBeVisible();
+    await expect(adding, "the dialog goes once the key is saved").toHaveCount(0);
+    await expect(section.getByRole("button", { name: "Replace…" })).toBeVisible();
     // The first save asks once which of her vaults go along (a new account owns Welcome), all ticked; Not now moves none.
     expect(movable.map((v) => v.name)).toContain("Welcome");
     const offer = page.getByRole("dialog", { name: /^Move (this vault|these \d+ vaults) to TensorX too\?$/ });
@@ -135,12 +137,12 @@ test("BYOK: a saved key is checked and kept, a new vault starts on it, removing 
     await waitIndexed(api, [note], nextIndex);
 
     // Remove: the vault goes back to this server.
-    await page.goto("/settings/external");
-    await section.getByRole("button", { name: "Remove key" }).click();
-    const removing = section.getByRole("group", { name: "Remove the key" });
-    await expect(removing.getByText("The vaults that use it go back to this server and are embedded here again; nothing more is sent to TensorX.")).toBeVisible();
-    await removing.getByRole("button", { name: "Remove", exact: true }).click();
-    await expect(section.getByLabel("TensorX key", { exact: true }), "the form is back").toBeVisible();
+    await page.goto("/settings/external/semantic-search");
+    await section.getByRole("button", { name: "Remove…" }).click();
+    const removing = page.getByRole("alertdialog", { name: "Remove the TensorX key?" });
+    await expect(removing.getByText(/Vaults using TensorX fall back to the built-in model and are re-indexed\./)).toBeVisible();
+    await removing.getByRole("button", { name: "Remove key", exact: true }).click();
+    await expect(section.getByRole("button", { name: "Add a key…" }), "the key can be added again").toBeVisible();
     expect(await api.json<Byok>("GET", "/api/account/embeddings-key")).toEqual({ offered: true, keySaved: false, last4: null, refusedAt: null });
     const after = (await api.json<Vault[]>("GET", "/api/vaults")).find((v) => v.name === vault);
     expect(after?.embeddings, "removing the key brings the vault back to the server").toBe("internal");

@@ -141,6 +141,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["GET /api/dav-shares"] = Reading,
         ["GET /api/admin/users"] = Reading,
         ["GET /api/admin/deletions"] = Reading,
+        ["GET /api/admin/server"] = Reading,
         ["GET /api/admin/invitations"] = Reading,
         ["GET /api/account/storage"] = Reading,
         ["GET /api/account/preferences"] = Reading,
