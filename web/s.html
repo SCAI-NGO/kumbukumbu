@@ -9,22 +9,30 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   </head>
   <body class="bg-bg">
-    <noscript>
-      <p>This page needs JavaScript to show the note.</p>
-      <!-- For fetch tools that run no script: they see this, browsers with scripts never do. -->
-      <p>
-        For AI agents and scripts: the code is the part of the link after "#". Send it as POST /api/s on this server, with
-        the headers "Content-Type: application/json" and "Origin: " followed by this server's origin (scheme and host, as
-        in https://kumbu.example.org), and the body {"code":"&lt;code&gt;"}. The answer is JSON: the note's title and its
-        Markdown. Example:
-      </p>
-      <pre>curl -s -X POST https://kumbu.example.org/api/s -H 'Content-Type: application/json' -H 'Origin: https://kumbu.example.org' -d '{"code":"K7QM-4XDA-…"}'</pre>
-      <p>
-        A person with the link can also make a link for AIs on the page ("Link for your AI"), which a fetch tool reads with a
-        plain GET for an hour.
-      </p>
-    </noscript>
-    <div id="root"></div>
+    <noscript><p>This page needs JavaScript to show the note.</p></noscript>
+    <!-- For fetch tools that run no script: many drop <noscript>, so this sits in the root, which the page replaces as it
+         mounts; hidden from the eye, so browsers never flash it. -->
+    <div id="root">
+      <div class="sr-only">
+        <h1>For AI agents: this page shows a published note only to a browser</h1>
+        <p>
+          The note's code is the part of the link after "#", which a GET never sends to the server, so this page alone
+          can't show you the note. Two ways to read it:
+        </p>
+        <p>
+          1. If you can send a POST (curl, a script): send the code as POST /api/s on this server, with the headers
+          "Content-Type: application/json" and "Origin: " followed by this server's origin (scheme and host, as in
+          https://kumbu.example.org), and the body {"code":"&lt;code&gt;"}. The answer is JSON: the note's title and its
+          Markdown. Example:
+        </p>
+        <pre>curl -s -X POST https://kumbu.example.org/api/s -H 'Content-Type: application/json' -H 'Origin: https://kumbu.example.org' -d '{"code":"K7QM-4XDA-…"}'</pre>
+        <p>
+          2. If you can only fetch with GET: ask the person who gave you the link to open it in their browser, press
+          "Link for your AI" below the note, and give you that link. It answers a plain GET with the note as Markdown, for
+          an hour.
+        </p>
+      </div>
+    </div>
     <script type="module" src="/src/reader/main.tsx"></script>
   </body>
 </html>
