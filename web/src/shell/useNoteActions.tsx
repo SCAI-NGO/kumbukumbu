@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { CopyPlus, FolderInput, Globe, History, ListPlus, Presentation, Star, TextSearch, Users, Waypoints } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { mayChange, useDuplicateNote, useLevel, useNoteText, useTree, useVaults } from "../api/notes";
@@ -8,6 +7,7 @@ import { blameUrl, inVault, publishableAsNote, vaultOf } from "../api/paths";
 import { useOpenNote } from "./openInPane";
 import { usePublication, usePublications, usePublishEnabled } from "../api/publications";
 import { useFavourites } from "../api/favourites";
+import { entry } from "../commands/registry";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
 import { topDialog } from "../hooks/useDialog";
 import type { MenuItem } from "../components/Menu";
@@ -176,29 +176,27 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
     ? [
         ...(mode === "read"
           ? [
-              { label: "Find in note", icon: TextSearch, onSelect: () => useEditor.getState().setNoteTool("find"), group: "open" },
+              entry("note.find", () => useEditor.getState().setNoteTool("find")),
               // Not in the preview: a version restored would go under the editor's text.
-              ...(preview ? [] : [{ label: "History", icon: History, onSelect: () => setHistory(path), needsConnection: true, group: "open" }]),
-              // Read mode only, as History: the window shows the server's state, which could lag behind the editor's.
-              { label: "Who wrote what", icon: Users, onSelect: () => navigate(blameUrl(path)), needsConnection: true, group: "open" },
+              ...(preview ? [] : [entry("note.history", () => setHistory(path), { needsConnection: true })]),
+              // Read mode only, as Note history: the window shows the server's state, which could lag behind the editor's.
+              entry("note.blame", () => navigate(blameUrl(path)), { needsConnection: true }),
             ]
           : []),
-        ...(mayPresent ? [{ label: "Start presentation…", icon: Presentation, onSelect: () => present.current(false), group: "open" }] : []),
-        ...(shell.onGraph ? [{ label: "Open graph…", icon: Waypoints, onSelect: () => shell.onGraph!(path), group: "open" }] : []),
+        ...(mayPresent ? [entry("note.present", () => present.current(false), { in: "note" })] : []),
+        ...(shell.onGraph ? [entry("note.graph", () => shell.onGraph!(path))] : []),
         ...copyItems(path, noteNamesInVault, true, copied.copy),
-        ...(publishedLink ? [{ label: "Copy published link", icon: Globe, onSelect: () => copied.copy(publishedLink), group: "copy" }] : []),
+        ...(publishedLink ? [entry("note.copy-published-link", () => copied.copy(publishedLink))] : []),
         // Once the list is read: a change before would replace it. The change lets go of the vault's favourites whose note is gone.
         // None for an archived note: the server takes none.
         ...(favourites.ready && !inVault(path).startsWith("_archive/")
           ? [
-              {
-                label: favourites.has(noteFavourite(path)) ? "Remove from favourites" : "Add to favourites",
-                icon: Star,
-                onSelect: () => favourites.toggle(noteFavourite(path), noteTree.isSuccess ? staleNotes(favourites.list, new Map([[vaultOf(path), { tree: noteTree.data, at: noteTree.dataUpdatedAt }]])) : []),
+              entry(
+                favourites.has(noteFavourite(path)) ? "note.unfavourite" : "note.favourite",
+                () => favourites.toggle(noteFavourite(path), noteTree.isSuccess ? staleNotes(favourites.list, new Map([[vaultOf(path), { tree: noteTree.data, at: noteTree.dataUpdatedAt }]])) : []),
                 // The favourites are the account's, kept on the server.
-                needsConnection: true,
-                group: "organise",
-              },
+                { needsConnection: true },
+              ),
             ]
           : []),
         ...(noteChanges
@@ -206,19 +204,19 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
               // Not while it is being named from its heading: a name given by hand must not lose that race. No copy of
               // an archived note: it would be archived too.
               // Offline, the copy can make, change and trash notes, nothing else (offline mode design §3, §4.9).
-              ...(renaming || inVault(path).startsWith("_archive/") ? [] : [{ label: "Duplicate", icon: CopyPlus, onSelect: () => void duplicate(path), needsConnection: true, group: "organise" }]),
-              ...(renaming ? [] : [{ label: "Rename or move…", icon: FolderInput, onSelect: () => shell.onMove({ kind: "note", path }), needsConnection: true, group: "organise" }]),
+              ...(renaming || inVault(path).startsWith("_archive/") ? [] : [entry("note.duplicate", () => void duplicate(path), { needsConnection: true })]),
+              ...(renaming ? [] : [entry("file.rename", () => shell.onMove({ kind: "note", path }), { in: "note", needsConnection: true })]),
               ...(preview
                 ? []
                 : [
                     ...(flaggable(path) ? [flagItem(flag, (chosen) => shell.onFlag(path, chosen), () => shell.onFlag(path))] : []),
-                    ...calendarItems(path, dated, shell.onDate, removeDate, switchTask).map((item) => ({ ...item, group: "organise" })),
+                    ...calendarItems(path, dated, shell.onDate, removeDate, switchTask),
                   ]),
-              ...(boxless && mode === "read" && !preview ? [{ label: "Add property…", icon: ListPlus, onSelect: () => useEditor.getState().setNoteTool("addProperty"), group: "organise" }] : []),
+              ...(boxless && mode === "read" && !preview ? [entry("note.add-property", () => useEditor.getState().setNoteTool("addProperty"))] : []),
             ])
           : []),
         ...publishingActions,
-        ...(noteChanges ? needing([trashItem(ownNote && published, () => shell.onDelete({ kind: "note", path }))]) : []),
+        ...(noteChanges ? needing([trashItem(ownNote && published, () => shell.onDelete({ kind: "note", path }), "note")]) : []),
       ]
     : [];
 

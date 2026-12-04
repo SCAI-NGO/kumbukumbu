@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { CalendarCheck, CalendarClock, CalendarPlus, CalendarX, ListTodo } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { errorText } from "../api/error-text";
 import { fileKindOf } from "../api/paths";
 import FormDialog from "../board/FormDialog";
+import { entry } from "../commands/registry";
 import { useErrorTextFor } from "../discreet/errorText";
 import { narrowInputClass, inputClass, labelClass } from "../components/form";
 import type { MenuItem } from "../components/Menu";
@@ -110,18 +110,18 @@ export function calendarItems(
 
 function entryItems(...[path, known, onDate, onRemove, onTask]: Parameters<typeof calendarItems>): MenuItem[] {
   if (fileKindOf(path) !== "note" || !path.toLowerCase().endsWith(".md") || /^\/[^/]+\/Board\/Board\.md$/.test(path)) return [];
-  const add: MenuItem = { label: "Add to calendar…", icon: CalendarPlus, onSelect: () => onDate(path) };
+  const add = entry("note.date", () => onDate(path));
   const view = known.data;
   if (!view) return [known.isError ? add : { ...add, disabled: true }];
   if (!view.canWrite || view.entry?.kind === "card") return [];
   if (!view.entry && !view.couldntRead) return [add];
-  const entry = view.entry;
-  const switchable = onTask && entry && !entry.byName;
+  const dated = view.entry;
+  const switchable = onTask && dated && !dated.byName;
   return [
-    { label: "Edit date…", icon: CalendarClock, onSelect: () => onDate(path) },
-    ...(switchable && entry.task === "none" ? [{ label: "Make it a to-do", icon: ListTodo, onSelect: () => onTask(path, true) }] : []),
-    ...(switchable && entry.task === "open" ? [{ label: "Just an appointment", icon: CalendarCheck, onSelect: () => onTask(path, false) }] : []),
-    ...(view.entry?.byName ? [] : [{ label: "Remove from calendar", icon: CalendarX, onSelect: () => onRemove(path) }]),
+    entry("note.edit-date", () => onDate(path)),
+    ...(switchable && dated.task === "none" ? [entry("note.make-todo", () => onTask(path, true))] : []),
+    ...(switchable && dated.task === "open" ? [entry("note.make-appointment", () => onTask(path, false))] : []),
+    ...(view.entry?.byName ? [] : [entry("note.remove-date", () => onRemove(path))]),
   ];
 }
 

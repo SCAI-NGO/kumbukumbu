@@ -56,7 +56,7 @@ describe("a note's history", () => {
     });
     renderApp("/notes/Work/inbox.md");
     await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "History" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Note history…" }));
     const history = await screen.findByRole("dialog", { name: "History" });
     await within(history).findByRole("list", { name: "Versions" });
 
@@ -78,7 +78,7 @@ describe("a note's history", () => {
     });
     renderApp("/notes/Work/inbox.md");
     await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "History" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Note history…" }));
 
     const versions = await within(await screen.findByRole("dialog", { name: "History" })).findByRole("list", { name: "Versions" });
     const rows = within(versions).getAllByRole("button");
@@ -96,7 +96,7 @@ describe("a note's history", () => {
     });
     renderApp("/notes/Work/inbox.md");
     await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "History" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Note history…" }));
 
     const versions = await within(await screen.findByRole("dialog", { name: "History" })).findByRole("list", { name: "Versions" });
     const rows = within(versions).getAllByRole("button");
@@ -118,7 +118,7 @@ describe("a note's history", () => {
     });
     renderApp("/notes/Work/inbox.md");
     await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "History" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Note history…" }));
 
     const versions = await within(await screen.findByRole("dialog", { name: "History" })).findByRole("list", { name: "Versions" });
     const rows = within(versions).getAllByRole("button");
@@ -155,7 +155,7 @@ describe("a note's history", () => {
     });
     renderApp("/notes/Work/inbox.md");
     await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "History" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Note history…" }));
     const versions = await within(await screen.findByRole("dialog", { name: "History" })).findByRole("list", { name: "Versions" });
     await userEvent.click(within(versions).getAllByRole("button")[1]);
     await userEvent.click(await screen.findByRole("button", { name: "Restore this version" }));
@@ -175,7 +175,7 @@ describe("a note's history", () => {
     });
     renderApp("/notes/Work/inbox.md");
     await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "History" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Note history…" }));
     const versions = await within(await screen.findByRole("dialog", { name: "History" })).findByRole("list", { name: "Versions" });
     await userEvent.click(within(versions).getAllByRole("button")[1]);
     await userEvent.click(await screen.findByRole("button", { name: "Changes since" }));
@@ -191,7 +191,7 @@ describe("a note's history", () => {
     });
     renderApp("/notes/Work/inbox.md");
     await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "History" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Note history…" }));
     await userEvent.click(await within(await screen.findByRole("list", { name: "Versions" })).findByRole("button"));
 
     expect(await screen.findByRole("article", { name: "This version" })).toBeInTheDocument();

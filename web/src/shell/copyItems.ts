@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Brackets, File, Link } from "lucide-react";
 import { fileKindOfEntry, type TreeFolder } from "../api/notes";
 import { inVault, titleOf } from "../api/paths";
+import { entry } from "../commands/registry";
 import type { MenuItem } from "../components/Menu";
 
 /** The path with the vault, as `sh` and the agents use it. */
@@ -51,8 +51,8 @@ export const markdownLinkText = (path: string) =>
 export function copyItems(path: string, names: NoteNames | undefined, note: boolean, copy: (text: string) => void): MenuItem[] {
   const link = note ? wikiLinkText(path, names) : null;
   return [
-    ...(link ? [{ label: "Copy wiki link", icon: Brackets, onSelect: () => copy(link) }] : []),
-    ...(note ? [{ label: "Copy markdown link", icon: Link, onSelect: () => copy(markdownLinkText(path)) }] : []),
-    { label: "Copy file path", icon: File, onSelect: () => copy(filePathText(path)) },
-  ].map((item) => ({ ...item, group: "copy" }));
+    ...(link ? [entry("note.copy-wiki-link", () => copy(link))] : []),
+    ...(note ? [entry("note.copy-markdown-link", () => copy(markdownLinkText(path)))] : []),
+    entry("file.copy-path", () => copy(filePathText(path))),
+  ];
 }

@@ -159,7 +159,7 @@ describe("the note's menu from the keyboard", () => {
     const labels = within(menu).getAllByRole("menuitem").map((item) => item.textContent);
     expect(labels).toContain("Duplicate");
     expect(labels).not.toContain("Find in note");
-    expect(labels).not.toContain("History");
+    expect(labels).not.toContain("Note history…");
   });
 
   it("the_browser_menu_after_the_key_is_kept_away_but_not_a_later_right_click", async () => {
