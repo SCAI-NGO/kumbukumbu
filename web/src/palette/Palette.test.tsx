@@ -487,7 +487,7 @@ describe("the levels (UX package spec §9.2–9.4)", () => {
     await userEvent.click(within(palette()).getByRole("option", { name: "Work, Vault" }));
     expect(crumbs()).toEqual(["Kumbu²", "Work"]);
     await waitFor(() => expect(inGroup("Danger")).toEqual(["Delete vault…, Work"]));
-    expect(inGroup("Open")).toEqual(["Board, Work", "Calendar, Work", "Gallery, Work", "Trash, Work", "Activity, Work", "Checkpoints, Work"]);
+    expect(inGroup("Open")).toEqual(["Board, Work", "Calendar, Work", "Gallery, Work", "History…, Work", "Trash, Work"]);
     expect(inGroup("Notes in Work")).toEqual(["inbox, Work"]);
     expect(inGroup("Manage")).toEqual(expect.arrayContaining(["Upload…, Work", "Share Work…, Work", "Connect Obsidian…, Work", "Export as ZIP…, Work", "Rename vault…, Work"]));
     // The breadcrumb's first token goes back to the top.

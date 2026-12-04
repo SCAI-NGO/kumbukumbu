@@ -46,7 +46,10 @@ function api(extra: Parameters<typeof fakeApi>[0] = {}) {
   });
 }
 
-const sheet = (name: string) => screen.getByRole("dialog", { name });
+/** The History hub (UX package spec §4), whichever tab `_tab` names. */
+const sheet = (_tab: string) => screen.getByRole("dialog", { name: /History · Work/ });
+/** A row's own Restore. */
+const restoreOf = (list: HTMLElement, name: string) => within(within(list).getByRole("listitem", { name })).getByRole("button", { name: "Restore" });
 
 describe("a note's history", () => {
   it("left open when the connection drops, says it needs one, and lists the versions again once back", async () => {
@@ -201,13 +204,12 @@ describe("a note's history", () => {
   });
 });
 
-async function openVaultMenu(item: string) {
-  renderApp("/notes/Work/inbox.md");
-  await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
-  await userEvent.click(await screen.findByRole("button", { name: "Actions for Work" }));
-  await userEvent.click(screen.getByRole("menuitem", { name: item }));
-  // The sheets are loaded on first use.
-  await screen.findByRole("dialog", { name: item });
+/** The History hub at the tab `item` names (UX package spec §4), over the note. */
+async function openVaultMenu(item: "Trash" | "Checkpoints") {
+  const router = renderApp("/notes/Work/inbox.md");
+  await screen.findByRole("button", { name: "Open file tree" });
+  await act(() => router.navigate(`/history/Work/${item.toLowerCase()}`));
+  await screen.findByRole("dialog", { name: /History · Work/ });
 }
 
 describe("the trash", () => {
@@ -237,13 +239,13 @@ describe("the trash", () => {
     await openVaultMenu("Trash");
 
     const dialog = sheet("Trash");
-    expect(within(dialog).getByText(/stay here for 30 days, then they are gone for good/)).toBeInTheDocument();
-    const list = await within(dialog).findByRole("list", { name: "Removed notes" });
+    expect(within(dialog).getByText("Kept for 30 days, then gone for good. Restore puts it back where it was.")).toBeInTheDocument();
+    const list = await within(dialog).findByRole("region", { name: "Trash" });
     expect(list).toHaveTextContent("old");
-    expect(list).toHaveTextContent("Removed 2 days ago by liz");
+    expect(list).toHaveTextContent("removed 2 days ago by liz");
     expect(list).toHaveTextContent("gone for good in 28 days");
 
-    await userEvent.click(within(list).getByRole("button", { name: "Restore old" }));
+    await userEvent.click(restoreOf(list, "old"));
 
     expect(await within(dialog).findByRole("status")).toHaveTextContent("Restored old to Work / projects.");
     expect(await within(dialog).findByText("The trash is empty.")).toBeInTheDocument();
@@ -266,13 +268,13 @@ describe("the trash", () => {
     await openVaultMenu("Trash");
 
     const dialog = sheet("Trash");
-    const list = await within(dialog).findByRole("list", { name: "Removed notes" });
+    const list = await within(dialog).findByRole("region", { name: "Trash" });
     expect(list).toHaveTextContent("Drafts/");
     expect(list).toHaveTextContent("Work");
     expect(list).not.toHaveTextContent(".vaultkeep");
     expect(list).not.toHaveTextContent("0 B");
 
-    await userEvent.click(within(list).getByRole("button", { name: "Restore Drafts/" }));
+    await userEvent.click(restoreOf(list, "Drafts/"));
 
     expect(await within(dialog).findByRole("status")).toHaveTextContent("Restored Drafts/ to Work.");
     expect(within(dialog).queryByRole("button", { name: "Open" })).not.toBeInTheDocument();
@@ -290,8 +292,8 @@ describe("the trash", () => {
     });
     await openVaultMenu("Trash");
 
-    const list = await within(sheet("Trash")).findByRole("list", { name: "Removed notes" });
-    expect(within(list).getByRole("button", { name: "Restore notes.md/" })).toBeInTheDocument();
+    const list = await within(sheet("Trash")).findByRole("region", { name: "Trash" });
+    expect(restoreOf(list, "notes.md/")).toBeInTheDocument();
   });
 
   it("says why a restore didn't go through", async () => {
@@ -302,7 +304,7 @@ describe("the trash", () => {
     });
     await openVaultMenu("Trash");
 
-    await userEvent.click(await within(sheet("Trash")).findByRole("button", { name: "Restore inbox" }));
+    await userEvent.click(within(await within(sheet("Trash")).findByRole("listitem", { name: "inbox" })).getByRole("button", { name: "Restore" }));
 
     expect(await within(sheet("Trash")).findByText(/inbox.md exists/)).toBeInTheDocument();
   });
@@ -501,7 +503,7 @@ describe("checkpoints", () => {
     expect(passwords).toEqual(["secret"]);
     expect(downloads).toEqual([`${checkpointExportUrl("Work", "before-cleanup")}&ticket=kumbu_ext_t1`]);
 
-    const dialog = await screen.findByRole("dialog", { name: "Checkpoints" });
+    const dialog = await screen.findByRole("dialog", { name: /History · Work/ });
     await userEvent.click(within(dialog).getByRole("button", { name: "Open before-cleanup" }));
     expect(await screen.findByRole("region", { name: "Checkpoint" })).toHaveTextContent("Checkpoint before-cleanup");
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -686,22 +688,21 @@ describe("an attachment's history, the trash and the activity", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
     await userEvent.click(await screen.findByRole("button", { name: "Actions for Work" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Trash" }));
-    const dialog = await screen.findByRole("dialog", { name: "Trash" });
+    const dialog = await screen.findByRole("dialog", { name: /History · Work/ });
 
-    const list = await within(dialog).findByRole("list", { name: "Removed notes" });
+    const list = await within(dialog).findByRole("region", { name: "Trash" });
     const [row] = within(list).getAllByRole("listitem");
-    expect(row).toHaveAttribute("data-file-kind", "image");
     expect(row.querySelector("svg")).not.toBeNull();
     expect(row).toHaveTextContent("shot.png");
     expect(row).toHaveTextContent("412.0 KB");
-    await userEvent.click(within(row).getByRole("button", { name: "Restore shot.png" }));
+    await userEvent.click(within(row).getByRole("button", { name: "Restore" }));
 
     expect(await within(dialog).findByRole("status")).toHaveTextContent("Restored shot.png to Work / shots.");
     const restore = fetch.mock.calls.map(([r]) => r as Request).find((r) => r.method === "POST");
     expect(await restore!.json()).toEqual({ version: "s2" });
 
     // Opened from there, it is in the lightbox, not a note.
-    await userEvent.click(within(within(dialog).getByRole("list", { name: "Restored notes" })).getByRole("button", { name: "Open" }));
+    await userEvent.click(within(within(dialog).getByRole("list", { name: "Restored" })).getByRole("button", { name: "Open" }));
     expect(await screen.findByRole("heading", { name: "shot.png" })).toBeInTheDocument();
     expect(screen.getByRole("main", { name: "shot.png" })).toBeInTheDocument();
   });

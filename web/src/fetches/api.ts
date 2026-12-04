@@ -13,7 +13,7 @@ export type Period = (typeof periods)[number];
 
 /**
  * A vault's fetch log over `days` (named sources and curl design §6.3), or with no vault the person's own fetches of every
- * vault and none ("Fetches of my apps"): what the server lets the person see of it, 200 entries a page; each further page
+ * vault and none ("Fetch log, all vaults"): what the server lets the person see of it, 200 entries a page; each further page
  * goes on before the last one (`next`).
  */
 export const useFetchLog = (vault: string | null, days: Period) =>

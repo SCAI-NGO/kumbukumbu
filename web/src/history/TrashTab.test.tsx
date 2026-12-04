@@ -2,10 +2,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeApi, json, user } from "../test/app";
-import TrashSheet from "./TrashSheet";
+import TrashTab from "./TrashTab";
 
 afterEach(() => {
   cleanup();
@@ -46,19 +46,21 @@ function renderSheet() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
-        <TrashSheet vault="Work" onClose={() => {}} />
+      <MemoryRouter initialEntries={["/history/Work/trash"]}>
+        <Routes>
+          <Route path="/history/:vault/trash" element={<TrashTab />} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
   return queryClient;
 }
 
-describe("TrashSheet", () => {
+describe("the History hub's Trash tab", () => {
   it("empties the trash after the password", async () => {
     const { purges } = api({ windowOpen: false });
     renderSheet();
-    await screen.findByRole("list", { name: "Removed notes" });
+    await screen.findByRole("region", { name: "Trash" });
     await userEvent.click(await screen.findByRole("button", { name: "Empty trash…" }));
 
     const dialog = screen.getByRole("alertdialog", { name: "Empty the trash of Work?" });
@@ -78,7 +80,7 @@ describe("TrashSheet", () => {
   it("deletes one entry permanently", async () => {
     const { purges } = api();
     renderSheet();
-    const list = await screen.findByRole("list", { name: "Removed notes" });
+    const list = await screen.findByRole("region", { name: "Trash" });
     await userEvent.click(within(list).getByRole("button", { name: "Delete old permanently…" }));
 
     const dialog = screen.getByRole("alertdialog", { name: "Delete old permanently?" });
@@ -88,8 +90,8 @@ describe("TrashSheet", () => {
     expect(within(dialog).queryByLabelText("Your password")).not.toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
 
-    await vi.waitFor(() => expect(within(list).queryByText("old")).not.toBeInTheDocument());
-    expect(within(list).getByText("plan")).toBeInTheDocument();
+    await vi.waitFor(() => expect(within(list).queryByRole("listitem", { name: "old" })).not.toBeInTheDocument());
+    expect(within(list).getByRole("listitem", { name: "plan" })).toBeInTheDocument();
     expect(purges).toEqual([{ entries: [{ path: "/Work/old.md", version: "t1" }] }]);
   });
 
@@ -101,18 +103,38 @@ describe("TrashSheet", () => {
       "GET /api/account/storage": () => json(200, { used: 1, limit: null }),
     });
     renderSheet();
-    const list = await screen.findByRole("list", { name: "Removed notes" });
+    const list = await screen.findByRole("region", { name: "Trash" });
     expect(list).toHaveTextContent("Plans/");
     expect(list).toHaveTextContent("3 files · 2.0 KB");
+  });
+
+  it("shows each entry as a row: where it was, who removed it and when it goes, with Restore", async () => {
+    const restores: unknown[] = [];
+    fakeApi({
+      "GET /api/session": () => json(200, { user, previousSignInAt: null, passwordWindowOpen: true, publishEnabled: false }),
+      "GET /api/vaults": () => json(200, [{ name: "Work", notes: 1, embeddings: "internal", pending: false, canWrite: true, level: "owner" }]),
+      "GET /api/vaults/Work/trash": () => json(200, { retentionDays: 30, notes: [entry("/Work/projects/plan.md", "t2")] }),
+      "GET /api/account/storage": () => json(200, { used: 1, limit: null }),
+      "POST /api/restore/Work/projects/plan.md": async (r) => (restores.push(await r.json()), json(200, { path: "/Work/projects/plan.md", version: "v3" })),
+    });
+    renderSheet();
+    const region = await screen.findByRole("region", { name: "Trash" });
+    expect(screen.getByText("Kept for 30 days, then gone for good. Restore puts it back where it was.")).toBeInTheDocument();
+    const row = within(region).getByRole("listitem", { name: "plan" });
+    expect(row).toHaveTextContent("Work / projects · removed 2 days ago by liz · 4 B · gone for good in 28 days");
+    expect(within(row).getByRole("button", { name: "Delete plan permanently…" })).toHaveAttribute("title", "Delete plan permanently…");
+    await userEvent.click(within(row).getByRole("button", { name: "Restore" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Restored plan to Work / projects.");
+    expect(restores).toEqual([{ version: "t2" }]);
   });
 
   it("offers neither to a member", async () => {
     api({ level: "maintain" });
     const queryClient = renderSheet();
-    const list = await screen.findByRole("list", { name: "Removed notes" });
+    const list = await screen.findByRole("region", { name: "Trash" });
     // Her level is known: the buttons would show by now.
     await vi.waitFor(() => expect(queryClient.getQueryState(["vaults"])?.status).toBe("success"));
-    expect(within(list).getByRole("button", { name: "Restore old" })).toBeInTheDocument();
+    expect(within(within(list).getByRole("listitem", { name: "old" })).getByRole("button", { name: "Restore" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /permanently/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Empty trash/ })).not.toBeInTheDocument();
   });

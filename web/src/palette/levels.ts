@@ -56,10 +56,10 @@ export function noteSections(path: string, items: MenuItem[], extras: Row[]): Se
 
 /** Which block of the vault level (spec §9.2) a vault menu entry goes to. */
 const vaultHeading = (item: MenuItem) =>
-  item.danger ? "Danger" : ["vault.trash", "vault.activity", "vault.checkpoints", "vault.fetch-log"].includes(item.id ?? "") ? "Open" : "Manage";
+  item.danger ? "Danger" : item.id === "vault.trash" ? "Open" : "Manage";
 
 /**
- * A vault's level: Open (its views, as `views` gives them, then its trash and what the History hub will hold), the
+ * A vault's level: Open (its views, as `views` gives them, its History hub among them, then its trash), the
  * notes of it opened lately, Manage and Danger. The vault menu's Gallery is the views' own, so it is there once.
  */
 export function vaultSections(vault: string, views: Row[], items: MenuItem[], recent: Row[]): Section[] {

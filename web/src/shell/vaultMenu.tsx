@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useBoardAction } from "../api/board";
 import { atLeast, findFolder, useEmbeddingProviders, useLevel, useTree, useVaults } from "../api/notes";
-import { boardUrl, fetchLogUrl, galleryUrl } from "../api/paths";
+import { boardUrl, galleryUrl, historyUrl } from "../api/paths";
 import { entry } from "../commands/registry";
 import type { MenuItem } from "../components/Menu";
 import { exportUrl } from "../data/exportUrl";
@@ -13,7 +13,6 @@ import { useMarkDiscreet } from "../discreet/api";
 import { useRevealed } from "../discreet/DiscreetPill";
 import { goneVault, useDiscreet } from "../discreet/state";
 import { useKeepOffline } from "../offline/keepOffline";
-import { useCurlEnabled } from "../routes/MayFetch";
 import { useEditor } from "../state/editor";
 import AccessList from "./AccessList";
 import ConnectObsidianDialog from "./ConnectObsidianDialog";
@@ -22,8 +21,8 @@ import EmbeddingsDialog from "./EmbeddingsDialog";
 import MemberPanel, { LeaveVaultDialog } from "./MemberPanel";
 import RenameVaultDialog from "./RenameVaultDialog";
 
-/** The vault's sheets the shell shows (its trash, activity and checkpoints), as `MobileShell` opens them. */
-export type VaultSheet = { kind: "trash" | "activity" | "checkpoints" | "archive"; vault: string };
+/** The vault's sheet the shell shows, its archive, as `MobileShell` opens it; the rest of its history is the History hub's. */
+export type VaultSheet = { kind: "archive"; vault: string };
 
 type Dialog = { kind: "share" | "member" | "connect" | "export" | "rename" | "delete" | "embeddings"; vault: string } | { kind: "leave"; vault: string; membership: string };
 
@@ -34,7 +33,7 @@ type Dialog = { kind: "share" | "member" | "connect" | "export" | "rename" | "de
  */
 export function useVaultMenu(
   vault: string | null,
-  { onVaultSheet, say, photo }: { onVaultSheet(sheet: VaultSheet): void; say(text: string): void; photo?: (root: string) => void },
+  { say, photo }: { say(text: string): void; photo?: (root: string) => void },
 ): { items: MenuItem[]; dialogs: ReactNode; error: unknown; openMember(): void } {
   const navigate = useNavigate();
   const vaults = useVaults();
@@ -42,7 +41,6 @@ export function useVaultMenu(
   const level = useLevel(vault);
   const tree = useTree(vault);
   const providers = useEmbeddingProviders();
-  const curl = useCurlEnabled();
   const keepOffline = useKeepOffline(active?.id);
   const createBoard = useBoardAction(vault ?? "");
   const markDiscreet = useMarkDiscreet();
@@ -73,12 +71,8 @@ export function useVaultMenu(
           : []),
         entry("vault.gallery", () => leave(galleryUrl(vault))),
         ...(owner && embeddings && providers.data?.some((p) => p.external) ? [entry("vault.semantic-search", () => setDialog({ kind: "embeddings", vault }), { needsConnection: true })] : []),
-        entry("vault.trash", () => onVaultSheet({ kind: "trash", vault }), { needsConnection: true }),
-        // Until the History hub takes them in (spec §4).
-        entry("vault.activity", () => onVaultSheet({ kind: "activity", vault }), { needsConnection: true }),
-        entry("vault.checkpoints", () => onVaultSheet({ kind: "checkpoints", vault }), { needsConnection: true }),
-        // Every member may open it: the server shows the owner and maintainers every entry, a member her own.
-        ...(curl ? [entry("vault.fetch-log", () => leave(fetchLogUrl(vault)), { needsConnection: true })] : []),
+        // The History hub at its Trash tab (spec §4); its other tabs open from the toolbar's clock.
+        entry("vault.trash", () => leave(historyUrl(vault, "trash")), { needsConnection: true }),
         // The board itself is a view of the toolbar's.
         ...(!hasBoard && atLeast(level, "maintain")
           ? [entry("vault.create-board", () => createBoard.mutate({ kind: "create" }, { onSuccess: () => leave(boardUrl(vault)) }), { needsConnection: true })]

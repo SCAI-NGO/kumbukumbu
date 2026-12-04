@@ -120,6 +120,7 @@ function api(log: (days: string | null) => FetchLogView | Response, extra: Handl
       const answer = log(new URL(r.url).searchParams.get("days"));
       return answer instanceof Response ? answer : json(200, answer);
     },
+    "GET /api/vaults/Work/trash": () => json(200, { retentionDays: 30, notes: [] }),
     "GET /api/vaults/*": (r) => {
       const [, , , name, what] = new URL(r.url).pathname.split("/").map(decodeURIComponent);
       if (what === "publications") return json(200, { publications: [], unpublishable: [] });
@@ -149,7 +150,7 @@ function api(log: (days: string | null) => FetchLogView | Response, extra: Handl
   });
 }
 
-const page = () => screen.findByRole("dialog", { name: "Fetch log" });
+const page = () => screen.findByRole("dialog", { name: /History · Work/ });
 const table = (name: string) => screen.findByRole("table", { name });
 const headers = (t: HTMLElement) =>
   within(t)
@@ -164,23 +165,19 @@ const clock = (iso: string) =>
   `${new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} ${new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
 
 describe("the vault's fetch log", () => {
-  it("offers the period as a radio group, 7 days at first, and asks again for another", async () => {
+  it("offers the period as chips, 7 days at first, and asks again for another", async () => {
     const asked: (string | null)[] = [];
     api((days) => (asked.push(days), { ...everyone, days: Number(days) }));
     renderApp("/fetches/Work");
     await page();
-    const period = screen.getByRole("radiogroup", { name: "Period" });
-    expect(
-      within(period)
-        .getAllByRole("radio")
-        .map((r) => (r as HTMLInputElement).labels?.[0].textContent),
-    ).toEqual(["1 day", "7 days", "90 days"]);
-    expect(within(period).getByRole("radio", { name: "7 days" })).toBeChecked();
+    const period = await screen.findByRole("group", { name: "Period" });
+    expect(within(period).getAllByRole("button").map((b) => b.textContent)).toEqual(["1 day", "7 days", "90 days"]);
+    expect(within(period).getByRole("button", { name: "7 days" })).toHaveAttribute("aria-pressed", "true");
     await table("Fetches by person, app and source");
     expect(asked).toEqual(["7"]);
 
-    await userEvent.click(within(period).getByRole("radio", { name: "90 days" }));
-    expect(within(period).getByRole("radio", { name: "90 days" })).toBeChecked();
+    await userEvent.click(within(period).getByRole("button", { name: "90 days" }));
+    expect(within(period).getByRole("button", { name: "90 days" })).toHaveAttribute("aria-pressed", "true");
     await waitFor(() => expect(asked).toEqual(["7", "90"]));
   });
 
@@ -207,6 +204,9 @@ describe("the vault's fetch log", () => {
     expect(cells(first)).toEqual(["Ada", "Claude Code", "/Work/Sources/grafana.md", "200", "4.2 KB", "/Work/Data/dashboards.json"]);
     // Without a source, the URL's host and path; without a target, none.
     expect(cells(second)).toEqual(["deleted user", "-", "data.example.org/stats.csv", "not_allowed", "0 B", "—none"]);
+    // The status as a pill: green for an answer in the 200s, red for a refusal of the rules.
+    expect(within(first).getByText("200")).toHaveClass("text-success");
+    expect(within(second).getByText("not_allowed")).toHaveClass("text-danger");
     expect(within(second).getByText("none")).toHaveClass("sr-only");
   });
 
@@ -225,7 +225,7 @@ describe("the vault's fetch log", () => {
     renderApp("/fetches/Work");
     expect(await screen.findByText("No fetches in the last 7 days.")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: "1 day" }));
+    await userEvent.click(screen.getByRole("button", { name: "1 day" }));
     expect(await screen.findByText("No fetches in the last day.")).toBeInTheDocument();
   });
 
@@ -288,32 +288,22 @@ describe("the vault's fetch log", () => {
   });
 });
 
-describe("Fetches of my apps", () => {
+describe("Fetch log, all vaults", () => {
   it("lists her own fetches of every vault and none", async () => {
     api(() => everyone, { "GET /api/account/fetches": () => json(200, own) });
     renderApp("/fetches");
-    expect(await screen.findByRole("dialog", { name: "Fetches of my apps" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Fetch log, all vaults" })).toBeInTheDocument();
     const list = await table("Fetches, newest first");
     expect(bodyRows(list)).toHaveLength(1);
   });
 });
 
-describe("the vault's menu", () => {
-  it('offers "Fetch log…" where the server fetches, to every member, and opens the window', async () => {
+describe("in the History hub", () => {
+  it("is its Fetch log tab, for every member, and its old address leads there", async () => {
     api(() => own, {}, { level: "write" });
-    const router = renderApp("/notes/Work/inbox.md");
-    await userEvent.click(await screen.findByRole("button", { name: "Actions for Work" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Fetch log…" }));
+    const router = renderApp("/fetches/Work");
     await page();
-    expect(router.state.location.pathname).toBe("/fetches/Work");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/history/Work/fetch-log"));
     expect(await table("Fetches, newest first")).toBeInTheDocument();
-  });
-
-  it("offers no fetch log where the server doesn't fetch", async () => {
-    api(() => everyone, {}, { curl: false });
-    renderApp("/notes/Work/inbox.md");
-    await userEvent.click(await screen.findByRole("button", { name: "Actions for Work" }));
-    expect(await screen.findByRole("menuitem", { name: "Export as ZIP…" })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Fetch log…" })).not.toBeInTheDocument();
   });
 });

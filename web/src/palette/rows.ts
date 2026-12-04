@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { favouriteKey, type Favourite, type FavouriteInput } from "../api/favourites";
 import { fileKindOfEntry, type TreeFolder, type TreeView, type VaultView } from "../api/notes";
-import { crumbOf, inVault, noteUrl, titleOf } from "../api/paths";
+import { crumbOf, historyUrl, inVault, noteUrl, titleOf } from "../api/paths";
 import { treeHas } from "../shell/lastNote";
 import { useEditor } from "../state/editor";
 import { schemes } from "../theme/schemes";
@@ -80,6 +80,8 @@ export function vaultRows(vaults: VaultView[]): Row[] {
       row({ kind: "board", vault: name }, "Board", `/board/${at}`),
       row({ kind: "calendar", vault: name }, "Calendar", `/calendar/${at}`),
       row({ kind: "gallery", vault: name }, "Gallery", `/gallery/${at}`),
+      // Not a favourite: the server keeps no kind for it.
+      { key: `vault-history:${name}`, group: "Vaults", name: "History…", place: name, run: { to: historyUrl(name) } },
     ];
   });
 }

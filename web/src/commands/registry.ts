@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  Activity,
   ArrowDownUp,
   Brackets,
   CalendarCheck,
@@ -29,10 +28,8 @@ import {
   ListTodo,
   LocateFixed,
   LogOut,
-  Milestone,
   Pencil,
   Presentation,
-  ScrollText,
   Search,
   Share2,
   Sparkles,
@@ -108,16 +105,14 @@ export const commands = {
   "vault.find": { label: "Find in this vault…", icon: Search, group: "views" },
   "vault.calendar": { label: "Calendar", icon: CalendarDays, group: "views" },
   "vault.board": { label: "Board", icon: SquareKanban, group: "views" },
-  "vault.recent": { label: "Recent changes", icon: History, group: "views" },
+  // The vault's History hub (spec §4): its changes, activity, checkpoints, trash and fetch log in one window.
+  "vault.history": { label: "History…", icon: History, group: "views" },
   // The vault menu's fixed part (spec §3).
   "vault.upload": { label: "Upload…", icon: Upload, group: "open" },
   "vault.gallery": { label: "Gallery", icon: Images, group: "open" },
   // The vault's model for Semantic search (spec §0.10, §11.8).
   "vault.semantic-search": { label: "Semantic search…", icon: Sparkles, group: "open" },
   "vault.trash": { label: "Trash", icon: Trash, group: "open" },
-  "vault.activity": { label: "Activity", icon: Activity, group: "open" },
-  "vault.checkpoints": { label: "Checkpoints", icon: Milestone, group: "open" },
-  "vault.fetch-log": { label: "Fetch log…", icon: ScrollText, group: "open" },
   // Made from the template at once, so no ellipsis: that would promise a dialog.
   "vault.create-board": { label: "Create board", icon: SquareKanban, group: "open" },
   "vault.share": { label: "Share…", icon: Users, group: "share" },

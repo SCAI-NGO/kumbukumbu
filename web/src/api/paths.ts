@@ -46,10 +46,16 @@ export const publishableAsNote = (vault: VaultView | undefined, path: string) =>
 /** The app's URL of a vault's gallery: its images and PDFs. */
 export const galleryUrl = (vault: string) => `/gallery/${encodeURIComponent(vault)}`;
 
-/** The app's URL of a vault's fetch log (named sources and curl design §6.3). */
-export const fetchLogUrl = (vault: string) => `/fetches/${encodeURIComponent(vault)}`;
+/** A tab of a vault's History hub (UX package spec §4). */
+export type HistoryTab = "changes" | "activity" | "checkpoints" | "trash" | "fetch-log";
 
-/** The app's URL of "Fetches of my apps": her own fetches of every vault and none (audit 0.8.0, D3). */
+/** The app's URL of a vault's History hub, at one of its tabs. */
+export const historyUrl = (vault: string, tab: HistoryTab = "changes") => `/history/${encodeURIComponent(vault)}/${tab}`;
+
+/** The app's URL of a vault's fetch log (named sources and curl design §6.3): a tab of its History hub. */
+export const fetchLogUrl = (vault: string) => historyUrl(vault, "fetch-log");
+
+/** The app's URL of "Fetch log, all vaults": her own fetches of every vault and none (audit 0.8.0, D3). */
 export const myFetchesUrl = "/fetches";
 
 /**

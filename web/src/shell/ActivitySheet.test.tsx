@@ -47,24 +47,24 @@ function api(activity: (r: Request) => Response, extra: Parameters<typeof fakeAp
   });
 }
 
+/** The History hub at its Activity tab (UX package spec §4), over the note. */
 async function openActivity() {
-  renderApp("/notes/Work/inbox.md");
-  await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
-  await userEvent.click(await screen.findByRole("button", { name: "Actions for Work" }));
-  await userEvent.click(screen.getByRole("menuitem", { name: "Activity" }));
-  return screen.findByRole("dialog", { name: "Activity" });
+  renderApp(["/notes/Work/inbox.md", "/history/Work/activity"]);
+  return screen.findByRole("dialog", { name: /History · Work/ });
 }
 
 const rowsOf = async (dialog: HTMLElement) => within(await within(dialog).findByRole("list", { name: "Changes" })).getAllByRole("listitem");
 
 describe("the vault's activity", () => {
-  it("sits between Trash and Checkpoints in the vault menu", async () => {
+  it("is a tab of the History hub, no longer in the vault menu", async () => {
     api(() => json(200, { rows: [], more: false }));
     renderApp("/notes/Work/inbox.md");
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
     await userEvent.click(await screen.findByRole("button", { name: "Actions for Work" }));
     const items = screen.getAllByRole("menuitem").map(menuText);
-    expect(items.slice(items.indexOf("Trash"), items.indexOf("Trash") + 3)).toEqual(["Trash", "Activity", "Checkpoints"]);
+    expect(items).toContain("Trash");
+    expect(items).not.toContain("Activity");
+    expect(items).not.toContain("Checkpoints");
   });
 
   it("lists_rows_with_writer_and_counts", async () => {
@@ -194,10 +194,10 @@ describe("the vault's activity", () => {
     await userEvent.click(within(first).getByRole("button", { expanded: false }));
     await userEvent.click(within(first).getByRole("button", { name: /plan\.md/ }));
 
-    const compare = await screen.findByRole("dialog", { name: "plan.md" });
+    const compare = await screen.findByRole("region", { name: "plan.md" });
     expect(await within(compare).findByText("one")).toBeInTheDocument();
     await userEvent.click(within(compare).getByRole("button", { name: "All changes" }));
-    expect(await screen.findByRole("dialog", { name: "Activity" })).toBeInTheDocument();
+    expect(await within(dialog).findByRole("list", { name: "Changes" })).toBeInTheDocument();
   });
 
   it("says a deleted note was deleted and opens the trash", async () => {
@@ -209,10 +209,10 @@ describe("the vault's activity", () => {
     await userEvent.click(within(first).getByRole("button", { expanded: false }));
     await userEvent.click(within(first).getByRole("button", { name: /gone\.md/ }));
 
-    const compare = await screen.findByRole("dialog", { name: "gone.md" });
+    const compare = await screen.findByRole("region", { name: "gone.md" });
     expect(within(compare).getByText("Deleted in this change")).toBeInTheDocument();
     await userEvent.click(within(compare).getByRole("button", { name: "Open the trash" }));
-    expect(await screen.findByRole("dialog", { name: "Trash" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: /History · Work/ })).toBeInTheDocument();
   });
 
   it("shows a rename as it was, also when the note moved on since", async () => {

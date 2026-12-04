@@ -1,13 +1,47 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ArrowLeft, X } from "lucide-react";
-import { useId, type ReactNode } from "react";
+import { createContext, useContext, useId, type ReactNode } from "react";
 import { useDialog } from "../hooks/useDialog";
+
+/**
+ * Set where a sheet's content is a page of a window (the History hub's tabs, UX package spec §4): the sheet is then
+ * its content in place, with no frame and no close button; a step of it keeps its title and its way back.
+ */
+export const InPlace = createContext(false);
 
 /**
  * A sheet from the bottom (centred on wide screens) with a title, a close button and, inside a step of it, a way
  * back. Escape and a tap beside it close it, as the outline's.
  */
-export function Sheet({ title, onClose, onBack, backLabel, children }: { title: string; onClose(): void; onBack?(): void; backLabel?: string; children: ReactNode }) {
+export function Sheet(props: { title: string; onClose(): void; onBack?(): void; backLabel?: string; children: ReactNode }) {
+  return useContext(InPlace) ? <SheetInPlace {...props} /> : <SheetDialog {...props} />;
+}
+
+function SheetInPlace({ title, onBack, backLabel, children }: { title: string; onBack?(): void; backLabel?: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={onBack ? `${id}-title` : undefined} className="flex flex-col gap-3">
+      {onBack && (
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            aria-label={backLabel ?? "Back"}
+            onClick={onBack}
+            className="-ml-3 flex size-11 flex-none items-center justify-center rounded-[10px] text-text-body focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <ArrowLeft size={20} aria-hidden />
+          </button>
+          <h3 id={`${id}-title`} className="min-w-0 flex-1 truncate text-[17px] font-bold text-text">
+            {title}
+          </h3>
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+function SheetDialog({ title, onClose, onBack, backLabel, children }: { title: string; onClose(): void; onBack?(): void; backLabel?: string; children: ReactNode }) {
   const id = useId();
   const dialog = useDialog<HTMLDivElement>(onBack ?? onClose);
   return (

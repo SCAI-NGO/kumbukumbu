@@ -172,7 +172,20 @@ export const routes: RouteObject[] = [
               // A vault's route: a discreet note's address stays `/discreet` (neutralWindow.ts).
               { path: "/blame/:vault/*", handle: { window: true }, lazy: lazyPage(() => import("./blame/BlamePage")) },
               { path: "/fetches", handle: { window: true }, lazy: lazyPage(() => import("./fetches/FetchLogPage")) },
-              { path: "/fetches/:vault", handle: { window: true }, lazy: lazyPage(() => import("./fetches/FetchLogPage")) },
+              { path: "/fetches/:vault", handle: { window: true }, lazy: async () => ({ Component: (await import("./history/HistoryWindow")).ToFetchLog }) },
+              // A vault's History hub (UX package spec §4); its address names the vault, as the fetch log's did.
+              { path: "/history/:vault", handle: { window: true }, lazy: async () => ({ Component: (await import("./history/HistoryWindow")).ToChanges }) },
+              {
+                lazy: lazyPage(() => import("./history/HistoryWindow")),
+                handle: { window: true },
+                children: [
+                  { path: "/history/:vault/changes", lazy: lazyPage(() => import("./history/ChangesTab")) },
+                  { path: "/history/:vault/activity", lazy: async () => ({ Component: (await import("./history/tabs")).ActivityTab }) },
+                  { path: "/history/:vault/checkpoints", lazy: async () => ({ Component: (await import("./history/tabs")).CheckpointsTab }) },
+                  { path: "/history/:vault/trash", lazy: lazyPage(() => import("./history/TrashTab")) },
+                  { path: "/history/:vault/fetch-log", lazy: async () => ({ Component: (await import("./history/tabs")).FetchLogTab }) },
+                ],
+              },
               // What is the person's own, across the vaults the session shows: no vault in the address, as Recent.
               {
                 lazy: lazyPage(() => import("./me/MeWindow")),
