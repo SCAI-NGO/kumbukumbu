@@ -2,10 +2,10 @@
 import { favouriteKey, type Favourite, type FavouriteInput } from "../api/favourites";
 import { fileKindOfEntry, type TreeFolder, type TreeView, type VaultView } from "../api/notes";
 import { crumbOf, inVault, noteUrl, titleOf } from "../api/paths";
-import type { MenuItem } from "../components/Menu";
 import { treeHas } from "../shell/lastNote";
 import { useEditor } from "../state/editor";
 import { schemes } from "../theme/schemes";
+import type { Level } from "./levels";
 
 /**
  * What the palette lists. `group` is its section; `place` is shown muted beside the name and searched with it. A row
@@ -13,10 +13,14 @@ import { schemes } from "../theme/schemes";
  */
 export type Row = {
   key: string;
-  group: "Note" | "Commands" | "Vaults" | "Notes" | "Queries";
+  group: "Note" | "Vault" | "Commands" | "Vaults" | "Notes" | "Queries";
   name: string;
   place: string;
   favourite?: FavouriteInput;
+  /** The level the row opens (spec §9.2): Enter, Tab or a click goes there, and the row ends in ›. */
+  drill?: Level;
+  danger?: true;
+  disabled?: true;
   /** `inside`: a step within the palette, which stays open (Run query… and a query that asks for something). */
   run: { to: string } | { scheme: string } | { action(): void } | { inside(): void };
 };
@@ -50,7 +54,7 @@ export function commandRows({ admin, shared, marketplaces, external }: { admin: 
     go("open.whatson", "Me", "What's on", "/me/whats-on"),
     go("open.published", "Me", "Published", "/me/published"),
     go("open.callouts", "Me", "Callouts", "/me/callouts"),
-    go("open.recent", "Open", "Recent", "/recent"),
+    go("open.recent", "Open", "Recent changes", "/recent"),
     go("open.console", "Open", "Console", "/console"),
     ...schemes.map((s) => command(`scheme.${s.id}`, "Colour scheme", s.name, { scheme: s.id })),
   ];
@@ -58,11 +62,6 @@ export function commandRows({ admin, shared, marketplaces, external }: { admin: 
 
 /** Split view on or off (from 1280 px on, a note open), beside its button in the left pane's note bar. */
 export const splitRow = (action: () => void): Row => command("view.split", "View", "Split view", { action });
-
-/** The open note's menu, as rows placed with its title; not pinnable, as they act on the note that is open. */
-export function noteActionRows(title: string, items: MenuItem[]): Row[] {
-  return items.map((item) => ({ key: `note-action:${item.label}`, group: "Note", name: item.label, place: title, run: { action: item.onSelect } }));
-}
 
 /**
  * The commands for the note being written, placed with its title: Insert template (workspace spec §4). Not pinnable, as
@@ -77,7 +76,7 @@ export function vaultRows(vaults: VaultView[]): Row[] {
     const row = (favourite: FavouriteInput, label: string, to: string, where = name): Row => ({ key: favouriteKey(favourite), group: "Vaults", name: label, place: where, favourite, run: { to } });
     const at = encodeURIComponent(name);
     return [
-      row({ kind: "vault", vault: name }, name, `/notes/${at}`, "Vault"),
+      { ...row({ kind: "vault", vault: name }, name, `/notes/${at}`, "Vault"), drill: { kind: "vault", vault: name } },
       row({ kind: "board", vault: name }, "Board", `/board/${at}`),
       row({ kind: "calendar", vault: name }, "Calendar", `/calendar/${at}`),
       row({ kind: "gallery", vault: name }, "Gallery", `/gallery/${at}`),

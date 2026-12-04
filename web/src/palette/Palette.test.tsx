@@ -83,6 +83,12 @@ const palette = () => screen.getByRole("dialog", { name: "Favourites and command
 const queryPalette = () => screen.queryByRole("dialog", { name: "Favourites and commands" });
 const field = () => within(palette()).getByRole("combobox");
 const options = () => within(palette()).queryAllByRole("option").map((o) => o.getAttribute("aria-label"));
+/** The rows of one group of the palette, by its heading. */
+const inGroup = (heading: string) => {
+  const group = within(palette()).queryByRole("group", { name: heading });
+  return group ? within(group).getAllByRole("option").map((o) => o.getAttribute("aria-label")) : [];
+};
+const crumbs = () => within(within(palette()).getByRole("navigation", { name: "Palette level" })).getAllByRole("button").map((b) => b.textContent);
 const highlighted = () => within(palette()).getAllByRole("option").find((o) => o.getAttribute("aria-selected") === "true")?.getAttribute("aria-label");
 
 async function shown(path = "/notes/Work/inbox.md", queryClient?: QueryClient) {
@@ -193,16 +199,33 @@ async function openPalette(path?: string, queryClient?: QueryClient) {
 }
 
 describe("the empty palette", () => {
-  it("empty: favourites, then Recent (5)", async () => {
+  it("is the top level: favourites, the open notes, Recent (5), the vaults, Create and Go to (spec §9.2)", async () => {
     signedInApi({ favourites: [{ kind: "command", id: "settings.vaults" }, { kind: "note", vault: "Work", path: "plan.md" }] });
     act(() => {
       for (const p of ["/Work/a.md", "/Work/b.md", "/Work/c.md", "/Work/d.md", "/Work/e.md"]) useEditor.getState().openNote(p);
     });
     await openPalette();
-    await waitFor(() => expect(options()).toEqual(["Vaults, Settings", "plan, Work", "inbox, Work", "e, Work", "d, Work", "c, Work", "b, Work"]));
-    expect(within(palette()).getByRole("group", { name: "Favourites" })).toBeInTheDocument();
-    expect(within(palette()).getByRole("group", { name: "Recent" })).toBeInTheDocument();
+    await waitFor(() => expect(inGroup("Favourites")).toEqual(["Vaults, Settings", "plan, Work"]));
+    expect(crumbs()).toEqual(["Kumbu²"]);
+    expect(within(palette()).getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual(["Favourites", "Open notes", "Recent", "Vaults", "Create", "Go to"]);
+    expect(inGroup("Open notes")).toEqual(["inbox, Work"]);
+    expect(inGroup("Recent")).toEqual(["e, Work", "d, Work", "c, Work", "b, Work"]);
+    expect(inGroup("Vaults")).toEqual(["Work, Vault"]);
+    expect(inGroup("Create")).toEqual(["New note, Create", "New vault…, Create"]);
+    expect(inGroup("Go to")).toEqual(["What's on, Me", "Recent changes, Open", "Settings"]);
     expect(within(palette()).queryByText("Star anything here to keep it on top.")).not.toBeInTheDocument();
+  });
+
+  it("all of the top level is reachable with the arrows", async () => {
+    signedInApi();
+    await openPalette();
+    await waitFor(() => expect(inGroup("Go to")).toContain("Settings"));
+    const all = options();
+    expect(highlighted()).toBe(all[0]);
+    for (const row of all.slice(1)) {
+      await userEvent.keyboard("{ArrowDown}");
+      expect(highlighted()).toBe(row);
+    }
   });
 
   it("with favourites, no hint while the trees are still on their way", async () => {
@@ -227,7 +250,8 @@ describe("the empty palette", () => {
   it("Recent leaves out the notes already shown under Favourites", async () => {
     signedInApi({ favourites: [{ kind: "note", vault: "Work", path: "inbox.md" }] });
     await openPalette();
-    await waitFor(() => expect(options()).toEqual(["inbox, Work"]));
+    await waitFor(() => expect(inGroup("Favourites")).toEqual(["inbox, Work"]));
+    expect(within(palette()).queryByRole("group", { name: "Open notes" })).not.toBeInTheDocument();
     expect(within(palette()).queryByRole("group", { name: "Recent" })).not.toBeInTheDocument();
   });
 
@@ -235,7 +259,8 @@ describe("the empty palette", () => {
     signedInApi();
     await openPalette();
     expect(await within(palette()).findByText("Star anything here to keep it on top.")).toBeInTheDocument();
-    expect(options()).toEqual(["inbox, Work"]);
+    expect(inGroup("Favourites")).toEqual([]);
+    expect(inGroup("Open notes")).toEqual(["inbox, Work"]);
   });
 });
 
@@ -290,14 +315,14 @@ describe("rows", () => {
   it("a note favourite's vault has its tree read when the palette opens", async () => {
     signedInApi({ favourites: [{ kind: "note", vault: "Home", path: "garden.md" }], homeTree: () => tree("Home", ["garden.md"]) });
     await openPalette();
-    await waitFor(() => expect(options()).toEqual(["garden, Home", "inbox, Work"]));
+    await waitFor(() => expect(inGroup("Favourites")).toEqual(["garden, Home"]));
   });
 
   it("arrow keys move the highlight", async () => {
     signedInApi();
     await openPalette();
     await userEvent.type(field(), "settings");
-    await waitFor(() => expect(highlighted()).toBe("About, Settings"));
+    await waitFor(() => expect(highlighted()).toBe("Settings"));
     const all = options();
     await userEvent.keyboard("{ArrowDown}");
     expect(highlighted()).toBe(all[1]);
@@ -330,12 +355,12 @@ describe("rows", () => {
     expect(palette()).toBeInTheDocument();
   });
 
-  it("the last row is \"Search notes for ‘plan’\" and hands over the text", async () => {
+  it("the last row is \"Search note contents for “plan”\" and hands over the text", async () => {
     signedInApi();
     await openPalette();
     await userEvent.type(field(), "plan");
-    await waitFor(() => expect(options().at(-1)).toBe("Search notes for ‘plan’"));
-    await userEvent.click(within(palette()).getByRole("option", { name: "Search notes for ‘plan’" }));
+    await waitFor(() => expect(options().at(-1)).toBe("Search note contents for “plan”"));
+    await userEvent.click(within(palette()).getByRole("option", { name: "Search note contents for “plan”" }));
     expect(await screen.findByRole("dialog", { name: "Search" })).toBeInTheDocument();
     expect(useEditor.getState().overlay).toBe("search");
     expect(useEditor.getState().searchQuery).toBe("plan");
@@ -345,15 +370,15 @@ describe("rows", () => {
     signedInApi({ shown: true });
     await openPalette();
     await userEvent.type(field(), "tagebuch");
-    await waitFor(() => expect(options()).toEqual(expect.arrayContaining(["Tagebuch, Vault", "heute, Tagebuch"])));
+    await waitFor(() => expect(options()).toContain("Tagebuch, Vault"));
     act(() => useDiscreet.setState({ revealed: false }));
-    await waitFor(() => expect(options()).toEqual(["Search notes for ‘tagebuch’"]));
+    await waitFor(() => expect(options()).toEqual(["Search note contents for “tagebuch”"]));
   });
 
   it("a note favourite whose note isn't in its vault's tree is not shown", async () => {
     signedInApi({ favourites: [{ kind: "note", vault: "Work", path: "gone.md" }, { kind: "note", vault: "Work", path: "plan.md" }] });
     await openPalette();
-    await waitFor(() => expect(options()).toEqual(["plan, Work", "inbox, Work"]));
+    await waitFor(() => expect(inGroup("Favourites")).toEqual(["plan, Work"]));
   });
 
   const toggleAppearance = async () => {
@@ -381,9 +406,8 @@ describe("rows", () => {
   it("the highlight stays on its row when Ctrl+D moves it to the favourites", async () => {
     signedInApi();
     const router = await openPalette();
-    await userEvent.type(field(), "work");
-    await waitFor(() => expect(options()).toContain("plan, Work"));
-    while (highlighted() !== "plan, Work") await userEvent.keyboard("{ArrowDown}");
+    await userEvent.type(field(), "plan");
+    await waitFor(() => expect(highlighted()).toBe("plan, Work"));
     await userEvent.keyboard("{Control>}d{/Control}");
     await waitFor(() => expect(options()[0]).toBe("plan, Work"));
     expect(highlighted()).toBe("plan, Work");
@@ -394,11 +418,12 @@ describe("rows", () => {
   it("in the empty palette, Ctrl+D twice on a favourite stars it again, not its neighbour", async () => {
     const { puts } = signedInApi({ favourites: [{ kind: "note", vault: "Work", path: "inbox.md" }, { kind: "command", id: "settings.vaults" }] });
     await openPalette();
-    await waitFor(() => expect(options()).toEqual(["inbox, Work", "Vaults, Settings"]));
+    await waitFor(() => expect(inGroup("Favourites")).toEqual(["inbox, Work", "Vaults, Settings"]));
     expect(highlighted()).toBe("inbox, Work");
     await userEvent.keyboard("{Control>}d{/Control}");
-    // Off the favourites, it stands under Recent.
-    await waitFor(() => expect(options()).toEqual(["Vaults, Settings", "inbox, Work"]));
+    // Off the favourites, it stands under the open notes.
+    await waitFor(() => expect(inGroup("Favourites")).toEqual(["Vaults, Settings"]));
+    expect(inGroup("Open notes")).toEqual(["inbox, Work"]);
     expect(highlighted()).toBe("inbox, Work");
     await userEvent.keyboard("{Control>}d{/Control}");
     await waitFor(() => expect(puts).toHaveLength(2));
@@ -443,7 +468,7 @@ describe("rows", () => {
     const { at } = signedInApi({ shown: true });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const router = await openPalette(undefined, queryClient);
-    await userEvent.type(field(), "tagebuch");
+    await userEvent.type(field(), "heute");
     await waitFor(() => expect(options()).toContain("heute, Tagebuch"));
     at.shown = false;
     await act(() => hideAgain(queryClient, router.navigate, { tell: false, pathname: router.state.location.pathname }));
@@ -454,25 +479,113 @@ describe("rows", () => {
   });
 });
 
-describe("the note's actions", () => {
-  const noteGroup = () => within(palette()).queryByRole("group", { name: "Note" });
-  const noteOptions = () => within(noteGroup()!).getAllByRole("option").map((o) => o.getAttribute("aria-label"));
-
-  it("note_group_with_a_note_open_and_text_typed", async () => {
+describe("the levels (UX package spec §9.2–9.4)", () => {
+  it("a vault's level: Open, its notes opened lately, Manage and Danger, its menu's labels", async () => {
     signedInApi();
     await openPalette();
-    await userEvent.type(field(), "note");
-    await waitFor(() => expect(noteGroup()).toBeInTheDocument());
-    // Before Commands.
-    expect(within(palette()).getAllByRole("group").map((g) => g.getAttribute("aria-label"))[0]).toBe("Note");
-    expect(noteOptions()).toContain("Move to trash, inbox");
+    await waitFor(() => expect(inGroup("Vaults")).toEqual(["Work, Vault"]));
+    await userEvent.click(within(palette()).getByRole("option", { name: "Work, Vault" }));
+    expect(crumbs()).toEqual(["Kumbu²", "Work"]);
+    await waitFor(() => expect(inGroup("Danger")).toEqual(["Delete vault…, Work"]));
+    expect(inGroup("Open")).toEqual(["Board, Work", "Calendar, Work", "Gallery, Work", "Trash, Work", "Activity, Work", "Checkpoints, Work"]);
+    expect(inGroup("Notes in Work")).toEqual(["inbox, Work"]);
+    expect(inGroup("Manage")).toEqual(expect.arrayContaining(["Upload…, Work", "Share Work…, Work", "Connect Obsidian…, Work", "Export as ZIP…, Work", "Rename vault…, Work"]));
+    // The breadcrumb's first token goes back to the top.
+    await userEvent.click(within(within(palette()).getByRole("navigation", { name: "Palette level" })).getByRole("button", { name: "Kumbu²" }));
+    expect(crumbs()).toEqual(["Kumbu²"]);
   });
 
-  it("not_in_the_empty_palette", async () => {
+  it("Tab opens the highlighted row's level; Escape clears the field first, then closes", async () => {
     signedInApi();
     await openPalette();
-    await waitFor(() => expect(options()).toEqual(["inbox, Work"]));
-    expect(noteGroup()).not.toBeInTheDocument();
+    await userEvent.type(field(), "work");
+    await waitFor(() => expect(highlighted()).toBe("Work, Vault"));
+    await userEvent.keyboard("{Tab}");
+    expect(crumbs()).toEqual(["Kumbu²", "Work"]);
+    expect(field()).toHaveValue("");
+    expect(field()).toHaveFocus();
+    await userEvent.type(field(), "x");
+    await userEvent.keyboard("{Escape}");
+    expect(field()).toHaveValue("");
+    expect(palette()).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(queryPalette()).not.toBeInTheDocument());
+  });
+
+  it("\"share\" offers Share Work…, and lists no note for its vault's name: titles, not paths", async () => {
+    signedInApi({ workTree: () => tree("Work", ["inbox.md", "plan.md", "Shared notes.md"]) });
+    await openPalette();
+    await userEvent.type(field(), "share");
+    await waitFor(() => expect(inGroup("Everywhere")).toContain("Share Work…, Work"));
+    expect(inGroup("Everywhere")).toContain("Shared notes, Work");
+    await userEvent.clear(field());
+    await userEvent.type(field(), "work");
+    await waitFor(() => expect(options()).toContain("Work, Vault"));
+    expect(options().filter((o) => o === "inbox, Work" || o === "plan, Work")).toEqual([]);
+  });
+
+  it("a title starting with the words comes before one with a word starting with them, before one holding them", async () => {
+    signedInApi({ workTree: () => tree("Work", ["inbox.md", "Ideas.md", "My idea.md", "Bigideas.md"]) });
+    await openPalette();
+    await userEvent.type(field(), "idea");
+    await waitFor(() => expect(inGroup("Everywhere")).toEqual(expect.arrayContaining(["Ideas, Work", "My idea, Work", "Bigideas, Work"])));
+    const found = inGroup("Everywhere").filter((o) => o?.endsWith(", Work") && !o.startsWith("Work"));
+    expect(found).toEqual(["Ideas, Work", "My idea, Work", "Bigideas, Work"]);
+  });
+
+  it("caps a group, with Show all {n}", async () => {
+    signedInApi({ workTree: () => tree("Work", ["inbox.md", ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `Plan ${n}.md`)]) });
+    await openPalette();
+    await userEvent.type(field(), "plan");
+    const more = await within(palette()).findByRole("option", { name: /^Show all \d+$/ });
+    expect(inGroup("Everywhere").filter((o) => o?.startsWith("Plan "))).toHaveLength(5);
+    await userEvent.click(more);
+    expect(inGroup("Everywhere").filter((o) => o?.startsWith("Plan "))).toHaveLength(8);
+  });
+
+  it("Settings › lists the settings pages with their section", async () => {
+    signedInApi();
+    await openPalette();
+    await waitFor(() => expect(inGroup("Go to")).toContain("Settings"));
+    await userEvent.click(within(palette()).getByRole("option", { name: "Settings" }));
+    expect(crumbs()).toEqual(["Kumbu²", "Settings"]);
+    expect(inGroup("Settings")).toEqual(expect.arrayContaining(["Appearance, Settings", "Access › API keys, Settings"]));
+  });
+});
+
+describe("the note's actions", () => {
+  /** Enter on the open note's row opens its level. */
+  const toNoteLevel = async () => {
+    await waitFor(() => expect(highlighted()).toBe("inbox, Work"));
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(crumbs()).toEqual(["Kumbu²", "Work", "inbox"]));
+  };
+
+  it("are the open note's level, in the note menu's blocks (spec §9.2)", async () => {
+    signedInApi();
+    await openPalette();
+    // The open note's row opens its level: it ends in ›.
+    expect(within(palette()).getByRole("option", { name: "inbox, Work" }).querySelector("svg:last-child")).not.toBeNull();
+    await toNoteLevel();
+    expect(within(palette()).getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual(["View", "History", "Copy", "Organise", "Publish", "Danger"]);
+    // Placed with the note's title; the history entry is the note's, not the vault's History.
+    expect(inGroup("History")).toEqual(["Note history…, inbox", "Who wrote what, inbox"]);
+    expect(inGroup("Danger")).toEqual(["Move to trash, inbox"]);
+    expect(inGroup("Organise")).toEqual(expect.arrayContaining(["Add to favourites, inbox", "Rename or move…, inbox", "Flag, inbox"]));
+  });
+
+  it("are found Everywhere at the top level, with the note beside them", async () => {
+    signedInApi();
+    await openPalette();
+    await userEvent.type(field(), "trash");
+    await waitFor(() => expect(inGroup("Everywhere")).toContain("Move to trash, inbox"));
+  });
+
+  it("not_in_the_empty_top_level", async () => {
+    signedInApi();
+    await openPalette();
+    await waitFor(() => expect(inGroup("Open notes")).toEqual(["inbox, Work"]));
+    expect(options()).not.toContain("Move to trash, inbox");
   });
 
   it("not_without_a_note", async () => {
@@ -481,17 +594,8 @@ describe("the note's actions", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Favourites and commands (Ctrl+P)" }));
     await screen.findByRole("dialog", { name: "Favourites and commands" });
     await userEvent.type(field(), "note");
-    await waitFor(() => expect(options()).toContain("Search notes for ‘note’"));
-    expect(noteGroup()).not.toBeInTheDocument();
-  });
-
-  it("labels_are_the_menus", async () => {
-    signedInApi();
-    await openPalette();
-    await userEvent.type(field(), "note");
-    await waitFor(() => expect(noteGroup()).toBeInTheDocument());
-    // Placed with the note's title.
-    expect(noteOptions()).toEqual(expect.arrayContaining(["Move to trash, inbox", "Add to favourites, inbox", "Note history…, inbox", "Who wrote what, inbox", "Rename or move…, inbox", "Flag, inbox"]));
+    await waitFor(() => expect(options()).toContain("Search note contents for “note”"));
+    expect(options().filter((o) => o?.startsWith("Note history…"))).toEqual([]);
   });
 
   it("no_star_and_ctrl_d_does_nothing", async () => {
@@ -521,15 +625,16 @@ describe("the note's actions", () => {
     signedInApi({ workTree: () => tree("Work", ["inbox.md", "plan-2026.md"]) });
     await openPalette("/notes/Work/plan.md");
     await userEvent.type(field(), "plan");
-    await waitFor(() => expect(highlighted()).toBe("plan-2026, Work"));
-    expect(noteGroup()).not.toBeInTheDocument();
+    await waitFor(() => expect(highlighted()).toBe("plan, Work"));
+    await waitFor(() => expect(inGroup("Everywhere")).toContain("plan-2026, Work"));
+    expect(options().filter((o) => o?.endsWith(", plan"))).toEqual([]);
   });
 
-  it("no_pub_finds_publish", async () => {
+  it("pub_finds_publish", async () => {
     signedInApi({ publish: true });
     await openPalette();
-    await userEvent.type(field(), "no pub");
-    await waitFor(() => expect(noteOptions()).toContain("Publish…, inbox"));
+    await userEvent.type(field(), "pub");
+    await waitFor(() => expect(options()).toContain("Publish…, inbox"));
   });
 
   it("find_in_note_leaves_the_focus_in_the_find_field", async () => {

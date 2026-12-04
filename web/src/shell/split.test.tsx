@@ -212,13 +212,13 @@ describe("where a note opens", () => {
   it("is the focused pane for the palette, and the right one with Ctrl+Enter, which focuses it", async () => {
     const { router, u } = await split("/notes/Work/a.md");
     await u.keyboard("{Control>}p{/Control}");
-    await u.type(await screen.findByRole("combobox"), "Work c");
+    await u.type(await screen.findByRole("combobox"), "c");
     await u.hover(await screen.findByRole("option", { name: "c, Work" }));
     await u.keyboard("{Enter}");
     await waitFor(() => expect(at(router)).toBe("/notes/Work/c.md"));
 
     await u.keyboard("{Control>}p{/Control}");
-    await u.type(await screen.findByRole("combobox"), "Work d");
+    await u.type(await screen.findByRole("combobox"), "d");
     await u.hover(await screen.findByRole("option", { name: "d, Work" }));
     await u.keyboard("{Control>}{Enter}{/Control}");
     await waitFor(() => expect(at(router)).toBe("/notes/Work/c.md?beside=Work/d.md"));
@@ -231,7 +231,7 @@ describe("where a note opens", () => {
     within(pane("left")).getByRole("heading", { name: "Note a" }).focus();
     await waitFor(() => expect(useEditor.getState().focused).toBe("left"));
     await u.keyboard("{Control>}p{/Control}");
-    await u.type(await screen.findByRole("combobox"), "Work d");
+    await u.type(await screen.findByRole("combobox"), "d");
     await u.hover(await screen.findByRole("option", { name: "d, Work" }));
     await u.keyboard("{Control>}{Enter}{/Control}");
     await waitFor(() => expect(at(router)).toBe("/notes/Work/a.md?beside=Work/d.md"));

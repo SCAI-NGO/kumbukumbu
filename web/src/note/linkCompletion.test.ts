@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { noteUrl } from "../api/paths";
-import { filterRows, wordMatch } from "../palette/filter";
-import { noteRows } from "../palette/rows";
 import { headingLink } from "./outline";
 import { blocksFor, completeLink, completeMarkdown, completeSubpath, embedsAsImage, headingsFor, linkedNote, linkQuery, linkTarget, markdownFragment, markdownPath, rankNotes } from "./linkCompletion";
 
@@ -174,32 +171,6 @@ describe("rankNotes", () => {
   it("lists every note for an empty query, in text order, at most eight", () => {
     expect(rankNotes(all, "")).toEqual(["/W/projects/beta.md", "/W/plan.md", "/W/old/plans.md", "/W/roadmap.md", "/W/x/unplanned.md"]);
     expect(rankNotes(Array.from({ length: 12 }, (_, i) => `/W/n${i}.md`), "")).toHaveLength(8);
-  });
-});
-
-describe("one ranking", () => {
-  const paths = ["/Work/Zeta plan.md", "/Work/Replan.md", "/Work/Plan b.md", "/Work/projects/Plan a.md", "/Work/plans/x.md", "/Work/old/roadmap plan.md", "/Work/road.md"];
-  const note = (p: string) => ({ name: p.slice(p.lastIndexOf("/") + 1), path: p, size: 1, kind: "note", mediaType: "text/markdown" });
-  const root = {
-    name: "Work",
-    path: "/Work",
-    notes: paths.filter((p) => p.split("/").length === 3).map(note),
-    folders: ["projects", "plans", "old"].map((f) => ({ name: f, path: `/Work/${f}`, folders: [], notes: paths.filter((p) => p.startsWith(`/Work/${f}/`)).map(note) })),
-  };
-
-  // The same notes match, and those where every word starts a word come first in both; within that the link list
-  // takes the note's own name before its folder (8 rows shown, not the palette's 50).
-  const startsFirst = (query: string, ranked: string[]) => {
-    const match = wordMatch(query);
-    return ranked.map((url) => match(paths.find((p) => noteUrl(p) === url)!.split("/").slice(2).join(" ").replace(/\.md$/, "")));
-  };
-  it.each(["plan", "PL RO", "road", "an", ""])("finds the notes for %j as the palette does, starts of words first", (query) => {
-    const palette = filterRows(noteRows("Work", root), query, new Set()).map((r) => ("to" in r.run ? r.run.to : ""));
-    const links = rankNotes(paths, query).map(noteUrl);
-    expect([...links].sort()).toEqual([...palette].sort());
-    const classes = startsFirst(query, links);
-    expect(classes).toEqual([...classes].sort());
-    expect(classes).toEqual(startsFirst(query, palette).sort());
   });
 });
 

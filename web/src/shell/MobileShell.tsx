@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Plus } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useMatch, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
@@ -9,7 +10,8 @@ import { atLeast, groupVaults, levelOf, refusalOf, useCreateUntitled, useLevel, 
 import { besideOf, folderOf, noteUrl, paneUrl, pathFromRoute, vaultOf } from "../api/paths";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
 import { primaryButtonClass, secondaryButtonClass } from "../components/form";
-import { PointMenu } from "../components/PointMenu";
+import { showToast } from "../components/Toast";
+import { entry } from "../commands/registry";
 import { topDialog } from "../hooks/useDialog";
 import { useDesktop } from "../hooks/useDesktop";
 import { useEdgeSwipe } from "../hooks/useEdgeSwipe";
@@ -48,6 +50,7 @@ import SharedBanner, { MemberNotices } from "./SharedBanner";
 import StorageNotice from "./StorageNotice";
 import TopBar, { graphToggleId, sidePanelToggleId, sidebarToggleId } from "./TopBar";
 import TreeDrawer, { sidebarId, type DeleteSubject, type OnFlag, type VaultSheet } from "./TreeDrawer";
+import { useVaultMenu } from "./vaultMenu";
 import { useMoveToTrash } from "./useMoveToTrash";
 import { useNoteActions } from "./useNoteActions";
 import { useNoteMenuKey } from "./useNoteMenuKey";
@@ -288,6 +291,12 @@ export default function MobileShell() {
   /** The note whose date the date dialog gives or changes. */
   const [dating, setDating] = useState<string | null>(null);
   const [vaultSheet, setVaultSheet] = useState<VaultSheet | null>(null);
+  // The vault the palette stands in, and its menu (UX package spec §9.2): held here, as its dialogs outlive the palette.
+  const [paletteVault, setPaletteVault] = useState<string | null>(null);
+  const paletteMenu = useVaultMenu(paletteVault, { onVaultSheet: setVaultSheet, say: (text) => showToast(text) });
+  useEffect(() => {
+    if (paletteMenu.error != null) showToast(errorText(paletteMenu.error));
+  }, [paletteMenu.error]);
   // A sheet or dialog about a vault hidden again goes with it: its title and its answers name the note or the vault.
   useEffect(
     () =>
@@ -492,7 +501,7 @@ export default function MobileShell() {
   const flagging = useFlagging();
   const flag: OnFlag = (note, chosen) => (chosen === undefined ? flagging.open(note) : void flagging.pick(note, chosen));
   const noteActions = useNoteActions(focusedPath, { onMove: setMoving, onDelete: moveToTrash, onDate: setDating, onFlag: flag, onGraph: shownNote && (docked || mode === "read") ? openGraph : undefined });
-  const noteMenu = useNoteMenuKey(focusedPath);
+  useNoteMenuKey(focusedPath);
   const openInPane = useOpenNote();
   const paneUrlOf = usePaneUrl();
 
@@ -668,7 +677,16 @@ export default function MobileShell() {
       {overlay === "palette" && (
         <LoadBoundary fallback={<LoadFailedSheet onClose={() => setOverlay("none")} />}>
           <Suspense>
-            <Palette note={focusedPath && !gone ? { path: focusedPath, items: noteActions.items } : null} onSplit={wide && path ? toggleSplit : null} />
+            <Palette
+              note={focusedPath && !gone ? { path: focusedPath, items: noteActions.items } : null}
+              onSplit={wide && path ? toggleSplit : null}
+              vault={paletteVault ? { name: paletteVault, items: paletteMenu.items } : null}
+              onVault={setPaletteVault}
+              create={[
+                ...(dockFolder && dockWrites ? [entry("folder.new-note", () => newNote(dockFolder), { label: "New note" })] : []),
+                { label: "New vault…", icon: Plus, onSelect: () => setVaultDialog(true) },
+              ]}
+            />
           </Suspense>
         </LoadBoundary>
       )}
@@ -690,9 +708,8 @@ export default function MobileShell() {
           )}
         </LoadBoundary>
       )}
-      {/* Outside the dock, which Write mode hides. */}
-      {noteMenu && <PointMenu label="Note actions" items={noteActions.items} at={noteMenu.at} onClose={noteMenu.close} />}
       {noteActions.dialogs}
+      {paletteMenu.dialogs}
       {vaultSheet && (
         <LoadBoundary fallback={<LoadFailedSheet onClose={() => setVaultSheet(null)} />}>
           <Suspense>
