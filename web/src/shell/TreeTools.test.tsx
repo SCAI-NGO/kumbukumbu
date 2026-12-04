@@ -310,10 +310,30 @@ describe("the toolbar", () => {
     const blocks = [...menu.children].reduce<string[][]>((all, el) => (el.getAttribute("role") === "separator" ? [...all, []] : (all.at(-1)!.push(menuText(el)), all)), [[]]);
     expect(blocks).toEqual([
       ["Upload…", "Gallery", "Trash"],
-      ["Share…", "Connect Obsidian…"],
+      ["Share…", "Agent access…", "Connect Obsidian…"],
       ["Export as ZIP…", "Rename vault…"],
       ["Delete vault…"],
     ]);
+  });
+
+  it("Agent access… opens Settings › Access with the new-access dialog, this vault pinned at Write (spec §8)", async () => {
+    const router = await openDrawer({
+      extra: {
+        "GET /api/keys": () => json(200, []),
+        "GET /api/connections": () => json(200, []),
+        "GET /api/dav-shares": () => json(200, { enabled: true, shares: [] }),
+      },
+    });
+    await userEvent.click(within(toolbar()).getByRole("button", { name: "Actions for Notes" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Agent access…" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Give an agent access" });
+    expect(router.state.location.pathname).toBe("/settings/access/apps");
+    // The vault stays out of the address.
+    expect(router.state.location.search).toBe("");
+    const notes = await within(dialog).findByRole("group", { name: "Notes, from menu" });
+    expect(within(notes).getByLabelText("Write")).toBeChecked();
+    expect(within(dialog).getByRole("radio", { name: /^App/ })).toBeChecked();
   });
 
   it("Trash and Delete vault… have different icons, and Delete vault… is red", async () => {

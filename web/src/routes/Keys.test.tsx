@@ -55,7 +55,7 @@ async function createKey(queryClient?: QueryClient) {
   const router = renderApp("/settings/access/keys", queryClient);
   const dialog = await openNewKey();
   await userEvent.type(within(dialog).getByLabelText("Name"), "Claude");
-  await userEvent.click(within(within(dialog).getByRole("group", { name: "Work" })).getByLabelText("Read and write"));
+  await userEvent.click(within(within(dialog).getByRole("group", { name: "Work" })).getByLabelText("Write"));
   await userEvent.click(within(dialog).getByRole("button", { name: "Create key" }));
   await screen.findByText(secret);
   return { fetch, router };
@@ -204,7 +204,7 @@ describe("Keys", () => {
     renderApp("/settings/access/keys");
     const dialog = await openNewKey();
     await userEvent.type(within(dialog).getByLabelText("Name"), "Claude");
-    await userEvent.click(within(within(dialog).getByRole("group", { name: "Work" })).getByLabelText("Read and write"));
+    await userEvent.click(within(within(dialog).getByRole("group", { name: "Work" })).getByLabelText("Write"));
     await userEvent.click(within(within(dialog).getByRole("group", { name: "Home" })).getByLabelText("Read"));
     await userEvent.click(within(dialog).getByRole("button", { name: "Create key" }));
 
@@ -212,20 +212,16 @@ describe("Keys", () => {
     expect(bodies).toEqual([{ name: "Claude", vaults: { Work: "write", Home: "read" }, expiresInDays: 90 }]);
   });
 
-  it("offers maintain in the warning colour with its sentence, and sends it", async () => {
+  it("offers maintain in the warning colour, and sends it", async () => {
     const bodies: unknown[] = [];
     api({ "POST /api/keys": async (r) => (bodies.push(await r.json()), json(409, { error: "No." })) });
     renderApp("/settings/access/keys");
     const dialog = await openNewKey();
     await userEvent.type(within(dialog).getByLabelText("Name"), "Claude");
     const work = within(dialog).getByRole("group", { name: "Work" });
-    const sentence = "Can change the vault's structure: the board's columns, checkpoints.";
-    expect(within(work).getByText("Maintain")).toHaveClass("text-warning");
-    expect(work).not.toHaveTextContent(sentence);
+    expect(within(work).getByLabelText("Maintain")).toHaveClass("accent-warning");
 
     await userEvent.click(within(work).getByLabelText("Maintain"));
-    expect(within(work).getByText(sentence)).toHaveClass("text-warning");
-    expect(within(dialog).getByRole("group", { name: "Home" })).not.toHaveTextContent(sentence);
     await userEvent.click(within(dialog).getByRole("button", { name: "Create key" }));
 
     await waitFor(() => expect(bodies).toEqual([{ name: "Claude", vaults: { Work: "maintain" }, expiresInDays: 90 }]));
@@ -240,7 +236,7 @@ describe("Keys", () => {
       expect(within(group).getByLabelText("None")).toBeChecked();
       expect(within(group).getByLabelText("Maintain")).not.toBeChecked();
     }
-    expect(dialog).toHaveTextContent("Read and write is enough for most agents; choose Maintain only for one you trust with the vault's structure.");
+    expect(dialog).toHaveTextContent("Write is enough for most agents. Maintain also changes the vault's structure: the board's columns, checkpoints.");
   });
 
   it("lets a key expire after 30, 90 or 365 days, 90 unless chosen otherwise, or never", async () => {
@@ -362,7 +358,7 @@ describe("May publish", () => {
     expect(within(work).queryByLabelText("May publish")).not.toBeInTheDocument();
 
     await userEvent.click(within(work).getByLabelText("Read"));
-    await userEvent.click(within(shared).getByLabelText("Read and write"));
+    await userEvent.click(within(shared).getByLabelText("Write"));
     expect(within(work).getByLabelText("May publish")).not.toBeChecked();
     expect(within(shared).queryByLabelText("May publish")).not.toBeInTheDocument();
     expect(dialog).not.toHaveTextContent(hint);
@@ -390,7 +386,7 @@ describe("May publish", () => {
     const dialog = await openNewKey();
     await userEvent.type(within(dialog).getByLabelText("Name"), "Claude");
     const work = within(dialog).getByRole("group", { name: "Work" });
-    await userEvent.click(within(work).getByLabelText("Read and write"));
+    await userEvent.click(within(work).getByLabelText("Write"));
     await userEvent.click(within(work).getByLabelText("May publish"));
     expect(within(work).getByText(hint)).toBeInTheDocument();
     await userEvent.click(within(within(dialog).getByRole("group", { name: "Home" })).getByLabelText("Read"));
@@ -406,7 +402,7 @@ describe("May publish", () => {
     const dialog = await openNewKey();
     await userEvent.type(within(dialog).getByLabelText("Name"), "Claude");
     const work = within(dialog).getByRole("group", { name: "Work" });
-    await userEvent.click(within(work).getByLabelText("Read and write"));
+    await userEvent.click(within(work).getByLabelText("Write"));
     await userEvent.click(within(work).getByLabelText("May publish"));
     await userEvent.click(within(work).getByLabelText("None"));
     expect(within(work).queryByLabelText("May publish")).not.toBeInTheDocument();
@@ -425,7 +421,7 @@ describe("May publish", () => {
     renderApp("/settings/access/keys");
     const dialog = await openNewKey();
     const work = within(dialog).getByRole("group", { name: "Work" });
-    await userEvent.click(within(work).getByLabelText("Read and write"));
+    await userEvent.click(within(work).getByLabelText("Write"));
     expect(within(work).queryByLabelText("May publish")).not.toBeInTheDocument();
   });
 
@@ -467,7 +463,7 @@ describe("keys and vaults shared with the user", () => {
     api({ "GET /api/vaults": () => json(200, [own("Work"), own("Shared", { shared: true }), writable]), "GET /api/keys": () => json(200, []) });
     renderApp("/settings/access/keys");
     const dialog = await openNewKey();
-    await userEvent.click(within(within(dialog).getByRole("group", { name: /^Gartenarbeit/ })).getByLabelText("Read and write"));
+    await userEvent.click(within(within(dialog).getByRole("group", { name: /^Gartenarbeit/ })).getByLabelText("Write"));
     expect(within(dialog).queryByRole("note")).not.toBeInTheDocument();
     // Two vaults others write into, and none of hers alone: nothing private to copy from.
     await userEvent.click(within(within(dialog).getByRole("group", { name: "Shared" })).getByLabelText("Read"));
@@ -500,7 +496,7 @@ describe("keys and vaults shared with the user", () => {
     expect(group).toHaveTextContent('shared by "Alice" (alice)');
     // Any level may be chosen, up to maintain.
     expect(within(group).getByLabelText("Maintain")).toBeInTheDocument();
-    await userEvent.click(within(group).getByLabelText("Read and write"));
+    await userEvent.click(within(group).getByLabelText("Write"));
     expect(group).toHaveTextContent("write, acts as read while you can only read Gartenarbeit");
   });
 });
@@ -614,7 +610,7 @@ describe("Keys in a window", () => {
     const router = renderApp(["/", "/settings/access/keys"]);
     const dialog = await openNewKey();
     await userEvent.type(within(dialog).getByLabelText("Name"), "Claude");
-    await userEvent.click(within(within(dialog).getByRole("group", { name: "Work" })).getByLabelText("Read and write"));
+    await userEvent.click(within(within(dialog).getByRole("group", { name: "Work" })).getByLabelText("Write"));
     await userEvent.click(within(dialog).getByRole("button", { name: "Create key" }));
     await screen.findByText(secret);
     expect(screen.getByText("Save the key first")).toBeInTheDocument();

@@ -3,7 +3,7 @@ import { Monitor, Moon, Sun, type LucideIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { applyTheme, useStoredTheme, type Mode } from "../../theme/apply";
 import { schemes, type Scheme } from "../../theme/schemes";
-import { segmentClass } from "../NewKeyDialog";
+import { segmentClass } from "../accessForm";
 import { Section } from "./Section";
 
 /** The theme only (UX package spec §11.2): changes made elsewhere are Editor's, downloads Account › Privacy's. */

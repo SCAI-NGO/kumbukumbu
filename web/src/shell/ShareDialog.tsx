@@ -8,7 +8,7 @@ import { FormError, labelClass, primaryButtonClass, secondaryButtonClass, TextFi
 import { PasswordField } from "../components/PasswordField";
 import { CopyButton } from "../components/shownOnce";
 import { useDialog } from "../hooks/useDialog";
-import { maintainClass, segmentClass } from "../routes/NewKeyDialog";
+import { maintainClass, segmentClass } from "../routes/accessForm";
 import { maintainSentence } from "../routes/rights";
 
 // Write implies read (UX package spec §0.10).

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   ArrowDownUp,
+  Bot,
   Brackets,
   CalendarCheck,
   CalendarClock,
@@ -117,6 +118,8 @@ export const commands = {
   "vault.create-board": { label: "Create board", icon: SquareKanban, group: "open" },
   "vault.share": { label: "Share…", icon: Users, group: "share" },
   "vault.shared-with-you": { label: "Shared with you…", icon: UserRound, group: "share" },
+  // Settings › Access with the new-access dialog, this vault pinned (spec §8).
+  "vault.agent-access": { label: "Agent access…", icon: Bot, group: "share" },
   "vault.connect-obsidian": { label: "Connect Obsidian…", icon: Link2, group: "share" },
   "vault.export": { label: "Export as ZIP…", icon: Download, group: "organise" },
   "vault.rename": { label: "Rename vault…", icon: Pencil, group: "organise" },

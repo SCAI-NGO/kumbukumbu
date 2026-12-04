@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 import { errorText } from "../api/error-text";
+import { agentAccess } from "../api/paths";
 import { roles, useMembership, useMembershipChange, useRaiseToMaintain, useRekeyVault, useVaultAccess, withdrawnSentence, type Departure, type MemberAccess, type Role } from "../api/sharing";
 import { FormError, inputClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import type { DataItem } from "../components/list/items";
@@ -335,7 +336,7 @@ export default function AccessList({ vault, onClose }: { vault: string; onClose(
         {left.length > 0 && <Departures vault={vault} left={left} onDone={(text) => (setRemoved([]), setDone(text))} />}
         <p className="border-t border-line pt-3 text-sm text-muted">
           Changes apply right away. Agents connect via{" "}
-          <Link to="/settings/access/keys" onClick={onClose} className="text-accent-text underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent">
+          <Link {...agentAccess(vault)} onClick={onClose} className="text-accent-text underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent">
             Agent access…
           </Link>
         </p>

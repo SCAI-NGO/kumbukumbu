@@ -67,7 +67,7 @@ afterEach(() => {
 
 describe("Discreet in the vault's menu", () => {
   // The menu as it was before the entry: outside the mode nothing tells whether a vault is discreet.
-  const before = ["Upload…", "Gallery", "Trash", "Create board", "Share…", "Connect Obsidian…", "Export as ZIP…", "Rename vault…", "Delete vault…"];
+  const before = ["Upload…", "Gallery", "Trash", "Create board", "Share…", "Agent access…", "Connect Obsidian…", "Export as ZIP…", "Rename vault…", "Delete vault…"];
 
   // While hidden the server leaves discreet vaults out; a list that still names one is read again.
   it.each([

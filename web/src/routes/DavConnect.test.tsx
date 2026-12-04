@@ -36,8 +36,8 @@ async function createShare(queryClient?: QueryClient) {
   const router = renderApp("/settings/access/dav", queryClient);
   await userEvent.click(await screen.findByRole("button", { name: "New share" }));
   const dialog = screen.getByRole("dialog", { name: "New WebDAV share" });
-  await userEvent.type(within(dialog).getByLabelText("Label"), "Work PC");
-  await userEvent.click(within(await within(dialog).findByRole("group", { name: "Work" })).getByLabelText("Read and write"));
+  await userEvent.type(within(dialog).getByLabelText("Name"), "Work PC");
+  await userEvent.click(within(await within(dialog).findByRole("group", { name: "Work" })).getByLabelText("Write"));
   await userEvent.click(within(dialog).getByRole("button", { name: "Create share" }));
   await screen.findByText(password);
   return router;

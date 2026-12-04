@@ -270,6 +270,22 @@ The Access page alone; the unified dialog follows in its own pull request, and u
 - **⋯ holds what each kind offers today:** an app's Copy address, Change rights… and the switches, a key's switches (none for an Obsidian device), a share's How to connect; Revoke… last, in red, with its dialog as before. An app's address is no longer shown in the row: Copy address puts it on the clipboard, and a copy that fails says so. Keys have nothing to copy: the key is shown once.
 - **Revoked and expired entries are the list's history**, collapsed at the end ("2 revoked or expired ›"), without a ⋯. A refusal's link (`#key-<id>`, `#app-<id>`) still lands on its row: `DataItem` gains `anchor`, the row's element id. It only ever names a live entry, which is never in the collapsed history.
 
+### Decisions in the build (PR 14b)
+
+The unified dialog (`routes/NewAccessDialog.tsx`) replaces the three create dialogs; the server's API is unchanged.
+
+- **The dialog lives on the Access page, and every "Agent access…" leads there.** The vault menu, the palette's vault level (which shows the vault menu's entries) and the Share dialog's footer all open Settings › Access › Apps with the dialog for their vault. The result steps (the key shown once, the app's address, the share's password) and their leave guards were built for that page; a second home for them in the shell would have doubled them.
+- **The vault goes in the history entry's state, not the address**, and is taken out once read. A discreet vault's name never lands in an address or the browser's history list, and neither Back and Forward nor a reload opens the dialog again.
+- **The title stays with the door.** Opened for a vault, it reads "Give an agent access" whichever kind is chosen; from a tab's button it is the kind's title ("New API key", "Connect an app", "New WebDAV share") and follows the kind chosen, as the primary button does ("Create key", "Connect app", "Create share").
+- **Switching the kind keeps what was entered**: the name, the rights and the expiry. A drive is offered neither May publish nor May fetch from the web, and sends neither; a refusal from the kind before is cleared.
+- **What it makes is shown on its own tab.** A share made from the keys tab moves the page to WebDAV and shows its password there, the tabs away until done, as before. The page holds the secret in component state only; the tabs only list.
+- **The vault from the menu is marked "from menu" from every door.** The palette's vault level is the vault menu shown elsewhere, and the Share dialog is opened from that menu; one mark is simpler than three.
+- **Until the person chooses, the dialog proposes:** Read on the vault Skills for an app or a key (not for a drive, as before), and Write on the vault it was opened for. Her first choice takes over, whatever the kind or the vault list does after.
+- **The hint names what Maintain really adds.** The review's "folders, names, settings" is not what the server keeps from Write: Write already makes folders and renames notes; Maintain adds the vault's structure, the board's columns and checkpoints (`AccessLevel`). The hint reads "Write is enough for most agents. Maintain also changes the vault's structure: the board's columns, checkpoints." It stands under every matrix, so the sentence under a row chosen at Maintain goes.
+- **The matrix is the one control for rights on access**, also in an app's Change rights…: radios in the accent, Maintain's in the warning colour (Kumbu's coral), a row per vault with its owner where it is shared. The rights read Read · Write · Maintain (§0.10). A share's "Label" is its "Name" here too; the server still takes it as `label`.
+- **Agent access… is in the menu of every vault she sees**, her own or one shared with her: a credential's right on a shared vault is capped at her role, as before, and the matrix says so. Its icon is a bot, used nowhere else (§0.7).
+- **The primary button is neutral grey while it can't be pressed**, as in the invite dialog (§6).
+
 ---
 
 ## 9. Command registry and command palette (Ctrl+P / Shift+F10)

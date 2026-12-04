@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
+import { Fragment, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { api, call } from "../api/client";
 import Connections, { isOver as connectionIsOver } from "./Connections";
+import ConnectorReveal from "./ConnectorReveal";
+import DavConnect from "./DavConnect";
 import DavShares from "./DavShares";
 import { isOver } from "./dates";
+import KeyReveal from "./KeyReveal";
 import Keys from "./Keys";
+import NewAccessDialog, { type AccessKind, type Created } from "./NewAccessDialog";
 
 const tabs = [
   { id: "keys", label: "API keys" },
@@ -16,12 +20,16 @@ const tabs = [
 
 type Tab = (typeof tabs)[number]["id"];
 
-/** Each tab's content; one that shows a secret calls `onReveal` (see `useReveal`) so the tabs make way for it. */
-const panels: Record<Tab, (onReveal: (revealing: boolean) => void) => ReactNode> = {
-  keys: (onReveal) => <Keys onRevealChange={onReveal} />,
-  apps: (onReveal) => <Connections onRevealChange={onReveal} />,
-  dav: (onReveal) => <DavShares onRevealChange={onReveal} />,
+/** Each tab's content; its New button opens the new-access dialog at the tab's kind. */
+const panels: Record<Tab, (onNew: () => void) => ReactNode> = {
+  keys: (onNew) => <Keys onNew={onNew} />,
+  apps: (onNew) => <Connections onNew={onNew} />,
+  dav: (onNew) => <DavShares onNew={onNew} />,
 };
+
+/** The tab that lists a kind, and the kind a tab's New button makes. */
+const tabOf: Record<AccessKind, Tab> = { key: "keys", app: "apps", share: "dav" };
+const kindOf: Record<Tab, AccessKind> = { keys: "key", apps: "app", dav: "share" };
 
 // The neutral raised state, not the accent, which is for the primary action only (UX package spec §0.9).
 const tabClass = (on: boolean) =>
@@ -39,17 +47,43 @@ function useLiveCounts(): Record<Tab, number | undefined> {
   };
 }
 
-/** The ways into the user's vaults, a tab each, the tab in the URL so it can be linked to and survives a reload. */
+/**
+ * What the new-access dialog made, shown once with the page to itself, without the tabs, until done. Leaving its tab
+ * in the middle ends it too, so the page shows its tabs again on the way back.
+ */
+function Reveal({ created, onDone }: { created: Created; onDone(): void }) {
+  useEffect(() => onDone, [onDone]);
+  if (created.kind === "key") return <KeyReveal name={created.name} value={created.key} onDone={onDone} />;
+  if (created.kind === "app") return <ConnectorReveal connection={created.connection} onDone={onDone} />;
+  return <DavConnect share={created.share} password={created.password} onDone={onDone} />;
+}
+
+/**
+ * The ways into the user's vaults, a tab each, the tab in the URL so it can be linked to and survives a reload. A
+ * location whose state names a vault (`agentAccess`) opens the new-access dialog for it.
+ */
 export default function Access() {
   const { tab } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const refs = useRef<Partial<Record<Tab, HTMLAnchorElement | null>>>({});
-  // The tab whose secret is on show: it has the page to itself until done, so no other tab drops it unseen.
-  const [revealing, setRevealing] = useState<Tab | null>(null);
+  const [asked, setAsked] = useState<{ kind: AccessKind; vault?: string } | null>(null);
+  // The secret just made lives here, in component state only, until its reveal is done.
+  const [created, setCreated] = useState<Created | null>(null);
+  const done = useCallback(() => setCreated(null), []);
   const counts = useLiveCounts();
 
+  // Asked for once: the state goes from the entry, so neither Back and Forward nor a reload opens the dialog again.
+  const forVault = (location.state as { agentAccess?: unknown } | null)?.agentAccess;
+  const { pathname, search, hash } = location;
+  useEffect(() => {
+    if (typeof forVault !== "string") return;
+    setAsked({ kind: "app", vault: forVault });
+    navigate({ pathname, search, hash }, { replace: true, state: null });
+  }, [forVault, pathname, search, hash, navigate]);
+
   const index = tabs.findIndex((t) => t.id === tab);
-  if (index < 0) return <Navigate to="/settings/access/keys" replace />;
+  if (index < 0) return <Navigate to="/settings/access/keys" replace state={location.state} />;
   const current = tabs[index];
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -62,8 +96,13 @@ export default function Access() {
     refs.current[next.id]?.focus();
   };
 
-  const onReveal = (revealed: boolean) => setRevealing(revealed ? current.id : null);
-  const alone = revealing === current.id;
+  // Made with another kind than the tab's, it is shown on its own tab.
+  const alone = created !== null && tabOf[created.kind] === current.id;
+  const onCreated = (made: Created) => {
+    setAsked(null);
+    setCreated(made);
+    if (tabOf[made.kind] !== current.id) navigate(`/settings/access/${tabOf[made.kind]}`, { replace: true });
+  };
 
   return (
     <>
@@ -105,9 +144,14 @@ export default function Access() {
         aria-labelledby={alone ? undefined : `access-tab-${current.id}`}
         className="flex min-w-0 flex-col gap-4"
       >
-        {/* Keyed, so a tab's state goes with it. */}
-        <Fragment key={current.id}>{panels[current.id](onReveal)}</Fragment>
+        {alone ? (
+          <Reveal created={created} onDone={done} />
+        ) : (
+          // Keyed, so a tab's state goes with it.
+          <Fragment key={current.id}>{panels[current.id](() => setAsked({ kind: kindOf[current.id] }))}</Fragment>
+        )}
       </div>
+      {asked && <NewAccessDialog kind={asked.kind} vault={asked.vault} onClose={() => setAsked(null)} onCreated={onCreated} />}
     </>
   );
 }
