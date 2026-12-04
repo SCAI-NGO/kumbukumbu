@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect } from "react";
 import { Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { besideOf, noteUrl } from "../api/paths";
+import { Toasts } from "../components/Toast";
 import { besideVaultOf, vaultOfRoute } from "../discreet/neutralWindow";
 import { useDiscreet } from "../discreet/state";
 import MobileShell from "../shell/MobileShell";
@@ -54,6 +55,7 @@ export default function WindowHost() {
 
   return (
     <>
+      <Toasts />
       {/* `contents`: the shell lays out as if the wrapper weren't there. */}
       <div inert={open} className="contents">
         <Routes location={open ? (behind ?? ROOT) : location}>

@@ -19,6 +19,19 @@ export interface MenuItem {
   needsConnection?: boolean;
   /** Shown after the label, at the item's end: a count, say. */
   after?: ReactNode;
+  /** A shortcut that does the same, at the item's end in mono (UX package spec §1): only keys Kumbu² binds. */
+  hint?: string;
+  /** A tooltip: why a disabled item is disabled, say. */
+  title?: string;
+  /** Destructive: in red, last and alone (spec §0.2). */
+  danger?: boolean;
+  /**
+   * The block the item belongs to (spec §0.1: open, copy, organise, publish, danger): a divider stands between two items
+   * of different blocks, so an item left out never leaves a divider behind.
+   */
+  group?: string;
+  /** A row of its own in place of the button, as the flag swatches; `close` closes the menu. */
+  render?(close: () => void): ReactNode;
 }
 
 /** Items under a heading of their own, as Later's Postpone and More time. */
@@ -217,19 +230,30 @@ export function MenuList(props: {
     } else if (isTab) props.onTabOut(e);
   };
 
-  const renderItem = (item: MenuItem, key: string) => {
-    const { label, icon: Icon, after } = item;
+  const renderItem = (item: MenuItem, key: string, divided: boolean) => {
+    const { label, icon: Icon, after, hint, danger } = item;
     const unreachable = offline && item.needsConnection === true;
-    return (
+    const divider = divided && <div key={`${key}-divider`} role="separator" className="mx-2 my-1 h-px bg-line" />;
+    if (item.render) {
+      return [
+        divider,
+        <div key={key} role="group" aria-label={label} className="px-2 py-1">
+          {item.render(props.onDismiss)}
+        </div>,
+      ];
+    }
+    return [
+      divider,
       <button
         key={key}
         type="button"
         role="menuitem"
+        title={item.title}
         disabled={item.disabled || unreachable}
         onClick={() => props.onChoose(item)}
-        className="flex min-h-12 w-full items-center gap-2.5 rounded-[8px] px-3 text-left text-[15px] text-text hover:bg-surface disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent"
+        className={`flex min-h-12 w-full items-center gap-2.5 rounded-[8px] px-3 text-left text-[15px] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent ${danger ? "text-danger hover:bg-danger/12" : "text-text hover:bg-surface"}`}
       >
-        <Icon size={18} strokeWidth={1.8} aria-hidden className="text-muted" />
+        <Icon size={18} strokeWidth={1.8} aria-hidden className={danger ? "text-danger" : "text-muted"} />
         {unreachable ? (
           <span className="flex flex-col py-1">
             {label}
@@ -238,10 +262,16 @@ export function MenuList(props: {
         ) : (
           label
         )}
-        {after && <span className="ml-auto flex">{after}</span>}
-      </button>
-    );
+        {(after || hint) && (
+          <span className="ml-auto flex items-center gap-2 pl-4">
+            {after}
+            {hint && <kbd className="font-mono text-[12px] text-dim">{hint}</kbd>}
+          </span>
+        )}
+      </button>,
+    ];
   };
+  const divided = (items: MenuItem[], i: number) => i > 0 && !!items[i].group && !!items[i - 1].group && items[i].group !== items[i - 1].group;
 
   return (
     <>
@@ -254,13 +284,13 @@ export function MenuList(props: {
         style={props.style}
         className="fixed z-[70] min-w-48 overflow-y-auto overscroll-contain rounded-[12px] border border-line bg-surface-2 p-1 shadow-lg"
       >
-        {props.items.map((item) => renderItem(item, item.label))}
+        {props.items.map((item, i) => renderItem(item, item.label, divided(props.items, i)))}
         {props.sections?.map((section, i) => (
           <div key={section.heading} role="group" aria-labelledby={`${id}-${i}`}>
             <div id={`${id}-${i}`} role="presentation" className="px-3 pt-2 pb-1 font-mono text-[11px] tracking-[0.08em] text-muted uppercase">
               {section.heading}
             </div>
-            {section.items.map((item) => renderItem(item, `${section.heading}-${item.label}`))}
+            {section.items.map((item, j) => renderItem(item, `${section.heading}-${item.label}`, divided(section.items, j)))}
           </div>
         ))}
       </div>
