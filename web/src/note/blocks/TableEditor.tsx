@@ -9,7 +9,7 @@ import ChartView, { download } from "./ChartView";
 import CsvImport from "./CsvImport";
 import { SaveCsvToVault } from "./CsvVault";
 import FormatMenu from "./FormatMenu";
-import { delimiterName, delimiters, writeCsv, type Delimiter } from "./csv";
+import { delimiterName, delimiters, readCsvDelimiter, writeCsv, writeCsvDelimiter, type Delimiter } from "./csv";
 import { csvRows } from "./csvFormulas";
 import { localTime } from "eidolon-core/read/queries";
 import { computeTables, noteTables, rawOf, referencesColumn, renameInFormula, renameReferences, tableSource, writeValues } from "./tableFormulas";
@@ -54,26 +54,6 @@ function writeHighlight(on: boolean) {
   try {
     if (on) localStorage.removeItem(highlightKey);
     else localStorage.setItem(highlightKey, "off");
-  } catch {
-    // Not remembered; it holds while the editor is open.
-  }
-}
-
-const csvKey = "kumbu.csvDelimiter";
-
-// To CSV's delimiter is this browser's choice (spec §4.6), semicolon unless changed.
-function readCsvDelimiter(): Delimiter {
-  try {
-    const stored = localStorage.getItem(csvKey);
-    return delimiters.find((d) => d === stored) ?? ";";
-  } catch {
-    return ";";
-  }
-}
-
-function writeCsvDelimiter(d: Delimiter) {
-  try {
-    localStorage.setItem(csvKey, d);
   } catch {
     // Not remembered; it holds while the editor is open.
   }

@@ -86,6 +86,8 @@ function editorApi(answers: Answer[] = [ok], getNote?: () => Response, extra: Pa
 }
 
 const typist = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+/** The toolbar's button of that name, null if none (it says whether it is pressed): Write mode also has an Edit button beside the block at the caret. */
+const barButton = (name: string) => screen.queryAllByRole("button", { name }).find((b) => b.hasAttribute("aria-pressed")) ?? null;
 const editorBox = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Markdown source" });
 const toast = () => screen.queryByRole("alert", { name: "Changed elsewhere" });
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -347,7 +349,9 @@ describe("Write mode", () => {
     editorApi();
     renderApp(planUrl);
     const item = await screen.findByRole("heading", { name: "Plan", level: 1 });
-    Object.assign(document, { caretPositionFromPoint: () => ({ offsetNode: item.firstChild!, offset: 2 }) });
+    // The heading's text node: in the note shown, the heading holds its copy buttons beside it.
+    const text = document.createTreeWalker(item, NodeFilter.SHOW_TEXT).nextNode()!;
+    Object.assign(document, { caretPositionFromPoint: () => ({ offsetNode: text, offset: 2 }) });
     try {
       fireEvent.doubleClick(item, { clientX: 10, clientY: 10 });
       const area = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Markdown source" });
@@ -724,19 +728,19 @@ describe("The block editors", () => {
     expect(screen.getByRole("button", { name: "Insert table" })).toHaveAttribute("aria-pressed", "false");
     area.setSelectionRange(inTable, inTable);
     fireEvent.select(area);
-    expect(screen.queryByRole("button", { name: "Edit table" })).not.toBeInTheDocument();
+    expect(barButton("Edit table")).not.toBeInTheDocument();
     await wait(300);
-    expect(screen.getByRole("button", { name: "Edit table" })).toHaveAttribute("aria-pressed", "true");
+    expect(barButton("Edit table")).toHaveAttribute("aria-pressed", "true");
     area.setSelectionRange(withTable.length - 3, withTable.length - 3);
     fireEvent.select(area);
     await wait(300);
     expect(screen.getByRole("button", { name: "Insert table" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Edit formula" })).toHaveAttribute("aria-pressed", "true");
+    expect(barButton("Edit formula")).toHaveAttribute("aria-pressed", "true");
   });
 
   it("Edit table opens the table, Done writes it into the note, the caret after it", async () => {
     const { u, area } = await writeAt(inTable);
-    await u.click(screen.getByRole("button", { name: "Edit table" }));
+    await u.click(barButton("Edit table")!);
     const cell = screen.getByRole("textbox", { name: "B2" });
     expect(cell).toHaveValue("2");
     await u.type(cell, "x");
@@ -746,6 +750,30 @@ describe("The block editors", () => {
     expect(area).toHaveFocus();
     const end = withTable.indexOf("\n\nAfter") + 1;
     expect([area.selectionStart, area.selectionEnd]).toEqual([end, end]);
+  });
+
+  it("a table's Edit in Read mode opens its editor in Write mode, and Read mode again once it closes", async () => {
+    editorApi([ok], () => json(200, noteView(PLAN, withTable, "v1")));
+    const u = typist();
+    renderApp(planUrl);
+    await u.click(await screen.findByRole("button", { name: "Edit table" }));
+    expect(await screen.findByRole("textbox", { name: "B2" })).toHaveValue("2");
+    await u.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(useEditor.getState().mode).toBe("read"));
+    expect(screen.queryByRole("textbox", { name: "Markdown source" })).not.toBeInTheDocument();
+  });
+
+  it("shows an Edit button beside the block the caret rests in, which opens it, until the caret leaves", async () => {
+    const { u, area } = await writeAt(inTable);
+    const beside = screen.getAllByRole("button", { name: "Edit table" }).find((b) => !b.hasAttribute("aria-pressed"))!;
+    expect(beside).toHaveAttribute("title", "Edit table (Alt+Enter)");
+    await u.click(beside);
+    expect(screen.getByRole("dialog", { name: "Table" })).toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: "Cancel" }));
+    area.setSelectionRange(0, 0);
+    fireEvent.select(area);
+    await wait(300);
+    expect(screen.queryByRole("button", { name: "Edit table" })).not.toBeInTheDocument();
   });
 
   it("Insert table writes a new table after the caret's line, with blank lines around it, the caret after it", async () => {
@@ -769,7 +797,7 @@ describe("The block editors", () => {
 
   it("Cancel leaves the note as it was, the caret where it was", async () => {
     const { u, area } = await writeAt(inTable);
-    await u.click(screen.getByRole("button", { name: "Edit table" }));
+    await u.click(barButton("Edit table")!);
     await u.click(screen.getByRole("button", { name: "Cancel" }));
     expect(area).toHaveValue(withTable);
     expect(area).toHaveFocus();
@@ -806,11 +834,11 @@ describe("The block editors", () => {
 
   it("the bar offers Edit Python block where the caret is in one, and it opens the Python editor", async () => {
     const { u, area } = await writeAt(withPython.length - 3, withPython);
-    expect(screen.queryByRole("button", { name: "Edit Python block" })).not.toBeInTheDocument();
+    expect(barButton("Edit Python block")).not.toBeInTheDocument();
     area.setSelectionRange(inPython, inPython);
     fireEvent.select(area);
     await wait(300);
-    const edit = screen.getByRole("button", { name: "Edit Python block" });
+    const edit = barButton("Edit Python block")!;
     expect(edit).toHaveAttribute("aria-pressed", "true");
     await u.click(edit);
     expect(await pythonCode()).toHaveTextContent("x = 1");
@@ -818,7 +846,7 @@ describe("The block editors", () => {
 
   it("Insert formula beside a python block still opens a formula, not the Python editor", async () => {
     const { u } = await writeAt(withPython.length - 3, withPython);
-    await u.click(screen.getByRole("button", { name: "Edit formula" }));
+    await u.click(barButton("Edit formula")!);
     expect(screen.getByRole("dialog", { name: "Formula" })).toBeInTheDocument();
   });
 

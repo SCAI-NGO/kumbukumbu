@@ -7,10 +7,10 @@ export const headOf = (area: HTMLTextAreaElement) => (area.selectionDirection ==
 export const MIRRORED = ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "fontFamily", "fontSize", "fontWeight", "fontStyle", "letterSpacing", "lineHeight", "tabSize", "textIndent", "textTransform", "wordSpacing"] as const;
 
 /**
- * Where the caret (the selection's moving end) stands on screen: a textarea doesn't say, so its text up to there is laid
- * out again in a hidden copy over it, with a mark at the end.
+ * Where the caret (the selection's moving end), or the place `at` in the text, stands on screen: a textarea doesn't say,
+ * so its text up to there is laid out again in a hidden copy over it, with a mark at the end.
  */
-export function caretOf(area: HTMLTextAreaElement) {
+export function caretOf(area: HTMLTextAreaElement, at = headOf(area)) {
   const style = getComputedStyle(area);
   const box = area.getBoundingClientRect();
   const mirror = document.createElement("div");
@@ -26,13 +26,13 @@ export function caretOf(area: HTMLTextAreaElement) {
     whiteSpace: "pre-wrap",
     overflowWrap: "break-word",
   });
-  mirror.textContent = area.value.slice(0, headOf(area));
+  mirror.textContent = area.value.slice(0, at);
   const mark = document.createElement("span");
   mark.dataset.caret = "";
   mark.textContent = "\u200b";
   mirror.append(mark);
   document.body.append(mirror);
-  const at = mark.getBoundingClientRect();
+  const spot = mark.getBoundingClientRect();
   mirror.remove();
-  return { left: at.left - area.scrollLeft, top: at.top - area.scrollTop, bottom: at.bottom - area.scrollTop };
+  return { left: spot.left - area.scrollLeft, top: spot.top - area.scrollTop, bottom: spot.bottom - area.scrollTop };
 }

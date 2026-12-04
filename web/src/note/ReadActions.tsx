@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Read mode's quiet buttons (read view actions spec): a heading's section and link to copy, a table to copy or edit.
+import { Brackets, Check, Copy, Pencil, X, type LucideIcon } from "lucide-react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { Menu } from "../components/Menu";
+import { readCsvDelimiter } from "./blocks/csv";
+import { lineStart } from "./clickToSource";
+import { sectionLink, sectionText, tableCopy } from "./readActions";
+
+/**
+ * What the buttons work on: the note as shown (`content`, its lines as the view's `data-line`), its own link (`[[Plan]]`,
+ * null where its name can't be one; asked at the press), and `onEdit` where the note may be written: Write mode with the block editor open at
+ * `offset`, the block's line at `y` on screen. Only the note shown provides it: an embedded note, History and the console
+ * show no buttons.
+ */
+export type ReadActions = { content: string; noteLink(): string | null; onEdit?(offset: number, y: number): void };
+
+export const ReadActionsContext = createContext<ReadActions | null>(null);
+export const useReadActions = () => useContext(ReadActionsContext);
+
+/** How long a copy button shows its check. */
+const DONE_MS = 1_500;
+
+/** A copy's outcome at the button itself (Chris, 2026-12-04): a check for a moment, no toast, said to a screen reader. */
+function useCopyResult() {
+  const [result, setResult] = useState<{ ok: boolean; n: number } | null>(null);
+  useEffect(() => {
+    if (!result) return;
+    const timer = setTimeout(() => setResult(null), DONE_MS);
+    return () => clearTimeout(timer);
+  }, [result]);
+  const n = useRef(0);
+  const copy = async (text: string | null) => {
+    let ok = text !== null;
+    try {
+      if (ok) await navigator.clipboard.writeText(text!);
+    } catch {
+      ok = false;
+    }
+    setResult({ ok, n: ++n.current });
+  };
+  const icon = (idle: LucideIcon) => (result ? (result.ok ? Check : X) : idle);
+  const said = (
+    <span aria-live="polite" className="sr-only">
+      {result && (result.ok ? "Copied" : "Couldn't copy")}
+    </span>
+  );
+  return { copy: (text: string | null) => void copy(text), icon, said, done: result?.ok === true };
+}
+
+/**
+ * Hidden until the row is hovered (the `group/actions` around it) or a button has the focus; on a touch screen always
+ * there, dimmed. Hidden, not taken away: the text never moves.
+ */
+const quiet =
+  "opacity-0 transition-opacity group-hover/actions:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-60 [@media(hover:none)]:focus-within:opacity-100";
+const buttonClass = "flex size-8 items-center justify-center rounded-[8px] hover:bg-surface-2 hover:text-text focus-visible:outline-2 focus-visible:outline-accent";
+
+function IconButton({ label, icon: Icon, done = false, onClick }: { label: string; icon: LucideIcon; done?: boolean; onClick(): void }) {
+  return (
+    <button type="button" aria-label={label} title={label} onClick={onClick} className={`${buttonClass} ${done ? "text-accent-text" : "text-muted"}`}>
+      <Icon size={16} strokeWidth={1.9} aria-hidden />
+    </button>
+  );
+}
+
+/** Classes a heading takes where it has its buttons: room for them at its right, which it keeps whether they show or not. */
+export const headingRoom = "group/actions relative pr-[4.5rem]";
+
+/** A heading's buttons, at the right of its row: Copy section (its subsections with it) and Copy link to it. */
+export function HeadingActions({ line, name }: { line: number; name: string }) {
+  const actions = useReadActions()!;
+  const section = useCopyResult();
+  const link = useCopyResult();
+  const noteLink = actions.noteLink();
+  return (
+    <span className={`absolute top-1/2 right-0 flex -translate-y-1/2 gap-0.5 font-sans normal-case tracking-normal ${quiet}`}>
+      <IconButton label={`Copy section ‘${name}’`} icon={section.icon(Copy)} done={section.done} onClick={() => section.copy(sectionText(actions.content, line))} />
+      {noteLink && (
+        <IconButton
+          label={`Copy link to ‘${name}’`}
+          icon={link.icon(Brackets)}
+          done={link.done}
+          onClick={() => link.copy(sectionLink(actions.content, line, actions.noteLink() ?? noteLink))}
+        />
+      )}
+      {section.said}
+      {link.said}
+    </span>
+  );
+}
+
+/** A table's buttons, beside its top right corner: Copy (as Markdown or CSV) and Edit. */
+export function TableActions({ line }: { line: number }) {
+  const actions = useReadActions()!;
+  const copied = useCopyResult();
+  const table = () => tableCopy(actions.content, line);
+  const at = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={at} className={`absolute top-0 left-full ml-1 flex gap-0.5 ${quiet}`}>
+      <Menu
+        label="Copy table"
+        title="Copy table"
+        placement="below"
+        className={`${buttonClass} ${copied.done ? "text-accent-text" : "text-muted"}`}
+        items={[
+          { label: "Copy as Markdown", icon: Copy, onSelect: () => copied.copy(table()?.markdown ?? null) },
+          { label: "Copy as CSV", icon: Copy, onSelect: () => copied.copy(table()?.csv(readCsvDelimiter()) ?? null) },
+        ]}
+      >
+        {(() => {
+          const Icon = copied.icon(Copy);
+          return <Icon size={16} strokeWidth={1.9} aria-hidden />;
+        })()}
+      </Menu>
+      {actions.onEdit && (
+        <IconButton
+          label="Edit table"
+          icon={Pencil}
+          onClick={() => actions.onEdit!(lineStart(actions.content, line), at.current?.getBoundingClientRect().top ?? 0)}
+        />
+      )}
+      {copied.said}
+    </div>
+  );
+}
+
+/** The table's frame where it has its buttons: room for them at its right, kept whether they show or not, as a heading's. */
+export function TableFrame({ line, children }: { line: number | undefined; children: ReactNode }) {
+  const actions = useReadActions();
+  if (!actions || line === undefined) return <div className="overflow-x-auto">{children}</div>;
+  return (
+    <div className="group/actions pr-[4.75rem]">
+      <div className="relative w-fit max-w-full">
+        <div className="overflow-x-auto">{children}</div>
+        <TableActions line={line} />
+      </div>
+    </div>
+  );
+}

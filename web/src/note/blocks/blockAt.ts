@@ -233,6 +233,12 @@ export function tableBlocks(source: string): Block[] {
   return last.found.filter((f) => f.block.kind === "table").map((f) => f.block).sort((a, b) => a.start - b.start);
 }
 
+/** The note's formulas, displays and inline ones, in note order. */
+export function formulaBlocks(source: string): Block[] {
+  if (last?.source !== source) last = { source, found: find(source) };
+  return last.found.filter((f) => f.block.kind === "math-block" || f.block.kind === "math-inline").map((f) => f.block).sort((a, b) => a.start - b.start);
+}
+
 /** Whether the line at `offset` is front matter or fenced code, where pasted text stays text. */
 export function inCodeOrFrontmatter(source: string, offset: number): boolean {
   const lines = source.split("\n");

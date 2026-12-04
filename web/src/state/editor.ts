@@ -87,9 +87,10 @@ interface EditorState {
    * Where Write mode, started by a click into a pane's text, puts the caret in the note at `path` (workspace spec §3):
    * at `offset` in its text, the caret's line at `y` on screen, where the click was, in the pane on `side`. Taken by the
    * editor as it mounts; gone as that pane leaves Write mode (an editor that failed to load never took it). `replace`:
-   * started by Ctrl+H, the editor opens with find and replace.
+   * started by Ctrl+H, the editor opens with find and replace. `block`: started by a block's Edit in Read mode, the editor
+   * opens the block at `offset` in its own editor, and goes back to Read mode once that closes (read view actions spec).
    */
-  writeAt: { path: string; offset: number; y: number; side: Side; replace?: boolean } | null;
+  writeAt: { path: string; offset: number; y: number; side: Side; replace?: boolean; block?: boolean } | null;
   /**
    * Set by the editor as Write mode ends: the caret's source line and where it was on screen, so Read mode shows that
    * line's block at the same height (by the text, not by pixels: tables and formulas render at other heights). `at`: when.
@@ -141,7 +142,7 @@ interface EditorState {
   setLive(live: Live | null): void;
   setGoToLine(goToLine: ((line: number) => void) | null): void;
   /** Write mode in the focused pane, its caret at `at` (a click into its text); not if the other pane's save fails. */
-  writeHere(at: { path: string; offset: number; y: number; replace?: boolean }): Promise<void>;
+  writeHere(at: { path: string; offset: number; y: number; replace?: boolean; block?: boolean }): Promise<void>;
   setWriteAt(writeAt: EditorState["writeAt"]): void;
   setReadFrom(readFrom: EditorState["readFrom"]): void;
   setReading(reading: { path: string; line: number } | null): void;
