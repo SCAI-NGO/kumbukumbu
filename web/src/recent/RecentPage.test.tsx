@@ -9,6 +9,7 @@ import { useSession } from "../state/session";
 import { fakeApi, json, navigateAway, renderApp, user } from "../test/app";
 import { FakeSocket } from "../test/socket";
 import type { RecentItem, RecentView } from "./api";
+import { timeGroup } from "./rows";
 
 beforeEach(() => {
   FakeSocket.all = [];
@@ -84,138 +85,136 @@ function api(answer: (query: URLSearchParams) => RecentView, vaults = ["Home", "
 const view = (items: RecentItem[], extra: Partial<RecentView> = {}): RecentView => ({ items, more: false, vaults: ["Home", "Skills", "Work"], ...extra });
 
 const page = () => screen.findByRole("dialog", { name: "Recent changes" });
-const rows = () => within(screen.getByRole("list", { name: "Recent changes" })).getAllByRole("listitem");
+const rows = () => [...screen.getByRole("region", { name: "Changes" }).querySelectorAll<HTMLElement>("li[data-row]")];
 const chip = (name: string) => within(screen.getByRole("group", { name: "Vaults" })).getByRole("button", { name });
+const field = () => screen.getByRole("searchbox", { name: "Search changes" });
+const flags = () => screen.getByRole("group", { name: "Find by flag" });
+const open = (row: HTMLElement) => userEvent.click(within(row).getByRole("button", { name: "Open" }));
+
+describe("timeGroup", () => {
+  const now = new Date(2026, 11, 4, 15, 0);
+  const at = (days: number, hours = 0) => new Date(now.getTime() - days * 86_400_000 - hours * 3_600_000).toISOString();
+  it("Today and Yesterday by the calendar, then the last week, the last month and older", () => {
+    expect(timeGroup(at(0, 14), now)).toBe("Today");
+    expect(timeGroup(at(0, 16), now)).toBe("Yesterday");
+    expect(timeGroup(at(1, 14), now)).toBe("Yesterday");
+    expect(timeGroup(at(1, 16), now)).toBe("Last week");
+    expect(timeGroup(at(6), now)).toBe("Last week");
+    expect(timeGroup(at(8), now)).toBe("Last month");
+    expect(timeGroup(at(31), now)).toBe("Older");
+  });
+});
 
 describe("Recent changes", () => {
-  it("rows newest first with who and when", async () => {
-    api(() => view([certificate, sketch, garden]));
+  it("rows newest first with where, who and when, the flag and the vault as a chip, under time headers", async () => {
+    const old = item("/Home/Old.md", { writtenAt: minutesAgo(60 * 24 * 40) });
+    api(() => view([certificate, sketch, garden, old]));
     renderApp("/recent");
     await page();
-    await waitFor(() => expect(rows()).toHaveLength(3));
+    await waitFor(() => expect(rows()).toHaveLength(4));
     const [first, second, third] = rows();
-    expect(first).toHaveTextContent("Certificate");
+    expect(first).toHaveAccessibleName("Certificate");
     expect(within(first).getByRole("img", { name: "Red flag" })).toBeInTheDocument();
-    expect(first).toHaveTextContent("Work/Pump");
-    expect(first).toHaveTextContent("Bob · 10 minutes ago");
+    expect(first).toHaveTextContent("Work/Pump · Bob · 10 minutes ago");
+    expect(within(first).getByText("Work")).toBeInTheDocument();
     expect(second).toHaveTextContent("sketch.png");
     expect(second).toHaveTextContent("You · 30 minutes ago");
     expect(third).toHaveTextContent("Garden");
-    expect(third).toHaveTextContent("Home");
     expect(third).toHaveTextContent("Agent liz · 3 hours ago");
+    expect(within(screen.getByRole("group", { name: "Older" })).getByRole("listitem", { name: "Old" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "Older" })).toHaveClass("font-mono");
     // Our fields stay ours.
     expect(document.body).not.toHaveTextContent(/writerKind|writtenAt|self/);
   });
 
-  it("chips for every vault, all on, a tap switches one off", async () => {
+  it("All vaults first, chosen; one vault at a time, the others switched off", async () => {
     const { last } = api((q) => view([certificate, sketch, garden].filter((i) => !q.getAll("skip").includes(i.vault))));
     renderApp("/recent");
     await page();
     await waitFor(() => expect(rows()).toHaveLength(3));
-    for (const name of ["Home", "Skills", "Work"]) expect(chip(name)).toHaveAttribute("aria-pressed", "true");
+    expect(within(screen.getByRole("group", { name: "Vaults" })).getAllByRole("button").map((b) => b.textContent)).toEqual(["All vaults", "Home", "Skills", "Work"]);
+    expect(chip("All vaults")).toHaveAttribute("aria-pressed", "true");
+    for (const name of ["Home", "Skills", "Work"]) expect(chip(name)).toHaveAttribute("aria-pressed", "false");
     expect(last().getAll("skip")).toEqual([]);
 
-    await userEvent.click(chip("Work"));
-    expect(chip("Work")).toHaveAttribute("aria-pressed", "false");
-    await waitFor(() => expect(last().getAll("skip")).toEqual(["Work"]));
+    await userEvent.click(chip("Home"));
+    expect(chip("Home")).toHaveAttribute("aria-pressed", "true");
+    expect(chip("All vaults")).toHaveAttribute("aria-pressed", "false");
+    await waitFor(() => expect(last().getAll("skip")).toEqual(["Skills", "Work"]));
     await waitFor(() => expect(rows()).toHaveLength(1));
     expect(rows()[0]).toHaveTextContent("Garden");
 
-    await userEvent.click(chip("Home"));
-    await waitFor(() => expect(last().getAll("skip").sort()).toEqual(["Home", "Work"]));
-    await waitFor(() => expect(screen.getByText("Nothing matches that.")).toBeInTheDocument());
-
     await userEvent.click(chip("Work"));
-    expect(chip("Work")).toHaveAttribute("aria-pressed", "true");
-    await waitFor(() => expect(last().getAll("skip")).toEqual(["Home"]));
-    await waitFor(() => expect(rows()).toHaveLength(2));
+    await waitFor(() => expect(last().getAll("skip")).toEqual(["Home", "Skills"]));
+    expect(chip("Home")).toHaveAttribute("aria-pressed", "false");
+
+    // Pressed again, a vault lets go: All vaults again.
+    await userEvent.click(chip("Work"));
+    expect(chip("All vaults")).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(last().getAll("skip")).toEqual([]));
+    await waitFor(() => expect(rows()).toHaveLength(3));
   });
 
-  it("words and flag narrow it", async () => {
+  it("words and the flag swatches narrow it; a second click or Clear lets the flag go", async () => {
     const { last } = api((q) => {
       const words = (q.get("words") ?? "").toLowerCase().split(" ").filter(Boolean);
       const flag = q.get("flag");
-      return view(
-        [certificate, sketch, garden].filter((i) => words.every((w) => `${i.folder}/${i.title}`.toLowerCase().includes(w)) && (!flag || (flag === "any" ? i.flag !== null : i.flag === flag))),
-      );
+      return view([certificate, sketch, garden].filter((i) => words.every((w) => `${i.folder}/${i.title}`.toLowerCase().includes(w)) && (!flag || i.flag === flag)));
     });
     renderApp("/recent");
     await page();
     await waitFor(() => expect(rows()).toHaveLength(3));
 
-    await userEvent.type(screen.getByRole("searchbox", { name: "Find by name" }), "work pump");
+    await userEvent.type(field(), "work pump");
     await waitFor(() => expect(last().get("words")).toBe("work pump"));
     await waitFor(() => expect(rows()).toHaveLength(2));
 
-    const flags = screen.getByRole("group", { name: "Find by flag" });
-    // Here every flag, on one row that scrolls sideways: only the tree's Find by name shows the flags in use.
-    expect(within(flags).getAllByRole("button").map((b) => b.textContent)).toEqual(["Any flag", "Red", "Green", "Blue", "Purple", "Yellow", "White", "Done", "Important"]);
-    expect(flags).toHaveClass("flex-nowrap", "overflow-x-auto", "[&>button]:flex-none");
-    await userEvent.click(within(flags).getByRole("button", { name: "Red" }));
-    expect(within(flags).getByRole("button", { name: "Red" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(flags()).queryByRole("button", { name: "No flag" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
+    await userEvent.click(within(flags()).getByRole("button", { name: "Red flag" }));
+    expect(within(flags()).getByRole("button", { name: "Red flag" })).toHaveAttribute("aria-pressed", "true");
     await waitFor(() => expect(last().get("flag")).toBe("red"));
     await waitFor(() => expect(rows()).toHaveLength(1));
     expect(rows()[0]).toHaveTextContent("Certificate");
 
-    // One at a time: Any flag takes the place of Red.
-    await userEvent.click(within(flags).getByRole("button", { name: "Any flag" }));
-    expect(within(flags).getByRole("button", { name: "Red" })).toHaveAttribute("aria-pressed", "false");
-    await waitFor(() => expect(last().get("flag")).toBe("any"));
+    await userEvent.click(within(flags()).getByRole("button", { name: "Red flag" }));
+    await waitFor(() => expect(last().get("flag")).toBeNull());
+    await userEvent.click(within(flags()).getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(last().get("flag")).toBe("done"));
+    await userEvent.click(screen.getByRole("button", { name: "Clear" }));
+    await waitFor(() => expect(last().get("flag")).toBeNull());
+    expect(screen.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
 
-    await userEvent.clear(screen.getByRole("searchbox", { name: "Find by name" }));
-    await userEvent.type(screen.getByRole("searchbox", { name: "Find by name" }), "nothing");
-    expect(await screen.findByText("Nothing matches that.")).toBeInTheDocument();
+    await userEvent.clear(field());
+    await userEvent.type(field(), "nothing");
+    expect(await screen.findByText("No changes match “nothing”.")).toBeInTheDocument();
   });
 
   it("opens with the focus in the field", async () => {
     api(() => view([certificate]));
     renderApp("/recent");
     await page();
-    expect(screen.getByRole("searchbox", { name: "Find by name" })).toHaveFocus();
+    await waitFor(() => expect(field()).toHaveFocus());
   });
 
-  it("the field is a 48 px target, its browser ✕ hidden, and Clear empties it", async () => {
-    const { last } = api(() => view([certificate, sketch, garden]));
-    renderApp("/recent");
-    await page();
-    const field = screen.getByRole("searchbox", { name: "Find by name" });
-    expect(field).toHaveClass("h-12", "[&::-webkit-search-cancel-button]:hidden");
-    expect(screen.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
-    await userEvent.type(field, "pump");
-    await waitFor(() => expect(last().get("words")).toBe("pump"));
-    const clear = screen.getByRole("button", { name: "Clear" });
-    expect(clear).toHaveClass("size-12");
-    await userEvent.click(clear);
-    expect(field).toHaveValue("");
-    expect(field).toHaveFocus();
-    await waitFor(() => expect(last().get("words")).toBeNull());
-  });
-
-  it("Show more", async () => {
+  it("asks for the 500 newest and pages through them 50 at a time", async () => {
     const many = Array.from({ length: 120 }, (_, i) => item(`/Work/Note ${i + 1}.md`, { writtenAt: minutesAgo(i + 1) }));
-    const { last } = api((q) => {
-      const limit = Number(q.get("limit"));
-      return view(many.slice(0, limit), { more: many.length > limit });
-    });
+    const { last } = api(() => view(many));
     renderApp("/recent");
     await page();
     await waitFor(() => expect(rows()).toHaveLength(50));
-    expect(last().get("limit")).toBe("50");
-
-    await userEvent.click(screen.getByRole("button", { name: "Show more" }));
-    await waitFor(() => expect(rows()).toHaveLength(100));
-    expect(last().get("limit")).toBe("100");
-    await userEvent.click(screen.getByRole("button", { name: "Show more" }));
-    await waitFor(() => expect(rows()).toHaveLength(120));
-    expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+    expect(last().get("limit")).toBe("500");
+    expect(screen.getByText("1–50 of 120")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(rows()[0]).toHaveAccessibleName("Note 51");
   });
 
-  it("a row opens the note", async () => {
+  it("Open on a row opens the note, and Enter on the row does too", async () => {
     api(() => view([certificate, sketch, garden]));
     const router = renderApp("/recent");
     await page();
     await waitFor(() => expect(rows()).toHaveLength(3));
-    await userEvent.click(within(rows()[0]).getByRole("link"));
+    await open(rows()[0]);
     await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Work/Pump/Certificate.md"));
   });
 
@@ -225,7 +224,7 @@ describe("Recent changes", () => {
     const router = renderApp("/recent");
     await page();
     await waitFor(() => expect(rows()).toHaveLength(4));
-    await userEvent.click(within(rows()[1]).getByRole("link"));
+    await open(rows()[1]);
     await waitFor(() => expect(router.state.location.pathname).toBe("/view/Work/Pump/sketch.png"));
     expect(router.state.location.state).toEqual({ paths: ["/Work/Pump/sketch.png", "/Home/manual.pdf"] });
   });
@@ -236,7 +235,7 @@ describe("Recent changes", () => {
     const router = renderApp("/recent");
     await page();
     await waitFor(() => expect(rows()).toHaveLength(1));
-    await userEvent.click(within(rows()[0]).getByRole("link"));
+    await open(rows()[0]);
     await waitFor(() => expect(router.state.location.pathname).toBe("/view/Skills/pdf/run.py"));
   });
 
@@ -246,25 +245,24 @@ describe("Recent changes", () => {
     renderApp("/recent");
     await page();
     await waitFor(() => expect(rows()).toHaveLength(2));
-    expect(within(screen.getByRole("group", { name: "Vaults" })).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home", "Skills", "Work"]);
+    expect(within(screen.getByRole("group", { name: "Vaults" })).getAllByRole("button").map((b) => b.textContent)).toEqual(["All vaults", "Home", "Skills", "Work"]);
     expect(document.body).not.toHaveTextContent("Tagebuch");
   });
 
-  it("stops leaving out a vault the answer no longer lists", async () => {
+  it("lets go of a vault the answer no longer lists", async () => {
     let listed = ["Home", "Skills", "Work"];
     const { last } = api(() => view([certificate, sketch], { vaults: listed }));
     renderApp("/recent");
     await page();
     await waitFor(() => expect(rows()).toHaveLength(2));
     await userEvent.click(chip("Home"));
-    await waitFor(() => expect(last().getAll("skip")).toEqual(["Home"]));
+    await waitFor(() => expect(last().getAll("skip")).toEqual(["Skills", "Work"]));
 
     listed = ["Skills", "Work"];
-    await userEvent.type(screen.getByRole("searchbox", { name: "Find by name" }), "report");
-    await waitFor(() => expect(last().get("words")).toBe("report"));
-    await waitFor(() => expect(within(screen.getByRole("group", { name: "Vaults" })).getAllByRole("button").map((b) => b.textContent)).toEqual(["Skills", "Work"]));
+    await userEvent.type(field(), "report");
+    await waitFor(() => expect(within(screen.getByRole("group", { name: "Vaults" })).getAllByRole("button").map((b) => b.textContent)).toEqual(["All vaults", "Skills", "Work"]));
     await waitFor(() => expect(last().getAll("skip")).toEqual([]));
-    expect(screen.queryByRole("button", { name: "Home" })).not.toBeInTheDocument();
+    expect(chip("All vaults")).toHaveAttribute("aria-pressed", "true");
   });
 
   it("hiding the discreet vaults clears the filters, which may name one", async () => {
@@ -280,13 +278,13 @@ describe("Recent changes", () => {
       await waitFor(() => expect(useDiscreet.getState()).toMatchObject({ revealed: true, names: new Set(["Home"]) }));
       await waitFor(() => expect(rows()).toHaveLength(3));
       await userEvent.click(chip("Home"));
-      await userEvent.type(screen.getByRole("searchbox", { name: "Find by name" }), "Home");
-      await userEvent.click(within(screen.getByRole("group", { name: "Find by flag" })).getByRole("button", { name: "Red" }));
+      await userEvent.type(field(), "Home");
+      await userEvent.click(within(flags()).getByRole("button", { name: "Red flag" }));
       await waitFor(() => expect(last().get("words")).toBe("Home"));
 
       act(change);
-      expect(screen.getByRole("searchbox", { name: "Find by name" })).toHaveValue("");
-      await waitFor(() => expect(chip("Home")).toHaveAttribute("aria-pressed", "true"));
+      expect(field()).toHaveValue("");
+      await waitFor(() => expect(chip("All vaults")).toHaveAttribute("aria-pressed", "true"));
       await waitFor(() => expect([last().getAll("skip"), last().get("words"), last().get("flag")]).toEqual([[], null, null]));
       cleanup();
       useDiscreet.getState().reset();
@@ -302,17 +300,17 @@ describe("Recent changes", () => {
     renderApp("/recent", queryClient);
     await page();
     await waitFor(() => expect(rows()).toHaveLength(3));
-    await userEvent.click(chip("Skills"));
-    await userEvent.type(screen.getByRole("searchbox", { name: "Find by name" }), "Pump");
-    await waitFor(() => expect([last().get("words"), last().getAll("skip")]).toEqual(["Pump", ["Skills"]]));
+    await userEvent.click(chip("Work"));
+    await userEvent.type(field(), "Pump");
+    await waitFor(() => expect([last().get("words"), last().getAll("skip")]).toEqual(["Pump", ["Home", "Skills"]]));
 
     shown = ["Home"];
     await act(() => queryClient.invalidateQueries({ queryKey: ["session"] }));
     await act(() => queryClient.invalidateQueries({ queryKey: ["vaults"] }));
     await waitFor(() => expect(useDiscreet.getState()).toMatchObject({ revealed: true, names: new Set(["Home"]) }));
-    expect(screen.getByRole("searchbox", { name: "Find by name" })).toHaveValue("Pump");
-    expect(chip("Skills")).toHaveAttribute("aria-pressed", "false");
-    await waitFor(() => expect([last().get("words"), last().getAll("skip")]).toEqual(["Pump", ["Skills"]]));
+    expect(field()).toHaveValue("Pump");
+    expect(chip("Work")).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect([last().get("words"), last().getAll("skip")]).toEqual(["Pump", ["Home", "Skills"]]));
   });
 
   it("hiding the discreet vaults shows nothing kept from before, not for a moment, under any filter", async () => {
@@ -328,7 +326,7 @@ describe("Recent changes", () => {
     await waitFor(() => expect(useDiscreet.getState()).toMatchObject({ revealed: true, names: new Set(["Tagebuch"]) }));
     await waitFor(() => expect(rows()).toHaveLength(2));
     await userEvent.click(chip("Work"));
-    await waitFor(() => expect(chip("Work")).toHaveAttribute("aria-pressed", "false"));
+    await waitFor(() => expect(chip("Work")).toHaveAttribute("aria-pressed", "true"));
     hidden = true;
     // The filters start again, and the rows the page had without them are not shown again while it asks.
     act(() => useDiscreet.setState({ revealed: false, names: new Set() }));
@@ -339,12 +337,11 @@ describe("Recent changes", () => {
     expect(dialog).not.toHaveTextContent("Tagebuch");
   });
 
-  it("Nothing changed here yet.", async () => {
+  it("Nothing changed here lately.", async () => {
     api(() => view([]));
     renderApp("/recent");
     await page();
-    expect(await screen.findByText("Nothing changed here yet.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+    expect(await screen.findByText("Nothing changed here lately.")).toBeInTheDocument();
   });
 
   it("the route names no vault, and the address bar never carries a vault name", async () => {
@@ -353,8 +350,8 @@ describe("Recent changes", () => {
     await page();
     await waitFor(() => expect(rows()).toHaveLength(3));
     await userEvent.click(chip("Home"));
-    await userEvent.type(screen.getByRole("searchbox", { name: "Find by name" }), "Work");
-    await userEvent.click(within(screen.getByRole("group", { name: "Find by flag" })).getByRole("button", { name: "Red" }));
+    await userEvent.type(field(), "Work");
+    await userEvent.click(within(flags()).getByRole("button", { name: "Red flag" }));
     const { pathname, search, hash, state } = router.state.location;
     expect(pathname + search + hash).toBe("/recent");
     expect(JSON.stringify([state, { ...localStorage }, { ...sessionStorage }])).not.toMatch(/Home|Work|Pump/);
@@ -379,7 +376,8 @@ describe("Recent changes", () => {
     await screen.findByText("Text.");
     await navigateAway(router, "/recent");
     await page();
-    await userEvent.click(await screen.findByRole("link", { name: /Certificate/ }));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    await open(rows()[0]);
     await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Work/Pump/Certificate.md"));
     expect(router.state.historyAction).toBe("REPLACE");
     expect(screen.queryByRole("dialog", { name: "Recent changes" })).not.toBeInTheDocument();
@@ -394,7 +392,8 @@ describe("Recent changes", () => {
     await screen.findByText("Text.");
     await navigateAway(router, "/recent");
     await page();
-    await userEvent.click(await screen.findByRole("link", { name: /sketch\.png/ }));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    await open(rows()[0]);
     await waitFor(() => expect(router.state.location.pathname).toBe("/view/Work/Pump/sketch.png"));
     expect(router.state.historyAction).toBe("REPLACE");
     await act(() => router.navigate(-1));
