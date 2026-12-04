@@ -19,7 +19,7 @@ These are the rules behind every change below. When something in this spec is am
 7. **One icon, one meaning.** No two entries share an icon.
 8. **Several doors, one room.** A menu entry may open a larger surface (Settings, History hub) directly at the relevant tab, with the current context preselected.
 9. **Accent colour is for the primary action only.** Selected tabs, segmented controls and filter chips use a neutral raised state, not the accent. *(Applied in the surfaces this package touches; a global sweep can follow.)*
-10. **Same vocabulary everywhere.** Access levels are **Read · Write · Maintain** in Share, Access, keys, apps and WebDAV alike. "Write" implies read.
+10. **Same vocabulary everywhere.** Access levels are **Read · Write · Maintain** in Share, Access, keys, apps and WebDAV alike. "Write" implies read. The meaning-based search is called **Semantic search** everywhere (menus, palette, settings, help), the exact search **Find**; where both meet in one search field, the toggle reads `Exact · Semantic`.
 11. **What needs doing comes first.** In every list, actionable items (open invitations, changed published copies, people waiting for confirmation) are on top; finished history is collapsed ("28 used · 3 expired ›").
 12. **No empty filters.** A filter or status chip with 0 entries is not shown.
 13. **Status only when it says something.** If every item is "Active", no item shows "Active"; a status pill appears for the exceptions.
@@ -50,7 +50,7 @@ Move to trash                  Del          (red)
 - **Flag swatch row** replaces the Flag modal as the primary way to flag: six colour swatches (Red, Green, Blue, Purple, Yellow, White), divider, Done (✓) and Important (!), divider, No flag (⊘). One click sets the flag and closes the menu; the current flag shows a ring. Hit target ≥ 24 px per swatch; `aria-label` and tooltip with the flag name. The Flag dialog stays as a keyboard fallback; in it, the current flag is marked with a check, not with the focus background. Digits 1–8 select.
 - **Publishing**: the toggle label is dynamic: "Prevent publishing" (eye-off icon) when publishable, "Allow publishing" (eye icon) when not. When unpublishable, "Publish…" is disabled, shows a lock icon at the right and the tooltip "This note is marked as unpublishable"; no "(unpublishable)" suffix.
 - **Move to trash** replaces "Delete note". No confirmation; a toast "“{name}” moved to trash · Undo" for about 6 s.
-- Shortcut hints right-aligned in mono, muted, only for keys Kumbu² binds (§12).
+- Shortcut hints right-aligned in mono, muted, only for keys Kumbu² binds (§13).
 
 Acceptance: five blocks with dividers in this order; flagging from the menu takes one click, the current flag visible as a ring in the menu and as an icon in the tree; the unpublishable state shows in the menu label, the disabled Publish with its lock, and eye-off in the tree; Move to trash has no dialog and its Undo restores the note in place.
 
@@ -74,11 +74,11 @@ Move to trash         empty                 (empty, red, no ellipsis)
 ```
 
 - **Copy file path** added: the address agents use.
-- **Move to trash**: the entry shows the count in muted text, `{n} files` or `empty`, the same number the tree shows next to the folder (§12.3).
+- **Move to trash**: the entry shows the count in muted text, `{n} files` or `empty`, the same number the tree shows next to the folder (§13.3).
   - Empty folder: no confirmation, straight to the trash, Undo toast.
   - Non-empty folder: inline confirmation inside the menu: title "Move “{folder}” to trash?", breakdown "{a} notes, {b} attachments{, c subfolders}", buttons "Cancel" and a red "Move {n} files to trash". After it, the toast "“{folder}” and {n} files moved to trash · Undo".
   - In the trash the folder is **one entry**; restoring it restores the whole subtree.
-- **Folder unpublishable** applies to everything inside, notes added later included (§12.2).
+- **Folder unpublishable** applies to everything inside, notes added later included (§13.2).
 
 ### Folder lifecycle — data model
 
@@ -147,6 +147,7 @@ One modal, the same pattern as Settings (sidebar and content), titled "History �
 | **Activity** | The Activity feed, compact rows: actor · summary · time; dot colour per actor type (you, agent, member) | |
 | **Checkpoints** | Unchanged content. Button "Make checkpoint" | |
 | **Trash** | See below | count in the sidebar |
+| **Access** | Access events for this vault: role changes, removals, people leaving, invitations accepted; Me › Access history (§11.6) filtered to this vault | moved out of Settings › Vaults ("Shared vaults") |
 | — divider — | | |
 | **Fetch log** | The Fetch log; status as a coloured pill (200 green, `not_allowed` / `not_permitted` red); period as chips | audit, not restore |
 
@@ -258,7 +259,7 @@ Kumbu²                          ← Ctrl+P opens here (top level)
 - [ ] Every entry of the §1–3 menus is in the palette with the same label and shortcut
 - [ ] The note level's history entry reads "Note history…"
 
-**Decisions (2026-12-04).** The registry comes before the folder and vault menus, so those are built as its views from the start; the note menu of §1 (built first) becomes its note scope. The folder level in the stack (Vault › Folder › Note) is optional and left out of 0.9.0. Shortcuts follow §12.1: only keys Kumbu² binds are shown.
+**Decisions (2026-12-04).** The registry comes before the folder and vault menus, so those are built as its views from the start; the note menu of §1 (built first) becomes its note scope. The folder level in the stack (Vault › Folder › Note) is optional and left out of 0.9.0. Shortcuts follow §13.1: only keys Kumbu² binds are shown.
 
 ---
 
@@ -337,7 +338,182 @@ The same `DataItem`s with the same search and filters, as a table with sortable 
 
 ---
 
-## 11. Cross-cutting checklist
+## 11. Settings restructure (first block)
+
+**Rule of thumb:** every setting belongs to exactly one of three things: **a vault**, **this device**, or **the account**. A settings page that needs a vault picker belongs on the vault page.
+
+### 11.1 Settings navigation
+
+```
+Appearance        theme only
+Editor            new: "Changes made elsewhere" now; the editor's settings with 1.0.0
+Vaults            opens the Vaults view (§11.4), the same component as "Your vaults"
+This device       renamed from "Offline"
+Access
+Skills
+Calendar
+External          tabs Semantic search · Web fetching (absorbs "Fetching")
+Account           merges Security and Your data; tabs Sign-in · Keys · Privacy · Data
+Admin             tabs Users · Invitations · Server
+About             with "Install as an app"
+```
+
+### 11.2 Appearance
+
+- **Mode** first: segmented `Follow system · Dark · Light` (icons monitor, moon, sun).
+- **Follow system** shows two slots, **At night** and **By day**, each with its theme's name and a three-colour swatch; clicking a slot chooses which one the grid edits. The system switches between the two.
+- **Dark** and **Light** show only the matching themes.
+- Themes as **preview cards** in a four-column grid (sidebar strip, surface, two text lines, accent bar) instead of a radio list.
+- A choice applies **at once**, and the Settings dialog itself re-themes live.
+- The line under the title: "Applies at once. Kept on this device only."
+- **Moved out:** "Changes made elsewhere" → Editor; "Downloads" → Account › Privacy; "Install as an app" → About.
+
+**Decision (2026-12-04): themes stay per device** (§13.6). The theme is kept in the browser's `localStorage` today (`web/src/theme/apply.ts`), and a phone and a desktop often want different ones; the line under the title says so.
+
+### 11.3 About › Install as an app
+
+- Chrome and Edge (desktop and Android): a real **"Install Kumbu²"** button through `beforeinstallprompt`, hidden once installed (`display-mode: standalone`).
+- Safari on iOS and iPadOS: only the iOS steps (Share → Add to Home Screen).
+- Never all three platforms' instructions at once.
+
+### 11.4 Vaults: one list, one page per vault
+
+**"Your vaults" (main app) and Settings › Vaults become one view**: one component, two doors (P8). The per-row "Re-encrypt" and "Delete" buttons and the explanations at the top of today's Settings › Vaults go.
+
+**List** (`ListView`, table variant, §10):
+- Header: "Your vaults", "{total} used · {limit|no limit}", "New vault…" at normal width.
+- Search bar.
+- Columns: Vault (the open one marked "open now") · Notes · **Size** (per vault with history, trash and files, a bar relative to the largest vault) · On this device ("all" / "{n} of {m}" / "online only") · Shared ("{n} people" or empty).
+- Sortable by Notes and Size; a click on a row opens the vault page.
+- The storage explanation (vaults you share count against you, whoever writes in them; vaults shared with you count against their owner) moves into a tooltip on the total.
+
+**Vault page**: a header with the vault's name, a summary and "Open vault"; tabs:
+
+| Tab | Content |
+|---|---|
+| **Overview** | Notes · Size · On this device as stat tiles; short pointers to the other tabs |
+| **Sharing** | The Share list (§6) for this vault, "Create invite link…" on top |
+| **Agents** | Keys, apps and WebDAV shares with access to this vault (§8); "Give an agent access…" with this vault preselected |
+| **Properties** | Moved from Settings › Vaults, without the vault dropdown. Table: Property (mono) · Found ("text ×5") · Notes · **Read as**, a select whose default shows the detection ("Auto · text"), then text, number, date, list, checkbox, object. "Don't fit" only when above 0. Search bar (§10). |
+| **On this device** | Switch "Keep {vault} on this device" and "{n} of {m} notes are here so far" / "Opens only while you're online"; the same state as the vault menu's "Keep offline" |
+| **Danger** | Two rows with a red border: "Re-encrypt {vault}" with its explanation and "Re-encrypt…" (red ghost); "Delete {vault}" with its explanation and the red "Delete vault…" (§5). The re-encrypt confirmation names the keys, apps and shares that lose access. |
+
+### 11.5 This device (renamed from Offline)
+
+Only what belongs to the device:
+- "Keep my notes on this device" (the master switch) with its explanation
+- Attachments: the space for opened attachments
+- Storage: "{used} of about {quota} this browser allows" and the persistence line
+- **Devices with a copy** as `ListView` rows: device name, "this device" / "last online …", ⋯ (Rename…, Remove offline copy…)
+- Remove the copy from this device
+- **Removed:** the per-vault checkbox list, which moves to each vault page's "On this device" tab. "All my vaults" becomes one switch for new vaults: "Keep new vaults on this device".
+
+### 11.6 Access history (moved from Settings › Vaults › "Shared vaults")
+
+- Account-wide: **Me › Access history**, role changes, removals, people leaving, accepted invitations, newest first; `ListView` with the vault as filter chips.
+- The same list for one vault: the History hub's **Access** tab (§4).
+
+### 11.7 Calendar
+
+- **Autosave**, no Save button; a small "Saved" tick top right confirms.
+- The time zone as a searchable **combobox**, with the hint "UTC±hh:mm · matches this device", or, where it differs, "This device is on {zone}" with "Use it".
+- **The week as one strip:** seven tiles Mon–Sun in a row; a click cycles Workday → Lighter day → Day off. Tiles are drawn as the calendar shades them (plain, hatched, tinted), with a legend below; each is a button labelled "{Day}: {state}. Click to change."
+- Presets as chips: Mon–Fri, Mon–Sat, Short Friday.
+- All seven days visible without scrolling.
+
+### 11.8 External (merges External and Fetching)
+
+"Fetching" leaves the navigation; **External** gets two tabs (neutral selected state, P9): **Semantic search** · **Web fetching**.
+
+**Semantic search** (was "Embeddings"):
+- One paragraph: the built-in model or your own TensorX key.
+- An info callout (blue, not a warning): "For those vaults, note text and searches go to TensorX, under your own contract with them."
+- The key as a row: "TensorX key · saved · ends in …2sWQ", "Replace…", red ghost "Remove…" (confirm: "Vaults using TensorX fall back to the built-in model and are re-indexed.").
+- **"Which model each vault uses"**: one row per vault with a pill *TensorX* / *Built-in*; read-only here, changed on the vault page or through the vault's "Semantic search…".
+
+**Web fetching** (was Settings › Fetching):
+- "Preview" as a small badge beside the title and a "Tell us what you use it for" link, no banner.
+- Intro and the "Fetch log, all vaults" link; the caution callout "your notes included"; search bar; site rows per §10.5; "Add a site…" at normal width.
+- **Add and Edit open a dialog**, no inline expansion:
+  1. **Name** first, the row's title; empty, the host is the title.
+  2. **Hosts** as tokens (Enter adds); hint "`*.example.com` covers its subdomains · `:8080` if not 443".
+  3. **Limit to paths**, a collapsed disclosure, with the "host stays the boundary" sentence.
+  4. **Key or token**: a select for how it is sent (Bearer token, Custom header, Query parameter, Basic auth), the masked key "••••1379" and "Replace…"; replaces the separate "Change how it's sent" button.
+  5. **A warning callout** (yellow, not grey small print): "In this preview, whoever runs this server can read the key. Use one the site lets you limit and revoke. Kumbu² 1.0.0 changes this."
+  6. **What an agent sends**: the resolved curl example, live as host and auth mode change.
+  7. Cancel and Save at normal width, right-aligned.
+
+### 11.9 Account (merges Security and Your data)
+
+Tabs (neutral selected state), named by purpose: **Sign-in · Keys · Privacy · Data**. **Every action is a row** (icon, title, one line of status or explanation, button). **No password field sits open on the page**: the dialog of the action that needs it asks for it.
+
+| Tab | Rows |
+|---|---|
+| **Sign-in** | Password: "Last changed {date}" and "Change password…" · Passkeys, muted, pill "Later" · **Sessions** as a `ListView` (device, "active now" / "last active …", pill "This device", "Sign out" per row) and "Sign out all others…" |
+| **Keys** | Recovery key: "Made {date}. A new one replaces it at once." and "Make a new one…" · Re-encrypt all my vaults, a red outline row with "Re-encrypt…" (red ghost) and "One vault only: its page › Danger." |
+| **Privacy** | Discreet vaults: pill "PIN set" / "No PIN" and "Set PIN…" / "Change PIN…" · "Ask for my password before downloading several files" as a switch (from Appearance) |
+| **Data** | Export my vaults… · Import vaults… · Delete account (for the primary admin disabled: "Hand over the role in Admin first.") |
+
+"Add example vault…" moves to **Vaults › New vault…** as the option "Start from the example: Campy Data Science".
+
+**The change-password dialog asks "Why?" first:**
+- **Routine change** (the default): "Revoke all API keys and WebDAV shares, disconnect apps" and "Re-encrypt all my vaults" **unchecked**; the primary button "Change password" (accent).
+- **I think it leaked**: both **checked**; the primary button turns red: "Change password and cut off access".
+- The checkboxes stay editable after the choice.
+- One sentence on the consequences: every session ends; offline copies on other devices open with the old password until they sign in again, then can be removed.
+- Today "revoke all keys" is checked by default, which disconnects every agent on a routine change.
+
+### 11.10 Admin
+
+The Users table and the Invitations list are §10.5. Besides:
+
+- Tabs **Users · Invitations · Server**, neutral selected state; coral stays only as the "Admin" navigation's identity.
+- **Server tab:** **Server health**, one row per check, a green tick or a yellow warning with "How to fix" (today `Kumbu:Deletions:Path`, moved here from above the user list); **Configuration from `.env`**, read-only with its source ("Default storage limit: {value} · set in .env (`{VAR}`)"), editable with the SaaS work without a new layout.
+- **Growth rule:** past five tabs (SaaS: plans, billing, …) Admin becomes an area of its own with a side navigation, like the vault page, never a tab bar of eight.
+
+### 11.11 Skills
+
+Tabs Installed · Try · Shared · Marketplaces. **Shared and Marketplaces only move to `ListView`/`ListRow` (§10).**
+
+**Installed:**
+- The access warning becomes actionable: "{connection} can't see your skills: it has no access to the vault Skills." with the primary **"Give it read access…"** (the access dialog of §8 with that connection and the Skills vault preselected at Read); one callout per connection, or one naming them all.
+- Search bar; "checked {time} ago" and "Check for updates" (ghost, normal width).
+- Grouped: **System** ("built into Kumbu²") · **From your vaults** ("SKILL.md files in your notes").
+- Rows: the skill's name (mono), the **first sentence** of its description as meta, badge System / Vault, chevron; a click expands in place: full description, "View SKILL.md", "Copy to…", "Download .zip", origin ("From /SWE/_skills").
+
+**Try:**
+- Intro: "Type a request the way you'd ask an agent. See which skill it would pick, and why."
+- The request field and a **"Test as"** select of real connections ("Any agent with all my vaults", "claude code (API key)", "Claude Staging 2 (app)") instead of "As seen by: All my vaults".
+- **Example chips** below the field ("answer my open questions", "make notes of this PDF", "plot my runs per month", "save this screenshot in my notes").
+- Results live while typing: the top three ranked, the winner highlighted, each with a score bar and "matched: {terms}".
+- A connection that sees no skills: the same actionable warning as on Installed.
+- No match: "No skill fits this request. The agent would work without one."
+
+### 11.12 Me › What's on · Callouts
+
+The bug of What's on showing an entry's title one character per line is fixed on its own, with a regression test; the move to `ListView` keeps that test.
+
+**Me navigation:** What's on · Published · Callouts · Access history (§11.6). Callouts shows a count of what needs the user ("5") and new discoveries ("· ✦2").
+
+**What's on, an agenda:**
+- Header: "What's on", the date, "Open calendar".
+- `ListView` with search and automatic tag chips (replaces the lone `#tag` field).
+- Grouped by day: *Overdue* (only if any, red header) · *Today* · *Tomorrow* (with "day off" and the like from the week, §11.7) · *Later this week*.
+- Row: time column (mono; "all day", or weekday and time for later days), a coloured bar per vault, title, meta "vault / path · #tags", pill "task" for tasks.
+
+**Callouts, an inbox:**
+- `ListView`: search; **the type chips are its tags** (Sync conflict, Question, Warning, Answer, Discovery), each with a colour dot and count, neutral until selected, hidden at 0.
+- **"Open only"** (default on) replaces "Not answered / Answered / Both", which only ever applied to questions.
+- Sections, in this order (P11):
+  1. **Needs you**: sync conflicts and open questions. A conflict row: red icon, "{note} · {vault} · conflict copy {date}", **"Open both"** and **"Ask an agent…"**; Kumbu² never resolves a conflict itself, and the row goes when the conflict copy does. A question row: pill "open", **"Ask an agent…"** (the `answer-questions` skill).
+  2. **✦ Discovered for you**: the `[!inferred]` callouts `synthesize-knowledge` writes, subtitle "connections your notes imply but never state". Violet sparkle icon; **the title is the hypothesis's heading**, not the callout's first sentence; meta "{A} ↔ {C} · {n} bridges · in {report note} · {link state}" ("{n} links added" / "links proposed" / nothing); the report's weakest hypothesis with a muted "weak" pill; "new" until opened; **"Open"** opens the report at that callout. The type is labelled **Discovery** (the callout keyword stays `inferred`).
+  3. **For reference**: answers and other callouts, "Open".
+- Empty: "Nothing waiting for you."
+- **Discoveries show beyond Callouts:** the palette's top level (§9) shows "✦ {n} new discoveries" when there are any; a report's review task already appears in What's on by its date.
+
+---
+
+## 12. Cross-cutting checklist
 
 - [ ] Ellipsis: one character `…`, no preceding space, only where a dialog follows
 - [ ] Destructive buttons and entries: the danger token; disabled state neutral grey
@@ -348,13 +524,14 @@ The same `DataItem`s with the same search and filters, as a table with sortable 
 
 ---
 
-## 12. Open points, resolved from the code
+## 13. Open points, resolved from the code
 
 1. **Shortcuts.** Menus show only keys Kumbu² binds. Ctrl+N is the browser's, Ctrl+H is replace and Ctrl+Shift+C inline code in Write mode, and Ctrl+Enter opens beside only in the command palette: those hints are left out. "Find in this vault…" shows the existing Ctrl+Shift+F. F2 (rename or move) and Del (move to trash) are bound on the focused tree row, the keys every file manager uses.
 2. **Folder unpublishable** is inherited today: a mark covers every path below it (`covered` in `web/src/api/publications.ts`, the same rule on the server), notes added later included, and marks follow their folder when it moves. Nothing to change.
 3. **The tree's count** is the folder's notes and attachments, recursively, without markers. The menu and the confirmation use the same count.
 4. **Folder level in the palette**: optional, left out of 0.9.0.
 5. Toolbar and editor: a separate review, not in 0.9.0.
+6. **Theme storage**: per device, as today (`localStorage`, `web/src/theme/apply.ts`); see §11.2.
 
 ## Theme tokens
 

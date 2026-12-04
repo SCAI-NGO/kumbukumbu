@@ -16,5 +16,13 @@ Spec: [`2026-12-04-ux-package-design.md`](../specs/2026-12-04-ux-package-design.
 12. **Delete vault dialog** (§5).
 13. **Share dialog** (§6), on `ListView`.
 14. **Settings › Access** (§8), on `ListView`, and the unified new-access dialog.
+15. **Settings navigation and Appearance** (§11.1–11.3, P10). The new navigation (Editor, This device, Account, External's tabs); Appearance with mode, day and night slots and preview cards; About › Install as an app; "Semantic search" and "Find" as the words everywhere.
+16. **Vaults list and vault page** (§11.4), on the table variant: one view for "Your vaults" and Settings › Vaults; the vault page's tabs.
+17. **This device and Access history** (§11.5, 11.6): devices as rows, the per-vault switches on the vault pages; Me › Access history and the History hub's Access tab.
+18. **Calendar and External** (§11.7, 11.8): autosave and the week strip; Semantic search and Web fetching as tabs, the site dialog.
+19. **Account** (§11.9): Sign-in, Keys, Privacy, Data as rows; the change-password dialog's "Why?".
+20. **Admin's Server tab** (§11.10).
+21. **Skills** (§11.11): Installed and Try; Shared and Marketplaces on `ListView`.
+22. **Me › What's on and Callouts** (§11.12), on `ListView`, keeping the regression test of the one-character-per-line fix.
 
 Each pull request adds its entry to the version's changelog in Kumbu² the day it merges.
