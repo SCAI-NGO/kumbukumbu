@@ -30,11 +30,14 @@ it("imports nothing of the app", () => {
   expect(imports.filter((i) => !allowed(i))).toEqual([]);
 });
 
-// Fetch tools of AI agents run no script and never send the fragment: the page's static HTML tells them how to read it.
+// Fetch tools of AI agents run no script, never send the fragment and drop <noscript>: the page's static HTML tells them
+// how to read it, in the root, which React replaces as it mounts.
 it("tells agents without scripts how to read the note", () => {
   const page = readFileSync(resolve(import.meta.dirname, "../../s.html"), "utf8");
-  const noscript = /<noscript>([\s\S]*?)<\/noscript>/.exec(page)?.[1] ?? "";
-  expect(noscript).toContain("POST /api/s");
-  expect(noscript).toContain("Origin: ");
-  expect(noscript).toContain('{"code":"&lt;code&gt;"}');
+  const root = /<div id="root"[^>]*>([\s\S]*?)<\/div>\s*<script/.exec(page)?.[1] ?? "";
+  expect(root).toContain("POST /api/s");
+  expect(root).toContain("Origin: ");
+  expect(root).toContain('{"code":"&lt;code&gt;"}');
+  expect(root).toContain("Link for your AI");
+  expect(/<noscript>([\s\S]*?)<\/noscript>/.exec(page)?.[1]).not.toContain("POST /api/s");
 });
