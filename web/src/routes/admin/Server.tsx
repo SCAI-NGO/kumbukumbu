@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { useQuery } from "@tanstack/react-query";
+import { CircleCheck, TriangleAlert } from "lucide-react";
+import { useId, type ReactNode } from "react";
+import { api, call } from "../../api/client";
+import { errorText } from "../../api/error-text";
+import { storageText } from "../../api/storage";
+import { FormError } from "../../components/form";
+import { Section } from "../settings/Section";
+import { useIsAdmin } from "./AdminOnly";
+
+/** Where the README says how to set `Kumbu:Deletions:Path`. */
+const deletionsHelp = "https://github.com/SCAI-NGO/kumbukumbu#privacy-requests";
+
+/**
+ * Admin › Server (UX package spec §11.10): one row per health check, and what `.env` configures for the other tabs,
+ * read-only with where it is set. Editable values come with the SaaS work, as rows of the same kind.
+ */
+export default function Server() {
+  const isAdmin = useIsAdmin() === true;
+  const server = useQuery({ queryKey: ["admin", "server"], queryFn: () => call(api.GET("/api/admin/server")), enabled: isAdmin });
+  if (server.isError) return <FormError>{errorText(server.error)}</FormError>;
+  if (!server.data) return null;
+  const { deletionsListed, defaultQuota, privacyContact } = server.data;
+  return (
+    <>
+      <Section title="Server health">
+        <Check title="List of deleted users" ok={deletionsListed} fix={deletionsHelp}>
+          {deletionsListed ? (
+            "Kept outside the database, so a backup restore that brings a deleted user back is noticed."
+          ) : (
+            <>
+              The server keeps no list of deleted users outside the database, so a backup restore that brings one back won't be noticed. Set{" "}
+              <code className="font-mono text-[13px]">Kumbu:Deletions:Path</code>.
+            </>
+          )}
+        </Check>
+      </Section>
+      <Section title="Configuration from .env">
+        <Setting title="Default storage limit" variable="KUMBU_QUOTA_DEFAULT" value={defaultQuota == null ? "No limit" : storageText(Number(defaultQuota))} />
+        <Setting title="Privacy contact" variable="KUMBU_PRIVACY_CONTACT" value={privacyContact ?? "Not set: the reply to a privacy request ends in a placeholder"} />
+      </Section>
+    </>
+  );
+}
+
+/** A health check: a green tick, or a yellow warning with the way to fix it. */
+function Check({ title, ok, fix, children }: { title: string; ok: boolean; fix: string; children: ReactNode }) {
+  const id = useId();
+  const Icon = ok ? CircleCheck : TriangleAlert;
+  return (
+    <div role="group" aria-labelledby={id} className="flex flex-wrap items-start gap-3">
+      <Icon size={20} role="img" aria-label={ok ? "OK" : "Needs attention"} className={`mt-0.5 flex-none ${ok ? "text-success" : "text-warning"}`} />
+      <div className="min-w-0 flex-1 basis-64">
+        <h3 id={id} className="font-medium text-text">
+          {title}
+        </h3>
+        <p className="text-[14px] text-text-body">{children}</p>
+      </div>
+      {!ok && (
+        <a href={fix} target="_blank" rel="noreferrer" className="self-center text-[14px] text-accent-text underline underline-offset-[3px]">
+          How to fix
+        </a>
+      )}
+    </div>
+  );
+}
+
+/** A configured value, read-only, with the variable that sets it. */
+function Setting({ title, variable, value }: { title: string; variable: string; value: string }) {
+  const id = useId();
+  return (
+    <div role="group" aria-labelledby={id} className="flex min-w-0 flex-col">
+      <h3 id={id} className="font-medium text-text">
+        {title}
+      </h3>
+      <p className="text-[14px] break-words text-text-body">
+        <span>{value}</span>
+        <span className="text-muted">
+          {" · set in .env ("}
+          <code className="font-mono text-[13px]">{variable}</code>)
+        </span>
+      </p>
+    </div>
+  );
+}
