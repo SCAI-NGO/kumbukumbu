@@ -4,11 +4,16 @@ import { useId, useState, type FormEvent } from "react";
 import { errorText } from "../api/error-text";
 import { addMarketplace, removeMarketplace, useMarketplaceListing, useMarketplaces, type MarketplaceListingView } from "../api/skills";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
+import type { DataItem } from "../components/list/items";
+import ListView from "../components/list/ListView";
 import InstallDialog from "./InstallDialog";
+
+const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 /**
  * Her marketplaces (skills design §3.9): GitHub repositories added as owner/repo, browsed on demand and their skills
- * installed after a look at what they bring. The tab exists only where the admin has marketplaces on.
+ * installed after a look at what they bring. The tab exists only where the admin has marketplaces on. The list is the
+ * shared one (UX package spec §11.11); what the one browsed offers follows it.
  */
 export default function Marketplaces() {
   const id = useId();
@@ -64,33 +69,28 @@ export default function Marketplaces() {
       </form>
       {add.isError && <FormError>{errorText(add.error)}</FormError>}
       {remove.isError && <FormError>{errorText(remove.error)}</FormError>}
-      {marketplaces.data.marketplaces.length === 0 ? (
-        <p className="text-text-body">No marketplace yet.</p>
-      ) : (
-        <ul className="flex flex-col gap-3">
-          {marketplaces.data.marketplaces.map((m) => (
-            <li key={m.repo} className="flex min-w-0 flex-col gap-3 rounded-[12px] border border-line p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-mono text-sm font-bold break-all text-text">{m.repo}</h3>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    aria-label={`${browsing === m.repo ? "Close" : "Browse"} ${m.repo}`}
-                    aria-expanded={browsing === m.repo}
-                    onClick={() => setBrowsing(browsing === m.repo ? null : m.repo)}
-                    className={secondaryButtonClass}
-                  >
-                    {browsing === m.repo ? "Close" : "Browse"}
-                  </button>
-                  <button type="button" disabled={remove.isPending} onClick={() => remove.mutate(m.repo)} className={secondaryButtonClass}>
-                    Remove
-                  </button>
-                </div>
-              </div>
-              {browsing === m.repo && <Listing repo={m.repo} />}
-            </li>
-          ))}
-        </ul>
+      <ListView
+        title="Marketplaces"
+        things="marketplaces"
+        items={marketplaces.data.marketplaces.map(
+          (m): DataItem => ({
+            id: m.repo,
+            title: m.repo,
+            mono: true,
+            meta: `added ${day.format(new Date(m.addedAt))}`,
+            primaryAction: { label: browsing === m.repo ? "Close" : "Browse", onSelect: () => setBrowsing(browsing === m.repo ? null : m.repo) },
+            removal: { label: `Remove ${m.repo}`, consequence: "It goes from your list. The skills you installed from it stay.", run: () => remove.mutate(m.repo) },
+          }),
+        )}
+        empty="No marketplace yet."
+      />
+      {browsing && (
+        <section aria-labelledby={`${id}-browsing`} className="flex min-w-0 flex-col gap-2">
+          <h2 id={`${id}-browsing`} className="font-mono text-[15px] break-all text-text">
+            {browsing}
+          </h2>
+          <Listing repo={browsing} />
+        </section>
       )}
     </>
   );

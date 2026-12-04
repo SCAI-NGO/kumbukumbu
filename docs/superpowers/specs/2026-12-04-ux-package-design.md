@@ -599,6 +599,23 @@ Tabs Installed · Try · Shared · Marketplaces. **Shared and Marketplaces only 
 - A connection that sees no skills: the same actionable warning as on Installed.
 - No match: "No skill fits this request. The agent would work without one."
 
+### Decisions in the build (PR 21)
+
+The server's API is unchanged.
+
+- **The tabs are the shared `RouteTabs`**, neutral when selected (§0.9), at the same addresses (`/settings/skills/{installed,try,shared,marketplaces}`); Shared and Marketplaces still show only where the server offers them.
+- **Installed and Try keep a layout of their own; Shared and Marketplaces are on `ListView`.** Installed's rows open in place, which `ListRow` doesn't offer; Installed takes the list's search ranking (`searchItems`) and its pills instead, so `ListView` stays as it is while another pull request changes it.
+- **"Give it read access…" is a connection's Change rights dialog** (§8's matrix), with Skills at Read and its other rights as they are; the app reconnects after, as with any change of rights. The server names the keys and connections without Skills by name, so the callout takes the live connection of that name without the vault. **A key gets no such button:** its vaults are set when it is made and the server has no way to change them, a change of the security model that doesn't belong in a screen's redesign; its callout says so and leads to Access › API keys. One callout per key or connection, so each has its own action.
+- **The badge names the vault, not "Vault".** Under "From your vaults" every badge would read "Vault" and say nothing (§0.13); the vault's name tells two skills of one name apart while their rows are closed. A system skill's reads "System".
+- **A copy's state is a pill on the closed row** ("Update available", "Source gone", "Origin edited", "{n} warnings"); what to do about it is inside: Review, the warnings, the sentences of an edited origin and of publishing switched off. Move to… and Share sit inside with Copy to… and Download .zip.
+- **"View SKILL.md" opens the note** in the app; a system skill is no note, so it has none, and its origin reads "Built into Kumbu²".
+- **"checked {time} ago" counts from this visit's check.** The server keeps no time of the last check, and the tab checks on opening, as before; the time moves on while the tab stays open.
+- **"Test as" lists the agent keys "(API key)" and the connections "(app)" that still open something.** A device key, a revoked or an expired one would only get the server's refusal.
+- **The score bar is relative to the winner.** The server's score is a rank fusion with no fixed scale, so the bar shows how near each comes to the first; the number is in its tooltip. The winner has the raised ground and a "Would pick" pill.
+- **"matched: {terms}" is worked out in the browser**, as the server's word ranking reads a skill's name and description (letters and digits, its stop words left out). A skill found by its SKILL.md or by meaning reads "matched by its SKILL.md or by meaning": the server would need to return its reasons otherwise.
+- **Shared:** the title is the skill's folder name, the meta its path and when it was shared; a changed one is on top with the "Changed" pill and "Update copy", the name Published uses (§10.5). **Withdraw link** is the row's remove icon, confirmed in the row with its consequence (§10.2), in place of the dialog.
+- **Marketplaces:** Browse (Close while open) is the row's ghost action; Remove is confirmed in the row: "It goes from your list. The skills you installed from it stay." What the browsed marketplace offers follows the list under its name: a row holds one line, and a listing with its Install… buttons doesn't fit in one.
+
 ### 11.12 Me › What's on · Callouts
 
 The bug of What's on showing an entry's title one character per line is fixed on its own, with a regression test; the move to `ListView` keeps that test.
