@@ -492,6 +492,21 @@ About             with "Install as an app"
 | **On this device** | Switch "Keep {vault} on this device" and "{n} of {m} notes are here so far" / "Opens only while you're online"; the same state as the vault menu's "Keep offline" |
 | **Danger** | Two rows with a red border: "Re-encrypt {vault}" with its explanation and "Re-encrypt…" (red ghost); "Delete {vault}" with its explanation and the red "Delete vault…" (§5). The re-encrypt confirmation names the keys, apps and shares that lose access. |
 
+### Decisions in the build (PR 16)
+
+- **A row's click opens the vault page; its "Open" opens the vault.** The overview at `/` is where people go to open a vault, so opening stays one click; the page is one click too. `ListView`'s table variant gains `onOpen` for this: a click on the row or Enter on it, while a click on the row's own buttons keeps theirs. Opening a vault from Settings closes the window, as the switcher's choice does.
+- **The vault page is `/settings/vaults/{vault}/{tab}`, in the Settings window**, from either door (P8): its tabs have addresses as Account's do, and from the app's overview the page opens as the window over it. An address of a vault she doesn't have, or no longer has (deleted, left, renamed, hidden again), goes back to the list, and the page's dialogs go with it.
+- **Size comes from `GET /api/account/storage`, as `vaults` by vault id**, not from a field of `GET /api/vaults`. It is the storage quota's figure, counted at most every 30 seconds by reading every document of her vaults, while the vault list is asked for often (every five seconds while a vault is re-encrypted). Only her own vaults that the session shows are named: one shared with her counts against its owner and shows no size; a hidden discreet vault isn't named at all.
+- **Vaults shared with her are rows of the same table, after her own**, the owner under the name ("from Alice"), instead of "Shared with me" groups: the table has no sections, and a vault is compared by the same columns whoever owns it. Their page has no Sharing tab, and its Danger is Leave vault….
+- **After an offline start, the overview keeps its plain "On this device" list.** The copy knows neither counts, sizes nor members, so the columns would be empty.
+- **"On this device" is the vault's place in the copy on this device**: All, "{n} of {m}" while its notes come, or Online only. The vault page's switch is the same choice as This device's list of vaults (one helper, `keepVault`), not the vault menu's Keep offline, which keeps the attachments of a vault already kept: "Keep {vault} on this device" and "{n} of {m} notes are here so far" describe the copy. This device's list stays until step 17 takes it.
+- **Agents lists the keys, apps and WebDAV shares that open the vault now**, each with its kind and its right on this vault; they are managed under Access, as before. "Give an agent access…" leads to Access with the vault in the history entry's state, as Agent access… does (`agentAccess`, step 14's dialog); without that dialog it lands on Access › Apps.
+- **Properties' "Read as" is a select whose change applies only after the confirmation in its row** (T2): a type changes what a vault's queries read, so what fits is said first. "Auto · {detection}" is offered only while no type is set: once `.obsidian/types.json` names one, there is no way back to Auto from here. Built-in lists stay "List, always"; the search filters by name; "Don't fit" is a column only where something doesn't.
+- **The storage explanation is the total's tooltip and its description** (`title` and `aria-describedby`): a tooltip alone is neither read out nor reachable by touch.
+- **No count in the header**: "Your vaults", the total and New vault…, as the spec lists them; New vault… opens the same dialog from both doors, and the new vault opens.
+- **"Shared vaults" (her access events) stays under the list in Settings › Vaults** until step 17 moves it to Me › Access history, so nothing is missing between the two pull requests.
+- **The table scrolls sideways on a narrow screen** rather than squeezing five columns into a phone's width.
+
 ### 11.5 This device (renamed from Offline)
 
 Only what belongs to the device:

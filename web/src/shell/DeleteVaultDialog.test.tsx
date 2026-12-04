@@ -42,9 +42,8 @@ function api(members = [member("Ada"), member("Bob"), member("Cy"), member("Dee"
 }
 
 async function openDialog() {
-  renderApp("/settings/vaults");
-  const vaults = await screen.findByRole("region", { name: "Vaults" });
-  await userEvent.click(await within(vaults).findByRole("button", { name: "Delete DavTest" }));
+  renderApp("/settings/vaults/DavTest/danger");
+  await userEvent.click(await within(await screen.findByRole("tabpanel")).findByRole("button", { name: "Delete vault…" }));
   return screen.getByRole("alertdialog", { name: "Delete DavTest forever?" });
 }
 

@@ -76,7 +76,7 @@ describe("Settings: Your data", () => {
   });
 
   it("deleting the account removes the offline copy from this device", async () => {
-    const mirror = { header: { copy: "c1", slot: { id: "s1", token: "tok-ada" } }, locked: false, lock: vi.fn(), lockEverywhere: vi.fn() };
+    const mirror = { header: { copy: "c1", slot: { id: "s1", token: "tok-ada" } }, locked: false, choice: { all: false, vaults: [] }, lock: vi.fn(), lockEverywhere: vi.fn() };
     useOfflineCopy.getState().set(mirror.header as never, mirror as unknown as SealedMirror);
     api({ "POST /api/account/delete": () => noContent() });
     const router = renderApp("/settings/account/data");

@@ -163,6 +163,23 @@ describe("ListView", () => {
       await userEvent.type(screen.getByRole("searchbox"), "bo");
       expect(names()).toEqual(["bob"]);
     });
+
+    it("opens a row on a click or Enter where it has a page of its own; its buttons keep their own click", async () => {
+      const onOpen = vi.fn();
+      const onSelect = vi.fn();
+      const withAction = items.map((i) => (i.id === "bob" ? { ...i, primaryAction: { label: "Open", onSelect } } : i));
+      render(<ListView title="Users" things="users" items={withAction} empty="" columns={columns} onOpen={onOpen} />);
+      await userEvent.click(within(screen.getByRole("row", { name: "ada" })).getByText("3"));
+      expect(onOpen).toHaveBeenLastCalledWith(expect.objectContaining({ id: "ada" }));
+      const bob = screen.getByRole("row", { name: "bob" });
+      await userEvent.click(within(bob).getByRole("button", { name: "Open" }));
+      expect(onSelect).toHaveBeenCalledTimes(1);
+      expect(onOpen).toHaveBeenCalledTimes(1);
+      bob.focus();
+      await userEvent.keyboard("{Enter}");
+      expect(onOpen).toHaveBeenLastCalledWith(expect.objectContaining({ id: "bob" }));
+      expect(onSelect).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("leaves the search to the caller when it asks the server", async () => {

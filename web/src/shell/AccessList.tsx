@@ -218,6 +218,44 @@ export default function AccessList({ vault, onClose }: { vault: string; onClose(
   const id = useId();
   const dialog = useDialog<HTMLDivElement>(onClose);
   const access = useVaultAccess(vault, true);
+  const all = access.data?.members ?? [];
+  const people = 1 + all.filter((m) => m.status === "active").length;
+  const pending = all.filter((m) => m.status === "pending").length;
+  return (
+    <div className="absolute inset-0 z-40 flex items-end justify-center bg-black/55 sm:items-center">
+      <div
+        ref={dialog}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={`${id}-title`}
+        className="k-sheet flex max-h-full w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-t-[16px] border border-line bg-surface p-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:rounded-[16px]"
+      >
+        <header className="flex items-start gap-3">
+          <h2 id={`${id}-title`} className="min-w-0 flex-1 text-[22px] font-bold break-words text-text">
+            Share {vault}
+          </h2>
+          {access.data && (
+            <span className="pt-2 text-[14px] text-muted">
+              {plural(people, ["person", "people"])}
+              {pending > 0 && ` · ${pending} pending`}
+            </span>
+          )}
+          <button type="button" aria-label="Close" onClick={onClose} className="flex size-11 flex-none items-center justify-center rounded-[8px] text-muted hover:bg-surface-2 hover:text-text focus-visible:outline-2 focus-visible:outline-accent">
+            <X size={20} aria-hidden />
+          </button>
+        </header>
+        <SharePanel vault={vault} onLeave={onClose} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The Share list itself, in the Share dialog and on the vault page's Sharing tab (spec §11.4): Create invite link… on
+ * top, whoever waits for her OK, the people, the open links, and who left. `onLeave` runs as a link leads elsewhere.
+ */
+export function SharePanel({ vault, onLeave }: { vault: string; onLeave?(): void }) {
+  const access = useVaultAccess(vault, true);
   const queryClient = useQueryClient();
   const change = useMembershipChange(vault);
   const me = useSession((s) => s.user?.username);
@@ -284,62 +322,38 @@ export default function AccessList({ vault, onClose }: { vault: string; onClose(
       }),
     ),
   ];
-  const people = 1 + members.length;
-  const pending = waiting.length + invited.length;
 
   return (
-    <div className="absolute inset-0 z-40 flex items-end justify-center bg-black/55 sm:items-center">
-      <div
-        ref={dialog}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={`${id}-title`}
-        className="k-sheet flex max-h-full w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-t-[16px] border border-line bg-surface p-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:rounded-[16px]"
-      >
-        <header className="flex items-start gap-3">
-          <h2 id={`${id}-title`} className="min-w-0 flex-1 text-[22px] font-bold break-words text-text">
-            Share {vault}
-          </h2>
-          {access.data && (
-            <span className="pt-2 text-[14px] text-muted">
-              {plural(people, ["person", "people"])}
-              {pending > 0 && ` · ${pending} pending`}
-            </span>
-          )}
-          <button type="button" aria-label="Close" onClick={onClose} className="flex size-11 flex-none items-center justify-center rounded-[8px] text-muted hover:bg-surface-2 hover:text-text focus-visible:outline-2 focus-visible:outline-accent">
-            <X size={20} aria-hidden />
-          </button>
-        </header>
-        <div className="flex flex-wrap items-center gap-3 border-b border-line pb-4">
-          <p className="min-w-0 flex-1 text-text-body">Invite someone with a link that expires.</p>
-          <button type="button" onClick={() => setInviting(true)} data-autofocus className={`${primaryButtonClass} w-auto`}>
-            Create invite link…
-          </button>
-        </div>
-        {access.isPending && <p className="text-muted">Looking up who has access…</p>}
-        {access.isError && <FormError>{errorText(access.error)}</FormError>}
-        {done && (
-          <p role="status" className="text-text-body">
-            {done}
-          </p>
-        )}
-        {waiting.length > 0 && (
-          <ul aria-label="Waiting for your OK" className="flex flex-col gap-2">
-            {waiting.map((m) => (
-              <Waiting key={m.id} vault={vault} member={m} />
-            ))}
-          </ul>
-        )}
-        {access.data && <ListView title="People" things="people" items={items} empty="" searchFrom={9} />}
-        {change.isError && <FormError>{errorText(change.error)}</FormError>}
-        {left.length > 0 && <Departures vault={vault} left={left} onDone={(text) => (setRemoved([]), setDone(text))} />}
-        <p className="border-t border-line pt-3 text-sm text-muted">
-          Changes apply right away. Agents connect via{" "}
-          <Link to="/settings/access/keys" onClick={onClose} className="text-accent-text underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent">
-            Agent access…
-          </Link>
-        </p>
+    <>
+      <div className="flex flex-wrap items-center gap-3 border-b border-line pb-4">
+        <p className="min-w-0 flex-1 text-text-body">Invite someone with a link that expires.</p>
+        <button type="button" onClick={() => setInviting(true)} data-autofocus className={`${primaryButtonClass} w-auto`}>
+          Create invite link…
+        </button>
       </div>
+      {access.isPending && <p className="text-muted">Looking up who has access…</p>}
+      {access.isError && <FormError>{errorText(access.error)}</FormError>}
+      {done && (
+        <p role="status" className="text-text-body">
+          {done}
+        </p>
+      )}
+      {waiting.length > 0 && (
+        <ul aria-label="Waiting for your OK" className="flex flex-col gap-2">
+          {waiting.map((m) => (
+            <Waiting key={m.id} vault={vault} member={m} />
+          ))}
+        </ul>
+      )}
+      {access.data && <ListView title="People" things="people" items={items} empty="" searchFrom={9} />}
+      {change.isError && <FormError>{errorText(change.error)}</FormError>}
+      {left.length > 0 && <Departures vault={vault} left={left} onDone={(text) => (setRemoved([]), setDone(text))} />}
+      <p className="border-t border-line pt-3 text-sm text-muted">
+        Changes apply right away. Agents connect via{" "}
+        <Link to="/settings/access/keys" onClick={onLeave} className="text-accent-text underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent">
+          Agent access…
+        </Link>
+      </p>
       {inviting && (
         <ShareDialog
           vault={vault}
@@ -350,6 +364,6 @@ export default function AccessList({ vault, onClose }: { vault: string; onClose(
           }}
         />
       )}
-    </div>
+    </>
   );
 }

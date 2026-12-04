@@ -256,16 +256,17 @@ describe("a window over the notes", () => {
     });
     const router = renderApp("/notes/Diary/today.md");
     await screen.findByText("Text of /Diary/today.md.");
-    await act(() => router.navigate("/settings/vaults"));
-    const section = await screen.findByRole("region", { name: "Vaults" }, { timeout: 5_000 });
+    await act(() => router.navigate("/settings/vaults/Diary/danger"));
+    const panel = await screen.findByRole("tabpanel", {}, { timeout: 5_000 });
 
-    await userEvent.click(await within(section).findByRole("button", { name: "Delete Diary" }));
+    await userEvent.click(await within(panel).findByRole("button", { name: "Delete vault…" }));
     const dialog = screen.getByRole("alertdialog", { name: "Delete Diary forever?" });
     await userEvent.type(within(dialog).getByLabelText("Type Diary to confirm"), "Diary");
     await userEvent.type(within(dialog).getByLabelText("Your password"), "my password, long");
     await userEvent.click(within(dialog).getByRole("button", { name: "Delete Diary" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
-    expect(router.state.location.pathname).toBe("/settings/vaults");
+    // Its page goes with it, to the list it came from.
+    await waitFor(() => expect(router.state.location.pathname).toBe("/settings/vaults"));
 
     await userEvent.click(within(screen.getByRole("dialog", { name: /Settings/ })).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
