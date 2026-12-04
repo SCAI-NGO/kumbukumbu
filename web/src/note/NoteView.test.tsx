@@ -312,85 +312,85 @@ describe("the note view", () => {
     expect(useEditor.getState().mode).toBe("write");
   });
 
-  it("asks before deleting, naming the notes that link here, and then opens the folder's next note", async () => {
+  it("moves the note to the trash without asking, opens the folder's next note, and Undo brings it back", async () => {
     let deleted = 0;
+    let restored: unknown = null;
     noteApi({
       [`DELETE /api/notes${PLAN}`]: () => {
         deleted++;
         return noContent();
+      },
+      [`POST /api/restore${PLAN}`]: async (r) => {
+        restored = await r.json();
+        return json(200, noteView(PLAN, source));
       },
     });
     const router = renderApp(planUrl);
     await screen.findByRole("heading", { name: "Goals" });
 
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Delete note" }));
-    let dialog = screen.getByRole("dialog", { name: "Delete plan?" });
+    await userEvent.click(screen.getByRole("menuitem", { name: "Move to trash" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Work/projects/roadmap.md"));
+    expect(deleted).toBe(1);
+    expect(useEditor.getState().recentPaths).not.toContain(PLAN);
+    expect(await screen.findByRole("status")).toHaveTextContent("“plan” moved to trash · Undo");
+
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(planUrl));
+    expect(restored).toEqual({ version: null });
+  });
+
+  it("asks before a published note goes to the trash, as its link is withdrawn", async () => {
+    const withdraws = "It is published: moving it to the trash withdraws the link, and restoring it doesn't publish it again.";
+    const notPublished = (r: Request) => json(404, { error: `${new URL(r.url).pathname} is not published.` });
+    // The question comes from the vault's list, which holds no link: the note's own route, with the link, says no.
+    let deleted = 0;
+    noteApi({
+      "GET /api/vaults/Work/publications": () => json(200, { publications: [{ path: PLAN, snapshotAt: "2026-11-05T14:32:00Z", older: false, changedAt: null, publishedBy: "ada", link: null }], unpublishable: [] }),
+      "GET /api/publications/*": notPublished,
+      [`DELETE /api/notes${PLAN}`]: () => {
+        deleted++;
+        return noContent();
+      },
+    });
+    renderApp(planUrl);
+    await screen.findByRole("heading", { name: "Goals" });
+    await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Move to trash…" }));
+    const dialog = screen.getByRole("dialog", { name: "Move plan to trash?" });
+    expect(await within(dialog).findByText(withdraws)).toBeInTheDocument();
     expect(await within(dialog).findByText("inbox")).toBeInTheDocument();
     expect(within(dialog).getByText("roadmap")).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(deleted).toBe(0);
-
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Delete note" }));
-    dialog = screen.getByRole("dialog", { name: "Delete plan?" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Work/projects/roadmap.md"));
-    expect(deleted).toBe(1);
-    expect(useEditor.getState().recentPaths).not.toContain(PLAN);
-  });
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Move to trash…" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Move plan to trash?" })).getByRole("button", { name: "Move to trash" }));
+    await waitFor(() => expect(deleted).toBe(1));
+    cleanup();
 
-  it("says that deleting a published note withdraws the link", async () => {
-    const withdraws = "It is published: deleting it withdraws the link.";
-    const notPublished = (r: Request) => json(404, { error: `${new URL(r.url).pathname} is not published.` });
-    // The dialog learns it from the vault's list, which holds no link: the note's own route, with the link, says no.
+    // A member is asked nothing: what the owner publishes is the owner's.
+    deleted = 0;
     noteApi({
-      "GET /api/vaults/Work/publications": () =>
-        json(200, { publications: [{ path: PLAN, snapshotAt: "2026-11-05T14:32:00Z", older: false, changedAt: null, publishedBy: "ada", link: null }], unpublishable: [] }),
-      "GET /api/publications/*": notPublished,
-    });
-    renderApp(planUrl);
-    await screen.findByRole("heading", { name: "Goals" });
-    await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Delete note" }));
-    expect(await within(screen.getByRole("dialog", { name: "Delete plan?" })).findByText(withdraws)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    cleanup();
-
-    // Not published: nothing to withdraw.
-    noteApi({ "GET /api/vaults/Work/publications": () => json(200, { publications: [], unpublishable: [] }), "GET /api/publications/*": notPublished });
-    renderApp(planUrl);
-    await screen.findByRole("heading", { name: "Goals" });
-    await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Delete note" }));
-    let dialog = screen.getByRole("dialog", { name: "Delete plan?" });
-    expect(await within(dialog).findByText("inbox")).toBeInTheDocument();
-    expect(within(dialog).queryByText(withdraws)).toBeNull();
-    cleanup();
-
-    // A member is told nothing, and asks nothing of publications.
-    const fetch = noteApi({
       "GET /api/vaults": () => json(200, [{ name: "Work", notes: 4, owner: '"Alice"', level: "write", shared: true, membership: "m1" }]),
-      "GET /api/vaults/Work/publications": () =>
-        json(200, { publications: [{ path: PLAN, snapshotAt: "2026-11-05T14:32:00Z", older: false, changedAt: null, publishedBy: null, link: null }], unpublishable: [] }),
+      "GET /api/vaults/Work/publications": () => json(200, { publications: [{ path: PLAN, snapshotAt: "2026-11-05T14:32:00Z", older: false, changedAt: null, publishedBy: "ada", link: null }], unpublishable: [] }),
       "GET /api/publications/*": () => json(200, { path: PLAN, snapshotAt: null, older: null, changedAt: null, publishedBy: null, link: null }),
+      [`DELETE /api/notes${PLAN}`]: () => {
+        deleted++;
+        return noContent();
+      },
     });
-    const asked = () => fetch.mock.calls.map(([r]) => new URL((r as Request).url).pathname).filter((p) => p.includes("publications"));
     renderApp(planUrl);
     await screen.findByRole("heading", { name: "Goals" });
-    // The bar's own questions, the shared vault's list and then that it is published by the vault's owner; the dialog adds none.
     expect(await screen.findByText("Published by the vault's owner")).toBeInTheDocument();
-    const before = asked();
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Delete note" }));
-    dialog = screen.getByRole("dialog", { name: "Delete plan?" });
-    expect(await within(dialog).findByText("inbox")).toBeInTheDocument();
-    expect(within(dialog).queryByText(withdraws)).toBeNull();
-    expect(asked()).toEqual(before);
-    expect(before).toEqual(["/api/vaults/Work/publications", `/api/publications${PLAN}`]);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Move to trash" }));
+    await waitFor(() => expect(deleted).toBe(1));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("goes to the vaults after deleting the only note of a folder", async () => {
+  it("goes to the vaults after trashing the only note of a folder", async () => {
     const lone = "/Work/inbox.md";
     noteApi({
       [`GET /api/notes${lone}`]: () => json(200, noteView(lone, "hello")),
@@ -400,10 +400,7 @@ describe("the note view", () => {
     const router = renderApp("/notes/Work/inbox.md");
     await screen.findByText("hello");
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Delete note" }));
-    const dialog = screen.getByRole("dialog", { name: "Delete inbox?" });
-    expect(await within(dialog).findByText("No other note links here.")).toBeInTheDocument();
-    await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Move to trash" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
     expect(useEditor.getState().recentPaths).toEqual([]);
   });
@@ -511,13 +508,17 @@ describe("the note view", () => {
     expect(fetch.mock.calls.some(([r]) => new URL(r.url).pathname === "/api/changes")).toBe(false);
   });
 
-  it("says so in the delete dialog when it couldn't check the links to the note", async () => {
-    noteApi({ [`GET /api/backlinks${PLAN}`]: () => json(500, {}) });
+  it("says so in the question when it couldn't check the links to the note", async () => {
+    noteApi({
+      [`GET /api/backlinks${PLAN}`]: () => json(500, {}),
+      "GET /api/vaults/Work/publications": () => json(200, { publications: [{ path: PLAN, snapshotAt: "2026-11-05T14:32:00Z", older: false, changedAt: null, publishedBy: "ada", link: null }], unpublishable: [] }),
+      "GET /api/publications/*": (r) => json(404, { error: `${new URL(r.url).pathname} is not published.` }),
+    });
     renderApp(planUrl);
     await screen.findByRole("heading", { name: "Goals" });
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Delete note" }));
-    const dialog = screen.getByRole("dialog", { name: "Delete plan?" });
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Move to trash…" }));
+    const dialog = screen.getByRole("dialog", { name: "Move plan to trash?" });
     expect(await within(dialog).findByText("Couldn't check which notes link here.")).toBeInTheDocument();
     expect(within(dialog).queryByText("No other note links here.")).not.toBeInTheDocument();
   });

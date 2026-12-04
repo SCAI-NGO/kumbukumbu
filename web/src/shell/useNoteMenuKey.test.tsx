@@ -138,7 +138,7 @@ describe("the note's menu from the keyboard", () => {
 
     // Nor over a dialog the menu opened.
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Delete note" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move…" }));
     await screen.findByRole("dialog");
     shiftF10();
     expect(pointMenu()).toBeNull();

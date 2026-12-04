@@ -26,14 +26,14 @@ describe("Copy file path", () => {
   it("copies the path with the vault", () => expect(filePathText("/SWE/Kumbu/Obsidian Parity/Obsidian Parity.md")).toBe("/SWE/Kumbu/Obsidian Parity/Obsidian Parity.md"));
 });
 
-describe("Copy link", () => {
+describe("Copy wiki link", () => {
   it("links by the bare name when no other note has it", () =>
     expect(wikiLinkText("/SWE/Kumbu/Obsidian Parity/Obsidian Parity.md", noteNames(tree(["/SWE/Kumbu/Obsidian Parity/Obsidian Parity.md", "/SWE/Obsidian Parity.png"])))).toBe("[[Obsidian Parity]]"));
 
   it("links by the path inside the vault when the name exists twice, ignoring case and NFC", () =>
     expect(wikiLinkText("/SWE/Kumbu/Gemüse.md", noteNames(tree(["/SWE/Kumbu/Gemüse.md", "/SWE/Home/GEMÜSE.md"])))).toBe("[[Kumbu/Gemüse]]"));
 
-  it("leaves Copy link out for a name a wikilink can't hold", () => {
+  it("leaves Copy wiki link out for a name a wikilink can't hold", () => {
     for (const c of ["#", "|", "^", "[", "]"]) expect(wikiLinkText(`/SWE/a${c}b.md`, noteNames(tree([`/SWE/a${c}b.md`])))).toBeNull();
   });
 
@@ -73,11 +73,11 @@ describe("the copy items", () => {
   it("offers a note all three, in order, each copying its own text", () => {
     const copy = vi.fn();
     const items = copyItems("/W/garden.md", noteNames(root), true, copy);
-    expect(items.map((i) => i.label)).toEqual(["Copy file path", "Copy link", "Copy markdown link"]);
+    expect(items.map((i) => i.label)).toEqual(["Copy wiki link", "Copy markdown link", "Copy file path"]);
     for (const item of items) item.onSelect();
-    expect(copy.mock.calls).toEqual([["/W/garden.md"], ["[[garden]]"], ["[garden](/garden.md)"]]);
+    expect(copy.mock.calls).toEqual([["[[garden]]"], ["[garden](/garden.md)"], ["/W/garden.md"]]);
   });
 
-  it("leaves Copy link out where there is none", () =>
-    expect(copyItems("/W/a#b.md", noteNames(tree(["/W/a#b.md"])), true, vi.fn()).map((i) => i.label)).toEqual(["Copy file path", "Copy markdown link"]));
+  it("leaves Copy wiki link out where there is none", () =>
+    expect(copyItems("/W/a#b.md", noteNames(tree(["/W/a#b.md"])), true, vi.fn()).map((i) => i.label)).toEqual(["Copy markdown link", "Copy file path"]));
 });

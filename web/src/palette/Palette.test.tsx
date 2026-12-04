@@ -465,7 +465,7 @@ describe("the note's actions", () => {
     await waitFor(() => expect(noteGroup()).toBeInTheDocument());
     // Before Commands.
     expect(within(palette()).getAllByRole("group").map((g) => g.getAttribute("aria-label"))[0]).toBe("Note");
-    expect(noteOptions()).toContain("Delete note, inbox");
+    expect(noteOptions()).toContain("Move to trash, inbox");
   });
 
   it("not_in_the_empty_palette", async () => {
@@ -491,30 +491,30 @@ describe("the note's actions", () => {
     await userEvent.type(field(), "note");
     await waitFor(() => expect(noteGroup()).toBeInTheDocument());
     // Placed with the note's title.
-    expect(noteOptions()).toEqual(expect.arrayContaining(["Delete note, inbox", "Add to favourites, inbox", "History, inbox", "Who wrote what, inbox", "Rename or move, inbox"]));
+    expect(noteOptions()).toEqual(expect.arrayContaining(["Move to trash, inbox", "Add to favourites, inbox", "History, inbox", "Who wrote what, inbox", "Rename or move…, inbox", "Flag, inbox"]));
   });
 
   it("no_star_and_ctrl_d_does_nothing", async () => {
     const { puts } = signedInApi();
     await openPalette();
-    await userEvent.type(field(), "delete note");
-    await waitFor(() => expect(highlighted()).toBe("Delete note, inbox"));
-    expect(within(within(palette()).getByRole("option", { name: "Delete note, inbox" })).queryByRole("button")).not.toBeInTheDocument();
+    await userEvent.type(field(), "move to trash");
+    await waitFor(() => expect(highlighted()).toBe("Move to trash, inbox"));
+    expect(within(within(palette()).getByRole("option", { name: "Move to trash, inbox" })).queryByRole("button")).not.toBeInTheDocument();
     const event = new KeyboardEvent("keydown", { key: "d", code: "KeyD", ctrlKey: true, bubbles: true, cancelable: true });
     act(() => void field().dispatchEvent(event));
     await act(async () => {});
     expect(puts).toEqual([]);
-    expect(highlighted()).toBe("Delete note, inbox");
+    expect(highlighted()).toBe("Move to trash, inbox");
   });
 
-  it("delete_note_asks_first", async () => {
+  it("move_to_trash_asks_nothing", async () => {
     const { fetch } = signedInApi();
     await openPalette();
-    await userEvent.type(field(), "delete note");
-    await waitFor(() => expect(highlighted()).toBe("Delete note, inbox"));
+    await userEvent.type(field(), "move to trash");
+    await waitFor(() => expect(highlighted()).toBe("Move to trash, inbox"));
     await userEvent.keyboard("{Enter}");
-    expect(await screen.findByRole("dialog", { name: "Delete inbox?" })).toBeInTheDocument();
-    expect(fetch.mock.calls.some(([r]) => (r as Request).method === "DELETE")).toBe(false);
+    await waitFor(() => expect(fetch.mock.calls.some(([r]) => (r as Request).method === "DELETE")).toBe(true));
+    expect(screen.queryByRole("dialog", { name: /inbox/ })).not.toBeInTheDocument();
   });
 
   it("the_note_title_finds_notes_not_its_actions", async () => {
@@ -529,7 +529,7 @@ describe("the note's actions", () => {
     signedInApi({ publish: true });
     await openPalette();
     await userEvent.type(field(), "no pub");
-    await waitFor(() => expect(highlighted()).toBe("Publish…, inbox"));
+    await waitFor(() => expect(noteOptions()).toContain("Publish…, inbox"));
   });
 
   it("find_in_note_leaves_the_focus_in_the_find_field", async () => {
@@ -551,10 +551,10 @@ describe("the note's actions", () => {
     await screen.findByRole("dialog", { name: "Console" }, { timeout: 5_000 });
     ctrlP();
     await screen.findByRole("dialog", { name: "Favourites and commands" });
-    await userEvent.type(field(), "delete note");
-    await waitFor(() => expect(highlighted()).toBe("Delete note, inbox"));
+    await userEvent.type(field(), "rename or move");
+    await waitFor(() => expect(highlighted()).toBe("Rename or move…, inbox"));
     await userEvent.keyboard("{Enter}");
-    const question = await screen.findByRole("dialog", { name: "Delete inbox?" });
+    const question = await screen.findByRole("dialog", { name: "Rename or move inbox" });
     expect(question.closest("[inert]")).toBeNull();
     await waitFor(() => expect(question.contains(document.activeElement)).toBe(true));
   });
@@ -579,10 +579,10 @@ describe("the note's actions", () => {
   it("the_palette_closes_before_the_action_runs", async () => {
     signedInApi();
     await openPalette();
-    await userEvent.type(field(), "delete note");
-    await waitFor(() => expect(highlighted()).toBe("Delete note, inbox"));
+    await userEvent.type(field(), "rename or move");
+    await waitFor(() => expect(highlighted()).toBe("Rename or move…, inbox"));
     await userEvent.keyboard("{Enter}");
-    const question = await screen.findByRole("dialog", { name: "Delete inbox?" });
+    const question = await screen.findByRole("dialog", { name: "Rename or move inbox" });
     expect(queryPalette()).not.toBeInTheDocument();
     await waitFor(() => expect(question.contains(document.activeElement)).toBe(true));
   });

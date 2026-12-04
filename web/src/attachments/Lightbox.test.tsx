@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { menuText } from "../test/menu";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -427,7 +428,7 @@ describe("Lightbox for a member", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument());
     expect(screen.queryByRole("button", { name: "Rename or move" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Actions for b.png" }));
-    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Download", "Copy link", "History"]);
+    expect(screen.getAllByRole("menuitem").map(menuText)).toEqual(["Download", "Copy link", "History"]);
   });
 
   it("attachment history shows 'another user', and no restore below write", async () => {

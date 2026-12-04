@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { menuText } from "../test/menu";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -196,7 +197,7 @@ describe("the calendar's week", () => {
     renderApp("/calendar/Work");
     await title();
     await userEvent.click(screen.getByRole("button", { name: "Later: Certificate" }));
-    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["+1 day", "+1 week", "Pick a date…"]);
+    expect(screen.getAllByRole("menuitem").map(menuText)).toEqual(["+1 day", "+1 week", "Pick a date…"]);
     await userEvent.click(screen.getByRole("menuitem", { name: "+1 day" }));
     await waitFor(async () =>
       expect(await bodies(fetch, "POST", "/api/vaults/Work/calendar/later")).toEqual([{ path: "/Work/Certificate.md", part: "postpone", step: "day" }]),

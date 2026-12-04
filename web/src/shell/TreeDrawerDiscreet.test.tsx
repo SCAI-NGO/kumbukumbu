@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { menuText } from "../test/menu";
 import { QueryClient } from "@tanstack/react-query";
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -43,7 +44,7 @@ async function openMenu(revealed: boolean) {
   await waitFor(() => expect(queryClient.getQueryState(["vaults"])).toMatchObject({ status: "success", fetchStatus: "idle" }));
   await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
   await userEvent.click(await within(drawer()).findByRole("button", { name: "Actions for Work" }));
-  return screen.getAllByRole("menuitem").map((i) => i.textContent);
+  return screen.getAllByRole("menuitem").map(menuText);
 }
 
 beforeEach(() => {

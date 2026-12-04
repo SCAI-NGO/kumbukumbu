@@ -286,7 +286,7 @@ describe("a checkpoint in the web app", () => {
       expect(clicked).toEqual(["/api/vaults/Work/checkpoints/before-cleanup/files/shots/a.png?download=1"]);
       expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Rename or move" })).toBeNull();
-      expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Copy wiki link" })).toBeNull();
 
       await userEvent.click(screen.getByRole("button", { name: "Next" }));
       expect(await screen.findByRole("heading", { name: "b.png" })).toBeInTheDocument();

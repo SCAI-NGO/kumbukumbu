@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { menuText } from "../test/menu";
 import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -301,7 +302,7 @@ describe("the toolbar", () => {
   it("the vault's menu keeps Calendar and Board, and offers Recent changes after the gallery", async () => {
     const router = await openDrawer({ root: withBoard });
     await userEvent.click(within(toolbar()).getByRole("button", { name: "Actions for Notes" }));
-    const items = screen.getAllByRole("menuitem").map((i) => i.textContent);
+    const items = screen.getAllByRole("menuitem").map(menuText);
     expect(items.slice(0, 4)).toEqual(["New note here", "New folder…", "Upload here", "Trash"]);
     expect(items).toEqual(expect.arrayContaining(["Calendar", "Board"]));
     expect(items.indexOf("Recent changes")).toBe(items.indexOf("Gallery") + 1);
@@ -359,7 +360,7 @@ describe("the toolbar where the row is narrow", () => {
     await openDrawer({ root: withBoard });
     expect(tools()).toEqual(["New note", "New folder", "Sort: Name, A to Z", "Reveal the open note", "Actions for Notes"]);
     await userEvent.click(within(toolbar()).getByRole("button", { name: "Actions for Notes" }));
-    const items = screen.getAllByRole("menuitem").map((i) => i.textContent);
+    const items = screen.getAllByRole("menuitem").map(menuText);
     // Calendar and Board are in the vault's menu already, so they aren't added twice.
     expect(items.slice(0, 4)).toEqual(["Upload", "Recent changes", "Find in this vault", "Collapse all"]);
     // Once each: Upload is the root's Upload here, Recent changes no longer further down.
@@ -444,7 +445,7 @@ describe("the tree's order", () => {
   it("Sort ▾ offers six orders, the one shown ticked, and names it", async () => {
     await openDrawer();
     await userEvent.click(sort());
-    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+    expect(screen.getAllByRole("menuitem").map(menuText)).toEqual([
       "Name, A to Z ✓",
       "Name, Z to A",
       "Modified, newest first",

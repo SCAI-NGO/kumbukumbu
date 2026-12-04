@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { menuText } from "../test/menu";
 import "fake-indexeddb/auto";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -1143,7 +1144,7 @@ describe("Named from its heading", () => {
   };
   const menuItems = async (u: ReturnType<typeof typist>, label: string) => {
     await u.click(screen.getByRole("button", { name: label }));
-    const items = screen.getAllByRole("menuitem").map((i) => i.textContent);
+    const items = screen.getAllByRole("menuitem").map(menuText);
     await u.keyboard("{Escape}");
     return items;
   };
@@ -1348,7 +1349,7 @@ describe("Named from its heading", () => {
     await wait(800);
     await u.click(screen.getByRole("button", { name: "Open file tree" }));
     await u.click(within(screen.getByRole("dialog", { name: "File tree" })).getByRole("button", { name: "Actions for Untitled" }));
-    await u.click(screen.getByRole("menuitem", { name: "Rename or move" }));
+    await u.click(screen.getByRole("menuitem", { name: "Rename or move…" }));
     const dialog = await screen.findByRole("dialog", { name: /Rename or move/ });
     await u.clear(within(dialog).getByLabelText("Name"));
     await u.type(within(dialog).getByLabelText("Name"), "Markt");
@@ -1391,15 +1392,15 @@ describe("Named from its heading", () => {
     await u.type(editorBox(), "Einkaufsliste");
     await read(u);
     await waitFor(() => expect(moves).toHaveLength(1));
-    expect(await menuItems(u, "Note actions")).not.toContain("Rename or move");
+    expect(await menuItems(u, "Note actions")).not.toContain("Rename or move…");
     await u.click(screen.getByRole("button", { name: "Open file tree" }));
-    expect(await menuItems(u, "Actions for Untitled")).not.toContain("Rename or move");
-    expect(await menuItems(u, "Actions for Beet")).toContain("Rename or move");
+    expect(await menuItems(u, "Actions for Untitled")).not.toContain("Rename or move…");
+    expect(await menuItems(u, "Actions for Beet")).toContain("Rename or move…");
 
     await act(async () => release());
     await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Home/Garden/Einkaufsliste.md"));
     await screen.findByRole("button", { name: "Actions for Einkaufsliste" });
-    expect(await menuItems(u, "Actions for Einkaufsliste")).toContain("Rename or move");
+    expect(await menuItems(u, "Actions for Einkaufsliste")).toContain("Rename or move…");
   });
 
   it("leaves it alone once the vault is only read", async () => {
@@ -1704,14 +1705,14 @@ describe("Offline in a vault this device doesn't keep", () => {
     expect(write).toBeDisabled();
     expect(write).toHaveAttribute("title", "Needs a connection");
     const bar = screen.getByRole("group", { name: "This note" });
-    for (const name of ["Rename or move", "Delete note"]) {
+    for (const name of ["Rename or move", "Move to trash"]) {
       expect(within(bar).getByRole("button", { name })).toBeDisabled();
       expect(within(bar).getByRole("button", { name })).toHaveAttribute("title", "Needs a connection");
     }
     expect(screen.getByRole("checkbox", { name: /write the roadmap/ })).toBeDisabled();
     expect(screen.getByText("write the roadmap")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
-    const item = screen.getByRole("menuitem", { name: /^Delete note/ });
+    const item = screen.getByRole("menuitem", { name: /^Move to trash/ });
     expect(item).toBeDisabled();
     expect(item).toHaveTextContent("Needs a connection");
     // Reading stays: what the copy can show is offered as before.
@@ -1769,7 +1770,7 @@ describe("Offline after a reload, in a vault kept here", () => {
     renderApp(planUrl);
     await screen.findByRole("button", { name: "Write" });
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
-    expect(screen.getByRole("menuitem", { name: "Delete note" })).toBeEnabled();
+    expect(screen.getByRole("menuitem", { name: "Move to trash" })).toBeEnabled();
     for (const name of ["Rename or move", "Flag"]) {
       const item = screen.getByRole("menuitem", { name: new RegExp(`^${name}`) });
       expect(item).toBeDisabled();
@@ -1778,13 +1779,12 @@ describe("Offline after a reload, in a vault kept here", () => {
     await userEvent.keyboard("{Escape}");
 
     const bar = screen.getByRole("group", { name: "This note" });
-    expect(within(bar).getByRole("button", { name: "Delete note" })).toBeEnabled();
+    expect(within(bar).getByRole("button", { name: "Move to trash" })).toBeEnabled();
     expect(within(bar).getByRole("button", { name: "Rename or move" })).toBeDisabled();
     expect(within(bar).getByRole("button", { name: "Rename or move" })).toHaveAttribute("title", "Needs a connection");
 
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Delete note" }));
-    await userEvent.click(within(await screen.findByRole("dialog", { name: "Delete plan?" })).getByRole("button", { name: "Delete" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Move to trash" }));
     await waitFor(() => expect(vaults.Work!.waiting()).toBe(1));
     expect(vaults.Work!.entry("projects/plan.md")?.local).toBeUndefined();
     expect(api.fetch.mock.calls.some(([r]) => (r as Request).method === "DELETE")).toBe(false);
@@ -1798,7 +1798,7 @@ describe("Offline after a reload, in a vault kept here", () => {
     expect(screen.getByRole("checkbox", { name: /write the roadmap/ })).toBeDisabled();
     expect(screen.queryByRole("group", { name: "This note" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
-    expect(screen.queryByRole("menuitem", { name: /^Delete note/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /^Move to trash/ })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: /^Rename or move/ })).toBeNull();
   });
 
@@ -1808,13 +1808,13 @@ describe("Offline after a reload, in a vault kept here", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Actions for plan" }));
   }
 
-  it("offers Delete note in the tree's row menu too, Rename or move dimmed with Needs a connection", async () => {
+  it("offers Move to trash in the tree's row menu too, Rename or move dimmed with Needs a connection", async () => {
     await reloadedOffline();
     editorApi([ok], undefined, unreadList);
     renderApp(planUrl);
     await screen.findByRole("button", { name: "Write" });
     await rowMenu();
-    expect(screen.getByRole("menuitem", { name: "Delete note" })).toBeEnabled();
+    expect(screen.getByRole("menuitem", { name: "Move to trash" })).toBeEnabled();
     const rename = screen.getByRole("menuitem", { name: /^Rename or move/ });
     expect(rename).toBeDisabled();
     expect(rename).toHaveTextContent("Needs a connection");
@@ -1827,7 +1827,7 @@ describe("Offline after a reload, in a vault kept here", () => {
     await screen.findByRole("button", { name: "Write" });
     await rowMenu();
     expect(screen.getByRole("menuitem", { name: "Copy file path" })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: /^Delete note/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /^Move to trash/ })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: /^Rename or move/ })).toBeNull();
   });
 
@@ -1849,7 +1849,7 @@ describe("Offline after a reload, in a vault kept here", () => {
     await screen.findByRole("button", { name: "Write" });
     expect(screen.queryByRole("group", { name: "This note" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
-    expect(screen.queryByRole("menuitem", { name: /^Delete note/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /^Move to trash/ })).toBeNull();
   });
 });
 
@@ -1871,8 +1871,8 @@ describe("Offline in a vault kept here, without a reload", () => {
     const bar = screen.getByRole("group", { name: "This note" });
     expect(within(bar).getByRole("button", { name: "Rename or move" })).toBeDisabled();
     expect(within(bar).getByRole("button", { name: "Rename or move" })).toHaveAttribute("title", "Needs a connection");
-    expect(within(bar).getByRole("button", { name: "Delete note" })).toBeEnabled();
-    expect(within(bar).getByRole("button", { name: "Delete note" })).toHaveAttribute("title", "Delete note");
+    expect(within(bar).getByRole("button", { name: "Move to trash" })).toBeEnabled();
+    expect(within(bar).getByRole("button", { name: "Move to trash" })).toHaveAttribute("title", "Move to trash");
   });
 });
 

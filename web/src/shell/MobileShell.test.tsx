@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { menuText } from "../test/menu";
 import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -755,10 +756,10 @@ describe("the shell", () => {
     renderApp("/notes/Home/garden.md");
     await screen.findByRole("heading", { name: "garden" });
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
-    const items = screen.getAllByRole("menuitem").map((i) => i.textContent);
-    expect(items.slice(items.indexOf("History") + 1, items.indexOf("History") + 7)).toEqual(["Who wrote what", "Start presentation…", "Open graph…", "Copy file path", "Copy link", "Copy markdown link"]);
+    const items = screen.getAllByRole("menuitem").map(menuText);
+    expect(items.slice(items.indexOf("History") + 1, items.indexOf("History") + 7)).toEqual(["Who wrote what", "Start presentation…", "Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path"]);
 
-    await userEvent.click(screen.getByRole("menuitem", { name: "Copy link" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Copy wiki link" }));
     expect(writeText).toHaveBeenCalledWith("[[garden]]");
     expect(await screen.findByText("Copied")).toBeInTheDocument();
 
@@ -785,13 +786,7 @@ describe("the shell", () => {
     renderApp("/notes/Home/garden.md");
     await screen.findByRole("heading", { name: "garden" });
     const bar = () => screen.getByRole("group", { name: "This note" });
-    expect(within(bar()).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Rename or move", "Delete note"]);
-
-    // Delete asks first.
-    await userEvent.click(within(bar()).getByRole("button", { name: "Delete note" }));
-    expect(await screen.findByRole("dialog", { name: "Delete garden?" })).toBeInTheDocument();
-    await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete garden?" })).not.toBeInTheDocument());
+    expect(within(bar()).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Rename or move", "Move to trash"]);
 
     await userEvent.click(within(bar()).getByRole("button", { name: "Rename or move" }));
     expect(await screen.findByRole("dialog", { name: /Rename or move garden/ })).toBeInTheDocument();
@@ -943,7 +938,7 @@ describe("vaults shared with the user", () => {
   const names = (list: HTMLElement) => within(list).getAllByRole("button").map((b) => b.textContent?.replace(/\d+ notes?$|Read only$/, ""));
   const menuItems = async (label: string, at = 0) => {
     await userEvent.click(within(drawer()).getAllByRole("button", { name: label })[at]);
-    const items = screen.getAllByRole("menuitem").map((i) => i.textContent);
+    const items = screen.getAllByRole("menuitem").map(menuText);
     await userEvent.keyboard("{Escape}");
     return items;
   };
@@ -1001,7 +996,7 @@ describe("vaults shared with the user", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
     // Copying writes nothing: the three copy items stay.
-    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Find in note", "History", "Who wrote what", "Start presentation…", "Open graph…", "Copy file path", "Copy link", "Copy markdown link"]);
+    expect(screen.getAllByRole("menuitem").map(menuText)).toEqual(["Find in note", "History", "Who wrote what", "Start presentation…", "Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path"]);
     await userEvent.keyboard("{Escape}");
     await userEvent.click(screen.getByRole("button", { name: "New" }));
     for (const item of screen.getAllByRole("menuitem")) expect(item).toBeDisabled();
@@ -1012,7 +1007,7 @@ describe("vaults shared with the user", () => {
     // Reading, the trash, activity, checkpoints, the calendar, the gallery, recent changes, pairing her own device, her side of the sharing, the export and leaving stay; nothing that writes, nor the owner's choices.
     expect(await menuItems("Actions for Rezepte")).toEqual(["Trash", "Activity", "Checkpoints", "Calendar", "Gallery", "Recent changes", "Connect Obsidian…", "Shared with you…", "Export as ZIP…", "Leave this vault…"]);
     expect(within(drawer()).queryByRole("button", { name: "Actions for Sweets" })).not.toBeInTheDocument();
-    expect(await menuItems("Actions for soup")).toEqual(["Open graph…", "Copy file path", "Copy link", "Copy markdown link"]);
+    expect(await menuItems("Actions for soup")).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path"]);
   });
 
   it("shows Board.md read-only below maintain", async () => {
@@ -1025,7 +1020,7 @@ describe("vaults shared with the user", () => {
     expect(screen.getByRole("button", { name: "Write" })).toHaveAttribute("title", sentence);
     expect(screen.getByText(sentence)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
-    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Find in note", "History", "Who wrote what", "Start presentation…", "Open graph…", "Copy file path", "Copy link", "Copy markdown link"]);
+    expect(screen.getAllByRole("menuitem").map(menuText)).toEqual(["Find in note", "History", "Who wrote what", "Start presentation…", "Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path"]);
     await userEvent.keyboard("{Escape}");
 
     await openDrawer();
@@ -1033,10 +1028,10 @@ describe("vaults shared with the user", () => {
     expect(await within(drawer()).findAllByRole("button", { name: "Board" })).toHaveLength(2);
     expect(within(within(drawer()).getByRole("group", { name: "Tools for this vault" })).getByRole("button", { name: "Board" })).toBeInTheDocument();
     // A note beside it can be changed; the board's definition and its folder can't, and the definition is only copied.
-    expect(await menuItems("Actions for plan")).toEqual(["Open graph…", "Copy file path", "Copy link", "Copy markdown link", "Rename or move", "Delete note", "Flag", "Add to calendar…"]);
+    expect(await menuItems("Actions for plan")).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path", "Rename or move…", "Add to calendar…", "Move to trash"]);
     expect(within(drawer()).getAllByRole("button", { name: "Actions for Board" })).toHaveLength(2);
     expect(await menuItems("Actions for Board")).toEqual(["New note here", "New folder…", "Upload here"]);
-    expect(await menuItems("Actions for Board", 1)).toEqual(["Open graph…", "Copy file path", "Copy link", "Copy markdown link"]);
+    expect(await menuItems("Actions for Board", 1)).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path"]);
     expect(await menuItems("Actions for garten")).toEqual(
       expect.arrayContaining(["New note here", "New folder…", "Upload here", "Trash", "Board", "Export as ZIP…"]),
     );
@@ -1114,8 +1109,8 @@ describe("vaults shared with the user", () => {
     expect(await within(drawer()).findAllByRole("button", { name: "Board" })).toHaveLength(2);
     expect(within(within(drawer()).getByRole("group", { name: "Tools for this vault" })).getByRole("button", { name: "Board" })).toBeInTheDocument();
     // The folder's menu, then the note's.
-    expect(await menuItems("Actions for Board")).toContain("Rename or move");
-    expect(await menuItems("Actions for Board", 1)).toEqual(["Open graph…", "Copy file path", "Copy link", "Copy markdown link", "Rename or move", "Delete note"]);
+    expect(await menuItems("Actions for Board")).toContain("Rename or move…");
+    expect(await menuItems("Actions for Board", 1)).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path", "Rename or move…", "Move to trash"]);
     const items = await menuItems("Actions for Beete");
     expect(items).toContain("Board");
     // A member may pair her own device; sharing and the embedding provider stay the owner's.
@@ -1147,7 +1142,7 @@ describe("vaults shared with the user", () => {
       });
     const noteMenu = async () => {
       await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
-      const items = screen.getAllByRole("menuitem").map((i) => i.textContent);
+      const items = screen.getAllByRole("menuitem").map(menuText);
       await userEvent.keyboard("{Escape}");
       return items;
     };
@@ -1294,14 +1289,14 @@ describe("the calendar in the note's menus", () => {
     });
   const dockItems = async () => {
     await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
-    const items = screen.getAllByRole("menuitem").map((i) => i.textContent);
+    const items = screen.getAllByRole("menuitem").map(menuText);
     await userEvent.keyboard("{Escape}");
     return items;
   };
   const treeItems = async (label: string) => {
     await userEvent.click(within(drawer()).getByRole("button", { name: label }));
     await waitFor(() => expect(screen.getAllByRole("menuitem").every((i) => !i.hasAttribute("disabled"))).toBe(true));
-    const items = screen.getAllByRole("menuitem").map((i) => i.textContent);
+    const items = screen.getAllByRole("menuitem").map(menuText);
     await userEvent.keyboard("{Escape}");
     return items;
   };
@@ -1386,7 +1381,7 @@ describe("Add property… in the note's menu", () => {
   }
   const noteMenu = async () => {
     await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
-    const items = screen.getAllByRole("menuitem").map((i) => i.textContent);
+    const items = screen.getAllByRole("menuitem").map(menuText);
     await userEvent.keyboard("{Escape}");
     return items;
   };

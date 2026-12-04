@@ -374,7 +374,9 @@ describe("Menu", () => {
       "—",
       "Move to trashDel",
     ]);
-    expect(screen.getByRole("menuitem", { name: /Move to trash/ })).toHaveClass("text-danger");
+    const trash = screen.getByRole("menuitem", { name: "Move to trash" });
+    expect(trash).toHaveClass("text-danger");
+    expect(trash).toHaveAttribute("aria-keyshortcuts", "Delete");
   });
 
   it("renders a row of its own, which may close the menu", async () => {
@@ -386,7 +388,7 @@ describe("Menu", () => {
       </Menu>,
     );
     await userEvent.click(screen.getByRole("button", { name: "Actions" }));
-    await userEvent.click(within(screen.getByRole("group", { name: "Flag" })).getByRole("button", { name: "Red flag" }));
+    await userEvent.click(screen.getByRole("button", { name: "Red flag" }));
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 });

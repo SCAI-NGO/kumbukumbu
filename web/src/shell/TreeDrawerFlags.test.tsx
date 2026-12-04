@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useEditor } from "../state/editor";
@@ -78,13 +78,13 @@ describe("flags in the tree", () => {
     expect(within(plan).getByRole("img", { name: "Unpublishable" })).toBeInTheDocument();
   });
 
-  it("a note's ⋯ → Flag opens the flag menu, and a choice is written", async () => {
+  it("a note's ⋯ shows its flag in the swatches, and one click on another writes it", async () => {
     const fetch = await openDrawer("owner", { "POST /api/vaults/Work/flag": () => json(200, { path: "/Work/plan.md", version: "v2", note: { flag: "yellow", inText: null, openTask: false, canWrite: true } }) });
     await userEvent.click(within(drawer()).getByRole("button", { name: "Actions for plan" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Flag" }));
-    const sheet = await screen.findByRole("dialog", { name: "Flag" });
-    await waitFor(() => expect(within(sheet).getByRole("button", { name: "Red" })).toHaveAttribute("aria-pressed", "true"));
-    await userEvent.click(within(sheet).getByRole("button", { name: "Yellow" }));
+    const swatches = within(screen.getByRole("menu")).getByRole("group", { name: "Flag" });
+    expect(within(swatches).getByRole("button", { name: "Red flag" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(within(swatches).getByRole("button", { name: "Yellow flag" }));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(await screen.findByRole("status", { name: "Flag changed" })).toHaveTextContent("Flagged Yellow · Undo");
     expect(await bodiesOf(fetch, "POST", "/api/vaults/Work/flag")).toEqual([{ path: "/Work/plan.md", flag: "yellow" }]);
   });
@@ -92,12 +92,12 @@ describe("flags in the tree", () => {
   it("no Flag for an attachment, nor for a member who may only read", async () => {
     await openDrawer();
     await userEvent.click(within(drawer()).getByRole("button", { name: "Actions for report.pdf" }));
-    expect(screen.queryByRole("menuitem", { name: "Flag" })).not.toBeInTheDocument();
+    expect(within(screen.getByRole("menu")).queryByRole("group", { name: "Flag" })).not.toBeInTheDocument();
     cleanup();
 
     await openDrawer("read");
     expect(within(drawer()).getByRole("button", { name: /^plan\s*Red flag$/ })).toBeInTheDocument();
     await userEvent.click(within(drawer()).getByRole("button", { name: "Actions for plan" }));
-    expect(screen.queryByRole("menuitem", { name: "Flag" })).not.toBeInTheDocument();
+    expect(within(screen.getByRole("menu")).queryByRole("group", { name: "Flag" })).not.toBeInTheDocument();
   });
 });

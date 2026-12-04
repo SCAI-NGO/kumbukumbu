@@ -21,6 +21,8 @@ export const shortcuts: Shortcut[] = [
   { id: "pane", group: "Layout", keys: ["Ctrl", "Alt", "← / →"], does: "Go to the left or right pane (split view)" },
   { id: "note-menu", group: "Notes", keys: ["Shift", "F10"], does: "Open the note's menu (or the menu key)" },
   { id: "row-menu", group: "Notes", keys: ["Shift", "F10"], does: "On a query's result row: open that note's menu" },
+  { id: "tree-rename", group: "Notes", keys: ["F2"], does: "Rename or move the note or file whose row has the focus in the tree" },
+  { id: "tree-trash", group: "Notes", keys: ["Del"], does: "Move the note or file whose row has the focus in the tree to the trash" },
   { id: "open-beside", group: "Notes", keys: ["Mod", "Alt", "Click"], does: "Open a link in the right pane (split view)" },
   { id: "done", group: "Notes", keys: ["Mod", "S"], does: "Save and leave Write mode" },
   { id: "edit-block", group: "Notes", keys: ["Alt", "Enter"], does: "Edit the table, formula or python block at the caret (Write mode)" },

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Brackets, Copy, Link } from "lucide-react";
+import { Brackets, File, Link } from "lucide-react";
 import { fileKindOfEntry, type TreeFolder } from "../api/notes";
 import { inVault, titleOf } from "../api/paths";
 import type { MenuItem } from "../components/Menu";
@@ -47,12 +47,12 @@ const encodeSegment = (segment: string) =>
 export const markdownLinkText = (path: string) =>
   `[${titleOf(path).replace(/[\\[\]()]/g, "\\$&")}](/${inVault(path).split("/").map(encodeSegment).join("/")})`;
 
-/** The copy entries of a file's menu, at any level: an attachment's path only, a note's link forms too. */
+/** The copy entries of a file's menu, at any level (UX package spec §1): a note's link forms first, then the path. */
 export function copyItems(path: string, names: NoteNames | undefined, note: boolean, copy: (text: string) => void): MenuItem[] {
   const link = note ? wikiLinkText(path, names) : null;
   return [
-    { label: "Copy file path", icon: Copy, onSelect: () => copy(filePathText(path)) },
-    ...(link ? [{ label: "Copy link", icon: Brackets, onSelect: () => copy(link) }] : []),
+    ...(link ? [{ label: "Copy wiki link", icon: Brackets, onSelect: () => copy(link) }] : []),
     ...(note ? [{ label: "Copy markdown link", icon: Link, onSelect: () => copy(markdownLinkText(path)) }] : []),
-  ];
+    { label: "Copy file path", icon: File, onSelect: () => copy(filePathText(path)) },
+  ].map((item) => ({ ...item, group: "copy" }));
 }

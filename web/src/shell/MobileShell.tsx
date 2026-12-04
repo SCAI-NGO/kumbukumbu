@@ -47,7 +47,8 @@ import SkillsNotice from "./SkillsNotice";
 import SharedBanner, { MemberNotices } from "./SharedBanner";
 import StorageNotice from "./StorageNotice";
 import TopBar, { graphToggleId, sidePanelToggleId, sidebarToggleId } from "./TopBar";
-import TreeDrawer, { sidebarId, type DeleteSubject, type VaultSheet } from "./TreeDrawer";
+import TreeDrawer, { sidebarId, type DeleteSubject, type OnFlag, type VaultSheet } from "./TreeDrawer";
+import { useMoveToTrash } from "./useMoveToTrash";
 import { useNoteActions } from "./useNoteActions";
 import { useNoteMenuKey } from "./useNoteMenuKey";
 import { startWrite } from "./ModeToggle";
@@ -282,6 +283,7 @@ export default function MobileShell() {
   /** The folder a new folder goes into, while its dialog is open. */
   const [folderDialog, setFolderDialog] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<DeleteSubject | null>(null);
+  const moveToTrash = useMoveToTrash(setDeleting, (p) => p === path || p === beside);
   const [moving, setMoving] = useState<MoveSubject | null>(null);
   /** The note whose date the date dialog gives or changes. */
   const [dating, setDating] = useState<string | null>(null);
@@ -488,7 +490,8 @@ export default function MobileShell() {
 
   // The note's ⋯ and the tree's share one flag menu, and its message outlives both.
   const flagging = useFlagging();
-  const noteActions = useNoteActions(focusedPath, { onMove: setMoving, onDelete: setDeleting, onDate: setDating, onFlag: flagging.open, onGraph: shownNote && (docked || mode === "read") ? openGraph : undefined });
+  const flag: OnFlag = (note, chosen) => (chosen === undefined ? flagging.open(note) : void flagging.pick(note, chosen));
+  const noteActions = useNoteActions(focusedPath, { onMove: setMoving, onDelete: moveToTrash, onDate: setDating, onFlag: flag, onGraph: shownNote && (docked || mode === "read") ? openGraph : undefined });
   const noteMenu = useNoteMenuKey(focusedPath);
   const openInPane = useOpenNote();
   const paneUrlOf = usePaneUrl();
@@ -545,7 +548,7 @@ export default function MobileShell() {
   /** What a pane needs of the shell: its dialogs, Split view in the left one's bar from 1280 px on, and its ✕. */
   const paneProps = (side: Side) => ({
     onMove: (path: string) => setMoving({ kind: "note", path }),
-    onDelete: (path: string) => setDeleting({ kind: "note", path }),
+    onDelete: (path: string) => void moveToTrash({ kind: "note", path }),
     onSplit: wide && side === "left" ? { on: split, toggle: toggleSplit } : null,
     onClose: () => void paneUrlOf.close(side),
     onSwap: split && side === "left" ? () => void swapPanes() : null,
@@ -576,7 +579,7 @@ export default function MobileShell() {
       )}
     </>
   );
-  const treeProps = { onNewNote: newNote, onNewFolder: setFolderDialog, onNewVault: () => setVaultDialog(true), onMove: setMoving, onDelete: setDeleting, onVaultSheet: setVaultSheet, onDate: setDating, onFlag: flagging.open, onGraph: openGraph };
+  const treeProps = { onNewNote: newNote, onNewFolder: setFolderDialog, onNewVault: () => setVaultDialog(true), onMove: setMoving, onDelete: moveToTrash, onVaultSheet: setVaultSheet, onDate: setDating, onFlag: flag, onGraph: openGraph };
 
   return (
     <div data-testid="shell" {...swipe} className="relative flex h-dvh flex-col overflow-hidden bg-bg">

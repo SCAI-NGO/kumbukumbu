@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { menuText } from "../test/menu";
 import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -62,7 +63,7 @@ describe("the vault's activity", () => {
     renderApp("/notes/Work/inbox.md");
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
     await userEvent.click(await screen.findByRole("button", { name: "Actions for Work" }));
-    const items = screen.getAllByRole("menuitem").map((i) => i.textContent);
+    const items = screen.getAllByRole("menuitem").map(menuText);
     expect(items.slice(items.indexOf("Trash"), items.indexOf("Trash") + 3)).toEqual(["Trash", "Activity", "Checkpoints"]);
   });
 

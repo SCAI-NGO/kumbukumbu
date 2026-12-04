@@ -330,7 +330,7 @@ describe("Ctrl+Shift+\\", () => {
   it("does nothing while a dialog is open", async () => {
     await open();
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Delete note" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move…" }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     press({ ctrlKey: true, key: "|", code: "Backslash" });
     expect(toggle()).toHaveAttribute("aria-expanded", "true");

@@ -56,6 +56,8 @@ import { useNoteEntry } from "../calendar/api";
 import { calendarItems, useRemoveFromCalendar, useTaskSwitch } from "../calendar/DateDialog";
 import Badge from "../calendar/Badge";
 import { useBadge } from "../calendar/useBadge";
+import type { FlagName } from "../flags/api";
+import { flagItem } from "../flags/flagItem";
 import { flaggable } from "../flags/FlagMenu";
 import FlagIcon from "../flags/FlagIcon";
 import VaultSwitcher from "./VaultSwitcher";
@@ -158,7 +160,7 @@ function folderItems(folder: TreeFolder, { onNewNote, onNewFolder, onMove, onRem
           ...(isPhone() ? [{ label: "Take photo", icon: Camera, onSelect: () => onPhoto(folder.path), needsConnection: true }] : []),
         ]
       : []),
-    ...(moves ? [{ label: "Rename or move", icon: FolderInput, onSelect: () => onMove({ kind: "folder", path: folder.path }), needsConnection: true }] : []),
+    ...(moves ? [{ label: "Rename or move…", icon: FolderInput, onSelect: () => onMove({ kind: "folder", path: folder.path }), needsConnection: true }] : []),
     ...(moves && folder.folders.length === 0 && folder.notes.length === 0
       ? [{ label: "Remove folder", icon: FolderMinus, onSelect: () => onRemove(folder.path), disabled: removing, needsConnection: true }]
       : []),
@@ -282,6 +284,15 @@ function FolderButton({
  * A note's entry shows the title, an attachment's its name with the icon of its kind; when that is cut off, the path
  * is what the tooltip tells (the title alone may repeat).
  */
+/** Opens the Flag dialog for a note, or, with a flag (`null` for No flag), sets it. */
+export type OnFlag = (path: string, flag?: FlagName | null) => void;
+
+/**
+ * Move to trash, without asking and with Undo (UX package spec §0.5); a published note asks first, as the trash can't
+ * give its link back, and so has the ellipsis (§0.3).
+ */
+export const trashItem = (asks: boolean, onSelect: () => void): MenuItem => ({ label: asks ? "Move to trash…" : "Move to trash", icon: Trash2, onSelect, hint: "Del", danger: true, group: "danger" });
+
 /** What a file row's "Delete" opens: a note's dialog, or an attachment's at the version the tree shows. */
 export type DeleteSubject = { kind: "note"; path: string } | { kind: "attachment"; path: string; version: string };
 
@@ -317,7 +328,7 @@ function FileMenu({
   onDate?: (path: string) => void;
   onRemoveDate(path: string): void;
   onTask(path: string, task: boolean): void;
-  onFlag?: (path: string) => void;
+  onFlag?: OnFlag;
   /** From 1280 px on: opens the note in the split view's right pane. */
   onOpenBeside?: (path: string) => void;
   onGraph?: (path: string) => void;
@@ -330,20 +341,21 @@ function FileMenu({
   // Whether the note has a date is asked for once its menu opens, not for every note in the tree.
   const [asked, setAsked] = useState(false);
   const dated = useNoteEntry(note ? path : null, asked && changes && !!onDate);
+  // The blocks of UX package spec §1: open, copy, organise, publish, and Move to trash last, alone and in red.
   const items: MenuItem[] = [
-    ...(note && onOpenBeside ? [{ label: "Open beside", icon: Columns2, onSelect: () => onOpenBeside(path) }] : []),
-    ...(note && onGraph ? [{ label: "Open graph…", icon: Waypoints, onSelect: () => onGraph(path) }] : []),
+    ...(note && onOpenBeside ? [{ label: "Open beside", icon: Columns2, onSelect: () => onOpenBeside(path), group: "open" }] : []),
+    ...(note && onGraph ? [{ label: "Open graph…", icon: Waypoints, onSelect: () => onGraph(path), group: "open" }] : []),
     ...copyItems(path, names, note, copy),
-    ...(changes && !renaming ? [{ label: "Rename or move", icon: FolderInput, onSelect: () => onMove({ kind: note ? "note" : "attachment", path }), needsConnection: true }] : []),
+    ...(changes && !renaming ? [{ label: "Rename or move…", icon: FolderInput, onSelect: () => onMove({ kind: note ? "note" : "attachment", path }), needsConnection: true, hint: "F2", group: "organise" }] : []),
+    ...(changes && note && onFlag && flaggable(path) ? [flagItem(row.flag, (flag) => onFlag(path, flag), () => onFlag(path))] : []),
+    ...(changes && note && onDate ? calendarItems(path, dated, onDate, onRemoveDate, onTask).map((item) => ({ ...item, group: "organise" })) : []),
     // An attachment can be marked too: a copy that holds it is then withdrawn (publish spec §3.6).
     ...entriesOf(publishing, path, note),
     ...(!changes
       ? []
       : note
-        ? [{ label: "Delete note", icon: Trash2, onSelect: () => onDelete({ kind: "note", path }) }]
-        : [{ label: "Delete", icon: Trash2, onSelect: () => version && onDelete({ kind: "attachment", path, version }), disabled: !version, needsConnection: true }]),
-    ...(changes && note && onFlag && flaggable(path) ? [{ label: "Flag", icon: Flag, onSelect: () => onFlag(path), needsConnection: true }] : []),
-    ...(changes && note && onDate ? calendarItems(path, dated, onDate, onRemoveDate, onTask) : []),
+        ? [trashItem(!!publishing?.published?.includes(path), () => onDelete({ kind: "note", path }))]
+        : [{ ...trashItem(false, () => version && onDelete({ kind: "attachment", path, version })), disabled: !version, needsConnection: true }]),
   ];
   return (
     <Menu label={`Actions for ${titleOf(path)}`} items={items} placement="below" className={menuButtonClass} onOpen={() => setAsked(true)}>
@@ -589,7 +601,7 @@ export default function TreeDrawer(props: {
   /** Add to calendar… and Edit date… of a note's menu. */
   onDate?: (path: string) => void;
   /** A note menu's Flag. */
-  onFlag?: (path: string) => void;
+  onFlag?: OnFlag;
   onGraph?: (path: string) => void;
 }) {
   const { docked = false, hidden = false, onNewNote, onNewFolder, onNewVault, onMove, onDelete, onVaultSheet, onDate, onFlag, onGraph } = props;
@@ -606,7 +618,8 @@ export default function TreeDrawer(props: {
   const queryPaths = useMemo(() => new Set(queryList?.map((q) => q.path)), [queryList]);
   // Offline the tree is the copy's. Where it has none (a vault not kept here, a discreet one too), the entries read
   // online before would lead nowhere: its line stands alone.
-  const notKept = useOffline() && tree.isError;
+  const offline = useOffline();
+  const notKept = offline && tree.isError;
   const navigate = useNavigate();
   const vaults = useVaults();
   const providers = useEmbeddingProviders();
@@ -847,6 +860,19 @@ export default function TreeDrawer(props: {
     ...(membership && activeVault ? [{ label: "Leave this vault…", icon: LogOut, onSelect: () => setLeaving({ vault: activeVault, membership }), needsConnection: true }] : []),
   ];
 
+  // F2 and Del on a file's row, as in file managers (UX package spec §10.1): Rename or move… and Move to trash, where
+  // its menu offers them. Not on the row's ⋯, whose keys are the menu's.
+  const fileKeys = (e: React.KeyboardEvent<HTMLLIElement>, row: Extract<Row, { kind: "note" }>) => {
+    if ((e.key !== "F2" && e.key !== "Delete") || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !(e.target as HTMLElement).hasAttribute("data-tree-row")) return;
+    const note = row.fileKind === "note";
+    if (!mayChange(level, row.path) || (offline && (e.key === "F2" || !note))) return;
+    e.preventDefault();
+    if (e.key === "F2") {
+      if (!useEditor.getState().renaming.includes(row.path)) onMove({ kind: note ? "note" : "attachment", path: row.path });
+    } else if (note) onDelete({ kind: "note", path: row.path });
+    else if (row.version) onDelete({ kind: "attachment", path: row.path, version: row.version });
+  };
+
   const style = { "--sidebar-width": `${sidebar.width}px` } as CSSProperties;
   const className = `relative flex h-full flex-col border-r border-line bg-surface ${resizing ? "select-none" : ""}`;
   // `data-autofocus` is for the drawer, a dialog that takes the focus in; the docked sidebar is a landmark beside the note.
@@ -911,7 +937,12 @@ export default function TreeDrawer(props: {
         {shownRoot && !notKept && (
           <ul>
             {rows(shownRoot, expanded).map((row) => (
-              <li key={row.kind === "folder" ? row.folder.path : row.path} className="flex items-center" style={{ paddingLeft: row.depth * 18 }}>
+              <li
+                key={row.kind === "folder" ? row.folder.path : row.path}
+                className="flex items-center"
+                style={{ paddingLeft: row.depth * 18 }}
+                onKeyDown={row.kind === "note" ? (e) => fileKeys(e, row) : undefined}
+              >
                 {row.kind === "folder" ? (
                   <>
                     <FolderButton
