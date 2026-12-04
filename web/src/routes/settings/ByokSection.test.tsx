@@ -54,7 +54,14 @@ describe("Settings, External: Semantic search with your own key", () => {
     expect(screen.queryByRole("region", { name: "Semantic search" })).not.toBeInTheDocument();
   });
 
-  it("saves a key, then offers to move the person's own vaults, all ticked", async () => {
+  it("says where the text of TensorX's vaults goes, in an info callout", async () => {
+    api(none);
+    renderApp("/settings/external/semantic-search");
+    const region = await section();
+    expect(within(region).getByRole("note")).toHaveTextContent("For those vaults, note text and searches go to TensorX, under your own contract with them.");
+  });
+
+  it("saves a key from its dialog, then offers to move the person's own vaults, all ticked", async () => {
     let view: unknown = none;
     const moved: string[] = [];
     api(view, {
@@ -71,13 +78,18 @@ describe("Settings, External: Semantic search with your own key", () => {
       },
     });
     renderApp("/settings/external/semantic-search");
-    const region = await section();
-    expect(region).toHaveTextContent("TensorX");
+    const key = within(await section()).getByRole("group", { name: "TensorX key" });
+    expect(key).toHaveTextContent("Not saved");
+    await userEvent.click(within(key).getByRole("button", { name: "Add a key…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a TensorX key" });
+    const field = within(dialog).getByLabelText("TensorX key");
+    expect(field).toHaveFocus();
     // With the spaces a paste may bring along: the key goes without them.
-    await userEvent.type(within(region).getByLabelText("TensorX key"), "  sk-test-key-abcd ");
-    await userEvent.click(within(region).getByRole("button", { name: "Save key" }));
+    await userEvent.type(field, "  sk-test-key-abcd ");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save key" }));
 
     const prompt = await screen.findByRole("dialog", { name: "Move these 2 vaults to TensorX too?" });
+    expect(screen.queryByRole("dialog", { name: "Add a TensorX key" })).not.toBeInTheDocument();
     // Own vaults only, not discreet ones, not those already on TensorX.
     const boxes = within(prompt).getAllByRole("checkbox");
     expect(boxes.map((b) => b.getAttribute("name"))).toEqual(["Work", "Diary"]);
@@ -87,7 +99,7 @@ describe("Settings, External: Semantic search with your own key", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /Move these/ })).not.toBeInTheDocument());
     expect(moved).toEqual(["Work"]);
-    expect(await within(region).findByText("TensorX key: saved, ends in …abcd")).toBeInTheDocument();
+    expect(await within(key).findByText("Saved · ends in …abcd")).toBeInTheDocument();
   });
 
   it("moves nothing on Not now", async () => {
@@ -95,24 +107,52 @@ describe("Settings, External: Semantic search with your own key", () => {
       "PUT /api/account/embeddings-key": () => json(200, saved),
     });
     renderApp("/settings/external/semantic-search");
-    const region = await section();
-    await userEvent.type(within(region).getByLabelText("TensorX key"), "sk-test-key-abcd");
-    await userEvent.click(within(region).getByRole("button", { name: "Save key" }));
+    await userEvent.click(within(await section()).getByRole("button", { name: "Add a key…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a TensorX key" });
+    await userEvent.type(within(dialog).getByLabelText("TensorX key"), "sk-test-key-abcd");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save key" }));
     await userEvent.click(within(await screen.findByRole("dialog", { name: /Move these/ })).getByRole("button", { name: "Not now" }));
     expect(fetch.mock.calls.some(([r]: [Request]) => r.method === "PUT" && r.url.includes("/api/vaults/"))).toBe(false);
   });
 
-  it("shows the server's sentence for a refused key", async () => {
+  it("shows the server's sentence for a refused key in the dialog", async () => {
     api(none, { "PUT /api/account/embeddings-key": () => json(400, { error: "TensorX refused this key." }) });
     renderApp("/settings/external/semantic-search");
-    const region = await section();
-    await userEvent.type(within(region).getByLabelText("TensorX key"), "sk-wrong-key-0000");
-    await userEvent.click(within(region).getByRole("button", { name: "Save key" }));
-    expect(await within(region).findByRole("alert")).toHaveTextContent("TensorX refused this key.");
+    await userEvent.click(within(await section()).getByRole("button", { name: "Add a key…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a TensorX key" });
+    await userEvent.type(within(dialog).getByLabelText("TensorX key"), "sk-wrong-key-0000");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save key" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("TensorX refused this key.");
   });
 
-  it("shows a saved key by its last four, says when TensorX refused it, and removes it", async () => {
+  it("shows a saved key as a row by its last four, says when TensorX refused it, and replaces it", async () => {
+    const bodies: unknown[] = [];
     let view: unknown = { ...saved, refusedAt: "2026-11-18T08:00:00Z" };
+    api(view, {
+      "GET /api/account/embeddings-key": () => json(200, view),
+      "PUT /api/account/embeddings-key": async (r) => {
+        bodies.push(await r.json());
+        view = { ...saved, last4: "wxyz" };
+        return json(200, view);
+      },
+    });
+    renderApp("/settings/external/semantic-search");
+    const key = within(await section()).getByRole("group", { name: "TensorX key" });
+    expect(await within(key).findByText("Saved · ends in …abcd")).toBeInTheDocument();
+    expect(key).toHaveTextContent("TensorX refused the key");
+    await userEvent.click(within(key).getByRole("button", { name: "Replace…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Replace the TensorX key" });
+    await userEvent.type(within(dialog).getByLabelText("TensorX key"), "sk-other-key-wxyz");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save key" }));
+    await waitFor(() => expect(bodies).toEqual([{ key: "sk-other-key-wxyz" }]));
+    // A replaced key asks nothing more: its vaults were chosen before.
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Replace the TensorX key" })).not.toBeInTheDocument());
+    expect(screen.queryByRole("dialog", { name: /Move these/ })).not.toBeInTheDocument();
+    expect(await within(key).findByText("Saved · ends in …wxyz")).toBeInTheDocument();
+  });
+
+  it("removes a key after a confirmation that says what happens to its vaults", async () => {
+    let view: unknown = saved;
     let removed = false;
     api(view, {
       "GET /api/account/embeddings-key": () => json(200, view),
@@ -123,15 +163,35 @@ describe("Settings, External: Semantic search with your own key", () => {
       },
     });
     renderApp("/settings/external/semantic-search");
-    const region = await section();
-    expect(await within(region).findByText("TensorX key: saved, ends in …abcd")).toBeInTheDocument();
-    expect(region).toHaveTextContent("TensorX refused the key");
-    expect(within(region).getByRole("button", { name: "Replace key" })).toBeInTheDocument();
-
-    await userEvent.click(within(region).getByRole("button", { name: "Remove key" }));
-    expect(region).toHaveTextContent("go back to this server");
-    await userEvent.click(within(region).getByRole("button", { name: "Remove" }));
+    const key = within(await section()).getByRole("group", { name: "TensorX key" });
+    const remove = within(key).getByRole("button", { name: "Remove…" });
+    expect(remove).toHaveClass("text-danger");
+    await userEvent.click(remove);
+    const ask = await screen.findByRole("alertdialog", { name: "Remove the TensorX key?" });
+    expect(ask).toHaveTextContent("Vaults using TensorX fall back to the built-in model and are re-indexed.");
+    await userEvent.click(within(ask).getByRole("button", { name: "Remove key" }));
     await waitFor(() => expect(removed).toBe(true));
-    expect(await within(region).findByLabelText("TensorX key")).toBeInTheDocument();
+    expect(await within(key).findByRole("button", { name: "Add a key…" })).toBeInTheDocument();
+  });
+
+  it("lists which model each of her own vaults uses, read-only, once there is a key", async () => {
+    api(saved);
+    renderApp("/settings/external/semantic-search");
+    const list = await within(await section()).findByRole("region", { name: "Which model each vault uses" });
+    const rows = within(list).getAllByRole("listitem");
+    // Her own vaults: one shared with her is its owner's to choose, a hidden discreet one isn't named.
+    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(["Work", "Diary", "Ideas"]);
+    expect(rows[0]).toHaveTextContent("Built-in");
+    expect(rows[2]).toHaveTextContent("TensorX");
+    for (const row of rows) expect(within(row).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("lists no models without a key while every vault uses the built-in one", async () => {
+    api(none, {
+      "GET /api/vaults": () => json(200, [{ name: "Work", notes: 3, embeddings: "internal", level: "owner" }]),
+    });
+    renderApp("/settings/external/semantic-search");
+    await within(await section()).findByText("Not saved");
+    expect(screen.queryByRole("region", { name: "Which model each vault uses" })).not.toBeInTheDocument();
   });
 });

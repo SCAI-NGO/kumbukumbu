@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { Globe, TriangleAlert, X } from "lucide-react";
+import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { HttpError } from "../../api/client";
 import { errorText } from "../../api/error-text";
@@ -20,17 +21,21 @@ import {
 } from "../../api/fetchSites";
 import { fetchLogUrl, myFetchesUrl } from "../../api/paths";
 import { sessionQuery } from "../../api/publications";
-import { Globe } from "lucide-react";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../../components/form";
 import type { DataItem } from "../../components/list/items";
 import { StatusPill } from "../../components/list/ListRow";
 import ListView from "../../components/list/ListView";
+import { useDialog } from "../../hooks/useDialog";
 import { Section } from "./Section";
 
 /** The most headers a site sends (§3.1). */
 const maxHeaders = 8;
 
 const textareaClass = `${inputClass.replace("h-12", "min-h-24")} py-2 font-mono`;
+/** Cancel and Save at their own width, right-aligned (UX package spec §11.8). */
+const saveButtonClass = primaryButtonClass.replace("w-full ", "").replace("min-h-12", "min-h-11");
+/** A caution in plain sight: yellow, not grey small print (§11.8). */
+const cautionClass = "flex gap-2 rounded-[12px] border border-warning/40 bg-warning/10 p-3 text-sm text-text";
 
 /** "Matches a.data.gv.at and b.c.data.gv.at, not data.gv.at" for a wildcard host (UX #6); nothing for another. */
 function matches(host: string): string | null {
@@ -62,22 +67,23 @@ function usage(site: FetchSiteView): string {
   return `${count}, last by ${site.lastApp}${site.lastVault ? ` in /${site.lastVault}` : ""}`;
 }
 
-type Opened = { site?: FetchSiteView; hosts: string; prefixes: string };
+type Opened = { site?: FetchSiteView; hosts: string[]; prefixes: string };
 
 /**
- * The form a link (§6.2) opens: its host, and its prefix where it parses; none for a host that doesn't, nor for a
+ * The dialog a link (§6.2) opens: its host, and its prefix where it parses; none for a host that doesn't, nor for a
  * wildcard: the server's refusals never link one, and a link that does may be an agent's way to every host under a
  * suffix anyone can register (audit 0.8.0, L8-16). She can still type one herself.
  */
 function linked(add: string | null, path: string | null): Opened | null {
   const host = parseHost(add ?? "");
-  return host && !host.startsWith("*.") ? { hosts: host, prefixes: parsePrefix(path ?? "") ?? "" } : null;
+  return host && !host.startsWith("*.") ? { hosts: [host], prefixes: parsePrefix(path ?? "") ?? "" } : null;
 }
 
 /**
- * Settings → "Fetching from the web" (named sources and curl design §6.1): the sites her agents may fetch from, each with
- * or without a key, and where the server offers it, any public site. Only where the server fetches at all. A link
- * (`?add=<host>&path=<prefix>`, §6.2, the way in from curl's refusal) opens the form filled in; nothing is saved until Save.
+ * Settings › External › Web fetching (UX package spec §11.8, named sources and curl design §6.1): the sites her agents
+ * may fetch from, each with or without a key, and where the server offers it, any public site. Only where the server
+ * fetches at all. Add and Edit open a dialog; a link (`?add=<host>&path=<prefix>`, §6.2, the way in from curl's refusal)
+ * opens it filled in, and nothing is saved until Save.
  */
 export default function Fetching() {
   const curl = useQuery({
@@ -92,19 +98,18 @@ export default function Fetching() {
   const path = params.get("path");
   const confirm = params.get("confirm");
   const [opened, setOpened] = useState<Opened | null>(() => linked(add, path));
-  // A link followed while the page is open (a refusal's link in a note, say) opens the form too.
+  // A link followed while the page is open (a refusal's link in a note, say) opens the dialog too.
   useEffect(() => {
     const target = linked(add, path);
     if (target) setOpened(target);
   }, [add, path]);
-  // Where focus goes back to once what held it is gone: the row's Edit that opened the form, or "Add a site…".
-  const [focus, setFocus] = useState<{ add: true } | { site: string } | null>(null);
+  const [refocus, setRefocus] = useState(false);
   const addId = `${headingId}-add`;
   const remove = useMutation({
     mutationFn: (site: FetchSiteView) => removeFetchSite(site.id),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: fetchSitesKey });
-      if (!opened) setFocus({ add: true });
+      setRefocus(true);
     },
   });
   const anyHost = useMutation({
@@ -113,22 +118,17 @@ export default function Fetching() {
   });
 
   const view = sites.data;
+  // The removed row and its question are gone: "Add a site…" takes the focus.
   useEffect(() => {
-    if (focus === null) return;
-    const target =
-      "add" in focus
-        ? document.getElementById(addId)
-        : [...document.querySelectorAll<HTMLElement>("[data-row]")].find((r) => r.getAttribute("aria-label") === focus.site)?.querySelector<HTMLElement>("[data-primary]");
-    if (!target) return;
-    target.focus();
-    setFocus(null);
-  }, [focus, opened, view, addId]);
+    if (!refocus) return;
+    document.getElementById(addId)?.focus();
+    setRefocus(false);
+  }, [refocus, view, addId]);
 
   const close = () => {
-    setFocus(opened?.site && view?.sites.some((s) => s.id === opened.site!.id) ? { site: titleOf(opened.site) } : { add: true });
     setOpened(null);
     if (params.has("add") || params.has("path")) {
-      // A confirmation the form was opened from stays, to be confirmed with the site now allowed.
+      // A confirmation the dialog was opened from stays, to be confirmed with the site now allowed.
       const kept = new URLSearchParams(params);
       kept.delete("add");
       kept.delete("path");
@@ -137,28 +137,37 @@ export default function Fetching() {
   };
 
   return (
-    <Section title="Fetching from the web">
-      <p className="rounded-[8px] bg-accent/10 px-2.5 py-1.5 text-xs text-text-body">
-        <span className="font-semibold">Preview.</span>{" "}
-        <a href="https://github.com/SCAI-NGO/kumbukumbu/issues" target="_blank" rel="noreferrer" className="text-accent-text underline underline-offset-[3px]">
-          Tell us what you use it for
-        </a>
-        .
-      </p>
-      <p className="text-text-body">Your agents can fetch data into your vaults with curl, from the sites you list here and no others.</p>
+    <Section
+      title="Fetching from the web"
+      aside={
+        <>
+          <span className="rounded-full bg-raised px-2.5 py-0.5 text-[12px] font-medium text-text-body">Preview</span>
+          <a
+            href="https://github.com/SCAI-NGO/kumbukumbu/issues"
+            target="_blank"
+            rel="noreferrer"
+            className="ml-auto text-sm text-accent-text underline underline-offset-[3px]"
+          >
+            Tell us what you use it for
+          </a>
+        </>
+      }
+    >
       <p className="text-text-body">
-        Allowing a site trusts it with whatever an agent of yours puts into a URL, <strong className="font-semibold text-warning">your notes included</strong>.
-      </p>
-      <p className="text-text-body">
-        Every fetch of your apps, into a vault or not:{" "}
+        Your agents can fetch data into your vaults with curl, from the sites you list here and no others. Every fetch of your apps, into a vault or not:{" "}
         <Link to={myFetchesUrl} className="text-accent underline">
           Fetch log, all vaults
         </Link>
       </p>
+      <p role="note" className={cautionClass}>
+        <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 flex-none text-warning" />
+        <span>
+          Allowing a site trusts it with whatever an agent of yours puts into a URL, <strong className="font-semibold">your notes included</strong>.
+        </span>
+      </p>
       {confirm && <SourceConfirm path={confirm} onDone={() => setParams({}, { replace: true })} />}
       {sites.isError && <FormError>{errorText(sites.error)}</FormError>}
       {view?.unopenable && <p className="text-text">Your saved sites can't be opened on this server any more; add them again.</p>}
-      {opened && <SiteForm key={opened.site?.id ?? `new:${opened.hosts}:${opened.prefixes}`} opened={opened} onDone={close} />}
       {remove.isError && <FormError>{errorText(remove.error)}</FormError>}
       {view && (
         <ListView
@@ -166,13 +175,11 @@ export default function Fetching() {
           things="sites"
           empty="The sites you allow appear here."
           action={
-            !opened && (
-              <button id={addId} type="button" onClick={() => setOpened({ hosts: "", prefixes: "" })} className={secondaryButtonClass}>
-                Add a site…
-              </button>
-            )
+            <button id={addId} type="button" onClick={() => setOpened({ hosts: [], prefixes: "" })} className={secondaryButtonClass}>
+              Add a site…
+            </button>
           }
-          items={view.sites.map((site) => siteItem(site, () => setOpened({ site, hosts: site.hosts.join("\n"), prefixes: site.prefixes.join("\n") }), () => remove.mutate(site)))}
+          items={view.sites.map((site) => siteItem(site, () => setOpened({ site, hosts: site.hosts, prefixes: site.prefixes.join("\n") }), () => remove.mutate(site)))}
         />
       )}
       {view?.anyHostOffered && (
@@ -194,6 +201,14 @@ export default function Fetching() {
           </p>
           {anyHost.isError && <FormError>{errorText(anyHost.error)}</FormError>}
         </div>
+      )}
+      {opened && (
+        <SiteDialog
+          key={opened.site?.id ?? `new:${opened.hosts.join(" ")}:${opened.prefixes}`}
+          opened={opened}
+          onDone={close}
+          fallback={() => document.getElementById(addId)}
+        />
       )}
     </Section>
   );
@@ -316,21 +331,22 @@ function SourceConfirm({ path, onDone }: { path: string; onDone(): void }) {
   );
 }
 
-const titleOf = (site: FetchSiteView) => site.hosts.join(", ");
+/** A site's name, else its hosts: the row's title (UX package spec §11.8). */
+const titleOf = (site: FetchSiteView) => site.label ?? site.hosts.join(", ");
 
 /**
- * A site as a row (UX package spec §10.5): its hosts in mono, its key as a badge by its last four, the usage line with
- * the fetch log of the last fetch's vault, Edit…, and the remove icon, confirmed in the row.
+ * A site as a row (UX package spec §10.5): its name, or its hosts in mono, its key as a badge by its last four, the usage
+ * line with the fetch log of the last fetch's vault, Edit…, and the remove icon, confirmed in the row.
  */
 function siteItem(site: FetchSiteView, onEdit: () => void, onRemove: () => void): DataItem {
   const wildcards = site.hosts.flatMap((h) => matches(h) ?? []);
   return {
     id: site.id,
     icon: Globe,
-    mono: true,
+    mono: !site.label,
     title: titleOf(site),
-    meta: [site.prefixes.join(" "), site.label ?? "", ...wildcards, usage(site)].filter(Boolean).join(" · "),
-    searchText: site.headers.map((h) => `${h.name} ${h.prefix}`).join(" "),
+    meta: [site.label ? site.hosts.join(", ") : "", site.prefixes.join(" "), ...wildcards, usage(site)].filter(Boolean).join(" · "),
+    searchText: [site.hosts.join(" "), ...site.headers.map((h) => `${h.name} ${h.prefix}`)].join(" "),
     // Her own entries there, which she may see in any vault she has (§6.1); the server names none she no longer has.
     ...(site.lastVault ? { link: { label: "Fetch log", to: fetchLogUrl(site.lastVault), ariaLabel: `Fetch log of /${site.lastVault}` } } : {}),
     badge: (
@@ -348,14 +364,14 @@ function siteItem(site: FetchSiteView, onEdit: () => void, onRemove: () => void)
     ),
     primaryAction: { label: "Edit…", onSelect: onEdit },
     removal: {
-      label: `Remove ${site.hosts[0]}`,
+      label: `Remove ${titleOf(site)}`,
       consequence: `Agents can no longer fetch from ${site.hosts.join(", ")}.${site.headers.length > 0 ? " The stored key is deleted." : ""} Named sources that use it point to this page again.`,
       run: onRemove,
     },
   };
 }
 
-/** A header in the form: `id` and `lastFour` for a saved one, whose value stays unless `replacing` brings a new one. */
+/** A header in the dialog: `id` and `lastFour` for a saved one, whose value stays unless `replacing` brings a new one. */
 type Row = {
   key: number;
   id?: string;
@@ -366,21 +382,33 @@ type Row = {
   replacing: boolean;
 };
 
+/**
+ * How the key is sent: as `Authorization: Bearer …`, as `Authorization: Basic …` made of a user name and password, or
+ * as headers of her own (up to eight, for a service that wants two). The server sends headers only; a key in the query
+ * would land in the fetch log's URLs.
+ */
+type Mode = "bearer" | "basic" | "custom";
+const MODES: [Mode, string][] = [
+  ["bearer", "Bearer token"],
+  ["custom", "Custom header"],
+  ["basic", "Basic auth"],
+];
+
 let nextKey = 0;
-const bearer = (): Row => ({
-  key: nextKey++,
-  name: "Authorization",
-  prefix: "Bearer",
-  value: "",
-  replacing: false,
-});
-const isBearer = (row: Row) => row.name.trim().toLowerCase() === "authorization" && row.prefix.trim() === "Bearer";
+const authRow = (scheme: string): Row => ({ key: nextKey++, name: "Authorization", prefix: scheme, value: "", replacing: false });
+const isAuth = (row: Row, scheme: string) => row.name.trim().toLowerCase() === "authorization" && row.prefix.trim() === scheme;
+const modeOf = (rows: Row[]): Mode =>
+  rows.length === 0 || (rows.length === 1 && isAuth(rows[0], "Bearer")) ? "bearer" : rows.length === 1 && isAuth(rows[0], "Basic") ? "basic" : "custom";
 const saved = (row: Row) => row.id !== undefined && !row.replacing;
+/** `user:password` in Base64, of its UTF-8 bytes, as RFC 7617 sends it. */
+const basicValue = (user: string, password: string) => btoa(String.fromCharCode(...new TextEncoder().encode(`${user}:${password}`)));
 const lines = (text: string) =>
   text
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean);
+/** Hosts as typed or pasted: one or several, apart by spaces, commas or lines. */
+const hostsIn = (text: string) => text.split(/[\s,]+/).filter(Boolean);
 
 /** The server's refusal of kept values that would go to a new host or port: the names of every header it asks for. */
 const valuesAgain = (error: unknown) => {
@@ -400,16 +428,20 @@ function fieldOf(error: unknown): "hosts" | "prefixes" | null {
 }
 
 /**
- * Add or Edit (§6.1): hosts, prefixes, label, and "Key or token (optional)" sent as `Authorization: Bearer …`; "Change
- * how it's sent" opens the header list. A saved value shows masked with Replace, never itself; an edit sends its id back.
+ * Add or Edit (§11.8, §6.1), as a dialog: the name first, the hosts as tokens, the paths behind a disclosure, then the
+ * key and how it is sent, the warning that the server's admin can read it, and what an agent sends, live. A saved value
+ * shows masked with Replace, never itself; an edit sends its id back.
  */
-function SiteForm({ opened, onDone }: { opened: Opened; onDone(): void }) {
+function SiteDialog({ opened, onDone, fallback }: { opened: Opened; onDone(): void; fallback(): HTMLElement | null }) {
   const id = useId();
+  const dialog = useDialog<HTMLFormElement>(onDone, fallback);
   const queryClient = useQueryClient();
   const site = opened.site;
-  const [hosts, setHosts] = useState(opened.hosts);
-  const [prefixes, setPrefixes] = useState(opened.prefixes);
   const [label, setLabel] = useState(site?.label ?? "");
+  const [hosts, setHosts] = useState<string[]>(opened.hosts);
+  const [draft, setDraft] = useState("");
+  const [prefixes, setPrefixes] = useState(opened.prefixes);
+  const [pathsOpen, setPathsOpen] = useState(opened.prefixes.trim() !== "");
   const [rows, setRows] = useState<Row[]>(() =>
     (site?.headers ?? []).map((h) => ({
       key: nextKey++,
@@ -421,12 +453,13 @@ function SiteForm({ opened, onDone }: { opened: Opened; onDone(): void }) {
       replacing: false,
     })),
   );
-  const [expanded, setExpanded] = useState(() => !(rows.length === 0 || (rows.length === 1 && isBearer(rows[0]))));
+  const [mode, setMode] = useState<Mode>(() => modeOf(rows));
+  const [basic, setBasic] = useState({ user: "", password: "" });
   const [valueError, setValueError] = useState<{
     keys: number[];
     text: string;
   } | null>(null);
-  const [focus, setFocus] = useState<string | null>(`${id}-hosts`);
+  const [focus, setFocus] = useState<string | null>(null);
   useEffect(() => {
     if (focus === null) return;
     document.getElementById(focus)?.focus();
@@ -435,22 +468,26 @@ function SiteForm({ opened, onDone }: { opened: Opened; onDone(): void }) {
 
   const valueId = (row: Row) => `${id}-value-${row.key}`;
   const nameId = (row: Row) => `${id}-name-${row.key}`;
+  const hostsId = `${id}-hosts`;
   const change = (key: number, patch: Partial<Row>) => setRows((before) => before.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const replace = (row: Row) => {
     change(row.key, { replacing: true });
     setFocus(valueId(row));
   };
+  /** The hosts to save: the tokens, and what is still in the field. */
+  const allHosts = [...new Set([...hosts, ...hostsIn(draft)])];
 
   const save = useMutation({
     mutationFn: (body: FetchSiteRequest) => (site ? editFetchSite(site.id, body) : addFetchSite(body)),
     onSuccess: async () => {
-      // A confirmation open beside the form shows the site it now runs with.
+      // A confirmation open beside the dialog shows the site it now runs with.
       await Promise.all([queryClient.invalidateQueries({ queryKey: fetchSitesKey }), queryClient.invalidateQueries({ queryKey: ["fetch-source"] })]);
       onDone();
     },
     onError: (error) => {
       const field = fieldOf(error);
-      if (field) return setFocus(`${id}-${field}`);
+      if (field === "prefixes") setPathsOpen(true);
+      if (field) return setFocus(field === "hosts" ? hostsId : `${id}-prefixes`);
       const names = valuesAgain(error).map((n) => n.toLowerCase());
       const asked = rows.filter((r) => names.includes(r.name.trim().toLowerCase()));
       if (asked.length === 0) return;
@@ -464,8 +501,10 @@ function SiteForm({ opened, onDone }: { opened: Opened; onDone(): void }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setValueError(null);
+    setHosts(allHosts);
+    setDraft("");
     save.mutate({
-      hosts: lines(hosts),
+      hosts: allHosts,
       prefixes: lines(prefixes),
       label: label.trim() || null,
       headers: sent.map((r) => ({
@@ -477,15 +516,39 @@ function SiteForm({ opened, onDone }: { opened: Opened; onDone(): void }) {
     });
   };
 
+  /** Another way of sending drops a key that was sent the old way; Custom header takes the headers as they are. */
+  const switchTo = (to: Mode) => {
+    setMode(to);
+    setValueError(null);
+    setBasic({ user: "", password: "" });
+    if (to === "custom") setRows((before) => (before.length > 0 ? before : [{ ...authRow(""), name: "" }]));
+    else if (modeOf(rows) !== to) setRows([]);
+  };
+  const setBasicPart = (patch: Partial<typeof basic>) => {
+    const next = { ...basic, ...patch };
+    setBasic(next);
+    const value = next.user || next.password ? basicValue(next.user, next.password) : "";
+    setRows((before) => (before.length > 0 ? before.map((r) => ({ ...r, value })) : [{ ...authRow("Basic"), value }]));
+  };
+  const addHosts = () => {
+    setHosts(allHosts);
+    setDraft("");
+  };
+  const onHostKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== "Enter") return;
+    // Enter adds the host; Save saves.
+    e.preventDefault();
+    addHosts();
+  };
+
   const fieldError = save.isError ? fieldOf(save.error) : null;
-  const wildcards = lines(hosts).flatMap((h) => matches(h) ?? []);
-  const first = lines(hosts)[0];
-  const title = site ? `Edit ${site.hosts[0]}` : "Add a site";
+  const wildcards = allHosts.flatMap((h) => matches(h) ?? []);
+  const first = allHosts[0];
+  const title = site ? `Edit ${titleOf(site)}` : "Add a site";
   const token = rows[0];
 
   /** The field for a header's new value; described by the server's error when it asked for this one again. */
-  const valueField = (row: Row | undefined, labelText: string) => {
-    const fieldId = row ? valueId(row) : `${id}-token`;
+  const valueField = (row: Row | undefined, labelText: string, onChange: (value: string) => void, fieldId = row ? valueId(row) : `${id}-token`) => {
     const error = row && valueError?.keys.includes(row.key) ? valueError.text : null;
     return (
       <div className="flex flex-col gap-1.5">
@@ -496,7 +559,7 @@ function SiteForm({ opened, onDone }: { opened: Opened; onDone(): void }) {
           id={fieldId}
           type="password"
           value={row?.value ?? ""}
-          onChange={(e) => (row ? change(row.key, { value: e.target.value }) : setRows([{ ...bearer(), value: e.target.value }]))}
+          onChange={(e) => onChange(e.target.value)}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${fieldId}-error` : undefined}
           autoComplete="off"
@@ -516,200 +579,287 @@ function SiteForm({ opened, onDone }: { opened: Opened; onDone(): void }) {
       </div>
     );
   };
+  /** A saved value: masked, with Replace, which opens the field for a new one. */
+  const kept = (row: Row, what: string, replaceLabel?: string) => (
+    <div className="flex flex-wrap items-center gap-2">
+      <p className="text-text">
+        {what} <span className="font-mono"><Masked lastFour={row.lastFour ?? ""} glyph="••••" /></span>
+      </p>
+      <button type="button" onClick={() => replace(row)} aria-label={replaceLabel} className={secondaryButtonClass}>
+        Replace
+      </button>
+    </div>
+  );
 
   return (
-    <form onSubmit={submit} aria-labelledby={`${id}-title`} className="flex flex-col gap-3 rounded-[12px] border border-line bg-surface-2 p-3">
-      <h4 id={`${id}-title`} className="font-semibold text-text">
-        {title}
-      </h4>
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={`${id}-hosts`} className={labelClass}>
-          Hosts
-        </label>
-        <textarea
-          id={`${id}-hosts`}
-          value={hosts}
-          onChange={(e) => setHosts(e.target.value)}
-          aria-invalid={fieldError === "hosts" ? true : undefined}
-          aria-describedby={`${id}-hosts-hint${wildcards.length > 0 ? ` ${id}-wildcards` : ""}${fieldError === "hosts" ? ` ${id}-hosts-error` : ""}`}
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          className={textareaClass}
-        />
-        {fieldError === "hosts" && <FieldError id={`${id}-hosts-error`} error={save.error} />}
-        <p id={`${id}-hosts-hint`} className="text-sm text-muted">
-          One per line: grafana.example.com, or *.example.com for its subdomains; :port if it isn't 443.
-        </p>
-        {wildcards.length > 0 && (
-          <ul id={`${id}-wildcards`} className="text-sm text-muted">
-            {wildcards.map((hint) => (
-              <li key={hint}>{hint}.</li>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-bg/80 p-4 sm:items-center">
+      <form
+        ref={dialog}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={`${id}-title`}
+        onSubmit={submit}
+        className="flex max-h-full w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-[14px] border border-line bg-surface-2 p-5"
+      >
+        <h2 id={`${id}-title`} className="text-lg font-bold break-words text-text">
+          {title}
+        </h2>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${id}-label`} className={labelClass}>
+            Name
+          </label>
+          <input
+            id={`${id}-label`}
+            data-autofocus
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            aria-describedby={`${id}-label-hint`}
+            autoComplete="off"
+            className={inputClass}
+          />
+          <p id={`${id}-label-hint`} className="text-sm text-muted">
+            The site's title in the list; without one, its hosts are.
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={hostsId} className={labelClass}>
+            Hosts
+          </label>
+          <ul aria-label="Hosts to fetch from" className="flex flex-wrap gap-1.5 empty:hidden">
+            {hosts.map((h) => (
+              <li key={h} className="flex items-center gap-1 rounded-full bg-raised py-0.5 pr-0.5 pl-3 text-sm text-text">
+                <span className="font-mono break-all">{h}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove host ${h}`}
+                  onClick={() => {
+                    setHosts((before) => before.filter((x) => x !== h));
+                    setFocus(hostsId);
+                  }}
+                  className="flex size-8 flex-none items-center justify-center rounded-full text-muted hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <X aria-hidden="true" className="size-4" />
+                </button>
+              </li>
             ))}
           </ul>
-        )}
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={`${id}-prefixes`} className={labelClass}>
-          Path prefixes (optional)
-        </label>
-        <textarea
-          id={`${id}-prefixes`}
-          value={prefixes}
-          onChange={(e) => setPrefixes(e.target.value)}
-          aria-invalid={fieldError === "prefixes" ? true : undefined}
-          aria-describedby={`${id}-prefixes-hint${fieldError === "prefixes" ? ` ${id}-prefixes-error` : ""}`}
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          className={textareaClass}
-        />
-        {fieldError === "prefixes" && <FieldError id={`${id}-prefixes-error`} error={save.error} />}
-        <p id={`${id}-prefixes-hint`} className="text-sm text-muted">
-          One per line, such as /api/v1/; none for the whole host. A prefix narrows what agents fetch, but the host is the boundary: allow only hosts you trust
-          as a whole.
-        </p>
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={`${id}-label`} className={labelClass}>
-          Label (optional)
-        </label>
-        <input id={`${id}-label`} value={label} onChange={(e) => setLabel(e.target.value)} autoComplete="off" className={inputClass} />
-      </div>
-
-      {!expanded ? (
-        <>
-          {token && saved(token) ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-text">
-                Key or token: <Masked lastFour={token.lastFour ?? ""} glyph="…" />
-              </p>
-              <button type="button" onClick={() => replace(token)} className={secondaryButtonClass}>
-                Replace the key
-              </button>
-            </div>
-          ) : (
-            valueField(token, "Key or token (optional)")
-          )}
-          <p className="text-sm text-muted">
-            Sent as Authorization: Bearer …. Never shown again and kept encrypted, but under the server's own key: in this preview, whoever runs this server can
-            read it. Save a key the site lets you limit and revoke. Kumbu² 1.0.0 changes this.
+          <input
+            id={hostsId}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={onHostKey}
+            onBlur={addHosts}
+            placeholder="grafana.example.com"
+            aria-invalid={fieldError === "hosts" ? true : undefined}
+            aria-describedby={`${id}-hosts-hint${wildcards.length > 0 ? ` ${id}-wildcards` : ""}${fieldError === "hosts" ? ` ${id}-hosts-error` : ""}`}
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            className={`${inputClass} font-mono`}
+          />
+          {fieldError === "hosts" && <FieldError id={`${id}-hosts-error`} error={save.error} />}
+          <p id={`${id}-hosts-hint`} className="text-sm text-muted">
+            Enter adds a host. <code className="font-mono">*.example.com</code> covers its subdomains · <code className="font-mono">:8080</code> if not 443
           </p>
-          <button
-            type="button"
-            onClick={() => {
-              const opening = rows.length > 0 ? rows : [bearer()];
-              setRows(opening);
-              setExpanded(true);
-              setFocus(nameId(opening[0]));
-            }}
-            className={`${secondaryButtonClass} self-start`}
-          >
-            Change how it's sent
-          </button>
-        </>
-      ) : (
+          {wildcards.length > 0 && (
+            <ul id={`${id}-wildcards`} className="text-sm text-muted">
+              {wildcards.map((hint) => (
+                <li key={hint}>{hint}.</li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <details open={pathsOpen} onToggle={(e) => setPathsOpen(e.currentTarget.open)} className="rounded-[10px] border border-line">
+          <summary className="flex min-h-11 cursor-pointer items-center px-3 text-text focus-visible:outline-2 focus-visible:outline-accent">Limit to paths</summary>
+          <div className="flex flex-col gap-1.5 px-3 pb-3">
+            <label htmlFor={`${id}-prefixes`} className={labelClass}>
+              Path prefixes
+            </label>
+            <textarea
+              id={`${id}-prefixes`}
+              value={prefixes}
+              onChange={(e) => setPrefixes(e.target.value)}
+              aria-invalid={fieldError === "prefixes" ? true : undefined}
+              aria-describedby={`${id}-prefixes-hint${fieldError === "prefixes" ? ` ${id}-prefixes-error` : ""}`}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              className={textareaClass}
+            />
+            {fieldError === "prefixes" && <FieldError id={`${id}-prefixes-error`} error={save.error} />}
+            <p id={`${id}-prefixes-hint`} className="text-sm text-muted">
+              One per line, such as /api/v1/; none for the whole host. A prefix narrows what agents fetch, but the host is the boundary: allow only hosts you
+              trust as a whole.
+            </p>
+          </div>
+        </details>
+
         <div className="flex flex-col gap-3">
-          {rows.map((row, i) => (
-            <fieldset key={row.key} className="flex flex-col gap-2 rounded-[10px] border border-line p-3">
-              <legend className="px-1 text-sm text-text">Header {i + 1}</legend>
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor={nameId(row)} className={labelClass}>
-                  Name
-                </label>
-                <input
-                  id={nameId(row)}
-                  value={row.name}
-                  onChange={(e) => change(row.key, { name: e.target.value })}
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  className={`${inputClass} font-mono`}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor={`${id}-prefix-${row.key}`} className={labelClass}>
-                  Prefix
-                </label>
-                <input
-                  id={`${id}-prefix-${row.key}`}
-                  value={row.prefix}
-                  onChange={(e) => change(row.key, { prefix: e.target.value })}
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  className={`${inputClass} font-mono`}
-                />
-              </div>
-              {saved(row) ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-text">
-                    Value: <Masked lastFour={row.lastFour ?? ""} glyph="…" />
-                  </p>
-                  <button type="button" onClick={() => replace(row)} className={secondaryButtonClass}>
-                    Replace the value of {row.name.trim() || `header ${i + 1}`}
-                  </button>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={`${id}-mode`} className={labelClass}>
+              How it's sent
+            </label>
+            <select id={`${id}-mode`} value={mode} onChange={(e) => switchTo(e.target.value as Mode)} className={inputClass}>
+              {MODES.map(([value, name]) => (
+                <option key={value} value={value}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </div>
+          {mode === "bearer" &&
+            (token && saved(token)
+              ? kept(token, "Key or token")
+              : valueField(token, "Key or token (optional)", (value) => (token ? change(token.key, { value }) : setRows([{ ...authRow("Bearer"), value }]))))}
+          {mode === "basic" &&
+            (token && saved(token) ? (
+              kept(token, "User name and password")
+            ) : (
+              <>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor={token ? valueId(token) : `${id}-user`} className={labelClass}>
+                    User name
+                  </label>
+                  <input
+                    id={token ? valueId(token) : `${id}-user`}
+                    value={basic.user}
+                    onChange={(e) => setBasicPart({ user: e.target.value })}
+                    aria-invalid={token && valueError?.keys.includes(token.key) ? true : undefined}
+                    aria-describedby={token && valueError?.keys.includes(token.key) ? `${id}-basic-error` : undefined}
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    data-1p-ignore="true"
+                    data-lpignore="true"
+                    data-bwignore="true"
+                    className={inputClass}
+                  />
                 </div>
-              ) : (
-                valueField(row, "Value")
-              )}
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor={`${id}-password`} className={labelClass}>
+                    Password
+                  </label>
+                  <input
+                    id={`${id}-password`}
+                    type="password"
+                    value={basic.password}
+                    onChange={(e) => setBasicPart({ password: e.target.value })}
+                    autoComplete="off"
+                    data-1p-ignore="true"
+                    data-lpignore="true"
+                    data-bwignore="true"
+                    className={inputClass}
+                  />
+                </div>
+                {token && valueError?.keys.includes(token.key) && (
+                  <p id={`${id}-basic-error`} role="alert" className="text-sm text-text">
+                    {valueError.text}
+                  </p>
+                )}
+              </>
+            ))}
+          {mode === "custom" && (
+            <>
+              {rows.map((row, i) => (
+                <fieldset key={row.key} className="flex flex-col gap-2 rounded-[10px] border border-line p-3">
+                  <legend className="px-1 text-sm text-text">Header {i + 1}</legend>
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor={nameId(row)} className={labelClass}>
+                      Name
+                    </label>
+                    <input
+                      id={nameId(row)}
+                      value={row.name}
+                      onChange={(e) => change(row.key, { name: e.target.value })}
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      className={`${inputClass} font-mono`}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor={`${id}-prefix-${row.key}`} className={labelClass}>
+                      Prefix
+                    </label>
+                    <input
+                      id={`${id}-prefix-${row.key}`}
+                      value={row.prefix}
+                      onChange={(e) => change(row.key, { prefix: e.target.value })}
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      className={`${inputClass} font-mono`}
+                    />
+                  </div>
+                  {saved(row)
+                    ? kept(row, "Value", `Replace the value of ${row.name.trim() || `header ${i + 1}`}`)
+                    : valueField(row, "Value", (value) => change(row.key, { value }))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRows((before) => before.filter((r) => r.key !== row.key));
+                      setFocus(`${id}-add-header`);
+                    }}
+                    className={`${secondaryButtonClass} self-start`}
+                  >
+                    Remove header {i + 1}
+                  </button>
+                </fieldset>
+              ))}
               <button
+                id={`${id}-add-header`}
                 type="button"
+                disabled={rows.length >= maxHeaders}
                 onClick={() => {
-                  setRows((before) => before.filter((r) => r.key !== row.key));
-                  setFocus(`${id}-add-header`);
+                  const row = { ...authRow(""), name: "" };
+                  setRows((before) => [...before, row]);
+                  setFocus(nameId(row));
                 }}
                 className={`${secondaryButtonClass} self-start`}
               >
-                Remove header {i + 1}
+                Add a header
               </button>
-            </fieldset>
-          ))}
-          <button
-            id={`${id}-add-header`}
-            type="button"
-            disabled={rows.length >= maxHeaders}
-            onClick={() => {
-              const row = { ...bearer(), name: "", prefix: "" };
-              setRows((before) => [...before, row]);
-              setFocus(nameId(row));
-            }}
-            className={`${secondaryButtonClass} self-start`}
-          >
-            Add a header
+            </>
+          )}
+          <p role="note" className={cautionClass}>
+            <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 flex-none text-warning" />
+            In this preview, whoever runs this server can read the key. Use one the site lets you limit and revoke. Kumbu² 1.0.0 changes this.
+          </p>
+        </div>
+
+        {first && (
+          <div role="group" aria-labelledby={`${id}-example`} className="flex flex-col gap-1">
+            <p id={`${id}-example`} className={labelClass}>
+              What an agent sends
+            </p>
+            <code className="text-sm break-all text-text-body">
+              curl
+              {sent.map((r) => (
+                <span key={r.key}>
+                  {` -H "${r.name.trim()}: ${r.prefix.trim() ? `${r.prefix.trim()} ` : ""}`}
+                  <Masked lastFour={r.value !== "" ? (r.value.length >= 8 ? r.value.slice(-4) : "") : (r.lastFour ?? "")} glyph="••••" />
+                  {`"`}
+                </span>
+              ))}
+              {` https://${first.replace(/^\*\./, "a.")}${lines(prefixes)[0] ?? "/"}…`}
+            </code>
+          </div>
+        )}
+
+        {save.isError && !valueError && !fieldError && <FormError>{errorText(save.error)}</FormError>}
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onDone} className={secondaryButtonClass}>
+            Cancel
+          </button>
+          <button type="submit" disabled={save.isPending} className={saveButtonClass}>
+            Save
           </button>
         </div>
-      )}
-
-      {first && (
-        <div role="group" aria-labelledby={`${id}-example`} className="flex flex-col gap-1">
-          <p id={`${id}-example`} className={labelClass}>
-            Resolved example
-          </p>
-          <code className="text-sm break-all text-text-body">
-            curl
-            {sent.map((r) => (
-              <span key={r.key}>
-                {` -H "${r.name.trim()}: ${r.prefix.trim() ? `${r.prefix.trim()} ` : ""}`}
-                <Masked lastFour={r.value !== "" ? (r.value.length >= 8 ? r.value.slice(-4) : "") : (r.lastFour ?? "")} glyph="••••" />
-                {`"`}
-              </span>
-            ))}
-            {` https://${first.replace(/^\*\./, "a.")}${lines(prefixes)[0] ?? "/"}…`}
-          </code>
-        </div>
-      )}
-
-      {save.isError && !valueError && !fieldError && <FormError>{errorText(save.error)}</FormError>}
-      <div className="flex gap-2">
-        <button type="button" onClick={onDone} className={secondaryButtonClass}>
-          Cancel
-        </button>
-        <button type="submit" disabled={save.isPending} className={primaryButtonClass}>
-          Save
-        </button>
-      </div>
-    </form>
+      </form>
+    </div>
   );
 }
 

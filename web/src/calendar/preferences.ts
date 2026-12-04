@@ -41,9 +41,12 @@ function zoneChanged(queryClient: QueryClient, view: CalendarPreferences) {
   for (const key of [["calendar"], ["whats-on"], ["note-entry"]]) void queryClient.invalidateQueries({ queryKey: key });
 }
 
+/** Settings saves as she clicks (UX package spec §11.7): one write after the other, so the last click is the one kept. */
+const scope = { id: "calendar-preferences" };
+
 export function useSetZone() {
   const queryClient = useQueryClient();
-  return useMutation({ mutationFn: (zone: string | null) => putZone(zone), onSuccess: (view) => zoneChanged(queryClient, view) });
+  return useMutation({ mutationFn: (zone: string | null) => putZone(zone), onSuccess: (view) => zoneChanged(queryClient, view), scope });
 }
 
 const putDays = (days: DayLevel[] | null) => call(untyped.PUT<CalendarPreferences>("/api/account/calendar", { body: { days } }));
@@ -51,7 +54,7 @@ const putDays = (days: DayLevel[] | null) => call(untyped.PUT<CalendarPreference
 /** The week is shaded by the client: no calendar view is asked again. */
 export function useSetDays() {
   const queryClient = useQueryClient();
-  return useMutation({ mutationFn: putDays, onSuccess: (view) => queryClient.setQueryData(queryKey, view) });
+  return useMutation({ mutationFn: putDays, onSuccess: (view) => queryClient.setQueryData(queryKey, view), scope });
 }
 
 type WeekInfo = { weekend?: number[] };
@@ -90,6 +93,17 @@ export function knownZones(): string[] | null {
 }
 
 export const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** A zone's offset now, as "UTC+09:00"; null for a name the browser doesn't know. */
+export function utcOffset(zone: string, at = new Date()): string | null {
+  try {
+    const name = new Intl.DateTimeFormat("en-GB", { timeZone: zone, timeZoneName: "longOffset" }).formatToParts(at).find((p) => p.type === "timeZoneName")?.value;
+    if (!name) return null;
+    return name === "GMT" ? "UTC+00:00" : name.replace("GMT", "UTC");
+  } catch {
+    return null;
+  }
+}
 
 /** Whose zone this page has preset already (or tried to): once per user and page load. */
 let presetFor: string | null = null;
