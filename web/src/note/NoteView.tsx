@@ -98,6 +98,9 @@ const OWN_CLICK = "a, button, input, label, select, summary, textarea, [role=but
 /** How long a plain click waits for a second one before it starts Write mode: a double click selects a word. */
 const DOUBLE_CLICK_MS = 200;
 
+/** What a formula wears for a moment once its LaTeX is copied. */
+const COPIED = ["rounded-[4px]", "outline-2", "outline-offset-2", "outline-accent"];
+
 /** How long the typing pauses before the live preview shows what was typed. */
 const PREVIEW_PAUSE_MS = 250;
 
@@ -546,7 +549,7 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
   );
 
   // A click on a formula of the note shown: its menu, Copy LaTeX and Edit, at the click.
-  const [formula, setFormula] = useState<{ latex: string; offset: number | null; at: MenuPoint } | null>(null);
+  const [formula, setFormula] = useState<{ latex: string; offset: number | null; at: MenuPoint; element: Element } | null>(null);
   const formulaClick = (e: MouseEvent) => {
     if (mode !== "read" || e.button !== 0 || !(e.target instanceof Element) || !article.current) return;
     const katex = e.target.closest(".katex");
@@ -557,14 +560,17 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
     e.preventDefault();
     const same = [...block.querySelectorAll(".katex")].filter((k) => k.querySelector('annotation[encoding="application/x-tex"]')?.textContent === latex);
     const offset = formulaOffset(content, Number(block.dataset.line), Number(block.dataset.lineEnd ?? block.dataset.line), latex, same.indexOf(katex));
-    setFormula({ latex, offset, at: { left: e.clientX, top: e.clientY } });
+    setFormula({ latex, offset, at: { left: e.clientX, top: e.clientY }, element: katex });
   };
-  const copyLatex = async (latex: string) => {
+  // The menu has closed by then: the formula itself is outlined for a moment, as a copy button shows its check.
+  const copyLatex = async (latex: string, element: Element) => {
     try {
       await navigator.clipboard.writeText(latex);
     } catch {
-      // The menu has closed; nothing copied leaves the clipboard as it was.
+      return;
     }
+    element.classList.add(...COPIED);
+    setTimeout(() => element.classList.remove(...COPIED), 1_500);
   };
 
   // Ctrl+E (Cmd+E) in Read mode: Write, the caret at the first block in view and that block where it was on screen.
@@ -968,7 +974,7 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
           at={formula.at}
           onClose={() => setFormula(null)}
           items={[
-            { label: "Copy LaTeX", icon: Copy, onSelect: () => void copyLatex(formula.latex) },
+            { label: "Copy LaTeX", icon: Copy, onSelect: () => void copyLatex(formula.latex, formula.element) },
             ...(readActions.onEdit && formula.offset !== null ? [{ label: "Edit formula", icon: Pencil, onSelect: () => readActions.onEdit!(formula.offset!, formula.at.top) }] : []),
           ]}
         />
