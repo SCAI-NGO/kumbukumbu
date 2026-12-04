@@ -495,11 +495,11 @@ describe("F10: after the end, nothing on screen names the discreet note", () => 
     await screen.findByText("Liebes Tagebuch.");
     await t.u.click(await screen.findByRole("button", { name: "Actions for Tagebuch" }));
     await t.u.click(screen.getByRole("menuitem", { name: "Share…" }));
-    await screen.findByRole("dialog", { name: "Who has access to Tagebuch" });
+    await screen.findByRole("dialog", { name: "Share Tagebuch" });
     await wait(t.until - Date.now() + 2_000);
     await waitFor(() => expect(t.router.state.location.pathname).toBe("/notes/Home/a.md"));
     await wait(2_000);
-    expect(screen.queryByRole("dialog", { name: /Who has access/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: /^Share / })).not.toBeInTheDocument();
   });
 
   it("a note of the hidden vault reached again later (a bookmark) says there is no such note, without its path", async () => {

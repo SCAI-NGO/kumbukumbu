@@ -11,7 +11,11 @@ import { useDialog } from "../hooks/useDialog";
 import { maintainClass, segmentClass } from "../routes/NewKeyDialog";
 import { maintainSentence } from "../routes/rights";
 
-const roleLabels: Record<Role, string> = { read: "Read", write: "Read and write", maintain: "Maintain" };
+// Write implies read (UX package spec §0.10).
+/** The primary button, neutral grey while it can't be pressed rather than a dimmed accent (UX package spec §6). */
+const createClass = primaryButtonClass.replace("disabled:opacity-40", "disabled:bg-raised disabled:text-dim");
+
+const roleLabels: Record<Role, string> = { read: "Read", write: "Write", maintain: "Maintain" };
 
 /** How long the link lasts: the server takes 1 to 30 days. */
 const expiries = [1, 7, 14, 30];
@@ -68,7 +72,7 @@ export default function ShareDialog({ vault, onClose }: { vault: string; onClose
         className="k-sheet flex max-h-full w-full max-w-md flex-col gap-4 overflow-y-auto rounded-t-[16px] border border-line bg-surface p-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:rounded-[16px]"
       >
         <h2 id={`${id}-title`} className="text-[22px] font-bold break-words text-text">
-          Share {vault}
+          Create invite link
         </h2>
         {link ? (
           <>
@@ -98,7 +102,7 @@ export default function ShareDialog({ vault, onClose }: { vault: string; onClose
         ) : asking ? (
           <form onSubmit={submit} className="flex flex-col gap-4" aria-busy={create.isPending}>
             <p className="text-text-body">
-              A link for <em>{label.trim()}</em> to {roleLabels[role].toLowerCase()}. Your password confirms it.
+              A link for <em>{label.trim()}</em> to {vault}, with {roleLabels[role]} access. Your password confirms it.
             </p>
             <PasswordField label="Your password" value={password} onChange={setPassword} autoComplete="current-password" />
             {create.isError && <FormError>{errorText(create.error)}</FormError>}
@@ -114,7 +118,7 @@ export default function ShareDialog({ vault, onClose }: { vault: string; onClose
               >
                 Back
               </button>
-              <button type="submit" disabled={password === "" || create.isPending} className={primaryButtonClass}>
+              <button type="submit" disabled={password === "" || create.isPending} className={createClass}>
                 Create link
               </button>
             </div>
@@ -167,7 +171,7 @@ export default function ShareDialog({ vault, onClose }: { vault: string; onClose
               <button type="button" onClick={onClose} className={secondaryButtonClass}>
                 Cancel
               </button>
-              <button type="submit" disabled={label.trim() === ""} className={primaryButtonClass}>
+              <button type="submit" disabled={label.trim() === ""} className={createClass}>
                 Continue
               </button>
             </div>

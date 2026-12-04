@@ -467,7 +467,7 @@ What to know when working with a share:
 
 ### Sharing and renaming a vault
 
-A vault's owner shares it from **Share…** in the vault's menu, with a link that works once. A member has one of three roles: `read`, `write` or `maintain`, which adds the board's columns and checkpoints. A member keeps a name of their own for the vault, and leaves through **Shared with you…** or **Leave this vault…**. Members' agents work through their own API keys or connections, which act at most at the member's role. Among members a writer is "another user"; the owner sees who wrote. What sharing does and doesn't protect against: `docs/security-architecture.md`.
+A vault's owner shares it from **Share…** in the vault's menu, with a link that works once (**Create invite link…**). Share lists the owner, then each member as a row with a role select that applies at once and a quiet icon that removes them after asking in the row; whoever opened a link that asks for confirmation is shown at the top, with **Let in** and **Decline**, and the open links are under Pending, each withdrawn with its ✕. After a removal, Share offers to re-encrypt the vault. A member has one of three roles: **Read**, **Write** (which includes reading) or **Maintain**, which adds the board's columns and checkpoints. A member keeps a name of their own for the vault, and leaves through **Shared with you…** or **Leave this vault…**. Members' agents work through their own API keys or connections, which act at most at the member's role. Among members a writer is "another user"; the owner sees who wrote. What sharing does and doesn't protect against: `docs/security-architecture.md`.
 
 A device on a shared vault needs the Obsidian plugin at 0.2.0 or newer.
 

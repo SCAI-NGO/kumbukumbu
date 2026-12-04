@@ -1092,7 +1092,7 @@ describe("vaults shared with the user", () => {
     await within(drawer()).findByText("zeta");
     await userEvent.click(within(drawer()).getByRole("button", { name: "Actions for Work" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Share…" }));
-    const dialog = await screen.findByRole("dialog", { name: "Who has access to Work" });
+    const dialog = await screen.findByRole("dialog", { name: "Share Work" });
     expect(await within(dialog).findByRole("listitem", { name: "Bob" })).toBeInTheDocument();
   });
 

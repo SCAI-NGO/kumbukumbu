@@ -99,7 +99,7 @@ describe("ShareDialog", () => {
     renderShare();
     const maintain = screen.getByRole("radio", { name: "Maintain" });
     expect(maintain.closest("label")).toHaveClass("text-warning");
-    expect(screen.getByRole("radio", { name: "Read and write" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Write" })).toBeChecked();
     expect(screen.queryByText(maintainSentence)).not.toBeInTheDocument();
     await userEvent.click(maintain);
     expect(screen.getByText(maintainSentence)).toHaveClass("text-warning");

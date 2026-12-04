@@ -5,11 +5,14 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import PasswordPrompt from "../components/PasswordPrompt";
 import { usePasswordPrompt } from "../state/passwordPrompt";
-import { fakeApi, json, noContent } from "../test/app";
+import { MemoryRouter } from "react-router-dom";
+import { useSession } from "../state/session";
+import { fakeApi, json, noContent, user } from "../test/app";
 import AccessList from "./AccessList";
 
 afterEach(() => {
   cleanup();
+  useSession.getState().reset();
   vi.unstubAllGlobals();
   act(() => usePasswordPrompt.getState().settle(false));
 });
@@ -38,48 +41,55 @@ function accessApi(extra: Parameters<typeof fakeApi>[0] = {}) {
 }
 
 function renderList() {
+  useSession.setState({ user });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <AccessList vault="Gartenarbeit" onClose={() => {}} />
-      <PasswordPrompt />
+      <MemoryRouter>
+        <AccessList vault="Gartenarbeit" onClose={() => {}} />
+        <PasswordPrompt />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
 
+const share = () => screen.findByRole("dialog", { name: "Share Gartenarbeit" });
 const bob = () => screen.findByRole("listitem", { name: "Bob" });
+const role = (row: HTMLElement, name = "Bob") => within(row).getByRole("combobox", { name: `Role of ${name}` });
 const requests = (fetch: ReturnType<typeof fakeApi>, method: string) => fetch.mock.calls.map(([r]) => r as Request).filter((r) => r.method === method);
 
-describe("AccessList", () => {
-  it("filters members by name and status", async () => {
-    members = [member(), member({ id: "m2", label: "Carol", status: "pending", redeemedAt: null })];
+describe("Share (UX package spec §6)", () => {
+  it("invites at the top, the owner first as a row, members with their role, and no Done", async () => {
+    members = [member(), member({ id: "m2", label: "Carol", status: "pending", redeemedAt: null, acceptedAt: null, expiresAt: new Date(Date.now() + 7 * 86_400_000 - 60_000).toISOString() })];
     accessApi();
     renderList();
-    await userEvent.click(await screen.findByRole("radio", { name: "Invited 1" }));
-    expect(screen.getAllByRole("listitem")).toHaveLength(1);
-    expect(screen.getByRole("listitem", { name: "Carol" })).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("radio", { name: /^All/ }));
-    await userEvent.type(screen.getByRole("searchbox", { name: "Filter by name" }), "bob");
-    expect(screen.getAllByRole("listitem")).toHaveLength(1);
-    expect(screen.getByRole("listitem", { name: "Bob" })).toBeInTheDocument();
+    const dialog = await share();
+    await waitFor(() => expect(dialog).toHaveTextContent("2 people · 1 pending"));
+    expect(dialog).toHaveTextContent("Invite someone with a link that expires.");
+    expect(within(dialog).getByRole("button", { name: "Create invite link…" })).toHaveFocus();
+    const rows = [...dialog.querySelectorAll<HTMLElement>("li[data-row]")];
+    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(["ada (you)", "Bob", "Link “Carol”"]);
+    expect(rows[0]).toHaveTextContent("Created this vault");
+    expect(rows[0]).toHaveTextContent("Owner");
+    expect(within(rows[0]).queryByRole("combobox")).not.toBeInTheDocument();
+    expect(within(rows[0]).queryByRole("button")).not.toBeInTheDocument();
+    expect(rows[1]).toHaveTextContent("Member since 30 Oct");
+    expect(within(rows[1]).getAllByRole("option").map((o) => o.textContent)).toEqual(["Read", "Write", "Maintain"]);
+    expect(within(dialog).getByRole("heading", { level: 3, name: "Pending" })).toBeInTheDocument();
+    expect(rows[2]).toHaveTextContent("Read · not opened yet · expires in 7 days");
+    // A short list needs no filter.
+    expect(within(dialog).queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Done" })).not.toBeInTheDocument();
+    expect(dialog).toHaveTextContent("Changes apply right away. Agents connect via Agent access…");
+    expect(within(dialog).getByRole("link", { name: "Agent access…" })).toHaveAttribute("href", "/settings/access/keys");
   });
 
-  it("does not open on the search box when members are listed", async () => {
-    members = [member()];
+  it("offers a search from nine people on", async () => {
+    members = Array.from({ length: 8 }, (_, i) => member({ id: `m${i}`, label: `Person ${i + 1}` }));
     accessApi();
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const view = (
-      <QueryClientProvider client={client}>
-        <AccessList vault="Gartenarbeit" onClose={() => {}} />
-      </QueryClientProvider>
-    );
-    // Warm cache: the members are there at once, so the dialog's initial focus is chosen with the filter present.
-    const first = render(view);
-    await bob();
-    first.unmount();
-    render(view);
-    expect(screen.getByRole("searchbox")).not.toHaveFocus();
-    expect(within(screen.getByRole("listitem", { name: "Bob" })).getByLabelText("Role")).toHaveFocus();
+    renderList();
+    const dialog = await share();
+    await userEvent.type(await within(dialog).findByRole("searchbox", { name: "Search people" }), "person 3");
+    expect([...dialog.querySelectorAll("li[data-row]")].map((r) => r.getAttribute("aria-label"))).toEqual(["Person 3"]);
   });
 
   it("raises a role after the password dialog", async () => {
@@ -95,24 +105,23 @@ describe("AccessList", () => {
       "POST /api/session/confirm": () => noContent(),
     });
     renderList();
-    await userEvent.selectOptions(within(await bob()).getByLabelText("Role"), "write");
+    await userEvent.selectOptions(role(await bob()), "write");
 
     const prompt = await screen.findByRole("alertdialog", { name: "Confirm your password" });
     await userEvent.type(within(prompt).getByLabelText("Your password"), "correct horse");
     await userEvent.click(within(prompt).getByRole("button", { name: "Confirm" }));
 
-    await waitFor(() => expect(within(screen.getByRole("listitem", { name: "Bob" })).getByLabelText("Role")).toHaveValue("write"));
+    await waitFor(() => expect(role(screen.getByRole("listitem", { name: "Bob" }))).toHaveValue("write"));
     const sent = requests(fetch, "PUT");
     expect(sent).toHaveLength(2);
     expect(await sent[1].json()).toEqual({ role: "write" });
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("choosing maintain asks for the password and a cancel leaves the role", async () => {
     members = [member()];
     const fetch = accessApi();
     renderList();
-    await userEvent.selectOptions(within(await bob()).getByLabelText("Role"), "maintain");
+    await userEvent.selectOptions(role(await bob()), "maintain");
 
     const dialog = await screen.findByRole("alertdialog", { name: "Let Bob maintain Gartenarbeit?" });
     expect(dialog).toHaveTextContent("Can change the vault's structure: the board's columns, checkpoints.");
@@ -121,14 +130,14 @@ describe("AccessList", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    expect(within(await bob()).getByLabelText("Role")).toHaveValue("read");
+    expect(role(await bob())).toHaveValue("read");
     expect(requests(fetch, "PUT")).toHaveLength(0);
     // Asked again, the field starts empty.
-    await userEvent.selectOptions(within(await bob()).getByLabelText("Role"), "maintain");
+    await userEvent.selectOptions(role(await bob()), "maintain");
     expect(within(await screen.findByRole("alertdialog")).getByLabelText("Your password")).toHaveValue("");
   });
 
-  it("raises to maintain with the password in the request, a wrong one changing nothing", async () => {
+  it("raises to maintain with the password in the request, a wrong one changing nothing, and shows maintain in the warning colour", async () => {
     members = [member()];
     let puts = 0;
     const fetch = accessApi({
@@ -139,46 +148,50 @@ describe("AccessList", () => {
       },
     });
     renderList();
-    await userEvent.selectOptions(within(await bob()).getByLabelText("Role"), "maintain");
+    await userEvent.selectOptions(role(await bob()), "maintain");
     const dialog = await screen.findByRole("alertdialog", { name: "Let Bob maintain Gartenarbeit?" });
 
     await userEvent.type(within(dialog).getByLabelText("Your password"), "not it");
     await userEvent.click(within(dialog).getByRole("button", { name: "Raise to maintain" }));
     expect(await within(dialog).findByText("The password is wrong.")).toBeInTheDocument();
-    expect(within(screen.getByRole("listitem", { name: "Bob" })).getByLabelText("Role")).toHaveValue("read");
+    expect(role(screen.getByRole("listitem", { name: "Bob" }))).toHaveValue("read");
 
     await userEvent.clear(within(dialog).getByLabelText("Your password"));
     await userEvent.type(within(dialog).getByLabelText("Your password"), "correct horse");
     await userEvent.click(within(dialog).getByRole("button", { name: "Raise to maintain" }));
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
-    await waitFor(() => expect(within(screen.getByRole("listitem", { name: "Bob" })).getByLabelText("Role")).toHaveValue("maintain"));
+    await waitFor(() => expect(role(screen.getByRole("listitem", { name: "Bob" }))).toHaveValue("maintain"));
+    expect(role(screen.getByRole("listitem", { name: "Bob" }))).toHaveClass("text-warning");
+    expect(role(screen.getByRole("listitem", { name: "Bob" }))).toHaveAttribute("title", "Can change the vault's structure: the board's columns, checkpoints.");
     const sent = requests(fetch, "PUT");
     expect(sent).toHaveLength(2);
     expect(await sent[1].json()).toEqual({ role: "maintain", password: "correct horse" });
-    // The password dialog of the window is never involved.
-    expect(screen.queryByRole("alertdialog", { name: "Confirm your password" })).not.toBeInTheDocument();
   });
 
-  it("confirms showing the username", async () => {
-    members = [member({ status: "pending", confirm: true, acceptedAt: null })];
+  it("lets in whoever opened a link, highlighted at the top with their username", async () => {
+    members = [member({ status: "pending", confirm: true, acceptedAt: null, role: "write" })];
     const fetch = accessApi({
       "GET /api/vaults/Gartenarbeit/memberships/m1": () =>
-        json(200, { id: "m1", label: "Bob", role: "read", status: "pending", confirm: true, expiresAt: null, redeemedAt: "2026-10-30T09:00:00Z", redeemer: { name: '"Bob Example"', username: "bob" } }),
+        json(200, { id: "m1", label: "Bob", role: "write", status: "pending", confirm: true, expiresAt: null, redeemedAt: "2026-10-30T09:00:00Z", redeemer: { name: '"Bob Example"', username: "bob.k" } }),
       "POST /api/vaults/Gartenarbeit/memberships/m1/confirm": () => {
-        members = [member()];
-        return json(200, { id: "m1", label: "Bob", role: "read", status: "active", confirm: true, expiresAt: null, redeemedAt: null, redeemer: null });
+        members = [member({ role: "write" })];
+        return json(200, { id: "m1", label: "Bob", role: "write", status: "active", confirm: true, expiresAt: null, redeemedAt: null, redeemer: null });
       },
     });
     renderList();
-    const item = await bob();
-    expect(await within(item).findByText((_, el) => el?.tagName === "P" && el.textContent === '"Bob Example" (username bob) accepted Bob\'s invitation — grant access?')).toBeInTheDocument();
-    await userEvent.click(within(item).getByRole("button", { name: "Grant access" }));
-    await waitFor(() => expect(within(screen.getByRole("listitem", { name: "Bob" })).getByLabelText("Role")).toBeInTheDocument());
+    const dialog = await share();
+    const block = await within(dialog).findByRole("list", { name: "Waiting for your OK" });
+    expect(await within(block).findByText("bob.k")).toHaveClass("font-mono");
+    expect(block).toHaveTextContent('bob.k ("Bob Example") opened your link “Bob”');
+    expect(block).toHaveTextContent("Wants Write access · waiting for your OK");
+    expect(dialog).toHaveTextContent("1 person · 1 pending");
+    await userEvent.click(within(block).getByRole("button", { name: "Let in" }));
+    await waitFor(() => expect(role(screen.getByRole("listitem", { name: "Bob" }))).toHaveValue("write"));
     expect(requests(fetch, "POST").map((r) => new URL(r.url).pathname)).toEqual(["/api/vaults/Gartenarbeit/memberships/m1/confirm"]);
   });
 
-  it("offers re-encryption after revoke, off by default, with its sentence", async () => {
+  it("removes a member after asking in the row, and offers the re-encryption then", async () => {
     members = [member({ role: "write" })];
     const fetch = accessApi({
       "POST /api/vaults/Gartenarbeit/memberships/m1/revoke": () => {
@@ -187,61 +200,39 @@ describe("AccessList", () => {
       },
     });
     renderList();
-    await userEvent.click(within(await bob()).getByRole("button", { name: "Revoke…" }));
-    const dialog = screen.getByRole("alertdialog", { name: "Revoke Bob's access to Gartenarbeit?" });
-    const rekey = within(dialog).getByRole("checkbox", { name: "Also re-encrypt this vault" });
-    expect(rekey).not.toBeChecked();
-    expect(rekey).toBeEnabled();
-    expect(rekey).toHaveAccessibleDescription(
+    await userEvent.click(within(await bob()).getByRole("button", { name: "Remove Bob" }));
+    const ask = within(await bob()).getByRole("group", { name: "Remove Bob from Gartenarbeit?" });
+    expect(ask).toHaveTextContent("Their access ends now. Their notes stay in the vault.");
+    expect(requests(fetch, "POST")).toHaveLength(0);
+    await userEvent.click(within(ask).getByRole("button", { name: "Remove Bob" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Bob's access is revoked.");
+    await waitFor(() => expect(screen.queryByRole("listitem", { name: "Bob" })).not.toBeInTheDocument());
+    const offer = screen.getByRole("region", { name: /^Bob left Gartenarbeit/ });
+    expect(within(offer).getByRole("button", { name: "Re-encrypt Gartenarbeit…" })).toHaveAccessibleDescription(
       "Only needed if Bob could get hold of an old backup of this server. It doesn't help if Bob can also change this server's database. Everyone's app connections and keys for this vault stop working and need to be set up again.",
     );
-    // Off, it asks for no password and runs nothing but the revoke.
-    expect(within(dialog).queryByLabelText("Your password")).not.toBeInTheDocument();
-    await userEvent.click(within(dialog).getByRole("button", { name: "Revoke" }));
-
-    expect(await screen.findByText("Gartenarbeit isn't shared with anyone.")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Bob's access is revoked.");
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(requests(fetch, "POST").map((r) => new URL(r.url).pathname)).toEqual(["/api/vaults/Gartenarbeit/memberships/m1/revoke"]);
   });
 
-  it("re-encrypts once the revoke is done, the password checked before anything", async () => {
-    members = [member({ role: "write" })];
-    let confirms = 0;
-    const fetch = accessApi({
-      "POST /api/session/confirm": () => (confirms++ === 0 ? json(400, { error: "The password is wrong." }) : noContent()),
-      "POST /api/vaults/Gartenarbeit/memberships/m1/revoke": () => {
-        members = [];
-        return noContent();
-      },
-      "POST /api/vaults/Gartenarbeit/rekey": () => json(200, { documents: 3, damaged: 0, revokedApiKeys: 0, disconnectedApps: 0 }),
-    });
+  it("says what a member connected, in the row and in the removal's consequence", async () => {
+    members = [
+      member({
+        credentials: [
+          { name: "Claude", kind: "connection", lastUsedAt: "2026-10-31T08:15:00Z" },
+          { name: "Laptop", kind: "key", lastUsedAt: null },
+          { name: "Phone", kind: "key", lastUsedAt: null },
+        ],
+      }),
+    ];
+    accessApi();
     renderList();
-    await userEvent.click(within(await bob()).getByRole("button", { name: "Revoke…" }));
-    const dialog = screen.getByRole("alertdialog", { name: "Revoke Bob's access to Gartenarbeit?" });
-    await userEvent.click(within(dialog).getByRole("checkbox", { name: "Also re-encrypt this vault" }));
-    expect(within(dialog).getByRole("button", { name: "Revoke" })).toBeDisabled();
-
-    // A wrong password revokes nothing.
-    await userEvent.type(within(dialog).getByLabelText("Your password"), "not it");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Revoke" }));
-    expect(await within(dialog).findByText("The password is wrong.")).toBeInTheDocument();
-    expect(requests(fetch, "POST").map((r) => new URL(r.url).pathname)).toEqual(["/api/session/confirm"]);
-
-    await userEvent.clear(within(dialog).getByLabelText("Your password"));
-    await userEvent.type(within(dialog).getByLabelText("Your password"), "correct horse");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Revoke" }));
-
-    expect(await screen.findByRole("status")).toHaveTextContent("Bob's access is revoked, and Gartenarbeit is re-encrypted.");
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    const sent = requests(fetch, "POST");
-    expect(sent.map((r) => new URL(r.url).pathname)).toEqual([
-      "/api/session/confirm",
-      "/api/session/confirm",
-      "/api/vaults/Gartenarbeit/memberships/m1/revoke",
-      "/api/vaults/Gartenarbeit/rekey",
-    ]);
-    expect(await sent[3].json()).toEqual({ password: "correct horse" });
+    const row = await bob();
+    expect(row).toHaveTextContent("Member since 30 Oct · 1 app and 2 API keys");
+    await userEvent.click(within(row).getByRole("button", { name: "Remove Bob" }));
+    expect(within(row).getByRole("group", { name: "Remove Bob from Gartenarbeit?" })).toHaveTextContent(
+      "Their access ends now, and their 1 app and 2 API keys for this vault stop working.",
+    );
   });
 
   it("offers the owner re-encryption after a member left, and runs nothing until she asks", async () => {
@@ -259,9 +250,6 @@ describe("AccessList", () => {
     renderList();
     const offer = await screen.findByRole("region", { name: /^Bob left Gartenarbeit 31 Oct 2026/ });
     const button = within(offer).getByRole("button", { name: "Re-encrypt Gartenarbeit…" });
-    expect(button).toHaveAccessibleDescription(
-      "Only needed if Bob could get hold of an old backup of this server. It doesn't help if Bob can also change this server's database. Everyone's app connections and keys for this vault stop working and need to be set up again.",
-    );
     expect(requests(fetch, "POST")).toHaveLength(0);
 
     await userEvent.click(button);
@@ -269,37 +257,13 @@ describe("AccessList", () => {
     await userEvent.click(within(offer).getByRole("button", { name: "Re-encrypt vault" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent("Gartenarbeit is re-encrypted.");
-    await waitFor(() => expect(screen.queryByRole("region")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("region", { name: /left Gartenarbeit/ })).not.toBeInTheDocument());
     expect(requests(fetch, "POST").map((r) => new URL(r.url).pathname)).toEqual(["/api/session/confirm", "/api/vaults/Gartenarbeit/rekey"]);
   });
 
-  it("lists a member's keys, apps and WebDAV shares with their last use on this vault, and maintain in the warning colour", async () => {
+  it("withdraws an open link with its ✕, and declines whoever opened another", async () => {
     members = [
-      member({
-        role: "maintain",
-        credentials: [
-          { name: "Claude", kind: "connection", lastUsedAt: "2026-10-31T08:15:00Z" },
-          { name: "Laptop", kind: "key", lastUsedAt: null },
-          { name: "Work PC (dav)", kind: "share", lastUsedAt: null },
-        ],
-      }),
-    ];
-    accessApi();
-    renderList();
-    const item = await bob();
-    const list = within(item).getByRole("list", { name: "Keys and apps of Bob" });
-    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      expect.stringMatching(/^Claude · App · last used here 31 Oct 2026/),
-      "Laptop · API key · not used here yet",
-      "Work PC (dav) · WebDAV share · not used here yet",
-    ]);
-    expect(within(item).getByLabelText("Role")).toHaveClass("text-warning");
-    expect(within(item).getByText("Can change the vault's structure: the board's columns, checkpoints.")).toHaveClass("text-warning");
-  });
-
-  it("withdraws an open invitation, and declines a redeemer", async () => {
-    members = [
-      member({ status: "pending", acceptedAt: null, redeemedAt: null, expiresAt: "2026-11-07T09:00:00Z" }),
+      member({ status: "pending", acceptedAt: null, redeemedAt: null, expiresAt: "2099-11-07T09:00:00Z" }),
       member({ id: "m2", label: "Carol", status: "pending", confirm: true, acceptedAt: null }),
     ];
     const fetch = accessApi({
@@ -309,9 +273,8 @@ describe("AccessList", () => {
       "POST /api/vaults/Gartenarbeit/memberships/m2/decline": () => noContent(),
     });
     renderList();
-    const invited = await bob();
-    expect(invited).toHaveTextContent(/Invited as Read; the link works until 7 Nov 2026/);
-    await userEvent.click(within(invited).getByRole("button", { name: "Withdraw" }));
+    const link = await screen.findByRole("listitem", { name: "Link “Bob”" });
+    await userEvent.click(within(link).getByRole("button", { name: "Withdraw the link for Bob" }));
     const carol = screen.getByRole("listitem", { name: "Carol" });
     expect(await within(carol).findByText("mallory")).toBeInTheDocument();
     await userEvent.click(within(carol).getByRole("button", { name: "Decline" }));
@@ -320,7 +283,7 @@ describe("AccessList", () => {
     expect(new URL(requests(fetch, "POST")[0].url).pathname).toBe("/api/vaults/Gartenarbeit/memberships/m2/decline");
   });
 
-  it("closing the invitation dialog shows the list, updated", async () => {
+  it("closing the invite dialog shows the list, updated", async () => {
     members = [];
     accessApi({
       "POST /api/vaults/Gartenarbeit/invitations": () => {
@@ -332,32 +295,33 @@ describe("AccessList", () => {
         json(200, { id: "m1", label: "Bob", role: "read", status: "pending", confirm: true, expiresAt: null, redeemedAt: "2026-10-30T09:00:00Z", redeemer: { name: '"Bob"', username: "bob" } }),
     });
     renderList();
-    expect(await screen.findByText("Gartenarbeit isn't shared with anyone.")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Invite someone…" }));
+    await screen.findByRole("listitem", { name: "ada (you)" });
+    await userEvent.click(screen.getByRole("button", { name: "Create invite link…" }));
+    const invite = screen.getByRole("dialog", { name: "Create invite link" });
+    expect(within(invite).getByRole("button", { name: "Continue" })).toHaveClass("disabled:bg-raised");
     await userEvent.type(screen.getByLabelText("Who it is for"), "Bob");
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
     await userEvent.type(screen.getByLabelText("Your password"), "correct horse");
     await userEvent.click(screen.getByRole("button", { name: "Create link" }));
-    const share = await screen.findByRole("dialog", { name: "Share Gartenarbeit" });
+    await within(invite).findByRole("button", { name: "Copy link" });
     await new Promise((resolve) => setTimeout(resolve, 20));
-    await userEvent.click(within(share).getByRole("button", { name: "Done" }));
-    expect(await bob()).toHaveTextContent(/accepted|Grant access/);
-    expect(screen.queryByText("Gartenarbeit isn't shared with anyone.")).not.toBeInTheDocument();
+    await userEvent.click(within(invite).getByRole("button", { name: "Done" }));
+    expect(await screen.findByRole("list", { name: "Waiting for your OK" })).toHaveTextContent("opened your link “Bob”");
   });
 
-  it("a redeemer who arrives shows without a reload", async () => {
+  it("someone who opens a link shows without a reload", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"], shouldAdvanceTime: true });
     try {
-      members = [member({ status: "pending", acceptedAt: null, redeemedAt: null, expiresAt: "2026-11-07T09:00:00Z" })];
+      members = [member({ status: "pending", acceptedAt: null, redeemedAt: null, expiresAt: "2099-11-07T09:00:00Z" })];
       accessApi({
         "GET /api/vaults/Gartenarbeit/memberships/m1": () =>
           json(200, { id: "m1", label: "Bob", role: "read", status: "pending", confirm: true, expiresAt: null, redeemedAt: "2026-10-30T09:00:00Z", redeemer: { name: '"Bob"', username: "bob" } }),
       });
       renderList();
-      expect(await within(await bob()).findByText(/Invited as Read/)).toBeInTheDocument();
+      expect(await screen.findByRole("listitem", { name: "Link “Bob”" })).toBeInTheDocument();
       members = [member({ status: "pending", confirm: true, acceptedAt: null })];
       await act(() => vi.advanceTimersByTimeAsync(10_500));
-      expect(await within(await bob()).findByRole("button", { name: "Grant access" })).toBeInTheDocument();
+      expect(await within(await screen.findByRole("list", { name: "Waiting for your OK" })).findByRole("button", { name: "Let in" })).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }

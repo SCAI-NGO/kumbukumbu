@@ -1,57 +1,39 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { X } from "lucide-react";
 import { useId, useState } from "react";
-import { api, call } from "../api/client";
+import { Link } from "react-router-dom";
 import { errorText } from "../api/error-text";
-import {
-  roles,
-  useMembership,
-  useMembershipChange,
-  useRaiseToMaintain,
-  useRekeyVault,
-  useVaultAccess,
-  withdrawnSentence,
-  type Departure,
-  type MemberAccess,
-  type Role,
-} from "../api/sharing";
-import { useListFilter, type Status } from "../components/ListFilter";
-import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
+import { roles, useMembership, useMembershipChange, useRaiseToMaintain, useRekeyVault, useVaultAccess, withdrawnSentence, type Departure, type MemberAccess, type Role } from "../api/sharing";
+import { FormError, inputClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
+import type { DataItem } from "../components/list/items";
+import ListView from "../components/list/ListView";
 import { PasswordField } from "../components/PasswordField";
 import { timeText } from "../components/Sheet";
 import { useDialog } from "../hooks/useDialog";
 import { maintainSentence } from "../routes/rights";
+import { useSession } from "../state/session";
 import ShareDialog from "./ShareDialog";
 
-const roleLabels: Record<Role, string> = { read: "Read", write: "Read and write", maintain: "Maintain" };
-const kindLabels: Record<string, string> = { key: "API key", connection: "App", share: "WebDAV share" };
+/** Write implies read (UX package spec §0.10). */
+const roleLabels: Record<Role, string> = { read: "Read", write: "Write", maintain: "Maintain" };
+const kindNames: Record<string, [string, string]> = { key: ["API key", "API keys"], connection: ["app", "apps"], share: ["WebDAV share", "WebDAV shares"] };
 
-/**
- * Who opened Bob's link and waits for the owner: the one place she sees a member's username (collab design §4.2).
- * The display name comes quoted from the server, as free text someone typed.
- */
-function Redeemed({ vault, member, onGrant, onDecline, pending, first }: { vault: string; member: MemberAccess; onGrant(): void; onDecline(): void; pending: boolean; first: boolean }) {
-  const membership = useMembership(vault, member.id, true);
-  const redeemer = membership.data?.redeemer;
-  return (
-    <div className="flex flex-col gap-2">
-      {membership.isError && <FormError>{errorText(membership.error)}</FormError>}
-      {redeemer && (
-        <p className="text-text-body">
-          {redeemer.name} (username <span className="font-mono">{redeemer.username}</span>) accepted <em>{member.label}</em>'s invitation — grant access?
-        </p>
-      )}
-      <div className="flex gap-2">
-        {/* Initial focus as before the filter came: Grant when it can be pressed, Decline only when Grant can't. */}
-        <button type="button" onClick={onGrant} disabled={!redeemer || pending} data-autofocus={(first && !!redeemer && !pending) || undefined} className={secondaryButtonClass}>
-          Grant access
-        </button>
-        <button type="button" onClick={onDecline} disabled={pending} data-autofocus={(first && (!redeemer || pending)) || undefined} className={secondaryButtonClass}>
-          Decline
-        </button>
-      </div>
-    </div>
-  );
+const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+const plural = (n: number, [one, many]: [string, string]) => `${n} ${n === 1 ? one : many}`;
+/** "2 API keys and 1 app": what a member connected to this vault, by kind. */
+function connected(member: MemberAccess): string {
+  const counts = new Map<string, number>();
+  for (const c of member.credentials) counts.set(c.kind, (counts.get(c.kind) ?? 0) + 1);
+  const parts = [...counts].map(([kind, n]) => plural(n, kindNames[kind] ?? [kind, kind]));
+  return parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+}
+/** "expires in 7 days", "expires today", or that it has expired. */
+function expiry(at: string | null | undefined): string | null {
+  if (!at) return null;
+  const days = Math.ceil((new Date(at).getTime() - Date.now()) / 86_400_000);
+  if (days < 0) return "expired";
+  return days === 0 ? "expires today" : `expires in ${days === 1 ? "1 day" : `${days} days`}`;
 }
 
 /** The concept's sentence for the offer of a re-encryption (collab concept §10.5). */
@@ -61,85 +43,6 @@ function ReencryptWhy({ id, who }: { id: string; who: string }) {
       Only needed if {who} could get hold of an old backup of this server. It doesn't help if {who} can also change this server's database. Everyone's app
       connections and keys for this vault stop working and need to be set up again.
     </p>
-  );
-}
-
-/**
- * Revoking: at once, for the member and every key and app she connected. The re-encryption that would also shut out an
- * old backup is offered, off by default (collab concept §10.5); ticked, it asks for the password, which is checked
- * before anything is revoked, and runs once the access is gone, so the new key never reaches the person revoked.
- */
-function RevokeDialog({ vault, member, onDone, onClose }: { vault: string; member: MemberAccess; onDone(message: string): void; onClose(): void }) {
-  const id = useId();
-  const dialog = useDialog<HTMLFormElement>(onClose);
-  const queryClient = useQueryClient();
-  const [reencrypt, setReencrypt] = useState(false);
-  // Read through the closure, not passed as the mutation's variables, which the mutation cache would keep.
-  const [password, setPassword] = useState("");
-  const [revoked, setRevoked] = useState(false);
-  const label = member.label;
-  const revoke = useMutation({
-    mutationFn: async () => {
-      if (reencrypt) await call(api.POST("/api/session/confirm", { body: { password } }));
-      if (!revoked) {
-        await call(api.POST("/api/vaults/{vault}/memberships/{id}/revoke", { params: { path: { vault, id: member.id } } }));
-        setRevoked(true);
-      }
-      return reencrypt ? await call(api.POST("/api/vaults/{vault}/rekey", { params: { path: { vault } }, body: { password } })) : null;
-    },
-    onSuccess: (view) => {
-      setPassword("");
-      onDone((reencrypt ? `${label}'s access is revoked, and ${vault} is re-encrypted.` : `${label}'s access is revoked.`) + withdrawnSentence(view));
-    },
-    onSettled: () => Promise.all(["vault-access", "vaults", "keys", "connections"].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))),
-  });
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-bg/80 p-4 sm:items-center">
-      <form
-        ref={dialog}
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={`${id}-title`}
-        aria-busy={revoke.isPending}
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!reencrypt || password) revoke.mutate();
-        }}
-        className="flex w-full max-w-sm flex-col gap-4 rounded-[14px] border border-line bg-surface-2 p-5"
-      >
-        <h2 id={`${id}-title`} className="text-lg font-bold break-words text-text">
-          Revoke {label}'s access to {vault}?
-        </h2>
-        <p className="text-text-body">
-          {label}, and every key and app {label} connected, lose access to {vault} at once. What they read before stays with them.
-        </p>
-        <label className="flex items-start gap-3 text-text">
-          <input
-            type="checkbox"
-            checked={reencrypt}
-            disabled={revoke.isPending}
-            onChange={(e) => setReencrypt(e.target.checked)}
-            aria-describedby={`${id}-why`}
-            className="mt-0.5 size-5 shrink-0"
-          />
-          <span>Also re-encrypt this vault</span>
-        </label>
-        <ReencryptWhy id={`${id}-why`} who={label} />
-        {reencrypt && <PasswordField label="Your password" value={password} onChange={setPassword} autoComplete="current-password" />}
-        {revoke.isPending && reencrypt && revoked && <p className="text-muted">Re-encrypting; this can take a while for a large vault.</p>}
-        {revoke.isError && (
-          <FormError>{revoked ? `${label}'s access is revoked, but ${vault} wasn't re-encrypted: ${errorText(revoke.error)}` : errorText(revoke.error)}</FormError>
-        )}
-        <div className="flex gap-3">
-          <button type="button" onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
-            {revoked ? "Close" : "Cancel"}
-          </button>
-          <button type="submit" disabled={revoke.isPending || (reencrypt && !password)} className={`${primaryButtonClass} flex-1`}>
-            {revoked ? "Re-encrypt" : "Revoke"}
-          </button>
-        </div>
-      </form>
-    </div>
   );
 }
 
@@ -235,116 +138,155 @@ function MaintainDialog({ vault, member, onClose }: { vault: string; member: Mem
   );
 }
 
-/** One person: her role, what she connected, and what the owner can do now. */
-function Member({ vault, member, first, onRevoke }: { vault: string; member: MemberAccess; first: boolean; onRevoke(): void }) {
-  const id = useId();
+
+/**
+ * Whoever opened a link that asks for the owner's confirmation (collab design §4.2): the one place she sees a member's
+ * username, highlighted at the top of Share (UX package spec §6), with Let in and Decline.
+ */
+function Waiting({ vault, member }: { vault: string; member: MemberAccess }) {
+  const membership = useMembership(vault, member.id, true);
   const change = useMembershipChange(vault);
-  const [raising, setRaising] = useState(false);
-  const role = member.role as Role;
-  const invited = member.status === "pending" && !member.redeemedAt;
-  const waiting = member.status === "pending" && !!member.redeemedAt;
+  const redeemer = membership.data?.redeemer;
   return (
-    <li aria-labelledby={`${id}-label`} className="flex flex-col gap-2 rounded-[12px] border border-line bg-surface-2 p-3">
-      <p id={`${id}-label`} className="font-medium break-words text-text">
-        {member.label}
-      </p>
-      {invited && (
-        <>
-          <p className="text-sm text-muted">
-            Invited as {roleLabels[role] ?? member.role}
-            {member.expiresAt ? `; the link works until ${timeText(member.expiresAt)}` : ""}.
-          </p>
-          <button type="button" onClick={() => change.mutate({ kind: "withdraw", id: member.id })} disabled={change.isPending} data-autofocus={first || undefined} className={`${secondaryButtonClass} self-start`}>
-            Withdraw
-          </button>
-        </>
-      )}
-      {waiting && (
-        <Redeemed
-          vault={vault}
-          member={member}
-          pending={change.isPending}
-          first={first}
-          onGrant={() => change.mutate({ kind: "confirm", id: member.id })}
-          onDecline={() => change.mutate({ kind: "decline", id: member.id })}
-        />
-      )}
-      {member.status === "active" && (
-        <>
-          <div className="flex flex-col gap-1">
-            <label htmlFor={`${id}-role`} className={labelClass}>
-              Role
-            </label>
-            <select
-              id={`${id}-role`}
-              value={role}
-              disabled={change.isPending}
-              data-autofocus={first || undefined}
-              onChange={(e) => {
-                const to = e.target.value as Role;
-                if (to === "maintain") setRaising(true);
-                else change.mutate({ kind: "role", id: member.id, role: to });
-              }}
-              className={`${inputClass} ${role === "maintain" ? "text-warning" : ""}`}
-            >
-              {roles.map((r) => (
-                <option key={r} value={r}>
-                  {roleLabels[r]}
-                </option>
-              ))}
-            </select>
-            {role === "maintain" && <p className="text-sm text-warning">{maintainSentence}</p>}
-            {member.acceptedAt && <p className="text-sm text-muted">A member since {timeText(member.acceptedAt)}.</p>}
-          </div>
-          {member.credentials.length > 0 ? (
-            <ul aria-label={`Keys and apps of ${member.label}`} className="flex flex-col gap-1 text-sm text-text-body">
-              {member.credentials.map((c, i) => (
-                <li key={`${c.kind}-${c.name}-${i}`} className="break-words">
-                  {c.name} · {kindLabels[c.kind] ?? c.kind} · {c.lastUsedAt ? `last used here ${timeText(c.lastUsedAt)}` : "not used here yet"}
-                </li>
-              ))}
-            </ul>
+    <li aria-label={member.label} className="flex flex-col gap-2 rounded-[12px] border border-accent/60 bg-surface-2 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="min-w-0 flex-1 break-words text-text">
+          {redeemer ? (
+            <>
+              <span className="font-mono">{redeemer.username}</span> ({redeemer.name}) opened your link “{member.label}”
+            </>
           ) : (
-            <p className="text-sm text-muted">No keys or apps of theirs for this vault.</p>
+            <>Someone opened your link “{member.label}”</>
           )}
-          <button type="button" onClick={onRevoke} className={`${secondaryButtonClass} self-start`}>
-            Revoke…
-          </button>
-        </>
-      )}
-      {change.isError && <FormError>{errorText(change.error)}</FormError>}
-      {raising && <MaintainDialog vault={vault} member={member} onClose={() => setRaising(false)} />}
+        </p>
+        <button type="button" onClick={() => change.mutate({ kind: "decline", id: member.id })} disabled={change.isPending} className={secondaryButtonClass}>
+          Decline
+        </button>
+        <button
+          type="button"
+          onClick={() => change.mutate({ kind: "confirm", id: member.id })}
+          disabled={!redeemer || change.isPending}
+          className={`${primaryButtonClass} w-auto`}
+        >
+          Let in
+        </button>
+      </div>
+      <p className="text-sm text-muted">Wants {roleLabels[member.role as Role] ?? member.role} access · waiting for your OK</p>
+      {(membership.isError || change.isError) && <FormError>{errorText(membership.error ?? change.error)}</FormError>}
     </li>
   );
 }
 
-const memberStatuses: Status[] = [
-  { value: "invited", label: "Invited" },
-  { value: "confirm", label: "To confirm" },
-  { value: "member", label: "Member" },
-];
-const memberName = (m: MemberAccess) => m.label;
-const memberStatus = (m: MemberAccess) => (m.status === "active" ? "member" : m.redeemedAt ? "confirm" : "invited");
+/** A member's role, applied as it is chosen; raising to maintain asks for the password first. */
+function RoleSelect({ vault, member }: { vault: string; member: MemberAccess }) {
+  const change = useMembershipChange(vault);
+  const [raising, setRaising] = useState(false);
+  const role = member.role as Role;
+  return (
+    <>
+      <select
+        aria-label={`Role of ${member.label}`}
+        value={role}
+        disabled={change.isPending}
+        onChange={(e) => {
+          const to = e.target.value as Role;
+          if (to === "maintain") setRaising(true);
+          else change.mutate({ kind: "role", id: member.id, role: to });
+        }}
+        title={role === "maintain" ? maintainSentence : undefined}
+        className={`${inputClass} h-10 w-auto flex-none ${role === "maintain" ? "text-warning" : ""}`}
+      >
+        {roles.map((r) => (
+          <option key={r} value={r}>
+            {roleLabels[r]}
+          </option>
+        ))}
+      </select>
+      {change.isError && <FormError>{errorText(change.error)}</FormError>}
+      {raising && <MaintainDialog vault={vault} member={member} onClose={() => setRaising(false)} />}
+    </>
+  );
+}
 
-/** The owner's view of who her vault is shared with, and the way to invite someone (collab design §8.6, §10.1). */
+/**
+ * Share (UX package spec §6): the owner's view of who her vault is shared with. Create invite link… at the top; whoever
+ * waits for her OK highlighted below it; then the people as rows, the owner first, each member with the role select that
+ * applies at once and a quiet remove icon that asks in the row; the open links apart, under Pending. No Done: the changes
+ * apply right away, ✕ closes.
+ */
 export default function AccessList({ vault, onClose }: { vault: string; onClose(): void }) {
   const id = useId();
   const dialog = useDialog<HTMLDivElement>(onClose);
   const access = useVaultAccess(vault, true);
   const queryClient = useQueryClient();
+  const change = useMembershipChange(vault);
+  const me = useSession((s) => s.user?.username);
   const [inviting, setInviting] = useState(false);
-  // Held here, not by the member's row: the row goes as soon as the revoke is done, and a re-encryption may still run.
-  const [revoking, setRevoking] = useState<MemberAccess | null>(null);
   const [done, setDone] = useState<string | null>(null);
-  const members = access.data?.members ?? [];
-  const left = access.data?.left ?? [];
-  const { visible, bar } = useListFilter(members, {
-    name: memberName,
-    status: memberStatus,
-    statuses: memberStatuses,
-    searchLabel: "Filter by name",
-    noun: "members",
-  });
+  // Who was removed here: the server lists those who left by themselves; a removal is offered its re-encryption here.
+  const [removed, setRemoved] = useState<Departure[]>([]);
+  const all = access.data?.members ?? [];
+  const members = all.filter((m) => m.status === "active");
+  const waiting = all.filter((m) => m.status === "pending" && !!m.redeemedAt);
+  const invited = all.filter((m) => m.status === "pending" && !m.redeemedAt);
+  const left = [...(access.data?.left ?? []), ...removed];
+
+  const remove = (m: MemberAccess) =>
+    change.mutate(
+      { kind: "revoke", id: m.id },
+      {
+        onSuccess: () => {
+          setDone(`${m.label}'s access is revoked.`);
+          setRemoved((r) => [...r, { label: m.label, leftAt: new Date().toISOString() }]);
+        },
+      },
+    );
+
+  const items: DataItem[] = [
+    { id: "owner", icon: { avatar: me ?? "?" }, title: `${me ?? "You"} (you)`, meta: "Created this vault", badge: <span className="flex-none px-2 text-[14px] text-muted">Owner</span> },
+    ...members.map(
+      (m): DataItem => ({
+        id: m.id,
+        icon: { avatar: m.label },
+        title: m.label,
+        meta: [m.acceptedAt ? `Member since ${day.format(new Date(m.acceptedAt))}` : "Member", connected(m)].filter(Boolean).join(" · "),
+        badge: <RoleSelect vault={vault} member={m} />,
+        removal: {
+          label: `Remove ${m.label}`,
+          question: `Remove ${m.label} from ${vault}?`,
+          consequence:
+            m.credentials.length > 0
+              ? `Their access ends now, and their ${connected(m)} for this vault stop working.`
+              : "Their access ends now. Their notes stay in the vault.",
+          run: () => remove(m),
+        },
+      }),
+    ),
+    ...invited.map(
+      (m): DataItem => ({
+        id: m.id,
+        icon: { avatar: m.label },
+        title: `Link “${m.label}”`,
+        meta: [roleLabels[m.role as Role] ?? m.role, "not opened yet", expiry(m.expiresAt)].filter(Boolean).join(" · "),
+        group: "Pending",
+        badge: (
+          <button
+            type="button"
+            aria-label={`Withdraw the link for ${m.label}`}
+            title="Withdraw link"
+            disabled={change.isPending}
+            onClick={() => change.mutate({ kind: "withdraw", id: m.id })}
+            className="flex size-11 flex-none items-center justify-center rounded-[8px] text-muted hover:bg-surface-2 hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <X size={18} aria-hidden />
+          </button>
+        ),
+      }),
+    ),
+  ];
+  const people = 1 + members.length;
+  const pending = waiting.length + invited.length;
+
   return (
     <div className="absolute inset-0 z-40 flex items-end justify-center bg-black/55 sm:items-center">
       <div
@@ -352,39 +294,51 @@ export default function AccessList({ vault, onClose }: { vault: string; onClose(
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${id}-title`}
-        className="k-sheet flex max-h-full w-full max-w-md flex-col gap-4 overflow-y-auto rounded-t-[16px] border border-line bg-surface p-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:rounded-[16px]"
+        className="k-sheet flex max-h-full w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-t-[16px] border border-line bg-surface p-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:rounded-[16px]"
       >
-        <h2 id={`${id}-title`} className="text-[22px] font-bold break-words text-text">
-          Who has access to {vault}
-        </h2>
+        <header className="flex items-start gap-3">
+          <h2 id={`${id}-title`} className="min-w-0 flex-1 text-[22px] font-bold break-words text-text">
+            Share {vault}
+          </h2>
+          {access.data && (
+            <span className="pt-2 text-[14px] text-muted">
+              {plural(people, ["person", "people"])}
+              {pending > 0 && ` · ${pending} pending`}
+            </span>
+          )}
+          <button type="button" aria-label="Close" onClick={onClose} className="flex size-11 flex-none items-center justify-center rounded-[8px] text-muted hover:bg-surface-2 hover:text-text focus-visible:outline-2 focus-visible:outline-accent">
+            <X size={20} aria-hidden />
+          </button>
+        </header>
+        <div className="flex flex-wrap items-center gap-3 border-b border-line pb-4">
+          <p className="min-w-0 flex-1 text-text-body">Invite someone with a link that expires.</p>
+          <button type="button" onClick={() => setInviting(true)} data-autofocus className={`${primaryButtonClass} w-auto`}>
+            Create invite link…
+          </button>
+        </div>
         {access.isPending && <p className="text-muted">Looking up who has access…</p>}
         {access.isError && <FormError>{errorText(access.error)}</FormError>}
-        {done && <p role="status" className="text-text-body">{done}</p>}
-        {access.data && members.length === 0 && <p className="text-text-body">{vault} isn't shared with anyone.</p>}
-        {bar}
-        {members.length > 0 && (
-          <ul aria-label="Members" className="flex flex-col gap-2">
-            {visible.map((m, i) => (
-              <Member
-                key={m.id}
-                first={i === 0}
-                vault={vault}
-                member={m}
-                onRevoke={() => {
-                  setDone(null);
-                  setRevoking(m);
-                }}
-              />
+        {done && (
+          <p role="status" className="text-text-body">
+            {done}
+          </p>
+        )}
+        {waiting.length > 0 && (
+          <ul aria-label="Waiting for your OK" className="flex flex-col gap-2">
+            {waiting.map((m) => (
+              <Waiting key={m.id} vault={vault} member={m} />
             ))}
           </ul>
         )}
-        {left.length > 0 && <Departures vault={vault} left={left} onDone={setDone} />}
-        <button type="button" onClick={() => setInviting(true)} className={secondaryButtonClass}>
-          Invite someone…
-        </button>
-        <button type="button" onClick={onClose} className={primaryButtonClass}>
-          Done
-        </button>
+        {access.data && <ListView title="People" things="people" items={items} empty="" searchFrom={9} />}
+        {change.isError && <FormError>{errorText(change.error)}</FormError>}
+        {left.length > 0 && <Departures vault={vault} left={left} onDone={(text) => (setRemoved([]), setDone(text))} />}
+        <p className="border-t border-line pt-3 text-sm text-muted">
+          Changes apply right away. Agents connect via{" "}
+          <Link to="/settings/access/keys" onClick={onClose} className="text-accent-text underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent">
+            Agent access…
+          </Link>
+        </p>
       </div>
       {inviting && (
         <ShareDialog
@@ -394,17 +348,6 @@ export default function AccessList({ vault, onClose }: { vault: string; onClose(
             // Someone may have opened the link meanwhile; the list behind the dialog was asked last when the link was made.
             void queryClient.invalidateQueries({ queryKey: ["vault-access", vault] });
           }}
-        />
-      )}
-      {revoking && (
-        <RevokeDialog
-          vault={vault}
-          member={revoking}
-          onDone={(message) => {
-            setDone(message);
-            setRevoking(null);
-          }}
-          onClose={() => setRevoking(null)}
         />
       )}
     </div>
