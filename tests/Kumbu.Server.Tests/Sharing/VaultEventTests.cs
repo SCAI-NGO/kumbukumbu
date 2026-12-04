@@ -9,6 +9,7 @@ using Kumbu.Server.Accounts;
 using Kumbu.Server.Publishing;
 using Kumbu.Server.Sharing;
 using Kumbu.Server.Tests.Api;
+using Kumbu.Server.Tests.Discreet;
 using Kumbu.Server.Vaults;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -69,6 +70,56 @@ public sealed class VaultEventTests(KumbuAppFactory app)
         Assert.Equal(VaultEvents.MembershipRevoked, removed["kind"]!.GetValue<string>());
         Assert.Null(removed["vault"]);
         Assert.Contains("removed you from a vault shared with you", removed["text"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_owners_feed_holds_who_came_changed_role_and_went_in_her_vaults()
+    {
+        var alice = await RestClient.NewAsync(Api, vault: "Gartenarbeit", remember: true);
+        await SetDisplayAsync(alice, "Alice");
+        var bob = await RestClient.NewAsync(Api, vault: "Work");
+        var carol = await RestClient.NewAsync(Api, vault: "Privat");
+        var vaultId = await alice.VaultIdAsync();
+        var bobs = await Memberships.InviteAsync(alice.User.Id, alice.UserKey, vaultId, "Bob", MemberRole.Write, TimeSpan.FromDays(7), false, Ct);
+        await Memberships.AcceptAsync(bob.User.Id, bob.UserKey, bobs.Secret, "Garten", Ct);
+        var carols = await Memberships.InviteAsync(alice.User.Id, alice.UserKey, vaultId, "Carol", MemberRole.Read, TimeSpan.FromDays(7), false, Ct);
+        await Memberships.AcceptAsync(carol.User.Id, carol.UserKey, carols.Secret, "Beete", Ct);
+        var withdrawn = await Memberships.InviteAsync(alice.User.Id, alice.UserKey, vaultId, "Dora", MemberRole.Read, TimeSpan.FromDays(7), false, Ct);
+        await Memberships.WithdrawAsync(vaultId, withdrawn.MembershipId, Ct);
+        await Task.Delay(5, Ct);
+        using (var lowered = await alice.SendAsync(HttpMethod.Put, Url(alice, bobs.MembershipId, "role"), new { role = "read" })) Assert.Equal(HttpStatusCode.OK, lowered.StatusCode);
+        await Task.Delay(5, Ct);
+        using (var left = await bob.SendAsync(HttpMethod.Post, $"/api/memberships/{bobs.MembershipId}/leave")) Assert.Equal(HttpStatusCode.NoContent, left.StatusCode);
+        await Task.Delay(5, Ct);
+        using (var revoked = await alice.SendAsync(HttpMethod.Post, Url(alice, carols.MembershipId, "revoke"))) Assert.Equal(HttpStatusCode.NoContent, revoked.StatusCode);
+
+        // Access only (Me › Access history, UX package spec §11.6): neither the invitations she made or withdrew nor
+        // anything else of the vault's, each named by her vault's name.
+        var feed = await FeedAsync(alice);
+        Assert.Equal(
+            ["You removed Carol.", "Bob left Gartenarbeit.", "You changed Bob's role to read.", "Carol accepted the invitation.", "Bob accepted the invitation."],
+            feed.Select(e => e!["text"]!.GetValue<string>()));
+        Assert.All(feed, e => Assert.Equal("Gartenarbeit", e!["vault"]!.GetValue<string>()));
+        // Bob's own feed is as it was: his events as a member, nothing of Carol's; Garten is no longer his to name.
+        Assert.Equal(["You left a vault shared with you.", "\"Alice\" changed your role to read."], await FeedTextsAsync(bob));
+    }
+
+    [Fact]
+    public async Task The_owners_feed_leaves_out_her_vaults_her_session_hides()
+    {
+        var world = await HiddenWorld.NewAsync(Api);
+        var tagebuch = world.In("Tagebuch");
+        var carol = await RestClient.NewAsync(Api, vault: "Privat");
+        var membership = await tagebuch.ShareWithAsync(carol, "Tagebuch", MemberRole.Read, label: "Carol");
+        using (var raised = await world.Alice.SendAsync(HttpMethod.Put, Url(tagebuch, membership, "role"), new { role = "write" })) Assert.Equal(HttpStatusCode.OK, raised.StatusCode);
+        Assert.Contains("You changed Carol's role to write.", await FeedTextsAsync(world.Alice));
+
+        await world.HideAsync();
+
+        using var response = await world.Alice.GetAsync("/api/vault-events");
+        var body = await response.Content.ReadAsStringAsync(Ct);
+        Assert.DoesNotContain("Tagebuch", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Carol", body, StringComparison.Ordinal);
     }
 
     [Fact]

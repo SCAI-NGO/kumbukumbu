@@ -1,26 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Settings, This device (offline mode design §3a, "Settings, Offline"): the copy on this device, which vaults it keeps, the attachments and
-// their budget, what is kept offline whole, the browser's storage, and the devices with a copy.
+// Settings › This device (offline mode design §3a, "Settings, Offline"; UX package spec §11.5): only what belongs to the
+// device. The copy on this device and whether new vaults come into it, the attachments and their budget, what is kept
+// offline whole, the browser's storage, and the devices with a copy. Which vaults it keeps is each vault page's choice.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { attachmentKind, isMarker } from "eidolon-core/engine/paths";
-import { attachmentsUsed, BUDGETS, mirrors } from "eidolon-core/store/choice";
+import { attachmentsUsed, BUDGETS } from "eidolon-core/store/choice";
 import type { SealedMirror } from "eidolon-core/store/mirror";
 import { useEffect, useId, useReducer, useState } from "react";
 import { Link } from "react-router-dom";
 import { errorText } from "../../api/error-text";
-import { useVaults, type VaultView } from "../../api/notes";
+import { useVaults } from "../../api/notes";
 import { storageText } from "../../api/storage";
 import ConfirmTyped from "../../components/ConfirmTyped";
 import { FormError, inputClass, secondaryButtonClass } from "../../components/form";
 import { useOfflineCopy } from "../../offline/copy";
 import { chooseOffline } from "../../offline/engines";
-import { keepVault } from "../../offline/onDevice";
+import { keepNewVaults } from "../../offline/onDevice";
 import { storageUse } from "../../offline/ports";
 import { NEEDS_CONNECTION, openCopy, switchCutShort, useOffline } from "../../offline/mode";
 import { turnOff, turnOn } from "../../offline/turnOn";
 import { useSession } from "../../state/session";
 import { isStandalone } from "../../update/InstallHint";
-import { changes, Confirm, DeviceCopies, failureText, plural } from "./DeviceCopies";
+import { changes, Confirm, DeviceCopies, failureText } from "./DeviceCopies";
 import { Section } from "./Section";
 
 /** The copy changes under the page (downloads, other tabs): read again every second while it is open. */
@@ -52,7 +52,6 @@ export default function Offline() {
   return (
     <>
       <KeepSection mirror={open} />
-      {open && <VaultsSection mirror={open} />}
       {open && <AttachmentsSection mirror={open} />}
       {open && <KeptSection mirror={open} />}
       {header && <StorageSection />}
@@ -93,6 +92,7 @@ function KeepSection({ mirror }: { mirror: SealedMirror | null }) {
         Your notes stay readable and writable here when you're offline. The copy is sealed with your password: someone who finds the device can only try to guess
         it.
       </p>
+      {mirror && <NewVaults mirror={mirror} />}
       {header && !mirror && <p className="text-muted">The copy on this device opens when you sign in.</p>}
       {cutShort && <p className="text-muted">Keeping your notes on this device didn't finish. Turn it on again.</p>}
       {asking === "on" && user && <TurnOnDialog user={user} onClose={() => setAsking(null)} />}
@@ -167,87 +167,48 @@ function RemoveCopyDialog({ waiting, onClose }: { waiting: number | null; onClos
   );
 }
 
-/** How much of a vault is here: its notes while they come, then with its attachments' size. */
-function vaultDetail(mirror: SealedMirror, vault: VaultView): string {
-  const held = mirror.vault(vault.id);
-  if (held === undefined) return plural(Number(vault.notes), "note", "notes");
-  const notes = held.list().filter((e) => e.remote !== undefined && attachmentKind(e.path) === null && !isMarker(e.path));
-  const here = notes.filter((e) => e.local !== undefined).length;
-  if (here < notes.length) return `${here.toLocaleString("en-GB")} of ${plural(notes.length, "note", "notes")}`;
-  return `${plural(notes.length, "note", "notes")} · ${storageText(attachmentsUsed([held]))} of attachments`;
-}
-
-function VaultsSection({ mirror }: { mirror: SealedMirror }) {
+/**
+ * Keep new vaults on this device (UX package spec §11.5), the switch "All my vaults" became: the vaults there are keep
+ * their place either way, each chosen on its page's On this device.
+ */
+function NewVaults({ mirror }: { mirror: SealedMirror }) {
   const vaults = useVaults();
-  const choice = mirror.choice;
-  const [dropping, setDropping] = useState<{ vault: VaultView; waiting: number } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  // Never a discreet vault, shown or not (§4.3); nor one still being set up.
-  const listed = vaults.data?.filter((v) => !v.discreet && !v.pending) ?? [];
   const chosen = useChoose(mirror);
+  const [error, setError] = useState<string | null>(null);
   // What this device keeps is the server's word: offline, the choice waits for a connection.
   const offline = useOffline();
-  const reach = offline ? { disabled: true, title: NEEDS_CONNECTION } : {};
-  const choose = (change: Parameters<typeof chooseOffline>[1]) => chosen(change).catch((e: unknown) => setError(failureText(e)));
-  const set = (vault: VaultView, keep: boolean) => {
-    const waiting = mirror.vault(vault.id)?.waiting() ?? 0;
-    if (!keep && waiting > 0 && dropping === null) return setDropping({ vault, waiting });
-    setDropping(null);
-    void choose((c) => keepVault(c, listed.map((v) => v.id), vault.id, keep));
-  };
+  // Never a discreet vault, shown or not (§4.3); nor one still being set up.
+  const listed = vaults.data?.filter((v) => !v.discreet && !v.pending).map((v) => v.id) ?? [];
   return (
-    <Section title="Vaults on this device">
+    <>
       <label className="flex min-h-11 items-center gap-3 text-text">
-        <span className="min-w-0 flex-1">All my vaults</span>
+        <span className="min-w-0 flex-1">Keep new vaults on this device</span>
         <input
           type="checkbox"
-          checked={choice.all}
-          {...reach}
-          // Off, the vaults kept now stay chosen one by one: nothing goes until a vault is unticked.
+          role="switch"
+          checked={mirror.choice.all}
+          // Read once the list is here: turned on or off, the vaults there are keep their place by name.
+          disabled={offline || !vaults.data}
+          title={offline ? NEEDS_CONNECTION : undefined}
           onChange={(e) => {
-            const all = e.target.checked;
-            void choose((c) => ({ ...c, all, vaults: all ? [] : listed.map((v) => v.id) }));
+            const on = e.target.checked;
+            void chosen((c) => keepNewVaults(c, listed, on)).catch((e: unknown) => setError(failureText(e)));
           }}
           className="size-5 shrink-0 accent-accent disabled:opacity-40"
         />
       </label>
       {offline && <p className="text-sm text-muted">{NEEDS_CONNECTION}</p>}
-      <p className="text-sm text-muted">New vaults, and vaults shared with you later, follow All my vaults.</p>
+      <p className="text-text-body">
+        New vaults, and vaults shared with you later, come here too. Each vault's page says whether it is kept here: open it under{" "}
+        <Link to="/settings/vaults" className="text-accent-text underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent">
+          Vaults
+        </Link>
+        .
+      </p>
       {/* Offline, and while coming back, the bar is the one word on the connection: the list's read failing then is no news. */}
       {vaults.isError && !offline && <FormError>{errorText(vaults.error)}</FormError>}
-      <ul aria-label="Vaults on this device" className="flex flex-col gap-1">
-        {listed.map((vault) => (
-          <li key={vault.id}>
-            <label className="flex min-h-11 items-center gap-3 text-text">
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="break-words">{vault.name}</span>
-                <span className="text-sm text-muted">{vaultDetail(mirror, vault)}</span>
-              </span>
-              <input
-                type="checkbox"
-                aria-label={`Keep ${vault.name} on this device`}
-                checked={mirrors(choice, vault.id)}
-                onChange={(e) => set(vault, e.target.checked)}
-                {...reach}
-                className="size-5 shrink-0 accent-accent disabled:opacity-40"
-              />
-            </label>
-          </li>
-        ))}
-      </ul>
       {error && <FormError>{error}</FormError>}
-      {dropping && (
-        <Confirm
-          title={`Stop keeping ${dropping.vault.name} here?`}
-          text={`${changes(dropping.waiting)} in it haven't uploaded yet and will be lost.`}
-          action="Stop keeping it"
-          busy={false}
-          error={null}
-          onConfirm={() => set(dropping.vault, false)}
-          onClose={() => setDropping(null)}
-        />
-      )}
-    </Section>
+    </>
   );
 }
 
@@ -353,11 +314,12 @@ function StorageSection() {
   );
 }
 
+/** The devices as a list of its own: its header names and counts them, as a section's would. */
 function DevicesSection() {
   return (
-    <Section title="Devices with a copy">
+    <div className="rounded-[14px] border border-line bg-surface p-4">
       <DeviceCopies />
-    </Section>
+    </div>
   );
 }
 

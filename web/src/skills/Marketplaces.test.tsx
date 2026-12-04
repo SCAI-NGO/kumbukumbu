@@ -48,6 +48,12 @@ function api(state: { enabled?: boolean; marketplaces?: string[] } = {}, overrid
   });
 }
 
+/** Browses the marketplace from its row. */
+async function browse(repo: string) {
+  await userEvent.click(within(await screen.findByRole("listitem", { name: repo })).getByRole("button", { name: "Browse" }));
+  return screen.findByRole("region", { name: repo });
+}
+
 const tab = (name: string) => within(screen.getByRole("tablist", { name: "Skills" })).queryByRole("tab", { name });
 
 afterEach(() => {
@@ -78,7 +84,13 @@ describe("Marketplaces", () => {
     expect(await screen.findByText("bob/tools")).toBeInTheDocument();
     expect(added).toEqual({ repo: "bob/tools" });
 
-    await userEvent.click(within((await screen.findByText("alice/skills")).closest("li")!).getByRole("button", { name: "Remove" }));
+    const row = await screen.findByRole("listitem", { name: "alice/skills" });
+    await userEvent.click(within(row).getByRole("button", { name: "Remove alice/skills" }));
+    // Confirmed in the row, with what stays.
+    const confirm = within(row).getByRole("group", { name: "Remove alice/skills?" });
+    expect(confirm).toHaveTextContent("The skills you installed from it stay.");
+    expect(removed).toBe(false);
+    await userEvent.click(within(confirm).getByRole("button", { name: "Remove alice/skills" }));
     await waitFor(() => expect(removed).toBe(true));
     await waitFor(() => expect(screen.queryByText("alice/skills")).not.toBeInTheDocument());
   });
@@ -87,9 +99,10 @@ describe("Marketplaces", () => {
     api();
     renderApp("/settings/skills/marketplaces");
 
-    await userEvent.click(await screen.findByRole("button", { name: "Browse alice/skills" }));
+    const listing = await browse("alice/skills");
+    expect(within(await screen.findByRole("listitem", { name: "alice/skills" })).getByRole("button", { name: "Close" })).toBeInTheDocument();
 
-    const good = (await screen.findByText("write-well")).closest("li")!;
+    const good = (await within(listing).findByText("write-well")).closest("li")!;
     expect(within(good).getByText("Writes clearly.")).toBeInTheDocument();
     expect(within(good).getByRole("button", { name: "Install…" })).toBeInTheDocument();
     const bad = screen.getByText("too-big").closest("li")!;
@@ -113,7 +126,7 @@ describe("Marketplaces", () => {
     });
     renderApp("/settings/skills/marketplaces");
 
-    await userEvent.click(await screen.findByRole("button", { name: "Browse alice/skills" }));
+    await browse("alice/skills");
     await userEvent.click(within((await screen.findByText("write-well")).closest("li")!).getByRole("button", { name: "Install…" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Install write-well" });
@@ -145,7 +158,7 @@ describe("Marketplaces", () => {
     api({}, { "GET /api/skills/marketplaces/alice/skills": () => json(429, { error: rateLimited, type: "github-rate-limited" }) });
     renderApp("/settings/skills/marketplaces");
 
-    await userEvent.click(await screen.findByRole("button", { name: "Browse alice/skills" }));
+    await browse("alice/skills");
 
     expect(await screen.findByText(rateLimited)).toBeInTheDocument();
   });

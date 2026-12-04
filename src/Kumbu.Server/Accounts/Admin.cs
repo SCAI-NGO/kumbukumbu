@@ -27,6 +27,9 @@ public sealed class Admin(
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
+    /// <summary>Refuses anyone but an active admin, for what only reads the server's own configuration.</summary>
+    public Task RequireAdminAsync(User actor, CancellationToken ct) => AdminRules.RequireAdminAsync(Users, actor, ct);
+
     /// <summary>Every user, oldest first, with the number of their vaults and the bytes those take in the database.</summary>
     public async Task<IReadOnlyList<UserSummary>> ListUsersAsync(User actor, CancellationToken ct)
     {

@@ -12,7 +12,7 @@ import type { NavEntry } from "../windows/WindowNav";
 
 /**
  * A vault's History hub (UX package spec §4): one window, as Settings, titled "History · Work", its tabs Changes,
- * Activity, Checkpoints and Trash (with its count), then, as an audit apart, the Fetch log where the server fetches.
+ * Activity, Checkpoints, Trash (with its count) and Access, then, as an audit apart, the Fetch log where the server fetches.
  * Its address names the vault: it goes with the vault when that is hidden again.
  */
 export default function HistoryWindow() {
@@ -37,6 +37,7 @@ export default function HistoryWindow() {
     entry("activity", "Activity"),
     entry("checkpoints", "Checkpoints"),
     entry("trash", "Trash", { count: trash.data?.notes.length }),
+    entry("access", "Access"),
     ...(curl ? [entry("fetch-log", "Fetch log", { divided: true })] : []),
   ];
   return (

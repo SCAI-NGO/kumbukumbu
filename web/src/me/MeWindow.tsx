@@ -12,6 +12,7 @@ const entries: NavEntry[] = [
   { to: "/me/whats-on", label: "What's on", match: "/me/whats-on" },
   { to: "/me/published", label: "Published", match: "/me/published" },
   { to: "/me/callouts", label: "Callouts", match: "/me/callouts" },
+  { to: "/me/access-history", label: "Access history", match: "/me/access-history" },
 ];
 
 /** Callouts' count: what needs the person ("5"), and the discoveries she hasn't opened ("· ✦2"); nothing when neither. */
@@ -24,9 +25,10 @@ function useCalloutsCount(): string | undefined {
 }
 
 /**
- * What is the person's own across her vaults: what's on, what she published, the callouts of her notes. The menu's
- * What's on is a shortcut to its tab, not a second home. Published goes while the server doesn't publish, as it did from
- * the menu, but not from under the person reading it: what is out can still be withdrawn there.
+ * What is the person's own across her vaults: what's on, what she published, the callouts of her notes, and who came
+ * into or left her shared vaults (Access history, UX package spec §11.6). The menu's What's on is a shortcut to its tab,
+ * not a second home. Published goes while the server doesn't publish, as it did from the menu, but not from under the
+ * person reading it: what is out can still be withdrawn there.
  */
 export default function MeWindow() {
   const { pathname } = useLocation();

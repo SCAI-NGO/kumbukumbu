@@ -77,19 +77,26 @@ async function turnedOn(overrides: Parameters<typeof api>[0] = {}, queryClient?:
   const dialog = screen.getByRole("alertdialog", { name: "Keep your notes on this device" });
   await userEvent.type(within(dialog).getByLabelText("Your password"), "correct horse");
   await userEvent.click(within(dialog).getByRole("button", { name: "Keep them here" }));
-  await screen.findByRole("region", { name: "Vaults on this device" }, { timeout: 10_000 });
+  await screen.findByRole("switch", { name: "Keep new vaults on this device" }, { timeout: 10_000 });
   return fake;
 }
 
-describe("Settings: Offline", () => {
-  it("has a page of its own after Vaults, off by default, listing the devices with a copy", async () => {
+const devices = () => screen.findByRole("region", { name: "Devices with a copy" });
+const device = async (name: string) => within(await devices()).findByRole("listitem", { name });
+
+/** A device row's ⋯, opened. */
+async function menuOf(name: string) {
+  await userEvent.click(within(await device(name)).getByRole("button", { name: `Actions for ${name}` }));
+  return screen.getByRole("menu");
+}
+
+describe("Settings › This device (UX package spec §11.5)", () => {
+  it("has a page of its own after Vaults, off by default, listing the devices with a copy as rows", async () => {
     api({ "GET /api/account/mirror-slots": () => json(200, [phone]) });
     renderApp("/settings/this-device");
     expect(await screen.findByRole("switch", { name: "Keep my notes on this device" })).not.toBeChecked();
-    expect(screen.queryByRole("region", { name: "Vaults on this device" })).not.toBeInTheDocument();
-    const devices = await screen.findByRole("list", { name: "Devices with a copy" });
-    expect(devices).toHaveTextContent("Safari on iOS");
-    expect(devices).toHaveTextContent(/last online .* · had 2 changes waiting/);
+    expect(screen.queryByRole("switch", { name: "Keep new vaults on this device" })).not.toBeInTheDocument();
+    expect(await device("Safari on iOS")).toHaveTextContent(/last online .* · had 2 changes waiting/);
   });
 
   it("turns on with the password checked first, and lists every vault but the discreet ones", { timeout: 20_000 }, async () => {
@@ -97,12 +104,12 @@ describe("Settings: Offline", () => {
     expect(calls(fake, "POST /api/session/confirm")).toHaveLength(1);
     expect(await calls(fake, "POST /api/account/mirror-slots")[0]!.json()).toEqual({ label: expect.any(String) });
     expect(screen.getByRole("switch", { name: "Keep my notes on this device" })).toBeChecked();
-    const vaults = screen.getByRole("list", { name: "Vaults on this device" });
-    expect(within(vaults).getByRole("checkbox", { name: "Keep Work on this device" })).toBeChecked();
-    expect(vaults).not.toHaveTextContent("Diary");
-    expect(screen.getByRole("checkbox", { name: "All my vaults" })).toBeChecked();
+    expect(screen.getByRole("switch", { name: "Keep new vaults on this device" })).toBeChecked();
+    // No list of vaults: each vault's page has its switch.
+    expect(screen.queryByRole("checkbox", { name: "Keep Work on this device" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Vaults" })).toHaveAttribute("href", "/settings/vaults");
     expect(screen.getByRole("combobox", { name: "Space for opened attachments" })).toHaveDisplayValue("500 MB");
-    expect(within(screen.getByRole("list", { name: "Devices with a copy" })).getByText("This device")).toBeInTheDocument();
+    expect(await device("Firefox on Linux")).toHaveTextContent("This device");
   });
 
   it("keeps nothing when the password is wrong", async () => {
@@ -117,11 +124,11 @@ describe("Settings: Offline", () => {
     expect(useOfflineCopy.getState().header).toBeNull();
   });
 
-  it("chooses vaults one by one once All my vaults is off, and keeps the budget", { timeout: 20_000 }, async () => {
+  it("Keep new vaults off keeps the vaults there are, by name; and keeps the budget", { timeout: 20_000 }, async () => {
     await turnedOn();
-    await userEvent.click(screen.getByRole("checkbox", { name: "Keep Work on this device" }));
-    await waitFor(() => expect(useOfflineCopy.getState().mirror!.choice).toMatchObject({ all: false, vaults: [] }));
-    expect(screen.getByRole("checkbox", { name: "All my vaults" })).not.toBeChecked();
+    await userEvent.click(screen.getByRole("switch", { name: "Keep new vaults on this device" }));
+    await waitFor(() => expect(useOfflineCopy.getState().mirror!.choice).toMatchObject({ all: false, vaults: [work.id] }));
+    expect(screen.getByRole("switch", { name: "Keep new vaults on this device" })).not.toBeChecked();
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Space for opened attachments" }), "1 GB");
     await waitFor(() => expect(useOfflineCopy.getState().mirror!.choice.budget).toBe(1024 * 1_048_576));
   });
@@ -137,11 +144,10 @@ describe("Settings: Offline", () => {
     expect(within(kept).getAllByRole("listitem")).toHaveLength(1);
   });
 
-  it("dims the vault choice, All my vaults and the budget offline, with Needs a connection", { timeout: 20_000 }, async () => {
+  it("dims Keep new vaults and the budget offline, with Needs a connection", { timeout: 20_000 }, async () => {
     await turnedOn();
     const controls = () => [
-      screen.getByRole("checkbox", { name: "All my vaults" }),
-      screen.getByRole("checkbox", { name: "Keep Work on this device" }),
+      screen.getByRole("switch", { name: "Keep new vaults on this device" }),
       screen.getByRole("combobox", { name: "Space for opened attachments" }),
     ];
     for (const c of controls()) expect(c).toBeEnabled();
@@ -151,9 +157,9 @@ describe("Settings: Offline", () => {
       expect(c).toBeDisabled();
       expect(c).toHaveAttribute("title", "Needs a connection");
     }
-    expect(within(screen.getByRole("region", { name: "Vaults on this device" })).getByText("Needs a connection")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Offline" })).getByText("Needs a connection")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Attachments" })).getByText("Needs a connection")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("checkbox", { name: "Keep Work on this device" }));
+    await userEvent.click(screen.getByRole("switch", { name: "Keep new vaults on this device" }));
     expect(useOfflineCopy.getState().mirror!.choice).toMatchObject({ all: true });
     expect(screen.queryByText(/can't be reached/)).toBeNull();
   });
@@ -166,9 +172,8 @@ describe("Settings: Offline", () => {
     reachable = false;
     await act(() => queryClient.invalidateQueries({ queryKey: ["vaults"] }));
     await waitFor(() => expect(queryClient.getQueryState(["vaults"])?.status).toBe("error"));
-    const page = screen.getByRole("region", { name: "Vaults on this device" }).parentElement!;
-    expect(within(page).queryByText(/can't be reached/)).toBeNull();
-    expect(screen.getByRole("checkbox", { name: "Keep Work on this device" })).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Offline" })).queryByText(/can't be reached/)).toBeNull();
+    expect(screen.getByRole("switch", { name: "Keep new vaults on this device" })).toBeInTheDocument();
   });
 
   it("lists this device as This device once its copy is made", { timeout: 20_000 }, async () => {
@@ -180,7 +185,7 @@ describe("Settings: Offline", () => {
         return json(201, { id: "s1", token: "tok", key, vaults: [{ id: work.id, tag: "t", canWrite: true, pending: false }] });
       },
     });
-    expect(await within(screen.getByRole("list", { name: "Devices with a copy" })).findByText("This device")).toBeInTheDocument();
+    expect(await device("Firefox on Linux")).toHaveTextContent("This device");
   });
 
   it("renames a device's copy, this one too, and lists it under the new name", async () => {
@@ -193,9 +198,11 @@ describe("Settings: Offline", () => {
       },
     });
     renderApp("/settings/this-device");
-    const devices = await screen.findByRole("list", { name: "Devices with a copy" });
-    expect(within(devices).getAllByRole("button", { name: /^Rename / })).toHaveLength(2);
-    await userEvent.click(within(devices).getByRole("button", { name: "Rename Safari on iOS" }));
+    // This device's own copy is renamed here too; it is removed under Remove the copy from this device.
+    expect(within(await menuOf("Firefox on Linux")).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Rename…"]);
+    await userEvent.keyboard("{Escape}");
+    expect(within(await menuOf("Safari on iOS")).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Rename…", "Remove offline copy…"]);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
     const dialog = screen.getByRole("dialog", { name: "Rename Safari on iOS" });
     const name = within(dialog).getByLabelText("New name");
     expect(within(dialog).getByRole("button", { name: "Rename" })).toBeDisabled();
@@ -206,14 +213,14 @@ describe("Settings: Offline", () => {
     const put = calls(fake, "PUT /api/account/mirror-slots/s2/label");
     expect(put).toHaveLength(1);
     expect(label).toBe("My phone");
-    expect(await within(devices).findByText("My phone")).toBeInTheDocument();
+    expect(await device("My phone")).toBeInTheDocument();
   });
 
   it("keeps the rename dialog open with the server's sentence when it refuses", async () => {
     api({ "PUT /api/account/mirror-slots/*": () => json(400, { error: "A label is one line of 1 to 64 characters." }) });
     renderApp("/settings/this-device");
-    const devices = await screen.findByRole("list", { name: "Devices with a copy" });
-    await userEvent.click(within(devices).getByRole("button", { name: "Rename Firefox on Linux" }));
+    await menuOf("Firefox on Linux");
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
     const dialog = screen.getByRole("dialog", { name: "Rename Firefox on Linux" });
     await userEvent.type(within(dialog).getByLabelText("New name"), " at work");
     await userEvent.click(within(dialog).getByRole("button", { name: "Rename" }));
@@ -223,8 +230,8 @@ describe("Settings: Offline", () => {
   it("removes another device's copy after naming what it hadn't uploaded", async () => {
     const fake = api();
     renderApp("/settings/this-device");
-    const devices = await screen.findByRole("list", { name: "Devices with a copy" });
-    await userEvent.click(within(devices).getByRole("button", { name: "Remove offline copy" }));
+    await menuOf("Safari on iOS");
+    await userEvent.click(screen.getByRole("menuitem", { name: "Remove offline copy…" }));
     const dialog = screen.getByRole("alertdialog", { name: "Remove the copy on Safari on iOS?" });
     expect(dialog).toHaveTextContent("2 changes on that device haven't uploaded and will be lost.");
     // Changes waiting there: the password, as for a vault's deletion.
@@ -238,8 +245,8 @@ describe("Settings: Offline", () => {
   it("the remove dialog always says changes not uploaded are lost", async () => {
     const fake = api({ "GET /api/account/mirror-slots": () => json(200, [thisDevice, { ...phone, waiting: 0 }]) });
     renderApp("/settings/this-device");
-    const devices = await screen.findByRole("list", { name: "Devices with a copy" });
-    await userEvent.click(within(devices).getByRole("button", { name: "Remove offline copy" }));
+    await menuOf("Safari on iOS");
+    await userEvent.click(screen.getByRole("menuitem", { name: "Remove offline copy…" }));
     const dialog = screen.getByRole("alertdialog", { name: "Remove the copy on Safari on iOS?" });
     expect(dialog).toHaveTextContent("Nothing was waiting at its last contact; any changes it has made since will be lost.");
     expect(dialog).toHaveTextContent("Enter your password to remove it.");
@@ -253,9 +260,9 @@ describe("Settings: Offline", () => {
   it("asks for the password when the device's count isn't known yet, and says so", async () => {
     const fake = api({ "GET /api/account/mirror-slots": () => json(200, [thisDevice, { ...phone, waiting: null }]) });
     renderApp("/settings/this-device");
-    const devices = await screen.findByRole("list", { name: "Devices with a copy" });
-    expect(devices).not.toHaveTextContent("waiting");
-    await userEvent.click(within(devices).getByRole("button", { name: "Remove offline copy" }));
+    expect(await device("Safari on iOS")).not.toHaveTextContent("waiting");
+    await menuOf("Safari on iOS");
+    await userEvent.click(screen.getByRole("menuitem", { name: "Remove offline copy…" }));
     const dialog = screen.getByRole("alertdialog");
     expect(dialog).toHaveTextContent("That device hasn't said yet whether it has changes waiting; any it has will be lost.");
     await userEvent.type(within(dialog).getByLabelText("Your password"), "correct horse battery");
@@ -269,8 +276,8 @@ describe("Settings: Offline", () => {
       "POST /api/account/mirror-slots/s2/remove": () => json(403, { error: "Only sessions remove offline copies." }),
     });
     renderApp("/settings/this-device");
-    const devices = await screen.findByRole("list", { name: "Devices with a copy" });
-    await userEvent.click(within(devices).getByRole("button", { name: "Remove offline copy" }));
+    await menuOf("Safari on iOS");
+    await userEvent.click(screen.getByRole("menuitem", { name: "Remove offline copy…" }));
     const dialog = screen.getByRole("alertdialog");
     await userEvent.type(within(dialog).getByLabelText("Your password"), "correct horse battery");
     await userEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
@@ -346,7 +353,7 @@ describe("Settings: Offline", () => {
       await new Promise((r) => setTimeout(r, 100));
       expect(screen.queryByText(/didn't finish/)).toBeNull();
       answer();
-      await screen.findByRole("region", { name: "Vaults on this device" }, { timeout: 10_000 });
+      await screen.findByRole("switch", { name: "Keep new vaults on this device" }, { timeout: 10_000 });
       expect(screen.getByRole("switch", { name: "Keep my notes on this device" })).toBeChecked();
       await waitFor(() => expect(persist).toHaveBeenCalledTimes(2));
       expect(screen.queryByText(/didn't finish/)).toBeNull();

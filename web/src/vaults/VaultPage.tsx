@@ -170,10 +170,9 @@ function AgentsTab({ vault }: { vault: string }) {
   );
 }
 
-/** Keep this vault on this device: the same choice as This device's list of vaults. */
+/** Keep this vault on this device: the one place a vault is chosen (UX package spec §11.5); This device has the switch for new ones. */
 function DeviceTab({ vault }: { vault: VaultView }) {
   const mirror = useOfflineCopy((s) => s.mirror);
-  const vaults = useVaults();
   const offline = useOffline();
   const deviceOf = useOnDevice([vault]);
   const [, shown] = useReducer((n: number) => n + 1, 0);
@@ -188,19 +187,18 @@ function DeviceTab({ vault }: { vault: VaultView }) {
         <Link to="/settings/this-device" className="text-accent-text underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent">
           This device
         </Link>
-        , then choose the vaults it keeps.
+        , then keep {vault.name} here.
       </p>
     );
   // Never a discreet vault (offline mode design §4.3), nor one still being set up.
   if (vault.discreet) return <p className="text-text-body">A discreet vault is never kept on a device.</p>;
-  const listed = (vaults.data ?? []).filter((v) => !v.discreet && !v.pending).map((v) => v.id);
   const kept = mirrors(open.choice, vault.id);
   const state = deviceOf(vault);
   const set = (keep: boolean) => {
     const waiting = open.vault(vault.id)?.waiting() ?? 0;
     if (!keep && waiting > 0 && dropping === null) return setDropping(waiting);
     setDropping(null);
-    void chooseOffline(open, (c) => keepVault(c, listed, vault.id, keep))
+    void chooseOffline(open, (c) => keepVault(c, vault.id, keep))
       .catch((e: unknown) => setError(failureText(e)))
       .finally(shown);
   };

@@ -538,6 +538,17 @@ Only what belongs to the device:
 - Account-wide: **Me › Access history**, role changes, removals, people leaving, accepted invitations, newest first; `ListView` with the vault as filter chips.
 - The same list for one vault: the History hub's **Access** tab (§4).
 
+### Decisions in the build (PR 17)
+
+- **The access history holds the owner's side too, so `GET /api/vault-events` carries it.** "Shared vaults" listed only her events as a member, so the History hub's Access tab would have been empty for every vault of her own, while "people leaving" and "accepted invitations" are events only an owner sees. The endpoint now adds, for her own vaults the session shows, who accepted an invitation, who she confirmed, whose role she changed, who she removed and who left, in her words ("Bob left Gartenarbeit."), named by the vault's name; at most the newest 100 in all, as before. Not the invitations she made, withdrew or declined, nor those that expired: they gave nobody access, and stay in the vault's Activity, as do the vault's other events. A member's own events are as they were, the vault's own news while she is a member (a re-encryption, the embedding provider, a closing) included. No new route: the one list is the one feed, and the hub filters it to its vault in the browser.
+- **The vault chips are a row of their own above the list, as Recent changes has them** ("All vaults", then each vault), not `ListView`'s tag chips: those read `#tag` and combine with OR, while a vault is one place to look at a time. They appear only with events of two vaults or more (§0.12). An event of a vault she no longer has gets no chip, as nothing names that vault; its row says "No longer shared with you".
+- **Rows under the time headers of Recent changes** (Today, Yesterday, Last week, Last month, Older), the server's sentence as the title, the vault and the time as the meta line, an icon per kind of event (§0.7). In the hub's tab the vault goes from the meta: the window names it.
+- **Access sits after Trash, before the divider**, at `/history/{vault}/access`; Me › Access history is the Me window's last tab, at `/me/access-history`, and a row of the palette under Me, as its other tabs are.
+- **"Keep new vaults on this device" leaves every vault there is as it was.** "All my vaults" kept every vault, so ticking it kept them all and unticking one vault turned it off. The device's choice keeps its flag (`all`) for the switch and gains `except`, the vaults turned off one by one on their pages while it is on; turning the switch on or off names the vaults there are as kept or left out, so only the vaults to come change. A choice from before reads as it did: no `except`, nothing left out. The change is in the Eidolon core's store, which the Obsidian plugin doesn't vendor.
+- **The switch sits under "Keep my notes on this device"**, with a pointer to the vault pages under Vaults, where each vault is chosen; it waits for the vault list (which it names) and, as the budget, for a connection.
+- **Kept offline stays.** The folders kept whole are this device's choice, and this page is the only place that lists them all to undo one.
+- **Devices are rows; their ⋯ holds Rename… for each, Remove offline copy… for another device only.** This browser's own copy goes with "Remove the copy from this device", which counts what it hasn't uploaded. The search shows from eight devices on, as Share's name filter does (§6): a list of devices is short. The banner after a password change shows the same rows.
+
 ### 11.7 Calendar
 
 - **Autosave**, no Save button; a small "Saved" tick top right confirms.
@@ -568,6 +579,21 @@ Only what belongs to the device:
   6. **What an agent sends**: the resolved curl example, live as host and auth mode change.
   7. Cancel and Save at normal width, right-aligned.
 
+### Decisions in the build (PR 18)
+
+- **Calendar: a choice is saved as it is made, one write after the other.** A zone chosen from the list (a click, or ↑↓ and Enter), a tile, a preset chip and "Use it" each write at once; the writes run in order (one mutation scope), and while one is on its way the strip shows what it sends, so three quick presses on a tile land as three steps, not as three copies of the first. The "Saved" tick is the section's status, in the title's line, and goes with the next change.
+- **The zone field is a combobox over the browser's list; Enter on what was typed sends it as it is.** A name the list doesn't hold still goes to the server, whose sentence says why it isn't a zone, as before; leaving the field saves only a name the list holds. Without the browser's list (`Intl.supportedValuesOf`), it is a plain field saved on Enter or on leaving it. Escape closes the list and leaves the Settings window open.
+- **The hint is about the stored zone**: "UTC+09:00 · matches this device" where it is the browser's, else "UTC+09:00 · This device is on {zone}." with **Use it**. The offset is today's, so it moves with summer time, as the clock does. "Your calendar shows times in …" goes: the field and its hint say it.
+- **Tiles are shaded as the calendar shades them, not hatched.** The calendar tints a lighter day lightly and a day off more (`dayShade`); a hatched tile would show a look the calendar never has. Each tile names its state for a screen reader ("Friday: Lighter day. Click to change.") and, from `sm` up, under the day; the legend says the shades in words.
+- **The preset whose week is shown is pressed** (neutral, raised): Mon–Fri, Mon–Sat, Short Friday (Friday a lighter day). "Use my browser's weekend" stays, as a quiet link while a week is stored: without it, a chosen week could never go back to following the browser.
+- **External › Semantic search: the key is a row; Replace… and Add a key… open one dialog, Remove… asks in another.** Without a key the row says "Not saved" and offers **Add a key…** (the page's one accent action); the first save still asks which vaults go along, a replacement doesn't. The removal's confirm button is "Remove key" in red (§0.6); its sentence adds that nothing more is sent to TensorX.
+- **"Which model each vault uses" lists her own vaults only, once a key is saved or a vault still uses TensorX.** A shared vault's model is its owner's choice and goes under the owner's contract; a hidden discreet vault isn't named. Without a key every row would read "Built-in" (§0.13). A provider the admin configured is named by its label.
+- **Web fetching keeps the heading "Fetching from the web".** The tab is Web fetching; the server's sentences (curl's refusals, its help, `sh` and the fetch log's pointers) send people to "Settings → Fetching from the web", and they still find it under that name (PR 15b kept those sentences for the same reason).
+- **How a key is sent: Bearer token, Custom header or Basic auth; no query parameter.** The server sends headers only, and the fetch log keeps each fetch's host and path; a key in the query would need a change to the fetcher and the log's redaction for a case no one has asked for. Custom header is the header list as before (up to eight, name, prefix, value), so a site with several headers or another prefix opens there. Basic auth takes a user name and password and sends `Authorization: Basic` with their UTF-8 in Base64. Choosing another way drops a saved key of the old way, since its value means nothing the new way; Custom header takes the headers as they are.
+- **A saved value's button is "Replace", without an ellipsis** (§0.3): it opens the field in the same dialog, no dialog follows. The masked value reads "••••1379" in the dialog, "…1379" in the row's badge, as before.
+- **Hosts are tokens; Enter adds, and so do a paste of several and leaving the field.** A host still in the field when Save is pressed goes along, so nothing typed is lost. The server stays the judge of what a host is; its refusal lands on the field, as before. "Limit to paths" is a `details`, open where the site has paths, and opened by a refusal of one.
+- **Name, not Label**: the field the server keeps as `label`, now the row's title. Without one, the hosts are the title, in mono; with one, the hosts lead the meta line and the search finds them too.
+
 ### 11.9 Account (merges Security and Your data)
 
 Tabs (neutral selected state), named by purpose: **Sign-in · Keys · Privacy · Data**. **Every action is a row** (icon, title, one line of status or explanation, button). **No password field sits open on the page**: the dialog of the action that needs it asks for it.
@@ -596,6 +622,14 @@ The Users table and the Invitations list are §10.5. Besides:
 - **Server tab:** **Server health**, one row per check, a green tick or a yellow warning with "How to fix" (today `Kumbu:Deletions:Path`, moved here from above the user list); **Configuration from `.env`**, read-only with its source ("Default storage limit: {value} · set in .env (`{VAR}`)"), editable with the SaaS work without a new layout.
 - **Growth rule:** past five tabs (SaaS: plans, billing, …) Admin becomes an area of its own with a side navigation, like the vault page, never a tab bar of eight.
 
+### Decisions in the build (PR 20)
+
+- **The tabs are the shared `RouteTabs`**, neutral when selected, at `/settings/admin/{users,invitations,server}`; `/settings/admin`, `/admin` and `/admin/{tab}` lead there as before, and an address naming no tab of Admin's goes to Users. The palette gains a row for Server; the rows for Users and Invitations keep their keys.
+- **The Server tab reads one new endpoint, `GET /api/admin/server`** (admins only): `deletionsListed`, `defaultQuota` in bytes (null: no limit) and `privacyContact` (null: not set). The web app can't know the default storage limit otherwise: a user's `limitBytes` is the default's only while no override is set, and a server whose users all have one would show nothing. The health comes along, so the tab asks once; `GET /api/admin/deletions` keeps its `configured`, as clients may read it.
+- **The configuration lists what the other tabs act on, nothing secret**: the default storage limit (Users' "The server's default") and the privacy contact (the signature of the reply to a privacy request, which is a placeholder without it). Each row names its variable in `.env`, as Compose takes it; a key, token or password is never sent, not even as "set".
+- **"set in .env ({VAR})" names where to change it, whether it is set or not.** The server can't tell a value from `.env` from its default, and needn't: an unset value reads as what it means ("No limit", "Not set: the reply to a privacy request ends in a placeholder").
+- **Health has one check today**, the list of deleted users, with "How to fix" leading to the README's Privacy requests; its sentence names `Kumbu:Deletions:Path`, since Compose sets it itself and there is no `.env` variable for it. A passing check says what it guards, so a green tick is not an empty row. The restore warning with "Delete again…" stays on Users: it is about users, and acts on them.
+
 ### 11.11 Skills
 
 Tabs Installed · Try · Shared · Marketplaces. **Shared and Marketplaces only move to `ListView`/`ListRow` (§10).**
@@ -613,6 +647,23 @@ Tabs Installed · Try · Shared · Marketplaces. **Shared and Marketplaces only 
 - Results live while typing: the top three ranked, the winner highlighted, each with a score bar and "matched: {terms}".
 - A connection that sees no skills: the same actionable warning as on Installed.
 - No match: "No skill fits this request. The agent would work without one."
+
+### Decisions in the build (PR 21)
+
+The server's API is unchanged.
+
+- **The tabs are the shared `RouteTabs`**, neutral when selected (§0.9), at the same addresses (`/settings/skills/{installed,try,shared,marketplaces}`); Shared and Marketplaces still show only where the server offers them.
+- **Installed and Try keep a layout of their own; Shared and Marketplaces are on `ListView`.** Installed's rows open in place, which `ListRow` doesn't offer; Installed takes the list's search ranking (`searchItems`) and its pills instead, so `ListView` stays as it is while another pull request changes it.
+- **"Give it read access…" is a connection's Change rights dialog** (§8's matrix), with Skills at Read and its other rights as they are; the app reconnects after, as with any change of rights. The server names the keys and connections without Skills by name, so the callout takes the live connection of that name without the vault. **A key gets no such button:** its vaults are set when it is made and the server has no way to change them, a change of the security model that doesn't belong in a screen's redesign; its callout says so and leads to Access › API keys. One callout per key or connection, so each has its own action.
+- **The badge names the vault, not "Vault".** Under "From your vaults" every badge would read "Vault" and say nothing (§0.13); the vault's name tells two skills of one name apart while their rows are closed. A system skill's reads "System".
+- **A copy's state is a pill on the closed row** ("Update available", "Source gone", "Origin edited", "{n} warnings"); what to do about it is inside: Review, the warnings, the sentences of an edited origin and of publishing switched off. Move to… and Share sit inside with Copy to… and Download .zip.
+- **"View SKILL.md" opens the note** in the app; a system skill is no note, so it has none, and its origin reads "Built into Kumbu²".
+- **"checked {time} ago" counts from this visit's check.** The server keeps no time of the last check, and the tab checks on opening, as before; the time moves on while the tab stays open.
+- **"Test as" lists the agent keys "(API key)" and the connections "(app)" that still open something.** A device key, a revoked or an expired one would only get the server's refusal.
+- **The score bar is relative to the winner.** The server's score is a rank fusion with no fixed scale, so the bar shows how near each comes to the first; the number is in its tooltip. The winner has the raised ground and a "Would pick" pill.
+- **"matched: {terms}" is worked out in the browser**, as the server's word ranking reads a skill's name and description (letters and digits, its stop words left out). A skill found by its SKILL.md or by meaning reads "matched by its SKILL.md or by meaning": the server would need to return its reasons otherwise.
+- **Shared:** the title is the skill's folder name, the meta its path and when it was shared; a changed one is on top with the "Changed" pill and "Update copy", the name Published uses (§10.5). **Withdraw link** is the row's remove icon, confirmed in the row with its consequence (§10.2), in place of the dialog.
+- **Marketplaces:** Browse (Close while open) is the row's ghost action; Remove is confirmed in the row: "It goes from your list. The skills you installed from it stay." What the browsed marketplace offers follows the list under its name: a row holds one line, and a listing with its Install… buttons doesn't fit in one.
 
 ### 11.12 Me › What's on · Callouts
 

@@ -793,6 +793,52 @@ public sealed class AccountApiTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task The_server_tab_shows_its_health_and_configuration()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "kumbu-deletions-" + Guid.NewGuid().ToString("N"));
+        await using var configured = Api.WithWebHostBuilder(b => b
+            .UseSetting("Kumbu:Deletions:Path", dir).UseSetting("Kumbu:Quota:Default", "2GB").UseSetting("Kumbu:Privacy:Contact", " privacy@example.org "));
+        using var http = Client(configured);
+        var adminName = NewUsername();
+        await configured.Services.GetRequiredService<UserCatalog>().CreateAsync(adminName, Password, Roles.Admin, Ct);
+        using var signIn = await SendAsync(HttpMethod.Post, "/api/session", new { username = adminName, password = Password }, ip: NewIp(), http: http);
+
+        using var server = await SendAsync(HttpMethod.Get, "/api/admin/server", session: SessionOf(signIn), http: http);
+
+        Assert.Equal(HttpStatusCode.OK, server.StatusCode);
+        var json = await JsonAsync(server);
+        Assert.Equal(["defaultQuota", "deletionsListed", "privacyContact"], json.AsObject().Select(p => p.Key).Order());
+        Assert.True(json["deletionsListed"]!.GetValue<bool>());
+        Assert.Equal(2L * 1024 * 1024 * 1024, json["defaultQuota"]!.GetValue<long>());
+        Assert.Equal("privacy@example.org", json["privacyContact"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task The_server_tab_says_what_is_not_set()
+    {
+        var adminName = NewUsername();
+        await Api.Services.GetRequiredService<UserCatalog>().CreateAsync(adminName, Password, Roles.Admin, Ct);
+        using var signIn = await SendAsync(HttpMethod.Post, "/api/session", new { username = adminName, password = Password }, ip: NewIp());
+
+        using var server = await SendAsync(HttpMethod.Get, "/api/admin/server", session: SessionOf(signIn));
+
+        var json = await JsonAsync(server);
+        Assert.False(json["deletionsListed"]!.GetValue<bool>());
+        Assert.Null(json["defaultQuota"]);
+        Assert.Null(json["privacyContact"]);
+    }
+
+    [Fact]
+    public async Task Only_an_admin_sees_the_server_tab()
+    {
+        var user = await SignInAsync(await NewUserAsync());
+
+        using var server = await SendAsync(HttpMethod.Get, "/api/admin/server", session: user);
+
+        Assert.Equal(HttpStatusCode.Forbidden, server.StatusCode);
+    }
+
+    [Fact]
     public async Task The_receipt_carries_the_privacy_contact_when_configured()
     {
         await using var configured = Api.WithWebHostBuilder(b => b.UseSetting("Kumbu:Privacy:Contact", "privacy@example.org"));
@@ -1378,7 +1424,7 @@ public sealed class AccountApiTests(KumbuAppFactory app)
                      ("post", "/api/invitations/peek"), ("post", "/api/join"), ("post", "/api/recover"),
                      ("post", "/api/password"), ("post", "/api/recovery-key"), ("post", "/api/sessions/end-others"),
                      ("get", "/api/keys"), ("post", "/api/keys"), ("delete", "/api/keys/{id}"),
-                     ("get", "/api/admin/users"), ("patch", "/api/admin/users/{id}"),
+                     ("get", "/api/admin/users"), ("patch", "/api/admin/users/{id}"), ("get", "/api/admin/server"),
                      ("get", "/api/admin/invitations"), ("post", "/api/admin/invitations"), ("delete", "/api/admin/invitations/{id}"),
                  })
         {

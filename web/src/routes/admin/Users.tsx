@@ -26,9 +26,6 @@ const roleText: Record<string, string> = { user: "User", admin: "Admin", primary
 
 const GB = 1024 ** 3;
 
-/** Where the README says how to set `Kumbu:Deletions:Path`. */
-const deletionsHelp = "https://github.com/SCAI-NGO/kumbukumbu#privacy-requests";
-
 type Dialog = { kind: "toggle" | "delete" | "promote" | "limit"; user: AdminUser };
 
 /**
@@ -120,14 +117,6 @@ export default function Users() {
   return (
     <>
       {deletions.isError && <FormError>{errorText(deletions.error)}</FormError>}
-      {deletions.data?.configured === false && (
-        <div role="note" className="mb-4 flex flex-col gap-1 rounded-[12px] border border-warning/40 bg-warning/10 p-4 text-sm text-text">
-          <p>The server keeps no list of deleted users outside the database, so a backup restore that brings one back won't be noticed.</p>
-          <a href={deletionsHelp} target="_blank" rel="noreferrer" className="self-start text-accent-text underline underline-offset-[3px]">
-            How to set it
-          </a>
-        </div>
-      )}
       {restored.length > 0 && (
         <div role="status" className="mb-4 flex flex-col gap-3 rounded-[12px] border border-line bg-surface p-4 text-text">
           <p>
