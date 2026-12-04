@@ -54,7 +54,7 @@ describe("the settings window", () => {
     renderApp("/settings/appearance");
     const nav = within(await settings()).getByRole("navigation", { name: "Settings" });
     expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Appearance", "Editor", "Vaults", "This device", "Access", "Skills", "Calendar", "Account", "About"]);
-    expect(within(nav).getByRole("link", { name: "This device" })).toHaveAttribute("href", "/settings/this-device");
+    expect(within(nav).getByRole("link", { name: "This device" })).toHaveAttribute("href", "/settings/this-device/overview");
     expect(within(nav).getByRole("link", { name: "Access" })).toHaveAttribute("href", "/settings/access/keys");
     expect(within(nav).getByRole("link", { name: "Account" })).toHaveAttribute("href", "/settings/account/sign-in");
     expect(within(nav).getByRole("link", { name: "Skills" })).toHaveAttribute("href", "/settings/skills/installed");
@@ -108,7 +108,7 @@ describe("the settings window", () => {
     cleanup();
 
     api();
-    renderApp("/settings/this-device");
+    renderApp("/settings/this-device/offline");
     window = await settings();
     expect(await within(window).findByRole("region", { name: "Offline" })).toBeInTheDocument();
     expect(within(within(window).getByRole("navigation", { name: "Settings" })).getByRole("link", { name: "This device" })).toHaveAttribute("aria-current", "page");

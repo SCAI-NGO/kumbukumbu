@@ -8,10 +8,10 @@ import { useEffect, useId, useReducer, useState, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
-import { ownerLabel, useVaults, type VaultView } from "../api/notes";
+import { ownerLabel, useEmbeddingProviders, useVaults, type VaultView } from "../api/notes";
 import { agentAccess } from "../api/paths";
 import { storageText } from "../api/storage";
-import { dangerButtonClass, dangerGhostButtonClass, FormError, primaryButtonClass } from "../components/form";
+import { dangerButtonClass, dangerGhostButtonClass, FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import type { DataItem } from "../components/list/items";
 import ListView from "../components/list/ListView";
 import { goneVault, useDiscreet } from "../discreet/state";
@@ -27,6 +27,7 @@ import RouteTabs, { type RouteTab } from "../routes/settings/RouteTabs";
 import { changes, Confirm, failureText } from "../routes/settings/DeviceCopies";
 import { SharePanel } from "../shell/AccessList";
 import DeleteVaultDialog from "../shell/DeleteVaultDialog";
+import { canChangeModel, modelLabel, VaultModelDialog } from "../shell/EmbeddingsDialog";
 import { LeaveVaultDialog } from "../shell/MemberPanel";
 import { useOpenVault, vaultPageUrl, type VaultTab } from "./open";
 import RekeyVaultDialog from "./RekeyVaultDialog";
@@ -70,8 +71,10 @@ export default function VaultPage() {
     ...(own ? [tab("sharing", "Sharing", () => <SharePanel vault={vault.name} />)] : []),
     tab("agents", "Agents", () => <AgentsTab vault={vault.name} />),
     tab("properties", "Properties", () => <PropertiesOverview vault={vault.name} />),
+    // "Search", not "Semantic search": the tabs already fill the row where "On this device" wraps.
+    ...(own ? [tab("search", "Search", () => <SearchTab vault={vault} />)] : []),
     tab("on-this-device", "On this device", () => <DeviceTab vault={vault} />),
-    tab("danger", "Danger", () => <DangerTab vault={vault} />),
+    { ...tab("danger", "Danger", () => <DangerTab vault={vault} />), danger: true },
   ];
 
   return (
@@ -111,6 +114,7 @@ function OverviewTab({ vault, own }: { vault: VaultView; own: boolean }) {
     ...(own ? [["sharing", "Sharing", "Who it is shared with, and invite links."] as [VaultTab, string, string]] : []),
     ["agents", "Agents", "The keys, apps and WebDAV shares that open it."],
     ["properties", "Properties", "The types its properties are read as."],
+    ...(own ? [["search", "Search", "Which model finds its notes by meaning."] as [VaultTab, string, string]] : []),
     ["on-this-device", "On this device", "Whether this device keeps a copy for offline."],
     ["danger", "Danger", own ? "Re-encrypt or delete it." : "Leave it."],
   ];
@@ -170,6 +174,35 @@ function AgentsTab({ vault }: { vault: string }) {
   );
 }
 
+/**
+ * Which model finds the vault's notes by meaning, and the change of it with the dialog of the vault's ⋯ menu, "Semantic
+ * search…": one place per vault setting, its page, besides the menu's shortcut.
+ */
+function SearchTab({ vault }: { vault: VaultView }) {
+  const providers = useEmbeddingProviders();
+  const [changing, setChanging] = useState(false);
+  if (!vault.embeddings) return <p className="text-text-body">Search by meaning is off on this server: {vault.name} is found by words.</p>;
+  const changeable = canChangeModel(vault, providers.data);
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-3 rounded-[12px] border border-line p-4">
+        <div className="min-w-0 flex-1 basis-48">
+          <h3 className="font-medium text-text">Model</h3>
+          <p className="text-[14px] text-text-body">{modelLabel(vault.embeddings, providers.data)}</p>
+        </div>
+        {changeable && (
+          <button type="button" onClick={() => setChanging(true)} className={secondaryButtonClass}>
+            Change…
+          </button>
+        )}
+      </div>
+      {providers.data && !changeable && <p className="text-text-body">This server offers only its built-in model.</p>}
+      {providers.isError && <FormError>{errorText(providers.error)}</FormError>}
+      {changing && <VaultModelDialog vault={vault} onClose={() => setChanging(false)} />}
+    </>
+  );
+}
+
 /** Keep this vault on this device: the one place a vault is chosen (UX package spec §11.5); This device has the switch for new ones. */
 function DeviceTab({ vault }: { vault: VaultView }) {
   const mirror = useOfflineCopy((s) => s.mirror);
@@ -184,7 +217,7 @@ function DeviceTab({ vault }: { vault: VaultView }) {
     return (
       <p className="text-text-body">
         Keep my notes on this device is off here. Turn it on in{" "}
-        <Link to="/settings/this-device" className="text-accent-text underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent">
+        <Link to="/settings/this-device/offline" className="text-accent-text underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent">
           This device
         </Link>
         , then keep {vault.name} here.

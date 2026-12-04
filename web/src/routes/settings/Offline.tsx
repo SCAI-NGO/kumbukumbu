@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Settings › This device (offline mode design §3a, "Settings, Offline"; UX package spec §11.5): only what belongs to the
-// device. The copy on this device and whether new vaults come into it, the attachments and their budget, what is kept
-// offline whole, the browser's storage, and the devices with a copy. Which vaults it keeps is each vault page's choice.
+// device, a tab each: Overview (the browser's storage, and where the rest is), Offline (the copy on this device and
+// whether new vaults come into it), Attachments (their budget, and what is kept offline whole), Devices (those with a
+// copy) and Danger (removing this one's). Which vaults it keeps is each vault page's choice.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { attachmentsUsed, BUDGETS } from "eidolon-core/store/choice";
 import type { SealedMirror } from "eidolon-core/store/mirror";
@@ -16,11 +17,13 @@ import { useOfflineCopy } from "../../offline/copy";
 import { chooseOffline } from "../../offline/engines";
 import { keepNewVaults } from "../../offline/onDevice";
 import { storageUse } from "../../offline/ports";
+import { listDeviceCopies } from "../../offline/slots";
 import { NEEDS_CONNECTION, openCopy, switchCutShort, useOffline } from "../../offline/mode";
 import { turnOff, turnOn } from "../../offline/turnOn";
 import { useSession } from "../../state/session";
 import { isStandalone } from "../../update/InstallHint";
-import { changes, Confirm, DeviceCopies, failureText } from "./DeviceCopies";
+import { changes, Confirm, DeviceCopies, failureText, plural } from "./DeviceCopies";
+import RouteTabs, { type RouteTab } from "./RouteTabs";
 import { Section } from "./Section";
 
 /** The copy changes under the page (downloads, other tabs): read again every second while it is open. */
@@ -49,14 +52,90 @@ export default function Offline() {
   useEffect(() => {
     if (user && header === null) void openCopy(user.id).catch(() => {});
   }, [user, header]);
+  // A tab each (fixes after 0.9.0-pre.1), as the vault page: one page was too long to find a setting in. They need no
+  // connection, as the page didn't: offline, this is the one settings page that works.
+  const tabs: RouteTab[] = [
+    { id: "overview", label: "Overview", panel: () => <OverviewTab mirror={open} /> },
+    { id: "offline", label: "Offline", panel: () => <KeepSection mirror={open} /> },
+    {
+      id: "attachments",
+      label: "Attachments",
+      panel: () => (
+        <>
+          <AttachmentsSection mirror={open} />
+          {open && <KeptSection mirror={open} />}
+        </>
+      ),
+    },
+    // "Devices", not "Other devices": the list has this device's own row too.
+    { id: "devices", label: "Devices", panel: () => <DevicesSection /> },
+    { id: "danger", label: "Danger", danger: true, panel: () => <RemoveSection mirror={open} /> },
+  ];
+  return <RouteTabs label="This device" base="/settings/this-device" tabs={tabs} />;
+}
+
+/**
+ * Overview, as a vault page's: the browser's storage as tiles, as it concerns the whole device rather than one tab, then a
+ * line on each other tab with its state.
+ */
+function OverviewTab({ mirror }: { mirror: SealedMirror | null }) {
+  const header = useOfflineCopy((s) => s.header);
+  const use = useQuery({ queryKey: ["offline-storage"], queryFn: storageUse, refetchInterval: 5000 });
+  const devices = useQuery({ queryKey: ["offline-devices"], queryFn: listDeviceCopies });
+  const tiles: [string, string][] = [
+    ["Used", use.data?.usage != null ? storageText(use.data.usage) : "…"],
+    ["Allowed", use.data?.quota != null ? `about ${storageText(use.data.quota)}` : "…"],
+    // Only a copy is kept or removed.
+    ...(header && use.data ? [["When space runs short", use.data.persisted ? "Kept" : "May be removed"] as [string, string]] : []),
+  ];
+  const lines: [string, string, string][] = [
+    [
+      "offline",
+      "Offline",
+      !header ? "Off: your notes open only while you're online." : mirror ? "On: your notes open here offline too." : "On: the copy opens when you sign in.",
+    ],
+    [
+      "attachments",
+      "Attachments",
+      mirror
+        ? `${storageText(mirror.choice.budget)} for opened ones; ${storageText(attachmentsUsed(mirror.held()))} here.`
+        : header
+          ? "Kept with the copy, which opens when you sign in."
+          : "Kept with the copy on this device, once it is on.",
+    ],
+    [
+      "devices",
+      "Devices",
+      devices.data ? `${plural(devices.data.length, "device keeps", "devices keep")} a copy of your notes.` : devices.isError ? "The list needs a connection." : "…",
+    ],
+    ["danger", "Danger", "Remove the copy from this device."],
+  ];
   return (
     <>
-      <KeepSection mirror={open} />
-      {open && <AttachmentsSection mirror={open} />}
-      {open && <KeptSection mirror={open} />}
-      {header && <StorageSection />}
-      <DevicesSection />
-      {header && <RemoveSection mirror={open} />}
+      <ul aria-label="This device at a glance" className={`grid grid-cols-1 gap-3 ${tiles.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+        {tiles.map(([label, value]) => (
+          <li key={label} className="flex flex-col gap-1 rounded-[12px] border border-line bg-surface p-4">
+            <span className="font-mono text-[11px] tracking-[0.08em] text-muted uppercase">{label}</span>
+            <span className="text-[20px] font-medium text-text">{value}</span>
+          </li>
+        ))}
+      </ul>
+      {header && isSafari() && !isStandalone() && (
+        <p className="text-text-body">
+          Safari removes the copy after 7 days without a visit. <Link to="/settings/about#install" className="text-accent underline">Add Kumbu² to your Home Screen</Link> to
+          keep it.
+        </p>
+      )}
+      <ul className="flex flex-col gap-2">
+        {lines.map(([to, label, text]) => (
+          <li key={to} className="text-text-body">
+            <Link to={`/settings/this-device/${to}`} replace className="text-accent-text underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent">
+              {label}
+            </Link>
+            {` · ${text}`}
+          </li>
+        ))}
+      </ul>
     </>
   );
 }
@@ -104,7 +183,14 @@ function KeepSection({ mirror }: { mirror: SealedMirror | null }) {
 const UNCOUNTED = "Changes that haven't uploaded go with the copy.";
 
 function RemoveSection({ mirror }: { mirror: SealedMirror | null }) {
+  const header = useOfflineCopy((s) => s.header);
   const [asking, setAsking] = useState(false);
+  if (!header)
+    return (
+      <Section title="Remove the copy from this device">
+        <p className="text-text-body">This device keeps no copy of your notes.</p>
+      </Section>
+    );
   // Locked, the copy's count can't be read: it may hold changes, and says so rather than none.
   const waiting = mirror?.waiting() ?? null;
   return (
@@ -212,17 +298,33 @@ function NewVaults({ mirror }: { mirror: SealedMirror }) {
   );
 }
 
-function AttachmentsSection({ mirror }: { mirror: SealedMirror }) {
-  const id = useId();
-  const choice = mirror.choice;
-  const choose = useChoose(mirror);
-  const offline = useOffline();
+/** The attachments' explanation, and without an open copy what it waits for: they are kept with the copy. */
+function AttachmentsSection({ mirror }: { mirror: SealedMirror | null }) {
+  const header = useOfflineCopy((s) => s.header);
   return (
     <Section title="Attachments">
       <p className="text-text-body">
         Images and PDFs up to 1 MB come with the notes. Larger ones are kept once you open them online, up to the space below; the ones opened longest ago make
         room first.
       </p>
+      {mirror ? (
+        <AttachmentSpace mirror={mirror} />
+      ) : (
+        <p className="text-muted">
+          {header ? "The copy on this device opens when you sign in." : "They are kept with the copy on this device: turn it on under Offline."}
+        </p>
+      )}
+    </Section>
+  );
+}
+
+function AttachmentSpace({ mirror }: { mirror: SealedMirror }) {
+  const id = useId();
+  const choice = mirror.choice;
+  const choose = useChoose(mirror);
+  const offline = useOffline();
+  return (
+    <>
       <p className="text-text">Attachments here: {storageText(attachmentsUsed(mirror.held()))}</p>
       <div className="flex flex-col gap-1.5">
         <label htmlFor={id} className="text-text">
@@ -248,7 +350,7 @@ function AttachmentsSection({ mirror }: { mirror: SealedMirror }) {
         </select>
         {offline && <p className="text-sm text-muted">{NEEDS_CONNECTION}</p>}
       </div>
-    </Section>
+    </>
   );
 }
 
@@ -288,31 +390,6 @@ function KeptSection({ mirror }: { mirror: SealedMirror }) {
 }
 
 const isSafari = () => /Safari\//.test(navigator.userAgent) && !/Chrome\/|Chromium\/|Edg\/|Firefox\//.test(navigator.userAgent);
-
-function StorageSection() {
-  const use = useQuery({ queryKey: ["offline-storage"], queryFn: storageUse, refetchInterval: 5000 });
-  return (
-    <Section title="Storage">
-      {use.data?.usage != null && (
-        <p className="text-text">
-          Uses {storageText(use.data.usage)}
-          {use.data.quota != null && ` of about ${storageText(use.data.quota)} this browser allows`}
-        </p>
-      )}
-      {use.data && (
-        <p className="text-text-body">
-          {use.data.persisted ? "This browser keeps the copy when it clears space." : "This browser may remove the copy when it clears space."}
-        </p>
-      )}
-      {isSafari() && !isStandalone() && (
-        <p className="text-text-body">
-          Safari removes the copy after 7 days without a visit. <Link to="/settings/about#install" className="text-accent underline">Add Kumbu² to your Home Screen</Link> to
-          keep it.
-        </p>
-      )}
-    </Section>
-  );
-}
 
 /** The devices as a list of its own: its header names and counts them, as a section's would. */
 function DevicesSection() {

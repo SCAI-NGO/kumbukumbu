@@ -152,7 +152,7 @@ describe("the bar", () => {
     useOfflineMode.getState().failed();
     renderBar();
     const bar = await screen.findByRole("status", { name: "Offline" });
-    expect(screen.getByRole("link", { name: /You're offline/ })).toHaveAttribute("href", "/settings/this-device");
+    expect(screen.getByRole("link", { name: /You're offline/ })).toHaveAttribute("href", "/settings/this-device/overview");
     expect(bar).not.toHaveTextContent("Dismiss");
   });
 

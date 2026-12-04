@@ -17,7 +17,7 @@ import { useEditor } from "../state/editor";
 import AccessList from "./AccessList";
 import ConnectObsidianDialog from "./ConnectObsidianDialog";
 import DeleteVaultDialog from "./DeleteVaultDialog";
-import EmbeddingsDialog from "./EmbeddingsDialog";
+import { canChangeModel, VaultModelDialog } from "./EmbeddingsDialog";
 import MemberPanel, { LeaveVaultDialog } from "./MemberPanel";
 import RenameVaultDialog from "./RenameVaultDialog";
 
@@ -59,7 +59,6 @@ export function useVaultMenu(
   // device with a vault shared with her, which comes later, it is the owner's alone; making a board wants `maintain`.
   const owner = level === "owner";
   const membership = active?.membership;
-  const embeddings = active?.embeddings;
   // Offline, all of the vault's own entries but the gallery need a connection (offline mode design §3).
   const items: MenuItem[] = vault
     ? [
@@ -70,7 +69,7 @@ export function useVaultMenu(
             ]
           : []),
         entry("vault.gallery", () => leave(galleryUrl(vault))),
-        ...(owner && embeddings && providers.data?.some((p) => p.external) ? [entry("vault.semantic-search", () => setDialog({ kind: "embeddings", vault }), { needsConnection: true })] : []),
+        ...(active && canChangeModel(active, providers.data) ? [entry("vault.semantic-search", () => setDialog({ kind: "embeddings", vault }), { needsConnection: true })] : []),
         // The History hub at its Trash tab (spec §4); its other tabs open from the toolbar's clock.
         entry("vault.trash", () => leave(historyUrl(vault, "trash")), { needsConnection: true }),
         // The board itself is a view of the toolbar's.
@@ -121,9 +120,7 @@ export function useVaultMenu(
       {dialog.kind === "rename" && <RenameVaultDialog vault={dialog.vault} onClose={close} />}
       {dialog.kind === "delete" && <DeleteVaultDialog vault={dialog.vault} onClose={close} />}
       {dialog.kind === "leave" && <LeaveVaultDialog vault={dialog.vault} membership={dialog.membership} onClose={close} />}
-      {dialog.kind === "embeddings" && of?.embeddings && providers.data && (
-        <EmbeddingsDialog vault={dialog.vault} current={of.embeddings} providers={providers.data} members={Number(of.members ?? 0)} onClose={close} />
-      )}
+      {dialog.kind === "embeddings" && of && <VaultModelDialog vault={of} onClose={close} />}
     </>
   );
   return {

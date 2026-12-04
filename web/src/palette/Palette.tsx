@@ -306,8 +306,10 @@ export default function Palette({
     } else if (e.key === "Enter") {
       if (entry !== undefined) run(entry, wide && (e.shiftKey || e.ctrlKey || e.metaKey) ? "right" : undefined);
     } else if (e.key === "Tab" && !e.shiftKey) {
-      // Tab opens the highlighted row's level, and stays in the field otherwise.
-      if (entry && "key" in entry && entry.drill) goTo(entry.drill);
+      // Tab goes down: the highlighted row's level, else the first row's that has one (a vault's level highlights Board,
+      // its open note below), and stays in the field where none has.
+      const down = entry && "key" in entry && entry.drill ? entry : entries.find((e): e is Row => !!e && "key" in e && !!e.drill);
+      if (down) goTo(down.drill!);
     } else if (e.key === "Backspace" && query === "" && (stack.length > 1 || queriesMode)) {
       if (queriesMode) {
         setQueriesMode(false);

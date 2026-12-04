@@ -51,18 +51,20 @@ export default function Marketplaces() {
         <label htmlFor={`${id}-repo`} className={labelClass}>
           Repository
         </label>
-        <div className="flex gap-2">
-          <input
-            id={`${id}-repo`}
-            value={repo}
-            onChange={(e) => setRepo(e.target.value)}
-            placeholder="owner/repo"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            className={`${inputClass} min-w-0 flex-1`}
-          />
-          <button type="submit" disabled={add.isPending || !repo.trim()} className={primaryButtonClass}>
+        {/* The field its own row, Add below at its own width: beside it, the button's w-full took the row from the
+            field's flex-1 (found in 0.9.0-pre.1). */}
+        <input
+          id={`${id}-repo`}
+          value={repo}
+          onChange={(e) => setRepo(e.target.value)}
+          placeholder="owner/repo"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          className={inputClass}
+        />
+        <div className="pt-1.5">
+          <button type="submit" disabled={add.isPending || !repo.trim()} className={primaryButtonClass.replace("w-full ", "")}>
             Add
           </button>
         </div>

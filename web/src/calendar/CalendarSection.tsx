@@ -26,6 +26,11 @@ const LEVELS: [DayLevel, string][] = [
 const word = Object.fromEntries(LEVELS) as Record<DayLevel, string>;
 /** A click moves a day on: Workday → Lighter day → Day off → Workday. */
 const next: Record<DayLevel, DayLevel> = { workday: "lighter", lighter: "off", off: "workday" };
+/**
+ * A tile and its swatch take the calendar's shade, and the page's colour only on a workday: with both classes on one
+ * element the stylesheet's order decides, and there bg-bg comes after the shade (found in 0.9.0-pre.1).
+ */
+const tileShade: Record<DayLevel, string> = { ...dayShade, workday: "bg-bg" };
 
 const w: DayLevel = "workday";
 const PRESETS: [string, DayLevel[]][] = [
@@ -239,7 +244,7 @@ function YourWeek({ onChange, onSaved }: Saving) {
             aria-label={`${name}: ${word[week[i]]}. Click to change.`}
             disabled={!preferences.data}
             onClick={() => send(week.map((l, j) => (j === i ? next[l] : l)))}
-            className={`flex min-h-16 min-w-0 flex-col items-center justify-center gap-0.5 rounded-[10px] border border-line bg-bg px-1 text-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent ${dayShade[week[i]]}`}
+            className={`flex min-h-16 min-w-0 flex-col items-center justify-center gap-0.5 rounded-[10px] border border-line px-1 text-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent ${tileShade[week[i]]}`}
           >
             <span className="text-sm font-medium">{short}</span>
             <span aria-hidden="true" className="hidden text-[11px] text-muted sm:block">
@@ -251,7 +256,7 @@ function YourWeek({ onChange, onSaved }: Saving) {
       <ul aria-label="Legend" className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-text-body">
         {LEVELS.map(([level, label]) => (
           <li key={level} className="flex items-center gap-1.5">
-            <span aria-hidden="true" className={`size-4 rounded-[4px] border border-line bg-bg ${dayShade[level]}`} />
+            <span aria-hidden="true" className={`size-4 rounded-[4px] border border-line ${tileShade[level]}`} />
             {label}
           </li>
         ))}

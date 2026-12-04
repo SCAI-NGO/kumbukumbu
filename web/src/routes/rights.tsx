@@ -65,9 +65,9 @@ export function mixedVault(vaults: VaultView[] | undefined, names: string[]) {
 }
 
 /** The warning for a credential that covers a vault others can write into and a private one. */
-export function MixedWarning({ vault }: { vault: string }) {
+export function MixedWarning({ vault, id, folded }: { vault: string; id?: string; folded?: boolean }) {
   return (
-    <p role="note" className="text-sm text-warning">
+    <p id={id} role="note" className={folded ? "sr-only" : "text-sm text-warning"}>
       Others can write into <em>{vault}</em>. An agent that reads their text and also reaches your private vaults could be talked into copying from them. Consider a
       separate key for shared vaults.
     </p>

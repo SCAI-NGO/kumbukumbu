@@ -488,6 +488,27 @@ describe("keys and vaults shared with the user", () => {
     expect(screen.getByText("Closing").closest("li")).not.toHaveTextContent("Others can write");
   });
 
+  it("folds a listed key's warning behind a triangle that a click or Enter unfolds, the sentence read out either way", async () => {
+    const writable = { ...garten, level: "write", canWrite: true };
+    api({ "GET /api/vaults": () => json(200, [own("Work"), writable]), "GET /api/keys": () => json(200, [key({ Gartenarbeit: "write", Work: "read" })]) });
+    renderApp("/settings/access/keys");
+    const item = (await screen.findByText("Laptop")).closest("li")!;
+    const triangle = await within(item).findByRole("button", { name: "Shared and private vaults mixed" });
+    const note = within(item).getByRole("note");
+    // Folded: out of sight, but the triangle's description, so a screen reader still reads the sentence.
+    expect(triangle).toHaveAttribute("aria-expanded", "false");
+    expect(note).toHaveClass("sr-only");
+    expect(triangle).toHaveAccessibleDescription(warning);
+    await userEvent.click(triangle);
+    expect(triangle).toHaveAttribute("aria-expanded", "true");
+    expect(note).not.toHaveClass("sr-only");
+    expect(note).toHaveTextContent(warning);
+    triangle.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(triangle).toHaveAttribute("aria-expanded", "false");
+    expect(note).toHaveClass("sr-only");
+  });
+
   it("lists a shared vault in the new key's dialog with its owner, and shows a right above her role as capped", async () => {
     api({ "GET /api/vaults": () => json(200, [own("Work"), garten]), "GET /api/keys": () => json(200, []) });
     renderApp("/settings/access/keys");
