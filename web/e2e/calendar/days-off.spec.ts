@@ -67,7 +67,7 @@ test.describe("he-IL", () => {
     const section = page.getByRole("region", { name: "Calendar" });
     for (const name of WEEKDAYS) {
       const level = name === "Friday" || name === "Saturday" ? "Day off" : "Workday";
-      await expect(section.getByRole("group", { name, exact: true }).getByRole("button", { name: level }), `${name}: ${level}`).toHaveAttribute("aria-pressed", "true");
+      await expect(section.getByRole("button", { name: `${name}: ${level}. Click to change.`, exact: true }), `${name}: ${level}`).toBeVisible();
     }
     await expect(section.getByRole("button", { name: "Use my browser's weekend" })).toHaveCount(0);
   });
@@ -91,14 +91,17 @@ test.describe("en-GB, chosen", () => {
     try {
       await page.goto("/settings/calendar");
       const section = page.getByRole("region", { name: "Calendar" });
-      const row = (name: string) => section.getByRole("group", { name, exact: true });
-      await row("Monday").getByRole("button", { name: "Day off" }).click();
+      const tile = (name: string) => section.getByRole("button", { name: new RegExp(`^${name}: .+\\. Click to change\\.$`) });
+      // A click moves a day on: Workday, Lighter day, Day off.
+      await tile("Monday").click();
       // The first tap stores all seven days as shown: Saturday and Sunday off, from en-GB.
+      await expect.poll(() => storedDays(aliceApi)).toEqual(["lighter", "workday", "workday", "workday", "workday", "off", "off"]);
+      await tile("Monday").click();
       await expect.poll(() => storedDays(aliceApi)).toEqual(["off", "workday", "workday", "workday", "workday", "off", "off"]);
-      await row("Friday").getByRole("button", { name: "Lighter day" }).click();
+      await tile("Friday").click();
       await expect.poll(() => storedDays(aliceApi)).toEqual(["off", "workday", "workday", "workday", "lighter", "off", "off"]);
-      await expect(row("Monday").getByRole("button", { name: "Day off" })).toHaveAttribute("aria-pressed", "true");
-      await expect(row("Friday").getByRole("button", { name: "Lighter day" })).toHaveAttribute("aria-pressed", "true");
+      await expect(tile("Monday")).toHaveAccessibleName("Monday: Day off. Click to change.");
+      await expect(tile("Friday")).toHaveAccessibleName("Friday: Lighter day. Click to change.");
 
       /** Monday, Tuesday and Friday: three shades, Monday's darkest apart from a workday's, Friday's another. */
       const threeShades = async (where: string, monday: Locator, tuesday: Locator, friday: Locator) => {
@@ -150,7 +153,7 @@ test.describe("en-GB, chosen", () => {
       await section.getByRole("button", { name: "Use my browser's weekend" }).click();
       await expect.poll(() => storedDays(aliceApi)).toBeNull();
       await expect(section.getByRole("button", { name: "Use my browser's weekend" })).toHaveCount(0);
-      await expect(row("Monday").getByRole("button", { name: "Workday" })).toHaveAttribute("aria-pressed", "true");
+      await expect(tile("Monday")).toHaveAccessibleName("Monday: Workday. Click to change.");
     } finally {
       await aliceApi.json("PUT", "/api/account/calendar", { days: null });
       // Alice's view of Work's calendar is hers, for every test: back to the week without the grid.
