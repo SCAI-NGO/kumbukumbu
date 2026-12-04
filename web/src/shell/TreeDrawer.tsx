@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Archive, CalendarClock, ChevronRight, CircleHelp, CircleUserRound, Ellipsis, EyeOff, Folder, LogOut, Settings, SquareTerminal, Table2 } from "lucide-react";
+import { Archive, CalendarClock, ChevronRight, CircleHelp, Clock, CircleUserRound, Ellipsis, EyeOff, Folder, LogOut, Settings, SquareTerminal, Table2 } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
@@ -506,7 +506,8 @@ function AccountRow() {
   // link can't be disabled, so it goes nowhere then. Settings stays, opening on its Offline page, which works offline.
   const reach = offline ? { "aria-disabled": true, title: NEEDS_CONNECTION, onClick: (e: MouseEvent) => e.preventDefault() } : { onClick: close };
   // Domain decides where a function lives, frequency only how it is reached (ADR 0048): What's on is a shortcut
-  // to its tab in Me, not a home of its own; what is used least sits in the row at the bottom, without a heading.
+  // to its tab in Me, not a home of its own; Recent changes under it, as both span every vault (UX package spec §7);
+  // a divider, then Me and Settings; what is used least sits in the row at the bottom, without a heading.
   return (
     <nav aria-label="Account" className="flex flex-col">
       <Link to="/me/whats-on" {...reach} className={link}>
@@ -514,7 +515,11 @@ function AccountRow() {
         <span className="flex-1">What's on</span>
         <Badge count={badge.count} overdue={badge.overdue} />
       </Link>
-      <Link to="/me/whats-on" {...reach} className={link}>
+      <Link to="/recent" {...reach} className={link}>
+        <Clock size={16} aria-hidden className="text-muted" />
+        Recent changes
+      </Link>
+      <Link to="/me/whats-on" {...reach} className={`${link} mt-1 border-t border-line`}>
         <CircleUserRound size={16} aria-hidden className="text-muted" />
         Me …
       </Link>
@@ -524,8 +529,9 @@ function AccountRow() {
       </Link>
       <div role="group" aria-label="Help, console and sign-out" className="mt-1 flex items-center border-t border-line pt-1">
         {/* The keyboard's shortcuts for now; a manual later. It needs no connection. */}
-        <Link to="/shortcuts" onClick={close} aria-label="Keyboard shortcuts" title={`Keyboard shortcuts (${labelOf("shortcuts")})`} className={`${link} justify-center`}>
+        <Link to="/shortcuts" onClick={close} title={`Keyboard shortcuts (${labelOf("shortcuts")})`} className={link}>
           <CircleHelp size={16} aria-hidden className="text-muted" />
+          Help
         </Link>
         <Link to="/console" {...reach} {...(offline ? {} : { title: `Console (${labelOf("console")})` })} className={link}>
           <SquareTerminal size={16} aria-hidden className="text-muted" />

@@ -503,20 +503,25 @@ describe("the shell", () => {
     ["a user", user],
     ["an admin", { ...user, role: "admin" }],
     ["a primary admin", { ...user, role: "primary_admin" }],
-  ])("shows %s exactly What's on, Me, Settings and the utility row of Console and Sign out", async (_, who) => {
+  ])("shows %s exactly What's on, Recent changes, Me, Settings and the utility row of Help, Console and Sign out", async (_, who) => {
     signedInApi({ "GET /api/session": () => json(200, { user: who, previousSignInAt: null, publishEnabled: true }) }, who);
     renderApp("/notes/Work/inbox.md");
     const account = within(await openDrawer()).getByRole("navigation", { name: "Account" });
     expect(within(account).getAllByRole("link").map((l) => [l.getAttribute("aria-label") ?? l.textContent, l.getAttribute("href")])).toEqual([
       ["What's on", "/me/whats-on"],
+      ["Recent changes", "/recent"],
       ["Me …", "/me/whats-on"],
       ["Settings …", "/settings/appearance"],
-      ["Keyboard shortcuts", "/shortcuts"],
+      ["Help", "/shortcuts"],
       ["Console", "/console"],
     ]);
+    // Both span every vault; a divider before Me (UX package spec §7).
+    expect(within(account).getByRole("link", { name: "Me …" })).toHaveClass("border-t");
     const utility = within(account).getByRole("group", { name: "Help, console and sign-out" });
-    // The ? first, bottom left.
-    expect(within(utility).getAllByRole("link")[0]).toHaveAccessibleName("Keyboard shortcuts");
+    // Help first, bottom left, in words, the shortcuts in its title.
+    const help = within(utility).getAllByRole("link")[0];
+    expect(help).toHaveAccessibleName("Help");
+    expect(help).toHaveAttribute("title", expect.stringMatching(/^Keyboard shortcuts \(/));
     expect(within(utility).getByRole("link", { name: "Console" })).toBeInTheDocument();
     expect(within(utility).getByRole("button", { name: "Sign out" })).toBeInTheDocument();
     // Their homes are the Settings and Me windows now.
@@ -528,7 +533,7 @@ describe("the shell", () => {
     ["Me …", "Me"],
     ["Settings …", "Settings"],
     ["Console", "Console"],
-    ["Keyboard shortcuts", "Keyboard shortcuts"],
+    ["Help", "Keyboard shortcuts"],
   ] as const)("closes the drawer when %s is followed, and ✕ hands the focus back to the file tree's button", async (link, title) => {
     signedInApi();
     renderApp("/notes/Work/inbox.md");

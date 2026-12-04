@@ -8,7 +8,8 @@ import { chipsOf, filterItems, searchItems, sectionsOf, sortItems, type Chosen, 
 /** A column of the table variant (spec §10.4). */
 export type Column<T> = { key: string; label: string; render(item: T): ReactNode; sortable?: boolean };
 
-const chipClass =
+/** A filter chip: neutral, filled while chosen. */
+export const filterChipClass =
   "min-h-9 rounded-full border border-line px-3 text-[13px] text-text aria-pressed:border-text-body aria-pressed:bg-surface-2 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent";
 
 const editable = (target: EventTarget | null) =>
@@ -29,6 +30,7 @@ export default function ListView<T extends DataItem>({
   history,
   columns,
   search: remote,
+  autoFocus = false,
   searchFrom = 0,
   pageSize = 50,
 }: {
@@ -43,6 +45,8 @@ export default function ListView<T extends DataItem>({
   history?: (archived: T[]) => string;
   columns?: Column<T>[];
   search?: { value: string; onChange(value: string): void };
+  /** The search takes the focus when the window opens. */
+  autoFocus?: boolean;
   /** The search shows from this many items on: a short list is read at a glance (§6, no name filter below about 8 people). */
   searchFrom?: number;
   pageSize?: number;
@@ -135,18 +139,19 @@ export default function ListView<T extends DataItem>({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onSearchKey}
+          data-autofocus={autoFocus || undefined}
           className={inputClass}
         />
       )}
       {(statusChips.length > 0 || chips.tags.length > 0) && (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filters">
           {statusChips.map(([status, count]) => (
-            <button key={`s:${status}`} type="button" aria-pressed={live.status === status} onClick={() => choose({ ...live, status: live.status === status ? null : status })} className={chipClass}>
+            <button key={`s:${status}`} type="button" aria-pressed={live.status === status} onClick={() => choose({ ...live, status: live.status === status ? null : status })} className={filterChipClass}>
               {status} {count}
             </button>
           ))}
           {chips.tags.map(([tag, count]) => (
-            <button key={`t:${tag}`} type="button" aria-pressed={live.tags.includes(tag)} onClick={() => toggleTag(tag)} className={chipClass}>
+            <button key={`t:${tag}`} type="button" aria-pressed={live.tags.includes(tag)} onClick={() => toggleTag(tag)} className={filterChipClass}>
               #{tag} {count}
             </button>
           ))}
