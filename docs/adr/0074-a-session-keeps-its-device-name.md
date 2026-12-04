@@ -1,8 +1,8 @@
 # 0074. A session keeps its device's name, and each can be signed out
 
 - **Date:** 2026-12-04
-- **Status:** Proposed
-- **Decided by:** Claude, in the build of step 19, for Chris to confirm in its review
+- **Status:** Accepted
+- **Decided by:** Chris, with Claude
 - **Spec:** [UX package: menus, dialogs, History hub](../superpowers/specs/2026-12-04-ux-package-design.md), §11.9, "Decisions in the build (PR 19)"
 
 ## Context
