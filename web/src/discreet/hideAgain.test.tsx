@@ -520,7 +520,7 @@ describe("hiding the discreet vaults again", () => {
       "GET /api/mentions/*": () => json(200, []),
       "GET /api/tags": () => json(200, []),
       "GET /api/publications": () => json(200, { enabled: false, publications: [], unpublishable: [] }),
-      "GET /api/calendar/whats-on": () => json(200, { items: [], count: 0, overdue: false, vaults: [], couldntRead: 0, couldntReadVaults: [] }),
+      "GET /api/calendar/whats-on": () => json(200, { items: [], count: 0, overdue: false, vaults: [], couldntRead: 0, couldntReadVaults: [], today: "2026-11-13" }),
     });
     editorOn(log);
     await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
@@ -826,7 +826,7 @@ describe("What's on and the badge, as the discreet vaults are hidden again", () 
       "GET /api/session": () => json(200, { user, previousSignInAt: null, discreet: { revealed: !hidden, until: null } }),
       "GET /api/vaults": () => json(200, hidden ? [vault("Work")] : [vault("Work"), vault("Tagebuch", true)]),
       "GET /api/calendar/whats-on": () =>
-        json(200, { items: hidden ? [entry("Work", "Report")] : [entry("Tagebuch", "Brief"), entry("Work", "Report")], count: hidden ? 1 : 2, overdue: false, vaults: [], couldntRead: 0, couldntReadVaults: [] }),
+        json(200, { items: hidden ? [entry("Work", "Report")] : [entry("Tagebuch", "Brief"), entry("Work", "Report")], count: hidden ? 1 : 2, overdue: false, vaults: [], couldntRead: 0, couldntReadVaults: [], today: "2026-11-13" }),
     });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const router = renderApp("/me/whats-on", queryClient);
@@ -854,7 +854,7 @@ describe("What's on and the badge, as the discreet vaults are hidden again", () 
     fakeApi({
       "GET /api/session": () => json(200, { user, previousSignInAt: null, discreet: { revealed: !hidden, until: null } }),
       "GET /api/vaults": () => json(200, hidden ? [vault("Work")] : [vault("Work"), vault("Tagebuch", true)]),
-      "GET /api/calendar/whats-on": () => json(200, { items: [], count: 0, overdue: false, vaults: [], couldntRead: 0, couldntReadVaults: [] }),
+      "GET /api/calendar/whats-on": () => json(200, { items: [], count: 0, overdue: false, vaults: [], couldntRead: 0, couldntReadVaults: [], today: "2026-11-13" }),
       "GET /api/recent": (r) => {
         asked.push(new URL(r.url).searchParams.get("words") ?? "");
         return json(200, hidden ? { items: [row("Work", "Report")], more: false, vaults: ["Work"] } : { items: [row("Tagebuch", "Brief"), row("Work", "Report")], more: false, vaults: ["Tagebuch", "Work"] });
@@ -886,7 +886,7 @@ describe("What's on and the badge, as the discreet vaults are hidden again", () 
       "GET /api/session": () => json(200, { user, previousSignInAt: null, discreet: { revealed: !hidden, until: null } }),
       "GET /api/vaults": () => json(200, hidden ? [vault("Work")] : [vault("Work"), vault("Tagebuch", true)]),
       "GET /api/calendar/whats-on": () =>
-        json(200, { items: hidden ? [entry("Work", "Report")] : [entry("Tagebuch", "Brief"), entry("Work", "Report")], count: hidden ? 1 : 2, overdue: false, vaults: [], couldntRead: 0, couldntReadVaults: [] }),
+        json(200, { items: hidden ? [entry("Work", "Report")] : [entry("Tagebuch", "Brief"), entry("Work", "Report")], count: hidden ? 1 : 2, overdue: false, vaults: [], couldntRead: 0, couldntReadVaults: [], today: "2026-11-13" }),
     });
     renderApp("/me/whats-on");
     expect(await screen.findByRole("link", { name: "Brief" })).toBeInTheDocument();
@@ -914,7 +914,7 @@ describe("What's on and the badge, as the discreet vaults are hidden again", () 
     fakeApi({
       "GET /api/session": () => json(200, { user, previousSignInAt: null, discreet: { revealed: !hidden, until: null } }),
       "GET /api/vaults": () => json(200, hidden ? [vault("Work")] : [vault("Work"), vault("Tagebuch", true)]),
-      "GET /api/calendar/whats-on": () => json(200, { items: [], count: 0, overdue: false, vaults: [], couldntRead: 0, couldntReadVaults: [] }),
+      "GET /api/calendar/whats-on": () => json(200, { items: [], count: 0, overdue: false, vaults: [], couldntRead: 0, couldntReadVaults: [], today: "2026-11-13" }),
       "GET /api/recent": () =>
         json(200, hidden ? { items: [row("Work", "Report")], more: false, vaults: ["Work"] } : { items: [row("Tagebuch", "Brief"), row("Work", "Report")], more: false, vaults: ["Tagebuch", "Work"] }),
     });

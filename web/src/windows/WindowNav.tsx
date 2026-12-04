@@ -12,8 +12,8 @@ export type NavEntry = {
   match: string;
   /** `admin`: the entry is admin territory, in the warning colour. */
   tone?: "admin";
-  /** A count after the label, muted: the trash's entries. */
-  count?: number;
+  /** A count after the label, muted: the trash's entries; or its words, Callouts' "5 · ✦2". */
+  count?: number | string;
   /** Before it, a divider: what follows is of another kind (the History hub's Fetch log, an audit). */
   divided?: boolean;
 };
@@ -81,8 +81,8 @@ export default function WindowNav({ label, entries }: { label: string; entries: 
           className={`flex min-h-12 items-center rounded-lg px-3 focus-visible:outline-2 focus-visible:outline-accent ${look} ${lock !== null ? "opacity-50" : ""}`}
         >
           {e.label}
-          {e.count !== undefined && e.count > 0 && " "}
-          {e.count !== undefined && e.count > 0 && <span className="ml-auto pl-2 text-sm font-normal text-muted">{e.count}</span>}
+          {e.count ? " " : null}
+          {e.count ? <span className="ml-auto pl-2 text-sm font-normal text-muted">{e.count}</span> : null}
         </Link>
         </div>
         );

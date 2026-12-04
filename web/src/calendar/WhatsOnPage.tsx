@@ -2,52 +2,58 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { errorText } from "../api/error-text";
-import { useMayChange } from "../api/notes";
+import { levelOf, mayChange, useVaults } from "../api/notes";
 import { calendarUrl } from "../api/paths";
 import { FormError } from "../components/form";
+import type { DataItem } from "../components/list/items";
+import { StatusPill } from "../components/list/ListRow";
+import ListView from "../components/list/ListView";
 import { useDiscreet } from "../discreet/state";
 import NeedsConnection from "../offline/NeedsConnection";
+import { useNoteHref } from "../shell/openInPane";
+import { useEditor } from "../state/editor";
+import { useInWindow } from "../windows/context";
+import { agendaGroup, agendaMeta, AGENDA, timeLabel, vaultBar } from "./agenda";
 import { useWhatsOn, type EntryView, type WhatsOnView } from "./api";
-import { keptTagOf } from "./backLink";
+import { cameFromHere, withCameFrom } from "./backLink";
 import { useClosing } from "./ClosedToast";
-import EntryItem, { type EntryActions } from "./EntryItem";
+import { addDays, dayHeading } from "./dates";
+import { dayLevelOf, dayWord } from "./dayLevels";
+import { closable, movable, StateWord } from "./EntryItem";
 import LaterMenu, { useMoved, type Moved } from "./LaterMenu";
-import TagFilter, { useTagFilter } from "./TagFilter";
+import { useDays } from "./preferences";
+import TaskCheckbox from "./TaskCheckbox";
 
 /**
- * `/me/whats-on`, a tab of the Me window: what is on over every vault the session shows (spec §7.6), overdue first, then ongoing, then upcoming;
- * each with its vault, and ✓ and Later on an open to-do. At the bottom, the dates that couldn't be read, if any. `?tag=`
- * narrows it to a tag; while discreet vaults are shown, the tag stays on the page instead, out of the address.
+ * `/me/whats-on`, a tab of the Me window: what is on over every vault the session shows (spec §7.6), as an agenda
+ * (UX package spec §11.12): grouped by day, Overdue first and only when there is any; a search and the tags as chips.
+ * Each row with its time, its vault's bar and its folder, and ✓ and Later on an open to-do where she may write. At the
+ * bottom, the dates that couldn't be read, if any.
  */
 export default function WhatsOnPage() {
   const shown = useDiscreet((s) => s.revealed);
-  // Afresh as the reveal starts or ends: a tag chosen while shown, and words typed in the field, go with it.
-  return <WhatsOnFiltered key={shown ? "shown" : "hidden"} inAddress={!shown} />;
-}
-
-function WhatsOnFiltered({ inAddress }: { inAddress: boolean }) {
-  const [tag, choose] = useTagFilter(inAddress, keptTagOf(useLocation().state));
-  const whatsOn = useWhatsOn(tag);
+  const whatsOn = useWhatsOn();
+  // Afresh as the reveal starts or ends: the chips chosen and words typed may name what is hidden now.
   return (
-    <>
-      {/* The window's bar is the Me window's; the tag filter heads the tab instead. */}
-      <div className="flex justify-end">
-        <TagFilter tag={tag} choose={choose} />
-      </div>
-      <NeedsConnection sentence="What's on needs a connection. It's back when you are.">
-        {whatsOn.isPending && <p className="text-sm text-muted">Loading …</p>}
-        {whatsOn.isError && <p className="text-text">{errorText(whatsOn.error)}</p>}
-        {whatsOn.data && <WhatsOn view={whatsOn.data} kept={inAddress ? undefined : tag} />}
-      </NeedsConnection>
-    </>
+    <NeedsConnection sentence="What's on needs a connection. It's back when you are.">
+      {whatsOn.isPending && <p className="text-sm text-muted">Loading …</p>}
+      {whatsOn.isError && <p className="text-text">{errorText(whatsOn.error)}</p>}
+      {whatsOn.data && <WhatsOn key={shown ? "shown" : "hidden"} view={whatsOn.data} />}
+    </NeedsConnection>
   );
 }
 
-/** `kept`: the tag the page keeps out of the address, which a note opened from here takes along on its way back. */
-function WhatsOn({ view, kept }: { view: WhatsOnView; kept?: string }) {
+function WhatsOn({ view }: { view: WhatsOnView }) {
   const closing = useClosing();
   const moving = useMoved();
   const [problem, setProblem] = useState<string | null>(null);
+  const noteHref = useNoteHref();
+  const location = useLocation();
+  // In What's on's window the note takes the window's place in the history.
+  const inWindow = useInWindow();
+  const vaults = useVaults();
+  const days = useDays();
+  const activeVault = useEditor((s) => s.activeVault);
   const say = (text: string | null) => {
     closing.setProblem(null);
     setProblem(text);
@@ -56,29 +62,72 @@ function WhatsOn({ view, kept }: { view: WhatsOnView; kept?: string }) {
     closing.dismiss();
     moving.onMoved(moved);
   };
-  const actions: EntryActions = {
-    onDone: (entry) => {
-      setProblem(null);
-      moving.dismiss();
-      closing.close(entry);
-    },
-    renderLater: (entry) => <LaterMenu entry={entry} onProblem={say} onMoved={onMoved} />,
+  const done = (entry: EntryView) => {
+    setProblem(null);
+    moving.dismiss();
+    closing.close(entry);
   };
+  // What's on spans vaults of different roles; while the list is unknown the controls stay, the server refuses anyway.
+  const writable = (entry: EntryView) => !vaults.data || mayChange(levelOf(vaults.data.find((v) => v.name === entry.vault)), entry.path);
+
+  const rank = (entry: EntryView) => AGENDA.indexOf(agendaGroup(entry, view.today));
+  const items: DataItem[] = [...view.items]
+    .sort((a, b) => rank(a) - rank(b))
+    .map((entry) => {
+      const may = writable(entry);
+      return {
+        id: entry.path,
+        title: entry.title,
+        href: { to: noteHref(entry.path), replace: inWindow, state: withCameFrom(undefined, cameFromHere(location)) },
+        lead: (
+          <>
+            {may && closable(entry) && <TaskCheckbox closed={false} title={entry.title} onChange={() => done(entry)} />}
+            <span className="w-24 flex-none font-mono text-[13px] text-text-body">{timeLabel(entry, view.today)}</span>
+            <span aria-hidden data-vault-bar className={`h-8 w-1 flex-none rounded-full ${vaultBar(entry.vault)}`} />
+          </>
+        ),
+        detail: <StateLine entry={entry} />,
+        meta: agendaMeta(entry),
+        tags: entry.tags,
+        searchText: entry.vault,
+        group: agendaGroup(entry, view.today),
+        badge:
+          entry.kind === "task" || (may && movable(entry)) ? (
+            <span className="flex flex-none items-center gap-1">
+              {entry.kind === "task" && <StatusPill label="task" tone="neutral" />}
+              {may && movable(entry) && <LaterMenu entry={entry} onProblem={say} onMoved={onMoved} />}
+            </span>
+          ) : undefined,
+      };
+    });
+
+  const tomorrow = dayWord[dayLevelOf(days, addDays(view.today, 1))];
+  const groupHeading = (group: string) =>
+    group === "Overdue" ? <span className="text-danger">{group}</span> : group === "Tomorrow" && tomorrow ? `${group} · ${tomorrow}` : group;
+  const calendarVault = activeVault ?? vaults.data?.[0]?.name ?? view.items[0]?.vault;
   const unread = view.couldntReadVaults[0];
-  // `w-full`: its items are size containers, which give it no width of their own; under the window's flex column with
-  // auto margins it would shrink to nothing, a title one character a line.
+  // `w-full`: under the window's flex column with auto margins a list without a width shrinks to nothing, a title one
+  // character a line (#495).
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
       {(problem ?? closing.problem) && <FormError>{problem ?? closing.problem}</FormError>}
-      {view.items.length === 0 ? (
-        <p className="text-text-body">Nothing on. Enjoy it.</p>
-      ) : (
-        <ul className="flex flex-col gap-1.5">
-          {view.items.map((entry) => (
-            <Item key={entry.path} entry={entry} actions={actions} kept={kept} />
-          ))}
-        </ul>
-      )}
+      <ListView
+        title="What's on"
+        things="entries"
+        items={items}
+        empty="Nothing on. Enjoy it."
+        groupHeading={groupHeading}
+        action={
+          <span className="flex flex-wrap items-center gap-3 text-[14px]">
+            <span className="text-text-body">{dayHeading(view.today)}</span>
+            {calendarVault && (
+              <Link to={calendarUrl(calendarVault)} replace className="inline-flex min-h-11 items-center rounded-[8px] border border-line px-3 font-medium text-text hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent">
+                Open calendar
+              </Link>
+            )}
+          </span>
+        }
+      />
       {view.couldntRead > 0 && unread && (
         <p className="text-sm">
           <Link to={`${calendarUrl(unread)}#couldnt-read`} replace className="inline-flex min-h-12 items-center font-medium text-accent-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-accent">
@@ -92,8 +141,12 @@ function WhatsOn({ view, kept }: { view: WhatsOnView; kept?: string }) {
   );
 }
 
-/** One item, with ✓ and Later only where the person may write: What's on spans vaults of different roles. */
-function Item({ entry, actions, kept }: { entry: EntryView; actions: EntryActions; kept?: string }) {
-  const writable = useMayChange(entry.path);
-  return <EntryItem entry={entry} actions={writable ? actions : undefined} vault={entry.vault} kept={kept} />;
+/** The state where it says more than the section does: overdue and for how long, until when, before its time. */
+function StateLine({ entry }: { entry: EntryView }) {
+  if (!entry.span) return null;
+  return (
+    <span className="flex flex-wrap items-center gap-x-2 text-sm">
+      <StateWord entry={entry} />
+    </span>
+  );
 }

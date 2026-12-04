@@ -33,11 +33,15 @@ export type Tone = "neutral" | "warn" | "danger" | "ok";
 /** One thing of a list (UX package spec §10.1). */
 export interface DataItem {
   id: string;
+  /** Before the icon: What's on's box, time column and vault bar. */
+  lead?: ReactNode;
   icon?: LucideIcon | { avatar: string };
   /** The thing's own name, never a path. */
   title: string;
   /** The title in mono: a domain, say. */
   mono?: boolean;
+  /** The title as a link to the thing: it wraps by words rather than being cut, as a calendar entry's always did. */
+  href?: { to: string; replace?: boolean; state?: unknown };
   /** Under the title, before the meta, wrapping where the meta is cut: the vaults an access opens, with its caveats. */
   detail?: ReactNode;
   /** One muted line: path, dates, counts, who. */

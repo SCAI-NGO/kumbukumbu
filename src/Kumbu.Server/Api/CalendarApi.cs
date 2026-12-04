@@ -44,7 +44,11 @@ public sealed record CalendarViewRequest(string View, bool Grid);
 /// </summary>
 public sealed record EntryView(string Path, string Vault, string Title, string Kind, string When, string? Until,
     string Task, string? Closed, string? Reason, string? Upcoming, string? Tz, bool ByName, string? Column,
-    string State, string? Span, string? Time, string FirstDay, string LastDay, bool Spans, string? BoardAction, bool BeforeTime = false);
+    string State, string? Span, string? Time, string FirstDay, string LastDay, bool Spans, string? BoardAction, bool BeforeTime = false)
+{
+    /// <summary>The note's tags without '#', once each and sorted, its flag left out.</summary>
+    public IReadOnlyList<string> Tags { get; init; } = [];
+}
 
 /// <summary>A note whose date couldn't be read: <c>plain</c> says what is wrong in plain words; <c>readable</c> holds the
 /// calendar keys that could be read, as written (for Fix…).</summary>
@@ -62,8 +66,9 @@ public sealed record WeekView(int Year, int Week, string Monday, bool Current, I
 public sealed record CalendarView(string Vault, string Today, string Zone, IReadOnlyList<WeekView> Weeks, IReadOnlyList<CouldntReadView> CouldntRead, bool CanWrite);
 
 /// <summary>What's on over every vault the session shows: <c>count</c> and <c>overdue</c> are the badge's, <c>vaults</c> each
-/// vault's share (only vaults with something on); <c>couldntRead</c> how many dates couldn't be read, in <c>couldntReadVaults</c>.</summary>
-public sealed record WhatsOnView(IReadOnlyList<EntryView> Items, int Count, bool Overdue, IReadOnlyList<VaultCountView> Vaults, int CouldntRead, IReadOnlyList<string> CouldntReadVaults);
+/// vault's share (only vaults with something on); <c>couldntRead</c> how many dates couldn't be read, in <c>couldntReadVaults</c>;
+/// <c>today</c> the caller's day in her zone, by which the agenda groups its days.</summary>
+public sealed record WhatsOnView(IReadOnlyList<EntryView> Items, int Count, bool Overdue, IReadOnlyList<VaultCountView> Vaults, int CouldntRead, IReadOnlyList<string> CouldntReadVaults, string Today);
 
 public sealed record VaultCountView(string Vault, int Count, bool Overdue);
 
@@ -192,7 +197,7 @@ public static partial class CalendarApi
 
         return TypedResults.Ok(new WhatsOnView(
             items, on.Count, on.Any(i => i.Status.State == EntryState.Overdue), vaults,
-            unread.Sum(c => c.Problems.Count), [.. unread.Select(c => c.Vault)]));
+            unread.Sum(c => c.Problems.Count), [.. unread.Select(c => c.Vault)], Day(Zones.ToLocal(now, zone).Day)));
     }
 
     /// <summary>The entry of the note at <paramref name="path"/> (<c>/Work/x.md</c>, in <paramref name="vault"/>), for its header.</summary>
@@ -384,7 +389,7 @@ public static partial class CalendarApi
             status.Span,
             // Over several days the start's clock alone: the span says where it ends.
             entry.When.Kind == TimeKind.Time ? EntryText.Clock(entry, zone, withEnd: !spans) : null,
-            Day(first), Day(last), spans, BoardAction(entry, board), status.BeforeTime);
+            Day(first), Day(last), spans, BoardAction(entry, board), status.BeforeTime) { Tags = entry.Tags };
     }
 
     // Kumbu² writes no offset: a time given with one is shown as the local time it is, in the note's tz, else the caller's zone.

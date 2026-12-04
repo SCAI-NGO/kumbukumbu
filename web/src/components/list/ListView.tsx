@@ -36,6 +36,8 @@ export default function ListView<T extends DataItem>({
   searchFrom = 0,
   pageSize = 50,
   onOpen,
+  groupHeading,
+  tagLabel,
 }: {
   title: string;
   /** The things it lists, in the plural and lower case: "users". */
@@ -56,6 +58,10 @@ export default function ListView<T extends DataItem>({
   searchFrom?: number;
   pageSize?: number;
   onOpen?(item: T): void;
+  /** A section's header as more than its name: What's on's Overdue in red, Tomorrow with "Day off". */
+  groupHeading?(group: string): ReactNode;
+  /** A tag chip's label in place of `#tag`: a callout's type with its colour dot. */
+  tagLabel?(tag: string): ReactNode;
 }) {
   const [own, setOwn] = useState("");
   const query = remote ? remote.value : own;
@@ -162,7 +168,7 @@ export default function ListView<T extends DataItem>({
           ))}
           {chips.tags.map(([tag, count]) => (
             <button key={`t:${tag}`} type="button" aria-pressed={live.tags.includes(tag)} onClick={() => toggleTag(tag)} className={filterChipClass}>
-              #{tag} {count}
+              {tagLabel ? tagLabel(tag) : `#${tag}`} {count}
             </button>
           ))}
         </div>
@@ -178,7 +184,7 @@ export default function ListView<T extends DataItem>({
             if (rows.length === 0) return null;
             return (
               <div key={group ?? ""} role="group" aria-label={group ?? undefined}>
-                {group && <h3 className="px-3 pb-1 pt-3 font-mono text-[11px] uppercase tracking-[0.08em] text-muted">{group}</h3>}
+                {group && <h3 className="px-3 pb-1 pt-3 font-mono text-[11px] uppercase tracking-[0.08em] text-muted">{groupHeading ? groupHeading(group) : group}</h3>}
                 <Rows items={rows} />
               </div>
             );

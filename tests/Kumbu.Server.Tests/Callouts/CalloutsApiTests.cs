@@ -105,6 +105,18 @@ public sealed class CalloutsApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Names_the_heading_a_callout_stands_under()
+    {
+        var alice = await NewAsync(Api, vault: "Work");
+        await alice.CreateAsync("Report.md", "> [!note] Before any heading\n# Fish oil, 2037-11-14\n## Fish oil \\# Raynaud\n\nText.\n> [!inferred]\n> If both hold, …\n");
+
+        var rows = (await CalloutsAsync(alice))["callouts"]!.AsArray();
+
+        Assert.Null(S(rows.Single(r => S(r, "type") == "note"), "heading"));
+        Assert.Equal("Fish oil # Raynaud", S(rows.Single(r => S(r, "type") == "inferred"), "heading"));
+    }
+
+    [Fact]
     public async Task Refuses_an_unknown_state_and_a_key()
     {
         var alice = await NewAsync(Api, vault: "Work");

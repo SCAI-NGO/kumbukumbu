@@ -8,6 +8,7 @@ using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
 using Kumbu.Core.Sections;
 using Kumbu.Core.Sh;
+using Kumbu.Core.Tags;
 
 namespace Kumbu.Core.Calendar;
 
@@ -55,6 +56,16 @@ public static partial class EntryReader
 
     /// <summary>Exactly one of Entry and Problem is set, or neither (not an entry). A card's task key gives both: the entry, and the problem.</summary>
     public static (Entry? Entry, CalendarProblem? Problem) Read(Note note, BoardDefinition? board)
+    {
+        var (entry, problem) = ReadEntry(note, board);
+        return (entry is null ? null : entry with { Tags = TagsOf(note.Content) }, problem);
+    }
+
+    /// <summary>The note's tags, once each and sorted, without its flag: a flag is a mark, not a topic to filter What's on by.</summary>
+    private static IReadOnlyList<string> TagsOf(string content) =>
+        [.. TagReader.Of(content).Select(u => u.Tag).Where(t => Flags.NameOf(t) is null).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+
+    private static (Entry? Entry, CalendarProblem? Problem) ReadEntry(Note note, BoardDefinition? board)
     {
         var path = note.Path;
         if (ArchiveFolder.Contains(path)) return (null, null);

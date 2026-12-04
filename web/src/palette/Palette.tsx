@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useQueries, type UseQueryResult } from "@tanstack/react-query";
+import { useQueries, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { ChevronRight, Search, Star, X } from "lucide-react";
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type SyntheticEvent } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -22,6 +22,9 @@ import { useCloseWindow } from "../windows/context";
 import { useWindows } from "../windows/store";
 import { isBaseFile, useQueryList, type ListedQuery } from "../queries/queryList";
 import { asksFor } from "../search/QueryResults";
+import type { CalloutsView } from "../callouts/api";
+import { useSeen } from "../callouts/choice";
+import { waiting } from "../callouts/rows";
 import { crumbLabel, findRows, isSettings, noteRow, noteSections, sameLevel, settingsRow, stackOf, vaultAction, vaultSections, type Level, type Section } from "./levels";
 import QueryRunForm from "./QueryRunForm";
 import { commandRows, noteRows, splitRow, staleNotes, vaultRows, writeRows, type ReadTree, type Row } from "./rows";
@@ -117,6 +120,10 @@ export default function Palette({
 }) {
   const navigate = useNavigate();
   const closeWindow = useCloseWindow();
+  // From what Callouts or the Me window last read in this tab: asking would read every note at each Ctrl+P.
+  const seen = useSeen((s) => s.seen);
+  const knownCallouts = useQueryClient().getQueryData<CalloutsView>(["callouts", "open"])?.callouts;
+  const discoveries = knownCallouts ? waiting(knownCallouts, seen).discoveries : 0;
   const recentPaths = useEditor((s) => s.recentPaths);
   const panes = useEditor((s) => s.panes);
   // The note the editor writes, while one is in Write mode.
@@ -184,6 +191,9 @@ export default function Palette({
     const extras = [...(writing ? writeRows(titleOf(writing)) : []), ...(onSplit ? [splitRow(onSplit)] : [])];
     const createRows: Row[] = create.map((item) => ({ key: `create:${item.label}`, group: "Commands", name: item.label, place: "Create", run: { action: item.onSelect } }));
     const goRows: Row[] = [
+      ...(discoveries > 0
+        ? [{ key: "go:discoveries", group: "Commands" as const, name: `✦ ${discoveries} new ${discoveries === 1 ? "discovery" : "discoveries"}`, place: "Me", run: { to: "/me/callouts" } }]
+        : []),
       ...others.filter((r) => r.favourite?.kind === "command" && ["open.whatson", "open.recent"].includes(r.favourite.id ?? "")),
       { key: "level:settings", group: "Commands", name: "Settings", place: "", run: { inside: () => goTo({ kind: "settings" }) }, drill: { kind: "settings" } },
     ];
@@ -227,7 +237,7 @@ export default function Palette({
       ...sources.notes.map((r) => drilled(r, `/${r.favourite!.vault}/${r.favourite!.path}`)),
     ].filter((r) => !shown.has(r.key));
     return [...found, { heading: level.kind === "top" ? "Everywhere" : "Elsewhere", rows: findRows(elsewhere, typed) }];
-  }, [sources, typed, favourites.list, recentPaths, queriesMode, queryList, level, note, vault, create, onSplit, writing, panes]);
+  }, [sources, typed, favourites.list, recentPaths, queriesMode, queryList, level, note, vault, create, onSplit, writing, panes, discoveries]);
 
   // Found by the words typed, each group shows its first rows, the rest behind "Show all {n}" (spec §9.4).
   const capOf = (heading: string) => (heading === "Everywhere" || heading === "Elsewhere" ? ELSEWHERE : CAP);

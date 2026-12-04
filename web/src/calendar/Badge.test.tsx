@@ -36,7 +36,7 @@ afterEach(() => {
   useEditor.getState().reset();
 });
 
-const count = (n: number, overdue: boolean, vaults: WhatsOnView["vaults"] = []): WhatsOnView => ({ items: [], count: n, overdue, vaults, couldntRead: 0, couldntReadVaults: [] });
+const count = (n: number, overdue: boolean, vaults: WhatsOnView["vaults"] = []): WhatsOnView => ({ items: [], count: n, overdue, vaults, couldntRead: 0, couldntReadVaults: [], today: "2026-11-13" });
 
 const root = { name: "Work", path: "/Work", folders: [], notes: [{ name: "inbox.md", path: "/Work/inbox.md", size: 10, kind: "note", mediaType: "text/markdown" }] };
 const vault = (name: string) => ({ name, notes: 1, embeddings: "internal", canWrite: true, level: "owner", shared: false });

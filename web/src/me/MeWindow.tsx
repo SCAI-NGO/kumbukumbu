@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useLocation } from "react-router-dom";
 import { usePublishEnabled } from "../api/publications";
+import { useCallouts } from "../callouts/api";
+import { useSeen } from "../callouts/choice";
+import { waiting } from "../callouts/rows";
+import { useOffline } from "../offline/mode";
 import TabbedWindow from "../windows/TabbedWindow";
 import type { NavEntry } from "../windows/WindowNav";
 
@@ -10,6 +14,15 @@ const entries: NavEntry[] = [
   { to: "/me/callouts", label: "Callouts", match: "/me/callouts" },
 ];
 
+/** Callouts' count: what needs the person ("5"), and the discoveries she hasn't opened ("· ✦2"); nothing when neither. */
+function useCalloutsCount(): string | undefined {
+  const callouts = useCallouts(true, !useOffline()).data?.callouts;
+  const seen = useSeen((s) => s.seen);
+  if (!callouts) return undefined;
+  const { needs, discoveries } = waiting(callouts, seen);
+  return [needs > 0 ? String(needs) : null, discoveries > 0 ? `✦${discoveries}` : null].filter(Boolean).join(" · ") || undefined;
+}
+
 /**
  * What is the person's own across her vaults: what's on, what she published, the callouts of her notes. The menu's
  * What's on is a shortcut to its tab, not a second home. Published goes while the server doesn't publish, as it did from
@@ -18,5 +31,7 @@ const entries: NavEntry[] = [
 export default function MeWindow() {
   const { pathname } = useLocation();
   const publishing = usePublishEnabled() !== false || pathname.startsWith("/me/published");
-  return <TabbedWindow title="Me" entries={publishing ? entries : entries.filter((e) => e.match !== "/me/published")} />;
+  const count = useCalloutsCount();
+  const shown = (publishing ? entries : entries.filter((e) => e.match !== "/me/published")).map((e) => (e.match === "/me/callouts" ? { ...e, count } : e));
+  return <TabbedWindow title="Me" entries={shown} />;
 }

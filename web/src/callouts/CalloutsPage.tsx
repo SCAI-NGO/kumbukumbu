@@ -1,35 +1,34 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
-import type { NoteAt } from "../api/paths";
+import { paneUrl, type NoteAt } from "../api/paths";
+import FormDialog from "../board/FormDialog";
+import { inputClass } from "../components/form";
+import ListView, { filterChipClass } from "../components/list/ListView";
 import { useDiscreet } from "../discreet/state";
-import { Chip } from "../flags/FlagChips";
 import { useOffline } from "../offline/mode";
 import { useNoteHref } from "../shell/openInPane";
-import { useCallouts, type CalloutItem, type CalloutState } from "./api";
-import { keepChoice, readChoice, type CalloutChoice } from "./choice";
-
-const STATES: { state: CalloutState; label: string }[] = [
-  { state: "open", label: "Not answered" },
-  { state: "answered", label: "Answered" },
-  { state: "all", label: "Both" },
-];
+import { useCallouts, type CalloutItem } from "./api";
+import { discoveryKey, keepOpenOnly, readOpenOnly, useSeen } from "./choice";
+import { askFor, calloutItems, DISCOVERED, TypeLabel } from "./rows";
 
 /**
- * `/me/callouts`, a tab of the Me window (callouts and tour design §2a): the callouts of every vault the session shows, as `sh callouts` finds them.
- * A pill per type with its count, several on at once (none on: every type), and for questions a status. The choice is
- * kept per device; it holds only types, never a vault's name. It shows and leads to the note; it never writes (U3).
+ * `/me/callouts`, a tab of the Me window: the callouts of every vault the session shows, as an inbox (UX package spec
+ * §11.12). What needs the person first (conflict copies, open questions), then what `synthesize-knowledge` discovered
+ * for her, then the rest for reference; the types as chips, Open only (kept per device) leaving answered questions out.
+ * It shows and leads to the note; it never writes (U3).
  */
 export default function CalloutsPage() {
   const queryClient = useQueryClient();
   const offline = useOffline();
-  const [choice, setChoice] = useState<CalloutChoice>(readChoice);
-  const choose = (next: CalloutChoice) => {
-    setChoice(next);
-    keepChoice(next);
-  };
+  const navigate = useNavigate();
+  const noteHref = useNoteHref();
+  const seen = useSeen((s) => s.seen);
+  const see = useSeen((s) => s.see);
+  const [openOnly, setOpenOnly] = useState(readOpenOnly);
+  const [asking, setAsking] = useState<CalloutItem | null>(null);
   // Hiding the discreet vaults drops what was answered before: its rows may lie in one hidden now.
   useEffect(
     () =>
@@ -40,115 +39,102 @@ export default function CalloutsPage() {
       }),
     [queryClient],
   );
-  const callouts = useCallouts(choice.types, choice.state, !offline);
+  const callouts = useCallouts(openOnly, !offline);
   const view = callouts.data;
-  const questions = choice.types.includes("question");
-  // A type chosen that no longer occurs keeps its pill, so it can be let go.
-  const pills = view ? [...new Set([...Object.keys(view.types), ...choice.types])].sort() : [];
-  const toggle = (type: string) =>
-    choose({ ...choice, types: choice.types.includes(type) ? choice.types.filter((t) => t !== type) : [...choice.types, type] });
-  const everyType = () => choose({ ...choice, types: [] });
+  const toggle = () => {
+    setOpenOnly(!openOnly);
+    keepOpenOnly(!openOnly);
+  };
+  // As a search hit opens: in the focused pane, in the window's place; a conflict with its original on the left.
+  const open = (c: CalloutItem, beside?: string) => {
+    if (c.type === "inferred") see(discoveryKey(c.path, c.heading ?? c.title));
+    if (beside) void navigate(paneUrl(beside, c.path), { replace: true });
+    else void navigate(noteHref(c.path), { replace: true, state: { line: c.line } satisfies NoteAt });
+  };
 
-  return (
-        <div className="mx-auto flex max-w-2xl flex-col gap-3">
-          {offline ? (
-            <p role="status" className="text-text-body">
-              Callouts need a connection. They're back when you are.
-            </p>
-          ) : (
-            <>
-              {pills.length > 0 && (
-                <div className="flex flex-col gap-1">
-                  <div role="group" aria-label="Types" className="flex flex-wrap gap-x-1">
-                    {pills.map((type) => (
-                      <Chip key={type} pressed={choice.types.includes(type)} onClick={() => toggle(type)}>
-                        {type} <span className="text-muted">{view!.types[type] ?? 0}</span>
-                      </Chip>
-                    ))}
-                  </div>
-                  {questions && (
-                    <div role="group" aria-label="Status" className="flex flex-wrap gap-x-1">
-                      {STATES.map((s) => (
-                        <Chip key={s.state} pressed={choice.state === s.state} onClick={() => choose({ ...choice, state: s.state })}>
-                          {s.label}
-                        </Chip>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-              {callouts.isPending && <p className="text-sm text-muted">Loading …</p>}
-              {callouts.isError && <p className="text-text">{errorText(callouts.error)}</p>}
-              {view && (
-                <>
-                  {view.callouts.length === 0 ? (
-                    <Empty view={view.types} choice={choice} onAnswered={() => choose({ ...choice, state: "answered" })} onEveryType={everyType} />
-                  ) : (
-                    <ul aria-label="Callouts" className="flex flex-col">
-                      {view.callouts.map((c) => (
-                        <Row key={`${c.path}:${c.line}`} callout={c} />
-                      ))}
-                    </ul>
-                  )}
-                  {view.more > 0 && (
-                    <p role="status" className="text-sm text-muted">
-                      {view.more} more. Choose fewer types to see them.
-                    </p>
-                  )}
-                  {view.near.length > 0 && (
-                    <section aria-labelledby="callouts-near" className="flex flex-col gap-1">
-                      <h2 id="callouts-near" className="text-[13px] text-muted">
-                        These lines look like a callout but lack '&gt;'
-                      </h2>
-                      <ul aria-label="Not callouts" className="flex flex-col">
-                        {view.near.map((c) => (
-                          <Row key={`${c.path}:${c.line}`} callout={c} near />
-                        ))}
-                      </ul>
-                    </section>
-                  )}
-                </>
-              )}
-            </>
-          )}
-        </div>
-  );
-}
-
-/** Nothing at all says how a callout is written (U1); no open question offers the answered ones (U2). */
-function Empty({ view, choice, onAnswered, onEveryType }: { view: Record<string, number>; choice: CalloutChoice; onAnswered(): void; onEveryType(): void }) {
-  const button =
-    "flex min-h-12 items-center justify-center rounded-full border border-line px-5 text-[15px] font-medium text-accent-text focus-visible:outline-2 focus-visible:outline-accent";
-  if (Object.keys(view).length === 0)
+  if (offline)
     return (
-      <p role="status" className="text-text-body">
-        Write <code>&gt; [!question] …</code> in a note, and it shows up here.
-      </p>
-    );
-  const openQuestions = choice.types.length === 1 && choice.types[0] === "question" && choice.state === "open";
-  return (
-    <div className="flex flex-col items-start gap-2">
-      <p role="status" className="text-text-body">
-        {openQuestions ? "No open questions." : "Nothing matches that."}
-      </p>
-      <div className="flex flex-wrap gap-2">
-        {openQuestions && (
-          <button type="button" onClick={onAnswered} className={button}>
-            Show answered
-          </button>
-        )}
-        {choice.types.length > 0 && (
-          <button type="button" onClick={onEveryType} className={button}>
-            Show every type
-          </button>
-        )}
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-3">
+        <p role="status" className="text-text-body">
+          Callouts need a connection. They're back when you are.
+        </p>
       </div>
+    );
+
+  return (
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-3">
+      {callouts.isPending && <p className="text-sm text-muted">Loading …</p>}
+      {callouts.isError && <p className="text-text">{errorText(callouts.error)}</p>}
+      {view && (
+        <>
+          <ListView
+            title="Callouts"
+            things="callouts"
+            items={calloutItems(view.callouts, { href: noteHref, open, ask: setAsking, seen })}
+            empty="Nothing waiting for you."
+            tagLabel={(type) => <TypeLabel type={type} />}
+            groupHeading={(group) =>
+              group === DISCOVERED ? (
+                <span className="flex flex-col gap-0.5">
+                  {group}
+                  <span className="font-sans text-[12px] normal-case tracking-normal">connections your notes imply but never state</span>
+                </span>
+              ) : (
+                group
+              )
+            }
+            action={
+              <button type="button" aria-pressed={openOnly} onClick={toggle} className={filterChipClass}>
+                Open only
+              </button>
+            }
+          />
+          {view.more > 0 && (
+            <p role="status" className="text-sm text-muted">
+              {view.more} more not shown.
+            </p>
+          )}
+          {view.near.length > 0 && (
+            <section aria-labelledby="callouts-near" className="flex flex-col gap-1">
+              <h2 id="callouts-near" className="text-[13px] text-muted">
+                These lines look like a callout but lack '&gt;'
+              </h2>
+              <ul aria-label="Not callouts" className="flex flex-col">
+                {view.near.map((c) => (
+                  <NearRow key={`${c.path}:${c.line}`} callout={c} />
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
+      )}
+      {asking && <AskDialog callout={asking} onClose={() => setAsking(null)} />}
     </div>
   );
 }
 
-/** Opens the note at the callout's line, in the focused pane, as a search hit opens; replaces the window. */
-function Row({ callout, near }: { callout: CalloutItem; near?: boolean }) {
+/** Kumbu² has no agent of its own: the request, in words to copy into the person's agent. */
+function AskDialog({ callout, onClose }: { callout: CalloutItem; onClose(): void }) {
+  const request = askFor(callout);
+  return (
+    <FormDialog
+      title="Ask an agent"
+      submitLabel="Copy"
+      ready
+      onCancel={onClose}
+      onSubmit={async () => {
+        await navigator.clipboard.writeText(request);
+        onClose();
+      }}
+    >
+      <p className="text-[14px] text-text-body">Paste this into the agent you work with. It reads and writes the note through Kumbu².</p>
+      <textarea readOnly aria-label="Request" value={request} rows={3} className={inputClass} />
+    </FormDialog>
+  );
+}
+
+/** A line that lacks its '>': it opens the note at that line, in the window's place. */
+function NearRow({ callout }: { callout: CalloutItem }) {
   const noteHref = useNoteHref();
   const segments = callout.path.split("/").slice(1);
   const note = segments.at(-1)!.replace(/\.md$/, "");
@@ -164,12 +150,9 @@ function Row({ callout, near }: { callout: CalloutItem; near?: boolean }) {
         <span className="mt-0.5 flex-none rounded-full border border-line px-2 font-mono text-[12px] text-text-body">{callout.type}</span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="min-w-0 truncate text-[15px] text-text">{callout.title || "(no title)"}</span>
-          <span className="flex min-w-0 text-[13px] text-muted">
-            <span className="min-w-0 truncate">
-              {note} · {folder}
-            </span>
-            {near && <span className="flex-none whitespace-pre">{` · line ${callout.line}`}</span>}
-            {callout.writer && <span className="flex-none whitespace-pre">{` · ${callout.writer}`}</span>}
+          <span className="min-w-0 truncate text-[13px] text-muted">
+            {note} · {folder} · line {callout.line}
+            {callout.writer && ` · ${callout.writer}`}
           </span>
         </span>
       </Link>

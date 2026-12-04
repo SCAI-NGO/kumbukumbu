@@ -38,22 +38,31 @@ export interface EntryActions {
 }
 
 /** An open to-do has its box, a closed one its ticked box; Later is on every open to-do and on a board card that isn't done. */
-const closable = (entry: EntryView) => entry.kind === "task" && entry.task === "open";
+export const closable = (entry: EntryView) => entry.kind === "task" && entry.task === "open";
 const reopenable = (entry: EntryView) => entry.kind === "task" && entry.task === "closed";
-const movable = (entry: EntryView) => closable(entry) || (entry.kind === "card" && entry.state !== "done" && entry.state !== "past");
+export const movable = (entry: EntryView) => closable(entry) || (entry.kind === "card" && entry.state !== "done" && entry.state !== "past");
+
+/** The entry's state with its icon and word: "overdue · 3 weeks" in the warning colour, "ongoing · until Fri". */
+export function StateWord({ entry }: { entry: EntryView }) {
+  const state = states[entry.state];
+  if (!state) return null;
+  return (
+    <span className={`flex items-center gap-1 ${state.className}`}>
+      <state.icon aria-hidden size={14} className="flex-none" />
+      <span>{stateText(entry, state.word)}</span>
+    </span>
+  );
+}
 
 /**
  * One entry in a calendar list: its time, its title (which opens the note), its state and a mark for its kind. A to-do
- * and a note given a day are told apart at a glance: only a to-do has its box and Later. Without `actions`, read only;
- * `vault` names the entry's vault, where a list spans several (What's on); `kept`, the tag its page keeps out of the
- * address, which the note's way back takes along.
+ * and a note given a day are told apart at a glance: only a to-do has its box and Later. Without `actions`, read only.
  *
  * The title has the whole width of its column and wraps by words: in a narrow column (a day of the desktop's week) the
  * time stands above it and its box and Later on a line below; where there is room, beside it.
  */
-export default function EntryItem({ entry, actions, range, vault, kept }: { entry: EntryView; actions?: EntryActions; range?: string; vault?: string; kept?: string }) {
+export default function EntryItem({ entry, actions, range }: { entry: EntryView; actions?: EntryActions; range?: string }) {
   const noteHref = useNoteHref();
-  const state = states[entry.state];
   const kind = kinds[entry.kind];
   const done = actions && closable(entry);
   const reopen = reopenable(entry) ? actions?.onReopen : undefined;
@@ -70,7 +79,7 @@ export default function EntryItem({ entry, actions, range, vault, kept }: { entr
             <Link
               to={noteHref(entry.path)}
               replace={inWindow}
-              state={withCameFrom(undefined, cameFromHere(location, kept))}
+              state={withCameFrom(undefined, cameFromHere(location))}
               className="block min-h-12 min-w-0 py-3 font-medium break-words text-text hover:underline focus-visible:outline-2 focus-visible:outline-accent @xs:flex-1"
             >
               {entry.title}
@@ -81,14 +90,8 @@ export default function EntryItem({ entry, actions, range, vault, kept }: { entr
               <kind.icon aria-hidden size={14} />
               <span className="sr-only">{kind.word}</span>
             </span>
-            {vault && <span className="text-muted">{vault}</span>}
             {range && <span className="text-text-body">{range}</span>}
-            {state && (
-              <span className={`flex items-center gap-1 ${state.className}`}>
-                <state.icon aria-hidden size={14} className="flex-none" />
-                <span>{stateText(entry, state.word)}</span>
-              </span>
-            )}
+            <StateWord entry={entry} />
           </p>
         </div>
         {(done || reopen) && (

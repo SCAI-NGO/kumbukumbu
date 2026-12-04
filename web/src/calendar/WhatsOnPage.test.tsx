@@ -35,6 +35,8 @@ const whatsOn = (items: EntryView[], extra: Partial<WhatsOnView> = {}): WhatsOnV
   vaults: [],
   couldntRead: 0,
   couldntReadVaults: [],
+  // A Thursday: Friday is tomorrow, the weekend later this week, the 20th later.
+  today: "2026-11-12",
   ...extra,
 });
 
@@ -91,10 +93,87 @@ describe("What's on", () => {
     api(whatsOn([dentist]));
     renderApp("/me/whats-on");
     const list = await within(await page()).findByRole("list");
-    // jsdom lays nothing out, so the classes stand in for the layout. Each item is a size container, which adds no
-    // width of its own: under the window's flex column with auto margins, a list without a width shrank to nothing.
-    expect(list.parentElement).toHaveClass("w-full");
+    // jsdom lays nothing out, so the classes stand in for the layout. Its items once were size containers, which add no
+    // width of their own: under the window's flex column with auto margins, a list without a width shrank to nothing.
+    // On ListView (UX package §11.12) the list's own region sits in the column that must keep the window's width.
+    expect(list.closest("section")!.parentElement).toHaveClass("w-full");
     expect(within(list).getByRole("link", { name: "Zahnarzt" })).toHaveClass("min-w-0", "break-words");
+    expect(within(list).getByRole("link", { name: "Zahnarzt" })).not.toHaveClass("truncate");
+  });
+
+  it("groups the agenda by day: Overdue in red and only when there is any, Today, Tomorrow, Later this week, Later", async () => {
+    const lunch = entryView("Lunch", { when: "2026-11-13T12:00", time: "12:00", state: "upcoming", span: "in 1 day", firstDay: "2026-11-13", lastDay: "2026-11-13" });
+    const hike = entryView("Hike", { when: "2026-11-14", state: "upcoming", span: "in 2 days", firstDay: "2026-11-14", lastDay: "2026-11-14" });
+    api(whatsOn([certificate, trip, lunch, hike, dentist]));
+    renderApp("/me/whats-on");
+    const dialog = await page();
+    await within(dialog).findByRole("link", { name: "Zahnarzt" });
+    expect(within(dialog).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Overdue", "Today", "Tomorrow", "Later this week", "Later"]);
+    expect(within(dialog).getByRole("heading", { level: 3, name: "Overdue" }).querySelector(".text-danger")).not.toBeNull();
+    const names = (group: string) => within(within(dialog).getByRole("group", { name: group })).getAllByRole("listitem").map((i) => i.getAttribute("aria-label"));
+    expect(names("Today")).toEqual(["Trip"]);
+    expect(names("Tomorrow")).toEqual(["Lunch"]);
+    expect(names("Later this week")).toEqual(["Hike"]);
+    expect(names("Later")).toEqual(["Zahnarzt"]);
+  });
+
+  it("has no Overdue header when nothing is overdue", async () => {
+    api(whatsOn([trip]));
+    renderApp("/me/whats-on");
+    const dialog = await page();
+    await within(dialog).findByRole("link", { name: "Trip" });
+    expect(within(dialog).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Today"]);
+  });
+
+  it("says when tomorrow is a day off in the person's week", async () => {
+    const lunch = entryView("Lunch", { when: "2026-11-13", state: "upcoming", span: "in 1 day", firstDay: "2026-11-13", lastDay: "2026-11-13" });
+    api(whatsOn([lunch]), {
+      "GET /api/account/calendar": () => json(200, { zone: "Europe/Vienna", serverZone: "UTC", days: ["workday", "workday", "workday", "workday", "off", "off", "off"] }),
+    });
+    renderApp("/me/whats-on");
+    expect(await within(await page()).findByRole("heading", { level: 3, name: "Tomorrow · Day off" })).toBeInTheDocument();
+  });
+
+  it("heads the agenda with the day and a way to the calendar", async () => {
+    api(whatsOn([trip]));
+    renderApp("/me/whats-on");
+    const dialog = await page();
+    expect(await within(dialog).findByRole("heading", { level: 2, name: "What's on 1" })).toBeInTheDocument();
+    expect(within(dialog).getByText("Thursday, 12 November")).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "Open calendar" })).toHaveAttribute("href", "/calendar/Work");
+  });
+
+  it("shows a row's time, its vault's bar, the folder and tags, and a pill for a to-do", async () => {
+    const report = openTask("Report", { path: "/Work/Projects/Report.md", when: "2026-11-12", state: "ongoing", firstDay: "2026-11-12", lastDay: "2026-11-12", tags: ["kumbu", "work/report"] });
+    const hike = entryView("Hike", { when: "2026-11-14T09:30", time: "09:30", state: "upcoming", firstDay: "2026-11-14", lastDay: "2026-11-14" });
+    api(whatsOn([report, trip, hike, dentist]));
+    renderApp("/me/whats-on");
+    const dialog = await page();
+    const row = await within(dialog).findByRole("listitem", { name: "Report" });
+    expect(within(row).getByText("all day")).toHaveClass("font-mono");
+    expect(within(row).getByText("Work / Projects · #kumbu #work/report")).toBeInTheDocument();
+    expect(within(row).getByText("task")).toBeInTheDocument();
+    expect(within(within(dialog).getByRole("listitem", { name: "Trip" })).queryByText("task")).not.toBeInTheDocument();
+    // The vault's bar is a colour of its own: Work's and Home's differ, and the vault is named in words beside it.
+    const bar = (name: string) => within(dialog).getByRole("listitem", { name }).querySelector("[data-vault-bar]")!.className;
+    expect(bar("Report")).not.toEqual(bar("Trip"));
+    expect(within(within(dialog).getByRole("listitem", { name: "Hike" })).getByText("Sat 09:30")).toHaveClass("font-mono");
+    expect(within(within(dialog).getByRole("listitem", { name: "Zahnarzt" })).getByText("Fri 20 14:00")).toHaveClass("font-mono");
+  });
+
+  it("offers the tags of what's on as chips in place of the tag field, and a search", async () => {
+    const report = entryView("Report", { tags: ["kumbu"] });
+    api(whatsOn([report, trip]));
+    renderApp("/me/whats-on");
+    const dialog = await page();
+    await within(dialog).findByRole("link", { name: "Report" });
+    expect(within(dialog).queryByRole("search", { name: "Tag filter" })).not.toBeInTheDocument();
+    const rows = () => within(dialog).getAllByRole("listitem").map((i) => i.getAttribute("aria-label"));
+    await userEvent.click(within(dialog).getByRole("button", { name: "#kumbu 1" }));
+    expect(rows()).toEqual(["Report"]);
+    await userEvent.click(within(dialog).getByRole("button", { name: "#kumbu 1" }));
+    await userEvent.type(within(dialog).getByRole("searchbox", { name: "Search entries" }), "tri");
+    expect(rows()).toEqual(["Trip"]);
   });
 
   it("an appointment before its time reads today and the time", async () => {
@@ -222,7 +301,7 @@ describe("What's on", () => {
       const dialog = await page();
       expect(within(within(dialog).getByRole("navigation", { name: "Me" })).getByRole("link", { name: "What's on" })).toHaveAttribute("aria-current", "page");
       expect(screen.queryByRole("heading", { level: 1, name: "What's on" })).not.toBeInTheDocument();
-      expect(within(dialog).getByRole("search", { name: "Tag filter" })).toBeInTheDocument();
+      expect(within(dialog).getByRole("searchbox", { name: "Search entries" })).toBeInTheDocument();
       await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "Me" })).not.toBeInTheDocument());
       expect(router.state.location.pathname).toBe("/notes/Work/A.md");
@@ -276,17 +355,6 @@ describe("What's on", () => {
       await act(() => router.navigate(-1));
       expect(router.state.location.pathname).toBe("/notes/Home/Trip.md");
       expect(screen.queryByRole("dialog", { name: "Me" })).not.toBeInTheDocument();
-    });
-
-    it("choosing a tag replaces the address inside the window", async () => {
-      api(whatsOn([certificate]));
-      const router = renderApp(["/notes/Work/A.md"]);
-      await screen.findByText("Text.");
-      await navigateAway(router, "/me/whats-on");
-      const dialog = await page();
-      await userEvent.type(within(dialog).getByRole("textbox", { name: "Tag" }), "kumbu{Enter}");
-      await waitFor(() => expect(router.state.location.search).toBe("?tag=kumbu"));
-      expect(router.state.historyAction).toBe("REPLACE");
     });
   });
 });
