@@ -433,6 +433,18 @@ About             with "Install as an app"
 - Safari on iOS and iPadOS: only the iOS steps (Share → Add to Home Screen).
 - Never all three platforms' instructions at once.
 
+### Decisions in the build (PR 15a)
+
+- **The night's theme is a dark one, the day's a light one, and Dark and Light use them.** The choice is kept as `{ mode, night, day }` (`kumbu.theme`); in Follow system the At night slot's grid shows the dark themes and By day's the light ones. So Dark is always the night's theme, and switching modes never shows a theme of the wrong kind.
+- **A choice from before 0.9.0 is taken over as it was.** A scheme in `kumbu.scheme` becomes Dark or Light with that scheme in its slot, the other slot at its default; nothing stored still follows the system with Kumbu and Catppuccin Latte. The old key goes on the first start, so nobody's theme changes with the update.
+- **The palette's colour schemes fix the mode.** Choosing one there sets Dark or Light with it, as a choice there beat the system before; while following the system, a dark theme chosen by day would otherwise change nothing on screen.
+- **Two columns on a phone, four from `sm` up.** Four cards in a phone's width leave a name such as "Catppuccin Mocha" no room.
+- **Chosen is a ring on the raised ground**, hover a background (§0.4, §0.9); the cards and slots are radios, named by the theme, so a screen reader reads "Nord, radio button, checked".
+- **Chrome's own install banner is held back.** The app listens for `beforeinstallprompt` from the start (the browser offers it once, on load) and prevents its default, so About's button can ask later; the phone's own hint stays the one hint. After the question, the button goes: an offer is good for one, and the browser makes a new one if it may.
+- **Until Chrome or Edge offers its prompt, the browser's own steps for this device**: Android's, or the desktop's (the address bar's icon). Chrome may hold its offer back for a while, and a button that never comes would leave nothing to do.
+- **Safari on the Mac gets File › Add to Dock**, one step: it installs web apps since Safari 17, so "this browser can't" would be wrong there. Every other browser hears "This browser can't install Kumbu² as an app. Chrome and Edge can, and Safari on iPhone, iPad and the Mac."
+- **Old links to `#install` go to About**: the phone's hint, the offline page's Safari note and the redirect of `/settings#install`.
+
 ### 11.4 Vaults: one list, one page per vault
 
 **"Your vaults" (main app) and Settings › Vaults become one view**: one component, two doors (P8). The per-row "Re-encrypt" and "Delete" buttons and the explanations at the top of today's Settings › Vaults go.

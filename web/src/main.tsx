@@ -5,6 +5,7 @@ import App, { queryClient } from "./App";
 import "./index.css";
 import { endPendingSignOut } from "./offline/unlock";
 import { initScheme } from "./theme/apply";
+import { listenForInstall } from "./update/install";
 import { registerShell } from "./update/serviceWorker";
 import { runEngines } from "./offline/engines";
 import { startHeartbeat } from "./offline/heartbeat";
@@ -12,6 +13,7 @@ import { runOfflineHost } from "./offline/host";
 import { keepStrayDrops } from "./upload/strayDrops";
 
 initScheme();
+listenForInstall();
 keepStrayDrops();
 void registerShell();
 runEngines();
