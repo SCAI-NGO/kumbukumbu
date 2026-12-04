@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { DeleteAccountSection, YourDataSection } from "./Data";
+import { DeleteAccountRow, ExportRow, ImportRow } from "./Data";
 import RouteTabs, { type RouteTab } from "./RouteTabs";
-import { DiscreetSection, DownloadsSection, PasswordSection, ReencryptSection, RecoverySection, SessionsSection } from "./Security";
+import { DiscreetRow, DownloadsRow, PasskeysRow, PasswordRow, ReencryptRow, RecoveryRow, SessionsList } from "./Security";
 
-/** Security and Your data in one, the tabs named by purpose (UX package spec §11.9). */
+/**
+ * Security and Your data in one, the tabs named by purpose and every action a row (UX package spec §11.9). No password
+ * field sits open on the page: the dialog of the action that needs it asks for it.
+ */
 const tabs: readonly RouteTab[] = [
   {
     id: "sign-in",
     label: "Sign-in",
     panel: () => (
       <>
-        <PasswordSection />
-        <SessionsSection />
+        <PasswordRow />
+        <PasskeysRow />
+        <SessionsList />
       </>
     ),
   },
@@ -20,8 +24,8 @@ const tabs: readonly RouteTab[] = [
     label: "Keys",
     panel: () => (
       <>
-        <RecoverySection />
-        <ReencryptSection />
+        <RecoveryRow />
+        <ReencryptRow />
       </>
     ),
   },
@@ -30,8 +34,8 @@ const tabs: readonly RouteTab[] = [
     label: "Privacy",
     panel: () => (
       <>
-        <DiscreetSection />
-        <DownloadsSection />
+        <DiscreetRow />
+        <DownloadsRow />
       </>
     ),
   },
@@ -40,8 +44,9 @@ const tabs: readonly RouteTab[] = [
     label: "Data",
     panel: () => (
       <>
-        <YourDataSection />
-        <DeleteAccountSection />
+        <ExportRow />
+        <ImportRow />
+        <DeleteAccountRow />
       </>
     ),
   },

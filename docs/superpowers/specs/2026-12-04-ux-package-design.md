@@ -614,6 +614,21 @@ Tabs (neutral selected state), named by purpose: **Sign-in · Keys · Privacy ·
 - One sentence on the consequences: every session ends; offline copies on other devices open with the old password until they sign in again, then can be removed.
 - Today "revoke all keys" is checked by default, which disconnects every agent on a routine change.
 
+### Decisions in the build (PR 19)
+
+- **The tabs and their addresses stay** (`/settings/account/{sign-in,keys,privacy,data}`, the shared `RouteTabs`); each tab is now a column of rows from one small `Row` (icon, title, one line, the button), and every password field moved into the dialog of the action that asks for it.
+- **The sessions need the server, so it gained three reads and one action** (ADR 0074). A session's slot keeps a name worked out from the sign-in's User-Agent ("Firefox on Linux", the rules of the offline copy's device name), never the header itself; `GET /api/sessions` lists her live sessions, `POST /api/sessions/{id}/end` signs out one other. "Last changed {date}" and "Made {date}" come from `GET /api/account/credentials`, the dates of her password and recovery key slots; a re-encryption keeps the password's date, as the password stays the same. Sessions from before have no name and read "A browser".
+- **"Active now" is a use within the last five minutes.** The server keeps a session's last use to the minute, and "last active 2 minutes ago" for the tab one is looking at would read as wrong.
+- **This device's row has no "Sign out".** Signing out here asks about the offline copy on this device (the account menu's Sign out); a second door without that question would leave a copy behind unasked. The row shows the pill "This device" instead, a badge, not a status chip: there is never more than one to filter by.
+- **"Sign out" on another session asks nothing** (§0.5): nothing is lost, its offline copy stays. **"Sign out all others…" asks once**, names how many ("Sign out 2 sessions", §0.6) and shows only while there is another session.
+- **The change-password dialog's button follows the boxes, not the answer to "Why?".** "Change password and cut off access" in red whenever revoking or re-encrypting is ticked, as that is what it then does; the plain accent "Change password" only when neither is. The choice sets the boxes; they stay editable.
+- **"Re-encrypt all my vaults" in the dialog runs first, then the password changes.** The change ends this session, which a re-encryption after it would need; so the vaults are re-encrypted under the current password, the new recovery key is shown in the dialog, and Continue changes the password. A refusal of the new password after that keeps the re-encryption done and doesn't run it again; the dialog checks the length (12) first, so the common case can't strand it. No new server route: the two steps are the two that exist.
+- **Discreet vaults has no "PIN set" / "No PIN" pill.** The discreet vaults design (§3.1, "soft plausible deniability") keeps the section the same for everyone, so that it tells nobody whether a PIN or discreet vaults exist; a pill would say exactly that. The row reads "Set or change PIN…" for everyone, and the switches per vault show only while they are revealed, as before.
+- **The primary admin's Delete account… is disabled with "the server always needs one"**, not "Hand over the role in Admin first": there is no way to hand the role over (the server refuses to make anyone primary admin), and a sentence pointing to one would send her looking.
+- **Passkeys is a muted row with "Later"**, no button and the one line of what it will do.
+- **"Start from the example: Campy Data Science" is a link under New vault…'s buttons** and opens the import of the ZIP the app ships, its preview first, as "Add example vault…" did. It is a vault made from a ZIP, not a name to type, so it doesn't share the name field; and the dialog is the one behind every door to New vault…, so each offers it. It is loaded only when chosen, so the import stays out of the shell's bundle.
+- **The re-encrypt row's "its page" links to Settings › Vaults**, where every vault's page is one click away; the row can't know which vault is meant.
+
 ### 11.10 Admin
 
 The Users table and the Invitations list are §10.5. Besides:

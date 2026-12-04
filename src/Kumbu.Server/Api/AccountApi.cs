@@ -76,6 +76,15 @@ public sealed record RegenerateRecoveryKeyRequest(string CurrentPassword);
 
 public sealed record RecoveryKeyView(string RecoveryKey);
 
+/// <summary>Settings › Account: when the password was set (a re-encryption keeps it) and the recovery key made; null
+/// for a slot that isn't there.</summary>
+public sealed record CredentialsView(DateTime? PasswordChangedAt, DateTime? RecoveryKeyMadeAt);
+
+/// <summary>A signed-in session of the user: <c>device</c> is its browser and system ("Firefox on Linux"), null for one
+/// started without a User-Agent or before 0.9.0; <c>lastActiveAt</c> its last use, to the minute; <c>current</c> the
+/// caller's own. <c>id</c> signs it out (<c>POST /api/sessions/{id}/end</c>) and opens nothing else.</summary>
+public sealed record SessionEntryView(string Id, string? Device, DateTime LastActiveAt, bool Current);
+
 /// <summary>"Re-encrypt my vaults": the current password, so a stolen session alone can't rotate the keys and take the
 /// new recovery key.</summary>
 public sealed record ReencryptRequest(string Password);
@@ -228,6 +237,9 @@ public static class AccountApi
         account.MapPost("/password", ChangePasswordAsync).Errors(400, 401, 403, 409, 429);
         account.MapPost("/recovery-key", RegenerateRecoveryKeyAsync).Errors(400, 401, 403, 409, 429);
         account.MapPost("/sessions/end-others", EndOtherSessionsAsync).Errors(401, 403);
+        account.MapGet("/sessions", ListSessionsAsync).Errors(401, 403);
+        account.MapPost("/sessions/{id}/end", EndSessionAsync).Errors(401, 403, 404);
+        account.MapGet("/account/credentials", CredentialsAsync).Errors(401, 403);
         account.MapPost("/account/delete", DeleteAccountAsync).Errors(400, 401, 403, 409, 429);
         account.MapPost("/account/reencrypt", ReencryptAsync).Errors(400, 401, 403, 409, 429);
 
@@ -281,7 +293,7 @@ public static class AccountApi
             pairings.DropAll(replaced);
         }
 
-        SetSessionCookie(http, await sessions.StartAsync(user, userKey, readAt, ct, body.Remember), body.Remember);
+        SetSessionCookie(http, await sessions.StartAsync(user, userKey, readAt, ct, body.Remember, DeviceOf(http)), body.Remember);
         KumbuMetrics.SignedIn(KumbuMetrics.Outcome.Success);
         if (body.Remember) Log(logs).LogInformation("User {UserId} signed in and is kept signed in on this device", user.Id);
         // Vaults a recovery or "Re-encrypt my vaults" left pending (a restart lost the runner): after the session
@@ -324,7 +336,7 @@ public static class AccountApi
         // fails (deactivated in the meantime), so that case answers without a cookie rather than with an error.
         // Signing in costs a second Argon2 run, for a user key the service doesn't hand out at creation.
         if (await users.TrySignInAsync(body.Username, body.Password, CancellationToken.None) is var (signedIn, userKey, readAt)
-            && await TryStartSessionAsync(sessions, signedIn, userKey, readAt) is { } secret)
+            && await TryStartSessionAsync(sessions, signedIn, userKey, readAt, DeviceOf(http)) is { } secret)
         {
             SetSessionCookie(http, secret, remember: false);
             // Never fails the join, and not cancellable, like the rest of the join after the claim.
@@ -337,11 +349,11 @@ public static class AccountApi
 
     /// <summary>A session for a user who just signed in, or null if they were deactivated or deleted in between:
     /// joining then still answers, without a cookie, so the recovery key reaches the user.</summary>
-    internal static async Task<string?> TryStartSessionAsync(Sessions sessions, User user, byte[] userKey, DateTime readAt)
+    internal static async Task<string?> TryStartSessionAsync(Sessions sessions, User user, byte[] userKey, DateTime readAt, string? device = null)
     {
         try
         {
-            return await sessions.StartAsync(user, userKey, readAt, CancellationToken.None);
+            return await sessions.StartAsync(user, userKey, readAt, CancellationToken.None, device: device);
         }
         catch (CredentialsChangedException)
         {
@@ -511,6 +523,33 @@ public static class AccountApi
         await hub.SubjectsEndedAsync(caller.User!.Id, CancellationToken.None);
         return TypedResults.NoContent();
     }
+
+    private static async Task<Ok<SessionEntryView[]>> ListSessionsAsync(HttpContext http, RequestCaller caller, Sessions sessions, CancellationToken ct)
+    {
+        var list = await sessions.ListAsync(caller.User!.Id, http.Request.Cookies[CallerMiddleware.SessionCookie], ct);
+        return TypedResults.Ok(list.Select(s => new SessionEntryView(s.Id, s.Device, s.LastActiveAt, s.Current)).ToArray());
+    }
+
+    /// <summary>Signs out one other session of hers, as "Sign out other sessions" does all of them: its offline copy stays
+    /// (ADR 0042). This session signs out with <c>DELETE /api/session</c>; its own id is a 404 here.</summary>
+    private static async Task<NoContent> EndSessionAsync(
+        string id, HttpContext http, RequestCaller caller, Sessions sessions, Pairings pairings, SyncHub hub, CancellationToken ct)
+    {
+        if (!await sessions.EndOneAsync(caller.User!.Id, id, http.Request.Cookies[CallerMiddleware.SessionCookie], ct)) throw ApiErrors.NotFound("There is no such session.");
+        // Which session made a pairing code isn't kept: they go, as with the other sessions.
+        pairings.DropAll(caller.User!.Id);
+        await hub.SubjectsEndedAsync(caller.User!.Id, CancellationToken.None);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<Ok<CredentialsView>> CredentialsAsync(RequestCaller caller, UserCatalog users, CancellationToken ct)
+    {
+        var (password, recovery) = await users.CredentialDatesAsync(caller.User!.Id, ct);
+        return TypedResults.Ok(new CredentialsView(password, recovery));
+    }
+
+    /// <summary>The name of the browser signing in, for its session in the list; the header itself isn't kept.</summary>
+    private static string? DeviceOf(HttpContext http) => Sessions.DeviceOf(http.Request.Headers.UserAgent.ToString());
 
     private static async Task<Ok<ApiKeyView[]>> ListKeysAsync(RequestCaller caller, ApiKeys keys, CancellationToken ct)
     {

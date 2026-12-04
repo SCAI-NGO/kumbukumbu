@@ -1164,6 +1164,111 @@ public sealed class AccountApiTests(KumbuAppFactory app)
         Assert.Equal(HttpStatusCode.Unauthorized, them.StatusCode);
     }
 
+    private async Task<string> SignInFromAsync(string username, string userAgent)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/session")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(new { username, password = Password }), Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add("Origin", Origin);
+        request.Headers.Add("X-Forwarded-For", NewIp());
+        request.Headers.TryAddWithoutValidation("User-Agent", userAgent);
+        using var client = Client();
+        using var response = await client.SendAsync(request, Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return SessionOf(response);
+    }
+
+    private const string FirefoxOnLinux = "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0";
+    private const string SafariOnIos = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
+
+    [Fact]
+    public async Task The_sessions_are_listed_by_device_with_this_one_marked()
+    {
+        var username = await NewUserAsync();
+        var mine = await SignInFromAsync(username, FirefoxOnLinux);
+        var phone = await SignInFromAsync(username, SafariOnIos);
+        var someoneElse = await SignInAsync(await NewUserAsync());
+
+        using var list = await SendAsync(HttpMethod.Get, "/api/sessions", session: mine);
+
+        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+        var body = await list.Content.ReadAsStringAsync(Ct);
+        var sessions = JsonNode.Parse(body)!.AsArray();
+        Assert.Equal(2, sessions.Count);
+        var current = Assert.Single(sessions, s => s!["current"]!.GetValue<bool>())!;
+        Assert.Equal("Firefox on Linux", current["device"]!.GetValue<string>());
+        var other = Assert.Single(sessions, s => !s!["current"]!.GetValue<bool>())!;
+        Assert.Equal("Safari on iOS", other["device"]!.GetValue<string>());
+        Assert.NotNull(other["lastActiveAt"]);
+        // Only labels and times: never a secret, a lookup or the browser's whole User-Agent.
+        foreach (var secret in new[] { mine, phone, someoneElse, "Gecko/20100101" }) Assert.DoesNotContain(secret, body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task One_other_session_can_be_signed_out_and_no_one_elses()
+    {
+        var username = await NewUserAsync();
+        var mine = await SignInFromAsync(username, FirefoxOnLinux);
+        var phone = await SignInFromAsync(username, SafariOnIos);
+        var stranger = await SignInAsync(await NewUserAsync());
+        using var listed = await SendAsync(HttpMethod.Get, "/api/sessions", session: mine);
+        var sessions = (await JsonAsync(listed)).AsArray();
+        var phoneId = sessions.Single(s => !s!["current"]!.GetValue<bool>())!["id"]!.GetValue<string>();
+        var mineId = sessions.Single(s => s!["current"]!.GetValue<bool>())!["id"]!.GetValue<string>();
+
+        using var byStranger = await SendAsync(HttpMethod.Post, $"/api/sessions/{phoneId}/end", session: stranger);
+        using var self = await SendAsync(HttpMethod.Post, $"/api/sessions/{mineId}/end", session: mine);
+        using var malformed = await SendAsync(HttpMethod.Post, "/api/sessions/not-an-id/end", session: mine);
+        Assert.Equal(HttpStatusCode.NotFound, byStranger.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, self.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, malformed.StatusCode);
+        using (var stillThere = await SendAsync(HttpMethod.Get, "/api/session", session: phone)) Assert.Equal(HttpStatusCode.OK, stillThere.StatusCode);
+
+        using var ended = await SendAsync(HttpMethod.Post, $"/api/sessions/{phoneId}/end", session: mine);
+
+        Assert.Equal(HttpStatusCode.NoContent, ended.StatusCode);
+        using var me = await SendAsync(HttpMethod.Get, "/api/session", session: mine);
+        using var gone = await SendAsync(HttpMethod.Get, "/api/session", session: phone);
+        Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, gone.StatusCode);
+        using var again = await SendAsync(HttpMethod.Post, $"/api/sessions/{phoneId}/end", session: mine);
+        Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_credentials_say_when_the_password_was_set_and_the_recovery_key_made()
+    {
+        var username = await NewUserAsync();
+        var session = await SignInAsync(username);
+        using var before = await SendAsync(HttpMethod.Get, "/api/account/credentials", session: session);
+        Assert.Equal(HttpStatusCode.OK, before.StatusCode);
+        var first = await JsonAsync(before);
+        var passwordSet = first["passwordChangedAt"]!.GetValue<DateTime>();
+        var recoveryMade = first["recoveryKeyMadeAt"]!.GetValue<DateTime>();
+
+        using (var regenerated = await SendAsync(HttpMethod.Post, "/api/recovery-key", new { currentPassword = Password }, session: session))
+        {
+            Assert.Equal(HttpStatusCode.OK, regenerated.StatusCode);
+        }
+
+        using var afterRecovery = await SendAsync(HttpMethod.Get, "/api/account/credentials", session: session);
+        var second = await JsonAsync(afterRecovery);
+        Assert.Equal(passwordSet, second["passwordChangedAt"]!.GetValue<DateTime>());
+        Assert.True(second["recoveryKeyMadeAt"]!.GetValue<DateTime>() > recoveryMade);
+
+        // A re-encryption makes a new recovery key, but the password stays the one set before.
+        using (var reencrypted = await SendAsync(HttpMethod.Post, "/api/account/reencrypt", new { password = Password }, session: session))
+        {
+            Assert.Equal(HttpStatusCode.OK, reencrypted.StatusCode);
+        }
+
+        using var afterReencrypt = await SendAsync(HttpMethod.Get, "/api/account/credentials", session: session);
+        var third = await JsonAsync(afterReencrypt);
+        Assert.Equal(passwordSet, third["passwordChangedAt"]!.GetValue<DateTime>());
+        Assert.True(third["recoveryKeyMadeAt"]!.GetValue<DateTime>() > second["recoveryKeyMadeAt"]!.GetValue<DateTime>());
+    }
+
     [Fact]
     public async Task Api_keys_are_created_for_vaults_by_name_shown_once_listed_and_revoked()
     {
@@ -1423,6 +1528,7 @@ public sealed class AccountApiTests(KumbuAppFactory app)
                      ("post", "/api/session"), ("get", "/api/session"), ("delete", "/api/session"),
                      ("post", "/api/invitations/peek"), ("post", "/api/join"), ("post", "/api/recover"),
                      ("post", "/api/password"), ("post", "/api/recovery-key"), ("post", "/api/sessions/end-others"),
+                     ("get", "/api/sessions"), ("post", "/api/sessions/{id}/end"), ("get", "/api/account/credentials"),
                      ("get", "/api/keys"), ("post", "/api/keys"), ("delete", "/api/keys/{id}"),
                      ("get", "/api/admin/users"), ("patch", "/api/admin/users/{id}"), ("get", "/api/admin/server"),
                      ("get", "/api/admin/invitations"), ("post", "/api/admin/invitations"), ("delete", "/api/admin/invitations/{id}"),

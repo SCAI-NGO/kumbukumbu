@@ -94,8 +94,8 @@ describe("Export my vaults… in Settings", () => {
   async function openDialog() {
     api();
     renderApp("/settings/account/data");
-    const section = await screen.findByRole("region", { name: "Your data" });
-    expect(section).toHaveTextContent(/a folder for each vault, with its Markdown notes, PDFs and images/);
+    const section = await screen.findByRole("group", { name: "Export my vaults" });
+    expect(section).toHaveTextContent(/a folder for each vault, its Markdown notes, PDFs and images/);
     await userEvent.click(within(section).getByRole("button", { name: "Export my vaults…" }));
     return screen.findByRole("dialog", { name: "Export my vaults" });
   }
@@ -143,6 +143,6 @@ describe("Export my vaults… in Settings", () => {
 });
 
 async function openDialogAgain() {
-  await userEvent.click(within(screen.getByRole("region", { name: "Your data" })).getByRole("button", { name: "Export my vaults…" }));
+  await userEvent.click(within(screen.getByRole("group", { name: "Export my vaults" })).getByRole("button", { name: "Export my vaults…" }));
   return screen.findByRole("dialog", { name: "Export my vaults" });
 }

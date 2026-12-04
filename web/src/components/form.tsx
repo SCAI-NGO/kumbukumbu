@@ -29,6 +29,10 @@ export const secondaryButtonClass =
 export const dangerButtonClass =
   "min-h-12 rounded-[12px] bg-danger-solid px-4 font-medium text-on-danger disabled:bg-raised disabled:text-dim focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
+/** A red ghost: outlined in the danger colour, for a step that a dialog still asks about. */
+export const dangerGhostButtonClass =
+  "min-h-11 flex-none rounded-[10px] border border-danger px-4 text-[15px] font-medium text-danger hover:bg-danger/10 focus-visible:outline-2 focus-visible:outline-accent";
+
 export function TextField(props: {
   label: string;
   value: string;

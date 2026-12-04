@@ -23,6 +23,7 @@ function api(overrides: Record<string, (r: Request) => Response | Promise<Respon
     "GET /api/session": () => json(200, { user, previousSignInAt: null }),
     "GET /api/vaults": () => json(200, [work, diary]),
     "GET /api/account/preferences": () => json(200, { askPasswordForDownloads: true }),
+    "GET /api/account/credentials": () => json(200, { passwordChangedAt: null, recoveryKeyMadeAt: null }),
     "GET /api/vault-events": () => json(200, []),
     "GET /api/account/storage": () => json(200, { used: 4096, limit: null }),
     "GET /api/account/calendar": () => json(200, { zone: "Europe/Vienna", serverZone: "Europe/Vienna" }),
@@ -386,10 +387,12 @@ describe("Settings › This device (UX package spec §11.5)", () => {
         : json(200, { id: "s1", key, vaults: [{ id: work.id, tag: "t", canWrite: true, pending: false }] })),
     }, undefined, (r) => (router = r));
     await router.navigate("/settings/account/keys");
-    const part = await screen.findByRole("region", { name: "Re-encrypt my vaults" });
-    await userEvent.type(within(part).getByLabelText("Current password"), "my password");
-    await userEvent.click(within(part).getByRole("button", { name: "Re-encrypt my vaults" }));
-    expect(await within(part).findByText("WXYZ-2345-6789-ABCD")).toBeInTheDocument();
+    await userEvent.click(within(await screen.findByRole("group", { name: "Re-encrypt all my vaults" })).getByRole("button", { name: "Re-encrypt…" }));
+    const asking = screen.getByRole("alertdialog", { name: "Re-encrypt all my vaults?" });
+    await userEvent.type(within(asking).getByLabelText("Current password"), "my password");
+    await userEvent.click(within(asking).getByRole("button", { name: "Re-encrypt all my vaults" }));
+    const part = await screen.findByRole("dialog", { name: "Your vaults have new keys" });
+    expect(within(part).getByText("WXYZ-2345-6789-ABCD")).toBeInTheDocument();
     await waitFor(() => expect(useOfflineCopy.getState().header).toBeNull());
     expect(useSession.getState().user).not.toBeNull();
     expect(router.state.location.pathname).toBe("/settings/account/keys");
