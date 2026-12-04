@@ -131,7 +131,7 @@ describe("the settings window", () => {
     await userEvent.click(within(tabs).getByRole("tab", { name: "Invitations" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/settings/admin/invitations"));
     expect(router.state.historyAction).toBe("REPLACE");
-    expect(await within(window).findByRole("button", { name: "New invitation" })).toBeInTheDocument();
+    expect(await within(window).findByRole("button", { name: "New invitation…" })).toBeInTheDocument();
   });
 
   it("tells a non-admin at Admin's address that only an admin can see it", async () => {
@@ -139,7 +139,7 @@ describe("the settings window", () => {
     renderApp("/settings/admin/invitations");
     const window = await settings();
     expect(await within(window).findByText("Only an admin can see this.")).toBeInTheDocument();
-    expect(within(window).queryByRole("button", { name: "New invitation" })).not.toBeInTheDocument();
+    expect(within(window).queryByRole("button", { name: "New invitation…" })).not.toBeInTheDocument();
   });
 
   it.each([

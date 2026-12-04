@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { useQueryClient } from "@tanstack/react-query";
+import { ExternalLink, FileText, GitCompare, Globe, Link2Off } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
-import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
+import { crumbOf, titleOf, vaultOf } from "../api/paths";
 import {
+  fetchLink,
   useAllPublications,
   usePublishEnabled,
-  useUpdatePublication,
-  useWithdraw,
+  useUpdateCopy,
+  useWithdrawAny,
   type PublicationOverviewView,
 } from "../api/publications";
-import { FormError, secondaryButtonClass } from "../components/form";
+import { FormError } from "../components/form";
+import type { DataItem } from "../components/list/items";
+import ListView from "../components/list/ListView";
+import type { MenuItem } from "../components/Menu";
 import { ConfirmWithdraw } from "../note/PublicationBar";
 import { useNoteHref } from "../shell/openInPane";
 import { useSession } from "../state/session";
@@ -25,167 +32,127 @@ const snapshotTime = new Intl.DateTimeFormat("en-GB", {
   minute: "2-digit",
 });
 
+type Acting = { kind: "bundle" | "compare" | "withdraw"; publication: PublicationOverviewView };
+
 /**
- * Everything she has published from her own vaults, a tab of the Me window (publish spec §3.11; Published
- * overview design, F1: publishing is a first-class use, notes are written to be published): each
- * note with its copy's state, green when up to date, yellow when the note or a note or file of its bundle changed
- * since, and the bar's own actions, Update copy and Unpublish, through the same hooks and dialogs. The overview never
- * holds a link: Copy link stays on the note's bar, so this page doesn't put every code on one screen.
+ * The link on the clipboard, asked for as it is copied: as a promise the clipboard waits for where the browser takes
+ * one (so the click still counts as the reason), else once it is there.
+ */
+async function copyLink(link: Promise<string | null>) {
+  const text = link.then((l) => {
+    if (!l) throw new Error("No link");
+    return l;
+  });
+  if (typeof ClipboardItem !== "undefined" && navigator.clipboard.write)
+    return navigator.clipboard.write([new ClipboardItem({ "text/plain": text.then((t) => new Blob([t], { type: "text/plain" })) })]);
+  return navigator.clipboard.writeText(await text);
+}
+
+/**
+ * Everything she has published from her own vaults, a tab of the Me window (publish spec §3.11; UX package spec
+ * §10.5), grouped by vault: a copy older than its note on top, "Changed", with Update copy; one up to date with Copy
+ * link. The overview never holds a link: Copy link asks for it as it copies, so no screen shows every code at once.
  */
 export default function PublishedPage() {
   const publications = useAllPublications();
   const enabled = usePublishEnabled();
-  const list = publications.data;
-  const older = list?.filter((p) => p.older).length ?? 0;
-  return (
-        <div className="mx-auto flex max-w-2xl flex-col gap-3">
-          <p className="text-text-body">
-            The notes of your vaults that anyone with their link can read, as
-            their copy was made.
-          </p>
-          {enabled === false && (
-            <p className="text-text-body">
-              Publishing is switched off on this server, so the links read
-              nothing until it is on again. Unpublishing still works.
-            </p>
-          )}
-          {publications.isError && (
-            <FormError>{errorText(publications.error)}</FormError>
-          )}
-          {list?.length === 0 && (
-            <p className="text-muted">No published notes.</p>
-          )}
-          {list && list.length > 0 && (
-            <>
-              {older > 0 && enabled && (
-                <p className="text-text-body">{`${older} of ${list.length} ${list.length === 1 ? "copy is" : older === 1 ? "copies is" : "copies are"} older than ${older === 1 ? "its note" : "their notes"}.`}</p>
-              )}
-              <ul aria-label="Published notes" className="flex flex-col gap-3">
-                {list.map((p) => (
-                  <Row
-                    key={p.path}
-                    publication={p}
-                    enabled={enabled === true}
-                  />
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
-  );
-}
-
-function Row({
-  publication: p,
-  enabled,
-}: {
-  publication: PublicationOverviewView;
-  enabled: boolean;
-}) {
   const username = useSession((s) => s.user?.username);
-  // From the Settings window, the note takes the window's place in the history.
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  // From the Settings window, the note takes the window's place in the history; in the focused pane, the other kept.
   const inWindow = useInWindow();
-  // In the focused pane, the split view's other pane kept.
   const noteHref = useNoteHref();
-  const update = useUpdatePublication(p.path);
-  const withdraw = useWithdraw(p.path);
-  const [asking, setAsking] = useState(false);
-  const [updating, setUpdating] = useState(false);
-  const [comparing, setComparing] = useState(false);
-  const depth = Number(p.depth ?? 0);
-  const notes = Number(p.notes ?? 1);
-  const older = p.older && enabled;
-  const tone = !enabled ? undefined : older ? "yellow" : "green";
-  const error = update.error ?? withdraw.error;
-  return (
-    <li data-tone={tone} className="flex flex-col gap-1">
-      <div className="flex items-start gap-2">
-        <span
-          aria-hidden
-          className={`mt-2 size-2 flex-none rounded-full ${tone === "green" ? "bg-success" : tone === "yellow" ? "bg-warning" : "bg-dim"}`}
-        />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <Link
-            to={noteHref(p.path)}
-            replace={inWindow}
-            className="break-words text-accent-text underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent"
-          >
-            {p.path}
-          </Link>
-          <span className="text-sm text-muted">
-            {p.older ? "Copy is older than the note" : "Up to date"}
-            {depth > 0 &&
-              notes > 1 &&
-              ` · with ${notes - 1} linked ${notes === 2 ? "note" : "notes"}`}
-            {` · Snapshot of ${snapshotTime.format(new Date(p.snapshotAt))}`}
-            {` · ${p.publishedBy === username ? "by you" : `by “${p.publishedBy}”`}`}
-          </span>
-        </div>
-      </div>
-      <div className="flex flex-wrap gap-2 pl-4">
-        {/* A bundle's update walks again: its list is shown first, as on the note's bar. The answer holds the link: reset once in. */}
-        {older && (
-          <button
-            type="button"
-            aria-label={`Update copy of ${p.path}`}
-            disabled={update.isPending}
-            onClick={() =>
-              depth > 0
-                ? setUpdating(true)
-                : update.mutate(undefined, { onSuccess: () => update.reset() })
+  const update = useUpdateCopy();
+  const withdraw = useWithdrawAny();
+  const [acting, setActing] = useState<Acting | null>(null);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const list = publications.data;
+
+  const itemOf = (p: PublicationOverviewView): DataItem => {
+    const depth = Number(p.depth ?? 0);
+    const notes = Number(p.notes ?? 1);
+    const older = p.older && enabled === true;
+    const folder = crumbOf(p.path).split(" / ").slice(1).join(" / ");
+    const meta = [
+      folder,
+      `snapshot ${snapshotTime.format(new Date(p.snapshotAt))}`,
+      ...(depth > 0 && notes > 1 ? [`${notes - 1} linked ${notes === 2 ? "note" : "notes"}`] : []),
+      ...(p.publishedBy !== username ? [`by “${p.publishedBy}”`] : []),
+    ].filter(Boolean);
+    const actions: MenuItem[] = [
+      { label: "Open note", icon: FileText, group: "open", onSelect: () => navigate(noteHref(p.path), { replace: inWindow }) },
+      ...(enabled
+        ? [
+            {
+              label: "Open public page",
+              icon: ExternalLink,
+              group: "open",
+              onSelect: () => {
+                // Opened now, while the click counts, and sent on once the link is there.
+                const tab = window.open("", "_blank");
+                if (!tab) return;
+                tab.opener = null;
+                fetchLink(queryClient, p.path).then((link) => (link ? tab.location.replace(link) : tab.close()));
+              },
+            },
+          ]
+        : []),
+      ...(p.older && p.copied && p.copied.length > 0 ? [{ label: "Compare with the copy", icon: GitCompare, group: "open", onSelect: () => setActing({ kind: "compare", publication: p }) }] : []),
+      { label: "Unpublish…", icon: Link2Off, group: "danger", danger: true, onSelect: () => setActing({ kind: "withdraw", publication: p }) },
+    ];
+    return {
+      id: p.path,
+      icon: Globe,
+      title: titleOf(p.path),
+      meta: meta.join(" · "),
+      group: vaultOf(p.path),
+      searchText: p.path,
+      ...(older ? { status: { label: "Changed", tone: "warn" as const } } : {}),
+      // A bundle's update walks again: its list is shown first, as on the note's bar.
+      primaryAction: !enabled
+        ? undefined
+        : older
+          ? {
+              label: "Update copy",
+              now: true,
+              disabled: update.isPending && update.variables === p.path,
+              onSelect: () => (depth > 0 ? setActing({ kind: "bundle", publication: p }) : update.mutate(p.path)),
             }
-            className={secondaryButtonClass}
-          >
-            Update copy
-          </button>
-        )}
-        {p.older && p.copied && p.copied.length > 0 && (
-          <button
-            type="button"
-            aria-label={`Compare copy of ${p.path}`}
-            onClick={() => setComparing(true)}
-            className={secondaryButtonClass}
-          >
-            Compare
-          </button>
-        )}
-        <button
-          type="button"
-          aria-label={`Unpublish ${p.path}`}
-          onClick={() => setAsking(true)}
-          className={secondaryButtonClass}
-        >
-          Unpublish
-        </button>
-      </div>
+          : {
+              label: "Copy link",
+              onSelect: () =>
+                copyLink(fetchLink(queryClient, p.path)).then(
+                  () => setCopyFailed(false),
+                  () => setCopyFailed(true),
+                ),
+            },
+      actions,
+    };
+  };
+
+  const error = update.error ?? withdraw.error;
+  const p = acting?.publication;
+  return (
+    <div className="mx-auto flex max-w-2xl flex-col gap-3">
+      <p className="text-text-body">The notes of your vaults that anyone with their link can read, as their copy was made.</p>
+      {enabled === false && <p className="text-text-body">Publishing is switched off on this server, so the links read nothing until it is on again. Unpublishing still works.</p>}
+      {publications.isError && <FormError>{errorText(publications.error)}</FormError>}
       {error && <FormError>{errorText(error)}</FormError>}
-      {updating && (
+      {copyFailed && <FormError>The link couldn't be copied.</FormError>}
+      {list && <ListView title="Published" things="published notes" items={list.map(itemOf)} empty="The notes you publish appear here, with their links." />}
+      {acting?.kind === "bundle" && p && (
         <Suspense fallback={null}>
-          <PublishDialog
-            path={p.path}
-            update={{ depth, without: p.without ?? [] }}
-            onClose={() => setUpdating(false)}
-          />
+          <PublishDialog path={p.path} update={{ depth: Number(p.depth ?? 0), without: p.without ?? [] }} onClose={() => setActing(null)} />
         </Suspense>
       )}
-      {comparing && p.copied && (
+      {acting?.kind === "compare" && p?.copied && (
         <Suspense fallback={null}>
-          <CompareCopy
-            start={p.path}
-            copied={p.copied}
-            onClose={() => setComparing(false)}
-          />
+          <CompareCopy start={p.path} copied={p.copied} onClose={() => setActing(null)} />
         </Suspense>
       )}
-      {asking && (
-        <ConfirmWithdraw
-          busy={withdraw.isPending}
-          onKeep={() => setAsking(false)}
-          onWithdraw={() =>
-            withdraw.mutate(undefined, { onSettled: () => setAsking(false) })
-          }
-        />
+      {acting?.kind === "withdraw" && p && (
+        <ConfirmWithdraw busy={withdraw.isPending} onKeep={() => setActing(null)} onWithdraw={() => withdraw.mutate(p.path, { onSettled: () => setActing(null) })} />
       )}
-    </li>
+    </div>
   );
 }

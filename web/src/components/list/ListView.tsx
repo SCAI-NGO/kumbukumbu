@@ -2,7 +2,7 @@
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { inputClass } from "../form";
-import ListRow, { ConfirmRemoval, ItemIcon, PrimaryButton, RowTools, StatusPill } from "./ListRow";
+import ListRow, { ConfirmRemoval, ItemIcon, PrimaryButton, RowTools, StatusPill, useRemoving } from "./ListRow";
 import { chipsOf, filterItems, searchItems, sectionsOf, sortItems, type Chosen, type DataItem } from "./items";
 
 /** A column of the table variant (spec §10.4). */
@@ -253,7 +253,7 @@ function Table<T extends DataItem>({
 }
 
 function TableRow<T extends DataItem>({ item, columns }: { item: T; columns: Column<T>[] }) {
-  const [removing, setRemoving] = useState(false);
+  const { removing, setRemoving, removeRef } = useRemoving();
   return (
     <tr data-row tabIndex={0} aria-label={item.title} className="focus-visible:outline-2 focus-visible:outline-accent">
       {columns.map((c, i) => (
@@ -270,9 +270,10 @@ function TableRow<T extends DataItem>({ item, columns }: { item: T; columns: Col
       ))}
       <td className="px-1 py-2">
         <span className="flex items-center justify-end gap-1">
+          {item.badge}
           {item.status && !columns.some((c) => c.key === "status") && <StatusPill {...item.status} />}
           {item.primaryAction && !removing && <PrimaryButton action={item.primaryAction} />}
-          {removing ? <ConfirmRemoval item={item} onCancel={() => setRemoving(false)} /> : <RowTools item={item} onRemove={() => setRemoving(true)} />}
+          {removing ? <ConfirmRemoval item={item} onCancel={() => setRemoving(false)} /> : <RowTools item={item} removeRef={removeRef} onRemove={() => setRemoving(true)} />}
         </span>
       </td>
     </tr>

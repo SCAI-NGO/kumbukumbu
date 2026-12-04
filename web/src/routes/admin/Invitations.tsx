@@ -5,8 +5,10 @@ import { useId, useState } from "react";
 import { api, call } from "../../api/client";
 import { errorText } from "../../api/error-text";
 import type { components } from "../../api/schema";
+import { Ban, Ticket } from "lucide-react";
 import { FormError, primaryButtonClass, secondaryButtonClass } from "../../components/form";
-import { useListFilter, type Status } from "../../components/ListFilter";
+import type { DataItem } from "../../components/list/items";
+import ListView from "../../components/list/ListView";
 import { useDialog } from "../../hooks/useDialog";
 import { useIsAdmin } from "./AdminOnly";
 import InvitationReveal from "./InvitationReveal";
@@ -16,75 +18,77 @@ type Invitation = components["schemas"]["AdminInvitationView"];
 
 const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const date = (iso: string) => day.format(new Date(iso));
-const stateText: Record<string, string> = { open: "Open", used: "Used", expired: "Expired", revoked: "Revoked" };
-const invitationStatuses: Status[] = [
-  { value: "open", label: "Open" },
-  { value: "used", label: "Used" },
-  { value: "expired", label: "Expired" },
-  { value: "revoked", label: "Revoked" },
-];
-const invitationName = (i: Invitation) => i.note ?? "";
-const invitationState = (i: Invitation) => i.state;
-const forWhom = (role: string) => `for ${role === "admin" ? "an admin" : "a user"}`;
+const DAY = 24 * 60 * 60 * 1000;
 
-/** The invitations made so far, and the way to make another. */
+function expiresIn(iso: string) {
+  const days = Math.ceil((new Date(iso).getTime() - Date.now()) / DAY);
+  return days <= 1 ? "expires within a day" : `expires in ${days} days`;
+}
+
+/** What became of it, in one line: when it expires, or when and by whom it was used. */
+function metaOf(i: Invitation, username: (id: string) => string | undefined) {
+  if (i.state === "open") return `${expiresIn(i.expiresAt)} · created ${date(i.createdAt)}`;
+  if (i.state === "used") {
+    const by = i.usedBy && username(i.usedBy);
+    return `used ${date(i.usedAt ?? i.createdAt)}${by ? ` by @${by}` : ""}`;
+  }
+  if (i.state === "revoked") return `revoked ${date(i.revokedAt ?? i.createdAt)}`;
+  return `expired ${date(i.expiresAt)}`;
+}
+
+/** "2 used · 1 expired": what the collapsed history holds. */
+function historyOf(archived: DataItem[]) {
+  const counts = new Map<string, number>();
+  for (const i of archived) counts.set(i.sortKeys!.state as string, (counts.get(i.sortKeys!.state as string) ?? 0) + 1);
+  return ["used", "expired", "revoked"].flatMap((s) => (counts.get(s) ? [`${counts.get(s)} ${s}`] : [])).join(" · ");
+}
+
+/**
+ * The invitations made so far, and the way to make another (UX package spec §10.5): open ones first, with when they
+ * expire; the used, expired and revoked ones collapsed at the end. The note is the title, the role a badge.
+ */
 export default function Invitations() {
-  const invitations = useQuery({ queryKey: ["admin", "invitations"], queryFn: () => call(api.GET("/api/admin/invitations")), enabled: useIsAdmin() === true });
+  const isAdmin = useIsAdmin() === true;
+  const invitations = useQuery({ queryKey: ["admin", "invitations"], queryFn: () => call(api.GET("/api/admin/invitations")), enabled: isAdmin });
+  // Who used one: the users' own list, which the Users page shares.
+  const users = useQuery({ queryKey: ["admin", "users"], queryFn: () => call(api.GET("/api/admin/users")), enabled: isAdmin });
   const [creating, setCreating] = useState(false);
   // The link lives here, in component state only, until the reveal is done.
   const [link, setLink] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<Invitation | null>(null);
-  const { visible, bar } = useListFilter(invitations.data ?? [], {
-    name: invitationName,
-    status: invitationState,
-    statuses: invitationStatuses,
-    searchLabel: "Filter by note",
-    noun: "invitations",
-  });
 
   if (link) {
     return <InvitationReveal link={link} onDone={() => setLink(null)} />;
   }
 
+  const username = (id: string) => users.data?.find((u) => u.id === id)?.username;
+  const items: DataItem[] = (invitations.data ?? []).map((i) => ({
+    id: i.id,
+    icon: Ticket,
+    title: i.note || (i.role === "admin" ? "Admin invitation" : "User invitation"),
+    meta: metaOf(i, username),
+    status: { label: i.role === "admin" ? "Admin" : "User", tone: "neutral" },
+    archived: i.state !== "open",
+    sortKeys: { state: i.state },
+    actions: i.state === "open" ? [{ label: "Revoke…", icon: Ban, danger: true, onSelect: () => setRevoking(i) }] : undefined,
+  }));
+
   return (
     <>
-      <button type="button" onClick={() => setCreating(true)} className={primaryButtonClass}>
-        New invitation
-      </button>
-
       {invitations.isError && <FormError>{errorText(invitations.error)}</FormError>}
-      {invitations.data?.length === 0 && <p className="text-muted">No invitations yet.</p>}
-      {bar}
-      {invitations.data && invitations.data.length > 0 && (
-        <ul className="flex flex-col gap-3">
-          {visible.map((invitation) => (
-            <li
-              key={invitation.id}
-              aria-label={`Invitation ${forWhom(invitation.role)}`}
-              className={`flex flex-col gap-2 rounded-[12px] border border-line bg-surface p-4${invitation.state === "open" ? "" : " opacity-75"}`}
-            >
-              <div className="flex items-baseline justify-between gap-3">
-                <h2 className="font-medium text-text">{invitation.role === "admin" ? "Admin" : "User"}</h2>
-                <span className="text-sm text-text-body">{stateText[invitation.state] ?? invitation.state}</span>
-              </div>
-              {invitation.note && <p className="break-words text-text-body">{invitation.note}</p>}
-              <p className="text-sm text-muted">
-                Created {date(invitation.createdAt)} · Expires {date(invitation.expiresAt)}
-                {invitation.usedAt && ` · Used ${date(invitation.usedAt)}`}
-              </p>
-              {invitation.state === "open" && (
-                <button
-                  type="button"
-                  onClick={() => setRevoking(invitation)}
-                  aria-label={`Revoke invitation ${forWhom(invitation.role)}`}
-                  className={`${secondaryButtonClass} self-start`}
-                >
-                  Revoke
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
+      {invitations.data && (
+        <ListView
+          title="Invitations"
+          things="invitations"
+          items={items}
+          empty="The invitations you make appear here, until they are used or expire."
+          history={historyOf}
+          action={
+            <button type="button" onClick={() => setCreating(true)} className={secondaryButtonClass}>
+              New invitation…
+            </button>
+          }
+        />
       )}
 
       {creating && (

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import type { MenuItem } from "../Menu";
 import { titleRank } from "../../palette/levels";
 
@@ -29,8 +30,14 @@ export interface DataItem {
   icon?: LucideIcon | { avatar: string };
   /** The thing's own name, never a path. */
   title: string;
+  /** The title in mono: a domain, say. */
+  mono?: boolean;
   /** One muted line: path, dates, counts, who. */
   meta?: string;
+  /** A link at the end of the meta line: "Fetch log". */
+  link?: { label: string; to: string; ariaLabel?: string };
+  /** A badge after the title that is no status to filter by: "Bearer …1379". */
+  badge?: ReactNode;
   /** Only where it says something (spec §0.13). */
   status?: { label: string; tone: Tone };
   primaryAction?: Action;
@@ -103,13 +110,14 @@ export function sectionsOf<T extends DataItem>(items: readonly T[]): { sections:
   };
 }
 
-/** A column's value to sort by: its sort key, else the title. */
+/** A column's value to sort by: its sort key, else the title; equal values by title, whichever the direction. */
 export function sortItems<T extends DataItem>(items: readonly T[], key: string, direction: "ascending" | "descending"): T[] {
   const value = (i: T) => i.sortKeys?.[key] ?? i.title;
-  const sorted = [...items].sort((a, b) => {
+  const sign = direction === "ascending" ? 1 : -1;
+  return [...items].sort((a, b) => {
     const x = value(a);
     const y = value(b);
-    return typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
+    const by = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
+    return sign * by || a.title.localeCompare(b.title);
   });
-  return direction === "ascending" ? sorted : sorted.reverse();
 }
