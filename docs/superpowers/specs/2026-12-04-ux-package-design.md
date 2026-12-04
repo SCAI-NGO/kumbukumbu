@@ -217,6 +217,18 @@ Changes apply right away. Agents connect via Agent access…
 - No "Done" button: changes apply immediately, ✕ closes, the footer says "Changes apply right away."
 - Footer link "Agent access…", the same door as in the vault menu.
 
+### Decisions in the build (PR 13)
+
+- **No Copy link on a pending link.** The server keeps only a hash of an invitation's secret; the link is shown once, when it is made, as before. A pending row offers its ✕ to withdraw, and a new link is a new invitation.
+- **Removing asks in the row, and the re-encryption follows.** The old revoke dialog's "Also re-encrypt" checkbox goes: the row asks "Remove Bob from DavTest?" with its consequence, and once removed, the same offer a departure gets ("Bob left DavTest …", Re-encrypt DavTest…) shows below the list. The server lists only members who left by themselves there, so the dialog adds whoever it removed itself. The order is the same as before: the access ends first, the re-encryption runs on request.
+- **The members' keys and apps as a count.** A row's meta says "Member since 30 Oct · 1 app and 2 API keys", and the removal's consequence counts them the same way. When each was last used moves to Access history (PR 17), where it is about access rather than people.
+- **`ListView` with the search from nine people on** (`searchFrom`), and an optional `question` for an inline removal whose label alone doesn't say it ("Remove Bob from DavTest?"). The role select is the row's badge.
+- **The owner's row comes first**, by her username and "(you)", with no select and no remove icon.
+- **Focus on Create invite link… when it opens.** Let in can't take it at first: it waits for the server to name whoever opened the link.
+- **Agent access… opens Settings › Access** until its dialog comes with PR 14.
+- **Segmented controls take the neutral raised state** (§0.9) in the shared `segmentClass`, so the API key, WebDAV share and PIN dialogs change with it. The invite dialog's primary buttons are grey while they can't be pressed.
+- **Write, not "Read and write"**, in Share and the invite dialog (§0.10). Keys, apps and WebDAV shares follow with PR 14.
+
 ---
 
 ## 7. Recent changes — global

@@ -31,6 +31,7 @@ export default function ListView<T extends DataItem>({
   columns,
   search: remote,
   autoFocus = false,
+  searchFrom = 0,
   pageSize = 50,
 }: {
   title: string;
@@ -46,6 +47,8 @@ export default function ListView<T extends DataItem>({
   search?: { value: string; onChange(value: string): void };
   /** The search takes the focus when the window opens. */
   autoFocus?: boolean;
+  /** The search shows from this many items on: a short list is read at a glance (§6, no name filter below about 8 people). */
+  searchFrom?: number;
   pageSize?: number;
 }) {
   const [own, setOwn] = useState("");
@@ -127,17 +130,19 @@ export default function ListView<T extends DataItem>({
         </h2>
         <div className="ml-auto">{action}</div>
       </header>
-      <input
-        ref={searchBox}
-        type="search"
-        aria-label={`Search ${things}`}
-        placeholder={`Search ${things}`}
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={onSearchKey}
-        data-autofocus={autoFocus || undefined}
-        className={inputClass}
-      />
+      {items.length >= searchFrom && (
+        <input
+          ref={searchBox}
+          type="search"
+          aria-label={`Search ${things}`}
+          placeholder={`Search ${things}`}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={onSearchKey}
+          data-autofocus={autoFocus || undefined}
+          className={inputClass}
+        />
+      )}
       {(statusChips.length > 0 || chips.tags.length > 0) && (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filters">
           {statusChips.map(([status, count]) => (

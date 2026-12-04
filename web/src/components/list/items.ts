@@ -22,6 +22,8 @@ export type Removal = {
   /** What happens, in plain words: "Agents can no longer fetch from it. The stored key is deleted." */
   consequence: string;
   run(): void;
+  /** The inline question, where the label alone doesn't say it: "Remove Frank from DavTest?". */
+  question?: string;
   /** The caller confirms it in a dialog of its own (one that asks for the password, say): the icon runs it at once. */
   dialog?: boolean;
 };
