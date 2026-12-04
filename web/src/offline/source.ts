@@ -12,7 +12,7 @@ import type { LinkView } from "../note/wikiLinks";
 import type { SearchView } from "../search/useSearch";
 
 /** The search sheet's notice line offline (design §3a), where the server says when meaning isn't available. */
-export const OFFLINE_SEARCH = "You're offline: search finds words only. Search by meaning is back when you are.";
+export const OFFLINE_SEARCH = "You're offline: search finds words only. Semantic search is back when you are.";
 
 /** Listed in the copy, but its text or bytes haven't come yet: no 404 (it exists), no retry (it won't come offline). */
 export const NOT_ON_DEVICE = "not-on-device";

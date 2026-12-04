@@ -14,7 +14,7 @@ const show = () =>
     <MemoryRouter>
       <Routes>
         <Route path="/" element={<OfflineInvite />} />
-        <Route path="/settings/offline" element={<p>Offline settings</p>} />
+        <Route path="/settings/this-device" element={<p>Offline settings</p>} />
       </Routes>
     </MemoryRouter>,
   );

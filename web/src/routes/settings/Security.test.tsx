@@ -40,11 +40,11 @@ afterEach(() => {
   useEditor.getState().reset();
 });
 
-describe("Settings: Security", () => {
+describe("Settings, Account: Sign-in and Keys", () => {
   it("changes the password, says every session ends, and goes to sign-in", async () => {
     const bodies: unknown[] = [];
     api({ "POST /api/password": async (r) => (bodies.push(await r.json()), json(200, { signedOut: true })) });
-    const router = renderApp("/settings/security");
+    const router = renderApp("/settings/account/sign-in");
     const form = await screen.findByRole("region", { name: "Password" });
     expect(form).toHaveTextContent(/ends every session/);
     await userEvent.type(within(form).getByLabelText("Current password"), "old password here");
@@ -59,7 +59,7 @@ describe("Settings: Security", () => {
   it("revokes every API key with the password change unless told to keep them", async () => {
     const bodies: unknown[] = [];
     api({ "POST /api/password": async (r) => (bodies.push(await r.json()), json(200, { signedOut: true })) });
-    const router = renderApp("/settings/security");
+    const router = renderApp("/settings/account/sign-in");
     const form = await screen.findByRole("region", { name: "Password" });
     const revoke = within(form).getByLabelText("Also revoke all API keys and WebDAV shares, and disconnect apps");
     expect(revoke).toBeChecked();
@@ -76,7 +76,7 @@ describe("Settings: Security", () => {
 
   it("shows the server's sentence when the password change is refused", async () => {
     api({ "POST /api/password": () => json(400, { error: "The current password is wrong." }) });
-    renderApp("/settings/security");
+    renderApp("/settings/account/sign-in");
     const form = await screen.findByRole("region", { name: "Password" });
     await userEvent.type(within(form).getByLabelText("Current password"), "wrong");
     await userEvent.type(within(form).getByLabelText("New password"), "a much longer new one");
@@ -90,7 +90,7 @@ describe("Settings: Security", () => {
     const bodies: unknown[] = [];
     api({ "POST /api/recovery-key": async (r) => (bodies.push(await r.json()), json(200, { recoveryKey })) });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const router = renderApp("/settings/security", queryClient);
+    const router = renderApp("/settings/account/keys", queryClient);
     const part = await screen.findByRole("region", { name: "Recovery key" });
     expect(part).toHaveTextContent(/old one stops working at once/);
     await userEvent.type(within(part).getByLabelText("Current password"), "my password");
@@ -104,14 +104,14 @@ describe("Settings: Security", () => {
 
     expect(screen.queryByText(recoveryKey)).not.toBeInTheDocument();
     expect(screen.getByText(/Your new recovery key is in place/)).toBeInTheDocument();
-    expect(router.state.location.pathname + router.state.location.search + router.state.location.hash).toBe("/settings/security");
+    expect(router.state.location.pathname + router.state.location.search + router.state.location.hash).toBe("/settings/account/keys");
     expect(JSON.stringify({ ...localStorage })).not.toContain(recoveryKey);
     await waitFor(() => expect(JSON.stringify(queryClient.getMutationCache().getAll().map((m) => m.state.data))).not.toContain(recoveryKey));
   });
 
   it("asks once before leaving with the new recovery key unsaved", async () => {
     api({ "POST /api/recovery-key": () => json(200, { recoveryKey }) });
-    const router = renderApp("/settings/security");
+    const router = renderApp("/settings/account/keys");
     const part = await screen.findByRole("region", { name: "Recovery key" });
     await userEvent.type(within(part).getByLabelText("Current password"), "my password");
     await userEvent.click(within(part).getByRole("button", { name: "Make a new recovery key" }));
@@ -119,12 +119,12 @@ describe("Settings: Security", () => {
 
     await navigateAway(router, "/settings/access/keys");
     expect(screen.getByRole("alertdialog")).toHaveTextContent("You haven't saved your recovery key");
-    expect(router.state.location.pathname).toBe("/settings/security");
+    expect(router.state.location.pathname).toBe("/settings/account/keys");
   });
 
   it("the re-encrypt section says to change a leaked password", async () => {
     api();
-    renderApp("/settings/security");
+    renderApp("/settings/account/keys");
     const part = await screen.findByRole("region", { name: "Re-encrypt my vaults" });
     expect(part).toHaveTextContent(
       "New keys for your account and every vault. API keys, connected apps and WebDAV shares lose access and need to be set up or reconnected; you get a new recovery key. If you think your password leaked, change it too.",
@@ -137,7 +137,7 @@ describe("Settings: Security", () => {
     api({ "POST /api/account/reencrypt": async (r) => (bodies.push(await r.json()), json(200, { recoveryKey })) });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const invalidated = vi.spyOn(queryClient, "invalidateQueries");
-    renderApp("/settings/security", queryClient);
+    renderApp("/settings/account/keys", queryClient);
     const part = await screen.findByRole("region", { name: "Re-encrypt my vaults" });
     await userEvent.type(within(part).getByLabelText("Current password"), "my password");
     await userEvent.click(within(part).getByRole("button", { name: "Re-encrypt my vaults" }));
@@ -161,7 +161,7 @@ describe("Settings: Security", () => {
   it("re-encrypting my vaults makes contact once it succeeds", async () => {
     contact.mockClear();
     api({ "POST /api/account/reencrypt": () => json(200, { recoveryKey }) });
-    renderApp("/settings/security");
+    renderApp("/settings/account/keys");
     const part = await screen.findByRole("region", { name: "Re-encrypt my vaults" });
     await userEvent.type(within(part).getByLabelText("Current password"), "my password");
     await userEvent.click(within(part).getByRole("button", { name: "Re-encrypt my vaults" }));
@@ -173,7 +173,7 @@ describe("Settings: Security", () => {
   it("shows the server's sentence when re-encrypting is refused", async () => {
     contact.mockClear();
     api({ "POST /api/account/reencrypt": () => json(400, { error: "The password is wrong." }) });
-    renderApp("/settings/security");
+    renderApp("/settings/account/keys");
     const part = await screen.findByRole("region", { name: "Re-encrypt my vaults" });
     await userEvent.type(within(part).getByLabelText("Current password"), "wrong");
     await userEvent.click(within(part).getByRole("button", { name: "Re-encrypt my vaults" }));
@@ -183,7 +183,7 @@ describe("Settings: Security", () => {
 
   it("says a re-encryption may have gone through when its answer is lost, and to make a new recovery key", async () => {
     api({ "POST /api/account/reencrypt": () => json(502, {}) });
-    renderApp("/settings/security");
+    renderApp("/settings/account/keys");
     const part = await screen.findByRole("region", { name: "Re-encrypt my vaults" });
     await userEvent.type(within(part).getByLabelText("Current password"), "my password");
     await userEvent.click(within(part).getByRole("button", { name: "Re-encrypt my vaults" }));
@@ -192,7 +192,7 @@ describe("Settings: Security", () => {
 
   it("says nothing of that when re-encrypting was refused", async () => {
     api({ "POST /api/account/reencrypt": () => json(400, { error: "The password is wrong." }) });
-    renderApp("/settings/security");
+    renderApp("/settings/account/keys");
     const part = await screen.findByRole("region", { name: "Re-encrypt my vaults" });
     await userEvent.type(within(part).getByLabelText("Current password"), "wrong");
     await userEvent.click(within(part).getByRole("button", { name: "Re-encrypt my vaults" }));
@@ -203,7 +203,7 @@ describe("Settings: Security", () => {
   it("signs out the other sessions", async () => {
     let ended = 0;
     api({ "POST /api/sessions/end-others": () => (ended++, noContent()) });
-    renderApp("/settings/security");
+    renderApp("/settings/account/sign-in");
     await screen.findByRole("region", { name: "Sessions" });
     await userEvent.click(within(section("Sessions")).getByRole("button", { name: "Sign out other sessions" }));
     expect(await within(section("Sessions")).findByText(/Every other session has ended\./)).toBeInTheDocument();
@@ -212,16 +212,16 @@ describe("Settings: Security", () => {
 
   it("End other sessions says every other device's copy stays", async () => {
     api({ "POST /api/sessions/end-others": () => noContent() });
-    renderApp("/settings/security");
+    renderApp("/settings/account/sign-in");
     await screen.findByRole("region", { name: "Sessions" });
     await userEvent.click(within(section("Sessions")).getByRole("button", { name: "Sign out other sessions" }));
     expect(await within(section("Sessions")).findByText(/Every other session has ended\./)).toHaveTextContent(
-      "Every other device's offline copy stays until you remove it in Settings, Offline.",
+      "Every other device's offline copy stays until you remove it in Settings, This device.",
     );
   });
 });
 
-describe("Settings: discreet vaults", () => {
+describe("Settings, Account › Privacy: discreet vaults", () => {
   const discreetVaults = [
     { name: "Work", notes: 3, kind: "notes", discreet: false },
     { name: "Tagebuch", notes: 1, kind: "notes", discreet: true },
@@ -236,7 +236,7 @@ describe("Settings: discreet vaults", () => {
     const texts: string[] = [];
     for (const vaults of [[{ name: "Work", notes: 3 }], [{ name: "Work", notes: 3 }, { name: "Garten", notes: 1 }]]) {
       api({ "GET /api/session": session(false), "GET /api/vaults": () => json(200, vaults) });
-      renderApp("/settings/security");
+      renderApp("/settings/account/privacy");
       const region = await screen.findByRole("region", { name: "Discreet vaults" });
       // The vault list behind the window is in: the switches would be there by now.
       await within(await screen.findByRole("list", { name: "Your vaults" })).findByRole("button", { name: /^Work/ });
@@ -251,7 +251,7 @@ describe("Settings: discreet vaults", () => {
 
   it("has an id to link to", async () => {
     api({ "GET /api/session": session(false) });
-    renderApp("/settings/security");
+    renderApp("/settings/account/privacy");
     expect(await screen.findByRole("region", { name: "Discreet vaults" })).toHaveAttribute("id", "discreet-vaults");
   });
 
@@ -263,17 +263,17 @@ describe("Settings: discreet vaults", () => {
     };
     onTestFinished(() => void delete (Element.prototype as Partial<Element>).scrollIntoView);
     api({ "GET /api/session": session(false) });
-    renderApp("/settings/security#discreet-vaults");
+    renderApp("/settings/account/privacy#discreet-vaults");
     const region = await screen.findByRole("region", { name: "Discreet vaults" });
     await waitFor(() => expect(scrolled.some((e) => e.contains(region))).toBe(true));
   });
 
-  it("comes after the password", async () => {
+  it("comes before the downloads", async () => {
     api({ "GET /api/session": session(false) });
-    renderApp("/settings/security");
+    renderApp("/settings/account/privacy");
     await screen.findByRole("region", { name: "Discreet vaults" });
     const names = screen.getAllByRole("region").map((r) => r.getAttribute("aria-labelledby") && document.getElementById(r.getAttribute("aria-labelledby")!)?.textContent);
-    expect(names.indexOf("Discreet vaults")).toBe(names.indexOf("Password") + 1);
+    expect(names.indexOf("Discreet vaults")).toBe(names.indexOf("Downloads") - 1);
   });
 
   it("while shown, has a Discreet switch per vault, none for Skills, and marks one", async () => {
@@ -283,7 +283,7 @@ describe("Settings: discreet vaults", () => {
       "GET /api/vaults": () => json(200, discreetVaults),
       "PUT /api/account/discreet/vaults/Work": async (r) => (marks.push(await r.json()), noContent()),
     });
-    renderApp("/settings/security");
+    renderApp("/settings/account/privacy");
     const region = await screen.findByRole("region", { name: "Discreet vaults" });
     const switches = await within(region).findAllByRole("switch");
     expect(switches.map((s) => s.getAttribute("aria-label"))).toEqual(["Discreet: Work", "Discreet: Tagebuch"]);
@@ -296,7 +296,7 @@ describe("Settings: discreet vaults", () => {
   it("sets the PIN with the current password, and says so the same way every time", async () => {
     const bodies: unknown[] = [];
     api({ "GET /api/session": session(false), "POST /api/account/discreet/pin": async (r) => (bodies.push(await r.json()), noContent()) });
-    renderApp("/settings/security");
+    renderApp("/settings/account/privacy");
     const region = await screen.findByRole("region", { name: "Discreet vaults" });
     await userEvent.click(within(region).getByRole("button", { name: "Set or change PIN" }));
     const dialog = screen.getByRole("dialog", { name: "Set or change PIN" });
@@ -329,7 +329,7 @@ describe("Settings: discreet vaults", () => {
 
   it("shows the server's sentence for a wrong password", async () => {
     api({ "GET /api/session": session(false), "POST /api/account/discreet/pin": () => json(400, { error: "The password is wrong." }) });
-    renderApp("/settings/security");
+    renderApp("/settings/account/privacy");
     const region = await screen.findByRole("region", { name: "Discreet vaults" });
     await userEvent.click(within(region).getByRole("button", { name: "Set or change PIN" }));
     const dialog = screen.getByRole("dialog", { name: "Set or change PIN" });
@@ -341,5 +341,52 @@ describe("Settings: discreet vaults", () => {
     // Another password: the old answer goes.
     await userEvent.type(within(dialog).getByLabelText("Current password"), "!");
     expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("Settings, Account › Privacy: downloads", () => {
+  it("asks for the password before downloads of several files go without it", async () => {
+    const bodies: unknown[] = [];
+    api({
+      "PUT /api/account/preferences": async (r) => {
+        const body = (await r.json()) as { askPasswordForDownloads: boolean; password?: string };
+        bodies.push(body);
+        if (body.password === "wrong") return json(400, { error: "The password is wrong." });
+        return json(200, { askPasswordForDownloads: body.askPasswordForDownloads });
+      },
+    });
+    renderApp("/settings/account/privacy");
+    const downloads = await screen.findByRole("region", { name: "Downloads" });
+    const box = within(downloads).getByRole("checkbox", { name: "Ask for my password when downloading several files" });
+    await waitFor(() => expect(box).toBeChecked());
+
+    await userEvent.click(box);
+    let dialog = await screen.findByRole("alertdialog", { name: "Download several files without the password?" });
+    // Nothing changes before the password is given.
+    expect(box).toBeChecked();
+    expect(bodies).toEqual([]);
+    await userEvent.type(within(dialog).getByLabelText("Your password"), "wrong");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Turn off" }));
+    expect(await within(dialog).findByText("The password is wrong.")).toBeInTheDocument();
+    expect(box).toBeChecked();
+
+    // Cancelled: it stays on.
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(box).toBeChecked();
+
+    await userEvent.click(box);
+    dialog = await screen.findByRole("alertdialog", { name: "Download several files without the password?" });
+    expect(within(dialog).getByLabelText("Your password")).toHaveValue("");
+    await userEvent.type(within(dialog).getByLabelText("Your password"), "secret");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Turn off" }));
+    await waitFor(() => expect(box).not.toBeChecked());
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(bodies.at(-1)).toEqual({ askPasswordForDownloads: false, password: "secret" });
+
+    // Back on needs no password.
+    await userEvent.click(box);
+    await waitFor(() => expect(box).toBeChecked());
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(bodies.at(-1)).toEqual({ askPasswordForDownloads: true });
   });
 });

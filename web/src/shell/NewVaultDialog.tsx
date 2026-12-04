@@ -58,7 +58,7 @@ export default function NewVaultDialog({ onClose, onCreated }: { onClose(): void
               className="mt-1 size-4 flex-none accent-accent"
             />
             <span className="flex flex-col gap-0.5">
-              <label htmlFor="new-vault-tensorx">Search by meaning with TensorX (your own key)</label>
+              <label htmlFor="new-vault-tensorx">Semantic search with TensorX (your own key)</label>
               <span id="new-vault-tensorx-note" className="text-sm text-muted">
                 Its text and the searches that include it go to TensorX. Unticked, it stays on this server.
               </span>

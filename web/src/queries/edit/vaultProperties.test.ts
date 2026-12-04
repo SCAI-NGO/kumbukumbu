@@ -31,7 +31,7 @@ describe("the sentences", () => {
   it("tells how far meaning has come", () => {
     expect(semanticLine(due)).toBeNull();
     expect(semanticLine(property({ name: "s", semantic: { embedded: 0, total: 34 } }))).toBe("Learning what 34 values mean…");
-    expect(semanticLine(property({ name: "s", semantic: { embedded: 118, total: 120 } }))).toBe("Searchable by meaning · 118 of 120 understood");
+    expect(semanticLine(property({ name: "s", semantic: { embedded: 118, total: 120 } }))).toBe("In semantic search · 118 of 120 understood");
   });
 });
 

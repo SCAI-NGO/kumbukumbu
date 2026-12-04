@@ -18,7 +18,7 @@ import { enginesRetry } from "./engines";
 import { signedInAgain, useOfflineMode } from "./mode";
 import { endPendingSignOut } from "./unlock";
 
-export const OFFLINE_SETTINGS = "/settings/offline";
+export const OFFLINE_SETTINGS = "/settings/this-device";
 
 const barClass = "flex min-h-11 flex-none flex-wrap items-center gap-x-1 border-b border-line bg-surface pr-1.5 pl-4 text-[13px] text-text";
 const Dot = () => <span aria-hidden className="size-2 flex-none rounded-full bg-accent" />;
@@ -54,7 +54,7 @@ export function conflictSentence(uploaded: number | null, conflicts: number, onl
 
 /**
  * The offline mode's line, in the page's flow under the top bar like the update bar: always there while offline and
- * never dismissable; it leads to Settings, Offline. After it, the done line for four seconds, the conflicts until
+ * never dismissable; it leads to Settings, This device. After it, the done line for four seconds, the conflicts until
  * seen, a purge's notice, and a vault's sync paused at a 404. The conflicts name notes: only the signed-in shell
  * (`inShell`) lists them, never the sign-in page or another page outside it.
  */
@@ -200,7 +200,7 @@ function SignInAgain({ onClose }: { onClose(): void }) {
   );
 }
 
-/** The sidebar's mark beside the vault name while offline: one tap to Settings, Offline. */
+/** The sidebar's mark beside the vault name while offline: one tap to Settings, This device. */
 export function OfflineMark() {
   const offline = useOfflineMode((s) => s.offline);
   if (!offline) return null;

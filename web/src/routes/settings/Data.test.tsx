@@ -42,7 +42,7 @@ describe("Settings: Your data", () => {
   it("has a section Your data, with the export of one's vaults, then Delete account", async () => {
     mockSystem(true);
     api();
-    renderApp("/settings/data");
+    renderApp("/settings/account/data");
     const yourData = await screen.findByRole("region", { name: "Your data" });
     expect(within(yourData).getByRole("button", { name: "Export my vaults…" })).toBeInTheDocument();
     expect(yourData).toHaveTextContent(/each folder opens in Obsidian as a vault \(no history, trash or checkpoints\)/);
@@ -60,7 +60,7 @@ describe("Settings: Your data", () => {
       "POST /api/account/delete": async (r) => (bodies.push(await r.json()), (deleted = true), noContent()),
       "GET /api/session": () => (deleted ? json(401, { error: "Sign in first." }) : json(200, { user, previousSignInAt: null })),
     });
-    const router = renderApp("/settings/data");
+    const router = renderApp("/settings/account/data");
     const form = await screen.findByRole("region", { name: "Delete account" });
     const button = within(form).getByRole("button", { name: "Delete my account" });
     await userEvent.type(within(form).getByLabelText("Current password"), "my password, long");
@@ -79,7 +79,7 @@ describe("Settings: Your data", () => {
     const mirror = { header: { copy: "c1", slot: { id: "s1", token: "tok-ada" } }, locked: false, lock: vi.fn(), lockEverywhere: vi.fn() };
     useOfflineCopy.getState().set(mirror.header as never, mirror as unknown as SealedMirror);
     api({ "POST /api/account/delete": () => noContent() });
-    const router = renderApp("/settings/data");
+    const router = renderApp("/settings/account/data");
     const form = await screen.findByRole("region", { name: "Delete account" });
     await userEvent.type(within(form).getByLabelText("Current password"), "my password, long");
     await userEvent.type(within(form).getByLabelText("Type ada to confirm"), "ada");
@@ -102,7 +102,7 @@ describe("Settings: Your data", () => {
         ]),
       "POST /api/account/delete": async (r) => (bodies.push(await r.json()), noContent()),
     });
-    renderApp("/settings/data");
+    renderApp("/settings/account/data");
     const form = await screen.findByRole("region", { name: "Delete account" });
     const group = await within(form).findByRole("group", { name: "Your shared vaults" });
     // Only her own vaults with an active member; not one shared with nobody, nor one that is somebody else's.
@@ -129,7 +129,7 @@ describe("Settings: Your data", () => {
       "GET /api/vaults": () => json(200, [{ name: "Gartenarbeit", notes: 3, shared: true, members: 1 }]),
       "POST /api/account/delete": async (r) => (bodies.push(await r.json()), noContent()),
     });
-    renderApp("/settings/data");
+    renderApp("/settings/account/data");
     const form = await screen.findByRole("region", { name: "Delete account" });
     await within(form).findByRole("group", { name: "Your shared vaults" });
     await userEvent.type(within(form).getByLabelText("Current password"), "my password, long");
@@ -144,7 +144,7 @@ describe("Settings: Your data", () => {
       "GET /api/vaults": () => json(200, [{ name: "Work", notes: 3, shared: true, members: 0 }, { name: "Diary", notes: 1 }]),
       "POST /api/account/delete": async (r) => (bodies.push(await r.json()), noContent()),
     });
-    renderApp("/settings/data");
+    renderApp("/settings/account/data");
     const form = await screen.findByRole("region", { name: "Delete account" });
     await userEvent.type(within(form).getByLabelText("Current password"), "my password, long");
     await userEvent.type(within(form).getByLabelText("Type ada to confirm"), "ada");
@@ -155,7 +155,7 @@ describe("Settings: Your data", () => {
 
   it("shows the server's sentence when the account deletion is refused", async () => {
     api({ "POST /api/account/delete": () => json(400, { error: "The password is wrong." }) });
-    renderApp("/settings/data");
+    renderApp("/settings/account/data");
     const form = await screen.findByRole("region", { name: "Delete account" });
     await userEvent.type(within(form).getByLabelText("Current password"), "wrong password, long");
     await userEvent.type(within(form).getByLabelText("Type ada to confirm"), "ada");
@@ -165,7 +165,7 @@ describe("Settings: Your data", () => {
 
   it("offers the primary admin no account deletion", async () => {
     api({ "GET /api/session": () => json(200, { user: { ...user, role: "primary_admin" }, previousSignInAt: null }) });
-    renderApp("/settings/data");
+    renderApp("/settings/account/data");
     const form = await screen.findByRole("region", { name: "Delete account" });
     expect(form).toHaveTextContent("the server always needs one");
     expect(within(form).queryByRole("button")).not.toBeInTheDocument();

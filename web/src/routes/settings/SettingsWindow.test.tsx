@@ -50,45 +50,90 @@ describe("the settings window", () => {
     api();
     renderApp("/settings/appearance");
     const nav = within(await settings()).getByRole("navigation", { name: "Settings" });
-    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Appearance", "Vaults", "Offline", "Access", "Skills", "Calendar", "Security", "Your data", "About"]);
+    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Appearance", "Editor", "Vaults", "This device", "Access", "Skills", "Calendar", "Account", "About"]);
+    expect(within(nav).getByRole("link", { name: "This device" })).toHaveAttribute("href", "/settings/this-device");
     expect(within(nav).getByRole("link", { name: "Access" })).toHaveAttribute("href", "/settings/access/keys");
+    expect(within(nav).getByRole("link", { name: "Account" })).toHaveAttribute("href", "/settings/account/sign-in");
     expect(within(nav).getByRole("link", { name: "Skills" })).toHaveAttribute("href", "/settings/skills/installed");
     expect(within(nav).getByRole("link", { name: "Appearance" })).toHaveAttribute("aria-current", "page");
   });
 
-  it("adds External, with Embeddings on it, where the server offers a key of one's own", async () => {
+  it("adds External, with Semantic search on it, where the server offers a key of one's own", async () => {
     api(true);
     renderApp("/settings/external");
     const window = await settings();
     const nav = within(window).getByRole("navigation", { name: "Settings" });
     expect(await within(nav).findByRole("link", { name: "External" })).toHaveAttribute("aria-current", "page");
-    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Appearance", "Vaults", "Offline", "Access", "Skills", "Calendar", "External", "Security", "Your data", "About"]);
-    expect(await within(window).findByRole("region", { name: "Embeddings" })).toBeInTheDocument();
+    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Appearance", "Editor", "Vaults", "This device", "Access", "Skills", "Calendar", "External", "Account", "About"]);
+    const tabs = await within(window).findByRole("tablist", { name: "External" });
+    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Semantic search"]);
+    expect(await within(window).findByRole("region", { name: "Semantic search" })).toBeInTheDocument();
   });
 
-  it("adds Fetching where the server fetches from the web", async () => {
+  it("adds External, with Web fetching on it, where the server fetches from the web", async () => {
     api(false, user, true);
-    renderApp("/settings/fetching");
+    renderApp("/settings/external");
     const window = await settings();
     const nav = within(window).getByRole("navigation", { name: "Settings" });
-    expect(await within(nav).findByRole("link", { name: "Fetching" })).toHaveAttribute("aria-current", "page");
-    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Appearance", "Vaults", "Offline", "Access", "Skills", "Calendar", "Fetching", "Security", "Your data", "About"]);
+    expect(await within(nav).findByRole("link", { name: "External" })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Appearance", "Editor", "Vaults", "This device", "Access", "Skills", "Calendar", "External", "Account", "About"]);
+    const tabs = await within(window).findByRole("tablist", { name: "External" });
+    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Web fetching"]);
     expect(await within(window).findByRole("region", { name: "Fetching from the web" })).toBeInTheDocument();
   });
 
-  it("each entry shows its sections only", async () => {
-    api();
-    renderApp("/settings/security");
+  it("gives External both tabs where the server offers both, the selected one neutral", async () => {
+    api(true, user, true);
+    renderApp("/settings/external/web-fetching");
     const window = await settings();
-    for (const name of ["Password", "Discreet vaults", "Recovery key", "Re-encrypt my vaults", "Sessions"]) expect(await within(window).findByRole("region", { name })).toBeInTheDocument();
-    expect(within(window).queryByRole("region", { name: "Colour scheme" })).not.toBeInTheDocument();
-    expect(within(window).queryByRole("region", { name: "Vaults" })).not.toBeInTheDocument();
-    expect(within(within(window).getByRole("navigation", { name: "Settings" })).getByRole("link", { name: "Security" })).toHaveAttribute("aria-current", "page");
+    const tabs = await within(window).findByRole("tablist", { name: "External" });
+    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Semantic search", "Web fetching"]);
+    const selected = within(tabs).getByRole("tab", { name: "Web fetching" });
+    expect(selected).toHaveAttribute("aria-selected", "true");
+    expect(selected).toHaveClass("bg-raised");
+    expect(selected).not.toHaveClass("bg-accent");
+    expect(await within(window).findByRole("region", { name: "Fetching from the web" })).toBeInTheDocument();
+    expect(within(window).queryByRole("region", { name: "Semantic search" })).not.toBeInTheDocument();
+  });
+
+  it("Editor holds the changes made elsewhere, This device the offline copy", async () => {
+    api();
+    renderApp("/settings/editor");
+    let window = await settings();
+    expect(await within(window).findByRole("region", { name: "Changes made elsewhere" })).toBeInTheDocument();
+    expect(within(within(window).getByRole("navigation", { name: "Settings" })).getByRole("link", { name: "Editor" })).toHaveAttribute("aria-current", "page");
+    cleanup();
+
+    api();
+    renderApp("/settings/this-device");
+    window = await settings();
+    expect(await within(window).findByRole("region", { name: "Offline" })).toBeInTheDocument();
+    expect(within(within(window).getByRole("navigation", { name: "Settings" })).getByRole("link", { name: "This device" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it.each([
+    ["sign-in", ["Password", "Sessions"]],
+    ["keys", ["Recovery key", "Re-encrypt my vaults"]],
+    ["privacy", ["Discreet vaults", "Downloads"]],
+    ["data", ["Your data", "Delete account"]],
+  ])("Account's %s tab shows its sections only", async (tab, names) => {
+    api();
+    renderApp(`/settings/account/${tab}`);
+    const window = await settings();
+    const tabs = await within(window).findByRole("tablist", { name: "Account" });
+    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Sign-in", "Keys", "Privacy", "Data"]);
+    for (const name of names) expect(await within(window).findByRole("region", { name })).toBeInTheDocument();
+    const shown = within(window)
+      .getAllByRole("region")
+      .map((r) => document.getElementById(r.getAttribute("aria-labelledby")!)?.textContent);
+    expect(shown).toEqual(names);
+    expect(within(within(window).getByRole("navigation", { name: "Settings" })).getByRole("link", { name: "Account" })).toHaveAttribute("aria-current", "page");
   });
 
   it.each([
     ["Access", "/settings/access/keys", "Apps", "/settings/access/apps"],
     ["Skills", "/settings/skills/installed", "Try", "/settings/skills/try"],
+    ["Account", "/settings/account/sign-in", "Privacy", "/settings/account/privacy"],
   ])("%s tabs replace inside the window", async (list, from, name, to) => {
     api();
     const router = renderApp(["/", from]);
@@ -102,12 +147,12 @@ describe("the settings window", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Settings" })).not.toBeInTheDocument());
   });
 
-  it.each(["admin", "primary_admin"])("gives a %s the Admin entry, between Your data and About, in the warning colour", async (role) => {
+  it.each(["admin", "primary_admin"])("gives a %s the Admin entry, between Account and About, in the warning colour", async (role) => {
     api(false, { ...user, role });
     renderApp("/settings/appearance");
     const nav = within(await settings()).getByRole("navigation", { name: "Settings" });
     const admin = await within(nav).findByRole("link", { name: "Admin" });
-    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Appearance", "Vaults", "Offline", "Access", "Skills", "Calendar", "Security", "Your data", "Admin", "About"]);
+    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Appearance", "Editor", "Vaults", "This device", "Access", "Skills", "Calendar", "Account", "Admin", "About"]);
     expect(admin).toHaveAttribute("href", "/settings/admin/users");
     expect(admin).toHaveClass("text-warning");
     expect(within(nav).getByRole("link", { name: "About" })).not.toHaveClass("text-warning");

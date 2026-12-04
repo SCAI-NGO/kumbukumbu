@@ -5,9 +5,11 @@ import { useEditor } from "../../state/editor";
 import { useSession } from "../../state/session";
 import { fakeApi, json, renderApp, user } from "../../test/app";
 
-function api() {
+function api(curl = false) {
   return fakeApi({
-    "GET /api/session": () => json(200, { user, previousSignInAt: null }),
+    "GET /api/session": () => json(200, { user, previousSignInAt: null, curlEnabled: curl }),
+    "GET /api/account/embeddings-key": () => json(200, { offered: true, keySaved: false, last4: null, refusedAt: null }),
+    "GET /api/account/fetch-sites": () => json(200, { sites: [], unopenable: false, anyHostOffered: false, anyHost: false }),
     "GET /api/vaults": () => json(200, [{ name: "Work", notes: 3 }]),
     "GET /api/embeddings": () => json(200, []),
     "GET /api/changes": () => json(200, []),
@@ -38,7 +40,13 @@ describe("the old addresses", () => {
   it.each([
     ["/settings", "/settings/appearance"],
     ["/settings#install", "/settings/about#install"],
-    ["/settings#discreet-vaults", "/settings/security#discreet-vaults"],
+    ["/settings#discreet-vaults", "/settings/account/privacy#discreet-vaults"],
+    ["/settings/offline", "/settings/this-device"],
+    ["/settings/security", "/settings/account/sign-in"],
+    ["/settings/security#discreet-vaults", "/settings/account/privacy#discreet-vaults"],
+    ["/settings/data", "/settings/account/data"],
+    ["/settings/account", "/settings/account/sign-in"],
+    ["/settings/external", "/settings/external/semantic-search"],
     ["/access", "/settings/access/keys"],
     ["/keys", "/settings/access/keys"],
     ["/access/apps", "/settings/access/apps"],
@@ -50,6 +58,16 @@ describe("the old addresses", () => {
     await waitFor(() => expect(router.state.location.pathname + router.state.location.hash).toBe(to));
     expect(router.state.historyAction).toBe("REPLACE");
     expect(await screen.findByRole("dialog", { name: "Settings" })).toBeInTheDocument();
+  });
+
+  it("/settings/fetching goes to External's Web fetching tab, its query along", async () => {
+    api(true);
+    const router = renderApp(["/", "/settings/fetching?add=data.example&path=%2Fv2%2F"]);
+    await waitFor(() =>
+      expect(router.state.location.pathname + router.state.location.search).toBe("/settings/external/web-fetching?add=data.example&path=%2Fv2%2F"),
+    );
+    expect(router.state.historyAction).toBe("REPLACE");
+    expect(await screen.findByRole("tablist", { name: "External" })).toBeInTheDocument();
   });
 
   it("/skills/add still adds a shared skill, before the app", async () => {

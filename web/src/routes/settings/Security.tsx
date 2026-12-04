@@ -5,6 +5,8 @@ import { useLocation } from "react-router-dom";
 import { api, call, HttpError } from "../../api/client";
 import { errorText } from "../../api/error-text";
 import { useVaults } from "../../api/notes";
+import { usePreferences } from "../../attachments/downloadFiles";
+import ConfirmTyped from "../../components/ConfirmTyped";
 import { FormError, primaryButtonClass, secondaryButtonClass } from "../../components/form";
 import { PasswordField } from "../../components/PasswordField";
 import { RecoveryKeyReveal } from "../../components/RecoveryKeyReveal";
@@ -16,19 +18,7 @@ import { markPasswordChanged } from "../../offline/PasswordChangedCopies";
 import { useSession } from "../../state/session";
 import { Done, Section } from "./Section";
 
-export default function Security() {
-  return (
-    <>
-      <PasswordSection />
-      <DiscreetSection />
-      <RecoverySection />
-      <ReencryptSection />
-      <SessionsSection />
-    </>
-  );
-}
-
-function PasswordSection() {
+export function PasswordSection() {
   const revokeId = useId();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -94,13 +84,13 @@ function PasswordSection() {
  * to set or change the PIN. Only while the discreet vaults are shown, a switch per vault marks it, the vault Skills
  * excepted.
  */
-function DiscreetSection() {
+export function DiscreetSection() {
   const [setting, setSetting] = useState(false);
   const [set, setSet] = useState(false);
   const revealed = useDiscreet((s) => s.revealed);
   const { hash } = useLocation();
   const section = useRef<HTMLDivElement>(null);
-  // More vaults… links here (`/settings/security#discreet-vaults`), as the install hint does to its section.
+  // More vaults… links here (`/settings/account/privacy#discreet-vaults`), as the install hint does to its section.
   useEffect(() => {
     if (hash === "#discreet-vaults") section.current?.scrollIntoView?.({ block: "start" });
   }, [hash]);
@@ -173,7 +163,7 @@ function DiscreetSwitches() {
   );
 }
 
-function RecoverySection() {
+export function RecoverySection() {
   const [password, setPassword] = useState("");
   // The new key lives here, in component state only, until the reveal is done.
   const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
@@ -228,7 +218,7 @@ function RecoverySection() {
  * New keys for the account and every vault. The server rotates the user key and revokes every API key, app and WebDAV
  * share before it answers; the vaults are re-encrypted in the background, each showing as such in the vault list until it is done.
  */
-function ReencryptSection() {
+export function ReencryptSection() {
   const queryClient = useQueryClient();
   const [password, setPassword] = useState("");
   // As for a new recovery key: the key lives in component state only, until the reveal is done.
@@ -307,18 +297,80 @@ function ReencryptSection() {
   );
 }
 
-function SessionsSection() {
+export function SessionsSection() {
   const endOthers = useMutation({ mutationFn: () => call(api.POST("/api/sessions/end-others")) });
   return (
     <Section title="Sessions">
       <p className="text-text-body">Signs you out everywhere else, such as a browser you forgot to sign out of. This one stays.</p>
       {endOthers.isError && <FormError>{errorText(endOthers.error)}</FormError>}
       {endOthers.isSuccess && (
-        <Done>Every other session has ended. Every other device's offline copy stays until you remove it in Settings, Offline.</Done>
+        <Done>Every other session has ended. Every other device's offline copy stays until you remove it in Settings, This device.</Done>
       )}
       <button type="button" disabled={endOthers.isPending} onClick={() => endOthers.mutate()} className={secondaryButtonClass}>
         Sign out other sessions
       </button>
+    </Section>
+  );
+}
+
+/**
+ * Whether several files downloaded at once (the gallery's ZIP) need the password, as an export does. On by default;
+ * turning it off takes the password (a stolen session alone can't), turning it back on none. One file never needs it.
+ */
+export function DownloadsSection() {
+  const id = useId();
+  const queryClient = useQueryClient();
+  const preferences = usePreferences();
+  const [asking, setAsking] = useState(false);
+  // Read through the closure, not passed as the mutation's variables, which the mutation cache would keep.
+  const [password, setPassword] = useState("");
+  const set = useMutation({
+    mutationFn: (ask: boolean) =>
+      call(api.PUT("/api/account/preferences", { body: ask ? { askPasswordForDownloads: true } : { askPasswordForDownloads: false, password } })),
+    onSuccess: (view) => {
+      queryClient.setQueryData(["preferences"], view);
+      setPassword("");
+      setAsking(false);
+    },
+  });
+  const on = preferences.data?.askPasswordForDownloads ?? true;
+  const close = () => {
+    set.reset();
+    setPassword("");
+    setAsking(false);
+  };
+
+  return (
+    <Section title="Downloads">
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 text-text">
+        <input
+          type="checkbox"
+          checked={on}
+          disabled={!preferences.data || set.isPending}
+          aria-describedby={`${id}-what`}
+          onChange={(e) => (e.target.checked ? set.mutate(true) : setAsking(true))}
+          className="mt-0.5 size-5 shrink-0 accent-accent"
+        />
+        Ask for my password when downloading several files
+      </label>
+      <p id={`${id}-what`} className="text-sm text-text-body">
+        Several images or PDFs from the gallery come as one ZIP, outside Kumbu²'s encryption. A single file never asks.
+      </p>
+      {preferences.isError && <FormError>{errorText(preferences.error)}</FormError>}
+      {set.isError && !asking && <FormError>{errorText(set.error)}</FormError>}
+      {asking && (
+        <ConfirmTyped
+          title="Download several files without the password?"
+          text="Anyone with this session could then take many files at once. Your password confirms it."
+          action="Turn off"
+          pending={set.isPending}
+          error={set.isError ? errorText(set.error) : null}
+          password={password}
+          onPasswordChange={setPassword}
+          onConfirm={() => set.mutate(false)}
+          onClose={close}
+        />
+      )}
     </Section>
   );
 }

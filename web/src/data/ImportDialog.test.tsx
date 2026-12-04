@@ -58,7 +58,7 @@ async function server({ bDiffers = true } = {}) {
 const exported = { "Work/a.md": "A", "Work/b.md": "B", "Work/.DS_Store": "ds", "Ideas/c.md": "C", "Ideas/d/e.md": "E" };
 
 async function openAndPick(file: File, queryClient?: QueryClient) {
-  renderApp("/settings/data", queryClient);
+  renderApp("/settings/account/data", queryClient);
   const section = await screen.findByRole("region", { name: "Your data" });
   await userEvent.click(within(section).getByRole("button", { name: "Import vaults…" }));
   const dialog = await screen.findByRole("dialog", { name: "Import vaults" });
@@ -353,7 +353,7 @@ describe("Import vaults… in Settings", () => {
     }
 
     async function openExample() {
-      renderApp("/settings/data");
+      renderApp("/settings/account/data");
       const section = await screen.findByRole("region", { name: "Your data" });
       await userEvent.click(within(section).getByRole("button", { name: "Add example vault…" }));
       return screen.findByRole("dialog", { name: "Add example vault" });

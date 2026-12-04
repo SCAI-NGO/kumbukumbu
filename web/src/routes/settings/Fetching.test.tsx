@@ -63,14 +63,14 @@ const item = async (host: string) => (await within(await sites()).findByText(hos
 describe("Settings, Fetching from the web", () => {
   it("isn't there where the server doesn't fetch", async () => {
     const fetch = api({}, false);
-    renderApp("/settings/fetching");
-    expect(await screen.findByText("This server doesn't fetch from the web.")).toBeInTheDocument();
+    renderApp("/settings/external/web-fetching");
+    expect(await screen.findByText("This server offers no external services.")).toBeInTheDocument();
     expect(fetch.mock.calls.some(([r]) => new URL((r as Request).url).pathname === "/api/account/fetch-sites")).toBe(false);
   });
 
   it("is marked as a preview, asking what it is used for", async () => {
     api();
-    renderApp("/settings/fetching");
+    renderApp("/settings/external/web-fetching");
     const region = await section();
     expect(region).toHaveTextContent("Preview.");
     expect(within(region).getByRole("link", { name: "Tell us what you use it for" })).toHaveAttribute("href", "https://github.com/SCAI-NGO/kumbukumbu/issues");
@@ -78,7 +78,7 @@ describe("Settings, Fetching from the web", () => {
 
   it("says what allowing a site trusts it with, and that a prefix doesn't move the boundary", async () => {
     api();
-    renderApp("/settings/fetching");
+    renderApp("/settings/external/web-fetching");
     expect(await section()).toHaveTextContent("Allowing a site trusts it with whatever an agent of yours puts into a URL, your notes included.");
     await userEvent.click(await within(await section()).findByRole("button", { name: "Add a site…" }));
     const form = await screen.findByRole("form", { name: "Add a site" });
@@ -89,7 +89,7 @@ describe("Settings, Fetching from the web", () => {
 
   it("lists the sites with their keys masked, their usage and what a wildcard matches", async () => {
     api();
-    renderApp("/settings/fetching");
+    renderApp("/settings/external/web-fetching");
     const site = await item("grafana.example.com");
     expect(site).toHaveTextContent("/api/");
     expect(site).toHaveTextContent("Grafana");
@@ -110,7 +110,7 @@ describe("Settings, Fetching from the web", () => {
 
   it("links the usage line to the fetch log of the last fetch's vault, where there is one", async () => {
     api({ "GET /api/vaults/Work/fetches": () => json(200, { days: 7, summary: [], entries: [] }) });
-    const router = renderApp("/settings/fetching");
+    const router = renderApp("/settings/external/web-fetching");
     const site = await item("grafana.example.com");
     const link = within(site).getByRole("link", { name: "Fetch log of /Work" });
     expect(link).toHaveTextContent(/^Fetch log$/);
@@ -126,7 +126,7 @@ describe("Settings, Fetching from the web", () => {
   it("adds a site, its token sent as Bearer, with the example masked", async () => {
     const bodies: unknown[] = [];
     api({ "POST /api/account/fetch-sites": async (r) => (bodies.push(await r.json()), json(201, grafana)) });
-    renderApp("/settings/fetching");
+    renderApp("/settings/external/web-fetching");
     await userEvent.click(await within(await section()).findByRole("button", { name: "Add a site…" }));
     const form = await screen.findByRole("form", { name: "Add a site" });
     await userEvent.type(within(form).getByLabelText("Hosts"), "grafana.example.com");
@@ -159,7 +159,7 @@ describe("Settings, Fetching from the web", () => {
   it("adds a site without a key, and says under a wildcard host what it matches", async () => {
     const bodies: unknown[] = [];
     api({ "POST /api/account/fetch-sites": async (r) => (bodies.push(await r.json()), json(201, data)) });
-    renderApp("/settings/fetching");
+    renderApp("/settings/external/web-fetching");
     await userEvent.click(await within(await section()).findByRole("button", { name: "Add a site…" }));
     const form = await screen.findByRole("form", { name: "Add a site" });
     const hosts = within(form).getByLabelText("Hosts");
@@ -172,7 +172,7 @@ describe("Settings, Fetching from the web", () => {
   it("changes how a key is sent: several headers, added and removed by keyboard", async () => {
     const bodies: unknown[] = [];
     api({ "POST /api/account/fetch-sites": async (r) => (bodies.push(await r.json()), json(201, grafana)) });
-    renderApp("/settings/fetching");
+    renderApp("/settings/external/web-fetching");
     await userEvent.click(await within(await section()).findByRole("button", { name: "Add a site…" }));
     const form = await screen.findByRole("form", { name: "Add a site" });
     await userEvent.type(within(form).getByLabelText("Hosts"), "api.elevenlabs.io");
@@ -226,7 +226,7 @@ describe("Settings, Fetching from the web", () => {
   it("edits a site, keeping a saved value by its id and never showing it", async () => {
     const bodies: unknown[] = [];
     api({ "PUT /api/account/fetch-sites/s1": async (r) => (bodies.push(await r.json()), json(200, grafana)) });
-    renderApp("/settings/fetching");
+    renderApp("/settings/external/web-fetching");
     await userEvent.click(within(await item("grafana.example.com")).getByRole("button", { name: "Edit…" }));
     const form = await screen.findByRole("form", { name: "Edit grafana.example.com" });
     expect(within(form).getByLabelText("Hosts")).toHaveValue("grafana.example.com");
@@ -254,7 +254,7 @@ describe("Settings, Fetching from the web", () => {
         return bodies.length === 1 ? json(400, { error: again }) : json(200, grafana);
       },
     });
-    renderApp("/settings/fetching");
+    renderApp("/settings/external/web-fetching");
     await userEvent.click(within(await item("grafana.example.com")).getByRole("button", { name: "Edit…" }));
     const form = await screen.findByRole("form", { name: "Edit grafana.example.com" });
     await userEvent.type(within(form).getByLabelText("Hosts"), "{Enter}grafana2.example.com");
@@ -288,7 +288,7 @@ describe("Settings, Fetching from the web", () => {
       "GET /api/account/fetch-sites": () => json(200, view({ sites: [two] })),
       "PUT /api/account/fetch-sites/s1": () => json(400, { error: again }),
     });
-    renderApp("/settings/fetching");
+    renderApp("/settings/external/web-fetching");
     await userEvent.click(within(await item("grafana.example.com")).getByRole("button", { name: "Edit…" }));
     const form = await screen.findByRole("form", { name: "Edit grafana.example.com" });
     await userEvent.type(within(form).getByLabelText("Hosts"), "{Enter}grafana2.example.com");
@@ -319,7 +319,7 @@ describe("Settings, Fetching from the web", () => {
           confirmed: false,
         }),
     });
-    renderApp(`/settings/fetching?confirm=${encodeURIComponent("/Team/Sources/rates.md")}`);
+    renderApp(`/settings/external/web-fetching?confirm=${encodeURIComponent("/Team/Sources/rates.md")}`);
     const card = await screen.findByRole("region", { name: "Confirm a named source" });
 
     await userEvent.click(await within(card).findByRole("link", { name: "Allow csv-test.example" }));
@@ -332,7 +332,7 @@ describe("Settings, Fetching from the web", () => {
   it("opens a site's headers at once when they aren't a single Bearer token", async () => {
     const eleven = { ...grafana, id: "s4", hosts: ["api.elevenlabs.io"], headers: [{ id: "h9", name: "xi-api-key", prefix: "", lastFour: "9b1c" }] };
     api({ "GET /api/account/fetch-sites": () => json(200, view({ sites: [eleven] })) });
-    renderApp("/settings/fetching");
+    renderApp("/settings/external/web-fetching");
     expect(await item("api.elevenlabs.io")).toHaveTextContent("xi-api-key …9b1c");
     await userEvent.click(within(await item("api.elevenlabs.io")).getByRole("button", { name: "Edit…" }));
     const form = await screen.findByRole("form", { name: "Edit api.elevenlabs.io" });
@@ -344,7 +344,7 @@ describe("Settings, Fetching from the web", () => {
 
   it("opens the form from a link with the host and path filled in, and saves nothing by itself", async () => {
     const fetch = api();
-    renderApp("/settings/fetching?add=evil.example%3A8443&path=%2Fd%2F");
+    renderApp("/settings/external/web-fetching?add=evil.example%3A8443&path=%2Fd%2F");
     const form = await screen.findByRole("form", { name: "Add a site" });
     expect(within(form).getByLabelText("Hosts")).toHaveValue("evil.example:8443");
     expect(within(form).getByLabelText("Path prefixes (optional)")).toHaveValue("/d/");
@@ -353,23 +353,23 @@ describe("Settings, Fetching from the web", () => {
 
   it("opens the form from a link followed while the page is already open", async () => {
     const fetch = api();
-    const router = renderApp("/settings/fetching");
+    const router = renderApp("/settings/external/web-fetching");
     await item("grafana.example.com");
     expect(screen.queryByRole("form", { name: "Add a site" })).not.toBeInTheDocument();
-    await act(() => router.navigate("/settings/fetching?add=late.example&path=%2Fv2%2F"));
+    await act(() => router.navigate("/settings/external/web-fetching?add=late.example&path=%2Fv2%2F"));
     const form = await screen.findByRole("form", { name: "Add a site" });
     expect(within(form).getByLabelText("Hosts")).toHaveValue("late.example");
     expect(within(form).getByLabelText("Path prefixes (optional)")).toHaveValue("/v2/");
 
     // Another link while the form is open fills it anew.
-    await act(() => router.navigate("/settings/fetching?add=later.example"));
+    await act(() => router.navigate("/settings/external/web-fetching?add=later.example"));
     await waitFor(() => expect(within(screen.getByRole("form", { name: "Add a site" })).getByLabelText("Hosts")).toHaveValue("later.example"));
     expect(fetch.mock.calls.every(([r]) => (r as Request).method === "GET")).toBe(true);
   });
 
   it("ignores a link's values that don't parse", async () => {
     api();
-    renderApp("/settings/fetching?add=good.example&path=no-slash");
+    renderApp("/settings/external/web-fetching?add=good.example&path=no-slash");
     const form = await screen.findByRole("form", { name: "Add a site" });
     expect(within(form).getByLabelText("Hosts")).toHaveValue("good.example");
     expect(within(form).getByLabelText("Path prefixes (optional)")).toHaveValue("");
@@ -378,7 +378,7 @@ describe("Settings, Fetching from the web", () => {
     // A wildcard too: the server's links never carry one (audit 0.8.0, L8-16).
     for (const add of ["10.0.0.1", "evil.example/x", "*", "evil.example:99999", "a..b", "*.github.io", "*.co.uk"]) {
       api();
-      renderApp(`/settings/fetching?add=${encodeURIComponent(add)}&path=%2Fd%2F`);
+      renderApp(`/settings/external/web-fetching?add=${encodeURIComponent(add)}&path=%2Fd%2F`);
       await item("grafana.example.com");
       expect(screen.queryByRole("form", { name: "Add a site" })).not.toBeInTheDocument();
       cleanup();
@@ -387,7 +387,7 @@ describe("Settings, Fetching from the web", () => {
 
   it("links to her apps' own fetches", async () => {
     api();
-    renderApp("/settings/fetching");
+    renderApp("/settings/external/web-fetching");
     expect(within(await section()).getByRole("link", { name: "Fetch log, all vaults" })).toHaveAttribute("href", "/fetches");
   });
 
@@ -415,7 +415,7 @@ describe("Settings, Fetching from the web", () => {
       "GET /api/account/fetch-sources": () => json(200, { ...source, confirmed: confirmed.length > 0 }),
       "POST /api/account/fetch-sources/confirm": async (r) => (confirmed.push(await r.json()), noContent()),
     });
-    renderApp(`/settings/fetching?confirm=${encodeURIComponent(source.path)}`);
+    renderApp(`/settings/external/web-fetching?confirm=${encodeURIComponent(source.path)}`);
     const card = await screen.findByRole("region", { name: "Confirm a named source" });
     expect(await within(card).findByText("grafana.example.com", { selector: "dd" })).toHaveClass("text-lg");
     expect(card).toHaveTextContent("another user last changed /Team/Sources/rates.md.");
@@ -444,7 +444,7 @@ describe("Settings, Fetching from the web", () => {
           confirmed: false,
         }),
     });
-    renderApp(`/settings/fetching?confirm=${encodeURIComponent("/Team/Sources/rates.md")}`);
+    renderApp(`/settings/external/web-fetching?confirm=${encodeURIComponent("/Team/Sources/rates.md")}`);
     const card = await screen.findByRole("region", { name: "Confirm a named source" });
 
     expect(await within(card).findByText("no valid URL", { selector: "dd" })).toHaveClass("text-lg");
@@ -461,7 +461,7 @@ describe("Settings, Fetching from the web", () => {
       "GET /api/account/fetch-sites": () => json(200, view(removed > 0 ? { sites: [data, quiet] } : {})),
       "DELETE /api/account/fetch-sites/s1": () => (removed++, noContent()),
     });
-    renderApp("/settings/fetching");
+    renderApp("/settings/external/web-fetching");
     await userEvent.click(within(await item("grafana.example.com")).getByRole("button", { name: "Remove grafana.example.com" }));
     let ask = await screen.findByRole("group", { name: "Remove grafana.example.com?" });
     expect(ask).toHaveTextContent("Agents can no longer fetch from grafana.example.com. The stored key is deleted. Named sources that use it point to this page again.");
@@ -479,7 +479,7 @@ describe("Settings, Fetching from the web", () => {
 
   it("gives focus back to what opened the form when it closes", async () => {
     api({ "POST /api/account/fetch-sites": () => json(201, quiet) });
-    renderApp("/settings/fetching");
+    renderApp("/settings/external/web-fetching");
     await userEvent.click(within(await item("grafana.example.com")).getByRole("button", { name: "Edit…" }));
     let form = await screen.findByRole("form", { name: "Edit grafana.example.com" });
     await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
@@ -499,7 +499,7 @@ describe("Settings, Fetching from the web", () => {
     const label = "A label is at most 200 characters.";
     const answers = [host, prefix, label];
     api({ "POST /api/account/fetch-sites": () => json(400, { error: answers.shift() }) });
-    renderApp("/settings/fetching");
+    renderApp("/settings/external/web-fetching");
     await userEvent.click(await within(await section()).findByRole("button", { name: "Add a site…" }));
     const form = await screen.findByRole("form", { name: "Add a site" });
     const hosts = within(form).getByLabelText("Hosts");
@@ -528,7 +528,7 @@ describe("Settings, Fetching from the web", () => {
       "GET /api/account/fetch-sites": () => json(200, view({ anyHostOffered: true })),
       "PUT /api/account/fetch-sites/any-host": async (r) => (bodies.push(await r.json()), json(200, view({ anyHostOffered: true, anyHost: true }))),
     });
-    renderApp("/settings/fetching");
+    renderApp("/settings/external/web-fetching");
     const any = await within(await section()).findByRole("switch", { name: "Let my agents fetch from any public site (without a key)" });
     expect(any).not.toBeChecked();
     expect(any).toHaveAccessibleDescription("This trusts every public site with whatever an agent of yours puts into a URL.");
@@ -538,14 +538,14 @@ describe("Settings, Fetching from the web", () => {
     cleanup();
 
     api();
-    renderApp("/settings/fetching");
+    renderApp("/settings/external/web-fetching");
     await item("grafana.example.com");
     expect(screen.queryByRole("switch", { name: /any public site/ })).not.toBeInTheDocument();
   });
 
   it("says when the saved sites can't be opened on this server any more", async () => {
     api({ "GET /api/account/fetch-sites": () => json(200, view({ sites: [], unopenable: true })) });
-    renderApp("/settings/fetching");
+    renderApp("/settings/external/web-fetching");
     expect(await within(await section()).findByText("Your saved sites can't be opened on this server any more; add them again.")).toBeInTheDocument();
     expect(await within(await section()).findByRole("button", { name: "Add a site…" })).toBeInTheDocument();
   });

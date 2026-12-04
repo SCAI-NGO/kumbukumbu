@@ -4,7 +4,7 @@ import type { SearchMode } from "../state/editor";
 
 export const MODES: { mode: SearchMode; label: string; hint: string }[] = [
   { mode: "hybrid", label: "Hybrid", hint: "Words and meaning together." },
-  { mode: "meaning", label: "Meaning", hint: "Notes about the idea, even in other words." },
+  { mode: "meaning", label: "Semantic", hint: "Notes about the idea, even in other words." },
   { mode: "exact", label: "Exact", hint: "Only notes that contain exactly this." },
   { mode: "text", label: "Text", hint: "Every place in a vault with this text, to replace it." },
 ];

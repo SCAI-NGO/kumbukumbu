@@ -742,6 +742,6 @@ describe("leaving the vault from its menu", () => {
       expect(link).toHaveAttribute("title", "Needs a connection");
     }
     // Settings opens on its Offline page, which works offline.
-    expect(within(account).getByRole("link", { name: "Settings …" })).toHaveAttribute("href", "/settings/offline");
+    expect(within(account).getByRole("link", { name: "Settings …" })).toHaveAttribute("href", "/settings/this-device");
   });
 });

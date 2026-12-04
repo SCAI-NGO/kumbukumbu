@@ -1,26 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Monitor, Moon, Sun, type LucideIcon } from "lucide-react";
 import { useId, useState } from "react";
-import { api, call } from "../../api/client";
-import { errorText } from "../../api/error-text";
-import ConfirmTyped from "../../components/ConfirmTyped";
-import { FormError } from "../../components/form";
-import { usePreferences } from "../../attachments/downloadFiles";
-import { setAutoRefresh, storedAutoRefresh } from "../../note/autoRefresh";
 import { applyTheme, useStoredTheme, type Mode } from "../../theme/apply";
 import { schemes, type Scheme } from "../../theme/schemes";
 import { segmentClass } from "../NewKeyDialog";
 import { Section } from "./Section";
 
+/** The theme only (UX package spec §11.2): changes made elsewhere are Editor's, downloads Account › Privacy's. */
 export default function Appearance() {
-  return (
-    <>
-      <ThemeSection />
-      <ElsewhereSection />
-      <DownloadsSection />
-    </>
-  );
+  return <ThemeSection />;
 }
 
 const modes: readonly { mode: Mode; label: string; icon: LucideIcon }[] = [
@@ -113,94 +101,5 @@ function ThemeCard({ name, scheme, chosen, onChoose }: { name: string; scheme: S
       </span>
       {scheme.name}
     </label>
-  );
-}
-
-/** Kept in this browser only, like the theme: Write mode is never refreshed by itself, whatever is chosen here. */
-function ElsewhereSection() {
-  const id = useId();
-  const [on, setOn] = useState(storedAutoRefresh);
-  return (
-    <Section title="Changes made elsewhere">
-      <label className="flex min-h-11 cursor-pointer items-start gap-3 text-text">
-        <input
-          type="checkbox"
-          checked={on}
-          aria-describedby={`${id}-what`}
-          onChange={(e) => {
-            setOn(e.target.checked);
-            setAutoRefresh(e.target.checked);
-          }}
-          className="mt-0.5 size-5 shrink-0 accent-accent"
-        />
-        Refresh Read mode automatically
-      </label>
-      <p id={`${id}-what`} className="text-sm text-text-body">
-        When the note you are reading is changed by an agent, another tab or another device, it is shown at once, with what changed tinted. Off, a bar
-        says so and you refresh when you are ready. Write mode never replaces your text by itself. Kept on this device only.
-      </p>
-    </Section>
-  );
-}
-
-/**
- * Whether several files downloaded at once (the gallery's ZIP) need the password, as an export does. On by default;
- * turning it off takes the password (a stolen session alone can't), turning it back on none. One file never needs it.
- */
-function DownloadsSection() {
-  const id = useId();
-  const queryClient = useQueryClient();
-  const preferences = usePreferences();
-  const [asking, setAsking] = useState(false);
-  // Read through the closure, not passed as the mutation's variables, which the mutation cache would keep.
-  const [password, setPassword] = useState("");
-  const set = useMutation({
-    mutationFn: (ask: boolean) =>
-      call(api.PUT("/api/account/preferences", { body: ask ? { askPasswordForDownloads: true } : { askPasswordForDownloads: false, password } })),
-    onSuccess: (view) => {
-      queryClient.setQueryData(["preferences"], view);
-      setPassword("");
-      setAsking(false);
-    },
-  });
-  const on = preferences.data?.askPasswordForDownloads ?? true;
-  const close = () => {
-    set.reset();
-    setPassword("");
-    setAsking(false);
-  };
-
-  return (
-    <Section title="Downloads">
-      <label className="flex min-h-11 cursor-pointer items-start gap-3 text-text">
-        <input
-          type="checkbox"
-          checked={on}
-          disabled={!preferences.data || set.isPending}
-          aria-describedby={`${id}-what`}
-          onChange={(e) => (e.target.checked ? set.mutate(true) : setAsking(true))}
-          className="mt-0.5 size-5 shrink-0 accent-accent"
-        />
-        Ask for my password when downloading several files
-      </label>
-      <p id={`${id}-what`} className="text-sm text-text-body">
-        Several images or PDFs from the gallery come as one ZIP, outside Kumbu²'s encryption. A single file never asks.
-      </p>
-      {preferences.isError && <FormError>{errorText(preferences.error)}</FormError>}
-      {set.isError && !asking && <FormError>{errorText(set.error)}</FormError>}
-      {asking && (
-        <ConfirmTyped
-          title="Download several files without the password?"
-          text="Anyone with this session could then take many files at once. Your password confirms it."
-          action="Turn off"
-          pending={set.isPending}
-          error={set.isError ? errorText(set.error) : null}
-          password={password}
-          onPasswordChange={setPassword}
-          onConfirm={() => set.mutate(false)}
-          onClose={close}
-        />
-      )}
-    </Section>
   );
 }

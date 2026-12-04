@@ -141,9 +141,9 @@ describe("similar notes", () => {
   });
 
   it.each([
-    ["off", "Similar notes need search by meaning, which is off for this vault."],
-    ["preparing", "Search by meaning is getting ready. Try again in a moment."],
-    ["unindexed", "This note isn't indexed by meaning yet. Try again in a moment."],
+    ["off", "Similar notes need semantic search, which is off for this vault."],
+    ["preparing", "Semantic search is getting ready. Try again in a moment."],
+    ["unindexed", "This note isn't indexed for semantic search yet. Try again in a moment."],
   ])("says when it is %s", async (state, text) => {
     fakeApi({ [similarUrl]: () => json(200, { state, notes: [], pending: 0 }), "GET /api/vaults": vaults() });
     show();

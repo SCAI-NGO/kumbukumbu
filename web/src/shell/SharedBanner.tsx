@@ -22,7 +22,7 @@ function ProviderBanner({ vault }: { vault: VaultView }) {
   return (
     <section aria-label="Embedding provider changed" className={bannerClass}>
       <p>
-        {ownerAtStart(vault)} changed how <em>{vault.name}</em> is searched by meaning: its notes now go to <em>{provider?.label ?? vault.embeddings}</em>. Until you OK
+        {ownerAtStart(vault)} changed semantic search in <em>{vault.name}</em>: its notes now go to <em>{provider?.label ?? vault.embeddings}</em>. Until you OK
         this, your searches leave <em>{vault.name}</em> out; reading and writing go on.
       </p>
       {seen.isError && <FormError>{errorText(seen.error)}</FormError>}

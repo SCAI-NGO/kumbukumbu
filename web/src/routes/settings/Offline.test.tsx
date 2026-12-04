@@ -71,7 +71,7 @@ afterEach(async () => {
 
 async function turnedOn(overrides: Parameters<typeof api>[0] = {}, queryClient?: QueryClient, onRouter?: (router: ReturnType<typeof renderApp>) => void) {
   const fake = api(overrides);
-  const router = renderApp("/settings/offline", queryClient);
+  const router = renderApp("/settings/this-device", queryClient);
   onRouter?.(router);
   await userEvent.click(await screen.findByRole("switch", { name: "Keep my notes on this device" }));
   const dialog = screen.getByRole("alertdialog", { name: "Keep your notes on this device" });
@@ -84,7 +84,7 @@ async function turnedOn(overrides: Parameters<typeof api>[0] = {}, queryClient?:
 describe("Settings: Offline", () => {
   it("has a page of its own after Vaults, off by default, listing the devices with a copy", async () => {
     api({ "GET /api/account/mirror-slots": () => json(200, [phone]) });
-    renderApp("/settings/offline");
+    renderApp("/settings/this-device");
     expect(await screen.findByRole("switch", { name: "Keep my notes on this device" })).not.toBeChecked();
     expect(screen.queryByRole("region", { name: "Vaults on this device" })).not.toBeInTheDocument();
     const devices = await screen.findByRole("list", { name: "Devices with a copy" });
@@ -107,7 +107,7 @@ describe("Settings: Offline", () => {
 
   it("keeps nothing when the password is wrong", async () => {
     const fake = api({ "POST /api/session/confirm": () => json(400, { error: "The password is wrong." }) });
-    renderApp("/settings/offline");
+    renderApp("/settings/this-device");
     await userEvent.click(await screen.findByRole("switch", { name: "Keep my notes on this device" }));
     const dialog = screen.getByRole("alertdialog");
     await userEvent.type(within(dialog).getByLabelText("Your password"), "wrong");
@@ -192,7 +192,7 @@ describe("Settings: Offline", () => {
         return noContent();
       },
     });
-    renderApp("/settings/offline");
+    renderApp("/settings/this-device");
     const devices = await screen.findByRole("list", { name: "Devices with a copy" });
     expect(within(devices).getAllByRole("button", { name: /^Rename / })).toHaveLength(2);
     await userEvent.click(within(devices).getByRole("button", { name: "Rename Safari on iOS" }));
@@ -211,7 +211,7 @@ describe("Settings: Offline", () => {
 
   it("keeps the rename dialog open with the server's sentence when it refuses", async () => {
     api({ "PUT /api/account/mirror-slots/*": () => json(400, { error: "A label is one line of 1 to 64 characters." }) });
-    renderApp("/settings/offline");
+    renderApp("/settings/this-device");
     const devices = await screen.findByRole("list", { name: "Devices with a copy" });
     await userEvent.click(within(devices).getByRole("button", { name: "Rename Firefox on Linux" }));
     const dialog = screen.getByRole("dialog", { name: "Rename Firefox on Linux" });
@@ -222,7 +222,7 @@ describe("Settings: Offline", () => {
 
   it("removes another device's copy after naming what it hadn't uploaded", async () => {
     const fake = api();
-    renderApp("/settings/offline");
+    renderApp("/settings/this-device");
     const devices = await screen.findByRole("list", { name: "Devices with a copy" });
     await userEvent.click(within(devices).getByRole("button", { name: "Remove offline copy" }));
     const dialog = screen.getByRole("alertdialog", { name: "Remove the copy on Safari on iOS?" });
@@ -237,7 +237,7 @@ describe("Settings: Offline", () => {
 
   it("the remove dialog always says changes not uploaded are lost", async () => {
     const fake = api({ "GET /api/account/mirror-slots": () => json(200, [thisDevice, { ...phone, waiting: 0 }]) });
-    renderApp("/settings/offline");
+    renderApp("/settings/this-device");
     const devices = await screen.findByRole("list", { name: "Devices with a copy" });
     await userEvent.click(within(devices).getByRole("button", { name: "Remove offline copy" }));
     const dialog = screen.getByRole("alertdialog", { name: "Remove the copy on Safari on iOS?" });
@@ -252,7 +252,7 @@ describe("Settings: Offline", () => {
 
   it("asks for the password when the device's count isn't known yet, and says so", async () => {
     const fake = api({ "GET /api/account/mirror-slots": () => json(200, [thisDevice, { ...phone, waiting: null }]) });
-    renderApp("/settings/offline");
+    renderApp("/settings/this-device");
     const devices = await screen.findByRole("list", { name: "Devices with a copy" });
     expect(devices).not.toHaveTextContent("waiting");
     await userEvent.click(within(devices).getByRole("button", { name: "Remove offline copy" }));
@@ -268,7 +268,7 @@ describe("Settings: Offline", () => {
       "GET /api/account/mirror-slots": () => json(200, [thisDevice, { ...phone, waiting: 0 }]),
       "POST /api/account/mirror-slots/s2/remove": () => json(403, { error: "Only sessions remove offline copies." }),
     });
-    renderApp("/settings/offline");
+    renderApp("/settings/this-device");
     const devices = await screen.findByRole("list", { name: "Devices with a copy" });
     await userEvent.click(within(devices).getByRole("button", { name: "Remove offline copy" }));
     const dialog = screen.getByRole("alertdialog");
@@ -299,7 +299,7 @@ describe("Settings: Offline", () => {
 
   describe("a switch cut off by a reload either finishes at the next start or says it didn't", () => {
     async function keepThemHere() {
-      renderApp("/settings/offline");
+      renderApp("/settings/this-device");
       await userEvent.click(await screen.findByRole("switch", { name: "Keep my notes on this device" }));
       const dialog = screen.getByRole("alertdialog", { name: "Keep your notes on this device" });
       await userEvent.type(within(dialog).getByLabelText("Your password"), "correct horse");
@@ -320,7 +320,7 @@ describe("Settings: Offline", () => {
       await waitFor(() => expect(calls(fake, "POST /api/account/mirror-slots")).toHaveLength(1));
       reload();
       api();
-      renderApp("/settings/offline");
+      renderApp("/settings/this-device");
       expect(await screen.findByText("Keeping your notes on this device didn't finish. Turn it on again.")).toBeInTheDocument();
       expect(screen.getByRole("switch", { name: "Keep my notes on this device" })).not.toBeChecked();
     });
@@ -340,7 +340,7 @@ describe("Settings: Offline", () => {
           await answered, json(200, { id: "s1", key, vaults: [{ id: work.id, tag: "t", canWrite: true, pending: false }] })
         ),
       });
-      renderApp("/settings/offline");
+      renderApp("/settings/this-device");
       // While the copy opens, nothing says the switch didn't finish.
       await waitFor(() => expect(calls(fake, "POST /api/account/mirror-slots/contact")).toHaveLength(1));
       await new Promise((r) => setTimeout(r, 100));
@@ -378,14 +378,14 @@ describe("Settings: Offline", () => {
         ? json(404, { error: "This offline copy was removed.", code: "mirror-wipe" })
         : json(200, { id: "s1", key, vaults: [{ id: work.id, tag: "t", canWrite: true, pending: false }] })),
     }, undefined, (r) => (router = r));
-    await router.navigate("/settings/security");
+    await router.navigate("/settings/account/keys");
     const part = await screen.findByRole("region", { name: "Re-encrypt my vaults" });
     await userEvent.type(within(part).getByLabelText("Current password"), "my password");
     await userEvent.click(within(part).getByRole("button", { name: "Re-encrypt my vaults" }));
     expect(await within(part).findByText("WXYZ-2345-6789-ABCD")).toBeInTheDocument();
     await waitFor(() => expect(useOfflineCopy.getState().header).toBeNull());
     expect(useSession.getState().user).not.toBeNull();
-    expect(router.state.location.pathname).toBe("/settings/security");
+    expect(router.state.location.pathname).toBe("/settings/account/keys");
     expect(within(part).getByText("WXYZ-2345-6789-ABCD")).toBeInTheDocument();
     // Once the key was seen, a copy found gone ends the session in the tab again.
     Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn().mockResolvedValue(undefined) }, configurable: true });
