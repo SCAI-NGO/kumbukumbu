@@ -215,6 +215,9 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
 
     internal DateTime Now => time.GetUtcNow().UtcDateTime;
 
+    /// <summary>The write counts of the activity chart, which every committed write adds to (<see cref="Vaults.WriteActivity"/>).</summary>
+    internal WriteActivity Activity => field ??= new WriteActivity(db, options.Value.Activity.Days, log);
+
     /// <summary>A session for one transaction over several documents.</summary>
     internal Task<IClientSessionHandle> StartSessionAsync(CancellationToken ct) => db.Client.StartSessionAsync(cancellationToken: ct);
 
@@ -924,6 +927,7 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
                         await AiLinks.DeleteManyAsync(s, Builders<AiLinkDocument>.Filter.In(d => d.Vault, ids), cancellationToken: token);
                         // Nor are their fetch log entries: the log isn't the vault's content.
                         await Curl.FetchLog.DeleteOfVaultsInAsync(db, s, ids, token);
+                        await WriteActivity.DeleteOfVaultsInAsync(db, s, ids, token);
 
                         await Sharing.VaultEvents.DeleteAsync(db, s, ids, null, token);
                         // Their memberships, tombstones included (collab design §2.1): nothing is left to reach or name.

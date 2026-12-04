@@ -386,6 +386,7 @@ app.MapMirrorSlotsApi();
 app.MapFlagApi();
 app.MapSimilarApi();
 app.MapRecentApi();
+app.MapWriteActivityApi();
 app.MapCalloutsApi();
 app.MapReplaceApi();
 app.MapTagApi();

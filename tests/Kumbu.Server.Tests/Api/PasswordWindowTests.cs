@@ -152,6 +152,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["GET /api/changes"] = Reading,
         ["GET /api/vaults/{vault}/activity"] = Reading,
         ["GET /api/recent"] = Reading,
+        ["GET /api/write-activity"] = Reading,
         ["GET /api/callouts"] = Reading,
         ["POST /api/vault-invitations/peek"] = Reading,
         ["POST /api/console/"] = Reading,

@@ -13,6 +13,7 @@ const entries: NavEntry[] = [
   { to: "/me/published", label: "Published", match: "/me/published" },
   { to: "/me/callouts", label: "Callouts", match: "/me/callouts" },
   { to: "/me/access-history", label: "Access history", match: "/me/access-history" },
+  { to: "/me/activity", label: "Activity", match: "/me/activity" },
 ];
 
 /** Callouts' count: what needs the person ("5"), and the discoveries she hasn't opened ("· ✦2"); nothing when neither. */
@@ -25,8 +26,9 @@ function useCalloutsCount(): string | undefined {
 }
 
 /**
- * What is the person's own across her vaults: what's on, what she published, the callouts of her notes, and who came
- * into or left her shared vaults (Access history, UX package spec §11.6). The menu's What's on is a shortcut to its tab,
+ * What is the person's own across her vaults: what's on, what she published, the callouts of her notes, who came
+ * into or left her shared vaults (Access history, UX package spec §11.6), and how much was written (Activity, activity
+ * chart design §4). The menu's What's on is a shortcut to its tab,
  * not a second home. Published goes while the server doesn't publish, as it did from the menu, but not from under the
  * person reading it: what is out can still be withdrawn there.
  */

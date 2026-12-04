@@ -197,6 +197,7 @@ export const routes: RouteObject[] = [
                   // The choice kept per device names types, never a vault.
                   { path: "/me/callouts", lazy: lazyPage(() => import("./callouts/CalloutsPage")) },
                   { path: "/me/access-history", lazy: lazyPage(() => import("./me/AccessHistory")) },
+                  { path: "/me/activity", lazy: lazyPage(() => import("./activity/ActivityPage")) },
                 ],
               },
               {

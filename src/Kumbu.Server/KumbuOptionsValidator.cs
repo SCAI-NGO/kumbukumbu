@@ -44,6 +44,8 @@ public sealed partial class KumbuOptionsValidator(IHostEnvironment? environment 
 
     public const string CurlKeyPathMessage = "Kumbu:Curl:KeyPath must be an absolute path";
 
+    public const string ActivityDaysMessage = "Kumbu:Activity:Days (KUMBU_ACTIVITY_DAYS) must be between 1 and 3650";
+
     public const string CurlLimitMessage = "Kumbu:Curl:PerHour, PerUser and Server must be 1 or more";
 
     public ValidateOptionsResult Validate(string? name, KumbuOptions options)
@@ -87,6 +89,7 @@ public sealed partial class KumbuOptionsValidator(IHostEnvironment? environment 
 
         var curl = options.Curl;
         if (curl.PerHour < 1 || curl.PerUser < 1 || curl.Server < 1) failures.Add(CurlLimitMessage);
+        if (options.Activity.Days is < 1 or > 3650) failures.Add(ActivityDaysMessage);
         if (curl.Enabled && !Path.IsPathRooted(curl.KeyPath)) failures.Add(CurlKeyPathMessage);
         if (!string.IsNullOrEmpty(curl.Key) && !string.IsNullOrEmpty(curl.KeyFile))
         {

@@ -108,6 +108,8 @@ services:
       Kumbu__Dav__Enabled: ${KUMBU_DAV_ENABLED:-true}
       # The storage each user's own vaults may take unless an admin set their own, e.g. 2GB; empty or 0: no limit.
       Kumbu__Quota__Default: ${KUMBU_QUOTA_DEFAULT:-}
+      # Days of write counts the activity chart keeps and shows; older ones are deleted.
+      Kumbu__Activity__Days: ${KUMBU_ACTIVITY_DAYS:-90}
       # Skill marketplaces on GitHub. Off, the Marketplaces tab is hidden and nothing is fetched; installed copies stay.
       Kumbu__Skills__Marketplaces__Enabled: ${KUMBU_SKILLS_MARKETPLACES:-true}
       # Optional GitHub token, for more than 60 requests an hour (sent to api.github.com only). Kumbu__Skills__GitHubTokenFile
