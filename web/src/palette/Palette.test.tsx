@@ -491,7 +491,7 @@ describe("the note's actions", () => {
     await userEvent.type(field(), "note");
     await waitFor(() => expect(noteGroup()).toBeInTheDocument());
     // Placed with the note's title.
-    expect(noteOptions()).toEqual(expect.arrayContaining(["Move to trash, inbox", "Add to favourites, inbox", "History, inbox", "Who wrote what, inbox", "Rename or move…, inbox", "Flag, inbox"]));
+    expect(noteOptions()).toEqual(expect.arrayContaining(["Move to trash, inbox", "Add to favourites, inbox", "Note history…, inbox", "Who wrote what, inbox", "Rename or move…, inbox", "Flag, inbox"]));
   });
 
   it("no_star_and_ctrl_d_does_nothing", async () => {

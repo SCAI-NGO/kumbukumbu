@@ -463,7 +463,7 @@ describe("F10: after the end, nothing on screen names the discreet note", () => 
     const t = await diary({ write: false });
     await screen.findByText("Liebes Tagebuch.");
     await t.u.click(screen.getByRole("button", { name: "Note actions" }));
-    await t.u.click(screen.getByRole("menuitem", { name: "History" }));
+    await t.u.click(screen.getByRole("menuitem", { name: "Note history…" }));
     await screen.findByRole("dialog", { name: "History" });
     const watch = watchScreen();
     await wait(t.until - Date.now() + 2_000);

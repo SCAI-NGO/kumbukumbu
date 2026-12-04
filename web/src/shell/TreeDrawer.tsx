@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Archive, CalendarClock, CalendarDays, Camera, ChevronRight, CircleHelp, CircleUserRound, Columns2, Download, Ellipsis, Eye, EyeOff, FilePlus, Flag, Folder, FolderInput, FolderMinus, FolderPlus, Globe, History, Images, Link2, LogOut, Pencil, Settings, Sparkles, SquareKanban, SquareTerminal, Table2, Trash2, Upload, Users, Waypoints } from "lucide-react";
+import { Archive, CalendarClock, CalendarDays, Camera, ChevronRight, CircleHelp, CircleUserRound, Download, Ellipsis, Eye, EyeOff, FilePlus, Flag, Folder, FolderInput, FolderMinus, FolderPlus, Globe, History, Images, Link2, LogOut, Pencil, Settings, Sparkles, SquareKanban, SquareTerminal, Table2, Trash2, Upload, Users } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
@@ -11,6 +11,7 @@ import { atLeast, fileKindOfEntry, findFolder, mayChange, ownerLabel, useEmbeddi
 import { boardUrl, calendarUrl, fetchLogUrl, folderOf, galleryUrl, inVault, markerOf, publishableAsNote, titleOf, vaultOf, viewUrl, type FileKind, type LightboxState } from "../api/paths";
 import { usePublications, usePublishEnabled } from "../api/publications";
 import { storageText } from "../api/storage";
+import { entry, type Place } from "../commands/registry";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
 import { isBaseFile, useQueryList } from "../queries/queryList";
 import { fileKindIcon } from "../components/fileKindIcon";
@@ -291,7 +292,7 @@ export type OnFlag = (path: string, flag?: FlagName | null) => void;
  * Move to trash, without asking and with Undo (UX package spec §0.5); a published note asks first, as the trash can't
  * give its link back, and so has the ellipsis (§0.3).
  */
-export const trashItem = (asks: boolean, onSelect: () => void): MenuItem => ({ label: asks ? "Move to trash…" : "Move to trash", icon: Trash2, onSelect, hint: "Del", danger: true, group: "danger" });
+export const trashItem = (asks: boolean, onSelect: () => void, place: Place): MenuItem => entry("file.trash", onSelect, { in: place, ...(asks ? { label: "Move to trash…" } : {}) });
 
 /** What a file row's "Delete" opens: a note's dialog, or an attachment's at the version the tree shows. */
 export type DeleteSubject = { kind: "note"; path: string } | { kind: "attachment"; path: string; version: string };
@@ -343,19 +344,19 @@ function FileMenu({
   const dated = useNoteEntry(note ? path : null, asked && changes && !!onDate);
   // The blocks of UX package spec §1: open, copy, organise, publish, and Move to trash last, alone and in red.
   const items: MenuItem[] = [
-    ...(note && onOpenBeside ? [{ label: "Open beside", icon: Columns2, onSelect: () => onOpenBeside(path), group: "open" }] : []),
-    ...(note && onGraph ? [{ label: "Open graph…", icon: Waypoints, onSelect: () => onGraph(path), group: "open" }] : []),
+    ...(note && onOpenBeside ? [entry("note.open-beside", () => onOpenBeside(path))] : []),
+    ...(note && onGraph ? [entry("note.graph", () => onGraph(path))] : []),
     ...copyItems(path, names, note, copy),
-    ...(changes && !renaming ? [{ label: "Rename or move…", icon: FolderInput, onSelect: () => onMove({ kind: note ? "note" : "attachment", path }), needsConnection: true, hint: "F2", group: "organise" }] : []),
+    ...(changes && !renaming ? [entry("file.rename", () => onMove({ kind: note ? "note" : "attachment", path }), { in: "tree", needsConnection: true })] : []),
     ...(changes && note && onFlag && flaggable(path) ? [flagItem(row.flag, (flag) => onFlag(path, flag), () => onFlag(path))] : []),
-    ...(changes && note && onDate ? calendarItems(path, dated, onDate, onRemoveDate, onTask).map((item) => ({ ...item, group: "organise" })) : []),
+    ...(changes && note && onDate ? calendarItems(path, dated, onDate, onRemoveDate, onTask) : []),
     // An attachment can be marked too: a copy that holds it is then withdrawn (publish spec §3.6).
     ...entriesOf(publishing, path, note),
     ...(!changes
       ? []
       : note
-        ? [trashItem(!!publishing?.published?.includes(path), () => onDelete({ kind: "note", path }))]
-        : [{ ...trashItem(false, () => version && onDelete({ kind: "attachment", path, version })), disabled: !version, needsConnection: true }]),
+        ? [trashItem(!!publishing?.published?.includes(path), () => onDelete({ kind: "note", path }), "tree")]
+        : [{ ...trashItem(false, () => version && onDelete({ kind: "attachment", path, version }), "tree"), disabled: !version, needsConnection: true }]),
   ];
   return (
     <Menu label={`Actions for ${titleOf(path)}`} items={items} placement="below" className={menuButtonClass} onOpen={() => setAsked(true)}>

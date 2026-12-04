@@ -85,11 +85,11 @@ function server({
 }
 
 /** The items' labels, without the shortcut each may show at its end. */
-const labels = () => screen.getAllByRole("menuitem").map((item) => item.textContent!.replace(/(Del|F2)$/, ""));
+const labels = () => screen.getAllByRole("menuitem").map((item) => item.textContent!);
 
 async function openMenu() {
   await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
-  await screen.findByRole("menuitem", { name: "History" });
+  await screen.findByRole("menuitem", { name: "Note history…" });
 }
 
 async function duplicate() {
@@ -128,9 +128,9 @@ describe("the note's actions", () => {
     await screen.findByRole("menuitem", { name: "Add to favourites" });
     expect(labels()).toEqual([
       "Find in note",
-      "History",
+      "Note history…",
       "Who wrote what",
-      "Start presentation…",
+      "Start presentation…F5",
       "Open graph…",
       "Copy wiki link",
       "Copy markdown link",
@@ -152,11 +152,11 @@ describe("the note's actions", () => {
     await screen.findByRole("heading", { name: "inbox" });
     const actions = actionsBeside(queryClient);
     const offered = () => actions.result.current.items.map((i) => i.label);
-    await waitFor(() => expect(offered()).toEqual(expect.arrayContaining(["History", "Publish…", "Add property…"])));
+    await waitFor(() => expect(offered()).toEqual(expect.arrayContaining(["Note history…", "Publish…", "Add property…"])));
     await userEvent.click(await screen.findByRole("button", { name: "Write" }));
     await waitFor(() => expect(useEditor.getState().mode).toBe("write"));
     expect(offered()).toContain("Duplicate");
-    for (const label of ["Find in note", "History", "Who wrote what", "Start presentation…", "Publish…", "Add property…"]) expect(offered()).not.toContain(label);
+    for (const label of ["Find in note", "Note history…", "Who wrote what", "Start presentation…", "Publish…", "Add property…"]) expect(offered()).not.toContain(label);
   });
 
   it("declares_what_needs_a_connection_for_the_menu_to_dim_offline", async () => {
@@ -170,7 +170,7 @@ describe("the note's actions", () => {
     // Offline design §3: history, blame, move and rename, publishing, the calendar; anything else the copy can't do
     // (duplicating, §4.9; favourites and flags, which only the server writes).
     expect(needing).toEqual([
-      "History",
+      "Note history…",
       "Who wrote what",
       "Add to favourites",
       "Duplicate",

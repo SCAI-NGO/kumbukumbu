@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Eye, EyeOff, Lock, Share2 } from "lucide-react";
+import { Lock } from "lucide-react";
+import { entry } from "../commands/registry";
 import { covered } from "../api/publications";
 import type { MenuItem } from "../components/Menu";
 
@@ -34,10 +35,10 @@ export function publishingItems({
     ...(note && mayPublish && marks
       ? [
           blocked
-            ? { label: "Publish…", icon: Share2, onSelect: () => {}, disabled: true, title: "This note is marked as unpublishable", after: <Lock size={14} aria-label="Unpublishable" className="text-dim" /> }
-            : { label: "Publish…", icon: Share2, onSelect: onPublish },
+            ? entry("note.publish", () => {}, { disabled: true, title: "This note is marked as unpublishable", after: <Lock size={14} aria-label="Unpublishable" className="text-dim" /> })
+            : entry("note.publish", onPublish),
         ]
       : []),
-    ...(!marks ? [] : marked ? [{ label: "Allow publishing", icon: Eye, onSelect: () => onMark(false) }] : [{ label: "Prevent publishing", icon: EyeOff, onSelect: () => onMark(true) }]),
-  ].map((item) => ({ ...item, needsConnection: true, group: "publish" }));
+    ...(!marks ? [] : marked ? [entry("mark.allow-publishing", () => onMark(false))] : [entry("mark.prevent-publishing", () => onMark(true))]),
+  ].map((item) => ({ ...item, needsConnection: true }));
 }
