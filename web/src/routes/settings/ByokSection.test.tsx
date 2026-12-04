@@ -174,16 +174,36 @@ describe("Settings, External: Semantic search with your own key", () => {
     expect(await within(key).findByRole("button", { name: "Add a key…" })).toBeInTheDocument();
   });
 
-  it("lists which model each of her own vaults uses, read-only, once there is a key", async () => {
-    api(saved);
+  it("lists which model each of her own vaults uses once there is a key, and changes it in place with the vault's dialog", async () => {
+    const internal = { name: "internal", label: "On this server", description: "", external: false, available: true, reason: null, default: true, needsKey: false };
+    const byok = { name: "tensorx-byok", label: "TensorX", description: "EU, zero data retention", external: true, available: true, reason: null, default: false, needsKey: false };
+    let body: unknown = null;
+    api(saved, {
+      "GET /api/embeddings": () => json(200, [internal, byok]),
+      "PUT /api/vaults/Work/embeddings": async (r) => {
+        body = await r.json();
+        return json(200, {});
+      },
+    });
     renderApp("/settings/external/semantic-search");
-    const list = await within(await section()).findByRole("region", { name: "Which model each vault uses" });
+    const region = await section();
+    const list = await within(region).findByRole("region", { name: "Which model each vault uses" });
     const rows = within(list).getAllByRole("listitem");
     // Her own vaults: one shared with her is its owner's to choose, a hidden discreet one isn't named.
     expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(["Work", "Diary", "Ideas"]);
     expect(rows[0]).toHaveTextContent("Built-in");
     expect(rows[2]).toHaveTextContent("TensorX");
-    for (const row of rows) expect(within(row).queryByRole("button")).not.toBeInTheDocument();
+    // Changed here, so the page no longer sends her to the vault's ⋯ menu.
+    expect(region).not.toHaveTextContent("Change it in the vault's");
+    await userEvent.click(await within(rows[0]).findByRole("button", { name: "Change…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Semantic search in Work" });
+    expect(within(dialog).getByRole("radio", { name: /On this server/ })).toBeChecked();
+    await userEvent.click(within(dialog).getByRole("radio", { name: /TensorX/ }));
+    // The same caveats as from the ⋯ menu: what is sent, and that it is embedded again.
+    expect(within(dialog).getByRole("note")).toHaveTextContent("The text of every section in Work is sent to TensorX");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Send to TensorX" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Semantic search in Work" })).not.toBeInTheDocument());
+    expect(body).toEqual({ provider: "tensorx-byok" });
   });
 
   it("lists no models without a key while every vault uses the built-in one", async () => {
