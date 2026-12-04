@@ -190,10 +190,10 @@ describe("Settings: Vaults", () => {
     const vaultsSection = await screen.findByRole("region", { name: "Vaults" });
 
     await userEvent.click(await within(vaultsSection).findByRole("button", { name: "Delete Diary" }));
-    expect(screen.getByRole("alertdialog", { name: "Delete Diary?" })).toBeInTheDocument();
+    expect(screen.getByRole("alertdialog", { name: "Delete Diary forever?" })).toBeInTheDocument();
     hide();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    expect(screen.queryByText("Delete Diary?")).not.toBeInTheDocument();
+    expect(screen.queryByText("Delete Diary forever?")).not.toBeInTheDocument();
     show();
 
     await userEvent.click(within(vaultsSection).getByRole("button", { name: "Re-encrypt Diary" }));
@@ -214,7 +214,7 @@ describe("Settings: Vaults", () => {
     // A dialog of another vault stays open.
     await userEvent.click(within(vaultsSection).getByRole("button", { name: "Delete Work" }));
     hide();
-    expect(screen.getByRole("alertdialog", { name: "Delete Work?" })).toBeInTheDocument();
+    expect(screen.getByRole("alertdialog", { name: "Delete Work forever?" })).toBeInTheDocument();
   });
 
   it("a re-encrypt answered after its vault is hidden again shows no re-encrypted line", async () => {
@@ -256,15 +256,15 @@ describe("Settings: Vaults", () => {
     expect(within(vaultsSection).getByText("Work").closest("li")).toHaveTextContent("3 notes");
   });
 
-  it("mounts the deletion dialog inside the tap, a field focused, for iOS to raise the keyboard", async () => {
+  it("mounts the deletion dialog inside the tap, Cancel focused (spec §5)", async () => {
     api({ "GET /api/keys": () => json(200, []) });
     renderApp("/settings/vaults");
     const vaultsSection = await screen.findByRole("region", { name: "Vaults" });
 
     fireEvent.click(await within(vaultsSection).findByRole("button", { name: "Delete Diary" }));
 
-    expect(screen.getByRole("alertdialog", { name: "Delete Diary?" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Your password")).toHaveFocus();
+    const dialog = screen.getByRole("alertdialog", { name: "Delete Diary forever?" });
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
   });
 
   it("deletes a vault only with the password and its name typed exactly", async () => {
@@ -285,15 +285,17 @@ describe("Settings: Vaults", () => {
     expect(await within(vaultsSection).findByText("1 note")).toBeInTheDocument();
 
     await userEvent.click(within(vaultsSection).getByRole("button", { name: "Delete Diary" }));
-    const dialog = screen.getByRole("alertdialog", { name: "Delete Diary?" });
-    const confirm = within(dialog).getByRole("button", { name: "Delete vault" });
+    const dialog = screen.getByRole("alertdialog", { name: "Delete Diary forever?" });
+    const confirm = within(dialog).getByRole("button", { name: "Delete Diary" });
     await userEvent.type(within(dialog).getByLabelText("Type Diary to confirm"), "diar");
     expect(confirm).toBeDisabled();
     await userEvent.clear(within(dialog).getByLabelText("Type Diary to confirm"));
-    // Case doesn't count: the label reads in capitals, and the point is attention, not spelling.
+    // Case counts: the name as it is, shown as a chip.
     await userEvent.type(within(dialog).getByLabelText("Type Diary to confirm"), "DIARY");
-    expect(confirm).toBeDisabled();
     await userEvent.type(within(dialog).getByLabelText("Your password"), "my password, long");
+    expect(confirm).toBeDisabled();
+    await userEvent.clear(within(dialog).getByLabelText("Type Diary to confirm"));
+    await userEvent.type(within(dialog).getByLabelText("Type Diary to confirm"), "Diary");
     await userEvent.click(confirm);
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
@@ -309,10 +311,10 @@ describe("Settings: Vaults", () => {
     renderApp("/settings/vaults", queryClient);
     const vaultsSection = await screen.findByRole("region", { name: "Vaults" });
     await userEvent.click(await within(vaultsSection).findByRole("button", { name: "Delete Diary" }));
-    const dialog = screen.getByRole("alertdialog", { name: "Delete Diary?" });
+    const dialog = screen.getByRole("alertdialog", { name: "Delete Diary forever?" });
     await userEvent.type(within(dialog).getByLabelText("Type Diary to confirm"), "Diary");
     await userEvent.type(within(dialog).getByLabelText("Your password"), "wrong password, long");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Delete vault" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete Diary" }));
 
     expect(await within(dialog).findByText("The password is wrong.")).toBeInTheDocument();
     expect(JSON.stringify(queryClient.getMutationCache().getAll().map((m) => m.state.variables))).not.toContain("wrong password");

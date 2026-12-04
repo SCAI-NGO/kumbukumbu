@@ -575,8 +575,8 @@ describe("deleting the vault from its menu", () => {
     await userEvent.click(screen.getByRole("menuitem", { name: "Delete vault…" }));
 
     // The dialog Settings has: the name typed and the password.
-    const dialog = screen.getByRole("alertdialog", { name: "Delete Work?" });
-    const confirm = within(dialog).getByRole("button", { name: "Delete vault" });
+    const dialog = screen.getByRole("alertdialog", { name: "Delete Work forever?" });
+    const confirm = within(dialog).getByRole("button", { name: "Delete Work" });
     await userEvent.type(within(dialog).getByLabelText("Type Work to confirm"), "Work");
     expect(confirm).toBeDisabled();
     await userEvent.type(within(dialog).getByLabelText("Your password"), "my password, long");
