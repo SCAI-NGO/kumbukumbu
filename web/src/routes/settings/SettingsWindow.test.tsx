@@ -93,7 +93,7 @@ describe("the settings window", () => {
     api();
     const router = renderApp(["/", from]);
     const window = await settings();
-    await userEvent.click(within(await within(window).findByRole("tablist", { name: list })).getByRole("tab", { name }));
+    await userEvent.click(within(await within(window).findByRole("tablist", { name: list })).getByRole("tab", { name: new RegExp(`^${name}\\b`) }));
     await waitFor(() => expect(router.state.location.pathname).toBe(to));
     expect(router.state.historyAction).toBe("REPLACE");
 

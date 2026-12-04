@@ -41,6 +41,18 @@ function api(
   });
 }
 
+const row = (name: string) => screen.getByRole("listitem", { name });
+
+/** The row's ⋯, opened, once the row is there. */
+async function menuOf(name: string) {
+  await screen.findByRole("listitem", { name });
+  await userEvent.click(within(row(name)).getByRole("button", { name: `Actions for ${name}` }));
+  return screen.getByRole("menu");
+}
+
+const changeRights = async () => userEvent.click(within(await menuOf("Work")).getByRole("menuitem", { name: "Change rights…" }));
+const revoke = async () => userEvent.click(within(await menuOf("Work")).getByRole("menuitem", { name: "Revoke…" }));
+
 const gets = (fetch: ReturnType<typeof api>) => fetch.mock.calls.filter(([r]) => r.method === "GET" && new URL(r.url).pathname === "/api/connections").length;
 
 afterEach(() => {
@@ -61,7 +73,6 @@ describe("Connections", () => {
     renderApp("/settings/access/apps");
 
     expect(within(await screen.findByRole("dialog", { name: "Settings" })).getByRole("tablist", { name: "Access" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Connections" })).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("button", { name: "Connect an app" }));
     const dialog = screen.getByRole("dialog", { name: "Connect an app" });
     expect(within(dialog).getByLabelText("Name")).toHaveAttribute("placeholder", "e.g. Work");
@@ -99,29 +110,25 @@ describe("Connections", () => {
     expect(create).toBeEnabled();
   });
 
-  it("sorts the connections by least recent use on request, the revoked and expired ones within their own group", async () => {
+  it("sorts the connections newest first or by least recent use, the revoked and expired ones within the history", async () => {
+    const made = (day: number) => `2026-10-0${day}T09:00:00Z`;
     api([
-      { ...base, id: "a", name: "Alpha", lastUsedAt: "2026-10-20T09:00:00Z" },
-      { ...base, id: "b", name: "Bravo", state: "revoked", reason: "revoked", lastUsedAt: "2026-10-15T09:00:00Z" },
-      { ...base, id: "c", name: "Charlie", lastUsedAt: null, state: "waiting", client: null },
-      { ...base, id: "d", name: "Delta", lastUsedAt: "2026-10-03T09:00:00Z" },
-      { ...base, id: "e", name: "Echo", state: "expired", lastUsedAt: null, expiresAt: "2026-10-02T09:00:00Z" },
-      { ...base, id: "f", name: "Foxtrot", lastUsedAt: null },
+      { ...base, id: "a", name: "Alpha", createdAt: made(1), lastUsedAt: "2026-10-20T09:00:00Z" },
+      { ...base, id: "b", name: "Bravo", createdAt: made(2), state: "revoked", reason: "revoked", lastUsedAt: "2026-10-15T09:00:00Z" },
+      { ...base, id: "c", name: "Charlie", createdAt: made(3), lastUsedAt: null, state: "waiting", client: null },
+      { ...base, id: "d", name: "Delta", createdAt: made(4), lastUsedAt: "2026-10-03T09:00:00Z" },
+      { ...base, id: "e", name: "Echo", createdAt: made(5), state: "expired", lastUsedAt: null, expiresAt: "2026-10-02T09:00:00Z" },
+      { ...base, id: "f", name: "Foxtrot", createdAt: made(6), lastUsedAt: null },
     ]);
     renderApp("/settings/access/apps");
     await screen.findByText("Alpha");
-    const region = screen.getByRole("region", { name: "Connections" });
-    const live = () => [...region.querySelectorAll(":scope > ul > li h3")].map((h) => h.textContent);
-    const over = () => [...region.querySelectorAll("details li h3")].map((h) => h.textContent);
-    const sort = within(region).getByRole("group", { name: "Sort connections" });
+    const region = screen.getByRole("region", { name: "Apps" });
+    const names = () => within(region).getAllByRole("listitem").map((li) => li.getAttribute("aria-label"));
+    await userEvent.click(within(region).getByRole("button", { name: "2 revoked or expired ›" }));
 
-    expect(within(sort).getByRole("button", { name: "By creation" })).toHaveAttribute("aria-pressed", "true");
-    expect(live()).toEqual(["Alpha", "Charlie", "Delta", "Foxtrot"]);
-    expect(over()).toEqual(["Bravo", "Echo"]);
-
-    await userEvent.click(within(sort).getByRole("button", { name: "Least recently used first" }));
-    expect(live()).toEqual(["Charlie", "Foxtrot", "Delta", "Alpha"]);
-    expect(over()).toEqual(["Echo", "Bravo"]);
+    expect(names()).toEqual(["Foxtrot", "Delta", "Charlie", "Alpha", "Echo", "Bravo"]);
+    await userEvent.selectOptions(within(region).getByRole("combobox", { name: "Sort apps" }), "Least recently used");
+    expect(names()).toEqual(["Charlie", "Foxtrot", "Delta", "Alpha", "Echo", "Bravo"]);
   });
 
   it("lists states with their reasons", async () => {
@@ -133,38 +140,51 @@ describe("Connections", () => {
       { ...base, id: "e", name: "Old one", state: "expired", expiresAt: "2026-10-02T09:00:00Z" },
     ]);
     renderApp("/settings/access/apps");
-    const item = async (name: string) => (await screen.findByText(name)).closest("li")!;
+    await screen.findByText("Waiting one");
+    const region = screen.getByRole("region", { name: "Apps" });
+    // What needs doing comes first.
+    expect(within(region).getAllByRole("listitem").map((li) => li.getAttribute("aria-label"))).toEqual(["Stale one", "Waiting one", "Live one"]);
 
-    const waiting = await item("Waiting one");
+    const waiting = row("Waiting one");
     expect(waiting).toHaveTextContent("Waiting for the app");
-    expect(waiting).toHaveTextContent("Never used");
-    expect(waiting).toHaveTextContent("Doesn't expire");
-    expect(waiting).toHaveTextContent(url);
-    expect(within(waiting).getByRole("button", { name: "Copy address of Waiting one" })).toBeInTheDocument();
+    expect(waiting).toHaveTextContent("never used · doesn't expire");
+    expect(waiting).not.toHaveTextContent(url);
 
-    const live = await item("Live one");
-    expect(live).toHaveTextContent("Connected");
+    const live = row("Live one");
+    // Connected goes without saying.
+    expect(live).not.toHaveTextContent("Connected");
     expect(live).toHaveTextContent("Claude · claude.ai");
     expect(live).not.toHaveTextContent("self-registered");
-    expect(live).toHaveTextContent("Arbeit: read and write");
-    expect(live).toHaveTextContent(`Created 1 Oct 2026 · Last used ${timeText("2026-10-05T09:00:00Z")} · Expires 31 Jan 2099`);
+    expect(live).toHaveTextContent("Arbeit: Write");
+    expect(live).toHaveTextContent(`Created 1 Oct 2026 · last used ${timeText("2026-10-05T09:00:00Z")} · expires 31 Jan 2099`);
 
-    const stale = await item("Stale one");
+    const stale = row("Stale one");
     expect(stale).toHaveTextContent("Claude · claude.ai · self-registered");
-    expect(stale).toHaveTextContent("Needs reconnect: its rights were changed");
-    expect(stale).toHaveTextContent("Use Reconnect in the app.");
+    expect(within(stale).getByText("Needs reconnect")).toHaveClass("text-warning");
+    expect(stale).toHaveTextContent("Its rights were changed; use Reconnect in the app");
 
-    const summary = screen.getByText("Revoked and expired (2)");
-    const details = summary.closest("details")!;
-    expect(details).not.toHaveAttribute("open");
-    const gone = await item("Gone one");
-    expect(details).toContainElement(gone);
-    expect(gone).toHaveTextContent("Revoked: a token was used twice, which can mean it was stolen");
-    expect(within(gone).queryByRole("button", { name: /Revoke|Change rights/ })).not.toBeInTheDocument();
-    const old = await item("Old one");
-    expect(details).toContainElement(old);
-    expect(old).toHaveTextContent("Expired");
-    for (const live of [waiting, stale]) expect(details).not.toContainElement(live);
+    expect(screen.queryByText("Gone one")).not.toBeInTheDocument();
+    await userEvent.click(within(region).getByRole("button", { name: "2 revoked or expired ›" }));
+    const gone = row("Gone one");
+    expect(gone).toHaveTextContent("revoked 6 Oct 2026: a token was used twice, which can mean it was stolen");
+    expect(gone).not.toHaveTextContent("Needs reconnect");
+    expect(within(gone).queryByRole("button", { name: /Actions for/ })).not.toBeInTheDocument();
+    expect(row("Old one")).toHaveTextContent("expired 2 Oct 2026");
+  });
+
+  it("copies an app's address from its ⋯, and says when it couldn't", async () => {
+    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("denied"));
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    api([base]);
+    renderApp("/settings/access/apps");
+    const menu = await menuOf("Work");
+    expect([...menu.querySelectorAll('[role^="menuitem"]')].map((i) => i.textContent)).toEqual(["Copy address", "Change rights…", "List skills in the instructions", "Revoke…"]);
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Copy address" }));
+    expect(writeText).toHaveBeenLastCalledWith(url);
+    expect(screen.queryByText("The address couldn't be copied.")).not.toBeInTheDocument();
+
+    await userEvent.click(within(await menuOf("Work")).getByRole("menuitem", { name: "Copy address" }));
+    expect(await screen.findByText("The address couldn't be copied.")).toBeInTheDocument();
   });
 
   it.each([
@@ -182,7 +202,8 @@ describe("Connections", () => {
   ])("explains the reason %s", async (reason, text) => {
     api([{ ...base, state: "revoked", reason, revokedAt: "2026-10-06T09:00:00Z" }]);
     renderApp("/settings/access/apps");
-    expect((await screen.findByText("Work")).closest("li")).toHaveTextContent(`Revoked: ${text}`);
+    await userEvent.click(await screen.findByRole("button", { name: "1 revoked or expired ›" }));
+    expect(row("Work")).toHaveTextContent(`revoked 6 Oct 2026: ${text}`);
   });
 
   it("changing rights says the app has to reconnect", async () => {
@@ -191,7 +212,7 @@ describe("Connections", () => {
       "PUT /api/connections/c1/vaults": async (r) => (bodies.push(await r.json()), json(200, { ...base, vaults: { Home: "read" }, state: "needs_reconnect", reason: "rights_changed" })),
     });
     renderApp("/settings/access/apps");
-    await userEvent.click(await screen.findByRole("button", { name: "Change rights of Work" }));
+    await changeRights();
     const dialog = screen.getByRole("dialog", { name: "Change rights" });
     expect(dialog).toHaveTextContent("The app has to reconnect after this.");
     expect(within(within(dialog).getByRole("group", { name: "Arbeit" })).getByLabelText("Read and write")).toBeChecked();
@@ -210,10 +231,9 @@ describe("Connections", () => {
     api([{ ...base, vaults: { Arbeit: "maintain", Home: "read" } }], { "PUT /api/connections/c1/vaults": async (r) => (bodies.push(await r.json()), noContent()) });
     renderApp("/settings/access/apps");
     const item = (await screen.findByText("Work")).closest("li")!;
-    expect(item).toHaveTextContent("Arbeit: read, write and maintain");
-    expect(within(item).getByText("read, write and maintain")).toHaveClass("text-warning");
+    expect(item).toHaveTextContent("Arbeit: Maintain · Home: Read");
 
-    await userEvent.click(within(item).getByRole("button", { name: "Change rights of Work" }));
+    await changeRights();
     const dialog = screen.getByRole("dialog", { name: "Change rights" });
     expect(within(within(dialog).getByRole("group", { name: "Arbeit" })).getByLabelText("Maintain")).toBeChecked();
     expect(within(dialog).getByText("Can change the vault's structure: the board's columns, checkpoints.")).toHaveClass("text-warning");
@@ -226,7 +246,7 @@ describe("Connections", () => {
     let calls = 0;
     const fetch = api([base], { "DELETE /api/connections/c1": () => (calls++, noContent()) });
     renderApp("/settings/access/apps");
-    await userEvent.click(await screen.findByRole("button", { name: "Revoke Work" }));
+    await revoke();
     const confirm = screen.getByRole("alertdialog");
     expect(confirm).toHaveTextContent("Revoke Work?");
     expect(confirm).toHaveTextContent("The app loses access at once. Its address can't be used again; make a new connection instead.");
@@ -234,7 +254,7 @@ describe("Connections", () => {
     expect(calls).toBe(0);
 
     const before = gets(fetch);
-    await userEvent.click(screen.getByRole("button", { name: "Revoke Work" }));
+    await revoke();
     await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Revoke" }));
     await waitFor(() => expect(calls).toBe(1));
     await waitFor(() => expect(gets(fetch)).toBe(before + 1));
@@ -282,12 +302,12 @@ describe("May publish of a connection", () => {
       "PUT /api/connections/c1/vaults": async (r) => (bodies.push(await r.json()), noContent()),
     });
     renderApp("/settings/access/apps");
-    const item = (await screen.findByRole("heading", { name: "Work" })).closest("li")!;
-    expect(item).toHaveTextContent("Arbeit: read and write, may publish");
-    expect(item).not.toHaveTextContent("Home: read, may publish");
+    const item = await screen.findByRole("listitem", { name: "Work" });
+    expect(item).toHaveTextContent("Arbeit: Write, may publish · Home: Read");
+    expect(item).not.toHaveTextContent("Home: Read, may publish");
 
     // Saved unchanged, the right is sent back: without it the server would take it away.
-    await userEvent.click(within(item).getByRole("button", { name: "Change rights of Work" }));
+    await changeRights();
     let dialog = screen.getByRole("dialog", { name: "Change rights" });
     expect(within(within(dialog).getByRole("group", { name: "Arbeit" })).getByLabelText("May publish")).toBeChecked();
     expect(within(within(dialog).getByRole("group", { name: "Home" })).getByLabelText("May publish")).not.toBeChecked();
@@ -295,7 +315,7 @@ describe("May publish of a connection", () => {
     await waitFor(() => expect(bodies).toEqual([{ vaults: { Arbeit: "write", Home: "read" }, publish: ["Arbeit"] }]));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Change rights" })).not.toBeInTheDocument());
 
-    await userEvent.click(within(item).getByRole("button", { name: "Change rights of Work" }));
+    await changeRights();
     dialog = screen.getByRole("dialog", { name: "Change rights" });
     await userEvent.click(within(within(dialog).getByRole("group", { name: "Arbeit" })).getByLabelText("May publish"));
     await userEvent.click(within(within(dialog).getByRole("group", { name: "Home" })).getByLabelText("May publish"));
@@ -313,8 +333,7 @@ describe("May publish while publishing is off", () => {
       "PUT /api/connections/c1/vaults": async (r) => (bodies.push(await r.json()), noContent()),
     });
     renderApp("/settings/access/apps");
-    const item = (await screen.findByRole("heading", { name: "Work" })).closest("li")!;
-    await userEvent.click(within(item).getByRole("button", { name: "Change rights of Work" }));
+    await changeRights();
     const dialog = screen.getByRole("dialog", { name: "Change rights" });
     expect(within(dialog).queryByLabelText("May publish")).not.toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
@@ -330,9 +349,9 @@ describe("connections and vaults shared with the user", () => {
     ];
     api([{ ...base, vaults: { Arbeit: "write", Gartenarbeit: "write" } }], { "GET /api/vaults": () => json(200, shared) });
     renderApp("/settings/access/apps");
-    const item = (await screen.findByRole("heading", { name: "Work" })).closest("li")!;
-    await waitFor(() => expect(item).toHaveTextContent("Gartenarbeit: write, acts as read while you can only read Gartenarbeit"));
-    expect(item).toHaveTextContent("Others can write into Gartenarbeit.");
+    const item = await screen.findByRole("listitem", { name: "Work" });
+    await waitFor(() => expect(item).toHaveTextContent("Arbeit: Write · Gartenarbeit: Write, acts as Read"));
+    expect(within(item).getByRole("note")).toHaveTextContent("Others can write into Gartenarbeit.");
   });
 
   const garden = [
@@ -342,12 +361,11 @@ describe("connections and vaults shared with the user", () => {
   // As the server sends it: the stored right in `vaults`, and in `actsAs` what it acts as where her role caps it.
   const capped = { ...base, vaults: { Gartenarbeit: "write" }, actsAs: { Gartenarbeit: "read" } };
 
-  it('a capped connection reads "write, acts as read while you can only read Gartenarbeit"', async () => {
+  it('a capped connection reads "Gartenarbeit: Write, acts as Read"', async () => {
     api([capped], { "GET /api/vaults": () => json(200, garden) });
     renderApp("/settings/access/apps");
-    const item = (await screen.findByRole("heading", { name: "Work" })).closest("li")!;
-    await waitFor(() => expect(item).toHaveTextContent("Gartenarbeit: write, acts as read while you can only read Gartenarbeit"));
-    expect(within(item).getByText(/acts as read/).querySelector("em")).toHaveTextContent("Gartenarbeit");
+    const item = await screen.findByRole("listitem", { name: "Work" });
+    await waitFor(() => expect(within(item).getByText("Gartenarbeit: Write, acts as Read")).toBeInTheDocument());
   });
 
   it("changing rights starts from the stored right, so an unrelated save keeps write", async () => {
@@ -357,7 +375,7 @@ describe("connections and vaults shared with the user", () => {
       "PUT /api/connections/c1/vaults": async (r) => (bodies.push(await r.json()), json(200, { ...capped, vaults: { Arbeit: "read", Gartenarbeit: "write" } })),
     });
     renderApp("/settings/access/apps");
-    await userEvent.click(await screen.findByRole("button", { name: "Change rights of Work" }));
+    await changeRights();
     const dialog = screen.getByRole("dialog", { name: "Change rights" });
     await waitFor(() => expect(within(within(dialog).getByRole("group", { name: /Gartenarbeit/ })).getByLabelText("Read and write")).toBeChecked());
     await userEvent.click(within(within(dialog).getByRole("group", { name: "Arbeit" })).getByLabelText("Read"));
@@ -391,9 +409,9 @@ describe("Skills in the instructions", () => {
     const bodies: unknown[] = [];
     api([{ ...base, instructions: "list" }], { "PUT /api/connections/c1/instructions": async (r) => (bodies.push(await r.json()), noContent()) });
     renderApp("/settings/access/apps");
-    const select = await screen.findByLabelText("Skills in the instructions");
-    expect(select).toHaveValue("list");
-    await userEvent.selectOptions(select, "Hint only");
+    const listing = within(await menuOf("Work")).getByRole("menuitemcheckbox", { name: "List skills in the instructions" });
+    expect(listing).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(listing);
     await waitFor(() => expect(bodies).toEqual([{ mode: "hint" }]));
   });
 });
@@ -408,9 +426,8 @@ describe("May fetch from the web", () => {
       "PUT /api/connections/c1/fetch": async (r) => (bodies.push(await r.json()), noContent()),
     });
     renderApp("/settings/access/apps");
-    const item = (await screen.findByRole("heading", { name: "Work" })).closest("li")!;
-    const fetchSwitch = await within(item).findByRole("switch", { name: "May fetch from the web" });
-    expect(fetchSwitch).not.toBeChecked();
+    const fetchSwitch = await within(await menuOf("Work")).findByRole("menuitemcheckbox", { name: "May fetch from the web" });
+    expect(fetchSwitch).toHaveAttribute("aria-checked", "false");
     await userEvent.click(fetchSwitch);
     await waitFor(() => expect(bodies).toEqual([{ mayFetch: true }]));
   });
@@ -418,15 +435,15 @@ describe("May fetch from the web", () => {
   it("offers no switch where the server doesn't fetch", async () => {
     api([{ ...base, mayFetch: false }], { "GET /api/session": session(false) });
     renderApp("/settings/access/apps");
-    const item = (await screen.findByRole("heading", { name: "Work" })).closest("li")!;
-    await within(item).findByRole("button", { name: "Revoke Work" });
-    expect(within(item).queryByRole("switch", { name: "May fetch from the web" })).not.toBeInTheDocument();
+    const menu = await menuOf("Work");
+    expect(within(menu).getByRole("menuitem", { name: "Revoke…" })).toBeInTheDocument();
+    expect(within(menu).queryByRole("menuitemcheckbox", { name: "May fetch from the web" })).not.toBeInTheDocument();
   });
 
   it("brings the connection the refusal links to into view, focused", async () => {
     api([{ ...base, mayFetch: false }], { "GET /api/session": session(true) });
     renderApp("/settings/access/apps#app-c1");
-    const item = (await screen.findByRole("heading", { name: "Work" })).closest("li")!;
+    const item = await screen.findByRole("listitem", { name: "Work" });
     await waitFor(() => expect(item).toHaveFocus());
     expect(item).toHaveAttribute("id", "app-c1");
   });

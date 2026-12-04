@@ -17,6 +17,21 @@ describe("ListView", () => {
     expect(screen.getByRole("searchbox", { name: "Search users" })).toHaveAttribute("placeholder", "Search users");
   });
 
+  it("puts a toolbar in the header's place, for a page that names and counts the list already", () => {
+    render(<ListView title="API keys" things="API keys" items={[item("ada")]} empty="" toolbar={<button type="button">New key</button>} />);
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "API keys" })).toContainElement(screen.getByRole("button", { name: "New key" }));
+    expect(screen.getByRole("searchbox", { name: "Search API keys" })).toBeInTheDocument();
+  });
+
+  it("shows a row's detail under its title, and gives the row the anchor a link lands on", () => {
+    render(<ListView title="Keys" things="keys" items={[item("Laptop", { detail: "Work: Write", meta: "Created 1 Oct 2026", anchor: "key-k1" })]} empty="" />);
+    const row = screen.getByRole("listitem", { name: "Laptop" });
+    expect(row).toHaveAttribute("id", "key-k1");
+    expect(within(row).getByText("Work: Write")).toBeInTheDocument();
+    expect(row).toHaveTextContent(/^LaptopWork: WriteCreated 1 Oct 2026$/);
+  });
+
   it("searches the titles first and says when nothing matches", async () => {
     render(<ListView title="Sites" things="sites" items={[item("example.com", { meta: "used 3 times" }), item("api.test", { meta: "example" })]} empty="No sites yet." />);
     await userEvent.type(screen.getByRole("searchbox"), "exam");
