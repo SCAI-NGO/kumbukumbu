@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { useDialog } from "../hooks/useDialog";
-import { segmentClass } from "../routes/NewKeyDialog";
+import { segmentClass } from "../routes/accessForm";
 import { useReveal } from "./api";
 import { minutesOf, readTimeout, timeouts, writeTimeout, type DiscreetTimeout } from "./timeout";
 

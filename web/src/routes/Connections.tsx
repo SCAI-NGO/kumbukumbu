@@ -12,14 +12,11 @@ import type { DataItem } from "../components/list/items";
 import ListView from "../components/list/ListView";
 import { useDialog } from "../hooks/useDialog";
 import { AccessToolbar, inUsageOrder, kindBadgeClass, VaultDetail, type UsageOrder } from "./accessList";
-import ConnectorReveal from "./ConnectorReveal";
 import { date, endText, usedText } from "./dates";
 import { useInstructionsMode } from "./InstructionsMode";
 import { useCurlEnabled, useLinkedRow, useMayFetch } from "./MayFetch";
-import NewConnectionDialog from "./NewConnectionDialog";
-import { grant, publishing, RightsPicker, type Right } from "./NewKeyDialog";
+import { grant, publishing, VaultMatrix, type Right } from "./accessForm";
 import { mixedVault, vaultSummary } from "./rights";
-import { useReveal } from "./useReveal";
 
 type Connection = components["schemas"]["ConnectionView"];
 
@@ -70,10 +67,8 @@ function metaOf(c: Connection) {
 export const isOver = (c: Connection) => c.state === "revoked" || c.state === "expired";
 
 /** The user's connections for apps that sign in with OAuth: made here, their address copied, changed and revoked here. */
-export default function Connections({ onRevealChange }: { onRevealChange?(revealing: boolean): void }) {
+export default function Connections({ onNew }: { onNew(): void }) {
   const connections = useQuery({ queryKey: ["connections"], queryFn: () => call(api.GET("/api/connections")) });
-  const [creating, setCreating] = useState(false);
-  const [created, reveal] = useReveal<Connection>(onRevealChange);
   const [changing, setChanging] = useState<Connection | null>(null);
   const [revoking, setRevoking] = useState<Connection | null>(null);
   const [order, setOrder] = useState<UsageOrder>("newest");
@@ -82,9 +77,7 @@ export default function Connections({ onRevealChange }: { onRevealChange?(reveal
   const curl = useCurlEnabled();
   const instructions = useInstructionsMode("connections");
   const fetching = useMayFetch("connections");
-  useLinkedRow(connections.data !== undefined && !created);
-
-  if (created) return <ConnectorReveal connection={created} onDone={() => reveal(null)} />;
+  useLinkedRow(connections.data !== undefined);
 
   const toolbar = (
     <AccessToolbar
@@ -93,7 +86,7 @@ export default function Connections({ onRevealChange }: { onRevealChange?(reveal
       order={order}
       onOrder={setOrder}
       sortable={(connections.data?.length ?? 0) > 1}
-      create={{ label: "Connect an app", onClick: () => setCreating(true) }}
+      create={{ label: "Connect an app", onClick: onNew }}
     />
   );
   const actionsOf = (c: Connection): MenuItem[] | undefined =>
@@ -131,16 +124,6 @@ export default function Connections({ onRevealChange }: { onRevealChange?(reveal
         history={(over) => `${over.length} revoked or expired`}
       />
 
-
-      {creating && (
-        <NewConnectionDialog
-          onClose={() => setCreating(false)}
-          onCreated={(view) => {
-            setCreating(false);
-            reveal(view);
-          }}
-        />
-      )}
       {changing && <RightsDialog connection={changing} onClose={() => setChanging(null)} />}
       {revoking && <RevokeDialog connection={revoking} onClose={() => setRevoking(null)} />}
     </>
@@ -207,9 +190,9 @@ function RightsDialog({ connection, onClose }: { connection: Connection; onClose
           Change rights
         </h2>
         <p className="break-words text-text-body">{connection.name}</p>
-        <RightsPicker vaults={vaults} chosen={chosen} onChange={setChosen} publish={publish} onPublishChange={setPublish}>
+        <VaultMatrix vaults={vaults} chosen={chosen} onChange={setChosen} publish={publish} onPublishChange={setPublish}>
           The app has to reconnect after this.
-        </RightsPicker>
+        </VaultMatrix>
         {save.isError && <FormError>{errorText(save.error)}</FormError>}
         <div className="flex gap-2">
           <button type="button" onClick={onClose} className={secondaryButtonClass}>

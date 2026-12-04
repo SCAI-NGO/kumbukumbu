@@ -10,7 +10,7 @@ import { usePreferences } from "../../attachments/downloadFiles";
 import { setAutoRefresh, storedAutoRefresh } from "../../note/autoRefresh";
 import { applyTheme, useStoredTheme, type Mode } from "../../theme/apply";
 import { schemes, type Scheme } from "../../theme/schemes";
-import { segmentClass } from "../NewKeyDialog";
+import { segmentClass } from "../accessForm";
 import { Section } from "./Section";
 
 export default function Appearance() {

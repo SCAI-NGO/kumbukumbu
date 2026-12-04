@@ -80,7 +80,7 @@ describe("Share (UX package spec §6)", () => {
     expect(within(dialog).queryByRole("searchbox")).not.toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Done" })).not.toBeInTheDocument();
     expect(dialog).toHaveTextContent("Changes apply right away. Agents connect via Agent access…");
-    expect(within(dialog).getByRole("link", { name: "Agent access…" })).toHaveAttribute("href", "/settings/access/keys");
+    expect(within(dialog).getByRole("link", { name: "Agent access…" })).toHaveAttribute("href", "/settings/access/apps");
   });
 
   it("offers a search from nine people on", async () => {

@@ -78,8 +78,8 @@ describe("Connections", () => {
     expect(within(dialog).getByLabelText("Name")).toHaveAttribute("placeholder", "e.g. Work");
     expect(within(dialog).getByText("Claude")).toBeInTheDocument();
     await userEvent.type(within(dialog).getByLabelText("Name"), "Work");
-    await userEvent.click(within(within(dialog).getByRole("group", { name: "Arbeit" })).getByLabelText("Read and write"));
-    await userEvent.click(within(dialog).getByRole("button", { name: "Connect an app" }));
+    await userEvent.click(within(within(dialog).getByRole("group", { name: "Arbeit" })).getByLabelText("Write"));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Connect app" }));
 
     expect(await screen.findByText(url)).toBeInTheDocument();
     expect(bodies).toEqual([{ name: "Work", vaults: { Arbeit: "write" }, expiresInDays: 90 }]);
@@ -102,7 +102,7 @@ describe("Connections", () => {
     renderApp("/settings/access/apps");
     await userEvent.click(await screen.findByRole("button", { name: "Connect an app" }));
     const dialog = screen.getByRole("dialog", { name: "Connect an app" });
-    const create = within(dialog).getByRole("button", { name: "Connect an app" });
+    const create = within(dialog).getByRole("button", { name: "Connect app" });
     expect(create).toBeDisabled();
     await userEvent.type(within(dialog).getByLabelText("Name"), "x");
     expect(create).toBeDisabled();
@@ -215,7 +215,7 @@ describe("Connections", () => {
     await changeRights();
     const dialog = screen.getByRole("dialog", { name: "Change rights" });
     expect(dialog).toHaveTextContent("The app has to reconnect after this.");
-    expect(within(within(dialog).getByRole("group", { name: "Arbeit" })).getByLabelText("Read and write")).toBeChecked();
+    expect(within(within(dialog).getByRole("group", { name: "Arbeit" })).getByLabelText("Write")).toBeChecked();
     await userEvent.click(within(within(dialog).getByRole("group", { name: "Arbeit" })).getByLabelText("None"));
     await userEvent.click(within(within(dialog).getByRole("group", { name: "Home" })).getByLabelText("Read"));
     const before = gets(fetch);
@@ -236,7 +236,7 @@ describe("Connections", () => {
     await changeRights();
     const dialog = screen.getByRole("dialog", { name: "Change rights" });
     expect(within(within(dialog).getByRole("group", { name: "Arbeit" })).getByLabelText("Maintain")).toBeChecked();
-    expect(within(dialog).getByText("Can change the vault's structure: the board's columns, checkpoints.")).toHaveClass("text-warning");
+    expect(dialog).toHaveTextContent("Maintain also changes the vault's structure: the board's columns, checkpoints. The app has to reconnect after this.");
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(bodies).toEqual([{ vaults: { Arbeit: "maintain", Home: "read" } }]));
@@ -268,7 +268,7 @@ describe("Connections", () => {
     const dialog = screen.getByRole("dialog", { name: "Connect an app" });
     await userEvent.type(within(dialog).getByLabelText("Name"), "Work");
     await userEvent.click(within(within(dialog).getByRole("group", { name: "Arbeit" })).getByLabelText("Read"));
-    await userEvent.click(within(dialog).getByRole("button", { name: "Connect an app" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Connect app" }));
     await screen.findByText(url);
 
     expect(localStorage.length).toBe(0);
@@ -290,7 +290,7 @@ describe("May publish of a connection", () => {
     const arbeit = within(dialog).getByRole("group", { name: "Arbeit" });
     await userEvent.click(within(arbeit).getByLabelText("Read"));
     await userEvent.click(within(arbeit).getByLabelText("May publish"));
-    await userEvent.click(within(dialog).getByRole("button", { name: "Connect an app" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Connect app" }));
 
     await waitFor(() => expect(bodies).toEqual([{ name: "Work", vaults: { Arbeit: "read" }, publish: ["Arbeit"], expiresInDays: 90 }]));
   });
@@ -377,7 +377,7 @@ describe("connections and vaults shared with the user", () => {
     renderApp("/settings/access/apps");
     await changeRights();
     const dialog = screen.getByRole("dialog", { name: "Change rights" });
-    await waitFor(() => expect(within(within(dialog).getByRole("group", { name: /Gartenarbeit/ })).getByLabelText("Read and write")).toBeChecked());
+    await waitFor(() => expect(within(within(dialog).getByRole("group", { name: /Gartenarbeit/ })).getByLabelText("Write")).toBeChecked());
     await userEvent.click(within(within(dialog).getByRole("group", { name: "Arbeit" })).getByLabelText("Read"));
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
@@ -398,7 +398,7 @@ describe("Skills preselected for a new connection", () => {
     await waitFor(() => expect(within(within(dialog).getByRole("group", { name: "Skills" })).getByLabelText("Read")).toBeChecked());
     expect(within(within(dialog).getByRole("group", { name: "Arbeit" })).getByLabelText("None")).toBeChecked();
     await userEvent.type(within(dialog).getByLabelText("Name"), "Work");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Connect an app" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Connect app" }));
     await screen.findByText(url);
     expect(bodies).toEqual([{ name: "Work", vaults: { Skills: "read" }, expiresInDays: 90 }]);
   });
