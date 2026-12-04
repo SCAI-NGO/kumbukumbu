@@ -154,13 +154,13 @@ describe("Settings › Vaults: the Vaults list (UX package spec §11.4)", () => 
 });
 
 describe("the vault page (UX package spec §11.4)", () => {
-  it("has a header with the summary and Open vault, and the owner's six tabs", async () => {
+  it("has a header with the summary and Open vault, and the owner's seven tabs", async () => {
     api();
     const router = renderApp(["/", "/settings/vaults/Work"]);
     const header = await screen.findByRole("heading", { name: "Work", level: 2 });
     await waitFor(() => expect(router.state.location.pathname).toBe("/settings/vaults/Work/overview"));
     expect(header.closest("header")).toHaveTextContent("3 notes · 2 MB · shared with 2 people");
-    expect((await screen.findByRole("tablist", { name: "Vault" })).textContent).toBe("OverviewSharingAgentsPropertiesOn this deviceDanger");
+    expect((await screen.findByRole("tablist", { name: "Vault" })).textContent).toBe("OverviewSharingAgentsPropertiesSearchOn this deviceDanger");
     await userEvent.click(screen.getByRole("button", { name: "Open vault" }));
     expect(useEditor.getState().activeVault).toBe("Work");
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
@@ -228,6 +228,51 @@ describe("the vault page (UX package spec §11.4)", () => {
     renderApp("/settings/vaults/Work/properties");
     expect(await screen.findByText("Reading the properties of Work…")).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Vault" })).not.toBeInTheDocument();
+  });
+
+  describe("Search", () => {
+    const internal = { name: "internal", label: "On this server", description: "", external: false, available: true, reason: null, default: true, needsKey: false };
+    const tensorx = { name: "tensorx", label: "TensorX", description: "EU, zero data retention", external: true, available: true, reason: null, default: false, needsKey: false };
+
+    it("says which model the vault uses and changes it with the vault's own dialog, its members told", async () => {
+      let body: unknown = null;
+      api({
+        "GET /api/embeddings": () => json(200, [internal, tensorx]),
+        "PUT /api/vaults/Work/embeddings": async (r) => {
+          body = await r.json();
+          return json(200, {});
+        },
+      });
+      renderApp("/settings/vaults/Work/search");
+      const panel = await screen.findByRole("tabpanel");
+      expect(panel).toHaveTextContent("Built-in");
+      await userEvent.click(await within(panel).findByRole("button", { name: "Change…" }));
+      const dialog = await screen.findByRole("dialog", { name: "Semantic search in Work" });
+      await userEvent.click(within(dialog).getByRole("radio", { name: /TensorX/ }));
+      expect(within(dialog).getByRole("note")).toHaveTextContent("Work is shared with 2 people. Their notes, too, go to TensorX from now on.");
+      await userEvent.click(within(dialog).getByRole("button", { name: "Send to TensorX" }));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Semantic search in Work" })).not.toBeInTheDocument());
+      expect(body).toEqual({ provider: "tensorx" });
+    });
+
+    it("has nothing to change where the server offers only its own model", async () => {
+      api({ "GET /api/embeddings": () => json(200, [internal]) });
+      renderApp("/settings/vaults/Diary/search");
+      const panel = await screen.findByRole("tabpanel");
+      await waitFor(() => expect(panel).toHaveTextContent("This server offers only its built-in model."));
+      expect(within(panel).queryByRole("button", { name: "Change…" })).not.toBeInTheDocument();
+    });
+
+    it("is on the Overview's list for her own vault, and no tab of a vault shared with her", async () => {
+      api();
+      renderApp("/settings/vaults/Work/overview");
+      expect(await screen.findByRole("link", { name: "Search" })).toHaveAttribute("href", "/settings/vaults/Work/search");
+      expect(screen.getByRole("link", { name: "Search" }).closest("li")).toHaveTextContent("Search · Which model finds its notes by meaning.");
+      cleanup();
+      api();
+      const router = renderApp("/settings/vaults/Garden/search");
+      await waitFor(() => expect(router.state.location.pathname).toBe("/settings/vaults/Garden/overview"));
+    });
   });
 
   it("On this device: without a copy here, it says where to turn one on", async () => {
