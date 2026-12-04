@@ -35,7 +35,7 @@ const me = () => screen.findByRole("dialog", { name: "Me" });
 const nav = async () => within(await me()).getByRole("navigation", { name: "Me" });
 
 describe("the Me window", () => {
-  it("has What's on, Published, Callouts and Access history, in that order, and moving between them replaces", async () => {
+  it("has What's on, Published, Callouts, Access history and Activity, in that order, and moving between them replaces", async () => {
     api();
     const router = renderApp(["/", "/me/whats-on"]);
     const tabs = await nav();
@@ -44,6 +44,7 @@ describe("the Me window", () => {
       ["Published", "/me/published"],
       ["Callouts", "/me/callouts"],
       ["Access history", "/me/access-history"],
+      ["Activity", "/me/activity"],
     ]);
     expect(within(tabs).getByRole("link", { name: "What's on" })).toHaveAttribute("aria-current", "page");
 
@@ -71,7 +72,7 @@ describe("the Me window", () => {
     api(false);
     renderApp("/me/whats-on");
     const tabs = await nav();
-    await waitFor(() => expect(within(tabs).getAllByRole("link").map((l) => l.textContent)).toEqual(["What's on", "Callouts", "Access history"]));
+    await waitFor(() => expect(within(tabs).getAllByRole("link").map((l) => l.textContent)).toEqual(["What's on", "Callouts", "Access history", "Activity"]));
     cleanup();
     api(false);
     renderApp("/me/published");

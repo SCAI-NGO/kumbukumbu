@@ -6,6 +6,7 @@ import { mirrors } from "eidolon-core/store/choice";
 import { ChevronLeft, HardDrive, KeyRound, Plug } from "lucide-react";
 import { useEffect, useId, useReducer, useState, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
+import { WriteActivity } from "../activity/ActivityPage";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
 import { ownerLabel, useVaults, type VaultView } from "../api/notes";
@@ -96,7 +97,7 @@ export default function VaultPage() {
   );
 }
 
-/** Notes, Size and On this device as tiles, and a line on each other tab. */
+/** Notes, Size and On this device as tiles, the vault's activity chart, and a line on each other tab. */
 function OverviewTab({ vault, own }: { vault: VaultView; own: boolean }) {
   const { bytesOf } = useVaultBytes();
   const deviceOf = useOnDevice([vault]);
@@ -124,6 +125,10 @@ function OverviewTab({ vault, own }: { vault: VaultView; own: boolean }) {
           </li>
         ))}
       </ul>
+      <section aria-label="Activity" className="flex flex-col gap-2">
+        <h2 className="text-[15px] font-medium text-text">Activity</h2>
+        <WriteActivity vault={vault.name} />
+      </section>
       <ul className="flex flex-col gap-2">
         {pointers.map(([to, label, text]) => (
           <li key={to} className="text-text-body">

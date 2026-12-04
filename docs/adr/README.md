@@ -89,5 +89,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0072](0072-every-folder-holds-its-marker.md) | Every folder holds its marker | Accepted |
 | [0073](0073-the-access-feed-holds-the-owners-side.md) | The access feed holds the owner's side | Accepted |
 | [0074](0074-a-session-keeps-its-device-name.md) | A session keeps its device's name, and each can be signed out | Accepted |
+| [0075](0075-write-counts-per-vault-and-hour.md) | Count writes per vault and hour, without content | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

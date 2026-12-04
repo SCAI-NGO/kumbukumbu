@@ -71,6 +71,15 @@ public sealed class KumbuOptions
     public QuotaOptions Quota { get; set; } = new();
 
     public SkillsOptions Skills { get; set; } = new();
+
+    public ActivityOptions Activity { get; set; } = new();
+}
+
+/// <summary>The activity chart (activity chart design §3).</summary>
+public sealed class ActivityOptions
+{
+    /// <summary>Days of write counts kept and shown, today included (<c>KUMBU_ACTIVITY_DAYS</c>), 1 to 3650.</summary>
+    public int Days { get; set; } = 90;
 }
 
 /// <summary>Skills and the marketplaces they can be installed from.</summary>

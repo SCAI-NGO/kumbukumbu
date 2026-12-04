@@ -198,7 +198,7 @@ public sealed class EncryptedNoteStore(
                 vault.Notes = vault.Notes.SetItem(note.Path, (id, note));
                 marked();
             };
-        }, ct, adding: Bytes(note.Content));
+        }, ct, adding: Bytes(note.Content), counted: Counted(note.Ref, note.Path));
     }
 
     /// <summary>
@@ -402,7 +402,7 @@ public sealed class EncryptedNoteStore(
             await RequireBlobsAsync(session, vault, NamedBlobs(batch), ct);
             withdrawn = await FollowAsync(session, access, batch, by, byRef, at, ct);
             return () => apply.ForEach(a => a());
-        }, ct, adding: batch.AddsData ? Incoming(batch) : null);
+        }, ct, adding: batch.AddsData ? Incoming(batch) : null, counted: Counted(batch, byRef));
 
         if (written) await DeleteAiLinksAsync(withdrawn);
 
@@ -915,7 +915,7 @@ public sealed class EncryptedNoteStore(
             if (await TrashInAsync(session, vault, current, deletedBy, deletedByRef, deletedAt, null, ct) is not { } trashed) return null;
             withdrawn = await FollowAsync(session, a, new NoteBatch { Trashes = { current } }, deletedBy, deletedByRef, deletedAt, ct);
             return trashed;
-        }, ct);
+        }, ct, counted: Counted(deletedByRef, current.Path));
         if (written) await DeleteAiLinksAsync(withdrawn);
         return written;
     }
@@ -1474,7 +1474,7 @@ public sealed class EncryptedNoteStore(
                 vault.Trash = vault.Trash.Remove(latest);
                 marked();
             };
-        }, ct, adding);
+        }, ct, adding, Counted(reference, path));
         return written ? Shown(access, restored!) : null;
     }
 
@@ -1534,14 +1534,53 @@ public sealed class EncryptedNoteStore(
     /// so it can't leave half a change behind. A change of notes or attachments by an API key is recorded on the key
     /// afterwards, outside the gate (<see cref="Accounts.ApiKeys.RecordWriteAsync"/>). A write that adds data says about how
     /// many bytes in <paramref name="adding"/>: it passes the quota first (<see cref="RequireSpace"/>), and counts after
-    /// its commit. One without (a removal, a move) always passes.
+    /// its commit. One without (a removal, a move) always passes. What it adds to the activity chart, <paramref name="counted"/>,
+    /// is counted after its commit too (<see cref="WriteActivity"/>).
     /// </summary>
     private async Task<bool> WriteAsync(
-        UnlockedVault vault, IReadOnlyList<VaultPath> paths, Func<IClientSessionHandle, Task<Action?>> work, CancellationToken ct, long? adding = null)
+        UnlockedVault vault, IReadOnlyList<VaultPath> paths, Func<IClientSessionHandle, Task<Action?>> work, CancellationToken ct, long? adding = null,
+        IReadOnlyCollection<CountedWrite>? counted = null)
     {
         var written = await WriteUnderGateAsync(vault, paths, work, adding, ct);
         if (written && paths.Count > 0 && credential is ApiKeyCredential key && keys is not null) await keys.RecordWriteAsync(key.KeyId);
+        if (written && counted is { Count: > 0 }) await catalog.Activity.RecordAsync(vault.Id, counted, catalog.Now, CancellationToken.None);
         return written;
+    }
+
+    /// <summary>A write of one file by <paramref name="reference"/>, as the activity chart counts it: not a folder's marker.</summary>
+    private static IReadOnlyCollection<CountedWrite> Counted(WriterRef? reference, VaultPath path) =>
+        !FolderMarker.Is(path) && WriteActivity.Of(reference) is { } write ? [write] : [];
+
+    /// <summary>
+    /// What a batch adds to the activity chart (activity chart design §3): each file it creates, restores, moves or trashes,
+    /// and each it changes in a changeset other than the one that wrote it last, so that a person's editor saving every few
+    /// seconds counts a note once per changeset, as an agent writing it again and again does. A move's link rewrites are the
+    /// move's, not counted on their own. Folders' markers aren't counted.
+    /// </summary>
+    private static List<CountedWrite> Counted(NoteBatch batch, WriterRef byRef)
+    {
+        var counted = new List<CountedWrite>();
+        if (!batch.IsMove)
+        {
+            foreach (var (current, next) in batch.Replaces) Add(next.Ref, next.Path, NewChangeset(current.Changeset, next.Changeset));
+            foreach (var (current, next) in batch.AttachmentReplaces) Add(next.Ref, next.Path, NewChangeset(current.Changeset, next.Changeset));
+        }
+
+        foreach (var created in batch.Creates) Add(created.Ref, created.Path);
+        foreach (var created in batch.AttachmentCreates) Add(created.Ref, created.Path);
+        foreach (var (_, restored) in batch.AttachmentRestores) Add(restored.Ref, restored.Path);
+        foreach (var (current, _) in batch.Moves) Add(byRef, current.Path);
+        foreach (var (current, _) in batch.AttachmentMoves) Add(byRef, current.Path);
+        foreach (var trashed in batch.Trashes) Add(byRef, trashed.Path);
+        foreach (var trashed in batch.AttachmentTrashes) Add(byRef, trashed.Path);
+        return counted;
+
+        void Add(WriterRef? reference, VaultPath path, bool counts = true)
+        {
+            if (counts) counted.AddRange(Counted(reference, path));
+        }
+
+        static bool NewChangeset(Changeset? before, Changeset? after) => after is null || before?.Id != after.Id;
     }
 
     /// <summary><see cref="WriteAsync"/> without the key's record: checks that the vault takes writes, takes the quota's
