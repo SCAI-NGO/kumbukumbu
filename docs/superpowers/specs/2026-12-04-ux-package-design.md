@@ -687,6 +687,22 @@ The bug of What's on showing an entry's title one character per line is fixed on
 - Empty: "Nothing waiting for you."
 - **Discoveries show beyond Callouts:** the palette's top level (§9) shows "✦ {n} new discoveries" when there are any; a report's review task already appears in What's on by its date.
 
+### Decisions in the build (PR 22)
+
+- **What's on's answer names the person's today and each entry's tags.** The days are grouped by her day in her zone, as the server reckons the states, not by the browser's clock; the chips need the tags. A flag is left out of them: it is a mark, not a topic, and the flag swatches filter by it elsewhere.
+- **The tag field and `?tag=` leave What's on**, and with them the tag a note's way back took along while discreet vaults were shown. Chips choose several tags at once (OR), as every `ListView`; they live on the page only, so no tag reaches the address. The server's `tag` parameter stays for agents (`calendar notifications --tag`).
+- **Beyond this week's Sunday is "Later"**: "Later this week" would say something untrue of next Tuesday. The time column: the clock or "all day" today and tomorrow (one that began on an earlier day is all day), the weekday before it later this week ("Sat 09:30"), the day too later still ("Fri 20 14:00"), and an overdue entry's due day.
+- **The state stays under the title** ("overdue · 3 weeks" in the warning colour, "ongoing · until Fri", "today · 14:00"), where it says more than its section; the Overdue header is in red. ✓ and Later stay on the row wherever she may write.
+- **A vault's bar takes its colour from its name**, one of four flag colours, red left out (it says overdue); the same on every device. Never colour alone: the vault is named in the meta.
+- **"Open calendar"** opens the calendar of the vault the person is in, else her first vault: there is no calendar across vaults.
+- **`ListView` gains four things the two lists need:** `lead` (before the icon: the box, the time column, the bar), `href` (the title as a link that wraps by words: the fix of #495, a title one character a line, carried into the building block, its regression test kept), `groupHeading` (a section's header as more than its name) and `tagLabel` (a chip's label in place of `#tag`).
+- **Callouts asks once for every type**: the type chips are the list's tags, filtered on the page. **Open only** is the server's `open`, off its `all`: only a question has a state. A choice kept by the earlier filters (types and a status) starts afresh with Open only on. Answered questions, shown with it off, are for reference. "{n} more not shown." replaces "Choose fewer types", as types are no longer asked for.
+- **A sync conflict is known by the plugin's own marks**: a `[!warning] Kumbu² conflict` callout in a note named `<name> (conflict <device> <date> <time>).md` (sync design §7). **Open both** opens the original on the left and the copy on the right, the split view.
+- **"Ask an agent…" gives the request to copy**: Kumbu² has no agent of its own. A small dialog shows it in words ("Answer the open question in /Work/Plan.md at line 12 with the answer-questions skill."; for a conflict, merge the copy into the note and delete the copy), and Copy puts it on the clipboard.
+- **A discovery's title is its hypothesis's heading**: the callouts' answer names the heading each callout stands under. Its meta is "in {report} · {folder}" for now: "{A} ↔ {C}", the bridges, the link state and the "weak" pill need the report's structure read, which `synthesize-knowledge` doesn't yet write in a fixed form; they follow once it does.
+- **"New" until opened, per device**: the device keeps which discoveries were opened as 32-bit hashes of the report's path and the hypothesis, the last 500, never a note's or vault's name, which a discreet vault's must not leave on the device.
+- **The counts**: Me's "5 · ✦2" comes from the open callouts, the request the page makes with Open only on. The palette's "✦ {n} new discoveries" reads what Callouts or Me last read in the tab and doesn't ask itself: the answer reads every note, too much for every Ctrl+P.
+
 ---
 
 ## 12. Cross-cutting checklist

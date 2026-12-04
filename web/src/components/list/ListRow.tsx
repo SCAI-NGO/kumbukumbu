@@ -102,7 +102,18 @@ export function useRemoving() {
 export function TitleBlock({ item }: { item: DataItem }) {
   return (
     <div className="min-w-0 flex-1">
-      <p className={`truncate text-[15px] text-text${item.mono ? " font-mono" : ""}`}>{item.title}</p>
+      {item.href ? (
+        <Link
+          to={item.href.to}
+          replace={item.href.replace}
+          state={item.href.state}
+          className={`block min-w-0 break-words text-[15px] text-text hover:underline focus-visible:outline-2 focus-visible:outline-accent${item.mono ? " font-mono" : ""}`}
+        >
+          {item.title}
+        </Link>
+      ) : (
+        <p className={`truncate text-[15px] text-text${item.mono ? " font-mono" : ""}`}>{item.title}</p>
+      )}
       {item.detail && <div className="break-words text-[13px] text-text-body">{item.detail}</div>}
       {(item.meta || item.link) && (
         <p className="truncate text-[13px] text-muted">
@@ -127,6 +138,7 @@ export default function ListRow({ item, children }: { item: DataItem; children?:
   const { removing, setRemoving, removeRef } = useRemoving();
   return (
     <div className="flex min-h-14 flex-wrap items-center gap-3 px-3 py-2">
+      {item.lead}
       <ItemIcon icon={item.icon} />
       <TitleBlock item={item} />
       {children}

@@ -9,6 +9,7 @@ import { useSession } from "../state/session";
 import { fakeApi, json, renderApp, user } from "../test/app";
 import { FakeSocket } from "../test/socket";
 import type { CalloutItem, CalloutsView } from "./api";
+import { useSeen } from "./choice";
 
 beforeEach(() => {
   FakeSocket.all = [];
@@ -27,6 +28,7 @@ afterEach(() => {
   useOfflineMode.setState({ offline: false });
   localStorage.clear();
   sessionStorage.clear();
+  useSeen.setState({ seen: new Set() });
 });
 
 const callout = (path: string, line: number, type: string, title: string, extra: Partial<CalloutItem> = {}): CalloutItem => ({
@@ -36,6 +38,7 @@ const callout = (path: string, line: number, type: string, title: string, extra:
   fold: "",
   title,
   writer: null,
+  heading: null,
   ...extra,
 });
 
@@ -54,7 +57,7 @@ function api(rows: CalloutItem[] = all, extra: Partial<CalloutsView> = {}) {
   fakeApi({
     "GET /api/session": () => json(200, { user, previousSignInAt: null, discreet: { revealed: false, until: null } }),
     "GET /api/vaults": () => json(200, ["Home", "Skills", "Work"].map(vault)),
-    "GET /api/calendar/whats-on": () => json(200, { items: [], count: 0, overdue: false, vaults: [], couldntRead: 0, couldntReadVaults: [] }),
+    "GET /api/calendar/whats-on": () => json(200, { items: [], count: 0, overdue: false, vaults: [], couldntRead: 0, couldntReadVaults: [], today: "2026-11-13" }),
     "GET /api/callouts": (r) => {
       const q = new URL(r.url).searchParams;
       asked.push(q);
@@ -74,118 +77,170 @@ function api(rows: CalloutItem[] = all, extra: Partial<CalloutsView> = {}) {
     "GET /api/notes/*": (r) => json(200, { path: decodeURIComponent(new URL(r.url).pathname.slice("/api/notes".length)), content: "Text.", version: "v1", lastWriter: "Bob", lastWriteAt: new Date().toISOString() }),
     "GET /api/links/*": () => json(200, []),
   });
-  return { asked, last: () => asked.at(-1)! };
+  // The Me window asks for the open ones for its count, whatever the page asks.
+  return { asked, last: () => asked.at(-1)!, states: () => asked.map((q) => q.get("state")) };
 }
 
 const page = () => screen.findByRole("dialog", { name: "Me" });
-const rows = () => within(screen.getByRole("list", { name: "Callouts" })).getAllByRole("listitem");
-const pill = (name: RegExp) => within(screen.getByRole("group", { name: "Types" })).getByRole("button", { name });
-const status = (name: string) => within(screen.getByRole("group", { name: "Status" })).getByRole("button", { name });
+const list = () => screen.getByRole("region", { name: "Callouts" });
+const rows = () => within(list()).getAllByRole("listitem");
+const row = (name: string) => within(list()).getByRole("listitem", { name });
+const headings = () => within(list()).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+const chip = (name: string) => within(within(list()).getByRole("group", { name: "Filters" })).getByRole("button", { name });
+
+const conflict = callout("/Work/Plan (conflict Laptop 2026-10-27 10-15).md", 1, "warning", "Kumbu² conflict");
+const discovery = callout("/Work/Research/Fish oil, 2026-11-20.md", 9, "inferred", "", { heading: "Fish oil may help Raynaud's" });
+const answer = callout("/Work/Grill/Can.md", 14, "answer", "Because of the lid");
 
 describe("Callouts", () => {
-  it("opens on the open questions the first time, with a pill and count for every type", async () => {
-    const { last } = api();
+  it("is an inbox: what needs you, then what was discovered for you, then the rest for reference", async () => {
+    const { last } = api([tip, why, conflict, discovery, answer]);
     renderApp("/me/callouts");
     await page();
-    await waitFor(() => expect(rows()).toHaveLength(1));
-    expect(rows()[0]).toHaveTextContent("question");
-    expect(rows()[0]).toHaveTextContent("Why didn't the liquid evaporate?");
-    expect(rows()[0]).toHaveTextContent("Can · Work/Grill");
-    expect(last().getAll("type")).toEqual(["question"]);
+    await waitFor(() => expect(rows()).toHaveLength(5));
+    expect(headings()).toEqual(["Needs you", "✦ Discovered for youconnections your notes imply but never state", "For reference"]);
+    expect(within(within(list()).getByRole("group", { name: "Needs you" })).getAllByRole("listitem").map((r) => r.getAttribute("aria-label"))).toEqual([
+      "Why didn't the liquid evaporate?",
+      "Plan",
+    ]);
+    // Every type is asked for once: the types are chips on the page, open questions the server's.
+    expect(last().getAll("type")).toEqual([]);
     expect(last().get("state")).toBe("open");
-    expect(pill(/^question 2$/)).toHaveAttribute("aria-pressed", "true");
-    expect(pill(/^tip 1$/)).toHaveAttribute("aria-pressed", "false");
-    expect(status("Not answered")).toHaveAttribute("aria-pressed", "true");
+
+    // A conflict: the note it copies, where and when, Open both and Ask an agent….
+    const plan = row("Plan");
+    expect(plan).toHaveTextContent("Work · conflict copy 2026-10-27");
+    expect(plan.querySelector(".text-danger")).not.toBeNull();
+    expect(within(plan).getByRole("button", { name: "Open both" })).toBeInTheDocument();
+    expect(within(plan).getByRole("button", { name: "Ask an agent…" })).toBeInTheDocument();
+
+    // An open question: its pill and Ask an agent….
+    const question = row("Why didn't the liquid evaporate?");
+    expect(within(question).getByText("open")).toBeInTheDocument();
+    expect(within(question).getByRole("button", { name: "Ask an agent…" })).toBeInTheDocument();
+    expect(question).toHaveTextContent("Can · Work/Grill");
+
+    // A discovery: its hypothesis's heading, the report it stands in, new until opened.
+    const found = row("Fish oil may help Raynaud's");
+    expect(found).toHaveTextContent("in Fish oil, 2026-11-20 · Work/Research");
+    expect(within(found).getByText("new")).toBeInTheDocument();
+    expect(within(found).getByRole("button", { name: "Open" })).toBeInTheDocument();
+
+    // For reference: Open; another user's note says whose it is.
+    expect(within(row("Water in the morning")).getByRole("button", { name: "Open" })).toBeInTheDocument();
+    expect(row("Water in the morning")).toHaveTextContent("Alice");
   });
 
-  it("several types at once; the status only while question is on", async () => {
-    const { last } = api();
+  it("the types are chips with their counts, neutral until chosen, and none at 0", async () => {
+    api([tip, why, conflict, discovery]);
     renderApp("/me/callouts");
     await page();
-    await waitFor(() => expect(rows()).toHaveLength(1));
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    expect(within(within(list()).getByRole("group", { name: "Filters" })).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Discovery 1",
+      "Question 1",
+      "Sync conflict 1",
+      "Tip 1",
+    ]);
+    expect(chip("Question 1")).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(chip("Question 1"));
+    expect(rows().map((r) => r.getAttribute("aria-label"))).toEqual(["Why didn't the liquid evaporate?"]);
+    expect(screen.queryByRole("button", { name: /^Answer/ })).not.toBeInTheDocument();
+  });
 
-    await userEvent.click(pill(/^tip/));
-    await waitFor(() => expect(last().getAll("type")).toEqual(["question", "tip"]));
+  it("Open only, on at first, leaves answered questions out; off, they are for reference; the choice is kept on this device", async () => {
+    const { states } = api();
+    renderApp("/me/callouts");
+    await page();
     await waitFor(() => expect(rows()).toHaveLength(2));
-    expect(rows()[1]).toHaveTextContent("Water in the morning");
-    // Another user's note says whose it is.
-    expect(rows()[1]).toHaveTextContent("Alice");
+    const only = screen.getByRole("button", { name: "Open only" });
+    expect(only).toHaveAttribute("aria-pressed", "true");
 
-    await userEvent.click(pill(/^question/));
-    await waitFor(() => expect(last().getAll("type")).toEqual(["tip"]));
-    expect(screen.queryByRole("group", { name: "Status" })).not.toBeInTheDocument();
-  });
-
-  it("answered and both", async () => {
-    const { last } = api();
-    renderApp("/me/callouts");
-    await page();
-    await waitFor(() => expect(rows()).toHaveLength(1));
-
-    await userEvent.click(status("Answered"));
-    await waitFor(() => expect(last().get("state")).toBe("answered"));
-    await waitFor(() => expect(rows()[0]).toHaveTextContent("Which wood?"));
-    await userEvent.click(status("Both"));
-    await waitFor(() => expect(rows()).toHaveLength(2));
-  });
-
-  it("keeps the choice on this device", async () => {
-    api();
-    renderApp("/me/callouts");
-    await page();
-    await waitFor(() => expect(rows()).toHaveLength(1));
-    await userEvent.click(pill(/^tip/));
-    await userEvent.click(status("Both"));
-    expect(JSON.parse(localStorage.getItem("kumbu.callouts")!)).toEqual({ types: ["question", "tip"], state: "all" });
+    await userEvent.click(only);
+    await waitFor(() => expect(states()).toContain("all"));
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(within(within(list()).getByRole("group", { name: "For reference" })).getByRole("listitem", { name: "Which wood?" })).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("kumbu.callouts")!)).toEqual({ openOnly: false });
     cleanup();
 
-    const { last } = api();
+    const again = api();
     renderApp("/me/callouts");
     await page();
-    await waitFor(() => expect(last().getAll("type")).toEqual(["question", "tip"]));
-    expect(last().get("state")).toBe("all");
+    await waitFor(() => expect(again.states()).toContain("all"));
+    expect(screen.getByRole("button", { name: "Open only" })).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("a type chosen that no longer occurs keeps its pill", async () => {
-    localStorage.setItem("kumbu.callouts", JSON.stringify({ types: ["todo"], state: "open" }));
-    api();
+  it("a choice of the earlier filters starts with Open only", async () => {
+    localStorage.setItem("kumbu.callouts", JSON.stringify({ types: ["todo"], state: "all" }));
+    const { states } = api();
     renderApp("/me/callouts");
     await page();
-    await waitFor(() => expect(pill(/^todo 0$/)).toHaveAttribute("aria-pressed", "true"));
-    expect(screen.getByText("Nothing matches that.")).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("button", { name: "Show every type" }));
     await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(screen.getByRole("button", { name: "Open only" })).toHaveAttribute("aria-pressed", "true");
+    expect(states()).not.toContain("all");
   });
 
-  it("a tap opens the note at the callout's line", async () => {
+  it("a tap on the title opens the note at the callout's line", async () => {
     api();
     const router = renderApp("/me/callouts");
     await page();
-    await waitFor(() => expect(rows()).toHaveLength(1));
+    await waitFor(() => expect(rows()).toHaveLength(2));
 
-    await userEvent.click(within(rows()[0]).getByRole("link"));
+    await userEvent.click(within(row("Why didn't the liquid evaporate?")).getByRole("link"));
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Work/Grill/Can.md"));
     expect(router.state.location.state).toEqual({ line: 12 });
   });
 
-  it("no open question: says so and offers the answered ones and every type", async () => {
-    api([done, tip]);
-    renderApp("/me/callouts");
+  it("Open both shows the note and its conflict copy side by side", async () => {
+    api([conflict]);
+    const router = renderApp("/me/callouts");
     await page();
-    await waitFor(() => expect(screen.getByText("No open questions.")).toBeInTheDocument());
-
-    await userEvent.click(screen.getByRole("button", { name: "Show answered" }));
-    await waitFor(() => expect(rows()[0]).toHaveTextContent("Which wood?"));
+    await userEvent.click(await within(await screen.findByRole("listitem", { name: "Plan" })).findByRole("button", { name: "Open both" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Work/Plan.md"));
+    expect(router.state.location.search).toBe(`?beside=Work/${encodeURIComponent("Plan (conflict Laptop 2026-10-27 10-15).md")}`);
   });
 
-  it("nothing at all: says how a callout is written", async () => {
+  it("Ask an agent… gives the request to copy into an agent", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    api([why]);
+    renderApp("/me/callouts");
+    await page();
+    await userEvent.click(await within(await screen.findByRole("listitem", { name: "Why didn't the liquid evaporate?" })).findByRole("button", { name: "Ask an agent…" }));
+    const dialog = screen.getByRole("dialog", { name: "Ask an agent" });
+    expect(within(dialog).getByRole("textbox")).toHaveValue("Answer the open question in /Work/Grill/Can.md at line 12 with the answer-questions skill.");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Copy" }));
+    expect(writeText).toHaveBeenCalledWith("Answer the open question in /Work/Grill/Can.md at line 12 with the answer-questions skill.");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ask an agent" })).not.toBeInTheDocument());
+  });
+
+  it("the Me window counts what needs you and the new discoveries; a discovery opened is no longer new", async () => {
+    api([why, conflict, discovery, tip]);
+    const router = renderApp("/me/callouts");
+    const nav = within(await page()).getByRole("navigation", { name: "Me" });
+    await waitFor(() => expect(within(nav).getByRole("link", { name: /^Callouts/ })).toHaveTextContent("Callouts 2 · ✦1"));
+
+    await userEvent.click(within(row("Fish oil may help Raynaud's")).getByRole("button", { name: "Open" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Work/Research/Fish%20oil%2C%202026-11-20.md"));
+    expect(router.state.location.state).toEqual({ line: 9 });
+    // What is kept on the device names no note: a discreet vault's name must not reach it.
+    expect(localStorage.getItem("kumbu.discoveries.seen")).not.toMatch(/Fish|Work|Research/);
+    cleanup();
+
+    api([why, conflict, discovery, tip]);
+    renderApp("/me/callouts");
+    await page();
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    expect(within(row("Fish oil may help Raynaud's")).queryByText("new")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("navigation", { name: "Me" })).getByRole("link", { name: /^Callouts/ })).toHaveTextContent(/^Callouts 2$/);
+  });
+
+  it("with nothing waiting, says so", async () => {
     api([]);
     renderApp("/me/callouts");
     await page();
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Write > [!question] … in a note, and it shows up here."));
-    expect(screen.queryByRole("group", { name: "Types" })).toBeInTheDocument();
+    expect(await screen.findByText("Nothing waiting for you.")).toBeInTheDocument();
   });
 
   it("lists the lines that lack their '>' apart", async () => {
@@ -202,11 +257,11 @@ describe("Callouts", () => {
     api();
     renderApp("/me/callouts");
     await page();
-    await waitFor(() => expect(rows()).toHaveLength(1));
+    await waitFor(() => expect(rows()).toHaveLength(2));
 
     act(() => useOfflineMode.setState({ offline: true }));
 
     expect(await screen.findByText("Callouts need a connection. They're back when you are.")).toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: "Callouts" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Callouts" })).not.toBeInTheDocument();
   });
 });

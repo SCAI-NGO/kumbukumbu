@@ -298,7 +298,7 @@ describe("a vault marked discreet in another session", () => {
   /** What's on with one entry of each of `vaults`, and the count to go with it. */
   const whatsOn = (...vaults: string[]) => {
     const items = vaults.map((v) => entryView("a", { path: `/${v}/a.md`, vault: v }));
-    return { items, count: items.length, overdue: false, vaults: vaults.map((vault) => ({ vault, count: 1, overdue: false })), couldntRead: 0, couldntReadVaults: [] };
+    return { items, count: items.length, overdue: false, vaults: vaults.map((vault) => ({ vault, count: 1, overdue: false })), couldntRead: 0, couldntReadVaults: [], today: "2026-11-13" };
   };
 
   /** A tab whose What's on answers `whatsOn("Work")` once `at.hold` lets it, with What's on and its count of both vaults in. */

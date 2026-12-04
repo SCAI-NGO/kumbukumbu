@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { Pencil } from "lucide-react";
+import { MemoryRouter } from "react-router-dom";
 import ListView from "./ListView";
 import type { DataItem } from "./items";
 
@@ -180,6 +181,39 @@ describe("ListView", () => {
       expect(onOpen).toHaveBeenLastCalledWith(expect.objectContaining({ id: "bob" }));
       expect(onSelect).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it("puts a row's lead before its title, and a title with a link wraps by words instead of being cut", () => {
+    render(
+      <MemoryRouter>
+        <ListView title="On" things="entries" items={[item("A long title", { lead: <span>14:00</span>, href: { to: "/notes/Work/A.md" } }), item("Plain")]} empty="" />
+      </MemoryRouter>,
+    );
+    const row = screen.getByRole("listitem", { name: "A long title" });
+    expect(row).toHaveTextContent(/^14:00A long title$/);
+    const link = within(row).getByRole("link", { name: "A long title" });
+    expect(link).toHaveAttribute("href", "/notes/Work/A.md");
+    expect(link).toHaveClass("min-w-0", "break-words");
+    expect(link).not.toHaveClass("truncate");
+    expect(within(screen.getByRole("listitem", { name: "Plain" })).getByText("Plain")).toHaveClass("truncate");
+  });
+
+  it("heads a section as the caller says, and labels the tag chips as it says", async () => {
+    render(
+      <ListView
+        title="Callouts"
+        things="callouts"
+        items={[item("a", { group: "Overdue", tags: ["Question"] }), item("b", { group: "Today", tags: ["Warning"] })]}
+        empty=""
+        groupHeading={(group) => (group === "Overdue" ? <span className="text-danger">{group}</span> : group)}
+        tagLabel={(tag) => `• ${tag}`}
+      />,
+    );
+    expect(screen.getByRole("heading", { level: 3, name: "Overdue" }).firstElementChild).toHaveClass("text-danger");
+    expect(screen.getByRole("heading", { level: 3, name: "Today" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "• Question 1" }));
+    expect(rows()).toEqual(["a"]);
+    expect(screen.queryByRole("button", { name: /#/ })).not.toBeInTheDocument();
   });
 
   it("leaves the search to the caller when it asks the server", async () => {

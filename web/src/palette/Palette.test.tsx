@@ -216,6 +216,17 @@ describe("the empty palette", () => {
     expect(within(palette()).queryByText("Star anything here to keep it on top.")).not.toBeInTheDocument();
   });
 
+  it("names the new discoveries at the top, from what Callouts last read, and leads there (spec §11.12)", async () => {
+    signedInApi();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const found = (heading: string) => ({ path: "/Work/Report.md", line: 3, type: "inferred", fold: "", title: "", writer: null, heading });
+    queryClient.setQueryData(["callouts", "open"], { callouts: [found("A"), found("B")], near: [], types: {}, more: 0 });
+    const router = await openPalette(undefined, queryClient);
+    await waitFor(() => expect(inGroup("Go to")).toEqual(["✦ 2 new discoveries, Me", "What's on, Me", "Recent changes, Open", "Settings"]));
+    await userEvent.click(within(palette()).getByRole("option", { name: "✦ 2 new discoveries, Me" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/me/callouts"));
+  });
+
   it("all of the top level is reachable with the arrows", async () => {
     signedInApi();
     await openPalette();

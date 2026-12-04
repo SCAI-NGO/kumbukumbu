@@ -37,6 +37,8 @@ export type EntryView = {
   spans: boolean;
   /** The board's one archivable column ("Done"), for a card. */
   boardAction: string | null;
+  /** The note's tags without '#', its flag left out: What's on's chips. */
+  tags?: string[];
 };
 export type CouldntReadView = { path: string; title: string; plain: string; readable: Record<string, string> };
 export type DayView = { day: string; entries: EntryView[]; alsoOngoing: EntryView[] };
@@ -50,9 +52,9 @@ export type VaultCountView = { vault: string; count: number; overdue: boolean };
 /**
  * What's on over every vault the session shows (spec §5, §8): `items` overdue first, then ongoing, then upcoming
  * (empty for the badge); `count` and `overdue` are the badge's; `couldntRead` counts the dates that couldn't be read,
- * in `couldntReadVaults`.
+ * in `couldntReadVaults`; `today` the person's day in her zone, by which the agenda groups its days.
  */
-export type WhatsOnView = { items: EntryView[]; count: number; overdue: boolean; vaults: VaultCountView[]; couldntRead: number; couldntReadVaults: string[] };
+export type WhatsOnView = { items: EntryView[]; count: number; overdue: boolean; vaults: VaultCountView[]; couldntRead: number; couldntReadVaults: string[]; today: string };
 
 export type SetEntryRequest = {
   path: string;
@@ -94,11 +96,11 @@ export function useCalendar(vault: string, range: CalendarRange, tag?: string) {
   });
 }
 
-/** What's on, narrowed to a tag if given. */
-export function useWhatsOn(tag?: string) {
+/** What's on; its tags are chips on the page (UX package spec §11.12), so it is asked for whole. */
+export function useWhatsOn() {
   return useQuery({
-    queryKey: ["whats-on", "items", tag ?? null],
-    queryFn: () => call(untyped.GET<WhatsOnView>("/api/calendar/whats-on", { params: { query: tag ? { tag } : {} } })),
+    queryKey: ["whats-on", "items"],
+    queryFn: () => call(untyped.GET<WhatsOnView>("/api/calendar/whats-on", { params: {} })),
     retry: false,
   });
 }

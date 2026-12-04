@@ -124,7 +124,7 @@ describe("PinDialog", () => {
   it("asks What's on and its count again once they are shown", async () => {
     fakeApi({ "POST /api/account/discreet/reveal": () => revealed(null) });
     const { dialog, onClose, queryClient } = renderDialog();
-    queryClient.setQueryData(["whats-on", "count"], { items: [], count: 1, overdue: false, vaults: [], couldntRead: 0, couldntReadVaults: [] });
+    queryClient.setQueryData(["whats-on", "count"], { items: [], count: 1, overdue: false, vaults: [], couldntRead: 0, couldntReadVaults: [], today: "2026-11-13" });
     await enter(dialog, "1234");
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(queryClient.getQueryState(["whats-on", "count"])?.isInvalidated).toBe(true);

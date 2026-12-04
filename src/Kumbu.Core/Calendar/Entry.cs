@@ -17,6 +17,9 @@ public sealed record Entry(VaultPath Path, string Title, EntryKind Kind, Calenda
 {
     public string Vault => Path.Segments[0];
 
+    /// <summary>The note's tags without '#', once each, its flag left out.</summary>
+    public IReadOnlyList<string> Tags { get; init; } = [];
+
     /// <summary>Whether the entry covers more than one day: a week, or an <c>until</c> on another day than <c>when</c>.</summary>
     public bool Spans => When.Kind == TimeKind.Week || (Until is { } until && until.LastDay != When.FirstDay);
 }

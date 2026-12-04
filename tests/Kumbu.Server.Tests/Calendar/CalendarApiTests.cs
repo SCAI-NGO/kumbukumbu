@@ -168,6 +168,21 @@ public sealed class CalendarApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Whats_on_names_the_callers_today_and_each_entrys_tags_without_its_flag()
+    {
+        var alice = await NewAsync(Api, vault: "Work");
+        await alice.CreateAsync("Report.md", "---\nwhen: 2037-11-11\ntags: [kumbu]\n---\nWeekly #kumbu/report #flag/red #kumbu\n");
+        await alice.CreateAsync("Lunch.md", "---\nwhen: 2037-11-11\n---\nWith Bob\n");
+
+        var whatsOn = await GetOkAsync(alice, "/api/calendar/whats-on");
+
+        Assert.Equal("2037-11-11", S(whatsOn, "today"));
+        var items = whatsOn["items"]!.AsArray();
+        Assert.Equal(["kumbu", "kumbu/report"], items.Single(i => S(i, "title") == "Report")!["tags"]!.AsArray().Select(t => t!.GetValue<string>()));
+        Assert.Empty(items.Single(i => S(i, "title") == "Lunch")!["tags"]!.AsArray());
+    }
+
+    [Fact]
     public async Task Whats_on_covers_every_vault_and_counts_per_vault()
     {
         var alice = await NewAsync(Api, vault: "Work");

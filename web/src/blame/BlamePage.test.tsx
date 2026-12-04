@@ -92,7 +92,7 @@ function api(answer: () => Response | Promise<Response>, at = { names: ["Work"] 
     "GET /api/session": () => json(200, { user, previousSignInAt: null }),
     "GET /api/vaults": () => json(200, at.names.map(vault)),
     "POST /api/ws-ticket": () => json(200, { ticket: "t1", expiresAt: "2026-11-17T10:00:30Z" }),
-    "GET /api/calendar/whats-on": () => json(200, { items: [], count: 0, overdue: false, vaults: [], couldntRead: 0, couldntReadVaults: [] }),
+    "GET /api/calendar/whats-on": () => json(200, { items: [], count: 0, overdue: false, vaults: [], couldntRead: 0, couldntReadVaults: [], today: "2026-11-13" }),
     "GET /api/blame/*": answer,
     "GET /api/embeddings": () => json(200, []),
     "GET /api/vaults/*": (r) => {

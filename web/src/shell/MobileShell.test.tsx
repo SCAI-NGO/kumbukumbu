@@ -827,7 +827,7 @@ describe("the shell", () => {
 
 describe("the calendar in the phone's dock", () => {
   const whatsOn = (count: number, overdue: boolean) => ({
-    "GET /api/calendar/whats-on": () => json(200, { items: [], count, overdue, vaults: [{ vault: "Work", count, overdue }], couldntRead: 0, couldntReadVaults: [] }),
+    "GET /api/calendar/whats-on": () => json(200, { items: [], count, overdue, vaults: [{ vault: "Work", count, overdue }], couldntRead: 0, couldntReadVaults: [], today: "2026-11-13" }),
   });
   const dock = () => screen.getByRole("navigation", { name: "Vault actions" });
 

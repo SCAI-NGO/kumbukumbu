@@ -2,14 +2,16 @@
 using Kumbu.Core.Callouts;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
+using Kumbu.Core.Sections;
 using Kumbu.Core.Sh;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Kumbu.Server.Api;
 
 /// <summary>A callout, its <c>line</c> 1-based as <c>sh callouts</c> prints it; <c>writer</c> the name of the user who last
-/// wrote its note in a shared vault when that isn't the caller, else null.</summary>
-public sealed record CalloutView(string Path, int Line, string Type, string Fold, string Title, string? Writer);
+/// wrote its note in a shared vault when that isn't the caller, else null; <c>heading</c> the heading it stands under, if
+/// any: a discovery's hypothesis (UX package spec §11.12).</summary>
+public sealed record CalloutView(string Path, int Line, string Type, string Fold, string Title, string? Writer, string? Heading);
 
 /// <summary>The callouts asked for, by note (most recently written first) and line; <c>near</c> the lines that lack their
 /// '>'; <c>types</c> how many callouts of each type there are, whatever was asked; <c>more</c> how many were left out.</summary>
@@ -36,8 +38,8 @@ public static class CalloutsApi
         var types = new HashSet<string>((type ?? []).Select(t => t.ToLowerInvariant()), StringComparer.Ordinal);
 
         var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        var found = new List<(StoredNote Note, Callout Callout)>();
-        var near = new List<(StoredNote Note, Callout Callout)>();
+        var found = new List<(StoredNote Note, Callout Callout, string? Heading)>();
+        var near = new List<(StoredNote Note, Callout Callout, string? Heading)>();
         foreach (var vault in await store.ListVaultsAsync(ct))
         {
             foreach (var path in await store.ListNotesUnderAsync(VaultPath.Root.Child(vault), ct))
@@ -45,27 +47,30 @@ public static class CalloutsApi
                 if (ArchiveFolder.Contains(path)) continue;
                 // One gone in between is left out.
                 if (await store.GetAsync(path, ct) is not { } note) continue;
-                var (callouts, nearly) = CalloutReader.Read(Lines.Split(note.Content));
+                var lines = Lines.Split(note.Content);
+                var (callouts, nearly) = CalloutReader.Read(lines);
+                var headings = callouts.Count > 0 ? Outline.Parse(lines) : [];
+                string? Under(Callout c) => headings.LastOrDefault(h => h.Line < c.Line)?.Text;
                 foreach (var c in callouts)
                 {
                     counts[c.Type] = counts.GetValueOrDefault(c.Type) + 1;
-                    if (Keeps(c, types, state)) found.Add((note, c));
+                    if (Keeps(c, types, state)) found.Add((note, c, Under(c)));
                 }
 
-                near.AddRange(nearly.Where(c => types.Count == 0 || types.Contains(c.Type)).Select(c => (note, c)));
+                near.AddRange(nearly.Where(c => types.Count == 0 || types.Contains(c.Type)).Select(c => (note, c, (string?)null)));
             }
         }
 
         var shared = new Dictionary<string, bool>(StringComparer.Ordinal);
-        async Task<CalloutView> ViewAsync((StoredNote Note, Callout Callout) row)
+        async Task<CalloutView> ViewAsync((StoredNote Note, Callout Callout, string? Heading) row)
         {
-            var (note, c) = row;
+            var (note, c, heading) = row;
             var vault = note.Path.Segments[0];
             if (!shared.TryGetValue(vault, out var isShared)) shared[vault] = isShared = (await store.VaultInfoAsync(vault, ct))?.Shared == true;
             var writer = isShared && !await labels.IsOwnAsync(vault, note.Ref, ct)
                 ? (await labels.RenderAsync(vault, Writers.Identity(note.LastWriter), note.Ref, ct)).Display
                 : null;
-            return new CalloutView(note.Path.Value, c.Line + 1, c.Type, c.Fold, c.Title, writer);
+            return new CalloutView(note.Path.Value, c.Line + 1, c.Type, c.Fold, c.Title, writer, heading);
         }
 
         var ordered = found.OrderByDescending(r => r.Note.LastWriteAt).ThenBy(r => r.Note.Path.Value, TextOrder.Default).ThenBy(r => r.Callout.Line).ToList();

@@ -6,7 +6,7 @@ import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
 import { fakeApi, json, renderApp, user } from "../test/app";
 
-const nothingOn = { items: [], count: 0, overdue: false, vaults: [], couldntRead: 0, couldntReadVaults: [] };
+const nothingOn = { items: [], count: 0, overdue: false, vaults: [], couldntRead: 0, couldntReadVaults: [], today: "2026-11-13" };
 
 function api(publishEnabled = true) {
   return fakeApi({
