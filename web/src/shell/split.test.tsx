@@ -730,10 +730,10 @@ describe("a vault going from under a pane", () => {
     await u.click(within(within(pane("right")).getByRole("group", { name: "This note" })).getByText("c"));
     await u.click(await within(sidebar()).findByRole("button", { name: "Actions for Home" }));
     await u.click(screen.getByRole("menuitem", { name: "Delete vault…" }));
-    const dialog = screen.getByRole("alertdialog", { name: "Delete Home?" });
+    const dialog = screen.getByRole("alertdialog", { name: "Delete Home forever?" });
     await u.type(within(dialog).getByLabelText("Type Home to confirm"), "Home");
     await u.type(within(dialog).getByLabelText("Your password"), "my password, long");
-    await u.click(within(dialog).getByRole("button", { name: "Delete vault" }));
+    await u.click(within(dialog).getByRole("button", { name: "Delete Home" }));
     await waitFor(() => expect(at(router)).toBe("/notes/Work/a.md"));
     expect(gone).toEqual(["Home"]);
     expect(panes()).toEqual(["/Work/a.md", null]);

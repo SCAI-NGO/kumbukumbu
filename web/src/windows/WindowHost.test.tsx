@@ -260,10 +260,10 @@ describe("a window over the notes", () => {
     const section = await screen.findByRole("region", { name: "Vaults" }, { timeout: 5_000 });
 
     await userEvent.click(await within(section).findByRole("button", { name: "Delete Diary" }));
-    const dialog = screen.getByRole("alertdialog", { name: "Delete Diary?" });
+    const dialog = screen.getByRole("alertdialog", { name: "Delete Diary forever?" });
     await userEvent.type(within(dialog).getByLabelText("Type Diary to confirm"), "Diary");
     await userEvent.type(within(dialog).getByLabelText("Your password"), "my password, long");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Delete vault" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete Diary" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(router.state.location.pathname).toBe("/settings/vaults");
 

@@ -178,6 +178,15 @@ Keep the existing copy. Changes:
 - Button "Delete {vault}": neutral grey while disabled, red with white text once the name matches and the password isn't empty. Never the accent.
 - Default focus: Cancel.
 
+### Decisions in the build (PR 12)
+
+- **A dialog of its own**, not `ConfirmTyped` with options: twelve other confirmations use that one, and none needs the impact box, the escape hatch, the case-sensitive match or the field order turned round. Keeping them apart keeps both simple.
+- **The counts come from what the web app already asks**: the tree (notes, and every other file as a file), the trash's entries, the checkpoints, and the vault's access list for the members. No new endpoint. A count not yet answered reads "…"; a failed one stays "…" rather than holding the dialog up.
+- **Members means access now**: the active memberships by their names. An invitation not taken up loses nothing; keys, apps and shares are the API key sentence's, as before. With no member, the line isn't there.
+- **Export as ZIP… takes the dialog's place** and Cancel or the export brings the question back, as it was typed: one dialog at a time, no stacking.
+- **Case-sensitive, red once it can't match:** what is typed is red as soon as it is no beginning of the name (`Dav` is fine, `Davt` isn't). The server's check is unchanged; the stricter one is the dialog's.
+- **Cancel's focus wins over iOS's keyboard.** The field was focused for iOS to raise the keyboard at once; for a step that can't be undone, the safe default comes first, and one tap on the field raises it.
+
 ---
 
 ## 6. Share dialog
