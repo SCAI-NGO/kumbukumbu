@@ -52,7 +52,7 @@ Bob has write and Carol read.
 19. As Bob: on the board, add and move a card. *Expected:* works. Rename a column, and open `Board/Board.md`. *Expected:* in Read mode it shows an **Open the board** link, which leads back to the board. Go to Write mode. *Expected:* the rename and Write mode are refused, with the sentence that only those who may maintain can change the board's columns.
 20. As Bob: make a checkpoint. *Expected:* refused for the same reason.
 21. As Alice: raise Bob to maintain. *Expected:* the password is asked, every time, even within the password window, and maintain stands in the warning colour. As Bob, without reloading: renaming the column and the checkpoint now work.
-22. As Alice: lower Bob to write. *Expected:* no password, lowering never asks. As Bob: the next attempt is refused. The vault's activity says Alice changed his role, among the other rows and in time order. In Settings, "Shared vaults", Bob's own events say so too.
+22. As Alice: lower Bob to write. *Expected:* no password, lowering never asks. As Bob: the next attempt is refused. The vault's activity says Alice changed his role, among the other rows and in time order. In Me › Access history, Bob's own events say so too, and Alice's say she changed his role.
 23. As a member: vault menu. *Expected:* **Shared with you…** with role, owner and provider; no Share, no access list, no member list, no re-encrypt, no delete.
 24. As Bob: rename `Garten Alice` to `Beet`, through **Your name for this vault…** in the vault popout. *Expected:* only Bob's name changes. Alice and Carol keep theirs.
 

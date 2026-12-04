@@ -3,7 +3,7 @@
 // within the budget, and the choice sealed and shared by the copy's tabs.
 import { describe, expect, test, vi } from "vitest";
 import { SyncEngine } from "../src/engine/engine";
-import { DEFAULT_CHOICE, evictions, forget, isKept, mirrors, wanted, type OfflineChoice } from "../src/store/choice";
+import { DEFAULT_CHOICE, evictions, forget, isKept, mirrors, wanted, without, type OfflineChoice } from "../src/store/choice";
 import { IDLE_MS, MirrorCopies, type SealedMirror } from "../src/store/mirror";
 import { SMALL_ATTACHMENT_BYTES, type VaultMirror } from "../src/store/vault";
 import { FakeServer } from "./fakes/fakeServer";
@@ -46,6 +46,14 @@ describe("the choice", () => {
     const some: OfflineChoice = { ...DEFAULT_CHOICE, all: false, vaults: ["a"] };
     expect(mirrors(some, "a")).toBe(true);
     expect(mirrors(some, "b")).toBe(false);
+  });
+
+  test("with Keep new vaults, every vault but those left out one by one; a vault gone for good leaves the list", () => {
+    const most: OfflineChoice = { ...DEFAULT_CHOICE, all: true, except: ["a"] };
+    expect(mirrors(most, "a")).toBe(false);
+    expect(mirrors(most, "new")).toBe(true);
+    expect(without(most, "a").except).toEqual([]);
+    expect(without(most, "b")).toBe(most);
   });
 
   test("keeps a folder's paths below it, not a sibling of a similar name; '' keeps the whole vault", () => {

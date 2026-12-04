@@ -82,6 +82,11 @@ public static class VaultEvents
 
     private static readonly HashSet<string> VaultWide = [ProviderChanged, RekeyFinished, ClosingStarted, OwnerInactive];
 
+    /// <summary>The kinds of her own vaults' events an owner's access history shows (UX package spec §11.6): who came in,
+    /// whose role changed, who was removed or left. Not the invitations she made, withdrew or declined, which gave nobody
+    /// access, nor the vault's other events, which are its activity's.</summary>
+    private static readonly HashSet<string> OwnerAccessKinds = [InvitationAccepted, InvitationConfirmed, RoleChanged, MembershipRevoked, MembershipLeft];
+
     /// <summary>Whether events of <paramref name="kind"/> belong to the vault rather than to one membership.</summary>
     public static bool IsVaultWide(string kind) => VaultWide.Contains(kind);
 
@@ -197,6 +202,28 @@ public static class VaultEvents
             var alias = aliases.GetValueOrDefault(e.Vault);
             var keysEnded = KeysEnded(e, mine.Where(m => m.Vault == e.Vault && m.Status == MembershipStatus.Active).Select(m => m.Id));
             result.Add((e, alias, TextFor(e.Kind, toOwner: false, shown, alias ?? "a vault shared with you", e.Role, e.Until, keysEnded)));
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// The access events of the owner's own vaults in <paramref name="owned"/> (<see cref="OwnerAccessKinds"/>), with her
+    /// texts, newest first, at most 100: her side of Me › Access history, each named by her vault's name.
+    /// </summary>
+    internal static async Task<IReadOnlyList<(VaultEventDocument Event, string Vault, string Text)>> OfOwnerAccessAsync(
+        IMongoDatabase db, IReadOnlyCollection<VaultAccess> owned, Func<string, CancellationToken, Task<string?>> displayName, CancellationToken ct)
+    {
+        if (owned.Count == 0) return [];
+        var f = Builders<VaultEventDocument>.Filter;
+        var events = await Docs(db).Find(f.In(e => e.Vault, owned.Select(a => a.Id)) & f.In(e => e.Kind, OwnerAccessKinds))
+            .SortByDescending(e => e.At).ThenByDescending(e => e.Id).Limit(100).ToListAsync(ct);
+        var texts = owned.ToDictionary(a => a.Id, a => (a.Name, Texts: new EventTexts(db, a, displayName)), StringComparer.Ordinal);
+        var result = new List<(VaultEventDocument, string, string)>();
+        foreach (var e in events)
+        {
+            var (name, of) = texts[e.Vault];
+            result.Add((e, name, await of.TextAsync(e, ct)));
         }
 
         return result;
