@@ -181,7 +181,8 @@ public sealed class UnlockedVault
             // Built from what this build holds: a writer's ExtractOf may replace the field meanwhile.
             var held = extracts.ToImmutable();
             Extracts = held;
-            var graph = LinkGraph.Build(Name, held.ToImmutableDictionary(e => e.Key, e => e.Value.Extract), [.. attachments.Keys], ct);
+            // Without the folders' markers (ADR 0072): no link leads to one.
+            var graph = LinkGraph.Build(Name, held.ToImmutableDictionary(e => e.Key, e => e.Value.Extract), [.. attachments.Keys.Where(p => !Kumbu.Core.Attachments.FolderMarker.Is(p))], ct);
             if (_graph is not { } previous || !graph.SameAs(previous.Graph)) _graphCounter++;
             graph = graph.WithVersion($"{_graphEpoch}.{_graphCounter}");
             _graph = (graph, notes, attachments);

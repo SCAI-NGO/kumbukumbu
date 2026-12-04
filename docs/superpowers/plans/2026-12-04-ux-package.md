@@ -9,10 +9,12 @@ Spec: [`2026-12-04-ux-package-design.md`](../specs/2026-12-04-ux-package-design.
 5. **Folder menu** (§2), as the registry's folder scope. Copy file path; Move to trash with the count, the inline confirmation and Undo; a folder in the trash as one entry, restored as a whole.
 6. **Vault menu** (§3), as the registry's vault scope. The fixed blocks; the toolbar's overflow by priority; the clock opens the History hub.
 7. **Palette with levels** (§9.2–9.4). The scope stack with breadcrumbs, Shift+F10 at the note's level, title search with "Elsewhere".
-8. **History hub** (§4). Changes, Activity, Checkpoints, Trash, Fetch log in one window; the Trash tab as rows.
-9. **Recent changes, global** (§7), and the bottom bar.
-10. **Delete vault dialog** (§5).
-11. **Share dialog** (§6).
-12. **Settings › Access** and the unified new-access dialog (§8).
+8. **Lists** (§10). `DataItem`, `ListRow`, `ListView` (search, automatic tag filters, collapsed history, paging) and the table variant.
+9. **Lists migrated** (§10.5): Admin › Users as a table, Admin › Invitations, Me › Published, Settings › Fetching.
+10. **History hub** (§4), on `ListView`. Changes, Activity, Checkpoints, Trash, Fetch log in one window; the Trash tab as rows.
+11. **Recent changes, global** (§7), on `ListView`, and the bottom bar.
+12. **Delete vault dialog** (§5).
+13. **Share dialog** (§6), on `ListView`.
+14. **Settings › Access** (§8), on `ListView`, and the unified new-access dialog.
 
 Each pull request adds its entry to the version's changelog in Kumbu² the day it merges.

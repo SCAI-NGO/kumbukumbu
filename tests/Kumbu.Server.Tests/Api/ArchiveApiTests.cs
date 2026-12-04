@@ -86,7 +86,6 @@ public sealed class ArchiveApiTests(KumbuAppFactory app) : IAsyncDisposable
         await user.CreateAsync("Inbox/plan.md", "# Plan\n");
         await user.CreateAsync("_archive/Inbox/old plan 2026-11-08 213005.md", "# Old plan\n");
         await user.CreateFileAsync("_archive/Inbox/shot 2026-11-08 213005.png", Png);
-        await user.CreateFileAsync("_archive/.vaultkeep", []);
         // Only the vault's own archive: one deeper down is an ordinary folder.
         await user.CreateAsync("Inbox/_archive/kept.md", "kept\n");
 
@@ -123,8 +122,6 @@ public sealed class ArchiveApiTests(KumbuAppFactory app) : IAsyncDisposable
         await user.CreateAsync("_archive/Manual 2026-11-09 080000/Overview.md", "# Manual\n");
         // Inside a stamped folder, a stamped name is the folder's, not an item of its own.
         await user.CreateAsync("_archive/Manual 2026-11-09 080000/old 2026-01-01 000000.md", "old\n");
-        await user.CreateFileAsync("_archive/Manual 2026-11-09 080000/.vaultkeep", []);
-        await user.CreateFileAsync("_archive/.vaultkeep", []);
         await user.CreateAsync("_archive/Inbox/loose.md", "put here by hand\n");
 
         var archive = await ArchiveAsync(user);

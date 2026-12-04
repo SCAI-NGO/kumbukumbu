@@ -20,6 +20,9 @@ These are the rules behind every change below. When something in this spec is am
 8. **Several doors, one room.** A menu entry may open a larger surface (Settings, History hub) directly at the relevant tab, with the current context preselected.
 9. **Accent colour is for the primary action only.** Selected tabs, segmented controls and filter chips use a neutral raised state, not the accent. *(Applied in the surfaces this package touches; a global sweep can follow.)*
 10. **Same vocabulary everywhere.** Access levels are **Read · Write · Maintain** in Share, Access, keys, apps and WebDAV alike. "Write" implies read.
+11. **What needs doing comes first.** In every list, actionable items (open invitations, changed published copies, people waiting for confirmation) are on top; finished history is collapsed ("28 used · 3 expired ›").
+12. **No empty filters.** A filter or status chip with 0 entries is not shown.
+13. **Status only when it says something.** If every item is "Active", no item shows "Active"; a status pill appears for the exceptions.
 
 ---
 
@@ -47,7 +50,7 @@ Move to trash                  Del          (red)
 - **Flag swatch row** replaces the Flag modal as the primary way to flag: six colour swatches (Red, Green, Blue, Purple, Yellow, White), divider, Done (✓) and Important (!), divider, No flag (⊘). One click sets the flag and closes the menu; the current flag shows a ring. Hit target ≥ 24 px per swatch; `aria-label` and tooltip with the flag name. The Flag dialog stays as a keyboard fallback; in it, the current flag is marked with a check, not with the focus background. Digits 1–8 select.
 - **Publishing**: the toggle label is dynamic: "Prevent publishing" (eye-off icon) when publishable, "Allow publishing" (eye icon) when not. When unpublishable, "Publish…" is disabled, shows a lock icon at the right and the tooltip "This note is marked as unpublishable"; no "(unpublishable)" suffix.
 - **Move to trash** replaces "Delete note". No confirmation; a toast "“{name}” moved to trash · Undo" for about 6 s.
-- Shortcut hints right-aligned in mono, muted, only for keys Kumbu² binds (§11).
+- Shortcut hints right-aligned in mono, muted, only for keys Kumbu² binds (§12).
 
 Acceptance: five blocks with dividers in this order; flagging from the menu takes one click, the current flag visible as a ring in the menu and as an icon in the tree; the unpublishable state shows in the menu label, the disabled Publish with its lock, and eye-off in the tree; Move to trash has no dialog and its Undo restores the note in place.
 
@@ -71,11 +74,11 @@ Move to trash         empty                 (empty, red, no ellipsis)
 ```
 
 - **Copy file path** added: the address agents use.
-- **Move to trash**: the entry shows the count in muted text, `{n} files` or `empty`, the same number the tree shows next to the folder (§11.3).
+- **Move to trash**: the entry shows the count in muted text, `{n} files` or `empty`, the same number the tree shows next to the folder (§12.3).
   - Empty folder: no confirmation, straight to the trash, Undo toast.
   - Non-empty folder: inline confirmation inside the menu: title "Move “{folder}” to trash?", breakdown "{a} notes, {b} attachments{, c subfolders}", buttons "Cancel" and a red "Move {n} files to trash". After it, the toast "“{folder}” and {n} files moved to trash · Undo".
   - In the trash the folder is **one entry**; restoring it restores the whole subtree.
-- **Folder unpublishable** applies to everything inside, notes added later included (§11.2).
+- **Folder unpublishable** applies to everything inside, notes added later included (§12.2).
 
 ### Folder lifecycle — data model
 
@@ -255,11 +258,86 @@ Kumbu²                          ← Ctrl+P opens here (top level)
 - [ ] Every entry of the §1–3 menus is in the palette with the same label and shortcut
 - [ ] The note level's history entry reads "Note history…"
 
-**Decisions (2026-12-04).** The registry comes before the folder and vault menus, so those are built as its views from the start; the note menu of §1 (built first) becomes its note scope. The folder level in the stack (Vault › Folder › Note) is optional and left out of 0.9.0. Shortcuts follow §11.1: only keys Kumbu² binds are shown.
+**Decisions (2026-12-04).** The registry comes before the folder and vault menus, so those are built as its views from the start; the note menu of §1 (built first) becomes its note scope. The folder level in the stack (Vault › Folder › Note) is optional and left out of 0.9.0. Shortcuts follow §12.1: only keys Kumbu² binds are shown.
 
 ---
 
-## 10. Cross-cutting checklist
+## 10. Lists: one building block for every list
+
+**Rule:** every list in Kumbu² is built from the same two components, `ListView` and `ListRow`, over one `DataItem` shape. Lists are migrated to them, not restyled one by one.
+
+### 10.1 DataItem
+
+```ts
+interface DataItem {
+  id: string;
+  icon?: IconName | { avatar: string };   // an icon, or an initial
+  title: string;                           // the thing's own name, never a path
+  meta?: string;                           // one muted line: path, dates, counts, who
+  status?: { label: string; tone: "neutral" | "warn" | "danger" | "ok" };  // only when it says something (§0.13)
+  primaryAction?: Action;                  // the one action people come for
+  actions?: Action[];                      // everything else, in the "⋯" menu (from the command registry, §9)
+  tags?: string[];
+  group?: string;                          // a section header (a vault's name, say)
+  archived?: boolean;                      // into the collapsed history section (§0.11)
+  searchText?: string;                     // more to search; title, meta and tags always are
+  sortKeys?: Record<string, string | number>;
+}
+```
+
+### 10.2 ListRow
+
+```
+[icon/avatar]  Title                       [status pill]  [primary action]  [⋯]
+               muted meta line
+```
+
+- One row per item: no cards, no buttons stacked under the item.
+- The primary action is an accent button when it is *the* thing to do now ("Update copy"), a ghost button otherwise ("Copy link").
+- Destructive actions live in "⋯" (or as a quiet icon) and confirm **inline in the row**, with the consequence spelled out (Share §6, Fetching below).
+
+### 10.3 ListView
+
+Top to bottom:
+
+1. **Header:** the list's title, its count, the page's primary action at normal width ("Invite…", "Add a site…"); never a full-width button.
+2. **Search, always.** Its placeholder names the things ("Search users"); `/` focuses it. It searches title, meta, tags and `searchText`, ranked as in §9.4 (title first). Small lists filter in the browser; large ones (users, notes) ask the server, with the same UI.
+3. **Filters:** status filters only with at least one item (§0.12). **Tag filters appear by themselves when any item has tags**: one chip per tag with its count, several at once; tags combine with OR, and with the search with AND; selected chips in the neutral selected state (§0.9).
+4. **Sections:** by `group` where set; actionable items first (§0.11).
+5. **History:** archived items collapsed at the end, "{n} used · {n} expired ›".
+6. **Paging:** above about 50 items, pages ("1–50 of 312 ‹ ›") or a virtual scroll.
+7. **Empty states:** one line saying what would appear here; with a search, "No {things} match “{q}”."
+
+Keyboard: `/` search, ↑↓ rows, ↵ the primary action, Shift+F10 or the context key opens the row's "⋯".
+
+### 10.4 Table variant
+
+The same `DataItem`s with the same search and filters, as a table with sortable column headers (a click sorts, a second reverses, an arrow shows the direction). For lists where people **compare** items: Admin › Users now, any list with three or more numeric or date attributes.
+
+### 10.5 Lists to migrate
+
+| List | Notes |
+|---|---|
+| Admin › Users | **Table.** Columns: User (name and @handle), Role, Vaults, Storage (a bar "used of limit", red above 80 %), Last active, ⋯ (Set storage limit…, Make admin, Deactivate…). The per-user storage form and its "Set" button go; changes apply at once. The `Kumbu:Deletions:Path` notice becomes a warning callout in plain words with "How to set it". |
+| Admin › Invitations | Title is the invitation's note, its type (User, Admin) a badge. Open ones first, with "expires in {n} days", "Copy link", ⋯ Revoke…. Used and expired collapsed; a used row shows "used {date} by @user" (a link). |
+| Me › Published | Grouped by vault; the title, not the path; meta: folder · snapshot · linked notes. **Changed since the snapshot: on top, pill "Changed", primary "Update copy".** Up to date: "Copy link". ⋯: Open public page, Unpublish…. The green dot and "Up to date" go. |
+| Settings › Fetching | Row: the domain (mono), a badge "Bearer …1379", meta the usage line, "Edit…", a remove icon with the inline confirmation "Agents can no longer fetch from it. The stored key is deleted." "your notes included" highlighted as a caution. "Fetches of my apps" becomes "Fetch log, all vaults". |
+| Share (§6), Access (§8), History hub (§4), Recent changes (§7) | Designed in this style already: built on `ListView` and `ListRow`. |
+| Every other list | Migrated as it is touched. |
+
+### 10.6 Acceptance
+
+- [ ] Every list renders through `ListView` and `ListRow` (or the table variant)
+- [ ] Every list has a search
+- [ ] Tag chips appear exactly when at least one item has tags
+- [ ] No status or tag chip with a count of 0
+- [ ] Archived items collapsed at the end; actionable ones on top
+
+**Decision (2026-12-04).** `ListView` comes right after the palette and before the History hub, Recent changes, Share and Access, so those are built on it from the start; the four lists of §10.5 move onto it in the pull request after. "Every other list" is migrated as it is touched, not in 0.9.0.
+
+---
+
+## 11. Cross-cutting checklist
 
 - [ ] Ellipsis: one character `…`, no preceding space, only where a dialog follows
 - [ ] Destructive buttons and entries: the danger token; disabled state neutral grey
@@ -270,7 +348,7 @@ Kumbu²                          ← Ctrl+P opens here (top level)
 
 ---
 
-## 11. Open points, resolved from the code
+## 12. Open points, resolved from the code
 
 1. **Shortcuts.** Menus show only keys Kumbu² binds. Ctrl+N is the browser's, Ctrl+H is replace and Ctrl+Shift+C inline code in Write mode, and Ctrl+Enter opens beside only in the command palette: those hints are left out. "Find in this vault…" shows the existing Ctrl+Shift+F. F2 (rename or move) and Del (move to trash) are bound on the focused tree row, the keys every file manager uses.
 2. **Folder unpublishable** is inherited today: a mark covers every path below it (`covered` in `web/src/api/publications.ts`, the same rule on the server), notes added later included, and marks follow their folder when it moves. Nothing to change.
