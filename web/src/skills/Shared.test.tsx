@@ -32,7 +32,16 @@ function api(state: { shared: boolean; changed?: boolean; withdrawnBefore?: bool
   });
 }
 
-const card = async (name: string) => (await screen.findByText(name)).closest("li")!;
+/** The skill's row on Installed, opened in place. */
+async function card(name: string) {
+  const row = (await screen.findByText(name)).closest("li")!;
+  const toggle = within(row).queryByRole("button", { expanded: false });
+  if (toggle) await userEvent.click(toggle);
+  return row;
+}
+
+/** The link's row on Shared. */
+const sharedRow = () => screen.findByRole("listitem", { name: "mine" });
 
 const tab = (name: string) => within(screen.getByRole("tablist", { name: "Skills" })).queryByRole("tab", { name });
 
@@ -70,10 +79,11 @@ describe("Shared", () => {
     await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Leave without it" }));
 
     await waitFor(() => expect(screen.queryByText(link)).not.toBeInTheDocument());
-    await waitFor(() => expect(within(screen.getByText("mine").closest("li")!).queryByRole("button", { name: "Share" })).not.toBeInTheDocument());
+    await waitFor(async () => expect(within(await card("mine")).getByText(/shared by link/)).toBeInTheDocument());
+    expect(within(await card("mine")).queryByRole("button", { name: "Share" })).not.toBeInTheDocument();
     await userEvent.click(tab("Shared")!);
     await waitFor(() => expect(router.state.location.pathname).toBe("/settings/skills/shared"));
-    expect(await screen.findByText("/Skills/mine")).toBeInTheDocument();
+    expect(within(await sharedRow()).getByText(/\/Skills\/mine/)).toBeInTheDocument();
     expect(screen.queryByText(/#/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /copy link/i })).not.toBeInTheDocument();
   });
@@ -101,10 +111,10 @@ describe("Shared", () => {
     expect(within(mine).getByText(/shared by link/)).toBeInTheDocument();
 
     await userEvent.click(tab("Shared")!);
-    const item = (await screen.findByText("/Skills/mine")).closest("li")!;
-    expect(within(item).getByText(/changed since/i)).toBeInTheDocument();
-    expect(within(item).getByRole("button", { name: "Update" })).toBeInTheDocument();
-    expect(within(item).getByRole("button", { name: "Withdraw" })).toBeInTheDocument();
+    const item = await sharedRow();
+    expect(within(item).getByText("Changed")).toBeInTheDocument();
+    expect(within(item).getByRole("button", { name: "Update copy" })).toBeInTheDocument();
+    expect(within(item).getByRole("button", { name: "Withdraw link" })).toBeInTheDocument();
     expect(within(item).queryByRole("button", { name: /copy link|share/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/#/)).not.toBeInTheDocument();
   });
@@ -117,10 +127,11 @@ describe("Shared", () => {
     });
     renderApp("/settings/skills/shared");
 
-    await userEvent.click(within((await screen.findByText("/Skills/mine")).closest("li")!).getByRole("button", { name: "Update" }));
+    await userEvent.click(within(await sharedRow()).getByRole("button", { name: "Update copy" }));
 
     await waitFor(() => expect(updated).toBe(true));
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Update" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Update copy" })).not.toBeInTheDocument());
+    expect(within(await sharedRow()).queryByText("Changed")).not.toBeInTheDocument();
   });
 
   it("warns before sharing anew", async () => {
@@ -133,8 +144,12 @@ describe("Shared", () => {
     });
     renderApp("/settings/skills/shared");
 
-    await userEvent.click(within((await screen.findByText("/Skills/mine")).closest("li")!).getByRole("button", { name: "Withdraw" }));
-    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Withdraw" }));
+    // Confirmed in the row, with what it means.
+    await userEvent.click(within(await sharedRow()).getByRole("button", { name: "Withdraw link" }));
+    const confirm = within(await sharedRow()).getByRole("group", { name: "Withdraw the link to mine?" });
+    expect(confirm).toHaveTextContent("Whoever has it can't open the skill any more, and copies made from it get no more updates.");
+    expect(withdrawn).toBe(false);
+    await userEvent.click(within(confirm).getByRole("button", { name: "Withdraw link" }));
     await waitFor(() => expect(withdrawn).toBe(true));
     expect(await screen.findByText("No skill is shared by link.")).toBeInTheDocument();
 

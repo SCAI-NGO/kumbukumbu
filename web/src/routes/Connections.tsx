@@ -153,13 +153,16 @@ function itemOf(c: Connection, vaults: VaultView[] | undefined, actions: MenuIte
   };
 }
 
-/** New rights per vault. The server ends the app's sign-in, so it has to reconnect. */
-function RightsDialog({ connection, onClose }: { connection: Connection; onClose(): void }) {
+/**
+ * New rights per vault, starting from `proposed` where given (Skills' "Give it read access…"), else from the rights it
+ * has. The server ends the app's sign-in, so it has to reconnect.
+ */
+export function RightsDialog({ connection, proposed, onClose }: { connection: Connection; proposed?: Record<string, Right>; onClose(): void }) {
   const id = useId();
   const queryClient = useQueryClient();
   const dialog = useDialog<HTMLFormElement>(onClose);
   const vaults = useVaults();
-  const [chosen, setChosen] = useState<Record<string, Right>>(connection.vaults as Record<string, Right>);
+  const [chosen, setChosen] = useState<Record<string, Right>>(proposed ?? (connection.vaults as Record<string, Right>));
   // Sent back as it is unless changed: a change of rights without it takes May publish away. Kept on purpose also
   // while its box is hidden (publishing switched off, or the session not loaded yet).
   const [publish, setPublish] = useState<string[]>(connection.publish);
@@ -168,7 +171,8 @@ function RightsDialog({ connection, onClose }: { connection: Connection; onClose
   const save = useMutation({
     mutationFn: () => call(api.PUT("/api/connections/{id}/vaults", { params: { path: { id: connection.id } }, body: { vaults: granted, ...publishing(publish) } })),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["connections"] });
+      // The skills list names the connections without the vault Skills.
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ["connections"] }), queryClient.invalidateQueries({ queryKey: ["skills"], exact: true })]);
       onClose();
     },
   });
