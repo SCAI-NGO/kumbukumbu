@@ -15,7 +15,7 @@ import { followVaults } from "./discreet/state";
 import { useOfflineCopy } from "./offline/copy";
 import { openCopy, useOfflineMode } from "./offline/mode";
 import ForgotPassword from "./routes/ForgotPassword";
-import { Moved, MovedTo, SettingsMoved } from "./routes/settings/redirects";
+import { Moved, MovedTo, SecurityMoved, SettingsMoved } from "./routes/settings/redirects";
 import SignIn from "./routes/SignIn";
 import { useEditor } from "./state/editor";
 import { useSession } from "./state/session";
@@ -202,17 +202,17 @@ export const routes: RouteObject[] = [
                 handle: { window: true },
                 children: [
                   { path: "/settings/appearance", lazy: lazyPage(() => import("./routes/settings/Appearance")) },
+                  { path: "/settings/editor", lazy: lazyPage(() => import("./routes/settings/Editor")) },
                   { path: "/settings/vaults", lazy: lazyPage(() => import("./routes/settings/Vaults")) },
-                  { path: "/settings/offline", lazy: lazyPage(() => import("./routes/settings/Offline")) },
+                  { path: "/settings/this-device", lazy: lazyPage(() => import("./routes/settings/Offline")) },
                   { path: "/settings/access/:tab", lazy: lazyPage(() => import("./routes/Access")) },
                   { path: "/settings/access", element: <Navigate to="/settings/access/keys" replace /> },
                   { path: "/settings/skills/:tab", lazy: lazyPage(() => import("./routes/Skills")) },
                   { path: "/settings/skills", element: <Navigate to="/settings/skills/installed" replace /> },
                   { path: "/settings/calendar", lazy: lazyPage(() => import("./routes/settings/Calendar")) },
-                  { path: "/settings/external", lazy: lazyPage(() => import("./routes/settings/External")) },
-                  { path: "/settings/fetching", lazy: lazyPage(() => import("./routes/settings/Fetching")) },
-                  { path: "/settings/security", lazy: lazyPage(() => import("./routes/settings/Security")) },
-                  { path: "/settings/data", lazy: lazyPage(() => import("./routes/settings/Data")) },
+                  { path: "/settings/external/:tab?", lazy: lazyPage(() => import("./routes/settings/External")) },
+                  { path: "/settings/account/:tab", lazy: lazyPage(() => import("./routes/settings/Account")) },
+                  { path: "/settings/account", element: <Navigate to="/settings/account/sign-in" replace /> },
                   { path: "/settings/admin/:tab", lazy: lazyPage(() => import("./routes/settings/Admin")) },
                   { path: "/settings/admin", element: <Navigate to="/settings/admin/users" replace /> },
                   { path: "/settings/about", lazy: lazyPage(() => import("./routes/settings/About")) },
@@ -221,6 +221,12 @@ export const routes: RouteObject[] = [
               // The addresses before the settings were a window, in bookmarks and older links: windows too, so that
               // the shell stays behind while they are replaced.
               { path: "/settings", handle: { window: true }, element: <SettingsMoved /> },
+              // The pages before 0.9.0 grouped the settings anew (UX package spec §11.1). The server's own links still name
+              // Fetching, with a query that goes along.
+              { path: "/settings/offline", handle: { window: true }, element: <MovedTo to="/settings/this-device" /> },
+              { path: "/settings/security", handle: { window: true }, element: <SecurityMoved /> },
+              { path: "/settings/data", handle: { window: true }, element: <MovedTo to="/settings/account/data" /> },
+              { path: "/settings/fetching", handle: { window: true }, element: <MovedTo to="/settings/external/web-fetching" /> },
               { path: "/access/:tab", handle: { window: true }, element: <Moved to="access" /> },
               { path: "/access", handle: { window: true }, element: <Navigate to="/settings/access/keys" replace /> },
               { path: "/keys", handle: { window: true }, element: <Navigate to="/settings/access/keys" replace /> },

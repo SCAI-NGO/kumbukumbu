@@ -100,7 +100,7 @@ export function confirmQuestion(p: VaultProperty, to: UiType): string {
 export function confirmAnswer(p: VaultProperty, to: UiType): string {
   const m = misfitCount(p, to);
   if (to === "semantic")
-    return `It stays text for Obsidian. Kumbu² also learns what each value means, on the server, so queries and search can find notes by meaning. ${m === 0 ? "All values fit." : `${m} won't fit.`}`;
+    return `It stays text for Obsidian. Kumbu² also learns what each value means, on the server, so queries and semantic search can find notes by what they mean. ${m === 0 ? "All values fit." : `${m} won't fit.`}`;
   return `Values in notes stay as they are. ${m === 0 ? "All of them fit." : `${m} won't fit and will be marked.`}`;
 }
 
@@ -108,7 +108,7 @@ export function confirmAnswer(p: VaultProperty, to: UiType): string {
 export function semanticLine(p: VaultProperty): string | null {
   if (p.semantic === null) return null;
   const { embedded, total } = p.semantic;
-  return embedded === 0 && total > 0 ? `Learning what ${total.toLocaleString("en-GB")} values mean…` : `Searchable by meaning · ${embedded.toLocaleString("en-GB")} of ${total.toLocaleString("en-GB")} understood`;
+  return embedded === 0 && total > 0 ? `Learning what ${total.toLocaleString("en-GB")} values mean…` : `In semantic search · ${embedded.toLocaleString("en-GB")} of ${total.toLocaleString("en-GB")} understood`;
 }
 
 export const changedLine = (name: string, to: UiType) => `${name} is now read as ${withArticle(to)} in this vault`;

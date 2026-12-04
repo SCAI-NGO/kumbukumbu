@@ -15,15 +15,6 @@ import { useSession } from "../../state/session";
 import { forgetLastNote } from "../../shell/lastNote";
 import { Section } from "./Section";
 
-export default function Data() {
-  return (
-    <>
-      <YourDataSection />
-      <DeleteAccountSection />
-    </>
-  );
-}
-
 /** Taking one's notes out (and, later, bringing them in): rarely used, so it lives here and not in the menus. */
 export function YourDataSection() {
   const [exporting, setExporting] = useState(false);
@@ -55,7 +46,7 @@ export function YourDataSection() {
 }
 
 /** Needs the password and the username typed out, so neither a stolen session nor a slip deletes the account. */
-function DeleteAccountSection() {
+export function DeleteAccountSection() {
   const id = useId();
   const me = useSession((s) => s.user);
   const queryClient = useQueryClient();

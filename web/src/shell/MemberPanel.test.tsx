@@ -58,7 +58,7 @@ describe("MemberPanel", () => {
     const dialog = await renderPanel();
     expect(dialog).toHaveTextContent('Shared by"Alice" (alice)');
     expect(dialog).toHaveTextContent("Your roleRead and write");
-    await waitFor(() => expect(dialog).toHaveTextContent("Search by meaningRemote Embeddings"));
+    await waitFor(() => expect(dialog).toHaveTextContent("Semantic searchRemote Embeddings"));
   });
 
   it("leaves after confirmation", async () => {

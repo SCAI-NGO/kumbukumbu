@@ -53,9 +53,9 @@ export default function ByokSection() {
   };
 
   return (
-    <Section title="Embeddings">
+    <Section title="Semantic search">
       <p className="text-text-body">
-        This server finds notes by meaning with its own model. With a TensorX key of your own, the vaults you choose are found with TensorX's model, which
+        Semantic search runs on this server with its own model. With a TensorX key of your own, the vaults you choose are found with TensorX's model, which
         ranks better. Their text, and the searches that include them, then go to TensorX under your own contract with them.
       </p>
       {view.keySaved && !replacing ? (

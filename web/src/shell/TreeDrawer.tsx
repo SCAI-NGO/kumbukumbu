@@ -503,7 +503,7 @@ function AccountRow() {
 
   const link = "flex min-h-11 items-center gap-2 rounded-[8px] px-2 text-sm text-text-body hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent aria-disabled:opacity-40";
   // Offline, the pages that need a connection keep their place, dimmed, with the reason (offline mode design §3a); a
-  // link can't be disabled, so it goes nowhere then. Settings stays, opening on its Offline page, which works offline.
+  // link can't be disabled, so it goes nowhere then. Settings stays, opening on This device, which works offline.
   const reach = offline ? { "aria-disabled": true, title: NEEDS_CONNECTION, onClick: (e: MouseEvent) => e.preventDefault() } : { onClick: close };
   // Domain decides where a function lives, frequency only how it is reached (ADR 0048): What's on is a shortcut
   // to its tab in Me, not a home of its own; Recent changes under it, as both span every vault (UX package spec §7);
@@ -523,7 +523,7 @@ function AccountRow() {
         <CircleUserRound size={16} aria-hidden className="text-muted" />
         Me …
       </Link>
-      <Link to={offline ? "/settings/offline" : "/settings/appearance"} onClick={close} className={link}>
+      <Link to={offline ? "/settings/this-device" : "/settings/appearance"} onClick={close} className={link}>
         <Settings size={16} aria-hidden className="text-muted" />
         Settings …
       </Link>

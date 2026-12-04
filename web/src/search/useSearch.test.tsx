@@ -71,7 +71,7 @@ describe("useSearch offline", () => {
         { path: "/Work/log.md", address: "#Monday", startLine: 1, endLine: 2, snippet: "The pump was serviced. #maintenance/pumps", score: null, reason: "exact" },
       ],
       notIndexed: 0,
-      notice: "You're offline: search finds words only. Search by meaning is back when you are.",
+      notice: "You're offline: search finds words only. Semantic search is back when you are.",
     });
     expect(get).not.toHaveBeenCalled();
   });

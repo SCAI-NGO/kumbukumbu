@@ -217,7 +217,7 @@ function Invitation({ secret }: { secret: string }) {
           </dd>
         </div>
         <div className={row}>
-          <dt className={labelClass}>Search by meaning</dt>
+          <dt className={labelClass}>Semantic search</dt>
           <dd className="text-text">
             {provider?.label ?? p.embeddingProvider}
             {provider?.external && (

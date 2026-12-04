@@ -288,7 +288,7 @@ describe("the shell", () => {
     await waitFor(() => expect(trees()).toBe(before + 1));
   });
 
-  it("offers no choice of search by meaning while the server has no external provider", async () => {
+  it("offers no choice for semantic search while the server has no external provider", async () => {
     signedInApi();
     renderApp("/notes/Work/inbox.md");
     await openDrawer();
@@ -314,7 +314,7 @@ describe("the shell", () => {
     await userEvent.click(await within(drawer()).findByRole("button", { name: "Actions for Work" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Semantic search…" }));
 
-    const dialog = await screen.findByRole("dialog", { name: "Search by meaning in Work" });
+    const dialog = await screen.findByRole("dialog", { name: "Semantic search in Work" });
     expect(within(dialog).getByRole("radio", { name: /On this server/ })).toBeChecked();
     expect(within(dialog).queryByRole("note")).not.toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Use this server" })).toBeDisabled();
@@ -334,18 +334,18 @@ describe("the shell", () => {
     );
 
     await userEvent.click(within(dialog).getByRole("button", { name: "Send to TensorX" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Search by meaning in Work" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Semantic search in Work" })).not.toBeInTheDocument());
     expect(body).toEqual({ provider: "tensorx" });
 
     // Opened again, it shows the choice, and going back says what that means.
     await userEvent.click(within(drawer()).getByRole("button", { name: "Actions for Work" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Semantic search…" }));
-    const again = await screen.findByRole("dialog", { name: "Search by meaning in Work" });
+    const again = await screen.findByRole("dialog", { name: "Semantic search in Work" });
     await waitFor(() => expect(within(again).getByRole("radio", { name: /TensorX/ })).toBeChecked());
     await userEvent.click(within(again).getByRole("radio", { name: /On this server/ }));
     expect(within(again).getByRole("note")).toHaveTextContent("nothing more is sent to TensorX");
     await userEvent.keyboard("{Escape}");
-    expect(screen.queryByRole("dialog", { name: "Search by meaning in Work" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Semantic search in Work" })).not.toBeInTheDocument();
     expect(drawer()).toBeInTheDocument();
   });
 
@@ -359,7 +359,7 @@ describe("the shell", () => {
     await openDrawer();
     await userEvent.click(await within(drawer()).findByRole("button", { name: "Actions for Work" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Semantic search…" }));
-    const dialog = await screen.findByRole("dialog", { name: "Search by meaning in Work" });
+    const dialog = await screen.findByRole("dialog", { name: "Semantic search in Work" });
 
     const radio = await within(dialog).findByRole("radio", { name: /TensorX \(your own key\)/ });
     expect(radio).toBeDisabled();
@@ -375,7 +375,7 @@ describe("the shell", () => {
     await openDrawer();
     await userEvent.click(await within(drawer()).findByRole("button", { name: "Actions for Work" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Semantic search…" }));
-    const dialog = await screen.findByRole("dialog", { name: "Search by meaning in Work" });
+    const dialog = await screen.findByRole("dialog", { name: "Semantic search in Work" });
 
     await waitFor(() => expect(within(dialog).getByRole("radio", { name: /TensorX/ })).toBeChecked());
     expect(within(dialog).getByRole("radio", { name: /default on this server/ })).toHaveAttribute("value", "tensorx");
@@ -391,7 +391,7 @@ describe("the shell", () => {
     await openDrawer();
     await userEvent.click(await within(drawer()).findByRole("button", { name: "Actions for Work" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Semantic search…" }));
-    const dialog = await screen.findByRole("dialog", { name: "Search by meaning in Work" });
+    const dialog = await screen.findByRole("dialog", { name: "Semantic search in Work" });
     expect(dialog).not.toHaveTextContent("shared with");
 
     await userEvent.click(within(dialog).getByRole("radio", { name: /TensorX/ }));
@@ -408,7 +408,7 @@ describe("the shell", () => {
     await openDrawer();
     await userEvent.click(await within(drawer()).findByRole("button", { name: "Actions for Work" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Semantic search…" }));
-    const dialog = await screen.findByRole("dialog", { name: "Search by meaning in Work" });
+    const dialog = await screen.findByRole("dialog", { name: "Semantic search in Work" });
     await waitFor(() => expect(within(dialog).getByRole("radio", { name: /TensorX/ })).toBeChecked());
     await userEvent.click(within(dialog).getByRole("radio", { name: /On this server/ }));
     expect(within(dialog).getByRole("note")).toHaveTextContent("Work is shared with 1 person. Their notes, too, are embedded on this server again. They will be told.");
@@ -423,7 +423,7 @@ describe("the shell", () => {
     await openDrawer();
     await userEvent.click(await within(drawer()).findByRole("button", { name: "Actions for Work" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Semantic search…" }));
-    const dialog = await screen.findByRole("dialog", { name: "Search by meaning in Work" });
+    const dialog = await screen.findByRole("dialog", { name: "Semantic search in Work" });
     await userEvent.click(within(dialog).getByRole("radio", { name: /TensorX/ }));
     expect(within(dialog).getByRole("note")).toHaveTextContent("The text of every section in Work is sent to TensorX");
     expect(within(dialog).getByRole("note")).not.toHaveTextContent("shared with");
@@ -439,7 +439,7 @@ describe("the shell", () => {
     await openDrawer();
     await userEvent.click(await within(drawer()).findByRole("button", { name: "Actions for Work" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Semantic search…" }));
-    const dialog = await screen.findByRole("dialog", { name: "Search by meaning in Work" });
+    const dialog = await screen.findByRole("dialog", { name: "Semantic search in Work" });
 
     expect(dialog).toHaveTextContent("Not available right now: the embedding provider TensorX answered 503 Service Unavailable.");
     await userEvent.click(within(dialog).getByRole("radio", { name: /TensorX/ }));
@@ -657,7 +657,7 @@ describe("the shell", () => {
     renderApp("/");
     await userEvent.click(await screen.findByRole("button", { name: "Create your first vault" }));
     const dialog = screen.getByRole("dialog", { name: "New vault" });
-    const box = await within(dialog).findByRole("checkbox", { name: "Search by meaning with TensorX (your own key)" });
+    const box = await within(dialog).findByRole("checkbox", { name: "Semantic search with TensorX (your own key)" });
     expect(box).toBeChecked();
     expect(dialog).toHaveTextContent("Its text and the searches that include it go to TensorX.");
     await userEvent.type(within(dialog).getByLabelText("Name"), "Ideas");
@@ -1268,8 +1268,8 @@ describe("More vaults… on a phone", () => {
     await userEvent.click(await within(tree).findByRole("button", { name: "Switch vault: Work" }));
     await userEvent.click(within(screen.getByRole("dialog", { name: "Vaults" })).getByRole("button", { name: "More vaults…" }));
     const pin = await screen.findByRole("dialog", { name: "More vaults" });
-    await userEvent.click(within(pin).getByRole("link", { name: "Settings → Security → Discreet vaults" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/settings/security"));
+    await userEvent.click(within(pin).getByRole("link", { name: "Settings → Account → Privacy" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/settings/account/privacy"));
     expect(router.state.location.hash).toBe("#discreet-vaults");
     expect(screen.queryByRole("dialog", { name: "More vaults" })).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "File tree" })).not.toBeInTheDocument();

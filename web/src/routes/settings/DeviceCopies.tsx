@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The devices that keep an offline copy of the user's notes, each with Rename and "Remove offline copy" (design §3a, §4.4): in
-// Settings, Offline, and right after a password change, as a copy elsewhere still opens with the old password.
+// Settings, This device, and right after a password change, as a copy elsewhere still opens with the old password.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { OfflineError, RejectedError } from "eidolon-core/engine/ports";
 import { useId, useState, type ReactNode } from "react";

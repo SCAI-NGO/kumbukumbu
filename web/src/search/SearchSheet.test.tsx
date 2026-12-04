@@ -77,12 +77,12 @@ async function openSheet(path = "/notes/Work/inbox.md") {
 }
 
 describe("the search sheet", () => {
-  it("has the input and the Hybrid, Meaning, Exact and Text chips at the bottom, below the results", async () => {
+  it("has the input and the Hybrid, Semantic, Exact and Text chips at the bottom, below the results", async () => {
     api(() => view([]));
     await openSheet();
     expect(input()).toHaveClass("text-[16px]");
     const chips = within(sheet()).getByRole("group", { name: "Search mode" });
-    expect(within(chips).getAllByRole("button").map((b) => b.textContent)).toEqual(["Hybrid", "Meaning", "Exact", "Text"]);
+    expect(within(chips).getAllByRole("button").map((b) => b.textContent)).toEqual(["Hybrid", "Semantic", "Exact", "Text"]);
     expect(within(chips).getByRole("button", { name: "Hybrid" })).toHaveAttribute("aria-pressed", "true");
     // The input and chips come after the results in the document, so they sit under them.
     const results = within(sheet()).getByRole("region", { name: "Results" });
@@ -249,16 +249,16 @@ describe("the search sheet", () => {
     expect(await within(sheet()).findByRole("heading", { name: /1 result\b/ })).toHaveTextContent("exact");
   });
 
-  it("offers 'Search by meaning instead' on no results in Exact mode, keeping the query", async () => {
+  it("offers 'Semantic search instead' on no results in Exact mode, keeping the query", async () => {
     const searched: Searched[] = [];
     api((_, mode) => view(mode === "meaning" ? [hit("/Work/plan.md", { reason: "meaning" })] : []), searched);
     await openSheet();
     await userEvent.click(within(sheet()).getByRole("button", { name: "Exact" }));
     await userEvent.type(input(), "gardening");
-    await userEvent.click(await within(sheet()).findByRole("button", { name: "Search by meaning instead" }));
+    await userEvent.click(await within(sheet()).findByRole("button", { name: "Semantic search instead" }));
     expect(useEditor.getState().searchMode).toBe("meaning");
     expect(input()).toHaveValue("gardening");
-    expect(within(sheet()).getByRole("button", { name: "Meaning" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(sheet()).getByRole("button", { name: "Semantic" })).toHaveAttribute("aria-pressed", "true");
     expect(await within(sheet()).findByText("plan")).toBeInTheDocument();
     // In the header and as the result's reason.
     expect(within(sheet()).getAllByText("meaning")).toHaveLength(2);
@@ -270,7 +270,7 @@ describe("the search sheet", () => {
     await userEvent.type(input(), "nothing");
     expect(await within(sheet()).findByText("No notes found.")).toBeInTheDocument();
     expect(within(sheet()).getByText("Ranked by words only: nothing is indexed for meaning yet.")).toBeInTheDocument();
-    expect(within(sheet()).queryByRole("button", { name: "Search by meaning instead" })).not.toBeInTheDocument();
+    expect(within(sheet()).queryByRole("button", { name: "Semantic search instead" })).not.toBeInTheDocument();
   });
 
   it("opens a result: closes the sheet, opens the note, expands its folders and scrolls to its section", async () => {

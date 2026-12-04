@@ -16,7 +16,7 @@ type Semantic = { name: string; embedded: number; total: number };
 
 /** A property's type is the vault's, read by every member's queries: it takes `maintain` to change, as the server says. */
 export const TYPE_REFUSAL = "Only those who may maintain this vault change its property types: every query here reads its properties by them.";
-export const OWNER_ONLY = "Only the vault's owner chooses which properties are searched by meaning.";
+export const OWNER_ONLY = "Only the vault's owner chooses which properties are in semantic search.";
 
 const semanticList = (vault: string) => call(untyped.GET<Semantic[]>("/api/vaults/{vault}/properties/semantic", { params: { path: { vault } } }));
 

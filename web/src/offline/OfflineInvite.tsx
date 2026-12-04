@@ -59,7 +59,7 @@ export default function OfflineInvite() {
         onClick={() => {
           markAsked();
           setShown(false);
-          navigate("/settings/offline");
+          navigate("/settings/this-device");
         }}
       >
         Set up

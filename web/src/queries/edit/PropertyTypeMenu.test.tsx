@@ -64,7 +64,7 @@ describe("PropertyTypeMenu", () => {
   it("explains semantic text before it is chosen, and shows its progress", async () => {
     show(property({ name: "summary", declared: "text", semantic: { embedded: 118, total: 120 } }));
     expect((screen.getByRole("radio", { name: "Semantic text" }) as HTMLInputElement).checked).toBe(true);
-    expect(screen.getByText("Searchable by meaning · 118 of 120 understood")).toBeTruthy();
+    expect(screen.getByText("In semantic search · 118 of 120 understood")).toBeTruthy();
     cleanup();
     show(property({ name: "note", declared: "text" }));
     await userEvent.click(screen.getByRole("radio", { name: "Semantic text" }));

@@ -32,11 +32,28 @@ const command = (id: string, place: string, name: string, run: Row["run"]): Row 
 
 const go = (id: string, place: string, name: string, to: string) => command(id, place, name, { to });
 
-/** Follows the settings navigation, the tabs of Access and Skills, and the routes of `router.tsx`. */
-export function commandRows({ admin, shared, marketplaces, external }: { admin: boolean; shared: boolean; marketplaces: boolean; external: boolean }): Row[] {
+/**
+ * Follows the settings navigation, the tabs of Access, Skills, External and Account, and the routes of `router.tsx`.
+ * `external`: the server offers a key of one's own for semantic search; `fetching`: it fetches from the web.
+ */
+export function commandRows({
+  admin,
+  shared,
+  marketplaces,
+  external,
+  fetching,
+}: {
+  admin: boolean;
+  shared: boolean;
+  marketplaces: boolean;
+  external: boolean;
+  fetching: boolean;
+}): Row[] {
   return [
     go("settings.appearance", "Settings", "Appearance", "/settings/appearance"),
+    go("settings.editor", "Settings", "Editor", "/settings/editor"),
     go("settings.vaults", "Settings", "Vaults", "/settings/vaults"),
+    go("settings.device", "Settings", "This device", "/settings/this-device"),
     go("settings.access.keys", "Settings / Access", "API keys", "/settings/access/keys"),
     go("settings.access.apps", "Settings / Access", "Apps", "/settings/access/apps"),
     go("settings.access.dav", "Settings / Access", "WebDAV", "/settings/access/dav"),
@@ -45,9 +62,13 @@ export function commandRows({ admin, shared, marketplaces, external }: { admin: 
     ...(shared ? [go("settings.skills.shared", "Settings / Skills", "Shared", "/settings/skills/shared")] : []),
     ...(marketplaces ? [go("settings.skills.marketplaces", "Settings / Skills", "Marketplaces", "/settings/skills/marketplaces")] : []),
     go("settings.calendar", "Settings", "Calendar", "/settings/calendar"),
-    ...(external ? [go("settings.external", "Settings", "External", "/settings/external")] : []),
-    go("settings.security", "Settings", "Security", "/settings/security"),
-    go("settings.data", "Settings", "Your data", "/settings/data"),
+    ...(external ? [go("settings.external", "Settings / External", "Semantic search", "/settings/external/semantic-search")] : []),
+    ...(fetching ? [go("settings.external.fetching", "Settings / External", "Web fetching", "/settings/external/web-fetching")] : []),
+    // Security's and Your data's keys stay for the tabs they became: a pinned row keeps working.
+    go("settings.security", "Settings / Account", "Sign-in", "/settings/account/sign-in"),
+    go("settings.account.keys", "Settings / Account", "Keys", "/settings/account/keys"),
+    go("settings.account.privacy", "Settings / Account", "Privacy", "/settings/account/privacy"),
+    go("settings.data", "Settings / Account", "Data", "/settings/account/data"),
     // The keys stay as they were before Admin and the Me window: a pinned row keeps working.
     ...(admin ? [go("admin.users", "Settings / Admin", "Users", "/settings/admin/users"), go("admin.invitations", "Settings / Admin", "Invitations", "/settings/admin/invitations")] : []),
     go("settings.about", "Settings", "About", "/settings/about"),

@@ -117,7 +117,7 @@ describe("the share page", () => {
     expect(await field("Owner's username")).toHaveTextContent(/^alice$/);
     expect(await field("Your role")).toHaveTextContent("Maintain");
     expect(await field("Your role")).toHaveClass("text-warning");
-    expect(await field("Search by meaning")).toHaveTextContent("On this server");
+    expect(await field("Semantic search")).toHaveTextContent("On this server");
   });
 
   it("tells someone without an account what to do, and keeps the link", async () => {
