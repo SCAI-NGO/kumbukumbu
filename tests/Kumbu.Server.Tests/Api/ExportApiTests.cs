@@ -304,8 +304,9 @@ public sealed class ExportApiTests(KumbuAppFactory app)
         using (var damaged = await ExportAsync(user, "/api/export?vault=Arbeit&vault=Ideen"))
         using (var zip = await ZipAsync(damaged))
         {
+            // p/ keeps its marker: the damaged note isn't listed, so the folder would be missing otherwise (ADR 0072).
             Assert.Equal(
-                ["Arbeit/", "Arbeit/a.md", "Arbeit/c.png", "Ideen/", "Ideen/x.md", "MISSING.txt"],
+                ["Arbeit/", "Arbeit/a.md", "Arbeit/c.png", "Arbeit/p/.vaultkeep", "Ideen/", "Ideen/x.md", "MISSING.txt"],
                 zip.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal));
             Assert.Equal("a\n", Read(zip.GetEntry("Arbeit/a.md")!));
             Assert.Equal("x\n", Read(zip.GetEntry("Ideen/x.md")!));
@@ -319,7 +320,7 @@ public sealed class ExportApiTests(KumbuAppFactory app)
         using (var one = await ExportAsync(user, $"/api/vaults/{user.Vault}/export"))
         using (var zip = await ZipAsync(one))
         {
-            Assert.Equal(["Arbeit/", "Arbeit/a.md", "Arbeit/c.png", "MISSING.txt"], zip.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal));
+            Assert.Equal(["Arbeit/", "Arbeit/a.md", "Arbeit/c.png", "Arbeit/p/.vaultkeep", "MISSING.txt"], zip.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal));
         }
     }
 

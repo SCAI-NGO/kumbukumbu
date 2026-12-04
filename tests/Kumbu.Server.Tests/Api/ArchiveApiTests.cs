@@ -201,7 +201,13 @@ public sealed class ArchiveApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal(HttpStatusCode.NoContent, trashed.StatusCode);
 
         Assert.Equal(["/Work/_archive/kept.md"], (await ArchiveAsync(user))["items"]!.AsArray().Select(i => i!["path"]!.GetValue<string>()));
-        Assert.Equal(["/Work/_archive/Manual 2026-11-09 080000/p1.png", "/Work/_archive/Manual 2026-11-09 080000/sub/Overview.md"], await TrashedAsync(user));
+        // With the folders' markers (ADR 0072).
+        Assert.Equal(
+            [
+                "/Work/_archive/Manual 2026-11-09 080000/.vaultkeep", "/Work/_archive/Manual 2026-11-09 080000/p1.png",
+                "/Work/_archive/Manual 2026-11-09 080000/sub/.vaultkeep", "/Work/_archive/Manual 2026-11-09 080000/sub/Overview.md",
+            ],
+            await TrashedAsync(user));
 
         using var again = await TrashFolderAsync(user, "/Work/_archive/Manual 2026-11-09 080000/");
         Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
@@ -254,7 +260,7 @@ public sealed class ArchiveApiTests(KumbuAppFactory app) : IAsyncDisposable
 
         using var trashed = await TrashFolderAsync(bob, "/Work/_archive/Board 2026-11-09 080000/");
         Assert.Equal(HttpStatusCode.NoContent, trashed.StatusCode);
-        Assert.Equal(["/Work/_archive/Board 2026-11-09 080000/Board.md", "/Work/_archive/Board 2026-11-09 080000/Task.md"], await TrashedAsync(alice));
+        Assert.Equal(["/Work/_archive/Board 2026-11-09 080000/.vaultkeep", "/Work/_archive/Board 2026-11-09 080000/Board.md", "/Work/_archive/Board 2026-11-09 080000/Task.md"], await TrashedAsync(alice));
     }
 
     /// <summary>A published note the caller may not withdraw keeps the whole folder where it is (publish spec §3.7): a

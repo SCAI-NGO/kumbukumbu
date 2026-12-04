@@ -57,7 +57,7 @@ public sealed class SkillDirectory(INoteStore notes, IWriterLabels labels)
         {
             var prefix = folder.Value + "/";
             files = (await notes.ListNotesUnderAsync(folder, ct)).Select(p => new SkillFile(p.Value[prefix.Length..], true))
-                .Concat((await StoreAttachments.UnderAsync(notes, folder, ct)).Select(a => new SkillFile(a.Path.Value[prefix.Length..], false)));
+                .Concat((await StoreAttachments.FilesUnderAsync(notes, folder, ct)).Select(a => new SkillFile(a.Path.Value[prefix.Length..], false)));
         }
 
         return [.. files.OrderBy(f => f.Path != SkillPaths.Manifest).ThenBy(f => f.Path, TextOrder.Default)];
@@ -120,7 +120,7 @@ public sealed class SkillDirectory(INoteStore notes, IWriterLabels labels)
         var location = vault == marked ? VaultPath.Root.Child(vault) : VaultPath.Root.Child(vault).Child(SkillPaths.LocationFolder);
         var depth = location.Segments.Count;
         var notePaths = await notes.ListNotesUnderAsync(location, ct);
-        var attachments = await StoreAttachments.UnderAsync(notes, location, ct);
+        var attachments = await StoreAttachments.FilesUnderAsync(notes, location, ct);
         // Only what lies inside a subfolder makes one a skill; a file loose at the location's root is none.
         // In the vault Skills the location is the vault's root, so its archive would show as a skill.
         var folders = notePaths.Concat(attachments.Select(a => a.Path)).Where(p => p.Segments.Count > depth + 1)

@@ -86,5 +86,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0069](0069-turned-down-synthesis-links-are-marked-not-left-as-proposed.md) | Turned-down synthesis links are marked, not left as proposed | Accepted |
 | [0070](0070-the-device-key-at-rest-is-left-to-obsidian-for-1-0.md) | The device key at rest is left to Obsidian for 1.0 | Accepted |
 | [0071](0071-a-persons-fetch-sites-open-only-with-her-own-credentials.md) | A person's fetch sites open only with her own credentials | Accepted |
+| [0072](0072-every-folder-holds-its-marker.md) | Every folder holds its marker | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

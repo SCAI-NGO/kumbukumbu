@@ -120,6 +120,10 @@ public sealed class UnlockedVault
     /// </summary>
     public bool Pending { get; init; }
 
+    /// <summary>Whether every folder of the working set holds its marker since this object was opened (ADR 0072): set
+    /// once a store gave the folders from before the markers theirs, so that it is looked for once per unlock.</summary>
+    internal bool FoldersKept { get; set; }
+
     public ImmutableDictionary<VaultPath, (ObjectId Id, StoredNote Note)> Notes { get; set; } =
         ImmutableDictionary<VaultPath, (ObjectId, StoredNote)>.Empty;
 

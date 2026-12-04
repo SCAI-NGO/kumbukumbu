@@ -63,7 +63,7 @@ public sealed class SkillCopyTests(KumbuAppFactory app)
         var store = Store(user);
         var path = P(folder);
         var notes = await store.ListNotesUnderAsync(path, Ct);
-        var files = await StoreAttachments.UnderAsync(store, path, Ct);
+        var files = await StoreAttachments.FilesUnderAsync(store, path, Ct);
         return [.. notes.Concat(files.Select(f => f.Path)).Select(p => p.Value[(folder.Length + 1)..]).Order(StringComparer.Ordinal)];
     }
 
