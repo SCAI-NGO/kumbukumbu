@@ -137,8 +137,10 @@ public sealed record UpdateUserRequest(bool? Active = null, string? Role = null,
 
 /// <summary>What the session's own vaults take in the database, in bytes, and the limit that applies to them (null: none).
 /// <c>archive</c>: what the archives of her own vaults hold, in bytes as <c>du</c> counts them (a part of what <c>used</c>
-/// counts, which holds their history, embeddings and the rest besides).</summary>
-public sealed record AccountStorageView(long Used, long? Limit, long Archive = 0);
+/// counts, which holds their history, embeddings and the rest besides). <c>vaults</c>: <c>used</c> by vault id, for each of
+/// her own vaults the session shows, never one shared with her (it counts against its owner) nor one hidden (the Vaults
+/// list's Size, UX package spec §11.4).</summary>
+public sealed record AccountStorageView(long Used, long? Limit, long Archive = 0, IReadOnlyDictionary<string, long>? Vaults = null);
 
 /// <summary>Deleting one's own account: the current password, and <c>confirm</c>, the username typed out.
 /// <c>sharedVaults</c>: what becomes of her vaults shared with others (collab design §7.3): <c>give-members-7-days</c>
@@ -610,7 +612,8 @@ public static class AccountApi
 
             return bytes;
         }, ct);
-        return TypedResults.Ok(new AccountStorageView(figure.Used, limit, archive));
+        var shown = (await store.UnlockedVaultsAsync(ct)).Where(v => v.IsOwner).ToDictionary(v => v.Id, v => figure.ByVault.GetValueOrDefault(v.Id));
+        return TypedResults.Ok(new AccountStorageView(figure.Used, limit, archive, shown));
     }
 
     /// <summary>An override as the request gives it: <c>"default"</c> (null), <c>"unlimited"</c>, or whole bytes.</summary>

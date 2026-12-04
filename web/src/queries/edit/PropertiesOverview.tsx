@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Settings › Vaults › Properties (spec 5.8, T6): every property of a vault, the type it is read as (the type menu,
-// with its confirmation, T2), the kinds of value found, how many notes have it, and the values that don't fit, which
-// expand to their notes (T1). A plain table rather than a query's block: its rows are properties, not notes, so the
-// block's row link, row menu and Show all have nothing to do here.
+// A vault page's Properties tab (spec 5.8, T6; UX package spec §11.4): every property of the vault, the kinds of value
+// found, how many notes have it, the type it is read as, a select whose change applies only after the confirmation
+// that says what fits (T2), and the values that don't fit, which expand to their notes (T1). A plain table rather than
+// a query's block: its rows are properties, not notes, so the block's row link, row menu and Show all have nothing to
+// do here.
 import { ChevronRight } from "lucide-react";
-import { useId, useState } from "react";
+import { Fragment, useState } from "react";
 import { Link } from "react-router-dom";
 import { titleOf } from "../../api/paths";
+import { inputClass } from "../../components/form";
 import { usePathHref } from "../cells";
-import PropertyTypeMenu from "./PropertyTypeMenu";
-import { isBuiltIn, typeName, uiTypeOf, useVaultPropertiesPort, type UiType, type VaultProperty } from "./vaultProperties";
+import { changedLine, confirmAnswer, confirmQuestion, isBuiltIn, typeName, UI_TYPES, uiTypeOf, useVaultPropertiesPort, type UiType, type VaultProperty } from "./vaultProperties";
 
 const th = "border-b border-line px-3 py-1.5 text-left font-medium whitespace-nowrap text-muted";
 const td = "border-b border-line px-3 py-1.5 align-top";
 const buttonClass = "-mx-1 inline-flex min-h-8 items-center gap-1 rounded-[6px] px-1 text-left focus-visible:outline-2 focus-visible:outline-accent";
+const smallButton = "flex min-h-10 items-center rounded-[6px] px-3.5 text-[13.5px] focus-visible:outline-2 focus-visible:outline-accent sm:min-h-8";
 
 /** "date ×30, text ×1": the kinds of value as written, most first. */
 export const kindsText = (p: VaultProperty) =>
@@ -28,17 +30,27 @@ const misfitsOf = (p: VaultProperty) => {
   return type === null ? null : p.misfits[type === "semantic" ? "text" : type] ?? null;
 };
 
+/** "Auto · number": a property with no type is read as what its values look like, the detection named. */
+const autoLabel = (p: VaultProperty) => (p.guess ? `Auto · ${typeName(p.guess)}` : "Auto");
+
 export default function PropertiesOverview({ vault }: { vault: string }) {
   const port = useVaultPropertiesPort();
   const { properties, refusal } = port.use(vault);
-  const [menu, setMenu] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [proposed, setProposed] = useState<{ name: string; type: UiType } | null>(null);
+  const [said, setSaid] = useState<{ done: string } | { failed: string } | null>(null);
+  const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const href = usePathHref();
-  const id = useId();
 
   if (properties === null) return <p className="text-muted">Reading the properties of {vault}…</p>;
-  const rows = [...properties.values()];
-  if (rows.length === 0) return <p className="text-muted">No note in {vault} has properties yet.</p>;
+  const all = [...properties.values()];
+  if (all.length === 0) return <p className="text-muted">No note in {vault} has properties yet.</p>;
+  const q = query.trim().toLowerCase();
+  const rows = q ? all.filter((p) => p.name.toLowerCase().includes(q)) : all;
+  // Only where something doesn't fit (UX package spec §0.12).
+  const misfitColumn = all.some((p) => (misfitsOf(p)?.count ?? 0) > 0);
+  const columns = misfitColumn ? 5 : 4;
 
   const toggle = (name: string) =>
     setOpen((s) => {
@@ -46,86 +58,147 @@ export default function PropertiesOverview({ vault }: { vault: string }) {
       if (!next.delete(name)) next.add(name);
       return next;
     });
+  const propose = (p: VaultProperty, value: string) => {
+    setSaid(null);
+    setProposed(value === "" || value === uiTypeOf(p) ? null : { name: p.name, type: value as UiType });
+  };
+  const apply = async () => {
+    if (proposed === null) return;
+    setBusy(true);
+    try {
+      await port.setType(vault, proposed.name, proposed.type);
+      setSaid({ done: changedLine(proposed.name, proposed.type) });
+      setProposed(null);
+    } catch (e) {
+      setSaid({ failed: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
-    <div className="overflow-x-auto rounded-[12px] border border-line">
-      <table className="w-full border-collapse text-sm">
-        <caption className="sr-only">{`Properties of ${vault} · ${rows.length}`}</caption>
-        <thead>
-          <tr className="bg-surface-2">
-            <th scope="col" className={th}>Property</th>
-            <th scope="col" className={th}>Read as</th>
-            <th scope="col" className={th}>Values found</th>
-            <th scope="col" className={`${th} text-right`}>Notes</th>
-            <th scope="col" className={th}>{"Don't fit"}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((p) => {
-            const type = uiTypeOf(p);
-            const misfits = misfitsOf(p);
-            const expanded = open.has(p.name);
-            const menuId = `${id}-${p.name}-menu`;
-            return (
-              <tr key={p.name}>
-                <th scope="row" className={`${td} text-left font-normal text-text`}>
-                  {p.name}
-                </th>
-                <td className={td}>
-                  {isBuiltIn(p.name) ? (
-                    <span className="text-muted">List, always</span>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        aria-expanded={menu === p.name}
-                        aria-controls={menu === p.name ? menuId : undefined}
-                        aria-label={`Type of ${p.name}: ${type === null ? (p.guess ? `not set, looks like ${typeName(p.guess)}` : "not set") : typeName(type)}`}
-                        onClick={() => setMenu(menu === p.name ? null : p.name)}
-                        className={`${buttonClass} ${type === null ? "text-muted" : "text-text"}`}
-                      >
-                        {type === null ? (p.guess ? `Not set · looks like ${typeName(p.guess)}` : "Not set") : typeName(type)}
-                      </button>
-                      {menu === p.name && (
-                        <div className="mt-2 min-w-72">
-                          <PropertyTypeMenu id={menuId} property={p} refusal={refusal} onChange={(to: UiType) => port.setType(vault, p.name, to)} onClose={() => setMenu(null)} />
-                        </div>
-                      )}
-                    </>
-                  )}
-                </td>
-                <td className={`${td} text-text-body`}>{kindsText(p)}</td>
-                <td className={`${td} text-right tabular-nums text-text-body`}>{p.notes.toLocaleString("en-GB")}</td>
-                <td className={td}>
-                  {!misfits || misfits.count === 0 ? (
-                    <span className="text-muted">{type === null ? "" : "All fit"}</span>
-                  ) : (
-                    <>
-                      <button type="button" aria-expanded={expanded} onClick={() => toggle(p.name)} className={`${buttonClass} text-warning`}>
-                        <ChevronRight size={14} aria-hidden className={expanded ? "rotate-90" : ""} />
-                        {`⚠ ${misfits.count} ${misfits.count === 1 ? "doesn't" : "don't"} fit`}
-                      </button>
-                      {expanded && (
-                        <ul aria-label={`Values of ${p.name} that don't fit`} className="mt-1 flex flex-col gap-1">
-                          {misfits.notes.map((n) => (
-                            <li key={n.path}>
-                              <Link to={href(`/${vault}${n.path}`)} className="text-accent-text underline underline-offset-[3px]">
-                                {titleOf(n.path)}
-                              </Link>
-                              <span className="text-muted">{` ('${n.value}')`}</span>
-                            </li>
-                          ))}
-                          {misfits.count > misfits.notes.length && <li className="text-muted">{`and ${misfits.count - misfits.notes.length} more`}</li>}
-                        </ul>
-                      )}
-                    </>
-                  )}
-                </td>
+    <div className="flex flex-col gap-3">
+      <input
+        type="search"
+        aria-label="Search properties"
+        placeholder="Search properties"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        className={inputClass}
+      />
+      {rows.length === 0 ? (
+        <p className="py-6 text-[14px] text-muted">{`No properties match “${query.trim()}”.`}</p>
+      ) : (
+        <div className="overflow-x-auto rounded-[12px] border border-line">
+          <table className="w-full border-collapse text-sm">
+            <caption className="sr-only">{`Properties of ${vault} · ${all.length}`}</caption>
+            <thead>
+              <tr className="bg-surface-2">
+                <th scope="col" className={th}>Property</th>
+                <th scope="col" className={th}>Found</th>
+                <th scope="col" className={`${th} text-right`}>Notes</th>
+                <th scope="col" className={th}>Read as</th>
+                {misfitColumn && <th scope="col" className={th}>{"Don't fit"}</th>}
               </tr>
-            );
-          })}
-        </tbody>
-      </table>
+            </thead>
+            <tbody>
+              {rows.map((p) => {
+                const type = uiTypeOf(p);
+                const misfits = misfitsOf(p);
+                const expanded = open.has(p.name);
+                const asking = proposed?.name === p.name ? proposed.type : null;
+                return (
+                  <Fragment key={p.name}>
+                    <tr>
+                      <th scope="row" className={`${td} text-left font-mono font-normal text-text`}>
+                        {p.name}
+                      </th>
+                      <td className={`${td} text-text-body`}>{kindsText(p)}</td>
+                      <td className={`${td} text-right tabular-nums text-text-body`}>{p.notes.toLocaleString("en-GB")}</td>
+                      <td className={td}>
+                        {isBuiltIn(p.name) ? (
+                          <span className="text-muted">List, always</span>
+                        ) : (
+                          <select
+                            aria-label={`Read ${p.name} as`}
+                            value={asking ?? type ?? ""}
+                            disabled={refusal !== null || busy}
+                            title={refusal ?? undefined}
+                            onChange={(e) => propose(p, e.target.value)}
+                            className="min-h-9 rounded-[8px] border border-line bg-surface-2 px-2 text-[14px] text-text disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-accent"
+                          >
+                            {/* Once a type is set, the vault's types.json names it: there is no going back to Auto here. */}
+                            {type === null && <option value="">{autoLabel(p)}</option>}
+                            {UI_TYPES.map((t) => (
+                              <option key={t.type} value={t.type}>
+                                {t.label}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </td>
+                      {misfitColumn && (
+                        <td className={td}>
+                          {misfits && misfits.count > 0 && (
+                            <>
+                              <button type="button" aria-expanded={expanded} onClick={() => toggle(p.name)} className={`${buttonClass} text-warning`}>
+                                <ChevronRight size={14} aria-hidden className={expanded ? "rotate-90" : ""} />
+                                {`⚠ ${misfits.count} ${misfits.count === 1 ? "doesn't" : "don't"} fit`}
+                              </button>
+                              {expanded && (
+                                <ul aria-label={`Values of ${p.name} that don't fit`} className="mt-1 flex flex-col gap-1">
+                                  {misfits.notes.map((n) => (
+                                    <li key={n.path}>
+                                      <Link to={href(`/${vault}${n.path}`)} className="text-accent-text underline underline-offset-[3px]">
+                                        {titleOf(n.path)}
+                                      </Link>
+                                      <span className="text-muted">{` ('${n.value}')`}</span>
+                                    </li>
+                                  ))}
+                                  {misfits.count > misfits.notes.length && <li className="text-muted">{`and ${misfits.count - misfits.notes.length} more`}</li>}
+                                </ul>
+                              )}
+                            </>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                    {asking !== null && (
+                      <tr>
+                        <td colSpan={columns} className={td}>
+                          <div role="group" aria-label={confirmQuestion(p, asking)} className="flex flex-col gap-2 rounded-[8px] border border-accent/40 bg-surface px-3 py-2.5">
+                            <p className="text-[14px] text-text">{confirmQuestion(p, asking)}</p>
+                            <p className="text-[13px] text-text-body">{confirmAnswer(p, asking)}</p>
+                            <div className="flex flex-wrap gap-2">
+                              <button type="button" disabled={busy} onClick={() => void apply()} className={`${smallButton} bg-accent font-bold text-on-accent`}>
+                                Change type
+                              </button>
+                              <button type="button" onClick={() => setProposed(null)} className={`${smallButton} border border-line text-text`}>
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {refusal !== null && <p className="text-[12.5px] text-muted">{refusal}</p>}
+      {said && "done" in said && (
+        <p role="status" className="text-[13px] text-text-body">
+          {said.done}
+        </p>
+      )}
+      {said && "failed" in said && (
+        <p role="alert" className="text-[13px] text-warning">
+          {said.failed}
+        </p>
+      )}
     </div>
   );
 }

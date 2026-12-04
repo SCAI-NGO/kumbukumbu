@@ -20,7 +20,7 @@ export function isCapped(right: string, vault: VaultView) {
 }
 
 /** A right as the lists name it, Read · Write · Maintain (UX package spec §0.10), or one this app doesn't know, as it is. */
-const rightWord = (right: string) => (rank(right) ? right[0].toUpperCase() + right.slice(1) : right);
+export const rightWord = (right: string) => (rank(right) ? right[0].toUpperCase() + right.slice(1) : right);
 
 /**
  * The vaults a credential opens, in one line of plain text: "Work: Write, may publish · Home: Read", a capped right with

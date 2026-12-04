@@ -239,7 +239,7 @@ describe("Settings, Account › Privacy: discreet vaults", () => {
       renderApp("/settings/account/privacy");
       const region = await screen.findByRole("region", { name: "Discreet vaults" });
       // The vault list behind the window is in: the switches would be there by now.
-      await within(await screen.findByRole("list", { name: "Your vaults" })).findByRole("button", { name: /^Work/ });
+      await screen.findByRole("row", { name: "Work" });
       expect(within(region).getByRole("button", { name: "Set or change PIN" })).toBeInTheDocument();
       expect(within(region).queryAllByRole("switch")).toEqual([]);
       texts.push(region.textContent ?? "");

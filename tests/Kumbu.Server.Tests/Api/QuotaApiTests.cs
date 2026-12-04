@@ -698,6 +698,33 @@ public sealed class QuotaApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal(HttpStatusCode.Forbidden, keyed.StatusCode);
     }
 
+    /// <summary>The figure by vault, for the Vaults list's Size column (UX package spec §11.4): each of her own vaults by
+    /// its id, from the same count; a vault shared with her counts against its owner and isn't listed.</summary>
+    [Fact]
+    public async Task Account_storage_names_what_each_own_vault_takes()
+    {
+        var user = await RestClient.NewAsync(Timed, vault: "Work");
+        using (var created = await user.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "Other" })) Assert.True(created.IsSuccessStatusCode);
+        var alice = await RestClient.NewAsync(Timed, vault: "Garden");
+        await alice.ShareWithAsync(user, "Garden", Kumbu.Server.Sharing.MemberRole.Read);
+        await FillAsync(user);
+        _time.Advance(StorageQuota.ShownFor);
+
+        using var storage = await user.GetAsync("/api/account/storage");
+        Assert.Equal(HttpStatusCode.OK, storage.StatusCode);
+        var json = await RestClient.JsonAsync(storage);
+        var vaults = json["vaults"]!.AsObject().ToDictionary(p => p.Key, p => p.Value!.GetValue<long>());
+        using var list = await user.GetAsync("/api/vaults");
+        var listed = (await RestClient.JsonAsync(list)).AsArray().Select(v => v!.AsObject()).ToList();
+        var own = listed.Where(v => v["owner"] is null).Select(v => v["id"]!.GetValue<string>()).Order().ToList();
+        Assert.Equal(own, vaults.Keys.Order().ToList());
+        var work = await user.VaultIdAsync();
+        Assert.True(vaults[work] > OneMb);
+        var other = listed.Single(v => v["name"]!.GetValue<string>() == "Other")["id"]!.GetValue<string>();
+        Assert.True(vaults[other] < OneMb);
+        Assert.DoesNotContain(await alice.VaultIdAsync(), vaults.Keys);
+    }
+
     /// <summary><c>GET /api/account/storage</c> counts as <c>df</c> does (security review finding 5): calls within
     /// <see cref="StorageQuota.ShownFor"/> share one count, with a limit or without one; the limit is read each time.</summary>
     [Fact]
@@ -794,7 +821,7 @@ public sealed class QuotaApiTests(KumbuAppFactory app) : IAsyncDisposable
     {
         var api = Own(quotaDefault: "1MB");
         var user = await RestClient.NewAsync(api, vault: "Work");
-        using (var other = await user.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "Other" })) Assert.True(other.IsSuccessStatusCode);
+        using (var created = await user.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "Other" })) Assert.True(created.IsSuccessStatusCode);
         var used = (await Quota(api).FigureAsync(user.User.Id, Ct)).Used;
         return (user, OneMb - used);
     }

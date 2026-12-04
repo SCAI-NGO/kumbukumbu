@@ -48,7 +48,7 @@ describe("Skills", () => {
     renderApp("/settings/skills/installed");
     await screen.findByText("builtin");
     expect(within(screen.getByRole("tabpanel")).getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["System", "Skills", "Work", "My Vault"]);
-    for (const section of screen.getAllByRole("region")) expect(section.getAttribute("aria-labelledby")).not.toMatch(/\s/);
+    for (const section of within(screen.getByRole("tabpanel")).getAllByRole("region")) expect(section.getAttribute("aria-labelledby")).not.toMatch(/\s/);
     expect(screen.getByText("No description")).toBeInTheDocument();
     expect(screen.getByText(/last changed by Ada/)).toBeInTheDocument();
   });
