@@ -41,7 +41,7 @@ describe("the old addresses", () => {
     ["/settings", "/settings/appearance"],
     ["/settings#install", "/settings/about#install"],
     ["/settings#discreet-vaults", "/settings/account/privacy#discreet-vaults"],
-    ["/settings/offline", "/settings/this-device"],
+    ["/settings/offline", "/settings/this-device/overview"],
     ["/settings/security", "/settings/account/sign-in"],
     ["/settings/security#discreet-vaults", "/settings/account/privacy#discreet-vaults"],
     ["/settings/data", "/settings/account/data"],

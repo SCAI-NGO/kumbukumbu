@@ -9,6 +9,7 @@ import { dangerButtonClass, FormError, inputClass, labelClass, primaryButtonClas
 import type { DataItem } from "../../components/list/items";
 import ListView from "../../components/list/ListView";
 import { useDialog } from "../../hooks/useDialog";
+import { canChangeModel, modelLabel, VaultModelDialog } from "../../shell/EmbeddingsDialog";
 import { Section } from "./Section";
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -23,7 +24,8 @@ const dialogClass = "flex max-h-full w-full max-w-sm flex-col gap-4 overflow-y-a
 
 /**
  * External › Semantic search (UX package spec §11.8, BYOK spec): her own TensorX key, shown only where the server offers
- * it, as a row whose actions open dialogs; then which model each of her vaults uses, read-only. After the first save the
+ * it, as a row whose actions open dialogs; then which model each of her vaults uses, each changed in place with the
+ * vault's own "Semantic search" dialog (found in 0.9.0-pre.1: she looked for it here). After the first save the
  * app asks once which of her vaults go along, all ticked, and moves none silently, because from then on their text
  * leaves the server.
  */
@@ -34,6 +36,8 @@ export default function ByokSection() {
   const providers = useEmbeddingProviders();
   const [asking, setAsking] = useState<"key" | "remove" | null>(null);
   const [offer, setOffer] = useState<string[] | null>(null);
+  // The vault whose model is being changed.
+  const [changing, setChanging] = useState<string | null>(null);
 
   if (!byok.data?.offered) return null;
   const view = byok.data;
@@ -45,8 +49,7 @@ export default function ByokSection() {
   };
   // Without a key, and with every vault on the built-in model, the list would say "Built-in" four times over (§0.13).
   const listed = view.keySaved || own.some((v) => v.embeddings === byokProvider);
-  const modelOf = (provider: string) =>
-    provider === byokProvider ? "TensorX" : provider === "internal" ? "Built-in" : (providers.data?.find((p) => p.name === provider)?.label ?? provider);
+  const changed = own.find((v) => v.name === changing);
 
   return (
     <Section title="Semantic search">
@@ -85,17 +88,20 @@ export default function ByokSection() {
         )}
       </div>
       {listed && (
-        <>
-          <ListView
-            title="Which model each vault uses"
-            things="vaults"
-            empty="Your vaults appear here."
-            items={own.map(
-              (v): DataItem => ({ id: v.name, icon: Library, title: v.name, status: { label: modelOf(v.embeddings ?? "internal"), tone: "neutral" } }),
-            )}
-          />
-          <p className="text-sm text-muted">Change it in the vault's ⋯ menu, "Semantic search…", or when you make a new vault.</p>
-        </>
+        <ListView
+          title="Which model each vault uses"
+          things="vaults"
+          empty="Your vaults appear here."
+          items={own.map(
+            (v): DataItem => ({
+              id: v.name,
+              icon: Library,
+              title: v.name,
+              status: { label: modelLabel(v.embeddings ?? "internal", providers.data), tone: "neutral" },
+              ...(canChangeModel(v, providers.data) ? { primaryAction: { label: "Change…", onSelect: () => setChanging(v.name) } } : {}),
+            }),
+          )}
+        />
       )}
       {asking === "key" && (
         <KeyDialog
@@ -108,6 +114,7 @@ export default function ByokSection() {
         />
       )}
       {asking === "remove" && <RemoveDialog onClose={() => setAsking(null)} />}
+      {changed && <VaultModelDialog vault={changed} onClose={() => setChanging(null)} />}
       {offer && <MoveDialog vaults={offer} onClose={() => setOffer(null)} />}
     </Section>
   );

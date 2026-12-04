@@ -38,7 +38,8 @@ describe("commandRows", () => {
     const rows = commandRows({ ...off, admin: false });
     const at = (key: string) => rows.find((r) => r.key === `command:${key}`);
     expect(at("settings.editor")).toMatchObject({ place: "Settings", name: "Editor", run: { to: "/settings/editor" } });
-    expect(at("settings.device")).toMatchObject({ place: "Settings", name: "This device", run: { to: "/settings/this-device" } });
+    expect(at("settings.device")).toMatchObject({ place: "Settings / This device", name: "Overview", run: { to: "/settings/this-device/overview" } });
+    expect(at("settings.device.danger")).toMatchObject({ place: "Settings / This device", name: "Danger", run: { to: "/settings/this-device/danger" } });
     expect(at("settings.security")).toMatchObject({ place: "Settings / Account", name: "Sign-in", run: { to: "/settings/account/sign-in" } });
     expect(at("settings.account.keys")).toMatchObject({ place: "Settings / Account", name: "Keys", run: { to: "/settings/account/keys" } });
     expect(at("settings.account.privacy")).toMatchObject({ place: "Settings / Account", name: "Privacy", run: { to: "/settings/account/privacy" } });

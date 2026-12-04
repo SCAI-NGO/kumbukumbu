@@ -87,11 +87,23 @@ describe("offline, a page that needs a connection says so in its pane", () => {
     expect(await screen.findByRole("link", { name: "This device" })).toBeInTheDocument();
   });
 
-  it("but not Settings, This device", async () => {
-    renderApp("/settings/this-device");
+  it("but not Settings, This device, each of its tabs at its address", async () => {
+    const router = renderApp("/settings/this-device");
     await waitFor(() => expect(screen.queryByText("Opening your notes…")).toBeNull());
     act(() => useOfflineMode.setState({ offline: true }));
-    expect(await screen.findByText("Keep my notes on this device")).toBeInTheDocument();
+    // Offline, the bare address still goes to the first tab, and every tab opens.
+    await waitFor(() => expect(router.state.location.pathname).toBe("/settings/this-device/overview"));
+    expect(await screen.findByRole("tablist", { name: "This device" })).toHaveTextContent("OverviewOfflineAttachmentsDevicesDanger");
+    for (const [tab, shows] of [
+      ["Offline", "Keep my notes on this device"],
+      ["Attachments", "Images and PDFs up to 1 MB come with the notes."],
+      ["Devices", "Devices with a copy"],
+      ["Danger", "Remove the copy from this device"],
+      ["Overview", "Used"],
+    ]) {
+      await userEvent.click(screen.getByRole("tab", { name: tab }));
+      await waitFor(() => expect(screen.getByRole("tabpanel")).toHaveTextContent(shows));
+    }
     expect(screen.queryByText("These settings need a connection. They're back when you are.")).toBeNull();
   });
 });

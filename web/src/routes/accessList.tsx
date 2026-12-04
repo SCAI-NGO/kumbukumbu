@@ -1,16 +1,40 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { TriangleAlert } from "lucide-react";
+import { useId, useState } from "react";
 import { primaryButtonClass } from "../components/form";
 import { MixedWarning } from "./rights";
 
 /** A row's kind, where it has one: "Obsidian device", the app a connection signed in. */
 export const kindBadgeClass = "flex-none rounded-full border border-line px-2 py-0.5 text-[12px] text-muted";
 
-/** The vaults a credential opens, and the warning where it mixes a vault others write into with a private one. */
+/**
+ * The vaults a credential opens, and the warning where it mixes a vault others write into with a private one: on a row,
+ * a triangle that unfolds the sentence, which in full made rows tall and squeezed their names (found in 0.9.0-pre.1).
+ * Folded, the sentence stays the triangle's description, so a screen reader reads it all the same.
+ */
 export function VaultDetail({ summary, mixed }: { summary: string; mixed?: string | null }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
   return (
     <>
-      <p>{summary}</p>
-      {mixed && <MixedWarning vault={mixed} />}
+      <p>
+        {summary}
+        {mixed && (
+          <button
+            type="button"
+            aria-label="Shared and private vaults mixed"
+            title="Shared and private vaults mixed"
+            aria-expanded={open}
+            aria-controls={id}
+            aria-describedby={id}
+            onClick={() => setOpen((o) => !o)}
+            className="ml-1.5 inline-flex size-6 items-center justify-center rounded-[6px] align-middle text-warning hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <TriangleAlert size={16} aria-hidden />
+          </button>
+        )}
+      </p>
+      {mixed && <MixedWarning vault={mixed} id={id} folded={!open} />}
     </>
   );
 }

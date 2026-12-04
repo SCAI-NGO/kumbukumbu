@@ -3,12 +3,30 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
-import type { EmbeddingProvider } from "../api/notes";
+import { byokProvider, levelOf, useEmbeddingProviders, type EmbeddingProvider, type VaultView } from "../api/notes";
 import { FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { useDialog } from "../hooks/useDialog";
 
 /** A text from the server or the admin as a sentence: one full stop at the end, whether it brought one or not. */
 const sentence = (text: string) => text.replace(/[.\s]+$/, "") + ".";
+
+/**
+ * Whether she may choose a vault's model here: her own vault with search by meaning, where the admin set up an external
+ * provider (otherwise there is nothing to choose). The vault's ⋯ menu, its page's Search tab and External's list ask this.
+ */
+export const canChangeModel = (vault: VaultView, providers: EmbeddingProvider[] | undefined) =>
+  levelOf(vault) === "owner" && !!vault.embeddings && !!providers?.some((p) => p.external);
+
+/** A vault's model in a word: "Built-in", "TensorX" for her own key, else the provider's label. */
+export const modelLabel = (provider: string, providers: EmbeddingProvider[] | undefined) =>
+  provider === byokProvider ? "TensorX" : provider === "internal" ? "Built-in" : (providers?.find((p) => p.name === provider)?.label ?? provider);
+
+/** The dialog for one of her vaults, from wherever its model is changed: its providers and members looked up here. */
+export function VaultModelDialog({ vault, onClose }: { vault: VaultView; onClose(): void }) {
+  const providers = useEmbeddingProviders();
+  if (!vault.embeddings || !providers.data) return null;
+  return <EmbeddingsDialog vault={vault.name} current={vault.embeddings} providers={providers.data} members={Number(vault.members ?? 0)} onClose={onClose} />;
+}
 
 /**
  * Where a vault's search by meaning runs: on this server, or at one of the external providers the admin set up. Before
@@ -50,7 +68,7 @@ export default function EmbeddingsDialog({
   };
 
   return (
-    <div className="absolute inset-0 z-40 flex items-end justify-center bg-black/55 sm:items-center">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 sm:items-center">
       <form
         ref={dialog}
         role="dialog"

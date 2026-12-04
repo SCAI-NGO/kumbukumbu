@@ -53,7 +53,12 @@ export function commandRows({
     go("settings.appearance", "Settings", "Appearance", "/settings/appearance"),
     go("settings.editor", "Settings", "Editor", "/settings/editor"),
     go("settings.vaults", "Settings", "Vaults", "/settings/vaults"),
-    go("settings.device", "Settings", "This device", "/settings/this-device"),
+    // The key stays for the Overview tab: a pinned row keeps working.
+    go("settings.device", "Settings / This device", "Overview", "/settings/this-device/overview"),
+    go("settings.device.offline", "Settings / This device", "Offline", "/settings/this-device/offline"),
+    go("settings.device.attachments", "Settings / This device", "Attachments", "/settings/this-device/attachments"),
+    go("settings.device.devices", "Settings / This device", "Devices", "/settings/this-device/devices"),
+    go("settings.device.danger", "Settings / This device", "Danger", "/settings/this-device/danger"),
     go("settings.access.keys", "Settings / Access", "API keys", "/settings/access/keys"),
     go("settings.access.apps", "Settings / Access", "Apps", "/settings/access/apps"),
     go("settings.access.dav", "Settings / Access", "WebDAV", "/settings/access/dav"),

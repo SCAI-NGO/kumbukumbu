@@ -3,7 +3,7 @@ import "fake-indexeddb/auto";
 import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { useOfflineCopy } from "../../offline/copy";
 import { lockCopy, useOfflineMode, wipeCopy } from "../../offline/mode";
 import { turnOff } from "../../offline/turnOn";
@@ -72,7 +72,7 @@ afterEach(async () => {
 
 async function turnedOn(overrides: Parameters<typeof api>[0] = {}, queryClient?: QueryClient, onRouter?: (router: ReturnType<typeof renderApp>) => void) {
   const fake = api(overrides);
-  const router = renderApp("/settings/this-device", queryClient);
+  const router = renderApp("/settings/this-device/offline", queryClient);
   onRouter?.(router);
   await userEvent.click(await screen.findByRole("switch", { name: "Keep my notes on this device" }));
   const dialog = screen.getByRole("alertdialog", { name: "Keep your notes on this device" });
@@ -82,7 +82,11 @@ async function turnedOn(overrides: Parameters<typeof api>[0] = {}, queryClient?:
   return fake;
 }
 
-const devices = () => screen.findByRole("region", { name: "Devices with a copy" });
+/** The Devices tab's list, the tab opened first where another is shown. */
+async function devices() {
+  if (!screen.queryByRole("region", { name: "Devices with a copy" })) await userEvent.click(await screen.findByRole("tab", { name: "Devices" }));
+  return screen.findByRole("region", { name: "Devices with a copy" });
+}
 const device = async (name: string) => within(await devices()).findByRole("listitem", { name });
 
 /** A device row's ⋯, opened. */
@@ -91,10 +95,61 @@ async function menuOf(name: string) {
   return screen.getByRole("menu");
 }
 
+/** Goes to one of the page's tabs, as a click on it does. */
+const toTab = (name: string) => userEvent.click(screen.getByRole("tab", { name }));
+
+describe("Settings › This device's tabs (fixes after 0.9.0-pre.1)", () => {
+  it("are Overview, Offline, Attachments, Devices and Danger, each at its address, the bare one at Overview", async () => {
+    api();
+    const router = renderApp("/settings/this-device");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/settings/this-device/overview"));
+    const tabs = await screen.findByRole("tablist", { name: "This device" });
+    expect(within(tabs).getAllByRole("tab").map((t) => [t.textContent, t.getAttribute("href")])).toEqual([
+      ["Overview", "/settings/this-device/overview"],
+      ["Offline", "/settings/this-device/offline"],
+      ["Attachments", "/settings/this-device/attachments"],
+      ["Devices", "/settings/this-device/devices"],
+      ["Danger", "/settings/this-device/danger"],
+    ]);
+    // Danger in the danger colour, as the vault page's.
+    expect(within(tabs).getByRole("tab", { name: "Danger" })).toHaveClass("text-danger");
+    expect(within(tabs).getByRole("tab", { name: "Devices" })).not.toHaveClass("text-danger");
+  });
+
+  it("Overview: the browser's storage as tiles, and a line per tab with its state", async () => {
+    Object.defineProperty(navigator, "storage", {
+      value: { estimate: async () => ({ usage: 3 * 1_048_576, quota: 2048 * 1_048_576 }), persisted: async () => true },
+      configurable: true,
+    });
+    onTestFinished(() => void Reflect.deleteProperty(navigator, "storage"));
+    api({ "GET /api/account/mirror-slots": () => json(200, [phone]) });
+    renderApp("/settings/this-device/overview");
+    const tiles = await screen.findByRole("list", { name: "This device at a glance" });
+    await waitFor(() => expect(within(tiles).getAllByRole("listitem").map((t) => t.textContent)).toEqual(["Used3 MB", "Allowedabout 2 GB"]));
+    const line = async (tab: string) => (await screen.findByRole("link", { name: tab })).closest("li")!;
+    expect(await line("Offline")).toHaveTextContent("Offline · Off: your notes open only while you're online.");
+    expect(await line("Offline")).toContainElement(screen.getByRole("link", { name: "Offline" }));
+    expect(screen.getByRole("link", { name: "Offline" })).toHaveAttribute("href", "/settings/this-device/offline");
+    expect(await line("Attachments")).toHaveTextContent("Attachments · Kept with the copy on this device, once it is on.");
+    await waitFor(async () => expect(await line("Devices")).toHaveTextContent("Devices · 1 device keeps a copy of your notes."));
+    expect(await line("Danger")).toHaveTextContent("Danger · Remove the copy from this device.");
+  });
+
+  it("Overview with a copy: whether the browser keeps it, the copy on, and the attachments' space", { timeout: 20_000 }, async () => {
+    await turnedOn();
+    await toTab("Overview");
+    const tiles = await screen.findByRole("list", { name: "This device at a glance" });
+    await waitFor(() => expect(within(tiles).getAllByRole("listitem").at(-1)).toHaveTextContent("When space runs shortMay be removed"));
+    const line = (tab: string) => screen.getByRole("link", { name: tab }).closest("li")!;
+    expect(line("Offline")).toHaveTextContent("Offline · On: your notes open here offline too.");
+    expect(line("Attachments")).toHaveTextContent(/Attachments · 500 MB for opened ones; .* here\./);
+  });
+});
+
 describe("Settings › This device (UX package spec §11.5)", () => {
   it("has a page of its own after Vaults, off by default, listing the devices with a copy as rows", async () => {
     api({ "GET /api/account/mirror-slots": () => json(200, [phone]) });
-    renderApp("/settings/this-device");
+    renderApp("/settings/this-device/offline");
     expect(await screen.findByRole("switch", { name: "Keep my notes on this device" })).not.toBeChecked();
     expect(screen.queryByRole("switch", { name: "Keep new vaults on this device" })).not.toBeInTheDocument();
     expect(await device("Safari on iOS")).toHaveTextContent(/last online .* · had 2 changes waiting/);
@@ -109,13 +164,14 @@ describe("Settings › This device (UX package spec §11.5)", () => {
     // No list of vaults: each vault's page has its switch.
     expect(screen.queryByRole("checkbox", { name: "Keep Work on this device" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Vaults" })).toHaveAttribute("href", "/settings/vaults");
+    await toTab("Attachments");
     expect(screen.getByRole("combobox", { name: "Space for opened attachments" })).toHaveDisplayValue("500 MB");
     expect(await device("Firefox on Linux")).toHaveTextContent("This device");
   });
 
   it("keeps nothing when the password is wrong", async () => {
     const fake = api({ "POST /api/session/confirm": () => json(400, { error: "The password is wrong." }) });
-    renderApp("/settings/this-device");
+    renderApp("/settings/this-device/offline");
     await userEvent.click(await screen.findByRole("switch", { name: "Keep my notes on this device" }));
     const dialog = screen.getByRole("alertdialog");
     await userEvent.type(within(dialog).getByLabelText("Your password"), "wrong");
@@ -130,6 +186,7 @@ describe("Settings › This device (UX package spec §11.5)", () => {
     await userEvent.click(screen.getByRole("switch", { name: "Keep new vaults on this device" }));
     await waitFor(() => expect(useOfflineCopy.getState().mirror!.choice).toMatchObject({ all: false, vaults: [work.id] }));
     expect(screen.getByRole("switch", { name: "Keep new vaults on this device" })).not.toBeChecked();
+    await toTab("Attachments");
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Space for opened attachments" }), "1 GB");
     await waitFor(() => expect(useOfflineCopy.getState().mirror!.choice.budget).toBe(1024 * 1_048_576));
   });
@@ -138,6 +195,7 @@ describe("Settings › This device (UX package spec §11.5)", () => {
     await turnedOn();
     const mirror = useOfflineCopy.getState().mirror!;
     await act(() => mirror.choose((c) => ({ ...c, kept: { [work.id]: ["Projects"], "v-other": ["Plans"] } })));
+    await toTab("Attachments");
     const kept = await screen.findByRole("list", { name: "Kept offline" });
     expect(kept).toHaveTextContent("Work / Projects");
     expect(kept).not.toHaveTextContent("Plans");
@@ -147,19 +205,20 @@ describe("Settings › This device (UX package spec §11.5)", () => {
 
   it("dims Keep new vaults and the budget offline, with Needs a connection", { timeout: 20_000 }, async () => {
     await turnedOn();
-    const controls = () => [
-      screen.getByRole("switch", { name: "Keep new vaults on this device" }),
-      screen.getByRole("combobox", { name: "Space for opened attachments" }),
-    ];
-    for (const c of controls()) expect(c).toBeEnabled();
+    const keepNew = () => screen.getByRole("switch", { name: "Keep new vaults on this device" });
+    const budget = () => screen.getByRole("combobox", { name: "Space for opened attachments" });
+    expect(keepNew()).toBeEnabled();
     expect(screen.queryByText("Needs a connection")).toBeNull();
+    await toTab("Attachments");
+    expect(budget()).toBeEnabled();
     act(() => useOfflineMode.setState({ offline: true }));
-    for (const c of controls()) {
-      expect(c).toBeDisabled();
-      expect(c).toHaveAttribute("title", "Needs a connection");
-    }
-    expect(within(screen.getByRole("region", { name: "Offline" })).getByText("Needs a connection")).toBeInTheDocument();
+    expect(budget()).toBeDisabled();
+    expect(budget()).toHaveAttribute("title", "Needs a connection");
     expect(within(screen.getByRole("region", { name: "Attachments" })).getByText("Needs a connection")).toBeInTheDocument();
+    await toTab("Offline");
+    expect(keepNew()).toBeDisabled();
+    expect(keepNew()).toHaveAttribute("title", "Needs a connection");
+    expect(within(screen.getByRole("region", { name: "Offline" })).getByText("Needs a connection")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("switch", { name: "Keep new vaults on this device" }));
     expect(useOfflineCopy.getState().mirror!.choice).toMatchObject({ all: true });
     expect(screen.queryByText(/can't be reached/)).toBeNull();
@@ -198,7 +257,7 @@ describe("Settings › This device (UX package spec §11.5)", () => {
         return noContent();
       },
     });
-    renderApp("/settings/this-device");
+    renderApp("/settings/this-device/offline");
     // This device's own copy is renamed here too; it is removed under Remove the copy from this device.
     expect(within(await menuOf("Firefox on Linux")).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Rename…"]);
     await userEvent.keyboard("{Escape}");
@@ -219,7 +278,7 @@ describe("Settings › This device (UX package spec §11.5)", () => {
 
   it("keeps the rename dialog open with the server's sentence when it refuses", async () => {
     api({ "PUT /api/account/mirror-slots/*": () => json(400, { error: "A label is one line of 1 to 64 characters." }) });
-    renderApp("/settings/this-device");
+    renderApp("/settings/this-device/offline");
     await menuOf("Firefox on Linux");
     await userEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
     const dialog = screen.getByRole("dialog", { name: "Rename Firefox on Linux" });
@@ -230,7 +289,7 @@ describe("Settings › This device (UX package spec §11.5)", () => {
 
   it("removes another device's copy after naming what it hadn't uploaded", async () => {
     const fake = api();
-    renderApp("/settings/this-device");
+    renderApp("/settings/this-device/offline");
     await menuOf("Safari on iOS");
     await userEvent.click(screen.getByRole("menuitem", { name: "Remove offline copy…" }));
     const dialog = screen.getByRole("alertdialog", { name: "Remove the copy on Safari on iOS?" });
@@ -245,7 +304,7 @@ describe("Settings › This device (UX package spec §11.5)", () => {
 
   it("the remove dialog always says changes not uploaded are lost", async () => {
     const fake = api({ "GET /api/account/mirror-slots": () => json(200, [thisDevice, { ...phone, waiting: 0 }]) });
-    renderApp("/settings/this-device");
+    renderApp("/settings/this-device/offline");
     await menuOf("Safari on iOS");
     await userEvent.click(screen.getByRole("menuitem", { name: "Remove offline copy…" }));
     const dialog = screen.getByRole("alertdialog", { name: "Remove the copy on Safari on iOS?" });
@@ -260,7 +319,7 @@ describe("Settings › This device (UX package spec §11.5)", () => {
 
   it("asks for the password when the device's count isn't known yet, and says so", async () => {
     const fake = api({ "GET /api/account/mirror-slots": () => json(200, [thisDevice, { ...phone, waiting: null }]) });
-    renderApp("/settings/this-device");
+    renderApp("/settings/this-device/offline");
     expect(await device("Safari on iOS")).not.toHaveTextContent("waiting");
     await menuOf("Safari on iOS");
     await userEvent.click(screen.getByRole("menuitem", { name: "Remove offline copy…" }));
@@ -276,7 +335,7 @@ describe("Settings › This device (UX package spec §11.5)", () => {
       "GET /api/account/mirror-slots": () => json(200, [thisDevice, { ...phone, waiting: 0 }]),
       "POST /api/account/mirror-slots/s2/remove": () => json(403, { error: "Only sessions remove offline copies." }),
     });
-    renderApp("/settings/this-device");
+    renderApp("/settings/this-device/offline");
     await menuOf("Safari on iOS");
     await userEvent.click(screen.getByRole("menuitem", { name: "Remove offline copy…" }));
     const dialog = screen.getByRole("alertdialog");
@@ -287,15 +346,19 @@ describe("Settings › This device (UX package spec §11.5)", () => {
 
   it("removes the copy from this device, and its place in the list", { timeout: 20_000 }, async () => {
     const fake = await turnedOn();
+    await toTab("Danger");
     await userEvent.click(screen.getByRole("button", { name: "Remove the copy" }));
     await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(useOfflineCopy.getState().header).toBeNull());
     expect(calls(fake, "DELETE /api/account/mirror-slots/s1")).toHaveLength(1);
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("This device keeps no copy of your notes.");
+    await toTab("Offline");
     expect(screen.getByRole("switch", { name: "Keep my notes on this device" })).not.toBeChecked();
   });
   it("with the copy locked the section says Changes that haven't uploaded go with the copy, and the dialog that they will be lost", { timeout: 20_000 }, async () => {
     await turnedOn();
     await act(() => lockCopy());
+    await toTab("Danger");
     const section = await screen.findByRole("region", { name: "Remove the copy from this device" });
     expect(section).toHaveTextContent("Changes that haven't uploaded go with the copy.");
     expect(section).not.toHaveTextContent("Everything on this device is uploaded.");
@@ -307,7 +370,7 @@ describe("Settings › This device (UX package spec §11.5)", () => {
 
   describe("a switch cut off by a reload either finishes at the next start or says it didn't", () => {
     async function keepThemHere() {
-      renderApp("/settings/this-device");
+      renderApp("/settings/this-device/offline");
       await userEvent.click(await screen.findByRole("switch", { name: "Keep my notes on this device" }));
       const dialog = screen.getByRole("alertdialog", { name: "Keep your notes on this device" });
       await userEvent.type(within(dialog).getByLabelText("Your password"), "correct horse");
@@ -328,7 +391,7 @@ describe("Settings › This device (UX package spec §11.5)", () => {
       await waitFor(() => expect(calls(fake, "POST /api/account/mirror-slots")).toHaveLength(1));
       reload();
       api();
-      renderApp("/settings/this-device");
+      renderApp("/settings/this-device/offline");
       expect(await screen.findByText("Keeping your notes on this device didn't finish. Turn it on again.")).toBeInTheDocument();
       expect(screen.getByRole("switch", { name: "Keep my notes on this device" })).not.toBeChecked();
     });
@@ -348,7 +411,7 @@ describe("Settings › This device (UX package spec §11.5)", () => {
           await answered, json(200, { id: "s1", key, vaults: [{ id: work.id, tag: "t", canWrite: true, pending: false }] })
         ),
       });
-      renderApp("/settings/this-device");
+      renderApp("/settings/this-device/offline");
       // While the copy opens, nothing says the switch didn't finish.
       await waitFor(() => expect(calls(fake, "POST /api/account/mirror-slots/contact")).toHaveLength(1));
       await new Promise((r) => setTimeout(r, 100));
@@ -370,6 +433,7 @@ describe("Settings › This device (UX package spec §11.5)", () => {
       "DELETE /api/account/mirror-slots/s1": () => (contacted ? noContent() : json(400, { error: "Needs your password.", code: "changes-waiting" })),
     });
     contacted = false;
+    await toTab("Danger");
     await userEvent.click(await screen.findByRole("button", { name: "Remove the copy" }));
     await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(useOfflineCopy.getState().header).toBeNull());

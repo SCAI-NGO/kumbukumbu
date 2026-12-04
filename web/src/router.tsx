@@ -208,7 +208,7 @@ export const routes: RouteObject[] = [
                   { path: "/settings/editor", lazy: lazyPage(() => import("./routes/settings/Editor")) },
                   { path: "/settings/vaults", lazy: lazyPage(() => import("./routes/settings/Vaults")) },
                   { path: "/settings/vaults/:vault/:tab?", lazy: lazyPage(() => import("./vaults/VaultPage")) },
-                  { path: "/settings/this-device", lazy: lazyPage(() => import("./routes/settings/Offline")) },
+                  { path: "/settings/this-device/:tab?", lazy: lazyPage(() => import("./routes/settings/Offline")) },
                   { path: "/settings/access/:tab", lazy: lazyPage(() => import("./routes/Access")) },
                   { path: "/settings/access", element: <Navigate to="/settings/access/keys" replace /> },
                   { path: "/settings/skills/:tab", lazy: lazyPage(() => import("./routes/Skills")) },
@@ -227,7 +227,7 @@ export const routes: RouteObject[] = [
               { path: "/settings", handle: { window: true }, element: <SettingsMoved /> },
               // The pages before 0.9.0 grouped the settings anew (UX package spec §11.1). The server's own links still name
               // Fetching, with a query that goes along.
-              { path: "/settings/offline", handle: { window: true }, element: <MovedTo to="/settings/this-device" /> },
+              { path: "/settings/offline", handle: { window: true }, element: <MovedTo to="/settings/this-device/overview" /> },
               { path: "/settings/security", handle: { window: true }, element: <SecurityMoved /> },
               { path: "/settings/data", handle: { window: true }, element: <MovedTo to="/settings/account/data" /> },
               { path: "/settings/fetching", handle: { window: true }, element: <MovedTo to="/settings/external/web-fetching" /> },
