@@ -71,7 +71,8 @@ export function RowTools({ item, onRemove, removeRef }: { item: DataItem; onRemo
 export function ConfirmRemoval({ item, onCancel }: { item: DataItem; onCancel(): void }) {
   const removal = item.removal!;
   return (
-    <div role="group" aria-label={`${removal.label}?`} className="flex w-full flex-col gap-2 py-1">
+    <div role="group" aria-label={removal.question ?? `${removal.label}?`} className="flex w-full flex-col gap-2 py-1">
+      {removal.question && <p className="text-[14px] font-medium text-text">{removal.question}</p>}
       <p className="text-[14px] text-text-body">{removal.consequence}</p>
       <div className="flex justify-end gap-2">
         <button type="button" autoFocus onClick={onCancel} className="min-h-11 rounded-[8px] px-3 text-[15px] text-text hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent">

@@ -37,7 +37,7 @@ afterEach(() => {
 describe("the old addresses", () => {
   it.each([
     ["/settings", "/settings/appearance"],
-    ["/settings#install", "/settings/appearance#install"],
+    ["/settings#install", "/settings/about#install"],
     ["/settings#discreet-vaults", "/settings/security#discreet-vaults"],
     ["/access", "/settings/access/keys"],
     ["/keys", "/settings/access/keys"],

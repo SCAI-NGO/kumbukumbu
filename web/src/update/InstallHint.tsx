@@ -41,8 +41,8 @@ function dismiss(): void {
 }
 
 /**
- * Without a service worker Chrome shows no install banner of its own (spec §1): once, on a phone that hasn't
- * installed Kumbu², a short hint leads to the steps in Settings. It is not shown again on this device, answered or not.
+ * Chrome's own install banner is held back (`listenForInstall`) and Safari has none: once, on a phone that hasn't
+ * installed Kumbu², a short hint leads to Settings › About, with its button or the steps. It is not shown again on this device, answered or not.
  */
 export default function InstallHint() {
   const [shown, setShown] = useState(() => isPhone() && !isStandalone() && !dismissed());
@@ -67,7 +67,7 @@ export default function InstallHint() {
       <BarButton
         onClick={() => {
           close();
-          navigate("/settings/appearance#install");
+          navigate("/settings/about#install");
         }}
       >
         How

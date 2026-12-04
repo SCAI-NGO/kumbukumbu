@@ -178,6 +178,15 @@ Keep the existing copy. Changes:
 - Button "Delete {vault}": neutral grey while disabled, red with white text once the name matches and the password isn't empty. Never the accent.
 - Default focus: Cancel.
 
+### Decisions in the build (PR 12)
+
+- **A dialog of its own**, not `ConfirmTyped` with options: twelve other confirmations use that one, and none needs the impact box, the escape hatch, the case-sensitive match or the field order turned round. Keeping them apart keeps both simple.
+- **The counts come from what the web app already asks**: the tree (notes, and every other file as a file), the trash's entries, the checkpoints, and the vault's access list for the members. No new endpoint. A count not yet answered reads "…"; a failed one stays "…" rather than holding the dialog up.
+- **Members means access now**: the active memberships by their names. An invitation not taken up loses nothing; keys, apps and shares are the API key sentence's, as before. With no member, the line isn't there.
+- **Export as ZIP… takes the dialog's place** and Cancel or the export brings the question back, as it was typed: one dialog at a time, no stacking.
+- **Case-sensitive, red once it can't match:** what is typed is red as soon as it is no beginning of the name (`Dav` is fine, `Davt` isn't). The server's check is unchanged; the stricter one is the dialog's.
+- **Cancel's focus wins over iOS's keyboard.** The field was focused for iOS to raise the keyboard at once; for a step that can't be undone, the safe default comes first, and one tap on the field raises it.
+
 ---
 
 ## 6. Share dialog
@@ -207,6 +216,18 @@ Changes apply right away. Agents connect via Agent access…
 - No status filter chip for a status with 0 entries; no name filter below about 8 people.
 - No "Done" button: changes apply immediately, ✕ closes, the footer says "Changes apply right away."
 - Footer link "Agent access…", the same door as in the vault menu.
+
+### Decisions in the build (PR 13)
+
+- **No Copy link on a pending link.** The server keeps only a hash of an invitation's secret; the link is shown once, when it is made, as before. A pending row offers its ✕ to withdraw, and a new link is a new invitation.
+- **Removing asks in the row, and the re-encryption follows.** The old revoke dialog's "Also re-encrypt" checkbox goes: the row asks "Remove Bob from DavTest?" with its consequence, and once removed, the same offer a departure gets ("Bob left DavTest …", Re-encrypt DavTest…) shows below the list. The server lists only members who left by themselves there, so the dialog adds whoever it removed itself. The order is the same as before: the access ends first, the re-encryption runs on request.
+- **The members' keys and apps as a count.** A row's meta says "Member since 30 Oct · 1 app and 2 API keys", and the removal's consequence counts them the same way. When each was last used moves to Access history (PR 17), where it is about access rather than people.
+- **`ListView` with the search from nine people on** (`searchFrom`), and an optional `question` for an inline removal whose label alone doesn't say it ("Remove Bob from DavTest?"). The role select is the row's badge.
+- **The owner's row comes first**, by her username and "(you)", with no select and no remove icon.
+- **Focus on Create invite link… when it opens.** Let in can't take it at first: it waits for the server to name whoever opened the link.
+- **Agent access… opens Settings › Access** until its dialog comes with PR 14.
+- **Segmented controls take the neutral raised state** (§0.9) in the shared `segmentClass`, so the API key, WebDAV share and PIN dialogs change with it. The invite dialog's primary buttons are grey while they can't be pressed.
+- **Write, not "Read and write"**, in Share and the invite dialog (§0.10). Keys, apps and WebDAV shares follow with PR 14.
 
 ---
 
@@ -425,6 +446,18 @@ About             with "Install as an app"
 - Chrome and Edge (desktop and Android): a real **"Install Kumbu²"** button through `beforeinstallprompt`, hidden once installed (`display-mode: standalone`).
 - Safari on iOS and iPadOS: only the iOS steps (Share → Add to Home Screen).
 - Never all three platforms' instructions at once.
+
+### Decisions in the build (PR 15a)
+
+- **The night's theme is a dark one, the day's a light one, and Dark and Light use them.** The choice is kept as `{ mode, night, day }` (`kumbu.theme`); in Follow system the At night slot's grid shows the dark themes and By day's the light ones. So Dark is always the night's theme, and switching modes never shows a theme of the wrong kind.
+- **A choice from before 0.9.0 is taken over as it was.** A scheme in `kumbu.scheme` becomes Dark or Light with that scheme in its slot, the other slot at its default; nothing stored still follows the system with Kumbu and Catppuccin Latte. The old key goes on the first start, so nobody's theme changes with the update.
+- **The palette's colour schemes fix the mode.** Choosing one there sets Dark or Light with it, as a choice there beat the system before; while following the system, a dark theme chosen by day would otherwise change nothing on screen.
+- **Two columns on a phone, four from `sm` up.** Four cards in a phone's width leave a name such as "Catppuccin Mocha" no room.
+- **Chosen is a ring on the raised ground**, hover a background (§0.4, §0.9); the cards and slots are radios, named by the theme, so a screen reader reads "Nord, radio button, checked".
+- **Chrome's own install banner is held back.** The app listens for `beforeinstallprompt` from the start (the browser offers it once, on load) and prevents its default, so About's button can ask later; the phone's own hint stays the one hint. After the question, the button goes: an offer is good for one, and the browser makes a new one if it may.
+- **Until Chrome or Edge offers its prompt, the browser's own steps for this device**: Android's, or the desktop's (the address bar's icon). Chrome may hold its offer back for a while, and a button that never comes would leave nothing to do.
+- **Safari on the Mac gets File › Add to Dock**, one step: it installs web apps since Safari 17, so "this browser can't" would be wrong there. Every other browser hears "This browser can't install Kumbu² as an app. Chrome and Edge can, and Safari on iPhone, iPad and the Mac."
+- **Old links to `#install` go to About**: the phone's hint, the offline page's Safari note and the redirect of `/settings#install`.
 
 ### 11.4 Vaults: one list, one page per vault
 

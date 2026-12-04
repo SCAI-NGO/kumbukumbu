@@ -347,7 +347,7 @@ function StorageSection() {
       )}
       {isSafari() && !isStandalone() && (
         <p className="text-text-body">
-          Safari removes the copy after 7 days without a visit. <Link to="/settings/appearance#install" className="text-accent underline">Add Kumbu² to your Home Screen</Link> to
+          Safari removes the copy after 7 days without a visit. <Link to="/settings/about#install" className="text-accent underline">Add Kumbu² to your Home Screen</Link> to
           keep it.
         </p>
       )}
