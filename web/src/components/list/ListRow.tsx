@@ -103,6 +103,7 @@ export function TitleBlock({ item }: { item: DataItem }) {
   return (
     <div className="min-w-0 flex-1">
       <p className={`truncate text-[15px] text-text${item.mono ? " font-mono" : ""}`}>{item.title}</p>
+      {item.detail && <div className="break-words text-[13px] text-text-body">{item.detail}</div>}
       {(item.meta || item.link) && (
         <p className="truncate text-[13px] text-muted">
           {item.meta}

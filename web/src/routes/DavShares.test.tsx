@@ -38,26 +38,43 @@ afterEach(() => {
   useSession.getState().reset();
 });
 
+const row = (name: string) => screen.getByRole("listitem", { name });
+
+/** The row's ⋯, opened, once the row is there. */
+async function menuOf(name: string) {
+  await screen.findByRole("listitem", { name });
+  await userEvent.click(within(row(name)).getByRole("button", { name: `Actions for ${name}` }));
+  return screen.getByRole("menu");
+}
+
 describe("DavShares", () => {
   it("lists shares", async () => {
     api();
     renderApp("/settings/access/dav");
-    const panel = await screen.findByRole("tabpanel", { name: "WebDAV" });
-    const item = (await within(panel).findByText("Work PC")).closest("li")!;
+    const panel = await screen.findByRole("tabpanel", { name: /^WebDAV/ });
+    await within(panel).findByText("Work PC");
+    const item = row("Work PC");
     expect(item).toHaveTextContent("ada.k7qm");
-    expect(item).toHaveTextContent("Work: read and write");
-    expect(item).toHaveTextContent("Personal: read");
-    expect(item).toHaveTextContent("Created 1 Oct 2026");
-    expect(item).toHaveTextContent("Never used");
-    expect(item).toHaveTextContent("Doesn't expire");
-    expect(within(item).getByRole("button", { name: "Revoke Work PC" })).toBeInTheDocument();
-    expect(within(item).getByRole("button", { name: "How to connect Work PC" })).toBeInTheDocument();
-    expect(screen.getByText("Home").closest("li")).toHaveTextContent("Personal: read, write and maintain");
+    expect(item).toHaveTextContent("Work: Write · Personal: Read");
+    expect(item).toHaveTextContent("Created 1 Oct 2026 · never used · doesn't expire");
+    expect(row("Home")).toHaveTextContent("Personal: Maintain");
     expect(screen.queryByText(/switched off/)).not.toBeInTheDocument();
+    const menu = await menuOf("Work PC");
+    expect([...menu.querySelectorAll('[role^="menuitem"]')].map((i) => i.textContent)).toEqual(["How to connect", "Revoke…"]);
 
-    // Least recently used first: the never used one leads either way; sorting must not drop one.
-    await userEvent.click(screen.getByRole("button", { name: "Least recently used first" }));
-    expect(within(panel).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Work PC", "Home"]);
+    // The newest first; least recently used first, the never used one leads; sorting must not drop one.
+    await userEvent.keyboard("{Escape}");
+    const names = () => within(panel).getAllByRole("listitem").map((li) => li.getAttribute("aria-label"));
+    expect(names()).toEqual(["Work PC", "Home"]);
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Sort WebDAV shares" }), "Least recently used");
+    expect(names()).toEqual(["Work PC", "Home"]);
+  });
+
+  it("opens the steps to connect a share from its ⋯", async () => {
+    api();
+    renderApp("/settings/access/dav");
+    await userEvent.click(within(await menuOf("Work PC")).getByRole("menuitem", { name: "How to connect" }));
+    expect(await screen.findByRole("heading", { name: "Connect “Work PC”" })).toBeInTheDocument();
   });
 
   it("says when WebDAV is off", async () => {
@@ -70,7 +87,8 @@ describe("DavShares", () => {
   it("says when there is no share yet", async () => {
     api({}, true, []);
     renderApp("/settings/access/dav");
-    expect(await screen.findByText("You have no WebDAV shares yet.")).toBeInTheDocument();
+    expect(await screen.findByText("The WebDAV shares you make appear here.")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Sort WebDAV shares" })).not.toBeInTheDocument();
   });
 
   it("marks a share that lost a vault", async () => {
@@ -89,29 +107,33 @@ describe("DavShares", () => {
       live,
     ]);
     renderApp("/settings/access/dav");
-    const over = (await screen.findByText("Revoked and expired (2)")).closest("details")!;
-    expect(over).not.toHaveAttribute("open");
-    expect(within(over).getAllByRole("heading", { level: 3, hidden: true }).map((h) => h.textContent)).toEqual(["Work PC", "Home"]);
-    expect(screen.getByText("Laptop").closest("details")).toBeNull();
-    const revoked = screen.getByText("Work PC").closest("li")!;
-    expect(revoked).toHaveTextContent("Revoked 2 Oct 2026");
+    const more = await screen.findByRole("button", { name: "2 revoked or expired ›" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Work PC")).not.toBeInTheDocument();
+    expect(row("Laptop")).toBeInTheDocument();
+
+    await userEvent.click(more);
+    const revoked = row("Work PC");
+    expect(revoked).toHaveTextContent("revoked 2 Oct 2026");
     expect(within(revoked).queryByRole("button")).not.toBeInTheDocument();
-    const expired = screen.getByText("Home").closest("li")!;
-    expect(expired).toHaveTextContent("Expired 31 Jan 2026");
+    const expired = row("Home");
+    expect(expired).toHaveTextContent("expired 31 Jan 2026");
     expect(within(expired).queryByRole("button")).not.toBeInTheDocument();
+    // The history is at the end, after the live shares.
+    expect(screen.getAllByRole("listitem").map((li) => li.getAttribute("aria-label")).filter((n) => ["Laptop", "Work PC", "Home"].includes(n!))).toEqual(["Laptop", "Work PC", "Home"]);
   });
 
   it("revoke dialog says drives stop working", async () => {
     let revoked = 0;
     api({ "DELETE /api/dav-shares/k7qm": () => (revoked++, noContent()) });
     renderApp("/settings/access/dav");
-    await userEvent.click(await screen.findByRole("button", { name: "Revoke Work PC" }));
+    await userEvent.click(within(await menuOf("Work PC")).getByRole("menuitem", { name: "Revoke…" }));
     const confirm = screen.getByRole("alertdialog", { name: "Revoke Work PC?" });
     expect(confirm).toHaveTextContent("Drives mounted with this share stop working");
     await userEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
     expect(revoked).toBe(0);
 
-    await userEvent.click(screen.getByRole("button", { name: "Revoke Work PC" }));
+    await userEvent.click(within(await menuOf("Work PC")).getByRole("menuitem", { name: "Revoke…" }));
     await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Revoke" }));
     await waitFor(() => expect(revoked).toBe(1));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());

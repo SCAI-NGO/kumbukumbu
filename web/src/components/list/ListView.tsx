@@ -26,6 +26,7 @@ export default function ListView<T extends DataItem>({
   things,
   items,
   action,
+  toolbar,
   empty,
   history,
   columns,
@@ -39,6 +40,8 @@ export default function ListView<T extends DataItem>({
   things: string;
   items: readonly T[];
   action?: ReactNode;
+  /** In place of the header, where the page names and counts the list already (Access's tabs): its own row of tools. */
+  toolbar?: ReactNode;
   /** One line saying what would appear here. */
   empty: string;
   /** The label of the collapsed history: "3 used · 2 expired". */
@@ -124,12 +127,14 @@ export default function ListView<T extends DataItem>({
 
   return (
     <section aria-label={title} className="flex flex-col gap-3">
-      <header className="flex flex-wrap items-center gap-3">
-        <h2 className="text-[17px] font-medium text-text">
-          {title} <span className="text-muted">{items.length}</span>
-        </h2>
-        <div className="ml-auto">{action}</div>
-      </header>
+      {toolbar ?? (
+        <header className="flex flex-wrap items-center gap-3">
+          <h2 className="text-[17px] font-medium text-text">
+            {title} <span className="text-muted">{items.length}</span>
+          </h2>
+          <div className="ml-auto">{action}</div>
+        </header>
+      )}
       {items.length >= searchFrom && (
         <input
           ref={searchBox}
@@ -209,7 +214,7 @@ function Rows({ items }: { items: readonly DataItem[] }) {
   return (
     <ul className="m-0 list-none divide-y divide-line p-0">
       {items.map((item) => (
-        <li key={item.id} data-row tabIndex={0} aria-label={item.title} className="rounded-[10px] focus-visible:outline-2 focus-visible:outline-accent">
+        <li key={item.id} id={item.anchor} data-row tabIndex={0} aria-label={item.title} className="rounded-[10px] focus-visible:outline-2 focus-visible:outline-accent">
           <ListRow item={item} />
         </li>
       ))}

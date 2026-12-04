@@ -142,7 +142,8 @@ describe("DavConnect", () => {
     await userEvent.click(screen.getByRole("button", { name: "Copy password" }));
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
 
-    await userEvent.click(await screen.findByRole("button", { name: "How to connect Work PC" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Actions for Work PC" }));
+    await userEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "How to connect" }));
     expect(screen.getByRole("heading", { name: "Connect “Work PC”" })).toBeInTheDocument();
     expect(screen.getByLabelText("URL")).toHaveTextContent(url);
     expect(screen.getByLabelText("Username")).toHaveTextContent("ada.k7qm");

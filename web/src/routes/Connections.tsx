@@ -1,26 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Ban, Copy, ShieldCheck } from "lucide-react";
 import { useId, useState } from "react";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
 import { useVaults, type VaultView } from "../api/notes";
 import type { components } from "../api/schema";
+import type { MenuItem } from "../components/Menu";
 import { FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
-import { timeText } from "../components/Sheet";
-import { CopyButton } from "../components/shownOnce";
+import type { DataItem } from "../components/list/items";
+import ListView from "../components/list/ListView";
 import { useDialog } from "../hooks/useDialog";
+import { AccessToolbar, inUsageOrder, kindBadgeClass, VaultDetail, type UsageOrder } from "./accessList";
 import ConnectorReveal from "./ConnectorReveal";
-import InstructionsMode from "./InstructionsMode";
-import MayFetch, { useCurlEnabled, useLinkedRow } from "./MayFetch";
+import { date, endText, usedText } from "./dates";
+import { useInstructionsMode } from "./InstructionsMode";
+import { useCurlEnabled, useLinkedRow, useMayFetch } from "./MayFetch";
 import NewConnectionDialog from "./NewConnectionDialog";
 import { grant, publishing, RightsPicker, type Right } from "./NewKeyDialog";
-import { date } from "./dates";
-import { CappedRight, MixedWarning, mixedVault } from "./rights";
-import { inUsageOrder, UsageOrderSwitch, type UsageOrder } from "./usageOrder";
+import { mixedVault, vaultSummary } from "./rights";
 import { useReveal } from "./useReveal";
 
 type Connection = components["schemas"]["ConnectionView"];
-
 
 /** Why the server ended or interrupted a connection, in the words the user would use. */
 const reasons: Record<string, string> = {
@@ -37,71 +38,99 @@ const reasons: Record<string, string> = {
   rekeyed: "a vault was re-encrypted",
 };
 
-function statusText(c: Connection) {
-  // A reason this app does not know yet is left out rather than shown raw.
-  const reason = c.reason ? reasons[c.reason] : undefined;
+/** A live connection's state where it says something (spec §0.13): connected goes without saying. */
+function statusOf(c: Connection): DataItem["status"] {
   switch (c.state) {
-    case "waiting":
-      return "Waiting for the app";
     case "connected":
-      return "Connected";
+      return undefined;
+    case "waiting":
+      return { label: "Waiting for the app", tone: "neutral" };
     case "needs_reconnect":
-      return `Needs reconnect${reason ? `: ${reason}` : ""}`;
-    case "revoked":
-      return `Revoked${reason ? `: ${reason}` : ""}`;
-    case "expired":
-      return "Expired";
+      // Something to do: the row comes first.
+      return { label: "Needs reconnect", tone: "warn" };
     default:
-      return c.state;
+      return { label: c.state, tone: "neutral" };
   }
 }
 
-const isOver = (c: Connection) => c.state === "revoked" || c.state === "expired";
+/** The meta line: why it needs a reconnect first, then made, used, and how it ends or ended, with why. */
+function metaOf(c: Connection) {
+  // A reason this app does not know yet is left out rather than shown raw.
+  const reason = c.reason ? reasons[c.reason] : undefined;
+  const why = c.state === "needs_reconnect" ? [`${reason ? `${reason[0].toUpperCase()}${reason.slice(1)}; use` : "Use"} Reconnect in the app`] : [];
+  const end =
+    c.state === "revoked"
+      ? `revoked${c.revokedAt ? ` ${date(c.revokedAt)}` : ""}${reason ? `: ${reason}` : ""}`
+      : c.state === "expired" && !c.expiresAt
+        ? "expired"
+        : endText({ revokedAt: null, expiresAt: c.expiresAt });
+  return [...why, usedText(c), end].join(" · ");
+}
 
-/** The user's connections for apps that sign in with OAuth: made here, their address shown, changed and revoked here. */
-export default function Connections({ subtitle, onRevealChange }: { subtitle?: string; onRevealChange?(revealing: boolean): void }) {
+export const isOver = (c: Connection) => c.state === "revoked" || c.state === "expired";
+
+/** The user's connections for apps that sign in with OAuth: made here, their address copied, changed and revoked here. */
+export default function Connections({ onRevealChange }: { onRevealChange?(revealing: boolean): void }) {
   const connections = useQuery({ queryKey: ["connections"], queryFn: () => call(api.GET("/api/connections")) });
   const [creating, setCreating] = useState(false);
   const [created, reveal] = useReveal<Connection>(onRevealChange);
   const [changing, setChanging] = useState<Connection | null>(null);
   const [revoking, setRevoking] = useState<Connection | null>(null);
-  const [order, setOrder] = useState<UsageOrder>("created");
+  const [order, setOrder] = useState<UsageOrder>("newest");
+  const [copyFailed, setCopyFailed] = useState(false);
   const vaults = useVaults();
   const curl = useCurlEnabled();
+  const instructions = useInstructionsMode("connections");
+  const fetching = useMayFetch("connections");
   useLinkedRow(connections.data !== undefined && !created);
 
   if (created) return <ConnectorReveal connection={created} onDone={() => reveal(null)} />;
 
-  const live = inUsageOrder(connections.data?.filter((c) => !isOver(c)) ?? [], order);
-  const over = inUsageOrder(connections.data?.filter(isOver) ?? [], order);
-
-  const item = (c: Connection) => <ConnectionItem key={c.id} connection={c} vaults={vaults.data} curl={curl} onChange={() => setChanging(c)} onRevoke={() => setRevoking(c)} />;
+  const toolbar = (
+    <AccessToolbar
+      hint="For apps that sign in through OAuth: claude.ai, ChatGPT."
+      things="apps"
+      order={order}
+      onOrder={setOrder}
+      sortable={(connections.data?.length ?? 0) > 1}
+      create={{ label: "Connect an app", onClick: () => setCreating(true) }}
+    />
+  );
+  const actionsOf = (c: Connection): MenuItem[] | undefined =>
+    isOver(c)
+      ? undefined
+      : [
+          {
+            label: "Copy address",
+            icon: Copy,
+            group: "copy",
+            onSelect: () =>
+              navigator.clipboard.writeText(c.url).then(
+                () => setCopyFailed(false),
+                () => setCopyFailed(true),
+              ),
+          },
+          { label: "Change rights…", icon: ShieldCheck, group: "organise", onSelect: () => setChanging(c) },
+          instructions.item(c.id, c.instructions),
+          ...(curl ? [fetching.item(c.id, c.mayFetch)] : []),
+          { label: "Revoke…", icon: Ban, group: "danger", danger: true, onSelect: () => setRevoking(c) },
+        ];
+  const error = connections.error ?? instructions.error ?? fetching.error;
 
   return (
-    <section aria-labelledby="connections-title" className="flex min-w-0 flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h2 id="connections-title" className="text-[22px] font-bold text-text">
-          Connections
-        </h2>
-        {subtitle && <p className="text-sm text-muted">{subtitle}</p>}
-      </div>
-      <p className="text-text-body">
-        A connection lets an app such as Claude (claude.ai, Desktop and the mobile apps) read or write the vaults you choose. Each connection has its own address.
-      </p>
-      <button type="button" onClick={() => setCreating(true)} className={primaryButtonClass}>
-        Connect an app
-      </button>
+    <>
+      {error && <FormError>{errorText(error)}</FormError>}
+      {copyFailed && <FormError>The address couldn't be copied.</FormError>}
+      {/* Always there, so the toolbar stays put as the list comes. */}
+      <ListView
+        title="Apps"
+        things="apps"
+        items={inUsageOrder(connections.data ?? [], order).map((c) => itemOf(c, vaults.data, actionsOf(c)))}
+        toolbar={toolbar}
+        empty={connections.data ? "The apps you connect appear here." : ""}
+        history={(over) => `${over.length} revoked or expired`}
+      />
 
-      {connections.isError && <FormError>{errorText(connections.error)}</FormError>}
-      {connections.data?.length === 0 && <p className="text-muted">You have no connections yet.</p>}
-      {connections.data && connections.data.length > 1 && <UsageOrderSwitch label="Sort connections" order={order} onOrder={setOrder} />}
-      {live.length > 0 && <ul className="flex flex-col gap-3">{live.map(item)}</ul>}
-      {over.length > 0 && (
-        <details className="flex flex-col gap-3">
-          <summary className="flex min-h-11 cursor-pointer items-center text-text-body">Revoked and expired ({over.length})</summary>
-          <ul className="mt-2 flex flex-col gap-3">{over.map(item)}</ul>
-        </details>
-      )}
 
       {creating && (
         <NewConnectionDialog
@@ -114,75 +143,31 @@ export default function Connections({ subtitle, onRevealChange }: { subtitle?: s
       )}
       {changing && <RightsDialog connection={changing} onClose={() => setChanging(null)} />}
       {revoking && <RevokeDialog connection={revoking} onClose={() => setRevoking(null)} />}
-    </section>
+    </>
   );
 }
 
-function ConnectionItem({
-  connection: c,
-  vaults,
-  curl,
-  onChange,
-  onRevoke,
-}: {
-  connection: Connection;
-  vaults: VaultView[] | undefined;
-  curl: boolean;
-  onChange(): void;
-  onRevoke(): void;
-}) {
+function itemOf(c: Connection, vaults: VaultView[] | undefined, actions: MenuItem[] | undefined): DataItem {
   const over = isOver(c);
-  const mixed = over ? null : mixedVault(vaults, Object.keys(c.vaults));
-  const expiry = c.expiresAt ? `${c.state === "expired" ? "Expired" : "Expires"} ${date(c.expiresAt)}` : "Doesn't expire";
-  return (
-    // Its id is where a refusal's link lands ("This app may not fetch from the web. Allow it: …#app-<id>").
-    <li
-      id={`app-${c.id}`}
-      tabIndex={-1}
-      className={`flex min-w-0 flex-col gap-2 rounded-[12px] border border-line bg-surface p-4 focus:outline-2 focus:outline-accent${over ? " opacity-75" : ""}`}
-    >
-      <h3 className="min-w-0 font-medium break-words text-text">{c.name}</h3>
-      {c.client && (
-        <p className="text-sm break-words text-text-body">
-          {c.client.name} · {c.client.host}
-          {!c.client.verified && " · self-registered"}
-        </p>
-      )}
-      {/* The address is long: it wraps anywhere, and its button stays within reach of the thumb. */}
-      {!over && (
-        <div className="flex flex-col gap-2">
-          <code className="rounded-[8px] border border-line bg-surface-2 p-2 font-mono text-xs break-all text-text-body">{c.url}</code>
-          <CopyButton value={c.url} label="Copy" name={`Copy address of ${c.name}`} className={`${secondaryButtonClass} self-start`} onResult={() => {}} />
-        </div>
-      )}
-      <ul className="flex flex-col text-sm text-text-body">
-        {Object.entries(c.vaults).map(([vault, right]) => (
-          <li key={vault} className="break-words">
-            {vault}: <CappedRight right={right} vault={vaults?.find((v) => v.name === vault)} />
-            {c.publish.includes(vault) && ", may publish"}
-          </li>
-        ))}
-      </ul>
-      {mixed && <MixedWarning vault={mixed} />}
-      <p className="text-sm text-muted">
-        Created {date(c.createdAt)} · {c.lastUsedAt ? `Last used ${timeText(c.lastUsedAt)}` : "Never used"} · {expiry}
-      </p>
-      <p className="text-sm text-text">{statusText(c)}</p>
-      {!over && <InstructionsMode kind="connections" id={c.id} mode={c.instructions} />}
-      {curl && !over && <MayFetch kind="connections" id={c.id} mayFetch={c.mayFetch} />}
-      {c.state === "needs_reconnect" && <p className="text-sm text-muted">Use Reconnect in the app.</p>}
-      {!over && (
-        <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={onChange} aria-label={`Change rights of ${c.name}`} className={secondaryButtonClass}>
-            Change rights
-          </button>
-          <button type="button" onClick={onRevoke} aria-label={`Revoke ${c.name}`} className={secondaryButtonClass}>
-            Revoke
-          </button>
-        </div>
-      )}
-    </li>
-  );
+  const summary = vaultSummary(c.vaults, c.publish, vaults);
+  return {
+    id: c.id,
+    // Where a refusal's link lands ("This app may not fetch from the web. Allow it: …#app-<id>").
+    anchor: `app-${c.id}`,
+    title: c.name,
+    badge: c.client && (
+      <span className={kindBadgeClass}>
+        {c.client.name} · {c.client.host}
+        {!c.client.verified && " · self-registered"}
+      </span>
+    ),
+    detail: <VaultDetail summary={summary} mixed={over ? null : mixedVault(vaults, Object.keys(c.vaults))} />,
+    status: over ? undefined : statusOf(c),
+    meta: metaOf(c),
+    searchText: [summary, c.client?.name, c.client?.host].filter(Boolean).join(" "),
+    archived: over,
+    actions,
+  };
 }
 
 /** New rights per vault. The server ends the app's sign-in, so it has to reconnect. */

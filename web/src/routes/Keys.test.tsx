@@ -35,6 +35,14 @@ function api(overrides: Record<string, (r: Request) => Response | Promise<Respon
   });
 }
 
+const row = (name: string) => screen.getByRole("listitem", { name });
+
+/** The row's ⋯, opened. */
+async function menuOf(name: string) {
+  await userEvent.click(within(row(name)).getByRole("button", { name: `Actions for ${name}` }));
+  return screen.getByRole("menu");
+}
+
 async function openNewKey() {
   await userEvent.click(await screen.findByRole("button", { name: "New key" }));
   return screen.getByRole("dialog", { name: "New API key" });
@@ -61,64 +69,88 @@ afterEach(() => {
 });
 
 describe("Keys", () => {
-  it("lists name, prefix, vaults with rights, created and last used", async () => {
+  it("lists a key as a compact row: name, prefix, its vaults in plain words, created, last used and expiry", async () => {
     api();
     renderApp("/settings/access/keys");
-    const item = (await screen.findByText("Laptop")).closest("li")!;
-    expect(item).toHaveTextContent("Ab12Cd");
-    expect(item).toHaveTextContent("Work: read and write");
-    expect(item).toHaveTextContent("Home: read");
-    expect(item).toHaveTextContent("Created 1 Oct 2026");
-    expect(item).toHaveTextContent("Never used");
-    expect(within(item).getByRole("button", { name: "Revoke Laptop" })).toBeInTheDocument();
-
-    const old = screen.getByText("Old phone").closest("li")!;
-    expect(old).toHaveTextContent("Revoked 2 Oct 2026");
-    expect(within(old).queryByRole("button", { name: /Revoke/ })).not.toBeInTheDocument();
+    await screen.findByText("Laptop");
+    const item = row("Laptop");
+    expect(item).toHaveAttribute("id", "key-k1");
+    expect(item).toHaveTextContent("Ab12Cd…");
+    expect(within(item).getByText("Work: Write · Home: Read")).toBeInTheDocument();
+    expect(item).toHaveTextContent("Created 1 Oct 2026 · never used · doesn't expire");
+    expect(within(item).queryByRole("button", { name: /Revoke/ })).not.toBeInTheDocument();
+    expect(within(await menuOf("Laptop")).getByRole("menuitem", { name: "Revoke…" })).toBeInTheDocument();
   });
 
-  it("lists a maintain key as 'read, write and maintain', in the warning colour", async () => {
+  it("collapses the revoked and expired keys at the end, without a ⋯", async () => {
+    const gone = { ...listed, id: "k4", name: "Gone", expiresAt: "2026-01-31T09:00:00Z" };
+    api({ "GET /api/keys": () => json(200, [revoked, listed, gone]) });
+    renderApp("/settings/access/keys");
+    await screen.findByText("Laptop");
+    expect(screen.queryByText("Old phone")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "2 revoked or expired ›" }));
+    expect(row("Old phone")).toHaveTextContent("revoked 2 Oct 2026");
+    expect(row("Gone")).toHaveTextContent("expired 31 Jan 2026");
+    for (const name of ["Old phone", "Gone"]) expect(within(row(name)).queryByRole("button", { name: /Actions for/ })).not.toBeInTheDocument();
+  });
+
+  it("names the rights Read, Write and Maintain, in plain text", async () => {
     api({ "GET /api/keys": () => json(200, [{ ...listed, vaults: { Work: "maintain", Home: "write" } }]) });
     renderApp("/settings/access/keys");
-    const item = (await screen.findByText("Laptop")).closest("li")!;
-    expect(item).toHaveTextContent("Work: read, write and maintain");
-    expect(item).toHaveTextContent("Home: read and write");
-    expect(within(item).getByText("read, write and maintain")).toHaveClass("text-warning");
-    expect(item.querySelectorAll(".text-warning")).toHaveLength(1);
+    await screen.findByText("Laptop");
+    expect(row("Laptop")).toHaveTextContent("Work: Maintain · Home: Write");
+    expect(row("Laptop").querySelectorAll(".text-warning")).toHaveLength(0);
   });
 
   it("shows when a key was last used, to the minute", async () => {
     api({ "GET /api/keys": () => json(200, [{ ...listed, lastUsedAt: "2026-10-05T14:37:00Z" }]) });
     renderApp("/settings/access/keys");
-    const item = (await screen.findByText("Laptop")).closest("li")!;
-    expect(item).toHaveTextContent(`Last used ${timeText("2026-10-05T14:37:00Z")}`);
+    await screen.findByText("Laptop");
+    expect(row("Laptop")).toHaveTextContent(`last used ${timeText("2026-10-05T14:37:00Z")}`);
   });
 
-  it("sorts the keys by least recent use on request: never used first, then the oldest use", async () => {
+  it("sorts the keys newest first, or by least recent use: never used first, then the oldest use", async () => {
     api({
       "GET /api/keys": () =>
         json(200, [
-          { ...listed, id: "a", name: "Alpha", lastUsedAt: "2026-10-20T09:00:00Z" },
-          { ...listed, id: "b", name: "Bravo", lastUsedAt: null },
-          { ...listed, id: "c", name: "Charlie", lastUsedAt: "2026-10-03T09:00:00Z" },
-          { ...listed, id: "d", name: "Delta", lastUsedAt: "2026-10-10T09:00:00Z" },
-          { ...listed, id: "e", name: "Echo", lastUsedAt: null },
+          { ...listed, id: "a", name: "Alpha", createdAt: "2026-10-01T09:00:00Z", lastUsedAt: "2026-10-20T09:00:00Z" },
+          { ...listed, id: "b", name: "Bravo", createdAt: "2026-10-02T09:00:00Z", lastUsedAt: null },
+          { ...listed, id: "c", name: "Charlie", createdAt: "2026-10-03T09:00:00Z", lastUsedAt: "2026-10-03T09:00:00Z" },
+          { ...listed, id: "d", name: "Delta", createdAt: "2026-10-04T09:00:00Z", lastUsedAt: "2026-10-10T09:00:00Z" },
+          { ...listed, id: "e", name: "Echo", createdAt: "2026-10-05T09:00:00Z", lastUsedAt: null },
         ]),
     });
     renderApp("/settings/access/keys");
     await screen.findByText("Alpha");
-    const names = () => [...screen.getByRole("region", { name: "API keys" }).querySelectorAll("li h2")].map((h) => h.textContent);
-    const sort = screen.getByRole("group", { name: "Sort API keys" });
+    const names = () => within(screen.getByRole("region", { name: "API keys" })).getAllByRole("listitem").map((li) => li.getAttribute("aria-label"));
+    const sort = screen.getByRole("combobox", { name: "Sort API keys" });
 
-    expect(within(sort).getByRole("button", { name: "By creation" })).toHaveAttribute("aria-pressed", "true");
-    expect(names()).toEqual(["Alpha", "Bravo", "Charlie", "Delta", "Echo"]);
+    expect(sort).toHaveValue("newest");
+    expect(within(sort).getAllByRole("option").map((o) => o.textContent)).toEqual(["Newest first", "Least recently used"]);
+    expect(names()).toEqual(["Echo", "Delta", "Charlie", "Bravo", "Alpha"]);
 
-    await userEvent.click(within(sort).getByRole("button", { name: "Least recently used first" }));
-    expect(within(sort).getByRole("button", { name: "Least recently used first" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.selectOptions(sort, "Least recently used");
     expect(names()).toEqual(["Bravo", "Echo", "Charlie", "Delta", "Alpha"]);
 
-    await userEvent.click(within(sort).getByRole("button", { name: "By creation" }));
-    expect(names()).toEqual(["Alpha", "Bravo", "Charlie", "Delta", "Echo"]);
+    await userEvent.selectOptions(sort, "Newest first");
+    expect(names()).toEqual(["Echo", "Delta", "Charlie", "Bravo", "Alpha"]);
+  });
+
+  it("offers no sort for a single key", async () => {
+    api({ "GET /api/keys": () => json(200, [listed]) });
+    renderApp("/settings/access/keys");
+    await screen.findByText("Laptop");
+    expect(screen.queryByRole("combobox", { name: "Sort API keys" })).not.toBeInTheDocument();
+  });
+
+  it("searches the keys by name and by vault", async () => {
+    api({ "GET /api/keys": () => json(200, [listed, { ...listed, id: "k2", name: "Phone", vaults: { Home: "read" } }]) });
+    renderApp("/settings/access/keys");
+    await screen.findByText("Laptop");
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search API keys" }), "Work");
+    expect(screen.getByRole("listitem", { name: "Laptop" })).toBeInTheDocument();
+    expect(screen.queryByRole("listitem", { name: "Phone" })).not.toBeInTheDocument();
   });
 
   it("marks a key paired from Obsidian as an Obsidian device", async () => {
@@ -133,14 +165,15 @@ describe("Keys", () => {
     let revokedCalls = 0;
     api({ "DELETE /api/keys/k1": () => (revokedCalls++, noContent()) });
     renderApp("/settings/access/keys");
-    await userEvent.click(await screen.findByRole("button", { name: "Revoke Laptop" }));
+    await screen.findByText("Laptop");
+    await userEvent.click(within(await menuOf("Laptop")).getByRole("menuitem", { name: "Revoke…" }));
     const confirm = screen.getByRole("alertdialog");
     expect(confirm).toHaveTextContent("Revoke Laptop?");
     expect(confirm).toHaveTextContent("Agents using this key lose access at once.");
     await userEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
     expect(revokedCalls).toBe(0);
 
-    await userEvent.click(screen.getByRole("button", { name: "Revoke Laptop" }));
+    await userEvent.click(within(await menuOf("Laptop")).getByRole("menuitem", { name: "Revoke…" }));
     await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Revoke" }));
     await waitFor(() => expect(revokedCalls).toBe(1));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
@@ -229,19 +262,14 @@ describe("Keys", () => {
     }
   });
 
-  it("shows when a key expires, and an expired key as expired, without a revoke button", async () => {
+  it("shows when a key expires", async () => {
     const soon = { ...listed, id: "k3", name: "Soon", expiresAt: "2099-01-31T09:00:00Z" };
-    const gone = { ...listed, id: "k4", name: "Gone", expiresAt: "2026-01-31T09:00:00Z" };
-    api({ "GET /api/keys": () => json(200, [listed, soon, gone]) });
+    api({ "GET /api/keys": () => json(200, [listed, soon]) });
     renderApp("/settings/access/keys");
 
-    expect((await screen.findByText("Laptop")).closest("li")).toHaveTextContent("Doesn't expire");
-    const soonItem = screen.getByText("Soon").closest("li")!;
-    expect(soonItem).toHaveTextContent("Expires 31 Jan 2099");
-    expect(within(soonItem).getByRole("button", { name: "Revoke Soon" })).toBeInTheDocument();
-    const goneItem = screen.getByText("Gone").closest("li")!;
-    expect(goneItem).toHaveTextContent("Expired 31 Jan 2026");
-    expect(within(goneItem).queryByRole("button", { name: /Revoke/ })).not.toBeInTheDocument();
+    expect((await screen.findByText("Laptop")).closest("li")).toHaveTextContent("doesn't expire");
+    expect(row("Soon")).toHaveTextContent("expires 31 Jan 2099");
+    expect(within(await menuOf("Soon")).getByRole("menuitem", { name: "Revoke…" })).toBeInTheDocument();
   });
 
   it("marks only the button that was used as copied", async () => {
@@ -405,9 +433,8 @@ describe("May publish", () => {
     api({ "GET /api/keys": () => json(200, [{ ...listed, publish: ["Work"] }]) });
     renderApp("/settings/access/keys");
     const item = (await screen.findByText("Laptop")).closest("li")!;
-    expect(item).toHaveTextContent("Work: read and write, may publish");
-    expect(item).toHaveTextContent("Home: read");
-    expect(item).not.toHaveTextContent("Home: read, may publish");
+    expect(item).toHaveTextContent("Work: Write, may publish · Home: Read");
+    expect(item).not.toHaveTextContent("Home: Read, may publish");
   });
 });
 
@@ -421,10 +448,8 @@ describe("keys and vaults shared with the user", () => {
     api({ "GET /api/vaults": () => json(200, [own("Work"), garten]), "GET /api/keys": () => json(200, [key({ Gartenarbeit: "write", Work: "write" })]) });
     renderApp("/settings/access/keys");
     const item = (await screen.findByText("Laptop")).closest("li")!;
-    await waitFor(() => expect(item).toHaveTextContent("Gartenarbeit: write, acts as read while you can only read Gartenarbeit"));
-    expect(within(item).getByText(/acts as read/).querySelector("em")).toHaveTextContent("Gartenarbeit");
     // Her own vault is hers: nothing caps it.
-    expect(item).toHaveTextContent("Work: read and write");
+    await waitFor(() => expect(item).toHaveTextContent("Gartenarbeit: Write, acts as Read · Work: Write"));
   });
 
   it("caps maintain at her role, and shows a right within it as it is", async () => {
@@ -432,8 +457,8 @@ describe("keys and vaults shared with the user", () => {
     api({ "GET /api/vaults": () => json(200, [writer]), "GET /api/keys": () => json(200, [key({ Gartenarbeit: "maintain" }), { ...key({ Gartenarbeit: "read" }), id: "k9", name: "Reader" }]) });
     renderApp("/settings/access/keys");
     const item = (await screen.findByText("Laptop")).closest("li")!;
-    await waitFor(() => expect(item).toHaveTextContent("Gartenarbeit: maintain, acts as write while you can only write Gartenarbeit"));
-    expect(screen.getByText("Reader").closest("li")).toHaveTextContent("Gartenarbeit: read");
+    await waitFor(() => expect(item).toHaveTextContent("Gartenarbeit: Maintain, acts as Write"));
+    expect(screen.getByText("Reader").closest("li")).toHaveTextContent("Gartenarbeit: Read");
     expect(screen.getByText("Reader").closest("li")).not.toHaveTextContent("acts as");
   });
 
@@ -550,25 +575,33 @@ describe("Skills preselected for a new key", () => {
 });
 
 describe("Skills in the instructions", () => {
-  it("sets a key to Hint only", async () => {
+  it("sets a key to Hint only and back, a switch in its ⋯", async () => {
     const bodies: unknown[] = [];
     api({
-      "GET /api/keys": () => json(200, [{ ...listed, kind: "agent", instructions: "list" }]),
+      "GET /api/keys": () => json(200, [{ ...listed, kind: "agent", instructions: "list" }, { ...listed, id: "k2", name: "Hinted", kind: "agent", instructions: "hint" }]),
       "PUT /api/keys/k1/instructions": async (r) => (bodies.push(await r.json()), noContent()),
+      "PUT /api/keys/k2/instructions": async (r) => (bodies.push(await r.json()), noContent()),
     });
     renderApp("/settings/access/keys");
-    const select = await screen.findByLabelText("Skills in the instructions");
-    expect(select).toHaveValue("list");
-    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["List and hint", "Hint only"]);
-    await userEvent.selectOptions(select, "Hint only");
+    await screen.findByText("Laptop");
+    const listing = within(await menuOf("Laptop")).getByRole("menuitemcheckbox", { name: "List skills in the instructions" });
+    expect(listing).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(listing);
     await waitFor(() => expect(bodies).toEqual([{ mode: "hint" }]));
+
+    const hinted = within(await menuOf("Hinted")).getByRole("menuitemcheckbox", { name: "List skills in the instructions" });
+    expect(hinted).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(hinted);
+    await waitFor(() => expect(bodies).toEqual([{ mode: "hint" }, { mode: "list" }]));
   });
 
   it("shows no instructions setting for a device key", async () => {
     api({ "GET /api/keys": () => json(200, [{ ...listed, id: "k5", name: "Work – Obsidian Laptop", kind: "device" }]) });
     renderApp("/settings/access/keys");
     await screen.findByText("Work – Obsidian Laptop");
-    expect(screen.queryByLabelText("Skills in the instructions")).toBeNull();
+    const menu = await menuOf("Work – Obsidian Laptop");
+    expect(within(menu).queryByRole("menuitemcheckbox", { name: "List skills in the instructions" })).toBeNull();
+    expect(within(menu).getByRole("menuitem", { name: "Revoke…" })).toBeInTheDocument();
   });
 });
 
@@ -613,30 +646,41 @@ describe("May fetch from the web", () => {
     });
   }
 
-  it("offers a switch per agent key, off, never for a device", async () => {
+  const fetchSwitch = { name: "May fetch from the web" };
+
+  it("offers a switch in each agent key's ⋯, off, never for a device", async () => {
     fetching(true);
     renderApp("/settings/access/keys");
-    const item = (await screen.findByText("Laptop")).closest("li")!;
-    expect(await within(item).findByRole("switch", { name: "May fetch from the web" })).not.toBeChecked();
-    const obsidian = screen.getByText("Obsidian on Laptop").closest("li")!;
-    expect(within(obsidian).queryByRole("switch", { name: "May fetch from the web" })).not.toBeInTheDocument();
+    await screen.findByText("Laptop");
+    expect(await within(await menuOf("Laptop")).findByRole("menuitemcheckbox", fetchSwitch)).toHaveAttribute("aria-checked", "false");
+    await userEvent.keyboard("{Escape}");
+    expect(within(await menuOf("Obsidian on Laptop")).queryByRole("menuitemcheckbox", fetchSwitch)).not.toBeInTheDocument();
   });
 
   it("offers no switch where the server doesn't fetch", async () => {
     fetching(false);
     renderApp("/settings/access/keys");
-    const item = (await screen.findByText("Laptop")).closest("li")!;
-    await screen.findByRole("button", { name: "Revoke Laptop" });
-    expect(within(item).queryByRole("switch", { name: "May fetch from the web" })).not.toBeInTheDocument();
+    await screen.findByText("Laptop");
+    const menu = await menuOf("Laptop");
+    expect(within(menu).getByRole("menuitem", { name: "Revoke…" })).toBeInTheDocument();
+    expect(within(menu).queryByRole("menuitemcheckbox", fetchSwitch)).not.toBeInTheDocument();
   });
 
   it("switches it at once, without a new key", async () => {
     const bodies: unknown[] = [];
     fetching(true, { "PUT /api/keys/k1/fetch": async (r) => (bodies.push(await r.json()), noContent()) });
     renderApp("/settings/access/keys");
-    const item = (await screen.findByText("Laptop")).closest("li")!;
-    await userEvent.click(await within(item).findByRole("switch", { name: "May fetch from the web" }));
+    await screen.findByText("Laptop");
+    await userEvent.click(await within(await menuOf("Laptop")).findByRole("menuitemcheckbox", fetchSwitch));
     await waitFor(() => expect(bodies).toEqual([{ mayFetch: true }]));
+  });
+
+  it("shows the server's refusal above the list", async () => {
+    fetching(true, { "PUT /api/keys/k1/fetch": () => json(403, { error: "Confirm your password first." }) });
+    renderApp("/settings/access/keys");
+    await screen.findByText("Laptop");
+    await userEvent.click(await within(await menuOf("Laptop")).findByRole("menuitemcheckbox", fetchSwitch));
+    expect(await screen.findByText("Confirm your password first.")).toBeInTheDocument();
   });
 
   it("brings the key the refusal links to into view, focused", async () => {

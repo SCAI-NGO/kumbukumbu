@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Globe } from "lucide-react";
 import { useEffect, useId } from "react";
 import { useLocation } from "react-router-dom";
 import { api, call } from "../api/client";
-import { errorText } from "../api/error-text";
 import { sessionQuery } from "../api/publications";
-import { FormError } from "../components/form";
+import type { MenuItem } from "../components/Menu";
 
 /** Whether the server fetches from the web (`Kumbu:Curl:Enabled`): off, nobody is offered "May fetch from the web". */
 export const useCurlEnabled = (): boolean => useQuery({ ...sessionQuery, select: (s) => s.curlEnabled === true }).data === true;
@@ -38,11 +38,14 @@ export function FetchSwitch({ checked, disabled, onChange }: { checked: boolean;
   );
 }
 
-/** An agent key's or connection's "May fetch from the web", switched at once: the server reads it on every fetch. */
-export default function MayFetch({ kind, id, mayFetch }: { kind: "keys" | "connections"; id: string; mayFetch: boolean | undefined }) {
+/**
+ * Agent keys' or connections' "May fetch from the web" as a switch in a row's ⋯, switched at once: the server reads it
+ * on every fetch. `error` is the last refusal, for the page to show.
+ */
+export function useMayFetch(kind: "keys" | "connections") {
   const queryClient = useQueryClient();
   const save = useMutation({
-    mutationFn: (next: boolean) =>
+    mutationFn: ({ id, next }: { id: string; next: boolean }) =>
       call(
         kind === "keys"
           ? api.PUT("/api/keys/{id}/fetch", { params: { path: { id } }, body: { mayFetch: next } })
@@ -50,14 +53,12 @@ export default function MayFetch({ kind, id, mayFetch }: { kind: "keys" | "conne
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [kind] }),
   });
-  // While the answer is out, the switch shows what was asked for.
-  const checked = save.isPending ? save.variables : mayFetch === true;
-  return (
-    <div className="flex flex-col gap-1">
-      <FetchSwitch checked={checked} disabled={save.isPending} onChange={(next) => save.mutate(next)} />
-      {save.isError && <FormError>{errorText(save.error)}</FormError>}
-    </div>
-  );
+  const item = (id: string, mayFetch: boolean | undefined): MenuItem => {
+    // While the answer is out, the switch shows what was asked for.
+    const checked = save.isPending && save.variables.id === id ? save.variables.next : mayFetch === true;
+    return { label: "May fetch from the web", icon: Globe, group: "organise", checked, title: hint, disabled: save.isPending, onSelect: () => save.mutate({ id, next: !checked }) };
+  };
+  return { item, error: save.isError ? save.error : null };
 }
 
 /**
@@ -70,8 +71,6 @@ export function useLinkedRow(ready: boolean) {
     if (!ready || hash.length < 2) return;
     const row = document.getElementById(decodeURIComponent(hash.slice(1)));
     if (!row) return;
-    const folded = row.closest("details");
-    if (folded) folded.open = true;
     row.scrollIntoView?.({ block: "center" });
     row.focus();
   }, [ready, hash]);

@@ -19,6 +19,23 @@ export function isCapped(right: string, vault: VaultView) {
   return !!sealed && level !== "owner" && !atLeast(level, sealed);
 }
 
+/** A right as the lists name it, Read · Write · Maintain (UX package spec §0.10), or one this app doesn't know, as it is. */
+const rightWord = (right: string) => (rank(right) ? right[0].toUpperCase() + right.slice(1) : right);
+
+/**
+ * The vaults a credential opens, in one line of plain text: "Work: Write, may publish · Home: Read", a capped right with
+ * what it acts as ("Garden: Write, acts as Read"), as `CappedRight` says it at length.
+ */
+export function vaultSummary(rights: Record<string, string>, publish: string[], vaults: VaultView[] | undefined) {
+  return Object.entries(rights)
+    .map(([name, right]) => {
+      const vault = vaults?.find((v) => v.name === name);
+      const capped = vault && isCapped(right, vault) ? `, acts as ${rightWord(levelOf(vault))}` : "";
+      return `${name}: ${rightWord(right)}${capped}${publish.includes(name) ? ", may publish" : ""}`;
+    })
+    .join(" · ");
+}
+
 /**
  * A credential's right on `vault` (collab concept §7.1): a member may give her keys more than her role, which they get
  * only once the owner raises her; until then the right is shown with what it acts as, her level now.
