@@ -5,7 +5,7 @@ import { schemes } from "./schemes";
 // An absent or unknown scheme counts as light.
 const isDark = () => schemes.find((s) => s.id === document.documentElement.dataset.scheme)?.light === false;
 
-/** Whether the scheme on <html> is a dark one; `applyScheme` fires no event, so its attribute is watched. */
+/** Whether the scheme on <html> is a dark one; `applyTheme` fires no event, so its attribute is watched. */
 export function useDarkScheme(): boolean {
   const [dark, setDark] = useState(isDark);
   useEffect(() => {

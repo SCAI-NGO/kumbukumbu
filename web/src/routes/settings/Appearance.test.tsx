@@ -37,47 +37,100 @@ afterEach(() => {
 });
 
 describe("Settings: Appearance", () => {
-  it("explains installing on Android, iPhone and the desktop", async () => {
-    api();
-    renderApp("/settings/appearance");
-    const install = await screen.findByRole("region", { name: "Install as an app" });
-    expect(install).toHaveAttribute("id", "install");
-    const lists = within(install).getAllByRole("list");
-    expect(lists).toHaveLength(3);
-    expect(install).toHaveTextContent("Android");
-    expect(lists[0]).toHaveTextContent("⋮");
-    expect(lists[0]).toHaveTextContent("Install app");
-    expect(lists[0]).toHaveTextContent("Add to Home screen");
-    expect(install).toHaveTextContent("iPhone");
-    expect(lists[1]).toHaveTextContent("Share");
-    expect(lists[1]).toHaveTextContent("Add to Home Screen");
-    expect(install).toHaveTextContent("desktop");
-    expect(lists[2]).toHaveTextContent("Install Kumbu²");
-  });
-
-  it("says so when it already runs as an installed app", async () => {
-    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(display-mode: standalone)", addEventListener() {}, removeEventListener() {} }));
-    api();
-    renderApp("/settings/appearance");
-    const install = await screen.findByRole("region", { name: "Install as an app" });
-    expect(install).toHaveTextContent("Kumbu² is installed as an app on this device.");
-    expect(within(install).queryAllByRole("list")).toHaveLength(0);
-  });
-
-  it("follows the system by default and remembers only the scheme's name", async () => {
+  it("follows the system by default, at night with Kumbu and by day with Catppuccin Latte", async () => {
     mockSystem(true);
     api();
     renderApp("/settings/appearance");
-    const schemes = await screen.findByRole("radiogroup", { name: "Colour scheme" });
-    expect(within(schemes).getByLabelText("Follow the system")).toBeChecked();
+    const theme = await screen.findByRole("region", { name: "Theme" });
+    expect(theme).toHaveTextContent("Applies at once. Kept on this device only.");
+    const mode = within(theme).getByRole("radiogroup", { name: "Mode" });
+    expect(within(mode).getAllByRole("radio").map((r) => r.closest("label")!.textContent)).toEqual(["Follow system", "Dark", "Light"]);
+    expect(within(mode).getByRole("radio", { name: "Follow system" })).toBeChecked();
 
-    await userEvent.click(within(schemes).getByLabelText("Catppuccin Latte"));
+    const slots = within(theme).getByRole("radiogroup", { name: "Which theme to choose" });
+    const night = within(slots).getByRole("radio", { name: /^At night/ });
+    expect(night).toBeChecked();
+    expect(night.closest("label")).toHaveTextContent("Kumbu");
+    expect(within(slots).getByRole("radio", { name: /^By day/ }).closest("label")).toHaveTextContent("Catppuccin Latte");
+    expect(within(slots).getByTestId("swatch-kumbu")).toBeInTheDocument();
+    expect(within(slots).getByTestId("swatch-catppuccin-latte")).toBeInTheDocument();
+  });
+
+  it("chooses the night's and the day's theme in the grid, applied at once", async () => {
+    mockSystem(true);
+    api();
+    renderApp("/settings/appearance");
+    let grid = await screen.findByRole("radiogroup", { name: "Theme at night" });
+    expect(within(grid).getByRole("radio", { name: "Kumbu" })).toBeChecked();
+    expect(within(grid).queryByRole("radio", { name: "Catppuccin Latte" })).not.toBeInTheDocument();
+    expect(within(grid).getByTestId("preview-nord")).toBeInTheDocument();
+
+    await userEvent.click(within(grid).getByRole("radio", { name: "Nord" }));
+    expect(document.documentElement.dataset.scheme).toBe("nord");
+    expect(screen.getByRole("radio", { name: /^At night/ }).closest("label")).toHaveTextContent("Nord");
+
+    await userEvent.click(screen.getByRole("radio", { name: /^By day/ }));
+    grid = screen.getByRole("radiogroup", { name: "Theme by day" });
+    expect(within(grid).queryByRole("radio", { name: "Nord" })).not.toBeInTheDocument();
+    expect(within(grid).getByRole("radio", { name: "Catppuccin Latte" })).toBeChecked();
+    await userEvent.click(within(grid).getByRole("radio", { name: "Gruvbox Light" }));
+    // The system is dark: the night's theme stays on screen.
+    expect(document.documentElement.dataset.scheme).toBe("nord");
+    expect(JSON.parse(localStorage.getItem("kumbu.theme")!)).toEqual({ mode: "system", night: "nord", day: "gruvbox-light" });
+  });
+
+  it("shows only the matching themes in Dark and Light, without the slots", async () => {
+    mockSystem(true);
+    api();
+    renderApp("/settings/appearance");
+    const mode = await screen.findByRole("radiogroup", { name: "Mode" });
+
+    await userEvent.click(within(mode).getByRole("radio", { name: "Light" }));
     expect(document.documentElement.dataset.scheme).toBe("catppuccin-latte");
-    expect({ ...localStorage }).toEqual({ "kumbu.scheme": "catppuccin-latte" });
+    expect(screen.queryByRole("radiogroup", { name: "Which theme to choose" })).not.toBeInTheDocument();
+    let grid = screen.getByRole("radiogroup", { name: "Light themes" });
+    expect(within(grid).getByRole("radio", { name: "Tokyo Night Day" })).toBeInTheDocument();
+    expect(within(grid).getByRole("radio", { name: "Rosé Pine Dawn" })).toBeInTheDocument();
+    expect(within(grid).queryByRole("radio", { name: "Tokyo Night" })).not.toBeInTheDocument();
 
-    await userEvent.click(within(schemes).getByLabelText("Follow the system"));
+    await userEvent.click(within(mode).getByRole("radio", { name: "Dark" }));
     expect(document.documentElement.dataset.scheme).toBe("kumbu");
-    expect(localStorage.length).toBe(0);
+    grid = screen.getByRole("radiogroup", { name: "Dark themes" });
+    expect(within(grid).getByRole("radio", { name: "Tokyo Night" })).toBeInTheDocument();
+    expect(within(grid).queryByRole("radio", { name: "Tokyo Night Day" })).not.toBeInTheDocument();
+    await userEvent.click(within(grid).getByRole("radio", { name: "Dracula" }));
+    expect(document.documentElement.dataset.scheme).toBe("dracula");
+    expect(JSON.parse(localStorage.getItem("kumbu.theme")!)).toEqual({ mode: "dark", night: "dracula", day: "catppuccin-latte" });
+
+    await userEvent.click(within(mode).getByRole("radio", { name: "Follow system" }));
+    expect(document.documentElement.dataset.scheme).toBe("dracula");
+    expect(screen.getByRole("radio", { name: /^At night/ }).closest("label")).toHaveTextContent("Dracula");
+  });
+
+  it("shows a scheme chosen before 0.9.0 as chosen", async () => {
+    mockSystem(false);
+    localStorage.setItem("kumbu.scheme", "kumbu");
+    api();
+    renderApp("/settings/appearance");
+    expect(await screen.findByRole("radio", { name: "Dark" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Kumbu" })).toBeChecked();
+  });
+
+  it("follows a scheme chosen elsewhere while it is open: the palette's", async () => {
+    mockSystem(false);
+    api();
+    renderApp("/settings/appearance");
+    expect(await screen.findByRole("radio", { name: "Follow system" })).toBeChecked();
+    act(() => applyScheme("nord"));
+    expect(screen.getByRole("radio", { name: "Dark" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Nord" })).toBeChecked();
+  });
+
+  it("leaves installing to About", async () => {
+    api();
+    renderApp("/settings/appearance");
+    await screen.findByRole("region", { name: "Theme" });
+    expect(screen.queryByRole("region", { name: "Install as an app" })).not.toBeInTheDocument();
   });
 
   it("refreshes Read mode by itself only once chosen, kept on this device", async () => {
@@ -93,38 +146,6 @@ describe("Settings: Appearance", () => {
 
     await userEvent.click(box);
     expect(localStorage.length).toBe(0);
-  });
-
-  it("groups the schemes as dark and light, each with a swatch", async () => {
-    mockSystem(true);
-    api();
-    renderApp("/settings/appearance");
-    const dark = await screen.findByRole("group", { name: "Dark" });
-    const light = screen.getByRole("group", { name: "Light" });
-    expect(within(dark).getByLabelText("Tokyo Night")).toBeInTheDocument();
-    expect(within(dark).queryByLabelText("Tokyo Night Day")).not.toBeInTheDocument();
-    expect(within(light).getByLabelText("Tokyo Night Day")).toBeInTheDocument();
-    expect(within(light).getByLabelText("Rosé Pine Dawn")).toBeInTheDocument();
-    expect(screen.getByTestId("swatch-nord")).toBeInTheDocument();
-  });
-
-  it("shows a remembered choice as chosen", async () => {
-    mockSystem(false);
-    localStorage.setItem("kumbu.scheme", "kumbu");
-    api();
-    renderApp("/settings/appearance");
-    expect(await screen.findByLabelText("Kumbu")).toBeChecked();
-  });
-
-  it("follows a scheme chosen elsewhere while it is open: the palette's", async () => {
-    mockSystem(false);
-    api();
-    renderApp("/settings/appearance");
-    expect(await screen.findByLabelText("Follow the system")).toBeChecked();
-    act(() => applyScheme("kumbu"));
-    expect(screen.getByLabelText("Kumbu")).toBeChecked();
-    act(() => applyScheme(null));
-    expect(screen.getByLabelText("Follow the system")).toBeChecked();
   });
 
   it("asks for the password before downloads of several files go without it", async () => {

@@ -79,11 +79,14 @@ The server also serves a web app, built from `web/` into the image. It works on 
 
 **The app shell is kept for offline use**: a service worker (`web/sw/worker.ts`, served as `/sw.js`) keeps one build's files (the app's page and the hashed files under `/assets`, about 8 MB) so the app opens without a connection. It keeps nothing else: no note, no attachment and no API answer, which stay `Cache-Control: no-store` and never pass through it. It is built not to hold the app on an old version, the usual trouble with service workers: a page always comes from the server while there is a network (the kept one only when there is none), a new build's worker takes over at once instead of waiting until every tab is closed, and the app fetches the new worker as soon as it notices the new build, before it reloads, so only the current build is kept. As before, `index.html` is revalidated (`Cache-Control: no-cache`) and the hashed files under `/assets` are cached for good.
 
-**Installing as an app** needs the web app manifest (`web/public/manifest.webmanifest`). On a phone that hasn't installed it, the app shows a hint "Install Kumbu² as an app" on the first visit only; Settings, "Install as an app", has the steps:
+**Installing as an app** needs the web app manifest (`web/public/manifest.webmanifest`). On a phone that hasn't installed it, the app shows a hint "Install Kumbu² as an app" on the first visit only, which leads to Settings, About, "Install as an app". There, only this browser's way is shown:
 
-- **Android (Chrome):** menu `⋮` → `Install app` (or `Add to Home screen`).
+- **Chrome and Edge** (desktop and Android): an **Install Kumbu²** button that asks the browser's own question, once the browser has offered to install (Chrome's own banner is held back for it). Until then, the browser's steps: on Android the menu `⋮` → `Install app` (or `Add to Home screen`), on the desktop the install icon at the right of the address bar, or the menu → `Install Kumbu²`.
 - **iPhone and iPad (Safari):** Share → `Add to Home Screen`.
-- **Desktop (Chrome or Edge):** the install icon at the right of the address bar, or the menu → `Install Kumbu²`.
+- **Safari on the Mac:** File → `Add to Dock`.
+- Any other browser says that it can't install Kumbu², and which can. Installed, the section says so instead.
+
+**Themes** are chosen in Settings, "Appearance", and kept in this browser only, as a phone and a desktop often want different ones. **Follow system** (the default) has a theme **At night** (Kumbu at first) and one **By day** (Catppuccin Latte), and switches between them as the system's dark mode does; **Dark** and **Light** keep the night's or the day's theme whatever the system says. Each theme is a small preview card in its own colours, and a choice applies at once. The command palette (Ctrl/⌘+P) lists them too, as "Colour scheme"; choosing one there sets Dark or Light with it.
 
 **The icon** is a placeholder "K²". Every icon (favicon, 192 and 512 px, the maskable variant with its safe zone, the 180 px `apple-touch-icon`) is generated from one SVG, `web/icons/k2.svg`, whose glyphs are paths, not text. To replace it, edit or replace that file (keep the glyph in `<g id="glyph">` and the background in `<rect id="background">`) and run `pnpm -C web icons`, then commit the files it writes under `web/public`.
 
