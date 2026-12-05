@@ -1,7 +1,7 @@
 # 0076. Embeddings can come from the operator's Ollama, over plain http in its own network
 
 - **Date:** 2026-12-05
-- **Status:** Proposed
+- **Status:** Accepted
 - **Decided by:** the maintainer
 - **Spec:** [Embeddings from the operator's Ollama](../superpowers/specs/2026-12-05-ollama-embeddings-design.md)
 
