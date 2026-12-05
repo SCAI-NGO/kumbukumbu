@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json.Nodes;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Search;
 using Kumbu.Server.Tests.Search;
+using Kumbu.Server.Vaults;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using MongoDB.Driver;
 
 namespace Kumbu.Server.Tests.Api;
 
@@ -33,6 +36,7 @@ public sealed class EmbeddingApiTests(KumbuAppFactory app) : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         if (_api is not null) await _api.DisposeAsync();
+        foreach (var api in _apis) await api.DisposeAsync();
     }
 
     private Task IndexedAsync() => Api.Services.GetRequiredService<SearchIndex>().IdleAsync(TimeSpan.FromSeconds(10), Ct);
@@ -61,6 +65,217 @@ public sealed class EmbeddingApiTests(KumbuAppFactory app) : IAsyncDisposable
                 Content = new StringContent(new JsonObject { ["data"] = data }.ToJsonString(), System.Text.Encoding.UTF8, "application/json"),
             };
         }
+    }
+
+    private const string OllamaUrl = "http://ollama.lan:11434";
+
+    private readonly FakeOllama _ollama = new();
+    private readonly EightValues _tensorx = new();
+    private readonly ByokDriversTests.TensorX _byok = new();
+    private readonly List<WebApplicationFactory<Program>> _apis = [];
+
+    /// <summary>Answers as Ollama does, with unit vectors of 1024 values, and keeps every text and every
+    /// <c>Authorization</c> header it is sent.</summary>
+    private sealed class FakeOllama : HttpMessageHandler
+    {
+        public ConcurrentQueue<string> Texts { get; } = new();
+
+        public ConcurrentQueue<string?> Authorizations { get; } = new();
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Authorizations.Enqueue(request.Headers.Authorization?.ToString());
+            var input = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct))!["input"]!.AsArray();
+            foreach (var text in input) Texts.Enqueue(text!.GetValue<string>());
+            var data = new JsonArray([.. Enumerable.Range(0, input.Count).Select(i => (JsonNode)new JsonObject
+            {
+                ["index"] = i,
+                ["embedding"] = new JsonArray([.. Enumerable.Range(0, 1024).Select(d => (JsonNode)(d == 0 ? 1.0 : 0.0))]),
+            })]);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(new JsonObject { ["data"] = data }.ToJsonString(), System.Text.Encoding.UTF8, "application/json"),
+            };
+        }
+    }
+
+    /// <summary>
+    /// The public instance with an external provider "tensorx" configured and BYOK offered, each faked; with
+    /// <paramref name="ollamaUrl"/>, in the Ollama mode, Ollama faked too.
+    /// </summary>
+    private WebApplicationFactory<Program> TensorXApi(string? ollamaUrl, string? tokenFile = null)
+    {
+        var keyFile = Path.Combine(Directory.CreateTempSubdirectory("kumbu-key-").FullName, "key");
+        File.WriteAllText(keyFile, "sk-test-not-a-real-key");
+        var api = app.PublicApi.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Kumbu:Embeddings:Providers:tensorx:Driver", "openai-compatible");
+            b.UseSetting("Kumbu:Embeddings:Providers:tensorx:BaseUrl", "https://api.tensorx.example/v1");
+            b.UseSetting("Kumbu:Embeddings:Providers:tensorx:Model", "test-model");
+            b.UseSetting("Kumbu:Embeddings:Providers:tensorx:ApiKeyFile", keyFile);
+            b.UseSetting("Kumbu:Embeddings:Byok", "true");
+            if (ollamaUrl is not null) b.UseSetting("Kumbu:Embeddings:Ollama:Url", ollamaUrl);
+            if (tokenFile is not null) b.UseSetting("Kumbu:Embeddings:Ollama:TokenFile", tokenFile);
+            b.ConfigureServices(services =>
+            {
+                services.AddHttpClient(EmbeddingDrivers.HttpClientName("tensorx")).ConfigurePrimaryHttpMessageHandler(() => _tensorx);
+                services.AddHttpClient(EmbeddingDrivers.HttpClientName(Byok.Provider)).ConfigurePrimaryHttpMessageHandler(() => _byok);
+                services.AddHttpClient(EmbeddingDrivers.HttpClientName(OllamaOptions.Name)).ConfigurePrimaryHttpMessageHandler(() => _ollama);
+            });
+        });
+        _apis.Add(api);
+        return api;
+    }
+
+    private static Task IndexedAsync(RestClient user) => user.Api.Services.GetRequiredService<SearchIndex>().IdleAsync(TimeSpan.FromSeconds(10), Ct);
+
+    /// <summary>The provider the vault runs on, as <c>GET /api/vaults</c> shows it.</summary>
+    private static async Task<string> ProviderOfAsync(RestClient user)
+    {
+        using var list = await user.GetAsync("/api/vaults");
+        return (await JsonAsync(list)).AsArray().Single(v => v!["name"]!.GetValue<string>() == user.Vault)!["embeddings"]!.GetValue<string>();
+    }
+
+    /// <summary>The vault's stored meta, as its owner's key opens it, with the vault of the working set.</summary>
+    private static async Task<(VaultMeta Meta, UnlockedVault Vault)> StoredMetaAsync(RestClient owner)
+    {
+        var catalog = owner.Api.Services.GetRequiredService<VaultCatalog>();
+        var access = (await catalog.OpenForUserAsync(owner.User.Id, owner.UserKey, Ct)).Single(a => a.Name == owner.Vault);
+        return (access.Vault.OpenMeta((await catalog.Vaults.Find(d => d.Id == access.Id).FirstAsync(Ct)).Meta), access.Vault);
+    }
+
+    [Fact]
+    public async Task Ollama_mode_offers_only_internal_and_ollama()
+    {
+        var user = await RestClient.NewAsync(TensorXApi(OllamaUrl));
+
+        using var response = await user.GetAsync("/api/embeddings");
+
+        var list = (await JsonAsync(response)).AsArray();
+        Assert.Equal(["internal", "ollama"], list.Select(p => p!["name"]!.GetValue<string>()));
+        var ollama = list[1]!;
+        Assert.Equal(("Ollama", "Run by this server's operator", true), (ollama["label"]!.GetValue<string>(), ollama["description"]!.GetValue<string>(), ollama["external"]!.GetValue<bool>()));
+        Assert.Equal((false, true), (list[0]!["default"]!.GetValue<bool>(), ollama["default"]!.GetValue<bool>()));
+        Assert.Equal((true, false), (list[0]!["encrypted"]!.GetValue<bool>(), ollama["encrypted"]!.GetValue<bool>()));
+    }
+
+    [Fact]
+    public async Task Without_the_ollama_mode_the_list_marks_every_entry_encrypted()
+    {
+        var user = await RestClient.NewAsync(TensorXApi(null));
+        using (await user.SendAsync(HttpMethod.Put, "/api/account/embeddings-key", new { key = "sk-tensorx-own-key-0001" }))
+        {
+        }
+
+        using var response = await user.GetAsync("/api/embeddings");
+
+        var list = (await JsonAsync(response)).AsArray();
+        Assert.Equal([("internal", true), ("tensorx", true), (Byok.Provider, true)], list.Select(p => (p!["name"]!.GetValue<string>(), p["encrypted"]!.GetValue<bool>())));
+    }
+
+    [Fact]
+    public async Task Ollama_over_https_is_encrypted()
+    {
+        var tokenFile = Path.Combine(Directory.CreateTempSubdirectory("kumbu-token-").FullName, "token");
+        await File.WriteAllTextAsync(tokenFile, "relay-token-0123456789", Ct);
+        var user = await RestClient.NewAsync(TensorXApi("https://relay.example.org", tokenFile), "Relais");
+
+        await user.CreateAsync("diary.md", "# Garden\n\nThe hens laid eggs today.\n");
+        await IndexedAsync(user);
+
+        using var response = await user.GetAsync("/api/embeddings");
+        Assert.True((await JsonAsync(response)).AsArray().Single(p => p!["name"]!.GetValue<string>() == "ollama")!["encrypted"]!.GetValue<bool>());
+        Assert.Contains(_ollama.Texts, t => t.Contains("eggs", StringComparison.Ordinal));
+        Assert.NotEmpty(_ollama.Authorizations);
+        Assert.All(_ollama.Authorizations, a => Assert.Equal("Bearer relay-token-0123456789", a));
+    }
+
+    [Fact]
+    public async Task In_the_ollama_mode_no_other_external_driver_is_made_or_asked()
+    {
+        var api = TensorXApi(OllamaUrl);
+        var user = await RestClient.NewAsync(api, "Hof");
+        await user.CreateAsync("diary.md", "# Garden\n\nThe hens laid eggs today.\n");
+        await IndexedAsync(user);
+
+        using var search = await user.GetAsync("/api/search?q=hens&mode=meaning&path=/Hof");
+
+        Assert.Equal("/Hof/diary.md", (await JsonAsync(search))["results"]![0]!["path"]!.GetValue<string>());
+        var providers = api.Services.GetRequiredService<EmbeddingProviders>();
+        Assert.Equal(["internal", "ollama"], providers.All.Select(p => p.Name));
+        Assert.Null(providers.Byok);
+        Assert.Contains(_ollama.Texts, t => t.Contains("eggs", StringComparison.Ordinal));
+        Assert.Contains(_ollama.Texts, t => t.EndsWith("Query: hens", StringComparison.Ordinal));
+        Assert.Equal(0, _tensorx.Requests);
+        Assert.Empty(_byok.Keys);
+    }
+
+    [Fact]
+    public async Task A_vault_that_chose_an_ignored_provider_follows_ollama()
+    {
+        var user = await RestClient.NewAsync(TensorXApi(null), "Stall");
+        await user.CreateAsync("diary.md", "# Garden\n\nThe hens laid eggs today.\n");
+        using (var chosen = await ChooseAsync(user, "tensorx"))
+        {
+            Assert.Equal(HttpStatusCode.OK, chosen.StatusCode);
+        }
+
+        var on = user.On(TensorXApi(OllamaUrl));
+        Assert.Equal("ollama", await ProviderOfAsync(on));
+        await IndexedAsync(on);
+
+        Assert.Contains(_ollama.Texts, t => t.Contains("eggs", StringComparison.Ordinal));
+        var (meta, vault) = await StoredMetaAsync(on);
+        Assert.Equal("tensorx", meta.Embeddings);
+
+        // Another change sealed into the meta keeps the vault on Ollama.
+        await on.Api.Services.GetRequiredService<VaultCatalog>().SetSemanticAsync(vault, ["summary"], Ct);
+        Assert.Equal("ollama", vault.EmbeddingProvider);
+        Assert.Equal("tensorx", (await StoredMetaAsync(on)).Meta.Embeddings);
+
+        // And back to its choice once the mode is off.
+        Assert.Equal("tensorx", await ProviderOfAsync(user.On(TensorXApi(null))));
+    }
+
+    [Fact]
+    public async Task A_byok_vault_follows_ollama()
+    {
+        var user = await RestClient.NewAsync(TensorXApi(null), "Scheune");
+        await user.CreateAsync("diary.md", "# Garden\n\nThe hens laid eggs today.\n");
+        using (var saved = await user.SendAsync(HttpMethod.Put, "/api/account/embeddings-key", new { key = "sk-tensorx-own-key-0001" }))
+        {
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        }
+
+        using (var chosen = await ChooseAsync(user, Byok.Provider))
+        {
+            Assert.Equal(HttpStatusCode.OK, chosen.StatusCode);
+        }
+
+        var on = user.On(TensorXApi(OllamaUrl));
+        Assert.Equal("ollama", await ProviderOfAsync(on));
+        await IndexedAsync(on);
+
+        Assert.Contains(_ollama.Texts, t => t.Contains("eggs", StringComparison.Ordinal));
+        var (meta, _) = await StoredMetaAsync(on);
+        Assert.Equal((Byok.Provider, "sk-tensorx-own-key-0001"), (meta.Embeddings, meta.EmbeddingsKey));
+
+        Assert.Equal(Byok.Provider, await ProviderOfAsync(user.On(TensorXApi(null))));
+    }
+
+    [Fact]
+    public async Task Choosing_an_ignored_provider_is_refused()
+    {
+        var user = await RestClient.NewAsync(TensorXApi(OllamaUrl));
+
+        using var tensorx = await ChooseAsync(user, "tensorx");
+        using var byok = await ChooseAsync(user, Byok.Provider);
+
+        Assert.Equal(HttpStatusCode.BadRequest, tensorx.StatusCode);
+        Assert.Contains("no embedding provider 'tensorx'", await RestClient.ErrorAsync(tensorx), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.BadRequest, byok.StatusCode);
+        Assert.Contains($"no embedding provider '{Byok.Provider}'", await RestClient.ErrorAsync(byok), StringComparison.Ordinal);
+        Assert.Equal("ollama", await ProviderOfAsync(user));
     }
 
     [Fact]

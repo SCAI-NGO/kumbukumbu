@@ -1292,7 +1292,7 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
     }
 
     /// <summary>The embedding provider of a vault whose owner never chose one; its meta keeps no name for it.</summary>
-    public string DefaultEmbeddingProvider => options.Value.Embeddings.Default;
+    public string DefaultEmbeddingProvider => options.Value.Embeddings.EffectiveDefault;
 
     /// <summary>
     /// The provider a vault runs on, from its meta and <paramref name="ownerKeyId"/>, the id of its owner's key now
@@ -1300,11 +1300,19 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
     /// replaced or removed counts for nothing. A vault on BYOK while the admin no longer offers it, or without a live
     /// copy, runs on the internal model: it should never be left without search by meaning because of a switch its owner
     /// didn't touch. Its meta keeps a live copy, so offering BYOK again restores it.
+    /// In the Ollama mode every vault on another external provider, BYOK included, runs on Ollama: the operator provides
+    /// the embeddings for everyone (ADR 0076). Its meta keeps the choice, and the copy of a key, so the vault returns to
+    /// them once the mode is off.
     /// </summary>
     private (string Provider, string? Key, string? KeyId) Provider(VaultMeta meta, string? ownerKeyId)
     {
         var provider = meta.Embeddings ?? DefaultEmbeddingProvider;
         var keyId = meta.EmbeddingsKey is not null && meta.EmbeddingsKeyId is { } id && id == ownerKeyId ? id : null;
+        if (options.Value.Embeddings.Ollama.On && provider is not (Search.EmbeddingProviders.Internal or OllamaOptions.Name))
+        {
+            return (OllamaOptions.Name, null, keyId);
+        }
+
         if (provider != Search.Byok.Provider) return (provider, null, null);
         return options.Value.Embeddings.ByokOffered && keyId is not null ? (provider, meta.EmbeddingsKey, keyId) : (Search.EmbeddingProviders.Internal, null, keyId);
     }
@@ -1425,7 +1433,9 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
                 Builders<VaultDocument>.Update.Set(v => v.Meta, vault.SealMeta(changed)),
                 cancellationToken: ct);
             if (result.MatchedCount == 0) throw VaultBusyException.Just();
-            (vault.EmbeddingProvider, vault.EmbeddingKey, vault.EmbeddingKeyId) = (changed.Embeddings ?? DefaultEmbeddingProvider, changed.EmbeddingsKey, changed.EmbeddingsKeyId);
+            // As at unlock, so that a vault the Ollama mode or a switched-off BYOK sets aside isn't put back on its
+            // stored choice by a change of something else; the copy was just read, so it is her key's.
+            (vault.EmbeddingProvider, vault.EmbeddingKey, vault.EmbeddingKeyId) = Provider(changed, changed.EmbeddingsKeyId);
             vault.DisplayName = meta.DisplayName;
             vault.Semantic = changed.Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults;
         }

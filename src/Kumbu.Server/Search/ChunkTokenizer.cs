@@ -39,7 +39,7 @@ public sealed class ChunkTokenizer(IOptions<KumbuOptions> options, IHttpClientFa
     public Task WhenSettledAsync(CancellationToken ct) => _settled.Task.WaitAsync(ct);
 
     /// <summary>Whether anything is embedded on this server: by the internal model or by an external provider.</summary>
-    public static bool Needed(KumbuOptions o) => o.Search.Enabled || o.Embeddings.Providers.Count > 0;
+    public static bool Needed(KumbuOptions o) => o.Search.Enabled || o.Embeddings.Offered.Count > 0;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
