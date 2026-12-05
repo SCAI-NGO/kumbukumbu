@@ -78,7 +78,6 @@ The server refuses to start, with a message naming the variable, when:
 - `KUMBU_OLLAMA_TOKEN_FILE` is set and the URL is `http` to a host that isn't loopback. **Why:** a token over plain http would leak it;
 - the token file is missing or empty (as `ApiKeyFile` today);
 - `KUMBU_OLLAMA_KEEP_ALIVE` isn't a time span of zero or more;
-- `KUMBU_EMBEDDINGS_DEFAULT` is set to something other than `internal` or `ollama`. **Why:** two contradictory statements about the default; we say so rather than pick one quietly;
 - a provider named `ollama` is also configured under `Kumbu:Embeddings:Providers`.
 
 **Warning, not refusal:** With an `http` URL to a host that isn't loopback, the server logs a warning at startup. The warning says that note text and search queries go to Ollama unencrypted.
@@ -103,7 +102,10 @@ The default of four minutes stays just below Ollama's five. An operator who rais
 ## Decisions on the builder's side (the author's calls, open to the maintainer)
 
 - **Dimensions fixed at 1024 for all three models.** 1024 is the native length of `0.6b`. It is also what the TensorX setup asks for, so storage stays as it is, and Qwen3-Embedding is trained for shortened vectors. Not configurable.
-- **Other configured providers stay on offer.** An instance with TensorX configured as well keeps offering it to owners. The Ollama mode decides the default, not the list.
+- **In the Ollama mode, only `internal` and `ollama` are on offer** (the maintainer's decision). **Why:** Ollama replaces TensorX. Once the operator provides embeddings for everyone, there is no reason left to send notes to another service.
+  - Providers under `Kumbu:Embeddings:Providers` stay configured but aren't offered. The server logs once at startup which ones it ignores.
+  - `KUMBU_EMBEDDINGS_DEFAULT` may still name one of them, e.g. `tensorx`, left over from before the switch; it is ignored too, and Ollama is the default. **Why:** a move from TensorX to Ollama shouldn't need two changes to start.
+  - A vault whose owner chose an ignored provider follows the default, Ollama. It is embedded again in the background, as after any switch, and its stored choice is kept. If the Ollama mode is switched off later, the vault goes back to the provider its owner chose.
 - **No probe of Ollama at startup**, beyond the keep-alive. If Ollama is down or the model isn't pulled, the driver's existing pause and fallback to words apply. The 404 of a missing model already reads "answered 404 Not Found".
   - The builder may add the model's name to that one message for the Ollama provider ("is `qwen3-embedding:4b` pulled?"), if it fits in a line.
 - **The http exception is the Ollama mode's alone.** It is not a general setting for providers.
@@ -128,9 +130,10 @@ xUnit, written first:
   - http with a token refuses;
   - https with a token passes;
   - an unknown model refuses;
-  - a conflicting `KUMBU_EMBEDDINGS_DEFAULT` refuses;
+  - `KUMBU_EMBEDDINGS_DEFAULT=tensorx` passes and is ignored;
   - a duplicate `ollama` provider refuses.
 - **Options:** The Ollama mode yields the `ollama` provider with the expected base URL, model, dimensions and query prompt, as the default, with BYOK not offered.
+- **Provider list:** In the Ollama mode, with TensorX configured as well, the list holds only `internal` and `ollama`. A vault that chose `tensorx` is embedded by Ollama.
 - **Driver:** none needed. It is unchanged.
 - **Keep-alive:** With a fake time provider and a fake driver:
   - after the interval without a request, exactly one request with the fixed text;

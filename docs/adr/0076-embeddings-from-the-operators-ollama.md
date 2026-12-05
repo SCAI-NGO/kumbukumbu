@@ -11,7 +11,7 @@ Operators ask for good embeddings that run on their own infrastructure. Qwen3-Em
 
 ## Decision
 
-An admin can switch on an Ollama mode with `KUMBU_OLLAMA_URL`, `KUMBU_OLLAMA_MODEL` (`0.6b`, `4b`, `8b`) and an optional `KUMBU_OLLAMA_TOKEN_FILE`. Ollama then becomes the default provider of every vault whose owner never chose one, and BYOK is ignored.
+An admin can switch on an Ollama mode with `KUMBU_OLLAMA_URL`, `KUMBU_OLLAMA_MODEL` (`0.6b`, `4b`, `8b`) and an optional `KUMBU_OLLAMA_TOKEN_FILE`. Ollama then becomes the default provider of every vault whose owner never chose one. Only the internal model and Ollama are on offer: other configured providers, TensorX among them, and BYOK are ignored, and vaults that chose one of them follow Ollama.
 
 - **Plain http is allowed** to any host in this mode only. At startup, the server logs a warning for a host that isn't loopback.
 - **A bearer token goes only over https**, or to loopback. Otherwise the server refuses to start.
@@ -24,6 +24,7 @@ Ollama is part of the operator's own infrastructure, as the server is: an admin 
 - **The owner's choice stays.** "Err on the side of caution" when it costs nothing: keeping the choice is today's behaviour, and forcing Ollama would need special cases.
 - **Plain http in the LAN** is how Ollama is run. Refusing it would push operators into setting up TLS just for this, or into a relay.
 - **A token, though, means a relay.** A relay speaks https, and a token over plain http would leak it.
+- **Ollama replaces TensorX.** Once the operator provides embeddings for everyone, there is no reason left to send notes to another service.
 - **Rejected: loosening http for every provider.** For an internet service such as TensorX, plain http is plainly wrong.
 
 ## Consequences
