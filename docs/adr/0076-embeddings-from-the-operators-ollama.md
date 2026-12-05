@@ -15,7 +15,7 @@ An admin can switch on an Ollama mode with `KUMBU_OLLAMA_URL`, `KUMBU_OLLAMA_MOD
 
 - **Plain http is allowed** to any host in this mode only. At startup, the server logs a warning for a host that isn't loopback.
 - **A bearer token goes only over https**, or to loopback. Otherwise the server refuses to start.
-- **Owners can still move a vault back to the internal model**, and discreet vaults stay internal.
+- **Owners can still move a vault back to the internal model**, discreet vaults included, which follow the default like any other vault.
 
 ## Why
 

@@ -17,7 +17,7 @@ The building blocks are there (README, "External embedding providers"):
 - The `openai-compatible` driver (`src/Kumbu.Server/Search/OpenAiCompatibleDriver.cs`) sends `POST {BaseUrl}/embeddings` with a bearer key. Ollama answers this at `/v1/embeddings` and honours `dimensions`. This was checked on 2026-12-05 against Ollama 0.40.21 with `qwen3-embedding:8b`: 1024 values with `dimensions: 1024`, 4096 without.
 - `Kumbu:Embeddings:Default` (`KUMBU_EMBEDDINGS_DEFAULT`) makes a configured provider the default for every vault whose owner never chose one.
 - `KUMBU_EMBEDDINGS_BYOK` is already ignored when the default is external (`EmbeddingsOptions.ByokOffered`, `src/Kumbu.Server/KumbuOptions.cs:254`).
-- Discreet vaults always stay on the internal model (`src/Kumbu.Server/Search/IEmbeddingDriver.cs:108`).
+- Discreet vaults never go on BYOK (`src/Kumbu.Server/Search/IEmbeddingDriver.cs:108`, `src/Kumbu.Server/Api/NoteApi.cs:344`). With an external default, they follow it like any other vault whose owner never chose.
 
 Three things are missing:
 
@@ -36,7 +36,7 @@ Three things are missing:
 
 - Taking away the owner's choice. Owners can still switch a vault back to the internal model ("On this server").
   - **Why:** "err on the side of caution". Keeping the choice costs no extra work: it is today's behaviour, and forcing Ollama would need special cases in the dialog, in Settings and in `PUT /api/vaults/{vault}/embeddings`.
-  - Discreet vaults stay internal anyway, by their promise that their text never leaves the server.
+  - Discreet vaults follow the default, Ollama, as they follow any external default today. Their owners can move them to the internal model like any other vault.
 - Ollama's native API (`/api/embed`). The OpenAI-compatible endpoint covers everything we need.
 - Pulling the model from Kumbu². The admin runs `ollama pull` on their own infrastructure.
 - Loosening http for other providers. TensorX and any other `Kumbu:Embeddings:Providers:*` stay https-only.
