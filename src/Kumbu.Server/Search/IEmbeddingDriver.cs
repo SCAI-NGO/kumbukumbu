@@ -90,13 +90,22 @@ public sealed class EmbeddingProviders
         new([new EmbeddingProvider(Internal, "On this server", null, internalDriver), .. external], byok);
 
     /// <summary>The internal driver and a driver for each offered provider (<see cref="EmbeddingsOptions.Offered"/>), so
-    /// none for a provider the Ollama mode sets aside; the options were validated at startup.</summary>
-    public static EmbeddingProviders FromOptions(IEmbeddingDriver internalDriver, KumbuOptions options, IHttpClientFactory http, ILoggerFactory logs, ByokDrivers? byok = null) =>
-        Of(internalDriver, options.Embeddings.ByokOffered ? byok : null, [.. options.Embeddings.Offered
+    /// none for a provider the Ollama mode sets aside; the options were validated at startup. In the Ollama mode, its
+    /// driver tells <see cref="OllamaKeepAlive"/> of every request.</summary>
+    public static EmbeddingProviders FromOptions(IEmbeddingDriver internalDriver, KumbuOptions options, IHttpClientFactory http, ILoggerFactory logs, ByokDrivers? byok = null)
+    {
+        var ollama = options.Embeddings.Ollama.On;
+        return Of(internalDriver, options.Embeddings.ByokOffered ? byok : null, [.. options.Embeddings.Offered
             .OrderBy(p => p.Key, StringComparer.Ordinal)
-            .Select(p => new EmbeddingProvider(
-                p.Key, p.Value.Label ?? p.Key, p.Value.Description, EmbeddingDrivers.Create(p.Key, p.Value, http, logs),
-                !options.Embeddings.Ollama.On || p.Key != OllamaOptions.Name || options.Embeddings.Ollama.Encrypted))]);
+            .Select(p =>
+            {
+                var driver = EmbeddingDrivers.Create(p.Key, p.Value, http, logs);
+                var isOllama = ollama && p.Key == OllamaOptions.Name;
+                return new EmbeddingProvider(
+                    p.Key, p.Value.Label ?? p.Key, p.Value.Description, isOllama ? new OllamaKeepAlive.Driver(driver) : driver,
+                    !isOllama || options.Embeddings.Ollama.Encrypted);
+            })]);
+    }
 
     /// <summary>The drivers of people's own keys; null when the instance doesn't offer BYOK.</summary>
     public ByokDrivers? Byok { get; }
