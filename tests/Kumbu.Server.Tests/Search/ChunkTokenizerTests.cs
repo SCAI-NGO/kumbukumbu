@@ -225,6 +225,15 @@ public sealed class ChunkTokenizerTests : IDisposable
     }
 
     [Fact]
+    public void In_the_ollama_mode_the_tokenizer_is_needed_without_the_internal_model()
+    {
+        var options = Options(external: false);
+        options.Embeddings.Ollama.Url = "http://ollama.lan:11434";
+
+        Assert.True(ChunkTokenizer.Needed(options));
+    }
+
+    [Fact]
     public async Task Without_a_provider_an_existing_file_is_still_used()
     {
         PutInPlace(RealTokenizer());

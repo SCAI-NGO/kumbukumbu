@@ -55,7 +55,9 @@ public sealed class EmbeddingUnavailableException(string message, bool providerD
 /// <summary>An embedding provider of this instance, as the admin configured it and the vault owner picks it.</summary>
 /// <param name="Name">How vaults refer to it: <see cref="EmbeddingProviders.Internal"/> or the configured name.</param>
 /// <param name="Description">What the owner should know before sending notes there (e.g. "EU, zero data retention").</param>
-public sealed record EmbeddingProvider(string Name, string Label, string? Description, IEmbeddingDriver Driver)
+/// <param name="Encrypted">Whether the text of notes travels encrypted, or not at all: false only for the operator's
+/// Ollama over plain http to another machine (<see cref="OllamaOptions.Encrypted"/>).</param>
+public sealed record EmbeddingProvider(string Name, string Label, string? Description, IEmbeddingDriver Driver, bool Encrypted = true)
 {
     public bool External => Name != EmbeddingProviders.Internal;
 }
@@ -63,8 +65,8 @@ public sealed record EmbeddingProvider(string Name, string Label, string? Descri
 /// <summary>
 /// The embedding providers of this instance: the internal model (<c>Kumbu:Search:Model</c>, always there, the default of
 /// every vault unless the admin sets <c>Kumbu:Embeddings:Default</c>) and the external ones under
-/// <c>Kumbu:Embeddings:Providers</c>. Per instance, so the admin decides where notes may go; each vault's owner then
-/// chooses one of them (accounts are per instance too).
+/// <c>Kumbu:Embeddings:Providers</c>, or, in the Ollama mode, the operator's Ollama alone. Per instance, so the admin
+/// decides where notes may go; each vault's owner then chooses one of them (accounts are per instance too).
 /// </summary>
 public sealed class EmbeddingProviders
 {
@@ -87,11 +89,23 @@ public sealed class EmbeddingProviders
     public static EmbeddingProviders Of(IEmbeddingDriver internalDriver, ByokDrivers? byok, params EmbeddingProvider[] external) =>
         new([new EmbeddingProvider(Internal, "On this server", null, internalDriver), .. external], byok);
 
-    /// <summary>The internal driver and a driver for each configured provider; the options were validated at startup.</summary>
-    public static EmbeddingProviders FromOptions(IEmbeddingDriver internalDriver, KumbuOptions options, IHttpClientFactory http, ILoggerFactory logs, ByokDrivers? byok = null) =>
-        Of(internalDriver, options.Embeddings.ByokOffered ? byok : null, [.. options.Embeddings.Providers
+    /// <summary>The internal driver and a driver for each offered provider (<see cref="EmbeddingsOptions.Offered"/>), so
+    /// none for a provider the Ollama mode sets aside; the options were validated at startup. In the Ollama mode, its
+    /// driver tells <see cref="OllamaKeepAlive"/> of every request.</summary>
+    public static EmbeddingProviders FromOptions(IEmbeddingDriver internalDriver, KumbuOptions options, IHttpClientFactory http, ILoggerFactory logs, ByokDrivers? byok = null)
+    {
+        var ollama = options.Embeddings.Ollama.On;
+        return Of(internalDriver, options.Embeddings.ByokOffered ? byok : null, [.. options.Embeddings.Offered
             .OrderBy(p => p.Key, StringComparer.Ordinal)
-            .Select(p => new EmbeddingProvider(p.Key, p.Value.Label ?? p.Key, p.Value.Description, EmbeddingDrivers.Create(p.Key, p.Value, http, logs)))]);
+            .Select(p =>
+            {
+                var driver = EmbeddingDrivers.Create(p.Key, p.Value, http, logs);
+                var isOllama = ollama && p.Key == OllamaOptions.Name;
+                return new EmbeddingProvider(
+                    p.Key, p.Value.Label ?? p.Key, p.Value.Description, isOllama ? new OllamaKeepAlive.Driver(driver) : driver,
+                    !isOllama || options.Embeddings.Ollama.Encrypted);
+            })]);
+    }
 
     /// <summary>The drivers of people's own keys; null when the instance doesn't offer BYOK.</summary>
     public ByokDrivers? Byok { get; }

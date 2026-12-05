@@ -75,8 +75,9 @@ public sealed record RekeyVaultView(int RevokedApiKeys, int DisconnectedApps, in
 /// <summary>An embedding provider of this server. <c>external</c>: the text of every section and every search query of
 /// a vault that uses it is sent to it. <c>available</c> false with a <c>reason</c> while it can't embed (still loading,
 /// switched off, or failing). <c>default</c>: the provider of every vault whose owner never chose one. <c>needsKey</c>:
-/// the provider for the person's own TensorX key (<c>tensorx-byok</c>), while she has saved none.</summary>
-public sealed record EmbeddingProviderView(string Name, string Label, string? Description, bool External, bool Available, string? Reason, bool Default, bool NeedsKey);
+/// the provider for the person's own TensorX key (<c>tensorx-byok</c>), while she has saved none. <c>encrypted</c>: the
+/// text travels encrypted or stays on this machine; false only for the operator's Ollama over plain http.</summary>
+public sealed record EmbeddingProviderView(string Name, string Label, string? Description, bool External, bool Available, string? Reason, bool Default, bool NeedsKey, bool Encrypted);
 
 /// <summary><c>provider</c>: the name of one of <c>GET /api/embeddings</c>, <c>internal</c> for the model on this server.</summary>
 public sealed record SetEmbeddingsRequest(string Provider);
@@ -309,7 +310,7 @@ public static class NoteApi
     {
         var list = index.Providers.All
             .Select(p => new EmbeddingProviderView(
-                p.Name, p.Label, p.Description, p.External, p.Driver.State == SemanticState.Ready, p.Driver.Reason, p.Name == catalog.DefaultEmbeddingProvider, false))
+                p.Name, p.Label, p.Description, p.External, p.Driver.State == SemanticState.Ready, p.Driver.Reason, p.Name == catalog.DefaultEmbeddingProvider, false, p.Encrypted))
             .ToList();
         if (index.Providers.Byok is { } byok)
         {
@@ -318,7 +319,7 @@ public static class NoteApi
             var driver = key is null ? null : byok.For(key);
             list.Add(new EmbeddingProviderView(
                 Byok.Provider, Byok.Preset.Label!, Byok.Preset.Description, true, driver?.State == SemanticState.Ready,
-                key is null ? "save your TensorX key in Settings, External first" : driver!.Reason, false, key is null));
+                key is null ? "save your TensorX key in Settings, External first" : driver!.Reason, false, key is null, true));
         }
 
         return TypedResults.Ok(list.ToArray());

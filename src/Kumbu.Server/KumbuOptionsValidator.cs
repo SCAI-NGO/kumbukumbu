@@ -164,10 +164,22 @@ public sealed partial class KumbuOptionsValidator(IHostEnvironment? environment 
             failures.Add($"Kumbu:Search:Model must be one of: {string.Join(", ", ModelFiles.Catalogue.Keys.Order())}");
         }
 
+        // Configured providers are checked even while the Ollama mode sets them aside, so that a mistake surfaces now
+        // and not when Ollama is switched off.
         foreach (var (providerName, provider) in options.Embeddings.Providers) failures.AddRange(ProviderFailures(providerName, provider));
 
         var embeddings = options.Embeddings;
-        if (embeddings.Default != EmbeddingProviders.Internal && !embeddings.Providers.ContainsKey(embeddings.Default))
+        if (embeddings.Ollama.On)
+        {
+            failures.AddRange(OllamaFailures(embeddings.Ollama));
+            if (embeddings.Providers.ContainsKey(OllamaOptions.Name))
+            {
+                failures.Add($"Kumbu:Embeddings:Providers:{OllamaOptions.Name}: '{OllamaOptions.Name}' is the name of the Ollama provider (KUMBU_OLLAMA_URL)");
+            }
+        }
+
+        if (embeddings.Default != EmbeddingProviders.Internal && !(embeddings.Ollama.On && embeddings.Default == OllamaOptions.Name)
+            && !embeddings.Providers.ContainsKey(embeddings.Default))
         {
             var names = embeddings.Providers.Count == 0 ? "there are none" : string.Join(", ", embeddings.Providers.Keys.Order(StringComparer.Ordinal));
             failures.Add($"Kumbu:Embeddings:Default (KUMBU_EMBEDDINGS_DEFAULT) must be '{EmbeddingProviders.Internal}' or the name of a provider under Kumbu:Embeddings:Providers ({names})");
@@ -249,6 +261,40 @@ public sealed partial class KumbuOptionsValidator(IHostEnvironment? environment 
         if (provider.MaxBatch is < 1 or > 2048) yield return $"{key}:MaxBatch must be 1 to 2048";
         if (provider.TimeoutSeconds is < 1 or > 600) yield return $"{key}:TimeoutSeconds must be 1 to 600";
     }
+
+    /// <summary>What is wrong with the Ollama settings. Plain http to another machine is the operator's choice (Program.cs
+    /// warns of it), but a token never goes that way.</summary>
+    public static IEnumerable<string> OllamaFailures(OllamaOptions ollama)
+    {
+        var key = "Kumbu:Embeddings:Ollama";
+        if (!IsUsableOllamaUrl(ollama.Url.Trim()))
+        {
+            yield return $"{key}:Url (KUMBU_OLLAMA_URL) must be an absolute http or https URL without credentials, query or path, e.g. http://ollama:11434";
+        }
+
+        if (!OllamaOptions.Models.Contains(ollama.Model))
+        {
+            yield return $"{key}:Model (KUMBU_OLLAMA_MODEL) must be one of: {string.Join(", ", OllamaOptions.Models)}";
+        }
+
+        if (ollama.KeepAlive < TimeSpan.Zero) yield return $"{key}:KeepAlive (KUMBU_OLLAMA_KEEP_ALIVE) must be 00:00:00 or more";
+
+        if (ollama.Token is { } tokenFile)
+        {
+            if (!ollama.Encrypted)
+            {
+                yield return $"{key}:TokenFile (KUMBU_OLLAMA_TOKEN_FILE) needs an https URL: the token would cross the network in plain text";
+            }
+            else if (FileProblem(() => EmbeddingProviderOptions.ReadKey(tokenFile)) is { } problem)
+            {
+                yield return $"{key}:TokenFile {tokenFile} {problem}";
+            }
+        }
+    }
+
+    private static bool IsUsableOllamaUrl(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" && uri.Host != ""
+        && uri.UserInfo == "" && uri.Query == "" && uri.Fragment == "" && uri.AbsolutePath is "/" or "/v1" or "/v1/";
 
     /// <summary>What is wrong with a file holding a secret, as <paramref name="read"/> reads it: null if it holds one.</summary>
     private static string? FileProblem(Func<string?> read)

@@ -249,9 +249,71 @@ public sealed class EmbeddingsOptions
     /// (<c>KUMBU_EMBEDDINGS_BYOK</c>, <see cref="Search.Byok"/>). Off by default.</summary>
     public bool Byok { get; set; }
 
+    /// <summary>The operator's own Ollama (<c>KUMBU_OLLAMA_*</c>): once it has an address, it is the one provider of
+    /// every vault and replaces the other external providers and the BYOK switch.</summary>
+    public OllamaOptions Ollama { get; set; } = new();
+
+    /// <summary>What vaults whose owner never chose are embedded by: Ollama while it is on, else <see cref="Default"/>.</summary>
+    public string EffectiveDefault => Ollama.On ? OllamaOptions.Name : Default;
+
+    /// <summary>The external providers owners can choose from: Ollama alone while it is on, else <see cref="Providers"/>.</summary>
+    public IReadOnlyDictionary<string, EmbeddingProviderOptions> Offered => Ollama.On
+        ? new Dictionary<string, EmbeddingProviderOptions>(StringComparer.Ordinal) { [OllamaOptions.Name] = Ollama.ToProvider() }
+        : Providers;
+
+    /// <summary>The configured providers the Ollama mode sets aside.</summary>
+    public IEnumerable<string> Ignored => Ollama.On ? Providers.Keys : [];
+
     /// <summary>The switch counts only while vaults are embedded on this server by default: with an external default the
     /// operator pays for everyone's embeddings, and an own key has nothing to add.</summary>
-    public bool ByokOffered => Byok && Default == Search.EmbeddingProviders.Internal;
+    public bool ByokOffered => Byok && EffectiveDefault == Search.EmbeddingProviders.Internal;
+}
+
+/// <summary>Embeddings from an Ollama the operator runs (<c>Kumbu:Embeddings:Ollama:…</c>): Qwen3-Embedding at 1024
+/// values, the same model as <see cref="Search.Byok"/>, through Ollama's OpenAI-compatible endpoint.</summary>
+public sealed class OllamaOptions
+{
+    /// <summary>The provider's name, as vault metas and the owners' choice know it.</summary>
+    public const string Name = "ollama";
+
+    /// <summary>The Qwen3-Embedding sizes Ollama offers.</summary>
+    public static IReadOnlyList<string> Models { get; } = ["0.6b", "4b", "8b"];
+
+    /// <summary>e.g. <c>http://ollama:11434</c> (<c>KUMBU_OLLAMA_URL</c>); blank (Compose passes an empty value when unset)
+    /// switches the mode off.</summary>
+    public string Url { get; set; } = "";
+
+    public string Model { get; set; } = "8b";
+
+    /// <summary>A file holding a bearer token for a relay in front of Ollama; blank counts as none (Compose passes an
+    /// empty value when unset).</summary>
+    public string? TokenFile { get; set; }
+
+    /// <summary>How often the model is asked for a vector so Ollama keeps it loaded; zero switches that off.</summary>
+    public TimeSpan KeepAlive { get; set; } = TimeSpan.FromMinutes(4);
+
+    public bool On => !string.IsNullOrWhiteSpace(Url);
+
+    /// <summary>Whether the text of notes stays off the network: https, or Ollama on this machine.</summary>
+    public bool Encrypted => Uri.TryCreate(Url.Trim(), UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.IsLoopback);
+
+    /// <summary>The token file, or null when none is set.</summary>
+    public string? Token => string.IsNullOrWhiteSpace(TokenFile) ? null : TokenFile;
+
+    public EmbeddingProviderOptions ToProvider() => new()
+    {
+        Driver = Search.EmbeddingDrivers.OpenAiCompatible,
+        BaseUrl = BaseUrl,
+        Model = $"qwen3-embedding:{Model}",
+        ApiKeyFile = Token,
+        Dimensions = 1024,
+        QueryPrompt = "Instruct: Given a search query, retrieve the note sections that answer it\nQuery: ",
+        Label = "Ollama",
+        Description = "Run by this server's operator",
+    };
+
+    // Ollama serves the OpenAI-compatible API under /v1; the address may already carry it.
+    private string BaseUrl => Url.Trim().TrimEnd('/') is var url && url.EndsWith("/v1", StringComparison.Ordinal) ? url : $"{url}/v1";
 }
 
 /// <summary>One external provider: a protocol (<see cref="Driver"/>), where it is, which model, and how it is described

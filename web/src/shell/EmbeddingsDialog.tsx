@@ -128,7 +128,11 @@ export default function EmbeddingsDialog({
               <strong className="text-text">So is the text of every search that includes {vault}</strong>: also a search across all your vaults, whether you
               make it or an agent with a key for {vault} does.
             </p>
-            <p>It is sent encrypted on the way, but {picked.label} reads it in order to answer.</p>
+            <p>
+              {picked.encrypted
+                ? `It is sent encrypted on the way, but ${picked.label} reads it in order to answer.`
+                : `It is sent unencrypted over this server's network, and ${picked.label} reads it in order to answer.`}
+            </p>
             {sharedWith && (
               <p>
                 {sharedWith} Their notes, too, go to {picked.label} from now on. They will be told.

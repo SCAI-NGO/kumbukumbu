@@ -14317,6 +14317,7 @@ export interface components {
             reason: null | string;
             default: boolean;
             needsKey: boolean;
+            encrypted: boolean;
         };
         ByokView: {
             offered: boolean;

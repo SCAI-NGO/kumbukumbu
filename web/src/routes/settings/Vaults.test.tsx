@@ -234,8 +234,8 @@ describe("the vault page (UX package spec §11.4)", () => {
   });
 
   describe("Search", () => {
-    const internal = { name: "internal", label: "On this server", description: "", external: false, available: true, reason: null, default: true, needsKey: false };
-    const tensorx = { name: "tensorx", label: "TensorX", description: "EU, zero data retention", external: true, available: true, reason: null, default: false, needsKey: false };
+    const internal = { name: "internal", label: "On this server", description: "", external: false, available: true, reason: null, default: true, needsKey: false, encrypted: true };
+    const tensorx = { name: "tensorx", label: "TensorX", description: "EU, zero data retention", external: true, available: true, reason: null, default: false, needsKey: false, encrypted: true };
 
     it("says which model the vault uses and changes it with the vault's own dialog, its members told", async () => {
       let body: unknown = null;
