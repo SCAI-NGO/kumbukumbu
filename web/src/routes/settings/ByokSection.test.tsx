@@ -175,8 +175,8 @@ describe("Settings, External: Semantic search with your own key", () => {
   });
 
   it("lists which model each of her own vaults uses once there is a key, and changes it in place with the vault's dialog", async () => {
-    const internal = { name: "internal", label: "On this server", description: "", external: false, available: true, reason: null, default: true, needsKey: false };
-    const byok = { name: "tensorx-byok", label: "TensorX", description: "EU, zero data retention", external: true, available: true, reason: null, default: false, needsKey: false };
+    const internal = { name: "internal", label: "On this server", description: "", external: false, available: true, reason: null, default: true, needsKey: false, encrypted: true };
+    const byok = { name: "tensorx-byok", label: "TensorX", description: "EU, zero data retention", external: true, available: true, reason: null, default: false, needsKey: false, encrypted: true };
     let body: unknown = null;
     api(saved, {
       "GET /api/embeddings": () => json(200, [internal, byok]),
