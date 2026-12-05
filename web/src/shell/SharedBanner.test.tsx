@@ -62,6 +62,26 @@ describe("SharedBanner", () => {
     expect(await ok.json()).toEqual({ provider: "remote" });
   });
 
+  it("says in the provider banner when the way to the provider is unencrypted", async () => {
+    const ollama = [{ name: "ollama", label: "Ollama", description: null, external: true, available: true, reason: null, default: true, encrypted: false }];
+    fakeApi({ "GET /api/vaults": () => json(200, [garten({ embeddings: "ollama", providerChanged: true })]), "GET /api/embeddings": () => json(200, ollama) });
+    renderIt(<SharedBanner vault="garten" />);
+    const banner = await screen.findByRole("region", { name: "Embedding provider changed" });
+    await waitFor(() => expect(banner).toHaveTextContent("its notes now go to Ollama."));
+    expect(banner).toHaveTextContent("They are sent unencrypted over this server's network, and Ollama reads them in order to answer.");
+  });
+
+  it("says nothing of unencrypted where the way to the provider is encrypted", async () => {
+    fakeApi({
+      "GET /api/vaults": () => json(200, [garten({ providerChanged: true })]),
+      "GET /api/embeddings": () => json(200, [{ ...providers[0], encrypted: true }]),
+    });
+    renderIt(<SharedBanner vault="garten" />);
+    const banner = await screen.findByRole("region", { name: "Embedding provider changed" });
+    await waitFor(() => expect(banner).toHaveTextContent("its notes now go to Remote Embeddings."));
+    expect(banner).not.toHaveTextContent("unencrypted");
+  });
+
   it("offers to leave from the provider banner, after asking", async () => {
     fakeApi({ "GET /api/vaults": () => json(200, [garten({ providerChanged: true })]), "GET /api/embeddings": () => json(200, providers) });
     renderIt(<SharedBanner vault="garten" />);
