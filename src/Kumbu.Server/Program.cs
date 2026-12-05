@@ -280,9 +280,21 @@ if (bootstrapCommand)
     return await BootstrapAdmin.ExecuteAsync(app.Services.GetRequiredService<BootstrapAdmin>(), options.PublicUrl, Console.Out, Console.Error, CancellationToken.None);
 }
 
-if (app.Services.GetRequiredService<IOptions<KumbuOptions>>().Value.Embeddings is { Byok: true, ByokOffered: false })
+var embeddingOptions = app.Services.GetRequiredService<IOptions<KumbuOptions>>().Value.Embeddings;
+if (embeddingOptions is { Byok: true, ByokOffered: false })
 {
-    app.Logger.LogInformation("Kumbu:Embeddings:Byok is ignored: with an external default (Kumbu:Embeddings:Default) the instance pays for everyone's embeddings");
+    app.Logger.LogInformation("Kumbu:Embeddings:Byok is ignored: with an external default (Kumbu:Embeddings:Default) or Ollama the instance pays for everyone's embeddings");
+}
+
+if (embeddingOptions.Ollama is { On: true, Encrypted: false })
+{
+    // The host only: the address may carry more than the host, and logs travel.
+    app.Logger.LogWarning("Embeddings come from Ollama at {Host} over plain http: the text of notes and searches crosses the network unencrypted", new Uri(embeddingOptions.Ollama.Url.Trim()).Host);
+}
+
+if (embeddingOptions.Ignored.ToList() is { Count: > 0 } ignored)
+{
+    app.Logger.LogInformation("In the Ollama mode these embedding providers are not offered: {Names}", string.Join(", ", ignored.Order(StringComparer.Ordinal)));
 }
 
 // Without ICU (globalization-invariant mode, or an image without libicu) .NET compares by code point.

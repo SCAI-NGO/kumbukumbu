@@ -395,6 +395,114 @@ public sealed class KumbuOptionsValidatorTests
         Assert.Equal(("tensorx", "qwen/qwen3-embedding-8b", 1024, "EU, zero data retention", 32), (provider.Key, provider.Value.Model, provider.Value.Dimensions, provider.Value.Description, provider.Value.MaxBatch));
     }
 
+    private static IReadOnlyList<string> OllamaFailures(Action<OllamaOptions> change)
+    {
+        var options = Options(KumbuAppFactory.Token, ValidMongo);
+        options.Embeddings.Ollama = new OllamaOptions { Url = "http://diimitra.local:11434" };
+        change(options.Embeddings.Ollama);
+        return [.. Validate(options).Failures ?? []];
+    }
+
+    [Fact]
+    public void Ollama_over_http_to_a_lan_host_needs_no_token()
+    {
+        Assert.Empty(OllamaFailures(_ => { }));
+    }
+
+    [Fact]
+    public void A_blank_token_file_with_an_http_lan_url_passes()
+    {
+        Assert.Empty(OllamaFailures(o => o.TokenFile = ""));
+        Assert.Empty(OllamaFailures(o => o.TokenFile = "  "));
+    }
+
+    [Fact]
+    public void Ollama_refuses_a_token_over_plain_http()
+    {
+        Assert.Equal(
+            ["Kumbu:Embeddings:Ollama:TokenFile (KUMBU_OLLAMA_TOKEN_FILE) needs an https URL: the token would cross the network in plain text"],
+            OllamaFailures(o => o.TokenFile = KeyFile()));
+    }
+
+    [Fact]
+    public void Ollama_over_https_takes_a_token_file()
+    {
+        Assert.Empty(OllamaFailures(o => (o.Url, o.TokenFile) = ("https://relay.example.org", KeyFile())));
+    }
+
+    [Fact]
+    public void Ollama_refuses_an_empty_token_file()
+    {
+        var path = KeyFile(" \n");
+        Assert.Equal([$"Kumbu:Embeddings:Ollama:TokenFile {path} is empty"], OllamaFailures(o => (o.Url, o.TokenFile) = ("https://relay.example.org", path)));
+    }
+
+    [Fact]
+    public void Ollama_knows_three_models()
+    {
+        Assert.Equal(
+            ["Kumbu:Embeddings:Ollama:Model (KUMBU_OLLAMA_MODEL) must be one of: 0.6b, 4b, 8b"],
+            OllamaFailures(o => o.Model = "1b"));
+    }
+
+    [Theory]
+    [InlineData("http://h:11434/?x=1")]
+    [InlineData("http://user:pass@h:11434")]
+    [InlineData("http://h:11434/api")]
+    [InlineData("ftp://h:11434")]
+    [InlineData("h:11434")]
+    public void Ollama_refuses_an_address_with_more_than_a_host(string url)
+    {
+        Assert.Equal(
+            ["Kumbu:Embeddings:Ollama:Url (KUMBU_OLLAMA_URL) must be an absolute http or https URL without credentials, query or path, e.g. http://ollama:11434"],
+            OllamaFailures(o => o.Url = url));
+    }
+
+    [Theory]
+    [InlineData("http://h:11434/")]
+    [InlineData("http://h:11434/v1")]
+    public void Ollama_takes_a_slash_or_v1_after_the_host(string url)
+    {
+        Assert.Empty(OllamaFailures(o => o.Url = url));
+    }
+
+    [Fact]
+    public void Ollama_refuses_a_negative_keep_alive()
+    {
+        Assert.Equal(
+            ["Kumbu:Embeddings:Ollama:KeepAlive (KUMBU_OLLAMA_KEEP_ALIVE) must be 00:00:00 or more"],
+            OllamaFailures(o => o.KeepAlive = TimeSpan.FromSeconds(-1)));
+        Assert.Empty(OllamaFailures(o => o.KeepAlive = TimeSpan.Zero));
+    }
+
+    [Fact]
+    public void With_ollama_on_the_default_may_still_be_a_configured_provider()
+    {
+        var options = Options(KumbuAppFactory.Token, ValidMongo);
+        options.Embeddings.Ollama = new OllamaOptions { Url = "http://diimitra.local:11434" };
+        options.Embeddings.Providers["tensorx"] = Provider();
+        options.Embeddings.Default = "tensorx";
+        Assert.True(Validate(options).Succeeded);
+
+        options.Embeddings.Default = "ollama";
+        Assert.True(Validate(options).Succeeded);
+
+        options.Embeddings.Default = "openai";
+        Assert.Single(Validate(options).Failures!);
+    }
+
+    [Fact]
+    public void A_provider_may_not_take_the_name_of_the_ollama_provider_while_it_is_on()
+    {
+        var options = Options(KumbuAppFactory.Token, ValidMongo);
+        options.Embeddings.Ollama = new OllamaOptions { Url = "http://diimitra.local:11434" };
+        options.Embeddings.Providers["ollama"] = Provider();
+
+        Assert.Equal(
+            ["Kumbu:Embeddings:Providers:ollama: 'ollama' is the name of the Ollama provider (KUMBU_OLLAMA_URL)"],
+            Validate(options).Failures);
+    }
+
     private static string TokenFile(string content)
     {
         var path = Path.Combine(Directory.CreateTempSubdirectory("kumbu-skills-").FullName, "token");
