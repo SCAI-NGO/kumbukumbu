@@ -101,6 +101,42 @@ public sealed class OllamaKeepAliveTests : IAsyncDisposable
         Assert.Equal(2, _calls);
     }
 
+    [Fact]
+    public async Task Any_failure_keeps_it_running_and_waits_a_full_interval()
+    {
+        // As ReadFromJsonAsync throws for a 200 whose Content-Type names an unknown charset.
+        _ollama.Failure = new InvalidOperationException("The character set provided in ContentType is invalid.");
+        await _keepAlive.StartAsync(TestContext.Current.CancellationToken);
+        await WaitingUntil(4);
+
+        _time.Advance(TimeSpan.FromMinutes(4));
+        await WaitingUntil(8);
+        Assert.Equal(1, _calls);
+        Assert.False(_keepAlive.ExecuteTask!.IsCompleted);
+
+        _time.Advance(TimeSpan.FromMinutes(4));
+        await WaitingUntil(12);
+        Assert.Equal(2, _calls);
+    }
+
+    [Fact]
+    public async Task Sends_nothing_with_the_mode_off()
+    {
+        var options = new KumbuOptions();
+        options.Embeddings.Ollama.KeepAlive = TimeSpan.FromMinutes(4);
+        using var keepAlive = new OllamaKeepAlive(
+            EmbeddingProviders.Of(new FakeEmbedder(), new EmbeddingProvider(OllamaOptions.Name, "Ollama", null, _driver)),
+            Options.Create(options), _time, NullLogger<OllamaKeepAlive>.Instance);
+        await keepAlive.StartAsync(TestContext.Current.CancellationToken);
+        await keepAlive.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        _time.Advance(TimeSpan.FromHours(1));
+
+        Assert.Null(keepAlive.WaitingUntil);
+        Assert.Empty(_ollama.Seen);
+        Assert.Equal(0, _calls);
+    }
+
     /// <summary>Until the loop waits for <paramref name="minutes"/> after the start: by then it has done all it does
     /// before, so what it sent can be checked.</summary>
     private async Task WaitingUntil(int minutes)

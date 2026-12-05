@@ -42,7 +42,9 @@ public sealed class OllamaKeepAlive(EmbeddingProviders providers, IOptions<Kumbu
                 // Through the decorator, so this request counts as the last one too, failed or not.
                 await driver.EmbedAsync(["keep-alive"], query: false, stoppingToken);
             }
-            catch (EmbeddingUnavailableException e)
+            // Every failure, not only EmbeddingUnavailableException: the driver lets others through (an answer it can't
+            // read), and one escaping here would stop the host. The message names no note text: the request has none.
+            catch (Exception e) when (e is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 log.LogWarning("The keep-alive request to Ollama failed ({Error}); the next one follows in {Interval}", e.Message, ollama.KeepAlive);
             }
