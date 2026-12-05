@@ -163,14 +163,36 @@ public sealed class EmbeddingApiTests(KumbuAppFactory app) : IAsyncDisposable
     public async Task Without_the_ollama_mode_the_list_marks_every_entry_encrypted()
     {
         var user = await RestClient.NewAsync(TensorXApi(null));
-        using (await user.SendAsync(HttpMethod.Put, "/api/account/embeddings-key", new { key = "sk-tensorx-own-key-0001" }))
+        using (var saved = await user.SendAsync(HttpMethod.Put, "/api/account/embeddings-key", new { key = "sk-tensorx-own-key-0001" }))
         {
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
         }
 
         using var response = await user.GetAsync("/api/embeddings");
 
         var list = (await JsonAsync(response)).AsArray();
         Assert.Equal([("internal", true), ("tensorx", true), (Byok.Provider, true)], list.Select(p => (p!["name"]!.GetValue<string>(), p["encrypted"]!.GetValue<bool>())));
+    }
+
+    [Fact]
+    public async Task Outside_the_ollama_mode_a_provider_named_ollama_is_encrypted()
+    {
+        var keyFile = Path.Combine(Directory.CreateTempSubdirectory("kumbu-key-").FullName, "key");
+        await File.WriteAllTextAsync(keyFile, "sk-test-not-a-real-key", Ct);
+        var api = app.PublicApi.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Kumbu:Embeddings:Providers:ollama:Driver", "openai-compatible");
+            b.UseSetting("Kumbu:Embeddings:Providers:ollama:BaseUrl", "https://embeddings.example.org/v1");
+            b.UseSetting("Kumbu:Embeddings:Providers:ollama:Model", "test-model");
+            b.UseSetting("Kumbu:Embeddings:Providers:ollama:ApiKeyFile", keyFile);
+        });
+        _apis.Add(api);
+        var user = await RestClient.NewAsync(api);
+
+        using var response = await user.GetAsync("/api/embeddings");
+
+        var list = (await JsonAsync(response)).AsArray();
+        Assert.Equal([("internal", true), ("ollama", true)], list.Select(p => (p!["name"]!.GetValue<string>(), p["encrypted"]!.GetValue<bool>())));
     }
 
     [Fact]

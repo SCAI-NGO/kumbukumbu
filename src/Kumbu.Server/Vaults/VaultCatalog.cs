@@ -1434,7 +1434,8 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
                 cancellationToken: ct);
             if (result.MatchedCount == 0) throw VaultBusyException.Just();
             // As at unlock, so that a vault the Ollama mode or a switched-off BYOK sets aside isn't put back on its
-            // stored choice by a change of something else; the copy was just read, so it is her key's.
+            // stored choice by a change of something else. The copy's id is taken as her key's, as before: this
+            // doesn't ask her account, so a copy that died meanwhile goes at the next unlock.
             (vault.EmbeddingProvider, vault.EmbeddingKey, vault.EmbeddingKeyId) = Provider(changed, changed.EmbeddingsKeyId);
             vault.DisplayName = meta.DisplayName;
             vault.Semantic = changed.Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults;

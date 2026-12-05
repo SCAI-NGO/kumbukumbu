@@ -96,7 +96,7 @@ public sealed class EmbeddingProviders
             .OrderBy(p => p.Key, StringComparer.Ordinal)
             .Select(p => new EmbeddingProvider(
                 p.Key, p.Value.Label ?? p.Key, p.Value.Description, EmbeddingDrivers.Create(p.Key, p.Value, http, logs),
-                p.Key != OllamaOptions.Name || options.Embeddings.Ollama.Encrypted))]);
+                !options.Embeddings.Ollama.On || p.Key != OllamaOptions.Name || options.Embeddings.Ollama.Encrypted))]);
 
     /// <summary>The drivers of people's own keys; null when the instance doesn't offer BYOK.</summary>
     public ByokDrivers? Byok { get; }
