@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TableEditor from "./TableEditor";
@@ -332,6 +332,16 @@ describe("CSV in the table editor", () => {
     expect([...new Uint8Array(await blobs[0].arrayBuffer()).slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     expect(await blobs[0].text()).toBe("a,b | c\r\n'=1+1,x;y\r\n");
     expect(localStorage.getItem("kumbu.csvDelimiter")).toBe(",");
+  });
+
+  it("keeps To CSV's options together, apart from the table's own settings", () => {
+    render(<TableEditor text={["<!-- kumbu:table", "formulas:", '  B: "A * 2"', "-->", "| A | B |", "|---|---|", "| 1 | |"].join("\n")} name="Groceries" onChange={() => {}} />);
+    const csv = screen.getByRole("group", { name: "CSV export" });
+    expect(within(csv).getByRole("button", { name: "To CSV" })).toBeInTheDocument();
+    expect(within(csv).getByRole("combobox", { name: "CSV delimiter" })).toBeInTheDocument();
+    expect(within(csv).getByRole("checkbox", { name: "Formulas as spreadsheet formulas" })).toBeInTheDocument();
+    expect(within(csv).queryByRole("button", { name: "Highlight header" })).toBeNull();
+    expect(within(csv).queryByRole("button", { name: "From CSV…" })).toBeNull();
   });
 });
 

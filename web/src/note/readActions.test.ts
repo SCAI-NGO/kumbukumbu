@@ -47,6 +47,13 @@ describe("sectionLink", () => {
   it("writes the heading as a link holds it", () => {
     expect(sectionLink("## C\\# notes | x", 1, "[[Plan]]")).toBe("[[Plan#C notes x]]");
   });
+
+  it("links the note itself from its first H1, its title, and a later H1 by its text", () => {
+    const note = ["# Test", "Some words.", "## Notes", "# Later"].join("\n");
+    expect(sectionLink(note, 1, "[[Test]]")).toBe("[[Test]]");
+    expect(sectionLink(note, 4, "[[Test]]")).toBe("[[Test#Later]]");
+    expect(sectionLink(["## Intro", "# Test"].join("\n"), 2, "[[Test]]")).toBe("[[Test]]");
+  });
 });
 
 describe("tableCopy", () => {
