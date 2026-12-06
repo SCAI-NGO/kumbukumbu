@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { isFlag, useFlag } from "./api";
 import FlagIcon, { flagName } from "./FlagIcon";
 import { useFlagging } from "./FlagMenu";
@@ -11,6 +12,7 @@ import { useFlagging } from "./FlagMenu";
  * each new version of the note, as the calendar's line.
  */
 export default function FlagLine({ path, version }: { path: string; version: string }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const flag = useFlag(path);
   // No flag from the line's own menu takes its button away, which the menu would give the focus back to.
@@ -43,11 +45,11 @@ export default function FlagLine({ path, version }: { path: string; version: str
   );
   return (
     <>
-      <div role="group" aria-label="Flag" className="flex flex-none items-center border-b border-line bg-surface px-4 text-sm text-text">
+      <div role="group" aria-label={t("flags.flag")} className="flex flex-none items-center border-b border-line bg-surface px-4 text-sm text-text">
         {view.canWrite ? (
           <button
             type="button"
-            title="Change the flag"
+            title={t("flags.line.change")}
             onClick={() => flagging.open(path)}
             className="-ml-1 inline-flex min-h-12 items-center gap-2 rounded-[8px] px-1 font-medium focus-visible:outline-2 focus-visible:outline-accent"
           >

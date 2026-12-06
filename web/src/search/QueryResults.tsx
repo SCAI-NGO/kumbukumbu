@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Table2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { crumbOf } from "../api/paths";
+import { formatLocale, i18n } from "../i18n/i18n";
 import { useQueryList } from "../queries/queryList";
 
 /** A query's parameters in words: "asks for month", "asks for a, b and c"; null when it asks for nothing. */
 export function asksFor(names: readonly string[]): string | null {
   if (names.length === 0) return null;
-  const last = names.at(-1)!;
-  return `asks for ${names.length === 1 ? last : `${names.slice(0, -1).join(", ")} and ${last}`}`;
+  return i18n.t("search.queries.asksFor", { names: new Intl.ListFormat(formatLocale(), { type: "conjunction" }).format(names) });
 }
 
 /**
@@ -15,13 +16,14 @@ export function asksFor(names: readonly string[]): string | null {
  * sentence of its prose and what it asks for; the words typed narrow them by title, sentence or path.
  */
 export default function QueryResults({ vaults, text, onOpen }: { vaults: readonly string[]; text: string; onOpen(path: string): void }) {
+  const { t } = useTranslation();
   const listed = useQueryList(vaults);
-  if (listed === null) return <p className="text-sm text-muted">Looking for queries …</p>;
+  if (listed === null) return <p className="text-sm text-muted">{t("search.queries.looking")}</p>;
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = listed.filter((q) => words.every((w) => [q.title, q.sentence ?? "", q.path].some((f) => f.toLowerCase().includes(w))));
-  if (shown.length === 0) return <p className="text-text-body">No queries found.</p>;
+  if (shown.length === 0) return <p className="text-text-body">{t("search.queries.none")}</p>;
   return (
-    <ul aria-label="Queries" className="flex flex-col gap-2">
+    <ul aria-label={t("search.queries.label")} className="flex flex-col gap-2">
       {shown.map((q) => {
         const asks = asksFor(q.params.map((p) => p.name));
         return (

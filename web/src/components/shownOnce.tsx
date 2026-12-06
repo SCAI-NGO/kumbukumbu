@@ -2,6 +2,7 @@
 // Adapted from chatsundere (apps/user-client/src/components/RecoveryKeyReveal.tsx)
 import { Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useBlocker } from "react-router-dom";
 import { useDialog } from "../hooks/useDialog";
 import { primaryButtonClass, secondaryButtonClass } from "./form";
@@ -35,8 +36,8 @@ export function LeaveDialog({
   id,
   title,
   text,
-  leaveLabel = "Leave without it",
-  stayLabel = "Stay",
+  leaveLabel,
+  stayLabel,
   onStay,
   onLeave,
 }: {
@@ -48,6 +49,7 @@ export function LeaveDialog({
   onStay(): void;
   onLeave(): void;
 }) {
+  const { t } = useTranslation();
   const dialog = useDialog<HTMLDivElement>(onStay);
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-bg/80 p-4 sm:items-center">
@@ -64,10 +66,10 @@ export function LeaveDialog({
         {text && <p className="text-text-body">{text}</p>}
         <div className="flex gap-3">
           <button type="button" onClick={onStay} className={`${primaryButtonClass} flex-1`}>
-            {stayLabel}
+            {stayLabel ?? t("components.leave.stay")}
           </button>
           <button type="button" onClick={onLeave} className={`${secondaryButtonClass} flex-1`}>
-            {leaveLabel}
+            {leaveLabel ?? t("components.leave.leave")}
           </button>
         </div>
       </div>
@@ -93,6 +95,7 @@ export function CopyButton({
   className: string;
   onResult(copied: boolean): void;
 }) {
+  const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -117,14 +120,14 @@ export function CopyButton({
         {copied ? (
           <span aria-hidden className="inline-flex items-center justify-center gap-1.5">
             <Check size={16} strokeWidth={2.5} aria-hidden />
-            Copied
+            {t("common.copied")}
           </span>
         ) : (
           label
         )}
       </button>
       <span role="status" className="sr-only">
-        {copied ? "Copied" : ""}
+        {copied ? t("common.copied") : ""}
       </span>
     </>
   );

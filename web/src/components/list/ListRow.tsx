@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Ellipsis, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { Menu } from "../Menu";
 import { dangerButtonClass } from "../form";
@@ -51,6 +52,7 @@ export function PrimaryButton({ action }: { action: NonNullable<DataItem["primar
 
 /** The row's ⋯ and its quiet remove icon: the parts after the primary action. */
 export function RowTools({ item, onRemove, removeRef }: { item: DataItem; onRemove(): void; removeRef?: RefObject<HTMLButtonElement | null> }) {
+  const { t } = useTranslation();
   return (
     <>
       {item.removal && (
@@ -59,9 +61,12 @@ export function RowTools({ item, onRemove, removeRef }: { item: DataItem; onRemo
         </button>
       )}
       {item.actions && item.actions.length > 0 && (
-        <Menu label={`Actions for ${item.title}`} title={`Actions for ${item.title}`} items={item.actions} placement="below" className={iconButtonClass}>
-          <Ellipsis size={18} aria-hidden />
-        </Menu>
+        // Found by Shift+F10 on the row (ListView), by this mark rather than by its translated name.
+        <span data-row-actions className="contents">
+          <Menu label={t("components.list.actionsFor", { title: item.title })} title={t("components.list.actionsFor", { title: item.title })} items={item.actions} placement="below" className={iconButtonClass}>
+            <Ellipsis size={18} aria-hidden />
+          </Menu>
+        </span>
       )}
     </>
   );
@@ -69,14 +74,15 @@ export function RowTools({ item, onRemove, removeRef }: { item: DataItem; onRemo
 
 /** The inline confirmation of a removal, in place of the row's tools (spec §10.2): its consequence, Cancel and the verb. */
 export function ConfirmRemoval({ item, onCancel }: { item: DataItem; onCancel(): void }) {
+  const { t } = useTranslation();
   const removal = item.removal!;
   return (
-    <div role="group" aria-label={removal.question ?? `${removal.label}?`} className="flex w-full flex-col gap-2 py-1">
+    <div role="group" aria-label={removal.question ?? t("components.list.removeQuestion", { label: removal.label })} className="flex w-full flex-col gap-2 py-1">
       {removal.question && <p className="text-[0.875rem] font-medium text-text">{removal.question}</p>}
       <p className="text-[0.875rem] text-text-body">{removal.consequence}</p>
       <div className="flex justify-end gap-2">
         <button type="button" autoFocus onClick={onCancel} className="min-h-11 rounded-[8px] px-3 text-[0.9375rem] text-text hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent">
-          Cancel
+          {t("common.cancel")}
         </button>
         <button type="button" onClick={removal.run} className={dangerButtonClass}>
           {removal.label}

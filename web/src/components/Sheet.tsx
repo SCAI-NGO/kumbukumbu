@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ArrowLeft, X } from "lucide-react";
 import { createContext, useContext, useId, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { useDialog } from "../hooks/useDialog";
+import { formatLocale } from "../i18n/i18n";
 
 /**
  * Set where a sheet's content is a page of a window (the History hub's tabs, UX package spec §4): the sheet is then
@@ -18,6 +20,7 @@ export function Sheet(props: { title: string; onClose(): void; onBack?(): void; 
 }
 
 function SheetInPlace({ title, onBack, backLabel, children }: { title: string; onBack?(): void; backLabel?: string; children: ReactNode }) {
+  const { t } = useTranslation();
   const id = useId();
   return (
     <section aria-labelledby={onBack ? `${id}-title` : undefined} className="flex flex-col gap-3">
@@ -25,7 +28,7 @@ function SheetInPlace({ title, onBack, backLabel, children }: { title: string; o
         <div className="flex items-center gap-1">
           <button
             type="button"
-            aria-label={backLabel ?? "Back"}
+            aria-label={backLabel ?? t("common.back")}
             onClick={onBack}
             className="-ml-3 flex size-11 flex-none items-center justify-center rounded-[10px] text-text-body focus-visible:outline-2 focus-visible:outline-accent"
           >
@@ -42,6 +45,7 @@ function SheetInPlace({ title, onBack, backLabel, children }: { title: string; o
 }
 
 function SheetDialog({ title, onClose, onBack, backLabel, children }: { title: string; onClose(): void; onBack?(): void; backLabel?: string; children: ReactNode }) {
+  const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLDivElement>(onBack ?? onClose);
   return (
@@ -57,7 +61,7 @@ function SheetDialog({ title, onClose, onBack, backLabel, children }: { title: s
           {onBack && (
             <button
               type="button"
-              aria-label={backLabel ?? "Back"}
+              aria-label={backLabel ?? t("common.back")}
               onClick={onBack}
               className="-ml-3 flex size-11 flex-none items-center justify-center rounded-[10px] text-text-body focus-visible:outline-2 focus-visible:outline-accent"
             >
@@ -69,7 +73,7 @@ function SheetDialog({ title, onClose, onBack, backLabel, children }: { title: s
           </h2>
           <button
             type="button"
-            aria-label={`Close ${title.toLowerCase()}`}
+            aria-label={t("components.sheet.close", { title: title.toLowerCase() })}
             onClick={onClose}
             className="flex size-11 flex-none items-center justify-center rounded-[10px] text-text-body focus-visible:outline-2 focus-visible:outline-accent"
           >
@@ -84,10 +88,11 @@ function SheetDialog({ title, onClose, onBack, backLabel, children }: { title: s
 
 /** "312 B", "4.2 KB", "1.1 MB": a note's size in bytes, for a list. */
 export function sizeText(bytes: number) {
+  const one = (n: number) => n.toLocaleString(formatLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false });
   if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  if (bytes < 1024 * 1024) return `${one(bytes / 1024)} KB`;
+  return `${one(bytes / 1024 / 1024)} MB`;
 }
 
 /** "25 Oct 2026, 09:00": a moment in the reader's time zone. */
-export const timeText = (iso: string) => new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+export const timeText = (iso: string) => new Date(iso).toLocaleString(formatLocale(), { dateStyle: "medium", timeStyle: "short" });

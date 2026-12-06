@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { useTranslation } from "react-i18next";
 import { crumbOf, titleOf } from "../api/paths";
 import type { SearchResult } from "./useSearch";
 
@@ -15,6 +16,7 @@ const plain = (s: string) =>
 export const percent = (score: number | string) => Math.round(Math.min(1, Math.max(0, Number(score) || 0)) * 100);
 
 export default function SearchResultCard({ result, onOpen }: { result: SearchResult; onOpen(): void }) {
+  const { t } = useTranslation();
   // A null score means ranked by words only: no relevance to claim, so no bar and no percentage.
   const pct = result.score == null ? null : percent(result.score);
   return (
@@ -31,7 +33,7 @@ export default function SearchResultCard({ result, onOpen }: { result: SearchRes
           <>
             <span
               role="meter"
-              aria-label="Score"
+              aria-label={t("search.result.score")}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={pct}

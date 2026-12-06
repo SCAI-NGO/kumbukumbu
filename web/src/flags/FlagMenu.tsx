@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Check, FlagOff, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { create } from "zustand";
 import { useQueryClient } from "@tanstack/react-query";
 import { errorText } from "../api/error-text";
@@ -11,6 +12,7 @@ import { goneVault, useDiscreet } from "../discreet/state";
 import { primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { Sheet } from "../components/Sheet";
 import { useDialog } from "../hooks/useDialog";
+import { i18n } from "../i18n/i18n";
 import { FLAGS, flagQuery, isFlag, useFlag, useSetFlag, type FlagName, type FlagView, type SetFlagRequest } from "./api";
 import FlagIcon, { flagLabel } from "./FlagIcon";
 
@@ -40,6 +42,7 @@ const dismiss = (n: number) => useFlagMessage.setState((s) => (s.written?.n === 
  * the menu (not of Undo).
  */
 export function useFlagging(onWritten?: (flag: FlagName | null) => void) {
+  const { t } = useTranslation();
   const [path, setPath] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -108,11 +111,11 @@ export function useFlagging(onWritten?: (flag: FlagName | null) => void) {
         <FlagSheet onClose={close}>
           {view ? (
             view.inText ? (
-              <p className="pb-2 text-text-body">{`This flag is written in the note's text (${view.inText}); change it there.`}</p>
+              <p className="pb-2 text-text-body">{t("flags.menu.inText", { tag: view.inText })}</p>
             ) : view.canWrite ? (
               <FlagChoices current={previous} busy={set.isPending || reading} onChoose={choose} />
             ) : (
-              <p className="pb-2 text-text-body">You can only read this note.</p>
+              <p className="pb-2 text-text-body">{t("flags.menu.readOnly")}</p>
             )
           ) : (
             flag.isError && <p className="pb-2 text-text-body">{errorText(flag.error)}</p>
@@ -168,8 +171,9 @@ export function useFlagging(onWritten?: (flag: FlagName | null) => void) {
 }
 
 function FlagSheet({ onClose, children }: { onClose(): void; children: ReactNode }) {
+  const { t } = useTranslation();
   return (
-    <Sheet title="Flag" onClose={onClose}>
+    <Sheet title={t("flags.flag")} onClose={onClose}>
       {children}
     </Sheet>
   );
@@ -186,6 +190,7 @@ const Current = ({ on }: { on: boolean }) => (on ? <Check size={18} aria-hidden 
  * the menus' swatches: the digits 1 to 8 choose a flag, 0 No flag.
  */
 function FlagChoices({ current, busy, onChoose }: { current: FlagName | null; busy: boolean; onChoose(flag: FlagName | null): void }) {
+  const { t } = useTranslation();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (busy || e.ctrlKey || e.metaKey || e.altKey || !/^[0-8]$/.test(e.key)) return;
@@ -202,7 +207,7 @@ function FlagChoices({ current, busy, onChoose }: { current: FlagName | null; bu
           <span className="flex size-6 items-center justify-center">
             <FlagIcon flag={flag} size={20} decorative />
           </span>
-          {flagLabel[flag]}
+          {flagLabel(flag)}
           <Current on={current === flag} />
           <kbd aria-hidden className={`${current === flag ? "" : "ml-auto"} font-mono text-[0.75rem] text-dim`}>{i + 1}</kbd>
         </button>
@@ -211,7 +216,7 @@ function FlagChoices({ current, busy, onChoose }: { current: FlagName | null; bu
         <span className="flex size-6 items-center justify-center">
           <FlagOff size={20} strokeWidth={1.8} aria-hidden className="text-muted" />
         </span>
-        No flag
+        {t("flags.none")}
         <Current on={current === null} />
         <kbd aria-hidden className={`${current === null ? "" : "ml-auto"} font-mono text-[0.75rem] text-dim`}>0</kbd>
       </button>
@@ -221,20 +226,21 @@ function FlagChoices({ current, busy, onChoose }: { current: FlagName | null; bu
 
 /** ✓ on an open to-do (spec §2.4): Mark done also closes it, in the same write; Just the flag leaves the calendar alone. */
 function TickQuestion({ busy, problem, onMarkDone, onJustFlag, onCancel }: { busy: boolean; problem: string | null; onMarkDone(): void; onJustFlag(): void; onCancel(): void }) {
+  const { t } = useTranslation();
   const dialog = useDialog<HTMLDivElement>(onCancel);
   const id = useId();
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-bg/80 p-4 sm:items-center">
       <div ref={dialog} role="alertdialog" aria-modal="true" aria-labelledby={`${id}-title`} className="flex w-full max-w-sm flex-col gap-4 rounded-[14px] border border-line bg-surface-2 p-5">
         <p id={`${id}-title`} className="text-text-body">
-          Also mark it done in the calendar?
+          {t("flags.tick.question")}
         </p>
         <div className="flex gap-3">
           <button type="button" data-autofocus disabled={busy} onClick={onJustFlag} className={`${secondaryButtonClass.replace("min-h-11", "min-h-12")} flex-1`}>
-            Just the flag
+            {t("flags.tick.justFlag")}
           </button>
           <button type="button" disabled={busy} onClick={onMarkDone} className={`${primaryButtonClass} flex-1`}>
-            Mark done
+            {t("flags.tick.markDone")}
           </button>
         </div>
         {problem && (
@@ -251,10 +257,10 @@ const undoClass = "min-h-12 px-1.5 font-medium text-accent-text underline-offset
 
 /** What the message says was done, in the menu's words: a colour is flagged, ✓ ticked, ! marked important. */
 function writtenText({ flag, closed }: Written): string {
-  if (flag === null) return "Flag removed";
-  if (flag === "done") return closed ? "Ticked and marked done" : "Ticked";
-  if (flag === "important") return "Marked important";
-  return `Flagged ${flagLabel[flag]}`;
+  if (flag === null) return i18n.t("flags.written.removed");
+  if (flag === "done") return i18n.t(closed ? "flags.written.tickedAndDone" : "flags.written.ticked");
+  if (flag === "important") return i18n.t("flags.written.important");
+  return i18n.t("flags.written.flagged", { flag: flagLabel(flag) });
 }
 
 /**
@@ -262,6 +268,7 @@ function writtenText({ flag, closed }: Written): string {
  * the flag before back in one write, and after Mark done opens the to-do again in the same one.
  */
 function FlagToast({ written, onDone }: { written: Written; onDone(): void }) {
+  const { t } = useTranslation();
   const set = useSetFlag();
   const [problem, setProblem] = useState<string | null>(null);
   const done = useRef(onDone);
@@ -284,7 +291,7 @@ function FlagToast({ written, onDone }: { written: Written; onDone(): void }) {
   return (
     <div
       role="status"
-      aria-label="Flag changed"
+      aria-label={t("flags.written.label")}
       className="fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md flex-col gap-1 rounded-[12px] border border-line bg-surface-2 py-1 pr-1.5 pl-3.5 text-sm text-text shadow-lg"
     >
       <div className="flex flex-wrap items-center">
@@ -294,9 +301,9 @@ function FlagToast({ written, onDone }: { written: Written; onDone(): void }) {
           {" · "}
         </span>
         <button type="button" onClick={undo} disabled={set.isPending} className={undoClass}>
-          Undo
+          {t("common.undo")}
         </button>
-        <button type="button" aria-label="Dismiss" onClick={onDone} className="ml-auto flex size-12 items-center justify-center rounded-[10px] text-muted focus-visible:outline-2 focus-visible:outline-accent">
+        <button type="button" aria-label={t("components.toast.dismiss")} onClick={onDone} className="ml-auto flex size-12 items-center justify-center rounded-[10px] text-muted focus-visible:outline-2 focus-visible:outline-accent">
           <X size={18} aria-hidden />
         </button>
       </div>
