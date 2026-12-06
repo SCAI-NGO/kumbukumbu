@@ -35,7 +35,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useTranslation } from "react-i18next";
 import { Menu, type MenuItem, type MenuSection } from "../components/Menu";
+import { i18n } from "../i18n/i18n";
 import { isMac } from "../palette/usePaletteShortcut";
 import type { BlockKind } from "./blocks/BlockOverlay";
 import { calloutIcon, calloutName } from "./calloutIcons";
@@ -55,26 +57,29 @@ const pressed = (e: KeyboardEvent | ReactKeyboardEvent, k: Keys) =>
 
 type Change = (value: string, start: number, end: number) => Edit;
 
-const inlines: { kind: Inline; name: string; icon: LucideIcon; keys: Keys }[] = [
-  { kind: "bold", name: "Bold", icon: Bold, keys: { code: "KeyB", key: "B" } },
-  { kind: "italic", name: "Italic", icon: Italic, keys: { code: "KeyI", key: "I" } },
-  { kind: "strike", name: "Strikethrough", icon: Strikethrough, keys: { shift: true, code: "KeyX", key: "X" } },
-  { kind: "highlight", name: "Highlight", icon: Highlighter, keys: { shift: true, code: "KeyH", key: "H" } },
+// Each named by its kind, `note.format.inline.<kind>`.
+const inlines: { kind: Inline; icon: LucideIcon; keys: Keys }[] = [
+  { kind: "bold", icon: Bold, keys: { code: "KeyB", key: "B" } },
+  { kind: "italic", icon: Italic, keys: { code: "KeyI", key: "I" } },
+  { kind: "strike", icon: Strikethrough, keys: { shift: true, code: "KeyX", key: "X" } },
+  { kind: "highlight", icon: Highlighter, keys: { shift: true, code: "KeyH", key: "H" } },
   // Ctrl+E is Read and Write (as in Obsidian), Ctrl+` the console: inline code takes Ctrl+Shift+C.
-  { kind: "code", name: "Inline code", icon: Code, keys: { shift: true, code: "KeyC", key: "C" } },
+  { kind: "code", icon: Code, keys: { shift: true, code: "KeyC", key: "C" } },
 ];
 const linkKeys: Keys = { code: "KeyK", key: "K" };
 
-const blocks: { kind: Block | "quote"; name: string; icon: LucideIcon; keys: Keys }[] = [
-  { kind: "bullet", name: "Bullet list", icon: List, keys: { shift: true, code: "Digit8", key: "8" } },
-  { kind: "numbered", name: "Numbered list", icon: ListOrdered, keys: { shift: true, code: "Digit7", key: "7" } },
-  { kind: "task", name: "Checklist", icon: ListTodo, keys: { shift: true, code: "Digit9", key: "9" } },
-  { kind: "quote", name: "Quote", icon: Quote, keys: { shift: true, code: "Period", key: "." } },
+// Each named by its kind, `note.format.block.<kind>`.
+const blocks: { kind: Block | "quote"; icon: LucideIcon; keys: Keys }[] = [
+  { kind: "bullet", icon: List, keys: { shift: true, code: "Digit8", key: "8" } },
+  { kind: "numbered", icon: ListOrdered, keys: { shift: true, code: "Digit7", key: "7" } },
+  { kind: "task", icon: ListTodo, keys: { shift: true, code: "Digit9", key: "9" } },
+  { kind: "quote", icon: Quote, keys: { shift: true, code: "Period", key: "." } },
 ];
 const calloutKeys: Keys = { shift: true, code: "KeyL", key: "L" };
 
 const headingIcons = [Pilcrow, Heading1, Heading2, Heading3, Heading4, Heading5, Heading6];
-const headingName = (level: number) => (level === 0 ? "Paragraph" : `Heading ${level}`);
+// Called while the toolbar renders.
+const headingName = (level: number) => (level === 0 ? i18n.t("note.format.paragraph") : i18n.t("note.format.heading", { level }));
 const headingKeys = (level: number): Keys => ({ code: `Digit${level}`, key: String(level) });
 
 
@@ -119,8 +124,8 @@ const editBlockText = () => `${isMac() ? "⌥" : "Alt"}+Enter`;
 
 /** Table and Formula (block editors spec §3.4): "Edit …" and highlighted where the caret is in one, else "Insert …". */
 const blockButtons = [
-  { kind: "table", noun: "table", icon: Table },
-  { kind: "formula", noun: "formula", icon: Sigma },
+  { kind: "table", icon: Table },
+  { kind: "formula", icon: Sigma },
 ] as const;
 
 function BlockButton({ name, here, icon: Icon, onClick }: { name: string; here: boolean; icon: LucideIcon; onClick(): void }) {
@@ -174,6 +179,7 @@ export default function EditorToolbar({
   here: Record<BlockKind, boolean>;
   onBlock(kind: BlockKind): void;
 }) {
+  const { t } = useTranslation();
   // The state at the caret is read on every render: a caret move, a selection or a change renders again.
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
@@ -259,59 +265,59 @@ export default function EditorToolbar({
   const on = (b: boolean | undefined) => (b ? " ✓" : "");
   const menuItems: Record<Exclude<Group, "history" | "heading">, MenuSection> = {
     inline: {
-      heading: "Inline",
+      heading: t("note.format.groups.inline"),
       items: [
-        ...inlines.map((i) => ({ label: i.name + on(state?.inline.has(i.kind)), icon: i.icon, onSelect: () => change((v, s, e) => toggleInline(v, s, e, i.kind)), after: <Kbd keys={i.keys} /> })),
-        { label: "Link" + on(state?.link), icon: Link, onSelect: () => change(toggleLink), after: <Kbd keys={linkKeys} /> },
+        ...inlines.map((i) => ({ label: t(`note.format.inline.${i.kind}`) + on(state?.inline.has(i.kind)), icon: i.icon, onSelect: () => change((v, s, e) => toggleInline(v, s, e, i.kind)), after: <Kbd keys={i.keys} /> })),
+        { label: t("note.format.link") + on(state?.link), icon: Link, onSelect: () => change(toggleLink), after: <Kbd keys={linkKeys} /> },
       ],
     },
     blocks: {
-      heading: "Blocks",
+      heading: t("note.format.groups.blocks"),
       items: [
         ...blocks.map((b) => ({
-          label: b.name + on(b.kind === "quote" ? state?.quote : state?.block === b.kind),
+          label: t(`note.format.block.${b.kind}`) + on(b.kind === "quote" ? state?.quote : state?.block === b.kind),
           icon: b.icon,
           onSelect: () => change((v, s, e) => toggleBlock(v, s, e, b.kind)),
           after: <Kbd keys={b.keys} />,
         })),
-        ...calloutItems.map((i) => ({ ...i, label: `Callout: ${i.label}` })),
+        ...calloutItems.map((i) => ({ ...i, label: t("note.format.calloutType", { name: i.label }) })),
       ],
     },
     insert: {
-      heading: "Insert",
+      heading: t("note.format.groups.insert"),
       items: [
-        ...(onAttach ? [{ label: "Attachment", icon: Paperclip, onSelect: onAttach, needsConnection: true, after: <Kbd keys={attachKeys} /> }] : []),
-        { label: "Code block" + on(state?.codeBlock), icon: SquareCode, onSelect: () => change(toggleCodeBlock), after: <Kbd keys={codeBlockKeys} /> },
-        ...(bare ? [{ label: "Add properties", icon: ListPlus, onSelect: () => change(addFrontmatter), after: <Kbd keys={propertiesKeys} /> }] : []),
+        ...(onAttach ? [{ label: t("note.format.attachment"), icon: Paperclip, onSelect: onAttach, needsConnection: true, after: <Kbd keys={attachKeys} /> }] : []),
+        { label: t("note.format.codeBlock") + on(state?.codeBlock), icon: SquareCode, onSelect: () => change(toggleCodeBlock), after: <Kbd keys={codeBlockKeys} /> },
+        ...(bare ? [{ label: t("note.format.addProperties"), icon: ListPlus, onSelect: () => change(addFrontmatter), after: <Kbd keys={propertiesKeys} /> }] : []),
       ],
     },
     editors: {
-      heading: "Insert",
+      heading: t("note.format.groups.insert"),
       items: [
         ...blockButtons.map((b) => ({
-          label: `${here[b.kind] ? "Edit" : "Insert"} ${b.noun}`,
+          label: t(here[b.kind] ? `note.format.edit.${b.kind}` : `note.format.insert.${b.kind}`),
           icon: b.icon,
           onSelect: () => onBlock(b.kind),
           after: here[b.kind] ? <kbd className="font-sans text-xs text-muted">{editBlockText()}</kbd> : undefined,
         })),
         // A Python block has no Insert: Code block writes one.
-        ...(here.python ? [{ label: "Edit Python block", icon: SquareTerminal, onSelect: () => onBlock("python"), after: <kbd className="font-sans text-xs text-muted">{editBlockText()}</kbd> }] : []),
+        ...(here.python ? [{ label: t("note.format.edit.python"), icon: SquareTerminal, onSelect: () => onBlock("python"), after: <kbd className="font-sans text-xs text-muted">{editBlockText()}</kbd> }] : []),
       ],
     },
-    cleanup: { heading: "Cleanup", items: [{ label: "Clear formatting", icon: RemoveFormatting, onSelect: () => change(clearFormatting), after: <Kbd keys={clearKeys} /> }] },
+    cleanup: { heading: t("note.format.groups.cleanup"), items: [{ label: t("note.format.clearFormatting"), icon: RemoveFormatting, onSelect: () => change(clearFormatting), after: <Kbd keys={clearKeys} /> }] },
   };
 
   const parts: Record<Group, ReactNode> = {
     history: (
       <>
-        <ToolButton name="Undo" keys={undoKeys} icon={Undo2} onClick={() => history("undo")} />
-        <ToolButton name="Redo" keys={redoKeys} icon={Redo2} onClick={() => history("redo")} />
+        <ToolButton name={t("common.undo")} keys={undoKeys} icon={Undo2} onClick={() => history("undo")} />
+        <ToolButton name={t("note.format.redo")} keys={redoKeys} icon={Redo2} onClick={() => history("redo")} />
       </>
     ),
     heading: (
       <Menu
-        label={`Block type: ${headingName(level)}`}
-        title={`Block type (${keysText(headingKeys(0))} … ${keysText(headingKeys(6))})`}
+        label={t("note.format.blockType", { name: headingName(level) })}
+        title={t("note.format.blockTypeTip", { from: keysText(headingKeys(0)), to: keysText(headingKeys(6)) })}
         items={headingItems}
         placement="below"
         className={`${buttonClass} w-14 gap-0.5 font-mono text-[0.8125rem] font-semibold`}
@@ -323,9 +329,9 @@ export default function EditorToolbar({
     inline: (
       <>
         {inlines.map((i) => (
-          <ToolButton key={i.kind} name={i.name} keys={i.keys} icon={i.icon} active={!!state?.inline.has(i.kind)} onClick={() => change((v, s, e) => toggleInline(v, s, e, i.kind))} />
+          <ToolButton key={i.kind} name={t(`note.format.inline.${i.kind}`)} keys={i.keys} icon={i.icon} active={!!state?.inline.has(i.kind)} onClick={() => change((v, s, e) => toggleInline(v, s, e, i.kind))} />
         ))}
-        <ToolButton name="Link" keys={linkKeys} icon={Link} active={!!state?.link} onClick={() => change(toggleLink)} />
+        <ToolButton name={t("note.format.link")} keys={linkKeys} icon={Link} active={!!state?.link} onClick={() => change(toggleLink)} />
       </>
     ),
     blocks: (
@@ -333,7 +339,7 @@ export default function EditorToolbar({
         {blocks.map((b) => (
           <ToolButton
             key={b.kind}
-            name={b.name}
+            name={t(`note.format.block.${b.kind}`)}
             keys={b.keys}
             icon={b.icon}
             active={b.kind === "quote" ? !!state?.quote : state?.block === b.kind}
@@ -342,8 +348,8 @@ export default function EditorToolbar({
         ))}
         <div ref={callout}>
           <Menu
-            label={state?.callout ? `Callout: ${calloutName(state.callout)}` : "Callout"}
-            title={tip("Callout", calloutKeys)}
+            label={state?.callout ? t("note.format.calloutType", { name: calloutName(state.callout) }) : t("note.format.callout")}
+            title={tip(t("note.format.callout"), calloutKeys)}
             items={calloutItems}
             placement="below"
             className={`${buttonClass} w-11 gap-0.5 ${state?.callout ? "bg-surface-2 text-accent-text" : ""}`}
@@ -356,20 +362,20 @@ export default function EditorToolbar({
     ),
     insert: (
       <>
-        {onAttach && <ToolButton name="Attachment" keys={attachKeys} icon={Paperclip} onClick={onAttach} />}
-        <ToolButton name="Code block" keys={codeBlockKeys} icon={SquareCode} active={!!state?.codeBlock} onClick={() => change(toggleCodeBlock)} />
-        {bare && <ToolButton name="Add properties" keys={propertiesKeys} icon={ListPlus} onClick={() => change(addFrontmatter)} />}
+        {onAttach && <ToolButton name={t("note.format.attachment")} keys={attachKeys} icon={Paperclip} onClick={onAttach} />}
+        <ToolButton name={t("note.format.codeBlock")} keys={codeBlockKeys} icon={SquareCode} active={!!state?.codeBlock} onClick={() => change(toggleCodeBlock)} />
+        {bare && <ToolButton name={t("note.format.addProperties")} keys={propertiesKeys} icon={ListPlus} onClick={() => change(addFrontmatter)} />}
       </>
     ),
     editors: (
       <>
         {blockButtons.map((b) => (
-          <BlockButton key={b.kind} name={`${here[b.kind] ? "Edit" : "Insert"} ${b.noun}`} here={here[b.kind]} icon={b.icon} onClick={() => onBlock(b.kind)} />
+          <BlockButton key={b.kind} name={t(here[b.kind] ? `note.format.edit.${b.kind}` : `note.format.insert.${b.kind}`)} here={here[b.kind]} icon={b.icon} onClick={() => onBlock(b.kind)} />
         ))}
-        {here.python && <BlockButton name="Edit Python block" here icon={SquareTerminal} onClick={() => onBlock("python")} />}
+        {here.python && <BlockButton name={t("note.format.edit.python")} here icon={SquareTerminal} onClick={() => onBlock("python")} />}
       </>
     ),
-    cleanup: <ToolButton name="Clear formatting" keys={clearKeys} icon={RemoveFormatting} onClick={() => change(clearFormatting)} />,
+    cleanup: <ToolButton name={t("note.format.clearFormatting")} keys={clearKeys} icon={RemoveFormatting} onClick={() => change(clearFormatting)} />,
   };
 
   const { shown, folded } = fold(width);
@@ -378,14 +384,14 @@ export default function EditorToolbar({
   const sections = folded
     .filter((g) => g !== "editors" || !folded.includes("insert"))
     .map((g) =>
-      g === "insert" && folded.includes("editors") ? { heading: "Insert", items: [...menuItems.insert.items, ...menuItems.editors.items] } : menuItems[g as keyof typeof menuItems],
+      g === "insert" && folded.includes("editors") ? { heading: t("note.format.groups.insert"), items: [...menuItems.insert.items, ...menuItems.editors.items] } : menuItems[g as keyof typeof menuItems],
     );
   return (
-    <div ref={row} role="toolbar" aria-label="Formatting" className="flex flex-none items-center border-b border-line bg-bg px-2 py-1">
+    <div ref={row} role="toolbar" aria-label={t("note.format.toolbar")} className="flex flex-none items-center border-b border-line bg-bg px-2 py-1">
       {visible.map((g, i) => (
         <Fragment key={g}>
           {i > 0 && <span aria-hidden className="mx-1 h-5 w-px flex-none bg-line" />}
-          <div role="group" aria-label={g[0].toUpperCase() + g.slice(1)} className="flex flex-none items-center">
+          <div role="group" aria-label={t(`note.format.groups.${g}`)} className="flex flex-none items-center">
             {shown.filter((part) => shownIn(part) === g).map((part) => (
               <Fragment key={part}>{parts[part]}</Fragment>
             ))}
@@ -395,14 +401,14 @@ export default function EditorToolbar({
       {folded.length > 0 && (
         <>
           <span aria-hidden className="mx-1 h-5 w-px flex-none bg-line" />
-          <Menu label="More formatting" title="More formatting" items={[]} sections={sections} placement="below" className={buttonClass}>
+          <Menu label={t("note.format.more")} title={t("note.format.more")} items={[]} sections={sections} placement="below" className={buttonClass}>
             <Ellipsis size={17} aria-hidden />
           </Menu>
         </>
       )}
       <div className="ml-auto flex flex-none items-center">
-        <ToolButton name="Switch to Read" keys={readKeys} icon={BookOpen} onClick={onRead} />
-        <ToolButton name={focus.on ? "Leave focus mode" : "Focus mode"} keys={focusKeys} icon={focus.on ? Minimize2 : Maximize2} active={focus.on} onClick={focus.toggle} />
+        <ToolButton name={t("note.format.switchToRead")} keys={readKeys} icon={BookOpen} onClick={onRead} />
+        <ToolButton name={focus.on ? t("note.format.leaveFocus") : t("note.format.focus")} keys={focusKeys} icon={focus.on ? Minimize2 : Maximize2} active={focus.on} onClick={focus.toggle} />
       </div>
     </div>
   );

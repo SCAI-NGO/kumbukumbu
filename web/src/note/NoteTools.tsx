@@ -2,6 +2,7 @@
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { useId, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
+import { useTranslation } from "react-i18next";
 import { secondaryButtonClass } from "../components/form";
 import { useDialog } from "../hooks/useDialog";
 import { useVisualViewport } from "../hooks/useVisualViewport";
@@ -10,7 +11,8 @@ import type { Heading } from "./outline";
 
 /** The note's headings, indented by level, a button each that jumps to it; `current` marks the one at that line. */
 export function OutlineList({ headings, current, onJump }: { headings: Heading[]; current?: number; onJump(line: number): void }) {
-  if (headings.length === 0) return <p className="px-[1.125rem] pb-2 text-text-body">This note has no headings.</p>;
+  const { t } = useTranslation();
+  if (headings.length === 0) return <p className="px-[1.125rem] pb-2 text-text-body">{t("note.outline.empty")}</p>;
   const top = Math.min(...headings.map((h) => h.level));
   return (
     <ul className="min-h-0 overflow-y-auto px-2">
@@ -34,6 +36,7 @@ export function OutlineList({ headings, current, onJump }: { headings: Heading[]
 
 /** The note's headings as a sheet from the bottom; a tap jumps to one. */
 export function OutlineSheet({ headings, onJump, onClose }: { headings: Heading[]; onJump(line: number): void; onClose(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLDivElement>(onClose);
   return (
@@ -47,11 +50,11 @@ export function OutlineSheet({ headings, onJump, onClose }: { headings: Heading[
       >
         <div className="flex flex-none items-center gap-2 py-2 pr-2 pl-[1.125rem]">
           <h2 id={`${id}-title`} tabIndex={-1} data-autofocus className="flex-1 text-[1.25rem] font-bold text-text focus:outline-none">
-            Outline
+            {t("note.outline.title")}
           </h2>
           <button
             type="button"
-            aria-label="Close outline"
+            aria-label={t("note.outline.close")}
             onClick={onClose}
             className="flex size-11 items-center justify-center rounded-[10px] text-text-body focus-visible:outline-2 focus-visible:outline-accent"
           >
@@ -72,6 +75,7 @@ const iconButton =
  * the note, Enter and the arrows go to the next and previous one, Escape or × ends it.
  */
 export function FindBar() {
+  const { t } = useTranslation();
   const { find, setFind, setNoteTool } = useEditor();
   const keyboard = useVisualViewport();
   const close = () => {
@@ -89,23 +93,23 @@ export function FindBar() {
     else return;
     e.preventDefault();
   };
-  const status = !find.query ? "" : find.count === 0 ? "No matches" : `${find.index + 1} of ${find.count}`;
+  const status = !find.query ? "" : find.count === 0 ? t("note.find.noMatches") : t("note.find.position", { index: find.index + 1, total: find.count });
 
   return (
     <div
       role="search"
-      aria-label="Find in note"
+      aria-label={t("note.find.label")}
       style={keyboard > 0 ? { paddingBottom: keyboard + 8 } : undefined}
       className="flex flex-none items-center gap-1 border-t border-line bg-surface px-2 pt-2 pb-[max(18px,env(safe-area-inset-bottom))]"
     >
       <input
         type="search"
-        aria-label="Find in note"
+        aria-label={t("note.find.label")}
         autoFocus
         value={find.query}
         onChange={(e) => setFind({ query: e.target.value, index: 0 })}
         onKeyDown={onKeyDown}
-        placeholder="Find in note"
+        placeholder={t("note.find.label")}
         autoComplete="off"
         autoCapitalize="none"
         autoCorrect="off"
@@ -116,13 +120,13 @@ export function FindBar() {
       <span role="status" className="min-w-[4.5rem] flex-none text-center font-mono text-[0.75rem] text-muted">
         {status}
       </span>
-      <button type="button" aria-label="Previous match" disabled={!find.count} onClick={() => step(-1)} className={iconButton}>
+      <button type="button" aria-label={t("note.find.previous")} disabled={!find.count} onClick={() => step(-1)} className={iconButton}>
         <ChevronUp size={20} aria-hidden />
       </button>
-      <button type="button" aria-label="Next match" disabled={!find.count} onClick={() => step(1)} className={iconButton}>
+      <button type="button" aria-label={t("note.find.next")} disabled={!find.count} onClick={() => step(1)} className={iconButton}>
         <ChevronDown size={20} aria-hidden />
       </button>
-      <button type="button" aria-label="Close find" onClick={close} className={`${secondaryButtonClass} flex size-11 items-center justify-center px-0`}>
+      <button type="button" aria-label={t("note.find.close")} onClick={close} className={`${secondaryButtonClass} flex size-11 items-center justify-center px-0`}>
         <X size={20} aria-hidden />
       </button>
     </div>

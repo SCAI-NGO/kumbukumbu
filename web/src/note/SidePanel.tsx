@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useDeferredValue, useId, useMemo, useRef, type KeyboardEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { useSidePanelTab, type SidePanelTab } from "../hooks/useSidePanel";
 import BacklinksList from "./BacklinksList";
 import { OutlineList } from "./NoteTools";
 import { outline } from "./outline";
 import { splitFrontmatter } from "./properties";
 
-const tabs: { id: SidePanelTab; label: string }[] = [
-  { id: "links", label: "Links" },
-  { id: "outline", label: "Outline" },
-];
+const tabs: { id: SidePanelTab }[] = [{ id: "links" }, { id: "outline" }];
 
 const tabClass = (on: boolean) =>
   `flex min-h-11 flex-1 items-center justify-center rounded-[10px] px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-accent ${on ? "bg-accent text-on-accent" : "text-text-body"}`;
@@ -35,6 +33,7 @@ export default function SidePanel({
   onJump(line: number): void;
   hidden?: boolean;
 }) {
+  const { t } = useTranslation();
   const id = useId();
   const [tab, setTab] = useSidePanelTab();
   const refs = useRef<Partial<Record<SidePanelTab, HTMLButtonElement | null>>>({});
@@ -43,7 +42,7 @@ export default function SidePanel({
   const headings = useMemo(() => (tab === "outline" ? outline(splitFrontmatter(deferred).body) : []), [tab, deferred]);
   const current = headings.findLast((h) => h.line <= currentLine)?.line;
 
-  const index = tabs.findIndex((t) => t.id === tab);
+  const index = tabs.findIndex((s) => s.id === tab);
   const onKeyDown = (e: KeyboardEvent) => {
     const to = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1 }[e.key];
     if (to === undefined) return;
@@ -54,24 +53,24 @@ export default function SidePanel({
   };
 
   return (
-    <aside id={sidePanelId} aria-label="Side panel" hidden={hidden} className="flex w-[18.75rem] flex-none flex-col border-l border-line bg-surface">
+    <aside id={sidePanelId} aria-label={t("note.sidePanel.label")} hidden={hidden} className="flex w-[18.75rem] flex-none flex-col border-l border-line bg-surface">
       <div role="tablist" onKeyDown={onKeyDown} className="m-3 flex flex-none gap-1 rounded-[12px] border border-line p-1">
-        {tabs.map((t) => (
+        {tabs.map((s) => (
           <button
-            key={t.id}
+            key={s.id}
             ref={(el) => {
-              refs.current[t.id] = el;
+              refs.current[s.id] = el;
             }}
             type="button"
             role="tab"
-            id={`${id}-tab-${t.id}`}
-            aria-selected={t.id === tab}
-            aria-controls={t.id === tab ? `${id}-panel` : undefined}
-            tabIndex={t.id === tab ? 0 : -1}
-            onClick={() => setTab(t.id)}
-            className={tabClass(t.id === tab)}
+            id={`${id}-tab-${s.id}`}
+            aria-selected={s.id === tab}
+            aria-controls={s.id === tab ? `${id}-panel` : undefined}
+            tabIndex={s.id === tab ? 0 : -1}
+            onClick={() => setTab(s.id)}
+            className={tabClass(s.id === tab)}
           >
-            {t.label}
+            {t(`note.sidePanel.${s.id}`)}
           </button>
         ))}
       </div>

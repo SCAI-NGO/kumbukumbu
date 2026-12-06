@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { TFunction } from "i18next";
 import { useId, useState, type ReactNode } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { errorText } from "../api/error-text";
 import FormDialog from "../board/FormDialog";
 import { inputClass, labelClass } from "../components/form";
@@ -19,21 +21,17 @@ class NotAdded extends Error {
   }
 }
 
-const sentenceOf = (said: AddSaid, name: string): ReactNode => {
+const sentenceOf = (said: AddSaid, name: string, t: TFunction): ReactNode => {
   if ("text" in said) return said.text;
   switch (said.refused) {
     case "name":
-      return "Use letters, digits, - and _, starting with a letter.";
+      return t("note.addProperty.badName");
     case "exists":
-      return (
-        <>
-          <code className="rounded-[4px] bg-surface px-[0.3125rem] py-px font-mono text-[0.85em]">{name}</code> is already in the properties: change it in the note.
-        </>
-      );
+      return <Trans i18nKey="note.addProperty.exists" values={{ key: name }} components={{ code: <code className="rounded-[4px] bg-surface px-[0.3125rem] py-px font-mono text-[0.85em]" /> }} />;
     case "frontmatter":
-      return "The properties at the top can't be read here; change them in Write mode.";
+      return t("note.addProperty.unreadable");
     case "value":
-      return "That value can't be written as a property here.";
+      return t("note.addProperty.badValue");
   }
 };
 
@@ -43,25 +41,26 @@ const sentenceOf = (said: AddSaid, name: string): ReactNode => {
  */
 /** `name`: a property asked for (an embedded query's, E3): it is filled in, and the value takes the focus. */
 export default function AddPropertyDialog({ name: asked = "", onAdd, onClose }: { name?: string; onAdd(name: string, value: string): Promise<AddSaid | null>; onClose(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const [name, setName] = useState(asked);
   const [value, setValue] = useState("");
   return (
     <FormDialog
-      title="Add property"
-      submitLabel="Add"
+      title={t("note.addProperty.title")}
+      submitLabel={t("common.add")}
       ready={name.trim() !== ""}
       onCancel={onClose}
       errorTextOf={(err) => (err instanceof NotAdded ? err.said : errorText(err))}
       onSubmit={async () => {
         const said = await onAdd(name.trim(), value);
-        if (said) throw new NotAdded(sentenceOf(said, name.trim()));
+        if (said) throw new NotAdded(sentenceOf(said, name.trim(), t));
         onClose();
       }}
     >
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-name`} className={labelClass}>
-          Name
+          {t("note.addProperty.name")}
         </label>
         <input
           id={`${id}-name`}
@@ -77,7 +76,7 @@ export default function AddPropertyDialog({ name: asked = "", onAdd, onClose }: 
       </div>
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-value`} className={labelClass}>
-          Value
+          {t("note.addProperty.value")}
         </label>
         <input id={`${id}-value`} data-autofocus={asked !== "" || undefined} value={value} onChange={(e) => setValue(e.target.value)} autoComplete="off" className={inputClass} />
       </div>

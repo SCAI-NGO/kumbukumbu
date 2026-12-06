@@ -2,6 +2,7 @@
 // Adapted from chatsundere (apps/user-client/src/components/chat/markdown/MarkdownContent.tsx)
 import { Check, ChevronRight, CornerDownRight, Download, Info, Lightbulb, OctagonAlert, Pencil, Quote, TriangleAlert, type LucideIcon } from "lucide-react";
 import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentPropsWithoutRef, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useTranslation } from "react-i18next";
 import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
 import { Link } from "react-router-dom";
 import remarkGfm from "remark-gfm";
@@ -11,6 +12,7 @@ import { BlockFailed, RenderBoundary } from "../components/AppError";
 import { fileKindIcon } from "../components/fileKindIcon";
 import { download } from "../data/exportUrl";
 import { useErrorTextFor } from "../discreet/errorText";
+import { i18n } from "../i18n/i18n";
 import { rehypeTableFoot, remarkTableFormats } from "./blocks/remarkTableFormats";
 import { remarkHideBlockIds } from "../reader/blockIds";
 import { drawing } from "../reader/diagramSize";
@@ -198,6 +200,7 @@ function TaskItem({ node, children, ...rest }: { node: HastNode; children: React
  * don't tick from here.
  */
 function EmbeddedNote({ path, heading, block }: { path: string; heading: string | null; block: string | null }) {
+  const { t } = useTranslation();
   const note = useNote(path);
   const errorFor = useErrorTextFor(path);
   const links = useLinks(path, note.data?.version);
@@ -224,7 +227,7 @@ function EmbeddedNote({ path, heading, block }: { path: string; heading: string 
   }
 
   return (
-    <section aria-label={`Embedded: ${title}`} className="k-embed my-3 rounded-[10px] border border-line border-l-[3px] border-l-accent/60 bg-surface px-3.5 pt-1 pb-2">
+    <section aria-label={t("note.view.embedded", { title })} className="k-embed my-3 rounded-[10px] border border-line border-l-[3px] border-l-accent/60 bg-surface px-3.5 pt-1 pb-2">
       <Link
         to={noteHref(path)}
         replace={inWindow}
@@ -233,12 +236,12 @@ function EmbeddedNote({ path, heading, block }: { path: string; heading: string 
       >
         <CornerDownRight size={14} aria-hidden className="flex-none" />
         <span className="truncate">{title}</span>
-        <span className="sr-only">(open the note)</span>
+        <span className="sr-only">{t("note.view.openNote")}</span>
       </Link>
-      {note.isPending && <p className="text-sm text-muted">Loading …</p>}
+      {note.isPending && <p className="text-sm text-muted">{t("note.view.loading")}</p>}
       {note.isError && <p className="text-sm text-muted">{errorFor(note.error)}</p>}
       {note.data && body === null && (
-        <p className="text-sm text-muted">{block !== null ? `This note has no block ^${block}.` : `This note has no heading “${heading}”.`}</p>
+        <p className="text-sm text-muted">{block !== null ? t("note.view.noBlock", { block }) : t("note.view.noHeading", { heading: heading ?? "" })}</p>
       )}
       {body !== null && (
         <MarkdownView source={body.source} mask={body.mask} links={links.data} tasksDisabled onToggleTask={() => {}} onCreateMissing={onCreateMissing} nested diagramsAsCode={diagramsAsCode} tagsStill={tagsStill} />
@@ -255,6 +258,7 @@ const missingClass = "text-muted underline decoration-dim decoration-dashed unde
  * checkpoint, they open as the checkpoint held them (`checkpointLink`).
  */
 function AttachmentChip({ path }: { path: string }) {
+  const { t } = useTranslation();
   const { attachments, checkpointLink } = useContext(NoteContext);
   const inWindow = useInWindow();
   const kind = fileKindOf(path);
@@ -272,7 +276,7 @@ function AttachmentChip({ path }: { path: string }) {
       to={checkpointLink ? checkpointLink(path) : viewUrl(path)}
       replace={inWindow}
       state={{ paths: attachments } satisfies LightboxState}
-      aria-label={`Open the ${kind === "pdf" ? "PDF" : kind === "image" ? "image" : "file"} ${name}`}
+      aria-label={t(kind === "pdf" ? "note.view.openPdf" : kind === "image" ? "note.view.openImage" : "note.view.openFile", { name })}
       className={`${chip} text-accent-text focus-visible:outline-2 focus-visible:outline-accent`}
     >
       {content}
@@ -285,7 +289,7 @@ function AttachmentChip({ path }: { path: string }) {
       {open}
       <button
         type="button"
-        aria-label={`Download ${name}`}
+        aria-label={t("note.view.download", { name })}
         onClick={() => download(`${fileUrl(vaultOf(path), inVault(path))}?download=1`)}
         className="inline-flex size-6 flex-none items-center justify-center rounded-[6px] text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
       >
@@ -304,6 +308,7 @@ function noteAt(raw: string): NoteAt | undefined {
 }
 
 function WikiLink({ index, embed, children }: { index: number; embed: unknown; children: ReactNode }) {
+  const { t } = useTranslation();
   const { links, onCreateMissing, path, checkpointLink } = useContext(NoteContext);
   const link = links?.[index];
   const [choosing, setChoosing] = useState(false);
@@ -344,7 +349,7 @@ function WikiLink({ index, embed, children }: { index: number; embed: unknown; c
         return (
           <span className="text-muted">
             {children}
-            <span className="ml-1 rounded-[4px] bg-surface-2 px-1 font-mono text-[0.6875em] text-muted">not in this checkpoint</span>
+            <span className="ml-1 rounded-[4px] bg-surface-2 px-1 font-mono text-[0.6875em] text-muted">{t("note.view.notInCheckpoint")}</span>
           </span>
         );
       }
@@ -354,14 +359,14 @@ function WikiLink({ index, embed, children }: { index: number; embed: unknown; c
         return (
           <span className={missingClass}>
             {children}
-            <span className="sr-only"> (missing)</span>
+            <span className="sr-only"> {t("note.view.missing")}</span>
           </span>
         );
       }
       return (
         <button
           type="button"
-          aria-label={`Create the note “${link.target}”`}
+          aria-label={t("note.view.create", { target: link.target })}
           onClick={() => onCreateMissing(link.target)}
           className={`text-left ${missingClass} focus-visible:outline-2 focus-visible:outline-accent`}
         >
@@ -378,7 +383,7 @@ function WikiLink({ index, embed, children }: { index: number; embed: unknown; c
             className="text-left text-text-body underline decoration-dim decoration-dotted underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent"
           >
             {children}
-            <span className="ml-1 rounded-[4px] bg-surface-2 px-1 font-mono text-[0.6875em] text-muted no-underline">{link.candidates.length} notes</span>
+            <span className="ml-1 rounded-[4px] bg-surface-2 px-1 font-mono text-[0.6875em] text-muted no-underline">{t("note.view.candidates", { count: link.candidates.length })}</span>
           </button>
           {choosing && (
             <AmbiguousLinkDialog
@@ -710,7 +715,7 @@ const components: Components = {
   // own (`![](/Screenshots/shot.png)`) is an attachment chip instead (`remarkWikiLinks`).
   // A line of embeds (`remarkWikiLinks`) and a display of maths.
   div: ({ node, ...props }) => <div {...useLines(node)} {...props} />,
-  img: ({ alt }) => <span className="rounded-[4px] bg-surface-2 px-1.5 font-mono text-[0.85em] text-muted">[image{alt ? `: ${alt}` : ""}]</span>,
+  img: ({ alt }) => <span className="rounded-[4px] bg-surface-2 px-1.5 font-mono text-[0.85em] text-muted">{alt ? i18n.t("note.view.imageAlt", { alt }) : i18n.t("note.view.image")}</span>,
   span: ({ node, children, ...props }) => {
     const index = node?.properties.dataWikiLink;
     const tag = node?.properties.dataTag;
@@ -748,6 +753,7 @@ function useMath(wanted: boolean): MathPlugins | null {
 }
 
 function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled, onToggleTask, onCreateMissing, highlight = null, find = null, path, nested = false, checkpointLink, ruleNotice, diagramsAsCode = false, tagsStill = false }: Props) {
+  const { t } = useTranslation();
   const query = find?.query ?? "";
   const current = find?.current ?? 0;
   // Comments masked as the server's fair copy reads them, so the view hides exactly what the copy leaves out.
@@ -793,7 +799,15 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
   const root = useRef<HTMLDivElement>(null);
   const footnotes = useMemo(() => ({ prefix, root }), [prefix]);
   // The back link's arrow in text presentation: no colour emoji.
-  const rehypeOptions = useMemo(() => ({ clobberPrefix: prefix, footnoteBackContent: "↩︎" }), [prefix]);
+  const rehypeOptions = useMemo(
+    () => ({
+      clobberPrefix: prefix,
+      footnoteBackContent: "↩︎",
+      footnoteLabel: t("note.view.footnotes"),
+      footnoteBackLabel: (reference: number, rereference: number) => t("note.view.footnoteBack", { n: `${reference + 1}${rereference > 1 ? `-${rereference}` : ""}` }),
+    }),
+    [prefix, t],
+  );
   const rehypePlugins = useMemo(() => [...(math?.rehypePlugins ?? []), rehypeTableFoot], [math]);
   // An embedded note's diagrams count with the note's.
   const outer = useContext(DiagramSlots);

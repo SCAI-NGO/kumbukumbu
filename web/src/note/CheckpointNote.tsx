@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { errorText } from "../api/error-text";
 import { useCheckpointNote } from "../api/history";
 import { checkpointUrl, isAttachment, titleOf, viewUrl } from "../api/paths";
@@ -18,6 +19,7 @@ const noop = () => {};
  * read today's vault.
  */
 export default function CheckpointNote({ vault, name, createdAt, path }: { vault: string; name: string; createdAt: string; path: string }) {
+  const { t } = useTranslation();
   const note = useCheckpointNote(vault, name, path);
   const parts = useMemo(() => splitFrontmatter(note.data?.content ?? ""), [note.data?.content]);
   const shown = useMemo(() => maskedBody(note.data?.content ?? ""), [note.data?.content]);
@@ -40,20 +42,20 @@ export default function CheckpointNote({ vault, name, createdAt, path }: { vault
       {!(note.data && !note.isError && startsWithH1(parts.body)) && <h1 className="text-[1.75rem] leading-tight font-bold text-text">{titleOf(path)}</h1>}
       <div className="mt-3 flex flex-col items-start gap-1.5">
         <button type="button" onClick={copyForAi} className={secondaryButtonClass}>
-          Copy for your AI
+          {t("note.checkpoint.copyForAi")}
         </button>
         {copy === "copied" && (
           <p role="status" className="text-sm text-muted">
-            Copied. Paste it into your AI's chat.
+            {t("note.checkpoint.copied")}
           </p>
         )}
         {copy === "failed" && (
           <p role="alert" className="text-sm text-text-body">
-            Couldn't copy. Select the text and copy it by hand.
+            {t("note.checkpoint.copyFailed")}
           </p>
         )}
       </div>
-      {note.isPending && <p className="mt-4 text-sm text-muted">Loading …</p>}
+      {note.isPending && <p className="mt-4 text-sm text-muted">{t("note.checkpoint.loading")}</p>}
       {note.isError && <p className="mt-4 text-text-body">{errorText(note.error)}</p>}
       {note.data && !note.isError && (
         <article className="mt-4">
