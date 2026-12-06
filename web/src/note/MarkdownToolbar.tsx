@@ -1,31 +1,33 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { LayoutTemplate, Sigma, SquareTerminal, Table } from "lucide-react";
 import type { RefObject, SyntheticEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { useVisualViewport } from "../hooks/useVisualViewport";
 import { isMac } from "../palette/usePaletteShortcut";
 import type { BlockKind } from "./blocks/BlockOverlay";
 import { setHeading, toggleBlock, toggleInline, toggleLink } from "./format";
 import { apply, type Edit } from "./textEdit";
 
+/** `name` is the key of the button's name. */
 type Tool = { label: string; name: string; edit(value: string, start: number, end: number): Edit };
 
 // The same toggles as the editor toolbar's (format.ts): on a format that is there, a tap takes it off.
-const tools: Tool[] = [
-  { label: "[[ ]]", name: "Wiki link", edit: toggleLink },
-  { label: "##", name: "Heading", edit: (v, s, e) => setHeading(v, s, e, 2) },
-  { label: "- [ ]", name: "Task", edit: (v, s, e) => toggleBlock(v, s, e, "task") },
-  { label: "•", name: "List item", edit: (v, s, e) => toggleBlock(v, s, e, "bullet") },
-  { label: "B", name: "Bold", edit: (v, s, e) => toggleInline(v, s, e, "bold") },
-  { label: "`", name: "Inline code", edit: (v, s, e) => toggleInline(v, s, e, "code") },
-  { label: ">", name: "Quote", edit: (v, s, e) => toggleBlock(v, s, e, "quote") },
-];
+const tools = [
+  { label: "[[ ]]", name: "note.markdownToolbar.wikiLink", edit: toggleLink },
+  { label: "##", name: "note.markdownToolbar.heading", edit: (v, s, e) => setHeading(v, s, e, 2) },
+  { label: "- [ ]", name: "note.markdownToolbar.task", edit: (v, s, e) => toggleBlock(v, s, e, "task") },
+  { label: "•", name: "note.markdownToolbar.listItem", edit: (v, s, e) => toggleBlock(v, s, e, "bullet") },
+  { label: "B", name: "note.format.inline.bold", edit: (v, s, e) => toggleInline(v, s, e, "bold") },
+  { label: "`", name: "note.format.inline.code", edit: (v, s, e) => toggleInline(v, s, e, "code") },
+  { label: ">", name: "note.format.block.quote", edit: (v, s, e) => toggleBlock(v, s, e, "quote") },
+] as const satisfies readonly Tool[];
 
 /** Keeps the focus (and the on-screen keyboard) in the textarea when a button is pressed. */
 const keepFocus = (e: SyntheticEvent) => e.preventDefault();
 
 const blockButtons = [
-  { kind: "table", noun: "table", Icon: Table },
-  { kind: "formula", noun: "formula", Icon: Sigma },
+  { kind: "table", Icon: Table },
+  { kind: "formula", Icon: Sigma },
 ] as const;
 
 /**
@@ -55,6 +57,7 @@ export default function MarkdownToolbar({
   here: Record<BlockKind, boolean>;
   onBlock(kind: BlockKind): void;
 }) {
+  const { t } = useTranslation();
   const keyboard = useVisualViewport();
   const run = (tool: Tool) => {
     const area = textarea.current;
@@ -75,7 +78,7 @@ export default function MarkdownToolbar({
           <button
             key={tool.name}
             type="button"
-            aria-label={tool.name}
+            aria-label={t(tool.name)}
             onPointerDown={keepFocus}
             onMouseDown={keepFocus}
             onClick={() => run(tool)}
@@ -85,8 +88,8 @@ export default function MarkdownToolbar({
           </button>
         ))}
         {withTools &&
-          blockButtons.map(({ kind, noun, Icon }) => {
-          const label = `${here[kind] ? "Edit" : "Insert"} ${noun}`;
+          blockButtons.map(({ kind, Icon }) => {
+          const label = t(here[kind] ? `note.format.edit.${kind}` : `note.format.insert.${kind}`);
           return (
             <button
               key={kind}
@@ -108,10 +111,10 @@ export default function MarkdownToolbar({
         {withTools && here.python && (
           <button
             type="button"
-            aria-label="Edit Python block"
+            aria-label={t("note.format.edit.python")}
             aria-pressed
             aria-keyshortcuts="Alt+Enter"
-            title={`Edit Python block (${isMac() ? "⌥" : "Alt"}+Enter)`}
+            title={`${t("note.format.edit.python")} (${isMac() ? "⌥" : "Alt"}+Enter)`}
             onPointerDown={keepFocus}
             onMouseDown={keepFocus}
             onClick={() => onBlock("python")}
@@ -122,7 +125,7 @@ export default function MarkdownToolbar({
         )}
         <button
           type="button"
-          aria-label="Insert template"
+          aria-label={t("note.templates.insert")}
           aria-haspopup="listbox"
           aria-expanded={templatesOpen}
           onPointerDown={keepFocus}
@@ -140,7 +143,7 @@ export default function MarkdownToolbar({
         onClick={onDone}
         className="h-11 flex-none rounded-[10px] bg-accent px-4 text-sm font-semibold text-on-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
-        Done
+        {t("common.done")}
       </button>
     </div>
   );

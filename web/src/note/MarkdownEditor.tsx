@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { isMac } from "../palette/usePaletteShortcut";
 import { Pencil } from "lucide-react";
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { useBlocker, type BlockerFunction, type Location } from "react-router-dom";
 import { versionOf } from "eidolon-core/engine/version";
 import { api, HttpError, isRefusal } from "../api/client";
@@ -58,7 +59,6 @@ const BLOCK_PAUSE_MS = 250;
 /** The innermost block of a kind that holds the selection. */
 /** The Edit button's height: it stands on the line above its block. */
 const EDIT_BUTTON_PX = 32;
-const editNoun: Record<BlockKind, string> = { table: "table", formula: "formula", python: "Python block" };
 const keepFocus = (e: { preventDefault(): void }) => e.preventDefault();
 
 const blockOf = (blocks: Block[], kind: BlockKind) => blocks.findLast((b) => kindOf(b) === kind) ?? null;
@@ -81,6 +81,7 @@ export default function MarkdownEditor({
   /** Where the source starts scrolled to, asked once on mount: after a reload into a new release, where the writer was. */
   takeScrollTop?: () => number | undefined;
 }) {
+  const { t } = useTranslation();
   const save = useSaveNote(path);
   const queryClient = useQueryClient();
   const [draft] = useState(() => {
@@ -155,9 +156,9 @@ export default function MarkdownEditor({
       openNote(target, { side, mode: "write" });
       return;
     }
-    setKeepProblem("Couldn't save it as a new note. Copy the text instead.");
+    setKeepProblem(t("note.editor.keepFailed"));
   };
-  const copy = () => void navigator.clipboard?.writeText(value).catch(() => setKeepProblem("Couldn't copy the text. Select it and copy it by hand."));
+  const copy = () => void navigator.clipboard?.writeText(value).catch(() => setKeepProblem(t("note.editor.copyFailed")));
   const viewNewer = async () => {
     await queryClient.refetchQueries({ queryKey: ["note", path], exact: true });
     const fresh = queryClient.getQueryData<NoteView>(["note", path]);
@@ -557,12 +558,12 @@ export default function MarkdownEditor({
         <ElsewhereBar
           actions={
             <>
-              <BarButton onClick={copy}>Copy text</BarButton>
-              <BarButton onClick={() => void saveAsNew()}>Save as new note</BarButton>
+              <BarButton onClick={copy}>{t("note.editor.copyText")}</BarButton>
+              <BarButton onClick={() => void saveAsNew()}>{t("note.editor.saveAsNew")}</BarButton>
             </>
           }
         >
-          <GoneText movedTo={elsewhere?.movedTo ?? null} /> Your text is kept here, but no longer saved: copy it, or save it as a new note.
+          <GoneText movedTo={elsewhere?.movedTo ?? null} /> {t("note.editor.goneKept")}
           {keepProblem && <span className="block text-text">{keepProblem}</span>}
         </ElsewhereBar>
       )}
@@ -570,8 +571,8 @@ export default function MarkdownEditor({
         <ElsewhereBar
           actions={
             <>
-              <BarButton onClick={() => void viewNewer()}>View the new version</BarButton>
-              <BarButton onClick={() => setDismissed(newer.version)}>Keep writing</BarButton>
+              <BarButton onClick={() => void viewNewer()}>{t("note.editor.viewNewer")}</BarButton>
+              <BarButton onClick={() => setDismissed(newer.version)}>{t("note.editor.keepWriting")}</BarButton>
             </>
           }
         >
@@ -595,7 +596,7 @@ export default function MarkdownEditor({
             type="file"
             multiple
             hidden
-            aria-label="Attachment"
+            aria-label={t("note.format.attachment")}
             onChange={(e) => {
               attach(e.target.files);
               e.target.value = "";
@@ -607,7 +608,7 @@ export default function MarkdownEditor({
         <FindBar area={findIn} value={value} onChange={change} replace={finding.replace} onClose={() => setFinding(null)} />
       )}
       <label htmlFor="markdown-source" className="sr-only">
-        Markdown source
+        {t("note.editor.source")}
       </label>
       {/* One frame for the text and, behind it, the find bar's marks. */}
       <div ref={frame} className="relative isolate flex min-h-0 flex-1 flex-col bg-bg">
@@ -641,7 +642,7 @@ export default function MarkdownEditor({
         {editHere && editTop !== null && !blockEditor.editing && (
           <button
             type="button"
-            title={`Edit ${editNoun[editHere.kind]} (${isMac() ? "⌥" : "Alt"}+Enter)`}
+            title={`${t(`note.format.edit.${editHere.kind}`)} (${isMac() ? "⌥" : "Alt"}+Enter)`}
             aria-keyshortcuts="Alt+Enter"
             onPointerDown={keepFocus}
             onMouseDown={keepFocus}
@@ -650,15 +651,15 @@ export default function MarkdownEditor({
             className="absolute right-4 z-[2] flex items-center gap-1.5 rounded-[8px] border border-line bg-surface px-2.5 text-sm text-text shadow-sm hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
           >
             <Pencil size={15} strokeWidth={1.9} aria-hidden />
-            Edit {editNoun[editHere.kind]}
+            {t(`note.format.edit.${editHere.kind}`)}
           </button>
         )}
       </div>
       {status === "error" && (
-        <div role="alert" aria-label="Not saved" className="mx-3 mb-2 flex flex-none items-center rounded-[12px] border border-line bg-surface-2 py-1 pr-1.5 pl-3.5 text-sm text-text">
-          <span className="mr-0.5">{"Not saved — "}</span>
+        <div role="alert" aria-label={t("note.editor.notSaved")} className="mx-3 mb-2 flex flex-none items-center rounded-[12px] border border-line bg-surface-2 py-1 pr-1.5 pl-3.5 text-sm text-text">
+          <span className="mr-0.5">{t("note.editor.notSavedLead")}</span>
           <button type="button" onClick={retry} className="min-h-11 px-1.5 font-medium text-accent-text focus-visible:outline-2 focus-visible:outline-accent">
-            retry
+            {t("note.editor.retry")}
           </button>
         </div>
       )}
@@ -667,26 +668,26 @@ export default function MarkdownEditor({
       {completion.list}
       {callouts.list}
       {/* Mounted throughout, so that a screen reader announces the hint when its text arrives. */}
-      <div role="status" aria-label="Paste" className="flex-none">
+      <div role="status" aria-label={t("note.editor.paste")} className="flex-none">
         {pasted && (
           <p className="mx-3 mb-2 flex items-center rounded-[12px] border border-line bg-surface-2 py-1 pr-1.5 pl-3.5 text-sm text-text">
-            <span className="mr-0.5">{pasted.table ? "Pasted as a table — " : "This looks like a table — "}</span>
+            <span className="mr-0.5">{pasted.table ? t("note.editor.pastedTable") : t("note.editor.looksLikeTable")}</span>
             <button type="button" onClick={switchPaste} className="min-h-11 px-1.5 font-medium text-accent-text focus-visible:outline-2 focus-visible:outline-accent">
-              {pasted.table ? "paste as text" : "make it a table"}
+              {pasted.table ? t("note.editor.pasteAsText") : t("note.editor.makeTable")}
             </button>
           </p>
         )}
       </div>
-      <div role="status" aria-label="Template" className="flex-none">
+      <div role="status" aria-label={t("note.editor.template")} className="flex-none">
         {templateHint && <p className="mx-3 mb-2 rounded-[12px] border border-line bg-surface-2 px-3.5 py-2 text-sm text-text">{templateHint}</p>}
       </div>
       {templates && <TemplateList path={path} textarea={textarea} onChange={change} onHint={setTemplateHint} />}
       {discarding && (
         <LeaveDialog
           id={discardId}
-          title="Discard what isn't saved?"
-          text={`${vaultOf(path)} isn't kept on this device, so this text can't be saved until you're online.`}
-          leaveLabel="Discard"
+          title={t("note.editor.discardTitle")}
+          text={t("note.editor.discardText", { vault: vaultOf(path) })}
+          leaveLabel={t("note.editor.discard")}
           onStay={stay}
           onLeave={discard}
         />

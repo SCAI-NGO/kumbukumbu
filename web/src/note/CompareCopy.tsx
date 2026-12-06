@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { titleOf } from "../api/paths";
 import type { components } from "../api/schema";
 import { Sheet } from "../components/Sheet";
@@ -13,16 +14,17 @@ type Copied = components["schemas"]["CopiedNoteView"];
  * the start first. The left side is the note's own text, before the copy's filter took comments and the like out.
  */
 export default function CompareCopy({ start, copied, onClose }: { start: string; copied: Copied[]; onClose(): void }) {
+  const { t } = useTranslation();
   const [chosen, setChosen] = useState(0);
   const id = useId();
   const note = copied[chosen] ?? copied[0];
   return (
-    <Sheet title={`Compare ${titleOf(start)}`} onClose={onClose}>
-        <p className="text-sm text-text-body">The note as the published copy was made from it, beside the note now. Update copy publishes the right side.</p>
+    <Sheet title={t("note.compareCopy.title", { title: titleOf(start) })} onClose={onClose}>
+        <p className="text-sm text-text-body">{t("note.compareCopy.intro")}</p>
         {copied.length > 1 && (
           <div className="flex flex-col gap-1">
             <label htmlFor={id} className="text-sm text-muted">
-              Note of the copy
+              {t("note.compareCopy.noteOfCopy")}
             </label>
             <select
               id={id}
@@ -39,7 +41,7 @@ export default function CompareCopy({ start, copied, onClose }: { start: string;
           </div>
         )}
         {note && (
-          <CompareVersions key={note.path} path={note.path} version={note.version} before={null} trashed={false} beforeLost={false} initial="now" versionLabel="Published copy" fixed />
+          <CompareVersions key={note.path} path={note.path} version={note.version} before={null} trashed={false} beforeLost={false} initial="now" versionLabel={t("note.compareCopy.publishedCopy")} fixed />
         )}
     </Sheet>
   );

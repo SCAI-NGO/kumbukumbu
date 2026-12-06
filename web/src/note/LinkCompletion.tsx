@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useCallback, useMemo, useState, type KeyboardEvent, type RefObject, type SyntheticEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { useNote, useTree } from "../api/notes";
 import { crumbOf, titleOf, vaultOf } from "../api/paths";
 import {
@@ -35,13 +36,13 @@ function decoded(path: string) {
   }
 }
 
-const listNames: Record<LinkQuery["kind"], string> = {
-  note: "Notes to link",
-  markdown: "Notes to link",
-  heading: "Headings to link",
-  markdownHeading: "Headings to link",
-  block: "Blocks to link",
-};
+const listNames = {
+  note: "notes",
+  markdown: "notes",
+  heading: "headings",
+  markdownHeading: "headings",
+  block: "blocks",
+} as const satisfies Record<LinkQuery["kind"], string>;
 
 /**
  * Link completion for the editor (a note's name, its headings and blocks, a Markdown link's path): follows the caret,
@@ -49,6 +50,7 @@ const listNames: Record<LinkQuery["kind"], string> = {
  * the textarea hands it first.
  */
 export function useLinkCompletion(path: string, textarea: RefObject<HTMLTextAreaElement | null>, onChange: (value: string) => void) {
+  const { t } = useTranslation();
   const [at, setAt] = useState<LinkQuery | null>(null);
   // Asked for (or taken from the cache) only once a `[[` is typed.
   const tree = useTree(at ? vaultOf(path) : null);
@@ -124,7 +126,7 @@ export function useLinkCompletion(path: string, textarea: RefObject<HTMLTextArea
   const list = (
     <>
       {open && (
-        <ul id="link-completion" role="listbox" aria-label={listNames[at.kind]} className={box}>
+        <ul id="link-completion" role="listbox" aria-label={t(`note.linkCompletion.${listNames[at.kind]}`)} className={box}>
           {options.map((option, i) => (
             <li
               key={option.key}
@@ -145,7 +147,7 @@ export function useLinkCompletion(path: string, textarea: RefObject<HTMLTextArea
       {/* There while a link is typed, before its text, so a screen reader announces "Loading…" when it comes. */}
       {at && (
         <p id="link-completion-status" role="status" className={waiting ? `${box} px-3 py-2 text-[0.9375rem] text-muted` : undefined}>
-          {waiting ? "Loading…" : ""}
+          {waiting ? t("common.loading") : ""}
         </p>
       )}
     </>
