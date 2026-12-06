@@ -1535,15 +1535,14 @@ public sealed class EncryptedNoteStore(
     /// afterwards, outside the gate (<see cref="Accounts.ApiKeys.RecordWriteAsync"/>). A write that adds data says about how
     /// many bytes in <paramref name="adding"/>: it passes the quota first (<see cref="RequireSpace"/>), and counts after
     /// its commit. One without (a removal, a move) always passes. What it adds to the activity chart, <paramref name="counted"/>,
-    /// is counted after its commit too (<see cref="WriteActivity"/>).
+    /// is counted after its commit too, still under the gate (<see cref="WriteActivity"/>).
     /// </summary>
     private async Task<bool> WriteAsync(
         UnlockedVault vault, IReadOnlyList<VaultPath> paths, Func<IClientSessionHandle, Task<Action?>> work, CancellationToken ct, long? adding = null,
         IReadOnlyCollection<CountedWrite>? counted = null)
     {
-        var written = await WriteUnderGateAsync(vault, paths, work, adding, ct);
+        var written = await WriteUnderGateAsync(vault, paths, work, adding, ct, counted);
         if (written && paths.Count > 0 && credential is ApiKeyCredential key && keys is not null) await keys.RecordWriteAsync(key.KeyId);
-        if (written && counted is { Count: > 0 }) await catalog.Activity.RecordAsync(vault.Id, counted, catalog.Now, CancellationToken.None);
         return written;
     }
 
@@ -1587,7 +1586,8 @@ public sealed class EncryptedNoteStore(
     /// reservation, and runs the write under the gate (<see cref="UnderGateAsync"/>), giving the reservation back on every
     /// way out but the commit.</summary>
     private async Task<bool> WriteUnderGateAsync(
-        UnlockedVault vault, IReadOnlyList<VaultPath> paths, Func<IClientSessionHandle, Task<Action?>> work, long? adding, CancellationToken ct)
+        UnlockedVault vault, IReadOnlyList<VaultPath> paths, Func<IClientSessionHandle, Task<Action?>> work, long? adding, CancellationToken ct,
+        IReadOnlyCollection<CountedWrite>? counted = null)
     {
         // Before waiting too: nothing queues behind a re-keying run. With the caller's own record of the vault: one
         // read-only for her refuses here, whichever route came (collab design §7.4).
@@ -1597,7 +1597,7 @@ public sealed class EncryptedNoteStore(
         var reservation = adding is { } bytes ? RequireSpace(vault, bytes) : null;
         try
         {
-            return await UnderGateAsync(vault, paths, work, access, reservation, ct);
+            return await UnderGateAsync(vault, paths, work, access, reservation, ct, counted);
         }
         finally
         {
@@ -1605,11 +1605,11 @@ public sealed class EncryptedNoteStore(
         }
     }
 
-    /// <summary>The write under the vault's gate: the transaction, the working set after the commit, and the quota's
-    /// figure (<see cref="Accounts.StorageQuota.Commit"/>).</summary>
+    /// <summary>The write under the vault's gate: the transaction, the working set after the commit, the quota's
+    /// figure (<see cref="Accounts.StorageQuota.Commit"/>) and the activity chart's <paramref name="counted"/>.</summary>
     private async Task<bool> UnderGateAsync(
         UnlockedVault vault, IReadOnlyList<VaultPath> paths, Func<IClientSessionHandle, Task<Action?>> work, VaultAccess? access,
-        Accounts.QuotaReservation? reservation, CancellationToken ct)
+        Accounts.QuotaReservation? reservation, CancellationToken ct, IReadOnlyCollection<CountedWrite>? counted = null)
     {
         IReadOnlyList<(VaultPath Path, string? Content)> written;
         await vault.Gate.WaitAsync(ct);
@@ -1648,6 +1648,8 @@ public sealed class EncryptedNoteStore(
             written = VaultCatalog.ContentsOf(vault, paths);
             index?.Enqueue(vault, paths.Where(p => !p.IsAttachment || AttachmentFormat.IsPdf(p)));
             await RecordAsync(vault, paths);
+            // Sealed under the vault key, read and written again: under the gate, so no other write or re-keying meets it.
+            if (counted is { Count: > 0 }) await catalog.Activity.RecordAsync(vault, counted, catalog.Now, CancellationToken.None);
         }
         finally
         {

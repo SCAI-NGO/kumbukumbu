@@ -30,6 +30,7 @@ public sealed class UnlockedVault
     private readonly byte[] _largeBlobKey;
     private readonly IReadOnlyDictionary<string, byte[]> _membershipKeys;
     private readonly byte[] _fetchLogKey;
+    private readonly byte[] _activityKey;
     private long _lastUsed;
 
     /// <summary>Taken by a graph's build; internal for the tests.</summary>
@@ -69,6 +70,7 @@ public sealed class UnlockedVault
 
         _membershipKeys = membershipKeys;
         _fetchLogKey = VaultCrypto.Derive(vaultKey, Curl.FetchLog.Purpose, salt);
+        _activityKey = VaultCrypto.Derive(vaultKey, WriteActivity.Purpose, salt);
         Horizon = now;
         Touch(now);
     }
@@ -340,6 +342,12 @@ public sealed class UnlockedVault
     internal byte[] SealFetchLog(byte[] plain, string aad) => VaultCrypto.Seal(_fetchLogKey, plain, aad);
 
     internal byte[] OpenFetchLog(byte[] sealedBlob, string aad) => VaultCrypto.Open(_fetchLogKey, sealedBlob, aad);
+
+    /// <summary>Seals the vault's write counts (<see cref="WriteActivity"/>) under the vault key, as
+    /// <see cref="VaultCatalog.SealForVault"/> does with <see cref="WriteActivity.Purpose"/>.</summary>
+    internal byte[] SealActivity(byte[] plain, string aad) => VaultCrypto.Seal(_activityKey, plain, aad);
+
+    internal byte[] OpenActivity(byte[] sealedBlob, string aad) => VaultCrypto.Open(_activityKey, sealedBlob, aad);
 
     /// <summary>The revision is part of the context, so a blob only opens next to the revision it was written with.</summary>
     public byte[] SealNote(ObjectId docId, StoredNote note) => Seal($"note:{Id}:{docId}:{note.Revision}", Payload.From(note));
