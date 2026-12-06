@@ -82,7 +82,7 @@ function WhatsOn({ view }: { view: WhatsOnView }) {
         lead: (
           <>
             {may && closable(entry) && <TaskCheckbox closed={false} title={entry.title} onChange={() => done(entry)} />}
-            <span className="w-24 flex-none font-mono text-[13px] text-text-body">{timeLabel(entry, view.today)}</span>
+            <span className="w-24 flex-none font-mono text-[0.8125rem] text-text-body">{timeLabel(entry, view.today)}</span>
             <span aria-hidden data-vault-bar className={`h-8 w-1 flex-none rounded-full ${vaultBar(entry.vault)}`} />
           </>
         ),
@@ -118,7 +118,7 @@ function WhatsOn({ view }: { view: WhatsOnView }) {
         empty="Nothing on. Enjoy it."
         groupHeading={groupHeading}
         action={
-          <span className="flex flex-wrap items-center gap-3 text-[14px]">
+          <span className="flex flex-wrap items-center gap-3 text-[0.875rem]">
             <span className="text-text-body">{dayHeading(view.today)}</span>
             {calendarVault && (
               <Link to={calendarUrl(calendarVault)} replace className="inline-flex min-h-11 items-center rounded-[8px] border border-line px-3 font-medium text-text hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent">

@@ -176,7 +176,7 @@ function FlagSheet({ onClose, children }: { onClose(): void; children: ReactNode
 }
 
 const choiceClass =
-  "flex min-h-12 w-full items-center gap-3 rounded-[10px] px-3 text-left text-[15px] text-text hover:bg-surface-2 aria-pressed:font-medium disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent";
+  "flex min-h-12 w-full items-center gap-3 rounded-[10px] px-3 text-left text-[0.9375rem] text-text hover:bg-surface-2 aria-pressed:font-medium disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent";
 
 /** The note's own flag: a check at the row's end, as the background is hover's and focus's (UX package spec §0.4). */
 const Current = ({ on }: { on: boolean }) => (on ? <Check size={18} aria-hidden className="ml-auto text-accent-text" /> : null);
@@ -204,7 +204,7 @@ function FlagChoices({ current, busy, onChoose }: { current: FlagName | null; bu
           </span>
           {flagLabel[flag]}
           <Current on={current === flag} />
-          <kbd aria-hidden className={`${current === flag ? "" : "ml-auto"} font-mono text-[12px] text-dim`}>{i + 1}</kbd>
+          <kbd aria-hidden className={`${current === flag ? "" : "ml-auto"} font-mono text-[0.75rem] text-dim`}>{i + 1}</kbd>
         </button>
       ))}
       <button type="button" aria-pressed={current === null} disabled={busy} onClick={() => onChoose(null)} className={choiceClass}>
@@ -213,7 +213,7 @@ function FlagChoices({ current, busy, onChoose }: { current: FlagName | null; bu
         </span>
         No flag
         <Current on={current === null} />
-        <kbd aria-hidden className={`${current === null ? "" : "ml-auto"} font-mono text-[12px] text-dim`}>0</kbd>
+        <kbd aria-hidden className={`${current === null ? "" : "ml-auto"} font-mono text-[0.75rem] text-dim`}>0</kbd>
       </button>
     </div>
   );

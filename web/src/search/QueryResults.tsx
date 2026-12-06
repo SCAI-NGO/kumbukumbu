@@ -35,9 +35,9 @@ export default function QueryResults({ vaults, text, onOpen }: { vaults: readonl
                 <Table2 size={15} strokeWidth={1.8} aria-hidden className="flex-none text-muted" />
                 {q.title}
               </span>
-              <span className="truncate font-mono text-[12px] text-dim">{crumbOf(q.path)}</span>
-              {q.sentence && <span className="line-clamp-2 text-[14px] text-text-body">{q.sentence}</span>}
-              {asks && <span className="text-[12px] text-muted">{asks}</span>}
+              <span className="truncate font-mono text-[0.75rem] text-dim">{crumbOf(q.path)}</span>
+              {q.sentence && <span className="line-clamp-2 text-[0.875rem] text-text-body">{q.sentence}</span>}
+              {asks && <span className="text-[0.75rem] text-muted">{asks}</span>}
             </button>
           </li>
         );

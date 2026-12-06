@@ -113,11 +113,11 @@ const lineClass = {
 function Column({ label, message, lines }: { label: string; message: string | null; lines: DiffLine[] | undefined }) {
   return (
     <section className="flex min-w-0 flex-col gap-1">
-      <h3 className="font-mono text-[11px] tracking-[0.08em] text-dim uppercase">{label}</h3>
+      <h3 className="font-mono text-[0.6875rem] tracking-[0.08em] text-dim uppercase">{label}</h3>
       {message ? (
         <p className="rounded-[10px] border border-dashed border-line px-3 py-2 text-sm text-muted">{message}</p>
       ) : lines ? (
-        <ol aria-label={label} className="overflow-auto rounded-[10px] border border-line bg-bg py-2 font-mono text-[13px] leading-[1.6]">
+        <ol aria-label={label} className="overflow-auto rounded-[10px] border border-line bg-bg py-2 font-mono text-[0.8125rem] leading-[1.6]">
           {lines.map((line, i) => (
             <li key={i} data-kind={line.kind} className={`min-h-[1.6em] px-3 whitespace-pre-wrap ${lineClass[line.kind]}`}>
               <span>{line.text}</span>
@@ -176,7 +176,7 @@ export function CompareFiles({ path, sides, kind = fileKindOf(path) }: { path: s
     <div className={`grid grid-cols-1 gap-2 ${sides.length > 1 ? "sm:grid-cols-2" : ""}`}>
       {sides.map((side) => (
         <section key={side.label} className="flex min-w-0 flex-col gap-1">
-          <h3 className="font-mono text-[11px] tracking-[0.08em] text-dim uppercase">{side.label}</h3>
+          <h3 className="font-mono text-[0.6875rem] tracking-[0.08em] text-dim uppercase">{side.label}</h3>
           {side.message ? (
             <p className="rounded-[10px] border border-dashed border-line px-3 py-2 text-sm text-muted">{side.message}</p>
           ) : (

@@ -36,7 +36,7 @@ const rowText = (v: HistoryEntry) => (
   <>
     <span className="flex w-full items-baseline gap-2">
       <span className="min-w-0 flex-1 truncate font-medium text-text">{v.current ? "Current version" : timeText(v.writtenAt)}</span>
-      <span className="flex-none text-[12px] text-dim">{ago(v.writtenAt)}</span>
+      <span className="flex-none text-[0.75rem] text-dim">{ago(v.writtenAt)}</span>
     </span>
     <span className="flex w-full gap-2 text-sm text-muted">
       <span className="min-w-0 flex-1 truncate">
@@ -44,7 +44,7 @@ const rowText = (v: HistoryEntry) => (
         {v.writerKind === "device" && " · Obsidian device"}
         {v.message && ` — ${v.message}`}
       </span>
-      <span className="flex-none font-mono text-[12px]">{sizeText(Number(v.size))}</span>
+      <span className="flex-none font-mono text-[0.75rem]">{sizeText(Number(v.size))}</span>
     </span>
   </>
 );
@@ -147,7 +147,7 @@ function VersionView({ path, entry, expected, onBack, onRestored }: { path: stri
               <p className="text-sm text-text-body">
                 <span className="font-mono text-dim">−</span> only in this version · <span className="font-mono text-accent-text">+</span> only in the current one
               </p>
-              <ol aria-label="Changes since" className="overflow-auto rounded-[10px] border border-line bg-bg py-2 font-mono text-[13px] leading-[1.6]">
+              <ol aria-label="Changes since" className="overflow-auto rounded-[10px] border border-line bg-bg py-2 font-mono text-[0.8125rem] leading-[1.6]">
                 {diff.map((line, i) => (
                   <li key={i} data-kind={line.kind} className={`min-h-[1.6em] px-3 whitespace-pre-wrap ${lineClass[line.kind]}`}>
                     <span>{line.text}</span>

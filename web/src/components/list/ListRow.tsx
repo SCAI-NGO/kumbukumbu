@@ -17,14 +17,14 @@ export const iconButtonClass = "flex size-11 flex-none items-center justify-cent
 
 /** A status pill: only where it says something (spec §0.13). */
 export const StatusPill = ({ label, tone }: { label: string; tone: Tone }) => (
-  <span className={`flex-none rounded-full px-2.5 py-0.5 text-[12px] font-medium ${tones[tone]}`}>{label}</span>
+  <span className={`flex-none rounded-full px-2.5 py-0.5 text-[0.75rem] font-medium ${tones[tone]}`}>{label}</span>
 );
 
 export function ItemIcon({ icon }: { icon: DataItem["icon"] }) {
   if (!icon) return null;
   if ("avatar" in icon)
     return (
-      <span aria-hidden className="flex size-9 flex-none items-center justify-center rounded-full bg-raised text-[14px] font-medium text-text-body">
+      <span aria-hidden className="flex size-9 flex-none items-center justify-center rounded-full bg-raised text-[0.875rem] font-medium text-text-body">
         {icon.avatar.slice(0, 1).toUpperCase()}
       </span>
     );
@@ -40,7 +40,7 @@ export function PrimaryButton({ action }: { action: NonNullable<DataItem["primar
       data-primary
       disabled={action.disabled}
       onClick={action.onSelect}
-      className={`min-h-9 flex-none rounded-[8px] px-3 text-[14px] font-medium disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent ${
+      className={`min-h-9 flex-none rounded-[8px] px-3 text-[0.875rem] font-medium disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent ${
         action.now ? "bg-accent text-on-accent" : action.outline ? "border border-accent text-accent-text hover:bg-surface-2" : "border border-line text-text hover:bg-surface-2"
       }`}
     >
@@ -72,10 +72,10 @@ export function ConfirmRemoval({ item, onCancel }: { item: DataItem; onCancel():
   const removal = item.removal!;
   return (
     <div role="group" aria-label={removal.question ?? `${removal.label}?`} className="flex w-full flex-col gap-2 py-1">
-      {removal.question && <p className="text-[14px] font-medium text-text">{removal.question}</p>}
-      <p className="text-[14px] text-text-body">{removal.consequence}</p>
+      {removal.question && <p className="text-[0.875rem] font-medium text-text">{removal.question}</p>}
+      <p className="text-[0.875rem] text-text-body">{removal.consequence}</p>
       <div className="flex justify-end gap-2">
-        <button type="button" autoFocus onClick={onCancel} className="min-h-11 rounded-[8px] px-3 text-[15px] text-text hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent">
+        <button type="button" autoFocus onClick={onCancel} className="min-h-11 rounded-[8px] px-3 text-[0.9375rem] text-text hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent">
           Cancel
         </button>
         <button type="button" onClick={removal.run} className={dangerButtonClass}>
@@ -107,16 +107,16 @@ export function TitleBlock({ item }: { item: DataItem }) {
           to={item.href.to}
           replace={item.href.replace}
           state={item.href.state}
-          className={`block min-w-0 break-words text-[15px] text-text hover:underline focus-visible:outline-2 focus-visible:outline-accent${item.mono ? " font-mono" : ""}`}
+          className={`block min-w-0 break-words text-[0.9375rem] text-text hover:underline focus-visible:outline-2 focus-visible:outline-accent${item.mono ? " font-mono" : ""}`}
         >
           {item.title}
         </Link>
       ) : (
-        <p className={`truncate text-[15px] text-text${item.mono ? " font-mono" : ""}`}>{item.title}</p>
+        <p className={`truncate text-[0.9375rem] text-text${item.mono ? " font-mono" : ""}`}>{item.title}</p>
       )}
-      {item.detail && <div className="break-words text-[13px] text-text-body">{item.detail}</div>}
+      {item.detail && <div className="break-words text-[0.8125rem] text-text-body">{item.detail}</div>}
       {(item.meta || item.link) && (
-        <p className="truncate text-[13px] text-muted">
+        <p className="truncate text-[0.8125rem] text-muted">
           {item.meta}
           {item.meta && item.link && " · "}
           {item.link && (

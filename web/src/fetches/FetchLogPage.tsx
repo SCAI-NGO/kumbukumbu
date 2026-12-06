@@ -21,9 +21,9 @@ const lastText = (days: number) => (days === 1 ? "the last day" : `the last ${da
 const shortTime = (iso: string) =>
   `${new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} ${new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
 
-const th = "border-b border-line px-2 py-1.5 text-left font-mono text-[11px] font-normal tracking-[0.08em] whitespace-nowrap text-muted uppercase";
+const th = "border-b border-line px-2 py-1.5 text-left font-mono text-[0.6875rem] font-normal tracking-[0.08em] whitespace-nowrap text-muted uppercase";
 const td = "border-b border-line px-2 py-1.5 align-top";
-const caption = "pb-1 text-left text-[15px] font-bold text-text";
+const caption = "pb-1 text-left text-[0.9375rem] font-bold text-text";
 
 /**
  * `/fetches/:vault`, a light window over the notes: the vault's fetch log as `curl log` gives it (named sources and curl

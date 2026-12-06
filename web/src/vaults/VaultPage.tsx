@@ -81,14 +81,14 @@ export default function VaultPage() {
   return (
     <>
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Link to="/settings/vaults" className="flex min-h-11 items-center gap-1 text-[14px] text-text-body hover:text-text focus-visible:outline-2 focus-visible:outline-accent">
+        <Link to="/settings/vaults" className="flex min-h-11 items-center gap-1 text-[0.875rem] text-text-body hover:text-text focus-visible:outline-2 focus-visible:outline-accent">
           <ChevronLeft size={16} aria-hidden />
           Vaults
         </Link>
         <div className="flex min-w-0 basis-full flex-wrap items-center gap-x-4 gap-y-2">
           <div className="min-w-0 flex-1">
-            <h2 className="text-[22px] font-bold break-words text-text">{vault.name}</h2>
-            <p className="text-[14px] text-muted">{summaryOf(vault, bytesOf(vault))}</p>
+            <h2 className="text-[1.375rem] font-bold break-words text-text">{vault.name}</h2>
+            <p className="text-[0.875rem] text-muted">{summaryOf(vault, bytesOf(vault))}</p>
           </div>
           <button type="button" onClick={() => openVault(vault.name)} className={actionClass}>
             Open vault
@@ -124,13 +124,13 @@ function OverviewTab({ vault, own }: { vault: VaultView; own: boolean }) {
       <ul aria-label={`${vault.name} at a glance`} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {tiles.map(([label, value]) => (
           <li key={label} className="flex flex-col gap-1 rounded-[12px] border border-line bg-surface p-4">
-            <span className="font-mono text-[11px] tracking-[0.08em] text-muted uppercase">{label}</span>
-            <span className="text-[20px] font-medium text-text">{value}</span>
+            <span className="font-mono text-[0.6875rem] tracking-[0.08em] text-muted uppercase">{label}</span>
+            <span className="text-[1.25rem] font-medium text-text">{value}</span>
           </li>
         ))}
       </ul>
       <section aria-label="Activity" className="flex flex-col gap-2">
-        <h2 className="text-[15px] font-medium text-text">Activity</h2>
+        <h2 className="text-[0.9375rem] font-medium text-text">Activity</h2>
         <WriteActivity vault={vault.name} />
       </section>
       <ul className="flex flex-col gap-2">
@@ -193,7 +193,7 @@ function SearchTab({ vault }: { vault: VaultView }) {
       <div className="flex flex-wrap items-center gap-3 rounded-[12px] border border-line p-4">
         <div className="min-w-0 flex-1 basis-48">
           <h3 className="font-medium text-text">Model</h3>
-          <p className="text-[14px] text-text-body">{modelLabel(vault.embeddings, providers.data)}</p>
+          <p className="text-[0.875rem] text-text-body">{modelLabel(vault.embeddings, providers.data)}</p>
         </div>
         {changeable && (
           <button type="button" onClick={() => setChanging(true)} className={secondaryButtonClass}>
@@ -283,7 +283,7 @@ function DangerRow({ title, children, action }: { title: string; children: React
         <h3 id={id} className="font-medium break-words text-text">
           {title}
         </h3>
-        <p className="text-[14px] text-text-body">{children}</p>
+        <p className="text-[0.875rem] text-text-body">{children}</p>
       </div>
       {action}
     </div>

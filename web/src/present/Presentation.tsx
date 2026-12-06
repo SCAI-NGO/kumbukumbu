@@ -63,7 +63,7 @@ export default function Presentation({ path, text, line, onClose }: { path: stri
           )}
         </div>
       </div>
-      <div className="flex flex-none items-center justify-end gap-1 px-2 pb-2 text-[13px] text-muted">
+      <div className="flex flex-none items-center justify-end gap-1 px-2 pb-2 text-[0.8125rem] text-muted">
         <button type="button" aria-label="Previous slide" disabled={at === 0} onClick={() => setAt(at - 1)} className={`${control} disabled:opacity-40`}>
           <ChevronLeft size={20} aria-hidden />
         </button>

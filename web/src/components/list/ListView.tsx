@@ -10,7 +10,7 @@ export type Column<T> = { key: string; label: string; render(item: T): ReactNode
 
 /** A filter chip: neutral, filled while chosen. */
 export const filterChipClass =
-  "min-h-9 rounded-full border border-line px-3 text-[13px] text-text aria-pressed:border-text-body aria-pressed:bg-surface-2 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent";
+  "min-h-9 rounded-full border border-line px-3 text-[0.8125rem] text-text aria-pressed:border-text-body aria-pressed:bg-surface-2 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent";
 
 const editable = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
@@ -140,7 +140,7 @@ export default function ListView<T extends DataItem>({
     <section aria-label={title} className="flex flex-col gap-3">
       {toolbar ?? (
         <header className="flex flex-wrap items-center gap-3">
-          <h2 className="text-[17px] font-medium text-text">
+          <h2 className="text-[1.0625rem] font-medium text-text">
             {title} <span className="text-muted">{items.length}</span>
           </h2>
           <div className="ml-auto">{action}</div>
@@ -175,7 +175,7 @@ export default function ListView<T extends DataItem>({
       )}
       <div ref={body} onKeyDown={onRowsKey}>
         {nothing ? (
-          <p className="py-6 text-[14px] text-muted">{q ? `No ${things} match “${q}”.` : empty}</p>
+          <p className="py-6 text-[0.875rem] text-muted">{q ? `No ${things} match “${q}”.` : empty}</p>
         ) : columns ? (
           <Table columns={columns} items={onPage} onOpen={onOpen} sort={sort} onSort={(key) => setSort((s) => (s?.key === key ? { key, direction: s.direction === "ascending" ? "descending" : "ascending" } : { key, direction: "ascending" }))} />
         ) : (
@@ -184,7 +184,7 @@ export default function ListView<T extends DataItem>({
             if (rows.length === 0) return null;
             return (
               <div key={group ?? ""} role="group" aria-label={group ?? undefined}>
-                {group && <h3 className="px-3 pb-1 pt-3 font-mono text-[11px] uppercase tracking-[0.08em] text-muted">{groupHeading ? groupHeading(group) : group}</h3>}
+                {group && <h3 className="px-3 pb-1 pt-3 font-mono text-[0.6875rem] uppercase tracking-[0.08em] text-muted">{groupHeading ? groupHeading(group) : group}</h3>}
                 <Rows items={rows} />
               </div>
             );
@@ -196,7 +196,7 @@ export default function ListView<T extends DataItem>({
               type="button"
               aria-expanded={historyOpen}
               onClick={() => setHistoryOpen((o) => !o)}
-              className="min-h-11 px-3 text-[14px] text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+              className="min-h-11 px-3 text-[0.875rem] text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
             >
               {history ? history(archived) : `${archived.length} earlier`} {historyOpen ? "‹" : "›"}
             </button>
@@ -205,7 +205,7 @@ export default function ListView<T extends DataItem>({
         )}
       </div>
       {pages > 1 && (
-        <nav aria-label="Pages" className="flex items-center justify-end gap-1 text-[13px] text-muted">
+        <nav aria-label="Pages" className="flex items-center justify-end gap-1 text-[0.8125rem] text-muted">
           <span>
             {from + 1}–{Math.min(from + pageSize, shown.length)} of {shown.length}
           </span>
@@ -249,13 +249,13 @@ function Table<T extends DataItem>({
   return (
     // A phone's width scrolls the columns rather than squeezing them.
     <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-left text-[14px]">
+      <table className="w-full border-collapse text-left text-[0.875rem]">
         <thead>
           <tr className="border-b border-line">
             {columns.map((c) => {
               const direction = sort?.key === c.key ? sort.direction : undefined;
               return (
-                <th key={c.key} scope="col" aria-sort={direction ?? (c.sortable ? "none" : undefined)} className="px-3 py-2 font-mono text-[11px] font-normal uppercase tracking-[0.08em] text-muted">
+                <th key={c.key} scope="col" aria-sort={direction ?? (c.sortable ? "none" : undefined)} className="px-3 py-2 font-mono text-[0.6875rem] font-normal uppercase tracking-[0.08em] text-muted">
                   {c.sortable ? (
                     <button type="button" onClick={() => onSort(c.key)} className="inline-flex items-center gap-1 uppercase hover:text-text focus-visible:outline-2 focus-visible:outline-accent">
                       {c.label}

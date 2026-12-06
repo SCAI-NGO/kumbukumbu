@@ -14,9 +14,9 @@ import { ChangedSincePreview, useApplyReplace, useReplacePreview, type ReplacePr
 const SHOWN_MS = 8_000;
 
 const fieldClass =
-  "h-12 min-w-0 flex-1 rounded-full border border-line bg-surface px-4 text-[16px] text-text outline-none placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent aria-invalid:border-warning [&::-webkit-search-cancel-button]:hidden";
+  "h-12 min-w-0 flex-1 rounded-full border border-line bg-surface px-4 text-[max(1rem,16px)] text-text outline-none placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent aria-invalid:border-warning [&::-webkit-search-cancel-button]:hidden";
 
-const replaceToggleClass = "min-h-11 flex-none rounded-full border px-3.5 text-[13px] focus-visible:outline-2 focus-visible:outline-accent";
+const replaceToggleClass = "min-h-11 flex-none rounded-full border px-3.5 text-[0.8125rem] focus-visible:outline-2 focus-visible:outline-accent";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -113,7 +113,7 @@ export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpe
 
   return (
     <>
-      <section aria-label="Results" aria-busy={preview.waiting} className="min-h-0 flex-1 overflow-y-auto px-[22px] py-3">
+      <section aria-label="Results" aria-busy={preview.waiting} className="min-h-0 flex-1 overflow-y-auto px-[1.375rem] py-3">
         {problem && (
           <p role="alert" className="mb-3 rounded-[10px] border border-warning px-3 py-2 text-sm text-text">
             {problem}
@@ -155,7 +155,7 @@ export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpe
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
-              className="min-w-0 flex-1 bg-transparent text-[16px] text-text outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
+              className="min-w-0 flex-1 bg-transparent text-[max(1rem,16px)] text-text outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
             />
           </label>
           <Toggle name="Match case" icon={CaseSensitive} on={toggles.matchCase} onClick={() => setToggle("matchCase")} />
@@ -220,7 +220,7 @@ export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpe
               setPicked(e.target.value);
               changed();
             }}
-            className="h-11 min-w-0 flex-1 rounded-[10px] border border-line bg-surface px-3 text-[16px] text-text focus-visible:outline-2 focus-visible:outline-accent"
+            className="h-11 min-w-0 flex-1 rounded-[10px] border border-line bg-surface px-3 text-[max(1rem,16px)] text-text focus-visible:outline-2 focus-visible:outline-accent"
           >
             {scopes.map((s) => (
               <option key={s} value={s}>
@@ -273,7 +273,7 @@ function Results({
         {data.notes.map((note) => (
           <li key={note.path} className="rounded-[12px] border border-line bg-surface px-3 py-2">
             {replacing ? (
-              <label className="flex min-h-11 items-center gap-2.5 font-mono text-[13px] text-text">
+              <label className="flex min-h-11 items-center gap-2.5 font-mono text-[0.8125rem] text-text">
                 <input
                   type="checkbox"
                   checked={!off.has(note.path)}
@@ -283,7 +283,7 @@ function Results({
                 <span className="min-w-0 break-all">{note.path}</span>
               </label>
             ) : (
-              <p className="py-1 font-mono text-[13px] break-all text-text">{note.path}</p>
+              <p className="py-1 font-mono text-[0.8125rem] break-all text-text">{note.path}</p>
             )}
             <ul className="flex flex-col">
               {note.matches.map((m, i) => {
@@ -296,9 +296,9 @@ function Results({
                       // A button's content is flattened into its name, so <del> and <ins> would run together: said in words.
                       aria-label={`Line ${m.line}: ${m.lineText}${replacing ? `, becomes: ${m.lineText.slice(0, start)}${m.replacement}${m.lineText.slice(end)}` : ""}`}
                       onClick={() => onOpen(note.path, Number(m.line))}
-                      className="flex min-h-11 w-full items-baseline gap-2.5 rounded-[8px] px-1 text-left text-[14px] text-text-body focus-visible:outline-2 focus-visible:outline-accent"
+                      className="flex min-h-11 w-full items-baseline gap-2.5 rounded-[8px] px-1 text-left text-[0.875rem] text-text-body focus-visible:outline-2 focus-visible:outline-accent"
                     >
-                      <span className="w-8 flex-none text-right font-mono text-[12px] text-dim">{m.line}</span>
+                      <span className="w-8 flex-none text-right font-mono text-[0.75rem] text-dim">{m.line}</span>
                       <span className="min-w-0 break-words">
                         {m.lineText.slice(0, start)}
                         {replacing ? (

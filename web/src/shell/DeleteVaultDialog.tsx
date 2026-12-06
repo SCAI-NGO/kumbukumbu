@@ -91,7 +91,7 @@ export default function DeleteVaultDialog({ vault, onClose }: { vault: string; o
           The vault goes for good, with every note in it, their history, the trash and the checkpoints. Nobody can bring it back. An API key that had only this
           vault is revoked.
         </p>
-        <div role="group" aria-label="What goes with it" className="flex flex-col gap-1 rounded-[10px] border border-danger/50 bg-surface px-3 py-2 text-[14px]">
+        <div role="group" aria-label="What goes with it" className="flex flex-col gap-1 rounded-[10px] border border-danger/50 bg-surface px-3 py-2 text-[0.875rem]">
           <p className="text-text">
             {[
               count(files?.notes, "note", "notes"),
@@ -106,15 +106,15 @@ export default function DeleteVaultDialog({ vault, onClose }: { vault: string; o
             </p>
           )}
         </div>
-        <p className="text-[14px] text-text-body">
+        <p className="text-[0.875rem] text-text-body">
           Want a copy first?{" "}
           <button type="button" onClick={() => setExporting(true)} className="font-medium text-accent-text underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent">
             Export as ZIP…
           </button>
         </p>
         <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${id}-word`} className="text-[14px] text-text-body">
-            Type <code className="rounded-[6px] bg-surface px-1.5 py-0.5 font-mono text-[13px] text-text">{vault}</code> to confirm
+          <label htmlFor={`${id}-word`} className="text-[0.875rem] text-text-body">
+            Type <code className="rounded-[6px] bg-surface px-1.5 py-0.5 font-mono text-[0.8125rem] text-text">{vault}</code> to confirm
           </label>
           <div className="relative">
             <input

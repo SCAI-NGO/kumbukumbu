@@ -53,11 +53,11 @@ export default function CardTile({ card, href, actions, onTag }: { card: BoardCa
       className={`flex items-start gap-1 rounded-[12px] border border-line bg-surface-2 py-1.5 pl-3 ${actions ? "pr-0.5" : "pr-3"} ${drag ? "cursor-grab active:cursor-grabbing" : ""}`}
     >
       <div className="min-w-0 flex-1 py-1.5">
-        <Link to={href} className="block text-[15px] font-medium break-words text-text focus-visible:outline-2 focus-visible:outline-accent">
+        <Link to={href} className="block text-[0.9375rem] font-medium break-words text-text focus-visible:outline-2 focus-visible:outline-accent">
           {card.title}
         </Link>
         {(card.due || card.tags.length > 0) && (
-          <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px]">
+          <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[0.75rem]">
             {card.due && (
               <span className={`rounded-[6px] px-1.5 py-0.5 font-mono ${card.overdue ? "bg-red-700 text-white" : "border border-line text-muted"}`}>
                 {card.due}

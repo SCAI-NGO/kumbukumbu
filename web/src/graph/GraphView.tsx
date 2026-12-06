@@ -272,7 +272,7 @@ export default function GraphView({ path, otherPath, running, mode, onOpened }: 
         {model && suggestion?.on === path && <SuggestionCard from={path} suggestion={suggestion.s} onClose={closeSuggestion} />}
       </div>
       {prefs.list && model && (
-        <div id={`${id}-list`} className="max-h-[40%] flex-none overflow-y-auto border-t border-line px-[18px] py-2">
+        <div id={`${id}-list`} className="max-h-[40%] flex-none overflow-y-auto border-t border-line px-[1.125rem] py-2">
           {neighbours.length === 0 ? (
             <p className="py-2 text-sm text-muted">No links yet</p>
           ) : (
@@ -296,7 +296,7 @@ export default function GraphView({ path, otherPath, running, mode, onOpened }: 
         </div>
       )}
       {(similarityText || otherText) && (
-        <p className="flex flex-none flex-wrap gap-x-3 border-t border-line px-3 py-1.5 font-mono text-[11px] text-dim">
+        <p className="flex flex-none flex-wrap gap-x-3 border-t border-line px-3 py-1.5 font-mono text-[0.6875rem] text-dim">
           {similarityText && <span>{similarityText}</span>}
           {otherText && <span>{otherText}</span>}
         </p>

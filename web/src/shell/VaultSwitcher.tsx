@@ -12,8 +12,8 @@ import { useOffline } from "../offline/mode";
 import { OfflineMark } from "../offline/OfflineBar";
 import { useEditor } from "../state/editor";
 
-const entryClass = "flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-[8px] px-3 text-left text-[15px] focus-visible:outline-2 focus-visible:outline-accent";
-const groupTitle = "truncate px-3 pt-2 pb-1 font-mono text-[11px] tracking-[0.08em] text-dim uppercase";
+const entryClass = "flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-[8px] px-3 text-left text-[0.9375rem] focus-visible:outline-2 focus-visible:outline-accent";
+const groupTitle = "truncate px-3 pt-2 pb-1 font-mono text-[0.6875rem] tracking-[0.08em] text-dim uppercase";
 
 /**
  * One vault. `notKept`: offline, a vault this device keeps no copy of, dimmed and saying so (offline mode design §3a);
@@ -36,7 +36,7 @@ function VaultEntry({ vault, current, share, notKept, onChoose }: { vault: Shown
           <span ref={ref} className="truncate">
             {vault.name}
           </span>
-          {notKept && <span className="text-[13px] text-muted">Not kept on this device</span>}
+          {notKept && <span className="text-[0.8125rem] text-muted">Not kept on this device</span>}
         </span>
         {share && <Badge count={share.count} overdue={share.overdue} />}
       </button>
@@ -101,7 +101,7 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
         aria-labelledby={`${id}-title`}
         className="k-sheet fixed inset-x-0 bottom-0 z-40 flex max-h-[85dvh] flex-col overflow-y-auto rounded-t-[16px] border border-line bg-surface p-2 pb-[max(16px,env(safe-area-inset-bottom))] md:absolute md:inset-x-auto md:bottom-full md:left-0 md:mb-2 md:max-h-[min(70dvh,32rem)] md:w-80 md:max-w-[calc(100vw-2rem)] md:rounded-[12px] md:bg-surface-2 md:pb-2 md:shadow-lg"
       >
-        <h2 id={`${id}-title`} className="px-3 pt-2 pb-1 text-[20px] font-bold text-text md:sr-only">
+        <h2 id={`${id}-title`} className="px-3 pt-2 pb-1 text-[1.25rem] font-bold text-text md:sr-only">
           Vaults
         </h2>
         <h3 id={`${id}-own`} className={groupTitle}>
@@ -114,7 +114,7 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
             {shared.map(({ key, owner, vaults: list }) => (
               <section key={key}>
                 {/* The owner's display name, as she typed it: quoted by the server, so it reads as a name and nothing more. */}
-                <p aria-hidden className="truncate px-3 pt-1 text-[12px] text-muted">
+                <p aria-hidden className="truncate px-3 pt-1 text-[0.75rem] text-muted">
                   {owner}
                 </p>
                 <ul aria-label={`Shared by ${owner}`}>{list.map(entry)}</ul>
@@ -168,7 +168,7 @@ export default function VaultSwitcher({ onNewVault, onRename, onMoreVaults }: { 
         aria-expanded={open}
         onClick={() => setOpen(!open)}
         {...truncated}
-        className="flex min-h-11 w-full min-w-0 items-center gap-2 rounded-[10px] border border-line bg-surface px-3.5 text-left text-[15px] text-text focus-visible:outline-2 focus-visible:outline-accent"
+        className="flex min-h-11 w-full min-w-0 items-center gap-2 rounded-[10px] border border-line bg-surface px-3.5 text-left text-[0.9375rem] text-text focus-visible:outline-2 focus-visible:outline-accent"
       >
         <span ref={ref} className="min-w-0 flex-1 truncate font-medium">
           {active ?? "Vaults"}

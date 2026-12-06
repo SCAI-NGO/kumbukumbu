@@ -229,7 +229,7 @@ function EmbeddedNote({ path, heading, block }: { path: string; heading: string 
         to={noteHref(path)}
         replace={inWindow}
         data-note-path={path}
-        className="-mx-1 flex min-h-11 items-center gap-1.5 rounded-[6px] px-1 font-mono text-[12px] text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
+        className="-mx-1 flex min-h-11 items-center gap-1.5 rounded-[6px] px-1 font-mono text-[0.75em] text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
       >
         <CornerDownRight size={14} aria-hidden className="flex-none" />
         <span className="truncate">{title}</span>
@@ -344,7 +344,7 @@ function WikiLink({ index, embed, children }: { index: number; embed: unknown; c
         return (
           <span className="text-muted">
             {children}
-            <span className="ml-1 rounded-[4px] bg-surface-2 px-1 font-mono text-[11px] text-muted">not in this checkpoint</span>
+            <span className="ml-1 rounded-[4px] bg-surface-2 px-1 font-mono text-[0.6875em] text-muted">not in this checkpoint</span>
           </span>
         );
       }
@@ -378,7 +378,7 @@ function WikiLink({ index, embed, children }: { index: number; embed: unknown; c
             className="text-left text-text-body underline decoration-dim decoration-dotted underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent"
           >
             {children}
-            <span className="ml-1 rounded-[4px] bg-surface-2 px-1 font-mono text-[11px] text-muted no-underline">{link.candidates.length} notes</span>
+            <span className="ml-1 rounded-[4px] bg-surface-2 px-1 font-mono text-[0.6875em] text-muted no-underline">{link.candidates.length} notes</span>
           </button>
           {choosing && (
             <AmbiguousLinkDialog
@@ -576,14 +576,14 @@ const components: Components = {
       </CalloutTitle>
     </summary>
   ),
-  h1: ({ node, ...props }) => <Heading as="h1" node={node} tabIndex={-1} className="mt-6 mb-3 text-[28px] leading-tight font-bold text-text first:mt-0 focus:outline-none" {...props} />,
+  h1: ({ node, ...props }) => <Heading as="h1" node={node} tabIndex={-1} className="mt-6 mb-3 text-[1.75em] leading-tight font-bold text-text first:mt-0 focus:outline-none" {...props} />,
   h2: ({ node, ...props }) => (
-    <Heading as="h2" node={node} className="mt-7 mb-2.5 font-mono text-[12px] leading-[1.4] font-semibold tracking-[0.08em] text-accent-text uppercase first:mt-0" {...props} id={useHeadingId(props.id)} />
+    <Heading as="h2" node={node} className="mt-7 mb-2.5 font-mono text-[0.75em] leading-[1.4] font-semibold tracking-[0.08em] text-accent-text uppercase first:mt-0" {...props} id={useHeadingId(props.id)} />
   ),
-  h3: ({ node, ...props }) => <Heading as="h3" node={node} className="mt-5 mb-2 text-[17px] font-bold text-text" {...props} />,
-  h4: ({ node, ...props }) => <Heading as="h4" node={node} className="mt-4 mb-1.5 text-[16px] font-bold text-text" {...props} />,
-  h5: ({ node, ...props }) => <Heading as="h5" node={node} className="mt-4 mb-1.5 text-[15px] font-bold text-text-body" {...props} />,
-  h6: ({ node, ...props }) => <Heading as="h6" node={node} className="mt-4 mb-1.5 text-[14px] font-semibold text-muted" {...props} />,
+  h3: ({ node, ...props }) => <Heading as="h3" node={node} className="mt-5 mb-2 text-[1.0625em] font-bold text-text" {...props} />,
+  h4: ({ node, ...props }) => <Heading as="h4" node={node} className="mt-4 mb-1.5 text-[1em] font-bold text-text" {...props} />,
+  h5: ({ node, ...props }) => <Heading as="h5" node={node} className="mt-4 mb-1.5 text-[0.9375em] font-bold text-text-body" {...props} />,
+  h6: ({ node, ...props }) => <Heading as="h6" node={node} className="mt-4 mb-1.5 text-[0.875em] font-semibold text-muted" {...props} />,
   // Find's matches take the accent, `==highlights==` (highlights.ts) a highlighter's yellow. dataFind is a number
   // from 0, so test for presence.
   mark: ({ node, ...props }) =>
@@ -612,7 +612,7 @@ const components: Components = {
     const mixed = !!className?.includes("contains-task-list") && !onlyTasks;
     return (
       <ul
-        className={`my-3 ${onlyTasks ? "list-none pl-1" : "list-disc pl-6"} ${mixed ? "[&>.k-task]:-ml-[22px] [&>.k-task>div]:-ml-3" : ""}`}
+        className={`my-3 ${onlyTasks ? "list-none pl-1" : "list-disc pl-6"} ${mixed ? "[&>.k-task]:-ml-[1.375rem] [&>.k-task>div]:-ml-3" : ""}`}
         {...props}
       />
     );
@@ -669,10 +669,10 @@ const components: Components = {
         </RenderBoundary>
       </div>
     ) : (
-      <pre {...lines} className="my-3 overflow-x-auto rounded-[10px] border border-line bg-surface px-3.5 py-3 font-mono text-[12.5px] leading-[1.6] text-text-body [&>code]:bg-transparent [&>code]:p-0" {...props} />
+      <pre {...lines} className="my-3 overflow-x-auto rounded-[10px] border border-line bg-surface px-3.5 py-3 font-mono text-[0.78125em] leading-[1.6] text-text-body [&>code]:bg-transparent [&>code]:p-0" {...props} />
     );
   },
-  code: ({ node: _, ...props }) => <code className="rounded-[4px] bg-surface-2 px-[5px] py-px font-mono text-[0.85em]" {...props} />,
+  code: ({ node: _, ...props }) => <code className="rounded-[4px] bg-surface-2 px-[0.3125rem] py-px font-mono text-[0.85em]" {...props} />,
   strong: ({ node: _, ...props }) => <strong className="font-bold text-text" {...props} />,
   hr: ({ node }) => {
     const line = useLine(node);
@@ -687,7 +687,7 @@ const components: Components = {
   table: ({ node, ...props }) => (
     <div {...useLines(node)} className="my-3">
       <TableFrame line={useLine(node)}>
-        <table className="border-collapse text-[15px] [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_tfoot_td]:border-t-2 [&_tfoot_td]:font-semibold" {...props} />
+        <table className="border-collapse text-[0.9375em] [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_tfoot_td]:border-t-2 [&_tfoot_td]:font-semibold" {...props} />
       </TableFrame>
     </div>
   ),
@@ -702,7 +702,7 @@ const components: Components = {
   // The footnotes remark-gfm gathers at the end; their "Footnotes" heading is only for screen readers (sr-only).
   section: ({ node, ...props }) =>
     node?.properties.dataFootnotes !== undefined ? (
-      <section {...props} className="mt-8 border-t border-line pt-3 text-[14px] text-muted [&_li]:my-0.5 [&_p]:my-1" />
+      <section {...props} className="mt-8 border-t border-line pt-3 text-[0.875em] text-muted [&_li]:my-0.5 [&_p]:my-1" />
     ) : (
       <section {...props} />
     ),
@@ -803,7 +803,7 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
     <DiagramSlots.Provider value={slots}>
       <NoteContext.Provider value={context}>
         <FootnoteContext.Provider value={footnotes}>
-          <div ref={root} className="text-[16px] leading-[1.6] break-words text-text-body">
+          <div ref={root} className="text-(length:--reader-size) leading-[1.6] break-words text-text-body">
             <ReactMarkdown remarkPlugins={remarkPlugins as never} rehypePlugins={rehypePlugins as never} remarkRehypeOptions={rehypeOptions} components={components}>
               {math ? prepared.source : source}
             </ReactMarkdown>

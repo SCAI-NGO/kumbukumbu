@@ -54,15 +54,15 @@ export function ConflictDiff({ theirs, mine, onReload, onKeepMine, onClose }: { 
         role="dialog"
         aria-modal="true"
         aria-labelledby="conflict-diff-title"
-        className="k-sheet flex max-h-full w-full max-w-xl flex-col gap-3 rounded-[16px] border border-line bg-surface p-[18px]"
+        className="k-sheet flex max-h-full w-full max-w-xl flex-col gap-3 rounded-[16px] border border-line bg-surface p-[1.125rem]"
       >
-        <h2 id="conflict-diff-title" className="text-[20px] font-bold text-text">
+        <h2 id="conflict-diff-title" className="text-[1.25rem] font-bold text-text">
           Changed elsewhere
         </h2>
         <p className="text-sm text-text-body">
           <span className="font-mono text-dim">−</span> only in the newer version · <span className="font-mono text-accent-text">+</span> only in yours
         </p>
-        <ol className="min-h-0 flex-1 overflow-auto rounded-[10px] border border-line bg-bg py-2 font-mono text-[13px] leading-[1.6]">
+        <ol className="min-h-0 flex-1 overflow-auto rounded-[10px] border border-line bg-bg py-2 font-mono text-[0.8125rem] leading-[1.6]">
           {lines.map((line, i) => (
             <li key={i} data-kind={line.kind} className={`min-h-[1.6em] px-3 whitespace-pre-wrap ${lineClass[line.kind]}`}>
               <span>{line.text}</span>

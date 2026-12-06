@@ -61,7 +61,7 @@ export function useTrashFolder() {
 export function folderTrashItem(folder: TreeFolder, onTrash: (folder: TreeFolder) => void): MenuItem {
   const contents = contentsOf(folder);
   const files = contents.notes + contents.attachments;
-  const count = <span className="text-[13px] text-muted">{files === 0 ? "empty" : filesText(files)}</span>;
+  const count = <span className="text-[0.8125rem] text-muted">{files === 0 ? "empty" : filesText(files)}</span>;
   if (files === 0) return entry("folder.trash", () => onTrash(folder), { after: count, needsConnection: true });
   return entry("folder.trash", () => onTrash(folder), {
     label: "Move to trash…",
@@ -91,7 +91,7 @@ function AskInMenu({ folder, contents, after, onTrash }: { folder: TreeFolder; c
         type="button"
         role="menuitem"
         onClick={() => setAsking(true)}
-        className="-mx-2 -my-1 flex min-h-12 w-[calc(100%+1rem)] items-center gap-2.5 rounded-[8px] px-3 text-left text-[15px] text-danger hover:bg-danger/12 focus-visible:outline-2 focus-visible:outline-accent"
+        className="-mx-2 -my-1 flex min-h-12 w-[calc(100%+1rem)] items-center gap-2.5 rounded-[8px] px-3 text-left text-[0.9375rem] text-danger hover:bg-danger/12 focus-visible:outline-2 focus-visible:outline-accent"
       >
         <Icon size={18} strokeWidth={1.8} aria-hidden className="text-danger" />
         Move to trash…
@@ -106,11 +106,11 @@ function AskInMenu({ folder, contents, after, onTrash }: { folder: TreeFolder; c
   ];
   return (
     <div role="group" aria-label={`Move “${folder.name}” to trash?`} className="flex flex-col gap-2 px-1 py-1">
-      <p className="text-[15px] font-medium text-text">Move “{folder.name}” to trash?</p>
-      <p className="text-[13px] text-muted">{parts.join(", ")}</p>
+      <p className="text-[0.9375rem] font-medium text-text">Move “{folder.name}” to trash?</p>
+      <p className="text-[0.8125rem] text-muted">{parts.join(", ")}</p>
       <div className="flex justify-end gap-2">
         {/* The focus stays in the menu: on the entry it came from. */}
-        <button type="button" autoFocus onClick={() => setAsking(false)} className="min-h-11 rounded-[8px] px-3 text-[15px] text-text hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent">
+        <button type="button" autoFocus onClick={() => setAsking(false)} className="min-h-11 rounded-[8px] px-3 text-[0.9375rem] text-text hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent">
           Cancel
         </button>
         <button type="button" onClick={onTrash} className={dangerButtonClass}>

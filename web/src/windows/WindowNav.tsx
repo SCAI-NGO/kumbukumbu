@@ -59,7 +59,7 @@ export default function WindowNav({ label, entries }: { label: string; entries: 
   }, [shown]);
 
   const list = (
-    <nav aria-label={label} className={desktop ? "flex h-full w-[220px] flex-none flex-col overflow-y-auto border-r border-line bg-surface-2 p-2" : "flex h-full w-full flex-col overflow-y-auto border-r border-line bg-surface-2 p-2"}>
+    <nav aria-label={label} className={desktop ? "flex h-full w-[13.75rem] flex-none flex-col overflow-y-auto border-r border-line bg-surface-2 p-2" : "flex h-full w-full flex-col overflow-y-auto border-r border-line bg-surface-2 p-2"}>
       {lock !== null && <p className="px-3 py-2 text-sm text-muted">{lock}</p>}
       {/* Link, not NavLink: NavLink would set aria-current by `to` alone, and an entry is current on every page under `match`. */}
       {entries.map((e) => {
@@ -108,7 +108,7 @@ export default function WindowNav({ label, entries }: { label: string; entries: 
         data-autofocus={open ? undefined : ""}
         disabled={lock !== null}
         onClick={() => setOpen(!open)}
-        className={`absolute top-1/2 z-30 flex h-[72px] w-12 -translate-y-1/2 items-center justify-center rounded-r-lg border border-l-0 border-line bg-surface-2 text-text focus-visible:outline-2 focus-visible:outline-accent disabled:text-muted disabled:opacity-50 ${open ? "left-[75%]" : "left-0"}`}
+        className={`absolute top-1/2 z-30 flex h-[4.5rem] w-12 -translate-y-1/2 items-center justify-center rounded-r-lg border border-l-0 border-line bg-surface-2 text-text focus-visible:outline-2 focus-visible:outline-accent disabled:text-muted disabled:opacity-50 ${open ? "left-[75%]" : "left-0"}`}
       >
         <Chevron size={20} aria-hidden />
       </button>

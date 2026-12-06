@@ -73,7 +73,7 @@ export default function ViewSections({
         <ol aria-label="Columns" className="flex flex-col gap-1">
           {columns.map((c, i) => (
             <li key={c} className="flex items-center gap-1">
-              <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-text">{c}</span>
+              <span className="min-w-0 flex-1 truncate font-mono text-[0.8125rem] text-text">{c}</span>
               <button
                 type="button"
                 aria-label={`Move ${c} up`}

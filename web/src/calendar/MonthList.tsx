@@ -28,7 +28,7 @@ export default function MonthList({ vault, weeks, actions, tag }: { vault: strin
         const days = w.days.filter((d) => d.entries.length > 0);
         return (
           <section key={w.monday} id={weekAnchor(w)} aria-labelledby={heading} className="flex flex-col gap-2">
-            <h2 id={heading} tabIndex={-1} className="flex flex-wrap items-baseline gap-x-3 text-[15px] font-bold text-text focus-visible:outline-2 focus-visible:outline-accent">
+            <h2 id={heading} tabIndex={-1} className="flex flex-wrap items-baseline gap-x-3 text-[0.9375rem] font-bold text-text focus-visible:outline-2 focus-visible:outline-accent">
               <Link
                 to={withTag(calendarUrl(vault, weekId(w)), tag)}
                 className="flex min-h-12 items-center underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-accent"

@@ -79,7 +79,7 @@ export function rows(folder: TreeFolder, expanded: Record<string, boolean>, dept
   ];
 }
 
-const rowParts = "flex min-w-0 flex-1 items-center gap-2 rounded-[8px] pr-2.5 text-left text-[15px] focus-visible:outline-2 focus-visible:outline-accent";
+const rowParts = "flex min-w-0 flex-1 items-center gap-2 rounded-[8px] pr-2.5 text-left text-[0.9375rem] focus-visible:outline-2 focus-visible:outline-accent";
 const rowClass = `${rowParts} min-h-11`;
 // The name of a folder that opens a view sits beside its own chevron button, 48 px like it. The button starts as an
 // ordinary folder row does (6 px, the chevron, 8 px, the folder icon: 46 px) and the name 6 px after its 48, so both
@@ -239,7 +239,7 @@ function FolderButton({
               <span className="sr-only">Unpublishable</span>
             </span>
           )}
-          <span id={`${described}-count`} className="flex-none font-mono text-[11px] text-dim">
+          <span id={`${described}-count`} className="flex-none font-mono text-[0.6875rem] text-dim">
             <span aria-hidden>{count}</span>
             <span className="sr-only">{count === 1 ? "1 item" : `${count} items`}</span>
           </span>
@@ -262,7 +262,7 @@ function FolderButton({
       <Folder size={18} strokeWidth={1.8} aria-hidden className="flex-none" />
       <span ref={ref} className="min-w-0 flex-1 truncate">{folder.name}</span>
       {unpublishable && <UnpublishableMark />}
-      <span className="flex-none font-mono text-[11px] text-dim">
+      <span className="flex-none font-mono text-[0.6875rem] text-dim">
         {count}
         <span className="sr-only">{count === 1 ? " item" : " items"}</span>
       </span>
@@ -377,7 +377,7 @@ function NoteButton({ path, fileKind, flag, current, other = false, query = fals
       data-query={query || undefined}
       aria-label={query ? `${titleOf(path)} (query)` : undefined}
       {...truncated}
-      className={`${rowClass} pl-[22px] ${current ? "bg-accent/15 text-accent-text" : quiet ? "text-text-body outline-1 -outline-offset-1 outline-accent/60" : "text-text-body"}`}
+      className={`${rowClass} pl-[1.375rem] ${current ? "bg-accent/15 text-accent-text" : quiet ? "text-text-body outline-1 -outline-offset-1 outline-accent/60" : "text-text-body"}`}
     >
       <Icon size={18} strokeWidth={1.8} aria-hidden className="flex-none" />
       <span ref={ref} className="min-w-0 flex-1 truncate">{titleOf(path)}</span>
@@ -390,7 +390,7 @@ function NoteButton({ path, fileKind, flag, current, other = false, query = fals
 /** The archive's entry at the bottom of the tree, dimmed: what it holds is put away, yet it takes space. */
 function ArchiveEntry({ files, bytes, onOpen }: { files: number; bytes: number; onOpen(): void }) {
   return (
-    <button type="button" data-tree-row onClick={onOpen} className={`${rowClass} mt-1 w-full pl-[22px] text-muted`}>
+    <button type="button" data-tree-row onClick={onOpen} className={`${rowClass} mt-1 w-full pl-[1.375rem] text-muted`}>
       <Archive size={18} strokeWidth={1.8} aria-hidden className="flex-none text-dim" />
       <span className="min-w-0 flex-1 truncate">
         Archive · {files === 1 ? "1 item" : `${files} items`} · {storageText(bytes)}
@@ -568,7 +568,7 @@ function DrawerFrame({ style, className, children, after }: { style: CSSProperti
   const dialog = useDialog<HTMLDivElement>(close);
   return (
     <div className="absolute inset-0 z-20 flex">
-      <div ref={dialog} role="dialog" aria-modal="true" aria-label="File tree" data-drawer style={style} className={`k-drawer w-[318px] max-w-[85%] md:w-(--sidebar-width) md:max-w-none ${className}`}>
+      <div ref={dialog} role="dialog" aria-modal="true" aria-label="File tree" data-drawer style={style} className={`k-drawer w-[19.875rem] max-w-[85%] md:w-(--sidebar-width) md:max-w-none ${className}`}>
         {children}
       </div>
       <button type="button" aria-label="Close file tree" onClick={close} className="flex-1 bg-black/55" />
@@ -632,7 +632,7 @@ export default function TreeDrawer(props: {
   const published = publications.data?.publications.map((p) => p.path);
   const marking = useMarking(published);
   // Said here, not over the note: the drawer covers that on a phone.
-  const copied = useCopied("mx-[18px] mb-2.5");
+  const copied = useCopied("mx-[1.125rem] mb-2.5");
   const removeDate = useRemoveFromCalendar(copied.say);
   const switchTask = useTaskSwitch(copied.say);
   // Counted once per tree, not once per row: what makes a bare name unique for Copy link.
@@ -778,19 +778,19 @@ export default function TreeDrawer(props: {
   // `data-autofocus` is for the drawer, a dialog that takes the focus in; the docked sidebar is a landmark beside the note.
   const panel = (
     <>
-      <div className="flex flex-none items-start gap-2 px-[18px] pt-[18px] pb-2.5">
+      <div className="flex flex-none items-start gap-2 px-[1.125rem] pt-[1.125rem] pb-2.5">
         <div className="min-w-0 flex-1">
-          <p className="truncate font-mono text-[11px] tracking-[0.08em] text-dim uppercase">{active?.owner != null ? `Shared by ${ownerLabel(active)}` : "Vault"}</p>
-          <h2 tabIndex={-1} data-autofocus={docked ? undefined : true} className="mt-0.5 truncate text-[22px] font-bold text-text focus:outline-none">{activeVault ?? "No vault yet"}</h2>
+          <p className="truncate font-mono text-[0.6875rem] tracking-[0.08em] text-dim uppercase">{active?.owner != null ? `Shared by ${ownerLabel(active)}` : "Vault"}</p>
+          <h2 tabIndex={-1} data-autofocus={docked ? undefined : true} className="mt-0.5 truncate text-[1.375rem] font-bold text-text focus:outline-none">{activeVault ?? "No vault yet"}</h2>
         </div>
       </div>
       {vaultMenu.error != null && (
-        <div className="flex-none px-[18px] pb-2.5">
+        <div className="flex-none px-[1.125rem] pb-2.5">
           <FormError>{errorText(vaultMenu.error)}</FormError>
         </div>
       )}
       {marking.error && (
-        <div className="flex-none px-[18px] pb-2.5">
+        <div className="flex-none px-[1.125rem] pb-2.5">
           <FormError>{errorText(marking.error)}</FormError>
         </div>
       )}

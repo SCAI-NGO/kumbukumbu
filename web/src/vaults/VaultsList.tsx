@@ -92,9 +92,9 @@ export default function VaultsList({ level = 2 }: { level?: 1 | 2 }) {
           <span className="flex min-w-0 flex-col">
             <span className="flex min-w-0 items-center gap-2">
               <span className="truncate text-text">{r.title}</span>
-              {r.title === active && <span className="flex-none rounded-full bg-raised px-2 py-0.5 text-[12px] text-text-body">open now</span>}
+              {r.title === active && <span className="flex-none rounded-full bg-raised px-2 py-0.5 text-[0.75rem] text-text-body">open now</span>}
             </span>
-            {meta && <span className="truncate text-[13px] text-muted">{meta}</span>}
+            {meta && <span className="truncate text-[0.8125rem] text-muted">{meta}</span>}
           </span>
         );
       },
@@ -124,14 +124,14 @@ export default function VaultsList({ level = 2 }: { level?: 1 | 2 }) {
   ];
 
   const total = storage.data && (
-    <span tabIndex={0} title={storageWhy} aria-describedby={why} className="text-[14px] text-muted underline decoration-dotted underline-offset-[3px]">
+    <span tabIndex={0} title={storageWhy} aria-describedby={why} className="text-[0.875rem] text-muted underline decoration-dotted underline-offset-[3px]">
       {`${storageText(Number(storage.data.used))} used · ${storage.data.limit == null ? "no limit" : `${storageText(Number(storage.data.limit))} limit`}`}
     </span>
   );
   const Heading = level === 1 ? "h1" : "h2";
   const toolbar = (
     <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <Heading className={level === 1 ? "text-[28px] leading-tight font-bold text-text" : "text-lg font-bold text-text"}>Your vaults</Heading>
+      <Heading className={level === 1 ? "text-[1.75rem] leading-tight font-bold text-text" : "text-lg font-bold text-text"}>Your vaults</Heading>
       {total}
       <span id={why} hidden>
         {storageWhy}

@@ -50,7 +50,7 @@ const toggleClass =
 const iconClass =
   "flex min-h-11 min-w-11 flex-none items-center justify-center rounded-[10px] text-text-body hover:bg-surface-2 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent";
 const fieldClass =
-  "h-11 flex-1 rounded-[10px] border border-line bg-bg px-3 font-mono text-[16px] text-text outline-none placeholder:text-dim focus:border-accent aria-invalid:border-warning [&::-webkit-search-cancel-button]:hidden";
+  "h-11 flex-1 rounded-[10px] border border-line bg-bg px-3 font-mono text-[max(1rem,16px)] text-text outline-none placeholder:text-dim focus:border-accent aria-invalid:border-warning [&::-webkit-search-cancel-button]:hidden";
 const textButtonClass =
   "min-h-11 flex-none rounded-[10px] border border-line bg-surface-2 px-3 text-sm text-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent";
 
@@ -261,7 +261,7 @@ export default function FindBar({
           enterKeyHint="next"
           className={`${fieldClass} min-w-0 basis-full @xl:basis-0`}
         />
-        <span data-testid="find-count" aria-hidden className="min-w-0 flex-1 truncate text-center font-mono text-[12px] text-muted @xl:min-w-[5.5rem] @xl:flex-none">
+        <span data-testid="find-count" aria-hidden className="min-w-0 flex-1 truncate text-center font-mono text-[0.75rem] text-muted @xl:min-w-[5.5rem] @xl:flex-none">
           {status}
         </span>
         <span role="status" aria-label="Matches" className="sr-only">

@@ -70,9 +70,9 @@ export default function MoveFilesDialog({ paths, onClose, onMoved }: { paths: st
         aria-modal="true"
         aria-labelledby={`${id}-title`}
         onSubmit={(e) => void submit(e)}
-        className="k-sheet flex w-full max-w-md flex-col gap-4 rounded-[16px] border border-line bg-surface p-[18px] pb-[max(18px,env(safe-area-inset-bottom))]"
+        className="k-sheet flex w-full max-w-md flex-col gap-4 rounded-[16px] border border-line bg-surface p-[1.125rem] pb-[max(18px,env(safe-area-inset-bottom))]"
       >
-        <h2 id={`${id}-title`} className="text-[20px] font-bold break-words text-text">
+        <h2 id={`${id}-title`} className="text-[1.25rem] font-bold break-words text-text">
           {done ? "Files moved" : `Move ${remaining.length} ${remaining.length === 1 ? "file" : "files"}`}
         </h2>
         {done ? (

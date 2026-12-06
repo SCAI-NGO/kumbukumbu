@@ -101,12 +101,12 @@ function ListCell({ items }: { items: readonly Cell[] }) {
   return (
     <span className="inline-flex flex-wrap gap-1" title={more > 0 ? items.map((c) => cellText(c)).join(", ") : undefined}>
       {shown.map((c, i) => (
-        <span key={i} className="rounded-[4px] bg-surface-2 px-1.5 py-0.5 text-[12px] text-text-body">
+        <span key={i} className="rounded-[4px] bg-surface-2 px-1.5 py-0.5 text-[0.75rem] text-text-body">
           {c.t === "link" || c.t === "file" ? <CellView cell={c} /> : cellText(c)}
         </span>
       ))}
       {more > 0 && (
-        <span className="px-1 py-0.5 text-[12px] text-muted">
+        <span className="px-1 py-0.5 text-[0.75rem] text-muted">
           +{more}
           <span className="sr-only"> more: {items.slice(LIST_CHIPS).map((c) => cellText(c)).join(", ")}</span>
         </span>

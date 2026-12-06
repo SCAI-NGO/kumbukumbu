@@ -73,7 +73,7 @@ export default function CalendarPage() {
         {/* Which calendar this is, above its week or month; the title wraps on a phone rather than losing its year. */}
         <div className="min-w-0 flex-1 px-2">
           {title !== vault && <p className="text-sm font-medium break-words text-muted">{vault}</p>}
-          <h1 className="text-[20px] leading-tight font-bold break-words text-text">{title}</h1>
+          <h1 className="text-[1.25rem] leading-tight font-bold break-words text-text">{title}</h1>
         </div>
       </header>
       <NeedsConnection sentence="The calendar needs a connection. It's back when you are.">

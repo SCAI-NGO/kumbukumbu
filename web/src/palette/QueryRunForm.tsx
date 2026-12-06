@@ -37,7 +37,7 @@ export default function QueryRunForm({ query, onRun }: { query: ListedQuery; onR
   };
   return (
     <section aria-label={`Run ${query.title}`} onKeyDown={onKeyDown} className="flex flex-col gap-1 px-3 py-2">
-      <h3 className="text-[15px] font-semibold text-text">{query.title}</h3>
+      <h3 className="text-[0.9375rem] font-semibold text-text">{query.title}</h3>
       <ParamForm
         params={params}
         values={values}

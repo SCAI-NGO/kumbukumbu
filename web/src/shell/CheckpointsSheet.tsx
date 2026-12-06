@@ -165,7 +165,7 @@ function ListStep({
             <li key={c.name} className="flex flex-col gap-1.5 rounded-[12px] border border-line bg-surface-2 px-3.5 py-2.5">
               <div className="flex items-baseline gap-2">
                 <span className="min-w-0 flex-1 truncate font-mono font-medium text-text">{c.name}</span>
-                <span className="flex-none text-[12px] text-dim">{ago(c.createdAt)}</span>
+                <span className="flex-none text-[0.75rem] text-dim">{ago(c.createdAt)}</span>
               </div>
               <p className="text-sm text-muted">
                 {c.scope} · {count(Number(c.notes), "note")}
@@ -247,7 +247,7 @@ function RestoreStep({ vault, checkpoint, onBack, onDone }: { vault: string; che
             <ul aria-label="What changes" className="flex max-h-60 flex-col gap-1 overflow-y-auto">
               {changes.map((c) => (
                 <li key={`${c.kind}-${c.path}`} className="text-sm">
-                  <span className="font-mono text-[12px] text-text">{shownPath(c.path)}</span> {changeText(c)}
+                  <span className="font-mono text-[0.75rem] text-text">{shownPath(c.path)}</span> {changeText(c)}
                 </li>
               ))}
             </ul>
@@ -259,7 +259,7 @@ function RestoreStep({ vault, checkpoint, onBack, onDone }: { vault: string; che
             {data.broken.length > 0 && (
               <div className="text-sm">
                 <p>{data.broken.length === 1 ? "Afterwards, this link outside would lead nowhere:" : "Afterwards, these links outside would lead nowhere:"}</p>
-                <ul className="mt-1 flex flex-col gap-0.5 font-mono text-[12px]">
+                <ul className="mt-1 flex flex-col gap-0.5 font-mono text-[0.75rem]">
                   {data.broken.map((b) => (
                     <li key={b}>{b}</li>
                   ))}

@@ -345,7 +345,7 @@ export default function Palette({
     if (entry === null)
       return (
         <li {...common} aria-label={searchLabel} className={box}>
-          <span className="flex min-w-0 flex-1 items-center gap-2 py-1 text-[15px] text-text">
+          <span className="flex min-w-0 flex-1 items-center gap-2 py-1 text-[0.9375rem] text-text">
             <Search size={16} strokeWidth={1.9} aria-hidden className="flex-none text-muted" />
             <span className="truncate">{searchLabel}</span>
           </span>
@@ -354,7 +354,7 @@ export default function Palette({
     if ("more" in entry)
       return (
         <li {...common} aria-label={`Show all ${entry.count}`} className={box}>
-          <span className="py-1 text-[14px] text-accent-text">Show all {entry.count}</span>
+          <span className="py-1 text-[0.875rem] text-accent-text">Show all {entry.count}</span>
         </li>
       );
     const row = entry;
@@ -362,8 +362,8 @@ export default function Palette({
     return (
       <li {...common} aria-label={row.place ? `${row.name}, ${row.place}` : row.name} aria-disabled={row.disabled} className={`${box} ${row.disabled ? "opacity-40" : ""}`}>
         <span className={`flex min-w-0 flex-1 ${desktop ? "items-baseline gap-3" : "flex-col py-1"}`}>
-          <span className={`min-w-0 truncate text-[15px] ${row.danger ? "text-danger" : "text-text"}`}>{row.name}</span>
-          <span className={`min-w-0 truncate font-mono text-[12px] text-dim ${desktop ? "ml-auto flex-none" : ""}`}>{row.place}</span>
+          <span className={`min-w-0 truncate text-[0.9375rem] ${row.danger ? "text-danger" : "text-text"}`}>{row.name}</span>
+          <span className={`min-w-0 truncate font-mono text-[0.75rem] text-dim ${desktop ? "ml-auto flex-none" : ""}`}>{row.place}</span>
         </span>
         {row.favourite && (
           <button
@@ -405,7 +405,7 @@ export default function Palette({
         {shownSections.map((sec) => (
           <li key={sec.heading} role="presentation">
             <ul role="group" aria-label={sec.heading}>
-              <li role="presentation" aria-hidden className="px-3 pt-2 pb-1 font-mono text-[11px] tracking-[0.08em] text-muted uppercase">
+              <li role="presentation" aria-hidden className="px-3 pt-2 pb-1 font-mono text-[0.6875rem] tracking-[0.08em] text-muted uppercase">
                 {sec.heading}
               </li>
               {sec.rows.map(option)}
@@ -427,7 +427,7 @@ export default function Palette({
           {crumbs.map((crumb, i) => (
             <Fragment key={crumb ? crumbLabel(crumb) : "queries"}>
               {i > 0 && (
-                <span aria-hidden className="text-[13px] text-dim">
+                <span aria-hidden className="text-[0.8125rem] text-dim">
                   ›
                 </span>
               )}
@@ -443,7 +443,7 @@ export default function Palette({
                   setPicked(null);
                   if (crumb) goTo(crumb);
                 }}
-                className="max-w-40 truncate rounded-[6px] bg-surface px-1.5 py-0.5 text-[13px] text-text-body"
+                className="max-w-40 truncate rounded-[6px] bg-surface px-1.5 py-0.5 text-[0.8125rem] text-text-body"
               >
                 {crumb ? crumbLabel(crumb) : "Queries"}
               </button>
@@ -468,7 +468,7 @@ export default function Palette({
           }}
           placeholder={queriesMode ? "Find a query to run" : "Commands, vaults, notes"}
           autoComplete="off"
-          className="h-9 min-w-24 flex-1 bg-transparent text-[16px] text-text outline-none placeholder:text-muted"
+          className="h-9 min-w-24 flex-1 bg-transparent text-[max(1rem,16px)] text-text outline-none placeholder:text-muted"
         />
       </div>
       {/* A star that could not be kept, until the next change. */}
@@ -480,7 +480,7 @@ export default function Palette({
     </>
   );
   const keys = (
-    <p aria-hidden className="flex flex-none flex-wrap gap-x-4 gap-y-1 border-t border-line px-4 py-2 font-mono text-[11px] text-dim">
+    <p aria-hidden className="flex flex-none flex-wrap gap-x-4 gap-y-1 border-t border-line px-4 py-2 font-mono text-[0.6875rem] text-dim">
       <span>↑↓ move</span>
       <span>↵ run</span>
       <span>Tab open level</span>
@@ -511,8 +511,8 @@ export default function Palette({
           </>
         ) : (
           <>
-            <div className="flex flex-none items-center justify-between py-1 pr-2 pl-[18px]">
-              <h2 className="text-[17px] font-bold text-text">Favourites and commands</h2>
+            <div className="flex flex-none items-center justify-between py-1 pr-2 pl-[1.125rem]">
+              <h2 className="text-[1.0625rem] font-bold text-text">Favourites and commands</h2>
               <button
                 type="button"
                 aria-label="Close"

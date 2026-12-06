@@ -57,7 +57,7 @@ export function GoneText({ movedTo }: { movedTo: string | null }) {
 
 /** A bar's buttons and the bar itself, also the publication's above the note. */
 export const barButtonClass = "h-11 flex-none rounded-[8px] px-2.5 font-medium text-accent-text focus-visible:outline-2 focus-visible:outline-accent";
-export const barClass = "flex min-h-11 flex-none flex-wrap items-center gap-x-1 border-b border-line bg-surface pr-1.5 pl-4 text-[13px] text-muted";
+export const barClass = "flex min-h-11 flex-none flex-wrap items-center gap-x-1 border-b border-line bg-surface pr-1.5 pl-4 text-[0.8125rem] text-muted";
 
 /**
  * "liz changed this note just now"; "You changed this note in Obsidian (Laptop) …" for a write by one of the user's

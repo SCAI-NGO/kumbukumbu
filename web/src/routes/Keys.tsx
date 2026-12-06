@@ -82,7 +82,7 @@ function itemOf(key: ApiKey, vaults: VaultView[] | undefined, actions: MenuItem[
     badge: (
       <>
         {key.kind === "device" && <span className={kindBadgeClass}>Obsidian device</span>}
-        <span className="flex-none font-mono text-[13px] text-muted">{key.prefix}…</span>
+        <span className="flex-none font-mono text-[0.8125rem] text-muted">{key.prefix}…</span>
       </>
     ),
     detail: <VaultDetail summary={summary} mixed={over ? null : mixedVault(vaults, Object.keys(key.vaults))} />,

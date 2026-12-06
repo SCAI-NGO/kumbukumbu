@@ -113,10 +113,10 @@ export default function Try() {
                 className={`flex min-w-0 flex-col gap-1.5 rounded-[12px] border p-3 ${i === 0 ? "border-text-body bg-raised" : "border-line"}`}
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate font-mono text-[15px] text-text">{h.skill.name}</span>
+                  <span className="min-w-0 flex-1 truncate font-mono text-[0.9375rem] text-text">{h.skill.name}</span>
                   {i === 0 && <StatusPill label="Would pick" tone="ok" />}
                 </div>
-                <p className="text-[13px] break-words text-text-body">{firstSentence(h.skill.description)}</p>
+                <p className="text-[0.8125rem] break-words text-text-body">{firstSentence(h.skill.description)}</p>
                 <div
                   role="meter"
                   aria-label="Score"
@@ -128,7 +128,7 @@ export default function Try() {
                 >
                   <div className={`h-full rounded-full ${i === 0 ? "bg-accent" : "bg-muted"}`} style={{ width: `${share}%` }} />
                 </div>
-                <p className="text-[13px] text-muted">{matched.length > 0 ? `matched: ${matched.join(", ")}` : "matched by its SKILL.md or by meaning"}</p>
+                <p className="text-[0.8125rem] text-muted">{matched.length > 0 ? `matched: ${matched.join(", ")}` : "matched by its SKILL.md or by meaning"}</p>
               </li>
             );
           })}

@@ -426,7 +426,7 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
             const header = table.rows[0].cells[c].trim();
             const unnamed = header === "" ? "Name the column to give it a format" : table.rows[0].cells.some((h, i) => i !== c && h.trim() === header) ? "Another column has this name" : null;
             return (
-              <div key={c} data-col={c} className="relative flex h-5 items-center gap-0.5 bg-surface-2 px-1 text-[11px] text-dim">
+              <div key={c} data-col={c} className="relative flex h-5 items-center gap-0.5 bg-surface-2 px-1 text-[0.6875rem] text-dim">
                 {c === 0 && <Station label="Insert column before A" place="left-0 top-1/2 -translate-x-1/2 -translate-y-1/2" onClick={() => commit(insertColumn(table, 0), cellSelector(0, 0))} />}
                 <button type="button" aria-label={`Move column ${name}`} title={`Move column ${name}`} data-move-col={c} onPointerDown={startDrag("col", c)} onKeyDown={onHandleKey("col", c)} className={`${control} cursor-grab touch-none`}>
                   <GripVertical size={12} aria-hidden />
@@ -461,7 +461,7 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
           })}
           {table.rows.map((row, r) => (
             <Fragment key={r}>
-              <div data-row={r} className="relative flex items-center gap-0.5 bg-surface-2 px-1 text-[11px] text-dim">
+              <div data-row={r} className="relative flex items-center gap-0.5 bg-surface-2 px-1 text-[0.6875rem] text-dim">
                 {r > 0 && (
                   <button type="button" aria-label={`Move row ${r + 1}`} title={`Move row ${r + 1}`} data-move-row={r} onPointerDown={startDrag("row", r)} onKeyDown={onHandleKey("row", r)} className={`${control} cursor-grab touch-none`}>
                     <GripVertical size={12} aria-hidden />
@@ -487,7 +487,7 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
                 const wrong = r > 0 && formula === undefined && !isRawValue(value.trim(), table.columns[c].format);
                 return (
                   <div key={c} data-highlight={header || undefined} className={`grid min-w-16 ${header ? "bg-accent/10 font-semibold text-text" : "bg-bg text-text-body"}`}>
-                    <span aria-hidden className="invisible col-start-1 row-start-1 whitespace-pre px-2 py-1 text-[16px] leading-normal">
+                    <span aria-hidden className="invisible col-start-1 row-start-1 whitespace-pre px-2 py-1 text-[max(1rem,16px)] leading-normal">
                       {shown}{" "}
                     </span>
                     <input
@@ -510,14 +510,14 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
                       }}
                       onKeyDown={onCellKey(r, c)}
                       onPaste={onPaste(r, c)}
-                      className={`col-start-1 row-start-1 w-full min-w-0 bg-transparent px-2 py-1 text-[16px] leading-normal caret-accent outline-none focus:outline-2 focus:-outline-offset-2 focus:outline-accent ${alignText[table.columns[c].align]} ${wrong ? "underline decoration-dotted underline-offset-4" : ""}`}
+                      className={`col-start-1 row-start-1 w-full min-w-0 bg-transparent px-2 py-1 text-[max(1rem,16px)] leading-normal caret-accent outline-none focus:outline-2 focus:-outline-offset-2 focus:outline-accent ${alignText[table.columns[c].align]} ${wrong ? "underline decoration-dotted underline-offset-4" : ""}`}
                     />
                   </div>
                 );
               })}
             </Fragment>
           ))}
-          <div className="flex items-center justify-center bg-surface-2 px-1 text-[11px] font-medium text-dim" title="Summary row">
+          <div className="flex items-center justify-center bg-surface-2 px-1 text-[0.6875rem] font-medium text-dim" title="Summary row">
             Σ
           </div>
           {table.columns.map((column, c) => {

@@ -314,7 +314,7 @@ export default function EditorToolbar({
         title={`Block type (${keysText(headingKeys(0))} … ${keysText(headingKeys(6))})`}
         items={headingItems}
         placement="below"
-        className={`${buttonClass} w-14 gap-0.5 font-mono text-[13px] font-semibold`}
+        className={`${buttonClass} w-14 gap-0.5 font-mono text-[0.8125rem] font-semibold`}
       >
         <span aria-hidden>{level === 0 ? "¶" : `H${level}`}</span>
         <ChevronDown size={13} aria-hidden />

@@ -126,7 +126,7 @@ export function SkillLinkReveal({ name, link, onDone }: { name: string; link: st
 
   return (
     <section aria-labelledby={`${id}-title`} className="flex flex-col gap-5">
-      <h2 id={`${id}-title`} className="text-[22px] font-bold break-words text-text">
+      <h2 id={`${id}-title`} className="text-[1.375rem] font-bold break-words text-text">
         “{name}” is shared
       </h2>
       <p className="text-text-body">This link is shown only now. Copy it and send it to whoever should have the skill.</p>

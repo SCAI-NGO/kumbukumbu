@@ -136,15 +136,15 @@ export function useLinkCompletion(path: string, textarea: RefObject<HTMLTextArea
               onClick={() => pick(option)}
               className={`flex min-h-11 cursor-pointer flex-col justify-center rounded-[8px] px-3 py-1 ${i === active ? "bg-accent/15" : ""}`}
             >
-              <span className="truncate text-[15px] text-text">{option.label}</span>
-              <span className="truncate font-mono text-[11px] text-dim">{option.detail}</span>
+              <span className="truncate text-[0.9375rem] text-text">{option.label}</span>
+              <span className="truncate font-mono text-[0.6875rem] text-dim">{option.detail}</span>
             </li>
           ))}
         </ul>
       )}
       {/* There while a link is typed, before its text, so a screen reader announces "Loading…" when it comes. */}
       {at && (
-        <p id="link-completion-status" role="status" className={waiting ? `${box} px-3 py-2 text-[15px] text-muted` : undefined}>
+        <p id="link-completion-status" role="status" className={waiting ? `${box} px-3 py-2 text-[0.9375rem] text-muted` : undefined}>
           {waiting ? "Loading…" : ""}
         </p>
       )}

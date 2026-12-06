@@ -31,7 +31,7 @@ export default function PropertyHint({ path, onMove, onWrite, said }: { path: st
         <p role="status">
           {"exists" in said ? (
             <>
-              <code className="rounded-[4px] bg-surface px-[5px] py-px font-mono text-[0.85em]">{said.exists}</code> is already in the properties: change it there.
+              <code className="rounded-[4px] bg-surface px-[0.3125rem] py-px font-mono text-[0.85em]">{said.exists}</code> is already in the properties: change it there.
             </>
           ) : "unreadable" in said ? (
             "The properties at the top can't be read here, so nothing was moved."

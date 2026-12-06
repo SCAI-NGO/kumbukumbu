@@ -24,8 +24,8 @@ export default function SearchResultCard({ result, onOpen }: { result: SearchRes
       className="flex min-h-11 w-full flex-col gap-1.5 rounded-[12px] border border-line bg-surface px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-accent"
     >
       <span className="truncate font-medium text-text">{titleOf(result.path)}</span>
-      <span className="truncate font-mono text-[12px] text-dim">{crumbOf(result.path)}</span>
-      {result.snippet && <span className="line-clamp-2 text-[14px] text-text-body">{plain(result.snippet)}</span>}
+      <span className="truncate font-mono text-[0.75rem] text-dim">{crumbOf(result.path)}</span>
+      {result.snippet && <span className="line-clamp-2 text-[0.875rem] text-text-body">{plain(result.snippet)}</span>}
       <span className="flex items-center gap-2.5">
         {pct !== null && (
           <>
@@ -39,10 +39,10 @@ export default function SearchResultCard({ result, onOpen }: { result: SearchRes
             >
               <span className="block h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
             </span>
-            <span className="flex-none font-mono text-[12px] text-muted">{pct}%</span>
+            <span className="flex-none font-mono text-[0.75rem] text-muted">{pct}%</span>
           </>
         )}
-        <span className={`flex-none rounded-full bg-surface-2 px-2 py-0.5 font-mono text-[11px] text-accent-text`}>{result.reason}</span>
+        <span className={`flex-none rounded-full bg-surface-2 px-2 py-0.5 font-mono text-[0.6875rem] text-accent-text`}>{result.reason}</span>
       </span>
     </button>
   );

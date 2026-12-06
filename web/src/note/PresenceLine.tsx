@@ -24,7 +24,7 @@ export default function PresenceLine({ path }: { path: string }) {
   const text = presenceText(editors ?? []);
   if (!text) return null;
   return (
-    <p role="status" aria-label="Editing now" className="flex min-h-9 flex-none items-center gap-2 border-b border-line bg-surface px-4 text-[13px] text-muted">
+    <p role="status" aria-label="Editing now" className="flex min-h-9 flex-none items-center gap-2 border-b border-line bg-surface px-4 text-[0.8125rem] text-muted">
       <span aria-hidden className="size-2 flex-none rounded-full bg-accent" />
       <span className="min-w-0 truncate">{text}</span>
     </p>

@@ -28,13 +28,13 @@ export default function ModeToggle({ writable, refusal }: { writable: boolean; r
   const current = useEditor((s) => s.mode);
   const endWrite = useEditor((s) => s.endWrite);
   return (
-    <div role="group" aria-label="Editor mode" className="relative flex flex-none gap-0.5 rounded-[12px] border border-line bg-surface p-[3px]">
+    <div role="group" aria-label="Editor mode" className="relative flex flex-none gap-0.5 rounded-[12px] border border-line bg-surface p-[0.1875rem]">
       <input
         id={standInId}
         aria-label="Markdown source, opening"
         tabIndex={-1}
         data-stand-in
-        className="pointer-events-none absolute size-px text-[16px] opacity-0"
+        className="pointer-events-none absolute size-px text-[max(1rem,16px)] opacity-0"
       />
       {modes.map(({ mode, label, icon: Icon }) => (
         <button

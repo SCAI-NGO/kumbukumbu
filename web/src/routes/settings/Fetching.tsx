@@ -141,7 +141,7 @@ export default function Fetching() {
       title="Fetching from the web"
       aside={
         <>
-          <span className="rounded-full bg-raised px-2.5 py-0.5 text-[12px] font-medium text-text-body">Preview</span>
+          <span className="rounded-full bg-raised px-2.5 py-0.5 text-[0.75rem] font-medium text-text-body">Preview</span>
           <a
             href="https://github.com/SCAI-NGO/kumbukumbu/issues"
             target="_blank"
@@ -355,7 +355,7 @@ function siteItem(site: FetchSiteView, onEdit: () => void, onRemove: () => void)
           <StatusPill label="No key" tone="neutral" />
         ) : (
           site.headers.map((h) => (
-            <span key={h.id} className="rounded-full bg-raised px-2.5 py-0.5 font-mono text-[12px] text-text-body">
+            <span key={h.id} className="rounded-full bg-raised px-2.5 py-0.5 font-mono text-[0.75rem] text-text-body">
               {h.prefix || h.name} <Masked lastFour={h.lastFour} glyph="…" />
             </span>
           ))

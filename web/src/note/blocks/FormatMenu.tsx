@@ -12,7 +12,7 @@ const kinds: { kind: Format["kind"]; label: string }[] = [
   { kind: "date", label: "Date" },
 ];
 
-const field = "h-9 rounded-[8px] border border-line bg-surface-2 px-2 text-[16px] text-text focus:border-accent focus:outline-none";
+const field = "h-9 rounded-[8px] border border-line bg-surface-2 px-2 text-[max(1rem,16px)] text-text focus:border-accent focus:outline-none";
 
 /** A column's format (block editors spec §4.7): its kind, the decimals and the currency's code; Set format sets it, Escape keeps it as it was. */
 export default function FormatMenu({ column, entry, onDone, onClose }: { column: string; entry: string; onDone(entry: string): void; onClose(): void }) {

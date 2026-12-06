@@ -15,7 +15,7 @@ export function TagFilterChip({ tag, onClear }: { tag: string; onClear(): void }
         type="button"
         aria-label={`Remove the tag filter #${tag}`}
         onClick={onClear}
-        className="flex min-h-11 max-w-full items-center gap-1.5 rounded-full border border-accent bg-surface-2 pr-3 pl-3.5 font-mono text-[14px] text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
+        className="flex min-h-11 max-w-full items-center gap-1.5 rounded-full border border-accent bg-surface-2 pr-3 pl-3.5 font-mono text-[0.875rem] text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
       >
         <span className="truncate">#{tag}</span>
         <X size={16} strokeWidth={2} aria-hidden className="flex-none" />
@@ -41,17 +41,17 @@ export function TagList({ prefix = "", onPick }: { prefix?: string; onPick(tag: 
   const shown = all ? matching : matching.slice(0, SHOWN);
   return (
     <section aria-label="Tags" className="mt-5 flex flex-col gap-2">
-      <h3 className="text-[15px] font-bold text-text">Tags</h3>
+      <h3 className="text-[0.9375rem] font-bold text-text">Tags</h3>
       <ul className="flex flex-wrap gap-2">
         {shown.map((t) => (
           <li key={t.tag}>
             <button
               type="button"
               onClick={() => onPick(t.tag)}
-              className="flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 font-mono text-[14px] text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
+              className="flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 font-mono text-[0.875rem] text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
             >
               #{t.tag}
-              <span className="text-[12px] text-muted">{t.count}</span>
+              <span className="text-[0.75rem] text-muted">{t.count}</span>
             </button>
           </li>
         ))}
@@ -82,8 +82,8 @@ export function TaggedNotes({ tag, onOpen }: { tag: string; onOpen(path: string,
             className="flex min-h-11 w-full flex-col gap-1 rounded-[12px] border border-line bg-surface px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-accent"
           >
             <span className="truncate font-medium text-text">{titleOf(l.path)}</span>
-            <span className="truncate font-mono text-[12px] text-dim">{crumbOf(l.path)}</span>
-            <span className="line-clamp-2 text-[14px] text-text-body">{l.text.trim()}</span>
+            <span className="truncate font-mono text-[0.75rem] text-dim">{crumbOf(l.path)}</span>
+            <span className="line-clamp-2 text-[0.875rem] text-text-body">{l.text.trim()}</span>
           </button>
         </li>
       ))}

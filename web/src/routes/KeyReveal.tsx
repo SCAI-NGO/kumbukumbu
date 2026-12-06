@@ -35,7 +35,7 @@ export default function KeyReveal({ name, value, onDone }: { name: string; value
 
   return (
     <section aria-labelledby={`${id}-title`} className="flex flex-col gap-5">
-      <h2 id={`${id}-title`} className="text-[22px] font-bold text-text">
+      <h2 id={`${id}-title`} className="text-[1.375rem] font-bold text-text">
         Your new key “{name}”
       </h2>
       <p className="text-text-body">This is shown only now. Copy the key, or the line for Claude Code, and keep it somewhere safe.</p>

@@ -13,7 +13,7 @@ function Plain({ text }: { text: string }) {
     <>
       {text.split("`").map((part, i) =>
         i % 2 === 1 ? (
-          <code key={i} className="rounded-[4px] bg-surface-2 px-1 font-mono text-[13px] text-text">
+          <code key={i} className="rounded-[4px] bg-surface-2 px-1 font-mono text-[0.8125rem] text-text">
             {part}
           </code>
         ) : (
@@ -42,7 +42,7 @@ export default function CouldntRead({ notes, canWrite }: { notes: CouldntReadVie
   if (notes.length === 0) return null;
   return (
     <section id="couldnt-read" aria-labelledby="couldnt-read-heading" className="mx-auto mt-8 flex max-w-3xl flex-col gap-2">
-      <h2 id="couldnt-read-heading" className="text-[15px] font-bold text-text">
+      <h2 id="couldnt-read-heading" className="text-[0.9375rem] font-bold text-text">
         Dates I couldn't read
       </h2>
       <ul className="flex flex-col gap-1">

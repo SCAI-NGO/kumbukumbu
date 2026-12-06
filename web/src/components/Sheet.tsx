@@ -31,7 +31,7 @@ function SheetInPlace({ title, onBack, backLabel, children }: { title: string; o
           >
             <ArrowLeft size={20} aria-hidden />
           </button>
-          <h3 id={`${id}-title`} className="min-w-0 flex-1 truncate text-[17px] font-bold text-text">
+          <h3 id={`${id}-title`} className="min-w-0 flex-1 truncate text-[1.0625rem] font-bold text-text">
             {title}
           </h3>
         </div>
@@ -53,7 +53,7 @@ function SheetDialog({ title, onClose, onBack, backLabel, children }: { title: s
         aria-labelledby={`${id}-title`}
         className="k-sheet flex max-h-[85dvh] w-full max-w-xl flex-col rounded-t-[16px] border border-line bg-surface pb-[max(16px,env(safe-area-inset-bottom))] sm:rounded-[16px]"
       >
-        <div className="flex flex-none items-center gap-1 py-2 pr-2 pl-[18px]">
+        <div className="flex flex-none items-center gap-1 py-2 pr-2 pl-[1.125rem]">
           {onBack && (
             <button
               type="button"
@@ -64,7 +64,7 @@ function SheetDialog({ title, onClose, onBack, backLabel, children }: { title: s
               <ArrowLeft size={20} aria-hidden />
             </button>
           )}
-          <h2 id={`${id}-title`} tabIndex={-1} data-autofocus className="min-w-0 flex-1 truncate text-[20px] font-bold text-text focus:outline-none">
+          <h2 id={`${id}-title`} tabIndex={-1} data-autofocus className="min-w-0 flex-1 truncate text-[1.25rem] font-bold text-text focus:outline-none">
             {title}
           </h2>
           <button
@@ -76,7 +76,7 @@ function SheetDialog({ title, onClose, onBack, backLabel, children }: { title: s
             <X size={22} aria-hidden />
           </button>
         </div>
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-[18px] pb-1">{children}</div>
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-[1.125rem] pb-1">{children}</div>
       </div>
     </div>
   );

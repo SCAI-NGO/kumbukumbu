@@ -125,7 +125,7 @@ function Field({ param, values, errors, highlight, onChange, onLeave }: ParamFor
                 type="button"
                 aria-pressed={on}
                 onClick={() => change(on ? given.filter((g) => g !== o) : [...given, o], "commit")}
-                className={`min-h-9 rounded-full border px-3 text-[13px] focus-visible:outline-2 focus-visible:outline-accent ${on ? "border-accent bg-accent/15 text-accent-text" : "border-line text-text-body"}`}
+                className={`min-h-9 rounded-full border px-3 text-[0.8125rem] focus-visible:outline-2 focus-visible:outline-accent ${on ? "border-accent bg-accent/15 text-accent-text" : "border-line text-text-body"}`}
               >
                 {o}
               </button>
@@ -139,24 +139,24 @@ function Field({ param, values, errors, highlight, onChange, onLeave }: ParamFor
   return (
     <div className={`flex flex-col gap-1 rounded-[10px] ${highlight === param.name ? "-m-1.5 p-1.5 ring-2 ring-accent" : ""}`}>
       {group ? (
-        <span id={`${id}-label`} className="flex items-baseline gap-2 font-mono text-[13px] text-text">
+        <span id={`${id}-label`} className="flex items-baseline gap-2 font-mono text-[0.8125rem] text-text">
           {param.name}
-          {param.required && <span className="font-sans text-[12px] text-muted">Required</span>}
+          {param.required && <span className="font-sans text-[0.75rem] text-muted">Required</span>}
         </span>
       ) : (
-        <label id={`${id}-label`} htmlFor={id} className="flex items-baseline gap-2 font-mono text-[13px] text-text">
+        <label id={`${id}-label`} htmlFor={id} className="flex items-baseline gap-2 font-mono text-[0.8125rem] text-text">
           {param.name}
-          {param.required && <span className="font-sans text-[12px] text-muted">Required</span>}
+          {param.required && <span className="font-sans text-[0.75rem] text-muted">Required</span>}
         </label>
       )}
       {control}
       {param.description !== null && (
-        <span id={`${id}-desc`} className="max-w-64 text-[12px] text-muted">
+        <span id={`${id}-desc`} className="max-w-64 text-[0.75rem] text-muted">
           {param.description}
         </span>
       )}
       {error && (
-        <span id={`${id}-err`} className="max-w-64 text-[12px] text-warning">
+        <span id={`${id}-err`} className="max-w-64 text-[0.75rem] text-warning">
           {error}
         </span>
       )}
@@ -191,7 +191,7 @@ function Segmented({ id, param, value, onPick, a11y }: { id: string; param: Quer
           tabIndex={i === current ? 0 : -1}
           onClick={() => onPick(c.v)}
           onKeyDown={(e) => onKey(e, i)}
-          className={`min-h-9 rounded-[6px] px-3 text-[13px] focus-visible:outline-2 focus-visible:outline-accent ${i === current ? "bg-surface-2 font-medium text-text" : "text-muted"}`}
+          className={`min-h-9 rounded-[6px] px-3 text-[0.8125rem] focus-visible:outline-2 focus-visible:outline-accent ${i === current ? "bg-surface-2 font-medium text-text" : "text-muted"}`}
         >
           {c.label}
         </button>
@@ -206,7 +206,7 @@ function ChipInput({ id, values, onChange, onLeave, a11y }: { id: string; values
   return (
     <div data-chip-input className={`${field} flex w-64 flex-wrap items-center gap-1 py-1`}>
       {values.map((v, i) => (
-        <span key={`${v}-${i}`} className="inline-flex items-center gap-0.5 rounded-[4px] bg-surface-2 py-0.5 pr-0.5 pl-1.5 text-[12px] text-text-body">
+        <span key={`${v}-${i}`} className="inline-flex items-center gap-0.5 rounded-[4px] bg-surface-2 py-0.5 pr-0.5 pl-1.5 text-[0.75rem] text-text-body">
           {v}
           <button type="button" aria-label={`Remove ${v}`} onClick={() => onChange(values.filter((_, j) => j !== i))} className="inline-flex size-5 items-center justify-center rounded-[4px] text-muted focus-visible:outline-2 focus-visible:outline-accent">
             <X size={12} aria-hidden />

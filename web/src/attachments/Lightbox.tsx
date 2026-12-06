@@ -29,8 +29,8 @@ const HistorySheet = lazy(() => import("../note/HistorySheet"));
 // picture sits on an opaque surface, so a light screenshot or a PDF page behind it can't wash it out.
 const controlClass =
   "flex size-11 flex-none items-center justify-center rounded-[10px] bg-[#232328cc] text-[#d9d6cf] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-[#f0a848]";
-const badgeClass = "rounded-[6px] bg-[#232328] px-2 py-0.5 font-mono text-[12px] text-[#f0a848]";
-const pillClass = "rounded-full bg-[#232328] px-2.5 py-0.5 text-[12px] text-[#eceae4]";
+const badgeClass = "rounded-[6px] bg-[#232328] px-2 py-0.5 font-mono text-[0.75rem] text-[#f0a848]";
+const pillClass = "rounded-full bg-[#232328] px-2.5 py-0.5 text-[0.75rem] text-[#eceae4]";
 
 /** The router state as the lightbox keeps it: `back` once it knows whether closing goes back to its opener. */
 type State = LightboxState & { back?: boolean };
@@ -222,7 +222,7 @@ export default function Lightbox() {
           <button ref={closeButton} type="button" aria-label="Close" onClick={close} className={controlClass}>
             <X size={20} aria-hidden />
           </button>
-          <h1 className="min-w-0 flex-1 truncate text-[15px] font-medium" title={path}>
+          <h1 className="min-w-0 flex-1 truncate text-[0.9375rem] font-medium" title={path}>
             {name}
           </h1>
           <button type="button" aria-label="Info" aria-expanded={showInfo} onClick={() => setShowInfo(!showInfo)} className={controlClass}>
@@ -244,7 +244,7 @@ export default function Lightbox() {
           )}
         </div>
         {showInfo && (
-          <div className="pointer-events-auto ml-auto w-full max-w-xs rounded-[12px] bg-[#1a1a1e] p-3 text-[13px]">
+          <div className="pointer-events-auto ml-auto w-full max-w-xs rounded-[12px] bg-[#1a1a1e] p-3 text-[0.8125rem]">
             <dl aria-label="Info" className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
               <InfoRow label="Folder">{folderOf(path).slice(1).split("/").join(" / ")}</InfoRow>
               {extent && <InfoRow label={kind === "pdf" ? "Pages" : "Dimensions"}>{extent}</InfoRow>}
@@ -365,9 +365,9 @@ function FileCard({ name, size, note = noPreviewText, onDownload }: { name: stri
   return (
     <section aria-label={name} className="absolute inset-x-6 top-1/2 mx-auto flex max-w-xs -translate-y-1/2 flex-col items-center gap-2 text-center">
       <FileIcon size={48} strokeWidth={1.5} aria-hidden className="text-[#a09d96]" />
-      <p className="max-w-full text-[15px] font-medium [overflow-wrap:anywhere]">{name}</p>
-      {size !== undefined && <p className="text-[13px] text-[#a09d96]">{sizeText(size)}</p>}
-      <p className="text-[13px] text-[#a09d96]">{note}</p>
+      <p className="max-w-full text-[0.9375rem] font-medium [overflow-wrap:anywhere]">{name}</p>
+      {size !== undefined && <p className="text-[0.8125rem] text-[#a09d96]">{sizeText(size)}</p>}
+      <p className="text-[0.8125rem] text-[#a09d96]">{note}</p>
       <button
         type="button"
         onClick={onDownload}

@@ -82,7 +82,7 @@ function itemOf(share: DavShare, vaults: VaultView[] | undefined, actions: MenuI
   return {
     id: share.id,
     title: share.label,
-    badge: <span className="flex-none break-all font-mono text-[13px] text-muted">{share.username}</span>,
+    badge: <span className="flex-none break-all font-mono text-[0.8125rem] text-muted">{share.username}</span>,
     detail: (
       <>
         <p>{summary}</p>

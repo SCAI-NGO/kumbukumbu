@@ -47,7 +47,7 @@ export function changeItems(rows: readonly RecentItem[], { href, go, vaultChip }
         item.flag || vaultChip ? (
           <span className="flex flex-none items-center gap-2">
             <FlagIcon flag={item.flag} size={14} />
-            {vaultChip && <span className="rounded-full border border-line px-2 py-0.5 text-[12px] text-text-body">{item.vault}</span>}
+            {vaultChip && <span className="rounded-full border border-line px-2 py-0.5 text-[0.75rem] text-text-body">{item.vault}</span>}
           </span>
         ) : undefined,
       primaryAction: { label: "Open", onSelect: () => (kind === "note" ? go(href(item.path)) : go(viewUrl(item.path), { paths: attachments })) },

@@ -81,8 +81,8 @@ function Table({ item, n }: { item: Extract<OutputItem, { kind: "table" }>; n: n
   return (
     <div className="my-2">
       <div className="overflow-x-auto">
-        <table className="border-collapse font-mono text-[12.5px] [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-0.5 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-0.5 [&_th]:text-left">
-          <caption className="pb-1 text-left font-sans text-[13px] text-muted">{`Table ${n} of the block, ${count.format(item.total)} ${item.total === 1 ? "row" : "rows"}`}</caption>
+        <table className="border-collapse font-mono text-[0.78125rem] [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-0.5 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-0.5 [&_th]:text-left">
+          <caption className="pb-1 text-left font-sans text-[0.8125rem] text-muted">{`Table ${n} of the block, ${count.format(item.total)} ${item.total === 1 ? "row" : "rows"}`}</caption>
           <thead>
             <tr>
               {columns.map((c, i) => (
@@ -111,7 +111,7 @@ function Table({ item, n }: { item: Extract<OutputItem, { kind: "table" }>; n: n
           </tbody>
         </table>
       </div>
-      {cut.length > 0 && <p className="mt-1 text-[13px] text-muted">{`Showing ${cut.join(" and ")}`}</p>}
+      {cut.length > 0 && <p className="mt-1 text-[0.8125rem] text-muted">{`Showing ${cut.join(" and ")}`}</p>}
     </div>
   );
 }
@@ -126,14 +126,14 @@ function Figure({ item }: { item: Extract<OutputItem, { kind: "figure" }> }) {
   return (
     <figure aria-labelledby={caption} className="my-2">
       <img src={item.url} alt="" className="h-auto max-w-full rounded-[6px] bg-white" />
-      <figcaption id={caption} className="mt-1 text-[13px] text-muted">
+      <figcaption id={caption} className="mt-1 text-[0.8125rem] text-muted">
         {item.alt}
       </figcaption>
     </figure>
   );
 }
 
-const preClass = "my-1 overflow-x-auto font-mono text-[12.5px] leading-[1.6] whitespace-pre-wrap break-words";
+const preClass = "my-1 overflow-x-auto font-mono text-[0.78125rem] leading-[1.6] whitespace-pre-wrap break-words";
 
 /** The output of a run, in the order it came. */
 export function PythonOutput({ items }: { items: OutputItem[] }) {

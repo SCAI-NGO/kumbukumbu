@@ -72,7 +72,7 @@ export default function WeekList(props: { week: WeekView; today: string; actions
                   id={`${id}-${i}`}
                   aria-label={dayLabel(d.day, d.entries)}
                   aria-current={isToday ? "date" : undefined}
-                  className={`min-w-0 flex-1 px-1 text-[15px] font-bold ${isToday ? "text-accent-text" : "text-text"}`}
+                  className={`min-w-0 flex-1 px-1 text-[0.9375rem] font-bold ${isToday ? "text-accent-text" : "text-text"}`}
                 >
                   {heading}
                 </h2>

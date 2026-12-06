@@ -18,7 +18,7 @@ export default function ConnectorReveal({ connection, onDone }: { connection: Co
 
   return (
     <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-5">
-      <h2 id={`${id}-title`} className="text-[22px] font-bold break-words text-text">
+      <h2 id={`${id}-title`} className="text-[1.375rem] font-bold break-words text-text">
         Connect “{connection.name}”
       </h2>
 

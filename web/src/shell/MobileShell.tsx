@@ -105,11 +105,11 @@ function VaultOverview({ onNewVault }: { onNewVault(): void }) {
   };
 
   if (vaults.isPending) return <div className="flex-1" />;
-  if (vaults.isError) return <p className="flex-1 p-[22px] text-text-body">{errorText(vaults.error)}</p>;
+  if (vaults.isError) return <p className="flex-1 p-[1.375rem] text-text-body">{errorText(vaults.error)}</p>;
   if (vaults.data.length === 0) {
     return (
-      <div className="flex flex-1 flex-col justify-center gap-4 px-[22px]">
-        <h1 className="text-[28px] leading-tight font-bold text-text">No vault yet</h1>
+      <div className="flex flex-1 flex-col justify-center gap-4 px-[1.375rem]">
+        <h1 className="text-[1.75rem] leading-tight font-bold text-text">No vault yet</h1>
         <p className="text-text-body">A vault holds your notes, and agents get their keys to it. Start with one.</p>
         <button type="button" onClick={onNewVault} className={primaryButtonClass}>
           Create your first vault
@@ -122,7 +122,7 @@ function VaultOverview({ onNewVault }: { onNewVault(): void }) {
   const kept = vaults.data.filter((v) => v.fromCopy);
   if (kept.length === 0)
     return (
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-[22px] pt-[22px] pb-7">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-[1.375rem] pt-[1.375rem] pb-7">
         {notice && (
           <p role="status" className="text-text-body">
             {notice}
@@ -132,8 +132,8 @@ function VaultOverview({ onNewVault }: { onNewVault(): void }) {
       </div>
     );
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-[22px] pt-[22px] pb-7">
-      <h1 className="text-[28px] leading-tight font-bold text-text">On this device</h1>
+    <div className="min-h-0 flex-1 overflow-y-auto px-[1.375rem] pt-[1.375rem] pb-7">
+      <h1 className="text-[1.75rem] leading-tight font-bold text-text">On this device</h1>
       {notice && (
         <p role="status" className="mt-2 text-text-body">
           {notice}
@@ -151,7 +151,7 @@ function VaultOverview({ onNewVault }: { onNewVault(): void }) {
               }`}
             >
               <span className="truncate font-medium">{v.name}</span>
-              <span className="flex-none font-mono text-[12px] text-dim">{v.level === "read" ? "Read only" : null}</span>
+              <span className="flex-none font-mono text-[0.75rem] text-dim">{v.level === "read" ? "Read only" : null}</span>
             </button>
           </li>
         ))}

@@ -130,7 +130,7 @@ export function NoteBaseBlock({ index, offset }: { index: number; offset: number
       {index === 0 && shape.isQuery && shape.params.length > 0 && (
         <>
           <ParamForm params={shape.params} values={form.values} errors={form.errors} highlight={form.highlight} onChange={form.onChange} onLeave={form.onLeave} />
-          {form.ignored.length > 0 && <p className="-mt-1 mb-2 text-[13px] text-muted">Ignored from the link: {form.ignored.join(", ")}</p>}
+          {form.ignored.length > 0 && <p className="-mt-1 mb-2 text-[0.8125rem] text-muted">Ignored from the link: {form.ignored.join(", ")}</p>}
         </>
       )}
       {seen ? (

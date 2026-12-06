@@ -27,7 +27,7 @@ export default function QueryInfo(props: { params: readonly QueryParam[]; compac
         aria-controls={id}
         onClick={() => setOpen((o) => !o)}
         onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
-        className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-line px-2.5 text-[13px] text-text-body focus-visible:outline-2 focus-visible:outline-accent"
+        className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-line px-2.5 text-[0.8125rem] text-text-body focus-visible:outline-2 focus-visible:outline-accent"
       >
         <Table size={14} aria-hidden className="text-accent" />
         {label}
@@ -43,15 +43,15 @@ export default function QueryInfo(props: { params: readonly QueryParam[]; compac
                 const facts = [p.type, p.required ? "required" : fallback !== null ? `default ${fallback.join(", ") || "empty"}` : "optional", p.options.length > 0 && `one of ${p.options.join(", ")}`].filter(Boolean);
                 return (
                   <div key={p.name}>
-                    <dt className="font-mono text-[13px] text-text">{p.name}</dt>
-                    <dd className="text-[13px] text-muted">{facts.join(" · ")}</dd>
-                    {p.description !== null && <dd className="text-[13px] text-text-body">{p.description}</dd>}
+                    <dt className="font-mono text-[0.8125rem] text-text">{p.name}</dt>
+                    <dd className="text-[0.8125rem] text-muted">{facts.join(" · ")}</dd>
+                    {p.description !== null && <dd className="text-[0.8125rem] text-text-body">{p.description}</dd>}
                   </div>
                 );
               })}
             </dl>
           )}
-          {props.usedIn != null && <p className="mt-2.5 text-[13px] text-muted">Used in {plural(props.usedIn, "note")}</p>}
+          {props.usedIn != null && <p className="mt-2.5 text-[0.8125rem] text-muted">Used in {plural(props.usedIn, "note")}</p>}
           {(props.onEdit || props.onEditQuery) && (
             <div className="mt-3 flex flex-wrap gap-2">
               {props.onEditQuery && (

@@ -56,16 +56,16 @@ export default function Lane(props: {
           {...drop}
           className="hidden h-full flex-col items-center gap-2 rounded-[12px] border border-line bg-surface py-3 text-text-body focus-visible:outline-2 focus-visible:outline-accent lg:flex"
         >
-          <span className="font-mono text-[11px] text-dim">{count}</span>
+          <span className="font-mono text-[0.6875rem] text-dim">{count}</span>
           <span className="font-medium [writing-mode:vertical-rl]">{column.name}</span>
         </button>
       )}
       <div className={`flex min-h-0 flex-1 flex-col gap-2 ${collapsed ? "lg:hidden" : ""}`}>
         <div className="flex min-h-11 flex-none items-center gap-2">
-          <h2 id={`${id}-name`} className="min-w-0 flex-1 truncate text-[17px] font-bold text-text">
+          <h2 id={`${id}-name`} className="min-w-0 flex-1 truncate text-[1.0625rem] font-bold text-text">
             {column.name}
           </h2>
-          <span className="font-mono text-[12px] text-dim">
+          <span className="font-mono text-[0.75rem] text-dim">
             {count}
             <span className="sr-only">{count === 1 ? " card" : " cards"}</span>
           </span>

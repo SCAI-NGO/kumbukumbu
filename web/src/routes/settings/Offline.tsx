@@ -115,8 +115,8 @@ function OverviewTab({ mirror }: { mirror: SealedMirror | null }) {
       <ul aria-label="This device at a glance" className={`grid grid-cols-1 gap-3 ${tiles.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
         {tiles.map(([label, value]) => (
           <li key={label} className="flex flex-col gap-1 rounded-[12px] border border-line bg-surface p-4">
-            <span className="font-mono text-[11px] tracking-[0.08em] text-muted uppercase">{label}</span>
-            <span className="text-[20px] font-medium text-text">{value}</span>
+            <span className="font-mono text-[0.6875rem] tracking-[0.08em] text-muted uppercase">{label}</span>
+            <span className="text-[1.25rem] font-medium text-text">{value}</span>
           </li>
         ))}
       </ul>

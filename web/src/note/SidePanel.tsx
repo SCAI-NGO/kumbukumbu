@@ -54,7 +54,7 @@ export default function SidePanel({
   };
 
   return (
-    <aside id={sidePanelId} aria-label="Side panel" hidden={hidden} className="flex w-[300px] flex-none flex-col border-l border-line bg-surface">
+    <aside id={sidePanelId} aria-label="Side panel" hidden={hidden} className="flex w-[18.75rem] flex-none flex-col border-l border-line bg-surface">
       <div role="tablist" onKeyDown={onKeyDown} className="m-3 flex flex-none gap-1 rounded-[12px] border border-line p-1">
         {tabs.map((t) => (
           <button
@@ -77,7 +77,7 @@ export default function SidePanel({
       </div>
       <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-tab-${tab}`} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         {tab === "links" ? (
-          <div className="px-[18px] pb-4">
+          <div className="px-[1.125rem] pb-4">
             <BacklinksList path={path} panel />
           </div>
         ) : (

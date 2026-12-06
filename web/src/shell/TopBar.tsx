@@ -87,7 +87,7 @@ export default function TopBar({
         onClick={openTree}
         className="flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center text-left focus-visible:outline-2 focus-visible:outline-accent"
       >
-        <span className="max-w-full truncate font-mono text-[11px] text-dim">{path ? crumbOf(path) : "Kumbu²"}</span>
+        <span className="max-w-full truncate font-mono text-[0.6875rem] text-dim">{path ? crumbOf(path) : "Kumbu²"}</span>
         <span className="max-w-full truncate font-medium text-text">{path ? titleOf(path) : "Vaults"}</span>
       </button>
       {/* Favourites are what the palette shows first. */}

@@ -12,7 +12,7 @@ import CheckpointNote from "../note/CheckpointNote";
 import { rows } from "../shell/TreeDrawer";
 
 const linkClass =
-  "flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-[8px] pr-2.5 text-[15px] text-text-body focus-visible:outline-2 focus-visible:outline-accent";
+  "flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-[8px] pr-2.5 text-[0.9375rem] text-text-body focus-visible:outline-2 focus-visible:outline-accent";
 
 /**
  * A vault as a checkpoint held it, read-only by construction: this page mounts neither the shell, the editor nor
@@ -86,7 +86,7 @@ export default function Checkpoint() {
             <Link to={checkpointUrl(vault, name)} className="flex-none text-accent-text underline underline-offset-[3px]">
               All notes in this checkpoint
             </Link>
-            <span className="min-w-0 truncate font-mono text-[12px] text-muted">{crumbOf(path)}</span>
+            <span className="min-w-0 truncate font-mono text-[0.75rem] text-muted">{crumbOf(path)}</span>
           </div>
           <CheckpointNote key={`${name}/${path}`} vault={vault} name={name} createdAt={tree.data.checkpoint.createdAt} path={path} />
         </>
@@ -104,7 +104,7 @@ function FileLink({ root, vault, name, path }: { root: TreeFolder; vault: string
       to={kind === "note" ? checkpointUrl(vault, name, path) : viewUrl(path, { checkpoint: name })}
       state={kind === "note" ? undefined : ({ paths: attachments } satisfies LightboxState)}
       data-file-kind={kind}
-      className={`${linkClass} pl-[22px]`}
+      className={`${linkClass} pl-[1.375rem]`}
     >
       <Icon size={18} strokeWidth={1.8} aria-hidden className="flex-none" />
       <span className="min-w-0 flex-1 truncate">{titleOf(path)}</span>

@@ -59,7 +59,7 @@ export default function ActivityChart({ days }: { days: ActivityDay[] }) {
 
   return (
     <figure className="flex flex-col gap-3">
-      <ul aria-label="Legend" className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-text-body">
+      <ul aria-label="Legend" className="flex flex-wrap gap-x-4 gap-y-1 text-[0.8125rem] text-text-body">
         {series.map((s) => (
           <li key={s.key} className="flex items-center gap-2">
             <span aria-hidden className="inline-block size-3 rounded-[3px]" style={{ background: s.colour }} />
@@ -68,11 +68,11 @@ export default function ActivityChart({ days }: { days: ActivityDay[] }) {
           </li>
         ))}
       </ul>
-      <p aria-live="polite" className="min-h-5 text-[13px] text-text">
+      <p aria-live="polite" className="min-h-5 text-[0.8125rem] text-text">
         {shown ? summary(shown) : ""}
       </p>
       <div className="flex gap-2">
-        <div aria-hidden className="flex flex-col justify-between pb-5 text-right font-mono text-[11px] text-muted" style={{ height: plotHeight + 20 }}>
+        <div aria-hidden className="flex flex-col justify-between pb-5 text-right font-mono text-[0.6875rem] text-muted" style={{ height: plotHeight + 20 }}>
           <span>{top.toLocaleString("en-GB")}</span>
           <span>0</span>
         </div>
@@ -84,7 +84,7 @@ export default function ActivityChart({ days }: { days: ActivityDay[] }) {
           aria-label="Writes per day. Arrow keys move between days."
           className="min-w-0 flex-1 overflow-x-auto pb-5 focus-visible:outline-2 focus-visible:outline-accent"
         >
-          <ol className="flex items-end gap-[2px] border-b border-line" style={{ height: plotHeight }}>
+          <ol className="flex items-end gap-[0.125rem] border-b border-line" style={{ height: plotHeight }}>
             {days.map((d, i) => {
               const date = new Date(`${d.day}T00:00:00`);
               const labelled = date.getDay() === 1;
@@ -96,7 +96,7 @@ export default function ActivityChart({ days }: { days: ActivityDay[] }) {
                   }}
                   aria-label={summary(d)}
                   onMouseEnter={() => setChosen(i)}
-                  className={`relative flex h-full w-[10px] shrink-0 flex-col-reverse gap-[2px] rounded-t-[4px] ${i === chosen ? "bg-surface-2" : ""}`}
+                  className={`relative flex h-full w-[0.625rem] shrink-0 flex-col-reverse gap-[0.125rem] rounded-t-[4px] ${i === chosen ? "bg-surface-2" : ""}`}
                 >
                   {series.map((s) =>
                     d[s.key] > 0 ? (
@@ -109,7 +109,7 @@ export default function ActivityChart({ days }: { days: ActivityDay[] }) {
                     ) : null,
                   )}
                   {labelled && (
-                    <span aria-hidden className="absolute top-full left-0 mt-1 font-mono text-[11px] whitespace-nowrap text-muted">
+                    <span aria-hidden className="absolute top-full left-0 mt-1 font-mono text-[0.6875rem] whitespace-nowrap text-muted">
                       {date.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
                     </span>
                   )}

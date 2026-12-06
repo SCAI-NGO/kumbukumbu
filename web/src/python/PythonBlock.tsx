@@ -30,7 +30,7 @@ function useHighlighted(code: string): ReactNode {
   return useMemo(() => (highlight ? highlight(code).map((p, i) => (p.classes ? <span key={i} className={p.classes}>{p.text}</span> : p.text)) : code), [highlight, code]);
 }
 
-const codeClass = "overflow-x-auto bg-surface px-3.5 py-3 font-mono text-[12.5px] leading-[1.6] text-text-body";
+const codeClass = "overflow-x-auto bg-surface px-3.5 py-3 font-mono text-[0.78125rem] leading-[1.6] text-text-body";
 
 /**
  * `number` is the block's among the note's python blocks (1 the first), `end` its end in the note's body: where Keep
@@ -108,7 +108,7 @@ export default function PythonBlock({
               <button type="button" onClick={clear} className="min-h-8 rounded-[6px] px-2.5 text-sm text-text-body focus-visible:outline-2 focus-visible:outline-accent">
                 Clear
               </button>
-              {kept?.said && <p className="self-center px-1 text-[13px] text-muted">{kept.said}</p>}
+              {kept?.said && <p className="self-center px-1 text-[0.8125rem] text-muted">{kept.said}</p>}
             </div>
           )}
         </div>

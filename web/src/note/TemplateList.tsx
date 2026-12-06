@@ -106,7 +106,7 @@ export default function TemplateList({
           if (e.relatedTarget && !e.currentTarget.parentElement?.contains(e.relatedTarget)) useEditor.getState().setTemplates(false);
         }}
         placeholder="Templates"
-        className="h-11 flex-none rounded-[8px] bg-transparent px-3 text-[16px] text-text outline-none placeholder:text-muted"
+        className="h-11 flex-none rounded-[8px] bg-transparent px-3 text-[max(1rem,16px)] text-text outline-none placeholder:text-muted"
       />
       {/* There in every state, as the combobox's aria-controls needs, empty where there is nothing to choose. */}
       <ul id={listId} role="listbox" aria-label="Templates" className="min-h-0 overflow-y-auto">
@@ -122,18 +122,18 @@ export default function TemplateList({
             onClick={() => void insert(template.path)}
             className={`flex min-h-11 cursor-pointer flex-col justify-center rounded-[8px] px-3 py-1 ${i === at ? "bg-accent/15" : ""}`}
           >
-            <span className="truncate text-[15px] text-text">{template.name}</span>
-            {template.folder && <span className="truncate font-mono text-[11px] text-dim">{template.folder}</span>}
+            <span className="truncate text-[0.9375rem] text-text">{template.name}</span>
+            {template.folder && <span className="truncate font-mono text-[0.6875rem] text-dim">{template.folder}</span>}
           </li>
         ))}
       </ul>
       {tree.isPending ? (
-        <p className="px-3 py-2 text-[15px] text-muted">Loading…</p>
+        <p className="px-3 py-2 text-[0.9375rem] text-muted">Loading…</p>
       ) : tree.isError ? (
-        <p className="px-3 py-2 text-[15px] text-muted">Couldn't load the templates.</p>
+        <p className="px-3 py-2 text-[0.9375rem] text-muted">Couldn't load the templates.</p>
       ) : all.length === 0 ? (
         <div className="flex flex-col items-start gap-2 px-3 py-2">
-          <p className="text-[15px] text-text">No templates yet. Notes in a folder named Templates at the top of this vault show up here.</p>
+          <p className="text-[0.9375rem] text-text">No templates yet. Notes in a folder named Templates at the top of this vault show up here.</p>
           <button
             type="button"
             onPointerDown={keepFocus}
@@ -146,10 +146,10 @@ export default function TemplateList({
           </button>
         </div>
       ) : (
-        shown.length === 0 && <p className="px-3 py-2 text-[15px] text-muted">No template matches</p>
+        shown.length === 0 && <p className="px-3 py-2 text-[0.9375rem] text-muted">No template matches</p>
       )}
       {problem && (
-        <p role="alert" className="px-3 py-2 text-[15px] text-text">
+        <p role="alert" className="px-3 py-2 text-[0.9375rem] text-text">
           {problem}
         </p>
       )}

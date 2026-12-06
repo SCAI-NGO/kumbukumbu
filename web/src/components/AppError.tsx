@@ -120,7 +120,7 @@ export class RenderBoundary extends Component<
 /** In a block's place when it failed to render. */
 export function BlockFailed() {
   return (
-    <p role="note" className="my-3 rounded-[10px] border border-line bg-surface px-3.5 py-3 text-[14px] text-muted">
+    <p role="note" className="my-3 rounded-[10px] border border-line bg-surface px-3.5 py-3 text-[0.875rem] text-muted">
       This block couldn't be shown. The rest of the note is fine, and Write mode shows the block's text.
     </p>
   );
@@ -130,8 +130,8 @@ export function BlockFailed() {
 export function LoadFailedSheet({ onClose }: { onClose(): void }) {
   return (
     <div className="absolute inset-0 z-30 flex items-end justify-center bg-black/55 p-3 sm:items-center">
-      <div role="alertdialog" aria-labelledby="load-failed-title" className="k-sheet flex w-full max-w-md flex-col gap-3 rounded-[16px] border border-line bg-surface p-[18px]">
-        <h2 id="load-failed-title" className="text-[20px] font-bold text-text">
+      <div role="alertdialog" aria-labelledby="load-failed-title" className="k-sheet flex w-full max-w-md flex-col gap-3 rounded-[16px] border border-line bg-surface p-[1.125rem]">
+        <h2 id="load-failed-title" className="text-[1.25rem] font-bold text-text">
           This didn't load
         </h2>
         <p className="text-text-body">Kumbu² may have been updated meanwhile. Reloading usually helps.</p>

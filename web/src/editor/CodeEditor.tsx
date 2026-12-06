@@ -96,5 +96,5 @@ export default function CodeEditor({
   }, [value]);
 
   // 16 px, as the app's text fields: iOS zooms in on smaller ones.
-  return <div ref={host} className="h-full min-h-0 font-mono text-[16px]" />;
+  return <div ref={host} className="h-full min-h-0 font-mono text-[max(1rem,16px)]" />;
 }

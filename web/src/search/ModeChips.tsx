@@ -22,7 +22,7 @@ export default function ModeChips({ mode, onChange }: { mode: SearchMode; onChan
           disabled={offline && m.mode !== "exact"}
           title={offline && m.mode !== "exact" ? NEEDS_CONNECTION : undefined}
           onClick={() => onChange(m.mode)}
-          className={`min-h-11 flex-1 rounded-full border px-3 text-[14px] focus-visible:outline-2 focus-visible:outline-accent ${
+          className={`min-h-11 flex-1 rounded-full border px-3 text-[0.875rem] focus-visible:outline-2 focus-visible:outline-accent ${
             mode === m.mode ? "border-accent bg-accent text-on-accent" : "border-line bg-surface text-text-body"
           } disabled:opacity-40`}
         >

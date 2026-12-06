@@ -119,7 +119,7 @@ function Legend({ view }: { view: BlameView }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <ul aria-label="Writers" className="flex flex-wrap gap-x-4 gap-y-1 text-[14px] text-text-body">
+      <ul aria-label="Writers" className="flex flex-wrap gap-x-4 gap-y-1 text-[0.875rem] text-text-body">
         {items.map((item) => (
           <li key={item.writer ?? "before"} className="flex items-center gap-1.5">
             <Mark writer={item.writer} />
@@ -128,7 +128,7 @@ function Legend({ view }: { view: BlameView }) {
         ))}
       </ul>
       {view.earlier && (
-        <p className="text-[13px] text-muted">
+        <p className="text-[0.8125rem] text-muted">
           {view.dropped
             ? `The record of who wrote each line started again at ${dayAndClock(view.earlier)}, after more than 4,096 changes of writer; lines from before are older than that.`
             : `Kumbu² records who wrote each line from version 0.6.0 on; lines from before ${dayAndClock(view.earlier)} are older than what the note's history keeps.`}
@@ -167,9 +167,9 @@ function Gutter({ section, view }: { section: BlameSection; view: BlameView }) {
         aria-expanded={open}
         aria-controls={open ? detailId : undefined}
         onClick={() => setOpen(!open)}
-        className="flex min-h-12 flex-col items-start justify-center rounded-[10px] px-2 py-1.5 text-left text-[13px] text-muted hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
+        className="flex min-h-12 flex-col items-start justify-center rounded-[10px] px-2 py-1.5 text-left text-[0.8125rem] text-muted hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
       >
-        <span className="flex items-center gap-1.5 text-[14px] font-medium text-text">
+        <span className="flex items-center gap-1.5 text-[0.875rem] font-medium text-text">
           <Mark writer={main} />
           {name}
           {section.others && " and others"}
@@ -178,7 +178,7 @@ function Gutter({ section, view }: { section: BlameSection; view: BlameView }) {
         {newest && <When iso={newest} text={ago(newest)} />}
       </button>
       {open && (
-        <ul id={detailId} aria-label={`Writers of ${section.title}`} className="flex flex-col gap-1 px-2 text-[13px] text-text-body">
+        <ul id={detailId} aria-label={`Writers of ${section.title}`} className="flex flex-col gap-1 px-2 text-[0.8125rem] text-text-body">
           {section.counts.map((count, i) => (
             <Count key={i} count={count} view={view} />
           ))}

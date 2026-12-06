@@ -47,7 +47,7 @@ export default function PinDialog({ onClose, onSettings }: { onClose(): void; on
         aria-labelledby={`${id}-title`}
         className="k-sheet flex max-h-dvh w-full max-w-md flex-col gap-4 overflow-y-auto rounded-t-[16px] border border-line bg-surface p-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:rounded-[16px]"
       >
-        <h2 id={`${id}-title`} className="text-[22px] font-bold text-text">
+        <h2 id={`${id}-title`} className="text-[1.375rem] font-bold text-text">
           More vaults
         </h2>
         <form onSubmit={submit} className="flex flex-col gap-4">

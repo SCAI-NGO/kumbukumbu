@@ -69,7 +69,7 @@ export function VaultCsvPicker({ vault, folder, onText, onError }: { vault: stri
         value={filter}
         placeholder="Filter by name or folder"
         onChange={(e) => setFilter(e.target.value)}
-        className="h-9 w-full rounded-[8px] border border-line bg-bg px-3 text-[16px] text-text placeholder:text-dim focus:border-accent focus:outline-none"
+        className="h-9 w-full rounded-[8px] border border-line bg-bg px-3 text-[max(1rem,16px)] text-text placeholder:text-dim focus:border-accent focus:outline-none"
       />
       <ul aria-label={`CSV files in ${vault}`} className="flex max-h-56 flex-col overflow-auto rounded-[10px] border border-line">
         {found.slice(0, SHOWN).map((p) => (
@@ -139,7 +139,7 @@ export function SaveCsvToVault({ vault, file, csv, onSaved, onClose }: { vault: 
               setName(e.target.value);
               setSaving({ kind: "idle" });
             }}
-            className="h-9 w-full rounded-[8px] border border-line bg-bg px-3 font-mono text-[16px] text-text focus:border-accent focus:outline-none"
+            className="h-9 w-full rounded-[8px] border border-line bg-bg px-3 font-mono text-[max(1rem,16px)] text-text focus:border-accent focus:outline-none"
           />
         </label>
         <p className="text-sm text-muted">The rows and options of To CSV; a .tsv file is tab-separated.</p>

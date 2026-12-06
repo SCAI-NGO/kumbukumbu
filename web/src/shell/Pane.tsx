@@ -117,7 +117,7 @@ export default function Pane({
   const dim = split && !focused;
   const content = gone ? (
     // Empty while the hide goes on; reached again later (a bookmark, say), said as a discreet note's 404 is.
-    <div className="flex-1 px-[22px] pt-[22px]">{!hiding && <p className="text-text-body">{NO_SUCH_NOTE}</p>}</div>
+    <div className="flex-1 px-[1.375rem] pt-[1.375rem]">{!hiding && <p className="text-text-body">{NO_SUCH_NOTE}</p>}</div>
   ) : (
     <>
       {(changes || split || onSplit || query) && (

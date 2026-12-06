@@ -8,7 +8,7 @@ import FlagIcon, { flagLabel } from "./FlagIcon";
 const chipTarget = "flex min-h-12 min-w-12 items-center rounded-[8px] focus-visible:outline-2 focus-visible:outline-accent";
 
 const chipClass = (pressed: boolean) =>
-  `flex h-9 items-center gap-1.5 rounded-full border px-3 text-[13px] ${pressed ? "border-accent font-semibold text-text ring-1 ring-accent" : "border-line text-text-body"}`;
+  `flex h-9 items-center gap-1.5 rounded-full border px-3 text-[0.8125rem] ${pressed ? "border-accent font-semibold text-text ring-1 ring-accent" : "border-line text-text-body"}`;
 
 /** A chip that is pressed or not. */
 export function Chip({ pressed, onClick, children }: { pressed: boolean; onClick(): void; children: ReactNode }) {

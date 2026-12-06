@@ -204,7 +204,7 @@ export default function GalleryPage() {
         <Link to="/" aria-label="Back to the notes" className={iconButtonClass}>
           <ArrowLeft size={20} aria-hidden />
         </Link>
-        <h1 className="min-w-0 flex-1 truncate px-2 text-[20px] font-bold text-text">Gallery · {vault}</h1>
+        <h1 className="min-w-0 flex-1 truncate px-2 text-[1.25rem] font-bold text-text">Gallery · {vault}</h1>
         {files.length > 0 && (
           <button type="button" aria-pressed={selecting} onClick={() => (selecting ? clear() : selection.start())} className={`${iconButtonClass} gap-1.5 px-3 text-sm`}>
             <ListChecks size={18} aria-hidden />
@@ -222,7 +222,7 @@ export default function GalleryPage() {
         {orders.map((o) => (
           <label
             key={o.id}
-            className={`flex min-h-9 flex-1 cursor-pointer items-center justify-center rounded-[7px] text-[13px] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${
+            className={`flex min-h-9 flex-1 cursor-pointer items-center justify-center rounded-[7px] text-[0.8125rem] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${
               order === o.id ? "bg-accent font-semibold text-on-accent" : "text-text-body"
             }`}
           >
@@ -254,13 +254,13 @@ export default function GalleryPage() {
           group.label ? (
             <section key={group.label} aria-label={group.label} className="mb-2">
               {order === "folder" ? (
-                <h2 className="flex items-center gap-1.5 px-1 pt-2.5 pb-1.5 text-[14px] text-text-body">
+                <h2 className="flex items-center gap-1.5 px-1 pt-2.5 pb-1.5 text-[0.875rem] text-text-body">
                   <Folder size={15} aria-hidden className="text-dim" />
                   <span className="min-w-0 truncate">{group.label}</span>
-                  <small className="ml-auto text-[12px] text-dim">{group.files.length}</small>
+                  <small className="ml-auto text-[0.75rem] text-dim">{group.files.length}</small>
                 </h2>
               ) : (
-                <h2 className="px-1 pt-2.5 pb-1.5 font-mono text-[11px] tracking-[0.06em] text-dim uppercase">{group.label}</h2>
+                <h2 className="px-1 pt-2.5 pb-1.5 font-mono text-[0.6875rem] tracking-[0.06em] text-dim uppercase">{group.label}</h2>
               )}
               <Tiles vault={vault} files={group.files} selecting={selecting} selected={selected} onTile={onTile} longPress={longPress.handlers} />
             </section>
@@ -418,7 +418,7 @@ const Tile = memo(function Tile({
       {/* Far from the screen a tile holds nothing: its image's object URL is revoked, its PDF canvas emptied. At the
           version the tree lists: a file changed meanwhile is fetched anew, not shown as it was. */}
       {near && <FileThumb vault={vault} path={file.path} at={{ version: file.version }} size={file.size} />}
-      <span className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/60 to-transparent px-1.5 pt-3 pb-0.5 text-left text-[10px] text-white">
+      <span className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/60 to-transparent px-1.5 pt-3 pb-0.5 text-left text-[0.625rem] text-white">
         {file.name}
       </span>
       {selecting && (
@@ -531,8 +531,8 @@ function DeleteFilesDialog({ files, onDeleted, onClose }: { files: GalleryFile[]
 
   return (
     <div className="absolute inset-0 z-30 flex items-end justify-center bg-black/55 p-3 sm:items-center">
-      <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} className="k-sheet flex w-full max-w-md flex-col gap-3 rounded-[16px] border border-line bg-surface p-[18px]">
-        <h2 id={`${id}-title`} className="text-[20px] font-bold text-text">
+      <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} className="k-sheet flex w-full max-w-md flex-col gap-3 rounded-[16px] border border-line bg-surface p-[1.125rem]">
+        <h2 id={`${id}-title`} className="text-[1.25rem] font-bold text-text">
           Delete {list.length === 1 ? titleOf(list[0].path) : `${list.length} files`}?
         </h2>
         <p className="text-text-body">They go to the vault's trash. Links to them in notes lead nowhere until they are restored.</p>

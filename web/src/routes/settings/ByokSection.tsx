@@ -67,9 +67,9 @@ export default function ByokSection() {
           <h3 id={`${id}-key`} className="font-medium text-text">
             TensorX key
           </h3>
-          <p className="text-[14px] text-text-body">{view.keySaved ? `Saved · ends in …${view.last4}` : "Not saved"}</p>
+          <p className="text-[0.875rem] text-text-body">{view.keySaved ? `Saved · ends in …${view.last4}` : "Not saved"}</p>
           {view.keySaved && view.refusedAt && (
-            <p className="text-[14px] text-warning">TensorX refused the key on {when(view.refusedAt)}; its vaults are found by words until you replace it.</p>
+            <p className="text-[0.875rem] text-warning">TensorX refused the key on {when(view.refusedAt)}; its vaults are found by words until you replace it.</p>
           )}
         </div>
         {view.keySaved ? (

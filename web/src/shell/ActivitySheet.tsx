@@ -58,7 +58,7 @@ export default function ActivitySheet({ vault, onClose, onOpenTrash }: { vault: 
   if (chosen) {
     return (
       <Sheet title={nameOf(chosen.path)} onClose={onClose} onBack={() => setChosen(null)} backLabel="All changes">
-        <p className="truncate font-mono text-[12px] text-dim">{chosen.path}</p>
+        <p className="truncate font-mono text-[0.75rem] text-dim">{chosen.path}</p>
         {chosen.kind === "deleted" ? (
           <>
             <p className="text-sm text-text-body">Deleted in this change</p>
@@ -94,7 +94,7 @@ export default function ActivitySheet({ vault, onClose, onOpenTrash }: { vault: 
                 <li key={`${i}-event-${item.at}`} data-event-kind={item.event.kind} className="rounded-[12px] border border-line bg-surface-2 px-3.5 py-2">
                   <span className="flex w-full items-baseline gap-2">
                     <span className="min-w-0 flex-1 text-text">{item.event.text}</span>
-                    <span className="flex-none text-[12px] text-dim">{ago(item.event.at)}</span>
+                    <span className="flex-none text-[0.75rem] text-dim">{ago(item.event.at)}</span>
                   </span>
                   <span className="text-sm text-muted">{timeText(item.event.at)}</span>
                 </li>
@@ -118,7 +118,7 @@ export default function ActivitySheet({ vault, onClose, onOpenTrash }: { vault: 
                         {writerText(row)}
                         {row.restore && " · restore"}
                       </span>
-                      <span className="flex-none text-[12px] text-dim">{ago(row.to)}</span>
+                      <span className="flex-none text-[0.75rem] text-dim">{ago(row.to)}</span>
                     </span>
                     <span className="text-sm text-muted">{spanText(row)}</span>
                     <span className="text-sm text-text-body">{countsText(row.files)}</span>
@@ -135,7 +135,7 @@ export default function ActivitySheet({ vault, onClose, onOpenTrash }: { vault: 
                           <li key={`${j}-${f.path}`} data-file-kind="folder" className="flex min-h-11 items-center gap-2 px-3.5 py-1.5">
                             <Icon size={16} strokeWidth={1.8} aria-hidden className="flex-none text-dim" />
                             <span className="min-w-0 flex-1 truncate text-text">{moved}</span>
-                            <span className="flex-none font-mono text-[11px] text-dim">{folderLabel[f.kind as keyof typeof folderLabel] ?? f.kind}</span>
+                            <span className="flex-none font-mono text-[0.6875rem] text-dim">{folderLabel[f.kind as keyof typeof folderLabel] ?? f.kind}</span>
                           </li>
                         );
                       }
@@ -148,7 +148,7 @@ export default function ActivitySheet({ vault, onClose, onOpenTrash }: { vault: 
                           >
                             <Icon size={16} strokeWidth={1.8} aria-hidden className="flex-none text-dim" />
                             <span className="min-w-0 flex-1 truncate text-text">{f.kind === "renamed" && f.from ? renameText(f.from, f.to ?? f.path) : inVault(f.path)}</span>
-                            <span className="flex-none font-mono text-[11px] text-dim">
+                            <span className="flex-none font-mono text-[0.6875rem] text-dim">
                               {f.kind}
                               {f.trashed && f.kind !== "deleted" ? " · in the trash" : ""}
                             </span>

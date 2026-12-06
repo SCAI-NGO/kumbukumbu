@@ -21,7 +21,7 @@ const NEEDS: Record<QueryParam["type"], string> = {
   datetime: "a date and time",
 };
 
-const Code = ({ children }: { children: string }) => <code className="rounded-[4px] bg-surface-2 px-1.5 py-0.5 font-mono text-[13px] text-text">{children}</code>;
+const Code = ({ children }: { children: string }) => <code className="rounded-[4px] bg-surface-2 px-1.5 py-0.5 font-mono text-[0.8125rem] text-text">{children}</code>;
 
 /** What the card says instead of the block, and its one way out (E3, E4). */
 function Problem({ problem, onAdd, onJump }: { problem: EmbedProblem; onAdd?(name: string): void; onJump?(name: string): void }) {
@@ -79,14 +79,14 @@ export default function QueryEmbed(props: {
         to={noteHref(props.path)}
         replace={inWindow}
         data-note-path={props.path}
-        className="mx-2.5 flex min-h-11 items-center gap-1.5 rounded-[6px] px-1 font-mono text-[12px] text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
+        className="mx-2.5 flex min-h-11 items-center gap-1.5 rounded-[6px] px-1 font-mono text-[0.75rem] text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
       >
         <CornerDownRight size={14} aria-hidden className="flex-none" />
         <span className="truncate">{title}</span>
         <span className="sr-only">(open the query)</span>
       </Link>
       {line.length > 0 && (
-        <p aria-label="Arguments" className="mx-3.5 mb-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-[12.5px] text-muted">
+        <p aria-label="Arguments" className="mx-3.5 mb-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-[0.78125rem] text-muted">
           {line.map((a, i) => (
             <Fragment key={a.name}>
               {i > 0 && <span aria-hidden className="px-0.5 text-dim">·</span>}
@@ -131,8 +131,8 @@ export function QueryCard({ path }: { path: string }) {
     >
       <Table size={16} aria-hidden className="text-accent" />
       <span className="font-medium text-text">{titleOf(path)}</span>
-      <span className="text-[13px] text-muted">query</span>
-      <span className="text-[13px] font-medium text-accent-text">Open</span>
+      <span className="text-[0.8125rem] text-muted">query</span>
+      <span className="text-[0.8125rem] font-medium text-accent-text">Open</span>
     </Link>
   );
 }

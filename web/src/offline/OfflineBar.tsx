@@ -20,7 +20,7 @@ import { endPendingSignOut } from "./unlock";
 
 export const OFFLINE_SETTINGS = "/settings/this-device/overview";
 
-const barClass = "flex min-h-11 flex-none flex-wrap items-center gap-x-1 border-b border-line bg-surface pr-1.5 pl-4 text-[13px] text-text";
+const barClass = "flex min-h-11 flex-none flex-wrap items-center gap-x-1 border-b border-line bg-surface pr-1.5 pl-4 text-[0.8125rem] text-text";
 const Dot = () => <span aria-hidden className="size-2 flex-none rounded-full bg-accent" />;
 
 const changes = (n: number) => (n === 1 ? "1 change" : `${n} changes`);

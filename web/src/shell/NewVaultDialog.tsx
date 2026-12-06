@@ -58,7 +58,7 @@ function NameDialog({ onClose, onCreated, onExample }: { onClose(): void; onCrea
         onSubmit={submit}
         className="k-sheet flex w-full max-w-md flex-col gap-4 rounded-t-[16px] border border-line bg-surface p-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:rounded-[16px]"
       >
-        <h2 id="new-vault-title" className="text-[22px] font-bold text-text">
+        <h2 id="new-vault-title" className="text-[1.375rem] font-bold text-text">
           New vault
         </h2>
         <TextField label="Name" value={name} onChange={setName} autoComplete="off" />

@@ -112,7 +112,7 @@ export default function NewAccessDialog({
         onSubmit={submit}
         className="k-sheet flex max-h-dvh w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-t-[16px] border border-line bg-surface p-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:rounded-[16px]"
       >
-        <h2 id={`${id}-title`} className="text-[22px] font-bold text-text">
+        <h2 id={`${id}-title`} className="text-[1.375rem] font-bold text-text">
           {vault !== undefined ? "Give an agent access" : current.title}
         </h2>
 
@@ -136,7 +136,7 @@ export default function NewAccessDialog({
                   className="sr-only"
                 />
                 <strong className="font-medium text-text">{k.label}</strong>
-                <span className="text-[13px] text-muted">{k.text}</span>
+                <span className="text-[0.8125rem] text-muted">{k.text}</span>
               </label>
             ))}
           </div>

@@ -232,11 +232,11 @@ export default function AccessList({ vault, onClose }: { vault: string; onClose(
         className="k-sheet flex max-h-full w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-t-[16px] border border-line bg-surface p-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:rounded-[16px]"
       >
         <header className="flex items-start gap-3">
-          <h2 id={`${id}-title`} className="min-w-0 flex-1 text-[22px] font-bold break-words text-text">
+          <h2 id={`${id}-title`} className="min-w-0 flex-1 text-[1.375rem] font-bold break-words text-text">
             Share {vault}
           </h2>
           {access.data && (
-            <span className="pt-2 text-[14px] text-muted">
+            <span className="pt-2 text-[0.875rem] text-muted">
               {plural(people, ["person", "people"])}
               {pending > 0 && ` · ${pending} pending`}
             </span>
@@ -282,7 +282,7 @@ export function SharePanel({ vault, onLeave }: { vault: string; onLeave?(): void
     );
 
   const items: DataItem[] = [
-    { id: "owner", icon: { avatar: me ?? "?" }, title: `${me ?? "You"} (you)`, meta: "Created this vault", badge: <span className="flex-none px-2 text-[14px] text-muted">Owner</span> },
+    { id: "owner", icon: { avatar: me ?? "?" }, title: `${me ?? "You"} (you)`, meta: "Created this vault", badge: <span className="flex-none px-2 text-[0.875rem] text-muted">Owner</span> },
     ...members.map(
       (m): DataItem => ({
         id: m.id,

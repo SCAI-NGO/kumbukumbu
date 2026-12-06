@@ -40,7 +40,7 @@ export function Row(props: {
             {props.later && <StatusPill label="Later" tone="neutral" />}
           </div>
           {props.status && (
-            <p id={`${id}-status`} className="text-[14px] text-text-body">
+            <p id={`${id}-status`} className="text-[0.875rem] text-text-body">
               {props.status}
             </p>
           )}
@@ -54,7 +54,7 @@ export function Row(props: {
 
 /** A row's button: a ghost at normal width, the dialog it opens named with its ellipsis. */
 export const rowButtonClass =
-  "min-h-11 flex-none rounded-[10px] border border-line px-4 text-[15px] text-text hover:bg-surface-2 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent";
+  "min-h-11 flex-none rounded-[10px] border border-line px-4 text-[0.9375rem] text-text hover:bg-surface-2 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent";
 
 /** The frame of a row's dialog: a form, so Enter submits; Esc and Cancel close it unless `onClose` is left out. */
 export function RowDialog(props: { title: string; onSubmit(): void; onClose?(): void; busy?: boolean; alert?: boolean; children: ReactNode }) {

@@ -49,7 +49,7 @@ export default function BoardPage() {
             <ArrowLeft size={20} aria-hidden />
           </Link>
         )}
-        <h1 className="min-w-0 flex-1 truncate px-2 text-[20px] font-bold text-text">{board.data?.title ?? vault}</h1>
+        <h1 className="min-w-0 flex-1 truncate px-2 text-[1.25rem] font-bold text-text">{board.data?.title ?? vault}</h1>
       </header>
 
       <NeedsConnection sentence="The board needs a connection. It's back when you are.">
@@ -197,7 +197,7 @@ function Board({ vault, checkpoint, view }: { vault: string; checkpoint: string 
               i === active ? "border-accent text-text" : "border-transparent text-muted"
             }`}
           >
-            {c.name} <span className="font-mono text-[11px] text-dim">{c.cards.length}</span>
+            {c.name} <span className="font-mono text-[0.6875rem] text-dim">{c.cards.length}</span>
           </button>
         ))}
       </nav>

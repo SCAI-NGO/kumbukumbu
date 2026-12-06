@@ -63,7 +63,7 @@ export default function SimilarNotes({ path }: { path: string }) {
 
   return (
     <section aria-label="Similar notes" className="mt-2">
-      <h2 className="font-mono text-[11px] font-medium tracking-[0.08em] text-dim uppercase">
+      <h2 className="font-mono text-[0.6875rem] font-medium tracking-[0.08em] text-dim uppercase">
         <button
           type="button"
           aria-expanded={open}
@@ -98,7 +98,7 @@ export default function SimilarNotes({ path }: { path: string }) {
         )}
         {asking && similar.data?.state === "ready" && shown.length === 0 && <p className="py-3 text-dim">No similar notes that aren't linked.</p>}
         {open && problem && (
-          <p role="alert" className="py-2 text-[13px] text-text">
+          <p role="alert" className="py-2 text-[0.8125rem] text-text">
             {problem}
           </p>
         )}
@@ -124,9 +124,9 @@ export default function SimilarNotes({ path }: { path: string }) {
                           widen it), up to the row's width less the icon and a gap; the folder takes what is left. */}
                       <span className="flex max-w-[calc(100%-38px)] min-w-0 flex-[1_0_auto] flex-col py-1.5">
                         <span className="truncate">{title}</span>
-                        <span className="w-0 min-w-full truncate text-[13px] text-dim">{n.text}</span>
+                        <span className="w-0 min-w-full truncate text-[0.8125rem] text-dim">{n.text}</span>
                       </span>
-                      <span className="max-w-[30%] min-w-0 truncate font-mono text-[11px] text-dim">{crumbOf(n.path)}</span>
+                      <span className="max-w-[30%] min-w-0 truncate font-mono text-[0.6875rem] text-dim">{crumbOf(n.path)}</span>
                     </button>
                   )}
                   {mayChange && isHidden && (

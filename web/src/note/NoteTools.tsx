@@ -10,7 +10,7 @@ import type { Heading } from "./outline";
 
 /** The note's headings, indented by level, a button each that jumps to it; `current` marks the one at that line. */
 export function OutlineList({ headings, current, onJump }: { headings: Heading[]; current?: number; onJump(line: number): void }) {
-  if (headings.length === 0) return <p className="px-[18px] pb-2 text-text-body">This note has no headings.</p>;
+  if (headings.length === 0) return <p className="px-[1.125rem] pb-2 text-text-body">This note has no headings.</p>;
   const top = Math.min(...headings.map((h) => h.level));
   return (
     <ul className="min-h-0 overflow-y-auto px-2">
@@ -45,8 +45,8 @@ export function OutlineSheet({ headings, onJump, onClose }: { headings: Heading[
         aria-labelledby={`${id}-title`}
         className="k-sheet flex max-h-[80dvh] w-full max-w-md flex-col rounded-t-[16px] border border-line bg-surface pb-[max(16px,env(safe-area-inset-bottom))] sm:rounded-[16px]"
       >
-        <div className="flex flex-none items-center gap-2 py-2 pr-2 pl-[18px]">
-          <h2 id={`${id}-title`} tabIndex={-1} data-autofocus className="flex-1 text-[20px] font-bold text-text focus:outline-none">
+        <div className="flex flex-none items-center gap-2 py-2 pr-2 pl-[1.125rem]">
+          <h2 id={`${id}-title`} tabIndex={-1} data-autofocus className="flex-1 text-[1.25rem] font-bold text-text focus:outline-none">
             Outline
           </h2>
           <button
@@ -111,9 +111,9 @@ export function FindBar() {
         autoCorrect="off"
         spellCheck={false}
         enterKeyHint="next"
-        className="h-11 min-w-0 flex-1 rounded-full border border-line bg-bg px-4 text-[16px] text-text outline-none placeholder:text-muted focus:border-accent [&::-webkit-search-cancel-button]:hidden"
+        className="h-11 min-w-0 flex-1 rounded-full border border-line bg-bg px-4 text-[max(1rem,16px)] text-text outline-none placeholder:text-muted focus:border-accent [&::-webkit-search-cancel-button]:hidden"
       />
-      <span role="status" className="min-w-[4.5rem] flex-none text-center font-mono text-[12px] text-muted">
+      <span role="status" className="min-w-[4.5rem] flex-none text-center font-mono text-[0.75rem] text-muted">
         {status}
       </span>
       <button type="button" aria-label="Previous match" disabled={!find.count} onClick={() => step(-1)} className={iconButton}>

@@ -77,7 +77,7 @@ export default function CalloutsPage() {
               group === DISCOVERED ? (
                 <span className="flex flex-col gap-0.5">
                   {group}
-                  <span className="font-sans text-[12px] normal-case tracking-normal">connections your notes imply but never state</span>
+                  <span className="font-sans text-[0.75rem] normal-case tracking-normal">connections your notes imply but never state</span>
                 </span>
               ) : (
                 group
@@ -96,7 +96,7 @@ export default function CalloutsPage() {
           )}
           {view.near.length > 0 && (
             <section aria-labelledby="callouts-near" className="flex flex-col gap-1">
-              <h2 id="callouts-near" className="text-[13px] text-muted">
+              <h2 id="callouts-near" className="text-[0.8125rem] text-muted">
                 These lines look like a callout but lack '&gt;'
               </h2>
               <ul aria-label="Not callouts" className="flex flex-col">
@@ -127,7 +127,7 @@ function AskDialog({ callout, onClose }: { callout: CalloutItem; onClose(): void
         onClose();
       }}
     >
-      <p className="text-[14px] text-text-body">Paste this into the agent you work with. It reads and writes the note through Kumbu².</p>
+      <p className="text-[0.875rem] text-text-body">Paste this into the agent you work with. It reads and writes the note through Kumbu².</p>
       <textarea readOnly aria-label="Request" value={request} rows={3} className={inputClass} />
     </FormDialog>
   );
@@ -147,10 +147,10 @@ function NearRow({ callout }: { callout: CalloutItem }) {
         state={{ line: callout.line } satisfies NoteAt}
         className="flex min-h-12 items-start gap-3 rounded-[10px] px-2 py-2 hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent"
       >
-        <span className="mt-0.5 flex-none rounded-full border border-line px-2 font-mono text-[12px] text-text-body">{callout.type}</span>
+        <span className="mt-0.5 flex-none rounded-full border border-line px-2 font-mono text-[0.75rem] text-text-body">{callout.type}</span>
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="min-w-0 truncate text-[15px] text-text">{callout.title || "(no title)"}</span>
-          <span className="min-w-0 truncate text-[13px] text-muted">
+          <span className="min-w-0 truncate text-[0.9375rem] text-text">{callout.title || "(no title)"}</span>
+          <span className="min-w-0 truncate text-[0.8125rem] text-muted">
             {note} · {folder} · line {callout.line}
             {callout.writer && ` · ${callout.writer}`}
           </span>

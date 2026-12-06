@@ -604,7 +604,7 @@ export default function MarkdownEditor({
           {...callouts.textareaProps}
           onBlur={() => saveNow()}
           spellCheck={false}
-          className="relative z-[1] min-h-0 w-full flex-1 resize-none border-0 bg-transparent px-[22px] py-5 font-mono text-[16px] leading-[1.65] text-text-body caret-accent outline-none"
+          className="relative z-[1] min-h-0 w-full flex-1 resize-none border-0 bg-transparent px-[1.375rem] py-5 font-mono text-(length:--write-size) leading-[1.65] pointer-coarse:text-[max(var(--write-size),16px)] text-text-body caret-accent outline-none"
         />
         {editHere && editTop !== null && !blockEditor.editing && (
           <button

@@ -101,7 +101,7 @@ export default function ConnectObsidianDialog({ vault, onClose }: { vault: strin
         className="k-sheet flex max-h-full w-full max-w-md flex-col gap-4 overflow-y-auto rounded-t-[16px] border border-line bg-surface p-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:rounded-[16px]"
       >
         <div>
-          <h2 id={`${id}-title`} className="text-[22px] font-bold break-words text-text">
+          <h2 id={`${id}-title`} className="text-[1.375rem] font-bold break-words text-text">
             Connect "{vault}" with Obsidian
           </h2>
           <p className="mt-1 text-text-body">Works with an empty Obsidian vault or one that already has notes.</p>
@@ -139,7 +139,7 @@ export default function ConnectObsidianDialog({ vault, onClose }: { vault: strin
               {valid ? (
                 <>
                   <p className={labelClass}>Pairing code</p>
-                  <p className="font-mono text-[32px] font-bold tracking-[0.12em] text-text">{code.code}</p>
+                  <p className="font-mono text-[2rem] font-bold tracking-[0.12em] text-text">{code.code}</p>
                   <CopyButton value={code.code} label="Copy" name="Copy the pairing code" className={copyClass} onResult={() => {}} />
                   <p className="text-sm text-muted">valid for {left(remaining)} · single use</p>
                 </>

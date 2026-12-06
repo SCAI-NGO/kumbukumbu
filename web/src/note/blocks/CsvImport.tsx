@@ -83,7 +83,7 @@ export default function CsvImport({ vault, folder, onImport, onClose }: { vault?
             setFileError(null);
             setText(e.target.value);
           }}
-          className="h-32 w-full flex-none resize-y rounded-[10px] border border-line bg-bg px-3 py-2 font-mono text-[16px] text-text placeholder:text-dim focus:border-accent focus:outline-none"
+          className="h-32 w-full flex-none resize-y rounded-[10px] border border-line bg-bg px-3 py-2 font-mono text-[max(1rem,16px)] text-text placeholder:text-dim focus:border-accent focus:outline-none"
         />
         {error && (
           <p role="alert" className="text-sm text-text">

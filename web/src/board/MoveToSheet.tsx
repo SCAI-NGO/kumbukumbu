@@ -7,7 +7,7 @@ import { FormError, secondaryButtonClass } from "../components/form";
 import { Sheet } from "../components/Sheet";
 
 const rowClass =
-  "flex min-h-12 w-full items-center gap-2 rounded-[10px] border border-line bg-surface-2 px-3 text-left text-[15px] text-text focus-visible:outline-2 focus-visible:outline-accent";
+  "flex min-h-12 w-full items-center gap-2 rounded-[10px] border border-line bg-surface-2 px-3 text-left text-[0.9375rem] text-text focus-visible:outline-2 focus-visible:outline-accent";
 
 /**
  * "Move to…": the columns, then the top or the bottom of the chosen one. The way to move on a phone, and on a
@@ -39,7 +39,7 @@ export default function MoveToSheet(props: { card: string; from: string; columns
               <button type="button" aria-current={c.name === from ? "true" : undefined} onClick={() => setColumn(c.name)} className={rowClass}>
                 <span className="min-w-0 flex-1 truncate">{c.name}</span>
                 {c.name === from && (
-                  <span aria-hidden className="font-mono text-[11px] text-dim uppercase">
+                  <span aria-hidden className="font-mono text-[0.6875rem] text-dim uppercase">
                     here
                   </span>
                 )}

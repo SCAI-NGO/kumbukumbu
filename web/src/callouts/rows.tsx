@@ -136,7 +136,7 @@ export function calloutItems(callouts: readonly CalloutItem[], { href, open, ask
 
 function AskButton({ onAsk }: { onAsk(): void }) {
   return (
-    <button type="button" onClick={onAsk} className="min-h-9 flex-none rounded-[8px] border border-line px-3 text-[14px] font-medium text-text hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent">
+    <button type="button" onClick={onAsk} className="min-h-9 flex-none rounded-[8px] border border-line px-3 text-[0.875rem] font-medium text-text hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent">
       Ask an agent…
     </button>
   );

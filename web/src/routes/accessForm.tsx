@@ -83,7 +83,7 @@ export function VaultMatrix({
       {vaults.isError && <FormError>{errorText(vaults.error)}</FormError>}
       {vaults.data?.length === 0 && <p className="text-text-body">You have no vault yet. Make one first.</p>}
       {list.length > 0 && (
-        <div aria-hidden className={`${columns} px-2 text-center text-[12px] text-muted`}>
+        <div aria-hidden className={`${columns} px-2 text-center text-[0.75rem] text-muted`}>
           <span />
           {rights.map((right) => (
             <span key={right.value} className={right.value === "maintain" ? "text-warning" : undefined}>

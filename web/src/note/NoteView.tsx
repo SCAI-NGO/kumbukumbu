@@ -805,7 +805,7 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
         </>
       );
     }
-    return <div className="flex-1 px-[22px] pt-[22px]">{note.isError && <p className="text-text-body">{noteError}</p>}</div>;
+    return <div className="flex-1 px-[1.375rem] pt-[1.375rem]">{note.isError && <p className="text-text-body">{noteError}</p>}</div>;
   }
 
   // Files dropped on the note go into its folder, by way of the upload sheet (which asks before sending).
@@ -869,7 +869,7 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
         // Taken automatically: the banner already names the agent whose write it was.
         updatedBy &&
         !(note.data && sameWrite(note.data)) && (
-          <p role="status" aria-label="Updated" className="flex min-h-11 flex-none items-center border-b border-line bg-surface px-4 text-[13px] text-muted">
+          <p role="status" aria-label="Updated" className="flex min-h-11 flex-none items-center border-b border-line bg-surface px-4 text-[0.8125rem] text-muted">
             {"writer" in updatedBy
               ? `Updated by ${updatedBy.writer} ${ago(updatedBy.at)}`
               : "device" in updatedBy
@@ -886,10 +886,10 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
         onMouseDown={mode === "read" ? pressed : undefined}
         onClick={clickToWrite ? writeHere : undefined}
         onDoubleClick={mode === "read" ? writeAtDouble : undefined}
-        className={`min-h-0 flex-1 overflow-y-auto px-[22px] pt-[22px] pb-7 ${dropping ? "outline-2 -outline-offset-4 outline-dashed outline-accent" : ""}`}>
+        className={`min-h-0 flex-1 overflow-y-auto px-[1.375rem] pt-[1.375rem] pb-7 ${dropping ? "outline-2 -outline-offset-4 outline-dashed outline-accent" : ""}`}>
         {/* A note with its own H1 would show two titles; the page keeps exactly one. */}
         {/* Nor one made from the path of a missing note whose vault the list doesn't name (a hidden one's bookmark). */}
-        {!(note.data && startsWithH1(parts.body)) && !(unnamed && isNotFound(note.error)) && <h1 ref={fileTitle} tabIndex={-1} className={`text-[28px] leading-tight font-bold focus:outline-none ${dim ? "text-dim" : "text-text"}`}>{titleOf(path)}</h1>}
+        {!(note.data && startsWithH1(parts.body)) && !(unnamed && isNotFound(note.error)) && <h1 ref={fileTitle} tabIndex={-1} className={`text-[calc(var(--reader-size)*1.75)] leading-tight font-bold focus:outline-none ${dim ? "text-dim" : "text-text"}`}>{titleOf(path)}</h1>}
         {notice && (
           <p
             role={notice.kind === "error" ? "alert" : "status"}
@@ -926,7 +926,7 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
               retry={content}
               onError={() => noteFailed(useSession.getState().user?.id ?? null, path)}
               fallback={
-                <div role="note" className="my-3 flex flex-col items-start gap-2.5 rounded-[10px] border border-line bg-surface px-3.5 py-3 text-[14px] text-muted">
+                <div role="note" className="my-3 flex flex-col items-start gap-2.5 rounded-[10px] border border-line bg-surface px-3.5 py-3 text-[0.875rem] text-muted">
                   <p>This note couldn't be shown in Read mode. Its text is unchanged, and Write mode shows it.</p>
                   {writeOn && !preview && (
                     <button type="button" onClick={() => void useEditor.getState().setMode("write")} className={secondaryButtonClass}>
@@ -1057,7 +1057,7 @@ export function Properties({
       <pre
         aria-label="Properties"
         {...tint}
-        className="mb-4 overflow-x-auto rounded-[10px] border border-line bg-surface px-3.5 py-2.5 font-mono text-[12.5px] leading-[1.6] whitespace-pre-wrap text-muted"
+        className="mb-4 overflow-x-auto rounded-[10px] border border-line bg-surface px-3.5 py-2.5 font-mono text-[0.78125rem] leading-[1.6] whitespace-pre-wrap text-muted"
       >
         {yaml}
       </pre>
@@ -1070,7 +1070,7 @@ export function Properties({
       type="button"
       aria-expanded={shown}
       onClick={() => setOpen(!open)}
-      className="mb-2 flex min-h-12 items-center gap-1.5 rounded-[8px] px-1 text-[13px] text-muted focus-visible:outline-2 focus-visible:outline-accent"
+      className="mb-2 flex min-h-12 items-center gap-1.5 rounded-[8px] px-1 text-[0.8125rem] text-muted focus-visible:outline-2 focus-visible:outline-accent"
     >
       <ChevronRight aria-hidden size={14} className={shown ? "rotate-90" : ""} />
       Properties · {props.length}
@@ -1083,7 +1083,7 @@ export function Properties({
       <dl
         aria-label="Properties"
         {...tint}
-        className={`${onAdd ? "mb-1" : "mb-4"} grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-[10px] border border-line bg-surface px-3.5 py-2.5 text-[14px] leading-[1.5]`}
+        className={`${onAdd ? "mb-1" : "mb-4"} grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-[10px] border border-line bg-surface px-3.5 py-2.5 text-[0.875rem] leading-[1.5]`}
       >
         {props.map(({ key, value }, i) => {
           const type = typed(key);
@@ -1091,7 +1091,7 @@ export function Properties({
           const menuOpen = type !== undefined && menu === key;
           return (
           <div key={`${i}${key}`} className="contents">
-            <dt className="truncate font-mono text-[12px] leading-[21px] text-muted">
+            <dt className="truncate font-mono text-[0.75rem] leading-[1.3125rem] text-muted">
               {type ? (
                 <button
                   type="button"
@@ -1120,7 +1120,7 @@ export function Properties({
               ) : key === "not-related" && onSuggestAgain && (Array.isArray(value) || value) ? (
                 <ul aria-label="Not related" className="flex flex-wrap gap-1">
                   {(Array.isArray(value) ? value : [value]).map((v, j) => (
-                    <li key={j} className="flex items-center gap-0.5 rounded-full bg-surface-2 pl-2 text-[13px] text-text-body">
+                    <li key={j} className="flex items-center gap-0.5 rounded-full bg-surface-2 pl-2 text-[0.8125rem] text-text-body">
                       {v}
                       <button
                         type="button"
@@ -1137,7 +1137,7 @@ export function Properties({
               ) : Array.isArray(value) ? (
                 <ul className="flex flex-wrap gap-1">
                   {value.map((v, j) => (
-                    <li key={j} className="rounded-full bg-surface-2 px-2 text-[13px] text-text-body">
+                    <li key={j} className="rounded-full bg-surface-2 px-2 text-[0.8125rem] text-text-body">
                       {v}
                     </li>
                   ))}
@@ -1146,10 +1146,10 @@ export function Properties({
                 value || <span className="text-dim">—</span>
               )}
               {type && uiTypeOf(type) === "semantic" && (
-                <span className="ml-2 rounded-full border border-line px-2 text-[11.5px] text-muted">meaning</span>
+                <span className="ml-2 rounded-full border border-line px-2 text-[0.71875rem] text-muted">meaning</span>
               )}
               {misfit && (
-                <span className="flex flex-wrap items-center gap-x-2 text-[12.5px] text-warning">
+                <span className="flex flex-wrap items-center gap-x-2 text-[0.78125rem] text-warning">
                   <span>
                     <span aria-hidden>⚠ </span>Not {withArticle(misfit.type)}. The vault reads {key} as {withArticle(misfit.type)}.
                   </span>
@@ -1168,7 +1168,7 @@ export function Properties({
                 </span>
               )}
               {fixSaid?.key === key && (
-                <span role="alert" className="block text-[12.5px] text-warning">
+                <span role="alert" className="block text-[0.78125rem] text-warning">
                   {fixSaid.text}
                 </span>
               )}
@@ -1195,7 +1195,7 @@ export function Properties({
         <button
           type="button"
           onClick={onAdd}
-          className="mb-3 flex min-h-12 items-center gap-1.5 rounded-[8px] px-1 text-[13px] text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
+          className="mb-3 flex min-h-12 items-center gap-1.5 rounded-[8px] px-1 text-[0.8125rem] text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
         >
           <span aria-hidden>+</span> Add property
         </button>
@@ -1265,8 +1265,8 @@ export function DeleteNoteDialog({ path, open = true, onClose }: { path: string;
 
   return (
     <div className="absolute inset-0 z-30 flex items-end justify-center bg-black/55 p-3 sm:items-center">
-      <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="delete-note-title" className="k-sheet flex w-full max-w-md flex-col gap-3 rounded-[16px] border border-line bg-surface p-[18px]">
-        <h2 id="delete-note-title" className="text-[20px] font-bold text-text">
+      <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="delete-note-title" className="k-sheet flex w-full max-w-md flex-col gap-3 rounded-[16px] border border-line bg-surface p-[1.125rem]">
+        <h2 id="delete-note-title" className="text-[1.25rem] font-bold text-text">
           Move {titleOf(path)} to trash?
         </h2>
         {own && published && <p className="text-text-body">It is published: moving it to the trash withdraws the link, and restoring it doesn't publish it again.</p>}
@@ -1283,7 +1283,7 @@ export function DeleteNoteDialog({ path, open = true, onClose }: { path: string;
               {sources.map((s) => (
                 <li key={s} className="flex items-baseline gap-2 text-text">
                   <span className="truncate">{titleOf(s)}</span>
-                  <span className="truncate font-mono text-[11px] text-dim">{crumbOf(s)}</span>
+                  <span className="truncate font-mono text-[0.6875rem] text-dim">{crumbOf(s)}</span>
                 </li>
               ))}
             </ul>

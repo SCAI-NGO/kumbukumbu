@@ -75,7 +75,7 @@ export default function SuggestionCard({ from, suggestion, onClose }: { from: st
         </div>
       )}
       {problem && (
-        <p role="alert" className="text-[12px] text-text">
+        <p role="alert" className="text-[0.75rem] text-text">
           {problem}
         </p>
       )}

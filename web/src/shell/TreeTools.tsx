@@ -191,7 +191,7 @@ export default function TreeTools({
     const targets: Record<Tool, ReactNode> = {
       newNote: (
         <button ref={newNote} type="button" onClick={onNewNote} className={`${target} flex-none`}>
-          <span className="flex h-9 items-center gap-1 rounded-[8px] bg-accent pr-3 pl-2.5 text-[14px] font-medium whitespace-nowrap text-on-accent">
+          <span className="flex h-9 items-center gap-1 rounded-[8px] bg-accent pr-3 pl-2.5 text-[0.875rem] font-medium whitespace-nowrap text-on-accent">
             <Plus size={16} aria-hidden />
             New note
           </span>
@@ -283,7 +283,7 @@ export default function TreeTools({
           autoCorrect="off"
           spellCheck={false}
           enterKeyHint="search"
-          className="h-12 min-w-0 flex-1 rounded-full border border-line bg-bg px-4 text-[16px] text-text outline-none placeholder:text-muted focus:border-accent [&::-webkit-search-cancel-button]:hidden"
+          className="h-12 min-w-0 flex-1 rounded-full border border-line bg-bg px-4 text-[max(1rem,16px)] text-text outline-none placeholder:text-muted focus:border-accent [&::-webkit-search-cancel-button]:hidden"
         />
         <button type="button" aria-label="Close the search" onClick={close} className={`${target} size-12 flex-none justify-center text-muted`}>
           <X size={20} aria-hidden />
@@ -295,7 +295,7 @@ export default function TreeTools({
           Nothing called that here.
         </p>
       )}
-      <button type="button" onClick={searchContents} className={`${target} gap-2 px-2.5 text-left text-[15px] text-accent-text`}>
+      <button type="button" onClick={searchContents} className={`${target} gap-2 px-2.5 text-left text-[0.9375rem] text-accent-text`}>
         <TextSearch size={18} aria-hidden className="flex-none" />
         Search the contents…
       </button>
@@ -308,14 +308,14 @@ export default function TreeTools({
  */
 function SortInMenu({ order, onOrder, close }: { order: TreeOrder; onOrder(order: TreeOrder): void; close(): void }) {
   const [open, setOpen] = useState(false);
-  const row = "-mx-2 -my-1 flex min-h-12 w-[calc(100%+1rem)] items-center gap-2.5 rounded-[8px] px-3 text-left text-[15px] text-text hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent";
+  const row = "-mx-2 -my-1 flex min-h-12 w-[calc(100%+1rem)] items-center gap-2.5 rounded-[8px] px-3 text-left text-[0.9375rem] text-text hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent";
   const { icon: Icon, label } = entry("tree.sort", () => {});
   return (
     <>
       <button type="button" role="menuitem" aria-expanded={open} onClick={() => setOpen(!open)} className={row}>
         <Icon size={18} strokeWidth={1.8} aria-hidden className="text-muted" />
         {label}
-        <span className="ml-auto pl-4 text-[13px] text-muted">{orderLabel(order)}</span>
+        <span className="ml-auto pl-4 text-[0.8125rem] text-muted">{orderLabel(order)}</span>
         <ChevronRight size={16} aria-hidden className={`text-muted ${open ? "rotate-90" : ""}`} />
       </button>
       {open && (

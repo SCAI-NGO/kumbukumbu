@@ -107,7 +107,7 @@ export default function AgentBanner({ change, actions, children }: { change: Cha
   return (
     <section
       aria-label={resumed ? "Device changes" : "Agent changes"}
-      className={`flex min-h-11 flex-none items-center gap-2.5 border-b border-line pr-1.5 pl-4 text-[13px] ${resumed ? "border-l-4 border-l-accent bg-surface-2 text-text" : "bg-surface text-muted"}`}
+      className={`flex min-h-11 flex-none items-center gap-2.5 border-b border-line pr-1.5 pl-4 text-[0.8125rem] ${resumed ? "border-l-4 border-l-accent bg-surface-2 text-text" : "bg-surface text-muted"}`}
     >
       {resumed ? <TriangleAlert aria-hidden className="size-4 flex-none text-accent-text" /> : <span aria-hidden className="size-2 flex-none rounded-full bg-accent" />}
       <span className="min-w-0 flex-1 py-2">

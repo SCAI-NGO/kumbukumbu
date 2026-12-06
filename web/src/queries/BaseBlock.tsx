@@ -235,10 +235,10 @@ export default function BaseBlock(props: BaseBlockProps) {
         {announce}
       </div>
 
-      {run.stopped && <p className="border-b border-line px-3 py-2 text-[13px] text-muted">Stopped. Showing the previous result.</p>}
+      {run.stopped && <p className="border-b border-line px-3 py-2 text-[0.8125rem] text-muted">Stopped. Showing the previous result.</p>}
 
       {sort && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-1.5 text-[13px]">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-1.5 text-[0.8125rem]">
           <span className="text-text-body">
             Sorted by <code className="font-mono text-text">{sort.column}</code> {sort.direction === "ASC" ? "↑" : "↓"} <span className="text-muted">· this device only</span>
           </span>
@@ -262,7 +262,7 @@ export default function BaseBlock(props: BaseBlockProps) {
       )}
       {blocked && (
         <p className="px-3.5 py-5 text-muted">
-          {blocked.verb} <code className="rounded-[4px] bg-surface-2 px-1.5 py-0.5 font-mono text-[13px] text-text">{blocked.param}</code> to see results.
+          {blocked.verb} <code className="rounded-[4px] bg-surface-2 px-1.5 py-0.5 font-mono text-[0.8125rem] text-text">{blocked.param}</code> to see results.
         </p>
       )}
       {blocked?.verb === "Fill in" ? null : run.failure ? (
@@ -272,7 +272,7 @@ export default function BaseBlock(props: BaseBlockProps) {
       ) : result && asChart ? (
         <>
           {changed && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-1.5 text-[13px]">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-1.5 text-[0.8125rem]">
               <span className="text-text-body">
                 {written && props.onSaveChart ? "The chart isn’t saved to the query yet." : "This chart stays on this screen; it isn’t saved."}
                 {saving?.error && <span className="ml-2 text-warning">{saving.error}</span>}
@@ -372,12 +372,12 @@ function Warnings({ warnings, onGoTo }: { warnings: readonly RunWarning[]; onGoT
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((o) => !o)}
-        className="min-h-8 rounded-full border border-accent/40 bg-accent/10 px-2.5 text-[13px] font-medium text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
+        className="min-h-8 rounded-full border border-accent/40 bg-accent/10 px-2.5 text-[0.8125rem] font-medium text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
       >
         {plural(warnings.length, "warning")}
       </button>
       {open && (
-        <ul id={id} className="order-last w-full border-t border-line text-[13px]">
+        <ul id={id} className="order-last w-full border-t border-line text-[0.8125rem]">
           {warnings.map((w, i) => (
             <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 py-2">
               <code className="font-mono text-accent-text">{w.code}</code>
@@ -412,7 +412,7 @@ function Failure({ failure, onShowCode }: { failure: RunFailure; onShowCode?(pos
     <div className="flex flex-col gap-2 px-3.5 py-4">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-semibold text-text">{title}</span>
-        <code className="rounded-[4px] bg-surface-2 px-1.5 py-0.5 font-mono text-[12px] text-muted">{failure.code}</code>
+        <code className="rounded-[4px] bg-surface-2 px-1.5 py-0.5 font-mono text-[0.75rem] text-muted">{failure.code}</code>
       </div>
       <p className="text-text-body">{text}</p>
       {failure.code === "syntax" && onShowCode && (

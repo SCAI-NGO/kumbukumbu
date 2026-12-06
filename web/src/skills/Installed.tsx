@@ -44,7 +44,7 @@ const groups = [
 ] as const;
 
 // A ghost button at its own width (spec §10.2): the page's tool, not the thing to do now.
-const ghostClass = "min-h-9 rounded-[8px] border border-line px-3 text-[14px] font-medium text-text hover:bg-surface-2 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent";
+const ghostClass = "min-h-9 rounded-[8px] border border-line px-3 text-[0.875rem] font-medium text-text hover:bg-surface-2 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent";
 
 /** Renders again every half minute, so "checked … ago" moves on. */
 function useTick() {
@@ -154,7 +154,7 @@ export default function Installed() {
       ) : (
         isPaused(s) && <p className="text-sm text-text">Publishing is switched off on this server, so updates from links can't be checked right now.</p>
       )}
-      <p className="text-[13px] break-words text-muted">{origin(s).join(" · ")}</p>
+      <p className="text-[0.8125rem] break-words text-muted">{origin(s).join(" · ")}</p>
       <div className="flex flex-wrap gap-2">
         {s.path != null && (
           <Link to={noteUrl(`${s.path}/SKILL.md`)} className={`${secondaryButtonClass} inline-flex items-center`}>
@@ -212,10 +212,10 @@ export default function Installed() {
         if (list.length === 0) return null;
         return (
           <section key={g.id} aria-labelledby={`${id}-${g.id}`} className="flex min-w-0 flex-col gap-1">
-            <h2 id={`${id}-${g.id}`} className="text-[17px] font-medium text-text">
+            <h2 id={`${id}-${g.id}`} className="text-[1.0625rem] font-medium text-text">
               {g.label}
             </h2>
-            <p className="text-[13px] text-muted">{g.subtitle}</p>
+            <p className="text-[0.8125rem] text-muted">{g.subtitle}</p>
             <ul className="m-0 list-none divide-y divide-line p-0">
               {list.map(({ id: key, skill: s, meta }, n) => {
                 const isOpen = opened.has(key);
@@ -229,8 +229,8 @@ export default function Installed() {
                       className="flex min-h-14 w-full items-center gap-3 rounded-[10px] px-3 py-2 text-left hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
                     >
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate font-mono text-[15px] text-text">{s.name}</span>
-                        {meta && <span className="block truncate text-[13px] text-muted">{meta}</span>}
+                        <span className="block truncate font-mono text-[0.9375rem] text-text">{s.name}</span>
+                        {meta && <span className="block truncate text-[0.8125rem] text-muted">{meta}</span>}
                       </span>
                       {pills(s)}
                       <span className={kindBadgeClass}>{s.location === "system" ? "System" : s.location}</span>

@@ -99,7 +99,7 @@ export default function Users() {
       render: (i) => (
         <span className="flex min-w-0 flex-col">
           <span className="truncate text-text">{i.title}</span>
-          <span className="truncate text-[13px] text-muted">{i.meta}</span>
+          <span className="truncate text-[0.8125rem] text-muted">{i.meta}</span>
         </span>
       ),
     },

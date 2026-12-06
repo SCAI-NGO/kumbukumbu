@@ -51,7 +51,7 @@ export default function OfflineInvite() {
   return (
     <section
       aria-label="Keep your notes on this device"
-      className="flex min-h-11 flex-none flex-wrap items-center gap-x-1 border-b border-line bg-surface pr-1.5 pl-4 text-[13px] text-muted"
+      className="flex min-h-11 flex-none flex-wrap items-center gap-x-1 border-b border-line bg-surface pr-1.5 pl-4 text-[0.8125rem] text-muted"
     >
       <span aria-hidden className="size-2 flex-none rounded-full bg-accent" />
       <span className="min-w-0 flex-1 py-2 pl-1.5 text-text">Keep your notes on this device for when you're offline?</span>

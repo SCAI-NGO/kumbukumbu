@@ -31,7 +31,7 @@ export default function Server() {
           ) : (
             <>
               The server keeps no list of deleted users outside the database, so a backup restore that brings one back won't be noticed. Set{" "}
-              <code className="font-mono text-[13px]">Kumbu:Deletions:Path</code>.
+              <code className="font-mono text-[0.8125rem]">Kumbu:Deletions:Path</code>.
             </>
           )}
         </Check>
@@ -55,10 +55,10 @@ function Check({ title, ok, fix, children }: { title: string; ok: boolean; fix: 
         <h3 id={id} className="font-medium text-text">
           {title}
         </h3>
-        <p className="text-[14px] text-text-body">{children}</p>
+        <p className="text-[0.875rem] text-text-body">{children}</p>
       </div>
       {!ok && (
-        <a href={fix} target="_blank" rel="noreferrer" className="self-center text-[14px] text-accent-text underline underline-offset-[3px]">
+        <a href={fix} target="_blank" rel="noreferrer" className="self-center text-[0.875rem] text-accent-text underline underline-offset-[3px]">
           How to fix
         </a>
       )}
@@ -74,11 +74,11 @@ function Setting({ title, variable, value }: { title: string; variable: string; 
       <h3 id={id} className="font-medium text-text">
         {title}
       </h3>
-      <p className="text-[14px] break-words text-text-body">
+      <p className="text-[0.875rem] break-words text-text-body">
         <span>{value}</span>
         <span className="text-muted">
           {" · set in .env ("}
-          <code className="font-mono text-[13px]">{variable}</code>)
+          <code className="font-mono text-[0.8125rem]">{variable}</code>)
         </span>
       </p>
     </div>

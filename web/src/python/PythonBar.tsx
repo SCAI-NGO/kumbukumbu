@@ -46,7 +46,7 @@ export function useUnavailable(): string | null | undefined {
 
 /** The line where a block says Python can't run, with the reason. */
 export function Unavailable({ reason }: { reason: string }) {
-  return <p className="px-3.5 py-2 text-[13px] text-muted">{`Python isn't available here: ${reason.replace(/\.$/, "")}.`}</p>;
+  return <p className="px-3.5 py-2 text-[0.8125rem] text-muted">{`Python isn't available here: ${reason.replace(/\.$/, "")}.`}</p>;
 }
 
 /** A run's time as the bar shows it: tenths of a second under ten seconds, whole seconds after. */
@@ -228,7 +228,7 @@ export function PythonBar({
             Tell us what you need
           </a>
         </p>
-        <span className="inline-flex items-center gap-1.5 px-1 text-[13px] text-muted tabular-nums">
+        <span className="inline-flex items-center gap-1.5 px-1 text-[0.8125rem] text-muted tabular-nums">
           {busy && <LoaderCircle size={14} aria-hidden className="animate-spin text-accent" />}
           {phase === "waiting"
             ? "Waiting for the block before…"
@@ -239,7 +239,7 @@ export function PythonBar({
                 : took !== null && `${seconds(took)} s`}
         </span>
       </div>
-      {line && <p className="px-3.5 pb-2 text-[13px] text-muted">{line}</p>}
+      {line && <p className="px-3.5 pb-2 text-[0.8125rem] text-muted">{line}</p>}
       <div role="status" aria-live="polite" className="sr-only">
         {live}
       </div>

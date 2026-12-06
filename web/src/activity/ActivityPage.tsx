@@ -25,7 +25,7 @@ export function WriteActivity({ vault }: { vault?: string }) {
   const quiet = days.every((d) => d.you + d.others + d.agents === 0);
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-[13px] text-muted">
+      <p className="text-[0.8125rem] text-muted">
         Notes and files written per day, over the last {activity.data.days.toLocaleString("en-GB")} days. A note counts once for each stretch of
         writing in it, however often it was saved.
       </p>

@@ -22,7 +22,7 @@ export default function ConflictList({ paths, waiting, onDecide }: { paths: stri
 
   return (
     <fieldset className="flex min-h-0 flex-col gap-2.5">
-      <legend className="text-[17px] font-bold text-text">{paths.length === 1 ? `1 ${noun} exists already` : `${paths.length} ${noun}s exist already`}</legend>
+      <legend className="text-[1.0625rem] font-bold text-text">{paths.length === 1 ? `1 ${noun} exists already` : `${paths.length} ${noun}s exist already`}</legend>
       <p className="text-sm text-text-body">{`Nothing is replaced until you choose. A replaced ${noun} keeps its old version in the history.`}</p>
       {waiting > 0 && <p className="text-sm text-text-body">{waiting === 1 ? "1 new note waits for this choice" : `${waiting} new notes wait for this choice`}</p>}
       <ul className="flex max-h-60 flex-col overflow-y-auto rounded-[10px] border border-line">
@@ -30,7 +30,7 @@ export default function ConflictList({ paths, waiting, onDecide }: { paths: stri
           <li key={path} className="border-b border-line last:border-b-0">
             <label className="flex min-h-11 items-center gap-3 px-3 py-1.5 text-text">
               <input type="checkbox" aria-label={`Replace ${path}`} checked={ticked.has(path)} onChange={() => toggle(path)} className="size-5 flex-none accent-accent" />
-              <span className="min-w-0 flex-1 truncate font-mono text-[13px]">{path}</span>
+              <span className="min-w-0 flex-1 truncate font-mono text-[0.8125rem]">{path}</span>
             </label>
           </li>
         ))}

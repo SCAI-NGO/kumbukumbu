@@ -88,7 +88,7 @@ function BundleList({
           <label key={n.path} className="flex min-h-9 items-center gap-2 text-sm text-text">
             <input type="checkbox" checked disabled={n.path === start} onChange={() => onToggle(n.path, "back")} ref={control(`box:${n.path}`)} />
             <span className="min-w-0 break-words">
-              {n.title} <span className="font-mono text-[12px] text-muted">{n.path}</span>
+              {n.title} <span className="font-mono text-[0.75rem] text-muted">{n.path}</span>
             </span>
           </label>
         ))}
@@ -103,7 +103,7 @@ function BundleList({
               // The button under its line always, not beside it when the path is short: a list of them stays even.
               <li key={l.path} className="flex flex-col items-start gap-1 break-words">
                 <span id={`${id}-behind-${i}`} className="min-w-0">
-                  <span className="font-mono text-[12px]">{l.path}</span>: {reasons[l.reason] ?? l.reason}
+                  <span className="font-mono text-[0.75rem]">{l.path}</span>: {reasons[l.reason] ?? l.reason}
                 </span>
                 {l.reason === "without" && (
                   <button
@@ -121,7 +121,7 @@ function BundleList({
             {pdfs.map((name) => (
               <li key={`pdf:${name}`} className="break-words">
                 <span>
-                  <span className="font-mono text-[12px]">{name}</span>: a PDF (not published)
+                  <span className="font-mono text-[0.75rem]">{name}</span>: a PDF (not published)
                 </span>
               </li>
             ))}
@@ -224,7 +224,7 @@ export default function PublishDialog({ path, onClose, update }: { path: string;
         aria-labelledby={`${id}-title`}
         className="k-sheet flex max-h-full w-full max-w-md flex-col gap-4 overflow-y-auto rounded-t-[16px] border border-line bg-surface p-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:rounded-[16px]"
       >
-        <h2 id={`${id}-title`} className="text-[22px] font-bold break-words text-text">
+        <h2 id={`${id}-title`} className="text-[1.375rem] font-bold break-words text-text">
           {update ? "Update the published copy" : "Publish this note"}
         </h2>
         {published ? (

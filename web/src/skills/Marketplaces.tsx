@@ -88,7 +88,7 @@ export default function Marketplaces() {
       />
       {browsing && (
         <section aria-labelledby={`${id}-browsing`} className="flex min-w-0 flex-col gap-2">
-          <h2 id={`${id}-browsing`} className="font-mono text-[15px] break-all text-text">
+          <h2 id={`${id}-browsing`} className="font-mono text-[0.9375rem] break-all text-text">
             {browsing}
           </h2>
           <Listing repo={browsing} />

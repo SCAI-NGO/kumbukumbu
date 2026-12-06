@@ -11,7 +11,7 @@ export default function ShortcutsPage() {
       <div className="mx-auto flex max-w-2xl flex-col gap-5 px-3 py-3 lg:px-4">
         {groups.map((group) => (
           <section key={group} aria-labelledby={`shortcuts-${group}`} className="flex flex-col gap-1">
-            <h3 id={`shortcuts-${group}`} className="font-mono text-[11px] tracking-[0.08em] text-dim uppercase">
+            <h3 id={`shortcuts-${group}`} className="font-mono text-[0.6875rem] tracking-[0.08em] text-dim uppercase">
               {group}
             </h3>
             <table className="w-full text-sm">
@@ -25,7 +25,7 @@ export default function ShortcutsPage() {
                         {keysOf(s.id).map((k, i) => (
                           <span key={i}>
                             {i > 0 && <span className="px-0.5 text-muted">+</span>}
-                            <kbd className="rounded-[6px] border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[12px] text-text">{k}</kbd>
+                            <kbd className="rounded-[6px] border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[0.75rem] text-text">{k}</kbd>
                           </span>
                         ))}
                       </td>

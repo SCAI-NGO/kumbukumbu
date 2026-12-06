@@ -199,7 +199,7 @@ export default function ResultTable(props: {
           return (
             <tr key={k}>
               <td colSpan={cols.length} className="border-b border-line bg-warning/5 p-0">
-                <div className="sticky left-0 flex max-w-[min(100%,36rem)] flex-col gap-1 px-3 py-2.5 text-[13px]">
+                <div className="sticky left-0 flex max-w-[min(100%,36rem)] flex-col gap-1 px-3 py-2.5 text-[0.8125rem]">
                   <span className="text-text-body">
                     <code className="font-mono text-warning">{cols[ci]}</code> in {name}
                   </span>
@@ -282,7 +282,7 @@ function GroupRow({ group, cols, expanded, onToggle }: { group: RunGroup; cols: 
           className="sticky left-0 inline-flex min-h-9 items-center gap-2 px-3 text-text focus-visible:outline-2 focus-visible:outline-accent"
         >
           <ChevronRight size={12} aria-hidden className={`text-muted transition-transform ${expanded ? "rotate-90" : ""}`} />
-          <code className="font-mono text-[12.5px] text-muted">{group.property}</code>
+          <code className="font-mono text-[0.78125rem] text-muted">{group.property}</code>
           <span className="font-semibold">{label}</span>
           <span className="text-muted tabular-nums">{group.count}</span>
         </button>
@@ -296,7 +296,7 @@ function GroupRow({ group, cols, expanded, onToggle }: { group: RunGroup; cols: 
 function SummaryRow({ label, cols, summaries }: { label: string; cols: readonly string[]; summaries: readonly RunSummary[] }) {
   return (
     <tr>
-      <th scope="row" className="sticky left-0 z-[1] border-r border-b border-line bg-bg px-3 py-1.5 text-left text-[12.5px] font-medium text-muted">
+      <th scope="row" className="sticky left-0 z-[1] border-r border-b border-line bg-bg px-3 py-1.5 text-left text-[0.78125rem] font-medium text-muted">
         {label}
       </th>
       <SummaryCells cols={cols} summaries={summaries} className="bg-bg" />
@@ -311,9 +311,9 @@ function SummaryCells({ cols, summaries, className }: { cols: readonly string[];
       <td key={c} className={`border-b border-line px-3 py-1.5 ${className} ${s && alignsEnd(s.value) ? "text-right tabular-nums" : ""}`}>
         {s && (
           <span className="inline-flex items-baseline gap-1.5">
-            <span className="text-[11.5px] text-muted">{s.fn}</span>
+            <span className="text-[0.71875rem] text-muted">{s.fn}</span>
             <span className="font-semibold text-text">{cellText(s.value)}</span>
-            {s.skipped > 0 && <span className="text-[11.5px] text-muted">· {s.skipped} skipped</span>}
+            {s.skipped > 0 && <span className="text-[0.71875rem] text-muted">· {s.skipped} skipped</span>}
           </span>
         )}
       </td>

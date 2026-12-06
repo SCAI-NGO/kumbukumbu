@@ -27,7 +27,7 @@ const sentenceOf = (said: AddSaid, name: string): ReactNode => {
     case "exists":
       return (
         <>
-          <code className="rounded-[4px] bg-surface px-[5px] py-px font-mono text-[0.85em]">{name}</code> is already in the properties: change it in the note.
+          <code className="rounded-[4px] bg-surface px-[0.3125rem] py-px font-mono text-[0.85em]">{name}</code> is already in the properties: change it in the note.
         </>
       );
     case "frontmatter":

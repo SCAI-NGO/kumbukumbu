@@ -247,7 +247,7 @@ function YourWeek({ onChange, onSaved }: Saving) {
             className={`flex min-h-16 min-w-0 flex-col items-center justify-center gap-0.5 rounded-[10px] border border-line px-1 text-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent ${tileShade[week[i]]}`}
           >
             <span className="text-sm font-medium">{short}</span>
-            <span aria-hidden="true" className="hidden text-[11px] text-muted sm:block">
+            <span aria-hidden="true" className="hidden text-[0.6875rem] text-muted sm:block">
               {word[week[i]]}
             </span>
           </button>

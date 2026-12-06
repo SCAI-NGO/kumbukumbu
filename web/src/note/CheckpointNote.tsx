@@ -36,8 +36,8 @@ export default function CheckpointNote({ vault, name, createdAt, path }: { vault
   };
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-[22px] pt-[22px] pb-7">
-      {!(note.data && !note.isError && startsWithH1(parts.body)) && <h1 className="text-[28px] leading-tight font-bold text-text">{titleOf(path)}</h1>}
+    <div className="min-h-0 flex-1 overflow-y-auto px-[1.375rem] pt-[1.375rem] pb-7">
+      {!(note.data && !note.isError && startsWithH1(parts.body)) && <h1 className="text-[1.75rem] leading-tight font-bold text-text">{titleOf(path)}</h1>}
       <div className="mt-3 flex flex-col items-start gap-1.5">
         <button type="button" onClick={copyForAi} className={secondaryButtonClass}>
           Copy for your AI

@@ -17,8 +17,8 @@ export default function DeleteFileDialog({ path, version, onDeleted, onClose }: 
 
   return (
     <div className="absolute inset-0 z-30 flex items-end justify-center bg-black/55 p-3 sm:items-center">
-      <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="delete-file-title" className="k-sheet flex w-full max-w-md flex-col gap-3 rounded-[16px] border border-line bg-surface p-[18px]">
-        <h2 id="delete-file-title" className="text-[20px] font-bold break-words text-text">
+      <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="delete-file-title" className="k-sheet flex w-full max-w-md flex-col gap-3 rounded-[16px] border border-line bg-surface p-[1.125rem]">
+        <h2 id="delete-file-title" className="text-[1.25rem] font-bold break-words text-text">
           Delete {titleOf(path)}?
         </h2>
         <p className="text-text-body">It goes to the vault's trash.</p>
@@ -35,7 +35,7 @@ export default function DeleteFileDialog({ path, version, onDeleted, onClose }: 
               {sources.map((s) => (
                 <li key={s} className="flex items-baseline gap-2 text-text">
                   <span className="truncate">{titleOf(s)}</span>
-                  <span className="truncate font-mono text-[11px] text-dim">{crumbOf(s)}</span>
+                  <span className="truncate font-mono text-[0.6875rem] text-dim">{crumbOf(s)}</span>
                 </li>
               ))}
             </ul>

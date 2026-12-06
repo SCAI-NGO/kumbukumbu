@@ -22,9 +22,9 @@ export function PreviewBody({ node }: { node: GNode }) {
         <p className="text-muted">No note yet</p>
       ) : (
         <>
-          {node.tags.length > 0 && <p className="truncate font-mono text-[11px] text-dim">{node.tags.map((t) => `#${t}`).join(" ")}</p>}
+          {node.tags.length > 0 && <p className="truncate font-mono text-[0.6875rem] text-dim">{node.tags.map((t) => `#${t}`).join(" ")}</p>}
           {detail?.firstParagraph && <p className="line-clamp-4 text-muted">{detail.firstParagraph}</p>}
-          {detail?.changed && <p className="text-[12px] text-dim">changed {ago(detail.changed)}</p>}
+          {detail?.changed && <p className="text-[0.75rem] text-dim">changed {ago(detail.changed)}</p>}
         </>
       )}
     </>

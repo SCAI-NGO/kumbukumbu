@@ -135,8 +135,8 @@ export function SkippedList({ skipped }: { skipped: Skipped[] }) {
       <ul aria-label="Skipped files" className="mt-1.5 flex max-h-48 flex-col gap-1.5 overflow-y-auto">
         {skipped.map((s, i) => (
           <li key={`${i}${s.path}`} className="flex flex-col">
-            <span className="truncate font-mono text-[12.5px] text-text">{s.path}</span>
-            <span className="text-[12.5px] text-muted">{s.reason}</span>
+            <span className="truncate font-mono text-[0.78125rem] text-text">{s.path}</span>
+            <span className="text-[0.78125rem] text-muted">{s.reason}</span>
           </li>
         ))}
       </ul>
@@ -427,13 +427,13 @@ export default function UploadSheet({
         onDragOver={onDragOver}
         onDrop={onDrop}
         onPaste={onPaste}
-        className="k-sheet flex max-h-full w-full max-w-md flex-col gap-3 overflow-y-auto rounded-[16px] border border-line bg-surface p-[18px]"
+        className="k-sheet flex max-h-full w-full max-w-md flex-col gap-3 overflow-y-auto rounded-[16px] border border-line bg-surface p-[1.125rem]"
       >
         <header>
-          <h2 id="upload-title" className="text-[20px] font-bold text-text">
+          <h2 id="upload-title" className="text-[1.25rem] font-bold text-text">
             Upload
           </h2>
-          <p className="font-mono text-[12px] text-dim">Into {[vault, ...rest].join(" / ")}</p>
+          <p className="font-mono text-[0.75rem] text-dim">Into {[vault, ...rest].join(" / ")}</p>
         </header>
 
         {view.kind === "pick" && (
@@ -496,9 +496,9 @@ export default function UploadSheet({
             <ul aria-label="Images over 15 MB" className="flex flex-col gap-1.5">
               {view.images.map((image) => (
                 <li key={image.path} className="flex flex-col">
-                  <span className="truncate font-mono text-[12.5px] text-text">{image.path}</span>
+                  <span className="truncate font-mono text-[0.78125rem] text-text">{image.path}</span>
                   {shrinkNotices(image.path, view.type).map((notice) => (
-                    <span key={notice} className="text-[12.5px] text-muted">
+                    <span key={notice} className="text-[0.78125rem] text-muted">
                       {notice}
                     </span>
                   ))}
@@ -549,7 +549,7 @@ export default function UploadSheet({
             </div>
             {sending && (
               <>
-                <p className="truncate font-mono text-[12.5px] text-text-body">{`${sending.path}: ${sending.percent} %`}</p>
+                <p className="truncate font-mono text-[0.78125rem] text-text-body">{`${sending.path}: ${sending.percent} %`}</p>
                 <div
                   role="progressbar"
                   aria-label={`${sending.path} sent`}

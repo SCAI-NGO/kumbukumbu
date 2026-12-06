@@ -9,7 +9,7 @@ import { loadMathLive } from "./mathLive";
 /** A target Insert formula made, rather than one found at the caret. */
 export const isNew = (target: Target): target is NewFormula => "wrap" in target;
 
-const textClass = "w-full resize-none rounded-[10px] border border-line bg-bg px-3 py-2 font-mono text-[16px] leading-[1.5] text-text-body caret-accent focus:border-accent focus:outline-none";
+const textClass = "w-full resize-none rounded-[10px] border border-line bg-bg px-3 py-2 font-mono text-[max(1rem,16px)] leading-[1.5] text-text-body caret-accent focus:border-accent focus:outline-none";
 
 /**
  * MathLive's field over the LaTeX as text (spec §5.2), the text the truth: it opens verbatim, the field is loaded from
@@ -37,7 +37,7 @@ export function FormulaBody({ text, onChange, inline = false, actions }: BlockEd
         const mf = new Mathfield();
         made = mf;
         mf.setValue(value.text, { silenceNotifications: true });
-        mf.className = `block w-full rounded-[10px] border border-line bg-bg px-3 text-text ${inline ? "py-1.5 text-[22px]" : "py-4 text-[32px]"}`;
+        mf.className = `block w-full rounded-[10px] border border-line bg-bg px-3 text-text ${inline ? "py-1.5 text-[1.375rem]" : "py-4 text-[2rem]"}`;
         mf.addEventListener("input", () => {
           const latex = mf.getValue();
           value.fromField(latex);

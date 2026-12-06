@@ -64,8 +64,8 @@ export function useCalloutCompletion(textarea: RefObject<HTMLTextAreaElement | n
           >
             <Icon size={18} aria-hidden className="flex-none text-muted" />
             <span className="flex min-w-0 flex-col">
-              <span className="truncate text-[15px] text-text">{calloutName(option.type)}</span>
-              {option.aliases.length > 0 && <span className="truncate font-mono text-[11px] text-dim">{option.aliases.join(", ")}</span>}
+              <span className="truncate text-[0.9375rem] text-text">{calloutName(option.type)}</span>
+              {option.aliases.length > 0 && <span className="truncate font-mono text-[0.6875rem] text-dim">{option.aliases.join(", ")}</span>}
             </span>
           </li>
         );

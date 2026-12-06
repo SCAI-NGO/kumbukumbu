@@ -15,7 +15,7 @@ import { changedLine, confirmAnswer, confirmQuestion, isBuiltIn, typeName, UI_TY
 const th = "border-b border-line px-3 py-1.5 text-left font-medium whitespace-nowrap text-muted";
 const td = "border-b border-line px-3 py-1.5 align-top";
 const buttonClass = "-mx-1 inline-flex min-h-8 items-center gap-1 rounded-[6px] px-1 text-left focus-visible:outline-2 focus-visible:outline-accent";
-const smallButton = "flex min-h-10 items-center rounded-[6px] px-3.5 text-[13.5px] focus-visible:outline-2 focus-visible:outline-accent sm:min-h-8";
+const smallButton = "flex min-h-10 items-center rounded-[6px] px-3.5 text-[0.84375rem] focus-visible:outline-2 focus-visible:outline-accent sm:min-h-8";
 
 /** "date ×30, text ×1": the kinds of value as written, most first. */
 export const kindsText = (p: VaultProperty) =>
@@ -87,7 +87,7 @@ export default function PropertiesOverview({ vault }: { vault: string }) {
         className={inputClass}
       />
       {rows.length === 0 ? (
-        <p className="py-6 text-[14px] text-muted">{`No properties match “${query.trim()}”.`}</p>
+        <p className="py-6 text-[0.875rem] text-muted">{`No properties match “${query.trim()}”.`}</p>
       ) : (
         <div className="overflow-x-auto rounded-[12px] border border-line">
           <table className="w-full border-collapse text-sm">
@@ -125,7 +125,7 @@ export default function PropertiesOverview({ vault }: { vault: string }) {
                             disabled={refusal !== null || busy}
                             title={refusal ?? undefined}
                             onChange={(e) => propose(p, e.target.value)}
-                            className="min-h-9 rounded-[8px] border border-line bg-surface-2 px-2 text-[14px] text-text disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-accent"
+                            className="min-h-9 rounded-[8px] border border-line bg-surface-2 px-2 text-[0.875rem] text-text disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-accent"
                           >
                             {/* Once a type is set, the vault's types.json names it: there is no going back to Auto here. */}
                             {type === null && <option value="">{autoLabel(p)}</option>}
@@ -167,8 +167,8 @@ export default function PropertiesOverview({ vault }: { vault: string }) {
                       <tr>
                         <td colSpan={columns} className={td}>
                           <div role="group" aria-label={confirmQuestion(p, asking)} className="flex flex-col gap-2 rounded-[8px] border border-accent/40 bg-surface px-3 py-2.5">
-                            <p className="text-[14px] text-text">{confirmQuestion(p, asking)}</p>
-                            <p className="text-[13px] text-text-body">{confirmAnswer(p, asking)}</p>
+                            <p className="text-[0.875rem] text-text">{confirmQuestion(p, asking)}</p>
+                            <p className="text-[0.8125rem] text-text-body">{confirmAnswer(p, asking)}</p>
                             <div className="flex flex-wrap gap-2">
                               <button type="button" disabled={busy} onClick={() => void apply()} className={`${smallButton} bg-accent font-bold text-on-accent`}>
                                 Change type
@@ -188,14 +188,14 @@ export default function PropertiesOverview({ vault }: { vault: string }) {
           </table>
         </div>
       )}
-      {refusal !== null && <p className="text-[12.5px] text-muted">{refusal}</p>}
+      {refusal !== null && <p className="text-[0.78125rem] text-muted">{refusal}</p>}
       {said && "done" in said && (
-        <p role="status" className="text-[13px] text-text-body">
+        <p role="status" className="text-[0.8125rem] text-text-body">
           {said.done}
         </p>
       )}
       {said && "failed" in said && (
-        <p role="alert" className="text-[13px] text-warning">
+        <p role="alert" className="text-[0.8125rem] text-warning">
           {said.failed}
         </p>
       )}

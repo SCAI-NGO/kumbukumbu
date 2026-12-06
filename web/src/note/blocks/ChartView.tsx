@@ -247,7 +247,7 @@ export default function ChartView({ table, name, path, onChange }: { table: Tabl
       </div>
       <div className="min-w-0 flex-1 px-4 py-3">
         {/* The SVG is our own text, every text in it escaped (chartSvg); the wrapper is the picture for a screen reader. */}
-        <div role="img" aria-label={chart.title || `${typeLabel[chart.type]} chart`} aria-description={describePlot(plot)} className="w-full max-w-[720px] overflow-hidden rounded-[8px] border border-line [&>svg]:h-auto [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: svg.replace(' role="img"', ' aria-hidden="true"') }} />
+        <div role="img" aria-label={chart.title || `${typeLabel[chart.type]} chart`} aria-description={describePlot(plot)} className="w-full max-w-[45rem] overflow-hidden rounded-[8px] border border-line [&>svg]:h-auto [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: svg.replace(' role="img"', ' aria-hidden="true"') }} />
         <div className="mt-2 flex flex-wrap items-center gap-1">
           <button type="button" onClick={() => download(new Blob([svg], { type: "image/svg+xml" }), fileName("svg"))} className={barButton}>
             <Download size={14} aria-hidden />

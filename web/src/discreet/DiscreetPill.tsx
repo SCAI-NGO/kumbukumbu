@@ -47,7 +47,7 @@ export default function DiscreetPill() {
       <span className="truncate">
         Discreet
         {minutes !== null && (
-          <span className="font-mono text-[13px]">
+          <span className="font-mono text-[0.8125rem]">
             <span aria-hidden> · </span>
             {minutes} min
           </span>

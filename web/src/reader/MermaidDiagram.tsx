@@ -14,9 +14,9 @@ const load = () =>
 
 type State = { kind: "drawing" } | { kind: "drawn"; url: string; alt: string } | { kind: "failed"; message: string } | { kind: "unavailable" };
 
-const buttonClass = "min-h-11 rounded-[8px] px-3 text-[14px] text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent";
+const buttonClass = "min-h-11 rounded-[8px] px-3 text-[0.875rem] text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent";
 // Draw diagram stands alone in its box: a 48 px target.
-const drawClass = "min-h-12 rounded-[8px] px-3 text-[14px] text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent";
+const drawClass = "min-h-12 rounded-[8px] px-3 text-[0.875rem] text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent";
 
 /**
  * A Mermaid diagram as an image of the SVG Mermaid draws: its SVG never becomes markup of the page, so neither its
@@ -73,7 +73,7 @@ export default function MermaidDiagram({ source, dark, auto = true }: { source: 
     <pre
       id={codeId}
       hidden={state.kind === "drawn" && !open}
-      className="my-3 overflow-x-auto rounded-[10px] border border-line bg-surface px-3.5 py-3 font-mono text-[12.5px] leading-[1.6] [&>code]:bg-transparent [&>code]:p-0"
+      className="my-3 overflow-x-auto rounded-[10px] border border-line bg-surface px-3.5 py-3 font-mono text-[0.78125rem] leading-[1.6] [&>code]:bg-transparent [&>code]:p-0"
     >
       <code className="language-mermaid">{source}</code>
     </pre>
@@ -82,7 +82,7 @@ export default function MermaidDiagram({ source, dark, auto = true }: { source: 
   if (how === "never") {
     return (
       <div className="my-3">
-        <p role="note" className="text-[14px] text-muted">
+        <p role="note" className="text-[0.875rem] text-muted">
           This diagram is too large to draw here.
         </p>
         {code}
@@ -92,18 +92,18 @@ export default function MermaidDiagram({ source, dark, auto = true }: { source: 
   if (!draws) {
     return (
       <div className="my-3 rounded-[10px] border border-line bg-surface px-3.5 py-3">
-        <pre className="overflow-x-auto font-mono text-[12.5px] leading-[1.6] text-muted">{lines(source).slice(0, 3).join("\n")}</pre>
+        <pre className="overflow-x-auto font-mono text-[0.78125rem] leading-[1.6] text-muted">{lines(source).slice(0, 3).join("\n")}</pre>
         <button type="button" onClick={() => setAsked(true)} className={drawClass}>
           Draw diagram
         </button>
       </div>
     );
   }
-  if (state.kind === "drawing") return <p className="my-3 text-[14px] text-muted">Drawing the diagram …</p>;
+  if (state.kind === "drawing") return <p className="my-3 text-[0.875rem] text-muted">Drawing the diagram …</p>;
   if (state.kind === "failed" || state.kind === "unavailable") {
     return (
       <div className="my-3">
-        <p role="note" className="text-[14px] text-muted">
+        <p role="note" className="text-[0.875rem] text-muted">
           {state.kind === "failed" ? `This diagram can't be drawn: ${state.message}` : "Diagrams can't be drawn right now."}
         </p>
         {code}

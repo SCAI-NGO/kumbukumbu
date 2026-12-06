@@ -30,26 +30,26 @@ const remarkPlugins = [remarkGfm];
 
 // The folder's name is the page's h1: the manifest's headings go one level down.
 const components: Components = {
-  h1: ({ node: _, ...props }) => <h2 className="mt-6 mb-3 text-[24px] leading-tight font-bold text-text" {...props} />,
-  h2: ({ node: _, ...props }) => <h3 className="mt-6 mb-2.5 text-[19px] font-bold text-text" {...props} />,
-  h3: ({ node: _, ...props }) => <h4 className="mt-5 mb-2 text-[17px] font-bold text-text" {...props} />,
-  h4: ({ node: _, ...props }) => <h5 className="mt-4 mb-1.5 text-[16px] font-bold text-text" {...props} />,
-  h5: ({ node: _, ...props }) => <h6 className="mt-4 mb-1.5 text-[15px] font-bold text-text-body" {...props} />,
-  h6: ({ node: _, ...props }) => <h6 className="mt-4 mb-1.5 text-[14px] font-semibold text-muted" {...props} />,
+  h1: ({ node: _, ...props }) => <h2 className="mt-6 mb-3 text-[1.5rem] leading-tight font-bold text-text" {...props} />,
+  h2: ({ node: _, ...props }) => <h3 className="mt-6 mb-2.5 text-[1.1875rem] font-bold text-text" {...props} />,
+  h3: ({ node: _, ...props }) => <h4 className="mt-5 mb-2 text-[1.0625rem] font-bold text-text" {...props} />,
+  h4: ({ node: _, ...props }) => <h5 className="mt-4 mb-1.5 text-[max(1rem,16px)] font-bold text-text" {...props} />,
+  h5: ({ node: _, ...props }) => <h6 className="mt-4 mb-1.5 text-[0.9375rem] font-bold text-text-body" {...props} />,
+  h6: ({ node: _, ...props }) => <h6 className="mt-4 mb-1.5 text-[0.875rem] font-semibold text-muted" {...props} />,
   p: ({ node: _, ...props }) => <p className="my-3" {...props} />,
   ul: ({ node: _, ...props }) => <ul className="my-3 list-disc pl-6" {...props} />,
   ol: ({ node: _, ...props }) => <ol className="my-3 list-decimal pl-6" {...props} />,
   li: ({ node: _, ...props }) => <li className="my-1 marker:text-dim" {...props} />,
   blockquote: ({ node: _, ...props }) => <blockquote className="my-3 border-l-[3px] border-accent pl-3.5 [&>p]:my-1" {...props} />,
   pre: ({ node: _, ...props }) => (
-    <pre className="my-3 overflow-x-auto rounded-[10px] border border-line bg-surface px-3.5 py-3 font-mono text-[12.5px] leading-[1.6] [&>code]:bg-transparent [&>code]:p-0" {...props} />
+    <pre className="my-3 overflow-x-auto rounded-[10px] border border-line bg-surface px-3.5 py-3 font-mono text-[0.78125rem] leading-[1.6] [&>code]:bg-transparent [&>code]:p-0" {...props} />
   ),
-  code: ({ node: _, ...props }) => <code className="rounded-[4px] bg-surface-2 px-[5px] py-px font-mono text-[0.85em]" {...props} />,
+  code: ({ node: _, ...props }) => <code className="rounded-[4px] bg-surface-2 px-[0.3125rem] py-px font-mono text-[0.85em]" {...props} />,
   strong: ({ node: _, ...props }) => <strong className="font-bold text-text" {...props} />,
   hr: () => <hr className="my-6 border-line" />,
   table: ({ node: _, ...props }) => (
     <div className="my-3 overflow-x-auto">
-      <table className="border-collapse text-[15px] [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-1 [&_th]:text-left" {...props} />
+      <table className="border-collapse text-[0.9375rem] [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-1 [&_th]:text-left" {...props} />
     </div>
   ),
   // Only web and mail links; a web link opens in a new tab that learns nothing of this page. Any other link is its text.
@@ -126,7 +126,7 @@ function Download({ skill }: { skill: SharedSkill }) {
         Download as .zip
       </button>
       {failed && (
-        <p role="alert" className="text-[14px] text-warning">
+        <p role="alert" className="text-[0.875rem] text-warning">
           The .zip couldn't be downloaded; open the link again and retry.
         </p>
       )}
@@ -137,12 +137,12 @@ function Download({ skill }: { skill: SharedSkill }) {
 function Skill({ skill, code }: { skill: SharedSkill; code: string | undefined }) {
   return (
     <article>
-      <h1 className="text-[28px] leading-tight font-bold text-text">{skill.name}</h1>
-      {skill.description && <p className="mt-2 text-[16px] text-text-body">{skill.description}</p>}
-      <p className="mt-1 mb-6 font-mono text-[12px] text-muted">{snapshotText(skill.snapshotAt)}</p>
+      <h1 className="text-[1.75rem] leading-tight font-bold text-text">{skill.name}</h1>
+      {skill.description && <p className="mt-2 text-[max(1rem,16px)] text-text-body">{skill.description}</p>}
+      <p className="mt-1 mb-6 font-mono text-[0.75rem] text-muted">{snapshotText(skill.snapshotAt)}</p>
 
       {skill.hasScripts && (
-        <p role="note" className="mb-6 rounded-[8px] border border-warning px-3.5 py-2.5 text-[15px] text-text">
+        <p role="note" className="mb-6 rounded-[8px] border border-warning px-3.5 py-2.5 text-[0.9375rem] text-text">
           This skill contains scripts. Kumbu² never runs them; a harness you give the skill to may.
         </p>
       )}
@@ -158,23 +158,23 @@ function Skill({ skill, code }: { skill: SharedSkill; code: string | undefined }
             >
               Add to my skills
             </a>
-            <p className="text-[13px] text-muted">Needs an account on this server.</p>
+            <p className="text-[0.8125rem] text-muted">Needs an account on this server.</p>
           </div>
         )}
       </div>
 
-      <div className="text-[16px] leading-[1.6] break-words text-text-body">
+      <div className="text-[max(1rem,16px)] leading-[1.6] break-words text-text-body">
         <ReactMarkdown remarkPlugins={remarkPlugins} skipHtml components={components}>
           {skill.manifest}
         </ReactMarkdown>
       </div>
 
-      <h2 id="skill-files" className="mt-8 mb-2 text-[17px] font-bold text-text">
+      <h2 id="skill-files" className="mt-8 mb-2 text-[1.0625rem] font-bold text-text">
         Files
       </h2>
       <ul aria-labelledby="skill-files" className="divide-y divide-line rounded-[8px] border border-line">
         {skill.files.map((f) => (
-          <li key={f.index} className="flex justify-between gap-4 px-3.5 py-2 text-[14px]">
+          <li key={f.index} className="flex justify-between gap-4 px-3.5 py-2 text-[0.875rem]">
             <span className="font-mono break-all text-text">{f.path}</span>
             <span className="shrink-0 text-muted">{sizeText(f.size)}</span>
           </li>
@@ -214,7 +214,7 @@ export default function SkillPage() {
   }, []);
 
   return (
-    <main className="mx-auto max-w-[720px] px-5 py-10">
+    <main className="mx-auto max-w-[45rem] px-5 py-10">
       {state.kind === "loading" && <p className="text-muted">Loading …</p>}
       {state.kind === "skill" && <Skill skill={state.skill} code={code} />}
       {state.kind === "none" && <p className="text-text-body">This link doesn't open a shared skill: the code is wrong, or the skill is no longer shared.</p>}

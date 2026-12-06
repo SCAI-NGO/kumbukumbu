@@ -23,12 +23,12 @@ export default function GraphDialog({ path, otherPath, onClose }: { path: string
         aria-labelledby={`${id}-title`}
         className="flex size-full flex-col bg-surface pb-[env(safe-area-inset-bottom)] sm:h-[min(85dvh,800px)] sm:w-[min(90vw,960px)] sm:rounded-[16px] sm:border sm:border-line sm:pb-0"
       >
-        <div className="flex flex-none items-center gap-1 border-b border-line py-2 pr-2 pl-[18px]">
+        <div className="flex flex-none items-center gap-1 border-b border-line py-2 pr-2 pl-[1.125rem]">
           <div className="min-w-0 flex-1">
-            <h2 id={`${id}-title`} tabIndex={-1} data-autofocus className="truncate text-[20px] font-bold text-text focus:outline-none">
+            <h2 id={`${id}-title`} tabIndex={-1} data-autofocus className="truncate text-[1.25rem] font-bold text-text focus:outline-none">
               {titleOf(path)}
             </h2>
-            <p className="text-[12px] text-dim">Graph</p>
+            <p className="text-[0.75rem] text-dim">Graph</p>
           </div>
           <button
             type="button"

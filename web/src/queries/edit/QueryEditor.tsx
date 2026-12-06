@@ -126,7 +126,7 @@ export function QueryEditor({ path, content, block, onChange }: Props) {
                   ) : (
                     <p className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-[8px] bg-surface-2 px-3 py-2 text-muted">
                       <span className="text-sm">Expression · Edit in Write</span>
-                      <code className="font-mono text-[13px] break-all whitespace-pre-wrap text-text-body">{item.kind === "expression" ? item.text : item.yaml}</code>
+                      <code className="font-mono text-[0.8125rem] break-all whitespace-pre-wrap text-text-body">{item.kind === "expression" ? item.text : item.yaml}</code>
                     </p>
                   )}
                 </li>
@@ -323,7 +323,7 @@ function Preview({ path, block, view, source, yaml, asked }: { path: string; blo
         ) : tab === "result" ? (
           <BaseBlock request={{ path, block, view, args, source: ran }} />
         ) : (
-          <pre className="overflow-x-auto rounded-[10px] border border-line bg-bg p-3 font-mono text-[13px] text-text">{yaml}</pre>
+          <pre className="overflow-x-auto rounded-[10px] border border-line bg-bg p-3 font-mono text-[0.8125rem] text-text">{yaml}</pre>
         )}
       </div>
     </section>

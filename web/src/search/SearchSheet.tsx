@@ -73,9 +73,9 @@ export default function SearchSheet() {
 
   return (
     <div ref={dialog} role="dialog" aria-modal="true" aria-label="Search" tabIndex={-1} className="k-sheet absolute inset-0 z-20 flex flex-col bg-bg">
-      <header className="flex flex-none items-start gap-2 border-b border-line pt-3 pr-2 pb-3 pl-[22px]">
+      <header className="flex flex-none items-start gap-2 border-b border-line pt-3 pr-2 pb-3 pl-[1.375rem]">
         <div className="min-w-0 flex-1 pt-2">
-          <h2 className="text-[17px] font-bold text-text">
+          <h2 className="text-[1.0625rem] font-bold text-text">
             {textMode ? (
               "Find and replace"
             ) : queriesOnly ? (
@@ -88,15 +88,15 @@ export default function SearchSheet() {
               "Recent notes"
             ) : results ? (
               <>
-                {results.length === 1 ? "1 result" : `${results.length} results`} <span className="font-mono text-[12px] font-normal text-accent-text">{searchedBy}</span>
+                {results.length === 1 ? "1 result" : `${results.length} results`} <span className="font-mono text-[0.75rem] font-normal text-accent-text">{searchedBy}</span>
               </>
             ) : (
               <>
-                Searching <span className="font-mono text-[12px] font-normal text-accent-text">{searchedBy}</span>
+                Searching <span className="font-mono text-[0.75rem] font-normal text-accent-text">{searchedBy}</span>
               </>
             )}
           </h2>
-          <p className="text-[13px] text-muted">{queriesOnly && !textMode ? "Notes with type: query, and .base files." : hint}</p>
+          <p className="text-[0.8125rem] text-muted">{queriesOnly && !textMode ? "Notes with type: query, and .base files." : hint}</p>
         </div>
         <button
           type="button"
@@ -112,7 +112,7 @@ export default function SearchSheet() {
         <TextReplace chips={<ModeChips mode={searchMode} onChange={setSearchMode} />} onOpen={open} />
       ) : (
         <>
-          <section aria-label="Results" aria-busy={search.waiting} className="min-h-0 flex-1 overflow-y-auto px-[22px] py-3">
+          <section aria-label="Results" aria-busy={search.waiting} className="min-h-0 flex-1 overflow-y-auto px-[1.375rem] py-3">
             {queriesOnly && <QueryResults vaults={vaultNames ?? []} text={text} onOpen={(path) => open(path)} />}
             {!queriesOnly && searchTag !== null && <TagFilterChip tag={searchTag} onClear={() => setSearchTag(null)} />}
             {!queriesOnly && typing !== null && <TagList prefix={typing} onPick={pick} />}
@@ -131,7 +131,7 @@ export default function SearchSheet() {
                         className="flex min-h-11 w-full flex-col rounded-[12px] border border-line bg-surface px-4 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-accent"
                       >
                         <span className="truncate font-medium text-text">{titleOf(p)}</span>
-                        <span className="truncate font-mono text-[12px] text-dim">{crumbOf(p)}</span>
+                        <span className="truncate font-mono text-[0.75rem] text-dim">{crumbOf(p)}</span>
                       </button>
                     </li>
                   ))}
@@ -167,7 +167,7 @@ export default function SearchSheet() {
             )}
             {withEarlier && !offline && !search.idle && (
               <div className="mt-4 flex flex-col gap-2">
-                <h3 className="text-[15px] font-bold text-text">Earlier versions</h3>
+                <h3 className="text-[0.9375rem] font-bold text-text">Earlier versions</h3>
                 {earlier.isError && <p role="alert" className="text-text-body">{errorText(earlier.error)}</p>}
                 {earlier.isPending && <p className="text-sm text-muted">Searching earlier versions …</p>}
                 {earlier.data && earlier.data.length === 0 && <p className="text-sm text-text-body">No earlier versions found.</p>}
@@ -181,9 +181,9 @@ export default function SearchSheet() {
                           className="flex min-h-11 w-full flex-col gap-1 rounded-[12px] border border-line bg-surface px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-accent"
                         >
                           <span className="truncate font-medium text-text">{titleOf(r.path)}</span>
-                          <span className="truncate font-mono text-[12px] text-dim">{crumbOf(r.path)}</span>
-                          {r.snippet && <span className="line-clamp-2 text-[14px] text-text-body">{r.snippet}</span>}
-                          <span className="text-[12px] text-muted">
+                          <span className="truncate font-mono text-[0.75rem] text-dim">{crumbOf(r.path)}</span>
+                          {r.snippet && <span className="line-clamp-2 text-[0.875rem] text-text-body">{r.snippet}</span>}
+                          <span className="text-[0.75rem] text-muted">
                             <span>Earlier version · {timeText(r.writtenAt)}</span> · by {writerText(r)}
                           </span>
                         </button>
@@ -206,7 +206,7 @@ export default function SearchSheet() {
                 onChange={(e) => type(e.target.value)}
                 placeholder={searchTag ? `Search the notes tagged #${searchTag}` : "Search your notes, or #tag"}
                 autoComplete="off"
-                className="min-w-0 flex-1 bg-transparent text-[16px] text-text outline-none placeholder:text-muted"
+                className="min-w-0 flex-1 bg-transparent text-[max(1rem,16px)] text-text outline-none placeholder:text-muted"
               />
             </label>
             <ModeChips mode={searchMode} onChange={setSearchMode} />
@@ -215,7 +215,7 @@ export default function SearchSheet() {
                 type="button"
                 aria-pressed={queriesOnly}
                 onClick={() => setQueriesOnly((on) => !on)}
-                className={`min-h-9 rounded-full border px-3.5 text-[13px] focus-visible:outline-2 focus-visible:outline-accent ${queriesOnly ? "border-accent bg-accent/15 text-accent-text" : "border-line text-text-body"}`}
+                className={`min-h-9 rounded-full border px-3.5 text-[0.8125rem] focus-visible:outline-2 focus-visible:outline-accent ${queriesOnly ? "border-accent bg-accent/15 text-accent-text" : "border-line text-text-body"}`}
               >
                 Queries
               </button>

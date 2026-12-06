@@ -13,7 +13,7 @@ const offSentence = "Published notes can't be read on this server.";
 const busySentence = "Too many tries; wait a minute and try again.";
 
 const buttonClass =
-  "min-h-11 rounded-[8px] border border-line bg-surface px-4 text-[14px] text-text focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60";
+  "min-h-11 rounded-[8px] border border-line bg-surface px-4 text-[0.875rem] text-text focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60";
 
 const webLink = (href: string | undefined) => {
   try {
@@ -153,12 +153,12 @@ const remarkPlugins = [remarkGfm, remarkHideBlockIds];
 // At module level, so a render keeps each component, and its images, as they are. The title is the page's h1: the
 // note's headings go one level down.
 const components: Components = {
-  h1: ({ node: _, ...props }) => <h2 className="mt-6 mb-3 text-[24px] leading-tight font-bold text-text" {...props} />,
-  h2: ({ node: _, ...props }) => <h3 className="mt-6 mb-2.5 text-[19px] font-bold text-text" {...props} />,
-  h3: ({ node: _, ...props }) => <h4 className="mt-5 mb-2 text-[17px] font-bold text-text" {...props} />,
-  h4: ({ node: _, ...props }) => <h5 className="mt-4 mb-1.5 text-[16px] font-bold text-text" {...props} />,
-  h5: ({ node: _, ...props }) => <h6 className="mt-4 mb-1.5 text-[15px] font-bold text-text-body" {...props} />,
-  h6: ({ node: _, ...props }) => <h6 className="mt-4 mb-1.5 text-[14px] font-semibold text-muted" {...props} />,
+  h1: ({ node: _, ...props }) => <h2 className="mt-6 mb-3 text-[1.5rem] leading-tight font-bold text-text" {...props} />,
+  h2: ({ node: _, ...props }) => <h3 className="mt-6 mb-2.5 text-[1.1875rem] font-bold text-text" {...props} />,
+  h3: ({ node: _, ...props }) => <h4 className="mt-5 mb-2 text-[1.0625rem] font-bold text-text" {...props} />,
+  h4: ({ node: _, ...props }) => <h5 className="mt-4 mb-1.5 text-[max(1rem,16px)] font-bold text-text" {...props} />,
+  h5: ({ node: _, ...props }) => <h6 className="mt-4 mb-1.5 text-[0.9375rem] font-bold text-text-body" {...props} />,
+  h6: ({ node: _, ...props }) => <h6 className="mt-4 mb-1.5 text-[0.875rem] font-semibold text-muted" {...props} />,
   p: ({ node: _, ...props }) => <p className="my-3" {...props} />,
   ul: ({ node: _, ...props }) => <ul className="my-3 list-disc pl-6" {...props} />,
   ol: ({ node: _, ...props }) => <ol className="my-3 list-decimal pl-6" {...props} />,
@@ -167,14 +167,14 @@ const components: Components = {
   // A `mermaid` block too stays code here: Mermaid sets inline styles in the document while it draws, which this page's
   // CSP (style-src 'self') refuses.
   pre: ({ node: _, ...props }) => (
-    <pre className="my-3 overflow-x-auto rounded-[10px] border border-line bg-surface px-3.5 py-3 font-mono text-[12.5px] leading-[1.6] [&>code]:bg-transparent [&>code]:p-0" {...props} />
+    <pre className="my-3 overflow-x-auto rounded-[10px] border border-line bg-surface px-3.5 py-3 font-mono text-[0.78125rem] leading-[1.6] [&>code]:bg-transparent [&>code]:p-0" {...props} />
   ),
-  code: ({ node: _, ...props }) => <code className="rounded-[4px] bg-surface-2 px-[5px] py-px font-mono text-[0.85em]" {...props} />,
+  code: ({ node: _, ...props }) => <code className="rounded-[4px] bg-surface-2 px-[0.3125rem] py-px font-mono text-[0.85em]" {...props} />,
   strong: ({ node: _, ...props }) => <strong className="font-bold text-text" {...props} />,
   hr: () => <hr className="my-6 border-line" />,
   table: ({ node: _, ...props }) => (
     <div className="my-3 overflow-x-auto">
-      <table className="border-collapse text-[15px] [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-1 [&_th]:text-left" {...props} />
+      <table className="border-collapse text-[0.9375rem] [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-1 [&_th]:text-left" {...props} />
     </div>
   ),
   // Only web and mail links; a web link opens in a new tab that learns nothing of this page. A link to another note of
@@ -286,7 +286,7 @@ function useSaid() {
       () => say("Copied"),
       () => say("Couldn't copy. Select the text and copy it by hand."),
     );
-  const saying = <div aria-live="polite">{said && <span key={said.n} className="text-[14px] text-muted">{said.text}</span>}</div>;
+  const saying = <div aria-live="polite">{said && <span key={said.n} className="text-[0.875rem] text-muted">{said.text}</span>}</div>;
   return { copyText, saying, clear: () => setSaid(null) };
 }
 
@@ -314,7 +314,7 @@ function AiLinkMade({ made }: { made: Made | null }) {
             value={made.link}
             aria-label="Link for your AI"
             onFocus={(e) => e.currentTarget.select()}
-            className="min-h-11 w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 font-mono text-[13px] text-text focus-visible:outline-2 focus-visible:outline-accent sm:w-auto sm:flex-1"
+            className="min-h-11 w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 font-mono text-[0.8125rem] text-text focus-visible:outline-2 focus-visible:outline-accent sm:w-auto sm:flex-1"
           />
           <button type="button" onClick={() => void copyText(made.link)} className={buttonClass}>
             Copy
@@ -323,7 +323,7 @@ function AiLinkMade({ made }: { made: Made | null }) {
         </div>
       )}
       {/* Always laid out: a live region that appears with its text is often not read out. */}
-      <p aria-live="polite" className="text-[14px] text-muted">
+      <p aria-live="polite" className="text-[0.875rem] text-muted">
         {made === null
           ? null
           : made.kind === "link"
@@ -389,8 +389,8 @@ function Copy({ copy }: { copy: ReaderCopy }) {
   const note = notes.get(current);
   return (
     <article ref={article}>
-      <h1 className="text-[28px] leading-tight font-bold text-text">{note && current !== 0 ? note.title : copy.title}</h1>
-      <p className="mt-1 mb-4 font-mono text-[12px] text-muted">{snapshotText(copy.snapshotAt)}</p>
+      <h1 className="text-[1.75rem] leading-tight font-bold text-text">{note && current !== 0 ? note.title : copy.title}</h1>
+      <p className="mt-1 mb-4 font-mono text-[0.75rem] text-muted">{snapshotText(copy.snapshotAt)}</p>
       <div className="mb-6 flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-3">
           {bundle && (
@@ -429,7 +429,7 @@ function Copy({ copy }: { copy: ReaderCopy }) {
         )}
         <AiLinkMade made={made} />
       </div>
-      <div className="text-[16px] leading-[1.6] break-words text-text-body">
+      <div className="text-[max(1rem,16px)] leading-[1.6] break-words text-text-body">
         <Files.Provider value={files}>
           {bundle && note ? (
             <Bundle.Provider value={bundle}>
@@ -454,7 +454,7 @@ function CodeForm({ wrong, pending, onRead }: { wrong: boolean; pending: boolean
   };
   return (
     <form onSubmit={submit} aria-label="Read a published note" aria-busy={pending} className="flex flex-col gap-3">
-      <label htmlFor="reader-code" className="text-[15px] text-text">
+      <label htmlFor="reader-code" className="text-[0.9375rem] text-text">
         Enter the code you were given
       </label>
       <input
@@ -467,10 +467,10 @@ function CodeForm({ wrong, pending, onRead }: { wrong: boolean; pending: boolean
         spellCheck={false}
         aria-invalid={wrong}
         aria-describedby={wrong ? "reader-code-wrong" : undefined}
-        className="min-h-11 rounded-[8px] border border-line bg-surface px-3 font-mono text-[15px] text-text focus-visible:outline-2 focus-visible:outline-accent"
+        className="min-h-11 rounded-[8px] border border-line bg-surface px-3 font-mono text-[0.9375rem] text-text focus-visible:outline-2 focus-visible:outline-accent"
       />
       {wrong && (
-        <p id="reader-code-wrong" role="alert" className="text-[14px] text-warning">
+        <p id="reader-code-wrong" role="alert" className="text-[0.875rem] text-warning">
           This code doesn't open a published note.
         </p>
       )}
@@ -538,7 +538,7 @@ export default function Reader() {
   }, []);
 
   return (
-    <main className="mx-auto max-w-[720px] px-5 py-10">
+    <main className="mx-auto max-w-[45rem] px-5 py-10">
       {state.kind === "loading" && <p className="text-muted">Loading …</p>}
       {state.kind === "copy" && <Copy key={state.copy.copy} copy={state.copy} />}
       {state.kind === "none" && <CodeForm wrong={wrong} pending={pending} onRead={(code) => read(readWithCode(code), true)} />}

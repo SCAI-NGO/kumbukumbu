@@ -25,8 +25,8 @@ export default function BacklinksList({ path, panel = false }: { path: string; p
 
   return (
     <>
-      <section aria-label="Linked from" className={panel ? undefined : "mt-[30px] border-t border-line pt-4"}>
-        <h2 className="mb-1.5 font-mono text-[11px] font-medium tracking-[0.08em] text-dim uppercase">
+      <section aria-label="Linked from" className={panel ? undefined : "mt-[1.875rem] border-t border-line pt-4"}>
+        <h2 className="mb-1.5 font-mono text-[0.6875rem] font-medium tracking-[0.08em] text-dim uppercase">
           Linked from · {sources.length}
         </h2>
         <ul>
@@ -39,8 +39,8 @@ export default function BacklinksList({ path, panel = false }: { path: string; p
               >
                 <Link2 size={18} strokeWidth={1.8} aria-hidden className="flex-none text-accent-text" />
                 <span className="min-w-0 flex-1 truncate">{titleOf(b.path)}</span>
-                {b.ambiguous && <span className="flex-none font-mono text-[11px] text-dim">ambiguous</span>}
-                <span className="max-w-[40%] flex-none truncate font-mono text-[11px] text-dim">{crumbOf(b.path)}</span>
+                {b.ambiguous && <span className="flex-none font-mono text-[0.6875rem] text-dim">ambiguous</span>}
+                <span className="max-w-[40%] flex-none truncate font-mono text-[0.6875rem] text-dim">{crumbOf(b.path)}</span>
               </button>
             </li>
           ))}

@@ -130,7 +130,7 @@ function ArchiveRow({
         <Icon size={18} strokeWidth={1.8} aria-hidden className="flex-none text-text-body" />
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="truncate font-medium text-text">{name}</span>
-          <span className="truncate font-mono text-[11px] text-dim">{crumbOf(item.originalPath)}</span>
+          <span className="truncate font-mono text-[0.6875rem] text-dim">{crumbOf(item.originalPath)}</span>
         </div>
       </div>
       <p className="text-sm text-muted">
@@ -189,7 +189,7 @@ function ArchiveRow({
                     <FileIcon size={16} strokeWidth={1.8} aria-hidden className="flex-none text-dim" />
                     <div className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate text-sm text-text-body">{titleOf(path)}</span>
-                      {inner && <span className="truncate font-mono text-[11px] text-dim">{inner}</span>}
+                      {inner && <span className="truncate font-mono text-[0.6875rem] text-dim">{inner}</span>}
                     </div>
                     <button type="button" aria-label={`Open ${titleOf(path)}`} onClick={() => onOpen(path)} className={smallButton}>
                       Open
@@ -222,9 +222,9 @@ function DeleteArchivedDialog({ vault, item, onDeleted, onClose }: { vault: stri
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${id}-title`}
-        className="k-sheet flex w-full max-w-md flex-col gap-3 rounded-[16px] border border-line bg-surface p-[18px] pb-[max(18px,env(safe-area-inset-bottom))]"
+        className="k-sheet flex w-full max-w-md flex-col gap-3 rounded-[16px] border border-line bg-surface p-[1.125rem] pb-[max(18px,env(safe-area-inset-bottom))]"
       >
-        <h2 id={`${id}-title`} className="text-[20px] font-bold break-words text-text">
+        <h2 id={`${id}-title`} className="text-[1.25rem] font-bold break-words text-text">
           {item.folder ? `Move ${name} and its ${filesText(Number(item.files))} to the trash?` : `Delete ${name}?`}
         </h2>
         <p className="text-text-body">{item.folder ? "They go to the vault's trash, out of the archive." : "It goes to the vault's trash."}</p>
@@ -277,9 +277,9 @@ function RestoreAsDialog({ vault, item, message, onRestored, onClose }: { vault:
         aria-modal="true"
         aria-labelledby={`${id}-title`}
         onSubmit={submit}
-        className="k-sheet flex w-full max-w-md flex-col gap-4 rounded-[16px] border border-line bg-surface p-[18px] pb-[max(18px,env(safe-area-inset-bottom))]"
+        className="k-sheet flex w-full max-w-md flex-col gap-4 rounded-[16px] border border-line bg-surface p-[1.125rem] pb-[max(18px,env(safe-area-inset-bottom))]"
       >
-        <h2 id={`${id}-title`} className="text-[20px] font-bold break-words text-text">
+        <h2 id={`${id}-title`} className="text-[1.25rem] font-bold break-words text-text">
           Restore as…
         </h2>
         <p className="text-sm text-text-body">
