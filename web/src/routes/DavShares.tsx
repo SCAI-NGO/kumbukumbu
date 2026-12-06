@@ -2,6 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Ban, Plug } from "lucide-react";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
 import { useVaults, type VaultView } from "../api/notes";
@@ -10,6 +11,7 @@ import type { MenuItem } from "../components/Menu";
 import { FormError } from "../components/form";
 import type { DataItem } from "../components/list/items";
 import ListView from "../components/list/ListView";
+import { formatLocale, i18n } from "../i18n/i18n";
 import { AccessToolbar, inUsageOrder, type UsageOrder } from "./accessList";
 import DavConnect from "./DavConnect";
 import { endText, isOver, usedText } from "./dates";
@@ -23,6 +25,7 @@ type DavShare = components["schemas"]["DavShareView"];
  * revoked here. Listed and made while the server has WebDAV switched off too; they work once it is on.
  */
 export default function DavShares({ onNew }: { onNew(): void }) {
+  const { t } = useTranslation();
   const shares = useQuery({ queryKey: ["dav-shares"], queryFn: () => call(api.GET("/api/dav-shares")) });
   // A share's connect page from its row: no password, which the app doesn't have any more.
   const [connecting, setConnecting] = useState<DavShare | null>(null);
@@ -35,12 +38,12 @@ export default function DavShares({ onNew }: { onNew(): void }) {
   const list = shares.data?.shares;
   const toolbar = (
     <AccessToolbar
-      hint="For file managers and sync tools: Dolphin, Finder, rclone."
-      things="WebDAV shares"
+      hint={t("routes.davShares.hint")}
+      things={t("routes.davShares.things")}
       order={order}
       onOrder={setOrder}
       sortable={(list?.length ?? 0) > 1}
-      create={{ label: "New share", onClick: onNew }}
+      create={{ label: t("routes.davShares.new"), onClick: onNew }}
     />
   );
   // A revoked or expired share mounts nothing: neither the steps nor revoking would help.
@@ -48,26 +51,26 @@ export default function DavShares({ onNew }: { onNew(): void }) {
     isOver(share)
       ? undefined
       : [
-          { label: "How to connect", icon: Plug, group: "open", onSelect: () => setConnecting(share) },
-          { label: "Revoke…", icon: Ban, group: "danger", danger: true, onSelect: () => setRevoking(share) },
+          { label: t("routes.davShares.howToConnect"), icon: Plug, group: "open", onSelect: () => setConnecting(share) },
+          { label: t("routes.keys.revoke"), icon: Ban, group: "danger", danger: true, onSelect: () => setRevoking(share) },
         ];
 
   return (
     <>
       {shares.data?.enabled === false && (
         <p role="note" className="text-warning">
-          WebDAV is switched off on this server; shares work once it is on.
+          {t("routes.davShares.off")}
         </p>
       )}
       {shares.isError && <FormError>{errorText(shares.error)}</FormError>}
       {/* Always there, so the toolbar stays put as the list comes. */}
       <ListView
-        title="WebDAV"
-        things="WebDAV shares"
+        title={t("routes.davShares.title")}
+        things={t("routes.davShares.things")}
         items={inUsageOrder(list ?? [], order).map((share) => itemOf(share, vaults.data, actionsOf(share)))}
         toolbar={toolbar}
-        empty={list ? "The WebDAV shares you make appear here." : ""}
-        history={(over) => `${over.length} revoked or expired`}
+        empty={list ? t("routes.davShares.empty") : ""}
+        history={(over) => t("routes.keys.history", { count: over.length, n: over.length.toLocaleString(formatLocale()) })}
       />
 
       {revoking && <RevokeDialog share={revoking} onClose={() => setRevoking(null)} />}
@@ -89,8 +92,7 @@ function itemOf(share: DavShare, vaults: VaultView[] | undefined, actions: MenuI
         {/* The server names lost vaults by id only: the share no longer opens them, so their names aren't hers to read. */}
         {!over && lost > 0 && (
           <p role="note" className="text-warning">
-            This share lost {lost === 1 ? "a vault" : `${lost} vaults`} when {lost === 1 ? "it was" : "they were"} re-encrypted; make a new share for{" "}
-            {lost === 1 ? "it" : "them"}.
+            {i18n.t("routes.davShares.lost", { count: lost, n: lost.toLocaleString(formatLocale()) })}
           </p>
         )}
       </>

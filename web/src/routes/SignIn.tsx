@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, call, HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
@@ -29,6 +30,7 @@ export function safeNext(next: string | null): string {
 }
 
 export default function SignIn() {
+  const { t } = useTranslation();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -63,7 +65,7 @@ export default function SignIn() {
   /** Offline the form opens the copy on this device instead (offline mode design §3a): "offline" when it did. */
   const openHere = async (): Promise<"offline"> => {
     if (await unlockOffline(username, password)) return "offline";
-    throw new HttpError(401, "The username or password is wrong, or this device keeps no notes of this user.");
+    throw new HttpError(401, t("routes.signIn.offlineRefused"));
   };
 
   const signIn = useMutation({
@@ -113,7 +115,7 @@ export default function SignIn() {
   }
 
   return (
-    <AuthScreen title="Sign in">
+    <AuthScreen title={t("routes.signIn.title")}>
       {notice && (
         <p role="status" className="rounded-[10px] border border-line bg-surface-2 px-3 py-2 text-text">
           {notice}
@@ -121,31 +123,31 @@ export default function SignIn() {
       )}
       {away && (
         <p role="status" className="rounded-[10px] border border-line bg-surface-2 px-3 py-2 text-text">
-          You're offline. Signing in opens the notes kept on this device.
+          {t("routes.signIn.offline")}
         </p>
       )}
       <form onSubmit={submit} className="flex flex-col gap-4">
-        <TextField label="Username" value={username} onChange={setUsername} autoComplete="username" />
-        <PasswordField label="Password" value={password} onChange={setPassword} autoComplete="current-password" />
+        <TextField label={t("routes.auth.username")} value={username} onChange={setUsername} autoComplete="username" />
+        <PasswordField label={t("routes.auth.password")} value={password} onChange={setPassword} autoComplete="current-password" />
         {/* Offline it would do nothing: the copy keeps the idle limit of the last sign-in online. */}
         {!away && (
           <label className="flex min-h-11 items-center gap-3 text-text">
             <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="size-5 accent-accent" />
-            Keep me signed in on this device
+            {t("routes.signIn.remember")}
           </label>
         )}
         {remember && !away && (
           <p role="note" className="rounded-[10px] bg-red-700 px-3 py-2 text-white">
-            Comfortable, but less safe: anyone who gets into this device or browser gets into your notes until you sign out or 30 days are up. Use it only on a device of your own, with a screen lock.
+            {t("routes.signIn.rememberWarning")}
           </p>
         )}
         {signIn.isError && <FormError>{errorText(signIn.error)}</FormError>}
         <button type="submit" disabled={signIn.isPending} className={primaryButtonClass}>
-          Sign in
+          {t("routes.signIn.submit")}
         </button>
       </form>
       <Link to="/forgot" className="flex min-h-11 items-center self-start text-accent-text underline-offset-4 hover:underline">
-        Forgot your password?
+        {t("routes.signIn.forgot")}
       </Link>
     </AuthScreen>
   );

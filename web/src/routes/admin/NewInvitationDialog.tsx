@@ -2,30 +2,33 @@
 // Adapted from chatsundere (apps/admin-client/src/routes/invitations/create-modal.tsx)
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { api, call } from "../../api/client";
 import { errorText } from "../../api/error-text";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../../components/form";
 import { PasswordField } from "../../components/PasswordField";
 import { useDialog } from "../../hooks/useDialog";
 
+// Labels are keys, translated as they are shown.
 const roles = [
-  { value: "user", label: "User" },
-  { value: "admin", label: "Admin" },
+  { value: "user", label: "admin.roles.user" },
+  { value: "admin", label: "admin.roles.admin" },
 ] as const;
 const expiries = [
-  { value: 1, label: "1 day" },
-  { value: 7, label: "7 days" },
-  { value: 30, label: "30 days" },
+  { value: 1, label: "admin.newInvitation.day1" },
+  { value: 7, label: "admin.newInvitation.days7" },
+  { value: 30, label: "admin.newInvitation.days30" },
 ] as const;
 
 /** Segmented radio choice, the same pattern as the key rights. */
 function Choice<T extends string | number>({ legend, name, options, value, onChange }: {
   legend: string;
   name: string;
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; label: (typeof roles)[number]["label"] | (typeof expiries)[number]["label"] }[];
   value: T;
   onChange(value: T): void;
 }) {
+  const { t } = useTranslation();
   return (
     <fieldset className="flex flex-col gap-1.5">
       <legend className={`${labelClass} mb-1.5`}>{legend}</legend>
@@ -36,7 +39,7 @@ function Choice<T extends string | number>({ legend, name, options, value, onCha
             className="flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-[8px] px-2 text-center text-sm text-text-body has-checked:bg-accent has-checked:text-on-accent has-focus-visible:outline-2 has-focus-visible:outline-accent"
           >
             <input type="radio" name={name} checked={value === option.value} onChange={() => onChange(option.value)} className="sr-only" />
-            {option.label}
+            {t(option.label)}
           </label>
         ))}
       </div>
@@ -46,6 +49,7 @@ function Choice<T extends string | number>({ legend, name, options, value, onCha
 
 /** Asks for the role, how long the invitation is valid and an optional note; for an admin, the admin's own password too. */
 export default function NewInvitationDialog({ onClose, onCreated }: { onClose(): void; onCreated(link: string): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const queryClient = useQueryClient();
   const dialog = useDialog<HTMLFormElement>(onClose);
@@ -86,30 +90,30 @@ export default function NewInvitationDialog({ onClose, onCreated }: { onClose():
         className="k-sheet flex max-h-dvh w-full max-w-md flex-col gap-4 overflow-y-auto rounded-t-[16px] border border-line bg-surface p-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:rounded-[16px]"
       >
         <h2 id={`${id}-title`} className="text-[1.375rem] font-bold text-text">
-          New invitation
+          {t("admin.newInvitation.title")}
         </h2>
-        <Choice<"user" | "admin"> legend="Role" name={`${id}-role`} options={roles} value={role} onChange={setRole} />
+        <Choice<"user" | "admin"> legend={t("admin.newInvitation.role")} name={`${id}-role`} options={roles} value={role} onChange={setRole} />
         {role === "admin" && (
           <div className="flex flex-col gap-1.5">
-            <PasswordField label="Your password" value={password} onChange={setPassword} autoComplete="current-password" />
-            <p className="text-sm text-muted">An admin can manage every account here: your password confirms the invitation.</p>
+            <PasswordField label={t("admin.newInvitation.password")} value={password} onChange={setPassword} autoComplete="current-password" />
+            <p className="text-sm text-muted">{t("admin.newInvitation.passwordHint")}</p>
           </div>
         )}
-        <Choice<1 | 7 | 30> legend="Valid for" name={`${id}-days`} options={expiries} value={days} onChange={setDays} />
+        <Choice<1 | 7 | 30> legend={t("admin.newInvitation.validFor")} name={`${id}-days`} options={expiries} value={days} onChange={setDays} />
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-note`} className={labelClass}>
-            Note (optional)
+            {t("admin.newInvitation.note")}
           </label>
           <input id={`${id}-note`} value={note} onChange={(e) => setNote(e.target.value)} autoComplete="off" maxLength={200} className={inputClass} />
-          <p className="text-sm text-muted">Only you and other admins see it, to remember who the invitation is for.</p>
+          <p className="text-sm text-muted">{t("admin.newInvitation.noteHint")}</p>
         </div>
         {create.isError && <FormError>{errorText(create.error)}</FormError>}
         <div className="flex gap-2">
           <button type="button" onClick={onClose} className={secondaryButtonClass}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button type="submit" disabled={create.isPending || (role === "admin" && !password)} className={primaryButtonClass}>
-            Create invitation
+            {t("admin.newInvitation.create")}
           </button>
         </div>
       </form>

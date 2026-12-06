@@ -2,6 +2,7 @@
 // Adapted from chatsundere (apps/admin-client/src/routes/users/index.tsx)
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api, call } from "../../api/client";
 import { errorText } from "../../api/error-text";
 import { storageText } from "../../api/storage";
@@ -13,6 +14,8 @@ import type { DataItem } from "../../components/list/items";
 import ListView, { type Column } from "../../components/list/ListView";
 import type { MenuItem } from "../../components/Menu";
 import { useDialog } from "../../hooks/useDialog";
+import { formatLocale } from "../../i18n/i18n";
+import { date } from "../dates";
 import SharedVaultsChoiceField, { defaultSharedVaultsChoice, type SharedVaultsChoice } from "../../components/SharedVaultsChoice";
 import { useSession } from "../../state/session";
 import { useIsAdmin } from "./AdminOnly";
@@ -20,9 +23,7 @@ import DeletionReceipt, { type Receipt } from "./DeletionReceipt";
 
 type AdminUser = components["schemas"]["AdminUserView"];
 
-const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
-const date = (iso: string) => day.format(new Date(iso));
-const roleText: Record<string, string> = { user: "User", admin: "Admin", primary_admin: "Primary admin" };
+const roles = new Set(["user", "admin", "primary_admin"]);
 
 const GB = 1024 ** 3;
 
@@ -33,6 +34,7 @@ type Dialog = { kind: "toggle" | "delete" | "promote" | "limit"; user: AdminUser
  * users: by vaults, storage and when they were last active; everything done to one is in its ⋯.
  */
 export default function Users() {
+  const { t } = useTranslation();
   const isAdmin = useIsAdmin() === true;
   const users = useQuery({ queryKey: ["admin", "users"], queryFn: () => call(api.GET("/api/admin/users")), enabled: isAdmin });
   const me = useSession((s) => s.user?.id);
@@ -55,20 +57,20 @@ export default function Users() {
     const open = (kind: Dialog["kind"]) => () => setDialog({ kind, user });
     const actions: MenuItem[] = [
       // The primary admin's storage is set by the primary admin alone, as the server says.
-      ...(!primary || self ? [{ label: "Set storage limit…", icon: HardDrive, group: "organise", onSelect: open("limit") }] : []),
+      ...(!primary || self ? [{ label: t("admin.users.setLimit"), icon: HardDrive, group: "organise", onSelect: open("limit") }] : []),
       // Another admin can demote you; doing it to yourself by one click would lock you out of this page.
       ...(!primary && !(self && !makeAdmin)
         ? [
             makeAdmin
-              ? { label: "Make admin…", icon: ShieldCheck, group: "organise", onSelect: open("promote") }
-              : { label: "Make user", icon: UserRound, group: "organise", onSelect: () => demote.mutate({ id: user.id, body: { role: "user" } }) },
+              ? { label: t("admin.users.makeAdminItem"), icon: ShieldCheck, group: "organise", onSelect: open("promote") }
+              : { label: t("admin.users.makeUser"), icon: UserRound, group: "organise", onSelect: () => demote.mutate({ id: user.id, body: { role: "user" } }) },
           ]
         : []),
       // The server refuses deactivating oneself; deleting is for any user but oneself (Settings → delete account) and the primary admin.
       ...(!primary && !self
         ? [
-            { label: user.active ? "Deactivate…" : "Reactivate…", icon: user.active ? UserX : UserCheck, group: "danger", onSelect: open("toggle") },
-            { label: "Delete for a privacy request…", icon: Trash2, group: "danger", danger: true, onSelect: open("delete") },
+            { label: user.active ? t("admin.users.deactivateItem") : t("admin.users.reactivateItem"), icon: user.active ? UserX : UserCheck, group: "danger", onSelect: open("toggle") },
+            { label: t("admin.users.deleteItem"), icon: Trash2, group: "danger", danger: true, onSelect: open("delete") },
           ]
         : []),
     ];
@@ -78,10 +80,10 @@ export default function Users() {
       title: user.display,
       meta: `@${user.username}`,
       searchText: user.username,
-      ...(user.active ? {} : { status: { label: "Deactivated", tone: "neutral" as const } }),
+      ...(user.active ? {} : { status: { label: t("admin.users.deactivated"), tone: "neutral" as const } }),
       sortKeys: {
         user: user.display.toLowerCase(),
-        role: roleText[user.role] ?? user.role,
+        role: roles.has(user.role) ? t(`admin.roles.${user.role as "primary_admin"}`) : user.role,
         vaults: Number(user.vaults),
         storage: Number(user.bytesStored),
         active: user.lastActiveAt ? new Date(user.lastActiveAt).getTime() : 0,
@@ -94,7 +96,7 @@ export default function Users() {
   const columns: Column<DataItem>[] = [
     {
       key: "user",
-      label: "User",
+      label: t("admin.roles.user"),
       sortable: true,
       render: (i) => (
         <span className="flex min-w-0 flex-col">
@@ -103,14 +105,14 @@ export default function Users() {
         </span>
       ),
     },
-    { key: "role", label: "Role", sortable: true, render: (i) => <span className="text-text-body">{i.sortKeys!.role}</span> },
-    { key: "vaults", label: "Vaults", sortable: true, render: (i) => <span className="text-text-body">{i.sortKeys!.vaults}</span> },
-    { key: "storage", label: "Storage", sortable: true, render: (i) => <StorageFigure user={of(i)} /> },
+    { key: "role", label: t("admin.users.role"), sortable: true, render: (i) => <span className="text-text-body">{i.sortKeys!.role}</span> },
+    { key: "vaults", label: t("admin.users.vaults"), sortable: true, render: (i) => <span className="text-text-body">{i.sortKeys!.vaults}</span> },
+    { key: "storage", label: t("admin.users.storage"), sortable: true, render: (i) => <StorageFigure user={of(i)} /> },
     {
       key: "active",
-      label: "Last active",
+      label: t("admin.users.lastActive"),
       sortable: true,
-      render: (i) => <span className="text-text-body">{of(i).lastActiveAt ? date(of(i).lastActiveAt!) : "Never"}</span>,
+      render: (i) => <span className="text-text-body">{of(i).lastActiveAt ? date(of(i).lastActiveAt!) : t("admin.users.never")}</span>,
     },
   ];
 
@@ -120,18 +122,22 @@ export default function Users() {
       {restored.length > 0 && (
         <div role="status" className="mb-4 flex flex-col gap-3 rounded-[12px] border border-line bg-surface p-4 text-text">
           <p>
-            A backup restore brought back {restored.length} deleted user(s): {restored.map((u) => u.username).join(", ")}. Delete them again?
+            {t("admin.users.restored", {
+              count: restored.length,
+              n: restored.length.toLocaleString(formatLocale()),
+              names: restored.map((u) => u.username).join(", "),
+            })}
           </p>
           <div>
             <button type="button" onClick={() => setRepeating(true)} className={secondaryButtonClass}>
-              Delete again…
+              {t("admin.users.deleteAgainItem")}
             </button>
           </div>
         </div>
       )}
       {users.isError && <FormError>{errorText(users.error)}</FormError>}
       {demote.isError && <FormError>{errorText(demote.error)}</FormError>}
-      {users.data && <ListView title="Users" things="users" items={users.data.map(itemOf)} columns={columns} empty="No users yet." />}
+      {users.data && <ListView title={t("admin.users.title")} things={t("admin.users.things")} items={users.data.map(itemOf)} columns={columns} empty={t("admin.users.empty")} />}
       {dialog?.kind === "toggle" && <ToggleDialog user={dialog.user} onClose={() => setDialog(null)} />}
       {dialog?.kind === "promote" && <PromoteDialog user={dialog.user} onClose={() => setDialog(null)} />}
       {dialog?.kind === "limit" && <StorageLimitDialog user={dialog.user} onClose={() => setDialog(null)} />}
@@ -175,6 +181,7 @@ function useUpdate(onDone?: () => void) {
 
 /** "182 MB / 2 GB" with a small bar, red above 80 %, or the figure alone without a limit (WebDAV design §3.10). */
 function StorageFigure({ user }: { user: AdminUser }) {
+  const { t } = useTranslation();
   const used = Number(user.bytesStored);
   const limit = user.limitBytes == null ? null : Number(user.limitBytes);
   if (limit == null) return <span className="text-text-body">{storageText(used)}</span>;
@@ -184,7 +191,7 @@ function StorageFigure({ user }: { user: AdminUser }) {
       <span>{`${storageText(used)} / ${storageText(limit)}`}</span>
       <span
         role="meter"
-        aria-label="Storage used"
+        aria-label={t("admin.users.storageUsed")}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percent}
@@ -197,17 +204,15 @@ function StorageFigure({ user }: { user: AdminUser }) {
 }
 
 type QuotaKind = "default" | "unlimited" | "custom";
-const quotaKinds: readonly { value: QuotaKind; label: string }[] = [
-  { value: "default", label: "The server's default" },
-  { value: "unlimited", label: "Unlimited" },
-  { value: "custom", label: "A size of its own" },
-];
+// Each kind's label is admin.limit.<kind>.
+const quotaKinds: readonly QuotaKind[] = ["default", "unlimited", "custom"];
 
 /**
  * The admin's override of a user's storage: the server's default, none, or a size in GB. A choice applies at once; a
  * size when Enter is pressed or the field is left.
  */
 function StorageLimitDialog({ user, onClose }: { user: AdminUser; onClose(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLDivElement>(onClose);
   const update = useUpdate();
@@ -226,25 +231,25 @@ function StorageLimitDialog({ user, onClose }: { user: AdminUser; onClose(): voi
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-bg/80 p-4 sm:items-center">
       <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} className="flex w-full max-w-sm flex-col gap-4 rounded-[14px] border border-line bg-surface-2 p-5">
         <h2 id={`${id}-title`} className="text-lg font-bold text-text">
-          Storage limit of {user.display}
+          {t("admin.limit.title", { name: user.display })}
         </h2>
         <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
-          <legend className="sr-only">Storage limit</legend>
+          <legend className="sr-only">{t("admin.limit.legend")}</legend>
           {quotaKinds.map((k) => (
-            <label key={k.value} className="flex min-h-11 cursor-pointer items-center gap-2 text-text">
+            <label key={k} className="flex min-h-11 cursor-pointer items-center gap-2 text-text">
               <input
                 type="radio"
                 name={`${id}-kind`}
-                value={k.value}
-                checked={kind === k.value}
+                value={k}
+                checked={kind === k}
                 onChange={() => {
-                  setKind(k.value);
+                  setKind(k);
                   setApplied("");
-                  if (k.value !== "custom") update.mutate({ id: user.id, body: { quota: k.value } });
+                  if (k !== "custom") update.mutate({ id: user.id, body: { quota: k } });
                 }}
                 className="size-5 accent-accent"
               />
-              {k.label}
+              {t(`admin.limit.${k}`)}
             </label>
           ))}
         </fieldset>
@@ -255,7 +260,7 @@ function StorageLimitDialog({ user, onClose }: { user: AdminUser; onClose(): voi
               min={0}
               step="any"
               inputMode="decimal"
-              aria-label="Limit in GB"
+              aria-label={t("admin.limit.inGb")}
               value={gb}
               onChange={(e) => setGb(e.target.value)}
               onBlur={applySize}
@@ -266,12 +271,13 @@ function StorageLimitDialog({ user, onClose }: { user: AdminUser; onClose(): voi
               }}
               className={`${inputClass} w-28`}
             />
+            {/* i18n-ignore: a unit */}
             <span className="text-sm text-text-body">GB</span>
           </span>
         )}
         {update.isError && <FormError>{errorText(update.error)}</FormError>}
         <button type="button" onClick={onClose} className={`${secondaryButtonClass} self-end`}>
-          Done
+          {t("common.done")}
         </button>
       </div>
     </div>
@@ -279,6 +285,7 @@ function StorageLimitDialog({ user, onClose }: { user: AdminUser; onClose(): voi
 }
 
 function DeleteDialog({ user, onClose, onDeleted }: { user: AdminUser; onClose(): void; onDeleted(receipt: Receipt): void }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   // The admin's own password, read through the closure: the mutation cache keeps no variables of it.
   const [password, setPassword] = useState("");
@@ -300,10 +307,10 @@ function DeleteDialog({ user, onClose, onDeleted }: { user: AdminUser; onClose()
   });
   return (
     <ConfirmTyped
-      title={`Delete ${user.display} for a privacy request?`}
-      text="Before you go on: make sure the request really comes from this person, and answer within one month (GDPR Art. 12(3)). Their account goes for good, with every vault and note, the history, trash and checkpoints, their API keys and app connections. Nobody can bring it back. Backups are not reached."
+      title={t("admin.delete.title", { name: user.display })}
+      text={t("admin.delete.text")}
       word={user.username}
-      action="Delete"
+      action={t("admin.delete.action")}
       pending={remove.isPending}
       error={remove.isError ? errorText(remove.error) : null}
       onConfirm={() => remove.mutate()}
@@ -313,9 +320,9 @@ function DeleteDialog({ user, onClose, onDeleted }: { user: AdminUser; onClose()
     >
       {shared > 0 && (
         <SharedVaultsChoiceField
-          legend="Their shared vaults"
+          legend={t("admin.delete.shared")}
           count={shared}
-          intro={`${user.display} has ${shared === 1 ? "1 vault" : `${shared} vaults`} shared with others. One choice for ${shared === 1 ? "it" : "all of them"}.`}
+          intro={t("admin.delete.sharedIntro", { count: shared, n: shared.toLocaleString(formatLocale()), name: user.display })}
           value={choice}
           onChange={setChoice}
         />
@@ -326,6 +333,7 @@ function DeleteDialog({ user, onClose, onDeleted }: { user: AdminUser; onClose()
 
 /** After a restore: deletes again every user it brought back, with the admin's password (the list names them). */
 function RepeatDialog({ count, onClose, onDeleted }: { count: number; onClose(): void; onDeleted(receipts: Receipt[]): void }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [password, setPassword] = useState("");
   const repeat = useMutation({
@@ -337,9 +345,9 @@ function RepeatDialog({ count, onClose, onDeleted }: { count: number; onClose():
   });
   return (
     <ConfirmTyped
-      title={`Delete ${count} restored user(s) again?`}
-      text="They were deleted before, and a backup restore brought their accounts back. Everything of theirs goes again, for good, as the first time."
-      action="Delete again"
+      title={t("admin.repeat.title", { count, n: count.toLocaleString(formatLocale()) })}
+      text={t("admin.repeat.text")}
+      action={t("admin.repeat.action")}
       pending={repeat.isPending}
       error={repeat.isError ? errorText(repeat.error) : null}
       onConfirm={() => repeat.mutate()}
@@ -352,14 +360,15 @@ function RepeatDialog({ count, onClose, onDeleted }: { count: number; onClose():
 
 /** Making someone an admin takes the admin's own password, as inviting one does: a stolen session alone can't. */
 function PromoteDialog({ user, onClose }: { user: AdminUser; onClose(): void }) {
+  const { t } = useTranslation();
   const update = useUpdate(onClose);
   // Read through the closure, not passed as the mutation's variables, which the mutation cache would keep.
   const [password, setPassword] = useState("");
   return (
     <ConfirmTyped
-      title={`Make ${user.display} an admin?`}
-      text="An admin can invite, deactivate and delete accounts here. Your password confirms it."
-      action="Make admin"
+      title={t("admin.promote.title", { name: user.display })}
+      text={t("admin.promote.text")}
+      action={t("admin.promote.action")}
       pending={update.isPending}
       error={update.isError ? errorText(update.error) : null}
       onConfirm={() => update.mutate({ id: user.id, body: { role: "admin", password } })}
@@ -371,18 +380,15 @@ function PromoteDialog({ user, onClose }: { user: AdminUser; onClose(): void }) 
 }
 
 function ToggleDialog({ user, onClose }: { user: AdminUser; onClose(): void }) {
+  const { t } = useTranslation();
   const update = useUpdate(onClose);
-  const action = user.active ? "Deactivate" : "Reactivate";
+  const toggle = user.active ? "deactivate" : "reactivate";
   return (
     <ConfirmTyped
-      title={`${action} ${user.display}?`}
-      text={
-        user.active
-          ? "They are signed out at once and can't sign in until you reactivate them. Their notes stay. Offline copies on their devices are deleted when those devices next reach Kumbu², with any changes not uploaded yet; reactivating doesn't bring them back."
-          : "They can sign in again."
-      }
+      title={t(`admin.${toggle}.title`, { name: user.display })}
+      text={t(`admin.${toggle}.text`)}
       word={user.username}
-      action={action}
+      action={t(`admin.${toggle}.action`)}
       pending={update.isPending}
       error={update.isError ? errorText(update.error) : null}
       onConfirm={() => update.mutate({ id: user.id, body: { active: !user.active } })}

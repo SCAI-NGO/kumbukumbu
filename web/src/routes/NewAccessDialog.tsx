@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
 import { useVaults } from "../api/notes";
@@ -22,11 +23,8 @@ export type Created =
   | { kind: "key"; name: string; key: string }
   | { kind: "share"; share: DavShare; password: string };
 
-const kinds: { id: AccessKind; label: string; text: string; title: string; button: string; placeholder: string }[] = [
-  { id: "app", label: "App", text: "claude.ai, ChatGPT, other OAuth apps", title: "Connect an app", button: "Connect app", placeholder: "e.g. Work" },
-  { id: "key", label: "API key", text: "Claude Code, scripts, CLI tools", title: "New API key", button: "Create key", placeholder: "e.g. Claude Code on my laptop" },
-  { id: "share", label: "Drive", text: "WebDAV for Dolphin, Finder, rclone", title: "New WebDAV share", button: "Create share", placeholder: "e.g. My laptop" },
-];
+// Each kind's words are under routes.newAccess.<id>: label, text, title, button and placeholder.
+const kinds: readonly AccessKind[] = ["app", "key", "share"];
 
 /** The primary button, neutral grey while it can't be pressed rather than a dimmed accent (UX package spec §8). */
 const createClass = primaryButtonClass.replace("disabled:opacity-40", "disabled:bg-raised disabled:text-dim");
@@ -52,6 +50,7 @@ export default function NewAccessDialog({
   onClose(): void;
   onCreated(created: Created): void;
 }) {
+  const { t } = useTranslation();
   const id = useId();
   const queryClient = useQueryClient();
   const dialog = useDialog<HTMLFormElement>(onClose);
@@ -65,7 +64,6 @@ export default function NewAccessDialog({
   // Off by default (named sources and curl design §3.4); offered only where the server fetches.
   const curl = useCurlEnabled();
   const [mayFetch, setMayFetch] = useState(false);
-  const current = kinds.find((k) => k.id === kind)!;
 
   const granted = grant(chosen);
   const ready = name.trim() !== "" && Object.keys(granted).length > 0;
@@ -113,30 +111,30 @@ export default function NewAccessDialog({
         className="k-sheet flex max-h-dvh w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-t-[16px] border border-line bg-surface p-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:rounded-[16px]"
       >
         <h2 id={`${id}-title`} className="text-[1.375rem] font-bold text-text">
-          {vault !== undefined ? "Give an agent access" : current.title}
+          {vault !== undefined ? t("routes.newAccess.forVault") : t(`routes.newAccess.${kind}.title`)}
         </h2>
 
         <div role="radiogroup" aria-labelledby={`${id}-kind`} className="flex flex-col gap-1.5">
           <p id={`${id}-kind`} className={labelClass}>
-            How does it connect?
+            {t("routes.newAccess.how")}
           </p>
           <div className="flex flex-wrap gap-2">
             {kinds.map((k) => (
-              <label key={k.id} className={cardClass}>
+              <label key={k} className={cardClass}>
                 <input
                   type="radio"
                   name={`${id}-kind`}
-                  value={k.id}
-                  checked={kind === k.id}
+                  value={k}
+                  checked={kind === k}
                   onChange={() => {
-                    setKind(k.id);
+                    setKind(k);
                     // A refusal was about the kind before.
                     create.reset();
                   }}
                   className="sr-only"
                 />
-                <strong className="font-medium text-text">{k.label}</strong>
-                <span className="text-[0.8125rem] text-muted">{k.text}</span>
+                <strong className="font-medium text-text">{t(`routes.newAccess.${k}.label`)}</strong>
+                <span className="text-[0.8125rem] text-muted">{t(`routes.newAccess.${k}.text`)}</span>
               </label>
             ))}
           </div>
@@ -144,13 +142,13 @@ export default function NewAccessDialog({
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-name`} className={labelClass}>
-            Name
+            {t("routes.newAccess.name")}
           </label>
           <input
             id={`${id}-name`}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder={current.placeholder}
+            placeholder={t(`routes.newAccess.${kind}.placeholder`)}
             autoComplete="off"
             autoCapitalize="none"
             autoCorrect="off"
@@ -162,7 +160,8 @@ export default function NewAccessDialog({
           {/* Only the instructions after creating depend on the app; nothing is filled in here. */}
           {kind === "app" && (
             <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
-              Instructions for
+              {t("routes.newAccess.instructionsFor")}
+              {/* i18n-ignore: a product name */}
               <span className="inline-flex min-h-8 items-center rounded-full border border-line px-3 text-text">Claude</span>
             </p>
           )}
@@ -177,7 +176,7 @@ export default function NewAccessDialog({
         />
 
         <ExpiryPicker value={expiresInDays} onChange={setExpiresInDays}>
-          From then on it opens nothing, as if revoked; make a new one when it is needed again.
+          {t("routes.newAccess.expiryHint")}
         </ExpiryPicker>
 
         {kind === "key" && curl && <FetchSwitch checked={mayFetch} onChange={setMayFetch} />}
@@ -185,10 +184,10 @@ export default function NewAccessDialog({
         {create.isError && <FormError>{errorText(create.error)}</FormError>}
         <div className="flex gap-2">
           <button type="button" onClick={onClose} className={secondaryButtonClass}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button type="submit" disabled={create.isPending || !ready} className={createClass}>
-            {current.button}
+            {t(`routes.newAccess.${kind}.button`)}
           </button>
         </div>
       </form>

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { TriangleAlert } from "lucide-react";
 import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { primaryButtonClass } from "../components/form";
 import { MixedWarning } from "./rights";
 
@@ -13,6 +14,7 @@ export const kindBadgeClass = "flex-none rounded-full border border-line px-2 py
  * Folded, the sentence stays the triangle's description, so a screen reader reads it all the same.
  */
 export function VaultDetail({ summary, mixed }: { summary: string; mixed?: string | null }) {
+  const { t } = useTranslation();
   const id = useId();
   const [open, setOpen] = useState(false);
   return (
@@ -22,8 +24,8 @@ export function VaultDetail({ summary, mixed }: { summary: string; mixed?: strin
         {mixed && (
           <button
             type="button"
-            aria-label="Shared and private vaults mixed"
-            title="Shared and private vaults mixed"
+            aria-label={t("routes.accessList.mixed")}
+            title={t("routes.accessList.mixed")}
             aria-expanded={open}
             aria-controls={id}
             aria-describedby={id}
@@ -75,18 +77,19 @@ export function AccessToolbar({
   sortable: boolean;
   create: { label: string; onClick(): void };
 }) {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-wrap items-center gap-3">
       <p className="min-w-0 flex-1 basis-56 text-[0.875rem] text-text-body">{hint}</p>
       {sortable && (
         <select
-          aria-label={`Sort ${things}`}
+          aria-label={t("routes.accessList.sort", { things })}
           value={order}
           onChange={(e) => onOrder(e.target.value as UsageOrder)}
           className="min-h-11 rounded-[8px] border border-line bg-surface-2 px-2 text-[0.875rem] text-text focus-visible:outline-2 focus-visible:outline-accent"
         >
-          <option value="newest">Newest first</option>
-          <option value="unused">Least recently used</option>
+          <option value="newest">{t("routes.accessList.newest")}</option>
+          <option value="unused">{t("routes.accessList.unused")}</option>
         </select>
       )}
       <button type="button" onClick={create.onClick} className={newButtonClass}>

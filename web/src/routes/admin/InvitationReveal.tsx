@@ -2,6 +2,7 @@
 // Adapted from chatsundere (apps/admin-client/src/routes/invitations/reveal-screen.tsx)
 import QRCode from "qrcode";
 import { useEffect, useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { labelClass, primaryButtonClass, secondaryButtonClass } from "../../components/form";
 import { CopyButton, LeaveDialog, useLeaveGuard } from "../../components/shownOnce";
 import { useWindowLock } from "../../windows/context";
@@ -11,13 +12,14 @@ import { useWindowLock } from "../../windows/context";
  * once. Link and QR live in component state only.
  */
 export default function InvitationReveal({ link, onDone }: { link: string; onDone(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const [saved, setSaved] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   const [closing, setClosing] = useState(false);
   const [qr, setQr] = useState<string | null>(null);
   const blocker = useLeaveGuard(saved);
-  useWindowLock("Copy the invitation link first");
+  useWindowLock(t("admin.invitationReveal.lock"));
 
   useEffect(() => {
     let current = true;
@@ -37,41 +39,41 @@ export default function InvitationReveal({ link, onDone }: { link: string; onDon
 
   const leave = {
     id: `${id}-leave`,
-    title: "You haven't saved the invitation link",
-    text: "You won't see this link again. Without it, you'll need to make a new invitation.",
+    title: t("admin.invitationReveal.leaveTitle"),
+    text: t("admin.invitationReveal.leaveText"),
   };
 
   return (
     <section aria-labelledby={`${id}-title`} className="flex flex-col gap-5">
       <h2 id={`${id}-title`} className="text-[1.375rem] font-bold text-text">
-        Your new invitation
+        {t("admin.invitationReveal.title")}
       </h2>
-      <p className="text-text-body">This is shown only now. Send the link, or let the person scan the code.</p>
+      <p className="text-text-body">{t("admin.invitationReveal.lead")}</p>
 
       <div className="flex flex-col gap-1.5">
-        <p className={labelClass}>Link</p>
+        <p className={labelClass}>{t("admin.invitationReveal.link")}</p>
         <pre
-          aria-label="Invitation link"
+          aria-label={t("admin.invitationReveal.linkLabel")}
           className="rounded-[12px] border border-line bg-surface p-4 font-mono text-base leading-relaxed break-all whitespace-pre-wrap text-text select-all"
         >
           {link}
         </pre>
-        <CopyButton value={link} label="Copy link" className={secondaryButtonClass} onResult={copied} />
+        <CopyButton value={link} label={t("admin.invitationReveal.copy")} className={secondaryButtonClass} onResult={copied} />
       </div>
 
       {qr && (
         // A white ground whatever the colour scheme: scanners need dark on light.
-        <img src={qr} alt="QR code for the invitation link" className="size-56 self-center rounded-[12px] bg-white" />
+        <img src={qr} alt={t("admin.invitationReveal.qr")} className="size-56 self-center rounded-[12px] bg-white" />
       )}
 
       {copyFailed && (
         <p aria-live="polite" className="text-sm text-text">
-          Copying didn't work. Select the link and copy it by hand.
+          {t("admin.invitationReveal.copyFailed")}
         </p>
       )}
 
       <button type="button" onClick={() => (saved ? onDone() : setClosing(true))} className={primaryButtonClass}>
-        Done
+        {t("common.done")}
       </button>
 
       {blocker.state === "blocked" && <LeaveDialog {...leave} onStay={() => blocker.reset?.()} onLeave={() => blocker.proceed?.()} />}
