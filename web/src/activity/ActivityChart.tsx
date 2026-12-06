@@ -82,7 +82,7 @@ export default function ActivityChart({ days }: { days: ActivityDay[] }) {
           onKeyDown={move}
           role="group"
           aria-label="Writes per day. Arrow keys move between days."
-          className="min-w-0 flex-1 overflow-x-auto pb-5 focus-visible:outline-2 focus-visible:outline-accent"
+          className="min-w-0 flex-1 overflow-x-auto overflow-y-hidden pb-5 focus-visible:outline-2 focus-visible:outline-accent"
         >
           <ol className="flex items-end gap-[2px] border-b border-line" style={{ height: plotHeight }}>
             {days.map((d, i) => {

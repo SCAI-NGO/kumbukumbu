@@ -419,6 +419,43 @@ describe("MarkdownView: attachments", () => {
     expect(screen.getByTestId("lightbox")).toHaveTextContent('/view/Work/report.pdf {"paths":["/Work/Screenshots/shot.png","/Work/report.pdf"]}');
   });
 
+  it("expands an embedded image inline on request, and the device remembers it for the note", async () => {
+    const { createObjectURL } = URL;
+    URL.createObjectURL = vi.fn(() => "blob:shot");
+    onTestFinished(() => {
+      URL.createObjectURL = createObjectURL;
+      localStorage.clear();
+    });
+    const fetch = fakeApi({ "GET /api/files/Work/Screenshots/shot.png": () => new Response(new Blob(["png"]), { status: 200 }) });
+    const source = "![[shot.png]]\n\nSee [[shot.png]].";
+    const links = [link(1, "![[shot.png]]", "attachment", "/Work/Screenshots/shot.png"), link(3, "[[shot.png]]", "attachment", "/Work/Screenshots/shot.png")];
+    showRouted(source, links);
+    // Only the embed offers it; collapsed, nothing is fetched.
+    const expand = screen.getByRole("button", { name: "Show the image shot.png here" });
+    expect(screen.getAllByRole("button", { name: /^Show the image/ })).toHaveLength(1);
+    expect(expand).toHaveAttribute("aria-expanded", "false");
+    expect(fetch).not.toHaveBeenCalled();
+
+    await userEvent.click(expand);
+    const image = await screen.findByRole("img", { name: "shot.png" });
+    expect(image).toHaveAttribute("src", "blob:shot");
+    // The picture opens the lightbox, as the chip does.
+    expect(image.closest("a")).toHaveAttribute("href", "/view/Work/Screenshots/shot.png");
+    expect(screen.getByRole("button", { name: "Hide the image shot.png" })).toHaveAttribute("aria-expanded", "true");
+
+    cleanup();
+    showRouted(source, links);
+    expect(await screen.findByRole("img", { name: "shot.png" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Hide the image shot.png" }));
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(localStorage.length).toBe(0);
+  });
+
+  it("offers no inline image for an embedded PDF or file", () => {
+    showRouted("![[report.pdf]] ![[data.xlsx]]", [link(1, "![[report.pdf]]", "attachment", "/Work/report.pdf"), link(1, "![[data.xlsx]]", "attachment", "/Work/data.xlsx")]);
+    expect(screen.queryByRole("button", { name: /^Show the/ })).toBeNull();
+  });
+
   it("keeps an external image a placeholder and fetches nothing", () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
