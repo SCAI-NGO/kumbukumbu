@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQueryClient } from "@tanstack/react-query";
-import { Download, FolderDown, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { ChevronDown, Download, FolderDown, Trash2 } from "lucide-react";
+import { useId, useState, type PointerEvent } from "react";
 import { errorText } from "../../api/error-text";
 import { folderOf, inVault, vaultOf } from "../../api/paths";
 import { putFile } from "../../upload/putFile";
@@ -77,11 +77,52 @@ function DataTable({ plot, locale }: { plot: Plot; locale: string }) {
     rows = plot.categories.map((c, i) => [c, ...plot.series.map((s) => show(s.values[i], s.format))]);
   }
   return (
-    <table className="mt-3 text-sm text-text-body">
-      <caption className="mb-1 text-left text-xs font-semibold uppercase tracking-wide text-dim">Chart data</caption>
+    <table className="text-sm text-text-body">
+      <caption className="sr-only">Chart data</caption>
       <thead>{head(header)}</thead>
       <tbody>{body(rows)}</tbody>
     </table>
+  );
+}
+
+/**
+ * The data table folded above the chart, so the chart keeps its place: it unfolds over the chart while a mouse is on
+ * it; a click (a tap) keeps it open, the next closes it.
+ */
+function ChartData({ plot, locale }: { plot: Plot; locale: string }) {
+  const [clicked, setClicked] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const open = clicked || hovered;
+  const id = useId();
+  // A touch fires pointer events too; only a mouse unfolds it by being there.
+  const hover = (on: boolean) => (e: PointerEvent) => e.pointerType === "mouse" && setHovered(on);
+  const close = () => {
+    setClicked(false);
+    setHovered(false);
+  };
+  return (
+    <div className="relative mb-2 w-full max-w-[45rem]" onPointerEnter={hover(true)} onPointerLeave={hover(false)}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => (clicked ? close() : setClicked(true))}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape" || !open) return;
+          e.stopPropagation();
+          close();
+        }}
+        className="flex h-7 items-center gap-1 rounded-[8px] px-1.5 text-xs font-semibold uppercase tracking-wide text-dim hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <ChevronDown size={14} aria-hidden className={`transition-transform ${open ? "" : "-rotate-90"}`} />
+        Chart data
+      </button>
+      {open && (
+        <div id={id} className="absolute top-full left-0 z-10 max-h-80 max-w-full overflow-auto rounded-[8px] border border-line bg-surface p-2 shadow-lg">
+          <DataTable plot={plot} locale={locale} />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -246,6 +287,7 @@ export default function ChartView({ table, name, path, onChange }: { table: Tabl
         )}
       </div>
       <div className="min-w-0 flex-1 px-4 py-3">
+        <ChartData plot={plot} locale={locale} />
         {/* The SVG is our own text, every text in it escaped (chartSvg); the wrapper is the picture for a screen reader. */}
         <div role="img" aria-label={chart.title || `${typeLabel[chart.type]} chart`} aria-description={describePlot(plot)} className="w-full max-w-[45rem] overflow-hidden rounded-[8px] border border-line [&>svg]:h-auto [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: svg.replace(' role="img"', ' aria-hidden="true"') }} />
         <div className="mt-2 flex flex-wrap items-center gap-1">
@@ -282,7 +324,6 @@ export default function ChartView({ table, name, path, onChange }: { table: Tabl
             </>
           )}
         </p>
-        <DataTable plot={plot} locale={locale} />
       </div>
     </div>
   );

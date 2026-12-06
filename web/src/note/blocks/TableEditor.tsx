@@ -339,77 +339,83 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
         </div>
         {view === "table" && (
           <>
-        <button type="button" onClick={() => setImporting(true)} className={`${barButton} ml-auto`}>
-          <FileUp size={14} aria-hidden />
-          From CSV…
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            const { csv, asValues } = exported(csvDelimiter);
-            download(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${name ?? "Note"} table.csv`);
-            setMessage(asValuesText(asValues));
-          }}
-          className={barButton}
-        >
-          <Download size={14} aria-hidden />
-          To CSV
-        </button>
-        {path !== undefined && (
-          <button type="button" onClick={() => setSaving(true)} className={barButton}>
-            <FolderDown size={14} aria-hidden />
-            Save to vault…
-          </button>
-        )}
-        <select
-          aria-label="CSV delimiter"
-          title="CSV delimiter"
-          value={csvDelimiter}
-          onChange={(e) => {
-            const d = e.target.value as Delimiter;
-            setCsvDelimiter(d);
-            writeCsvDelimiter(d);
-          }}
-          className="h-8 rounded-[8px] border border-line bg-surface-2 px-1.5 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          {delimiters.map((d) => (
-            <option key={d} value={d}>
-              {delimiterName[d]}
-            </option>
-          ))}
-        </select>
-        {table.columns.some((c) => c.summary) && (
-          <label className={`${barButton} cursor-pointer`}>
-            <input type="checkbox" checked={csvSummary} onChange={(e) => setCsvSummary(e.target.checked)} className="accent-accent" />
-            Summary row
-          </label>
-        )}
-        {table.columns.some((c) => c.formula !== undefined || c.summary) && (
-          <label className={`${barButton} cursor-pointer`} title="A spreadsheet runs these formulas when it opens the file">
-            <input
-              type="checkbox"
-              checked={csvFormulas}
-              onChange={(e) => {
-                setCsvFormulas(e.target.checked);
-                setMessage(e.target.checked ? "A spreadsheet runs these formulas when it opens the file." : null);
+            <button
+              type="button"
+              aria-pressed={highlight}
+              onClick={() => {
+                setHighlight(!highlight);
+                writeHighlight(!highlight);
               }}
-              className="accent-accent"
-            />
-            Formulas as spreadsheet formulas
-          </label>
-        )}
-        <button
-          type="button"
-          aria-pressed={highlight}
-          onClick={() => {
-            setHighlight(!highlight);
-            writeHighlight(!highlight);
-          }}
-          className={`flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent ${highlight ? "bg-accent/15" : "text-muted"}`}
-        >
-          <Highlighter size={14} aria-hidden />
-          Highlight header
-        </button>
+              className={`flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent ${highlight ? "bg-accent/15" : "text-muted"}`}
+            >
+              <Highlighter size={14} aria-hidden />
+              Highlight header
+            </button>
+            <button type="button" onClick={() => setImporting(true)} className={`${barButton} ml-auto`}>
+              <FileUp size={14} aria-hidden />
+              From CSV…
+            </button>
+            {/* What goes out, and how, in one frame: the summary row and the formulas change the file only, never the table. */}
+            <div role="group" aria-label="CSV export" className="flex flex-wrap items-center gap-1 rounded-[10px] border border-line py-0.5 pr-1 pl-2.5">
+              <span aria-hidden className="text-[0.6875rem] font-semibold tracking-wide text-dim uppercase">
+                Export
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const { csv, asValues } = exported(csvDelimiter);
+                  download(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${name ?? "Note"} table.csv`);
+                  setMessage(asValuesText(asValues));
+                }}
+                className={barButton}
+              >
+                <Download size={14} aria-hidden />
+                To CSV
+              </button>
+              {path !== undefined && (
+                <button type="button" onClick={() => setSaving(true)} className={barButton}>
+                  <FolderDown size={14} aria-hidden />
+                  Save to vault…
+                </button>
+              )}
+              <select
+                aria-label="CSV delimiter"
+                title="CSV delimiter"
+                value={csvDelimiter}
+                onChange={(e) => {
+                  const d = e.target.value as Delimiter;
+                  setCsvDelimiter(d);
+                  writeCsvDelimiter(d);
+                }}
+                className="h-8 rounded-[8px] border border-line bg-surface-2 px-1.5 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                {delimiters.map((d) => (
+                  <option key={d} value={d}>
+                    {delimiterName[d]}
+                  </option>
+                ))}
+              </select>
+              {table.columns.some((c) => c.summary) && (
+                <label className={`${barButton} cursor-pointer`}>
+                  <input type="checkbox" checked={csvSummary} onChange={(e) => setCsvSummary(e.target.checked)} className="accent-accent" />
+                  Summary row
+                </label>
+              )}
+              {table.columns.some((c) => c.formula !== undefined || c.summary) && (
+                <label className={`${barButton} cursor-pointer`} title="A spreadsheet runs these formulas when it opens the file">
+                  <input
+                    type="checkbox"
+                    checked={csvFormulas}
+                    onChange={(e) => {
+                      setCsvFormulas(e.target.checked);
+                      setMessage(e.target.checked ? "A spreadsheet runs these formulas when it opens the file." : null);
+                    }}
+                    className="accent-accent"
+                  />
+                  Formulas as spreadsheet formulas
+                </label>
+              )}
+            </div>
           </>
         )}
       </div>
