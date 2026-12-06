@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useId, useMemo, useState, type ChangeEvent, type KeyboardEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { useDialog } from "../../hooks/useDialog";
+import { formatLocale } from "../../i18n/i18n";
 import { primaryButtonClass, secondaryButtonClass } from "../../components/form";
 import { delimiterName, delimiters, MAX_TEXT, readCsv, type Delimiter } from "./csv";
 import { decodeCsv, VaultCsvPicker } from "./CsvVault";
@@ -13,6 +15,7 @@ const PREVIEW = 5;
  * read, and Replace table. With the note's `vault` and `folder` (`/Work/plans`), From vault… picks one of its CSV files.
  */
 export default function CsvImport({ vault, folder, onImport, onClose }: { vault?: string; folder?: string; onImport(rows: string[][]): void; onClose(): void }) {
+  const { t } = useTranslation();
   const dialog = useDialog<HTMLDivElement>(onClose);
   const titleId = useId();
   const [text, setText] = useState("");
@@ -37,7 +40,7 @@ export default function CsvImport({ vault, folder, onImport, onClose }: { vault?
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    if (file.size > MAX_TEXT) return setFileError("This file is more than 1 MiB, too much for a table in a note.");
+    if (file.size > MAX_TEXT) return setFileError(t("blocks.csvImport.fileTooLarge"));
     setFileError(null);
     setChosen(null);
     setText(decodeCsv(await file.arrayBuffer()));
@@ -48,15 +51,15 @@ export default function CsvImport({ vault, folder, onImport, onClose }: { vault?
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-4 py-3">
         <div className="flex items-center gap-3">
           <h3 id={titleId} className="flex-1 font-bold text-text">
-            From CSV
+            {t("blocks.csvImport.title")}
           </h3>
           {vault !== undefined && folder !== undefined && (
             <button type="button" aria-pressed={picking} onClick={() => setPicking(!picking)} className={secondaryButtonClass}>
-              From vault…
+              {t("blocks.csvImport.fromVault")}
             </button>
           )}
           <label className={`${secondaryButtonClass} flex cursor-pointer items-center focus-within:outline-2 focus-within:outline-accent`}>
-            Choose file…
+            {t("blocks.csvImport.chooseFile")}
             <input type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" onChange={(e) => void onFile(e)} className="sr-only" />
           </label>
         </div>
@@ -64,21 +67,21 @@ export default function CsvImport({ vault, folder, onImport, onClose }: { vault?
           <VaultCsvPicker
             vault={vault}
             folder={folder}
-            onText={(t) => {
+            onText={(read) => {
               setPicking(false);
               setFileError(null);
               setChosen(null);
-              setText(t);
+              setText(read);
             }}
             onError={setFileError}
           />
         )}
         <textarea
-          aria-label="CSV text"
+          aria-label={t("blocks.csvImport.text")}
           data-autofocus=""
           value={text}
           spellCheck={false}
-          placeholder="Paste rows from a spreadsheet or a CSV file here."
+          placeholder={t("blocks.csvImport.placeholder")}
           onChange={(e) => {
             setFileError(null);
             setText(e.target.value);
@@ -87,26 +90,24 @@ export default function CsvImport({ vault, folder, onImport, onClose }: { vault?
         />
         {error && (
           <p role="alert" className="text-sm text-text">
-            {error} Nothing is imported.
+            {t("blocks.csvImport.notImported", { error })}
           </p>
         )}
         {rows && read && "rows" in read && (
           <>
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
-              <span>
-                {rows.length === 1 ? "1 row" : `${rows.length} rows`}, read as
-              </span>
-              <select aria-label="Delimiter" value={read.delimiter} onChange={(e) => setChosen(e.target.value as Delimiter)} className="h-8 rounded-[8px] border border-line bg-surface-2 px-2 text-text">
+              <span>{t("blocks.csvImport.readAs", { count: rows.length, n: rows.length.toLocaleString(formatLocale()) })}</span>
+              <select aria-label={t("blocks.csvImport.delimiter")} value={read.delimiter} onChange={(e) => setChosen(e.target.value as Delimiter)} className="h-8 rounded-[8px] border border-line bg-surface-2 px-2 text-text">
                 {delimiters.map((d) => (
                   <option key={d} value={d}>
-                    {delimiterName[d]}-separated{d === read.detected ? " (detected)" : ""}
+                    {t(d === read.detected ? "blocks.csvImport.separatedDetected" : "blocks.csvImport.separated", { name: t(`blocks.csv.delimiters.${delimiterName[d]}`) })}
                   </option>
                 ))}
               </select>
-              <span>The first row is the header.</span>
+              <span>{t("blocks.csvImport.header")}</span>
             </div>
             <div className="overflow-auto">
-              <table aria-label="Preview" className="border-collapse text-sm">
+              <table aria-label={t("blocks.csvImport.preview")} className="border-collapse text-sm">
                 <tbody>
                   {rows.slice(0, PREVIEW).map((row, r) => (
                     <tr key={r} className={r === 0 ? "bg-accent/10 font-semibold text-text" : "text-text-body"}>
@@ -119,17 +120,17 @@ export default function CsvImport({ vault, folder, onImport, onClose }: { vault?
                   ))}
                 </tbody>
               </table>
-              {rows.length > PREVIEW && <p className="mt-1 text-sm text-muted">and {rows.length - PREVIEW} more</p>}
+              {rows.length > PREVIEW && <p className="mt-1 text-sm text-muted">{t("blocks.csvImport.more", { n: (rows.length - PREVIEW).toLocaleString(formatLocale()) })}</p>}
             </div>
           </>
         )}
       </div>
       <div className="flex flex-none justify-end gap-3 border-t border-line px-4 py-3">
         <button type="button" onClick={onClose} className={secondaryButtonClass}>
-          Cancel
+          {t("common.cancel")}
         </button>
         <button type="button" disabled={!rows} onClick={replace} className={`${primaryButtonClass} w-auto`}>
-          Replace table
+          {t("blocks.csvImport.replace")}
         </button>
       </div>
     </div>

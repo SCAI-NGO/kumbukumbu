@@ -13,6 +13,7 @@ import { QueryNote } from "eidolon-core/query/note";
 import { ExpressionParser } from "eidolon-core/query/parser";
 import { Properties } from "eidolon-core/query/properties";
 import { SUMMARIES } from "eidolon-core/query/summaries";
+import { i18n } from "../../i18n/i18n";
 import { NULL, dateValue, errorValue, listValue, numberValue, objectValue, textValue, type Value } from "eidolon-core/query/value";
 import { localTime } from "eidolon-core/read/queries";
 import { blockText, tableBlocks, type Block } from "./blockAt";
@@ -114,7 +115,7 @@ function walk(e: Expr, visit: (e: Expr, inLambda: boolean) => boolean, inLambda 
 
 function readsOf(expr: Expr, header: readonly string[], headers: ReadonlyMap<string, readonly string[]>): Reads {
   const reads: Reads = { row: new Set(), tables: new Set(), problem: null };
-  const missing = (name: string) => (reads.problem ??= `No column '${name}'`);
+  const missing = (name: string) => (reads.problem ??= i18n.t("blocks.formulas.noColumn", { name }));
   const visitName = (e: Expr, inLambda: boolean) => {
     if (e.kind !== "name") return true;
     if (SPECIAL.has(e.name) || (inLambda && LAMBDA.has(e.name))) return false;
@@ -126,7 +127,7 @@ function readsOf(expr: Expr, header: readonly string[], headers: ReadonlyMap<str
     const table = tableOf(e);
     if (table !== null) {
       reads.tables.add(table);
-      if (!headers.has(table)) reads.problem ??= `No table '${table}'`;
+      if (!headers.has(table)) reads.problem ??= i18n.t("blocks.formulas.noTable", { name: table });
       return false;
     }
     // A column of another table: tables.x.Col, tables.x["Col"].
@@ -135,7 +136,7 @@ function readsOf(expr: Expr, header: readonly string[], headers: ReadonlyMap<str
       reads.tables.add(of);
       const name = e.kind === "member" ? e.name : e.index.kind === "literal" && e.index.value.kind === "text" ? e.index.value.text : null;
       const columns = headers.get(of);
-      if (!columns) reads.problem ??= `No table '${of}'`;
+      if (!columns) reads.problem ??= i18n.t("blocks.formulas.noTable", { name: of });
       else if (name !== null && name !== "rows" && name !== "summary" && !columns.includes(name)) missing(name);
       if (e.kind === "index" && name === null) walk(e.index, visit, inLambda);
       return false;
@@ -220,7 +221,7 @@ export function computeTables(tables: readonly TableSource[], note: { content: s
   const run: Run = { stopped: null, until: note.until };
   for (const i of tableOrder.order) {
     const cycle = tableOrder.cycles.get(i);
-    const problem = cycle ? `Tables in a cycle: ${cycle.map((j) => tables[j].id).join(" → ")}` : null;
+    const problem = cycle ? i18n.t("blocks.formulas.tablesCycle", { cycle: cycle.map((j) => tables[j].id).join(" → ") }) : null;
     results[i] = computeTable(tables[i], compiled[i], problem, self, note.now, done, run);
     const id = tables[i].id;
     if (id !== null && !done.has(id)) done.set(id, tableValue(tables[i], results[i]));
@@ -256,7 +257,7 @@ function computeTable(
   const problems = new Map<Compiled, string>();
   for (const f of formulas) {
     const cycle = rowOrder.cycles.get(f);
-    const problem = tableProblem ?? f.problem ?? (cycle ? `Formulas in a cycle: ${cycle.map((c) => c.name).join(" → ")}` : null);
+    const problem = tableProblem ?? f.problem ?? (cycle ? i18n.t("blocks.formulas.formulasCycle", { cycle: cycle.map((c) => c.name).join(" → ") }) : null);
     if (problem !== null) problems.set(f, problem);
   }
   const computed = new Set(formulas.map((f) => f.column));
@@ -269,7 +270,7 @@ function computeTable(
     const prev = r === 0 ? NULL : objectOf(cells[r - 1]);
     for (const f of rowOrder.order) {
       if (run.stopped === null && run.until !== undefined && performance.now() > run.until)
-        run.stopped = "The tables of the note take more than a second to compute.";
+        run.stopped = i18n.t("blocks.formulas.tooSlow");
       const problem = run.stopped ?? problems.get(f);
       if (problem !== undefined && problem !== null) {
         row[f.column] = errorValue(problem);
@@ -305,7 +306,7 @@ function computeTable(
         if (e.kind === "name" && !["values", "this", "tables"].includes(e.name) && !(inLambda && LAMBDA.has(e.name))) unknown ??= e.name;
         return e.kind !== "name" && tableOf(e) === null;
       });
-      if (unknown !== null) return errorValue(expr.kind === "name" ? `No summary '${unknown}'` : `No name '${unknown}': a summary reads values`);
+      if (unknown !== null) return errorValue(i18n.t(expr.kind === "name" ? "blocks.formulas.noSummary" : "blocks.formulas.noName", { name: unknown }));
       const values = new Map<string, Value>([["values", listValue(column)], ["tables", tablesValue]]);
       return evaluator.evaluate(expr, { note: new QueryNote("", "", { values, problem: null }), this: self, now });
     } catch (e) {

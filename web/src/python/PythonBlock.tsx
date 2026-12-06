@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A ```python block of the note shown, in Read mode (preview spec §3.1): the bar, the code, and the output of its runs.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { useNoteQuery } from "../queries/noteQuery";
 import { frontmatterOf } from "./bridge";
 import { PythonBar, Unavailable, useUnavailable, type Phase } from "./PythonBar";
@@ -51,6 +52,7 @@ export default function PythonBlock({
   /** Keeps the output in the note; says in a sentence how it came out. */
   onKeep?(items: OutputItem[]): Promise<string | void> | void;
 }) {
+  const { t } = useTranslation();
   const unavailable = useUnavailable();
   const output = useOutput();
   const nq = useNoteQuery();
@@ -72,7 +74,7 @@ export default function PythonBlock({
     try {
       said = (await onKeep?.(output.items)) || "";
     } catch {
-      said = "Couldn't keep the output. Try again.";
+      said = t("python.block.keepFailed");
     }
     if (keeping.current === mine) setKept({ said, busy: false });
   };
@@ -83,7 +85,7 @@ export default function PythonBlock({
     </pre>
   );
   return (
-    <section aria-label={`Python block ${number}`} data-python-block={number} className="my-3 overflow-hidden rounded-[10px] border border-line bg-surface">
+    <section aria-label={t("python.block.label", { number })} data-python-block={number} className="my-3 overflow-hidden rounded-[10px] border border-line bg-surface">
       {unavailable === null ? (
         <PythonBar code={code} notePath={notePath} frontmatter={() => frontmatterOf(nq?.content ?? "")} onRun={clear} onMessage={output.take} onPhase={setPhase} said={kept?.said} />
       ) : (
@@ -102,11 +104,11 @@ export default function PythonBlock({
                   onClick={() => void keep()}
                   className="min-h-8 rounded-[6px] border border-line bg-surface-2 px-2.5 text-sm font-medium text-text focus-visible:outline-2 focus-visible:outline-accent"
                 >
-                  Keep output
+                  {t("python.block.keep")}
                 </button>
               )}
               <button type="button" onClick={clear} className="min-h-8 rounded-[6px] px-2.5 text-sm text-text-body focus-visible:outline-2 focus-visible:outline-accent">
-                Clear
+                {t("python.block.clear")}
               </button>
               {kept?.said && <p className="self-center px-1 text-[0.8125rem] text-muted">{kept.said}</p>}
             </div>

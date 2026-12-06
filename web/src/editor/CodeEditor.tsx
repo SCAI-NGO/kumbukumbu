@@ -8,6 +8,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
 import { classHighlighter } from "@lezer/highlight";
 import { useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
 
 const languages = { python: pythonLanguage };
 
@@ -46,6 +47,7 @@ export default function CodeEditor({
   onRun?(): void;
   autoFocus?: boolean;
 }) {
+  const { t } = useTranslation();
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const handlers = useRef({ onChange, onRun });
@@ -72,7 +74,7 @@ export default function CodeEditor({
           ]),
           // A tabindex, so a dialog's focus trap counts the editor among its controls (Shift+Tab out of it goes back);
           // data-autofocus, so a dialog that opens with the editor in it already focuses the editor, not its first control.
-          EditorView.contentAttributes.of({ "aria-label": `${label} (Ctrl+M makes Tab move focus)`, tabindex: "0", ...(autoFocus ? { "data-autofocus": "" } : {}) }),
+          EditorView.contentAttributes.of({ "aria-label": t("editor.code.label", { label }), tabindex: "0", ...(autoFocus ? { "data-autofocus": "" } : {}) }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) handlers.current.onChange(update.state.doc.toString());
           }),
