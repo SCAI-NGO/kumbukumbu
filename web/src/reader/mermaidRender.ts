@@ -2,6 +2,7 @@
 // Loaded only for a note with a diagram (MermaidDiagram's `import("./mermaidRender")`): Mermaid stays out of the
 // first load of the app and of the reader page.
 import mermaid, { type MermaidConfig } from "mermaid";
+import { i18n } from "../i18n/i18n";
 import { keyword, lines } from "./diagramSize";
 
 // Mermaid's default `maxTextSize`, which a longer source doesn't fail: it is drawn as a diagram saying so.
@@ -53,7 +54,7 @@ function accBlock(rows: string[], key: string) {
   }
 }
 
-/** The diagram's `accTitle` and `accDescr`, else its type: "Diagram (flowchart)". */
+/** The diagram's `accTitle` and `accDescr`, else its type: "Diagram (flowchart)", in the interface's language as it is drawn. */
 export function diagramAlt(source: string): string {
   const rows = lines(source);
   const title = accLine(rows, "accTitle");
@@ -62,9 +63,9 @@ export function diagramAlt(source: string): string {
   if (given.length) return given.join(". ");
 
   const name = keyword(source);
-  if (!name) return "Diagram";
+  if (!name) return i18n.t("reader.diagram.alt");
   const type = name === "graph" ? "flowchart" : name.replace(/-(v2|beta)$/, "").replace(/Diagram$/, "");
-  return `Diagram (${type.toLowerCase()})`;
+  return i18n.t("reader.diagram.altOfType", { type: type.toLowerCase() });
 }
 
 /** The shape data blocks (`A@{ … }`) as Mermaid's lexer reads them: a `"` runs to the next `"`, a `}` outside one ends the block. */

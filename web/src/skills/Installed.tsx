@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { useVaults } from "../api/notes";
 import { errorText } from "../api/error-text";
@@ -10,6 +12,7 @@ import { usePublishEnabled } from "../api/publications";
 import { checkSkillUpdates, shareSkill, useSkills, type SkillView } from "../api/skills";
 import { FormError, inputClass, secondaryButtonClass } from "../components/form";
 import { searchItems, type DataItem } from "../components/list/items";
+import { formatLocale } from "../i18n/i18n";
 import { StatusPill } from "../components/list/ListRow";
 import { ago } from "../note/AgentBanner";
 import { kindBadgeClass } from "../routes/accessList";
@@ -27,21 +30,18 @@ const keyOf = (s: SkillView) => `${s.location}/${s.path ?? s.name}`;
 /** The description's first sentence, the row's meta: up to the first full stop, question or exclamation mark before a space. */
 export const firstSentence = (text: string) => text.trim().match(/^[\s\S]*?[.!?](?=\s|$)/)?.[0] ?? text.trim();
 
-function origin(s: SkillView): string[] {
+function origin(t: TFunction, s: SkillView): string[] {
   return [
-    s.path ? `From ${s.path}` : "Built into Kumbu²",
-    ...(s.lastEditor ? [`last changed by ${s.lastEditor}`] : []),
-    ...(s.byOther ? ["another user"] : []),
+    s.path ? t("skills.installed.fromPath", { path: s.path }) : t("skills.installed.builtIn"),
+    ...(s.lastEditor ? [t("skills.installed.lastChangedBy", { name: s.lastEditor })] : []),
+    ...(s.byOther ? [t("skills.installed.anotherUser")] : []),
     // The server names a source only where the copy's sealed origin agrees; a claim nothing backs is only a claim.
-    ...(s.source ? [`from ${s.source}`] : s.sourceUnverified ? ["unverified origin"] : []),
-    ...(s.shared ? ["shared by link"] : []),
+    ...(s.source ? [t("skills.installed.fromSource", { source: s.source })] : s.sourceUnverified ? [t("skills.installed.unverified")] : []),
+    ...(s.shared ? [t("skills.installed.sharedByLink")] : []),
   ];
 }
 
-const groups = [
-  { id: "system", label: "System", subtitle: "built into Kumbu²" },
-  { id: "vaults", label: "From your vaults", subtitle: "SKILL.md files in your notes" },
-] as const;
+const groups = ["system", "vaults"] as const;
 
 // A ghost button at its own width (spec §10.2): the page's tool, not the thing to do now.
 const ghostClass = "min-h-9 rounded-[8px] border border-line px-3 text-[0.875rem] font-medium text-text hover:bg-surface-2 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent";
@@ -61,6 +61,7 @@ function useTick() {
  * plain text.
  */
 export default function Installed() {
+  const { t } = useTranslation();
   const id = useId();
   const skills = useSkills();
   const vaults = useVaults();
@@ -107,7 +108,7 @@ export default function Installed() {
   useTick();
 
   if (revealed) return <SkillLinkReveal name={revealed.name} link={revealed.link} onDone={() => setRevealed(null)} />;
-  if (skills.isPending) return <p className="text-text-body">Loading…</p>;
+  if (skills.isPending) return <p className="text-text-body">{t("common.loading")}</p>;
   if (skills.isError) return <FormError>{errorText(skills.error)}</FormError>;
   const { withoutSkills } = skills.data;
   // Her own vaults: a member never shares (skills design §3.7).
@@ -131,10 +132,10 @@ export default function Installed() {
 
   /** The row's state where it says something (spec §0.13): what to look at, the details inside. */
   const pills = (s: SkillView): ReactNode[] => [
-    ...(s.originEdited ? [<StatusPill key="o" label="Origin edited" tone="neutral" />] : []),
-    ...(hasUpdate(s) ? [<StatusPill key="u" label="Update available" tone="warn" />] : []),
-    ...(!s.originEdited && !isPaused(s) && !hasUpdate(s) && isGone(s) ? [<StatusPill key="g" label="Source gone" tone="neutral" />] : []),
-    ...(s.warnings.length > 0 ? [<StatusPill key="w" label={`${s.warnings.length} ${s.warnings.length === 1 ? "warning" : "warnings"}`} tone="warn" />] : []),
+    ...(s.originEdited ? [<StatusPill key="o" label={t("skills.installed.originEdited")} tone="neutral" />] : []),
+    ...(hasUpdate(s) ? [<StatusPill key="u" label={t("skills.installed.updateAvailable")} tone="warn" />] : []),
+    ...(!s.originEdited && !isPaused(s) && !hasUpdate(s) && isGone(s) ? [<StatusPill key="g" label={t("skills.installed.sourceGone")} tone="neutral" />] : []),
+    ...(s.warnings.length > 0 ? [<StatusPill key="w" label={t("skills.installed.warnings", { count: s.warnings.length, n: s.warnings.length.toLocaleString(formatLocale()) })} tone="warn" />] : []),
   ];
 
   const detail = (s: SkillView) => (
@@ -150,34 +151,34 @@ export default function Installed() {
         </ul>
       )}
       {s.originEdited ? (
-        <p className="text-sm text-text">Origin edited: no updates</p>
+        <p className="text-sm text-text">{t("skills.installed.originEditedNoUpdates")}</p>
       ) : (
-        isPaused(s) && <p className="text-sm text-text">Publishing is switched off on this server, so updates from links can't be checked right now.</p>
+        isPaused(s) && <p className="text-sm text-text">{t("skills.installed.publishingOff")}</p>
       )}
-      <p className="text-[0.8125rem] break-words text-muted">{origin(s).join(" · ")}</p>
+      <p className="text-[0.8125rem] break-words text-muted">{origin(t, s).join(" · ")}</p>
       <div className="flex flex-wrap gap-2">
         {s.path != null && (
           <Link to={noteUrl(`${s.path}/SKILL.md`)} className={`${secondaryButtonClass} inline-flex items-center`}>
-            View SKILL.md
+            {t("skills.installed.viewManifest")}
           </Link>
         )}
         <button type="button" onClick={() => setActing({ skill: s, mode: "copy" })} className={secondaryButtonClass}>
-          Copy to…
+          {t("skills.installed.copyTo")}
         </button>
         {s.location !== "system" && s.canWrite && (
           <button type="button" onClick={() => setActing({ skill: s, mode: "move" })} className={secondaryButtonClass}>
-            Move to…
+            {t("skills.installed.moveTo")}
           </button>
         )}
         <ZipButton skill={s} />
         {hasUpdate(s) && s.path != null && s.canWrite && (
           <button type="button" onClick={() => setReviewing(s)} className={secondaryButtonClass}>
-            Review
+            {t("skills.installed.review")}
           </button>
         )}
         {mayShare(s) && (
           <button type="button" disabled={share.isPending} onClick={() => onShare(s)} className={secondaryButtonClass}>
-            Share
+            {t("skills.share.share")}
           </button>
         )}
       </div>
@@ -196,26 +197,26 @@ export default function Installed() {
     <>
       <NoSkillsAccess names={withoutSkills} />
       <div className="flex flex-col gap-2">
-        <input type="search" aria-label="Search skills" placeholder="Search skills" value={query} onChange={(e) => setQuery(e.target.value)} className={inputClass} />
+        <input type="search" aria-label={t("skills.installed.search")} placeholder={t("skills.installed.search")} value={query} onChange={(e) => setQuery(e.target.value)} className={inputClass} />
         <div className="flex flex-wrap items-center justify-end gap-3">
-          <span className="text-sm text-muted">{check.isPending ? "Checking…" : checkedAt && `checked ${ago(checkedAt)}`}</span>
+          <span className="text-sm text-muted">{check.isPending ? t("skills.installed.checking") : checkedAt && t("skills.installed.checked", { ago: ago(checkedAt) })}</span>
           <button type="button" disabled={check.isPending} onClick={() => check.mutate()} className={ghostClass}>
-            Check for updates
+            {t("skills.installed.check")}
           </button>
         </div>
       </div>
       {check.isError && <FormError>{errorText(check.error)}</FormError>}
-      {items.length === 0 && <p className="text-text-body">No skills yet.</p>}
-      {items.length > 0 && found.length === 0 && <p className="text-text-body">No skills match “{q}”.</p>}
+      {items.length === 0 && <p className="text-text-body">{t("skills.installed.none")}</p>}
+      {items.length > 0 && found.length === 0 && <p className="text-text-body">{t("skills.installed.noMatch", { query: q })}</p>}
       {groups.map((g) => {
-        const list = found.filter((i) => (i.skill.location === "system") === (g.id === "system"));
+        const list = found.filter((i) => (i.skill.location === "system") === (g === "system"));
         if (list.length === 0) return null;
         return (
-          <section key={g.id} aria-labelledby={`${id}-${g.id}`} className="flex min-w-0 flex-col gap-1">
-            <h2 id={`${id}-${g.id}`} className="text-[1.0625rem] font-medium text-text">
-              {g.label}
+          <section key={g} aria-labelledby={`${id}-${g}`} className="flex min-w-0 flex-col gap-1">
+            <h2 id={`${id}-${g}`} className="text-[1.0625rem] font-medium text-text">
+              {t(`skills.installed.groups.${g}.label`)}
             </h2>
-            <p className="text-[0.8125rem] text-muted">{g.subtitle}</p>
+            <p className="text-[0.8125rem] text-muted">{t(`skills.installed.groups.${g}.subtitle`)}</p>
             <ul className="m-0 list-none divide-y divide-line p-0">
               {list.map(({ id: key, skill: s, meta }, n) => {
                 const isOpen = opened.has(key);
@@ -224,7 +225,7 @@ export default function Installed() {
                     <button
                       type="button"
                       aria-expanded={isOpen}
-                      aria-controls={isOpen ? `${id}-${g.id}-${n}` : undefined}
+                      aria-controls={isOpen ? `${id}-${g}-${n}` : undefined}
                       onClick={() => toggle(key)}
                       className="flex min-h-14 w-full items-center gap-3 rounded-[10px] px-3 py-2 text-left hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
                     >
@@ -233,11 +234,11 @@ export default function Installed() {
                         {meta && <span className="block truncate text-[0.8125rem] text-muted">{meta}</span>}
                       </span>
                       {pills(s)}
-                      <span className={kindBadgeClass}>{s.location === "system" ? "System" : s.location}</span>
+                      <span className={kindBadgeClass}>{s.location === "system" ? t("skills.installed.groups.system.label") : s.location}</span>
                       {isOpen ? <ChevronDown size={18} aria-hidden className="flex-none text-muted" /> : <ChevronRight size={18} aria-hidden className="flex-none text-muted" />}
                     </button>
                     {isOpen && (
-                      <div id={`${id}-${g.id}-${n}`} className="flex min-w-0 flex-col gap-2 px-3 pt-1 pb-3">
+                      <div id={`${id}-${g}-${n}`} className="flex min-w-0 flex-col gap-2 px-3 pt-1 pb-3">
                         {detail(s)}
                       </div>
                     )}

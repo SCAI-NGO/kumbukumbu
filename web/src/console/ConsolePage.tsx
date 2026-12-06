@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { useLinks, useNote } from "../api/notes";
 import { useErrorTextFor } from "../discreet/errorText";
 import { useDiscreet, useGoneWithVaults } from "../discreet/state";
@@ -19,7 +20,6 @@ import { listFolder } from "./entries";
 import { listMatches, run } from "./run";
 import { useConsole, type Entry, type Output, type Running } from "./store";
 
-const welcome = "Kumbu² console, not a bash, and read-only. Type help for the commands, help <command> for details.";
 const wrap = "whitespace-pre-wrap break-words";
 
 /**
@@ -27,6 +27,7 @@ const wrap = "whitespace-pre-wrap break-words";
  * React text nodes only, so nothing in a note's text or a file name can act as markup or an escape sequence.
  */
 export default function ConsolePage() {
+  const { t } = useTranslation();
   const cwd = useConsole((s) => s.cwd);
   const entries = useConsole((s) => s.entries);
   const history = useConsole((s) => s.history);
@@ -199,8 +200,8 @@ export default function ConsolePage() {
   };
 
   return (
-    <WindowFrame kind="console" title="Console" actions={<SchemeSwitch scheme={scheme} onChoose={choose} />}>
-      <NeedsConnection sentence="The console needs a connection. It's back when you are.">
+    <WindowFrame kind="console" title={t("console.title")} actions={<SchemeSwitch scheme={scheme} onChoose={choose} />}>
+      <NeedsConnection sentence={t("console.needsConnection")}>
         {/* Only the inside glows, a screen in a case: the title bar and the border keep the app's look. */}
         <div
           data-crt={crt ? "" : undefined}
@@ -212,7 +213,7 @@ export default function ConsolePage() {
               ref={log}
               role="log"
               data-scheme={scheme}
-              aria-label="Console output"
+              aria-label={t("console.output")}
               aria-busy={running !== null}
               onScroll={(event) => {
                 const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
@@ -223,7 +224,7 @@ export default function ConsolePage() {
               // The chips sit over the output's foot: it grows by their height and a scrollbar's, so they never cover its last line.
               className={`h-full overflow-y-auto font-mono text-sm ${crt ? "" : "text-text"} ${chips.length > 0 ? "pb-16" : ""}`}
             >
-              <p className={`mb-4 ${crt ? "" : "text-text-body"} ${wrap}`}>{welcome}</p>
+              <p className={`mb-4 ${crt ? "" : "text-text-body"} ${wrap}`}>{t("console.welcome")}</p>
               {entries.map((entry, i) => (
                 <EntryView key={entry.id} entry={entry} withPath={i === 0 || entries[i - 1].cwd !== entry.cwd} crt={crt} onImage={follow} />
               ))}
@@ -238,7 +239,7 @@ export default function ConsolePage() {
               />
             )}
             {chips.length > 0 && (
-              <div role="group" aria-label="Suggestions" className={`absolute inset-x-0 bottom-0 z-20 flex gap-2 overflow-x-auto ${crt ? "bg-(--crt-bg)" : "bg-surface"}`}>
+              <div role="group" aria-label={t("console.suggestions")} className={`absolute inset-x-0 bottom-0 z-20 flex gap-2 overflow-x-auto ${crt ? "bg-(--crt-bg)" : "bg-surface"}`}>
                 {chips.map((name) => (
                   <button
                     key={name}
@@ -254,16 +255,17 @@ export default function ConsolePage() {
               </div>
             )}
           </div>
-          <form aria-label="Command line" onSubmit={submit} className={`rounded-md font-mono text-sm ${bell ? "k-bell" : ""}`}>
+          <form aria-label={t("console.commandLine")} onSubmit={submit} className={`rounded-md font-mono text-sm ${bell ? "k-bell" : ""}`}>
             <PathLine cwd={cwd} crt={crt} />
             <div className="flex items-center gap-2">
               <span aria-hidden className={crt ? "text-(--crt-dim)" : "text-muted"}>
+                {/* i18n-ignore: the prompt */}
                 &gt;
               </span>
               <div className="relative min-w-0 flex-1 overflow-hidden">
                 <input
                   ref={input}
-                  aria-label="Command"
+                  aria-label={t("console.command")}
                   data-autofocus
                   value={value}
                   onChange={(event) => {
@@ -341,11 +343,12 @@ function EntryView({ entry, withPath, crt, onImage }: { entry: Entry | Running; 
 }
 
 function OutputView({ output, crt, onImage }: { output: Output; crt: boolean; onImage(): void }) {
+  const { t } = useTranslation();
   if (output.kind === "note") return <Peek path={output.path} at={output.at} crt={crt} onShown={onImage} />;
   if (output.kind === "image") {
     return (
       <div data-line>
-        <img src={output.src} alt={output.alt} onLoad={onImage} className="my-1 h-auto max-w-full" />
+        <img src={output.src} alt={t("console.imageFrom", { command: output.sent })} onLoad={onImage} className="my-1 h-auto max-w-full" />
       </div>
     );
   }
@@ -367,7 +370,7 @@ function OutputView({ output, crt, onImage }: { output: Output; crt: boolean; on
       <span aria-hidden className="select-none">
         {"! "}
       </span>
-      <span>Error:</span> {output.text}
+      <span>{t("console.error")}</span> {output.text}
     </div>
   );
 }
@@ -393,11 +396,12 @@ const phosphorNote = {
 
 /** A note `p` shows. Of a discreet vault hidden again, nothing of it stays: no text, path or vault, and no more reads. */
 function Peek(props: { path: string; at: string | null; crt: boolean; onShown(): void }) {
+  const { t } = useTranslation();
   const gone = useGoneWithVaults(props.path);
   if (gone) {
     return (
       <div data-line className={props.crt ? "text-(--crt-dim)" : "text-muted"}>
-        (a note that's hidden again)
+        {t("console.hiddenAgain")}
       </div>
     );
   }
@@ -411,6 +415,7 @@ function Peek(props: { path: string; at: string | null; crt: boolean; onShown():
  * go by.
  */
 function PeekedNote({ path, at, crt, onShown }: { path: string; at: string | null; crt: boolean; onShown(): void }) {
+  const { t } = useTranslation();
   const note = useNote(path);
   const links = useLinks(path, note.data?.version);
   const errorFor = useErrorTextFor(path);
@@ -429,7 +434,7 @@ function PeekedNote({ path, at, crt, onShown }: { path: string; at: string | nul
 
   let state: Output | null = null;
   if (note.isError) state = { kind: "text", text: `p: ${errorFor(note.error)}`, error: true };
-  else if (shown === null) state = { kind: "text", text: "Loading …" };
+  else if (shown === null) state = { kind: "text", text: t("console.loading") };
   else if (shown.source === null) state = { kind: "text", text: `p: ${path}: no ${at!.startsWith("^") ? `block ${at}` : `heading “${at}”`}`, error: true };
   return (
     <>
@@ -446,22 +451,21 @@ function PeekedNote({ path, at, crt, onShown }: { path: string; at: string | nul
   );
 }
 
-const label: Record<ConsoleScheme, string> = { plain: "Plain", green: "Green", amber: "Amber" };
-
 /** In the title bar: three buttons on the desktop, one that cycles on the phone. */
 function SchemeSwitch({ scheme, onChoose }: { scheme: ConsoleScheme; onChoose(scheme: ConsoleScheme): void }) {
+  const { t } = useTranslation();
   const desktop = useDesktop();
   const button = "min-h-11 px-3 text-sm focus-visible:outline-2 focus-visible:outline-accent";
   if (!desktop) {
     const next = consoleSchemes[(consoleSchemes.indexOf(scheme) + 1) % consoleSchemes.length];
     return (
       <button type="button" onClick={() => onChoose(next)} className={`${button} rounded-[10px] border border-line bg-surface text-text`}>
-        Console scheme: {label[scheme]}
+        {t("console.schemeIs", { scheme: t(`console.schemes.${scheme}`) })}
       </button>
     );
   }
   return (
-    <div role="group" aria-label="Console scheme" className="flex overflow-hidden rounded-md border border-line bg-surface-2">
+    <div role="group" aria-label={t("console.scheme")} className="flex overflow-hidden rounded-md border border-line bg-surface-2">
       {consoleSchemes.map((option) => (
         <button
           key={option}
@@ -470,7 +474,7 @@ function SchemeSwitch({ scheme, onChoose }: { scheme: ConsoleScheme; onChoose(sc
           onClick={() => onChoose(option)}
           className={`${button} ${option === scheme ? "bg-surface font-medium text-text" : "text-muted"}`}
         >
-          {label[option]}
+          {t(`console.schemes.${option}`)}
         </button>
       ))}
     </div>

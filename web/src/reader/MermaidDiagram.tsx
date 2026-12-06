@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { drawing, lines } from "./diagramSize";
 
 type Render = typeof import("./mermaidRender");
@@ -27,6 +28,7 @@ const drawClass = "min-h-12 rounded-[8px] px-3 text-[0.875rem] text-muted hover:
  * are not drawn here.
  */
 export default function MermaidDiagram({ source, dark, auto = true }: { source: string; dark: boolean; auto?: boolean }) {
+  const { t } = useTranslation();
   const how = useMemo(() => drawing(source), [source]);
   const [asked, setAsked] = useState(false);
   const draws = how !== "never" && (asked || (auto && how === "itself"));
@@ -83,7 +85,7 @@ export default function MermaidDiagram({ source, dark, auto = true }: { source: 
     return (
       <div className="my-3">
         <p role="note" className="text-[0.875rem] text-muted">
-          This diagram is too large to draw here.
+          {t("reader.diagram.tooLarge")}
         </p>
         {code}
       </div>
@@ -94,17 +96,17 @@ export default function MermaidDiagram({ source, dark, auto = true }: { source: 
       <div className="my-3 rounded-[10px] border border-line bg-surface px-3.5 py-3">
         <pre className="overflow-x-auto font-mono text-[0.78125rem] leading-[1.6] text-muted">{lines(source).slice(0, 3).join("\n")}</pre>
         <button type="button" onClick={() => setAsked(true)} className={drawClass}>
-          Draw diagram
+          {t("reader.diagram.draw")}
         </button>
       </div>
     );
   }
-  if (state.kind === "drawing") return <p className="my-3 text-[0.875rem] text-muted">Drawing the diagram …</p>;
+  if (state.kind === "drawing") return <p className="my-3 text-[0.875rem] text-muted">{t("reader.diagram.drawing")}</p>;
   if (state.kind === "failed" || state.kind === "unavailable") {
     return (
       <div className="my-3">
         <p role="note" className="text-[0.875rem] text-muted">
-          {state.kind === "failed" ? `This diagram can't be drawn: ${state.message}` : "Diagrams can't be drawn right now."}
+          {state.kind === "failed" ? t("reader.diagram.failed", { reason: state.message }) : t("reader.diagram.unavailable")}
         </p>
         {code}
       </div>
@@ -118,17 +120,17 @@ export default function MermaidDiagram({ source, dark, auto = true }: { source: 
           src={state.url}
           alt={state.alt}
           onLoad={measure}
-          onError={() => setState({ kind: "failed", message: "the image could not be shown." })}
+          onError={() => setState({ kind: "failed", message: t("reader.diagram.notShown") })}
           className={full ? "h-auto max-w-none" : "h-auto max-w-full"}
         />
       </div>
       <div className="flex flex-wrap gap-2">
         <button type="button" aria-expanded={open} aria-controls={codeId} onClick={() => setOpen((o) => !o)} className={buttonClass}>
-          {open ? "Hide source" : "Show source"}
+          {open ? t("reader.diagram.hideSource") : t("reader.diagram.showSource")}
         </button>
         {(wide || full) && (
           <button type="button" aria-pressed={full} onClick={() => setFull((f) => !f)} className={buttonClass}>
-            {full ? "Fit" : "Full size"}
+            {full ? t("reader.diagram.fit") : t("reader.diagram.fullSize")}
           </button>
         )}
       </div>

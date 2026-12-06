@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { useTranslation } from "react-i18next";
 import { ago } from "../note/AgentBanner";
 import { useGraphNode } from "./api";
 import type { GNode } from "./model";
@@ -14,17 +15,18 @@ export function cardPlace(anchor: { x: number; y: number }, width: number, fit?:
 
 /** A node's title, tags, first paragraph and when it changed, asked for while shown; a ghost's says "No note yet" and asks nothing. */
 export function PreviewBody({ node }: { node: GNode }) {
+  const { t } = useTranslation();
   const detail = useGraphNode(node.path, true).data;
   return (
     <>
       <p className="truncate font-medium text-text">{node.title}</p>
       {node.kind === "ghost" ? (
-        <p className="text-muted">No note yet</p>
+        <p className="text-muted">{t("graph.preview.noNote")}</p>
       ) : (
         <>
-          {node.tags.length > 0 && <p className="truncate font-mono text-[0.6875rem] text-dim">{node.tags.map((t) => `#${t}`).join(" ")}</p>}
+          {node.tags.length > 0 && <p className="truncate font-mono text-[0.6875rem] text-dim">{node.tags.map((tag) => `#${tag}`).join(" ")}</p>}
           {detail?.firstParagraph && <p className="line-clamp-4 text-muted">{detail.firstParagraph}</p>}
-          {detail?.changed && <p className="text-[0.75rem] text-dim">changed {ago(detail.changed)}</p>}
+          {detail?.changed && <p className="text-[0.75rem] text-dim">{t("graph.preview.changed", { ago: ago(detail.changed) })}</p>}
         </>
       )}
     </>

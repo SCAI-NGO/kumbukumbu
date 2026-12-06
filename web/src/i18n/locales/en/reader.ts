@@ -1,2 +1,37 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-export default {} as const;
+export default {
+  snapshot: "Snapshot of {{when}}",
+  loading: "Loading …",
+  off: "Published notes can't be read on this server.",
+  busy: "Too many tries; wait a minute and try again.",
+  failed: "The note couldn't be loaded; try again later.",
+  copyFailed: "Couldn't copy. Select the text and copy it by hand.",
+  contents: "Contents",
+  copyMarkdown: "Copy as Markdown",
+  aiLink: {
+    label: "Link for your AI",
+    valid: "Valid until {{time}}. Anyone with this link can read this note until then: it is for an AI to fetch, not to post in a chat.",
+    none: "The link couldn't be made: open the note's link again.",
+    failed: "The link couldn't be made; try again later.",
+  },
+  form: {
+    label: "Read a published note",
+    enterCode: "Enter the code you were given",
+    wrong: "This code doesn't open a published note.",
+    read: "Read",
+  },
+  diagram: {
+    tooLarge: "This diagram is too large to draw here.",
+    draw: "Draw diagram",
+    drawing: "Drawing the diagram …",
+    failed: "This diagram can't be drawn: {{reason}}",
+    unavailable: "Diagrams can't be drawn right now.",
+    notShown: "the image could not be shown.",
+    hideSource: "Hide source",
+    showSource: "Show source",
+    fit: "Fit",
+    fullSize: "Full size",
+    alt: "Diagram",
+    altOfType: "Diagram ({{type}})",
+  },
+} as const;

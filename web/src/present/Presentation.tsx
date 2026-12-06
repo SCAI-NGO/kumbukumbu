@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useDialog } from "../hooks/useDialog";
+import { formatLocale } from "../i18n/i18n";
 import MarkdownView from "../note/MarkdownView";
 import { slideAt, slidesOf } from "./slides";
 
@@ -15,6 +17,7 @@ const control = "flex size-11 items-center justify-center rounded-full text-mute
  * text: a tap on one would open a note under the presentation.
  */
 export default function Presentation({ path, text, line, onClose }: { path: string; text: string; line: number; onClose(): void }) {
+  const { t } = useTranslation();
   const { slide, starts, mask } = useMemo(() => slidesOf(text), [text]);
   // The slide that holds `line`: 0 for the first.
   const [at, setAt] = useState(() => slideAt(starts, line));
@@ -52,28 +55,28 @@ export default function Presentation({ path, text, line, onClose }: { path: stri
   }, [onClose]);
 
   return (
-    <div ref={ref} role="dialog" aria-modal="true" aria-label="Presentation" tabIndex={-1} className="fixed inset-0 z-50 flex flex-col bg-bg outline-none">
+    <div ref={ref} role="dialog" aria-modal="true" aria-label={t("present.label")} tabIndex={-1} className="fixed inset-0 z-50 flex flex-col bg-bg outline-none">
       <div key={at} className="flex min-h-0 flex-1 overflow-y-auto">
         {/* Auto margins centre a short slide and let a long one scroll from its top. */}
         <div className="m-auto w-full max-w-4xl px-6 py-10 lg:px-12 lg:[zoom:1.5]">
           {starts.length ? (
             <MarkdownView source={slide(at)} mask={mask} links={undefined} tasksDisabled onToggleTask={noop} path={path} tagsStill />
           ) : (
-            <p className="text-center text-text-body">This note has nothing to present.</p>
+            <p className="text-center text-text-body">{t("present.nothing")}</p>
           )}
         </div>
       </div>
       <div className="flex flex-none items-center justify-end gap-1 px-2 pb-2 text-[0.8125rem] text-muted">
-        <button type="button" aria-label="Previous slide" disabled={at === 0} onClick={() => setAt(at - 1)} className={`${control} disabled:opacity-40`}>
+        <button type="button" aria-label={t("present.previous")} disabled={at === 0} onClick={() => setAt(at - 1)} className={`${control} disabled:opacity-40`}>
           <ChevronLeft size={20} aria-hidden />
         </button>
         <span aria-live="polite" className="min-w-12 text-center tabular-nums">
-          {starts.length ? `${at + 1} / ${starts.length}` : ""}
+          {starts.length ? t("present.position", { at: (at + 1).toLocaleString(formatLocale()), of: starts.length.toLocaleString(formatLocale()) }) : ""}
         </span>
-        <button type="button" aria-label="Next slide" disabled={at >= starts.length - 1} onClick={() => setAt(at + 1)} className={`${control} disabled:opacity-40`}>
+        <button type="button" aria-label={t("present.next")} disabled={at >= starts.length - 1} onClick={() => setAt(at + 1)} className={`${control} disabled:opacity-40`}>
           <ChevronRight size={20} aria-hidden />
         </button>
-        <button type="button" aria-label="End presentation" onClick={onClose} className={control}>
+        <button type="button" aria-label={t("present.end")} onClick={onClose} className={control}>
           <X size={20} aria-hidden />
         </button>
       </div>

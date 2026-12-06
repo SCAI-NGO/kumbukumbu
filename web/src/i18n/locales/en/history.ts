@@ -1,2 +1,41 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-export default {} as const;
+export default {
+  title: "History · {{vault}}",
+  needsConnection: "History needs a connection. It's back when you are.",
+  tabs: {
+    changes: "Changes",
+    activity: "Activity",
+    checkpoints: "Checkpoints",
+    trash: "Trash",
+    access: "Access",
+    fetchLog: "Fetch log",
+  },
+  changes: {
+    loading: "Loading …",
+    things: "changes",
+    empty: "Nothing changed here lately.",
+  },
+  trash: {
+    files_one: "{{n}} file",
+    files_other: "{{n}} files",
+    removed: "removed {{ago}} by {{by}}",
+    goneForGood: "gone for good {{ago}}",
+    restore: "Restore",
+    deleteOne: "Delete {{name}} permanently…",
+    lead_one: "Kept for {{n}} day, then gone for good. Restore puts it back where it was.",
+    lead_other: "Kept for {{n}} days, then gone for good. Restore puts it back where it was.",
+    restored: "Restored",
+    restoredTo: "Restored <name>{{name}}</name> to {{place}}.",
+    loading: "Loading the trash …",
+    things: "removed files",
+    empty: "The trash is empty.",
+    emptyButton: "Empty trash…",
+    deleteQuestion: "Delete {{name}} permanently?",
+    emptyQuestion: "Empty the trash of {{vault}}?",
+    deleteText: "It goes for good now, not when its time in the trash is up. Its history goes with it. This can't be undone.",
+    emptyText_one: "The {{n}} entry in the trash goes for good now, and its history goes with it. This can't be undone.",
+    emptyText_other: "All {{n}} entries in the trash go for good now, and their history goes with them. This can't be undone.",
+    deletePermanently: "Delete permanently",
+    emptyAction: "Empty trash",
+  },
+} as const;

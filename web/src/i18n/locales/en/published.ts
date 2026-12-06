@@ -1,2 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-export default {} as const;
+export default {
+  title: "Published",
+  things: "published notes",
+  lead: "The notes of your vaults that anyone with their link can read, as their copy was made.",
+  off: "Publishing is switched off on this server, so the links read nothing until it is on again. Unpublishing still works.",
+  empty: "The notes you publish appear here, with their links.",
+  copyFailed: "The link couldn't be copied.",
+  snapshot: "snapshot {{when}}",
+  linked_one: "{{n}} linked note",
+  linked_other: "{{n}} linked notes",
+  by: "by “{{name}}”",
+  openNote: "Open note",
+  openPublic: "Open public page",
+  compare: "Compare with the copy",
+  unpublish: "Unpublish…",
+  changed: "Changed",
+  updateCopy: "Update copy",
+  copyLink: "Copy link",
+} as const;

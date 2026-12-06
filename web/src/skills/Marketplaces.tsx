@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { errorText } from "../api/error-text";
 import { addMarketplace, removeMarketplace, useMarketplaceListing, useMarketplaces, type MarketplaceListingView } from "../api/skills";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import type { DataItem } from "../components/list/items";
 import ListView from "../components/list/ListView";
+import { formatLocale } from "../i18n/i18n";
 import InstallDialog from "./InstallDialog";
 
-const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const day = () => new Intl.DateTimeFormat(formatLocale(), { day: "numeric", month: "short", year: "numeric" });
 
 /**
  * Her marketplaces (skills design §3.9): GitHub repositories added as owner/repo, browsed on demand and their skills
@@ -16,6 +18,7 @@ const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", y
  * shared one (UX package spec §11.11); what the one browsed offers follows it.
  */
 export default function Marketplaces() {
+  const { t } = useTranslation();
   const id = useId();
   const queryClient = useQueryClient();
   const marketplaces = useMarketplaces();
@@ -37,7 +40,7 @@ export default function Marketplaces() {
     },
   });
 
-  if (marketplaces.isPending) return <p className="text-text-body">Loading…</p>;
+  if (marketplaces.isPending) return <p className="text-text-body">{t("common.loading")}</p>;
   if (marketplaces.isError) return <FormError>{errorText(marketplaces.error)}</FormError>;
 
   const submit = (e: FormEvent) => {
@@ -46,10 +49,10 @@ export default function Marketplaces() {
   };
   return (
     <>
-      <p className="text-text-body">A marketplace is a GitHub repository that offers skills. Kumbu² reads it only when you browse or install; nothing is updated by itself.</p>
+      <p className="text-text-body">{t("skills.marketplaces.lead")}</p>
       <form onSubmit={submit} className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-repo`} className={labelClass}>
-          Repository
+          {t("skills.source.repository")}
         </label>
         {/* The field its own row, Add below at its own width: beside it, the button's w-full took the row from the
             field's flex-1 (found in 0.9.0-pre.1). */}
@@ -57,7 +60,7 @@ export default function Marketplaces() {
           id={`${id}-repo`}
           value={repo}
           onChange={(e) => setRepo(e.target.value)}
-          placeholder="owner/repo"
+          placeholder="owner/repo" // i18n-ignore: GitHub's own notation
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
@@ -65,26 +68,26 @@ export default function Marketplaces() {
         />
         <div className="pt-1.5">
           <button type="submit" disabled={add.isPending || !repo.trim()} className={primaryButtonClass.replace("w-full ", "")}>
-            Add
+            {t("common.add")}
           </button>
         </div>
       </form>
       {add.isError && <FormError>{errorText(add.error)}</FormError>}
       {remove.isError && <FormError>{errorText(remove.error)}</FormError>}
       <ListView
-        title="Marketplaces"
-        things="marketplaces"
+        title={t("skills.marketplaces.title")}
+        things={t("skills.marketplaces.things")}
         items={marketplaces.data.marketplaces.map(
           (m): DataItem => ({
             id: m.repo,
             title: m.repo,
             mono: true,
-            meta: `added ${day.format(new Date(m.addedAt))}`,
-            primaryAction: { label: browsing === m.repo ? "Close" : "Browse", onSelect: () => setBrowsing(browsing === m.repo ? null : m.repo) },
-            removal: { label: `Remove ${m.repo}`, consequence: "It goes from your list. The skills you installed from it stay.", run: () => remove.mutate(m.repo) },
+            meta: t("skills.marketplaces.added", { when: day().format(new Date(m.addedAt)) }),
+            primaryAction: { label: browsing === m.repo ? t("common.close") : t("skills.marketplaces.browse"), onSelect: () => setBrowsing(browsing === m.repo ? null : m.repo) },
+            removal: { label: t("skills.marketplaces.remove", { repo: m.repo }), consequence: t("skills.marketplaces.removeConsequence"), run: () => remove.mutate(m.repo) },
           }),
         )}
-        empty="No marketplace yet."
+        empty={t("skills.marketplaces.empty")}
       />
       {browsing && (
         <section aria-labelledby={`${id}-browsing`} className="flex min-w-0 flex-col gap-2">
@@ -99,23 +102,25 @@ export default function Marketplaces() {
 }
 
 function Listing({ repo }: { repo: string }) {
+  const { t } = useTranslation();
   const listing = useMarketplaceListing(repo);
-  if (listing.isPending) return <p className="text-text-body">Loading…</p>;
+  if (listing.isPending) return <p className="text-text-body">{t("common.loading")}</p>;
   if (listing.isError) return <FormError>{errorText(listing.error)}</FormError>;
   return <Offer data={listing.data} />;
 }
 
 function Offer({ data }: { data: MarketplaceListingView }) {
+  const { t } = useTranslation();
   const [installing, setInstalling] = useState<{ path: string; name: string } | null>(null);
   const [installed, setInstalled] = useState<string | null>(null);
   const empty = data.skills.length === 0 && data.plugins.length === 0;
   return (
     <div className="flex flex-col gap-2">
       {data.note && <p className="text-text-body">{data.note}</p>}
-      {empty && <p className="text-text-body">This repository offers no skills.</p>}
+      {empty && <p className="text-text-body">{t("skills.marketplaces.noSkills")}</p>}
       {installed && (
         <p role="status" className="text-text">
-          Installed to {installed}.
+          {t("skills.marketplaces.installedTo", { path: installed })}
         </p>
       )}
       <ul className="flex flex-col gap-2">
@@ -125,13 +130,13 @@ function Offer({ data }: { data: MarketplaceListingView }) {
               <h4 className="font-mono text-sm font-bold break-words text-text">{s.name}</h4>
               {s.installable && (
                 <button type="button" onClick={() => setInstalling({ path: s.path, name: s.name })} className={secondaryButtonClass}>
-                  Install…
+                  {t("skills.marketplaces.install")}
                 </button>
               )}
             </div>
             {s.description && <p className="text-text-body">{s.description}</p>}
-            {s.plugin && <p className="text-sm text-muted">Plugin {s.plugin}</p>}
-            {!s.installable && <p className="text-text-body">Not installable{s.reason ? `: ${s.reason}` : ""}.</p>}
+            {s.plugin && <p className="text-sm text-muted">{t("skills.marketplaces.plugin", { name: s.plugin })}</p>}
+            {!s.installable && <p className="text-text-body">{s.reason ? t("skills.marketplaces.notInstallableBecause", { reason: s.reason }) : t("skills.marketplaces.notInstallable")}</p>}
             {s.warnings.map((w) => (
               <p key={w} className="text-sm text-muted">
                 {w}
@@ -142,9 +147,7 @@ function Offer({ data }: { data: MarketplaceListingView }) {
         {data.plugins.map((p) => (
           <li key={`plugin:${p.name}`} className="flex min-w-0 flex-col gap-1 border-t border-line pt-2">
             <h4 className="font-mono text-sm font-bold break-words text-text">{p.name}</h4>
-            <p className="text-text-body">
-              Plugin in another repository, not installable here{p.source ? `: ${p.source}` : ""}. Add that repository as a marketplace to install its skills.
-            </p>
+            <p className="text-text-body">{p.source ? t("skills.marketplaces.elsewhereAt", { source: p.source }) : t("skills.marketplaces.elsewhere")}</p>
           </li>
         ))}
       </ul>

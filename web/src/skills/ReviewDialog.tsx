@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId } from "react";
+import { useTranslation } from "react-i18next";
 import { errorText } from "../api/error-text";
 import { HttpError } from "../api/client";
 import { skipSkillUpdate, takeSkillUpdate, useSkillReview } from "../api/skills";
@@ -15,6 +16,7 @@ type Props = { path: string; name: string; onClose(): void };
  * since is refused and reviewed again rather than taken unseen.
  */
 export default function ReviewDialog({ path, name, onClose }: Props) {
+  const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLDivElement>(onClose);
   const queryClient = useQueryClient();
@@ -46,10 +48,10 @@ export default function ReviewDialog({ path, name, onClose }: Props) {
         className="flex max-h-full w-full max-w-xl flex-col gap-4 overflow-y-auto rounded-[14px] border border-line bg-surface-2 p-5"
       >
         <h2 id={`${id}-title`} className="text-lg font-bold break-words text-text">
-          Review the update of {name}
+          {t("skills.review.title", { name })}
         </h2>
         {review.isPending || review.isFetching ? (
-          <p className="text-text-body">Loading…</p>
+          <p className="text-text-body">{t("common.loading")}</p>
         ) : review.isError ? (
           <FormError>{errorText(review.error)}</FormError>
         ) : (
@@ -58,22 +60,22 @@ export default function ReviewDialog({ path, name, onClose }: Props) {
               <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
                 {data.repo ? (
                   <>
-                    <dt className={labelClass}>Repository</dt>
+                    <dt className={labelClass}>{t("skills.source.repository")}</dt>
                     <dd className="font-mono text-sm break-all text-text">{data.repo}</dd>
-                    <dt className={labelClass}>Path</dt>
+                    <dt className={labelClass}>{t("skills.source.path")}</dt>
                     <dd className="font-mono text-sm break-all text-text">{data.path}</dd>
-                    <dt className={labelClass}>Commit</dt>
+                    <dt className={labelClass}>{t("skills.source.commit")}</dt>
                     <dd className="font-mono text-sm text-text">{data.commit?.slice(0, 12)}</dd>
                   </>
                 ) : (
                   <>
-                    <dt className={labelClass}>Source</dt>
-                    <dd className="text-sm text-text">Shared link</dd>
+                    <dt className={labelClass}>{t("skills.source.source")}</dt>
+                    <dd className="text-sm text-text">{t("skills.source.sharedLink")}</dd>
                   </>
                 )}
               </dl>
               <section className="flex flex-col gap-3">
-                <h3 className={labelClass}>Files</h3>
+                <h3 className={labelClass}>{t("skills.contents.files")}</h3>
                 <ul className="flex flex-col gap-3">
                   {data.files.map((f) => (
                     <li key={f.path} className="flex min-w-0 flex-col gap-1">
@@ -96,18 +98,18 @@ export default function ReviewDialog({ path, name, onClose }: Props) {
         {failed && <FormError>{errorText(failed)}</FormError>}
         {movedOn && (
           <button type="button" onClick={reviewAgain} className={secondaryButtonClass}>
-            Review again
+            {t("skills.review.again")}
           </button>
         )}
         <div className="flex flex-wrap gap-3">
           <button type="button" data-autofocus onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
-            Close
+            {t("common.close")}
           </button>
           <button type="button" disabled={blocked} onClick={() => { if (data) { take.reset(); skip.mutate(data.hash); } }} className={`${secondaryButtonClass} flex-1`}>
-            Skip
+            {t("skills.review.skip")}
           </button>
           <button type="button" disabled={blocked} onClick={() => { if (data) { skip.reset(); take.mutate(data.hash); } }} className={`${primaryButtonClass} flex-1`}>
-            Take update
+            {t("skills.review.take")}
           </button>
         </div>
       </div>

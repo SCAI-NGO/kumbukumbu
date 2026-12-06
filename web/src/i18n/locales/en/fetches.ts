@@ -1,2 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-export default {} as const;
+export default {
+  title: "Fetch log",
+  titleAll: "Fetch log, all vaults",
+  needsConnection: "The fetch log needs a connection. It's back when you are.",
+  period: "Period",
+  days_one: "{{n}} day",
+  days_other: "{{n}} days",
+  loading: "Loading …",
+  none_one: "No fetches in the last day.",
+  none_other: "No fetches in the last {{n}} days.",
+  summaryCaption: "Fetches by person, app and source",
+  entriesCaption: "Fetches, newest first",
+  columns: {
+    fetches: "Fetches",
+    person: "Person",
+    app: "App",
+    source: "Source",
+    last: "Last",
+    time: "Time",
+    status: "Status",
+    size: "Size",
+    target: "Target",
+  },
+  older: "Show older fetches",
+  urlAsIs: "URL given as it is",
+  noneCell: "none",
+} as const;
