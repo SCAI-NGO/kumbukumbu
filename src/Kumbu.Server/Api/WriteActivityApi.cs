@@ -40,7 +40,7 @@ public static class WriteActivityApi
         foreach (var access in vaults.OrderBy(a => a.Name, StringComparer.Ordinal))
         {
             var you = WriteActivity.PersonTag(access.IsOwner && access.Membership is null, access.WriterId);
-            var days = await catalog.Activity.DaysAsync(access.Id, you, tz, now, ct);
+            var days = await catalog.Activity.DaysAsync(access.Vault, you, tz, now, ct);
             views.Add(new WriteActivityVaultView(access.Name, [.. days.Select(d => new WriteActivityDayView(d.Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), d.You, d.Others, d.Agents))]));
         }
 
