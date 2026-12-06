@@ -2,7 +2,9 @@
 // A python block's output (preview spec §5.2): text as text, tables the app builds from column data, figures from PNG
 // bytes. Nothing from Python is rendered as HTML or Markdown.
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { labelClass } from "../components/form";
+import { formatLocale } from "../i18n/i18n";
 import type { Column, Frame } from "./columns";
 import type { FromWorker } from "./protocol";
 
@@ -66,23 +68,23 @@ export function useOutput() {
   return { items, take, clear };
 }
 
-const count = new Intl.NumberFormat("en-GB");
-
 /** A cell as text, booleans as Python writes them. */
 const cellText = (v: Column["values"][number]) => (v === null ? "" : typeof v === "boolean" ? (v ? "True" : "False") : String(v));
 
 function Table({ item, n }: { item: Extract<OutputItem, { kind: "table" }>; n: number }) {
+  const { t } = useTranslation();
+  const count = new Intl.NumberFormat(formatLocale());
   const { columns, index } = item.frame;
   const rows = columns[0]?.values.length ?? 0;
-  const cut = [
-    rows < item.total && `${count.format(rows)} of ${count.format(item.total)} rows`,
-    columns.length < item.totalColumns && `${count.format(columns.length)} of ${count.format(item.totalColumns)} columns`,
-  ].filter(Boolean);
+  const shown = { rows: count.format(rows), totalRows: count.format(item.total), columns: count.format(columns.length), totalColumns: count.format(item.totalColumns) };
+  const cutRows = rows < item.total;
+  const cutColumns = columns.length < item.totalColumns;
+  const cut = cutRows && cutColumns ? t("python.output.showingBoth", shown) : cutRows ? t("python.output.showingRows", shown) : cutColumns ? t("python.output.showingColumns", shown) : null;
   return (
     <div className="my-2">
       <div className="overflow-x-auto">
         <table className="border-collapse font-mono text-[0.78125rem] [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-0.5 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-0.5 [&_th]:text-left">
-          <caption className="pb-1 text-left font-sans text-[0.8125rem] text-muted">{`Table ${n} of the block, ${count.format(item.total)} ${item.total === 1 ? "row" : "rows"}`}</caption>
+          <caption className="pb-1 text-left font-sans text-[0.8125rem] text-muted">{t("python.output.caption", { number: n, count: item.total, n: count.format(item.total) })}</caption>
           <thead>
             <tr>
               {columns.map((c, i) => (
@@ -111,7 +113,7 @@ function Table({ item, n }: { item: Extract<OutputItem, { kind: "table" }>; n: n
           </tbody>
         </table>
       </div>
-      {cut.length > 0 && <p className="mt-1 text-[0.8125rem] text-muted">{`Showing ${cut.join(" and ")}`}</p>}
+      {cut && <p className="mt-1 text-[0.8125rem] text-muted">{cut}</p>}
     </div>
   );
 }
@@ -137,9 +139,10 @@ const preClass = "my-1 overflow-x-auto font-mono text-[0.78125rem] leading-[1.6]
 
 /** The output of a run, in the order it came. */
 export function PythonOutput({ items }: { items: OutputItem[] }) {
+  const { t } = useTranslation();
   let tables = 0;
   return (
-    <div role="group" aria-label="Output of the block" className="px-3.5 py-2 text-text-body">
+    <div role="group" aria-label={t("python.output.label")} className="px-3.5 py-2 text-text-body">
       {items.map((item, i) => {
         switch (item.kind) {
           case "text":

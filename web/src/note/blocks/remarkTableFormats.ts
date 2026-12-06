@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { i18n } from "../../i18n/i18n";
 import { formatCell } from "./columnFormats";
 import { computeNote, rawOf, type NoteTable, type TableResult } from "./tableFormulas";
 import { isClose, isOpen, readSettings } from "./tableSettings";
@@ -35,7 +36,7 @@ const COUNTS = new Set(["Empty", "Filled", "Unique", "Checked", "Unchecked"]);
 /** A computed value as a cell shows it: formatted in its column's format, an error as ⚠ with its message as the title. */
 function shown(v: Value, entry: string, locale: string): MdNode[] {
   if (v.kind === "error")
-    return [{ type: "tableError", data: { hName: "span", hProperties: { title: v.message, role: "img", ariaLabel: `Error: ${v.message}`, className: "text-warning" } }, children: [{ type: "text", value: "⚠" }] }];
+    return [{ type: "tableError", data: { hName: "span", hProperties: { title: v.message, role: "img", ariaLabel: i18n.t("blocks.formulas.error", { message: v.message }), className: "text-warning" } }, children: [{ type: "text", value: "⚠" }] }];
   const raw = rawOf(v);
   return [{ type: "text", value: (entry && formatCell(raw, entry, locale)) || raw }];
 }

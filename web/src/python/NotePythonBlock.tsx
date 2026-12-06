@@ -3,6 +3,7 @@
 // the note, then one write of it at its version, as every other write of Read mode.
 import { useQueryClient } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
+import { useTranslation } from "react-i18next";
 import { errorText } from "../api/error-text";
 import { useSaveNote, type NoteView } from "../api/notes";
 import { vaultOf } from "../api/paths";
@@ -14,10 +15,8 @@ import { keepOutput } from "./keepOutput";
 import PythonBlock from "./PythonBlock";
 import type { OutputItem } from "./PythonOutput";
 
-/** The conflict's sentence, as the note's other Read mode writes say it. */
-const CONFLICT = "Changed elsewhere — showing the newer version; tap again.";
-
 export default function NotePythonBlock(props: Omit<ComponentProps<typeof PythonBlock>, "onKeep">) {
+  const { t } = useTranslation();
   const { notePath: path, number, end } = props;
   const queryClient = useQueryClient();
   const nq = useNoteQuery();
@@ -38,9 +37,10 @@ export default function NotePythonBlock(props: Omit<ComponentProps<typeof Python
         putFile: (vault, file, bytes, version) => putFile(vault, file, bytes, version),
         save: (content, version) => save.mutateAsync({ content, version }),
       });
-      if (result.kind === "conflict") return CONFLICT;
+      // The conflict's sentence, as the note's other Read mode writes say it.
+      if (result.kind === "conflict") return t("python.block.conflict");
       void afterEntryWrite(queryClient, vaultOf(path), path);
-      return "Output kept below the block.";
+      return t("python.block.kept");
     } catch (err) {
       return errorText(err);
     }

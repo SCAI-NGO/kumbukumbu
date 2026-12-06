@@ -3,13 +3,14 @@
 // polite live region. Shared by the block in Read mode and its block editor.
 import { useQuery } from "@tanstack/react-query";
 import { LoaderCircle, Play, RotateCcw, Square } from "lucide-react";
+import type { TFunction } from "i18next";
 import { useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore, type Ref } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { sessionQuery } from "../api/publications";
+import { formatLocale } from "../i18n/i18n";
 import { useRunner } from "../queries/fakeRunner";
 import type { FromWorker } from "./protocol";
 import { MEMORY, sessionFor, type PythonSession, type RunMessage } from "./session";
-
-const STOPPED = "Python was stopped: variables are gone.";
 
 /**
  * Whether this browser can run the Worker: WebAssembly, and module Workers. A browser reads the options' `type` only
@@ -36,28 +37,29 @@ function runsHere(): boolean {
  * Why Python can't run here, null where it can; undefined until the session says whether the server lets it (spec
  * §7.4), so a block doesn't offer Run only to take it back.
  */
-export function useUnavailable(): string | null | undefined {
+export function useUnavailable(): "off" | "browser" | null | undefined {
   const enabled = useQuery({ ...sessionQuery, select: (s) => s.pythonEnabled === true }).data;
   const [here] = useState(runsHere);
   if (enabled === undefined) return undefined;
-  if (!enabled) return "switched off on this server";
-  return here ? null : "this browser can't run it";
+  if (!enabled) return "off";
+  return here ? null : "browser";
 }
 
 /** The line where a block says Python can't run, with the reason. */
-export function Unavailable({ reason }: { reason: string }) {
-  return <p className="px-3.5 py-2 text-[0.8125rem] text-muted">{`Python isn't available here: ${reason.replace(/\.$/, "")}.`}</p>;
+export function Unavailable({ reason }: { reason: "off" | "browser" }) {
+  const { t } = useTranslation();
+  return <p className="px-3.5 py-2 text-[0.8125rem] text-muted">{t(`python.bar.unavailable.${reason}`)}</p>;
 }
 
 /** A run's time as the bar shows it: tenths of a second under ten seconds, whole seconds after. */
-const seconds = (ms: number) => (ms < 10_000 ? (ms / 1000).toFixed(1) : String(Math.round(ms / 1000)));
+const seconds = (ms: number) => (ms < 10_000 ? (ms / 1000).toLocaleString(formatLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : String(Math.round(ms / 1000)));
 
 /** The exception's name from the last line of a traceback (`ZeroDivisionError: division by zero`). */
-function failureOf(traceback: string): string {
+function failureOf(t: TFunction, traceback: string): string {
   if (traceback === MEMORY) return MEMORY;
   const last = traceback.trimEnd().split("\n").at(-1) ?? "";
   const name = /^([A-Za-z_][\w.]*)(?::|$)/.exec(last)?.[1];
-  return name ? `Failed: ${name}` : "Failed";
+  return name ? t("python.bar.failedWith", { name }) : t("python.bar.failed");
 }
 
 export type Phase = "idle" | "waiting" | "loading" | "running";
@@ -112,6 +114,7 @@ export function PythonBar({
   said?: string;
   control?: Ref<BarControl>;
 }) {
+  const { t } = useTranslation();
   const runner = useRunner();
   const runnerRef = useRef(runner);
   runnerRef.current = runner;
@@ -154,7 +157,7 @@ export function PythonBar({
   const running = () => {
     setPhase("running");
     setSince(Date.now());
-    announce("Running");
+    announce(t("python.bar.running"));
   };
 
   const run = async () => {
@@ -165,7 +168,7 @@ export function PythonBar({
     setTook(null);
     // Waiting until the session says the run's turn has come, which it may say at once.
     setPhase("waiting");
-    announce("Waiting");
+    announce(t("python.bar.waiting"));
     let failure: string | null = null;
     let unavailable: string | null = null;
     let ms: number | null = null;
@@ -174,7 +177,7 @@ export function PythonBar({
         if (m.kind === "started") {
           if (!m.loading) return running();
           setPhase("loading");
-          announce("Loading Python…");
+          announce(t("python.bar.loading"));
           return;
         }
         if (m.kind === "loaded") running();
@@ -186,14 +189,14 @@ export function PythonBar({
     });
     setPhase("idle");
     if (ended === "stopped") {
-      setLine(STOPPED);
-      announce("Stopped");
+      setLine(t("python.bar.stopped"));
+      announce(t("python.bar.stoppedShort"));
     } else if (unavailable !== null) {
-      setLine(`Python isn't available here: ${unavailable}`);
+      setLine(t("python.bar.unavailableBecause", { reason: unavailable }));
       announce(unavailable);
     } else {
       setTook(ms);
-      announce(ended === "done" ? `Finished in ${seconds(ms ?? 0)} s` : failureOf(failure ?? ""));
+      announce(ended === "done" ? t("python.bar.finished", { seconds: seconds(ms ?? 0) }) : failureOf(t, failure ?? ""));
     }
   };
 
@@ -201,8 +204,8 @@ export function PythonBar({
 
   const restart = () => {
     session?.restart();
-    setLine(STOPPED);
-    announce("Stopped");
+    setLine(t("python.bar.stopped"));
+    announce(t("python.bar.stoppedShort"));
     // Restart goes once the note's Python has: focus moves to Run rather than to nowhere.
     button.current?.focus();
   };
@@ -214,29 +217,32 @@ export function PythonBar({
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-2 py-1.5">
         <button ref={button} type="button" onClick={() => void run()} className={`${buttonClass} ${busy ? "border border-line bg-surface-2 text-text" : "bg-accent text-on-accent"}`}>
           {busy ? <Square size={14} aria-hidden /> : <Play size={14} aria-hidden />}
-          {busy ? "Stop" : "Run"}
+          {busy ? t("python.bar.stop") : t("python.bar.run")}
         </button>
         {alive && (
           <button type="button" onClick={restart} className={`${buttonClass} border border-line bg-surface-2 text-text`}>
             <RotateCcw size={14} aria-hidden />
-            Restart
+            {t("python.bar.restart")}
           </button>
         )}
         <p className="min-w-0 flex-1 px-1 text-xs text-text-body">
-          <span className="font-semibold">Preview.</span> Python runs in your browser.{" "}
-          <a href="https://github.com/SCAI-NGO/kumbukumbu/issues" target="_blank" rel="noreferrer" className="text-accent-text underline underline-offset-[3px]">
-            Tell us what you need
-          </a>
+          <Trans
+            i18nKey="python.bar.preview"
+            components={{
+              strong: <span className="font-semibold" />,
+              feedback: <a href="https://github.com/SCAI-NGO/kumbukumbu/issues" target="_blank" rel="noreferrer" className="text-accent-text underline underline-offset-[3px]" />,
+            }}
+          />
         </p>
         <span className="inline-flex items-center gap-1.5 px-1 text-[0.8125rem] text-muted tabular-nums">
           {busy && <LoaderCircle size={14} aria-hidden className="animate-spin text-accent" />}
           {phase === "waiting"
-            ? "Waiting for the block before…"
+            ? t("python.bar.waitingBefore")
             : phase === "loading"
-              ? "Loading Python (30 MB, once)…"
+              ? t("python.bar.loadingOnce")
               : phase === "running"
-                ? `Running… ${Math.floor((Date.now() - since) / 1000)} s`
-                : took !== null && `${seconds(took)} s`}
+                ? t("python.bar.runningFor", { seconds: Math.floor((Date.now() - since) / 1000).toLocaleString(formatLocale()) })
+                : took !== null && t("python.bar.took", { seconds: seconds(took) })}
         </span>
       </div>
       {line && <p className="px-3.5 pb-2 text-[0.8125rem] text-muted">{line}</p>}

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from "react";
 import type { MathfieldElement } from "mathlive";
+import { useTranslation } from "react-i18next";
 import { labelClass } from "../../components/form";
 import type { BlockEditorProps, Target } from "./BlockOverlay";
 import { formulaValue, outcome, type NewFormula } from "./formulaValue";
@@ -18,6 +19,7 @@ const textClass = "w-full resize-none rounded-[10px] border border-line bg-bg px
  * field one line high, the text behind a toggle, `actions` beside it.
  */
 export function FormulaBody({ text, onChange, inline = false, actions }: BlockEditorProps & { inline?: boolean; actions?: ReactNode }) {
+  const { t } = useTranslation();
   const report = useRef(onChange);
   report.current = onChange;
   const [value] = useState(() => formulaValue(text, (next) => report.current(next)));
@@ -87,7 +89,7 @@ export function FormulaBody({ text, onChange, inline = false, actions }: BlockEd
   return (
     <div className={`flex min-h-0 flex-col gap-2 ${inline ? "" : "flex-1 px-4 py-3"}`}>
       <div ref={host} />
-      {failed && <p className="text-sm text-muted">The visual editor couldn't load, so the formula is edited as LaTeX.</p>}
+      {failed && <p className="text-sm text-muted">{t("blocks.formula.visualFailed")}</p>}
       {inline ? (
         <>
           {showText && textInput}
