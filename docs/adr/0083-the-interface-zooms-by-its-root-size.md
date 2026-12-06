@@ -1,4 +1,4 @@
-# 0078. The interface zooms by its root's size, its sizes in rem
+# 0083. The interface zooms by its root's size, its sizes in rem
 
 - **Date:** 2026-12-06
 - **Status:** Proposed

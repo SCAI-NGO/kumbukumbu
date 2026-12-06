@@ -159,7 +159,7 @@ forms only where they read naturally). Japanese **保管庫** for vault follows 
 
 ## 8. Decisions recorded
 
-[ADR 0077](../../adr/0077-the-interface-speaks-several-languages.md) records §2, [ADR 0078](../../adr/0078-the-interface-zooms-by-its-root-size.md) §4's zoom.
+[ADR 0082](../../adr/0082-the-interface-speaks-several-languages.md) records §2, [ADR 0083](../../adr/0083-the-interface-zooms-by-its-root-size.md) §4's zoom.
 
 ## 9. Open for the maintainer
 

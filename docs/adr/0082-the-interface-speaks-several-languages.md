@@ -1,4 +1,4 @@
-# 0077. The interface speaks several languages, English its source
+# 0082. The interface speaks several languages, English its source
 
 - **Date:** 2026-12-06
 - **Status:** Proposed
