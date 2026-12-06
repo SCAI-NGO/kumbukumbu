@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Words many screens share. An area's own wording goes in its own file, even where it repeats one of these.
+export default {
+  cancel: "Cancel",
+  close: "Close",
+  save: "Save",
+  delete: "Delete",
+  remove: "Remove",
+  done: "Done",
+  back: "Back",
+  tryAgain: "Try again",
+  rename: "Rename",
+  edit: "Edit",
+  copy: "Copy",
+  copied: "Copied",
+  loading: "Loading…",
+  saved: "Saved",
+  open: "Open",
+  add: "Add",
+  create: "Create",
+  search: "Search",
+  undo: "Undo",
+  continue: "Continue",
+  settings: "Settings",
+  yes: "Yes",
+  no: "No",
+} as const;

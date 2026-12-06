@@ -3,10 +3,13 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import Reader from "./Reader";
+import { startLanguage } from "../i18n/i18n";
 import "../index.css";
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <Reader />
-  </StrictMode>,
+void startLanguage().then(() =>
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <Reader />
+    </StrictMode>,
+  ),
 );
