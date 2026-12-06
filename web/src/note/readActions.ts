@@ -37,12 +37,13 @@ export function sectionText(content: string, line: number): string | null {
 /**
  * A wiki link to the heading on `line`, from the note's own link (`[[Plan]]`): `[[Plan#Sterne]]`. Where the note has
  * another heading of that text, Obsidian would take the first, so the headings above it go in front, as Obsidian reads
- * a path: `[[Plan#Die Welt#Sterne]]`.
+ * a path: `[[Plan#Die Welt#Sterne]]`. The note's first H1 is its title: its link is the note's own.
  */
 export function sectionLink(content: string, line: number, noteLink: string): string | null {
   const headings = headingsOf(content);
   const at = headings.findIndex((h) => h.line === line);
   if (at < 0) return null;
+  if (headings.findIndex((h) => h.level === 1) === at) return noteLink;
   const own = headingLink(headings[at].text);
   const path = [own];
   if (headings.some((h, i) => i !== at && headingLink(h.text).toLowerCase() === own.toLowerCase())) {

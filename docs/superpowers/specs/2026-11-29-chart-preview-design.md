@@ -24,7 +24,7 @@ The table editor's bar gets a **Table / Chart** switch (two toggle buttons, `ari
 - **Series**: a checkbox per named column other than x, and a colour picker for each one ticked (not for a pie, whose slices take the palette);
 - **Remove chart**, once the table has one.
 
-Right of it: the chart, its export buttons and their outcome, and **Chart data**, the chart's values as a table.
+Right of it: **Chart data**, the chart's values as a table, folded above the chart; then the chart, its export buttons and their outcome. Chart data unfolds over the chart while a mouse is on it, and a click (a tap) keeps it open until the next. *Reason (maintainer, 2026-12-06):* below the chart the table pushed the dialog into scrolling and read as part of the export; folded above it, the chart keeps its place and the values are one move away.
 
 Every choice is one step of the editor's Undo, and the chart is written into the note with Done, as every other change of the table. A table without a chart shows a first guess (§4.1), which writes nothing until something is chosen: looking is free. No new shortcut; the switch is two buttons in the tab order.
 
@@ -127,7 +127,7 @@ Kumbu²'s own SVG renderer (ADR 0056), 720 × 420, on its own white surface with
 Part of the acceptance:
 
 - the chart is one image for a screen reader: named by its title (or its type), described in a sentence ("Bar chart of Sales and Cost by Month, 3 categories."), and so is the exported SVG (`role="img"`, `<title>`, `<desc>`);
-- **Chart data** below it is a real table with a caption and header cells, the text alternative to the picture;
+- **Chart data** above it is a button with `aria-expanded` that unfolds a real table with a caption and header cells, the text alternative to the picture (the picture's own description says the gist without unfolding);
 - every control is a native button, radio, select, checkbox or colour input with a label, reachable by keyboard; the save outcome is announced (`aria-live`).
 
 ## 7. Export

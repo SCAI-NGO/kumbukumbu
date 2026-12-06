@@ -91,6 +91,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0074](0074-a-session-keeps-its-device-name.md) | A session keeps its device's name, and each can be signed out | Accepted |
 | [0075](0075-write-counts-per-vault-and-hour.md) | Count writes per vault and hour, without content | Accepted |
 | [0076](0076-embeddings-from-the-operators-ollama.md) | Embeddings can come from the operator's Ollama, over plain http in its own network | Accepted |
+| [0077](0077-write-mode-keeps-formula-values-current.md) | Write mode keeps the table formulas' values current | Accepted |
 | [0080](0080-a-line-chart-may-have-a-second-value-axis.md) | A line or XY chart may draw series against a second value axis | Accepted |
 | [0081](0081-a-pie-may-be-turned.md) | A pie chart may be turned by whole degrees | Accepted |
 
