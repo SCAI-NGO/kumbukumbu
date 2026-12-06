@@ -94,6 +94,18 @@ describe("Lightbox", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
   });
 
+  it("lies over the app, which stays behind it, out of reach, and comes back on close", async () => {
+    api();
+    const router = renderApp(opened("/W/shots/b.png"));
+    expect(await screen.findByRole("heading", { name: "b.png" })).toBeInTheDocument();
+    const shell = document.querySelector("[inert]");
+    expect(shell).not.toBeNull();
+    expect(screen.getByRole("dialog", { name: "b.png" })).toHaveAttribute("aria-modal", "true");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    expect(document.querySelector("[inert]")).toBeNull();
+  });
+
   it("pages through the folder's attachments when opened without an order", async () => {
     api();
     const router = renderApp("/view/W/shots/a.png");
@@ -206,7 +218,7 @@ describe("Lightbox", () => {
     const fetch = api({ "POST /api/move": () => json(200, { message: "moved /W/shots/b.png to /W/shots/bug.png", path: "/W/shots/bug.png", version: "v1" }) });
     const router = renderApp(opened("/W/shots/b.png"));
     await userEvent.click(await screen.findByRole("button", { name: "Rename or move" }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("dialog", { name: "Rename or move b.png" });
     const name = within(dialog).getByLabelText("Name");
     expect(name).toHaveValue("b");
     expect(within(dialog).getByText(".png")).toBeInTheDocument();

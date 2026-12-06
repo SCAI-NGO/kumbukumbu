@@ -119,11 +119,11 @@ export default function GraphView({ path, otherPath, running, mode, onOpened }: 
     [model],
   );
 
-  // An attachment opens in its window either way: panes hold notes only.
+  // An attachment opens in the lightbox either way, over the graph, which stays open beneath it: panes hold notes only.
   const open = (n: GNode, beside: boolean) => {
     if (!n.path) return;
-    if (n.kind === "attachment") navigate(viewUrl(n.path), { state: { paths: [n.path] } });
-    else openNote(n.path, beside ? { side: "right" } : undefined);
+    if (n.kind === "attachment") return void navigate(viewUrl(n.path), { state: { paths: [n.path] } });
+    openNote(n.path, beside ? { side: "right" } : undefined);
     onOpened?.();
   };
   const clicked = (n: GNode) => (e: MouseEvent) => open(n, e.ctrlKey || e.metaKey);

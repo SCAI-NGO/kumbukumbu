@@ -8,7 +8,8 @@ import GraphView from "./GraphView";
 
 /**
  * Where no column fits: the graph of `path` over the shell, full screen on a phone and a large centred panel from `sm`
- * up. Escape, its close button and a tap beside it close it, as our sheets do; opening a node closes it too.
+ * up. Escape, its close button and a tap beside it close it, as our sheets do; opening a note closes it too, while an
+ * attachment opens in the lightbox over it.
  */
 export default function GraphDialog({ path, otherPath, onClose }: { path: string; otherPath: string | null; onClose(): void }) {
   const id = useId();

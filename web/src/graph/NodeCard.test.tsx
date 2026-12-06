@@ -45,6 +45,12 @@ describe("NodeCard", () => {
     expect(screen.queryByRole("button", { name: "Open beside" })).toBeNull();
   });
 
+  it("an attachment shows Open only: it opens in the lightbox, never in a pane", () => {
+    show({ ...plan, id: "/Work/chart.png", key: "/Work/chart.png", path: "/Work/chart.png", title: "chart.png", kind: "attachment" }, true);
+    expect(screen.getByRole("button", { name: "Open" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open beside" })).toBeNull();
+  });
+
   it("a ghost has no buttons and says No note yet", () => {
     const { fetch } = show(anna, true);
     expect(screen.getByRole("group", { name: "Anna" })).toHaveTextContent("No note yet");

@@ -171,6 +171,8 @@ export const routes: RouteObject[] = [
               { path: "/shortcuts", handle: { window: true }, lazy: lazyPage(() => import("./shortcuts/ShortcutsPage")) },
               // A vault's route: a discreet note's address stays `/discreet` (neutralWindow.ts).
               { path: "/blame/:vault/*", handle: { window: true }, lazy: lazyPage(() => import("./blame/BlamePage")) },
+              // The lightbox lies over the shell, as a window does: what it was opened from (a note, the graph) stays behind it.
+              { path: "/view/:vault/*", handle: { window: true }, lazy: lazyPage(() => import("./attachments/Lightbox")) },
               { path: "/fetches", handle: { window: true }, lazy: lazyPage(() => import("./fetches/FetchLogPage")) },
               { path: "/fetches/:vault", handle: { window: true }, lazy: async () => ({ Component: (await import("./history/HistoryWindow")).ToFetchLog }) },
               // A vault's History hub (UX package spec §4); its address names the vault, as the fetch log's did.
@@ -250,7 +252,6 @@ export const routes: RouteObject[] = [
           { path: "/board/:vault", lazy: lazyPage(() => import("./board/BoardPage")) },
           { path: "/calendar/:vault", lazy: lazyPage(() => import("./calendar/CalendarPage")) },
           { path: "/gallery/:vault", lazy: lazyPage(() => import("./attachments/GalleryPage")) },
-          { path: "/view/:vault/*", lazy: lazyPage(() => import("./attachments/Lightbox")) },
         ],
       },
     ],
