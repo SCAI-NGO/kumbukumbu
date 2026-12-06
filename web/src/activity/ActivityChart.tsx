@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { TFunction } from "i18next";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useTranslation } from "react-i18next";
+import { formatLocale } from "../i18n/i18n";
 import type { ActivityDay } from "./api";
 
 /** The three series, bottom to top, each with a flag colour of the theme: blue, yellow and purple stay apart for
  * colour-blind eyes in every scheme (activity chart design §5). */
 export const series = [
-  { key: "you", label: "You", colour: "var(--flag-blue)" },
-  { key: "others", label: "Other people", colour: "var(--flag-yellow)" },
-  { key: "agents", label: "Agents", colour: "var(--flag-purple)" },
+  { key: "you", colour: "var(--flag-blue)" },
+  { key: "others", colour: "var(--flag-yellow)" },
+  { key: "agents", colour: "var(--flag-purple)" },
 ] as const;
 
 const plotHeight = 160;
@@ -16,7 +19,7 @@ const total = (d: ActivityDay) => d.you + d.others + d.agents;
 
 /** The day as the chart names it: "Thu 4 Dec". */
 export function dayText(day: string): string {
-  return new Date(`${day}T00:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  return new Date(`${day}T00:00:00`).toLocaleDateString(formatLocale(), { weekday: "short", day: "numeric", month: "short" });
 }
 
 /** A round top for the axis: 1, 2 or 5 times a power of ten, at least the largest day. */
@@ -26,8 +29,9 @@ export function niceMax(max: number): number {
   return [1, 2, 5, 10].map((m) => m * power).find((m) => m >= max)!;
 }
 
-function summary(d: ActivityDay): string {
-  return `${dayText(d.day)}: ${series.map((s) => `${s.label} ${d[s.key].toLocaleString("en-GB")}`).join(" · ")}`;
+function summary(t: TFunction, d: ActivityDay): string {
+  const counts = series.map((s) => t("activity.chart.count", { series: t(`activity.series.${s.key}`), n: d[s.key].toLocaleString(formatLocale()) })).join(" · ");
+  return t("activity.chart.summary", { day: dayText(d.day), counts });
 }
 
 /**
@@ -36,6 +40,7 @@ function summary(d: ActivityDay): string {
  * them to a screen reader too, so no figure rests on colour alone.
  */
 export default function ActivityChart({ days }: { days: ActivityDay[] }) {
+  const { t } = useTranslation();
   const [chosen, setChosen] = useState(days.length - 1);
   const scroller = useRef<HTMLDivElement>(null);
   const bars = useRef<(HTMLLIElement | null)[]>([]);
@@ -59,21 +64,21 @@ export default function ActivityChart({ days }: { days: ActivityDay[] }) {
 
   return (
     <figure className="flex flex-col gap-3">
-      <ul aria-label="Legend" className="flex flex-wrap gap-x-4 gap-y-1 text-[0.8125rem] text-text-body">
+      <ul aria-label={t("activity.chart.legend")} className="flex flex-wrap gap-x-4 gap-y-1 text-[0.8125rem] text-text-body">
         {series.map((s) => (
           <li key={s.key} className="flex items-center gap-2">
             <span aria-hidden className="inline-block size-3 rounded-[3px]" style={{ background: s.colour }} />
-            {s.label}
-            <span className="text-muted">{days.reduce((n, d) => n + d[s.key], 0).toLocaleString("en-GB")}</span>
+            {t(`activity.series.${s.key}`)}
+            <span className="text-muted">{days.reduce((n, d) => n + d[s.key], 0).toLocaleString(formatLocale())}</span>
           </li>
         ))}
       </ul>
       <p aria-live="polite" className="min-h-5 text-[0.8125rem] text-text">
-        {shown ? summary(shown) : ""}
+        {shown ? summary(t, shown) : ""}
       </p>
       <div className="flex gap-2">
         <div aria-hidden className="flex flex-col justify-between pb-5 text-right font-mono text-[0.6875rem] text-muted" style={{ height: plotHeight + 20 }}>
-          <span>{top.toLocaleString("en-GB")}</span>
+          <span>{top.toLocaleString(formatLocale())}</span>
           <span>0</span>
         </div>
         <div
@@ -81,7 +86,7 @@ export default function ActivityChart({ days }: { days: ActivityDay[] }) {
           tabIndex={0}
           onKeyDown={move}
           role="group"
-          aria-label="Writes per day. Arrow keys move between days."
+          aria-label={t("activity.chart.days")}
           className="min-w-0 flex-1 overflow-x-auto pb-5 focus-visible:outline-2 focus-visible:outline-accent"
         >
           <ol className="flex items-end gap-[0.125rem] border-b border-line" style={{ height: plotHeight }}>
@@ -94,7 +99,7 @@ export default function ActivityChart({ days }: { days: ActivityDay[] }) {
                   ref={(el) => {
                     bars.current[i] = el;
                   }}
-                  aria-label={summary(d)}
+                  aria-label={summary(t, d)}
                   onMouseEnter={() => setChosen(i)}
                   className={`relative flex h-full w-[0.625rem] shrink-0 flex-col-reverse gap-[0.125rem] rounded-t-[4px] ${i === chosen ? "bg-surface-2" : ""}`}
                 >
@@ -110,7 +115,7 @@ export default function ActivityChart({ days }: { days: ActivityDay[] }) {
                   )}
                   {labelled && (
                     <span aria-hidden className="absolute top-full left-0 mt-1 font-mono text-[0.6875rem] whitespace-nowrap text-muted">
-                      {date.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
+                      {date.toLocaleDateString(formatLocale(), { day: "numeric", month: "short" })}
                     </span>
                   )}
                 </li>

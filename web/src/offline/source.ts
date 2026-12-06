@@ -8,11 +8,9 @@ import { MirrorSearch, NoSuchTagError } from "eidolon-core/read/search";
 import { locate, NotOnDeviceError, readFile, readNote, treeOf, vaultByName } from "eidolon-core/read/tree";
 import { HttpError } from "../api/client";
 import type { NoteView, TreeView } from "../api/notes";
+import { i18n } from "../i18n/i18n";
 import type { LinkView } from "../note/wikiLinks";
 import type { SearchView } from "../search/useSearch";
-
-/** The search sheet's notice line offline (design §3a), where the server says when meaning isn't available. */
-export const OFFLINE_SEARCH = "You're offline: search finds words only. Semantic search is back when you are.";
 
 /** Listed in the copy, but its text or bytes haven't come yet: no 404 (it exists), no retry (it won't come offline). */
 export const NOT_ON_DEVICE = "not-on-device";
@@ -42,13 +40,13 @@ export class OfflineSource {
   tree(vault: string): TreeView {
     const held = vaultByName(this.mirror, vault);
     // As the server's 404 for a vault the caller hasn't, in the words of design §3a for one not kept here.
-    if (held === undefined) throw new HttpError(404, `${vault} is not kept on this device.`);
+    if (held === undefined) throw new HttpError(404, i18n.t("offline.notKept", { vault }));
     return treeOf(held, vault) as TreeView;
   }
 
   async note(path: string): Promise<NoteView> {
     const note = await readNote(this.mirror, path).catch(rethrown);
-    if (note === null) throw new HttpError(404, `There is no note at ${path} on this device.`);
+    if (note === null) throw new HttpError(404, i18n.t("offline.noNote", { path }));
     return note;
   }
 
@@ -60,7 +58,8 @@ export class OfflineSource {
   async search(q: string, max: number, tag: string | null, archive: boolean): Promise<SearchView> {
     try {
       const hits = await this.words.find(q, { max, tag, archive });
-      return { results: hits.map((h) => ({ ...h, score: null })), notIndexed: 0, notice: OFFLINE_SEARCH };
+      // The search sheet's notice line offline (design §3a), where the server says when meaning isn't available.
+      return { results: hits.map((h) => ({ ...h, score: null })), notIndexed: 0, notice: i18n.t("offline.search") };
     } catch (err) {
       // As the server's 404, so a misspelt tag says so instead of finding nothing.
       if (err instanceof NoSuchTagError) throw new HttpError(404, err.message);
@@ -78,7 +77,7 @@ export class OfflineSource {
   /** An attachment's bytes as a Blob of its media type. */
   async file(path: string, mediaType: string): Promise<Blob> {
     const bytes = await readFile(this.mirror, path).catch(rethrown);
-    if (bytes === null) throw new HttpError(404, `There is no file at ${path} on this device.`);
+    if (bytes === null) throw new HttpError(404, i18n.t("offline.noFile", { path }));
     return new Blob([bytes], { type: mediaType });
   }
 }
@@ -88,8 +87,11 @@ let current: OfflineSource | null = null;
 /** Offline, an attachment the copy lists without its bytes: its place says "Opens when you're online" (design §3a). */
 export const notOnDevice = (path: string): boolean => current?.held(path) === false;
 
-/** What stands where an attachment not on this device would be shown. */
-export const OPENS_ONLINE = "Opens when you're online.";
+/** What stands where an attachment not on this device would be shown; a live binding, as mode.ts's WIPED. */
+export let OPENS_ONLINE = i18n.t("offline.opensOnline");
+i18n.on("languageChanged", () => {
+  OPENS_ONLINE = i18n.t("offline.opensOnline");
+});
 
 /** The copy the app reads from now; null online, or offline without an unlocked copy. */
 export const offlineSource = (): OfflineSource | null => current;

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { Download, EyeOff, Fingerprint, KeyRound, Lock, Monitor, ShieldAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router-dom";
 import { api, call } from "../../api/client";
 import { errorText } from "../../api/error-text";
@@ -17,11 +19,12 @@ import { RecoveryKeyReveal } from "../../components/RecoveryKeyReveal";
 import { useMarkDiscreet } from "../../discreet/api";
 import SetPinDialog from "../../discreet/SetPinDialog";
 import { useDiscreet } from "../../discreet/state";
+import { formatLocale } from "../../i18n/i18n";
 import { ago } from "../../note/AgentBanner";
 import { date } from "../dates";
 import ChangePasswordDialog from "./ChangePasswordDialog";
-import { Confirm, plural } from "./DeviceCopies";
-import { goneThroughText, mayHaveGoneThrough, useReencrypt } from "./reencrypt";
+import { Confirm } from "./DeviceCopies";
+import { mayHaveGoneThrough, useReencrypt } from "./reencrypt";
 import { Row, rowButtonClass, RowDialog } from "./Row";
 import { Done } from "./Section";
 
@@ -29,17 +32,18 @@ import { Done } from "./Section";
 const useCredentials = () => useQuery({ queryKey: ["credentials"], queryFn: () => call(api.GET("/api/account/credentials")) });
 
 export function PasswordRow() {
+  const { t } = useTranslation();
   const credentials = useCredentials();
   const [changing, setChanging] = useState(false);
   const changed = credentials.data?.passwordChangedAt;
   return (
     <Row
       icon={Lock}
-      title="Password"
-      status={changed ? `Last changed ${date(changed)}` : undefined}
+      title={t("settings.password.title")}
+      status={changed ? t("settings.password.changed", { date: date(changed) }) : undefined}
       action={
         <button type="button" onClick={() => setChanging(true)} className={rowButtonClass}>
-          Change password…
+          {t("settings.password.change")}
         </button>
       }
     >
@@ -49,19 +53,22 @@ export function PasswordRow() {
 }
 
 export function PasskeysRow() {
-  return <Row icon={Fingerprint} title="Passkeys" later status="Sign in with your device's lock instead of a password." />;
+  const { t } = useTranslation();
+  return <Row icon={Fingerprint} title={t("settings.passkeys.title")} later status={t("settings.passkeys.status")} />;
 }
 
 /** A session within the last few minutes is in use now: its last use is kept to the minute. */
 const ACTIVE_NOW_MS = 5 * 60_000;
 
-const activeText = (iso: string, now = Date.now()) => (now - Date.parse(iso) < ACTIVE_NOW_MS ? "active now" : `last active ${ago(iso, now)}`);
+const activeText = (t: TFunction, iso: string, now = Date.now()) =>
+  now - Date.parse(iso) < ACTIVE_NOW_MS ? t("settings.sessions.activeNow") : t("settings.sessions.lastActive", { ago: ago(iso, now) });
 
 /**
  * The signed-in sessions as rows (UX package spec §11.9): the device, when it was last active, "This device" for this
  * one, and "Sign out" for every other. This one signs out from the account menu, which asks about the copy here.
  */
 export function SessionsList() {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const sessions = useQuery({ queryKey: ["sessions"], queryFn: () => call(api.GET("/api/sessions")) });
   const [confirming, setConfirming] = useState(false);
@@ -77,25 +84,25 @@ export function SessionsList() {
     (s): DataItem => ({
       id: s.id,
       icon: Monitor,
-      title: s.device ?? "A browser",
-      meta: activeText(s.lastActiveAt),
+      title: s.device ?? t("settings.sessions.aBrowser"),
+      meta: activeText(t, s.lastActiveAt),
       // Not a status to filter by: there is one such session, and it is this one.
-      badge: s.current ? <StatusPill label="This device" tone="neutral" /> : undefined,
-      primaryAction: s.current ? undefined : { label: "Sign out", disabled: endOne.isPending, onSelect: () => endOne.mutate(s.id) },
+      badge: s.current ? <StatusPill label={t("settings.sessions.thisDevice")} tone="neutral" /> : undefined,
+      primaryAction: s.current ? undefined : { label: t("settings.sessions.signOut"), disabled: endOne.isPending, onSelect: () => endOne.mutate(s.id) },
     }),
   );
   return (
     <>
       <ListView
-        title="Sessions"
-        things="sessions"
+        title={t("settings.sessions.title")}
+        things={t("settings.sessions.things")}
         items={items}
         searchFrom={8}
-        empty={sessions.data ? "No session is signed in." : ""}
+        empty={sessions.data ? t("settings.sessions.empty") : ""}
         action={
           others > 0 && (
             <button type="button" onClick={() => (endOthers.reset(), setConfirming(true))} className={rowButtonClass}>
-              Sign out all others…
+              {t("settings.sessions.signOutOthers")}
             </button>
           )
         }
@@ -103,13 +110,13 @@ export function SessionsList() {
       {sessions.isError && <FormError>{errorText(sessions.error)}</FormError>}
       {endOne.isError && <FormError>{errorText(endOne.error)}</FormError>}
       {endOthers.isSuccess && (
-        <Done>Every other session has ended. Every other device's offline copy stays until you remove it in Settings, This device.</Done>
+        <Done>{t("settings.sessions.ended")}</Done>
       )}
       {confirming && (
         <Confirm
-          title="Sign out every other session?"
-          text="Every other browser signed in to your account signs out at once. This one stays, and so does each device's offline copy, until you remove it in Settings, This device."
-          action={`Sign out ${plural(others, "session", "sessions")}`}
+          title={t("settings.sessions.confirmTitle")}
+          text={t("settings.sessions.confirmText")}
+          action={t("settings.sessions.confirmAction", { count: others, n: others.toLocaleString(formatLocale()) })}
           busy={endOthers.isPending}
           error={endOthers.isError ? errorText(endOthers.error) : null}
           onConfirm={() => endOthers.mutate()}
@@ -121,6 +128,7 @@ export function SessionsList() {
 }
 
 export function RecoveryRow() {
+  const { t } = useTranslation();
   const credentials = useCredentials();
   const [making, setMaking] = useState(false);
   const [replaced, setReplaced] = useState(false);
@@ -128,15 +136,15 @@ export function RecoveryRow() {
   return (
     <Row
       icon={KeyRound}
-      title="Recovery key"
-      status={`${made ? `Made ${date(made)}. ` : ""}A new one replaces it at once.`}
+      title={t("settings.recovery.title")}
+      status={made ? t("settings.recovery.statusMade", { date: date(made) }) : t("settings.recovery.status")}
       action={
         <button type="button" onClick={() => (setReplaced(false), setMaking(true))} className={rowButtonClass}>
-          Make a new one…
+          {t("settings.recovery.make")}
         </button>
       }
     >
-      {replaced && <Done>Your new recovery key is in place; the old one no longer works.</Done>}
+      {replaced && <Done>{t("settings.recovery.replaced")}</Done>}
       {making && (
         <RecoveryKeyDialog
           onClose={() => setMaking(false)}
@@ -151,6 +159,7 @@ export function RecoveryRow() {
 }
 
 function RecoveryKeyDialog({ onClose, onDone }: { onClose(): void; onDone(): void }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [password, setPassword] = useState("");
   // The new key lives here, in component state only, until the reveal is done.
@@ -168,7 +177,7 @@ function RecoveryKeyDialog({ onClose, onDone }: { onClose(): void; onDone(): voi
   if (recoveryKey)
     return (
       // Shown once: neither Esc nor Cancel closes the dialog before it is stored.
-      <RowDialog title="Your new recovery key" onSubmit={() => {}}>
+      <RowDialog title={t("settings.recovery.newKey")} onSubmit={() => {}}>
         <RecoveryKeyReveal
           value={recoveryKey}
           onContinue={() => {
@@ -180,16 +189,16 @@ function RecoveryKeyDialog({ onClose, onDone }: { onClose(): void; onDone(): voi
       </RowDialog>
     );
   return (
-    <RowDialog title="Make a new recovery key" onSubmit={() => password && !regenerate.isPending && regenerate.mutate()} onClose={onClose} busy={regenerate.isPending}>
-      <p className="text-text-body">A new recovery key replaces your current one: the old one stops working at once. It is shown only once.</p>
-      <PasswordField label="Current password" value={password} onChange={setPassword} autoComplete="current-password" />
+    <RowDialog title={t("settings.recovery.dialogTitle")} onSubmit={() => password && !regenerate.isPending && regenerate.mutate()} onClose={onClose} busy={regenerate.isPending}>
+      <p className="text-text-body">{t("settings.recovery.explain")}</p>
+      <PasswordField label={t("settings.currentPassword")} value={password} onChange={setPassword} autoComplete="current-password" />
       {regenerate.isError && <FormError>{errorText(regenerate.error)}</FormError>}
       <div className="flex gap-3">
         <button type="button" onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
-          Cancel
+          {t("common.cancel")}
         </button>
         <button type="submit" disabled={regenerate.isPending || !password} className={`${primaryButtonClass} flex-1`}>
-          Make a new one
+          {t("settings.recovery.makeButton")}
         </button>
       </div>
     </RowDialog>
@@ -197,26 +206,22 @@ function RecoveryKeyDialog({ onClose, onDone }: { onClose(): void; onDone(): voi
 }
 
 export function ReencryptRow() {
+  const { t } = useTranslation();
   const [asking, setAsking] = useState(false);
   const [done, setDone] = useState(false);
   return (
     <Row
       icon={ShieldAlert}
-      title="Re-encrypt all my vaults"
+      title={t("settings.reencrypt.title")}
       danger
-      status={
-        <>
-          New keys for your account and every vault. One vault only: <Link to="/settings/vaults" className="text-accent-text underline underline-offset-2">its page</Link> ›
-          Danger.
-        </>
-      }
+      status={<Trans i18nKey="settings.reencrypt.status" components={{ page: <Link to="/settings/vaults" className="text-accent-text underline underline-offset-2" /> }} />}
       action={
         <button type="button" onClick={() => (setDone(false), setAsking(true))} className={dangerGhostButtonClass}>
-          Re-encrypt…
+          {t("settings.reencrypt.button")}
         </button>
       }
     >
-      {done && <Done>Your vaults are being re-encrypted with new keys, and your new recovery key is in place. The vault list shows each until it is done.</Done>}
+      {done && <Done>{t("settings.reencrypt.done")}</Done>}
       {asking && (
         <ReencryptDialog
           onClose={() => setAsking(false)}
@@ -231,6 +236,7 @@ export function ReencryptRow() {
 }
 
 function ReencryptDialog({ onClose, onDone }: { onClose(): void; onDone(): void }) {
+  const { t } = useTranslation();
   const [password, setPassword] = useState("");
   // As for a new recovery key: the key lives in component state only, until the reveal is done.
   const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
@@ -240,7 +246,7 @@ function ReencryptDialog({ onClose, onDone }: { onClose(): void; onDone(): void 
   });
   if (recoveryKey)
     return (
-      <RowDialog title="Your vaults have new keys" onSubmit={() => {}}>
+      <RowDialog title={t("settings.reencrypt.newKeys")} onSubmit={() => {}}>
         <RecoveryKeyReveal
           value={recoveryKey}
           onContinue={() => {
@@ -254,29 +260,28 @@ function ReencryptDialog({ onClose, onDone }: { onClose(): void; onDone(): void 
     );
   return (
     <RowDialog
-      title="Re-encrypt all my vaults?"
+      title={t("settings.reencrypt.ask")}
       alert
       onSubmit={() => password && !reencrypt.isPending && reencrypt.mutate(password)}
       onClose={reencrypt.isPending ? undefined : onClose}
       busy={reencrypt.isPending}
     >
       <p className="text-text-body">
-        New keys for your account and every vault. API keys, connected apps and WebDAV shares lose access and need to be set up or reconnected; you get a
-        new recovery key. If you think your password leaked, change it too.
+        {t("settings.reencrypt.explain")}
       </p>
-      <PasswordField label="Current password" value={password} onChange={setPassword} autoComplete="current-password" />
+      <PasswordField label={t("settings.currentPassword")} value={password} onChange={setPassword} autoComplete="current-password" />
       {reencrypt.isError && (
         <FormError>
           {errorText(reencrypt.error)}
-          {mayHaveGoneThrough(reencrypt.error) && goneThroughText}
+          {mayHaveGoneThrough(reencrypt.error) && ` ${t("settings.reencrypt.goneThrough")}`}
         </FormError>
       )}
       <div className="flex gap-3">
         <button type="button" disabled={reencrypt.isPending} onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
-          Cancel
+          {t("common.cancel")}
         </button>
         <button type="submit" disabled={reencrypt.isPending || !password} className={`${dangerButtonClass} flex-1`}>
-          {reencrypt.isPending ? "Re-encrypting…" : "Re-encrypt all my vaults"}
+          {reencrypt.isPending ? t("settings.reencrypt.busy") : t("settings.reencrypt.title")}
         </button>
       </div>
     </RowDialog>
@@ -289,6 +294,7 @@ function ReencryptDialog({ onClose, onDone }: { onClose(): void; onDone(): void 
  * it, the vault Skills excepted.
  */
 export function DiscreetRow() {
+  const { t } = useTranslation();
   const [setting, setSetting] = useState(false);
   const [set, setSet] = useState(false);
   const revealed = useDiscreet((s) => s.revealed);
@@ -302,9 +308,9 @@ export function DiscreetRow() {
     <div ref={row}>
       <Row
         icon={EyeOff}
-        title="Discreet vaults"
+        title={t("settings.discreet.title")}
         anchor="discreet-vaults"
-        status="A PIN of its own shows the vaults you marked as discreet, from More vaults… in the vault menu, for the time you choose. Agents, synced devices, keys, WebDAV and connections see them as before."
+        status={t("settings.discreet.status")}
         action={
           <button
             type="button"
@@ -314,12 +320,12 @@ export function DiscreetRow() {
             }}
             className={rowButtonClass}
           >
-            Set or change PIN…
+            {t("settings.discreet.setPin")}
           </button>
         }
       >
         {revealed && <DiscreetSwitches />}
-        {set && <Done>The PIN is set.</Done>}
+        {set && <Done>{t("settings.discreet.pinSet")}</Done>}
         {setting && (
           <SetPinDialog
             onDone={() => {
@@ -336,25 +342,26 @@ export function DiscreetRow() {
 
 /** A switch per vault, while the mode is on; a vault marked now stays shown until it ends. */
 function DiscreetSwitches() {
+  const { t } = useTranslation();
   const vaults = useVaults();
   const mark = useMarkDiscreet();
   const listed = vaults.data?.filter((v) => v.kind !== "skills") ?? [];
   return (
     <>
-      <p className="text-text-body">Marked vaults stay shown until discreet mode ends.</p>
+      <p className="text-text-body">{t("settings.discreet.marked")}</p>
       {listed.length > 0 && (
-        <ul aria-label="Discreet vaults" className="flex flex-col gap-1">
+        <ul aria-label={t("settings.discreet.title")} className="flex flex-col gap-1">
           {listed.map((vault) => (
             <li key={vault.name}>
               <label className="flex min-h-11 items-center gap-3 text-text">
                 <span className="min-w-0 flex-1 break-words">{vault.name}</span>
                 <span className="text-sm text-muted" aria-hidden>
-                  Discreet
+                  {t("settings.discreet.discreet")}
                 </span>
                 <input
                   type="checkbox"
                   role="switch"
-                  aria-label={`Discreet: ${vault.name}`}
+                  aria-label={t("settings.discreet.switch", { vault: vault.name })}
                   checked={!!vault.discreet}
                   disabled={mark.isPending}
                   onChange={(e) => mark.mutate({ vault: vault.name, discreet: e.target.checked })}
@@ -370,13 +377,12 @@ function DiscreetSwitches() {
   );
 }
 
-const DOWNLOADS = "Ask for my password before downloading several files";
-
 /**
  * Whether several files downloaded at once (the gallery's ZIP) need the password, as an export does. On by default;
  * turning it off takes the password (a stolen session alone can't), turning it back on none. One file never needs it.
  */
 export function DownloadsRow() {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const preferences = usePreferences();
   const [asking, setAsking] = useState(false);
@@ -401,13 +407,13 @@ export function DownloadsRow() {
   return (
     <Row
       icon={Download}
-      title={DOWNLOADS}
-      status="Several images or PDFs from the gallery come as one ZIP, outside Kumbu²'s encryption. A single file never asks."
+      title={t("settings.downloads.title")}
+      status={t("settings.downloads.status")}
       action={
         <input
           type="checkbox"
           role="switch"
-          aria-label={DOWNLOADS}
+          aria-label={t("settings.downloads.title")}
           checked={on}
           disabled={!preferences.data || set.isPending}
           onChange={(e) => (e.target.checked ? set.mutate(true) : setAsking(true))}
@@ -419,9 +425,9 @@ export function DownloadsRow() {
       {set.isError && !asking && <FormError>{errorText(set.error)}</FormError>}
       {asking && (
         <ConfirmTyped
-          title="Download several files without the password?"
-          text="Anyone with this session could then take many files at once. Your password confirms it."
-          action="Turn off"
+          title={t("settings.downloads.confirmTitle")}
+          text={t("settings.downloads.confirmText")}
+          action={t("settings.downloads.turnOff")}
           pending={set.isPending}
           error={set.isError ? errorText(set.error) : null}
           password={password}

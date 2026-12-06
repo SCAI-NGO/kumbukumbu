@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { Globe, TriangleAlert, X } from "lucide-react";
 import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 import { HttpError } from "../../api/client";
 import { errorText } from "../../api/error-text";
@@ -26,6 +28,7 @@ import type { DataItem } from "../../components/list/items";
 import { StatusPill } from "../../components/list/ListRow";
 import ListView from "../../components/list/ListView";
 import { useDialog } from "../../hooks/useDialog";
+import { formatLocale } from "../../i18n/i18n";
 import { Section } from "./Section";
 
 /** The most headers a site sends (§3.1). */
@@ -38,33 +41,35 @@ const saveButtonClass = primaryButtonClass.replace("w-full ", "").replace("min-h
 const cautionClass = "flex gap-2 rounded-[12px] border border-warning/40 bg-warning/10 p-3 text-sm text-text";
 
 /** "Matches a.data.gv.at and b.c.data.gv.at, not data.gv.at" for a wildcard host (UX #6); nothing for another. */
-function matches(host: string): string | null {
+function matches(t: TFunction, host: string): string | null {
   const base = host.trim().toLowerCase();
   if (!base.startsWith("*.") || base.length < 3) return null;
-  const name = base.slice(2);
-  return `Matches a.${name} and b.c.${name}, not ${name}`;
+  return t("settings.fetching.matches", { name: base.slice(2) });
 }
 
 /** A value shown by its last four characters (none for a short one), read as "key ending in 3 f 2 a" (§6.4). */
 function Masked({ lastFour, glyph }: { lastFour: string; glyph: string }) {
+  const { t } = useTranslation();
   return (
     <>
       <span aria-hidden="true">
         {glyph}
         {lastFour}
       </span>
-      <span className="sr-only">{lastFour ? `key ending in ${[...lastFour].join(" ")}` : "key, hidden"}</span>
+      <span className="sr-only">{lastFour ? t("settings.fetching.keyEnding", { characters: [...lastFour].join(" ") }) : t("settings.fetching.keyHidden")}</span>
     </>
   );
 }
 
 /** The usage line (UX #4): her fetches in the last 7 days, and the last one's app and vault. */
-function usage(site: FetchSiteView): string {
-  if (Number(site.uses) === 0) return "No fetches in the last 90 days";
+function usage(t: TFunction, site: FetchSiteView): string {
+  if (Number(site.uses) === 0) return t("settings.fetching.none90");
   const recent = Number(site.recentUses);
-  const count = recent === 0 ? "No fetches in the last 7 days" : `${recent} ${recent === 1 ? "fetch" : "fetches"} in the last 7 days`;
+  const count = recent === 0 ? t("settings.fetching.none7") : t("settings.fetching.recent", { count: recent, n: recent.toLocaleString(formatLocale()) });
   if (!site.lastApp) return count;
-  return `${count}, last by ${site.lastApp}${site.lastVault ? ` in /${site.lastVault}` : ""}`;
+  return site.lastVault
+    ? t("settings.fetching.lastByIn", { usage: count, app: site.lastApp, vault: site.lastVault })
+    : t("settings.fetching.lastBy", { usage: count, app: site.lastApp });
 }
 
 type Opened = { site?: FetchSiteView; hosts: string[]; prefixes: string };
@@ -86,6 +91,7 @@ function linked(add: string | null, path: string | null): Opened | null {
  * opens it filled in, and nothing is saved until Save.
  */
 export default function Fetching() {
+  const { t } = useTranslation();
   const curl = useQuery({
     ...sessionQuery,
     select: (s) => s.curlEnabled === true,
@@ -138,48 +144,45 @@ export default function Fetching() {
 
   return (
     <Section
-      title="Fetching from the web"
+      title={t("settings.fetching.title")}
       aside={
         <>
-          <span className="rounded-full bg-raised px-2.5 py-0.5 text-[0.75rem] font-medium text-text-body">Preview</span>
+          <span className="rounded-full bg-raised px-2.5 py-0.5 text-[0.75rem] font-medium text-text-body">{t("settings.fetching.preview")}</span>
           <a
             href="https://github.com/SCAI-NGO/kumbukumbu/issues"
             target="_blank"
             rel="noreferrer"
             className="ml-auto text-sm text-accent-text underline underline-offset-[3px]"
           >
-            Tell us what you use it for
+            {t("settings.fetching.tellUs")}
           </a>
         </>
       }
     >
       <p className="text-text-body">
-        Your agents can fetch data into your vaults with curl, from the sites you list here and no others. Every fetch of your apps, into a vault or not:{" "}
-        <Link to={myFetchesUrl} className="text-accent underline">
-          Fetch log, all vaults
-        </Link>
+        <Trans i18nKey="settings.fetching.intro" components={{ log: <Link to={myFetchesUrl} className="text-accent underline" /> }} />
       </p>
       <p role="note" className={cautionClass}>
         <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 flex-none text-warning" />
         <span>
-          Allowing a site trusts it with whatever an agent of yours puts into a URL, <strong className="font-semibold">your notes included</strong>.
+          <Trans i18nKey="settings.fetching.caution" components={{ strong: <strong className="font-semibold" /> }} />
         </span>
       </p>
       {confirm && <SourceConfirm path={confirm} onDone={() => setParams({}, { replace: true })} />}
       {sites.isError && <FormError>{errorText(sites.error)}</FormError>}
-      {view?.unopenable && <p className="text-text">Your saved sites can't be opened on this server any more; add them again.</p>}
+      {view?.unopenable && <p className="text-text">{t("settings.fetching.unopenable")}</p>}
       {remove.isError && <FormError>{errorText(remove.error)}</FormError>}
       {view && (
         <ListView
-          title="Sites your agents may fetch from"
-          things="sites"
-          empty="The sites you allow appear here."
+          title={t("settings.fetching.listTitle")}
+          things={t("settings.fetching.things")}
+          empty={t("settings.fetching.empty")}
           action={
             <button id={addId} type="button" onClick={() => setOpened({ hosts: [], prefixes: "" })} className={secondaryButtonClass}>
-              Add a site…
+              {t("settings.fetching.add")}
             </button>
           }
-          items={view.sites.map((site) => siteItem(site, () => setOpened({ site, hosts: site.hosts, prefixes: site.prefixes.join("\n") }), () => remove.mutate(site)))}
+          items={view.sites.map((site) => siteItem(t, site, () => setOpened({ site, hosts: site.hosts, prefixes: site.prefixes.join("\n") }), () => remove.mutate(site)))}
         />
       )}
       {view?.anyHostOffered && (
@@ -194,10 +197,10 @@ export default function Fetching() {
               aria-describedby={`${headingId}-any-hint`}
               className="size-5 shrink-0 accent-accent"
             />
-            Let my agents fetch from any public site (without a key)
+            {t("settings.fetching.anyHost")}
           </label>
           <p id={`${headingId}-any-hint`} className="text-sm text-muted">
-            This trusts every public site with whatever an agent of yours puts into a URL.
+            {t("settings.fetching.anyHostHint")}
           </p>
           {anyHost.isError && <FormError>{errorText(anyHost.error)}</FormError>}
         </div>
@@ -220,6 +223,7 @@ export default function Fetching() {
  * shown large, as the one value that decides where her key goes; the link may be an agent's.
  */
 function SourceConfirm({ path, onDone }: { path: string; onDone(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const source = useSourceConfirmation(path);
   const queryClient = useQueryClient();
@@ -234,49 +238,48 @@ function SourceConfirm({ path, onDone }: { path: string; onDone(): void }) {
   return (
     <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3 rounded-[12px] border border-line bg-surface-2 p-3">
       <h3 id={`${id}-title`} className="font-semibold text-text">
-        Confirm a named source
+        {t("settings.fetching.confirm.title")}
       </h3>
-      {source.isPending && <p className="text-sm text-muted">Loading …</p>}
+      {source.isPending && <p className="text-sm text-muted">{t("settings.fetching.confirm.loading")}</p>}
       {source.isError && <FormError>{errorText(source.error)}</FormError>}
       {view && (
         <>
           <p className="text-text-body">
             {view.byOther ? (
-              <>
-                <span className="font-semibold">{view.changedBy}</span> last changed <span className="font-mono break-all">{view.path}</span>. Your agents run
-                it with your own sites and keys only once you confirm this version; a later change asks again.
-              </>
+              <Trans
+                i18nKey="settings.fetching.confirm.byOther"
+                values={{ who: view.changedBy, path: view.path }}
+                components={{ who: <span className="font-semibold" />, path: <span className="font-mono break-all" /> }}
+              />
             ) : (
-              <>
-                You wrote <span className="font-mono break-all">{view.path}</span> last: it needs no confirmation.
-              </>
+              <Trans i18nKey="settings.fetching.confirm.own" values={{ path: view.path }} components={{ path: <span className="font-mono break-all" /> }} />
             )}
           </p>
           <dl className="flex flex-col gap-2">
             <div>
-              <dt className={labelClass}>Fetches from</dt>
-              <dd className="font-mono text-lg break-all text-text">{host ?? "no valid URL"}</dd>
+              <dt className={labelClass}>{t("settings.fetching.confirm.fetchesFrom")}</dt>
+              <dd className="font-mono text-lg break-all text-text">{host ?? t("settings.fetching.confirm.noUrl")}</dd>
               {view.url && <dd className="font-mono text-sm break-all text-text-body">{view.url}</dd>}
             </div>
             <div>
-              <dt className={labelClass}>With</dt>
+              <dt className={labelClass}>{t("settings.fetching.confirm.with")}</dt>
               <dd className="text-text-body">
                 {!host ? (
-                  "Nothing: this URL can't be fetched."
+                  t("settings.fetching.confirm.nothing")
                 ) : !site ? (
                   <>
-                    None of your sites: it can't run until you allow its host.{" "}
+                    {t("settings.fetching.confirm.noSite")}{" "}
                     <Link to={`?${new URLSearchParams({ confirm: path, add: host })}`} className="text-accent underline">
-                      Allow {host}
+                      {t("settings.fetching.confirm.allow", { host })}
                     </Link>
                   </>
                 ) : site.anyHost ? (
-                  "Any public site, without a key."
+                  t("settings.fetching.confirm.anyHost")
                 ) : (
                   <>
                     {site.label ? `${site.label} (${site.hosts.join(", ")})` : site.hosts.join(", ")}
                     {site.headers.length === 0
-                      ? ", no key"
+                      ? `, ${t("settings.fetching.confirm.noKey")}`
                       : site.headers.map((h) => (
                           <span key={h.name} className="font-mono">
                             {`, ${h.name} ${h.prefix ? `${h.prefix} ` : ""}`}
@@ -288,9 +291,9 @@ function SourceConfirm({ path, onDone }: { path: string; onDone(): void }) {
               </dd>
             </div>
             <div>
-              <dt className={labelClass}>Writes into</dt>
+              <dt className={labelClass}>{t("settings.fetching.confirm.writesInto")}</dt>
               <dd className="font-mono break-all text-text-body">
-                {view.target ?? <span className="font-sans">the agent's output, or the file the agent names</span>}
+                {view.target ?? <span className="font-sans">{t("settings.fetching.confirm.agentOutput")}</span>}
               </dd>
             </div>
           </dl>
@@ -305,21 +308,21 @@ function SourceConfirm({ path, onDone }: { path: string; onDone(): void }) {
           {view.confirmed || confirm.isSuccess ? (
             <>
               <p role="status" className="text-text">
-                Confirmed. Your agents can run this version of it.
+                {t("settings.fetching.confirm.confirmed")}
               </p>
               <button type="button" onClick={onDone} className={`${secondaryButtonClass} self-start`}>
-                Done
+                {t("common.done")}
               </button>
             </>
           ) : (
             view.byOther && (
               <div className="flex gap-2">
                 <button type="button" onClick={onDone} className={secondaryButtonClass}>
-                  Cancel
+                  {t("common.cancel")}
                 </button>
                 {host && (
                   <button type="button" disabled={confirm.isPending} onClick={() => confirm.mutate(view.version)} className={primaryButtonClass}>
-                    Confirm
+                    {t("settings.fetching.confirm.confirm")}
                   </button>
                 )}
               </div>
@@ -338,21 +341,21 @@ const titleOf = (site: FetchSiteView) => site.label ?? site.hosts.join(", ");
  * A site as a row (UX package spec §10.5): its name, or its hosts in mono, its key as a badge by its last four, the usage
  * line with the fetch log of the last fetch's vault, Edit…, and the remove icon, confirmed in the row.
  */
-function siteItem(site: FetchSiteView, onEdit: () => void, onRemove: () => void): DataItem {
-  const wildcards = site.hosts.flatMap((h) => matches(h) ?? []);
+function siteItem(t: TFunction, site: FetchSiteView, onEdit: () => void, onRemove: () => void): DataItem {
+  const wildcards = site.hosts.flatMap((h) => matches(t, h) ?? []);
   return {
     id: site.id,
     icon: Globe,
     mono: !site.label,
     title: titleOf(site),
-    meta: [site.label ? site.hosts.join(", ") : "", site.prefixes.join(" "), ...wildcards, usage(site)].filter(Boolean).join(" · "),
+    meta: [site.label ? site.hosts.join(", ") : "", site.prefixes.join(" "), ...wildcards, usage(t, site)].filter(Boolean).join(" · "),
     searchText: [site.hosts.join(" "), ...site.headers.map((h) => `${h.name} ${h.prefix}`)].join(" "),
     // Her own entries there, which she may see in any vault she has (§6.1); the server names none she no longer has.
-    ...(site.lastVault ? { link: { label: "Fetch log", to: fetchLogUrl(site.lastVault), ariaLabel: `Fetch log of /${site.lastVault}` } } : {}),
+    ...(site.lastVault ? { link: { label: t("settings.fetching.fetchLog"), to: fetchLogUrl(site.lastVault), ariaLabel: t("settings.fetching.fetchLogOf", { vault: site.lastVault }) } } : {}),
     badge: (
       <span className="flex flex-none flex-wrap gap-1">
         {site.headers.length === 0 ? (
-          <StatusPill label="No key" tone="neutral" />
+          <StatusPill label={t("settings.fetching.noKey")} tone="neutral" />
         ) : (
           site.headers.map((h) => (
             <span key={h.id} className="rounded-full bg-raised px-2.5 py-0.5 font-mono text-[0.75rem] text-text-body">
@@ -362,10 +365,14 @@ function siteItem(site: FetchSiteView, onEdit: () => void, onRemove: () => void)
         )}
       </span>
     ),
-    primaryAction: { label: "Edit…", onSelect: onEdit },
+    primaryAction: { label: t("settings.fetching.edit"), onSelect: onEdit },
     removal: {
-      label: `Remove ${titleOf(site)}`,
-      consequence: `Agents can no longer fetch from ${site.hosts.join(", ")}.${site.headers.length > 0 ? " The stored key is deleted." : ""} Named sources that use it point to this page again.`,
+      label: t("settings.fetching.removeSite", { site: titleOf(site) }),
+      consequence: [
+        t("settings.fetching.noLonger", { hosts: site.hosts.join(", ") }),
+        ...(site.headers.length > 0 ? [t("settings.fetching.keyDeleted")] : []),
+        t("settings.fetching.pointBack"),
+      ].join(" "),
       run: onRemove,
     },
   };
@@ -388,11 +395,7 @@ type Row = {
  * would land in the fetch log's URLs.
  */
 type Mode = "bearer" | "basic" | "custom";
-const MODES: [Mode, string][] = [
-  ["bearer", "Bearer token"],
-  ["custom", "Custom header"],
-  ["basic", "Basic auth"],
-];
+const MODES: readonly Mode[] = ["bearer", "custom", "basic"];
 
 let nextKey = 0;
 const authRow = (scheme: string): Row => ({ key: nextKey++, name: "Authorization", prefix: scheme, value: "", replacing: false });
@@ -433,6 +436,7 @@ function fieldOf(error: unknown): "hosts" | "prefixes" | null {
  * shows masked with Replace, never itself; an edit sends its id back.
  */
 function SiteDialog({ opened, onDone, fallback }: { opened: Opened; onDone(): void; fallback(): HTMLElement | null }) {
+  const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLFormElement>(onDone, fallback);
   const queryClient = useQueryClient();
@@ -542,9 +546,9 @@ function SiteDialog({ opened, onDone, fallback }: { opened: Opened; onDone(): vo
   };
 
   const fieldError = save.isError ? fieldOf(save.error) : null;
-  const wildcards = allHosts.flatMap((h) => matches(h) ?? []);
+  const wildcards = allHosts.flatMap((h) => matches(t, h) ?? []);
   const first = allHosts[0];
-  const title = site ? `Edit ${titleOf(site)}` : "Add a site";
+  const title = site ? t("settings.fetching.dialog.editTitle", { site: titleOf(site) }) : t("settings.fetching.dialog.addTitle");
   const token = rows[0];
 
   /** The field for a header's new value; described by the server's error when it asked for this one again. */
@@ -586,7 +590,7 @@ function SiteDialog({ opened, onDone, fallback }: { opened: Opened; onDone(): vo
         {what} <span className="font-mono"><Masked lastFour={row.lastFour ?? ""} glyph="••••" /></span>
       </p>
       <button type="button" onClick={() => replace(row)} aria-label={replaceLabel} className={secondaryButtonClass}>
-        Replace
+        {t("settings.fetching.dialog.replace")}
       </button>
     </div>
   );
@@ -606,7 +610,7 @@ function SiteDialog({ opened, onDone, fallback }: { opened: Opened; onDone(): vo
         </h2>
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-label`} className={labelClass}>
-            Name
+            {t("settings.fetching.dialog.name")}
           </label>
           <input
             id={`${id}-label`}
@@ -618,21 +622,21 @@ function SiteDialog({ opened, onDone, fallback }: { opened: Opened; onDone(): vo
             className={inputClass}
           />
           <p id={`${id}-label-hint`} className="text-sm text-muted">
-            The site's title in the list; without one, its hosts are.
+            {t("settings.fetching.dialog.nameHint")}
           </p>
         </div>
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor={hostsId} className={labelClass}>
-            Hosts
+            {t("settings.fetching.dialog.hosts")}
           </label>
-          <ul aria-label="Hosts to fetch from" className="flex flex-wrap gap-1.5 empty:hidden">
+          <ul aria-label={t("settings.fetching.dialog.hostsList")} className="flex flex-wrap gap-1.5 empty:hidden">
             {hosts.map((h) => (
               <li key={h} className="flex items-center gap-1 rounded-full bg-raised py-0.5 pr-0.5 pl-3 text-sm text-text">
                 <span className="font-mono break-all">{h}</span>
                 <button
                   type="button"
-                  aria-label={`Remove host ${h}`}
+                  aria-label={t("settings.fetching.dialog.removeHost", { host: h })}
                   onClick={() => {
                     setHosts((before) => before.filter((x) => x !== h));
                     setFocus(hostsId);
@@ -650,6 +654,7 @@ function SiteDialog({ opened, onDone, fallback }: { opened: Opened; onDone(): vo
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={onHostKey}
             onBlur={addHosts}
+            // i18n-ignore: a host name, not words
             placeholder="grafana.example.com"
             aria-invalid={fieldError === "hosts" ? true : undefined}
             aria-describedby={`${id}-hosts-hint${wildcards.length > 0 ? ` ${id}-wildcards` : ""}${fieldError === "hosts" ? ` ${id}-hosts-error` : ""}`}
@@ -661,7 +666,7 @@ function SiteDialog({ opened, onDone, fallback }: { opened: Opened; onDone(): vo
           />
           {fieldError === "hosts" && <FieldError id={`${id}-hosts-error`} error={save.error} />}
           <p id={`${id}-hosts-hint`} className="text-sm text-muted">
-            Enter adds a host. <code className="font-mono">*.example.com</code> covers its subdomains · <code className="font-mono">:8080</code> if not 443
+            <Trans i18nKey="settings.fetching.dialog.hostsHint" components={{ code: <code className="font-mono" /> }} />
           </p>
           {wildcards.length > 0 && (
             <ul id={`${id}-wildcards`} className="text-sm text-muted">
@@ -673,10 +678,10 @@ function SiteDialog({ opened, onDone, fallback }: { opened: Opened; onDone(): vo
         </div>
 
         <details open={pathsOpen} onToggle={(e) => setPathsOpen(e.currentTarget.open)} className="rounded-[10px] border border-line">
-          <summary className="flex min-h-11 cursor-pointer items-center px-3 text-text focus-visible:outline-2 focus-visible:outline-accent">Limit to paths</summary>
+          <summary className="flex min-h-11 cursor-pointer items-center px-3 text-text focus-visible:outline-2 focus-visible:outline-accent">{t("settings.fetching.dialog.limitPaths")}</summary>
           <div className="flex flex-col gap-1.5 px-3 pb-3">
             <label htmlFor={`${id}-prefixes`} className={labelClass}>
-              Path prefixes
+              {t("settings.fetching.dialog.prefixes")}
             </label>
             <textarea
               id={`${id}-prefixes`}
@@ -691,8 +696,7 @@ function SiteDialog({ opened, onDone, fallback }: { opened: Opened; onDone(): vo
             />
             {fieldError === "prefixes" && <FieldError id={`${id}-prefixes-error`} error={save.error} />}
             <p id={`${id}-prefixes-hint`} className="text-sm text-muted">
-              One per line, such as /api/v1/; none for the whole host. A prefix narrows what agents fetch, but the host is the boundary: allow only hosts you
-              trust as a whole.
+              {t("settings.fetching.dialog.prefixesHint")}
             </p>
           </div>
         </details>
@@ -700,28 +704,28 @@ function SiteDialog({ opened, onDone, fallback }: { opened: Opened; onDone(): vo
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">
             <label htmlFor={`${id}-mode`} className={labelClass}>
-              How it's sent
+              {t("settings.fetching.dialog.howSent")}
             </label>
             <select id={`${id}-mode`} value={mode} onChange={(e) => switchTo(e.target.value as Mode)} className={inputClass}>
-              {MODES.map(([value, name]) => (
+              {MODES.map((value) => (
                 <option key={value} value={value}>
-                  {name}
+                  {t(`settings.fetching.modes.${value}`)}
                 </option>
               ))}
             </select>
           </div>
           {mode === "bearer" &&
             (token && saved(token)
-              ? kept(token, "Key or token")
-              : valueField(token, "Key or token (optional)", (value) => (token ? change(token.key, { value }) : setRows([{ ...authRow("Bearer"), value }]))))}
+              ? kept(token, t("settings.fetching.dialog.keyOrToken"))
+              : valueField(token, t("settings.fetching.dialog.keyOrTokenOptional"), (value) => (token ? change(token.key, { value }) : setRows([{ ...authRow("Bearer"), value }]))))}
           {mode === "basic" &&
             (token && saved(token) ? (
-              kept(token, "User name and password")
+              kept(token, t("settings.fetching.dialog.userAndPassword"))
             ) : (
               <>
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor={token ? valueId(token) : `${id}-user`} className={labelClass}>
-                    User name
+                    {t("settings.fetching.dialog.userName")}
                   </label>
                   <input
                     id={token ? valueId(token) : `${id}-user`}
@@ -740,7 +744,7 @@ function SiteDialog({ opened, onDone, fallback }: { opened: Opened; onDone(): vo
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor={`${id}-password`} className={labelClass}>
-                    Password
+                    {t("settings.fetching.dialog.password")}
                   </label>
                   <input
                     id={`${id}-password`}
@@ -765,10 +769,10 @@ function SiteDialog({ opened, onDone, fallback }: { opened: Opened; onDone(): vo
             <>
               {rows.map((row, i) => (
                 <fieldset key={row.key} className="flex flex-col gap-2 rounded-[10px] border border-line p-3">
-                  <legend className="px-1 text-sm text-text">Header {i + 1}</legend>
+                  <legend className="px-1 text-sm text-text">{t("settings.fetching.dialog.header", { n: (i + 1).toLocaleString(formatLocale()) })}</legend>
                   <div className="flex flex-col gap-1.5">
                     <label htmlFor={nameId(row)} className={labelClass}>
-                      Name
+                      {t("settings.fetching.dialog.name")}
                     </label>
                     <input
                       id={nameId(row)}
@@ -782,7 +786,7 @@ function SiteDialog({ opened, onDone, fallback }: { opened: Opened; onDone(): vo
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <label htmlFor={`${id}-prefix-${row.key}`} className={labelClass}>
-                      Prefix
+                      {t("settings.fetching.dialog.prefix")}
                     </label>
                     <input
                       id={`${id}-prefix-${row.key}`}
@@ -795,8 +799,12 @@ function SiteDialog({ opened, onDone, fallback }: { opened: Opened; onDone(): vo
                     />
                   </div>
                   {saved(row)
-                    ? kept(row, "Value", `Replace the value of ${row.name.trim() || `header ${i + 1}`}`)
-                    : valueField(row, "Value", (value) => change(row.key, { value }))}
+                    ? kept(
+                        row,
+                        t("settings.fetching.dialog.value"),
+                        t("settings.fetching.dialog.replaceValueOf", { header: row.name.trim() || t("settings.fetching.dialog.headerN", { n: (i + 1).toLocaleString(formatLocale()) }) }),
+                      )
+                    : valueField(row, t("settings.fetching.dialog.value"), (value) => change(row.key, { value }))}
                   <button
                     type="button"
                     onClick={() => {
@@ -805,7 +813,7 @@ function SiteDialog({ opened, onDone, fallback }: { opened: Opened; onDone(): vo
                     }}
                     className={`${secondaryButtonClass} self-start`}
                   >
-                    Remove header {i + 1}
+                    {t("settings.fetching.dialog.removeHeader", { n: (i + 1).toLocaleString(formatLocale()) })}
                   </button>
                 </fieldset>
               ))}
@@ -820,22 +828,23 @@ function SiteDialog({ opened, onDone, fallback }: { opened: Opened; onDone(): vo
                 }}
                 className={`${secondaryButtonClass} self-start`}
               >
-                Add a header
+                {t("settings.fetching.dialog.addHeader")}
               </button>
             </>
           )}
           <p role="note" className={cautionClass}>
             <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 flex-none text-warning" />
-            In this preview, whoever runs this server can read the key. Use one the site lets you limit and revoke. Kumbu² 1.0.0 changes this.
+            {t("settings.fetching.dialog.keyCaution")}
           </p>
         </div>
 
         {first && (
           <div role="group" aria-labelledby={`${id}-example`} className="flex flex-col gap-1">
             <p id={`${id}-example`} className={labelClass}>
-              What an agent sends
+              {t("settings.fetching.dialog.example")}
             </p>
             <code className="text-sm break-all text-text-body">
+              {/* i18n-ignore: the command */}
               curl
               {sent.map((r) => (
                 <span key={r.key}>
@@ -852,10 +861,10 @@ function SiteDialog({ opened, onDone, fallback }: { opened: Opened; onDone(): vo
         {save.isError && !valueError && !fieldError && <FormError>{errorText(save.error)}</FormError>}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onDone} className={secondaryButtonClass}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button type="submit" disabled={save.isPending} className={saveButtonClass}>
-            Save
+            {t("common.save")}
           </button>
         </div>
       </form>

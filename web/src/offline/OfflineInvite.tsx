@@ -4,6 +4,7 @@
 // only once answered, so one that appeared and wasn't answered comes again at the next start.
 import { MirrorCopies } from "eidolon-core/store/mirror";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { BarButton } from "../note/ChangedElsewhere";
 import { useSession } from "../state/session";
@@ -30,6 +31,7 @@ function markAsked(): void {
 }
 
 export default function OfflineInvite() {
+  const { t } = useTranslation();
   const user = useSession((s) => s.user);
   const [shown, setShown] = useState(false);
   const navigate = useNavigate();
@@ -50,11 +52,11 @@ export default function OfflineInvite() {
   if (!shown) return null;
   return (
     <section
-      aria-label="Keep your notes on this device"
+      aria-label={t("offline.invite.label")}
       className="flex min-h-11 flex-none flex-wrap items-center gap-x-1 border-b border-line bg-surface pr-1.5 pl-4 text-[0.8125rem] text-muted"
     >
       <span aria-hidden className="size-2 flex-none rounded-full bg-accent" />
-      <span className="min-w-0 flex-1 py-2 pl-1.5 text-text">Keep your notes on this device for when you're offline?</span>
+      <span className="min-w-0 flex-1 py-2 pl-1.5 text-text">{t("offline.invite.text")}</span>
       <BarButton
         onClick={() => {
           markAsked();
@@ -62,7 +64,7 @@ export default function OfflineInvite() {
           navigate("/settings/this-device/offline");
         }}
       >
-        Set up
+        {t("offline.invite.setUp")}
       </BarButton>
       <BarButton
         onClick={() => {
@@ -70,7 +72,7 @@ export default function OfflineInvite() {
           setShown(false);
         }}
       >
-        Not now
+        {t("offline.invite.notNow")}
       </BarButton>
     </section>
   );
