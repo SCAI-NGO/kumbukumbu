@@ -1,2 +1,57 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-export default {} as const;
+export default {
+  title: "Graph",
+  close: "Close graph",
+  options: "Graph options",
+  depth: "Depth",
+  depthOf: "Depth {{depth}}",
+  more: "Options",
+  list: "List",
+  fit: "Fit",
+  sizeBy: "Size by",
+  sizes: { links: "Links", backlinks: "Backlinks", length: "Length" },
+  toggles: { days: "Day notes", attachments: "Attachments", ghosts: "Ghosts", preview: "Preview", suggestions: "Suggestions" },
+  needsConnection: "The graph needs a connection. It's back when you are.",
+  couldNotDraw: "Couldn't draw the graph.",
+  drawing: "Drawing the graph…",
+  noLinks: "No links yet",
+  neighbours: "Neighbours",
+  ghostInList: "{{title}}<dim>, no note yet</dim>",
+  other: {
+    otherVault: "Other pane: in another vault",
+    notConnected: "Other pane: not connected",
+    farther: "Other pane: more than {{n}} steps away",
+    steps_one: "Other pane: {{n}} step away",
+    steps_other: "Other pane: {{n}} steps away",
+  },
+  similarity: {
+    busy: "Similarity not measured: the server is busy. Try again in a moment.",
+    preparing: "Similarity not measured yet: semantic search is getting ready",
+    notMeasured: "Similarity not measured",
+    notMeasuredBecause: "Similarity not measured: {{reason}}",
+    measured_one: "Similarity measured for {{measured}} of {{links}} link",
+    measured_other: "Similarity measured for {{measured}} of {{links}} links",
+  },
+  canvas: {
+    graphOf: "Graph of {{title}}",
+    ghost: "{{title}}, no note yet",
+    node_one: "{{title}}, {{in}} link in, {{out}} out",
+    node_other: "{{title}}, {{in}} links in, {{out}} out",
+    query_one: "{{title}}, query, {{in}} link in, {{out}} out",
+    query_other: "{{title}}, query, {{in}} links in, {{out}} out",
+    suggested: "Suggested link: {{title}}",
+  },
+  preview: {
+    noNote: "No note yet",
+    changed: "changed {{ago}}",
+  },
+  card: {
+    openBeside: "Open beside",
+  },
+  suggestion: {
+    hidden: "Hidden: not suggested again",
+    similar: "Similar in meaning, not linked",
+    addLink: "Add link",
+    notRelated: "Not related",
+  },
+} as const;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { formatLocale, i18n } from "../i18n/i18n";
 import type { GraphSimilarityView } from "./api";
 
 /** How alike two nodes are; `measured` is false until the server can say. */
@@ -53,13 +54,15 @@ export function edgeSimilarities(edges: readonly (readonly [string, string])[], 
 /**
  * The foot's line on the similarity, given how many distinct links between notes are shown and how many of them are
  * measured: nothing while asking or when all are, a count while some notes aren't embedded yet, else why not; `busy`
- * when the server answered that it is busy for now.
+ * when the server answered that it is busy for now. Called while the graph renders.
  */
 export function similarityLine(links: number, measured: number, answer: GraphSimilarityView | undefined, busy = false): string | null {
   if (links === 0 || measured === links) return null;
-  if (busy) return "Similarity not measured: the server is busy. Try again in a moment.";
+  const t = i18n.t;
+  if (busy) return t("graph.similarity.busy");
   if (!answer) return null;
-  if (answer.state === "preparing") return "Similarity not measured yet: semantic search is getting ready";
-  if (answer.state !== "ready" || (measured === 0 && answer.reason)) return answer.reason ? `Similarity not measured: ${answer.reason}` : "Similarity not measured";
-  return `Similarity measured for ${measured} of ${links} ${links === 1 ? "link" : "links"}`;
+  if (answer.state === "preparing") return t("graph.similarity.preparing");
+  if (answer.state !== "ready" || (measured === 0 && answer.reason)) return answer.reason ? t("graph.similarity.notMeasuredBecause", { reason: answer.reason }) : t("graph.similarity.notMeasured");
+  const n = (value: number) => value.toLocaleString(formatLocale());
+  return t("graph.similarity.measured", { count: links, measured: n(measured), links: n(links) });
 }

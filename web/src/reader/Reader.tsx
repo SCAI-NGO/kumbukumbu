@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { remarkHideBlockIds } from "./blockIds";
@@ -8,9 +9,6 @@ import { makeAiLink, readAgain, readFile, readWithCode, type AiLinkResult, type 
 import { snapshotText, untilText } from "./snapshot";
 
 type State = { kind: "loading" } | { kind: "failed" } | ReadResult;
-
-const offSentence = "Published notes can't be read on this server.";
-const busySentence = "Too many tries; wait a minute and try again.";
 
 const buttonClass =
   "min-h-11 rounded-[8px] border border-line bg-surface px-4 text-[0.875rem] text-text focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60";
@@ -274,6 +272,7 @@ const noteInAddress = () => {
 
 /** What a copy did, said for a few seconds (the app's `useCopied`, which this page can't import). */
 function useSaid() {
+  const { t } = useTranslation();
   const [said, setSaid] = useState<{ text: string; n: number } | null>(null);
   useEffect(() => {
     if (!said) return;
@@ -283,8 +282,8 @@ function useSaid() {
   const say = (text: string) => setSaid((s) => ({ text, n: (s?.n ?? 0) + 1 }));
   const copyText = (text: string) =>
     navigator.clipboard.writeText(text).then(
-      () => say("Copied"),
-      () => say("Couldn't copy. Select the text and copy it by hand."),
+      () => say(t("common.copied")),
+      () => say(t("reader.copyFailed")),
     );
   const saying = <div aria-live="polite">{said && <span key={said.n} className="text-[0.875rem] text-muted">{said.text}</span>}</div>;
   return { copyText, saying, clear: () => setSaid(null) };
@@ -292,15 +291,11 @@ function useSaid() {
 
 type Made = AiLinkResult | { kind: "failed" };
 
-const refusals: Record<Exclude<Made["kind"], "link">, string> = {
-  none: "The link couldn't be made: open the note's link again.",
-  off: offSentence,
-  busy: busySentence,
-  failed: "The link couldn't be made; try again later.",
-};
+const refusals = { none: "reader.aiLink.none", off: "reader.off", busy: "reader.busy", failed: "reader.aiLink.failed" } as const satisfies Record<Exclude<Made["kind"], "link">, string>;
 
 /** The link for an AI's fetch tool, a new one with each press, the latest replacing whatever the one before showed. */
 function AiLinkMade({ made }: { made: Made | null }) {
+  const { t } = useTranslation();
   const { copyText, saying, clear } = useSaid();
   const link = made?.kind === "link" ? made.link : undefined;
   // A "Copied" was said of the link before.
@@ -312,12 +307,12 @@ function AiLinkMade({ made }: { made: Made | null }) {
           <input
             readOnly
             value={made.link}
-            aria-label="Link for your AI"
+            aria-label={t("reader.aiLink.label")}
             onFocus={(e) => e.currentTarget.select()}
             className="min-h-11 w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 font-mono text-[0.8125rem] text-text focus-visible:outline-2 focus-visible:outline-accent sm:w-auto sm:flex-1"
           />
           <button type="button" onClick={() => void copyText(made.link)} className={buttonClass}>
-            Copy
+            {t("common.copy")}
           </button>
           {saying}
         </div>
@@ -327,14 +322,15 @@ function AiLinkMade({ made }: { made: Made | null }) {
         {made === null
           ? null
           : made.kind === "link"
-            ? `Valid until ${untilText(made.expiresAt)}. Anyone with this link can read this note until then: it is for an AI to fetch, not to post in a chat.`
-            : refusals[made.kind]}
+            ? t("reader.aiLink.valid", { time: untilText(made.expiresAt) })
+            : t(refusals[made.kind])}
       </p>
     </>
   );
 }
 
 function Copy({ copy }: { copy: ReaderCopy }) {
+  const { t } = useTranslation();
   const files = useMemo(() => ({ copy: copy.copy, indices: new Set(copy.files.map((f) => f.index)) }), [copy.copy, copy.files]);
   const markdown = useSaid();
   const [made, setMade] = useState<Made | null>(null);
@@ -395,19 +391,19 @@ function Copy({ copy }: { copy: ReaderCopy }) {
         <div className="flex flex-wrap items-center gap-3">
           {bundle && (
             <button type="button" aria-expanded={contents} onClick={() => setContents((c) => !c)} className={buttonClass}>
-              Contents
+              {t("reader.contents")}
             </button>
           )}
           <button type="button" onClick={() => void markdown.copyText(copyMarkdown(copy))} className={buttonClass}>
-            Copy as Markdown
+            {t("reader.copyMarkdown")}
           </button>
           <button type="button" onClick={make} className={buttonClass}>
-            Link for your AI
+            {t("reader.aiLink.label")}
           </button>
           {markdown.saying}
         </div>
         {bundle && contents && (
-          <nav aria-label="Contents">
+          <nav aria-label={t("reader.contents")}>
             <ol className="flex flex-col gap-1 rounded-[10px] border border-line bg-surface p-3">
               {[...notes.values()].map((n) => (
                 <li key={n.id} className={indent[Math.min(n.depth, 5)]}>
@@ -447,15 +443,16 @@ function Copy({ copy }: { copy: ReaderCopy }) {
 }
 
 function CodeForm({ wrong, pending, onRead }: { wrong: boolean; pending: boolean; onRead: (code: string) => void }) {
+  const { t } = useTranslation();
   const [code, setCode] = useState("");
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (code.trim()) onRead(code.trim());
   };
   return (
-    <form onSubmit={submit} aria-label="Read a published note" aria-busy={pending} className="flex flex-col gap-3">
+    <form onSubmit={submit} aria-label={t("reader.form.label")} aria-busy={pending} className="flex flex-col gap-3">
       <label htmlFor="reader-code" className="text-[0.9375rem] text-text">
-        Enter the code you were given
+        {t("reader.form.enterCode")}
       </label>
       <input
         id="reader-code"
@@ -471,7 +468,7 @@ function CodeForm({ wrong, pending, onRead }: { wrong: boolean; pending: boolean
       />
       {wrong && (
         <p id="reader-code-wrong" role="alert" className="text-[0.875rem] text-warning">
-          This code doesn't open a published note.
+          {t("reader.form.wrong")}
         </p>
       )}
       <button
@@ -479,13 +476,14 @@ function CodeForm({ wrong, pending, onRead }: { wrong: boolean; pending: boolean
         disabled={pending}
         className="min-h-11 self-start rounded-[8px] bg-accent px-4 font-medium text-on-accent focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
       >
-        Read
+        {t("reader.form.read")}
       </button>
     </form>
   );
 }
 
 export default function Reader() {
+  const { t } = useTranslation();
   const [state, setState] = useState<State>({ kind: "loading" });
   const [wrong, setWrong] = useState(false);
   const [pending, setPending] = useState(false);
@@ -539,12 +537,12 @@ export default function Reader() {
 
   return (
     <main className="mx-auto max-w-[45rem] px-5 py-10">
-      {state.kind === "loading" && <p className="text-muted">Loading …</p>}
+      {state.kind === "loading" && <p className="text-muted">{t("reader.loading")}</p>}
       {state.kind === "copy" && <Copy key={state.copy.copy} copy={state.copy} />}
       {state.kind === "none" && <CodeForm wrong={wrong} pending={pending} onRead={(code) => read(readWithCode(code), true)} />}
-      {state.kind === "off" && <p className="text-text-body">{offSentence}</p>}
-      {state.kind === "busy" && <p className="text-text-body">{busySentence}</p>}
-      {state.kind === "failed" && <p className="text-text-body">The note couldn't be loaded; try again later.</p>}
+      {state.kind === "off" && <p className="text-text-body">{t("reader.off")}</p>}
+      {state.kind === "busy" && <p className="text-text-body">{t("reader.busy")}</p>}
+      {state.kind === "failed" && <p className="text-text-body">{t("reader.failed")}</p>}
     </main>
   );
 }

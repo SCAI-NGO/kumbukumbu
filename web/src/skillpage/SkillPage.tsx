@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { formatLocale } from "../i18n/i18n";
 import { openAgain, openWithCode, zip, type OpenResult, type SharedSkill } from "./skillApi";
 
 type State = { kind: "loading" } | { kind: "failed" } | OpenResult;
@@ -14,17 +16,14 @@ const webLink = (href: string | undefined) => {
   }
 };
 
-/** "Snapshot of 5 Nov 2026, 14:32", in the visitor's own time zone. */
-function snapshotText(iso: string): string {
-  const parts = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(
-    new Date(iso),
-  );
-  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
-  return `Snapshot of ${part("day")} ${part("month")} ${part("year")}, ${part("hour")}:${part("minute")}`;
-}
+/** "5 Nov 2026, 14:32", in the visitor's own time zone. */
+const snapshotTime = (iso: string) =>
+  new Intl.DateTimeFormat(formatLocale(), { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
 
-const sizeText = (bytes: number) =>
-  bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+const sizeText = (bytes: number) => {
+  const tenth = (n: number) => n.toLocaleString(formatLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${tenth(bytes / 1024)} KB` : `${tenth(bytes / (1024 * 1024))} MB`;
+};
 
 const remarkPlugins = [remarkGfm];
 
@@ -72,6 +71,7 @@ const components: Components = {
 };
 
 function Download({ skill }: { skill: SharedSkill }) {
+  const { t } = useTranslation();
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   // The last download's URL and its revoke timer: the page going revokes it at once.
@@ -123,11 +123,11 @@ function Download({ skill }: { skill: SharedSkill }) {
         disabled={pending}
         className="min-h-11 self-start rounded-[8px] bg-accent px-4 font-medium text-on-accent focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
       >
-        Download as .zip
+        {t("skillpage.download")}
       </button>
       {failed && (
         <p role="alert" className="text-[0.875rem] text-warning">
-          The .zip couldn't be downloaded; open the link again and retry.
+          {t("skillpage.downloadFailed")}
         </p>
       )}
     </div>
@@ -135,15 +135,16 @@ function Download({ skill }: { skill: SharedSkill }) {
 }
 
 function Skill({ skill, code }: { skill: SharedSkill; code: string | undefined }) {
+  const { t } = useTranslation();
   return (
     <article>
       <h1 className="text-[1.75rem] leading-tight font-bold text-text">{skill.name}</h1>
       {skill.description && <p className="mt-2 text-[max(1rem,16px)] text-text-body">{skill.description}</p>}
-      <p className="mt-1 mb-6 font-mono text-[0.75rem] text-muted">{snapshotText(skill.snapshotAt)}</p>
+      <p className="mt-1 mb-6 font-mono text-[0.75rem] text-muted">{t("skillpage.snapshot", { when: snapshotTime(skill.snapshotAt) })}</p>
 
       {skill.hasScripts && (
         <p role="note" className="mb-6 rounded-[8px] border border-warning px-3.5 py-2.5 text-[0.9375rem] text-text">
-          This skill contains scripts. Kumbu² never runs them; a harness you give the skill to may.
+          {t("skillpage.scripts")}
         </p>
       )}
 
@@ -156,9 +157,9 @@ function Skill({ skill, code }: { skill: SharedSkill; code: string | undefined }
               href={`/skills/add#${code}`}
               className="flex min-h-11 items-center self-start rounded-[8px] border border-line px-4 font-medium text-text focus-visible:outline-2 focus-visible:outline-accent"
             >
-              Add to my skills
+              {t("skillpage.add")}
             </a>
-            <p className="text-[0.8125rem] text-muted">Needs an account on this server.</p>
+            <p className="text-[0.8125rem] text-muted">{t("skillpage.needsAccount")}</p>
           </div>
         )}
       </div>
@@ -170,7 +171,7 @@ function Skill({ skill, code }: { skill: SharedSkill; code: string | undefined }
       </div>
 
       <h2 id="skill-files" className="mt-8 mb-2 text-[1.0625rem] font-bold text-text">
-        Files
+        {t("skillpage.files")}
       </h2>
       <ul aria-labelledby="skill-files" className="divide-y divide-line rounded-[8px] border border-line">
         {skill.files.map((f) => (
@@ -185,6 +186,7 @@ function Skill({ skill, code }: { skill: SharedSkill; code: string | undefined }
 }
 
 export default function SkillPage() {
+  const { t } = useTranslation();
   const [state, setState] = useState<State>({ kind: "loading" });
   // Only while this page holds it, and kept nowhere else: a reload opens the skill by its cookie alone, so the code,
   // and with it "Add to my skills", is gone then. Storing it would leave the code in this origin's storage.
@@ -215,12 +217,12 @@ export default function SkillPage() {
 
   return (
     <main className="mx-auto max-w-[45rem] px-5 py-10">
-      {state.kind === "loading" && <p className="text-muted">Loading …</p>}
+      {state.kind === "loading" && <p className="text-muted">{t("skillpage.loading")}</p>}
       {state.kind === "skill" && <Skill skill={state.skill} code={code} />}
-      {state.kind === "none" && <p className="text-text-body">This link doesn't open a shared skill: the code is wrong, or the skill is no longer shared.</p>}
-      {state.kind === "off" && <p className="text-text-body">Shared skills can't be opened on this server.</p>}
-      {state.kind === "busy" && <p className="text-text-body">Too many tries; wait a minute and try again.</p>}
-      {state.kind === "failed" && <p className="text-text-body">The skill couldn't be loaded; try again later.</p>}
+      {state.kind === "none" && <p className="text-text-body">{t("skillpage.none")}</p>}
+      {state.kind === "off" && <p className="text-text-body">{t("skillpage.off")}</p>}
+      {state.kind === "busy" && <p className="text-text-body">{t("skillpage.busy")}</p>}
+      {state.kind === "failed" && <p className="text-text-body">{t("skillpage.failed")}</p>}
     </main>
   );
 }
