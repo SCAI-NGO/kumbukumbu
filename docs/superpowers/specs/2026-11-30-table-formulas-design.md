@@ -90,6 +90,8 @@ As decided on 2026-11-29: **To CSV writes values and no summary row by default.*
 - **Summary row:** adds the summary row as the last line.
 - **Formulas as spreadsheet formulas:** off by default, with a warning when it is turned on ("A spreadsheet runs these formulas when it opens the file"). Each formula is translated where it can be: column names become the cell of that row (`=D2+B3-C3`), `prev.X` becomes the row above, along with arithmetic, comparisons, `if`→`IF`, `&&`/`||`→`AND`/`OR`, `||` with a default→`IF(ISBLANK(…))`, and the summaries `Sum`, `Average`, `Min`, `Max`, `Median` and `Filled`/`Empty` → `SUM`, `AVERAGE`, `MIN`, `MAX`, `MEDIAN`, `COUNTA`/`COUNTBLANK` over the column's range. With the semicolon delimiter, function arguments are separated by `;`, as Excel in this region reads them. A formula that can't be translated (a method, a lambda, `tables.`, `this`) is exported as its value, and the dialog says how many ("2 formulas exported as values"). The formula-injection guard (§4.6) still applies to every cell that isn't one of the translated formulas.
 
+To CSV, Save to vault…, the delimiter and both options sit in one frame of the toolbar, headed **Export** (a group named "CSV export"); From CSV… and Highlight header stay outside it. *Reason (maintainer, 2026-12-06):* beside Highlight header, Summary row read as a setting of the table, when it only changes the file.
+
 ## 9. Not in 0.8.0
 
 - References across notes (`[[Note#^december]]` as a table), for 1.0.0 or later.
