@@ -5,7 +5,7 @@ import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, use
 import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
 import { Link } from "react-router-dom";
 import remarkGfm from "remark-gfm";
-import { useLinks, useNote } from "../api/notes";
+import { useAttachmentUrl, useLinks, useNote } from "../api/notes";
 import { fileKindOf, fileUrl, inVault, isAttachment, namesKnownFormat, titleOf, vaultOf, viewUrl, type LightboxState, type NoteAt } from "../api/paths";
 import { BlockFailed, RenderBoundary } from "../components/AppError";
 import { fileKindIcon } from "../components/fileKindIcon";
@@ -23,6 +23,7 @@ import { remarkPythonOutput } from "../python/remarkPythonOutput";
 import { useDarkScheme } from "../theme/dark";
 import { useNoteHref } from "../shell/openInPane";
 import { useInWindow } from "../windows/context";
+import { useDeviceState } from "../queries/deviceState";
 import { useRunner } from "../queries/fakeRunner";
 import { NoteBaseBlock, readQuery, useNoteQuery } from "../queries/noteQuery";
 import QueryEmbed from "../queries/QueryEmbed";
@@ -256,8 +257,8 @@ const missingClass = "text-muted underline decoration-dim decoration-dashed unde
  * and its name, never the bytes, which open in the lightbox with the note's other attachments to page through. In a
  * checkpoint, they open as the checkpoint held them (`checkpointLink`).
  */
-function AttachmentChip({ path }: { path: string }) {
-  const { attachments, checkpointLink } = useContext(NoteContext);
+function AttachmentChip({ path, embed = false }: { path: string; embed?: boolean }) {
+  const { attachments, checkpointLink, path: note } = useContext(NoteContext);
   const inWindow = useInWindow();
   const kind = fileKindOf(path);
   const Icon = fileKindIcon[kind];
@@ -280,6 +281,8 @@ function AttachmentChip({ path }: { path: string }) {
       {content}
     </Link>
   );
+  // An embedded image of the note shown can unfold below its chip; inside an embedded note or a checkpoint it stays a chip.
+  if (embed && kind === "image" && note && !checkpointLink) return <ImageEmbed note={note} path={path} chip={open} />;
   // A file has nothing to show, only to download: today's, straight from the chip; a checkpoint's from the lightbox.
   if (kind !== "file" || checkpointLink) return open;
   return (
@@ -295,6 +298,48 @@ function AttachmentChip({ path }: { path: string }) {
       </button>
     </span>
   );
+}
+
+/**
+ * An embedded image's chip with an arrow that shows the picture below it, at most as wide as the text and 70 % of the
+ * screen high; a tap on it opens the lightbox, as the chip does. Folded is the default, as pictures in a note's text
+ * swamp it on a phone (attachments foundation design); this device remembers the choice per note and image, and
+ * nothing is fetched until it is unfolded.
+ */
+function ImageEmbed({ note, path, chip }: { note: string; path: string; chip: ReactNode }) {
+  const { attachments } = useContext(NoteContext);
+  const inWindow = useInWindow();
+  const [shown, setShown] = useDeviceState(`image:${note}#${path}`, false);
+  const name = titleOf(path);
+  return (
+    <>
+      <span className="inline-flex max-w-full items-center gap-0.5 align-bottom">
+        {chip}
+        <button
+          type="button"
+          aria-expanded={shown}
+          aria-label={`${shown ? "Hide" : "Show"} the image ${name}${shown ? "" : " here"}`}
+          onClick={() => setShown(!shown)}
+          className="inline-flex size-6 flex-none items-center justify-center rounded-[6px] text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <ChevronRight size={14} strokeWidth={2} aria-hidden className={`transition-transform ${shown ? "rotate-90" : ""}`} />
+        </button>
+      </span>
+      {shown && (
+        <Link to={viewUrl(path)} replace={inWindow} state={{ paths: attachments } satisfies LightboxState} className="my-2 block w-fit max-w-full focus-visible:outline-2 focus-visible:outline-accent">
+          <InlineImage path={path} name={name} />
+        </Link>
+      )}
+    </>
+  );
+}
+
+function InlineImage({ path, name }: { path: string; name: string }) {
+  const url = useAttachmentUrl(vaultOf(path), inVault(path));
+  const [broken, setBroken] = useState(false);
+  if (url === undefined) return <span className="text-sm text-muted">Loading …</span>;
+  if (url === null || broken) return <span className="text-sm text-muted">This image can't be shown. Open it to try again.</span>;
+  return <img src={url} alt={name} decoding="async" onError={() => setBroken(true)} className="block h-auto max-h-[70vh] max-w-full rounded-[6px] border border-line" />;
 }
 
 /** Where a link to another note opens it: at the block or the heading its subpath names, else as usual. */
@@ -324,7 +369,7 @@ function WikiLink({ index, embed, children }: { index: number; embed: unknown; c
   switch (link?.kind) {
     case "attachment":
       // Without a path: a file of a kind the vault doesn't keep (a .docx), named, not opened.
-      return link.path ? <AttachmentChip path={link.path} /> : <span className="text-text-body">{children}</span>;
+      return link.path ? <AttachmentChip path={link.path} embed={embed !== undefined} /> : <span className="text-text-body">{children}</span>;
     case undefined:
       return <span>{children}</span>;
     case "note": {
