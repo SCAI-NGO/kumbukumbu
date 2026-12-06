@@ -5,7 +5,7 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TreeFolder } from "../api/notes";
-import { useOfflineMode } from "../offline/mode";
+import { NEEDS_CONNECTION, useOfflineMode } from "../offline/mode";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
 import { fakeApi, json, noContent, renderApp, user } from "../test/app";
@@ -375,7 +375,7 @@ describe("a new note in the board's folder", () => {
     const fetch = boardApi(level, { "POST /api/vaults/Work/board/cards": () => json(201, withCard("Untitled")) });
     const router = renderApp("/notes/Work/inbox.md");
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
-    await within(drawer()).findByText("Board");
+    await within(drawer()).findByRole("button", { name: /^Board\d+\s*items?$/ });
     await newNoteIn("Board");
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Work/Board/Untitled.md"));
@@ -400,7 +400,7 @@ describe("a new note in the board's folder", () => {
     });
     const router = renderApp("/notes/Work/inbox.md");
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
-    await within(drawer()).findByText("Board");
+    await within(drawer()).findByRole("button", { name: /^Board\d+\s*items?$/ });
     await newNoteIn("Board");
 
     expect(await screen.findByRole("alert")).toHaveTextContent("'Untitled' exists already (/Work/Board/Untitled.md); move or update it instead");
@@ -434,7 +434,7 @@ describe("a new note in the board's folder", () => {
   ])("in %s it stays a plain note", async (_, name, put, notes) => {
     const fetch = boardApi(null, { [`PUT ${put}`]: () => json(201, { path: decodeURIComponent(put.slice("/api/notes".length)), content: "", version: "v1", lastWriter: "ada", lastWriteAt: "2026-10-25T10:00:00Z" }) }, notes);
     await openDrawer();
-    if (name === "Archive") await userEvent.click(within(drawer()).getByRole("button", { name: "Show the folder Board" }));
+    if (name === "Archive") await userEvent.click(folderRow("Board"));
     await newNoteIn(name);
 
     await waitFor(() => expect(requests(fetch, "PUT").map((r) => new URL(r.url).pathname)).toEqual([put]));
@@ -442,114 +442,100 @@ describe("a new note in the board's folder", () => {
   });
 });
 
-describe("the Calendar and Board folders", () => {
-  /** Work with its calendar's folder (a day note in it), a board, and a Calendar folder further down. */
-  function viewsApi(board = true, extra: Parameters<typeof fakeApi>[0] = {}) {
-    const fetch = api(extra);
+describe("the vault's views above the tree", () => {
+  /** Work with its calendar's folder (a day note in it) and, with `board`, a board; at `level` (the owner's own without one). */
+  function viewsApi(board = true, level: string | null = null, extra: Parameters<typeof fakeApi>[0] = {}) {
+    const vault = level ? { name: "Work", notes: 2, embeddings: "internal", canWrite: level !== "read", level, owner: '"Alice"', shared: true } : { name: "Work", notes: 2, embeddings: "internal" };
+    const fetch = api({ "GET /api/vaults": () => json(200, [vault]), ...extra });
     root.folders.push(
       folder("/Work/Calendar", [], [note("/Work/Calendar/2026-11-15.md")]),
       folder("/Work/Board", [], board ? [note("/Work/Board/Board.md"), note("/Work/Board/Plan.md")] : [note("/Work/Board/Plan.md")]),
-      folder("/Work/Notes", [folder("/Work/Notes/Calendar", [], [note("/Work/Notes/Calendar/old.md")])]),
     );
     return fetch;
   }
-  const button = (name: string) => within(drawer()).getByRole("button", { name });
+  const entry = (name: string) => within(drawer()).getByRole("button", { name });
+  const entries = () => within(drawer()).getAllByRole("button").filter((b) => ["Calendar", "Board", "Create board"].includes(b.textContent ?? ""));
 
-  it("a tap on the calendar's folder name opens the vault's calendar, and closes the drawer", async () => {
+  it("Calendar and Board come first, before the folders, each with its icon on the left", async () => {
+    viewsApi();
+    await openDrawer();
+    const [calendar, board] = entries();
+    expect(calendar).toHaveTextContent("Calendar");
+    expect(board).toHaveTextContent("Board");
+    expect(calendar.querySelector("svg")).toHaveClass("lucide-calendar-days");
+    expect(board.querySelector("svg")).toHaveClass("lucide-square-kanban");
+    expect(calendar.compareDocumentPosition(folderRow("A")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(calendar).toHaveAttribute("data-tree-row");
+  });
+
+  it.each([
+    ["Calendar", "/calendar/Work"],
+    ["Board", "/board/Work"],
+  ])("%s opens its view in the editor area, closes the drawer and is marked there", async (name, to) => {
     viewsApi();
     const router = renderApp("/notes/Work/inbox.md");
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
     await within(drawer()).findByText("Drafts");
-    const name = button("Calendar, open the calendar");
-    expect(name).not.toHaveAttribute("aria-expanded");
-    expect(name).toHaveAttribute("data-tree-row");
-    expect(name).toHaveClass("min-h-12");
-    expect(name).not.toHaveClass("min-h-11");
-    await userEvent.click(name);
-    await waitFor(() => expect(router.state.location.pathname).toBe("/calendar/Work"));
+    await userEvent.click(entry(name));
+    await waitFor(() => expect(router.state.location.pathname).toBe(to));
     expect(useEditor.getState().overlay).toBe("none");
+    // Still the shell: its top bar names the view under the vault.
+    expect(screen.getByRole("button", { name: "Show the file tree" })).toHaveTextContent(`Work${name}`);
+    await userEvent.click(screen.getByRole("button", { name: "Open file tree" }));
+    expect(await within(drawer()).findByRole("button", { name })).toHaveAttribute("aria-current", "page");
+    // The note last open isn't marked while the view is shown.
+    expect(within(drawer()).queryByRole("button", { name: "inbox" })).not.toHaveAttribute("aria-current");
   });
 
-  it("says the folder's count and its mark beside the name the tap's view gives it", async () => {
-    viewsApi(true, {
-      "GET /api/session": () => json(200, { user, previousSignInAt: null, publishEnabled: true }),
-      "GET /api/vaults/Work/publications": () => json(200, { publications: [], unpublishable: ["/Work/Calendar"] }),
-    });
-    await openDrawer();
-    const calendar = button("Calendar, open the calendar");
-    await waitFor(() => expect(calendar).toHaveAccessibleDescription("Unpublishable 1 item"));
-    expect(button("Board, open the board")).toHaveAccessibleDescription("2 items");
-  });
-
-  it("a tap on the board's folder name opens the board", async () => {
+  it("a link to the calendar opens it in the shell, in its vault's tree, even with a note open before", async () => {
     viewsApi();
+    useEditor.setState({ recentPaths: ["/Work/inbox.md"], activeVault: null });
+    const router = renderApp("/calendar/Work");
+    await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
+    expect(await within(drawer()).findByRole("button", { name: "Calendar" })).toHaveAttribute("aria-current", "page");
+    expect(router.state.location.pathname).toBe("/calendar/Work");
+    expect(useEditor.getState().activeVault).toBe("Work");
+  });
+
+  it("without a board, offers Create board to a maintainer, which makes it and opens it", async () => {
+    const fetch = viewsApi(false, "maintain", { "POST /api/vaults/Work/board": () => json(201, { title: "Work", instructions: null, columns: [], problems: [] }) });
     const router = renderApp("/notes/Work/inbox.md");
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
     await within(drawer()).findByText("Drafts");
-    await userEvent.click(button("Board, open the board"));
+    expect(within(drawer()).queryByRole("button", { name: "Board" })).not.toBeInTheDocument();
+    await userEvent.click(entry("Create board"));
     await waitFor(() => expect(router.state.location.pathname).toBe("/board/Work"));
+    expect(requests(fetch, "POST").map((r) => new URL(r.url).pathname)).toEqual(["/api/vaults/Work/board"]);
   });
 
-  it("the chevron opens and closes the folder, and goes nowhere", async () => {
+  it("without a board, offers nothing to someone below maintain", async () => {
+    viewsApi(false, "write");
+    await openDrawer();
+    expect(entry("Calendar")).toBeInTheDocument();
+    expect(entries().map((b) => b.textContent)).toEqual(["Calendar"]);
+  });
+
+  it("the Calendar and Board folders are ordinary folders", async () => {
     viewsApi();
     const router = renderApp("/notes/Work/inbox.md");
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
     await within(drawer()).findByText("Drafts");
-    const chevron = button("Show the folder Calendar");
-    expect(chevron).toHaveAttribute("aria-expanded", "false");
-    expect(chevron).toHaveClass("size-12");
-    expect(within(drawer()).queryByRole("button", { name: "2026-11-15" })).not.toBeInTheDocument();
-    await userEvent.click(chevron);
+    const calendar = folderRow("Calendar");
+    expect(calendar).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(calendar);
     expect(await within(drawer()).findByRole("button", { name: "2026-11-15" })).toBeInTheDocument();
-    expect(button("Hide the folder Calendar")).toHaveAttribute("aria-expanded", "true");
-    expect(router.state.location.pathname).toBe("/notes/Work/inbox.md");
-    await userEvent.click(button("Hide the folder Calendar"));
-    expect(within(drawer()).queryByRole("button", { name: "2026-11-15" })).not.toBeInTheDocument();
-    expect(button("Show the folder Board")).toHaveAttribute("aria-expanded", "false");
-  });
-
-  it("the chevron button holds the chevron and the folder icon as an ordinary folder row starts, so the names line up", async () => {
-    viewsApi();
-    await openDrawer();
-    const chevron = button("Show the folder Calendar");
-    const ordinary = folderRow("Notes");
-    // The same start: 6 px, the chevron (14), a gap of 8, the folder icon (18); no reach into the list's padding.
-    for (const row of [chevron, ordinary]) expect(row).toHaveClass("pl-1.5", "gap-2");
-    expect(chevron).not.toHaveClass("-ml-2");
-    expect(chevron).not.toHaveClass("justify-center");
-    const icons = (b: HTMLElement) => [...b.querySelectorAll("svg")].slice(0, 2).map((svg) => svg.getAttribute("class")?.match(/lucide-(chevron-right|folder)\b/)?.[1]);
-    expect(icons(chevron)).toEqual(["chevron-right", "folder"]);
-    expect(icons(ordinary)).toEqual(["chevron-right", "folder"]);
-    // The name starts where an ordinary row's name does: 48 + 6 = 6 + 14 + 8 + 18 + 8.
-    const name = button("Calendar, open the calendar");
-    expect(name.querySelector("svg.lucide-folder")).toBeNull();
-    expect(name).toHaveClass("pl-1.5");
-    expect(name).toHaveAttribute("data-tree-row");
-  });
-
-  it("a Calendar folder further down is an ordinary folder", async () => {
-    viewsApi();
-    const router = renderApp("/notes/Work/inbox.md");
-    await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
-    await within(drawer()).findByText("Drafts");
-    await userEvent.click(folderRow("Notes"));
-    const inner = folderRow("Calendar");
-    expect(inner).toHaveAttribute("aria-expanded", "false");
-    expect(within(drawer()).getAllByRole("button", { name: /open the calendar/ })).toHaveLength(1);
-    await userEvent.click(inner);
-    expect(await within(drawer()).findByRole("button", { name: "old" })).toBeInTheDocument();
+    expect(folderRow("Board")).toHaveAttribute("aria-expanded", "false");
     expect(router.state.location.pathname).toBe("/notes/Work/inbox.md");
   });
 
-  it("a Board folder without a board is an ordinary folder", async () => {
-    viewsApi(false);
+  it("offline, they stay, dimmed, with the reason as their title", async () => {
+    viewsApi();
     await openDrawer();
-    expect(within(drawer()).queryByRole("button", { name: /open the board/ })).not.toBeInTheDocument();
-    expect(within(drawer()).queryByRole("button", { name: "Show the folder Board" })).not.toBeInTheDocument();
-    await userEvent.click(folderRow("Board"));
-    expect(await within(drawer()).findByRole("button", { name: "Plan" })).toBeInTheDocument();
-    // The calendar's folder is still the vault's calendar.
-    expect(button("Calendar, open the calendar")).toBeInTheDocument();
+    act(() => useOfflineMode.setState({ offline: true }));
+    for (const name of ["Calendar", "Board"]) {
+      expect(entry(name)).toBeDisabled();
+      expect(entry(name)).toHaveAttribute("title", NEEDS_CONNECTION);
+    }
   });
 });
 

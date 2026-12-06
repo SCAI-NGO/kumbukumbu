@@ -25,6 +25,7 @@ export const graphToggleId = "graph-column-toggle";
  */
 export default function TopBar({
   path,
+  view = null,
   writable,
   refusal,
   sidebar,
@@ -32,6 +33,8 @@ export default function TopBar({
   graph = null,
 }: {
   path: string | null;
+  /** A vault's view in the editor area instead of a note: the bar names it under its vault. */
+  view?: { vault: string; label: string } | null;
   writable: boolean;
   refusal?: string | null;
   sidebar: { expanded: boolean; toggle(): void } | null;
@@ -87,8 +90,8 @@ export default function TopBar({
         onClick={openTree}
         className="flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center text-left focus-visible:outline-2 focus-visible:outline-accent"
       >
-        <span className="max-w-full truncate font-mono text-[11px] text-dim">{path ? crumbOf(path) : "Kumbu²"}</span>
-        <span className="max-w-full truncate font-medium text-text">{path ? titleOf(path) : "Vaults"}</span>
+        <span className="max-w-full truncate font-mono text-[11px] text-dim">{path ? crumbOf(path) : (view?.vault ?? "Kumbu²")}</span>
+        <span className="max-w-full truncate font-medium text-text">{path ? titleOf(path) : (view?.label ?? "Vaults")}</span>
       </button>
       {/* Favourites are what the palette shows first. */}
       <button

@@ -83,6 +83,11 @@ const loadSearch = () => import("../search/SearchSheet");
 const SearchSheet = lazy(loadSearch);
 const Palette = lazy(() => import("../palette/Palette"));
 const GraphDialog = lazy(() => import("../graph/GraphDialog"));
+const CalendarPage = lazy(() => import("../calendar/CalendarPage"));
+const BoardPage = lazy(() => import("../board/BoardPage"));
+
+/** A vault's view the shell shows in the editor area instead of the notes (views in the editor area spec). */
+type View = { kind: "calendar" | "board"; vault: string };
 
 /** The search sheet didn't load: the dock's stand-in field lets go of the focus, so the keyboard goes down. */
 function SearchLoadFailed({ onClose }: { onClose(): void }) {
@@ -184,6 +189,9 @@ function NoteSidePanel({ path, hidden }: { path: string; hidden: boolean }) {
 export default function MobileShell() {
   const match = useMatch("/notes/:vault/*");
   const path = match ? pathFromRoute(match.params.vault!, match.params["*"]!) : null;
+  const calendarMatch = useMatch("/calendar/:vault");
+  const boardMatch = useMatch("/board/:vault");
+  const view: View | null = calendarMatch ? { kind: "calendar", vault: calendarMatch.params.vault! } : boardMatch ? { kind: "board", vault: boardMatch.params.vault! } : null;
   const location = useLocation();
   // The right pane's note in the split view (`beside`): beside the left one from 1280 px on, else shown alone while it
   // has the focus (workspace spec, Widths). The URL says which notes are open, the store which pane is focused.
@@ -240,7 +248,7 @@ export default function MobileShell() {
   // On start only, with no note in the address, and not when a vault was chosen before the shell was shown (Share's
   // "Open"). Read once per page load: once a note was shown or the start was decided, `/` is the vaults.
   const [chosen] = useState(() => useEditor.getState().activeVault !== null);
-  const starting = !!userId && !startSettled(userId) && !chosen && !path && !overview && !recentPaths.length;
+  const starting = !!userId && !startSettled(userId) && !chosen && !path && !view && !overview && !recentPaths.length;
   // Until it is read, the start waits as for the kept note's tree.
   const keptLoading = starting && keptNote === undefined;
   const kept = starting && vaults.data ? (keptNote ?? null) : null;
@@ -249,8 +257,8 @@ export default function MobileShell() {
   const keptThere = !!keptVault && !!keptTree.data && treeHas(keptTree.data.root, kept!);
   // Settled with a note shown, or with the vault list in and nothing to open.
   useEffect(() => {
-    if (path || (vaults.data && !keptVault && !keptLoading)) settleStart(userId);
-  }, [path, vaults.data, keptVault, keptLoading, userId]);
+    if (path || view || (vaults.data && !keptVault && !keptLoading)) settleStart(userId);
+  }, [path, view, vaults.data, keptVault, keptLoading, userId]);
   // A note that is gone opens its vault's root and is forgotten; with its tree unreadable for now, that vault's root
   // opens too, and the note stays kept for the next start.
   useEffect(() => {
@@ -458,6 +466,12 @@ export default function MobileShell() {
     void loadMoveDialog().catch(() => {});
   }, []);
 
+  // A view's vault is the one the tree shows, as a note's is (a link from What's on, a bookmark).
+  const viewVault = view?.vault ?? null;
+  useEffect(() => {
+    if (viewVault) setActiveVault(viewVault);
+  }, [viewVault, setActiveVault]);
+
   // Skills sorts before Welcome, where a new user should start: the Skills vault only when there is no other.
   // The store's own value, not the render's: the effect above may have just opened a note in another vault (a deep link).
   useEffect(() => {
@@ -521,7 +535,7 @@ export default function MobileShell() {
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [split]);
-  if (!path && recentPaths.length && !overview) return <ShellRedirect to={noteUrl(recentPaths[0])} />;
+  if (!path && !view && recentPaths.length && !overview) return <ShellRedirect to={noteUrl(recentPaths[0])} />;
   if (keptThere) return <ShellRedirect to={noteUrl(kept!)} />;
 
   /** A new note in `folder` (`/Work/projects`), opened in Write mode. */
@@ -577,6 +591,7 @@ export default function MobileShell() {
       {/* No Write mode while the note is being named: a save would make it again at its old path. */}
       <TopBar
         path={shownNote}
+        view={view && { vault: view.vault, label: view.kind === "calendar" ? "Calendar" : "Board" }}
         writable={!readOnlyNote && !renaming && !needsConnection}
         refusal={needsConnection ? NEEDS_CONNECTION : refusal}
         sidebar={docked ? { expanded: !collapsed, toggle: toggleSidebar } : null}
@@ -613,7 +628,11 @@ export default function MobileShell() {
               starts or ends and as the window crosses 1280 px, with its caret and what it holds unsaved. Below 1280 px
               the other pane is hidden, not gone: where it writes, its text stays with it. */}
           <main className={`flex min-h-0 flex-1 ${split ? "" : "flex-col"}`}>
-            {path ? (
+            {view ? (
+              <Suspense fallback={<div className="flex-1" />}>
+                {view.kind === "calendar" ? <CalendarPage key={view.vault} vault={view.vault} /> : <BoardPage key={view.vault} vault={view.vault} />}
+              </Suspense>
+            ) : path ? (
               (beside ? (["left", "right"] as const) : (["left"] as const)).map((side) => (
                 <Pane
                   key={side}

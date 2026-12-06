@@ -1,0 +1,13 @@
+# Calendar and board in the editor area
+
+The vault's calendar and its board were pages of their own: opening one left the shell, with a back arrow to return to the notes. They now open in the editor area, where a note would be, and the sidebar opens them from entries above the tree.
+
+## Decisions
+
+- **The views render in the shell.** `/calendar/<Vault>` and `/board/<Vault>` keep their addresses (bookmarks, links from What's on, a checkpoint's "Show the board" and the palette still work), but are routes of the shell: `MobileShell` shows the view in `<main>` instead of the panes. *Why:* the sidebar, the top bar and the dock stay where they are, so going from a note to the calendar and back is a click in the tree, not a page change; and the views look like the rest of the workspace.
+- **No back arrow.** The pages' "Back to the notes" goes; the tree, the palette and Back are the ways out. *Why:* the view is one of the shell's places, as a note is, and a note has no back arrow either.
+- **The top bar names the view** ("Calendar" or "Board" under the vault's name), and the side panel and the graph, which are about a note, aren't offered. *Why:* "Vaults" there would be wrong, and a note's panels have nothing to show for a view.
+- **Entries above the tree, not toolbar buttons.** Above the folders, in the tree's own list, the vault's **Calendar** (with its share of What's on) and its **Board**; without a board, **Create board** for those who may make one (`maintain`), which creates it from the template and opens it. Each has its icon on the left and reads as a row of the tree, a little apart from the notes: medium weight, a divider below. The entry of the view shown is marked current. The toolbar's Calendar and Board buttons go, and so do their places in `cut`'s priorities. *Why:* Chris asked for list entries instead of buttons; a row is a bigger target, says its name, and is where the person already looks for what the vault holds.
+- **The Calendar and Board folders are folders again.** Their names no longer open the views (spec of the UX package, §2.3.2): the entries above do that. *Why:* two ways to the same view in the same list, one of them looking like a folder, is one too many; the folders' notes (the day notes, the cards) are reachable as any folder's.
+- **Offline**, the entries stay, dimmed, with the reason as their title, as the toolbar's buttons did: both views need a connection.
+- **Strings** ("Calendar", "Board", "Create board") are written as literals as everywhere else today; when the i18n work lands, they move into the shell's namespace with the rest.
