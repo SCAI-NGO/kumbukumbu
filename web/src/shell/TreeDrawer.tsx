@@ -778,11 +778,15 @@ export default function TreeDrawer(props: {
   // `data-autofocus` is for the drawer, a dialog that takes the focus in; the docked sidebar is a landmark beside the note.
   const panel = (
     <>
-      <div className="flex flex-none items-start gap-2 px-[18px] pt-[18px] pb-2.5">
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-mono text-[11px] tracking-[0.08em] text-dim uppercase">{active?.owner != null ? `Shared by ${ownerLabel(active)}` : "Vault"}</p>
-          <h2 tabIndex={-1} data-autofocus={docked ? undefined : true} className="mt-0.5 truncate text-[22px] font-bold text-text focus:outline-none">{activeVault ?? "No vault yet"}</h2>
-        </div>
+      <div className="flex flex-none flex-col gap-2 px-3 pt-3 pb-2">
+        {revealed && <DiscreetPill />}
+        <VaultSwitcher
+          sharedBy={active?.owner != null ? ownerLabel(active) : undefined}
+          autoFocus={!docked}
+          onNewVault={onNewVault}
+          onRename={vaultMenu.openMember}
+          onMoreVaults={() => setAskingPin(true)}
+        />
       </div>
       {vaultMenu.error != null && (
         <div className="flex-none px-[18px] pb-2.5">
@@ -878,8 +882,6 @@ export default function TreeDrawer(props: {
       </div>
 
       <div className="flex flex-none flex-col gap-2.5 border-t border-line px-3 pt-3 pb-[max(20px,env(safe-area-inset-bottom))]">
-        {revealed && <DiscreetPill />}
-        <VaultSwitcher onNewVault={onNewVault} onRename={vaultMenu.openMember} onMoreVaults={() => setAskingPin(true)} />
         <AccountRow />
       </div>
       {revealed && <DiscreetFrame />}
