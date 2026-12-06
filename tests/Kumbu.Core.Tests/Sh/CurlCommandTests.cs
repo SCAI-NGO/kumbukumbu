@@ -433,11 +433,11 @@ public class CurlCommandTests
     }
 
     [Fact]
-    public async Task Help_names_the_preview_and_least_privilege()
+    public async Task Help_names_least_privilege_and_no_longer_a_preview()
     {
         var help = System.Text.RegularExpressions.Regex.Replace(await Ok("help curl"), @"\s+", " ");
 
-        Assert.Contains("preview", help);
+        Assert.DoesNotContain("preview", help);
         Assert.Contains("Settings → Fetching from the web", help);
         Assert.Contains("-o", help);
         Assert.Contains("out of the model", help);

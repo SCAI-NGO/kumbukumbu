@@ -137,22 +137,7 @@ export default function Fetching() {
   };
 
   return (
-    <Section
-      title="Fetching from the web"
-      aside={
-        <>
-          <span className="rounded-full bg-raised px-2.5 py-0.5 text-[12px] font-medium text-text-body">Preview</span>
-          <a
-            href="https://github.com/SCAI-NGO/kumbukumbu/issues"
-            target="_blank"
-            rel="noreferrer"
-            className="ml-auto text-sm text-accent-text underline underline-offset-[3px]"
-          >
-            Tell us what you use it for
-          </a>
-        </>
-      }
-    >
+    <Section title="Fetching from the web">
       <p className="text-text-body">
         Your agents can fetch data into your vaults with curl, from the sites you list here and no others. Every fetch of your apps, into a vault or not:{" "}
         <Link to={myFetchesUrl} className="text-accent underline">
@@ -826,7 +811,7 @@ function SiteDialog({ opened, onDone, fallback }: { opened: Opened; onDone(): vo
           )}
           <p role="note" className={cautionClass}>
             <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 flex-none text-warning" />
-            In this preview, whoever runs this server can read the key. Use one the site lets you limit and revoke. Kumbu² 1.0.0 changes this.
+            Whoever runs this server sees the key while an app of yours uses it. Use one the site lets you limit and revoke.
           </p>
         </div>
 

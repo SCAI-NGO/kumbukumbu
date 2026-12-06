@@ -77,12 +77,12 @@ describe("Settings, External: Web fetching", () => {
     expect(fetch.mock.calls.some(([r]) => new URL((r as Request).url).pathname === "/api/account/fetch-sites")).toBe(false);
   });
 
-  it("is marked as a preview by a badge beside its title, asking what it is used for", async () => {
+  it("is no longer marked as a preview", async () => {
     api();
     renderApp("/settings/external/web-fetching");
     const region = await section();
-    expect(within(region).getByText("Preview")).toHaveClass("rounded-full");
-    expect(within(region).getByRole("link", { name: "Tell us what you use it for" })).toHaveAttribute("href", "https://github.com/SCAI-NGO/kumbukumbu/issues");
+    expect(within(region).queryByText("Preview")).not.toBeInTheDocument();
+    expect(within(region).queryByRole("link", { name: "Tell us what you use it for" })).not.toBeInTheDocument();
   });
 
   it("says in a caution callout what allowing a site trusts it with, and in the dialog that a prefix doesn't move the boundary", async () => {
@@ -158,7 +158,7 @@ describe("Settings, External: Web fetching", () => {
     await userEvent.type(token, "glsa_secret3f2a");
 
     const warning = within(form).getByRole("note");
-    expect(warning).toHaveTextContent("In this preview, whoever runs this server can read the key. Use one the site lets you limit and revoke. Kumbu² 1.0.0 changes this.");
+    expect(warning).toHaveTextContent("Whoever runs this server sees the key while an app of yours uses it. Use one the site lets you limit and revoke.");
     expect(warning).toHaveClass("bg-warning/10");
     expect(sends(form)).toHaveTextContent('curl -H "Authorization: Bearer ••••3f2a');
     expect(sends(form)).toHaveTextContent("key ending in 3 f 2 a");
