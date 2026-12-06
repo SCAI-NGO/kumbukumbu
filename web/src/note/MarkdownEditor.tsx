@@ -23,6 +23,7 @@ import { isWindowLocation, useWindows } from "../windows/store";
 import { blocksAt, type Block } from "./blocks/blockAt";
 import { kindOf, useBlockEditor, type BlockKind } from "./blocks/BlockOverlay";
 import { pastedRows, tableMarkdown, tablePaste } from "./blocks/pasteTable";
+import { cellAt, recalculation } from "./blocks/recalculate";
 import { tableInsertion } from "./blocks/tableModel";
 import { newFormula } from "./blocks/formulaValue";
 import { caretOf, headOf } from "./caretOf";
@@ -236,6 +237,26 @@ export default function MarkdownEditor({
     }
     blockEditor.edit(kind, block ?? newFormula(area.value, start, end));
   };
+  // Formula cells kept current (table formulas spec §5a). The table cell the caret is in, which typing takes along (a
+  // `|` typed makes a new cell, not a cell left), and whether it was typed in: a caret then moving out of it recalculates.
+  const cell = useRef<{ key: string | null; typed: boolean }>({ key: null, typed: false });
+  const edited = useRef(false);
+  const typedIn = (area: HTMLTextAreaElement) => {
+    edited.current = true;
+    cell.current = { key: cellAt(area.value, area.selectionStart), typed: true };
+  };
+  const moved = (area: HTMLTextAreaElement) => {
+    const key = cellAt(area.value, area.selectionStart);
+    if (key === cell.current.key) return;
+    const left = cell.current.key !== null && cell.current.typed;
+    cell.current = { key, typed: false };
+    if (!left) return;
+    const edit = recalculation(area.value, undefined, area.selectionStart, area.selectionEnd);
+    if (!edit) return;
+    apply(area, edit, change);
+    // The recalculation is no typing of the user's.
+    cell.current = { key: cellAt(area.value, area.selectionStart), typed: false };
+  };
   // Paste as a table (block editors spec §4.6): rows from a spreadsheet become a table at once, CSV text stays text;
   // either way, until the next key, the hint offers the other. Ctrl+Shift+V pastes text as it is.
   const [pasted, setPasted] = useState<{ start: number; text: string; plain: string; table: boolean } | null>(null);
@@ -412,6 +433,15 @@ export default function MarkdownEditor({
 
   useEffect(() => {
     useEditor.getState().setBeforeRead(async ({ reread = true } = {}) => {
+      // The text written for good: its formula cells current, where it was changed in this Write session (merely
+      // opening and leaving a note writes no version).
+      const area = textarea.current;
+      const edit = area && edited.current ? recalculation(area.value, undefined, area.selectionStart, area.selectionEnd) : null;
+      if (area && edit) {
+        area.setRangeText(edit.text, edit.start, edit.end);
+        area.setSelectionRange(edit.selStart, edit.selEnd);
+        change(area.value);
+      }
       const done = await flush();
       // A read of the note that started before the last save (a focus refetch) may answer after it, with the
       // older version: asked again, Read mode shows what was saved.
@@ -419,7 +449,7 @@ export default function MarkdownEditor({
       return done;
     }, unsaved);
     return () => useEditor.getState().setBeforeRead(null);
-  }, [flush, queryClient, path, unsaved]);
+  }, [flush, queryClient, path, unsaved, change]);
 
   useEffect(() => {
     // Mobile browsers rarely fire beforeunload (iOS Safari never): hidden and pagehide are the last moments to
@@ -587,11 +617,13 @@ export default function MarkdownEditor({
           value={value}
           onChange={(e) => {
             change(e.target.value);
+            typedIn(e.target);
             completion.follow();
             callouts.follow();
             followBlocks();
           }}
-          onSelect={() => {
+          onSelect={(e) => {
+            moved(e.currentTarget);
             completion.follow();
             callouts.follow();
             publish();

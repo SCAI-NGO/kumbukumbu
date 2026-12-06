@@ -66,10 +66,21 @@ A name that is no column is an error value ("No column 'Hourz'"), shown in its c
 - Read mode and the presentation compute when they render and show the computed values, not the cells' text. A table edited elsewhere (by hand, by an agent adding a row) shows correct results at once, and its cells catch up the next time the table editor's Done writes them. *The cost:* opening and closing such a table in the editor writes those catch-up values. That is a real change, not a phantom diff.
 - Agents get no evaluator in 0.8.0: they see the written values, and the formulas in the comment.
 
+## 5a. Write mode keeps the values current
+
+*Added 2026-12-06 for 1.0.0 (the maintainer: recalculate while editing, at the latest when leaving the editor; ADR 0077).*
+
+Write mode, the textarea, writes the computed values into the cells as the table editor's Done does (§5), by the same engine and rules, and without Read mode's time limit:
+
+- **When the caret leaves a table cell it was typed in**, by an arrow key, a click or a tap, every formula cell of the note gets its value, so tables that read this one by `tables.<id>` catch up too. It is one step of Undo of its own, and the caret stays where it went. Typing takes the cell along: a `|` typed makes a new cell, not a cell left, so a row being written is never recalculated half-way. A caret only passing through a table changes nothing.
+- **When Write mode ends** (Done, Read, Ctrl+S or Ctrl+E, another note, and every other way that saves what was written first) the same happens before the last save, so the version written has current values. Only where the text was changed in that Write session: opening a note and leaving it again writes no version.
+
+*Why on leaving a cell and not as you type:* a value written while the caret is in the row would move the text under it, and a half-typed number is no input to compute from. *Why not a Recalculate button:* computing a note's tables takes milliseconds, and a button only adds a step to forget, after which an agent reads stale values. A change outside a table that a formula reads (a property for `this`) waits until Write mode ends.
+
 ## 6. Read mode, Write mode, the table editor
 
 - **Read mode** hides the comment and shows the computed values, formatted (§4.7), with the summary row below the body as the table's foot, set off like the header. An error shows as `⚠` in the cell, its message as the title.
-- **Write mode** (the textarea) shows everything as it is written: the comment with its formulas, and the values in the cells.
+- **Write mode** (the textarea) shows everything as it is written: the comment with its formulas, and the values in the cells, which it keeps current (§5a).
 - **The table editor** shows the formulas in the cells (the maintainer, 2026-11-30):
   - A cell of a formula column shows its computed value. While it has the focus, it shows the column's formula, `=(prev.Balance || 0) + Hours - Target`. Editing it changes the formula for every row, and a hint under the grid says so ("Formula of column D, for every row"). The column's strip carries `ƒ`.
   - **`=` starts a formula** (the maintainer, 2026-11-30): typing `=` at the start of a cell makes its column a formula column, with what follows as the formula, in one step of Undo. A cell in which the formula is deleted, so that it no longer starts with `=`, turns the column back into plain values, and the computed values stay as data.
