@@ -133,7 +133,7 @@ test("flags #15: chips, words and flags narrow the rows; Show more; rows open no
     // The rows open: a note as the note, the image and the PDF in the lightbox.
     await rows(page).filter({ hasText: "scan.png" }).getByRole("link").click();
     await expect(page).toHaveURL(new RegExp(`/view/Work/${folder}/Pump/scan\\.png$`));
-    const viewer = page.getByRole("main", { name: "scan.png" });
+    const viewer = page.getByRole("dialog", { name: "scan.png" });
     const image = viewer.getByRole("img", { name: "scan.png" });
     await expect(image).toBeVisible();
     await expect.poll(() => image.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth), "the image loaded").toBeGreaterThan(0);
@@ -144,10 +144,10 @@ test("flags #15: chips, words and flags narrow the rows; Show more; rows open no
     await expect(rows(page)).toHaveCount(1);
     await rows(page).getByRole("link").click();
     await expect(page).toHaveURL(new RegExp(`/view/Work/${folder}/Pump/manual\\.pdf$`));
-    await expect(page.getByRole("main", { name: "manual.pdf" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "manual.pdf" })).toBeVisible();
     // The PDF's first page is drawn into a canvas by pdf.js.
-    await expect(page.getByRole("main", { name: "manual.pdf" }).locator("canvas").first()).toBeVisible();
-    await page.getByRole("main", { name: "manual.pdf" }).getByRole("button", { name: "Close" }).click();
+    await expect(page.getByRole("dialog", { name: "manual.pdf" }).locator("canvas").first()).toBeVisible();
+    await page.getByRole("dialog", { name: "manual.pdf" }).getByRole("button", { name: "Close" }).click();
 
     await page.goto("/recent");
     await words(page).fill(`${folder} certificate`);
