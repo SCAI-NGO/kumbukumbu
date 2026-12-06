@@ -22,7 +22,7 @@ In Read mode a block's code is folded to one line, a button "Code · 12 lines" (
 
 What Keep output wrote, from its ` ```output ` fence through `<!-- end of output -->` with the tables and figure links between (the span `replaceOutput` takes, preview spec §5.3), is framed under the block in Read mode: the block's bottom corners square, the frame's border continuing it, headed "Kept output · ran 6 Dec 2026, 23:05". A fence without its marker is framed alone, as a second keep would take it alone; what the person wrote past it never is.
 
-- The marker now names the run's time: `<!-- end of output, ran 2026-12-06T23:05:41Z -->`, UTC to the second (ADR 0077). A marker without it, from before, still ends the output and reads as "Kept output" without a time.
+- The marker now names the run's time: `<!-- end of output, ran 2026-12-06T23:05:41Z -->`, UTC to the second (ADR 0079). A marker without it, from before, still ends the output and reads as "Kept output" without a time.
 - The marker itself is no longer shown. The preview spec said a comment is hidden in Read mode; Read mode in fact shows raw HTML as text, so the marker showed (the maintainer's screenshot). The plugin (`remarkPythonOutput`) runs before the wiki links, which turn raw HTML into text, and drops it.
 - Live output under the bar says when its run ended ("Ran 6 Dec 2026, 23:05"), next to Keep output and Clear; Keep output writes that time.
 - Inside an embedded note or a presentation, where the block shows as plain code, its kept output joins it the same way.

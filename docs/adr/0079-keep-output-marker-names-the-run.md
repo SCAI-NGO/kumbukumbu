@@ -1,4 +1,4 @@
-# 0077. Keep output's end marker names the time of its run
+# 0079. Keep output's end marker names the time of its run
 
 - **Date:** 2026-12-06
 - **Status:** Accepted
