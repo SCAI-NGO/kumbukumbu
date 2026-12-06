@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useId, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { errorText } from "../api/error-text";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { PasswordField } from "../components/PasswordField";
@@ -47,6 +48,7 @@ function PinField({ label, value, onChange, hint, invalid }: { label: string; va
  * (spec §3.1), and always with the current password.
  */
 export default function SetPinDialog({ onDone, onClose }: { onDone(): void; onClose(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLFormElement>(onClose);
   const [password, setPassword] = useState("");
@@ -81,10 +83,10 @@ export default function SetPinDialog({ onDone, onClose }: { onDone(): void; onCl
         className="flex max-h-full w-full max-w-sm flex-col gap-4 overflow-y-auto rounded-[14px] border border-line bg-surface-2 p-5"
       >
         <h2 id={`${id}-title`} className="text-lg font-bold text-text">
-          Set or change PIN
+          {t("discreet.setPin.title")}
         </h2>
         <PasswordField
-          label="Current password"
+          label={t("discreet.setPin.currentPassword")}
           value={password}
           onChange={(v) => {
             setPassword(v);
@@ -93,17 +95,17 @@ export default function SetPinDialog({ onDone, onClose }: { onDone(): void; onCl
           autoComplete="current-password"
         />
         <PinField
-          label="New PIN"
+          label={t("discreet.setPin.newPin")}
           value={pin}
           onChange={(v) => {
             setPin(v);
             setMismatch(false);
             setPinMutation.reset();
           }}
-          hint="4 to 6 digits"
+          hint={t("discreet.pinHint")}
         />
         <PinField
-          label="New PIN again"
+          label={t("discreet.setPin.newPinAgain")}
           value={again}
           invalid={mismatch}
           onChange={(v) => {
@@ -111,14 +113,14 @@ export default function SetPinDialog({ onDone, onClose }: { onDone(): void; onCl
             setMismatch(false);
           }}
         />
-        {mismatch && <FormError>The two PINs differ.</FormError>}
+        {mismatch && <FormError>{t("discreet.setPin.differ")}</FormError>}
         {setPinMutation.isError && <FormError>{errorText(setPinMutation.error)}</FormError>}
         <div className="flex gap-3">
           <button type="button" onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button type="submit" disabled={!complete || setPinMutation.isPending} className={`${primaryButtonClass} flex-1`}>
-            Set PIN
+            {t("discreet.setPin.set")}
           </button>
         </div>
       </form>

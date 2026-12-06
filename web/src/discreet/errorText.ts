@@ -3,6 +3,7 @@ import { useCallback } from "react";
 import { errorText, isNotFound } from "../api/error-text";
 import { useVaults } from "../api/notes";
 import { vaultOf } from "../api/paths";
+import { i18n } from "../i18n/i18n";
 import { useDiscreet } from "./state";
 
 /** A note of a discreet vault that isn't there: said without its path. */
@@ -27,5 +28,5 @@ export function useErrorTextFor(path: string): (error: unknown) => string {
   const discreet = useDiscreet((s) => s.names.has(vaultOf(path)) || s.gone.has(vaultOf(path)));
   const unnamed = useUnnamedVault(path);
   const hide = discreet || unnamed;
-  return useCallback((error: unknown) => (hide && isNotFound(error) ? NO_SUCH_NOTE : errorText(error)), [hide]);
+  return useCallback((error: unknown) => (hide && isNotFound(error) ? i18n.t("discreet.noSuchNote") : errorText(error)), [hide]);
 }

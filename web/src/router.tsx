@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useRef, type JSX, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Navigate, Outlet, useLocation, useMatches, useNavigate, useSearchParams, type RouteObject } from "react-router-dom";
 import { api, call } from "./api/client";
 import { useZonePreset } from "./calendar/preferences";
@@ -60,6 +61,7 @@ function Root() {
 
 /** The signed-in part of the app. */
 function RequireSession({ children }: { children?: ReactNode }) {
+  const { t } = useTranslation();
   const session = useQuery({ queryKey: ["session"], queryFn: () => call(api.GET("/api/session")) });
   const signedIn = useSession((s) => s.signedIn);
   const queryClient = useQueryClient();
@@ -104,9 +106,9 @@ function RequireSession({ children }: { children?: ReactNode }) {
   // it has still holds, and is read again (F-16). Without one, the failure is said, with a way to ask again.
   if (session.isError && !session.data) {
     return (
-      <AuthScreen title="Kumbu² didn't answer" lead={errorText(session.error)}>
+      <AuthScreen title={t("app.noAnswer")} lead={errorText(session.error)}>
         <button type="button" onClick={() => void session.refetch()} className={primaryButtonClass}>
-          Try again
+          {t("common.tryAgain")}
         </button>
       </AuthScreen>
     );

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Search, X } from "lucide-react";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { errorText } from "../api/error-text";
 import { crumbOf, titleOf } from "../api/paths";
 import { useOpenNote } from "../shell/openInPane";
@@ -14,7 +15,7 @@ import { useEditor } from "../state/editor";
 import { writerText } from "../api/activity";
 import CompareVersions from "../shell/CompareVersions";
 import { splitTagQuery } from "../tags/tags";
-import ModeChips, { MODES } from "./ModeChips";
+import ModeChips from "./ModeChips";
 import QueryResults from "./QueryResults";
 import SearchResultCard from "./SearchResultCard";
 import TextReplace from "./TextReplace";
@@ -27,6 +28,7 @@ import { useEarlierSearch, useSearch, type EarlierResult, type SearchResult } fr
  * every visit), each opening a comparison with today's text; another the archive's notes, which are left out otherwise.
  */
 export default function SearchSheet() {
+  const { t } = useTranslation();
   const { searchQuery, searchMode, searchTag, recentPaths, setSearchQuery, setSearchMode, setSearchTag, setOverlay } = useEditor();
   const openNote = useOpenNote();
   const dialog = useDialog<HTMLDivElement>(() => setOverlay("none"));
@@ -45,10 +47,10 @@ export default function SearchSheet() {
   const search = useSearch(queriesOnly || textMode ? "" : text, searchMode, searchTag, withArchive);
   const tagged = useTaggedCount(listing ? searchTag : null);
   const type = (value: string) => {
-    const t = splitTagQuery(value);
-    if (t.tag && t.finished) {
-      setSearchTag(t.tag);
-      setSearchQuery(t.rest);
+    const split = splitTagQuery(value);
+    if (split.tag && split.finished) {
+      setSearchTag(split.tag);
+      setSearchQuery(split.rest);
     } else setSearchQuery(value);
   };
   const pick = (tag: string) => {
@@ -56,12 +58,12 @@ export default function SearchSheet() {
     setSearchQuery("");
   };
   const results = search.data?.results;
-  const hint = MODES.find((m) => m.mode === searchMode)!.hint;
+  const hint = t(`search.modes.${searchMode}.hint`);
   const [withEarlier, setWithEarlier] = useState(false);
   // The copy keeps no history: offline the switch stays, dimmed, and is kept for when the connection is back (§3a).
   const earlier = useEarlierSearch(search.settled, withEarlier && !offline);
   // Offline every search runs by words, so the heading says so; the chosen mode is kept for when the connection is back.
-  const searchedBy = offline ? "words" : searchMode;
+  const searchedBy = t(`search.sheet.by.${offline ? "words" : searchMode}`);
   const notSearched = useNotKeptHere(offline);
   const [comparing, setComparing] = useState<EarlierResult | null>(null);
 
@@ -72,35 +74,35 @@ export default function SearchSheet() {
   const openResult = (r: SearchResult) => open(r.path, r.address ? Number(r.startLine) : undefined);
 
   return (
-    <div ref={dialog} role="dialog" aria-modal="true" aria-label="Search" tabIndex={-1} className="k-sheet absolute inset-0 z-20 flex flex-col bg-bg">
+    <div ref={dialog} role="dialog" aria-modal="true" aria-label={t("common.search")} tabIndex={-1} className="k-sheet absolute inset-0 z-20 flex flex-col bg-bg">
       <header className="flex flex-none items-start gap-2 border-b border-line pt-3 pr-2 pb-3 pl-[1.375rem]">
         <div className="min-w-0 flex-1 pt-2">
           <h2 className="text-[1.0625rem] font-bold text-text">
             {textMode ? (
-              "Find and replace"
+              t("search.sheet.findAndReplace")
             ) : queriesOnly ? (
-              "Queries"
+              t("search.queries.label")
             ) : typing !== null ? (
-              "Tags"
+              t("search.tags.title")
             ) : listing ? (
-              tagged === null ? `Notes tagged #${searchTag}` : `${tagged === 1 ? "1 note" : `${tagged} notes`} tagged #${searchTag}`
+              tagged === null ? t("search.tags.notesTagged", { tag: searchTag }) : t("search.sheet.taggedCount", { count: tagged, tag: searchTag })
             ) : search.idle ? (
-              "Recent notes"
+              t("search.sheet.recent")
             ) : results ? (
               <>
-                {results.length === 1 ? "1 result" : `${results.length} results`} <span className="font-mono text-[0.75rem] font-normal text-accent-text">{searchedBy}</span>
+                {t("search.sheet.results", { count: results.length })} <span className="font-mono text-[0.75rem] font-normal text-accent-text">{searchedBy}</span>
               </>
             ) : (
               <>
-                Searching <span className="font-mono text-[0.75rem] font-normal text-accent-text">{searchedBy}</span>
+                {t("search.sheet.searching")} <span className="font-mono text-[0.75rem] font-normal text-accent-text">{searchedBy}</span>
               </>
             )}
           </h2>
-          <p className="text-[0.8125rem] text-muted">{queriesOnly && !textMode ? "Notes with type: query, and .base files." : hint}</p>
+          <p className="text-[0.8125rem] text-muted">{queriesOnly && !textMode ? t("search.sheet.queriesHint") : hint}</p>
         </div>
         <button
           type="button"
-          aria-label="Close search"
+          aria-label={t("search.sheet.close")}
           onClick={() => setOverlay("none")}
           className="flex size-11 flex-none items-center justify-center rounded-[10px] text-text-body focus-visible:outline-2 focus-visible:outline-accent"
         >
@@ -112,7 +114,7 @@ export default function SearchSheet() {
         <TextReplace chips={<ModeChips mode={searchMode} onChange={setSearchMode} />} onOpen={open} />
       ) : (
         <>
-          <section aria-label="Results" aria-busy={search.waiting} className="min-h-0 flex-1 overflow-y-auto px-[1.375rem] py-3">
+          <section aria-label={t("search.sheet.resultsLabel")} aria-busy={search.waiting} className="min-h-0 flex-1 overflow-y-auto px-[1.375rem] py-3">
             {queriesOnly && <QueryResults vaults={vaultNames ?? []} text={text} onOpen={(path) => open(path)} />}
             {!queriesOnly && searchTag !== null && <TagFilterChip tag={searchTag} onClear={() => setSearchTag(null)} />}
             {!queriesOnly && typing !== null && <TagList prefix={typing} onPick={pick} />}
@@ -122,7 +124,7 @@ export default function SearchSheet() {
               typing === null &&
               searchTag === null &&
               (recentPaths.length ? (
-                <ul aria-label="Recent notes" className="flex flex-col gap-2">
+                <ul aria-label={t("search.sheet.recent")} className="flex flex-col gap-2">
                   {recentPaths.map((p) => (
                     <li key={p}>
                       <button
@@ -137,7 +139,7 @@ export default function SearchSheet() {
                   ))}
                 </ul>
               ) : (
-                <p className="text-text-body">No notes opened yet. Type to search, or #tag to search the notes with a tag.</p>
+                <p className="text-text-body">{t("search.sheet.noneOpened")}</p>
               ))}
             {!queriesOnly && search.idle && typing === null && searchTag === null && <TagList onPick={pick} />}
             {search.error != null && <p role="alert" className="text-text-body">{errorText(search.error)}</p>}
@@ -146,10 +148,10 @@ export default function SearchSheet() {
                 {search.data!.notice && <p role="status" className="rounded-[10px] border border-line bg-surface-2 px-3 py-2 text-sm text-text">{search.data!.notice}</p>}
                 {results.length === 0 ? (
                   <div className="flex flex-col items-start gap-3">
-                    <p className="text-text-body">No notes found.</p>
+                    <p className="text-text-body">{t("search.sheet.noneFound")}</p>
                     {searchMode === "exact" && !offline && (
                       <button type="button" onClick={() => setSearchMode("meaning")} className={secondaryButtonClass}>
-                        Semantic search instead
+                        {t("search.sheet.semanticInstead")}
                       </button>
                     )}
                   </div>
@@ -162,17 +164,17 @@ export default function SearchSheet() {
                     ))}
                   </ul>
                 )}
-                {notSearched.length > 0 && <p className="text-sm text-muted">Not searched: {notSearched.join(", ")} (not kept on this device)</p>}
+                {notSearched.length > 0 && <p className="text-sm text-muted">{t("search.sheet.notSearched", { vaults: notSearched.join(", ") })}</p>}
               </div>
             )}
             {withEarlier && !offline && !search.idle && (
               <div className="mt-4 flex flex-col gap-2">
-                <h3 className="text-[0.9375rem] font-bold text-text">Earlier versions</h3>
+                <h3 className="text-[0.9375rem] font-bold text-text">{t("search.sheet.earlier")}</h3>
                 {earlier.isError && <p role="alert" className="text-text-body">{errorText(earlier.error)}</p>}
-                {earlier.isPending && <p className="text-sm text-muted">Searching earlier versions …</p>}
-                {earlier.data && earlier.data.length === 0 && <p className="text-sm text-text-body">No earlier versions found.</p>}
+                {earlier.isPending && <p className="text-sm text-muted">{t("search.sheet.searchingEarlier")}</p>}
+                {earlier.data && earlier.data.length === 0 && <p className="text-sm text-text-body">{t("search.sheet.noEarlier")}</p>}
                 {earlier.data && earlier.data.length > 0 && (
-                  <ul aria-label="Earlier versions" className="flex flex-col gap-2">
+                  <ul aria-label={t("search.sheet.earlier")} className="flex flex-col gap-2">
                     {earlier.data.map((r) => (
                       <li key={`${r.path}${r.version}${r.startLine}`}>
                         <button
@@ -184,7 +186,7 @@ export default function SearchSheet() {
                           <span className="truncate font-mono text-[0.75rem] text-dim">{crumbOf(r.path)}</span>
                           {r.snippet && <span className="line-clamp-2 text-[0.875rem] text-text-body">{r.snippet}</span>}
                           <span className="text-[0.75rem] text-muted">
-                            <span>Earlier version · {timeText(r.writtenAt)}</span> · by {writerText(r)}
+                            {t("search.sheet.earlierVersion", { at: timeText(r.writtenAt), by: writerText(r) })}
                           </span>
                         </button>
                       </li>
@@ -200,11 +202,11 @@ export default function SearchSheet() {
               <Search size={20} strokeWidth={1.9} aria-hidden className="flex-none text-muted" />
               <input
                 type="search"
-                aria-label="Search"
+                aria-label={t("common.search")}
                 data-autofocus
                 value={searchQuery}
                 onChange={(e) => type(e.target.value)}
-                placeholder={searchTag ? `Search the notes tagged #${searchTag}` : "Search your notes, or #tag"}
+                placeholder={searchTag ? t("search.sheet.placeholderTagged", { tag: searchTag }) : t("search.sheet.placeholder")}
                 autoComplete="off"
                 className="min-w-0 flex-1 bg-transparent text-[max(1rem,16px)] text-text outline-none placeholder:text-muted"
               />
@@ -217,20 +219,18 @@ export default function SearchSheet() {
                 onClick={() => setQueriesOnly((on) => !on)}
                 className={`min-h-9 rounded-full border px-3.5 text-[0.8125rem] focus-visible:outline-2 focus-visible:outline-accent ${queriesOnly ? "border-accent bg-accent/15 text-accent-text" : "border-line text-text-body"}`}
               >
-                Queries
+                {t("search.queries.label")}
               </button>
-              <Switch on={withEarlier} onToggle={() => setWithEarlier((on) => !on)} label="Include earlier versions" disabled={offline} />
-              <Switch on={withArchive} onToggle={() => setWithArchive((on) => !on)} label="Include archive" />
+              <Switch on={withEarlier} onToggle={() => setWithEarlier((on) => !on)} label={t("search.sheet.includeEarlier")} disabled={offline} />
+              <Switch on={withArchive} onToggle={() => setWithArchive((on) => !on)} label={t("search.sheet.includeArchive")} />
             </div>
           </div>
         </>
       )}
       {comparing && (
         <Sheet title={comparing.path.slice(comparing.path.lastIndexOf("/") + 1)} onClose={() => setComparing(null)}>
-          <p className="text-sm text-muted">
-            Earlier version · {timeText(comparing.writtenAt)} · by {writerText(comparing)}
-          </p>
-          <CompareVersions path={comparing.path} version={comparing.version} before={comparing.before} trashed={false} beforeLost={comparing.beforeLost} initial="now" versionLabel="This version" />
+          <p className="text-sm text-muted">{t("search.sheet.earlierVersion", { at: timeText(comparing.writtenAt), by: writerText(comparing) })}</p>
+          <CompareVersions path={comparing.path} version={comparing.version} before={comparing.before} trashed={false} beforeLost={comparing.beforeLost} initial="now" versionLabel={t("search.sheet.thisVersion")} />
         </Sheet>
       )}
     </div>

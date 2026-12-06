@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Adapted from chatsundere (apps/admin-client/src/routes/users/actions.tsx)
 import { useId, useState, type ReactNode } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "./form";
 import { PasswordField } from "./PasswordField";
 import { useDialog } from "../hooks/useDialog";
@@ -40,6 +41,7 @@ export default function ConfirmTyped({
   /** Rendered at the app's root, not inside the window that asked: drawn above windows (`z-[55]`). */
   onTop?: boolean;
 }) {
+  const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLFormElement>(onClose);
   const [typed, setTyped] = useState("");
@@ -64,12 +66,12 @@ export default function ConfirmTyped({
         <p className="text-text-body">{text}</p>
         {children}
         {password !== undefined && (
-          <PasswordField label="Your password" value={password} onChange={(v) => onPasswordChange?.(v)} autoComplete="current-password" />
+          <PasswordField label={t("components.confirmTyped.password")} value={password} onChange={(v) => onPasswordChange?.(v)} autoComplete="current-password" />
         )}
         {word !== undefined && (
           <div className="flex flex-col gap-1.5">
             <label htmlFor={`${id}-word`} className={labelClass}>
-              Type <span className="normal-case">{word}</span> to confirm
+              <Trans i18nKey="components.confirmTyped.typeWord" values={{ word }} components={{ word: <span className="normal-case" /> }} />
             </label>
             <input
               id={`${id}-word`}
@@ -86,7 +88,7 @@ export default function ConfirmTyped({
         {error && <FormError>{error}</FormError>}
         <div className="flex gap-3">
           <button type="button" onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button type="submit" disabled={!ready || pending} className={`${primaryButtonClass} flex-1`}>
             {action}

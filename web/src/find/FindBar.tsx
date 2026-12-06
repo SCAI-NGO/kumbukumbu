@@ -2,6 +2,7 @@
 import { CaseSensitive, ChevronDown, ChevronUp, Regex, WholeWord, X, type LucideIcon } from "lucide-react";
 import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import { topDialog } from "../hooks/useDialog";
 import { caretOf } from "../note/caretOf";
 import { apply } from "../note/textEdit";
@@ -80,6 +81,7 @@ export default function FindBar({
   replace: boolean;
   onClose(): void;
 }) {
+  const { t } = useTranslation();
   const id = useId();
   const side = useContext(PaneSide) ?? "left";
   const bar = useRef<HTMLDivElement>(null);
@@ -102,12 +104,12 @@ export default function FindBar({
   const replacementError = toggles.regex ? checkReplacement(replacement) : null;
   const found = useMemo(() => (pattern ? findAll(value, pattern, LIMIT) : []), [value, pattern]);
   const current = currentOf(found, from);
-  const status = !find || error ? "" : found.length === 0 ? "No matches" : `${current + 1} of ${found.length}${found.length === LIMIT ? "+" : ""}`;
+  const status = !find || error ? "" : found.length === 0 ? t("find.bar.noMatches") : t(found.length === LIMIT ? "find.bar.atOfMore" : "find.bar.atOf", { at: current + 1, total: found.length });
   const canReplace = !!pattern && !replacementError && found.length > 0;
 
   // The live region says the count once typing rests, not on every keystroke.
   const [announced, setAnnounced] = useState("");
-  const said = replaced === null ? status : `Replaced ${replaced}. ${status}`;
+  const said = replaced === null ? status : t("find.bar.replaced", { count: replaced, status });
   useEffect(() => {
     const timer = setTimeout(() => setAnnounced(said), ANNOUNCE_MS);
     return () => clearTimeout(timer);
@@ -232,14 +234,14 @@ export default function FindBar({
     <div
       ref={bar}
       role="search"
-      aria-label="Find in note"
+      aria-label={t("find.bar.label")}
       onKeyDown={onKeyDown}
       className="@container flex flex-none flex-col gap-1 border-b border-line bg-surface px-2 py-1.5"
     >
       {/* Narrow (a phone, a split pane): the find field on a row of its own, the buttons on the next. */}
       <div className="flex flex-wrap items-center gap-1 @xl:flex-nowrap">
         <label htmlFor={`${id}-find`} className="sr-only">
-          Find
+          {t("find.bar.find")}
         </label>
         <input
           ref={field}
@@ -253,7 +255,7 @@ export default function FindBar({
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-error` : undefined}
           aria-keyshortcuts="Enter Shift+Enter F3 Shift+F3"
-          placeholder="Find"
+          placeholder={t("find.bar.find")}
           autoComplete="off"
           autoCapitalize="none"
           autoCorrect="off"
@@ -264,13 +266,13 @@ export default function FindBar({
         <span data-testid="find-count" aria-hidden className="min-w-0 flex-1 truncate text-center font-mono text-[0.75rem] text-muted @xl:min-w-[5.5rem] @xl:flex-none">
           {status}
         </span>
-        <span role="status" aria-label="Matches" className="sr-only">
+        <span role="status" aria-label={t("find.bar.matches")} className="sr-only">
           {announced}
         </span>
         <button
           type="button"
-          aria-label="Previous match"
-          title={`Previous match (${labelOf("find-previous")})`}
+          aria-label={t("find.bar.previous")}
+          title={t("find.bar.withKeys", { name: t("find.bar.previous"), keys: labelOf("find-previous") })}
           disabled={!found.length}
           onClick={() => step(-1)}
           className={iconClass}
@@ -279,18 +281,18 @@ export default function FindBar({
         </button>
         <button
           type="button"
-          aria-label="Next match"
-          title={`Next match (${labelOf("find-next")})`}
+          aria-label={t("find.bar.next")}
+          title={t("find.bar.withKeys", { name: t("find.bar.next"), keys: labelOf("find-next") })}
           disabled={!found.length}
           onClick={() => step(1)}
           className={iconClass}
         >
           <ChevronDown size={20} aria-hidden />
         </button>
-        <Toggle name="Match case" icon={CaseSensitive} on={toggles.matchCase} onClick={() => setToggle("matchCase")} />
-        <Toggle name="Whole word" icon={WholeWord} on={toggles.word} onClick={() => setToggle("word")} />
-        <Toggle name="Regular expression" icon={Regex} on={toggles.regex} onClick={() => setToggle("regex")} />
-        <button type="button" aria-label="Close find" title="Close find (Esc)" onClick={close} className={`${iconClass} ml-auto`}>
+        <Toggle name={t("find.bar.matchCase")} icon={CaseSensitive} on={toggles.matchCase} onClick={() => setToggle("matchCase")} />
+        <Toggle name={t("find.bar.wholeWord")} icon={WholeWord} on={toggles.word} onClick={() => setToggle("word")} />
+        <Toggle name={t("find.bar.regex")} icon={Regex} on={toggles.regex} onClick={() => setToggle("regex")} />
+        <button type="button" aria-label={t("find.bar.close")} title={t("find.bar.withKeys", { name: t("find.bar.close"), keys: "Esc" })} onClick={close} className={`${iconClass} ml-auto`}>
           <X size={20} aria-hidden />
         </button>
       </div>
@@ -302,7 +304,7 @@ export default function FindBar({
       {replacing && (
         <div className="flex flex-wrap items-center gap-1">
           <label htmlFor={`${id}-replace`} className="sr-only">
-            Replace with
+            {t("find.bar.replaceWith")}
           </label>
           <input
             id={`${id}-replace`}
@@ -310,7 +312,7 @@ export default function FindBar({
             onChange={(e) => setReplacement(e.target.value)}
             aria-invalid={replacementError ? true : undefined}
             aria-describedby={replacementError ? `${id}-replace-error` : undefined}
-            placeholder="Replace with"
+            placeholder={t("find.bar.replaceWith")}
             autoComplete="off"
             autoCapitalize="none"
             autoCorrect="off"
@@ -318,10 +320,10 @@ export default function FindBar({
             className={`${fieldClass} min-w-40`}
           />
           <button type="button" disabled={!canReplace} onClick={replaceOne} className={textButtonClass}>
-            Replace
+            {t("find.bar.replace")}
           </button>
           <button type="button" disabled={!canReplace} onClick={replaceEvery} className={textButtonClass}>
-            Replace all
+            {t("find.bar.replaceAll")}
           </button>
         </div>
       )}
