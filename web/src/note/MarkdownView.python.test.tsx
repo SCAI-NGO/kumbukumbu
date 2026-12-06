@@ -66,6 +66,22 @@ describe("python blocks in the note view", () => {
     expect(second).not.toHaveAttribute("data-changed");
   });
 
+  it("frames a kept output under its block with its run's time, the end marker hidden", () => {
+    const kept = ["```python", "a = 1", "```", "", "```output", "1", "```", "", "| n |", "| --- |", "| 1 |", "", "<!-- end of output, ran 2026-12-06T23:05:41Z -->", "", "Mine", ""].join("\n");
+    show(kept);
+    expect(blocks.seen[0]).toMatchObject({ kept: true });
+    const frame = screen.getByRole("group", { name: "Kept output" });
+    expect(frame).toHaveTextContent(/^Kept output · ran \d{1,2} Dec 2026, \d\d:\d\d1 ?n ?1$/);
+    expect(frame).toHaveAttribute("data-line", "5");
+    expect(document.body).not.toHaveTextContent("end of output");
+    expect(screen.getByText("Mine")).toBeInTheDocument();
+  });
+
+  it("a block without kept output isn't joined to anything", () => {
+    show(note);
+    expect(blocks.seen[0]).toMatchObject({ kept: false });
+  });
+
   it("can't be written to without write rights", () => {
     show(note, { writable: false });
     expect(blocks.seen[0]).toMatchObject({ canWrite: false });
