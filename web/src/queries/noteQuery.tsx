@@ -4,6 +4,7 @@ import { Properties } from "eidolon-core/query/properties";
 import { Query, type QueryParam } from "eidolon-core/query/query";
 import type { Value } from "eidolon-core/query/value";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import type { ChartSettings } from "../note/blocks/chartSettings";
 import BaseBlock from "./BaseBlock";
 import { blockYaml } from "./edit/baseYaml";
@@ -114,6 +115,7 @@ function useSeen<T extends Element>() {
  * arguments; Copy as command copies the agents' call (G8).
  */
 export function NoteBaseBlock({ index, offset }: { index: number; offset: number | null }) {
+  const { t } = useTranslation();
   const nq = useNoteQuery()!;
   const { ref, seen } = useSeen<HTMLDivElement>();
   const { shape, form } = nq;
@@ -130,7 +132,7 @@ export function NoteBaseBlock({ index, offset }: { index: number; offset: number
       {index === 0 && shape.isQuery && shape.params.length > 0 && (
         <>
           <ParamForm params={shape.params} values={form.values} errors={form.errors} highlight={form.highlight} onChange={form.onChange} onLeave={form.onLeave} />
-          {form.ignored.length > 0 && <p className="-mt-1 mb-2 text-[0.8125rem] text-muted">Ignored from the link: {form.ignored.join(", ")}</p>}
+          {form.ignored.length > 0 && <p className="-mt-1 mb-2 text-[0.8125rem] text-muted">{t("queries.note.ignored", { names: form.ignored.join(", ") })}</p>}
         </>
       )}
       {seen ? (

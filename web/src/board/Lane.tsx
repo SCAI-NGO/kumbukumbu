@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ChevronLeft, Ellipsis, Pencil } from "lucide-react";
 import { useState, type DragEvent, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import type { BoardColumn } from "../api/board";
 import { FormError } from "../components/form";
 import { Menu } from "../components/Menu";
+import { formatLocale } from "../i18n/i18n";
 import AddCard from "./AddCard";
-
-const cardsText = (n: number) => (n === 1 ? "1 card" : `${n} cards`);
 
 /**
  * One column of the board: a full screen wide below the laptop breakpoint (the lanes snap one per screen), a fixed
@@ -28,6 +28,7 @@ export default function Lane(props: {
   problem: string | null;
 }) {
   const { id, column, vault, children, readOnly, onRename, onDrop, problem } = props;
+  const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const collapsed = column.archivable && !expanded;
   const count = column.cards.length;
@@ -51,7 +52,7 @@ export default function Lane(props: {
         <button
           type="button"
           aria-expanded={false}
-          aria-label={`Show ${column.name}, ${cardsText(count)}`}
+          aria-label={t("board.lane.show", { column: column.name, count, n: count.toLocaleString(formatLocale()) })}
           onClick={() => setExpanded(true)}
           {...drop}
           className="hidden h-full flex-col items-center gap-2 rounded-[12px] border border-line bg-surface py-3 text-text-body focus-visible:outline-2 focus-visible:outline-accent lg:flex"
@@ -67,13 +68,13 @@ export default function Lane(props: {
           </h2>
           <span className="font-mono text-[0.75rem] text-dim">
             {count}
-            <span className="sr-only">{count === 1 ? " card" : " cards"}</span>
+            <span className="sr-only">{t("board.lane.cards", { count })}</span>
           </span>
           {column.archivable && expanded && (
             <button
               type="button"
               aria-expanded
-              aria-label={`Hide ${column.name}`}
+              aria-label={t("board.lane.hide", { column: column.name })}
               onClick={() => setExpanded(false)}
               className="hidden size-11 items-center justify-center rounded-[8px] text-muted focus-visible:outline-2 focus-visible:outline-accent lg:flex"
             >
@@ -82,16 +83,16 @@ export default function Lane(props: {
           )}
           {!readOnly && (
             <Menu
-              label={`Column actions for ${column.name}`}
+              label={t("board.lane.actions", { column: column.name })}
               placement="below"
               className="flex size-11 items-center justify-center rounded-[8px] text-muted focus-visible:outline-2 focus-visible:outline-accent"
-              items={[{ label: "Rename…", icon: Pencil, onSelect: onRename }]}
+              items={[{ label: t("board.lane.rename"), icon: Pencil, onSelect: onRename }]}
             >
               <Ellipsis size={18} aria-hidden />
             </Menu>
           )}
         </div>
-        {column.needsReason && <p className="flex-none text-sm text-muted">A card moved here takes a reason.</p>}
+        {column.needsReason && <p className="flex-none text-sm text-muted">{t("board.lane.needsReason")}</p>}
         {problem && <FormError>{problem}</FormError>}
         <ul aria-label={column.name} {...drop} className="flex min-h-24 flex-col gap-2 overflow-y-auto pb-2">
           {children}

@@ -1,23 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { FileArchive } from "lucide-react";
 import { useEffect, useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { errorText } from "../api/error-text";
 import { useVaults } from "../api/notes";
 import { FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { useDialog } from "../hooks/useDialog";
+import { formatLocale } from "../i18n/i18n";
 import { useHoldUpdates } from "../update/apply";
 import { SkippedList } from "../upload/UploadSheet";
 import { ImportTooLarge, readImport, vaultKey, type ImportVault } from "./readImport";
-import { planImport, runImport, serverImportApi, summaryText, type Choice, type ImportApi, type ImportSummary, type VaultPlan } from "./runImport";
+import { planImport, runImport, serverImportApi, SIGNED_OUT, summaryText, type Choice, type ImportApi, type ImportSummary, type VaultPlan } from "./runImport";
 
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const number = (n: number) => n.toLocaleString(formatLocale());
+const notesText = (t: TFunction, n: number) => t("data.import.notes", { count: n, n: number(n) });
+const filesText = (t: TFunction, n: number) => t("data.import.files", { count: n, n: number(n) });
 
 /** "2 notes", "1 file", "2 notes and 1 file": of paths below a vault. */
-function itemsText(paths: string[]) {
+function itemsText(t: TFunction, paths: string[]) {
   const files = paths.filter((p) => !p.endsWith(".md")).length;
   const notes = paths.length - files;
-  return files === 0 ? count(notes, "note", "notes") : notes === 0 ? count(files, "file", "files") : `${count(notes, "note", "notes")} and ${count(files, "file", "files")}`;
+  return files === 0 ? notesText(t, notes) : notes === 0 ? filesText(t, files) : t("data.import.notesAndFiles", { notes: notesText(t, notes), files: filesText(t, files) });
 }
 
 type View =
@@ -38,6 +43,7 @@ const touched = [["vaults"], ["tree"], ["search"], ["note"], ["links"], ["backli
  * the one question about its differing notes comes first, then the batches run.
  */
 export default function ImportDialog({ onClose, example, importApi = serverImportApi }: { onClose(): void; example?: string; importApi?: ImportApi }) {
+  const { t } = useTranslation();
   const id = useId();
   const queryClient = useQueryClient();
   const vaults = useVaults();
@@ -62,9 +68,14 @@ export default function ImportDialog({ onClose, example, importApi = serverImpor
   /** Why a vault of the ZIP can't be imported into its namesake, or null. */
   const blocker = (name: string) => {
     const vault = mine(name);
-    return vault?.pending ? "Being re-encrypted" : vault && !vault.canWrite ? "Read only" : null;
+    return vault?.pending ? t("data.import.reencrypting") : vault && !vault.canWrite ? t("data.import.readOnly") : null;
   };
   const blocked = (name: string) => blocker(name) !== null;
+  /** "3 notes, 1 file · exists: merge or skip": what a vault of the ZIP holds, and whether it meets one of the user's. */
+  const countsOf = (v: ImportVault) => {
+    const counts = v.files.length ? t("data.import.vaultNotesFiles", { notes: notesText(t, v.notes.length), files: filesText(t, v.files.length) }) : notesText(t, v.notes.length);
+    return mine(v.name) ? t("data.import.exists", { counts }) : counts;
+  };
 
   // "Add example vault…": the ZIP the app ships (vite.config.ts), through the same preview and import as a chosen one.
   useEffect(() => {
@@ -77,7 +88,7 @@ export default function ImportDialog({ onClose, example, importApi = serverImpor
         if (!response.ok) throw new Error(String(response.status));
         read = await readImport(await response.blob(), "example.zip");
       } catch {
-        if (live) setView({ kind: "pick", error: "The example vault couldn't be loaded. Try again when you're online." });
+        if (live) setView({ kind: "pick", error: t("data.import.exampleFailed") });
         return;
       }
       if (live) setView({ kind: "preview", vaults: read });
@@ -94,11 +105,11 @@ export default function ImportDialog({ onClose, example, importApi = serverImpor
     try {
       read = await readImport(file, file.name);
     } catch (err) {
-      setView({ kind: "pick", error: err instanceof ImportTooLarge ? err.message : "This file isn't a ZIP, or it is damaged. Choose another." });
+      setView({ kind: "pick", error: t(err instanceof ImportTooLarge ? "data.import.tooLarge" : "data.import.notAZip") });
       return;
     }
     if (read.length === 0) {
-      setView({ kind: "pick", error: "This ZIP has no folders or notes to import." });
+      setView({ kind: "pick", error: t("data.import.empty") });
       return;
     }
     setUnticked(new Set());
@@ -151,51 +162,45 @@ export default function ImportDialog({ onClose, example, importApi = serverImpor
         className="flex max-h-full w-full max-w-md flex-col gap-4 overflow-y-auto rounded-[14px] border border-line bg-surface-2 p-5"
       >
         <h2 id={`${id}-title`} className="text-lg font-bold text-text">
-          {example ? "Add example vault" : "Import vaults"}
+          {example ? t("data.import.titleExample") : t("data.import.title")}
         </h2>
 
         {view.kind === "pick" && example && (
           <>
             {view.error && <FormError>{view.error}</FormError>}
             <button type="button" data-autofocus onClick={close} className={secondaryButtonClass}>
-              Close
+              {t("common.close")}
             </button>
           </>
         )}
 
         {view.kind === "pick" && !example && (
           <>
-            <p className="text-text-body">
-              A ZIP such as Kumbu²'s export: each top-level folder becomes a vault. A ZIP of one Obsidian vault becomes one vault, named after the file.
-              History, trash and checkpoints aren't carried; Markdown notes and every other file up to 15 MB are imported (upload a larger file on its
-              own).
-            </p>
+            <p className="text-text-body">{t("data.import.intro")}</p>
             {view.error && <FormError>{view.error}</FormError>}
             <label
               className={`${secondaryButtonClass} flex cursor-pointer items-center justify-center gap-2 focus-within:outline-2 focus-within:outline-accent`}
             >
-              <input type="file" accept=".zip,application/zip" aria-label="Choose a ZIP" className="sr-only" onChange={(e) => void pick(e.target.files?.[0])} />
+              <input type="file" accept=".zip,application/zip" aria-label={t("data.import.choose")} className="sr-only" onChange={(e) => void pick(e.target.files?.[0])} />
               <FileArchive size={18} aria-hidden className="text-muted" />
-              Choose a ZIP
+              {t("data.import.choose")}
             </label>
             <button type="button" onClick={close} className={secondaryButtonClass}>
-              Cancel
+              {t("common.cancel")}
             </button>
           </>
         )}
 
         {view.kind === "reading" && (
           <p role="status" className="text-text-body">
-            {example ? "Loading the example vault …" : "Reading the ZIP …"}
+            {example ? t("data.import.loadingExample") : t("data.import.reading")}
           </p>
         )}
 
         {view.kind === "preview" && (
           <>
             <p className="text-text-body">
-              {example
-                ? "Campy Data Science, a lab notebook in two experiments: a named source, Python in notes, tables with formulas, charts and queries. Start with its note Welcome. If you have it already, it is merged into."
-                : "Tick the vaults to import. A vault you have already is merged into; untick it to skip it."}
+              {example ? t("data.import.example") : t("data.import.tick")}
             </p>
             {view.error && <FormError>{view.error}</FormError>}
             {vaults.isError && <FormError>{errorText(vaults.error)}</FormError>}
@@ -218,8 +223,7 @@ export default function ImportDialog({ onClose, example, importApi = serverImpor
                     />
                     <span className="min-w-0 flex-1 break-words text-text">{v.name}</span>
                     <span className="shrink-0 text-sm text-muted">
-                      {blocker(v.name) ??
-                        `${count(v.notes.length, "note", "notes")}${v.files.length ? `, ${count(v.files.length, "file", "files")}` : ""}${mine(v.name) ? " · exists: merge or skip" : ""}`}
+                      {blocker(v.name) ?? countsOf(v)}
                     </span>
                   </label>
                 </li>
@@ -228,7 +232,7 @@ export default function ImportDialog({ onClose, example, importApi = serverImpor
             <SkippedList skipped={view.vaults.flatMap((v) => v.skipped.map((s) => ({ path: `${v.name}/${s.path}`, reason: s.reason })))} />
             <div className="flex gap-3">
               <button type="button" onClick={close} className={`${secondaryButtonClass} flex-1`}>
-                Cancel
+                {t("common.cancel")}
               </button>
               <button
                 type="button"
@@ -237,7 +241,7 @@ export default function ImportDialog({ onClose, example, importApi = serverImpor
                 onClick={() => void check(view.vaults)}
                 className={`${primaryButtonClass} flex-1`}
               >
-                Import
+                {t("data.import.submit")}
               </button>
             </div>
           </>
@@ -245,26 +249,26 @@ export default function ImportDialog({ onClose, example, importApi = serverImpor
 
         {view.kind === "checking" && (
           <p role="status" className="text-text-body">
-            Comparing with your vaults …
+            {t("data.import.comparing")}
           </p>
         )}
 
         {view.kind === "ask" && (
           <>
             <p className="text-text">
-              {`${itemsText(view.asking[0].differing)} in ${view.asking[0].target} ${view.asking[0].differing.length === 1 ? "differs" : "differ"} from the ZIP.`}
+              {t("data.import.differ", { count: view.asking[0].differing.length, items: itemsText(t, view.asking[0].differing), vault: view.asking[0].target })}
             </p>
-            <p className="text-text-body">Replace all with the ZIP's (the history keeps the old versions), or skip all and keep yours. Nothing is written yet.</p>
+            <p className="text-text-body">{t("data.import.askHint")}</p>
             <div className="flex flex-wrap gap-3">
               <button type="button" onClick={close} className={`${secondaryButtonClass} flex-1`}>
-                Cancel
+                {t("common.cancel")}
               </button>
               {/* The focus is on the choice that can't overwrite anything. */}
               <button type="button" data-autofocus onClick={() => answer(view, "skip")} className={`${secondaryButtonClass} flex-1`}>
-                Skip all
+                {t("data.import.skipAll")}
               </button>
               <button type="button" onClick={() => answer(view, "replace")} className={`${primaryButtonClass} flex-1`}>
-                Replace all
+                {t("data.import.replaceAll")}
               </button>
             </div>
           </>
@@ -272,10 +276,10 @@ export default function ImportDialog({ onClose, example, importApi = serverImpor
 
         {view.kind === "running" && (
           <div role="status" className="flex flex-col gap-2">
-            <p className="text-text">{view.files ? `${view.done} of ${view.total} notes and files` : `${view.done} of ${count(view.total, "note", "notes")}`}</p>
+            <p className="text-text">{view.files ? t("data.import.progressFiles", { done: number(view.done), total: number(view.total) }) : t("data.import.progressNotes", { done: number(view.done), notes: notesText(t, view.total) })}</p>
             <div
               role="progressbar"
-              aria-label="Import progress"
+              aria-label={t("data.import.progress")}
               aria-valuemin={0}
               aria-valuemax={view.total}
               aria-valuenow={view.done}
@@ -292,23 +296,23 @@ export default function ImportDialog({ onClose, example, importApi = serverImpor
               {summaryText(view.summary)}
             </p>
             {view.summary.unchanged > 0 && (
-              <p className="text-text-body">{`${count(view.summary.unchanged, view.files ? "note or file was" : "note was", view.files ? "notes and files were" : "notes were")} there already, as ${view.summary.unchanged === 1 ? "it is" : "they are"}.`}</p>
+              <p className="text-text-body">{t(view.files ? "data.import.unchangedFiles" : "data.import.unchanged", { count: view.summary.unchanged, n: number(view.summary.unchanged) })}</p>
             )}
             {view.summary.failed.length > 0 && (
-              <ul aria-label="Failed vaults" className="flex flex-col gap-1.5">
+              <ul aria-label={t("data.import.failed")} className="flex flex-col gap-1.5">
                 {view.summary.failed.map((f) => (
                   <li key={f.vault} className="flex flex-col">
                     <span className="text-text">
-                      {f.written > 0 ? `${f.vault} (${count(f.written, view.files ? "note or file" : "note", view.files ? "notes and files" : "notes")} written before it stopped)` : f.vault}
+                      {f.written > 0 ? t(view.files ? "data.import.writtenBeforeFiles" : "data.import.writtenBefore", { vault: f.vault, count: f.written, n: number(f.written) }) : f.vault}
                     </span>
-                    <span className="text-sm text-muted">{f.reason}</span>
+                    <span className="text-sm text-muted">{f.reason === SIGNED_OUT ? t("data.import.signedOut") : f.reason}</span>
                   </li>
                 ))}
               </ul>
             )}
             <SkippedList skipped={view.summary.skipped} />
             <button type="button" data-autofocus onClick={close} className={primaryButtonClass}>
-              Done
+              {t("common.done")}
             </button>
           </>
         )}

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useId, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
-  changedLine, confirmAnswer, confirmQuestion, scopeLine, semanticLine, typeName, UI_TYPES, uiTypeOf, usageLine,
+  changedLine, confirmAnswer, confirmQuestion, scopeLine, semanticLine, typeName, UI_TYPES, uiTypeOf, usageLine, withArticle,
   type UiType, type VaultProperty,
 } from "./vaultProperties";
 
@@ -25,6 +26,7 @@ export default function PropertyTypeMenu({
   onClose(): void;
   id?: string;
 }) {
+  const { t } = useTranslation();
   const current = uiTypeOf(p);
   const [proposed, setProposed] = useState<UiType | null>(null);
   const [said, setSaid] = useState<{ done: string } | { failed: string } | null>(null);
@@ -67,24 +69,24 @@ export default function PropertyTypeMenu({
       className="my-1 mb-2.5 flex max-w-[32.5rem] flex-col gap-2 rounded-[10px] border border-line bg-surface-2 px-3 py-2.5 font-sans"
     >
       <p className="flex flex-wrap items-baseline gap-2">
-        <span className="text-[0.75rem] font-bold tracking-[.06em] text-muted uppercase">Type</span>
+        <span className="text-[0.75rem] font-bold tracking-[.06em] text-muted uppercase">{t("queries.typeMenu.type")}</span>
         <span className="text-[0.78125rem] text-muted">{scopeLine(p)}</span>
       </p>
       {current === null && p.guess !== null && (
         <p className="flex flex-wrap items-center gap-2.5 text-[0.84375rem] text-text-body">
-          <span>Not set · looks like {p.guess === "multitext" ? "a list" : `a ${typeName(p.guess)}`}</span>
+          <span>{t("queries.typeMenu.looksLike", { type: withArticle(p.guess) })}</span>
           {mayChange && (
             <button type="button" onClick={() => propose(p.guess!)} className={`${button} bg-accent font-bold text-on-accent`}>
-              Set as {typeName(p.guess)}
+              {t("queries.typeMenu.setAs", { type: typeName(p.guess) })}
             </button>
           )}
         </p>
       )}
       <fieldset ref={group} className="flex flex-wrap gap-1.5">
-        <legend className="sr-only">Type of {p.name}</legend>
+        <legend className="sr-only">{t("queries.typeMenu.typeOf", { name: p.name })}</legend>
         {/* The fieldset's legend names the group for the reader, the radiogroup role for the tests and tools that ask for it. */}
-        <div role="radiogroup" aria-label={`Type of ${p.name}`} className="contents">
-          {UI_TYPES.map(({ type, label }) => {
+        <div role="radiogroup" aria-label={t("queries.typeMenu.typeOf", { name: p.name })} className="contents">
+          {UI_TYPES.map(({ type }) => {
             const checked = (proposed ?? current) === type;
             return (
               <label
@@ -94,7 +96,7 @@ export default function PropertyTypeMenu({
                 } ${mayChange ? "" : "cursor-default opacity-70"}`}
               >
                 <input type="radio" name={name} value={type} checked={checked} disabled={!mayChange} onChange={() => propose(type)} className="sr-only" />
-                {label}
+                {t(`queries.types.label.${type}`)}
               </label>
             );
           })}
@@ -107,10 +109,10 @@ export default function PropertyTypeMenu({
           <p className="text-[0.8125rem] text-text-body">{confirmAnswer(p, proposed)}</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={busy} onClick={() => void apply()} className={`${button} bg-accent font-bold text-on-accent`}>
-              Change type
+              {t("queries.overview.changeType")}
             </button>
             <button type="button" onClick={() => setProposed(null)} className={`${button} border border-line text-text`}>
-              Cancel
+              {t("common.cancel")}
             </button>
           </div>
         </div>

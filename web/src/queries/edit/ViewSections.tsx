@@ -2,8 +2,10 @@
 // The dialog's Columns, Order and Limit sections for one view (spec 5.5, C2, C3): the columns in their order, the sort
 // and the group with directions in words, and how many rows the view shows.
 import type { PropertyType } from "eidolon-core/query/propertyTypes";
+import type { TFunction } from "i18next";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { secondaryButtonClass } from "../../components/form";
 import type { Direction, SortKey, ViewDraft } from "./views";
 
@@ -12,11 +14,11 @@ const iconButton = "flex size-9 flex-none items-center justify-center rounded-[8
 const heading = "text-base font-semibold text-text";
 
 /** The directions in words, by the column's type (C3). */
-export function directionWords(type: PropertyType | null): Record<Direction, string> {
-  if (type === "date" || type === "datetime") return { ASC: "earliest first", DESC: "latest first" };
-  if (type === "number") return { ASC: "smallest first", DESC: "largest first" };
-  if (type === "checkbox") return { ASC: "unticked first", DESC: "ticked first" };
-  return { ASC: "A to Z", DESC: "Z to A" };
+export function directionWords(type: PropertyType | null, t: TFunction): Record<Direction, string> {
+  if (type === "date" || type === "datetime") return { ASC: t("queries.views.earliestFirst"), DESC: t("queries.views.latestFirst") };
+  if (type === "number") return { ASC: t("queries.views.smallestFirst"), DESC: t("queries.views.largestFirst") };
+  if (type === "checkbox") return { ASC: t("queries.views.untickedFirst"), DESC: t("queries.views.tickedFirst") };
+  return { ASC: t("queries.views.aToZ"), DESC: t("queries.views.zToA") };
 }
 
 // `note.status` and `status` name the same property; a type is looked up by the bare name.
@@ -34,6 +36,7 @@ export default function ViewSections({
   typeOf(property: string): PropertyType | null;
   onChange(view: ViewDraft): void;
 }) {
+  const { t } = useTranslation();
   const id = useId();
   const [adding, setAdding] = useState("");
   const moved = useRef<{ column: string; up: boolean } | null>(null);
@@ -61,22 +64,22 @@ export default function ViewSections({
   // The columns first, then anything else the base could sort or group by.
   const sortable = [...new Set([...columns, ...candidates])];
   const sortKey = view.sort[0] ?? null;
-  const words = (k: SortKey | null) => directionWords(k ? typeOf(bare(k.property)) : null);
+  const words = (k: SortKey | null) => directionWords(k ? typeOf(bare(k.property)) : null, t);
 
   return (
     <>
       <section aria-labelledby={`${id}-columns`} className="flex flex-col gap-2">
         <h3 id={`${id}-columns`} className={heading}>
-          Columns
+          {t("queries.views.columns")}
         </h3>
-        {columns.length === 0 && <p className="text-muted">The view shows its default columns. Add one to choose them.</p>}
-        <ol aria-label="Columns" className="flex flex-col gap-1">
+        {columns.length === 0 && <p className="text-muted">{t("queries.views.defaultColumns")}</p>}
+        <ol aria-label={t("queries.views.columns")} className="flex flex-col gap-1">
           {columns.map((c, i) => (
             <li key={c} className="flex items-center gap-1">
               <span className="min-w-0 flex-1 truncate font-mono text-[0.8125rem] text-text">{c}</span>
               <button
                 type="button"
-                aria-label={`Move ${c} up`}
+                aria-label={t("queries.views.moveUp", { column: c })}
                 disabled={i === 0}
                 ref={(el) => {
                   if (el && moved.current?.column === c && keepsFocus(i, true)) el.focus();
@@ -88,7 +91,7 @@ export default function ViewSections({
               </button>
               <button
                 type="button"
-                aria-label={`Move ${c} down`}
+                aria-label={t("queries.views.moveDown", { column: c })}
                 disabled={i === columns.length - 1}
                 ref={(el) => {
                   if (el && moved.current?.column === c && keepsFocus(i, false)) el.focus();
@@ -98,7 +101,7 @@ export default function ViewSections({
               >
                 <ArrowDown size={16} aria-hidden />
               </button>
-              <button type="button" aria-label={`Remove ${c}`} onClick={() => set({ order: columns.filter((x) => x !== c) })} className={iconButton}>
+              <button type="button" aria-label={t("queries.views.remove", { column: c })} onClick={() => set({ order: columns.filter((x) => x !== c) })} className={iconButton}>
                 <X size={16} aria-hidden />
               </button>
             </li>
@@ -106,7 +109,7 @@ export default function ViewSections({
         </ol>
         <div className="flex flex-wrap items-center gap-2">
           <input
-            aria-label="Column to add"
+            aria-label={t("queries.views.columnToAdd")}
             list={`${id}-candidates`}
             value={adding}
             onChange={(e) => setAdding(e.target.value)}
@@ -123,24 +126,24 @@ export default function ViewSections({
             ))}
           </datalist>
           <button type="button" onClick={add} className={`${secondaryButtonClass} inline-flex w-auto items-center gap-1.5`}>
-            <Plus size={16} aria-hidden /> Add column
+            <Plus size={16} aria-hidden /> {t("queries.views.addColumn")}
           </button>
         </div>
       </section>
 
       <section aria-labelledby={`${id}-order`} className="flex flex-col gap-2">
         <h3 id={`${id}-order`} className={heading}>
-          Order
+          {t("queries.views.order")}
         </h3>
         <p className="flex flex-wrap items-center gap-2 text-text">
-          <span>Sort by</span>
+          <span>{t("queries.views.sortBy")}</span>
           <select
-            aria-label="Sort by"
+            aria-label={t("queries.views.sortBy")}
             value={sortKey?.property ?? ""}
             onChange={(e) => set({ sort: e.target.value === "" ? [] : [{ property: e.target.value, direction: sortKey?.direction ?? "ASC" }, ...view.sort.slice(1)] })}
             className={fieldClass}
           >
-            <option value="">as found</option>
+            <option value="">{t("queries.views.asFound")}</option>
             {[...new Set([...(sortKey ? [sortKey.property] : []), ...sortable])].map((c) => (
               <option key={c} value={c}>
                 {c}
@@ -148,22 +151,22 @@ export default function ViewSections({
             ))}
           </select>
           {sortKey && (
-            <select aria-label="Sort direction" value={sortKey.direction} onChange={(e) => set({ sort: [{ ...sortKey, direction: e.target.value as Direction }, ...view.sort.slice(1)] })} className={fieldClass}>
+            <select aria-label={t("queries.views.sortDirection")} value={sortKey.direction} onChange={(e) => set({ sort: [{ ...sortKey, direction: e.target.value as Direction }, ...view.sort.slice(1)] })} className={fieldClass}>
               <option value="ASC">{words(sortKey).ASC}</option>
               <option value="DESC">{words(sortKey).DESC}</option>
             </select>
           )}
         </p>
-        {view.sort.length > 1 && <p className="text-sm text-muted">{`Then by ${view.sort.slice(1).map((k) => k.property).join(", ")}, as written.`}</p>}
+        {view.sort.length > 1 && <p className="text-sm text-muted">{t("queries.views.thenBy", { columns: view.sort.slice(1).map((k) => k.property).join(", ") })}</p>}
         <p className="flex flex-wrap items-center gap-2 text-text">
-          <span>Group by</span>
+          <span>{t("queries.views.groupBy")}</span>
           <select
-            aria-label="Group by"
+            aria-label={t("queries.views.groupBy")}
             value={view.groupBy?.property ?? ""}
             onChange={(e) => set({ groupBy: e.target.value === "" ? null : { property: e.target.value, direction: view.groupBy?.direction ?? "ASC" } })}
             className={fieldClass}
           >
-            <option value="">nothing</option>
+            <option value="">{t("queries.views.nothing")}</option>
             {[...new Set([...(view.groupBy ? [view.groupBy.property] : []), ...sortable])].map((c) => (
               <option key={c} value={c}>
                 {c}
@@ -171,7 +174,7 @@ export default function ViewSections({
             ))}
           </select>
           {view.groupBy && (
-            <select aria-label="Group direction" value={view.groupBy.direction} onChange={(e) => set({ groupBy: { ...view.groupBy!, direction: e.target.value as Direction } })} className={fieldClass}>
+            <select aria-label={t("queries.views.groupDirection")} value={view.groupBy.direction} onChange={(e) => set({ groupBy: { ...view.groupBy!, direction: e.target.value as Direction } })} className={fieldClass}>
               <option value="ASC">{words(view.groupBy).ASC}</option>
               <option value="DESC">{words(view.groupBy).DESC}</option>
             </select>
@@ -181,15 +184,15 @@ export default function ViewSections({
 
       <section aria-labelledby={`${id}-limit`} className="flex flex-col gap-2">
         <h3 id={`${id}-limit`} className={heading}>
-          Limit
+          {t("queries.views.limit")}
         </h3>
         <p className="flex flex-wrap items-center gap-2 text-text">
-          <label htmlFor={`${id}-limit-field`}>Show at most</label>
+          <label htmlFor={`${id}-limit-field`}>{t("queries.views.showAtMost")}</label>
           <input
             id={`${id}-limit-field`}
             inputMode="numeric"
             value={view.limit === null ? "" : String(view.limit)}
-            placeholder="all"
+            placeholder={t("queries.views.all")}
             aria-describedby={`${id}-limit-unit`}
             onChange={(e) => {
               const t = e.target.value.trim();
@@ -198,7 +201,7 @@ export default function ViewSections({
             }}
             className={`${fieldClass} w-20`}
           />
-          <span id={`${id}-limit-unit`}>rows</span>
+          <span id={`${id}-limit-unit`}>{t("queries.views.rows")}</span>
         </p>
       </section>
     </>

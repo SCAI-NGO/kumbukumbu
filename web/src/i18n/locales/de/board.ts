@@ -2,4 +2,81 @@
 import type { Messages } from "../../types";
 import type en from "../en/board";
 
-export default {} satisfies Messages<typeof en>;
+export default {
+  addCard: {
+    open: "Karte zu {{column}} hinzufügen",
+    button: "+ Karte",
+    form: "Neue Karte in {{column}}",
+    title: "Titel",
+    text: "Text (optional)",
+    more: "Mehr",
+    due: "Fällig (optional)",
+    tags: "Tags (optional)",
+  },
+  line: {
+    label: "Auf dem Board",
+    since: "In {{column}} seit {{day}}",
+    in: "In {{column}}",
+  },
+  page: {
+    checkpoint: "Checkpoint",
+    checkpointBanner: "Checkpoint {{name}} · Board · schreibgeschützt",
+    backToCheckpoint: "Zurück zum Checkpoint",
+    backToNotes: "Zurück zu den Notizen",
+    needsConnection: "Das Board braucht eine Verbindung. Es ist wieder da, sobald du es bist.",
+    loading: "Wird geladen …",
+    unreadable: "Das Board kann gerade nicht gelesen werden: {{error}}",
+    intro: "Ein Board ordnet Karten, je eine Notiz, in Spalten: der Ordner Board dieses Vaults, aus einer Vorlage, die du ändern kannst.",
+    create: "Board anlegen",
+    problems: "Probleme",
+    unplaced_one: "{{n}} Notiz in Board lässt sich nicht einordnen:",
+    unplaced_other: "{{n}} Notizen in Board lassen sich nicht einordnen:",
+    putInColumn: "In eine Spalte legen",
+    showAll: " (alle Karten zeigen)",
+    columns: "Spalten",
+  },
+  card: {
+    overdue: "überfällig",
+    actions: "Aktionen für {{title}}",
+    moveTo: "Verschieben nach…",
+    up: "Nach oben",
+    down: "Nach unten",
+    dueAndTags: "Fälligkeit und Tags…",
+  },
+  dueTags: {
+    title: "Fälligkeit und Tags von {{title}}",
+    due: "Fällig",
+    tags: "Tags",
+    hint: "Ein leeres Feld entfernt das Fälligkeitsdatum oder die Tags. Tags trennst du mit Kommas oder Leerzeichen.",
+  },
+  lane: {
+    show_one: "{{column}} zeigen, {{n}} Karte",
+    show_other: "{{column}} zeigen, {{n}} Karten",
+    cards_one: " Karte",
+    cards_other: " Karten",
+    hide: "{{column}} ausblenden",
+    actions: "Spaltenaktionen für {{column}}",
+    rename: "Umbenennen…",
+    needsReason: "Eine Karte, die hierher kommt, braucht einen Grund.",
+  },
+  moveTo: {
+    title: "{{card}} verschieben",
+    columns: "Spalten",
+    here: "hier",
+    allColumns: "Alle Spalten",
+    where: "Wohin in {{column}}?",
+    top: "Nach ganz oben",
+    bottom: "Nach ganz unten",
+  },
+  reason: {
+    title: "Warum kommt {{card}} nach {{column}}?",
+    move: "Verschieben",
+    label: "Grund",
+    hint: "Die Karte behält den Grund, solange sie in {{column}} bleibt.",
+  },
+  renameColumn: {
+    title: "{{column}} umbenennen",
+    label: "Neuer Name",
+    hint: "Die Karten darin wandern mit dem Namen mit.",
+  },
+} satisfies Messages<typeof en>;

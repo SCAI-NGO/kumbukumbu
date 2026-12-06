@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ArrowLeft } from "lucide-react";
 import { useId, useState, type DragEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useBoard, useBoardAction, type BoardCard, type BoardView } from "../api/board";
 import { HttpError } from "../api/client";
@@ -12,6 +13,7 @@ import { useDesktop } from "../hooks/useDesktop";
 import CardTile, { DRAG_TYPE, type CardActions } from "./CardTile";
 import DueTagsDialog from "./DueTagsDialog";
 import Lane from "./Lane";
+import { formatLocale } from "../i18n/i18n";
 import NeedsConnection from "../offline/NeedsConnection";
 import MoveToSheet from "./MoveToSheet";
 import ReasonDialog from "./ReasonDialog";
@@ -23,6 +25,7 @@ import RenameColumnDialog from "./RenameColumnDialog";
  * checkpoint.
  */
 export default function BoardPage() {
+  const { t } = useTranslation();
   const { vault = "" } = useParams();
   const [params] = useSearchParams();
   const checkpoint = params.get("checkpoint");
@@ -33,31 +36,31 @@ export default function BoardPage() {
   return (
     <div className="relative flex h-dvh flex-col bg-bg">
       {checkpoint ? (
-        <section aria-label="Checkpoint" className="flex flex-none items-center gap-3 bg-accent px-4 py-2 text-on-accent">
-          <p className="min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere]">Checkpoint {checkpoint} · board · read only</p>
+        <section aria-label={t("board.page.checkpoint")} className="flex flex-none items-center gap-3 bg-accent px-4 py-2 text-on-accent">
+          <p className="min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere]">{t("board.page.checkpointBanner", { name: checkpoint })}</p>
           <Link
             to={checkpointUrl(vault, checkpoint)}
             className="flex min-h-11 flex-none items-center rounded-[8px] border border-on-accent/40 px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-accent"
           >
-            Back to the checkpoint
+            {t("board.page.backToCheckpoint")}
           </Link>
         </section>
       ) : null}
       <header className="flex flex-none items-center gap-1 border-b border-line px-2 py-1.5 lg:px-3">
         {!checkpoint && (
-          <Link to="/" aria-label="Back to the notes" className="flex size-11 flex-none items-center justify-center rounded-[10px] text-text-body focus-visible:outline-2 focus-visible:outline-accent">
+          <Link to="/" aria-label={t("board.page.backToNotes")} className="flex size-11 flex-none items-center justify-center rounded-[10px] text-text-body focus-visible:outline-2 focus-visible:outline-accent">
             <ArrowLeft size={20} aria-hidden />
           </Link>
         )}
         <h1 className="min-w-0 flex-1 truncate px-2 text-[1.25rem] font-bold text-text">{board.data?.title ?? vault}</h1>
       </header>
 
-      <NeedsConnection sentence="The board needs a connection. It's back when you are.">
-        {board.isPending && <p className="p-4 text-sm text-muted">Loading …</p>}
+      <NeedsConnection sentence={t("board.page.needsConnection")}>
+        {board.isPending && <p className="p-4 text-sm text-muted">{t("board.page.loading")}</p>}
         {/* A later poll that failed: the board below is the last one read. */}
         {board.isError && board.data && (
           <p role="status" className="flex-none bg-red-700 px-4 py-2 text-sm text-white [overflow-wrap:anywhere]">
-            The board can't be read right now: {errorText(board.error)}
+            {t("board.page.unreadable", { error: errorText(board.error) })}
           </p>
         )}
         {board.isError && !board.data && (
@@ -65,9 +68,9 @@ export default function BoardPage() {
             <p className="text-text">{errorText(board.error)}</p>
             {missing && !checkpoint && (
               <>
-                <p className="text-sm text-muted">A board keeps cards, one note each, in columns: the folder Board of this vault, from a template you can change.</p>
+                <p className="text-sm text-muted">{t("board.page.intro")}</p>
                 <button type="button" disabled={create.isPending} onClick={() => create.mutate({ kind: "create" })} className={primaryButtonClass}>
-                  Create board
+                  {t("board.page.create")}
                 </button>
                 {create.isError && <FormError>{errorText(create.error)}</FormError>}
               </>
@@ -84,6 +87,7 @@ export default function BoardPage() {
 type Asking = { card: string; label?: string; column: string; position: string };
 
 function Board({ vault, checkpoint, view }: { vault: string; checkpoint: string | null; view: BoardView }) {
+  const { t } = useTranslation();
   const noteHref = useNoteHref();
   const id = useId();
   const desktop = useDesktop();
@@ -97,7 +101,7 @@ function Board({ vault, checkpoint, view }: { vault: string; checkpoint: string 
   /** Shows only the cards with this tag, in every lane; Obsidian's tags ignore case. */
   const [tag, setTag] = useState<string | null>(null);
   const readOnly = checkpoint !== null;
-  const columns = view.columns.map((c) => (tag ? { ...c, cards: c.cards.filter((k) => k.tags.some((t) => t.toLowerCase() === tag.toLowerCase())) } : c));
+  const columns = view.columns.map((c) => (tag ? { ...c, cards: c.cards.filter((k) => k.tags.some((name) => name.toLowerCase() === tag.toLowerCase())) } : c));
   const laneId = (i: number) => `${id}-lane-${i}`;
   const href = (path: string) => (checkpoint ? checkpointUrl(vault, checkpoint, path) : noteHref(path));
 
@@ -148,8 +152,8 @@ function Board({ vault, checkpoint, view }: { vault: string; checkpoint: string 
   return (
     <>
       {view.problems.length > 0 && (
-        <section aria-label="Problems" className="flex-none bg-red-700 px-4 py-2 text-sm text-white">
-          <p className="font-medium">{view.problems.length === 1 ? "1 note in Board can't be placed:" : `${view.problems.length} notes in Board can't be placed:`}</p>
+        <section aria-label={t("board.page.problems")} className="flex-none bg-red-700 px-4 py-2 text-sm text-white">
+          <p className="font-medium">{t("board.page.unplaced", { count: view.problems.length, n: view.problems.length.toLocaleString(formatLocale()) })}</p>
           <ul className="mt-1 flex flex-col gap-0.5">
             {view.problems.map((p) => (
               <li key={p.path} className="[overflow-wrap:anywhere]">
@@ -164,7 +168,7 @@ function Board({ vault, checkpoint, view }: { vault: string; checkpoint: string 
                     onClick={() => setMoving({ card: p.path, label: titleOf(p.path), from: "" })}
                     className="ml-2 inline-flex min-h-11 items-center rounded-[8px] border border-white/40 px-2.5 font-medium focus-visible:outline-2 focus-visible:outline-white"
                   >
-                    Put in a column
+                    {t("board.page.putInColumn")}
                   </button>
                 )}
               </li>
@@ -181,12 +185,12 @@ function Board({ vault, checkpoint, view }: { vault: string; checkpoint: string 
             className="flex min-h-11 items-center gap-1 rounded-full border border-line px-3 font-mono text-sm text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
           >
             #{tag} <span aria-hidden>×</span>
-            <span className="sr-only"> (show all cards)</span>
+            <span className="sr-only">{t("board.page.showAll")}</span>
           </button>
         </div>
       )}
 
-      <nav aria-label="Columns" className="flex flex-none gap-1 overflow-x-auto border-b border-line px-2 [scrollbar-width:none] lg:hidden">
+      <nav aria-label={t("board.page.columns")} className="flex flex-none gap-1 overflow-x-auto border-b border-line px-2 [scrollbar-width:none] lg:hidden">
         {columns.map((c, i) => (
           <button
             key={c.name}

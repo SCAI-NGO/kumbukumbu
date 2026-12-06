@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ArrowDown, ArrowUp, CalendarDays, Ellipsis, MoveRight } from "lucide-react";
 import type { DragEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { BoardCard } from "../api/board";
 import { Menu } from "../components/Menu";
@@ -26,6 +27,7 @@ export const DRAG_TYPE = "text/plain";
  * under it. A tag shows only the cards with it.
  */
 export default function CardTile({ card, href, actions, onTag }: { card: BoardCard; href: string; actions?: CardActions; onTag(tag: string): void }) {
+  const { t } = useTranslation();
   const drag = actions?.draggable ? actions : null;
   return (
     <li
@@ -61,17 +63,17 @@ export default function CardTile({ card, href, actions, onTag }: { card: BoardCa
             {card.due && (
               <span className={`rounded-[6px] px-1.5 py-0.5 font-mono ${card.overdue ? "bg-red-700 text-white" : "border border-line text-muted"}`}>
                 {card.due}
-                {card.overdue && " · overdue"}
+                {card.overdue && ` · ${t("board.card.overdue")}`}
               </span>
             )}
-            {card.tags.map((t) => (
+            {card.tags.map((tag) => (
               <button
-                key={t}
+                key={tag}
                 type="button"
-                onClick={() => onTag(t)}
+                onClick={() => onTag(tag)}
                 className="-my-1 rounded-[6px] px-0.5 py-1 font-mono text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
               >
-                #{t}
+                #{tag}
               </button>
             ))}
           </p>
@@ -80,14 +82,14 @@ export default function CardTile({ card, href, actions, onTag }: { card: BoardCa
       </div>
       {actions && (
         <Menu
-          label={`Actions for ${card.title}`}
+          label={t("board.card.actions", { title: card.title })}
           placement="below"
           className="flex size-11 items-center justify-center rounded-[8px] text-muted focus-visible:outline-2 focus-visible:outline-accent"
           items={[
-            { label: "Move to…", icon: MoveRight, onSelect: actions.moveTo },
-            { label: "Up", icon: ArrowUp, onSelect: () => actions.up?.(), disabled: !actions.up },
-            { label: "Down", icon: ArrowDown, onSelect: () => actions.down?.(), disabled: !actions.down },
-            { label: "Due and tags…", icon: CalendarDays, onSelect: actions.dueAndTags },
+            { label: t("board.card.moveTo"), icon: MoveRight, onSelect: actions.moveTo },
+            { label: t("board.card.up"), icon: ArrowUp, onSelect: () => actions.up?.(), disabled: !actions.up },
+            { label: t("board.card.down"), icon: ArrowDown, onSelect: () => actions.down?.(), disabled: !actions.down },
+            { label: t("board.card.dueAndTags"), icon: CalendarDays, onSelect: actions.dueAndTags },
           ]}
         >
           <Ellipsis size={18} aria-hidden />
