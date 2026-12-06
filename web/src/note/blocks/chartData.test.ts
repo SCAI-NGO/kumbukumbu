@@ -32,6 +32,10 @@ describe("a chart's data from its table", () => {
     expect((bar as { series: object[] }).series.every((s) => !("right" in s))).toBe(true);
   });
 
+  it("gives a pie its rotation", () => {
+    expect(plotOf(table('chart:\n  type: pie\n  x: Month\n  rotation: 45\n  series:\n    Sales: ""', sales))).toMatchObject({ type: "pie", rotation: 45 });
+  });
+
   it("numbers the rows where no column is x", () => {
     const t = table('chart:\n  type: line\n  series:\n    Sales: ""', sales);
     expect(plotOf(t)).toMatchObject({ categories: ["1", "2", "3"], x: { name: "Row", format: "" } });

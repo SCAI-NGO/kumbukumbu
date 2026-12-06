@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -95,6 +95,16 @@ describe("the chart view", () => {
     await userEvent.click(screen.getByRole("radio", { name: "Bar" }));
     expect(screen.queryByRole("group", { name: "Right Y axis" })).toBeNull();
     expect(screen.queryByRole("combobox", { name: "Axis of Cost" })).toBeNull();
+  });
+
+  it("turns a pie, and only a pie", async () => {
+    const { last } = open();
+    expect(screen.queryByRole("slider", { name: "Rotation" })).toBeNull();
+    await userEvent.click(screen.getByRole("radio", { name: "Pie" }));
+    fireEvent.change(screen.getByRole("slider", { name: "Rotation" }), { target: { value: "90" } });
+    expect(last()).toContain("  x: Month\n  rotation: 90\n");
+    fireEvent.change(screen.getByRole("slider", { name: "Rotation" }), { target: { value: "0" } });
+    expect(last()).not.toContain("rotation");
   });
 
   it("removes the chart", async () => {

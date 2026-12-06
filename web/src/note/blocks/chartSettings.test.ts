@@ -41,6 +41,13 @@ describe("a table's chart settings", () => {
     expect(readChart(["chart:", "  type: bar", "  y:", "    min: low"]).y).toBeUndefined();
   });
 
+  it("reads and writes a pie's rotation in whole degrees, no turn left out", () => {
+    const lines = ["chart:", "  type: pie", "  x: Month", "  rotation: 90"];
+    expect(readChart(lines)).toEqual({ type: "pie", title: "", x: "Month", series: [], rotation: 90 });
+    expect(writeChart(readChart(lines))).toEqual(lines);
+    for (const v of ["0", "360", "-90", "45.5", "left"]) expect(readChart(["chart:", "  type: pie", `  rotation: ${v}`]).rotation).toBeUndefined();
+  });
+
   it("reads and writes the series on the right axis and its own ends, any other axis being the left", () => {
     const lines = ["chart:", "  type: line", "  series:", '    Sales: ""', '    Temp: ""', "  axis:", "    Temp: right", "  y2:", "    min: -5"];
     expect(readChart(lines)).toEqual({ type: "line", title: "", x: null, series: [["Sales", ""], ["Temp", ""]], right: ["Temp"], y2: { min: -5 } });

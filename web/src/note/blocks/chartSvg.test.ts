@@ -72,6 +72,18 @@ describe("a chart drawn as SVG", () => {
     expect([...d.querySelectorAll("[data-legend]")].map((e) => e.textContent)).toEqual(["a 25%", "b 75%"]);
   });
 
+  it("turns a pie's first slice clockwise from twelve o'clock by its rotation", () => {
+    const pie: Plot = { type: "pie", title: "", x: { name: "k", format: "" }, series: { name: "v", format: "" }, slices: [{ label: "a", value: 1, colour: "#257de0" }, { label: "b", value: 3, colour: "#f47230" }] };
+    const start = (p: Plot) => doc(renderChart(p, { locale: "en" })).querySelector("[data-mark=slice]")!.getAttribute("d")!.split(" L")[1].split(" A")[0].split(" ").map(Number);
+    const [cx, cy] = doc(renderChart(pie, { locale: "en" })).querySelector("[data-mark=slice]")!.getAttribute("d")!.slice(1).split(" L")[0].split(" ").map(Number);
+    const [x0, y0] = start(pie);
+    expect(x0).toBeCloseTo(cx);
+    expect(y0).toBeLessThan(cy);
+    const [x1, y1] = start({ ...pie, rotation: 90 });
+    expect(x1).toBeGreaterThan(cx);
+    expect(y1).toBeCloseTo(cy);
+  });
+
   it("says so where there is nothing to draw", () => {
     expect(renderChart({ ...bar, series: [] }, { locale: "en" })).toContain("No numbers to draw");
   });

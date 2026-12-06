@@ -25,7 +25,7 @@ export type Empty = { reason: string; fix: string };
 export type Plot = (
   | { type: "bar" | "line"; title: string; x: Axis; categories: string[]; series: (Series & { values: (number | null)[] })[]; y?: YRange; y2?: YRange }
   | { type: "xy"; title: string; x: Axis; series: (Series & { points: [number, number][] })[]; y?: YRange; y2?: YRange }
-  | { type: "pie"; title: string; x: Axis; series: Omit<Series, "colour"> | null; slices: { label: string; value: number; colour: string }[] }
+  | { type: "pie"; title: string; x: Axis; series: Omit<Series, "colour"> | null; slices: { label: string; value: number; colour: string }[]; rotation?: number }
 ) & { empty?: Empty };
 
 const numberOf = (raw: string) => (rawNumber.test(raw.trim()) ? Number(raw.trim()) : null);
@@ -125,7 +125,8 @@ export function plotOf(t: Table): Plot {
     });
     const kept = all.length > MAX_SLICES ? all.slice(0, MAX_SLICES - 1) : all;
     if (kept.length < all.length) kept.push({ label: "Other", value: all.slice(MAX_SLICES - 1).reduce((n, s) => n + s.value, 0) });
-    const pie: Plot = { type, title, x, series: { name: first.name, format: first.format }, slices: kept.map((s, i) => ({ ...s, colour: PALETTE[i] })) };
+    const rotation = t.chart!.rotation ? { rotation: t.chart!.rotation } : {};
+    const pie: Plot = { type, title, x, series: { name: first.name, format: first.format }, slices: kept.map((s, i) => ({ ...s, colour: PALETTE[i] })), ...rotation };
     return kept.length ? pie : { ...pie, empty: noNumbers([first.name], "numbers above zero") };
   }
   const plot: Plot = {

@@ -41,7 +41,7 @@ export type Column = {
 };
 
 /** A table's chart beyond its columns' parts (chart preview spec §3). */
-export type Chart = { type: ChartType; title: string; y?: YRange; y2?: YRange };
+export type Chart = { type: ChartType; title: string; y?: YRange; y2?: YRange; rotation?: number };
 
 type Line = { body: string; cr: boolean };
 
@@ -160,7 +160,7 @@ export function parseTable(text: string): Table {
     if (summary !== undefined) column.summary = summary;
     return column;
   });
-  const own = chart ? { type: chart.type, title: chart.title, ...(chart.y ? { y: chart.y } : {}), ...(chart.y2 ? { y2: chart.y2 } : {}) } : null;
+  const own = chart ? { type: chart.type, title: chart.title, ...(chart.y ? { y: chart.y } : {}), ...(chart.y2 ? { y2: chart.y2 } : {}), ...(chart.rotation ? { rotation: chart.rotation } : {}) } : null;
   return {
     settings: read ? { lines: settingsLines, read, opened: namedAll({ rows, columns }), openedChart: chartWritten({ rows, columns, chart: own }) } : null,
     chart: own,

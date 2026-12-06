@@ -92,5 +92,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0075](0075-write-counts-per-vault-and-hour.md) | Count writes per vault and hour, without content | Accepted |
 | [0076](0076-embeddings-from-the-operators-ollama.md) | Embeddings can come from the operator's Ollama, over plain http in its own network | Accepted |
 | [0080](0080-a-line-chart-may-have-a-second-value-axis.md) | A line or XY chart may draw series against a second value axis | Accepted |
+| [0081](0081-a-pie-may-be-turned.md) | A pie chart may be turned by whole degrees | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

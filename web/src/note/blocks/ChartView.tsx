@@ -255,6 +255,31 @@ export default function ChartView({ table, name, path, onChange }: { table: Tabl
               );
             })}
         </fieldset>
+        {chart.type === "pie" && (
+          <label className="flex flex-col gap-1 text-sm text-muted">
+            <span className="flex justify-between">
+              Rotation
+              <span aria-hidden className="tabular-nums text-text">
+                {chart.rotation ?? 0}°
+              </span>
+            </span>
+            <input
+              type="range"
+              aria-label="Rotation"
+              aria-valuetext={`${chart.rotation ?? 0} degrees`}
+              min={0}
+              max={355}
+              step={5}
+              value={chart.rotation ?? 0}
+              onChange={(e) => {
+                const { rotation: _, ...rest } = chart;
+                const rotation = Number(e.target.value);
+                onChange(setChart(shown, { ...rest, ...(rotation ? { rotation } : {}) }));
+              }}
+              className="accent-accent"
+            />
+          </label>
+        )}
         {chart.type !== "pie" && <YAxis legend={anyRight ? "Left Y axis" : "Y axis"} range={chart.y} onChange={(y) => withRange("y", y)} />}
         {anyRight && <YAxis legend="Right Y axis" range={chart.y2} onChange={(y2) => withRange("y2", y2)} />}
         {table.chart && (

@@ -92,6 +92,12 @@ chart:
 - **One side without numbers:** two axes are drawn only where both sides have a series with numbers. Otherwise every series is drawn against one axis on the left, which takes `y2`'s ends where only right series have numbers. **Why:** an empty axis has no scale to show, and the ends the person set belong to the series they were set for.
 - **In the editor:** a ticked series of a line or XY chart has a Left/Right choice beside its colour; once a series is on the right, the Y axis fields read "Left Y axis" and a "Right Y axis" pair follows, with the same rules (empty is auto).
 
+## 3b. A pie's rotation (1.0.0)
+
+`rotation`, optional, turns a pie: its first slice starts that many whole degrees clockwise from twelve o'clock (1 to 359; anything else is no turn and isn't written). A query view's `chart` key keeps it the same way. In the editor, a pie has a Rotation slider in steps of 5°. ADR 0081.
+
+**Why:** where the slices fall decides which labels and small slices sit side by side, and which slice the eye meets first; the person arranging the picture should choose it. Degrees from twelve o'clock, clockwise, as a clock is read and as the slices already run.
+
 ## 4. The data
 
 From the cells' raw values (ADR 0052): a number is `-?\d+(\.\d+)?`; a cell that isn't one is a gap. A column is dates where it has the `date` format, or where every cell it has is a date: ISO 8601 (with a time or without) or day first with dots (`29.11.2026`); slashed dates aren't read, as their order differs by place (ADR 0064).

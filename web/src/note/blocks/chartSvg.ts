@@ -275,7 +275,8 @@ function pie(p: Extract<Plot, { type: "pie" }>, parts: string[], top: number, wi
   const total = p.slices.reduce((t, s) => t + s.value, 0);
   const r = Math.min((height - top - 16) / 2, width / 3);
   const [cx, cy] = [16 + r, top + (height - top) / 2];
-  let angle = -Math.PI / 2;
+  // The first slice starts at twelve o'clock, turned clockwise by the pie's rotation.
+  let angle = -Math.PI / 2 + ((p.rotation ?? 0) * Math.PI) / 180;
   const share = (v: number) => new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(v / total);
   p.slices.forEach((s, i) => {
     const sweep = (s.value / total) * 2 * Math.PI;
