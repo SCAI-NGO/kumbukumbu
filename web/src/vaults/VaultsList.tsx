@@ -4,9 +4,10 @@ import { useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { ownerLabel, useVaults, type VaultView } from "../api/notes";
 import { storageText, useAccountStorage } from "../api/storage";
-import { FormError, primaryButtonClass } from "../components/form";
+import { FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import type { DataItem } from "../components/list/items";
 import ListView, { type Column } from "../components/list/ListView";
+import PinDialog from "../discreet/PinDialog";
 import { useOfflineCopy } from "../offline/copy";
 import { useOffline } from "../offline/mode";
 import { onDevice, onDeviceText, type OnDevice } from "../offline/onDevice";
@@ -51,7 +52,8 @@ const newButtonClass = primaryButtonClass.replace("min-h-12 w-full", "min-h-11 f
 /**
  * Your vaults (UX package spec §11.4): one view, two doors, the app's overview of all vaults and Settings › Vaults. A
  * table to compare them by notes and size; a click on a row opens the vault's page, its Open the vault itself. Her own
- * vaults first, then those shared with her, each naming its owner.
+ * vaults first, then those shared with her, each naming its owner. More vaults… asks for the PIN here too, as in the
+ * switcher, always there whether or not she has discreet vaults (discreet spec §3.6).
  */
 export default function VaultsList({ level = 2 }: { level?: 1 | 2 }) {
   const vaults = useVaults();
@@ -60,6 +62,7 @@ export default function VaultsList({ level = 2 }: { level?: 1 | 2 }) {
   const openVault = useOpenVault();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
+  const [askingPin, setAskingPin] = useState(false);
   const why = useId();
   const offline = useOffline();
   const listed = vaults.data ?? [];
@@ -136,7 +139,10 @@ export default function VaultsList({ level = 2 }: { level?: 1 | 2 }) {
       <span id={why} hidden>
         {storageWhy}
       </span>
-      <button type="button" onClick={() => setCreating(true)} className={`${newButtonClass} ml-auto`}>
+      <button type="button" onClick={() => setAskingPin(true)} className={`${secondaryButtonClass} ml-auto flex-none`}>
+        More vaults…
+      </button>
+      <button type="button" onClick={() => setCreating(true)} className={newButtonClass}>
         New vault…
       </button>
     </header>
@@ -156,6 +162,7 @@ export default function VaultsList({ level = 2 }: { level?: 1 | 2 }) {
         empty={vaults.data ? "You have no vault yet." : ""}
         onOpen={(r) => navigate(vaultPageUrl(r.title))}
       />
+      {askingPin && <PinDialog onClose={() => setAskingPin(false)} />}
       {creating && (
         <NewVaultDialog
           onClose={() => setCreating(false)}

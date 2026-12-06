@@ -99,6 +99,14 @@ describe("Settings › Vaults: the Vaults list (UX package spec §11.4)", () => 
     expect(screen.getByRole("dialog", { name: "New vault" })).toBeInTheDocument();
   });
 
+  it("has More vaults… beside New vault…, which asks for the PIN", async () => {
+    api();
+    renderApp("/settings/vaults");
+    const region = await list();
+    await userEvent.click(within(region).getByRole("button", { name: "More vaults…" }));
+    expect(screen.getByRole("dialog", { name: "More vaults" })).toBeInTheDocument();
+  });
+
   it("says no limit where there is none, and has a search", async () => {
     api({ "GET /api/account/storage": () => json(200, { used: 190_000_000, limit: null, vaults: {} }) });
     renderApp("/settings/vaults");

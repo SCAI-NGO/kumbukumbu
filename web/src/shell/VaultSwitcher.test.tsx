@@ -151,6 +151,15 @@ describe("VaultSwitcher", () => {
     expect(useEditor.getState().overlay).toBe("none");
   });
 
+  it("has All vaults beside it too, one tap to the overview", async () => {
+    useEditor.setState({ activeVault: "Work", overlay: "tree" });
+    const { router } = renderSwitcher();
+    await userEvent.click(await screen.findByRole("button", { name: "All vaults" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    expect(router.state.location.state).toEqual({ overview: true });
+    expect(useEditor.getState().overlay).toBe("none");
+  });
+
   it("offers her own name for the current vault only when it is shared with her", async () => {
     useEditor.setState({ activeVault: "Work" });
     const { onRename } = renderSwitcher();

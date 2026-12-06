@@ -44,6 +44,15 @@ function VaultEntry({ vault, current, share, notKept, onChoose }: { vault: Shown
   );
 }
 
+/** To the overview of all vaults, a page of its own: the drawer, left open, would be open again on the way back. */
+function useToOverview() {
+  const navigate = useNavigate();
+  return () => {
+    useEditor.getState().setOverlay("none");
+    navigate("/", { state: { overview: true } });
+  };
+}
+
 function Action({ icon, onSelect, children }: { icon: ReactNode; onSelect(): void; children: ReactNode }) {
   return (
     <button type="button" onClick={onSelect} className={`${entryClass} text-text-body hover:bg-surface`}>
@@ -64,7 +73,7 @@ function Action({ icon, onSelect, children }: { icon: ReactNode; onSelect(): voi
 function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): void; onNewVault(): void; onRename?(): void; onMoreVaults(): void }) {
   const id = useId();
   const dialog = useDialog<HTMLDivElement>(onClose);
-  const navigate = useNavigate();
+  const toOverview = useToOverview();
   const vaults = useShownVaults();
   const active = useEditor((s) => s.activeVault);
   const { own, shared } = groupVaults(vaults.data?.filter((v): v is VaultView => !v.fromCopy) ?? []);
@@ -131,14 +140,7 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
           <Action icon={<Plus size={18} strokeWidth={1.8} aria-hidden className="flex-none text-muted" />} onSelect={then(onNewVault)}>
             New vault
           </Action>
-          <Action
-            icon={<LayoutList size={18} strokeWidth={1.8} aria-hidden className="flex-none text-muted" />}
-            onSelect={then(() => {
-              // The overview is a page of its own: the drawer, left open, would be open again on the way back.
-              useEditor.getState().setOverlay("none");
-              navigate("/", { state: { overview: true } });
-            })}
-          >
+          <Action icon={<LayoutList size={18} strokeWidth={1.8} aria-hidden className="flex-none text-muted" />} onSelect={then(toOverview)}>
             All vaults
           </Action>
           <Action icon={<Ellipsis size={18} strokeWidth={1.8} aria-hidden className="flex-none text-muted" />} onSelect={then(onMoreVaults)}>
@@ -153,6 +155,7 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
 /**
  * The switcher at the top of the drawer, which is its title too: the current vault's name as the drawer's heading, a
  * button that opens the popout of all of them. One control instead of a title above the tree and a picker below it.
+ * Beside it, the way to the overview of all vaults in one tap.
  * `sharedBy` names the owner of a vault shared with her, above the name; `autoFocus` takes the focus when the drawer
  * opens. `onRename` opens her side of a vault shared with her, where she gives it her own name; `onMoreVaults` the PIN
  * dialog.
@@ -171,6 +174,7 @@ export default function VaultSwitcher({
   onMoreVaults(): void;
 }) {
   const id = useId();
+  const toOverview = useToOverview();
   const active = useEditor((s) => s.activeVault);
   const [open, setOpen] = useState(false);
   const { ref, ...truncated } = useTruncated<HTMLSpanElement>(active ?? "");
@@ -202,6 +206,15 @@ export default function VaultSwitcher({
         </button>
       </h2>
       <OfflineMark />
+      <button
+        type="button"
+        aria-label="All vaults"
+        title="All vaults"
+        onClick={toOverview}
+        className="flex size-11 flex-none items-center justify-center rounded-[10px] text-muted hover:bg-surface hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <LayoutList size={18} strokeWidth={1.8} aria-hidden />
+      </button>
       {open && <Popout onClose={() => setOpen(false)} onNewVault={onNewVault} onRename={onRename} onMoreVaults={onMoreVaults} />}
     </div>
   );
