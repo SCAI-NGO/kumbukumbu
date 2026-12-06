@@ -21,7 +21,7 @@ public readonly record struct CountedWrite(string? Person)
 public sealed record ActivityDay(DateOnly Day, int You, int Others, int Agents);
 
 /// <summary>
-/// How much was written into each vault, per hour (activity chart design §3, ADR 0077): one document per vault in
+/// How much was written into each vault, per hour (activity chart design §3, ADR 0078): one document per vault in
 /// <c>write_counts</c>, its counts sealed under a key from the vault key, so that the database shows no timeline of the
 /// vault's writing. Inside the seal: per UTC hour, an agents' count and one per person, keyed <c>o</c> for the owner and,
 /// for a member, by a hash of her writer id (<see cref="PersonTag"/>). No content, no paths, no names. In the clear only
@@ -35,7 +35,7 @@ public sealed class WriteActivity(IMongoDatabase db, int days, ILogger log)
 {
     public const string CollectionName = "write_counts";
 
-    /// <summary>Where 0.9.0 kept the counts in the clear; dropped once per process (ADR 0077).</summary>
+    /// <summary>Where 0.9.0 kept the counts in the clear; dropped once per process (ADR 0078).</summary>
     internal const string LegacyCollectionName = "write_activity";
 
     /// <summary>The purpose of the key the counts are sealed under, derived from the vault key with the vault id.</summary>
@@ -224,7 +224,7 @@ public sealed class WriteActivity(IMongoDatabase db, int days, ILogger log)
     private async Task EnsureReadyAsync(CancellationToken ct)
     {
         if (_ready) return;
-        // 0.9.0's counts were in the clear, per vault and day: they go, and the chart starts again (ADR 0077).
+        // 0.9.0's counts were in the clear, per vault and day: they go, and the chart starts again (ADR 0078).
         await db.DropCollectionAsync(LegacyCollectionName, ct);
         _ready = true;
     }

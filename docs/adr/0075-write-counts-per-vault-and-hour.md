@@ -1,7 +1,7 @@
 # 0075. Count writes per vault and hour, without content
 
 - **Date:** 2026-12-04
-- **Status:** Superseded by [0077](0077-write-counts-sealed-under-the-vault-key.md)
+- **Status:** Superseded by [0078](0078-write-counts-sealed-under-the-vault-key.md)
 - **Decided by:** the maintainer
 - **Spec:** [Activity chart](../superpowers/specs/2026-12-04-activity-chart-design.md)
 

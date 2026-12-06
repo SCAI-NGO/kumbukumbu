@@ -1,4 +1,4 @@
-# 0077. Seal the write counts under the vault key, one document per vault
+# 0078. Seal the write counts under the vault key, one document per vault
 
 - **Date:** 2026-12-06
 - **Status:** Accepted

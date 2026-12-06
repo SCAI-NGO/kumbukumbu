@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-04
 - **Release:** 0.9.0
-- **Record:** [ADR 0075](../../adr/0075-write-counts-per-vault-and-hour.md), superseded for the storage by [ADR 0077](../../adr/0077-write-counts-sealed-under-the-vault-key.md) (2026-12-06, for 1.0.0)
+- **Record:** [ADR 0075](../../adr/0075-write-counts-per-vault-and-hour.md), superseded for the storage by [ADR 0078](../../adr/0078-write-counts-sealed-under-the-vault-key.md) (2026-12-06, for 1.0.0)
 
 ## 1. What it is
 
@@ -35,7 +35,7 @@ hundred times taller than an agent's for the same work. A move's link rewrites b
 never counted. Permanent deletion from the trash and checkpoints aren't writes of files and aren't counted.
 
 The counts live in the collection `write_counts`, one document per vault, sealed under a key from the vault key (ADR
-0077), read, added to and written again after a write commits, still under the vault's gate (best effort: a lost count is
+0078), read, added to and written again after a write commits, still under the vault's gate (best effort: a lost count is
 logged, the write stands):
 
 ```
@@ -47,7 +47,7 @@ The keys inside are the hours (UTC); in each, `a` is the agents' count, `o` the 
 hash of her writer id (SHA-256 with a label, 12 bytes, base64url). No content, path, name or writer id. *Why hours:* the
 chart shows the viewer's local days (the browser's zone); a UTC day would put a Vienna evening's work on the wrong day.
 *Why a hash:* the writer id is sealed in the membership; its hash says only "one member", and unlike a MAC under the vault
-key it survives re-keying. *Why sealed (ADR 0077, which replaced 0.9.0's counts in the clear):* in the clear, one dump of
+key it survives re-keying. *Why sealed (ADR 0078, which replaced 0.9.0's counts in the clear):* in the clear, one dump of
 the database held each vault's timeline, hour by hour for three months: when its person writes and sleeps, how much is
 agents' work, how many members are active. *Why one document and padding:* per day, the documents would show the days
 with writes; unpadded, the size how busy the vault was. *Why under the gate:* writes hold the vault key there already, no
