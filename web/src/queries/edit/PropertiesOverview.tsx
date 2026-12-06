@@ -6,9 +6,11 @@
 // do here.
 import { ChevronRight } from "lucide-react";
 import { Fragment, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { titleOf } from "../../api/paths";
 import { inputClass } from "../../components/form";
+import { formatLocale, i18n } from "../../i18n/i18n";
 import { usePathHref } from "../cells";
 import { changedLine, confirmAnswer, confirmQuestion, isBuiltIn, typeName, UI_TYPES, uiTypeOf, useVaultPropertiesPort, type UiType, type VaultProperty } from "./vaultProperties";
 
@@ -31,9 +33,10 @@ const misfitsOf = (p: VaultProperty) => {
 };
 
 /** "Auto · number": a property with no type is read as what its values look like, the detection named. */
-const autoLabel = (p: VaultProperty) => (p.guess ? `Auto · ${typeName(p.guess)}` : "Auto");
+const autoLabel = (p: VaultProperty) => (p.guess ? i18n.t("queries.overview.autoGuess", { type: typeName(p.guess) }) : i18n.t("queries.overview.auto"));
 
 export default function PropertiesOverview({ vault }: { vault: string }) {
+  const { t } = useTranslation();
   const port = useVaultPropertiesPort();
   const { properties, refusal } = port.use(vault);
   const [query, setQuery] = useState("");
@@ -43,9 +46,9 @@ export default function PropertiesOverview({ vault }: { vault: string }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const href = usePathHref();
 
-  if (properties === null) return <p className="text-muted">Reading the properties of {vault}…</p>;
+  if (properties === null) return <p className="text-muted">{t("queries.overview.reading", { vault })}</p>;
   const all = [...properties.values()];
-  if (all.length === 0) return <p className="text-muted">No note in {vault} has properties yet.</p>;
+  if (all.length === 0) return <p className="text-muted">{t("queries.overview.none", { vault })}</p>;
   const q = query.trim().toLowerCase();
   const rows = q ? all.filter((p) => p.name.toLowerCase().includes(q)) : all;
   // Only where something doesn't fit (UX package spec §0.12).
@@ -80,25 +83,25 @@ export default function PropertiesOverview({ vault }: { vault: string }) {
     <div className="flex flex-col gap-3">
       <input
         type="search"
-        aria-label="Search properties"
-        placeholder="Search properties"
+        aria-label={t("queries.overview.search")}
+        placeholder={t("queries.overview.search")}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         className={inputClass}
       />
       {rows.length === 0 ? (
-        <p className="py-6 text-[0.875rem] text-muted">{`No properties match “${query.trim()}”.`}</p>
+        <p className="py-6 text-[0.875rem] text-muted">{t("queries.overview.noMatch", { query: query.trim() })}</p>
       ) : (
         <div className="overflow-x-auto rounded-[12px] border border-line">
           <table className="w-full border-collapse text-sm">
-            <caption className="sr-only">{`Properties of ${vault} · ${all.length}`}</caption>
+            <caption className="sr-only">{t("queries.overview.caption", { vault, n: all.length.toLocaleString(formatLocale()) })}</caption>
             <thead>
               <tr className="bg-surface-2">
-                <th scope="col" className={th}>Property</th>
-                <th scope="col" className={th}>Found</th>
-                <th scope="col" className={`${th} text-right`}>Notes</th>
-                <th scope="col" className={th}>Read as</th>
-                {misfitColumn && <th scope="col" className={th}>{"Don't fit"}</th>}
+                <th scope="col" className={th}>{t("queries.overview.property")}</th>
+                <th scope="col" className={th}>{t("queries.overview.found")}</th>
+                <th scope="col" className={`${th} text-right`}>{t("queries.overview.notes")}</th>
+                <th scope="col" className={th}>{t("queries.overview.readAs")}</th>
+                {misfitColumn && <th scope="col" className={th}>{t("queries.overview.dontFit")}</th>}
               </tr>
             </thead>
             <tbody>
@@ -114,13 +117,13 @@ export default function PropertiesOverview({ vault }: { vault: string }) {
                         {p.name}
                       </th>
                       <td className={`${td} text-text-body`}>{kindsText(p)}</td>
-                      <td className={`${td} text-right tabular-nums text-text-body`}>{p.notes.toLocaleString("en-GB")}</td>
+                      <td className={`${td} text-right tabular-nums text-text-body`}>{p.notes.toLocaleString(formatLocale())}</td>
                       <td className={td}>
                         {isBuiltIn(p.name) ? (
-                          <span className="text-muted">List, always</span>
+                          <span className="text-muted">{t("queries.overview.listAlways")}</span>
                         ) : (
                           <select
-                            aria-label={`Read ${p.name} as`}
+                            aria-label={t("queries.overview.readAsLabel", { name: p.name })}
                             value={asking ?? type ?? ""}
                             disabled={refusal !== null || busy}
                             title={refusal ?? undefined}
@@ -129,9 +132,9 @@ export default function PropertiesOverview({ vault }: { vault: string }) {
                           >
                             {/* Once a type is set, the vault's types.json names it: there is no going back to Auto here. */}
                             {type === null && <option value="">{autoLabel(p)}</option>}
-                            {UI_TYPES.map((t) => (
-                              <option key={t.type} value={t.type}>
-                                {t.label}
+                            {UI_TYPES.map(({ type }) => (
+                              <option key={type} value={type}>
+                                {t(`queries.types.label.${type}`)}
                               </option>
                             ))}
                           </select>
@@ -143,10 +146,10 @@ export default function PropertiesOverview({ vault }: { vault: string }) {
                             <>
                               <button type="button" aria-expanded={expanded} onClick={() => toggle(p.name)} className={`${buttonClass} text-warning`}>
                                 <ChevronRight size={14} aria-hidden className={expanded ? "rotate-90" : ""} />
-                                {`⚠ ${misfits.count} ${misfits.count === 1 ? "doesn't" : "don't"} fit`}
+                                {t("queries.overview.misfits", { count: misfits.count, n: misfits.count.toLocaleString(formatLocale()) })}
                               </button>
                               {expanded && (
-                                <ul aria-label={`Values of ${p.name} that don't fit`} className="mt-1 flex flex-col gap-1">
+                                <ul aria-label={t("queries.overview.misfitValues", { name: p.name })} className="mt-1 flex flex-col gap-1">
                                   {misfits.notes.map((n) => (
                                     <li key={n.path}>
                                       <Link to={href(`/${vault}${n.path}`)} className="text-accent-text underline underline-offset-[3px]">
@@ -155,7 +158,7 @@ export default function PropertiesOverview({ vault }: { vault: string }) {
                                       <span className="text-muted">{` ('${n.value}')`}</span>
                                     </li>
                                   ))}
-                                  {misfits.count > misfits.notes.length && <li className="text-muted">{`and ${misfits.count - misfits.notes.length} more`}</li>}
+                                  {misfits.count > misfits.notes.length && <li className="text-muted">{t("queries.overview.more", { n: (misfits.count - misfits.notes.length).toLocaleString(formatLocale()) })}</li>}
                                 </ul>
                               )}
                             </>
@@ -171,10 +174,10 @@ export default function PropertiesOverview({ vault }: { vault: string }) {
                             <p className="text-[0.8125rem] text-text-body">{confirmAnswer(p, asking)}</p>
                             <div className="flex flex-wrap gap-2">
                               <button type="button" disabled={busy} onClick={() => void apply()} className={`${smallButton} bg-accent font-bold text-on-accent`}>
-                                Change type
+                                {t("queries.overview.changeType")}
                               </button>
                               <button type="button" onClick={() => setProposed(null)} className={`${smallButton} border border-line text-text`}>
-                                Cancel
+                                {t("common.cancel")}
                               </button>
                             </div>
                           </div>

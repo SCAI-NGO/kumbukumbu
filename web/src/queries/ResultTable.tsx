@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ChevronRight, Copy, ExternalLink } from "lucide-react";
 import { Fragment, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { inVault, isAttachment } from "../api/paths";
 import type { MenuItem } from "../components/Menu";
 import { PointMenu, type MenuPoint } from "../components/PointMenu";
+import { formatLocale } from "../i18n/i18n";
 import { useCopied } from "../shell/useCopied";
 import { useInWindow } from "../windows/context";
 import { alignsEnd, CellView, usePathHref } from "./cells";
@@ -33,6 +35,7 @@ export default function ResultTable(props: {
   editCell?(row: QueryRun["rows"][number], column: string, index: number): ReactNode | null;
 }) {
   const { result, rows, caption, dimmed } = props;
+  const { t } = useTranslation();
   const [errors, setErrors] = useState<Set<string>>(new Set());
   const [rowMenu, setRowMenu] = useState<{ row: number; at: MenuPoint; opener: HTMLElement | null } | null>(null);
   const [edges, setEdges] = useState({ left: false, right: false });
@@ -88,9 +91,9 @@ export default function ResultTable(props: {
   const menuRow = rowMenu && rows[rowMenu.row];
   const rowItems: MenuItem[] = menuRow
     ? [
-        { label: "Open", icon: ExternalLink, onSelect: () => navigate(href(menuRow.path), { replace: inWindow }) },
+        { label: t("common.open"), icon: ExternalLink, onSelect: () => navigate(href(menuRow.path), { replace: inWindow }) },
         {
-          label: "Copy link",
+          label: t("queries.table.copyLink"),
           icon: Copy,
           onSelect: () => copied.copy(`[[${isAttachment(menuRow.path) ? inVault(menuRow.path) : inVault(menuRow.path).replace(/\.md$/, "")}]]`),
         },
@@ -134,7 +137,7 @@ export default function ResultTable(props: {
   const body: ReactNode[] = [];
   const groupEnds = (g: number | null) => {
     const group = g === null ? null : groups?.[g];
-    if (group && group.summaries.length > 0 && !props.collapsed.includes(groupKey(group))) body.push(<SummaryRow key={`sum-${g}`} label="Summary" cols={cols} summaries={group.summaries} />);
+    if (group && group.summaries.length > 0 && !props.collapsed.includes(groupKey(group))) body.push(<SummaryRow key={`sum-${g}`} label={t("queries.table.summary")} cols={cols} summaries={group.summaries} />);
   };
 
   let group: number | null = null;
@@ -201,7 +204,7 @@ export default function ResultTable(props: {
               <td colSpan={cols.length} className="border-b border-line bg-warning/5 p-0">
                 <div className="sticky left-0 flex max-w-[min(100%,36rem)] flex-col gap-1 px-3 py-2.5 text-[0.8125rem]">
                   <span className="text-text-body">
-                    <code className="font-mono text-warning">{cols[ci]}</code> in {name}
+                    <Trans i18nKey="queries.table.errorIn" values={{ column: cols[ci], note: name }} components={{ code: <code className="font-mono text-warning" /> }} />
                   </span>
                   <span className="text-text">{cell.t === "error" ? cell.message : ""}</span>
                 </div>
@@ -213,7 +216,7 @@ export default function ResultTable(props: {
     );
   });
   if (groups) groupEnds(group);
-  if (result.summaries.length > 0) body.push(<SummaryRow key="sum-all" label="All rows" cols={cols} summaries={result.summaries} />);
+  if (result.summaries.length > 0) body.push(<SummaryRow key="sum-all" label={t("queries.table.allRows")} cols={cols} summaries={result.summaries} />);
 
   return (
     <div className={`relative transition-opacity ${dimmed ? "opacity-50" : ""}`}>
@@ -262,14 +265,14 @@ function RowLink({ path, children }: { path: string; children: ReactNode }) {
 
 /** A group's key for its collapse on this device: its property and value. */
 const groupKey = (g: RunGroup) => `${g.property}=${JSON.stringify(g.value)}`;
-const groupLabel = (g: RunGroup) => (g.value.t === "null" ? "No value" : cellText(g.value));
 
 /**
  * A group's header row (5.4): a row header that collapses its rows, sticking left as the name column does. Collapsed,
  * it takes the group's summary into its own cells, so the summary stays in sight (Chris's decision of 2026-11-29).
  */
 function GroupRow({ group, cols, expanded, onToggle }: { group: RunGroup; cols: readonly string[]; expanded: boolean; onToggle(): void }) {
-  const label = groupLabel(group);
+  const { t } = useTranslation();
+  const label = group.value.t === "null" ? t("queries.table.noValue") : cellText(group.value);
   const inline = !expanded && group.summaries.length > 0;
   return (
     <tr>
@@ -277,7 +280,7 @@ function GroupRow({ group, cols, expanded, onToggle }: { group: RunGroup; cols: 
         <button
           type="button"
           aria-expanded={expanded}
-          aria-label={`${group.property} ${label}, ${group.count} ${group.count === 1 ? "row" : "rows"}`}
+          aria-label={t("queries.table.group", { property: group.property, value: label, count: group.count, n: group.count.toLocaleString(formatLocale()) })}
           onClick={onToggle}
           className="sticky left-0 inline-flex min-h-9 items-center gap-2 px-3 text-text focus-visible:outline-2 focus-visible:outline-accent"
         >
@@ -305,6 +308,7 @@ function SummaryRow({ label, cols, summaries }: { label: string; cols: readonly 
 }
 
 function SummaryCells({ cols, summaries, className }: { cols: readonly string[]; summaries: readonly RunSummary[]; className: string }) {
+  const { t } = useTranslation();
   return cols.slice(1).map((c) => {
     const s = summaries.find((x) => x.column === c);
     return (
@@ -313,7 +317,7 @@ function SummaryCells({ cols, summaries, className }: { cols: readonly string[];
           <span className="inline-flex items-baseline gap-1.5">
             <span className="text-[0.71875rem] text-muted">{s.fn}</span>
             <span className="font-semibold text-text">{cellText(s.value)}</span>
-            {s.skipped > 0 && <span className="text-[0.71875rem] text-muted">· {s.skipped} skipped</span>}
+            {s.skipped > 0 && <span className="text-[0.71875rem] text-muted">{t("queries.table.skipped", { n: s.skipped.toLocaleString(formatLocale()) })}</span>}
           </span>
         )}
       </td>

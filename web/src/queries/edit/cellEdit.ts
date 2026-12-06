@@ -6,6 +6,7 @@ import { Properties } from "eidolon-core/query/properties";
 import type { PropertyType } from "eidolon-core/query/propertyTypes";
 import { toCell, type Cell } from "eidolon-core/query/run";
 import { titleOf } from "../../api/paths";
+import { i18n } from "../../i18n/i18n";
 import { cellText } from "../format";
 import { editFrontmatter, setIn, type YamlValue } from "./baseYaml";
 
@@ -52,12 +53,12 @@ export function valueOf(kind: EditorKind, text: string): { value: YamlValue } | 
   switch (kind) {
     case "number": {
       const n = Number(t);
-      return /^[-+]?(\d+(\.\d*)?|\.\d+)$/.test(t) && Number.isFinite(n) ? { value: n } : { refused: "Write a number, like 12 or 4.5." };
+      return /^[-+]?(\d+(\.\d*)?|\.\d+)$/.test(t) && Number.isFinite(n) ? { value: n } : { refused: i18n.t("queries.cell.number") };
     }
     case "date":
-      return /^\d{4}-\d{2}-\d{2}$/.test(t) ? { value: t } : { refused: "Pick a date." };
+      return /^\d{4}-\d{2}-\d{2}$/.test(t) ? { value: t } : { refused: i18n.t("queries.cell.date") };
     case "datetime":
-      return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(t) ? { value: t } : { refused: "Pick a date and a time." };
+      return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(t) ? { value: t } : { refused: i18n.t("queries.cell.datetime") };
     case "list":
       return { value: t.split(",").map((s) => s.trim()).filter((s) => s !== "") };
     case "checkbox":
