@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ChevronRight, Folder, SquareKanban } from "lucide-react";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { findFolder, type TreeFolder } from "../api/notes";
@@ -20,6 +21,7 @@ const linkClass =
  * the checkpoint held them, paging through their folder's.
  */
 export default function Checkpoint() {
+  const { t } = useTranslation();
   const { vault = "", name = "", "*": rest } = useParams();
   const navigate = useNavigate();
   const tree = useCheckpointTree(vault, name);
@@ -33,29 +35,28 @@ export default function Checkpoint() {
       onClick={() => navigate("/")}
       className="min-h-11 flex-none rounded-[8px] border border-on-accent/40 px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-accent"
     >
-      Back to today
+      {t("routes.checkpoint.back")}
     </button>
   );
 
   return (
     <div className="flex h-dvh flex-col bg-bg">
-      <section aria-label="Checkpoint" className="flex items-center gap-3 bg-accent px-4 py-2 text-on-accent">
+      <section aria-label={t("routes.checkpoint.label")} className="flex items-center gap-3 bg-accent px-4 py-2 text-on-accent">
         <p className="min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere]">
-          Checkpoint {name}
-          {tree.data && ` · ${timeText(tree.data.checkpoint.createdAt)} · read only`}
+          {tree.data ? t("routes.checkpoint.titleAt", { name, time: timeText(tree.data.checkpoint.createdAt) }) : t("routes.checkpoint.title", { name })}
         </p>
         {back}
       </section>
 
       {tree.isError && <p className="p-4 text-text">{errorText(tree.error)}</p>}
-      {tree.isPending && <p className="p-4 text-sm text-muted">Loading …</p>}
+      {tree.isPending && <p className="p-4 text-sm text-muted">{t("routes.checkpoint.loading")}</p>}
       {tree.data && !tree.isError && path === null && !holdsNotes(tree.data.root) && (
-        <p className="p-4 text-text">This checkpoint holds no notes.</p>
+        <p className="p-4 text-text">{t("routes.checkpoint.empty")}</p>
       )}
       {tree.data && !tree.isError && path === null && holdsBoard(tree.data.root, vault) && (
         <Link to={boardUrl(vault, name)} className={`${linkClass} mx-2 mt-2 flex-none border border-line bg-surface-2 px-3`}>
           <SquareKanban size={18} strokeWidth={1.8} aria-hidden className="flex-none" />
-          Show the board
+          {t("routes.checkpoint.board")}
         </Link>
       )}
       {tree.data && !tree.isError && path === null && holdsNotes(tree.data.root) && (
@@ -84,7 +85,7 @@ export default function Checkpoint() {
         <>
           <div className="flex min-h-11 items-center gap-2 border-b border-line px-4 text-sm">
             <Link to={checkpointUrl(vault, name)} className="flex-none text-accent-text underline underline-offset-[3px]">
-              All notes in this checkpoint
+              {t("routes.checkpoint.all")}
             </Link>
             <span className="min-w-0 truncate font-mono text-[0.75rem] text-muted">{crumbOf(path)}</span>
           </div>

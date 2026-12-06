@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { AlertTriangle, HelpCircle, Sparkles } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { NoteAt } from "../api/paths";
 import type { DataItem } from "../components/list/items";
 import { StatusPill } from "../components/list/ListRow";
+import { i18n } from "../i18n/i18n";
 import type { CalloutItem } from "./api";
 import { discoveryKey } from "./choice";
 
-/** The inbox's sections, in their order (UX package spec §11.12, P11). */
-export const NEEDS_YOU = "Needs you";
-export const DISCOVERED = "✦ Discovered for you";
-export const FOR_REFERENCE = "For reference";
-const SECTIONS = [NEEDS_YOU, DISCOVERED, FOR_REFERENCE];
+/** The inbox's sections, in their order (UX package spec §11.12, P11), as keys: a row's group is the section's name. */
+export const NEEDS_YOU = "callouts.sections.needsYou";
+export const DISCOVERED = "callouts.sections.discovered";
+export const FOR_REFERENCE = "callouts.sections.forReference";
+const SECTIONS = [NEEDS_YOU, DISCOVERED, FOR_REFERENCE] as const;
 
 /** A conflict copy as the Obsidian plugin names it: `<name> (conflict <device> 2026-10-27 10-15).md` (sync design §7). */
 const conflictName = /^(.*) \(conflict .* (\d{4}-\d{2}-\d{2}) \d{2}-\d{2}\)\.md$/;
@@ -28,24 +30,26 @@ const isOpenQuestion = (c: CalloutItem) => c.type === "question" && c.fold !== "
 
 /** The type as its chip names it: Sync conflict, Question, Warning, Answer, Discovery (the keyword stays `inferred`); any other as written. */
 export function typeOf(c: CalloutItem): string {
-  if (conflictOf(c)) return "Sync conflict";
-  if (c.type === "inferred") return "Discovery";
+  if (conflictOf(c)) return i18n.t("callouts.types.conflict");
+  if (c.type === "inferred") return i18n.t("callouts.types.discovery");
+  if (c.type === "question" || c.type === "warning" || c.type === "answer") return i18n.t(`callouts.types.${c.type}`);
   return c.type.charAt(0).toUpperCase() + c.type.slice(1);
 }
 
-const dots: Record<string, string> = {
-  "Sync conflict": "bg-danger",
-  Question: "bg-flag-blue",
-  Warning: "bg-warning",
-  Answer: "bg-success",
-  Discovery: "bg-flag-purple",
-};
+const dots = {
+  conflict: "bg-danger",
+  question: "bg-flag-blue",
+  warning: "bg-warning",
+  answer: "bg-success",
+  discovery: "bg-flag-purple",
+} as const;
 
 /** A type chip's label: its colour dot, then its name. */
 export function TypeLabel({ type }: { type: string }) {
+  const dot = Object.entries(dots).find(([kind]) => i18n.t(`callouts.types.${kind as keyof typeof dots}`) === type)?.[1];
   return (
     <span className="inline-flex items-center gap-1.5">
-      <span aria-hidden className={`size-2 flex-none rounded-full ${dots[type] ?? "bg-muted"}`} />
+      <span aria-hidden className={`size-2 flex-none rounded-full ${dot ?? "bg-muted"}`} />
       {type}
     </span>
   );
@@ -60,8 +64,8 @@ const where = (path: string) => {
 /** What to ask an agent for, in words to copy into it. */
 export function askFor(c: CalloutItem): string {
   const conflict = conflictOf(c);
-  if (conflict) return `Merge the conflict copy ${c.path} into ${conflict.original}, then delete the copy.`;
-  return `Answer the open question in ${c.path} at line ${c.line} with the answer-questions skill.`;
+  if (conflict) return i18n.t("callouts.ask.merge", { path: c.path, original: conflict.original });
+  return i18n.t("callouts.ask.answer", { path: c.path, line: c.line });
 }
 
 /** What needs the person and what was newly discovered for her, for the Me window's count. */
@@ -85,6 +89,8 @@ export type Handlers = {
  * discovery stands under its hypothesis's heading, new until opened; everything else is for reference.
  */
 export function calloutItems(callouts: readonly CalloutItem[], { href, open, ask, seen }: Handlers): DataItem[] {
+  const t = i18n.t;
+  const noTitle = t("callouts.noTitle");
   const items = callouts.map((c): DataItem => {
     const { note, folder } = where(c.path);
     const base = {
@@ -99,10 +105,10 @@ export function calloutItems(callouts: readonly CalloutItem[], { href, open, ask
         ...base,
         lead: <AlertTriangle size={20} strokeWidth={1.8} aria-hidden className="flex-none text-danger" />,
         title: conflict.name,
-        meta: `${folder} · conflict copy ${conflict.date}`,
-        group: NEEDS_YOU,
+        meta: t("callouts.rows.conflictMeta", { folder, date: conflict.date }),
+        group: t(NEEDS_YOU),
         // Kumbu² never resolves a conflict itself: the row goes when the copy does.
-        primaryAction: { label: "Open both", now: true, onSelect: () => open(c, conflict.original) },
+        primaryAction: { label: t("callouts.rows.openBoth"), now: true, onSelect: () => open(c, conflict.original) },
         badge: <AskButton onAsk={() => ask(c)} />,
       };
     if (c.type === "inferred") {
@@ -111,11 +117,11 @@ export function calloutItems(callouts: readonly CalloutItem[], { href, open, ask
       return {
         ...base,
         lead: <Sparkles size={20} strokeWidth={1.8} aria-hidden className="flex-none text-flag-purple" />,
-        title: hypothesis || "(no title)",
-        meta: `in ${note} · ${folder}`,
-        group: DISCOVERED,
-        badge: fresh ? <StatusPill label="new" tone="neutral" /> : undefined,
-        primaryAction: { label: "Open", onSelect: () => open(c) },
+        title: hypothesis || noTitle,
+        meta: t("callouts.rows.discoveryMeta", { note, folder }),
+        group: t(DISCOVERED),
+        badge: fresh ? <StatusPill label={t("callouts.rows.new")} tone="neutral" /> : undefined,
+        primaryAction: { label: t("common.open"), onSelect: () => open(c) },
       };
     }
     const meta = `${note} · ${folder}${c.writer ? ` · ${c.writer}` : ""}`;
@@ -123,21 +129,23 @@ export function calloutItems(callouts: readonly CalloutItem[], { href, open, ask
       return {
         ...base,
         icon: HelpCircle,
-        title: c.title || "(no title)",
+        title: c.title || noTitle,
         meta,
-        group: NEEDS_YOU,
-        badge: <StatusPill label="open" tone="neutral" />,
-        primaryAction: { label: "Ask an agent…", now: true, onSelect: () => ask(c) },
+        group: t(NEEDS_YOU),
+        badge: <StatusPill label={t("callouts.rows.open")} tone="neutral" />,
+        primaryAction: { label: t("callouts.rows.askItem"), now: true, onSelect: () => ask(c) },
       };
-    return { ...base, title: c.title || "(no title)", meta, group: FOR_REFERENCE, primaryAction: { label: "Open", onSelect: () => open(c) } };
+    return { ...base, title: c.title || noTitle, meta, group: t(FOR_REFERENCE), primaryAction: { label: t("common.open"), onSelect: () => open(c) } };
   });
-  return items.sort((a, b) => SECTIONS.indexOf(a.group!) - SECTIONS.indexOf(b.group!));
+  const order: string[] = SECTIONS.map((s) => t(s));
+  return items.sort((a, b) => order.indexOf(a.group!) - order.indexOf(b.group!));
 }
 
 function AskButton({ onAsk }: { onAsk(): void }) {
+  const { t } = useTranslation();
   return (
     <button type="button" onClick={onAsk} className="min-h-9 flex-none rounded-[8px] border border-line px-3 text-[0.875rem] font-medium text-text hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent">
-      Ask an agent…
+      {t("callouts.rows.askItem")}
     </button>
   );
 }

@@ -2,6 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, Copy, ShieldCheck } from "lucide-react";
 import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
 import { useVaults, type VaultView } from "../api/notes";
@@ -11,6 +12,7 @@ import { FormError, primaryButtonClass, secondaryButtonClass } from "../componen
 import type { DataItem } from "../components/list/items";
 import ListView from "../components/list/ListView";
 import { useDialog } from "../hooks/useDialog";
+import { formatLocale, i18n } from "../i18n/i18n";
 import { AccessToolbar, inUsageOrder, kindBadgeClass, VaultDetail, type UsageOrder } from "./accessList";
 import { date, endText, usedText } from "./dates";
 import { useInstructionsMode } from "./InstructionsMode";
@@ -21,19 +23,8 @@ import { mixedVault, vaultSummary } from "./rights";
 type Connection = components["schemas"]["ConnectionView"];
 
 /** Why the server ended or interrupted a connection, in the words the user would use. */
-const reasons: Record<string, string> = {
-  revoked: "you revoked it",
-  vault_deleted: "its vaults were deleted",
-  sharing_ended: "the vaults shared with you are no longer shared",
-  password_changed: "your password was changed",
-  recovery: "your account was recovered",
-  deactivated: "your account was deactivated",
-  refresh_reused: "a token was used twice, which can mean it was stolen",
-  code_reused: "a sign-in code was used twice",
-  client_revoked: "the app disconnected",
-  rights_changed: "its rights were changed",
-  rekeyed: "a vault was re-encrypted",
-};
+const reasons = ["revoked", "vault_deleted", "sharing_ended", "password_changed", "recovery", "deactivated", "refresh_reused", "code_reused", "client_revoked", "rights_changed", "rekeyed"] as const;
+const isReason = (reason: string): reason is (typeof reasons)[number] => (reasons as readonly string[]).includes(reason);
 
 /** A live connection's state where it says something (spec §0.13): connected goes without saying. */
 function statusOf(c: Connection): DataItem["status"] {
@@ -41,10 +32,10 @@ function statusOf(c: Connection): DataItem["status"] {
     case "connected":
       return undefined;
     case "waiting":
-      return { label: "Waiting for the app", tone: "neutral" };
+      return { label: i18n.t("routes.connections.waiting"), tone: "neutral" };
     case "needs_reconnect":
       // Something to do: the row comes first.
-      return { label: "Needs reconnect", tone: "warn" };
+      return { label: i18n.t("routes.connections.needsReconnect"), tone: "warn" };
     default:
       return { label: c.state, tone: "neutral" };
   }
@@ -53,13 +44,17 @@ function statusOf(c: Connection): DataItem["status"] {
 /** The meta line: why it needs a reconnect first, then made, used, and how it ends or ended, with why. */
 function metaOf(c: Connection) {
   // A reason this app does not know yet is left out rather than shown raw.
-  const reason = c.reason ? reasons[c.reason] : undefined;
-  const why = c.state === "needs_reconnect" ? [`${reason ? `${reason[0].toUpperCase()}${reason.slice(1)}; use` : "Use"} Reconnect in the app`] : [];
+  const reason = c.reason && isReason(c.reason) ? i18n.t(`routes.connections.reasons.${c.reason}`) : undefined;
+  const why =
+    c.state === "needs_reconnect"
+      ? [reason ? i18n.t("routes.connections.reconnectBecause", { reason: `${reason[0].toUpperCase()}${reason.slice(1)}` }) : i18n.t("routes.connections.reconnect")]
+      : [];
+  const revoked = { date: c.revokedAt ? date(c.revokedAt) : "", reason: reason ?? "" };
   const end =
     c.state === "revoked"
-      ? `revoked${c.revokedAt ? ` ${date(c.revokedAt)}` : ""}${reason ? `: ${reason}` : ""}`
+      ? i18n.t(`routes.connections.revoked${c.revokedAt ? "On" : ""}${reason ? "Because" : ""}`, revoked)
       : c.state === "expired" && !c.expiresAt
-        ? "expired"
+        ? i18n.t("routes.connections.expired")
         : endText({ revokedAt: null, expiresAt: c.expiresAt });
   return [...why, usedText(c), end].join(" · ");
 }
@@ -68,6 +63,7 @@ export const isOver = (c: Connection) => c.state === "revoked" || c.state === "e
 
 /** The user's connections for apps that sign in with OAuth: made here, their address copied, changed and revoked here. */
 export default function Connections({ onNew }: { onNew(): void }) {
+  const { t } = useTranslation();
   const connections = useQuery({ queryKey: ["connections"], queryFn: () => call(api.GET("/api/connections")) });
   const [changing, setChanging] = useState<Connection | null>(null);
   const [revoking, setRevoking] = useState<Connection | null>(null);
@@ -81,12 +77,12 @@ export default function Connections({ onNew }: { onNew(): void }) {
 
   const toolbar = (
     <AccessToolbar
-      hint="For apps that sign in through OAuth: claude.ai, ChatGPT."
-      things="apps"
+      hint={t("routes.connections.hint")}
+      things={t("routes.connections.things")}
       order={order}
       onOrder={setOrder}
       sortable={(connections.data?.length ?? 0) > 1}
-      create={{ label: "Connect an app", onClick: onNew }}
+      create={{ label: t("routes.connections.new"), onClick: onNew }}
     />
   );
   const actionsOf = (c: Connection): MenuItem[] | undefined =>
@@ -94,7 +90,7 @@ export default function Connections({ onNew }: { onNew(): void }) {
       ? undefined
       : [
           {
-            label: "Copy address",
+            label: t("routes.connections.copy"),
             icon: Copy,
             group: "copy",
             onSelect: () =>
@@ -103,25 +99,25 @@ export default function Connections({ onNew }: { onNew(): void }) {
                 () => setCopyFailed(true),
               ),
           },
-          { label: "Change rights…", icon: ShieldCheck, group: "organise", onSelect: () => setChanging(c) },
+          { label: t("routes.connections.changeRights"), icon: ShieldCheck, group: "organise", onSelect: () => setChanging(c) },
           instructions.item(c.id, c.instructions),
           ...(curl ? [fetching.item(c.id, c.mayFetch)] : []),
-          { label: "Revoke…", icon: Ban, group: "danger", danger: true, onSelect: () => setRevoking(c) },
+          { label: t("routes.keys.revoke"), icon: Ban, group: "danger", danger: true, onSelect: () => setRevoking(c) },
         ];
   const error = connections.error ?? instructions.error ?? fetching.error;
 
   return (
     <>
       {error && <FormError>{errorText(error)}</FormError>}
-      {copyFailed && <FormError>The address couldn't be copied.</FormError>}
+      {copyFailed && <FormError>{t("routes.connections.copyFailed")}</FormError>}
       {/* Always there, so the toolbar stays put as the list comes. */}
       <ListView
-        title="Apps"
-        things="apps"
+        title={t("routes.connections.title")}
+        things={t("routes.connections.things")}
         items={inUsageOrder(connections.data ?? [], order).map((c) => itemOf(c, vaults.data, actionsOf(c)))}
         toolbar={toolbar}
-        empty={connections.data ? "The apps you connect appear here." : ""}
-        history={(over) => `${over.length} revoked or expired`}
+        empty={connections.data ? t("routes.connections.empty") : ""}
+        history={(over) => t("routes.keys.history", { count: over.length, n: over.length.toLocaleString(formatLocale()) })}
       />
 
       {changing && <RightsDialog connection={changing} onClose={() => setChanging(null)} />}
@@ -141,7 +137,7 @@ function itemOf(c: Connection, vaults: VaultView[] | undefined, actions: MenuIte
     badge: c.client && (
       <span className={kindBadgeClass}>
         {c.client.name} · {c.client.host}
-        {!c.client.verified && " · self-registered"}
+        {!c.client.verified && ` · ${i18n.t("routes.connections.selfRegistered")}`}
       </span>
     ),
     detail: <VaultDetail summary={summary} mixed={over ? null : mixedVault(vaults, Object.keys(c.vaults))} />,
@@ -158,6 +154,7 @@ function itemOf(c: Connection, vaults: VaultView[] | undefined, actions: MenuIte
  * has. The server ends the app's sign-in, so it has to reconnect.
  */
 export function RightsDialog({ connection, proposed, onClose }: { connection: Connection; proposed?: Record<string, Right>; onClose(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const queryClient = useQueryClient();
   const dialog = useDialog<HTMLFormElement>(onClose);
@@ -191,19 +188,19 @@ export function RightsDialog({ connection, proposed, onClose }: { connection: Co
         className="k-sheet flex max-h-dvh w-full max-w-md flex-col gap-4 overflow-y-auto rounded-t-[16px] border border-line bg-surface p-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:rounded-[16px]"
       >
         <h2 id={`${id}-title`} className="text-[1.375rem] font-bold text-text">
-          Change rights
+          {t("routes.connections.rightsTitle")}
         </h2>
         <p className="break-words text-text-body">{connection.name}</p>
         <VaultMatrix vaults={vaults} chosen={chosen} onChange={setChosen} publish={publish} onPublishChange={setPublish}>
-          The app has to reconnect after this.
+          {t("routes.connections.rightsHint")}
         </VaultMatrix>
         {save.isError && <FormError>{errorText(save.error)}</FormError>}
         <div className="flex gap-2">
           <button type="button" onClick={onClose} className={secondaryButtonClass}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button type="submit" disabled={save.isPending || Object.keys(granted).length === 0} className={primaryButtonClass}>
-            Save
+            {t("common.save")}
           </button>
         </div>
       </form>
@@ -213,6 +210,7 @@ export function RightsDialog({ connection, proposed, onClose }: { connection: Co
 
 /** "Revoke this connection?": Escape cancels. The app loses access at once and the address is spent. */
 function RevokeDialog({ connection, onClose }: { connection: Connection; onClose(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const queryClient = useQueryClient();
   const dialog = useDialog<HTMLDivElement>(onClose);
@@ -234,16 +232,16 @@ function RevokeDialog({ connection, onClose }: { connection: Connection; onClose
         className="flex w-full max-w-sm flex-col gap-4 rounded-[14px] border border-line bg-surface-2 p-5"
       >
         <h2 id={`${id}-title`} className="text-lg font-bold break-words text-text">
-          Revoke {connection.name}?
+          {t("routes.revoke.title", { name: connection.name })}
         </h2>
-        <p className="text-text-body">The app loses access at once. Its address can't be used again; make a new connection instead.</p>
+        <p className="text-text-body">{t("routes.connections.revokeText")}</p>
         {revoke.isError && <FormError>{errorText(revoke.error)}</FormError>}
         <div className="flex gap-3">
           <button type="button" data-autofocus onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button type="button" disabled={revoke.isPending} onClick={() => revoke.mutate()} className={`${primaryButtonClass} flex-1`}>
-            Revoke
+            {t("routes.revoke.confirm")}
           </button>
         </div>
       </div>
