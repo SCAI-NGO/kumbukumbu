@@ -67,6 +67,31 @@ chart:
 
   **Why:** an axis that starts at the data's lowest value exaggerates small changes, and two charts compared side by side need the same scale. Ends as typed numbers, not a toggle beside each: empty is auto, so there is one field per end and nothing to switch.
 
+## 3a. A second value axis (1.0.0)
+
+A line or XY chart can draw series against a second value axis on the right, for two measures of different size or unit over the same x (sales and temperature, weight and body fat). Added for 1.0.0 (ADR 0080).
+
+```yaml
+chart:
+  type: line
+  x: Month
+  series:
+    Sales: "#257de0"
+    Temp: "#f47230"
+  axis:
+    Temp: right
+  y2:
+    min: 0
+    max: 40
+```
+
+- `axis` maps a series' column name to `right`; a series not named there, or named with anything else, is on the left. Its names follow the column as `series` does: a renamed column takes its place along, a column that leaves the series leaves the axis.
+- `y2` holds the right axis's own ends, as `y` holds the left's. A query view's `chart` key keeps both the same way (ADR 0063).
+- **Only lines and XY.** A bar or pie chart keeps the settings but draws every series against the one axis, and the editor offers no axis there. **Why:** bars measure their length from one zero; with two scales, two bars of the same length stand for unrelated values, and the picture lies.
+- **Drawn:** the left axis keeps the grid; the right axis is a line at the plot's right edge with its own ticks and labels in its series' format, without a second grid. **Why:** two grids over one plot can't be read across. The legend names a right series "Temp (right axis)" and the chart's description says which series are on the right, so the side doesn't hang on colour alone.
+- **One side without numbers:** two axes are drawn only where both sides have a series with numbers. Otherwise every series is drawn against one axis on the left, which takes `y2`'s ends where only right series have numbers. **Why:** an empty axis has no scale to show, and the ends the person set belong to the series they were set for.
+- **In the editor:** a ticked series of a line or XY chart has a Left/Right choice beside its colour; once a series is on the right, the Y axis fields read "Left Y axis" and a "Right Y axis" pair follows, with the same rules (empty is auto).
+
 ## 4. The data
 
 From the cells' raw values (ADR 0052): a number is `-?\d+(\.\d+)?`; a cell that isn't one is a gap. A column is dates where it has the `date` format, or where every cell it has is a date: ISO 8601 (with a time or without) or day first with dots (`29.11.2026`); slashed dates aren't read, as their order differs by place (ADR 0064).

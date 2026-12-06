@@ -97,6 +97,48 @@ describe("a chart drawn as SVG", () => {
     expect(renderChart({ ...bar, y: { min: 2 } }, { locale: "en" })).toMatch(/<svg x="[\d.]+" y="[\d.]+" width="[\d.]+" height="[\d.]+" viewBox="[^"]+" overflow="hidden"><rect data-mark="bar"/);
   });
 
+  it("draws a series on the right axis against its own scale, labelled on the right and named so in the legend", () => {
+    const line: Plot = {
+      type: "line",
+      title: "",
+      x: { name: "Month", format: "" },
+      categories: ["Jan", "Feb", "Mar"],
+      series: [
+        { name: "Sales", colour: "#257de0", format: "", values: [10, 20, 30] },
+        { name: "Temp", colour: "#f47230", format: "percent", values: [0.1, 0.2, 0.3], right: true },
+      ],
+      y2: { min: 0 },
+    };
+    const root = doc(renderChart(line, { locale: "en" })).documentElement;
+    const labels = (axis: string) => [...root.querySelectorAll(`[data-axis=${axis}] text`)].map((t) => t.textContent);
+    expect(labels("y")).toEqual(["10", "15", "20", "25", "30"]);
+    expect(labels("y2")).toEqual(["0%", "5%", "10%", "15%", "20%", "25%", "30%"]);
+    expect([...root.querySelectorAll("[data-legend]")].map((t) => t.textContent)).toEqual(["Sales", "Temp (right axis)"]);
+    // Both lines end at the top of the plot: each is scaled to its own axis.
+    const ends = [...root.querySelectorAll("[data-mark=line]")].map((l) => l.getAttribute("d")!.split(" ").pop());
+    expect(ends[0]).toBe(ends[1]);
+    expect(describePlot(line)).toBe("Line chart of Sales and Temp by Month, 3 categories. Temp on the right axis.");
+  });
+
+  it("draws one axis where only one side has numbers, the right's ends where it is the right", () => {
+    const line: Plot = {
+      type: "line",
+      title: "",
+      x: { name: "Month", format: "" },
+      categories: ["Jan", "Feb"],
+      series: [
+        { name: "Sales", colour: "#257de0", format: "", values: [null, null] },
+        { name: "Temp", colour: "#f47230", format: "", values: [1, 2], right: true },
+      ],
+      y: { min: -100 },
+      y2: { min: 0, max: 4 },
+    };
+    const root = doc(renderChart(line, { locale: "en" })).documentElement;
+    expect(root.querySelector("[data-axis=y2]")).toBeNull();
+    expect([...root.querySelectorAll("[data-axis=y] text")].map((t) => t.textContent)).toEqual(["0", "0.5", "1", "1.5", "2", "2.5", "3", "3.5", "4"]);
+    expect(describePlot(line)).toBe("Line chart of Sales and Temp by Month, 2 categories.");
+  });
+
   it("describes the chart in words", () => {
     expect(describePlot(bar)).toBe("Bar chart of Sales and Cost by Month, 3 categories.");
   });

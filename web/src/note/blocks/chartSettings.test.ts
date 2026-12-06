@@ -40,4 +40,11 @@ describe("a table's chart settings", () => {
     expect(readChart(["chart:", "  type: bar", "  y:", "    min: low", "    max: -3"]).y).toEqual({ max: -3 });
     expect(readChart(["chart:", "  type: bar", "  y:", "    min: low"]).y).toBeUndefined();
   });
+
+  it("reads and writes the series on the right axis and its own ends, any other axis being the left", () => {
+    const lines = ["chart:", "  type: line", "  series:", '    Sales: ""', '    Temp: ""', "  axis:", "    Temp: right", "  y2:", "    min: -5"];
+    expect(readChart(lines)).toEqual({ type: "line", title: "", x: null, series: [["Sales", ""], ["Temp", ""]], right: ["Temp"], y2: { min: -5 } });
+    expect(writeChart(readChart(lines))).toEqual(lines);
+    expect(readChart(["chart:", "  type: line", "  axis:", "    Temp: left"]).right).toBeUndefined();
+  });
 });

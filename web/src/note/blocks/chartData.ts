@@ -15,15 +15,16 @@ export const PALETTE = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "
 const MAX_SLICES = 8;
 
 export type Axis = { name: string; format: string };
-export type Series = { name: string; colour: string; format: string };
+/** `right` only where the series is drawn against the right value axis, which only lines and xy charts have. */
+export type Series = { name: string; colour: string; format: string; right?: true };
 
 /** Why a chart has nothing to draw, and what the person does about it ("the error is the way in"). */
 export type Empty = { reason: string; fix: string };
 
-/** `y` and `empty` are there only where set: the value axis's own ends, and why nothing is drawn. */
+/** `y`, `y2` and `empty` are there only where set: the value axes' own ends, and why nothing is drawn. */
 export type Plot = (
-  | { type: "bar" | "line"; title: string; x: Axis; categories: string[]; series: (Series & { values: (number | null)[] })[]; y?: YRange }
-  | { type: "xy"; title: string; x: Axis; series: (Series & { points: [number, number][] })[]; y?: YRange }
+  | { type: "bar" | "line"; title: string; x: Axis; categories: string[]; series: (Series & { values: (number | null)[] })[]; y?: YRange; y2?: YRange }
+  | { type: "xy"; title: string; x: Axis; series: (Series & { points: [number, number][] })[]; y?: YRange; y2?: YRange }
   | { type: "pie"; title: string; x: Axis; series: Omit<Series, "colour"> | null; slices: { label: string; value: number; colour: string }[] }
 ) & { empty?: Empty };
 
@@ -69,12 +70,15 @@ export function plotOf(t: Table): Plot {
   const name = (c: number) => t.rows[0].cells[c].trim();
   const xAt = t.columns.findIndex((c) => c.chart === "x");
   const x: Axis = xAt < 0 ? { name: "Row", format: "" } : { name: name(xAt), format: t.columns[xAt].format };
-  const y = t.chart!.y ? { y: t.chart!.y } : {};
+  // A second value axis is a line's or a point's: bars measure from one zero, so two scales would make their lengths lie.
+  const twoAxes = type === "line" || type === "xy";
+  const y = { ...(t.chart!.y ? { y: t.chart!.y } : {}), ...(twoAxes && t.chart!.y2 ? { y2: t.chart!.y2 } : {}) };
   const series = t.columns.flatMap((c, i) => (c.chart === undefined || c.chart === "x" ? [] : [i])).map((c, n) => ({
     column: c,
     name: name(c),
     colour: t.columns[c].chart || PALETTE[n % PALETTE.length],
     format: t.columns[c].format,
+    ...(twoAxes && t.columns[c].axis === "right" ? { right: true as const } : {}),
   }));
   const label = (r: number) => (xAt < 0 ? String(r + 1) : body[r].cells[xAt].trim());
 

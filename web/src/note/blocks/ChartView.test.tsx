@@ -81,6 +81,22 @@ describe("the chart view", () => {
     expect(last()).not.toContain("y:");
   });
 
+  it("puts a line's series on the right axis, which has ends of its own", async () => {
+    const { last } = open();
+    expect(screen.queryByRole("combobox", { name: "Axis of Cost" })).toBeNull();
+    await userEvent.click(screen.getByRole("radio", { name: "Line" }));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Axis of Cost" }), "Right");
+    expect(last()).toContain('  series:\n    Sales: "#257de0"\n    Cost: "#f47230"\n  axis:\n    Cost: right\n');
+    const right = screen.getByRole("group", { name: "Right Y axis" });
+    await userEvent.type(within(right).getByRole("textbox", { name: "Max" }), "10");
+    await userEvent.type(within(screen.getByRole("group", { name: "Left Y axis" })).getByRole("textbox", { name: "Min" }), "0");
+    expect(last()).toContain("  y:\n    min: 0\n  axis:\n    Cost: right\n  y2:\n    max: 10\n");
+    expect(screen.getByRole("img", { name: "Line chart" })).toHaveAccessibleDescription(/Cost on the right axis\./);
+    await userEvent.click(screen.getByRole("radio", { name: "Bar" }));
+    expect(screen.queryByRole("group", { name: "Right Y axis" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Axis of Cost" })).toBeNull();
+  });
+
   it("removes the chart", async () => {
     const { last } = open('<!-- kumbu:table\nchart:\n  type: pie\n  x: Month\n  series:\n    Sales: "#257de0"\n-->\n' + source);
     await userEvent.click(screen.getByRole("button", { name: "Remove chart" }));

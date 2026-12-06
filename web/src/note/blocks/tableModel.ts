@@ -26,20 +26,22 @@ export type Row = {
 
 /**
  * A column: the column it was read as (null for one the editor added), its alignment, its format's entry ("" for text),
- * and its part in the chart: "x", a series' colour (`#rrggbb`, or "" for its palette colour), or none (undefined).
+ * and its part in the chart: "x", a series' colour (`#rrggbb`, or "" for its palette colour), or none (undefined); a
+ * series drawn against the right value axis has `axis` "right".
  */
 export type Column = {
   origin: number | null;
   align: Align;
   format: string;
   chart?: string;
+  axis?: "right";
   /** Its formula, which computes its cells (table formulas spec §2), and its summary; none where undefined. */
   formula?: string;
   summary?: string;
 };
 
 /** A table's chart beyond its columns' parts (chart preview spec §3). */
-export type Chart = { type: ChartType; title: string; y?: YRange };
+export type Chart = { type: ChartType; title: string; y?: YRange; y2?: YRange };
 
 type Line = { body: string; cr: boolean };
 
@@ -151,13 +153,14 @@ export function parseTable(text: string): Table {
     const column: Column = { origin, align, format: formatOf(origin) };
     const part = chartOf(origin);
     if (part !== undefined) column.chart = part;
+    if (part !== undefined && part !== "x" && chart!.right?.includes(names[origin])) column.axis = "right";
     const formula = entryOf("formulas", origin);
     if (formula !== undefined) column.formula = formula;
     const summary = entryOf("summaries", origin);
     if (summary !== undefined) column.summary = summary;
     return column;
   });
-  const own = chart ? { type: chart.type, title: chart.title, ...(chart.y ? { y: chart.y } : {}) } : null;
+  const own = chart ? { type: chart.type, title: chart.title, ...(chart.y ? { y: chart.y } : {}), ...(chart.y2 ? { y2: chart.y2 } : {}) } : null;
   return {
     settings: read ? { lines: settingsLines, read, opened: namedAll({ rows, columns }), openedChart: chartWritten({ rows, columns, chart: own }) } : null,
     chart: own,
@@ -216,14 +219,16 @@ function chartWritten(t: Pick<Table, "rows" | "columns" | "chart">): string[] | 
   const seen = new Set<string>();
   let x: string | null = null;
   const series: [string, string][] = [];
+  const right: string[] = [];
   t.columns.forEach((c, i) => {
     const name = t.rows[0].cells[i].trim();
     if (name === "" || seen.has(name)) return;
     seen.add(name);
     if (c.chart === "x") x = name;
     else if (c.chart !== undefined) series.push([name, c.chart]);
+    if (c.chart !== undefined && c.chart !== "x" && c.axis === "right") right.push(name);
   });
-  return writeChart({ ...t.chart, x, series });
+  return writeChart({ ...t.chart, x, series, ...(right.length ? { right } : {}) });
 }
 
 const sameLines = (a: string[] | null, b: string[] | null) => (a === null || b === null ? a === b : a.length === b.length && a.every((l, i) => l === b[i]));
@@ -320,7 +325,7 @@ export const setSummary = (t: Table, c: number, summary: string | null): Table =
 
 /** The table's chart set, or taken away (null) with every column's part in it. */
 export const setChart = (t: Table, chart: Chart | null): Table =>
-  chart ? { ...t, chart } : { ...t, chart: null, columns: t.columns.map(({ chart: _, ...col }) => col) };
+  chart ? { ...t, chart } : { ...t, chart: null, columns: t.columns.map(({ chart: _, axis: __, ...col }) => col) };
 
 /** Column `c`'s part in the chart: "x" (which no other column keeps), a series' colour, or none (undefined). */
 export const setColumnChart = (t: Table, c: number, part: string | undefined): Table => ({
@@ -328,8 +333,20 @@ export const setColumnChart = (t: Table, c: number, part: string | undefined): T
   columns: t.columns.map((col, i) => {
     const next = i === c ? part : part === "x" && col.chart === "x" ? undefined : col.chart;
     if (next === col.chart) return col;
-    const { chart: _, ...rest } = col;
-    return next === undefined ? rest : { ...rest, chart: next };
+    // A column that leaves the series leaves its axis too; a new colour keeps it.
+    const { chart: _, axis, ...rest } = col;
+    if (next === undefined) return rest;
+    return next !== "x" && axis ? { ...rest, chart: next, axis } : { ...rest, chart: next };
+  }),
+});
+
+/** Series column `c` drawn against the right value axis, or the left (spec §3a). */
+export const setColumnAxis = (t: Table, c: number, right: boolean): Table => ({
+  ...t,
+  columns: t.columns.map((col, i) => {
+    if (i !== c || col.chart === undefined || col.chart === "x") return col;
+    const { axis: _, ...rest } = col;
+    return right ? { ...rest, axis: "right" } : rest;
   }),
 });
 

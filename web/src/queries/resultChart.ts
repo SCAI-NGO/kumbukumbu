@@ -28,8 +28,12 @@ function readChart(yaml: string, view: string): { index: number; chart: ChartSet
   const raw = record(getIn(yaml, ["views", index, "chart"]));
   if (!raw) return { index, chart: null };
   const series = record(raw.series);
-  const y = record(raw.y);
-  const range = y ? rangeOf(y.min, y.max) : undefined;
+  const range = (v: unknown) => {
+    const r = record(v);
+    return r ? rangeOf(r.min, r.max) : undefined;
+  };
+  const [y, y2] = [range(raw.y), range(raw.y2)];
+  const right = Object.entries(record(raw.axis) ?? {}).flatMap(([name, side]) => (side === "right" ? [name] : []));
   return {
     index,
     chart: {
@@ -37,7 +41,9 @@ function readChart(yaml: string, view: string): { index: number; chart: ChartSet
       title: typeof raw.title === "string" ? raw.title : "",
       x: typeof raw.x === "string" && raw.x !== "" ? raw.x : null,
       series: series ? Object.entries(series).map(([name, colour]) => [name, colourOf(typeof colour === "string" ? colour : "")]) : [],
-      ...(range ? { y: range } : {}),
+      ...(y ? { y } : {}),
+      ...(right.length ? { right } : {}),
+      ...(y2 ? { y2 } : {}),
     },
   };
 }
@@ -51,6 +57,8 @@ export function withViewChart(yaml: string, index: number, chart: ChartSettings 
   if (chart.x !== null) value.x = chart.x;
   if (chart.series.length) value.series = Object.fromEntries(chart.series.map(([name, colour]) => [name, quoted(colour)]));
   if (chart.y) value.y = { ...chart.y };
+  if (chart.right?.length) value.axis = Object.fromEntries(chart.right.map((name) => [name, "right"]));
+  if (chart.y2) value.y2 = { ...chart.y2 };
   return setIn(yaml, at, value);
 }
 
@@ -66,11 +74,12 @@ export function chartTable(run: Pick<QueryRun, "columns">, rows: readonly RunRow
   };
   return {
     settings: null,
-    chart: chart ? { type: chart.type, title: chart.title, ...(chart.y ? { y: chart.y } : {}) } : null,
+    chart: chart ? { type: chart.type, title: chart.title, ...(chart.y ? { y: chart.y } : {}), ...(chart.y2 ? { y2: chart.y2 } : {}) } : null,
     rows: [line([...run.columns]), ...rows.map((r) => line(run.columns.map((_, c) => (r.cells[c] ? rawText(r.cells[c]!) : ""))))],
     columns: run.columns.map((name, c) => {
       const part = !chart ? undefined : chart.x === name ? "x" : chart.series.find(([n]) => n === name)?.[1];
-      return { origin: c, align: "none" as const, format: isDates(c) ? "date" : "", ...(part !== undefined ? { chart: part } : {}) };
+      const right = part !== undefined && part !== "x" && chart!.right?.includes(name);
+      return { origin: c, align: "none" as const, format: isDates(c) ? "date" : "", ...(part !== undefined ? { chart: part } : {}), ...(right ? { axis: "right" as const } : {}) };
     }),
     delimiter: null,
     lead: true,
@@ -85,5 +94,14 @@ export function chartOf(t: Table): ChartSettings | null {
   const names = t.rows[0].cells;
   const x = t.columns.findIndex((c) => c.chart === "x");
   const series = t.columns.flatMap((c, i): [string, string][] => (c.chart === undefined || c.chart === "x" ? [] : [[names[i], c.chart]]));
-  return { type: t.chart.type, title: t.chart.title, x: x < 0 ? null : names[x], series, ...(t.chart.y ? { y: t.chart.y } : {}) };
+  const right = t.columns.flatMap((c, i) => (c.chart !== undefined && c.chart !== "x" && c.axis === "right" ? [names[i]] : []));
+  return {
+    type: t.chart.type,
+    title: t.chart.title,
+    x: x < 0 ? null : names[x],
+    series,
+    ...(t.chart.y ? { y: t.chart.y } : {}),
+    ...(right.length ? { right } : {}),
+    ...(t.chart.y2 ? { y2: t.chart.y2 } : {}),
+  };
 }
