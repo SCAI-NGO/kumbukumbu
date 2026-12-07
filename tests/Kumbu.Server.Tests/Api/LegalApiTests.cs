@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using Kumbu.Server.Legal;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -22,6 +23,8 @@ public sealed class LegalApiTests(KumbuAppFactory app) : IDisposable
     {
         b.UseSetting("Kumbu:Legal:Enabled", "true");
         b.UseSetting("Kumbu:Legal:Path", _dir);
+        // With curl on, a key of its own: without one the server would make it in /data.
+        b.UseSetting("Kumbu:Curl:Key", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
         foreach (var (key, value) in settings) b.UseSetting(key, value);
     });
 
