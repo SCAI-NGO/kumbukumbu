@@ -70,6 +70,7 @@ import { noteFailed } from "../shell/lastNote";
 import { useSession } from "../state/session";
 import { PaneSide, useOpenNote } from "../shell/openInPane";
 import { useNotePython } from "../python/useNotePython";
+import { sourceScroller } from "./sourceArea";
 
 // Write mode (the editor, its toolbar and the [[ list) is loaded apart from reading; fetched ahead once a note is
 // shown, so switching to Write rarely waits.
@@ -309,7 +310,7 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
     return top;
   }, []);
   useEffect(() => {
-    registerScrollTop(() => (useEditor.getState().mode === "write" ? document.getElementById("markdown-source") : scroller.current)?.scrollTop ?? 0);
+    registerScrollTop(() => (useEditor.getState().mode === "write" ? sourceScroller() : scroller.current)?.scrollTop ?? 0);
     return () => registerScrollTop(null);
   }, []);
   const restored = useRef(false);

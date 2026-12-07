@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { isMac } from "../palette/usePaletteShortcut";
 import { isKey } from "../shortcuts/keys";
 import { Pencil } from "lucide-react";
-import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useBlocker, type BlockerFunction, type Location } from "react-router-dom";
 import { versionOf } from "eidolon-core/engine/version";
@@ -36,7 +36,10 @@ import EditorToolbar from "./EditorToolbar";
 import { useCalloutCompletion } from "./CalloutCompletion";
 import { useLinkCompletion } from "./LinkCompletion";
 import MarkdownToolbar from "./MarkdownToolbar";
+import CodeMirrorSource from "./CodeMirrorSource";
 import { cancelRename, scheduleRename } from "./nameFromHeading";
+import type { SourceArea } from "./sourceArea";
+import { storedSourceEditor } from "./sourceEditor";
 import TemplateList from "./TemplateList";
 import { apply } from "./textEdit";
 import { useAutosave } from "./useAutosave";
@@ -65,8 +68,8 @@ const keepFocus = (e: { preventDefault(): void }) => e.preventDefault();
 const blockOf = (blocks: Block[], kind: BlockKind) => blocks.findLast((b) => kindOf(b) === kind) ?? null;
 
 /**
- * Write mode (MOBILE_EDITOR §4, §7): the raw Markdown in a plain textarea (16 px, so iOS doesn't zoom), saved as
- * the user types. Nothing leaves Write mode, the note or the page while text is unsaved without saving it first;
+ * Write mode (MOBILE_EDITOR §4, §7): the raw Markdown in a plain textarea (16 px, so iOS doesn't zoom), or in
+ * CodeMirror where Settings › Editor chose it (ADR 0085), saved as the user types. Nothing leaves Write mode, the note or the page while text is unsaved without saving it first;
  * with a conflict or a failed save open, the user stays here and decides. A session that ends meanwhile leaves the
  * unsaved text in memory (never in storage), and the note opens with it again once the same user is back.
  */
@@ -117,7 +120,12 @@ export default function MarkdownEditor({
   const openNote = useOpenNote();
   // The pane the editor is in: what it holds while a navigation waits for its save, and where its new note opens.
   const side = useContext(PaneSide) ?? "left";
-  const textarea = useRef<HTMLTextAreaElement>(null);
+  // The textarea, or CodeMirror with its surface (Settings › Editor, read as Write mode starts).
+  const textarea = useRef<SourceArea | null>(null);
+  const [editor] = useState(storedSourceEditor);
+  const textareaRef = useCallback((area: HTMLTextAreaElement | null) => {
+    textarea.current = area;
+  }, []);
   const [initialScroll] = useState(() => takeScrollTop?.());
   useLayoutEffect(() => {
     if (initialScroll && textarea.current) textarea.current.scrollTop = initialScroll;
@@ -169,8 +177,8 @@ export default function MarkdownEditor({
   const callouts = useCalloutCompletion(textarea, change);
   // From the desktop breakpoint on, the editor toolbar sits above the text; the bar below keeps Templates and Done.
   const desktop = useDesktop();
-  const toolbarKeys = useRef<((e: ReactKeyboardEvent) => void) | null>(null);
-  const onToolbarKeys = useCallback((handler: (e: ReactKeyboardEvent) => void) => {
+  const toolbarKeys = useRef<((e: KeyboardEvent) => void) | null>(null);
+  const onToolbarKeys = useCallback((handler: (e: KeyboardEvent) => void) => {
     toolbarKeys.current = handler;
   }, []);
   const focusMode = useEditor((s) => s.focusMode);
@@ -243,11 +251,11 @@ export default function MarkdownEditor({
   // `|` typed makes a new cell, not a cell left), and whether it was typed in: a caret then moving out of it recalculates.
   const cell = useRef<{ key: string | null; typed: boolean }>({ key: null, typed: false });
   const edited = useRef(false);
-  const typedIn = (area: HTMLTextAreaElement) => {
+  const typedIn = (area: SourceArea) => {
     edited.current = true;
     cell.current = { key: cellAt(area.value, area.selectionStart), typed: true };
   };
-  const moved = (area: HTMLTextAreaElement) => {
+  const moved = (area: SourceArea) => {
     const key = cellAt(area.value, area.selectionStart);
     if (key === cell.current.key) return;
     const left = cell.current.key !== null && cell.current.typed;
@@ -263,16 +271,15 @@ export default function MarkdownEditor({
   // either way, until the next key, the hint offers the other. Ctrl+Shift+V pastes text as it is.
   const [pasted, setPasted] = useState<{ start: number; text: string; plain: string; table: boolean } | null>(null);
   const asText = useRef(false);
-  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+  const onPaste = (e: ClipboardEvent, area: SourceArea) => {
     const plainOnly = asText.current;
     asText.current = false;
     setPasted(null);
-    const plain = e.clipboardData.getData("text/plain");
+    const plain = e.clipboardData?.getData("text/plain") ?? "";
     if (plainOnly || plain === "") return;
     // A spreadsheet (Excel, Sheets, LibreOffice, Numbers) puts its cells on the clipboard as an HTML table too.
-    const fromSheet = /<table[\s>]/i.test(e.clipboardData.getData("text/html"));
+    const fromSheet = /<table[\s>]/i.test(e.clipboardData?.getData("text/html") ?? "");
     const rows = pastedRows(plain, fromSheet ? "\t" : undefined);
-    const area = e.currentTarget;
     const { selectionStart: start, selectionEnd: end, value: source } = area;
     const edit = rows && tablePaste(source, start, end, tableMarkdown(rows));
     if (!edit) return;
@@ -295,12 +302,11 @@ export default function MarkdownEditor({
     const edit = rows && tablePaste(area.value, start, end, tableMarkdown(rows));
     if (edit) apply(area, edit, change);
   };
-  const onKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+  const onKeyDown = (e: KeyboardEvent, area: SourceArea) => {
     if (!["Control", "Shift", "Alt", "Meta"].includes(e.key)) setPasted(null);
     asText.current = e.key.toLowerCase() === "v" && e.shiftKey && (e.ctrlKey || e.metaKey) && !e.altKey;
     // Alt+Enter (⌥+Enter on a Mac, by the key's place) opens the block at the caret; elsewhere the key goes on as it would.
     if (e.code === "Enter" && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-      const area = e.currentTarget;
       const block = blocksAt(area.value, area.selectionStart, area.selectionEnd).at(-1);
       if (block) {
         e.preventDefault();
@@ -311,6 +317,21 @@ export default function MarkdownEditor({
     if (callouts.onKeyDown(e)) return;
     completion.onKeyDown(e);
     toolbarKeys.current?.(e);
+  };
+  /** What typing (or an edit by a tool) and a moved caret set going, in either editor. */
+  const typed = (area: SourceArea, text: string) => {
+    change(text);
+    typedIn(area);
+    completion.follow();
+    callouts.follow();
+    followBlocks();
+  };
+  const selected = (area: SourceArea) => {
+    moved(area);
+    completion.follow();
+    callouts.follow();
+    publish();
+    followBlocks();
   };
   const templates = useEditor((s) => s.templates);
   // Why a template's properties weren't added, until the list is opened again.
@@ -324,7 +345,7 @@ export default function MarkdownEditor({
   // The find bar (find and replace spec): Ctrl+F opens it, Ctrl+H with the replace row; while it is open, it has the keys.
   const [finding, setFinding] = useState<{ replace: boolean } | null>(null);
   // The textarea, once mounted: the bar works on it.
-  const [findIn, setFindIn] = useState<HTMLTextAreaElement | null>(null);
+  const [findIn, setFindIn] = useState<SourceArea | null>(null);
   useEffect(() => {
     if (finding) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -402,7 +423,10 @@ export default function MarkdownEditor({
       const at = lineStart(area.value, line);
       area.setSelectionRange(at, at);
       area.focus({ preventScroll: true });
-      area.scrollTop += caretOf(area).top - area.getBoundingClientRect().top - area.clientTop - (parseFloat(getComputedStyle(area).paddingTop) || 0);
+      // Below the text's own padding: the textarea's, or CodeMirror's content's, either named by the id.
+      const text = frame.current?.querySelector<HTMLElement>("#markdown-source");
+      const inset = text ? text.clientTop + (parseFloat(getComputedStyle(text).paddingTop) || 0) : 0;
+      area.scrollTop += caretOf(area).top - area.getBoundingClientRect().top - inset;
       publish();
     });
     return () => useEditor.getState().setGoToLine(null);
@@ -608,38 +632,46 @@ export default function MarkdownEditor({
       {finding && findIn && (
         <FindBar area={findIn} value={value} onChange={change} replace={finding.replace} onClose={() => setFinding(null)} />
       )}
-      <label htmlFor="markdown-source" className="sr-only">
-        {t("note.editor.source")}
-      </label>
+      {editor === "textarea" && (
+        <label htmlFor="markdown-source" className="sr-only">
+          {t("note.editor.source")}
+        </label>
+      )}
       {/* One frame for the text and, behind it, the find bar's marks. */}
       <div ref={frame} className="relative isolate flex min-h-0 flex-1 flex-col bg-bg">
-        <textarea
-          id="markdown-source"
-          ref={textarea}
-          value={value}
-          onChange={(e) => {
-            change(e.target.value);
-            typedIn(e.target);
-            completion.follow();
-            callouts.follow();
-            followBlocks();
-          }}
-          onSelect={(e) => {
-            moved(e.currentTarget);
-            completion.follow();
-            callouts.follow();
-            publish();
-            followBlocks();
-          }}
-          onKeyDown={onKeyDown}
-          onPaste={onPaste}
-          onScroll={placeEdit}
-          {...completion.textareaProps}
-          {...callouts.textareaProps}
-          onBlur={() => saveNow()}
-          spellCheck={false}
-          className="relative z-[1] min-h-0 w-full flex-1 resize-none border-0 bg-transparent px-[1.375rem] py-5 font-mono text-(length:--write-size) leading-[1.65] pointer-coarse:text-[max(var(--write-size),16px)] text-text-body caret-accent outline-none"
-        />
+        {editor === "codemirror" ? (
+          <CodeMirrorSource
+            area={textarea}
+            value={value}
+            label={t("note.editor.source")}
+            attributes={{ ...completion.textareaProps, ...callouts.textareaProps }}
+            on={{
+              change: (text) => typed(textarea.current!, text),
+              select: () => textarea.current && selected(textarea.current),
+              keyDown: (e) => onKeyDown(e, textarea.current!),
+              paste: (e) => onPaste(e, textarea.current!),
+              scroll: placeEdit,
+              blur: () => saveNow(),
+            }}
+            className="relative z-[1] min-h-0 w-full flex-1 font-mono text-(length:--write-size) pointer-coarse:text-[max(var(--write-size),16px)]"
+          />
+        ) : (
+          <textarea
+            id="markdown-source"
+            ref={textareaRef}
+            value={value}
+            onChange={(e) => typed(e.target, e.target.value)}
+            onSelect={(e) => selected(e.currentTarget)}
+            onKeyDown={(e) => onKeyDown(e.nativeEvent, e.currentTarget)}
+            onPaste={(e) => onPaste(e.nativeEvent, e.currentTarget)}
+            onScroll={placeEdit}
+            {...completion.textareaProps}
+            {...callouts.textareaProps}
+            onBlur={() => saveNow()}
+            spellCheck={false}
+            className="relative z-[1] min-h-0 w-full flex-1 resize-none border-0 bg-transparent px-[1.375rem] py-5 font-mono text-(length:--write-size) leading-[1.65] pointer-coarse:text-[max(var(--write-size),16px)] text-text-body caret-accent outline-none"
+          />
+        )}
         {editHere && editTop !== null && !blockEditor.editing && (
           <button
             type="button"
