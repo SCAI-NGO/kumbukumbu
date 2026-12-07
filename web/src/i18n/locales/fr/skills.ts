@@ -5,9 +5,9 @@ import type en from "../en/skills";
 export default {
   noAccess: {
     cantSee: "{{name}} ne voit pas vos skills : il n’a pas accès au coffre {{vault}}.",
-    keyVaults: "Les coffres d’une clé d’API sont fixés à sa création. Créez-en une nouvelle avec les skills.",
+    keyVaults: "Les coffres d’une clé API sont fixés à sa création. Créez-en une nouvelle avec les skills.",
     giveRead: "Lui donner un accès en lecture…",
-    openKeys: "Ouvrir les clés d’API",
+    openKeys: "Ouvrir les clés API",
   },
   source: {
     repository: "Dépôt",
@@ -52,7 +52,7 @@ export default {
     chooseWhere: "Choisissez où va la copie.",
   },
   try: {
-    asKey: "{{name}} (clé d’API)",
+    asKey: "{{name}} (clé API)",
     asApp: "{{name}} (application)",
     lead: "Saisissez une demande comme vous la formuleriez à un agent. Voyez quel skill il choisirait, et pourquoi.",
     request: "Demande",
