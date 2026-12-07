@@ -84,6 +84,10 @@ export default {
     replace: "Reemplazar",
   },
   table: {
+    sortBy: "Ordenar filas por la columna {{column}}",
+    ascending: "Ascendente",
+    descending: "Descendente",
+    sortedPrev: "Ordenado de forma permanente. Las fórmulas que leen prev leen ahora la fila de arriba en el nuevo orden.",
     asValues_one: "{{n}} fórmula exportada como su valor.",
     asValues_many: "{{n}} fórmulas exportadas como valores.",
     asValues_other: "{{n}} fórmulas exportadas como valores.",

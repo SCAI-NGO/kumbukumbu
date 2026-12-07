@@ -84,6 +84,10 @@ export default {
     replace: "Remplacer",
   },
   table: {
+    sortBy: "Trier les lignes par la colonne {{column}}",
+    ascending: "Croissant",
+    descending: "Décroissant",
+    sortedPrev: "Trié pour de bon. Les formules qui lisent prev lisent maintenant la ligne du dessus dans le nouvel ordre.",
     asValues_one: "{{n}} formule exportée comme valeur.",
     asValues_many: "{{n}} formules exportées comme valeurs.",
     asValues_other: "{{n}} formules exportées comme valeurs.",

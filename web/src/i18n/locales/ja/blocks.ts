@@ -82,6 +82,10 @@ export default {
     replace: "置き換え",
   },
   table: {
+    sortBy: "列 {{column}} で行を並べ替え",
+    ascending: "昇順",
+    descending: "降順",
+    sortedPrev: "並べ替えを保存しました。prev を読む数式は、新しい順序で一つ上の行を読みます。",
     asValues_one: "{{n}} 個の数式を値としてエクスポートしました。",
     asValues_other: "{{n}} 個の数式を値としてエクスポートしました。",
     expected: {
