@@ -226,6 +226,8 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["POST /api/publications/{vault}/{**path}"] = "guarded inline: the password in the body, else the window (publish decision 9)",
         ["DELETE /api/publications/{vault}/{**path}"] = "withdrawing reduces what is out: never guarded",
         ["PATCH /api/publications/{vault}/{**path}"] = "guarded inline: turning following on needs the window, turning it off reduces what goes out (ADR 0101)",
+        ["PUT /api/publication-expiry/{vault}/{**path}"] = "guarded inline: a later expiry or none needs the window, an earlier one narrows the way in (ADR 0128)",
+        ["PUT /api/publication-password/{vault}/{**path}"] = "guarded inline: a new password or none needs the window, a first one narrows the way in (ADR 0128)",
         ["PUT /api/unpublishable/{vault}/{**path}"] = "a mark reduces what can go out: never guarded",
         ["DELETE /api/unpublishable/{vault}/{**path}"] = "the owner's own mark, lifted in her session: it publishes nothing",
         ["PUT /api/keys/{id}/instructions"] = "how skills reach a key's instructions: a preference about a text, no right (skills spec §3.4)",
