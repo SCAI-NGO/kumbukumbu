@@ -306,6 +306,23 @@ describe("Reader", () => {
     expect(urls.revoke).toHaveBeenCalledWith(img.getAttribute("src"));
   });
 
+  it("draws a copied SVG in the page, rebuilt without what could run", async () => {
+    const urls = blobUrls();
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" onload="alert(1)"><script>alert(2)</script><rect width="10" height="10" fill="currentColor"/></svg>';
+    stubFetch({
+      "GET /api/s": () => json(200, copy("![loop.svg](f/0)", [{ index: 0, mediaType: "image/svg+xml" }])),
+      "GET /api/s/files/0": () => new Response(svg, { status: 200, headers: { "Content-Type": "image/svg+xml" } }),
+    });
+    const { container } = render(<Reader />);
+
+    const drawing = await screen.findByRole("img", { name: "loop.svg" });
+    expect(drawing.tagName).toBe("svg");
+    expect(drawing.querySelector("rect")).toHaveAttribute("fill", "currentColor");
+    expect(drawing).not.toHaveAttribute("onload");
+    expect(container.querySelector("script, img")).toBeNull();
+    expect(urls.create).not.toHaveBeenCalled();
+  });
+
   it("fetches each file once when the page renders again", async () => {
     blobUrls();
     const fetch = stubFetch({
