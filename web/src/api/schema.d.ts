@@ -12040,7 +12040,85 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        patch?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    vault: string;
+                    path: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["FollowRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/api/unpublishable/{vault}/{path}": {
@@ -15553,6 +15631,7 @@ export interface components {
             depth?: null | number | string;
             without?: null | string[];
             copied?: null | components["schemas"]["CopiedNoteView"][];
+            auto?: boolean;
         };
         PublicationView: {
             path: string;
@@ -15569,6 +15648,7 @@ export interface components {
             depth?: null | number | string;
             without?: null | string[];
             copied?: null | components["schemas"]["CopiedNoteView"][];
+            auto?: null | boolean;
         };
         PublicationPreviewView: {
             notes: components["schemas"]["PreviewNoteView"][];
@@ -15612,6 +15692,10 @@ export interface components {
             depth?: number | string;
             without?: null | string[];
             expected?: null | string[];
+            auto?: boolean;
+        };
+        FollowRequest: {
+            auto: boolean;
         };
         SourceConfirmationView: {
             path: string;

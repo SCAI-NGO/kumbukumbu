@@ -22,4 +22,7 @@ export default {
   changed: "Змінено",
   updateCopy: "Оновити копію",
   copyLink: "Копіювати посилання",
+  autoOn: "оновлюється автоматично",
+  autoTurnOn: "Оновлювати автоматично",
+  autoOff: "Більше не оновлювати автоматично",
 } satisfies Messages<typeof en>;

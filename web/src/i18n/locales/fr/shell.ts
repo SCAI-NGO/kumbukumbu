@@ -454,6 +454,8 @@ export default {
     update: "Mettre à jour la copie",
     publishNotes: "Publier {{notes}}",
     publish: "Publier",
+    auto: "Mettre la copie à jour automatiquement",
+    autoHint: "Le serveur met la copie à jour 2 minutes après la dernière modification, avec ce qu’a écrit toute personne ayant le droit d’écriture. Les notes nouvellement liées attendent que vous mettiez vous-même la copie à jour.",
   },
   archive: {
     restored: "{{name}} restauré dans {{to}}.",

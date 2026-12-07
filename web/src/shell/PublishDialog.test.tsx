@@ -77,6 +77,29 @@ describe("PublishDialog", () => {
     expect(body).toEqual({});
   });
 
+  it("sends auto when the copy is to follow the note", async () => {
+    let body: unknown;
+    fakeApi({
+      "GET /api/session": session(true),
+      "POST /api/publications/Work/Questions.md": async (r) => {
+        body = await r.json();
+        return json(201, published);
+      },
+      "GET /api/publications/*": () => json(404, { error: "Work/Questions.md is not published." }),
+      "GET /api/vaults/Work/tree": () => json(200, { damaged: 0, root: { name: "Work", path: "/Work", folders: [], notes: [] } }),
+      "GET /api/publication-previews/Work/Questions.md": alone,
+    });
+    renderDialog();
+    const publish = await screen.findByRole("button", { name: "Publish" });
+    await vi.waitFor(() => expect(publish).toBeEnabled());
+    const box = screen.getByRole("checkbox", { name: "Update the copy automatically" });
+    expect(box).not.toBeChecked();
+    await userEvent.click(box);
+    await userEvent.click(publish);
+    expect(await screen.findByLabelText("Link")).toHaveValue(link);
+    expect(body).toEqual({ auto: true });
+  });
+
   it("shows the link and copies it", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });

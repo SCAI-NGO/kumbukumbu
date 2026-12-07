@@ -36,7 +36,8 @@ public sealed record PublishedNote(
 /// first (<see cref="Copied"/>), for comparing the copy with the notes now.</para>
 public sealed record PublicationState(
     VaultPath Note, DateTime? SnapshotAt = null, bool? Older = null, DateTime? ChangedAt = null, string? PublishedBy = null, string? Link = null,
-    int? Notes = null, int? Depth = null, IReadOnlyList<VaultPath>? Without = null, IReadOnlyList<(VaultPath Note, string Version)>? Copied = null)
+    int? Notes = null, int? Depth = null, IReadOnlyList<VaultPath>? Without = null, IReadOnlyList<(VaultPath Note, string Version)>? Copied = null,
+    bool? Auto = null)
 {
     public override string ToString() =>
         $"PublicationState {{ Note = {Note}, SnapshotAt = {SnapshotAt:O}, Older = {Older}, ChangedAt = {ChangedAt:O}, PublishedBy = {PublishedBy} }}";
@@ -103,9 +104,10 @@ internal sealed partial class Publications(VaultCatalog catalog, PublicationStor
     /// <paramref name="without"/> (Publish 2.0). With <paramref name="expected"/> (the sorted paths a preview showed)
     /// nothing goes out unless the walk takes exactly those notes: <see cref="BundleChangedException"/> then.
     /// </summary>
+    /// <para>With <paramref name="auto"/> the copy follows its notes from the start (ADR 0101).</para>
     public async Task<PublishedNote> PublishAsync(
         VaultAccess access, EncryptedNoteStore notes, VaultPath note, string ownerId, string by, WriterRef byRef, string baseUrl, CancellationToken ct,
-        int depth = 0, IReadOnlyList<VaultPath>? without = null, IReadOnlyList<string>? expected = null)
+        int depth = 0, IReadOnlyList<VaultPath>? without = null, IReadOnlyList<string>? expected = null, bool auto = false)
     {
         Check(access, publishing: true);
         CheckDepth(depth);
@@ -126,7 +128,8 @@ internal sealed partial class Publications(VaultCatalog catalog, PublicationStor
             var (code, key, at) = (ShareCode.New(), VaultCrypto.NewKey(), Now);
             var entry = new PublicationEntry(
                 NewId(), stored.Value, code, key, at, current.Version, made.Made.Files, by, Ref(byRef),
-                Depth: depth == 0 ? null : depth, Without: StoredWithout(access, without), Members: made.Members);
+                Depth: depth == 0 ? null : depth, Without: StoredWithout(access, without), Members: made.Members,
+                Auto: auto ? true : null, Origin: auto ? OriginOf(baseUrl) : null);
             var log = LogEntry(PublishingKinds.Published, stored, at, by, byRef, null) with { Notes = made.Members is null ? null : walk.Notes.Count };
             var next = record with
             {
@@ -147,9 +150,11 @@ internal sealed partial class Publications(VaultCatalog catalog, PublicationStor
 
     /// <summary>A new copy under the same code, lookup and key (decision 15): the walk again, to the entry's depth and
     /// without its notes unless <paramref name="depth"/> or <paramref name="without"/> say otherwise.</summary>
+    /// <para>An automatic update (<paramref name="auto"/>, ADR 0101) is logged with <see cref="UpdateReasons.Auto"/>, and
+    /// folded into the note's last automatic update within <see cref="KeptFold"/>, which then raises no new event.</para>
     public async Task<PublishedNote> UpdateAsync(
         VaultAccess access, EncryptedNoteStore notes, VaultPath note, string by, WriterRef byRef, string baseUrl, CancellationToken ct,
-        int? depth = null, IReadOnlyList<VaultPath>? without = null, IReadOnlyList<string>? expected = null)
+        int? depth = null, IReadOnlyList<VaultPath>? without = null, IReadOnlyList<string>? expected = null, bool auto = false)
     {
         Check(access, publishing: true);
         if (depth is { } d) CheckDepth(d);
@@ -176,20 +181,22 @@ internal sealed partial class Publications(VaultCatalog catalog, PublicationStor
                 Depth = newDepth == 0 ? null : newDepth, Without = StoredWithout(access, newWithout), Members = made.Members,
             };
             var bundled = made.Members is not null || entry.Members is not null;
-            var log = LogEntry(PublishingKinds.Updated, stored, at, by, byRef, null) with
+            var log = LogEntry(PublishingKinds.Updated, stored, at, by, byRef, auto ? UpdateReasons.Auto : null) with
             {
                 Notes = bundled ? walk.Notes.Count : null, Added = bundled ? added.Length : null, Removed = bundled ? removed.Length : null,
             };
+            var folded = auto ? record.Log.LastOrDefault(l => l.Note == stored.Value) is { Kind: PublishingKinds.Updated, Reason: UpdateReasons.Auto } last
+                && at - last.At < KeptFold ? last : null : null;
             var next = record with
             {
                 Publications = [.. record.Publications.Select(p => p.Id == entry.Id ? updated : p)],
-                Log = Appended(record.Log, log),
+                Log = folded is null ? Appended(record.Log, log) : [.. record.Log.Select(l => ReferenceEquals(l, folded) ? log with { Id = folded.Id } : l)],
             };
             var written = await WriteAsync(access, attempt, async session =>
             {
                 RequireUnchanged(access.Vault, stored, current, made);
                 await store.ReplaceCopyAsync(session, entry.Code, entry.Key, made.Copy(at), made.Made.Bytes, ct);
-                await EventAsync(session, access, next.Log[^1], ct);
+                if (folded is null) await EventAsync(session, access, next.Log[^1], ct);
                 await store.WriteAsync(session, access.Vault, doc, next, ct);
                 return await notes.MarkCopiedAsync(session, access.Vault, Copied(stored, made), ct);
             }, ct);
@@ -657,7 +664,8 @@ internal sealed partial class Publications(VaultCatalog catalog, PublicationStor
             shown, entry.SnapshotAt, older, older && changed.Count > 0 ? changed.Max() : null, entry.By,
             linkBase is null ? null : ShareCode.Link(linkBase, entry.Code),
             1 + (entry.Members?.Count ?? 0), entry.Depth ?? 0, [.. (entry.Without ?? []).Select(w => access.ToCaller(Parse(w)))],
-            [(shown, entry.NoteVersion), .. (entry.Members ?? []).Select(m => (access.ToCaller(Parse(m.Note)), m.Version))]);
+            [(shown, entry.NoteVersion), .. (entry.Members ?? []).Select(m => (access.ToCaller(Parse(m.Note)), m.Version))],
+            entry.Auto == true);
     }
 
     /// <summary>

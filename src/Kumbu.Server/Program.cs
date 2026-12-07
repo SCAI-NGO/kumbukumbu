@@ -169,6 +169,8 @@ builder.Services.AddSingleton<Kumbu.Server.Skills.SkillsVaults>();
 builder.Services.AddSingleton<Rekeying>();
 builder.Services.AddSingleton<PublicationStore>();
 builder.Services.AddSingleton<Publications>();
+builder.Services.AddSingleton<PublicationFollower>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<PublicationFollower>());
 builder.Services.AddSingleton<BootstrapAdmin>();
 builder.Services.AddSingleton<WrongKeyLimiter>();
 builder.Services.AddSingleton<OAuthLimits>();

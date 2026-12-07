@@ -159,12 +159,25 @@ function invalidate(queryClient: QueryClient, path: string, { note = true } = {}
 export function usePublish(path: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ password, depth = 0, without = [], expected }: { password?: string; depth?: number; without?: string[]; expected?: string[] }) =>
+    mutationFn: ({
+      password,
+      depth = 0,
+      without = [],
+      expected,
+      auto = false,
+    }: {
+      password?: string;
+      depth?: number;
+      without?: string[];
+      expected?: string[];
+      auto?: boolean;
+    }) =>
       bundled(
         api.POST("/api/publications/{vault}/{path}", {
           params: params(path),
           body: {
             ...(password ? { password } : {}),
+            ...(auto ? { auto } : {}),
             ...(depth > 0 ? { depth, without: without.map(inItsVault), ...(expected ? { expected: expected.map(inItsVault) } : {}) } : {}),
           },
         }),
@@ -201,6 +214,19 @@ export function useUpdateCopy() {
     mutationFn: (path: string) => updateCopy(path),
     gcTime: 0,
     onSettled: (_, __, path) => invalidate(queryClient, path),
+  });
+}
+
+/**
+ * Whether the copy follows its notes (ADR 0101): the server updates it two minutes after they were last written. On
+ * takes the password window, as Update copy does; off takes nothing. Named as it is called, for the overview's rows.
+ */
+export function useFollow() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ path, auto }: { path: string; auto: boolean }) =>
+      void (await call(api.PATCH("/api/publications/{vault}/{path}", { params: params(path), body: { auto } }))),
+    onSettled: (_, __, { path }) => invalidate(queryClient, path),
   });
 }
 

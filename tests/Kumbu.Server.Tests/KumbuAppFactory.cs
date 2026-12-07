@@ -128,7 +128,14 @@ public sealed class KumbuAppFactory : WebApplicationFactory<Program>, IAsyncLife
     });
 
     /// <summary>Waits until the notes written so far are indexed.</summary>
-    public Task IndexedAsync() => Services.GetRequiredService<Kumbu.Server.Search.SearchIndex>().IdleAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+    /// <summary>Waits until both apps' indexes are idle, the notes still settling after their writes queued first.</summary>
+    public async Task IndexedAsync()
+    {
+        foreach (var services in new[] { Services, _publicApi?.Services }.OfType<IServiceProvider>())
+        {
+            await services.GetRequiredService<Kumbu.Server.Search.SearchIndex>().IdleAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+        }
+    }
 
     /// <summary>Connects the official SDK client over the in-memory test server, with a bearer token, a
     /// session cookie (the secret from <c>Sessions.StartAsync</c>), both or neither.</summary>
