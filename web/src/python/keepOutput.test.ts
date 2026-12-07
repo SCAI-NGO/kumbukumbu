@@ -6,7 +6,7 @@ import remarkGfm from "remark-gfm";
 import { describe, expect, it, vi } from "vitest";
 import type { PutResult } from "../upload/putFile";
 import type { Frame } from "./columns";
-import { figureName, keepOutput, keptText, replaceOutput } from "./keepOutput";
+import { endMarker, figureName, keepOutput, keptText, replaceOutput } from "./keepOutput";
 import type { OutputItem } from "./PythonOutput";
 
 const text = (t: string, stream: "stdout" | "stderr" | "value" = "value"): OutputItem => ({ kind: "text", stream, text: t });
@@ -51,6 +51,20 @@ describe("keptText", () => {
 
   it("an empty output is empty", () => {
     expect(keptText([], [])).toBe("");
+  });
+
+  it("names the run's time in the marker, to the second, in UTC", () => {
+    expect(keptText([text("1")], [], new Date("2026-12-06T23:05:41.123Z"))).toBe("```output\n1\n```\n\n<!-- end of output, ran 2026-12-06T23:05:41Z -->");
+  });
+});
+
+describe("endMarker", () => {
+  it("reads the marker with and without the run's time", () => {
+    expect(endMarker("<!-- end of output -->")).toEqual({ ran: null });
+    expect(endMarker("  <!-- end of output, ran 2026-12-06T23:05:41Z -->  ")).toEqual({ ran: "2026-12-06T23:05:41Z" });
+    expect(endMarker("<!-- end of output, ran yesterday -->")).toBeNull();
+    expect(endMarker("<!-- end of output --> and more")).toBeNull();
+    expect(endMarker("text")).toBeNull();
   });
 });
 
@@ -108,6 +122,11 @@ describe("replaceOutput", () => {
     const taken = (line: string) => !replaceOutput(`${before}${line}\n<!-- end of output -->\n`, 15, kept).includes(line);
     expect(["![a](b.png)", "  ![a](b.png) \t", "![](x)", "![a](b) and ![c](d)", "![a]()"].map(taken)).toEqual([true, true, true, true, true]);
     expect(["    ![a](b.png)", "![a](b.png) x", "![a]", "[a](b.png)", "![a](b.png\r)"].map(taken)).toEqual([false, false, false, false, false]);
+  });
+
+  it("a second keep replaces an output whose marker names its run's time", () => {
+    const first = "```python\n1\n```\n\n```output\n0\n```\n\n<!-- end of output, ran 2026-12-06T23:05:41Z -->\n\nText\n";
+    expect(replaceOutput(first, 15, kept)).toBe(`\`\`\`python\n1\n\`\`\`\n\n${kept}\n\nText\n`);
   });
 
   it("a kept output without its marker loses only the fence", () => {

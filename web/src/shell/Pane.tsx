@@ -11,6 +11,7 @@ import { useKeptWritable, useNotKeptHere } from "../offline/writing";
 import { previewSide, useEditor, type Side } from "../state/editor";
 import { startWrite } from "./ModeToggle";
 import NoteBar from "./NoteBar";
+import { runAll, useRunAll } from "../python/runAll";
 import { PaneSide, useOpenNote } from "./openInPane";
 
 /**
@@ -114,13 +115,15 @@ export default function Pane({
     />
   );
 
+  // The note's python blocks that can run, shown in Read mode (Python read mode spec §4).
+  const python = useRunAll(path);
   const dim = split && !focused;
   const content = gone ? (
     // Empty while the hide goes on; reached again later (a bookmark, say), said as a discreet note's 404 is.
     <div className="flex-1 px-[22px] pt-[22px]">{!hiding && <p className="text-text-body">{NO_SUCH_NOTE}</p>}</div>
   ) : (
     <>
-      {(changes || split || onSplit || query) && (
+      {(changes || split || onSplit || query || python.blocks > 0) && (
         <NoteBar
           title={split ? titleOf(path) : null}
           dim={dim}
@@ -133,6 +136,7 @@ export default function Pane({
           needsConnection={needsConnection}
           renameNeedsConnection={offline}
           query={query || null}
+          runAll={python.blocks > 0 ? { going: python.going, run: () => void runAll(path) } : null}
         />
       )}
       <NoteView key={path} path={path} panel={panel} dim={dim} clickToWrite={split} />

@@ -14,6 +14,7 @@ import {
   CopyPlus,
   Download,
   Eye,
+  FastForward,
   EyeOff,
   File,
   FilePlus,
@@ -79,6 +80,8 @@ export const commands = {
   // Not "History": the vault's History hub is another place (spec §9.2).
   "note.history": { label: "Note history…", icon: History, group: "open" },
   "note.blame": { label: "Who wrote what", icon: Users, group: "open" },
+  // Every python block of the note in Read mode, in order (Python read mode spec §4).
+  "note.run-python": { label: "Run all Python blocks", icon: FastForward, group: "open" },
   "note.present": { label: "Start presentation…", icon: Presentation, group: "open", key: { shortcut: "present", in: "note" } },
   "note.copy-wiki-link": { label: "Copy wiki link", icon: Brackets, group: "copy" },
   "note.copy-markdown-link": { label: "Copy markdown link", icon: Link, group: "copy" },

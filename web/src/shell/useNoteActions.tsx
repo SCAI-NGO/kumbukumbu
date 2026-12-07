@@ -22,6 +22,7 @@ import { parseProperties, splitFrontmatter } from "../note/properties";
 import { useNotKeptHere } from "../offline/writing";
 import { staleNotes } from "../palette/rows";
 import { previewSide, useEditor } from "../state/editor";
+import { runAll, useRunAll } from "../python/runAll";
 import { useMarking } from "./ConfirmMark";
 import { copyItems, noteNames } from "./copyItems";
 import type { MoveSubject } from "./MoveDialog";
@@ -169,6 +170,8 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [mayPresent]);
 
+  // The blocks register in Read mode only, where they show their bar.
+  const python = useRunAll(path);
   // Asked by the note's header already; read here for the swatches' ring.
   const flag = useFlag(path && flaggable(path) ? path : null).data?.flag;
   // The blocks of UX package spec §1: open and view, copy, organise, publish, and Move to trash last, alone and in red.
@@ -183,6 +186,7 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
               entry("note.blame", () => navigate(blameUrl(path)), { needsConnection: true }),
             ]
           : []),
+        ...(path && python.blocks > 0 ? [entry("note.run-python", () => void runAll(path), { disabled: python.going })] : []),
         ...(mayPresent ? [entry("note.present", () => present.current(false), { in: "note" })] : []),
         ...(shell.onGraph ? [entry("note.graph", () => shell.onGraph!(path))] : []),
         ...copyItems(path, noteNamesInVault, true, copied.copy),

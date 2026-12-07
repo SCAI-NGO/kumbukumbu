@@ -18,6 +18,8 @@ import MermaidDiagram from "../reader/MermaidDiagram";
 import TagChip from "../tags/TagChip";
 import { remarkTags } from "../tags/tags";
 import NotePythonBlock from "../python/NotePythonBlock";
+import KeptOutput from "../python/KeptOutput";
+import { remarkPythonOutput } from "../python/remarkPythonOutput";
 import { useDarkScheme } from "../theme/dark";
 import { useNoteHref } from "../shell/openInPane";
 import { useInWindow } from "../windows/context";
@@ -702,6 +704,7 @@ const components: Components = {
               number={Number(python.properties.dataPython)}
               end={node?.position?.end.offset ?? 0}
               canWrite={noteQuery.onWriteAt !== undefined}
+              kept={python.properties.dataKept !== undefined}
             />
           </RenderBoundary>
         </div>
@@ -714,7 +717,12 @@ const components: Components = {
         </RenderBoundary>
       </div>
     ) : (
-      <pre {...lines} className="my-3 overflow-x-auto rounded-[10px] border border-line bg-surface px-3.5 py-3 font-mono text-[12.5px] leading-[1.6] text-text-body [&>code]:bg-transparent [&>code]:p-0" {...props} />
+      <pre
+        {...lines}
+        // A python block that doesn't run here (an embedded note, a presentation) still joins its kept output.
+        className={`${python?.properties.dataKept !== undefined ? "mt-3 rounded-t-[10px]" : "my-3 rounded-[10px]"} overflow-x-auto border border-line bg-surface px-3.5 py-3 font-mono text-[12.5px] leading-[1.6] text-text-body [&>code]:bg-transparent [&>code]:p-0`}
+        {...props}
+      />
     );
   },
   code: ({ node: _, ...props }) => <code className="rounded-[4px] bg-surface-2 px-[5px] py-px font-mono text-[0.85em]" {...props} />,
@@ -754,7 +762,17 @@ const components: Components = {
   // No image is fetched: a note's `![](url)` would tell a third party who reads it, and when. One of the vault's
   // own (`![](/Screenshots/shot.png)`) is an attachment chip instead (`remarkWikiLinks`).
   // A line of embeds (`remarkWikiLinks`) and a display of maths.
-  div: ({ node, ...props }) => <div {...useLines(node)} {...props} />,
+  // Keep output's output, framed under its block (remarkPythonOutput).
+  div: ({ node, ...props }) => {
+    const lines = useLines(node);
+    return node?.properties.dataPythonOutput !== undefined ? (
+      <KeptOutput lines={lines} ran={typeof node.properties.dataRan === "string" ? node.properties.dataRan : null}>
+        {props.children}
+      </KeptOutput>
+    ) : (
+      <div {...lines} {...props} />
+    );
+  },
   img: ({ alt }) => <span className="rounded-[4px] bg-surface-2 px-1.5 font-mono text-[0.85em] text-muted">[image{alt ? `: ${alt}` : ""}]</span>,
   span: ({ node, children, ...props }) => {
     const index = node?.properties.dataWikiLink;
@@ -810,6 +828,8 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
         ...(math ? [math.remarkMath, [remarkRestoreDollars, { original: source }]] : []),
         // Before the tags, which would take the mask for a tag's character.
         [remarkMaskedComments, { mask }],
+        // Before the wiki links, which show raw HTML as text: Keep output's end marker shows nothing.
+        remarkPythonOutput,
         remarkCallouts,
         remarkTags,
         [remarkWikiLinks, { links: links ?? [] }],

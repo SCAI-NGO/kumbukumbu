@@ -24,7 +24,7 @@ export default function NotePythonBlock(props: Omit<ComponentProps<typeof Python
   const save = useSaveNote(path);
 
   /** What to tell the person once the keep has come to its end. */
-  async function keep(items: OutputItem[]): Promise<string> {
+  async function keep(items: OutputItem[], ran: Date | undefined): Promise<string> {
     try {
       if (!(await editorSettled(path))) return UNSAVED;
       // The text as it is now; the block's end is in the text shown, so a note that has moved on since is not written on.
@@ -34,6 +34,7 @@ export default function NotePythonBlock(props: Omit<ComponentProps<typeof Python
         path,
         block: number,
         end: nq.bodyStart + end,
+        ran,
         note: latest,
         putFile: (vault, file, bytes, version) => putFile(vault, file, bytes, version),
         save: (content, version) => save.mutateAsync({ content, version }),
