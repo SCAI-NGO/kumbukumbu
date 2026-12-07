@@ -331,6 +331,15 @@ export default {
       confirmed: "Confermata. I tuoi agenti possono eseguirne questa versione.",
       confirm: "Conferma",
     },
+    allowApp: {
+      title: "Consenti a {{app}} di scaricare da {{host}}",
+      also: "{{app}} non può ancora scaricare dal web. «Consenti» permette al suo agente di scaricare, con curl, da tutti i siti che consenti ai tuoi agenti, non solo da questo.",
+      knownWithKey: "{{site}} è già tra i tuoi siti; la sua chiave viene inviata.",
+      knownNoKey: "{{site}} è già tra i tuoi siti, senza chiave.",
+      anyHost: "Consenti ai tuoi agenti di scaricare da qualsiasi sito pubblico, quindi {{host}} non ha bisogno di un sito suo.",
+      already: "{{app}} può già scaricare da {{host}}.",
+      allow: "Consenti",
+    },
     modes: { bearer: "Token Bearer", custom: "Header personalizzato", basic: "Autenticazione Basic" },
     dialog: {
       addTitle: "Aggiungi un sito",

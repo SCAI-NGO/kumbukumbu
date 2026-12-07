@@ -321,6 +321,15 @@ export default {
       confirmed: "確認しました。エージェントはこのバージョンを実行できます。",
       confirm: "確認",
     },
+    allowApp: {
+      title: "{{app}} に {{host}} からの取得を許可",
+      also: "{{app}} はまだウェブから取得できません。「許可」すると、そのエージェントはこのサイトだけでなく、エージェントに許可しているすべてのサイトから curl で取得できるようになります。",
+      knownWithKey: "{{site}} はすでにあなたのサイトにあります。そのキーも一緒に送られます。",
+      knownNoKey: "{{site}} はすでにあなたのサイトにあります（キーなし）。",
+      anyHost: "エージェントにすべての公開サイトからの取得を許可しているので、{{host}} に専用のサイトは必要ありません。",
+      already: "{{app}} はすでに {{host}} から取得できます。",
+      allow: "許可",
+    },
     modes: { bearer: "Bearer トークン", custom: "カスタムヘッダー", basic: "Basic 認証" },
     dialog: {
       addTitle: "サイトを追加",
