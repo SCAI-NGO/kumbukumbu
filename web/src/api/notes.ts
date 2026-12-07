@@ -604,6 +604,20 @@ export function useAttachmentUrl(
   return made?.key === key ? made.url : undefined;
 }
 
+/** An attachment's bytes as they are today, for a file read rather than shown (an SVG drawn inline): undefined while they load, null if they can't be read. */
+export function useAttachmentBlob(vault: string, path: string): Blob | null | undefined {
+  const key = `${vault}\n${path}`;
+  const [read, setRead] = useState<{ key: string; blob: Blob | null }>();
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchFile(vault, path, {}, "blob", controller.signal)
+      .then(({ data, response }) => !controller.signal.aborted && setRead({ key, blob: response.ok && data ? (data as Blob) : null }))
+      .catch(() => !controller.signal.aborted && setRead({ key, blob: null }));
+    return () => controller.abort();
+  }, [key, vault, path]);
+  return read?.key === key ? read.blob : undefined;
+}
+
 /** An attachment as it is, without its bytes (`GET /api/version`): size, dimensions, version and last write. */
 export const fileInfoQuery = (path: string) => ({
   queryKey: ["version", path],
