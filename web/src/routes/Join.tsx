@@ -8,6 +8,7 @@ import { errorText } from "../api/error-text";
 import type { components } from "../api/schema";
 import { AuthScreen, FormError, primaryButtonClass, TextField } from "../components/form";
 import { PasswordField } from "../components/PasswordField";
+import LegalLinks from "../legal/LegalLinks";
 import { RecoveryKeyReveal } from "../components/RecoveryKeyReveal";
 import { useSession } from "../state/session";
 
@@ -111,6 +112,7 @@ function JoinForm({ code, role }: { code: string; role: string }) {
           {t("routes.join.submit")}
         </button>
       </form>
+      <LegalLinks />
     </AuthScreen>
   );
 }

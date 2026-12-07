@@ -15,6 +15,7 @@ export default {
     account: "アカウント",
     admin: "管理",
     about: "情報",
+    legal: "運営者情報とプライバシー",
   },
   needsConnection: "これらの設定には接続が必要です。オンラインに戻ると表示されます。",
   later: "後で",

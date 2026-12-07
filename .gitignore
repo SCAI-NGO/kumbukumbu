@@ -485,6 +485,8 @@ $RECYCLE.BIN/
 
 # Kumbu
 /vaults/
+# The operator's imprint and privacy statement (README, "Imprint and privacy statement").
+/legal/
 .env
 /src/Kumbu.Server/wwwroot/
 .claude/worktrees/

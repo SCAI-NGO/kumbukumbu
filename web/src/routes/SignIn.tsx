@@ -7,6 +7,7 @@ import { api, call, HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
 import { AuthScreen, FormError, primaryButtonClass, TextField } from "../components/form";
 import { PasswordField } from "../components/PasswordField";
+import LegalLinks from "../legal/LegalLinks";
 import { NEUTRAL } from "../discreet/neutralWindow";
 import { openCopy, useOfflineMode } from "../offline/mode";
 import { endPendingSignOut, sweepRemovedCopies, unlockOffline } from "../offline/unlock";
@@ -149,6 +150,7 @@ export default function SignIn() {
       <Link to="/forgot" className="flex min-h-11 items-center self-start text-accent-text underline-offset-4 hover:underline">
         {t("routes.signIn.forgot")}
       </Link>
+      <LegalLinks />
     </AuthScreen>
   );
 }
