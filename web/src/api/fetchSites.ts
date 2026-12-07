@@ -74,3 +74,37 @@ export const useSourceConfirmation = (path: string | null) =>
 
 /** Confirms the version she saw; the server refuses one that changed since (409). */
 export const confirmSource = (path: string, version: string) => call(api.POST("/api/account/fetch-sources/confirm", { body: { path, version } }));
+
+/**
+ * A named source as a table's Update from source shows it (update tables from source spec §4, §5): the confirmation's view
+ * with `bound`, the URL its parameters (`name=value`) make.
+ */
+export const useTableSource = (path: string | null, params: string[]) =>
+  useQuery({
+    queryKey: ["fetch-source", path, params],
+    queryFn: () =>
+      call(
+        api.GET("/api/account/fetch-sources", {
+          params: { query: { path: path!, param: params } },
+        }),
+      ),
+    enabled: path !== null,
+    retry: false,
+  });
+
+export type FetchSourceListed = components["schemas"]["FetchSourceListed"];
+
+/** The vault's named sources, as `curl ls` lists them, for a table's picker. */
+export const useVaultSources = (vault: string) =>
+  useQuery({
+    queryKey: ["fetch-sources", vault],
+    queryFn: () => call(api.GET("/api/account/fetch-sources/list", { params: { query: { vault } } })),
+    retry: false,
+  });
+
+/** A source's body, fetched by the server with her sites and keys, the version she saw; and the content type the site declared. */
+export async function fetchSourceBody(path: string, version: string, params: string[]): Promise<{ body: ArrayBuffer; contentType: string | null }> {
+  const answer = await api.POST("/api/account/fetch-sources/fetch", { body: { path, version, params }, parseAs: "arrayBuffer" });
+  const body = await call(Promise.resolve(answer));
+  return { body: body as unknown as ArrayBuffer, contentType: answer.response.headers.get("Kumbu-Content-Type") };
+}

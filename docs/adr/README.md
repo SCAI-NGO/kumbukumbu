@@ -100,6 +100,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0083](0083-the-interface-zooms-by-its-root-size.md) | The interface zooms by its root's size, its sizes in rem | Proposed |
 | [0084](0084-the-lightbox-shows-text-formats-as-text.md) | The lightbox shows common text formats as their text | Accepted |
 | [0085](0085-write-mode-may-run-on-codemirror.md) | Write mode may run on CodeMirror, on trial beside the textarea | Proposed |
+| [0086](0086-a-table-names-its-source-in-its-settings.md) | A table names its named source in its settings, and Update from source replaces its rows | Accepted |
 | [0087](0087-import-filters-run-in-pyodide-on-the-server.md) | Import filters run in Pyodide on the server, one Deno process per run | Accepted |
 | [0088](0088-the-interface-speaks-eight-languages.md) | The interface speaks eight languages, English its source | Proposed |
 | [0089](0089-sorting-and-filtering-a-table-is-a-view.md) | Sorting and filtering a table in Read mode is a view, kept on the device | Accepted |

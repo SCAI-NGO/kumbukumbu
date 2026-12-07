@@ -87,11 +87,42 @@ function scalar(v: string) {
   return /^[\w.:-]+$/.test(v) && !/^(true|false|null|yes|no|on|off|y|n|~)$/i.test(v) ? v : `"${v.replace(/["\\]/g, "\\$&")}"`;
 }
 
-/** What the editor writes of a table's settings: each column section's entries, and the `chart` section's lines. */
+/** What the editor writes of a table's settings: each column section's entries, and the `chart` and `source` sections' lines. */
 export type Written = Record<ColumnSection, [string, string][]> & {
   /** null takes the section out, undefined keeps it as it was. */
   chart?: string[] | null;
+  source?: string[] | null;
 };
+
+/**
+ * The named source a table is updated from (update tables from source spec §3, ADR 0086): `note`, the source note's path
+ * in the table's vault (`/Sources/heating.md`), and the table's values of its parameters, by name.
+ */
+export type SourceRef = { note: string; params: [string, string][] };
+
+/** The `source` section read; null where there is none, or it names no note (the section is then kept as it is). */
+export function readSource(settings: Settings | null): SourceRef | null {
+  const lines = settings?.sections.find((s) => s.key === "source")?.lines.slice(1) ?? [];
+  let note: string | null = null;
+  const params: [string, string][] = [];
+  for (const line of lines) {
+    if (line.trim() === "" || /^[ \t]*#/.test(line)) continue;
+    const pair = entryOf(line);
+    if (!pair) return null;
+    if (pair[0] === "note") note = pair[1];
+    else params.push(pair);
+  }
+  return note ? { note, params } : null;
+}
+
+/** A path as a value: plain where it is one YAML reads back as itself, else double-quoted. */
+const pathValue = (v: string) => (/^\/[\w./-]*$/.test(v) ? v : `"${v.replace(/["\\]/g, "\\$&")}"`);
+
+/** The `source` section's lines for `ref`; null for none. */
+export function sourceLines(ref: SourceRef | null | undefined): string[] | null {
+  if (!ref) return null;
+  return ["source:", `  note: ${pathValue(ref.note)}`, ...ref.params.map(([n, v]) => `  ${key(n)}: ${scalar(v)}`)];
+}
 
 /**
  * The comment's body with the column sections as given (empty entries and text formats left out) and the `chart`
@@ -111,6 +142,7 @@ export function writeSettings(old: Settings | null, written: Written): string[] 
     const next = sections.findIndex((s) => before.includes(s.key));
     sections.splice(next === -1 ? sections.length : next, 0, { key: name, lines });
   };
+  if (written.source !== undefined) place("source", written.source, [...COLUMN_SECTIONS, "chart"]);
   const order = [...COLUMN_SECTIONS, "chart"];
   for (const name of COLUMN_SECTIONS) {
     const own = written[name].filter(([, e]) => e !== "" && !(name === "formats" && e === "text"));

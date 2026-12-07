@@ -160,6 +160,7 @@ export default {
     attachment: "Anhang",
     codeBlock: "Codeblock",
     addProperties: "Eigenschaften hinzufügen",
+    tableFromWeb: "Tabelle aus dem Web",
     edit: {
       table: "Tabelle bearbeiten",
       formula: "Formel bearbeiten",

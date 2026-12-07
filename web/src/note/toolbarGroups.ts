@@ -18,7 +18,8 @@ const widths: Record<Group, number> = {
   heading: 56,
   inline: 6 * button,
   blocks: 4 * button + 44,
-  insert: 3 * button,
+  // Attachment, Code block, Add properties and Table from the web, as many as can show.
+  insert: 4 * button,
   editors: 2 * button,
   cleanup: button,
 };

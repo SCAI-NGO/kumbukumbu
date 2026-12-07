@@ -155,6 +155,7 @@ export default {
     attachment: "Attachment",
     codeBlock: "Code block",
     addProperties: "Add properties",
+    tableFromWeb: "Table from the web",
     edit: {
       table: "Edit table",
       formula: "Edit formula",

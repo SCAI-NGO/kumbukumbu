@@ -158,6 +158,7 @@ export default {
     attachment: "Прикачен файл",
     codeBlock: "Блок с код",
     addProperties: "Добавяне на свойства",
+    tableFromWeb: "Таблица от уеба",
     edit: {
       table: "Редактиране на таблицата",
       formula: "Редактиране на формулата",

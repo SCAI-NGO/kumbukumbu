@@ -168,6 +168,7 @@ export default {
     attachment: "Вкладення",
     codeBlock: "Блок коду",
     addProperties: "Додати властивості",
+    tableFromWeb: "Таблиця з вебу",
     edit: {
       table: "Редагувати таблицю",
       formula: "Редагувати формулу",

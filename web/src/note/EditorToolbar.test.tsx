@@ -15,12 +15,14 @@ function Harness({
   onFocus = () => {},
   here = { table: false, formula: false, python: false },
   onBlock = () => {},
+  onTableFromWeb = null,
 }: {
   initial: string;
   onAttach?: (() => void) | null;
   onFocus?: () => void;
   here?: Record<"table" | "formula" | "python", boolean>;
   onBlock?: (kind: "table" | "formula") => void;
+  onTableFromWeb?: (() => void) | null;
 }) {
   const [value, setValue] = useState(initial);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -28,7 +30,7 @@ function Harness({
   const onKeys = useCallback((h: (e: KeyboardEvent) => void) => void (keys.current = h), []);
   return (
     <>
-      <EditorToolbar textarea={ref} onChange={setValue} onAttach={onAttach} focus={{ on: false, toggle: onFocus }} onRead={() => {}} onKeys={onKeys} here={here} onBlock={onBlock} />
+      <EditorToolbar textarea={ref} onChange={setValue} onAttach={onAttach} focus={{ on: false, toggle: onFocus }} onRead={() => {}} onKeys={onKeys} here={here} onBlock={onBlock} onTableFromWeb={onTableFromWeb} />
       <textarea aria-label="Markdown source" ref={ref} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => keys.current?.(e.nativeEvent)} />
     </>
   );
@@ -51,6 +53,15 @@ describe("the editor toolbar", () => {
     const insert = within(within(bar).getByRole("group", { name: "Insert" })).getAllByRole("button");
     expect(insert.map((b) => b.getAttribute("aria-label"))).toEqual(["Code block", "Add properties", "Insert table", "Insert formula"]);
     expect(within(bar).queryByRole("button", { name: /underline/i })).toBeNull();
+  });
+
+  it("offers Table from the web in Insert only where the server fetches", async () => {
+    const onTableFromWeb = vi.fn();
+    editor("", 0, 0, { onTableFromWeb });
+    const insert = within(screen.getByRole("group", { name: "Insert" })).getAllByRole("button");
+    expect(insert.map((b) => b.getAttribute("aria-label"))).toEqual(["Code block", "Add properties", "Table from the web", "Insert table", "Insert formula"]);
+    await userEvent.click(screen.getByRole("button", { name: "Table from the web" }));
+    expect(onTableFromWeb).toHaveBeenCalledOnce();
   });
 
   it("names every button's shortcut in its tooltip", () => {

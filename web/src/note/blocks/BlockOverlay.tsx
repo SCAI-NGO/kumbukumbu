@@ -26,6 +26,10 @@ export type BlockEditorProps = {
   /** The note as the editor opened, and where the block starts in it: for what a table's formulas read of the note. */
   note?: string;
   start?: number;
+  /** A new table opened with From a source… open: the toolbar's Table from the web (update tables from source spec §5.3). */
+  fromSource?: boolean;
+  /** Whether the server fetches from the web (`KUMBU_CURL`): only then is a table offered its sources. */
+  fetches?: boolean;
   onChange(next: string | null): void;
 };
 
@@ -55,6 +59,8 @@ function BlockOverlay({
   editor: Editor,
   name,
   path,
+  fromSource,
+  fetches,
   onChange,
   onClose,
 }: {
@@ -65,6 +71,8 @@ function BlockOverlay({
   editor: ComponentType<BlockEditorProps>;
   name?: string;
   path?: string;
+  fromSource?: boolean;
+  fetches?: boolean;
   onChange(value: string): void;
   onClose(caret: [number, number]): void;
 }) {
@@ -108,7 +116,7 @@ function BlockOverlay({
           }
         >
           <Suspense>
-            <Editor text={text} name={name} path={path} note={opened.note} start={start} onChange={setNext} />
+            <Editor text={text} name={name} path={path} note={opened.note} start={start} fromSource={fromSource} fetches={fetches} onChange={setNext} />
           </Suspense>
         </LoadBoundary>
         {changed && (
@@ -144,8 +152,8 @@ function BlockOverlay({
  * focus is back in the textarea, the caret where the overlay said: after the dialog's own focus return, which goes to
  * whatever opened it.
  */
-export function useBlockEditor(textarea: RefObject<SourceArea | null>, onChange: (value: string) => void, name?: string, path?: string) {
-  const [open, setOpen] = useState<{ kind: BlockKind; target: Target; editor: ComponentType<BlockEditorProps>; around?: Around; then?: () => void } | null>(null);
+export function useBlockEditor(textarea: RefObject<SourceArea | null>, onChange: (value: string) => void, name?: string, path?: string, fetches = false) {
+  const [open, setOpen] = useState<{ kind: BlockKind; target: Target; editor: ComponentType<BlockEditorProps>; around?: Around; then?: () => void; fromSource?: boolean } | null>(null);
   const back = useRef<[number, number] | null>(null);
   useEffect(() => {
     const area = textarea.current;
@@ -167,11 +175,11 @@ export function useBlockEditor(textarea: RefObject<SourceArea | null>, onChange:
       open.kind === "formula" && open.target.kind === "math-inline" ? (
         <FormulaPopover textarea={area} target={open.target} onChange={onChange} onClose={close} />
       ) : (
-        <BlockOverlay textarea={area} kind={open.kind} target={open.target} around={open.around} editor={open.editor} name={name} path={path} onChange={onChange} onClose={close} />
+        <BlockOverlay textarea={area} kind={open.kind} target={open.target} around={open.around} editor={open.editor} name={name} path={path} fromSource={open.fromSource} fetches={fetches} onChange={onChange} onClose={close} />
       )
     ) : null;
-  /** `then` runs once the editor has closed, after Done or Cancel. */
-  const edit = (kind: BlockKind, target: Target, around?: Around, then?: () => void) =>
-    setOpen({ kind, target, around, then, editor: kind === "table" ? TableEditor : kind === "python" ? PythonEditor : formulaEditor(target) });
+  /** `then` runs once the editor has closed, after Done or Cancel; `fromSource` opens a new table with From a source… open. */
+  const edit = (kind: BlockKind, target: Target, around?: Around, then?: () => void, fromSource?: boolean) =>
+    setOpen({ kind, target, around, then, fromSource, editor: kind === "table" ? TableEditor : kind === "python" ? PythonEditor : formulaEditor(target) });
   return { edit, editing: open !== null, overlay };
 }
