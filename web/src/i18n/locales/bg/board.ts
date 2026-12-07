@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Messages } from "../../types";
+import type en from "../en/board";
+
+export default {
+  addCard: {
+    open: "Добавяне на карта в {{column}}",
+    button: "+ Карта",
+    form: "Нова карта в {{column}}",
+    title: "Заглавие",
+    text: "Текст (по желание)",
+    more: "Още",
+    due: "Краен срок (по желание)",
+    tags: "Етикети (по желание)",
+  },
+  line: {
+    label: "На таблото",
+    since: "В {{column}} от {{day}}",
+    in: "В {{column}}",
+  },
+  page: {
+    checkpoint: "Контролна точка",
+    checkpointBanner: "Контролна точка {{name}} · табло · само за четене",
+    backToCheckpoint: "Обратно към контролната точка",
+    backToNotes: "Обратно към бележките",
+    needsConnection: "Таблото изисква връзка. Ще се върне, когато сте отново онлайн.",
+    loading: "Зареждане…",
+    unreadable: "В момента таблото не може да бъде прочетено: {{error}}",
+    intro: "Таблото държи карти, всяка от които е бележка, в колони: папката Board на това хранилище, по шаблон, който можете да промените.",
+    create: "Създаване на табло",
+    problems: "Проблеми",
+    unplaced_one: "{{n}} бележка в Board не може да бъде поставена:",
+    unplaced_other: "{{n}} бележки в Board не могат да бъдат поставени:",
+    putInColumn: "Поставяне в колона",
+    showAll: " (показване на всички карти)",
+    columns: "Колони",
+  },
+  card: {
+    overdue: "просрочено",
+    actions: "Действия за {{title}}",
+    moveTo: "Преместване в…",
+    up: "Нагоре",
+    down: "Надолу",
+    dueAndTags: "Краен срок и етикети…",
+  },
+  dueTags: {
+    title: "Краен срок и етикети на {{title}}",
+    due: "Краен срок",
+    tags: "Етикети",
+    hint: "Празно поле премахва крайния срок или етикетите. Етикетите се разделят със запетаи или интервали.",
+  },
+  lane: {
+    show_one: "Показване на {{column}}, {{n}} карта",
+    show_other: "Показване на {{column}}, {{n}} карти",
+    cards_one: " карта",
+    cards_other: " карти",
+    hide: "Скриване на {{column}}",
+    actions: "Действия с колоната {{column}}",
+    rename: "Преименуване…",
+    needsReason: "Карта, преместена тук, изисква причина.",
+  },
+  moveTo: {
+    title: "Преместване на {{card}}",
+    columns: "Колони",
+    here: "тук",
+    allColumns: "Всички колони",
+    where: "Къде в {{column}}?",
+    top: "Най-горе",
+    bottom: "Най-долу",
+  },
+  reason: {
+    title: "Защо {{card}} отива в {{column}}?",
+    move: "Преместване",
+    label: "Причина",
+    hint: "Картата пази причината, докато остава в {{column}}.",
+  },
+  renameColumn: {
+    title: "Преименуване на {{column}}",
+    label: "Ново име",
+    hint: "Картите в нея се местят заедно с името.",
+  },
+} satisfies Messages<typeof en>;
