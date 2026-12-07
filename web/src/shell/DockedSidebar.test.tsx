@@ -128,18 +128,18 @@ describe("the sidebar on the desktop", () => {
     expect(localStorage.getItem(storageKey)).toBeNull();
   });
 
-  it("collapses and expands with Ctrl+\\ and Cmd+\\, leaving the focus in place", async () => {
+  it("collapses and expands with Ctrl+Shift+E and Cmd+Shift+E, leaving the focus in place", async () => {
     await open();
     const write = screen.getByRole("button", { name: "Write" });
     act(() => write.focus());
-    await userEvent.keyboard("{Control>}\\{/Control}");
+    await userEvent.keyboard("{Control>}{Shift>}E{/Shift}{/Control}");
     expect(toggle()).toHaveAttribute("aria-expanded", "false");
     expect(write).toHaveFocus();
-    await userEvent.keyboard("{Meta>}\\{/Meta}");
+    await userEvent.keyboard("{Meta>}{Shift>}E{/Shift}{/Meta}");
     expect(toggle()).toHaveAttribute("aria-expanded", "true");
     expect(write).toHaveFocus();
-    // Ctrl+Alt+\ is not it.
-    await userEvent.keyboard("{Control>}{Alt>}\\{/Alt}{/Control}");
+    // Ctrl+Alt+Shift+E is not it.
+    await userEvent.keyboard("{Control>}{Alt>}{Shift>}E{/Shift}{/Alt}{/Control}");
     expect(toggle()).toHaveAttribute("aria-expanded", "true");
   });
 
@@ -147,7 +147,7 @@ describe("the sidebar on the desktop", () => {
     await open();
     const readme = await within(sidebar()).findByRole("button", { name: "readme" });
     act(() => readme.focus());
-    await userEvent.keyboard("{Control>}\\{/Control}");
+    await userEvent.keyboard("{Control>}{Shift>}E{/Shift}{/Control}");
     expect(toggle()).toHaveFocus();
   });
 
@@ -156,7 +156,7 @@ describe("the sidebar on the desktop", () => {
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move…" }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    await userEvent.keyboard("{Control>}\\{/Control}");
+    await userEvent.keyboard("{Control>}{Shift>}E{/Shift}{/Control}");
     expect(toggle()).toHaveAttribute("aria-expanded", "true");
   });
 

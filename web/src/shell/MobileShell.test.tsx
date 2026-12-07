@@ -550,11 +550,11 @@ describe("the shell", () => {
     expect(screen.queryByRole("dialog", { name: "File tree" })).not.toBeInTheDocument();
   });
 
-  it("opens the console with Ctrl+`, not while a dialog is open", async () => {
+  it("opens the console with Ctrl+J", async () => {
     signedInApi();
     const router = renderApp("/notes/Work/inbox.md");
     await screen.findByRole("button", { name: "Open file tree" });
-    await userEvent.keyboard("{Control>}`{/Control}");
+    await userEvent.keyboard("{Control>}j{/Control}");
     await waitFor(() => expect(router.state.location.pathname).toBe("/console"));
     expect(await screen.findByRole("dialog", { name: "Console" }, { timeout: 5_000 })).toBeInTheDocument();
   });

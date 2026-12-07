@@ -7,18 +7,21 @@ import { isMac } from "../palette/usePaletteShortcut";
  * Every keyboard shortcut of the app, in one place: the shortcuts window lists these, and a shortcut added to the app
  * gets its line here in the same change. `Mod` is Ctrl, and ⌘ on a Mac; a shortcut that keeps Ctrl on a Mac too (where
  * ⌘ with that key is the browser's or the system's) writes `Ctrl`. A shortcut whose keys differ on a Mac, like replace
- * (⌘H hides the app there), gives them as `mac`. What it does is `shortcuts.does.<id>`.
+ * (⌘H hides the app there), gives them as `mac`. What it does is `shortcuts.does.<id>`. Only keys
+ * that the common Western layouts (US, UK, German, French, Spanish, Italian, Nordic) type without AltGr: letters, digits,
+ * F keys, arrows, and `.` (by its place: AZERTY's `:` key); not `` ` ``, `\`, `;` or brackets, which need AltGr or Shift
+ * on some of them.
  */
 export type Shortcut = { id: keyof typeof en.does; group: keyof typeof en.groups; keys: string[]; mac?: string[] };
 
 export const shortcuts: Shortcut[] = [
   { id: "palette", group: "everywhere", keys: ["Mod", "P"] },
-  { id: "console", group: "everywhere", keys: ["Ctrl", "`"] },
+  { id: "console", group: "everywhere", keys: ["Mod", "J"] },
   { id: "find-vault", group: "everywhere", keys: ["Mod", "Shift", "F"] },
   { id: "shortcuts", group: "everywhere", keys: ["?"] },
   { id: "close", group: "everywhere", keys: ["Esc"] },
-  { id: "tree", group: "layout", keys: ["Mod", "\\"] },
-  { id: "side-panel", group: "layout", keys: ["Mod", "Shift", "\\"] },
+  { id: "tree", group: "layout", keys: ["Mod", "Shift", "E"] },
+  { id: "side-panel", group: "layout", keys: ["Mod", "Shift", "O"] },
   { id: "graph", group: "layout", keys: ["Mod", "Shift", "G"] },
   { id: "pane", group: "layout", keys: ["Ctrl", "Alt", "← / →"] },
   { id: "note-menu", group: "notes", keys: ["Shift", "F10"] },
@@ -48,7 +51,7 @@ export const shortcuts: Shortcut[] = [
   { id: "callout", group: "writeMode", keys: ["Mod", "Shift", "L"] },
   { id: "attachment", group: "writeMode", keys: ["Mod", "Shift", "A"] },
   { id: "code-block", group: "writeMode", keys: ["Mod", "Alt", "C"] },
-  { id: "properties", group: "writeMode", keys: ["Mod", ";"] },
+  { id: "properties", group: "writeMode", keys: ["Mod", "Shift", "M"] },
   { id: "clear", group: "writeMode", keys: ["Mod", "Shift", "Space"] },
   { id: "focus", group: "writeMode", keys: ["Mod", "Shift", "Enter"] },
   { id: "find", group: "writeMode", keys: ["Mod", "F"] },

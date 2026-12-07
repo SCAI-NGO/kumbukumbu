@@ -90,8 +90,8 @@ describe("the side panel in the shell", () => {
     expect(buttons.at(-1)).toBe(screen.getByRole("button", { name: "Graph" }));
     expect(toggle()).toHaveAttribute("aria-expanded", "true");
     expect(toggle()).toHaveAttribute("aria-controls", panel().id);
-    expect(toggle()).toHaveAttribute("aria-keyshortcuts", "Control+Shift+\\ Meta+Shift+\\");
-    expect(toggle()).toHaveAttribute("title", "Hide the side panel (Ctrl+Shift+\\ or ⌘⇧\\)");
+    expect(toggle()).toHaveAttribute("aria-keyshortcuts", "Control+Shift+O Meta+Shift+O");
+    expect(toggle()).toHaveAttribute("title", "Hide the side panel (Ctrl+Shift+O or ⌘⇧O)");
     expect(screen.queryByRole("button", { name: "Outline" })).not.toBeInTheDocument();
   });
 
@@ -100,7 +100,7 @@ describe("the side panel in the shell", () => {
     await within(panel()).findByRole("region", { name: "Linked from" });
     await userEvent.click(toggle());
     expect(toggle()).toHaveAttribute("aria-expanded", "false");
-    expect(toggle()).toHaveAttribute("title", "Show the side panel (Ctrl+Shift+\\ or ⌘⇧\\)");
+    expect(toggle()).toHaveAttribute("title", "Show the side panel (Ctrl+Shift+O or ⌘⇧O)");
     expect(screen.queryByRole("complementary", { name: "Side panel" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Linked from" })).not.toBeInTheDocument();
     expect(localStorage.getItem(storageKey)).toBe("true");
@@ -286,44 +286,46 @@ describe("the side panel's outline", () => {
   });
 });
 
-describe("Ctrl+Shift+\\", () => {
+describe("Ctrl+Shift+O", () => {
   const press = (init: KeyboardEventInit) => act(() => void document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, shiftKey: true, ...init })));
 
   it("hides and shows the side panel, Cmd too, the focus left in place", async () => {
     await open();
     const write = screen.getByRole("button", { name: "Write" });
     act(() => write.focus());
-    // Shift+\ types `|` on many layouts.
-    press({ ctrlKey: true, key: "|", code: "Backslash" });
+    press({ ctrlKey: true, key: "O", code: "KeyO" });
     expect(toggle()).toHaveAttribute("aria-expanded", "false");
     expect(write).toHaveFocus();
-    press({ metaKey: true, key: "\\", code: "Backslash" });
+    press({ metaKey: true, key: "o", code: "KeyO" });
     expect(toggle()).toHaveAttribute("aria-expanded", "true");
     // The tree's shortcut stays the tree's.
     expect(screen.getByRole("button", { name: "File tree" })).toHaveAttribute("aria-expanded", "true");
   });
 
-  it("goes by the key's code too, for layouts where \\ is elsewhere, and by the key where the code differs", async () => {
+  it("goes by the letter typed, and by the place where the key types no Latin letter", async () => {
     await open();
-    press({ ctrlKey: true, key: "'", code: "Backslash" });
+    // Dvorak: R sits at O's place.
+    press({ ctrlKey: true, key: "R", code: "KeyO" });
+    expect(toggle()).toHaveAttribute("aria-expanded", "true");
+    press({ ctrlKey: true, key: "O", code: "KeyS" });
     expect(toggle()).toHaveAttribute("aria-expanded", "false");
-    press({ ctrlKey: true, key: "\\", code: "IntlBackslash" });
+    // Russian.
+    press({ ctrlKey: true, key: "Щ", code: "KeyO" });
     expect(toggle()).toHaveAttribute("aria-expanded", "true");
   });
 
-  it("isn't Ctrl+\\ or Ctrl+Alt+Shift+\\", async () => {
+  it("isn't Ctrl+O or Ctrl+Alt+Shift+O", async () => {
     await open();
-    press({ ctrlKey: true, shiftKey: false, key: "\\", code: "Backslash" });
-    press({ ctrlKey: true, altKey: true, key: "|", code: "Backslash" });
+    press({ ctrlKey: true, shiftKey: false, key: "o", code: "KeyO" });
+    press({ ctrlKey: true, altKey: true, key: "O", code: "KeyO" });
     expect(toggle()).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("button", { name: "File tree" })).toHaveAttribute("aria-expanded", "false");
   });
 
   it("hands the focus to the toggle when it hides the panel holding it", async () => {
     await open();
     const tab = within(panel()).getByRole("tab", { name: "Links" });
     act(() => tab.focus());
-    press({ ctrlKey: true, key: "|", code: "Backslash" });
+    press({ ctrlKey: true, key: "O", code: "KeyO" });
     expect(toggle()).toHaveFocus();
   });
 
@@ -332,14 +334,14 @@ describe("Ctrl+Shift+\\", () => {
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move…" }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    press({ ctrlKey: true, key: "|", code: "Backslash" });
+    press({ ctrlKey: true, key: "O", code: "KeyO" });
     expect(toggle()).toHaveAttribute("aria-expanded", "true");
   });
 
   it("does nothing below 1280 px", async () => {
     width = "desktop";
     await open();
-    press({ ctrlKey: true, key: "|", code: "Backslash" });
+    press({ ctrlKey: true, key: "O", code: "KeyO" });
     expect(localStorage.getItem(storageKey)).toBeNull();
   });
 });
