@@ -44,7 +44,7 @@ would also count what failed and waits for its next write.
 **Found** in hand test A11: Kumbu² filled `dddd` and `MMMM` in English always, while Obsidian fills them in its own
 language ("Sonntag"), so a diary kept on both sides mixes languages.
 
-**Decision** (ADR 0095): `dddd`, `ddd`, `MMMM`, `MMM` and `Do` are named in the interface's language, exactly as Moment,
+**Decision** (ADR 0096): `dddd`, `ddd`, `MMMM`, `MMM` and `Do` are named in the interface's language, exactly as Moment,
 Obsidian's date library, names them in the same language: its weekday and month names, its short forms (`Sa.`,
 `Dez.`), its ordinals (`7.`, `1er`, `7º`, `7-го`, `7-ми`, `7日`), and Ukrainian's genitive month after a day
 (`7 березня`, by Moment's own test of the format). The names are written out in `web/src/note/momentNames.ts` rather

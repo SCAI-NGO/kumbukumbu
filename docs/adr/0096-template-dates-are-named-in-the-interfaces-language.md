@@ -1,4 +1,4 @@
-# 0095. A template's days and months are named in the interface's language, as Moment names them
+# 0096. A template's days and months are named in the interface's language, as Moment names them
 
 - **Date:** 2026-12-07
 - **Status:** Accepted
