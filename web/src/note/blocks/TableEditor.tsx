@@ -9,6 +9,7 @@ import { isMac } from "../../palette/usePaletteShortcut";
 import { isKey } from "../../shortcuts/keys";
 import type { BlockEditorProps } from "./BlockOverlay";
 import { isRawValue, parseFormat, type Format } from "./columnFormats";
+import { chartBlock, embedTarget, newBlockId } from "./chartBlock";
 import ChartView, { download } from "./ChartView";
 import CsvImport from "./CsvImport";
 import { SaveCsvToVault } from "./CsvVault";
@@ -143,6 +144,8 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
   const tables = useMemo(() => (note === undefined ? [] : noteTables(note)), [note]);
   const own = tables.findIndex((t) => t.block.start === start);
   const id = own >= 0 ? tables[own].id : null;
+  // The block id Copy chart block gave a table without one (ADR 0091), written below it with the table.
+  const [addedId, setAddedId] = useState<string | null>(null);
   const result = useMemo(() => {
     if (!table.columns.some((c) => c.formula !== undefined || c.summary)) return null;
     const sources = tables.map((t, i) => (i === own ? tableSource(table, id) : tableSource(t.table, t.id)));
@@ -156,9 +159,16 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
   useEffect(() => {
     // A new table is nothing while every cell is empty.
     // The formula columns' cells hold their computed values (spec §5).
-    const written = isNew && isEmpty(table) ? null : serialiseTable(result ? writeValues(table, result) : table);
+    const eol = table.cr ? "\r\n" : "\n";
+    const written = isNew && isEmpty(table) ? null : serialiseTable(result ? writeValues(table, result) : table) + (addedId ? `${eol}${eol}^${addedId}` : "");
     onChange(written === text ? null : written);
-  }, [table, result, text, isNew, onChange]);
+  }, [table, result, text, isNew, onChange, addedId]);
+
+  const copyBlock = () => {
+    const blockId = id ?? addedId ?? newBlockId(note ?? "");
+    if (id === null && addedId === null) setAddedId(blockId);
+    return { text: chartBlock(embedTarget(path!), blockId, table), added: id === null ? blockId : null };
+  };
 
   useLayoutEffect(() => {
     if (!focusAfter.current) return;
@@ -415,7 +425,7 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
           </>
         )}
       </div>
-      {view === "chart" && <ChartView table={table} name={name} path={path} onChange={(next) => commit(next)} />}
+      {view === "chart" && <ChartView table={table} name={name} path={path} onChange={(next) => commit(next)} copyBlock={path ? copyBlock : undefined} />}
       <div hidden={view !== "table"} className="min-h-0 flex-1 overflow-auto px-4 py-3">
         <div ref={grid} className="group/grid relative inline-grid min-w-max gap-px border border-line bg-line" style={{ gridTemplateColumns: `auto repeat(${columns}, auto)` }}>
           <div className="bg-surface-2" />
