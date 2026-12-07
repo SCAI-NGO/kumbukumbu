@@ -185,6 +185,15 @@ public sealed class UserDocument
     [BsonElement("voiceKey"), BsonIgnoreIfNull]
     public byte[]? VoiceKey { get; set; }
 
+    /// <summary>Their own monthly allowance of reading aloud, in ElevenLabs characters (<see cref="Voice.VoiceUsage"/>): null
+    /// for the server's default, <see cref="Voice.VoiceUsage.Unlimited"/>, or a number.</summary>
+    [BsonElement("voiceCharacters"), BsonIgnoreIfNull]
+    public long? VoiceCharacters { get; set; }
+
+    /// <summary>Their own monthly allowance of dictation, in minutes, as <see cref="VoiceCharacters"/>.</summary>
+    [BsonElement("voiceMinutes"), BsonIgnoreIfNull]
+    public long? VoiceMinutes { get; set; }
+
     /// <summary>Her favourite commands, each <c>&lt;id&gt;@&lt;ticks added&gt;</c> (<see cref="Accounts.Favourites"/>); null
     /// until she keeps one. Plain, as the zone: a command names no vault.</summary>
     [BsonElement("favourites"), BsonIgnoreIfNull]

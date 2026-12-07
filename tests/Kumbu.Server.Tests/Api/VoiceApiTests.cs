@@ -37,15 +37,27 @@ public sealed class VoiceApiTests(KumbuAppFactory app) : IAsyncDisposable
 
         public bool Down { get; set; }
 
+        public long Cost { get; set; } = 40;
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var key = request.Headers.TryGetValues("xi-api-key", out var values) ? values.Single() : null;
             lock (Requests) Requests.Add((request.RequestUri!.ToString(), key));
             if (Down) throw new HttpRequestException("down");
             if (key is not (OperatorKey or OwnKey)) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
-            var json = request.RequestUri!.AbsolutePath.StartsWith("/v1/single-use-token/", StringComparison.Ordinal)
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.StartsWith("/v1/text-to-speech/", StringComparison.Ordinal))
+            {
+                var speech = new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"audio_base64":"AAAA","alignment":null}""" + "\n", Encoding.UTF8, "application/json"),
+                };
+                speech.Headers.Add("Character-Cost", Cost.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                return Task.FromResult(speech);
+            }
+            var json = path.StartsWith("/v1/single-use-token/", StringComparison.Ordinal)
                 ? """{"token":"sutkn_test"}"""
-                : """{"voices":[{"voice_id":"premade1","name":"Roger","category":"premade","labels":{"language":"en"}},{"voice_id":"own1","name":"Mine","category":"cloned"},{"voice_id":"bad id/..","name":"Broken"}]}""";
+                : """{"voices":[{"voice_id":"premade1","name":"Roger","category":"premade","labels":{"language":"en","gender":"male"}},{"voice_id":"own1","name":"Mine","category":"cloned"},{"voice_id":"bad id/..","name":"Broken"},{"voice_id":"kid1","name":"Munni - Animated Kid Character","category":"professional"},{"voice_id":"teen1","name":"Isabel","description":"Soft spoken","category":"professional","labels":{"descriptive":"teen"}}]}""";
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
         }
     }
@@ -67,7 +79,10 @@ public sealed class VoiceApiTests(KumbuAppFactory app) : IAsyncDisposable
     private WebApplicationFactory<Program> Byok(params (string Key, string Value)[] more) =>
         Api([("Kumbu:Voice:Enabled", "true"), ("Kumbu:Voice:Byok", "true"), .. more]);
 
-    private static Task<HttpResponseMessage> TokenAsync(RestClient user, string kind = "reading", string? bearer = null) =>
+    private static Task<HttpResponseMessage> SpeakAsync(RestClient user, string text = "Hello there.", string voice = "premade1") =>
+        user.SendAsync(HttpMethod.Post, "/api/voice/speech", new { text, voice, language = "en" });
+
+    private static Task<HttpResponseMessage> TokenAsync(RestClient user, string kind = "dictation", string? bearer = null) =>
         user.SendAsync(HttpMethod.Post, "/api/voice/token", new { kind }, bearer);
 
     private static Task<HttpResponseMessage> SaveKeyAsync(RestClient user, string key) => user.SendAsync(HttpMethod.Put, "/api/voice/key", new { key });
@@ -107,19 +122,16 @@ public sealed class VoiceApiTests(KumbuAppFactory app) : IAsyncDisposable
 
         using var info = await user.GetAsync("/api/voice");
         var view = await RestClient.JsonAsync(info);
-        using var reading = await TokenAsync(user);
-        using var dictation = await TokenAsync(user, "dictation");
+        using var dictation = await TokenAsync(user);
         using var own = await SaveKeyAsync(user, OwnKey);
 
         Assert.Equal(HttpStatusCode.OK, info.StatusCode);
         Assert.Equal(("api.elevenlabs.io", false, true), (view["host"]!.GetValue<string>(), view["byok"]!.GetValue<bool>(), view["ready"]!.GetValue<bool>()));
         Assert.Equal(("eleven_v4_turbo", "scribe_v3_live"), (view["ttsModel"]!.GetValue<string>(), view["sttModel"]!.GetValue<string>()));
-        Assert.Equal("sutkn_test", (await RestClient.JsonAsync(reading))["token"]!.GetValue<string>());
-        Assert.Equal(HttpStatusCode.OK, dictation.StatusCode);
+        var token = await RestClient.JsonAsync(dictation);
+        Assert.Equal(("sutkn_test", 600), (token["token"]!.GetValue<string>(), token["seconds"]!.GetValue<int>()));
         Assert.Equal(HttpStatusCode.BadRequest, own.StatusCode);
-        Assert.Equal(
-            ["https://api.elevenlabs.io/v1/single-use-token/tts_websocket", "https://api.elevenlabs.io/v1/single-use-token/realtime_scribe?max_session_duration_seconds=600"],
-            _elevenLabs.Requests.Select(r => r.Url));
+        Assert.Equal(["https://api.elevenlabs.io/v1/single-use-token/realtime_scribe?max_session_duration_seconds=600"], _elevenLabs.Requests.Select(r => r.Url));
         Assert.All(_elevenLabs.Requests, r => Assert.Equal(OperatorKey, r.Key));
         Assert.DoesNotContain(OperatorKey, await info.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
     }
@@ -143,7 +155,7 @@ public sealed class VoiceApiTests(KumbuAppFactory app) : IAsyncDisposable
     {
         var user = await RestClient.NewAsync(Operator());
 
-        using var token = await TokenAsync(user, "shout");
+        using var token = await TokenAsync(user, "reading");
 
         Assert.Equal(HttpStatusCode.BadRequest, token.StatusCode);
         Assert.Empty(_elevenLabs.Requests);
@@ -254,18 +266,151 @@ public sealed class VoiceApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
-    public async Task The_voices_are_listed_own_first_without_malformed_ids()
+    public async Task The_voices_are_listed_own_first_without_malformed_ids_or_juvenile_voices()
     {
         var user = await RestClient.NewAsync(Operator());
 
         using var response = await user.GetAsync("/api/voice/voices");
-        var voices = (await RestClient.JsonAsync(response)).AsArray();
         using var again = await user.GetAsync("/api/voice/voices");
 
-        Assert.Equal(["own1", "premade1"], voices.Select(v => v!["id"]!.GetValue<string>()));
+        var list = (await RestClient.JsonAsync(response));
+        Assert.Equal(["own1", "premade1"], list["voices"]!.AsArray().Select(v => v!["id"]!.GetValue<string>()));
+        Assert.Equal(2, list["hidden"]!.GetValue<int>());
+        Assert.Equal("male", list["voices"]![1]!["gender"]!.GetValue<string>());
         Assert.Equal(HttpStatusCode.OK, again.StatusCode);
         Assert.Single(_elevenLabs.Requests); // kept for ten minutes
     }
+
+    [Fact]
+    public async Task Reading_streams_the_audio_and_charges_what_elevenlabs_says()
+    {
+        var user = await RestClient.NewAsync(Operator(("Kumbu:Voice:ZeroRetention", "true")));
+
+        using var speech = await SpeakAsync(user, "Hello [there].");
+        var info = await RestClient.JsonAsync(await user.GetAsync("/api/voice"));
+
+        Assert.Equal(HttpStatusCode.OK, speech.StatusCode);
+        Assert.Equal("application/x-ndjson", speech.Content.Headers.ContentType!.MediaType);
+        Assert.Contains("audio_base64", await speech.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        Assert.Equal("https://api.elevenlabs.io/v1/text-to-speech/premade1/stream/with-timestamps?output_format=pcm_24000&enable_logging=false", _elevenLabs.Requests[^1].Url);
+        Assert.Equal(40, info["usage"]!["characters"]!.GetValue<long>());
+        Assert.Null(info["usage"]!["charactersAllowed"]);
+    }
+
+    [Fact]
+    public async Task Reading_refuses_a_juvenile_or_unknown_voice_and_an_overlong_block()
+    {
+        var user = await RestClient.NewAsync(Operator());
+
+        using var kid = await SpeakAsync(user, voice: "kid1");
+        using var teen = await SpeakAsync(user, voice: "teen1");
+        using var unknown = await SpeakAsync(user, voice: "nobody");
+        using var overlong = await SpeakAsync(user, new string('a', VoiceApi.MaxBlock + 1));
+        using var empty = await SpeakAsync(user, "   ");
+
+        Assert.All([kid, teen, unknown, overlong, empty], r => Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode));
+        Assert.Equal(VoiceApi.VoiceRefusedSentence, await RestClient.ErrorAsync(kid));
+        Assert.DoesNotContain(_elevenLabs.Requests, r => r.Url.Contains("/text-to-speech/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Without_its_voice_list_nothing_is_read()
+    {
+        var user = await RestClient.NewAsync(Operator());
+        _elevenLabs.Down = true;
+
+        using var speech = await SpeakAsync(user);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, speech.StatusCode);
+    }
+
+    [Fact]
+    public async Task Under_a_quota_reading_stops_once_the_months_characters_are_spent()
+    {
+        var user = await RestClient.NewAsync(Operator(("Kumbu:Voice:TtsCharacters", "50")));
+
+        using var first = await SpeakAsync(user);
+        using var second = await SpeakAsync(user);
+        using var third = await SpeakAsync(user);
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode); // 40 of 50 used: the block may still go over
+        Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
+        Assert.Equal(VoiceUsage.CharactersSpent, await RestClient.ErrorAsync(third));
+        var usage = (await RestClient.JsonAsync(await user.GetAsync("/api/voice")))["usage"]!;
+        Assert.Equal((80, 50), (usage["characters"]!.GetValue<long>(), usage["charactersAllowed"]!.GetValue<long>()));
+    }
+
+    [Fact]
+    public async Task Under_a_quota_dictation_sessions_are_short_and_charged_whole()
+    {
+        var user = await RestClient.NewAsync(Operator(("Kumbu:Voice:SttMinutes", "3")));
+
+        using var first = await TokenAsync(user);
+        using var second = await TokenAsync(user);
+        using var third = await TokenAsync(user);
+
+        Assert.Equal(VoiceUsage.QuotaSessionSeconds, (await RestClient.JsonAsync(first))["seconds"]!.GetValue<int>());
+        Assert.Equal(60, (await RestClient.JsonAsync(second))["seconds"]!.GetValue<int>());
+        Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
+        Assert.EndsWith("max_session_duration_seconds=60", _elevenLabs.Requests[^1].Url, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_admin_sets_a_persons_allowances_and_sees_their_use()
+    {
+        var api = Operator(("Kumbu:Voice:TtsCharacters", "1000"), ("Kumbu:Voice:SttMinutes", "60"));
+        var admin = await RestClient.NewAsync(api, role: Kumbu.Server.Accounts.Roles.Admin);
+        var user = await RestClient.NewAsync(api);
+        using (var spoke = await SpeakAsync(user)) Assert.Equal(HttpStatusCode.OK, spoke.StatusCode);
+
+        using var set = await admin.SendAsync(HttpMethod.Put, $"/api/admin/voice/users/{user.User.Id}", new { characters = 30, minutes = "unlimited" });
+        using var bad = await admin.SendAsync(HttpMethod.Put, $"/api/admin/voice/users/{user.User.Id}", new { characters = -5, minutes = "default" });
+        using var notAdmin = await user.SendAsync(HttpMethod.Put, $"/api/admin/voice/users/{user.User.Id}", new { characters = "unlimited", minutes = "unlimited" });
+        var list = await RestClient.JsonAsync(await admin.GetAsync("/api/admin/voice"));
+        using var spent = await SpeakAsync(user);
+
+        Assert.Equal(HttpStatusCode.NoContent, set.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, notAdmin.StatusCode);
+        Assert.Equal((1000, 60), (list["defaultCharacters"]!.GetValue<long>(), list["defaultMinutes"]!.GetValue<long>()));
+        var row = list["users"]!.AsArray().Single(u => u!["id"]!.GetValue<string>() == user.User.Id)!;
+        Assert.Equal(("30", "unlimited", 40L), (row["characters"]!.GetValue<string>(), row["minutes"]!.GetValue<string>(), row["usedCharacters"]!.GetValue<long>()));
+        Assert.Null(row["minutesAllowed"]);
+        Assert.Equal(HttpStatusCode.TooManyRequests, spent.StatusCode);
+    }
+
+    [Fact]
+    public async Task With_own_keys_there_are_no_quotas()
+    {
+        var api = Byok(("Kumbu:Voice:TtsCharacters", "10"));
+        var user = await RestClient.NewAsync(api);
+        using (var saved = await SaveKeyAsync(user, OwnKey)) Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+
+        using var first = await SpeakAsync(user);
+        using var second = await SpeakAsync(user);
+
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        Assert.Null((await RestClient.JsonAsync(await user.GetAsync("/api/voice")))["usage"]);
+    }
+
+    [Theory]
+    [InlineData("Munni - Animated Kid Character", null, null, true)]
+    [InlineData("Isabel - Soft Spoken Teen", null, null, true)]
+    [InlineData("TEEN-Spirit", null, null, true)]
+    [InlineData("Baby Doll", null, null, true)]
+    [InlineData("Kinderstimme Lea", null, null, true)]
+    [InlineData("SCHULMÄDCHEN", null, null, true)]
+    [InlineData("Plain Name", "a little girl voice", null, true)]
+    [InlineData("Lea", null, "childish", true)]
+    [InlineData("Jessica - Playful, Bright, Warm", null, null, false)]
+    [InlineData("Sweet girl next door", null, null, false)]
+    [InlineData("Young and confident", null, null, false)]
+    [InlineData("Kind & Warm", null, null, false)]
+    [InlineData("Kidd Rock", null, null, false)]
+    [InlineData("Lea", null, "warm", false)]
+    public void The_juvenile_voice_rule_matches_whole_words_only(string name, string? description, string? descriptive, bool juvenile) =>
+        Assert.Equal(juvenile, JuvenileVoices.IsJuvenile(name, description, descriptive));
 
     [Fact]
     public void The_privacy_statement_tells_of_voice_only_while_it_is_on()

@@ -408,6 +408,9 @@ public sealed class AccountLimits : IDisposable
     /// ElevenLabs account; a person starts a few a minute at most, a stolen session no more.</summary>
     public const int VoiceTokensPerUser = 6;
 
+    /// <summary>Blocks read aloud, a minute per user: a block is a paragraph or so, read in several seconds.</summary>
+    public const int VoiceBlocksPerUser = 60;
+
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
 
     /// <summary>No username is longer; a longer one only needs a partition, not a distinct one.</summary>
@@ -432,6 +435,7 @@ public sealed class AccountLimits : IDisposable
     private readonly PartitionedRateLimiter<string> _gitHubFetchByUser = Limiter(GitHubFetchesPerUser);
     private readonly PartitionedRateLimiter<string> _embeddingsKeyCheckByUser = Limiter(EmbeddingsKeyChecksPerUser);
     private readonly PartitionedRateLimiter<string> _voiceTokenByUser = Limiter(VoiceTokensPerUser);
+    private readonly PartitionedRateLimiter<string> _voiceBlockByUser = Limiter(VoiceBlocksPerUser);
     private readonly PartitionedRateLimiter<string> _readerReadByAddress;
     private readonly PartitionedRateLimiter<string> _readerReadByNetwork;
     private readonly PartitionedRateLimiter<string> _readerReads;
@@ -520,6 +524,9 @@ public sealed class AccountLimits : IDisposable
 
     /// <summary>A voice token or a check of an ElevenLabs key, counted per user across their sessions.</summary>
     public TimeSpan? VoiceToken(string userId) => Take(_voiceTokenByUser, userId);
+
+    /// <summary>A block read aloud, counted per user across their sessions.</summary>
+    public TimeSpan? VoiceBlock(string userId) => Take(_voiceBlockByUser, userId);
 
     public const string HistoryScansRefused = "Too many searches of earlier versions or reads of activity; try again in a minute.";
 
@@ -623,6 +630,7 @@ public sealed class AccountLimits : IDisposable
         _gitHubFetchByUser.Dispose();
         _embeddingsKeyCheckByUser.Dispose();
         _voiceTokenByUser.Dispose();
+        _voiceBlockByUser.Dispose();
         _readerReadByAddress.Dispose();
         _readerReadByNetwork.Dispose();
         _readerReads.Dispose();

@@ -127,6 +127,7 @@ builder.Services.AddSingleton<DiscreetVaults>();
 builder.Services.AddSingleton<EmbeddingsKeys>();
 builder.Services.AddSingleton<Kumbu.Server.Voice.VoiceKeys>();
 builder.Services.AddSingleton<Kumbu.Server.Voice.ElevenLabs>();
+builder.Services.AddSingleton<Kumbu.Server.Voice.VoiceUsage>();
 builder.Services.AddMemoryCache();
 Kumbu.Server.Voice.ElevenLabs.Register(builder.Services);
 builder.Services.AddSingleton<Kumbu.Server.Curl.FetchSites>();

@@ -113,6 +113,14 @@ public sealed class VoiceOptions
     /// <summary>The voice of everyone who chose none; unset, the account's first premade voice.</summary>
     public string? DefaultVoice { get; set; }
 
+    /// <summary><c>KUMBU_VOICE_TTS_CHARACTERS</c>: with the operator's key, each person's monthly reading aloud in ElevenLabs
+    /// characters, unless an admin set their own; 0 for no limit.</summary>
+    public long TtsCharacters { get; set; }
+
+    /// <summary><c>KUMBU_VOICE_STT_MINUTES</c>: with the operator's key, each person's monthly dictation in minutes, unless an
+    /// admin set their own; 0 for no limit.</summary>
+    public long SttMinutes { get; set; }
+
     /// <summary>A dictation's session ends after this long; the person starts another.</summary>
     public int MaxDictationSeconds { get; set; } = 600;
 

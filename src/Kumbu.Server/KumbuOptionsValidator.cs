@@ -100,6 +100,7 @@ public sealed partial class KumbuOptionsValidator(IHostEnvironment? environment 
         var voice = options.Voice;
         if (!VoiceOptions.Hosts.ContainsKey(voice.Region)) failures.Add(VoiceRegionMessage);
         if (voice.MaxDictationSeconds is < 10 or > 3600) failures.Add(VoiceSecondsMessage);
+        if (voice.TtsCharacters < 0 || voice.SttMinutes < 0) failures.Add("Kumbu:Voice: TtsCharacters and SttMinutes are 0 (no limit) or more");
         if (!IsVoiceName(voice.TtsModel) || !IsVoiceName(voice.SttModel) || (voice.DefaultVoice is { Length: > 0 } v && !IsVoiceName(v)))
         {
             failures.Add(VoiceNameMessage);

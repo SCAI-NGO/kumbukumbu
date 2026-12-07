@@ -146,6 +146,10 @@ services:
       Kumbu__Voice__SttModel: ${KUMBU_VOICE_STT_MODEL:-scribe_v3_live}
       Kumbu__Voice__DefaultVoice: ${KUMBU_VOICE_DEFAULT_VOICE:-}
       Kumbu__Voice__MaxDictationSeconds: ${KUMBU_VOICE_MAX_DICTATION_SECONDS:-600}
+      # With the operator's key, each person's monthly allowance (an admin can set their own): ElevenLabs characters read, minutes
+      # dictated; 0 means no limit.
+      Kumbu__Voice__TtsCharacters: ${KUMBU_VOICE_TTS_CHARACTERS:-0}
+      Kumbu__Voice__SttMinutes: ${KUMBU_VOICE_STT_MINUTES:-0}
       # The embedding provider of vaults whose owner never chose one: internal, or an external provider's name.
       Kumbu__Embeddings__Default: ${KUMBU_EMBEDDINGS_DEFAULT:-internal}
       # Whether people may save their own TensorX key for their vaults' search by meaning; only with an internal default.
