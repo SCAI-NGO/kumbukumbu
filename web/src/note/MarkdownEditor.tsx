@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQueryClient } from "@tanstack/react-query";
 import { isMac } from "../palette/usePaletteShortcut";
+import { isKey } from "../shortcuts/keys";
 import { Pencil } from "lucide-react";
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -503,7 +504,7 @@ export default function MarkdownEditor({
     const onKeyDown = (e: KeyboardEvent) => {
       // Ctrl+E (Cmd+E) toggles Read and Write, as in Obsidian: here it is Read, the way Done goes.
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || topDialog()) return;
-      if (e.key.toLowerCase() !== "s" && e.key.toLowerCase() !== "e" && e.code !== "KeyE") return;
+      if (!isKey(e, "S", "KeyS") && !isKey(e, "E", "KeyE")) return;
       e.preventDefault();
       void useEditor.getState().endWrite();
     };

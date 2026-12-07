@@ -74,8 +74,8 @@ export default function TopBar({
           aria-label={t("shell.treeDrawer.fileTree")}
           aria-expanded={sidebar.expanded}
           aria-controls={sidebarId}
-          aria-keyshortcuts={"Control+\\ Meta+\\"}
-          title={t(sidebar.expanded ? "shell.topBar.hideTree" : "shell.topBar.showTree", { keys: "Ctrl+\\", mac: "⌘\\" })}
+          aria-keyshortcuts="Control+Shift+E Meta+Shift+E"
+          title={t(sidebar.expanded ? "shell.topBar.hideTree" : "shell.topBar.showTree", { keys: "Ctrl+Shift+E", mac: "⌘⇧E" })}
           onClick={sidebar.toggle}
           className={buttonClass}
         >
@@ -127,8 +127,8 @@ export default function TopBar({
           aria-label={t("shell.topBar.sidePanel")}
           aria-expanded={sidePanel.expanded}
           aria-controls={sidePanelId}
-          aria-keyshortcuts={"Control+Shift+\\ Meta+Shift+\\"}
-          title={t(sidePanel.expanded ? "shell.topBar.hideSidePanel" : "shell.topBar.showSidePanel", { keys: "Ctrl+Shift+\\", mac: "⌘⇧\\" })}
+          aria-keyshortcuts="Control+Shift+O Meta+Shift+O"
+          title={t(sidePanel.expanded ? "shell.topBar.hideSidePanel" : "shell.topBar.showSidePanel", { keys: "Ctrl+Shift+O", mac: "⌘⇧O" })}
           onClick={sidePanel.toggle}
           className={buttonClass}
         >
