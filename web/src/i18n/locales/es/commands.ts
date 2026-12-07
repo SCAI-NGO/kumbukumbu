@@ -9,6 +9,7 @@ export default {
     upload: "Subir aquí…",
     photo: "Hacer una foto",
     trash: "Mover a la papelera",
+    paste: "Pegar aquí",
   },
   note: {
     "hide-properties": "Ocultar propiedades",
@@ -38,6 +39,7 @@ export default {
     publish: "Publicar…",
   },
   file: {
+    copy: "Copiar",
     "copy-path": "Copiar ruta del archivo",
     rename: "Renombrar o mover…",
     trash: "Mover a la papelera",

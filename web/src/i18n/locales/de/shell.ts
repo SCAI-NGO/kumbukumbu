@@ -229,6 +229,11 @@ export default {
     notices: "Hinweise",
     dismissThis: "Ausblenden: {{text}}",
   },
+  paste: {
+    copied: "„{{name}}“ kopiert. Füge es über das ⋯-Menü eines Ordners oder Vaults ein.",
+    here: "„{{name}}“ hier einfügen",
+    pasted: "Eingefügt als „{{name}}“.",
+  },
   move: {
     topLevel: "{{vault}} (oberste Ebene)",
     badName: "Ein Name darf nicht leer sein oder „/“ enthalten.",
@@ -252,6 +257,8 @@ export default {
       file: "Links auf diese Datei in Notizen werden auf den neuen Ort angepasst und funktionieren weiter. Sie bleibt in diesem Vault.",
       image: "Links auf dieses Bild in Notizen werden auf den neuen Ort angepasst und funktionieren weiter. Es bleibt in diesem Vault.",
     },
+    vault: "Vault",
+    across: "In einem anderen Vault können Links aus {{vault}} nicht folgen und führen ins Leere. Eingebettete Bilder und Dateien kommen als Kopien mit; das Original geht mit seiner Geschichte in den Papierkorb von {{vault}}.",
     submit: "Verschieben",
   },
   member: {

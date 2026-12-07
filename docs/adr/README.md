@@ -117,6 +117,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0100](0100-a-note-is-handed-to-the-agent-in-its-frontmatter.md) | A note is handed to the agent in its frontmatter | Accepted |
 | [0101](0101-a-published-copy-may-follow-its-notes.md) | A published copy may follow its notes | Accepted |
 | [0102](0102-a-written-note-settles-before-it-is-embedded.md) | A written note settles before it is embedded | Accepted |
+| [0103](0103-a-copy-into-another-vault-stands-on-its-own.md) | A copy or move into another vault stands on its own there | Accepted |
 | [0115](0115-an-image-embed-is-sized-as-obsidian-sizes-it.md) | An image embed is sized as Obsidian sizes it | Accepted |
 | [0116](0116-folded-sections-and-hidden-properties-are-kept-per-device.md) | Folded sections and hidden properties are kept per device | Accepted |
 | [0117](0117-other-tools-blocks-are-shown-never-run.md) | Other tools' blocks are shown, never run | Accepted |

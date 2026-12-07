@@ -243,6 +243,11 @@ export default {
     notices: "Avisos",
     dismissThis: "Descartar: {{text}}",
   },
+  paste: {
+    copied: "«{{name}}» copiado. Pégalo desde el menú ⋯ de una carpeta o de una bóveda.",
+    here: "Pegar «{{name}}» aquí",
+    pasted: "Pegado como «{{name}}».",
+  },
   move: {
     topLevel: "{{vault}} (nivel superior)",
     badName: "Un nombre no puede estar vacío ni contener «/».",
@@ -266,6 +271,8 @@ export default {
       file: "Los enlaces a este archivo en las notas se actualizan al nuevo lugar, así que siguen funcionando. Se queda en esta bóveda.",
       image: "Los enlaces a esta imagen en las notas se actualizan al nuevo lugar, así que siguen funcionando. Se queda en esta bóveda.",
     },
+    vault: "Bóveda",
+    across: "En otra bóveda, los enlaces de {{vault}} no pueden seguirlo y no llevan a ninguna parte. Las imágenes y archivos incrustados se copian con él; el original, con su historial, va a la papelera de {{vault}}.",
     submit: "Mover",
   },
   member: {
