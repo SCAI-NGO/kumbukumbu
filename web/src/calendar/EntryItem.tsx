@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { AlertTriangle, Check, CircleDot, Clock, ListTodo, SquareKanban, StickyNote, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router-dom";
+import type { TFunction } from "i18next";
 import { useNoteHref } from "../shell/openInPane";
 import { useInWindow } from "../windows/context";
 import type { EntryKind, EntryState, EntryView } from "./api";
@@ -9,7 +11,7 @@ import { cameFromHere, withCameFrom } from "./backLink";
 import TaskCheckbox from "./TaskCheckbox";
 
 /** How a state is shown: never by colour alone, always its icon and its word; overdue in the warning colour, calmly. */
-const states: Partial<Record<EntryState, { icon: LucideIcon; word: string; className: string }>> = {
+const states: Partial<Record<EntryState, { icon: LucideIcon; word: "overdue" | "upcoming" | "ongoing" | "closed"; className: string }>> = {
   overdue: { icon: AlertTriangle, word: "overdue", className: "text-warning" },
   upcoming: { icon: Clock, word: "upcoming", className: "text-muted" },
   ongoing: { icon: CircleDot, word: "ongoing", className: "text-accent-text" },
@@ -17,15 +19,15 @@ const states: Partial<Record<EntryState, { icon: LucideIcon; word: string; class
 };
 
 /** The state's word and its span: "overdue · 3 weeks", "ongoing · until 15:00"; on its day before its time "today · 14:00". */
-const stateText = (entry: EntryView, word: string) => {
+const stateText = (t: TFunction, entry: EntryView, word: string) => {
   if (!entry.span || entry.state === "done") return word;
-  return entry.beforeTime ? `today · ${entry.span}` : `${word} · ${entry.span}`;
+  return t("calendar.entry.stateSpan", { state: entry.beforeTime ? t("calendar.entry.today") : word, span: entry.span });
 };
 
-const kinds: Record<EntryKind, { icon: LucideIcon; word: string }> = {
-  task: { icon: ListTodo, word: "To do" },
-  card: { icon: SquareKanban, word: "Card" },
-  dated: { icon: StickyNote, word: "Note" },
+const kinds: Record<EntryKind, { icon: LucideIcon; word: "calendar.toDo" | "calendar.entry.card" | "calendar.entry.note" }> = {
+  task: { icon: ListTodo, word: "calendar.toDo" },
+  card: { icon: SquareKanban, word: "calendar.entry.card" },
+  dated: { icon: StickyNote, word: "calendar.entry.note" },
 };
 
 /** What a person who may write can do with an entry: close a to-do at once, open it again, or move it on with Later. */
@@ -44,12 +46,13 @@ export const movable = (entry: EntryView) => closable(entry) || (entry.kind === 
 
 /** The entry's state with its icon and word: "overdue · 3 weeks" in the warning colour, "ongoing · until Fri". */
 export function StateWord({ entry }: { entry: EntryView }) {
+  const { t } = useTranslation();
   const state = states[entry.state];
   if (!state) return null;
   return (
     <span className={`flex items-center gap-1 ${state.className}`}>
       <state.icon aria-hidden size={14} className="flex-none" />
-      <span>{stateText(entry, state.word)}</span>
+      <span>{stateText(t, entry, t(`calendar.entry.${state.word}`))}</span>
     </span>
   );
 }
@@ -62,6 +65,7 @@ export function StateWord({ entry }: { entry: EntryView }) {
  * time stands above it and its box and Later on a line below; where there is room, beside it.
  */
 export default function EntryItem({ entry, actions, range }: { entry: EntryView; actions?: EntryActions; range?: string }) {
+  const { t } = useTranslation();
   const noteHref = useNoteHref();
   const kind = kinds[entry.kind];
   const done = actions && closable(entry);
@@ -86,9 +90,9 @@ export default function EntryItem({ entry, actions, range }: { entry: EntryView;
             </Link>
           </div>
           <p className="flex flex-wrap items-center gap-x-2 text-sm">
-            <span title={kind.word} className="flex-none text-dim">
+            <span title={t(kind.word)} className="flex-none text-dim">
               <kind.icon aria-hidden size={14} />
-              <span className="sr-only">{kind.word}</span>
+              <span className="sr-only">{t(kind.word)}</span>
             </span>
             {range && <span className="text-text-body">{range}</span>}
             <StateWord entry={entry} />
@@ -110,10 +114,10 @@ export default function EntryItem({ entry, actions, range }: { entry: EntryView;
             ) : (
               <button
                 type="button"
-                aria-label={`Later: ${entry.title}`}
+                aria-label={t("calendar.laterFor", { title: entry.title })}
                 className="flex min-h-12 flex-none items-center rounded-[10px] px-3 text-sm font-medium text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
               >
-                Later
+                {t("calendar.later")}
               </button>
             )}
           </div>

@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { formatLocale, i18n } from "../i18n/i18n";
 
 // A day is "YYYY-MM-DD" as the server sends it, and stays a date: never read as a Date in the local zone, where
 // midnight may not exist or fall on the day before. The arithmetic below is on UTC dates made from its parts.
-
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 type Parts = { year: number; month: number; day: number };
 
@@ -16,6 +14,24 @@ export function partsOf(day: string): Parts {
 const utc = ({ year, month, day }: Parts) => new Date(Date.UTC(year, month - 1, day));
 const dayOf = (date: Date) =>
   `${String(date.getUTCFullYear()).padStart(4, "0")}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
+
+// The names of months and weekdays in the interface's language, from Intl; the words around them from the language's keys.
+const formats = new Map<string, Intl.DateTimeFormat>();
+function nameOf(date: Date, options: Intl.DateTimeFormatOptions): string {
+  const key = `${formatLocale()} ${JSON.stringify(options)}`;
+  let format = formats.get(key);
+  if (!format) formats.set(key, (format = new Intl.DateTimeFormat(formatLocale(), { ...options, timeZone: "UTC" })));
+  return format.format(date);
+}
+
+const monthWord = (month: number, width: "long" | "short" = "long") => nameOf(new Date(Date.UTC(2000, month - 1, 1)), { month: width });
+const weekdayWord = (day: string, width: "long" | "short" = "long") => nameOf(utc(partsOf(day)), { weekday: width });
+
+/** A weekday's name, 1 for Monday to 7 for Sunday (ISO): "Monday", "Mon". */
+export const weekdayName = (isoDay: number, width: "long" | "short" = "long") => weekdayWord(addDays("2024-01-01", isoDay - 1), width);
+
+/** "Week 46". */
+export const weekTitle = (week: number) => i18n.t("calendar.dates.week", { week });
 
 export const addDays = (day: string, days: number) => {
   const date = utc(partsOf(day));
@@ -49,20 +65,22 @@ export function formatWeekTitle(week: { week: number; monday: string }): string 
   const last = partsOf(addDays(week.monday, 6));
   const range =
     first.year !== last.year
-      ? `${first.day} ${MONTHS[first.month - 1]} ${first.year} – ${last.day} ${MONTHS[last.month - 1]} ${last.year}`
+      ? i18n.t("calendar.dates.rangeAcrossYears", { firstDay: first.day, firstMonth: monthWord(first.month), firstYear: first.year, lastDay: last.day, lastMonth: monthWord(last.month), lastYear: last.year })
       : first.month !== last.month
-        ? `${first.day} ${MONTHS[first.month - 1]} – ${last.day} ${MONTHS[last.month - 1]} ${last.year}`
-        : `${first.day}–${last.day} ${MONTHS[last.month - 1]} ${last.year}`;
-  return `Week ${week.week} · ${range}`;
+        ? i18n.t("calendar.dates.rangeAcrossMonths", { firstDay: first.day, firstMonth: monthWord(first.month), lastDay: last.day, lastMonth: monthWord(last.month), year: last.year })
+        : i18n.t("calendar.dates.range", { first: first.day, last: last.day, month: monthWord(last.month), year: last.year });
+  return i18n.t("calendar.dates.weekTitle", { week: week.week, range });
 }
 
 /** "Week 46 · 9–15 Nov", as a month's weeks are headed; across months "Week 44 · 26 Oct – 1 Nov". */
 export function shortWeekTitle(week: { week: number; monday: string }): string {
   const first = partsOf(week.monday);
   const last = partsOf(addDays(week.monday, 6));
-  const short = (month: number) => MONTHS[month - 1].slice(0, 3);
-  const range = first.month === last.month ? `${first.day}–${last.day} ${short(last.month)}` : `${first.day} ${short(first.month)} – ${last.day} ${short(last.month)}`;
-  return `Week ${week.week} · ${range}`;
+  const range =
+    first.month === last.month
+      ? i18n.t("calendar.dates.shortRange", { first: first.day, last: last.day, month: monthWord(last.month, "short") })
+      : i18n.t("calendar.dates.shortRangeAcrossMonths", { firstDay: first.day, firstMonth: monthWord(first.month, "short"), lastDay: last.day, lastMonth: monthWord(last.month, "short") });
+  return i18n.t("calendar.dates.weekTitle", { week: week.week, range });
 }
 
 /** True for Saturday and Sunday. */
@@ -71,33 +89,40 @@ export const weekend = (day: string) => weekdayOf(day) % 6 === 0;
 /** "November 2026". */
 export function monthTitle(day: string): string {
   const { year, month } = partsOf(day);
-  return `${MONTHS[month - 1]} ${year}`;
+  return i18n.t("calendar.dates.monthTitle", { month: monthWord(month), year });
 }
 
 /** "November", for `2026-11`. */
-export const monthName = (month: string) => MONTHS[Number(month.slice(5, 7)) - 1];
+export const monthName = (month: string) => monthWord(Number(month.slice(5, 7)));
 
 /** "Thursday, 12 November". */
 export function dayHeading(day: string): string {
   const { month, day: date } = partsOf(day);
-  return `${WEEKDAYS[weekdayOf(day)]}, ${date} ${MONTHS[month - 1]}`;
+  return i18n.t("calendar.dates.dayHeading", { weekday: weekdayWord(day), day: date, month: monthWord(month) });
 }
+
+/** "Thu"; the weekday as the short day has it. */
+export const shortWeekday = (day: string) => weekdayWord(day, "short");
 
 /** "Thu 12"; with `month`, "Thu 12 Nov". */
 export function shortDay(day: string, month = false): string {
   const parts = partsOf(day);
-  return `${WEEKDAYS[weekdayOf(day)].slice(0, 3)} ${parts.day}${month ? ` ${MONTHS[parts.month - 1].slice(0, 3)}` : ""}`;
+  return month
+    ? i18n.t("calendar.dates.shortDayAndMonth", { weekday: shortWeekday(day), day: parts.day, month: monthWord(parts.month, "short") })
+    : i18n.t("calendar.dates.shortDay", { weekday: shortWeekday(day), day: parts.day });
 }
 
 /** What a screen reader says for a day's heading: "Thursday, 12 November, 3 entries, 1 overdue". */
 export function dayLabel(day: string, entries: readonly { state: string }[]): string {
-  const count = entries.length === 0 ? "no entries" : entries.length === 1 ? "1 entry" : `${entries.length} entries`;
+  const count = entries.length === 0 ? i18n.t("calendar.dates.noEntries") : i18n.t("calendar.dates.entries", { count: entries.length, n: entries.length.toLocaleString(formatLocale()) });
   const overdue = entries.filter((e) => e.state === "overdue").length;
-  return `${dayHeading(day)}, ${count}${overdue > 0 ? `, ${overdue} overdue` : ""}`;
+  return overdue > 0
+    ? i18n.t("calendar.dates.dayLabelOverdue", { day: dayHeading(day), entries: count, overdue: overdue.toLocaleString(formatLocale()) })
+    : i18n.t("calendar.dates.dayLabel", { day: dayHeading(day), entries: count });
 }
 
 /** "16 Dec"; with `long`, "16 December". */
 export function dayAndMonth(day: string, long = false): string {
   const { month, day: date } = partsOf(day);
-  return `${date} ${long ? MONTHS[month - 1] : MONTHS[month - 1].slice(0, 3)}`;
+  return i18n.t("calendar.dates.dayAndMonth", { day: date, month: monthWord(month, long ? "long" : "short") });
 }

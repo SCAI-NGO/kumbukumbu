@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { errorText } from "../api/error-text";
 import { inputClass, secondaryButtonClass } from "../components/form";
 import { useEntryAction, type EntryView } from "./api";
@@ -47,6 +48,7 @@ export function useClosing() {
  * there is none. Once the field is open the message stays until it is saved or dismissed.
  */
 export default function ClosedToast({ entry, reasoning, onReasoning: setReasoning, onDone }: { entry: EntryView; reasoning: boolean; onReasoning(on: boolean): void; onDone(): void }) {
+  const { t } = useTranslation();
   const action = useEntryAction();
   const [problem, setProblem] = useState<string | null>(null);
   const done = useRef(onDone);
@@ -65,24 +67,24 @@ export default function ClosedToast({ entry, reasoning, onReasoning: setReasonin
   return (
     <div
       role="status"
-      aria-label="Closed"
+      aria-label={t("calendar.closed.closed")}
       className="fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md flex-col gap-1 rounded-[12px] border border-line bg-surface-2 py-1 pr-1.5 pl-3.5 text-sm text-text shadow-lg"
     >
       <div className="flex flex-wrap items-center">
-        <span>Closed</span>
+        <span>{t("calendar.closed.closed")}</span>
         <Dot />
         <button type="button" onClick={undo} disabled={action.isPending} className={choiceClass}>
-          Undo
+          {t("common.undo")}
         </button>
         {!reasoning && (
           <>
             <Dot />
             <button type="button" onClick={() => setReasoning(true)} className={choiceClass}>
-              Add a reason
+              {t("calendar.addReason")}
             </button>
           </>
         )}
-        <button type="button" aria-label="Dismiss" onClick={onDone} className="ml-auto flex size-12 items-center justify-center rounded-[10px] text-muted focus-visible:outline-2 focus-visible:outline-accent">
+        <button type="button" aria-label={t("calendar.dismiss")} onClick={onDone} className="ml-auto flex size-12 items-center justify-center rounded-[10px] text-muted focus-visible:outline-2 focus-visible:outline-accent">
           <X size={18} aria-hidden />
         </button>
       </div>
@@ -105,6 +107,7 @@ export default function ClosedToast({ entry, reasoning, onReasoning: setReasonin
 
 /** A reason in one line: Save or Enter keeps it (an empty one takes it away), Escape leaves it as it was. */
 export function ReasonField({ initial, onSave, onCancel, className = "" }: { initial: string; onSave(reason: string): void; onCancel(): void; className?: string }) {
+  const { t } = useTranslation();
   const [reason, setReason] = useState(initial);
   return (
     <form
@@ -116,8 +119,8 @@ export function ReasonField({ initial, onSave, onCancel, className = "" }: { ini
     >
       <input
         autoFocus
-        aria-label="Reason"
-        placeholder="Reason"
+        aria-label={t("calendar.closed.reason")}
+        placeholder={t("calendar.closed.reason")}
         value={reason}
         maxLength={2000}
         onChange={(e) => setReason(e.target.value)}
@@ -130,7 +133,7 @@ export function ReasonField({ initial, onSave, onCancel, className = "" }: { ini
         className={`${inputClass} min-w-0 flex-1`}
       />
       <button type="submit" className={`${secondaryButtonClass.replace("min-h-11", "min-h-12")} flex-none`}>
-        Save
+        {t("common.save")}
       </button>
     </form>
   );

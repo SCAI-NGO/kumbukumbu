@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router-dom";
 import { boardUrl, vaultOf } from "../api/paths";
 import { useNoteHref } from "../shell/openInPane";
@@ -36,6 +37,7 @@ const actionClass = "flex min-h-12 flex-none items-center rounded-[10px] px-3 fo
  * `#couldnt-read`. Left out when every date could be read.
  */
 export default function CouldntRead({ notes, canWrite }: { notes: CouldntReadView[]; canWrite: boolean }) {
+  const { t } = useTranslation();
   const noteHref = useNoteHref();
   const [fixing, setFixing] = useState<CouldntReadView | null>(null);
   const location = useLocation();
@@ -43,7 +45,7 @@ export default function CouldntRead({ notes, canWrite }: { notes: CouldntReadVie
   return (
     <section id="couldnt-read" aria-labelledby="couldnt-read-heading" className="mx-auto mt-8 flex max-w-3xl flex-col gap-2">
       <h2 id="couldnt-read-heading" className="text-[0.9375rem] font-bold text-text">
-        Dates I couldn't read
+        {t("calendar.couldntRead.heading")}
       </h2>
       <ul className="flex flex-col gap-1">
         {notes.map((note) => (
@@ -56,13 +58,13 @@ export default function CouldntRead({ notes, canWrite }: { notes: CouldntReadVie
               <Plain text={note.plain} />
             </span>
             {onBoard(note.path) ? (
-              <Link to={boardUrl(vaultOf(note.path))} aria-label={`Open the board: ${note.title}`} className={actionClass}>
-                Open the board
+              <Link to={boardUrl(vaultOf(note.path))} aria-label={t("calendar.couldntRead.openBoardFor", { title: note.title })} className={actionClass}>
+                {t("calendar.openBoard")}
               </Link>
             ) : (
               canWrite && (
-                <button type="button" aria-label={`Fix… ${note.title}`} onClick={() => setFixing(note)} className={actionClass}>
-                  Fix…
+                <button type="button" aria-label={t("calendar.couldntRead.fixFor", { title: note.title })} onClick={() => setFixing(note)} className={actionClass}>
+                  {t("calendar.fix")}
                 </button>
               )
             )}
