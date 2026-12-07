@@ -156,6 +156,7 @@ export default {
     custom: "Personalizzato…",
     formulaHint: "Formula della colonna {{column}}, per ogni riga",
     formulaHintError: "Formula della colonna {{column}}, per ogni riga. {{error}}",
+    whereKept: "I valori sono salvati nelle celle; formule e riepiloghi nel commento delle impostazioni sopra la tabella (<!-- kumbu:table -->).",
     savedAs: "Salvato come {{file}}.",
     savedAsWith: "Salvato come {{file}}. {{values}}",
     extras_one: "{{n}} cella oltre l’intestazione viene tolta dalle righe che modifichi.",

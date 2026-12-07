@@ -96,7 +96,7 @@ public sealed class Fetcher(
         FetchResult result;
         try
         {
-            result = await PermissionAsync(ct) ?? UrlProblem(url) ?? await UnconfirmedAsync(request, ct) ?? await LimitedAsync(request, attempt, ct);
+            result = await PermissionAsync(url, ct) ?? UrlProblem(url) ?? await UnconfirmedAsync(request, ct) ?? await LimitedAsync(request, attempt, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -140,7 +140,7 @@ public sealed class Fetcher(
 
     public async Task<FetchSite?> SiteAsync(Uri url, CancellationToken ct)
     {
-        if (url.Scheme != Uri.UriSchemeHttps || await PermissionAsync(ct) is not null) return null;
+        if (url.Scheme != Uri.UriSchemeHttps || await PermissionAsync(url, ct) is not null) return null;
         var state = await sites.ReadAsync(caller.User!.Id, await fetchKeys.ForCallerAsync(caller, ct), ct);
         return FetchSites.Match(state.Sites, url)?.View()
             ?? (AnyHostReaches(state, url) ? new FetchSite(null, [], [], [], AnyHost: true) : null);
@@ -149,18 +149,22 @@ public sealed class Fetcher(
     /// <summary>
     /// Whether the caller may fetch from the web (design §3.4): a person's own session may; an API key or a connection
     /// only while its "May fetch from the web" is on, read afresh for each fetch; a device key, a WebDAV share and the dev
-    /// token never (a flag planted on a device's key counts for nothing). The refusal links to the app's row in Access.
+    /// token never (a flag planted on a device's key counts for nothing). The refusal links to one window that allows the
+    /// app and <paramref name="url"/>'s site together (allow in one step design §2): whether the site is already hers can't
+    /// be told here, the app holding no slot of her fetch key, so the window, in her session, tells.
     /// </summary>
-    private async Task<FetchResult?> PermissionAsync(CancellationToken ct) => caller.Kind == CallerKind.Session ? null : caller.Credential switch
+    private async Task<FetchResult?> PermissionAsync(Uri url, CancellationToken ct) => caller.Kind == CallerKind.Session ? null : caller.Credential switch
     {
         ApiKeyCredential { Device: true } => NotPermitted(),
-        ApiKeyCredential key => await keys.MayFetchAsync(key.KeyId, caller.User!.Id, ct) ? null : NotPermitted($"keys#key-{key.KeyId}"),
-        ConnectionCredential connection => await connections.MayFetchAsync(connection.ConnectionId, caller.User!.Id, ct) ? null : NotPermitted($"apps#app-{connection.ConnectionId}"),
+        ApiKeyCredential key => await keys.MayFetchAsync(key.KeyId, caller.User!.Id, ct) ? null : NotPermitted($"key-{key.KeyId}", url),
+        ConnectionCredential connection => await connections.MayFetchAsync(connection.ConnectionId, caller.User!.Id, ct) ? null : NotPermitted($"app-{connection.ConnectionId}", url),
         _ => NotPermitted(),
     };
 
-    private FetchResult NotPermitted(string? row = null) =>
-        FetchResult.Refused(FetchRefusals.NotPermitted, "This app may not fetch from the web." + (row is null ? "" : $" Allow it: {Origin()}/settings/access/{row}"));
+    private FetchResult NotPermitted(string? app = null, Uri? url = null) =>
+        FetchResult.Refused(
+            FetchRefusals.NotPermitted,
+            "This app may not fetch from the web." + (app is null || url is null ? "" : $" Allow it to fetch from {HostOf(url)}: {AllowLink(url, app)}"));
 
     /// <summary>Checked here as well as by <c>curl</c>: the server doesn't rely on its caller.</summary>
     private static FetchResult? UrlProblem(Uri url) =>
@@ -381,14 +385,15 @@ public sealed class Fetcher(
     }
 
     /// <summary>The settings form for <paramref name="url"/>'s host, filled in (design §6.2), with its first path segment as
-    /// the suggested prefix.</summary>
-    private string AllowLink(Uri url)
+    /// the suggested prefix; with <paramref name="app"/> (<c>key-…</c>, <c>app-…</c>), the window that allows that app too.</summary>
+    private string AllowLink(Uri url, string? app = null)
     {
         // A prefix only for a path with more below its first segment: "/fixed.csv/" would never match "/fixed.csv", and
         // the fetch the link was for would be refused again with the same link.
         var segment = url.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
         if (segment?.Length > MaxSuggestedSegment || (segment is not null && !url.AbsolutePath.StartsWith($"/{segment}/", StringComparison.Ordinal))) segment = null;
-        return $"{Origin()}/settings/fetching?add={Uri.EscapeDataString(HostOf(url))}" + (segment is null ? "" : $"&path={Uri.EscapeDataString($"/{segment}/")}");
+        return $"{Origin()}/settings/fetching?" + (app is null ? "" : $"app={app}&") + $"add={Uri.EscapeDataString(HostOf(url))}"
+            + (segment is null ? "" : $"&path={Uri.EscapeDataString($"/{segment}/")}");
     }
 
     private string Origin() =>

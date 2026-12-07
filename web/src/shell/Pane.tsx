@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useCallback, useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { mayChange, refusalSentence, useLevel, useVaults } from "../api/notes";
+import { mayChange, refusalSentence, useLevel, useNoteText, useVaults } from "../api/notes";
+import { handoffable, handoffState, openHandoff } from "../handoff/store";
 import { titleOf, vaultOf, type NoteAt } from "../api/paths";
 import { NO_SUCH_NOTE } from "../discreet/errorText";
 import { useDiscreet, useGoneWithVaults } from "../discreet/state";
@@ -129,6 +130,8 @@ export default function Pane({
 
   // The note's python blocks that can run, shown in Read mode (Python read mode spec §4).
   const python = useRunAll(path);
+  // Read from the note's frontmatter, so the button asks the server nothing until it is pressed.
+  const handoff = handoffState(useNoteText(path));
   const dim = split && !focused;
   const content = gone ? (
     // Empty while the hide goes on; reached again later (a bookmark, say), said as a discreet note's 404 is.
@@ -150,6 +153,7 @@ export default function Pane({
           query={query || null}
           runAll={python.blocks > 0 ? { going: python.going, run: () => void runAll(path) } : null}
           readAloud={readAloud}
+          handoff={changes && !preview && handoffable(path) ? { state: handoff, open: () => openHandoff(path) } : null}
         />
       )}
       <NoteView key={path} path={path} panel={panel} dim={dim} clickToWrite={split} readAloud={reading ? { onEnd: endReading } : null} />

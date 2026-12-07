@@ -9,4 +9,5 @@ export default {
   title: "Note legali e privacy",
   none: "Questo server non mostra note legali né informativa sulla privacy.",
   back: "Torna a Kumbu²",
+  noBanner: "Nessun banner dei cookie: Kumbu² conserva solo ciò che gli serve per funzionare, senza statistiche né tracciamento.",
 } satisfies Messages<typeof en>;

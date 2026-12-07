@@ -49,6 +49,8 @@ export default {
   },
   dictation: {
     start: "Dictar",
+    handoff: "¿Pasar esta nota a tu agente para que la ordene?",
+    handoffGo: "Pasar al agente…",
     starting: "Iniciando el micrófono…",
     listening: "Escuchando…",
     errors: {

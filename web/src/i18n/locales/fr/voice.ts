@@ -49,6 +49,8 @@ export default {
   },
   dictation: {
     start: "Dicter",
+    handoff: "Confier cette note à votre agent pour la mettre au propre ?",
+    handoffGo: "Confier à l’agent…",
     starting: "Démarrage du micro…",
     listening: "À l’écoute…",
     errors: {

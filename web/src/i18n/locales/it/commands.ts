@@ -18,6 +18,7 @@ export default {
     blame: "Chi ha scritto cosa",
     "run-python": "Esegui tutti i blocchi Python",
     present: "Avvia la presentazione…",
+    print: "Stampa o salva come PDF…",
     "copy-wiki-link": "Copia wikilink",
     "copy-markdown-link": "Copia link Markdown",
     "copy-published-link": "Copia link pubblico",
@@ -31,6 +32,7 @@ export default {
     "make-appointment": "Solo un appuntamento",
     "remove-date": "Rimuovi dal calendario",
     "add-property": "Aggiungi proprietà…",
+    handoff: "Affida all’agente…",
     publish: "Pubblica…",
   },
   file: {

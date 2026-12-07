@@ -46,6 +46,8 @@ export default {
   },
   dictation: {
     start: "Диктуване",
+    handoff: "Да предадеш ли тази бележка на агента си за подреждане?",
+    handoffGo: "Предаване на агента…",
     starting: "Микрофонът се стартира…",
     listening: "Слуша…",
     errors: {

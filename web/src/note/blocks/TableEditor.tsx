@@ -645,7 +645,10 @@ export default function TableEditor({ text, name, path, note, start, fromSource,
         const [r, c] = (focused ?? "").split(":").map(Number);
         const formula = focused !== null && r > 0 ? table.columns[c]?.formula : undefined;
         const failed = formula !== undefined ? result?.cells[r - 1]?.[c] : undefined;
-        const hint = formula !== undefined ? (failed?.kind === "error" ? t("blocks.table.formulaHintError", { column: columnName(c), error: failed.message }) : t("blocks.table.formulaHint", { column: columnName(c) })) : message;
+        // Where a formula or summary is kept, said while the table has one: a Custom… summary is no cell, so it isn't
+        // looked for among them.
+        const kept = table.columns.some((col) => col.formula !== undefined || col.summary !== undefined) ? t("blocks.table.whereKept") : null;
+        const hint = formula !== undefined ? (failed?.kind === "error" ? t("blocks.table.formulaHintError", { column: columnName(c), error: failed.message }) : t("blocks.table.formulaHint", { column: columnName(c) })) : (message ?? kept);
         return hint && view === "table" ? (
           <p role="status" className="flex-none border-t border-line px-4 py-2 text-sm text-muted">
             {hint}

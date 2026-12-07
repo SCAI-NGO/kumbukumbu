@@ -332,6 +332,15 @@ export default {
       confirmed: "Confirmé. Vos agents peuvent exécuter cette version.",
       confirm: "Confirmer",
     },
+    allowApp: {
+      title: "Laisser {{app}} récupérer depuis {{host}}",
+      also: "{{app}} ne peut pas encore récupérer depuis le web. « Autoriser » permet à son agent de récupérer, avec curl, depuis tous les sites que vous autorisez à vos agents, pas seulement celui-ci.",
+      knownWithKey: "{{site}} fait déjà partie de vos sites ; sa clé est envoyée avec.",
+      knownNoKey: "{{site}} fait déjà partie de vos sites, sans clé.",
+      anyHost: "Vous laissez vos agents récupérer depuis n’importe quel site public : {{host}} n’a pas besoin de site à lui.",
+      already: "{{app}} peut déjà récupérer depuis {{host}}.",
+      allow: "Autoriser",
+    },
     modes: { bearer: "Jeton Bearer", custom: "En-tête personnalisé", basic: "Authentification Basic" },
     dialog: {
       addTitle: "Ajouter un site",

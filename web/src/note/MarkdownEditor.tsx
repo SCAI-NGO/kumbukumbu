@@ -48,6 +48,7 @@ import { useVoiceReady } from "../voice/api";
 import { noteLanguage } from "../voice/dictation";
 import { useDictation } from "../voice/useDictation";
 import { insertDictated } from "./dictate";
+import { handoffable, openHandoff } from "../handoff/store";
 
 /** Where the line below a note's heading starts, when the note (after its frontmatter) is that heading alone; else null. */
 function belowOnlyHeading(text: string): number | null {
@@ -191,12 +192,23 @@ export default function MarkdownEditor({
   // Dictation (voice spec, decision 7), where voice is offered: in the note's language, else the interface's. It stops
   // as the editor goes, leaving Write mode, and when another note opens in it.
   const voice = useVoiceReady();
+  const dictated = useRef(false);
   const dictation = useDictation(voice, (text) => {
-    if (textarea.current) insertDictated(textarea.current, text, change);
+    if (!textarea.current) return;
+    insertDictated(textarea.current, text, change);
+    dictated.current = true;
   });
   const { stop: stopDictation } = dictation;
   useEffect(() => stopDictation, [path, stopDictation]);
   const dictating = dictation.status !== "off";
+  // Once a dictation that wrote something ends, the agent is offered to clean the transcript up (ADR 0100).
+  const [offerHandoff, setOfferHandoff] = useState(false);
+  useEffect(() => {
+    if (dictating || !dictated.current) return;
+    dictated.current = false;
+    setOfferHandoff(true);
+  }, [dictating]);
+  useEffect(() => setOfferHandoff(false), [path]);
   const dictate = voice
     ? {
         on: dictating,
@@ -679,6 +691,24 @@ export default function MarkdownEditor({
         <div role="alert" className="mx-3 mt-2 flex flex-none items-center rounded-[0.75rem] border border-line bg-surface-2 py-1 pr-1.5 pl-3.5 text-sm text-text">
           <span className="mr-0.5 flex-1">{dictation.error}</span>
           <button type="button" onClick={dictation.dismiss} className="min-h-11 px-1.5 font-medium text-accent-text focus-visible:outline-2 focus-visible:outline-accent">
+            {t("common.close")}
+          </button>
+        </div>
+      )}
+      {offerHandoff && !dictation.error && !offline && handoffable(path) && (
+        <div role="status" className="mx-3 mt-2 flex flex-none items-center rounded-[0.75rem] border border-line bg-surface-2 py-1 pr-1.5 pl-3.5 text-sm text-text">
+          <span className="mr-0.5 flex-1">{t("voice.dictation.handoff")}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setOfferHandoff(false);
+              openHandoff(path, t("handoff.voiceSuggestion"));
+            }}
+            className="min-h-11 px-1.5 font-medium text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            {t("voice.dictation.handoffGo")}
+          </button>
+          <button type="button" onClick={() => setOfferHandoff(false)} className="min-h-11 px-1.5 font-medium text-muted focus-visible:outline-2 focus-visible:outline-accent">
             {t("common.close")}
           </button>
         </div>

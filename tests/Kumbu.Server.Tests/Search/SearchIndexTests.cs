@@ -419,9 +419,12 @@ public sealed class SearchIndexTests(MongoFixture fixture)
         Assert.Equal(P("/Work/c.md"), Assert.Single(stale.Hits).Path);
         Assert.Equal(["/Work/a.md", "/Work/b.md"], stale.StaleNotes.Select(p => p.Value).Order(StringComparer.Ordinal));
         Assert.Equal(2, later.Index.Queued);
+        var vault = Assert.Single(await later.Catalog.OpenAsync(Token, Ct)).Vault;
+        Assert.Equal(2, later.Index.QueuedIn(vault));
 
         await later.Index.StartAsync(Ct);
         await IdleAsync(later);
+        Assert.Equal(0, later.Index.QueuedIn(vault));
         var current = await later.Store.SearchAsync(P("/Work"), "alpha", 10, Ct);
         Assert.Equal(0, current.Pending);
         Assert.Empty(current.StaleNotes);

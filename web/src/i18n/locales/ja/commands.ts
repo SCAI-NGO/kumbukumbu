@@ -18,6 +18,7 @@ export default {
     blame: "誰が何を書いたか",
     "run-python": "すべての Python ブロックを実行",
     present: "プレゼンテーションを開始…",
+    print: "印刷または PDF として保存…",
     "copy-wiki-link": "Wiki リンクをコピー",
     "copy-markdown-link": "Markdown リンクをコピー",
     "copy-published-link": "公開リンクをコピー",
@@ -31,6 +32,7 @@ export default {
     "make-appointment": "ただの予定にする",
     "remove-date": "カレンダーから削除",
     "add-property": "プロパティを追加…",
+    handoff: "エージェントに渡す…",
     publish: "公開…",
   },
   file: {

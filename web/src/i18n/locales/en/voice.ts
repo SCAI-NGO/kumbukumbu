@@ -45,6 +45,8 @@ export default {
   // Dictation in Write mode (voice spec, decision 7).
   dictation: {
     start: "Dictate",
+    handoff: "Give this note to your agent to clean up?",
+    handoffGo: "Hand to agent…",
     starting: "Starting the microphone…",
     listening: "Listening…",
     errors: {

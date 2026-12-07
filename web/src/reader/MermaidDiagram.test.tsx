@@ -268,6 +268,14 @@ describe("MermaidDiagram", () => {
     expect(m.render).toHaveBeenCalledTimes(1);
   });
 
+  it("printing draws a diagram that waits for Draw diagram, light, and says it is drawing until then", async () => {
+    render(<MermaidDiagram source={chain(diagramLimits.flowchart.auto + 2)} dark printing />);
+    expect(document.querySelector("[data-print-pending]")).toHaveTextContent("Drawing the diagram …");
+    expect(await screen.findByRole("img", { name: "Diagram (flowchart)" })).toBeInTheDocument();
+    expect(m.initialize).toHaveBeenLastCalledWith(expect.objectContaining({ theme: "default" }));
+    expect(document.querySelector("[data-print-pending]")).toBeNull();
+  });
+
   it("a diagram too large to draw here says so and shows its source", async () => {
     const huge = chain(diagramLimits.flowchart.cap + 2);
     render(<MermaidDiagram source={huge} dark={false} />);

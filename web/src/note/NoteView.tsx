@@ -923,7 +923,7 @@ export default function NoteView({
         {notice && (
           <p
             role={notice.kind === "error" ? "alert" : "status"}
-            className="mt-3 rounded-[10px] border border-line bg-surface-2 px-3 py-2 text-sm text-text"
+            className="mt-3 rounded print:hidden-[10px] border border-line bg-surface-2 px-3 py-2 text-sm text-text"
           >
             {notice.kind === "conflict"
               ? t("note.view.conflict")
@@ -996,7 +996,11 @@ export default function NoteView({
             </RenderBoundary>
           </article>
         )}
-        {note.data && !panel && <BacklinksList path={path} />}
+        {note.data && !panel && (
+          <div className="print:hidden">
+            <BacklinksList path={path} />
+          </div>
+        )}
       </div>
       {readAloud && note.data && <ReadAloud content={content} article={article} clicked={clickedLine} onEnd={readAloud.onEnd} />}
       {formula && (

@@ -12,6 +12,7 @@ import { registerShell } from "./update/serviceWorker";
 import { runEngines } from "./offline/engines";
 import { startHeartbeat } from "./offline/heartbeat";
 import { runOfflineHost } from "./offline/host";
+import { listenForPrint } from "./print/printing";
 import { keepStrayDrops } from "./upload/strayDrops";
 
 initScheme();
@@ -22,6 +23,7 @@ void registerShell();
 runEngines();
 runOfflineHost(queryClient);
 startHeartbeat();
+listenForPrint();
 
 // A sign-out made offline ends its session before anything else reaches the server (offline mode design §3a); the
 // interface's language is loaded before its first word.

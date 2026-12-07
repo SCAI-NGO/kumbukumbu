@@ -18,6 +18,7 @@ export default {
     blame: "Хто що написав",
     "run-python": "Запустити всі блоки Python",
     present: "Почати презентацію…",
+    print: "Друк або збереження у PDF…",
     "copy-wiki-link": "Копіювати вікі-посилання",
     "copy-markdown-link": "Копіювати посилання Markdown",
     "copy-published-link": "Копіювати публічне посилання",
@@ -31,6 +32,7 @@ export default {
     "make-appointment": "Лише зустріч",
     "remove-date": "Прибрати з календаря",
     "add-property": "Додати властивість…",
+    handoff: "Передати агенту…",
     publish: "Опублікувати…",
   },
   file: {

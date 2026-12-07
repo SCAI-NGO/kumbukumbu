@@ -227,7 +227,7 @@ describe("the share page", () => {
 
     shareApi({ "GET /api/session": () => json(500, { error: "Something went wrong." }) });
     renderApp(`/share#${secret}`);
-    await screen.findByText("The server can't be reached right now. Try again in a moment.");
+    await screen.findByText("Something went wrong on the server. Try again in a moment.");
     await back();
     cleanup();
 

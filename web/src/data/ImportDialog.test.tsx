@@ -317,7 +317,7 @@ describe("Import vaults… in Settings", () => {
       });
       const dialog = await openAndPick(zipFile({ "Work/a.md": "A" }));
       await within(dialog).findByRole("checkbox", { name: /Work/ });
-      expect(await within(dialog).findByText("The server can't be reached right now. Try again in a moment.")).toBeInTheDocument();
+      expect(await within(dialog).findByText("Something went wrong on the server. Try again in a moment.")).toBeInTheDocument();
       expect(within(dialog).getByRole("button", { name: "Import" })).toBeDisabled();
     });
   });

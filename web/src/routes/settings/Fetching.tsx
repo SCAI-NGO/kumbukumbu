@@ -2,10 +2,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { Globe, TriangleAlert, X } from "lucide-react";
-import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
-import { HttpError } from "../../api/client";
+import { api, call, HttpError } from "../../api/client";
 import { errorText } from "../../api/error-text";
 import {
   addFetchSite,
@@ -19,6 +19,7 @@ import {
   useFetchSites,
   useSourceConfirmation,
   type FetchSiteRequest,
+  type FetchSitesView,
   type FetchSiteView,
 } from "../../api/fetchSites";
 import { fetchLogUrl, myFetchesUrl } from "../../api/paths";
@@ -29,6 +30,7 @@ import { StatusPill } from "../../components/list/ListRow";
 import ListView from "../../components/list/ListView";
 import { useDialog } from "../../hooks/useDialog";
 import { formatLocale } from "../../i18n/i18n";
+import { setMayFetch } from "../MayFetch";
 import { Section } from "./Section";
 
 /** The most headers a site sends (§3.1). */
@@ -72,16 +74,145 @@ function usage(t: TFunction, site: FetchSiteView): string {
     : t("settings.fetching.lastBy", { usage: count, app: site.lastApp });
 }
 
-type Opened = { site?: FetchSiteView; hosts: string[]; prefixes: string };
+/** An app a refusal's link names (`key-<id>`, `app-<id>`), as the row ids of Access name it. */
+type AppRef = { kind: "keys" | "connections"; id: string };
+type Opened = { site?: FetchSiteView; hosts: string[]; prefixes: string; app?: AppRef };
+
+function appRef(given: string | null): AppRef | undefined {
+  const match = /^(key|app)-([A-Za-z0-9_-]{1,64})$/.exec(given ?? "");
+  return match ? { kind: match[1] === "key" ? "keys" : "connections", id: match[2] } : undefined;
+}
 
 /**
  * The dialog a link (§6.2) opens: its host, and its prefix where it parses; none for a host that doesn't, nor for a
  * wildcard: the server's refusals never link one, and a link that does may be an agent's way to every host under a
- * suffix anyone can register (audit 0.8.0, L8-16). She can still type one herself.
+ * suffix anyone can register (audit 0.8.0, L8-16). She can still type one herself. With `app`, the app whose refusal
+ * it was, to allow in the same window (allow in one step design §3).
  */
-function linked(add: string | null, path: string | null): Opened | null {
+function linked(add: string | null, path: string | null, app: string | null): Opened | null {
   const host = parseHost(add ?? "");
-  return host && !host.startsWith("*.") ? { hosts: [host], prefixes: parsePrefix(path ?? "") ?? "" } : null;
+  return host && !host.startsWith("*.") ? { hosts: [host], prefixes: parsePrefix(path ?? "") ?? "", app: appRef(app) } : null;
+}
+
+/** The linked app as her list of keys or connections has it; undefined while that is asked, null for none of hers. */
+type LinkedApp = AppRef & { name: string; mayFetch: boolean };
+function useLinkedApp(ref: AppRef | undefined): LinkedApp | null | undefined {
+  const keys = useQuery({ queryKey: ["keys"], queryFn: () => call(api.GET("/api/keys")), enabled: ref?.kind === "keys" });
+  const connections = useQuery({ queryKey: ["connections"], queryFn: () => call(api.GET("/api/connections")), enabled: ref?.kind === "connections" });
+  if (!ref) return null;
+  const list = ref.kind === "keys" ? keys : connections;
+  if (list.isPending) return undefined;
+  const row = list.data?.find((r) => r.id === ref.id && !r.revokedAt);
+  return row ? { ...ref, name: row.name, mayFetch: row.mayFetch === true } : null;
+}
+
+/** "*.data.gv.at" holds a.data.gv.at, not data.gv.at; a port is part of the host. */
+const holds = (site: string, host: string) => site === host || (site.startsWith("*.") && host.endsWith(site.slice(1)));
+
+/**
+ * What already lets her agents fetch from a link's host and prefix: one of her sites (no prefixes, or one the link's
+ * starts with), or any public site; null where the window has to add a site. The server decides again at every fetch.
+ */
+function covering(view: FetchSitesView, host: string, prefix: string | undefined): { site: FetchSiteView } | { anyHost: true } | null {
+  const site = view.sites.find((s) => s.hosts.some((h) => holds(h, host)) && (s.prefixes.length === 0 || (prefix !== undefined && s.prefixes.some((p) => prefix.startsWith(p)))));
+  if (site) return { site };
+  return view.anyHostOffered && view.anyHost ? { anyHost: true } : null;
+}
+
+/**
+ * What a link or a button opened (allow in one step design §3): from an app's refusal, one window that lets the app
+ * fetch and, where her sites don't cover the host yet, adds the site in the same Allow; otherwise the site dialog. A link
+ * naming an app that isn't hers, or is gone, opens the site dialog alone.
+ */
+function Opening({ opened, view, onDone, fallback }: { opened: Opened; view: FetchSitesView | undefined; onDone(): void; fallback(): HTMLElement | null }) {
+  const app = useLinkedApp(opened.app);
+  if (opened.app && (app === undefined || !view)) return null;
+  const host = opened.hosts[0];
+  const covered = app && view ? covering(view, host, lines(opened.prefixes)[0]) : null;
+  if (app && covered) return <AppDialog app={app} host={host} covered={covered} onDone={onDone} fallback={fallback} />;
+  return (
+    <SiteDialog
+      key={opened.site?.id ?? `new:${opened.hosts.join(" ")}:${opened.prefixes}`}
+      opened={opened}
+      app={app && !app.mayFetch ? app : undefined}
+      onDone={onDone}
+      fallback={fallback}
+    />
+  );
+}
+
+/** The window for an app whose site is already hers: what covers the host, what allowing the app means, and Allow. */
+function AppDialog({
+  app,
+  host,
+  covered,
+  onDone,
+  fallback,
+}: {
+  app: LinkedApp;
+  host: string;
+  covered: NonNullable<ReturnType<typeof covering>>;
+  onDone(): void;
+  fallback(): HTMLElement | null;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const dialog = useDialog<HTMLDivElement>(onDone, fallback);
+  const queryClient = useQueryClient();
+  const allow = useMutation({
+    mutationFn: () => setMayFetch(app.kind, app.id, true),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: [app.kind] });
+      onDone();
+    },
+  });
+  // Allowed by now, whether here or in another tab: nothing left to do.
+  const already = app.mayFetch && !allow.isPending;
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-bg/80 p-4 sm:items-center">
+      <div
+        ref={dialog}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={`${id}-title`}
+        className="flex max-h-full w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-[14px] border border-line bg-surface-2 p-5"
+      >
+        <h2 id={`${id}-title`} className="text-lg font-bold break-words text-text">
+          {t("settings.fetching.allowApp.title", { app: app.name, host })}
+        </h2>
+        <p className="text-text-body">
+          {"anyHost" in covered
+            ? t("settings.fetching.allowApp.anyHost", { host })
+            : t(covered.site.headers.length > 0 ? "settings.fetching.allowApp.knownWithKey" : "settings.fetching.allowApp.knownNoKey", { site: titleOf(covered.site) })}
+        </p>
+        {already ? (
+          <>
+            <p role="status" className="text-text">
+              {t("settings.fetching.allowApp.already", { app: app.name, host })}
+            </p>
+            <div className="flex justify-end">
+              <button type="button" data-autofocus onClick={onDone} className={secondaryButtonClass}>
+                {t("common.done")}
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="text-text-body">{t("settings.fetching.allowApp.also", { app: app.name })}</p>
+            {allow.isError && <FormError>{errorText(allow.error)}</FormError>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={onDone} className={secondaryButtonClass}>
+                {t("common.cancel")}
+              </button>
+              <button type="button" data-autofocus disabled={allow.isPending} onClick={() => allow.mutate()} className={saveButtonClass}>
+                {t("settings.fetching.allowApp.allow")}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -102,13 +233,14 @@ export default function Fetching() {
   const [params, setParams] = useSearchParams();
   const add = params.get("add");
   const path = params.get("path");
+  const app = params.get("app");
   const confirm = params.get("confirm");
-  const [opened, setOpened] = useState<Opened | null>(() => linked(add, path));
+  const [opened, setOpened] = useState<Opened | null>(() => linked(add, path, app));
   // A link followed while the page is open (a refusal's link in a note, say) opens the dialog too.
   useEffect(() => {
-    const target = linked(add, path);
+    const target = linked(add, path, app);
     if (target) setOpened(target);
-  }, [add, path]);
+  }, [add, path, app]);
   const [refocus, setRefocus] = useState(false);
   const addId = `${headingId}-add`;
   const remove = useMutation({
@@ -133,11 +265,12 @@ export default function Fetching() {
 
   const close = () => {
     setOpened(null);
-    if (params.has("add") || params.has("path")) {
+    if (params.has("add") || params.has("path") || params.has("app")) {
       // A confirmation the dialog was opened from stays, to be confirmed with the site now allowed.
       const kept = new URLSearchParams(params);
       kept.delete("add");
       kept.delete("path");
+      kept.delete("app");
       setParams(kept, { replace: true });
     }
   };
@@ -190,14 +323,7 @@ export default function Fetching() {
           {anyHost.isError && <FormError>{errorText(anyHost.error)}</FormError>}
         </div>
       )}
-      {opened && (
-        <SiteDialog
-          key={opened.site?.id ?? `new:${opened.hosts.join(" ")}:${opened.prefixes}`}
-          opened={opened}
-          onDone={close}
-          fallback={() => document.getElementById(addId)}
-        />
-      )}
+      {opened && <Opening opened={opened} view={view} onDone={close} fallback={() => document.getElementById(addId)} />}
     </Section>
   );
 }
@@ -398,29 +524,26 @@ const lines = (text: string) =>
 /** Hosts as typed or pasted: one or several, apart by spaces, commas or lines. */
 const hostsIn = (text: string) => text.split(/[\s,]+/).filter(Boolean);
 
-/** The server's refusal of kept values that would go to a new host or port: the names of every header it asks for. */
-const valuesAgain = (error: unknown) => {
-  const names = error instanceof HttpError && error.status === 400 ? /^Enter the values? of (.+?) again/.exec(error.message)?.[1] : undefined;
-  return names?.split(/, | and /) ?? [];
-};
-
 /**
- * The field a refusal of the site is about, told by the server's sentence (`FetchSites.Normalise`, `CheckOverlap`): its
- * prefixes, or its hosts (a host that isn't one, too many or none, one already in another site); none for the rest.
+ * What a refusal of the site is about, by the server's code (`InvalidSiteException`), never its wording: its prefixes,
+ * its hosts (a host that isn't one, too many or none, one already in another site), or the kept values an edit that
+ * gains a host must be given again, all of them; null for the rest.
  */
-function fieldOf(error: unknown): "hosts" | "prefixes" | null {
+function refusalOf(error: unknown): "hosts" | "prefixes" | "values-again" | null {
   if (!(error instanceof HttpError) || error.status !== 400) return null;
-  if (/path prefix/.test(error.message)) return "prefixes";
-  if (/a host this can fetch from|at least one host|at most \d+ hosts|is already in another of your sites/.test(error.message)) return "hosts";
-  return null;
+  return error.code === "hosts" || error.code === "prefixes" || error.code === "values-again" ? error.code : null;
 }
+const fieldOf = (error: unknown) => {
+  const refusal = refusalOf(error);
+  return refusal === "values-again" ? null : refusal;
+};
 
 /**
  * Add or Edit (§11.8, §6.1), as a dialog: the name first, the hosts as tokens, the paths behind a disclosure, then the
  * key and how it is sent, the warning that the server's admin can read it, and what an agent sends, live. A saved value
  * shows masked with Replace, never itself; an edit sends its id back.
  */
-function SiteDialog({ opened, onDone, fallback }: { opened: Opened; onDone(): void; fallback(): HTMLElement | null }) {
+function SiteDialog({ opened, app, onDone, fallback }: { opened: Opened; app?: LinkedApp; onDone(): void; fallback(): HTMLElement | null }) {
   const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLFormElement>(onDone, fallback);
@@ -466,19 +589,32 @@ function SiteDialog({ opened, onDone, fallback }: { opened: Opened; onDone(): vo
   /** The hosts to save: the tokens, and what is still in the field. */
   const allHosts = [...new Set([...hosts, ...hostsIn(draft)])];
 
+  // Saved once: where allowing the app then fails, Allow again asks for the app alone, never a second site.
+  const siteSaved = useRef(false);
   const save = useMutation({
-    mutationFn: (body: FetchSiteRequest) => (site ? editFetchSite(site.id, body) : addFetchSite(body)),
+    mutationFn: async (body: FetchSiteRequest) => {
+      if (!siteSaved.current) {
+        await (site ? editFetchSite(site.id, body) : addFetchSite(body));
+        siteSaved.current = true;
+      }
+      // Switched on in her session, it gives the app its slot of her fetch key (ADR 0071).
+      if (app) await setMayFetch(app.kind, app.id, true);
+    },
     onSuccess: async () => {
       // A confirmation open beside the dialog shows the site it now runs with.
-      await Promise.all([queryClient.invalidateQueries({ queryKey: fetchSitesKey }), queryClient.invalidateQueries({ queryKey: ["fetch-source"] })]);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: fetchSitesKey }),
+        queryClient.invalidateQueries({ queryKey: ["fetch-source"] }),
+        ...(app ? [queryClient.invalidateQueries({ queryKey: [app.kind] })] : []),
+      ]);
       onDone();
     },
     onError: (error) => {
       const field = fieldOf(error);
       if (field === "prefixes") setPathsOpen(true);
       if (field) return setFocus(field === "hosts" ? hostsId : `${id}-prefixes`);
-      const names = valuesAgain(error).map((n) => n.toLowerCase());
-      const asked = rows.filter((r) => names.includes(r.name.trim().toLowerCase()));
+      // The server asks for every value kept from before (`FetchSites.Build`): the rows not replaced yet.
+      const asked = refusalOf(error) === "values-again" ? rows.filter(saved) : [];
       if (asked.length === 0) return;
       setRows((before) => before.map((r) => (asked.some((a) => a.key === r.key) ? { ...r, replacing: true } : r)));
       setValueError({ keys: asked.map((r) => r.key), text: errorText(error) });
@@ -533,7 +669,11 @@ function SiteDialog({ opened, onDone, fallback }: { opened: Opened; onDone(): vo
   const fieldError = save.isError ? fieldOf(save.error) : null;
   const wildcards = allHosts.flatMap((h) => matches(t, h) ?? []);
   const first = allHosts[0];
-  const title = site ? t("settings.fetching.dialog.editTitle", { site: titleOf(site) }) : t("settings.fetching.dialog.addTitle");
+  const title = app
+    ? t("settings.fetching.allowApp.title", { app: app.name, host: opened.hosts[0] })
+    : site
+      ? t("settings.fetching.dialog.editTitle", { site: titleOf(site) })
+      : t("settings.fetching.dialog.addTitle");
   const token = rows[0];
 
   /** The field for a header's new value; described by the server's error when it asked for this one again. */
@@ -593,6 +733,7 @@ function SiteDialog({ opened, onDone, fallback }: { opened: Opened; onDone(): vo
         <h2 id={`${id}-title`} className="text-lg font-bold break-words text-text">
           {title}
         </h2>
+        {app && <p className="text-text-body">{t("settings.fetching.allowApp.also", { app: app.name })}</p>}
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-label`} className={labelClass}>
             {t("settings.fetching.dialog.name")}
@@ -849,7 +990,7 @@ function SiteDialog({ opened, onDone, fallback }: { opened: Opened; onDone(): vo
             {t("common.cancel")}
           </button>
           <button type="submit" disabled={save.isPending} className={saveButtonClass}>
-            {t("common.save")}
+            {app ? t("settings.fetching.allowApp.allow") : t("common.save")}
           </button>
         </div>
       </form>

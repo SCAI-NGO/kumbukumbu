@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { closeHandoff, useHandoffDialog } from "../handoff/store";
 import { menuText } from "../test/menu";
 import "fake-indexeddb/auto";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -2048,6 +2049,30 @@ describe("Dictation", () => {
     expect(socket.closed).toBe(true);
     expect(track.stop).toHaveBeenCalled();
     expect(screen.queryByText("Listening…")).toBeNull();
+  });
+
+  it("offers the agent a cleanup once a dictation that wrote something ends, and none after one that wrote nothing", async () => {
+    voiceApi();
+    fakeMicrophone();
+    const { u } = await openInWrite();
+    await u.click(await screen.findByRole("button", { name: "Dictate" }));
+    await waitFor(() => expect(dictationSockets()).toHaveLength(1));
+    dictationSockets()[0].open();
+    dictationSockets()[0].frame({ message_type: "session_started" });
+    await u.click(barButton("Dictate")!);
+    expect(screen.queryByText("Give this note to your agent to clean up?")).toBeNull();
+    await u.click(barButton("Dictate")!);
+    await waitFor(() => expect(dictationSockets()).toHaveLength(2));
+    const socket = dictationSockets()[1];
+    socket.open();
+    socket.frame({ message_type: "session_started" });
+    socket.frame({ message_type: "committed_transcript", text: "and the budget." });
+    await u.click(barButton("Dictate")!);
+    const offer = screen.getByText("Give this note to your agent to clean up?").parentElement!;
+    await u.click(within(offer).getByRole("button", { name: "Hand to agent…" }));
+    expect(useHandoffDialog.getState()).toMatchObject({ path: PLAN, suggestion: "Clean up this dictated transcript: punctuation, paragraphs and headings; keep my wording." });
+    expect(screen.queryByText("Give this note to your agent to clean up?")).toBeNull();
+    closeHandoff();
   });
 
   it("takes the note's language from its properties", async () => {

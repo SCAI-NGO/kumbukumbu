@@ -46,6 +46,8 @@ export default {
   },
   dictation: {
     start: "音声入力",
+    handoff: "このノートをエージェントに渡して整えてもらいますか？",
+    handoffGo: "エージェントに渡す…",
     starting: "マイクを起動しています…",
     listening: "聞き取り中…",
     errors: {

@@ -2,6 +2,7 @@
 import {
   ArrowDownUp,
   Bot,
+  BotMessageSquare,
   Brackets,
   CalendarCheck,
   CalendarClock,
@@ -32,6 +33,7 @@ import {
   LogOut,
   Pencil,
   Presentation,
+  Printer,
   Search,
   Share2,
   SmilePlus,
@@ -84,6 +86,8 @@ export const commands = {
   // Every python block of the note in Read mode, in order (Python read mode spec §4).
   "note.run-python": { icon: FastForward, group: "open" },
   "note.present": { icon: Presentation, group: "open", key: { shortcut: "present", in: "note" } },
+  // The browser's print dialog, which saves as PDF too (ADR 0094); no key of its own: Mod+P is the palette's.
+  "note.print": { icon: Printer, group: "open" },
   "note.copy-wiki-link": { icon: Brackets, group: "copy" },
   "note.copy-markdown-link": { icon: Link, group: "copy" },
   "file.copy-path": { icon: File, group: "copy" },
@@ -99,6 +103,8 @@ export const commands = {
   "note.make-appointment": { icon: CalendarCheck, group: "organise" },
   "note.remove-date": { icon: CalendarX, group: "organise" },
   "note.add-property": { icon: ListPlus, group: "organise" },
+  // The note and a task for the agent (ADR 0100); the dialog shows where a hand-off stands.
+  "note.handoff": { icon: BotMessageSquare, group: "organise" },
   "note.publish": { icon: Share2, group: "publish" },
   "mark.prevent-publishing": { icon: EyeOff, group: "publish" },
   "mark.allow-publishing": { icon: Eye, group: "publish" },
