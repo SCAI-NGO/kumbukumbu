@@ -253,8 +253,8 @@ describe("the vault's activity", () => {
       await userEvent.click(within(entry).getByRole("button", { name: /shot\.png/ }));
 
       // The lightbox, at the version the change left: never a note's route.
-      expect(await screen.findByRole("main", { name: "shot.png" })).toBeInTheDocument();
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(await screen.findByRole("dialog", { name: "shot.png" })).toBeInTheDocument();
+      expect(screen.getAllByRole("dialog").map((d) => d.getAttribute("aria-label"))).toEqual(["shot.png"]);
       expect(await screen.findByRole("img", { name: "shot.png" })).toHaveAttribute("src", "blob:file");
       expect(versions).toEqual(["v2"]);
       expect(screen.getByText("Earlier version · read only")).toBeInTheDocument();
@@ -281,7 +281,7 @@ describe("the vault's activity", () => {
       await userEvent.click(within(first).getByRole("button", { expanded: false }));
       await userEvent.click(within(first).getByRole("button", { name: /shot\.png/ }));
 
-      expect(await screen.findByRole("main", { name: "shot.png" })).toBeInTheDocument();
+      expect(await screen.findByRole("dialog", { name: "shot.png" })).toBeInTheDocument();
       expect(screen.queryByText(/read only/)).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
     } finally {

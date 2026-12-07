@@ -93,7 +93,7 @@ test("files #1: a file in a note is a chip with Download; it opens as a card, ne
     expect(fromChip).toEqual({ name: "report.docx", sha: sha256(bytes) });
 
     await chip.click();
-    const viewer = page.getByRole("main", { name: "report.docx" });
+    const viewer = page.getByRole("dialog", { name: "report.docx" });
     const card = viewer.getByRole("region", { name: "report.docx" });
     await expect(card).toBeVisible();
     await expect(card.getByText("report.docx", { exact: true })).toBeVisible();
@@ -117,7 +117,7 @@ test("files #2: a text file outside a skill's folder opens as a card too, withou
   try {
     await aliceApi.putFile(file, Buffer.from(text));
     await page.goto(`/view/Work/${folder}/costs.csv`);
-    const viewer = page.getByRole("main", { name: "costs.csv" });
+    const viewer = page.getByRole("dialog", { name: "costs.csv" });
     const card = viewer.getByRole("region", { name: "costs.csv" });
     await expect(card.getByText("No preview for this file", { exact: true })).toBeVisible();
     await expect(card.getByText(`${text.length} B`, { exact: true })).toBeVisible();
@@ -168,7 +168,7 @@ test("files #3: about 100 MB go through the upload with its progress bar and dow
     await sheet.getByRole("button", { name: "Done" }).click();
 
     await page.goto(`/view/Work/${folder}/big.bin`);
-    const card = page.getByRole("main", { name: "big.bin" }).getByRole("region", { name: "big.bin" });
+    const card = page.getByRole("dialog", { name: "big.bin" }).getByRole("region", { name: "big.bin" });
     await expect(card.getByText("100.0 MB", { exact: true })).toBeVisible();
     const [download] = await Promise.all([page.waitForEvent("download"), card.getByRole("button", { name: "Download" }).click()]);
     const saved = await savedPath(download);
@@ -195,12 +195,12 @@ test("files #4: an image and a PDF over 15 MB keep their kind and are shown, str
     await aliceApi.putFile(pdf, pad("manual.pdf"));
 
     await page.goto(`/view/Work/${folder}/scan.png`);
-    const image = page.getByRole("main", { name: "scan.png" }).getByRole("img", { name: "scan.png" });
+    const image = page.getByRole("dialog", { name: "scan.png" }).getByRole("img", { name: "scan.png" });
     await expect(image).toBeVisible();
     await expect.poll(() => image.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth), "the image loaded").toBe(8);
 
     await page.goto(`/view/Work/${folder}/manual.pdf`);
-    const viewer = page.getByRole("main", { name: "manual.pdf" });
+    const viewer = page.getByRole("dialog", { name: "manual.pdf" });
     await expect(viewer.getByLabel("Page 1")).toBeVisible();
     await expect(viewer.getByRole("alert")).toHaveCount(0);
   } finally {

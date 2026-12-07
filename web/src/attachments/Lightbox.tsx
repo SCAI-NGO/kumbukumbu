@@ -10,7 +10,7 @@ import { noPreviewText } from "../components/fileKindIcon";
 import { Menu, type MenuItem } from "../components/Menu";
 import { download } from "../data/exportUrl";
 import { sizeText, timeText } from "../components/Sheet";
-import { topDialog } from "../hooks/useDialog";
+import { topDialog, useDialog } from "../hooks/useDialog";
 import { formatLocale } from "../i18n/i18n";
 import { MAX_ATTACHMENT_BYTES } from "../upload/planUpload";
 import { MAX_PIXELS, MAX_SIDE } from "../upload/shrinkImage";
@@ -23,6 +23,7 @@ import CsvFile from "./CsvFile";
 import { isCsvPath } from "./csvPreview";
 import { notOnDevice, OPENS_ONLINE } from "../offline/source";
 import { useOpenedOnline } from "../offline/useOpenedOnline";
+import { useWindows } from "../windows/store";
 
 const HistorySheet = lazy(() => import("../note/HistorySheet"));
 
@@ -45,11 +46,12 @@ function folderOrder(root: TreeFolder | undefined, vault: string, path: string):
 }
 
 /**
- * An image or PDF full screen on black (attachments design, "Lightbox"), at `/view/:vault/<path>`; a CSV or TSV file as
+ * An image or PDF full screen (attachments design, "Lightbox"), at `/view/:vault/<path>`; a CSV or TSV file as
  * a read-only table, a skill's text file as its text, any other file as a card with a download. It pages through
  * the paths of its router state (a folder's attachments from the tree, a note's from its chips), else the file's
  * folder: swipe, the arrow keys or the side buttons. Top: close, the name, info, a menu; bottom: download, move,
- * copy a link to paste into a note, delete. Escape, or a swipe down on an image, closes it.
+ * copy a link to paste into a note, delete. Escape, or a swipe down on an image, closes it. It is a window: opened in
+ * the app it lies over what it was opened from (a note, the graph), dimmed behind it, and closing goes back there.
  *
  * With `?version=` (from the history or the activity) it shows that earlier version, with `?checkpoint=` the file as
  * that checkpoint held it: read only, so only the download is left of the actions.
@@ -100,10 +102,6 @@ export default function Lightbox() {
   const [copy, setCopy] = useState<"copied" | "failed" | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pdf, setPdf] = useState<PdfStatus | null>(null);
-  const closeButton = useRef<HTMLButtonElement>(null);
-
-  // Focus starts in the lightbox, on the way out of it.
-  useEffect(() => closeButton.current?.focus(), []);
 
   // What is shown of one file starts afresh with the next.
   useEffect(() => {
@@ -124,6 +122,12 @@ export default function Lightbox() {
     () => (back ? navigate(-1) : navigate(checkpoint ? checkpointUrl(vault, checkpoint) : "/", { replace: true })),
     [back, navigate, checkpoint, vault],
   );
+  // A dialog over whatever the shell shows (the graph's included): it answers Escape and keeps Tab, focus starts on
+  // Close and goes back to the opener.
+  const frame = useDialog<HTMLDivElement>(close);
+  // Over the app it was opened in, the app shows dimmed through; reached from outside (a deep link, the gallery), the
+  // shell behind it is only the vault list, and black hides it.
+  const over = useWindows((s) => s.inApp);
   const swipe = useCallback(
     (to: "next" | "previous" | "close") => {
       if (to === "close") return close();
@@ -133,20 +137,20 @@ export default function Lightbox() {
     [close, next, previous, show],
   );
 
-  // The keyboard belongs to a dialog while one is open (it answers Escape itself), and to a field being typed in.
+  // The arrows belong to a dialog opened over the lightbox while one is open, and to a field being typed in; Escape is
+  // the lightbox's dialog's (`useDialog`).
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (topDialog() || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (topDialog() !== frame.current || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
-      if (e.key === "Escape") close();
-      else if (e.key === "ArrowLeft" && previous) show(previous);
+      if (e.key === "ArrowLeft" && previous) show(previous);
       else if (e.key === "ArrowRight" && next) show(next);
       else return;
       e.preventDefault();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [close, show, previous, next]);
+  }, [frame, show, previous, next]);
 
   // A link as a note would hold it: an image embedded, a PDF or a file linked.
   const copyLink = async () => {
@@ -205,7 +209,13 @@ export default function Lightbox() {
   const fileCard = (note?: string) => <FileCard name={name} size={facts ? Number(facts.size) : undefined} note={note} onDownload={() => download(downloadUrl)} />;
 
   return (
-    <main aria-label={name} className="fixed inset-0 z-50 overflow-hidden bg-black text-[#eceae4]">
+    <div
+      ref={frame}
+      role="dialog"
+      aria-modal="true"
+      aria-label={name}
+      className={`fixed inset-0 z-50 overflow-hidden text-[#eceae4] ${over ? "bg-black/85 backdrop-blur-sm" : "bg-black"}`}
+    >
       {csvTooLarge ? (
         fileCard(t("attachments.lightbox.tooLargeToPreview"))
       ) : csv ? (
@@ -224,7 +234,7 @@ export default function Lightbox() {
 
       <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-2 bg-gradient-to-b from-black/80 to-transparent px-2 pt-[max(8px,env(safe-area-inset-top))] pb-6">
         <div className="pointer-events-auto flex items-center gap-2">
-          <button ref={closeButton} type="button" aria-label={t("common.close")} onClick={close} className={controlClass}>
+          <button type="button" data-autofocus aria-label={t("common.close")} onClick={close} className={controlClass}>
             <X size={20} aria-hidden />
           </button>
           <h1 className="min-w-0 flex-1 truncate text-[0.9375rem] font-medium" title={path}>
@@ -351,7 +361,7 @@ export default function Lightbox() {
           }}
         />
       )}
-    </main>
+    </div>
   );
 }
 

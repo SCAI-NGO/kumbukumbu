@@ -73,7 +73,7 @@ test("svg: ![[x.svg]] opens as an image in the lightbox, never inline @svg @phon
   await expect(article.locator("svg #e2e-" + id)).toHaveCount(0);
 
   await chip.click();
-  const viewer = page.getByRole("main", { name: `drawing ${id}.svg` });
+  const viewer = page.getByRole("dialog", { name: `drawing ${id}.svg` });
   await shownAsImage(page, viewer.getByRole("img", { name: `drawing ${id}.svg` }), id);
   await shot(page, testInfo, "svg");
   await viewer.getByRole("button", { name: "Close" }).click();

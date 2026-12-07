@@ -581,7 +581,7 @@ describe("an attachment's history, the trash and the activity", () => {
     await userEvent.click(within(rows[1]).getByRole("button", { name: (n) => n.startsWith(timeText("2026-10-24T09:00:00Z")) }));
     await userEvent.click(await screen.findByRole("button", { name: "Restore this version" }));
 
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByRole("dialog").map((d) => d.getAttribute("aria-label"))).toEqual(["shot.png"]));
     const restore = fetch.mock.calls.map(([r]) => r as Request).find((r) => r.method === "POST");
     expect(new URL(restore!.url).pathname).toBe("/api/restore/Work/shots/shot.png");
     expect(await restore!.json()).toEqual({ version: "s1", expected: "s2" });
@@ -596,7 +596,7 @@ describe("an attachment's history, the trash and the activity", () => {
     await userEvent.click(within(versions).getByRole("button", { name: `Show the version of ${timeText("2026-10-24T09:00:00Z")}` }));
 
     await waitFor(() => expect(router.state.location.search).toBe("?version=s1"));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("dialog").map((d) => d.getAttribute("aria-label"))).toEqual(["shot.png"]);
     expect(await screen.findByText(`Version of ${timeText("2026-10-24T09:00:00Z")} · read only`)).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "shot.png" })).toBeInTheDocument();
     expect(fetched.at(-1)).toBe("s1");
@@ -704,6 +704,6 @@ describe("an attachment's history, the trash and the activity", () => {
     // Opened from there, it is in the lightbox, not a note.
     await userEvent.click(within(within(dialog).getByRole("list", { name: "Restored" })).getByRole("button", { name: "Open" }));
     expect(await screen.findByRole("heading", { name: "shot.png" })).toBeInTheDocument();
-    expect(screen.getByRole("main", { name: "shot.png" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "shot.png" })).toBeInTheDocument();
   });
 });
