@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { ArrowLeft } from "lucide-react";
 import { useId, useState, type DragEvent } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useBoard, useBoardAction, type BoardCard, type BoardView } from "../api/board";
 import { HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
@@ -18,12 +17,11 @@ import ReasonDialog from "./ReasonDialog";
 import RenameColumnDialog from "./RenameColumnDialog";
 
 /**
- * `/board/<Vault>`: the vault's board, the cards of `/<Vault>/Board/` in their columns. `?checkpoint=<name>` shows
+ * `/board/<Vault>`: the vault's board, the cards of `/<Vault>/Board/` in their columns, in the shell's editor area. `?checkpoint=<name>` shows
  * a checkpoint's board as it was, read-only: no menus, no drag and drop, no "+ Card", and the cards open in the
  * checkpoint.
  */
-export default function BoardPage() {
-  const { vault = "" } = useParams();
+export default function BoardPage({ vault }: { vault: string }) {
   const [params] = useSearchParams();
   const checkpoint = params.get("checkpoint");
   const board = useBoard(vault, checkpoint);
@@ -31,7 +29,7 @@ export default function BoardPage() {
   const missing = board.error instanceof HttpError && board.error.status === 404;
 
   return (
-    <div className="relative flex h-dvh flex-col bg-bg">
+    <div className="relative flex min-h-0 flex-1 flex-col bg-bg">
       {checkpoint ? (
         <section aria-label="Checkpoint" className="flex flex-none items-center gap-3 bg-accent px-4 py-2 text-on-accent">
           <p className="min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere]">Checkpoint {checkpoint} · board · read only</p>
@@ -44,11 +42,6 @@ export default function BoardPage() {
         </section>
       ) : null}
       <header className="flex flex-none items-center gap-1 border-b border-line px-2 py-1.5 lg:px-3">
-        {!checkpoint && (
-          <Link to="/" aria-label="Back to the notes" className="flex size-11 flex-none items-center justify-center rounded-[10px] text-text-body focus-visible:outline-2 focus-visible:outline-accent">
-            <ArrowLeft size={20} aria-hidden />
-          </Link>
-        )}
         <h1 className="min-w-0 flex-1 truncate px-2 text-[20px] font-bold text-text">{board.data?.title ?? vault}</h1>
       </header>
 

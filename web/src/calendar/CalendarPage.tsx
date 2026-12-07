@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { calendarUrl } from "../api/paths";
 import { useOpenNote } from "../shell/openInPane";
@@ -43,12 +43,11 @@ function shiftMonth(month: string, by: number) {
 const monthUrl = (vault: string, month: string) => `${calendarUrl(vault)}?month=${month}`;
 
 /**
- * `/calendar/<Vault>`: the vault's calendar, a view of every note in it with a time. `?week=2026-W46` or
+ * `/calendar/<Vault>`: the vault's calendar, a view of every note in it with a time, in the shell's editor area. `?week=2026-W46` or
  * `?month=2026-11`; neither: the view the person left this calendar in (spec §7.3), the week by default, at today.
  * `?tag=` narrows it to a tag.
  */
-export default function CalendarPage() {
-  const { vault = "" } = useParams();
+export default function CalendarPage({ vault }: { vault: string }) {
   const [params] = useSearchParams();
   const { hash } = useLocation();
   const week = params.get("week") ?? undefined;
@@ -65,11 +64,8 @@ export default function CalendarPage() {
   const title = view && !waiting ? (month ? monthTitle(`${month}-01`) : view.weeks[0] ? formatWeekTitle(view.weeks[0]) : vault) : vault;
 
   return (
-    <div className="relative flex h-dvh flex-col bg-bg">
+    <div className="relative flex min-h-0 flex-1 flex-col bg-bg">
       <header className="flex flex-none items-center gap-1 border-b border-line px-2 py-1.5 lg:px-3">
-        <Link to="/" aria-label="Back to the notes" className="flex size-12 flex-none items-center justify-center rounded-[10px] text-text-body focus-visible:outline-2 focus-visible:outline-accent">
-          <ArrowLeft size={20} aria-hidden />
-        </Link>
         {/* Which calendar this is, above its week or month; the title wraps on a phone rather than losing its year. */}
         <div className="min-w-0 flex-1 px-2">
           {title !== vault && <p className="text-sm font-medium break-words text-muted">{vault}</p>}
@@ -222,7 +218,7 @@ function Calendar({ vault, view, month, tag, chooseTag, grid }: { vault: string;
           <TagFilter tag={tag} choose={chooseTag} />
         </div>
       </nav>
-      <main className="min-h-0 flex-1 overflow-y-auto px-3 py-3 lg:px-4">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3 lg:px-4">
         {(problem ?? closing.problem) && <FormError>{problem ?? closing.problem}</FormError>}
         {grid && (
           <div className="mb-4">
@@ -252,7 +248,7 @@ function Calendar({ vault, view, month, tag, chooseTag, grid }: { vault: string;
           </nav>
         )}
         <CouldntRead notes={view.couldntRead} canWrite={view.canWrite} />
-      </main>
+      </div>
       {closing.toast}
       {moving.toast}
       {adding && (

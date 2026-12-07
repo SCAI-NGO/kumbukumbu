@@ -72,7 +72,7 @@ export function useVaultMenu(
         ...(active && canChangeModel(active, providers.data) ? [entry("vault.semantic-search", () => setDialog({ kind: "embeddings", vault }), { needsConnection: true })] : []),
         // The History hub at its Trash tab (spec §4); its other tabs open from the toolbar's clock.
         entry("vault.trash", () => leave(historyUrl(vault, "trash")), { needsConnection: true }),
-        // The board itself is a view of the toolbar's.
+        // The board itself is an entry above the tree.
         ...(!hasBoard && atLeast(level, "maintain")
           ? [entry("vault.create-board", () => createBoard.mutate({ kind: "create" }, { onSuccess: () => leave(boardUrl(vault)) }), { needsConnection: true })]
           : []),

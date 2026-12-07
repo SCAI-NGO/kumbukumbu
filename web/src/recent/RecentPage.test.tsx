@@ -11,6 +11,10 @@ import { FakeSocket } from "../test/socket";
 import type { RecentItem, RecentView } from "./api";
 import { timeGroup } from "./rows";
 
+// Midday on a fixed day (only Date is faked, timers run as ever): the rows, minutes apart, fall under one time header whenever the
+// tests run (shortly after midnight they split between Today and Yesterday, and change places).
+vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 4, 12, 0) });
+
 beforeEach(() => {
   FakeSocket.all = [];
   vi.stubGlobal("WebSocket", FakeSocket);

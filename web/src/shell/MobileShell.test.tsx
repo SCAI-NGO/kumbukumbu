@@ -1031,9 +1031,9 @@ describe("vaults shared with the user", () => {
     await userEvent.keyboard("{Escape}");
 
     await openDrawer();
-    // The board's note in the tree, and the toolbar's Board.
+    // The board's note in the tree, and the Board entry above it.
     expect(await within(drawer()).findAllByRole("button", { name: "Board" })).toHaveLength(2);
-    expect(within(within(drawer()).getByRole("group", { name: "Tools for this vault" })).getByRole("button", { name: "Board" })).toBeInTheDocument();
+    expect(within(drawer()).getAllByRole("button", { name: "Board" })[0].closest("ul")).toBeNull();
     // A note beside it can be changed; the board's definition and its folder can't, and the definition is only copied.
     expect(await menuItems("Actions for plan")).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path", "Rename or move…", "Add to calendar…", "Move to trash"]);
     expect(within(drawer()).getAllByRole("button", { name: "Actions for Board" })).toHaveLength(2);
@@ -1112,9 +1112,9 @@ describe("vaults shared with the user", () => {
     expect(await screen.findByRole("heading", { name: "Board" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: "Write" })).toBeEnabled());
     await openDrawer();
-    // The board's note in the tree, and the toolbar's Board.
+    // The board's note in the tree, and the Board entry above it.
     expect(await within(drawer()).findAllByRole("button", { name: "Board" })).toHaveLength(2);
-    expect(within(within(drawer()).getByRole("group", { name: "Tools for this vault" })).getByRole("button", { name: "Board" })).toBeInTheDocument();
+    expect(within(drawer()).getAllByRole("button", { name: "Board" })[0].closest("ul")).toBeNull();
     // The folder's menu, then the note's.
     expect(await menuItems("Actions for Board")).toContain("Rename or move…");
     expect(await menuItems("Actions for Board", 1)).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path", "Rename or move…", "Move to trash"]);
