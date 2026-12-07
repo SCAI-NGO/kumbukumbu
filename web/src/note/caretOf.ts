@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { isView, type Caret, type SourceArea } from "./sourceArea";
 
 /** The selection's moving end, where the caret stands. */
-export const headOf = (area: HTMLTextAreaElement) => (area.selectionDirection === "backward" ? area.selectionStart : area.selectionEnd);
+export const headOf = (area: SourceArea) => (area.selectionDirection === "backward" ? area.selectionStart : area.selectionEnd);
 
 /** What a line of the textarea's text wraps by; the rest of its look doesn't move the caret. */
 export const MIRRORED = ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "fontFamily", "fontSize", "fontWeight", "fontStyle", "letterSpacing", "lineHeight", "tabSize", "textIndent", "textTransform", "wordSpacing"] as const;
 
 /**
  * Where the caret (the selection's moving end), or the place `at` in the text, stands on screen: a textarea doesn't say,
- * so its text up to there is laid out again in a hidden copy over it, with a mark at the end.
+ * so its text up to there is laid out again in a hidden copy over it, with a mark at the end. CodeMirror knows.
  */
-export function caretOf(area: HTMLTextAreaElement, at = headOf(area)) {
+export function caretOf(area: SourceArea, at = headOf(area)): Caret {
+  if (isView(area)) return area.caret(at);
   const style = getComputedStyle(area);
   const box = area.getBoundingClientRect();
   const mirror = document.createElement("div");

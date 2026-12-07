@@ -26,6 +26,11 @@ export default {
     title: "Änderungen von anderswo",
     refresh: "Lesemodus automatisch aktualisieren",
     what: "Ändert ein Agent, ein anderer Tab oder ein anderes Gerät die Notiz, die du gerade liest, wird sie sofort angezeigt, das Geänderte farbig hinterlegt. Ist das aus, weist eine Leiste darauf hin, und du aktualisierst, wann es dir passt. Im Schreibmodus wird dein Text nie von selbst ersetzt. Nur auf diesem Gerät gespeichert.",
+    trial: {
+      title: "Schreibmodus",
+      use: "Neuen Editor verwenden (Testphase)",
+      what: "Hebt Markdown hervor, setzt Listen mit Enter fort und nimmt jede Änderung mit Rückgängig zurück, auch die der Werkzeugleiste und der Block-Editoren. Er ist in der Testphase: Verhält sich etwas anders als im einfachen Editor, schalte ihn hier wieder aus. Gilt ab dem nächsten Wechsel in den Schreibmodus. Nur auf diesem Gerät gespeichert.",
+    },
   },
   about: {
     title: "Über",
