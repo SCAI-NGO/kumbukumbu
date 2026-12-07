@@ -99,6 +99,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0082](0082-the-interface-speaks-several-languages.md) | The interface speaks several languages, English its source | Proposed |
 | [0083](0083-the-interface-zooms-by-its-root-size.md) | The interface zooms by its root's size, its sizes in rem | Proposed |
 | [0084](0084-the-lightbox-shows-text-formats-as-text.md) | The lightbox shows common text formats as their text | Accepted |
-| [0085](0085-a-table-names-its-source-in-its-settings.md) | A table names its named source in its settings, and Update from source replaces its rows | Accepted |
+| [0086](0086-a-table-names-its-source-in-its-settings.md) | A table names its named source in its settings, and Update from source replaces its rows | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

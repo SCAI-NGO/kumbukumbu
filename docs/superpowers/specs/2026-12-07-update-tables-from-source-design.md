@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-07
 - **Decided by:** the maintainer, with Claude (thread "Add 'Update from source' for tables"; the 1.1.0 wish list, pulled into 1.0.0)
-- **ADR:** [0085](../../adr/0085-a-table-names-its-source-in-its-settings.md)
+- **ADR:** [0086](../../adr/0086-a-table-names-its-source-in-its-settings.md)
 - **Builds on:** named sources and curl (`2026-11-30-named-sources-and-curl-design.md`, ADR 0060), fetching out of preview (`2026-12-07-curl-out-of-preview-design.md`), table settings (ADR 0052), table formulas (ADR 0058, 0077)
 
 ## 1. Scope

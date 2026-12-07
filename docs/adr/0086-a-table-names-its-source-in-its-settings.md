@@ -1,4 +1,4 @@
-# 0085. A table names its named source in its settings, and Update from source replaces its rows
+# 0086. A table names its named source in its settings, and Update from source replaces its rows
 
 - **Date:** 2026-12-07
 - **Status:** Accepted

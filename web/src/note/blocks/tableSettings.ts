@@ -95,7 +95,7 @@ export type Written = Record<ColumnSection, [string, string][]> & {
 };
 
 /**
- * The named source a table is updated from (update tables from source spec §3, ADR 0085): `note`, the source note's path
+ * The named source a table is updated from (update tables from source spec §3, ADR 0086): `note`, the source note's path
  * in the table's vault (`/Sources/heating.md`), and the table's values of its parameters, by name.
  */
 export type SourceRef = { note: string; params: [string, string][] };

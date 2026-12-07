@@ -5,7 +5,7 @@ import { decodeCsv } from "./CsvVault";
 import { tableFromRows, type Table } from "./tableModel";
 
 /**
- * A table fed from a named source (update tables from source spec, ADR 0085): no React. The server hands a source's body
+ * A table fed from a named source (update tables from source spec, ADR 0086): no React. The server hands a source's body
  * through untouched; `rowsFromBody` turns it into rows, `updatedTable` puts them into the table. An import filter will
  * run on the server, before the body comes here, so neither changes for it (spec §6).
  */
