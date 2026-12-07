@@ -12,8 +12,11 @@ namespace Kumbu.Core.Curl;
 /// may be fetched from is the runner's allowed sites' to say.</summary>
 public sealed class SourceNote
 {
-    private SourceNote(string? url, UrlTemplate? template, string? target, string? format, IReadOnlyList<QueryParam> parameters, string prose, IReadOnlyList<string> problems)
+    private SourceNote(string? url, UrlTemplate? template, string? target, string? format, IReadOnlyList<QueryParam> parameters, string prose, IReadOnlyList<string> problems,
+        string? filter = null, IReadOnlyDictionary<string, IReadOnlyList<string>>? filterArgs = null)
     {
+        Filter = filter;
+        FilterArgs = filterArgs ?? new Dictionary<string, IReadOnlyList<string>>();
         Url = url;
         Template = template;
         Target = target;
@@ -33,6 +36,12 @@ public sealed class SourceNote
     public string? Format { get; }
 
     public IReadOnlyList<QueryParam> Params { get; }
+
+    /// <summary>The filter that runs on what the source fetches (import filters spec §5.1): a name or a path; null for none.</summary>
+    public string? Filter { get; }
+
+    /// <summary>The filter's arguments, <c>filter_args:</c>, each value as its text.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> FilterArgs { get; }
 
     /// <summary>The note below its frontmatter.</summary>
     public string Prose { get; }
@@ -64,6 +73,24 @@ public sealed class SourceNote
         var url = Text("url");
         var target = Text("target");
         var format = Text("format");
+        var filter = Text("filter");
+        var filterArgs = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        if (properties.Values.TryGetValue("filter_args", out var args))
+        {
+            if (filter is null) problems.Add("filter_args is set without a filter.");
+            if (args is ObjectValue { Values: var map })
+            {
+                foreach (var (name, value) in map)
+                {
+                    if (value is ListValue or ObjectValue) problems.Add($"filter_args: '{name}' is not a single value.");
+                    else filterArgs[name] = [Evaluator.Display(value)];
+                }
+            }
+            else if (args is not NullValue)
+            {
+                problems.Add("filter_args is not a map of the filter's parameters by name.");
+            }
+        }
 
         IReadOnlyList<QueryParam> parameters = [];
         try
@@ -94,7 +121,7 @@ public sealed class SourceNote
                 problems.Add($"The parameter '{param.Name}' is declared and not used in the url.");
         }
 
-        return new SourceNote(url, template, target, format, parameters, prose, problems);
+        return new SourceNote(url, template, target, format, parameters, prose, problems, filter, filterArgs);
     }
 
     /// <summary>The URL to fetch with the call's arguments (as for a query: each name a parameter, each value a text read

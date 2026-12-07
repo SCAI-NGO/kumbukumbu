@@ -18,6 +18,12 @@ COPY examples examples
 ARG VERSION=0.0.0-dev
 ARG GIT_SHA=""
 RUN KUMBU_VERSION="$VERSION" KUMBU_GIT_SHA="$GIT_SHA" pnpm -C web build
+# Pyodide for the server's import filters (numpy, pandas, scipy), checked as the web app's are.
+RUN node web/scripts/pyodide.mjs --server /src/pyodide-server
+
+# Deno, which runs the import filters' Pyodide on the server, one sandboxed process per run (ADR 0087).
+# denoland/deno:bin-2.9.8
+FROM denoland/deno:bin-2.9.8@sha256:b507583d3c68ba69f3ed2ce5969ae5b8b70f43421c781279c7aea06435263543 AS deno
 
 # mcr.microsoft.com/dotnet/sdk:10.0
 FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:212fe4cb74627d5adf9817a4088906ae3edff1bd853bb27565d4b46731efe61e AS build
@@ -41,6 +47,8 @@ ARG BUILT_AT=""
 WORKDIR /app
 COPY --from=build /app .
 COPY --from=build /src/LICENSE /src/THIRD-PARTY-NOTICES.md ./
+COPY --from=web /src/pyodide-server /app/pyodide
+COPY --from=deno /deno /usr/local/bin/deno
 # Version marker: set by the release workflow (.github/workflows/docker.yml), `0.0.0-dev` in local builds.
 RUN printf '%s\n' "$VERSION ($GIT_SHA, $BUILT_AT)" > /app/VERSION
 ENV ASPNETCORE_URLS=http://+:8080
