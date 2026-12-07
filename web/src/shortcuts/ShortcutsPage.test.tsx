@@ -36,6 +36,11 @@ afterEach(() => {
 const window = () => screen.findByRole("dialog", { name: "Keyboard shortcuts" });
 
 describe("the list of shortcuts", () => {
+  it("uses no key that needs AltGr, or Shift, on a common Western layout", () => {
+    // ` \ ; [ ] / and the like: AltGr on German, Shift or a dead key on French, Spanish, Italian or Nordic.
+    for (const s of shortcuts) for (const k of s.keys) expect(k, s.id).not.toMatch(/^[`\\;'\[\]\/=,-]$/);
+  });
+
   it("names each shortcut once", () => {
     const ids = shortcuts.map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -44,11 +49,11 @@ describe("the list of shortcuts", () => {
   it("writes Ctrl, and ⌘ on a Mac where the app takes Cmd", () => {
     platform("Linux x86_64");
     expect(keysOf("palette")).toEqual(["Ctrl", "P"]);
-    expect(keysOf("console")).toEqual(["Ctrl", "`"]);
+    expect(keysOf("console")).toEqual(["Ctrl", "J"]);
     platform("MacIntel");
     expect(keysOf("palette")).toEqual(["⌘", "P"]);
+    expect(keysOf("console")).toEqual(["⌘", "J"]);
     // Ctrl on a Mac too, where ⌘ is the browser's.
-    expect(keysOf("console")).toEqual(["Ctrl", "`"]);
     expect(keysOf("pane")).toEqual(["Ctrl", "Alt", "← / →"]);
   });
 });

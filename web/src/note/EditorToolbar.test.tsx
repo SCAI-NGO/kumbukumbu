@@ -125,7 +125,7 @@ describe("the editor toolbar", () => {
     expect(area.selectionStart).toBe(11);
     expect(screen.queryByRole("button", { name: "Add properties" })).toBeNull();
     // Its shortcut adds nothing to a note that has properties.
-    await userEvent.keyboard("{Control>};{/Control}");
+    await userEvent.keyboard("{Control>}{Shift>}M{/Shift}{/Control}");
     expect(area).toHaveValue("---\ntags: []\n---\n# Plan\n\nText");
   });
 
@@ -162,6 +162,26 @@ describe("the editor toolbar", () => {
     fireEvent.keyDown(area, { key: "*", code: "Digit8", ctrlKey: true, shiftKey: true });
     fireEvent.keyDown(area, { key: "3", code: "Digit3", ctrlKey: true });
     expect(area).toHaveValue("### **word**");
+  });
+
+  it("takes a letter by the letter typed and other keys by their place, so its shortcuts hold on every layout", () => {
+    const area = editor("word", 2);
+    fireEvent.keyDown(area, { key: "X", code: "KeyX", ctrlKey: true, shiftKey: true });
+    expect(area).toHaveValue("~~word~~");
+    // Dvorak: Q sits at X's place. A letter's place doesn't count where the key types a Latin letter.
+    fireEvent.keyDown(area, { key: "Q", code: "KeyX", ctrlKey: true, shiftKey: true });
+    expect(area).toHaveValue("~~word~~");
+    // Russian: by the place, where the key types no Latin letter.
+    fireEvent.keyDown(area, { key: "ч", code: "KeyX", ctrlKey: true, shiftKey: true });
+    expect(area).toHaveValue("word");
+    // AZERTY: the digits need Shift; Ctrl+Shift on the 8 key types _.
+    fireEvent.keyDown(area, { key: "_", code: "Digit8", ctrlKey: true, shiftKey: true });
+    expect(area).toHaveValue("- word");
+    // German: Ctrl+Shift+. types :, by its place; AZERTY: . is Shift+; at another place, by its character.
+    fireEvent.keyDown(area, { key: ":", code: "Period", ctrlKey: true, shiftKey: true });
+    expect(area).toHaveValue("> - word");
+    fireEvent.keyDown(area, { key: ".", code: "Comma", ctrlKey: true, shiftKey: true });
+    expect(area).toHaveValue("- word");
   });
 
   it("toggles focus mode by its button and its shortcut", async () => {
