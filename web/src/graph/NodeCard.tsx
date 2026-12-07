@@ -12,7 +12,8 @@ const button =
 
 /**
  * The card of the node selected in the dialog, at `anchor` in the coordinates of a body `width` by `height`, kept
- * inside it: the preview's content and Open, with `beside` also Open beside; a ghost has nothing to open. `docked` (a
+ * inside it: the preview's content and Open, with `beside` also Open beside for a note (an attachment opens in the
+ * lightbox, never in a pane); a ghost has nothing to open. `docked` (a
  * phone) puts it across the body's foot instead, where a finger can't hide it. Escape is the graph's to handle.
  */
 export default function NodeCard({
@@ -49,7 +50,7 @@ export default function NodeCard({
           <button type="button" onClick={() => onOpen(node, false)} className={button}>
             {t("common.open")}
           </button>
-          {beside && (
+          {beside && node.kind !== "attachment" && (
             <button type="button" onClick={() => onOpen(node, true)} className={button}>
               {t("graph.card.openBeside")}
             </button>

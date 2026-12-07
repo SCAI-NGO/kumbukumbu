@@ -280,8 +280,6 @@ export default {
   },
   fetching: {
     title: "Récupération depuis le web",
-    preview: "Préversion",
-    tellUs: "Dites-nous à quoi vous l’utilisez",
     intro: "Vos agents peuvent récupérer des données dans vos coffres avec curl, depuis les sites que vous listez ici et aucun autre. Chaque récupération de vos apps, dans un coffre ou non : <log>Journal des récupérations, tous les coffres</log>",
     caution: "Autoriser un site, c’est lui confier tout ce qu’un de vos agents met dans une URL, <strong>vos notes comprises</strong>.",
     unopenable: "Vos sites enregistrés ne peuvent plus être ouverts sur ce serveur ; ajoutez-les de nouveau.",
@@ -356,7 +354,7 @@ export default {
       headerN: "en-tête {{n}}",
       removeHeader: "Supprimer l’en-tête {{n}}",
       addHeader: "Ajouter un en-tête",
-      keyCaution: "Dans cette préversion, quiconque gère ce serveur peut lire la clé. Utilisez-en une que le site vous permet de restreindre et de révoquer. Kumbu² 1.0.0 change cela.",
+      keyCaution: "Quiconque gère ce serveur voit la clé pendant qu’une de vos applications l’utilise. Utilisez-en une que le site vous permet de restreindre et de révoquer.",
       example: "Ce qu’envoie un agent",
     },
   },

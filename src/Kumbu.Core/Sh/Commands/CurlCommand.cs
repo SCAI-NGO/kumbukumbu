@@ -13,7 +13,7 @@ using Kumbu.Core.Skills;
 namespace Kumbu.Core.Sh.Commands;
 
 /// <summary>
-/// <c>curl</c> (named sources spec §5, a preview): fetches from the web into the vault without the data passing through
+/// <c>curl</c> (named sources spec §5): fetches from the web into the vault without the data passing through
 /// the model. The network is the server's, behind <see cref="IFetcher"/>, which also decides whether the caller may fetch
 /// from a host; this command picks the URL (a named source's, its parameters bound, or one given as it is), checks the
 /// target and writes it with upload semantics, or prints the body when it is the output. What it prints of a body is marked
@@ -38,7 +38,7 @@ public sealed partial class CurlCommand(INoteStore notes, Func<DateTime> now, At
 
     public string Usage => "curl ls [path] | inspect <source> | <source|url> [--param n=v]... [-o <path>] | log [vault] [--source S] [--since 1d] [--before T] [--list]";
 
-    public string Summary => "fetch data from the web into the vault without it passing through you: a named source or an https URL (preview; help curl)";
+    public string Summary => "fetch data from the web into the vault without it passing through you: a named source or an https URL (help curl)";
 
     public string Help => """
         curl ls [path]
@@ -66,9 +66,6 @@ public sealed partial class CurlCommand(INoteStore notes, Func<DateTime> now, At
           there). A vault's owner and maintainers see all its fetches, a member her own; a fetch without a
           vault only the app that made it, and the person in the web app. --since and --before take 30m,
           2h, 1d or a UTC time.
-
-        This is a preview: it may change. Tell us what you use it for:
-        https://github.com/SCAI-NGO/kumbukumbu/issues
 
         The server fetches only from sites the person allowed herself, in the web app's Settings →
         Fetching from the web, each with a key or token if it needs one: you never see or send a key,

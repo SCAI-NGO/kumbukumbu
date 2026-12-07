@@ -81,7 +81,7 @@ test("deeplinks: a file's link opens the viewer @deeplinks @phone", async ({ pag
   await answerInstallHint(page);
   await page.goto(`/n/${work}/${folder}/pixel.png`);
   await expect(page).toHaveURL(new RegExp(`/view/Work/${escape(folder)}/pixel\\.png$`));
-  const image = page.getByRole("main", { name: "pixel.png" }).getByRole("img", { name: "pixel.png" });
+  const image = page.getByRole("dialog", { name: "pixel.png" }).getByRole("img", { name: "pixel.png" });
   await expect(image).toBeVisible();
   await expect.poll(() => image.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth), "the image loaded").toBeGreaterThan(0);
 });

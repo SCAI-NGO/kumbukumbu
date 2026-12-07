@@ -134,7 +134,7 @@ public sealed class PublishOptions
     public bool Enabled { get; set; } = true;
 }
 
-/// <summary>Fetching from the web for the vault, <c>sh curl</c> (named sources and curl design §3.2): off by default, a preview.</summary>
+/// <summary>Fetching from the web for the vault, <c>sh curl</c> (named sources and curl design §3.2): off by default, as it makes the server reach out to the web.</summary>
 public sealed class CurlOptions
 {
     /// <summary>On (<c>KUMBU_CURL=true</c>), <c>curl</c> fetches for the people whose agents may; off, it answers that it is off.</summary>

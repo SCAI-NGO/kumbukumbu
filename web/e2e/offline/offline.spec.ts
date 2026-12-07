@@ -375,7 +375,7 @@ test("offline: a large attachment opens offline once it was opened online; a sma
   await turnOn(page);
   await page.goto(notePage(`/Work/${folder}/Plan.md`));
   // The image viewer: a page of its own (/view/…), reached and left within the app, as a reload would lock the copy.
-  const viewer = (name: string) => page.getByRole("main", { name });
+  const viewer = (name: string) => page.getByRole("dialog", { name });
   const open = async (name: string) => {
     await article(page).getByRole("link", { name: `Open the image ${name}` }).click();
     await expect(viewer(name)).toBeVisible();

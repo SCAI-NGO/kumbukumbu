@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useId, type ReactNode } from "react";
 
-/** A settings page's frame; `aside` sits in the title's line: a "Preview" badge beside it, a "Saved" tick pushed right. */
+/** A settings page's frame; `aside` sits in the title's line: a "Saved" tick pushed right, say. */
 export function Section({ title, id: anchor, aside, children }: { title: string; id?: string; aside?: ReactNode; children: ReactNode }) {
   const id = useId();
   const heading = (

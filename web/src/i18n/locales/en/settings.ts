@@ -268,8 +268,6 @@ export default {
   },
   fetching: {
     title: "Fetching from the web",
-    preview: "Preview",
-    tellUs: "Tell us what you use it for",
     intro: "Your agents can fetch data into your vaults with curl, from the sites you list here and no others. Every fetch of your apps, into a vault or not: <log>Fetch log, all vaults</log>",
     caution: "Allowing a site trusts it with whatever an agent of yours puts into a URL, <strong>your notes included</strong>.",
     unopenable: "Your saved sites can't be opened on this server any more; add them again.",
@@ -343,7 +341,7 @@ export default {
       headerN: "header {{n}}",
       removeHeader: "Remove header {{n}}",
       addHeader: "Add a header",
-      keyCaution: "In this preview, whoever runs this server can read the key. Use one the site lets you limit and revoke. Kumbu² 1.0.0 changes this.",
+      keyCaution: "Whoever runs this server sees the key while an app of yours uses it. Use one the site lets you limit and revoke.",
       example: "What an agent sends",
     },
   },
