@@ -161,7 +161,8 @@ export const useVaults = ({ passive = false }: { passive?: boolean } = {}) => {
     ...vaultsQuery,
     select: revealed ? undefined : withoutDiscreet,
     enabled: !passive,
-    refetchInterval: (query) => (!passive && query.state.data?.some((v) => v.pending) ? 5000 : false),
+    // Read again while a vault is re-encrypted, or embedded anew after a switch of its model, to show how far it is.
+    refetchInterval: (query) => (passive ? false : query.state.data?.some((v) => v.pending) ? 5000 : query.state.data?.some((v) => Number(v.queued ?? 0) > 0) ? 10000 : false),
   });
 };
 
@@ -601,6 +602,20 @@ export function useAttachmentUrl(
     };
   }, [key, vault, path, version, checkpoint, turn]);
   return made?.key === key ? made.url : undefined;
+}
+
+/** An attachment's bytes as they are today, for a file read rather than shown (an SVG drawn inline): undefined while they load, null if they can't be read. */
+export function useAttachmentBlob(vault: string, path: string): Blob | null | undefined {
+  const key = `${vault}\n${path}`;
+  const [read, setRead] = useState<{ key: string; blob: Blob | null }>();
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchFile(vault, path, {}, "blob", controller.signal)
+      .then(({ data, response }) => !controller.signal.aborted && setRead({ key, blob: response.ok && data ? (data as Blob) : null }))
+      .catch(() => !controller.signal.aborted && setRead({ key, blob: null }));
+    return () => controller.abort();
+  }, [key, vault, path]);
+  return read?.key === key ? read.blob : undefined;
 }
 
 /** An attachment as it is, without its bytes (`GET /api/version`): size, dimensions, version and last write. */

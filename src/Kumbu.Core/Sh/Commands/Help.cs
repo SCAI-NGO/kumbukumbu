@@ -60,7 +60,9 @@ public sealed class Help(IReadOnlyDictionary<string, ICommand> commands) : IComm
               notes and appends lines to a data file, the replace tool changes notes only.
               An SVG, a data file and a skill's text file are written whole, as a note is (no version creates
               one, the version replaces it); an SVG once it is well-formed XML with an svg root. Draw an SVG, look at it with img,
-              and write it again: cat prints its source after its line.
+              and write it again: cat prints its source after its line. Embedded in a note, the web app draws it
+              in the page, without scripts, links, animation or anything external: draw lines and text in
+              currentColor and they follow light and dark (img draws currentColor black).
               A note links to one by its name with the extension: ![[shot.png]], ![alt](/Screens/shot.png),
               [[report.pdf]], [[data.csv]]; the rules are those of 'help links'.
               A file that is UTF-8 text without NUL bytes is a text file: cat prints it and rg searches it.

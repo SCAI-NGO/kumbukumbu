@@ -223,7 +223,7 @@ export function PythonBar({
   const busy = phase !== "idle";
   const buttonClass = "inline-flex min-h-8 items-center gap-1.5 rounded-[6px] px-2.5 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
   return (
-    <div className="border-b border-line text-sm">
+    <div className="border-b border-line text-sm print:hidden">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-2 py-1.5">
         <button ref={button} type="button" onClick={() => void run()} className={`${buttonClass} ${busy ? "border border-line bg-surface-2 text-text" : "bg-accent text-on-accent"}`}>
           {busy ? <Square size={14} aria-hidden /> : <Play size={14} aria-hidden />}

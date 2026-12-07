@@ -61,6 +61,18 @@ describe("PasswordPrompt", () => {
     expect(await screen.findByText("Too many attempts; try again in a minute.")).toBeInTheDocument();
   });
 
+  // A fault of the server, as a user's first confirm once met: said as one, with its number, and the dialog stays for a second try.
+  it("says a fault of the server is one, with its number", async () => {
+    fakeApi({ "POST /api/session/confirm": () => json(500, { error: "Something went wrong on the server (fault a1b2c3d4).", code: "a1b2c3d4" }) });
+    open();
+    await userEvent.type(screen.getByLabelText("Your password"), "correct horse");
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(
+      await screen.findByText("Something went wrong on the server (fault a1b2c3d4). Try again; if it keeps happening, tell your admin this fault number."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirm" })).toBeEnabled();
+  });
+
   it("gives up when the session itself has ended meanwhile", async () => {
     fakeApi({ "POST /api/session/confirm": () => json(401, { error: "Sign in first." }) });
     const settled = open();

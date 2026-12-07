@@ -356,7 +356,7 @@ public class CurlCommandTests
     [Fact]
     public async Task An_app_that_may_not_fetch_gets_the_servers_sentence()
     {
-        const string message = "This app may not fetch from the web. Allow it: https://kumbu.example.com/settings/access#key-1";
+        const string message = "This app may not fetch from the web. Allow it to fetch from grafana.example.com: https://kumbu.example.com/settings/fetching?app=key-1&add=grafana.example.com";
         _fetcher.Answer = _ => FetchResult.Refused(FetchRefusals.NotPermitted, message);
 
         Assert.Equal(message, await Fails("curl https://api.example.com/a.csv"));

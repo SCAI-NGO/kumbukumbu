@@ -6,6 +6,7 @@ import type { Value } from "eidolon-core/query/value";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { ChartSettings } from "../note/blocks/chartSettings";
+import { usePrinting } from "../print/printing";
 import BaseBlock from "./BaseBlock";
 import { blockYaml } from "./edit/baseYaml";
 import { queryCommand } from "./command";
@@ -117,7 +118,9 @@ function useSeen<T extends Element>() {
 export function NoteBaseBlock({ index, offset }: { index: number; offset: number | null }) {
   const { t } = useTranslation();
   const nq = useNoteQuery()!;
-  const { ref, seen } = useSeen<HTMLDivElement>();
+  const { ref, seen: inView } = useSeen<HTMLDivElement>();
+  // A print draws every block, in view or not.
+  const seen = usePrinting((s) => inView || s.printing);
   const { shape, form } = nq;
   const args = callArgs(form.args);
   const yaml = useMemo(() => blockYaml(nq.content, index), [nq.content, index]);
@@ -148,7 +151,7 @@ export function NoteBaseBlock({ index, offset }: { index: number; offset: number
           onSaveChart={nq.onSaveChart ? (view, chart) => nq.onSaveChart!(index, view, chart) : undefined}
         />
       ) : (
-        <div className="my-3 h-24 rounded-[10px] border border-line bg-surface" aria-hidden />
+        <div className="my-3 h-24 rounded-[10px] border border-line bg-surface" aria-hidden data-print-pending="" />
       )}
     </div>
   );

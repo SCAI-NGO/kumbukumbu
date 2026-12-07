@@ -451,6 +451,22 @@ describe("MarkdownView: attachments", () => {
     expect(localStorage.length).toBe(0);
   });
 
+  it("draws an embedded SVG in the page when it is unfolded, rebuilt without what could run", async () => {
+    onTestFinished(() => localStorage.clear());
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><title>Cooling loop</title><script>alert(1)</script><rect width="10" height="10" fill="currentColor" onclick="alert(2)"/></svg>';
+    fakeApi({ "GET /api/files/Work/loop.svg": () => new Response(svg, { status: 200, headers: { "Content-Type": "image/svg+xml" } }) });
+    showRouted("![[loop.svg]]", [link(1, "![[loop.svg]]", "attachment", "/Work/loop.svg")]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Show the image loop.svg here" }));
+    const drawing = await screen.findByRole("img", { name: "Cooling loop" });
+    expect(drawing.tagName).toBe("svg");
+    expect(drawing.querySelector("rect")).toHaveAttribute("fill", "currentColor");
+    expect(drawing.querySelector("rect")).not.toHaveAttribute("onclick");
+    expect(document.querySelector("script, img")).toBeNull();
+    // The drawing opens the lightbox, as a picture does.
+    expect(drawing.closest("a")).toHaveAttribute("href", "/view/Work/loop.svg");
+  });
+
   it("offers no inline image for an embedded PDF or file", () => {
     showRouted("![[report.pdf]] ![[data.xlsx]]", [link(1, "![[report.pdf]]", "attachment", "/Work/report.pdf"), link(1, "![[data.xlsx]]", "attachment", "/Work/data.xlsx")]);
     expect(screen.queryByRole("button", { name: /^Show the/ })).toBeNull();

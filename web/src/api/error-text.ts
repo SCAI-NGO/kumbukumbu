@@ -16,6 +16,8 @@ export function errorText(err: unknown): string {
     // Out of space: the owner (her refusal carries the code) is told her limit and what to do; a member the sentence alone.
     if (err.status === 507 && err.code === "quota") return quotaSentence();
     if (err.status === 507 && err.message) return err.message;
+    // A fault of Kumbu² itself: it answered, so it isn't unreachable; its code is the number its log names the fault by.
+    if (err.status === 500) return err.code ? i18n.t("api.error.fault", { fault: err.code }) : i18n.t("api.error.server");
     if (err.status >= 500) return i18n.t("api.error.unreachable");
     if (err.message) return err.message;
   }
