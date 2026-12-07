@@ -579,13 +579,16 @@ export default function MarkdownEditor({
     if (held.current) useEditor.getState().setPane(side, held.current);
   };
 
+  // The toast's buttons took the focus; it goes back to the text, so typing and Ctrl+Z work there and not on the page.
   const chooseKeepMine = () => {
     setDiff(false);
     void keepMine();
+    textarea.current?.focus({ preventScroll: true });
   };
   const chooseReload = () => {
     setDiff(false);
     reload();
+    textarea.current?.focus({ preventScroll: true });
   };
 
   return (
