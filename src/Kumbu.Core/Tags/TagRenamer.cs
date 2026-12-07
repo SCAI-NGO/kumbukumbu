@@ -47,7 +47,7 @@ public sealed record TagRewrite(string? Content, IReadOnlyList<TagRenameLine> Li
 /// </summary>
 public sealed class TagRenamer(INoteStore store, TimeProvider time, Plans plans, ICaller caller)
 {
-    private const string Tool = "rename tag";
+    private const string Tool = "tags rename";
 
     /// <summary>The most lines one preview lists, as many as find and replace's matches.</summary>
     public const int MaxLines = 1000;
@@ -59,7 +59,7 @@ public sealed class TagRenamer(INoteStore store, TimeProvider time, Plans plans,
 
     public async Task<(TagRenamePreview? Preview, ShellResult? Error)> PreviewAsync(string path, string from, string to, CancellationToken ct)
     {
-        var (call, error) = Check(path, from, to);
+        var (call, error) = await CheckAsync(path, from, to, ct);
         if (error is not null) return (null, error);
         using var budget = new HeavyCall(ct, HeavyCall.TimeLimit, time);
         try
@@ -72,13 +72,15 @@ public sealed class TagRenamer(INoteStore store, TimeProvider time, Plans plans,
         }
     }
 
-    private (Call? Call, ShellResult? Error) Check(string pathText, string fromText, string toText)
+    private async Task<(Call? Call, ShellResult? Error)> CheckAsync(string pathText, string fromText, string toText, CancellationToken ct)
     {
         if (!VaultPath.TryParse(pathText, out var path)) return (null, ShellResult.Error($"{Tool}: {pathText}: paths must be absolute, e.g. /Work/projects"));
         if (path.IsRoot) return (null, ShellResult.Error($"{Tool}: works within one vault; give a vault, a folder or a note, e.g. /Work"));
         if (TagMatch.Normalise(fromText) is not { } from) return (null, NoTag(fromText));
         if (TagMatch.Normalise(toText) is not { } to) return (null, NoTag(toText));
         if (from == to) return (null, ShellResult.Error($"{Tool}: #{from} is already called that; nothing to do"));
+        // The caller's rights are those of the vaults the store opened for her: opened before they are asked.
+        await store.ListVaultsAsync(ct);
         if (caller.Refuse(Tool, path) is { } refused) return (null, refused);
         return (new Call(path, from, to), null);
     }
@@ -142,7 +144,7 @@ public sealed class TagRenamer(INoteStore store, TimeProvider time, Plans plans,
     public async Task<(TagRenameResult? Result, ShellResult? Error, IReadOnlyList<string> Changed)> ApplyAsync(
         string path, string from, string to, string plan, CancellationToken ct)
     {
-        var (call, error) = Check(path, from, to);
+        var (call, error) = await CheckAsync(path, from, to, ct);
         if (error is not null) return (null, error, []);
         var vault = call!.Path.Segments[0];
         var writer = caller.WriterIn(vault);

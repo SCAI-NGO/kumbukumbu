@@ -169,7 +169,7 @@ public class TagRenamerTests
         Assert.Equal("#projekt elsewhere\n", await Content("/Ideas/d.md"));
         var a = (await _store.GetAsync(P("/Work/a.md"), Ct))!;
         var b = (await _store.GetAsync(P("/Work/sub/b.md"), Ct))!;
-        Assert.Equal("dev (rename tag)", a.LastWriter);
+        Assert.Equal("dev (tags rename)", a.LastWriter);
         Assert.NotNull(a.Changeset);
         Assert.Equal(a.Changeset, b.Changeset);
     }
