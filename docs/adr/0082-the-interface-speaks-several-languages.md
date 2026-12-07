@@ -1,7 +1,7 @@
 # 0082. The interface speaks several languages, English its source
 
 - **Date:** 2026-12-06
-- **Status:** Proposed
+- **Status:** Superseded by [0088](0088-the-interface-speaks-eight-languages.md)
 - **Decided by:** Claude, overnight, on the maintainer's request for keyed strings and German; for his review
 - **Spec:** [i18n and text size](../superpowers/specs/2026-12-06-i18n-and-text-size-design.md)
 
