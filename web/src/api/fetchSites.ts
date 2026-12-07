@@ -102,6 +102,18 @@ export const useVaultSources = (vault: string) =>
     retry: false,
   });
 
+export type FilterListed = components["schemas"]["FilterListedView"];
+export type FilterParam = components["schemas"]["FilterParamView"];
+
+/** The filters a source of the vault may name (import filters spec §5.4): the built-ins, then the vault's own. */
+export const useVaultFilters = (vault: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ["filters", vault],
+    queryFn: () => call(api.GET("/api/account/filters", { params: { query: { vault } } })),
+    enabled,
+    retry: false,
+  });
+
 /** A source's body, fetched by the server with her sites and keys, the version she saw; and the content type the site declared. */
 export async function fetchSourceBody(path: string, version: string, params: string[]): Promise<{ body: ArrayBuffer; contentType: string | null }> {
   const answer = await api.POST("/api/account/fetch-sources/fetch", { body: { path, version, params }, parseAs: "arrayBuffer" });
