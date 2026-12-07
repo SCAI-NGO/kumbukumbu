@@ -32,6 +32,10 @@ public sealed record VoiceToken(string Token, int Seconds);
 /// an ISO 639-1 or 639-3 code, optional.</summary>
 public sealed record SpeechRequest(string Text, string Voice, string? Language = null);
 
+/// <summary>A voice to listen to before choosing it: <c>voice</c>, an id from the voice list; <c>language</c>, one of
+/// the interface's languages.</summary>
+public sealed record SampleRequest(string Voice, string Language);
+
 /// <summary><c>key</c>: an ElevenLabs API key, printable ASCII without spaces, 8 to 512 characters.</summary>
 public sealed record SetVoiceKeyRequest(string Key);
 
@@ -74,6 +78,7 @@ public static class VoiceApi
         voice.MapGet("", InfoAsync).Errors(401, 403, 404);
         voice.MapPost("/token", TokenAsync).Errors(400, 401, 403, 404, 409, 429, 502, 503);
         voice.MapPost("/speech", SpeechAsync).Produces(StatusCodes.Status200OK, contentType: "application/x-ndjson").Errors(400, 401, 403, 404, 409, 429, 502, 503);
+        voice.MapPost("/sample", SampleAsync).Produces(StatusCodes.Status200OK, contentType: "application/x-ndjson").Errors(400, 401, 403, 404, 409, 429, 502, 503);
         voice.MapGet("/voices", VoicesAsync).Errors(401, 403, 404, 409, 429, 502, 503);
         // A key decides whose ElevenLabs account the audio goes to: a stolen remembered session must not point it at its own.
         voice.MapPut("/key", SetKeyAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403, 404, 429, 503);
@@ -139,6 +144,51 @@ public static class VoiceApi
         }
     }
 
+    /// <summary>The sentence a voice says before it is chosen, in the interface's languages.</summary>
+    internal static readonly IReadOnlyDictionary<string, string> Samples = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["en"] = "Hello! This is how I sound when I read your notes aloud.",
+        ["de"] = "Hallo! So klinge ich, wenn ich dir deine Notizen vorlese.",
+        ["fr"] = "Bonjour ! Voici ma voix quand je lis vos notes à voix haute.",
+        ["es"] = "¡Hola! Así sueno cuando leo tus notas en voz alta.",
+        ["it"] = "Ciao! Ecco come suono quando leggo ad alta voce le tue note.",
+        ["uk"] = "Привіт! Ось як я звучу, коли читаю ваші нотатки вголос.",
+        ["bg"] = "Здравейте! Така звуча, когато чета бележките Ви на глас.",
+        ["ja"] = "こんにちは。ノートを読み上げるとき、私はこんな声です。",
+    };
+
+    private static readonly TimeSpan SamplesKept = TimeSpan.FromDays(1);
+
+    /// <summary>
+    /// A voice's sample sentence in the language asked, for listening before choosing (voice spec, decision 6). Kept per
+    /// key, voice, model and language for a day, so each costs once: charged to whoever makes it, then free for all who
+    /// share the key. The same rules as reading otherwise: the filtered list, the month's characters.
+    /// </summary>
+    private static async Task SampleAsync(
+        SampleRequest body, HttpContext http, RequestCaller caller, VoiceKeys keys, VoiceUsage usage, ElevenLabs elevenLabs, IMemoryCache cache,
+        AccountLimits limits, IOptions<KumbuOptions> options, CancellationToken ct)
+    {
+        if (!KumbuOptionsValidator.IsVoiceName(body.Voice)) throw ApiErrors.BadRequest("voice is a voice's id.");
+        if (!Samples.TryGetValue(body.Language ?? "", out var text)) throw ApiErrors.BadRequest("language is one of the interface's languages.");
+        var (key, own) = await KeyAsync(caller, keys, options.Value.Voice, ct);
+        var name = $"voice-sample:{KeyHash(key)}:{options.Value.Voice.TtsModel}:{body.Voice}:{body.Language}";
+        if (!cache.TryGetValue(name, out byte[]? audio) || audio is null)
+        {
+            if (limits.VoiceBlock(caller.User!.Id) is { } retryAfter) throw ApiErrors.TooMany(retryAfter, "Too much read aloud at once; try again in a minute.");
+            var voices = await CallAsync(() => VoiceListAsync(key, elevenLabs, cache, ct), own);
+            if (voices.Voices.All(v => v.Id != body.Voice)) throw ApiErrors.BadRequest(VoiceRefusedSentence);
+            await Charged(async () => { await usage.CheckCharactersAsync(caller.User!.Id, ct); return 0; });
+            var (response, cost) = await CallAsync(() => elevenLabs.SpeakAsync(key, body.Voice, text, body.Language, ct), own);
+            using (response) audio = await response.Content.ReadAsByteArrayAsync(ct);
+            await usage.AddCharactersAsync(caller.User!.Id, cost, ct);
+            cache.Set(name, audio, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = SamplesKept, Size = null });
+        }
+
+        http.Response.StatusCode = StatusCodes.Status200OK;
+        http.Response.ContentType = "application/x-ndjson";
+        await http.Response.Body.WriteAsync(audio, ct);
+    }
+
     private static async Task<Ok<VoicesView>> VoicesAsync(
         RequestCaller caller, VoiceKeys keys, ElevenLabs elevenLabs, IMemoryCache cache, IOptions<KumbuOptions> options, CancellationToken ct)
     {
@@ -150,7 +200,7 @@ public static class VoiceApi
     /// <summary>The key's filtered voices, kept for ten minutes per key (by a hash, never the key itself).</summary>
     private static async Task<VoiceList> VoiceListAsync(string key, ElevenLabs elevenLabs, IMemoryCache cache, CancellationToken ct)
     {
-        var name = "voice-voices:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
+        var name = "voice-voices:" + KeyHash(key);
         if (cache.TryGetValue(name, out VoiceList? kept) && kept is not null) return kept;
         var list = await elevenLabs.VoicesAsync(key, ct);
         cache.Set(name, list, VoicesKept);
@@ -228,6 +278,8 @@ public static class VoiceApi
         { ValueKind: JsonValueKind.Number } when value.TryGetInt64(out var n) && n >= 0 => n,
         _ => throw ApiErrors.BadRequest($"'{name}' is \"default\", \"unlimited\" or a number, 0 or more."),
     };
+
+    private static string KeyHash(string key) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
 
     /// <summary>The key in force for the caller: the operator's, else their own; 409 without one.</summary>
     private static async Task<(string Key, bool Own)> KeyAsync(RequestCaller caller, VoiceKeys keys, VoiceOptions voice, CancellationToken ct)

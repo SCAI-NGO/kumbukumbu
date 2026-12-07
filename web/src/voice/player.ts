@@ -71,11 +71,16 @@ export class Player {
    * server's refusal as an `HttpError` (a spent quota is 429 with the code `voice-quota`), or an `AbortError` once closed.
    */
   async enqueue(text: string, voice: string, language: string | undefined): Promise<Scheduled> {
-    const { data, error, response } = await api.POST("/api/voice/speech", {
-      body: { text, voice, language },
-      parseAs: "stream",
-      signal: this.abort.signal,
-    });
+    return this.play(await api.POST("/api/voice/speech", { body: { text, voice, language }, parseAs: "stream", signal: this.abort.signal }));
+  }
+
+  /** A voice's sample sentence in `language`, one of the interface's: listening before choosing. The server makes each
+   * voice's sample once a day per language, so listening again costs nothing. */
+  async sample(voice: string, language: string): Promise<Scheduled> {
+    return this.play(await api.POST("/api/voice/sample", { body: { voice, language }, parseAs: "stream", signal: this.abort.signal }));
+  }
+
+  private async play({ data, error, response }: { data?: ReadableStream<Uint8Array> | null; error?: unknown; response: Response }): Promise<Scheduled> {
     if (!response.ok || !data) {
       const body = error as { error?: string; code?: string } | undefined;
       throw new HttpError(response.status, body?.error ?? "", undefined, body?.code);

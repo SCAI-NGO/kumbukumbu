@@ -314,6 +314,27 @@ public sealed class VoiceApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_sample_is_made_once_per_voice_and_language_and_charged_once()
+    {
+        var api = Operator();
+        var anna = await RestClient.NewAsync(api);
+        var bert = await RestClient.NewAsync(api);
+
+        using var first = await anna.SendAsync(HttpMethod.Post, "/api/voice/sample", new { voice = "premade1", language = "de" });
+        using var again = await bert.SendAsync(HttpMethod.Post, "/api/voice/sample", new { voice = "premade1", language = "de" });
+        using var juvenile = await anna.SendAsync(HttpMethod.Post, "/api/voice/sample", new { voice = "kid1", language = "de" });
+        using var unknownLanguage = await anna.SendAsync(HttpMethod.Post, "/api/voice/sample", new { voice = "premade1", language = "xx" });
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(await first.Content.ReadAsStringAsync(Ct), await again.Content.ReadAsStringAsync(Ct));
+        Assert.Single(_elevenLabs.Requests, r => r.Url.Contains("/text-to-speech/", StringComparison.Ordinal));
+        Assert.Equal(HttpStatusCode.BadRequest, juvenile.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, unknownLanguage.StatusCode);
+        Assert.Equal(40, (await RestClient.JsonAsync(await anna.GetAsync("/api/voice")))["usage"]!["characters"]!.GetValue<long>());
+        Assert.Equal(0, (await RestClient.JsonAsync(await bert.GetAsync("/api/voice")))["usage"]!["characters"]!.GetValue<long>());
+    }
+
+    [Fact]
     public async Task Without_its_voice_list_nothing_is_read()
     {
         var user = await RestClient.NewAsync(Operator());
