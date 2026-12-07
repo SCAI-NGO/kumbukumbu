@@ -131,7 +131,7 @@ describe("attachments in the tree", () => {
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
     await userEvent.click(within(drawer()).getByRole("button", { name: "Actions for report.pdf" }));
     const items = screen.getAllByRole("menuitem").map(menuText);
-    expect(items[0]).toBe("Copy file path");
+    expect(items.slice(0, 2)).toEqual(["Copy", "Copy file path"]);
     expect(items).not.toContain("Copy wiki link");
     expect(items).not.toContain("Copy markdown link");
     await userEvent.click(screen.getByRole("menuitem", { name: "Copy file path" }));
@@ -155,7 +155,7 @@ describe("attachments in the tree", () => {
     });
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
     await userEvent.click(within(drawer()).getByRole("button", { name: "Actions for plan" }));
-    expect(screen.getAllByRole("menuitem").map(menuText)).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path"]);
+    expect(screen.getAllByRole("menuitem").map(menuText)).toEqual(["Open graph…", "Copy", "Copy wiki link", "Copy markdown link", "Copy file path"]);
     await userEvent.click(screen.getByRole("menuitem", { name: "Copy markdown link" }));
     expect(writeText).toHaveBeenCalledWith("[plan](/plan.md)");
   });
