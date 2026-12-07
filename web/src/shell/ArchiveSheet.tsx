@@ -8,7 +8,7 @@ import { useArchive, useArchivedFiles, useDeleteArchived, useRestoreArchived, ty
 import { errorText } from "../api/error-text";
 import { storageText } from "../api/storage";
 import { crumbOf, fileKindOf, folderOf, isAttachment, titleOf, viewUrl, type FileKind, type LightboxState } from "../api/paths";
-import { fileKindIcon } from "../components/fileKindIcon";
+import { fileIcon } from "../components/fileKindIcon";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { Sheet, timeText } from "../components/Sheet";
 import { useDialog } from "../hooks/useDialog";
@@ -125,7 +125,7 @@ function ArchiveRow({
   const [expanded, setExpanded] = useState(false);
   const files = useArchivedFiles(item.path, item.folder && expanded);
   const kind = kindOf(item);
-  const Icon = fileKindIcon[kind];
+  const Icon = fileIcon(item.path, kind);
   const name = shownName(item);
   const id = useId();
   return (
@@ -185,7 +185,7 @@ function ArchiveRow({
           {files.data && files.data.length > 0 && (
             <ul aria-label={t("shell.archive.filesIn", { name })} className="flex flex-col gap-1">
               {files.data.map((path) => {
-                const FileIcon = fileKindIcon[fileKindOf(path)];
+                const FileIcon = fileIcon(path, fileKindOf(path));
                 // Its place inside the archived folder: "Manual / images".
                 const inner = folderOf(path).slice(item.path.length + 1).split("/").filter(Boolean).join(" / ");
                 return (
