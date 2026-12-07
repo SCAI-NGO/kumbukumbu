@@ -317,7 +317,7 @@ describe("folders of a vault shared with the user", () => {
     // Copy file path alone: reading is enough for it.
     for (const name of ["A", "B", "Drafts"]) {
       await userEvent.click(within(drawer()).getByRole("button", { name: `Actions for ${name}` }));
-      expect(screen.getAllByRole("menuitem").map(menuText)).toEqual(["Copy file path"]);
+      expect(screen.getAllByRole("menuitem").map(menuText)).toEqual(["Copy", "Copy file path"]);
       await userEvent.keyboard("{Escape}");
     }
     await userEvent.keyboard("{Escape}");
@@ -326,8 +326,8 @@ describe("folders of a vault shared with the user", () => {
   });
 
   it.each([
-    ["write", ["New note here", "New note from template…", "New folder…", "Upload here…", "Copy file path"]],
-    ["maintain", ["New note here", "New note from template…", "New folder…", "Upload here…", "Copy file path", "Rename or move…", "Move to trashempty"]],
+    ["write", ["New note here", "New note from template…", "New folder…", "Upload here…", "Copy", "Copy file path"]],
+    ["maintain", ["New note here", "New note from template…", "New folder…", "Upload here…", "Copy", "Copy file path", "Rename or move…", "Move to trashempty"]],
   ])("the board's folder moves or goes only from maintain (%s)", async (level, items) => {
     shared(level);
     root.folders.push(folder("/Work/Board"));
@@ -344,7 +344,7 @@ describe("folders of a vault shared with the user", () => {
     shared("write");
     root.folders.push(folder("/Work/Board"));
     await openDrawer();
-    expect(await menuOf("Board")).toEqual(["New note here", "New note from template…", "New folder…", "Upload here…", "Take photo", "Copy file path"]);
+    expect(await menuOf("Board")).toEqual(["New note here", "New note from template…", "New folder…", "Upload here…", "Take photo", "Copy", "Copy file path"]);
   });
 });
 

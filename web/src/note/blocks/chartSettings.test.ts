@@ -54,4 +54,42 @@ describe("a table's chart settings", () => {
     expect(writeChart(readChart(lines))).toEqual(lines);
     expect(readChart(["chart:", "  type: line", "  axis:", "    Temp: left"]).right).toBeUndefined();
   });
+
+  it("reads and writes limit lines, events and the table events come from", () => {
+    const lines = [
+      "chart:",
+      "  type: xy",
+      "  lines:",
+      "    690 °C target: 690",
+      '    Upper limit: "750 right"',
+      "  events:",
+      "    burner off: 120",
+      '    sensor swapped: "300..420"',
+      "  events from: ^runlog",
+    ];
+    const chart = readChart(lines);
+    expect(chart).toEqual({
+      type: "xy",
+      title: "",
+      x: null,
+      series: [],
+      lines: [
+        { label: "690 °C target", value: 690 },
+        { label: "Upper limit", value: 750, right: true },
+      ],
+      events: [
+        { label: "burner off", at: "120" },
+        { label: "sensor swapped", at: "300", until: "420" },
+      ],
+      eventsFrom: "runlog",
+    });
+    expect(readChart(writeChart(chart))).toEqual(chart);
+  });
+
+  it("leaves out a limit line that isn't a number and an event without a value", () => {
+    const chart = readChart(["chart:", "  type: line", "  lines:", "    a: high", "    b: -2.5", "  events:", '    c: ""', "  events from: nothing"]);
+    expect(chart.lines).toEqual([{ label: "b", value: -2.5 }]);
+    expect(chart.events).toBeUndefined();
+    expect(chart.eventsFrom).toBeUndefined();
+  });
 });

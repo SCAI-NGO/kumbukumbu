@@ -26,6 +26,8 @@ export type FromWorker =
   | { kind: "out"; stream: "stdout" | "stderr"; text: string }
   /** A table cut to the bounds; `total` and `totalColumns` count the rows and columns of the whole frame. */
   | { kind: "table"; frame: Frame; total: number; totalColumns: number }
+  /** `kumbu.chart()`: the frame it draws (up to 100,000 rows; `total` counts them all) and its settings as Python sent them. */
+  | { kind: "chart"; frame: Frame; total: number; chart: unknown }
   | { kind: "value"; text: string }
   | { kind: "figure"; png: ArrayBuffer; alt: string }
   | { kind: "error"; traceback: string }
