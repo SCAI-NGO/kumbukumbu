@@ -294,6 +294,18 @@ export default {
     withdraw: "Ritirare il link? Chi lo possiede non potrà più leggere la nota.",
     keep: "Mantieni",
   },
+  tableView: {
+    filterRows: "Filtra le righe",
+    filter: "Filtra",
+    filterColumn: "Filtra “{{column}}”: testo o un confronto come >= 690",
+    sortBy: "Ordina per “{{column}}”",
+    sortedUp: "Ordinato per “{{column}}”, crescente: ordina in modo decrescente",
+    sortedDown: "Ordinato per “{{column}}”, decrescente: torna all’ordine della nota",
+    shown_one: "{{shown}} di {{total}} riga",
+    shown_many: "{{shown}} di {{total}} righe",
+    shown_other: "{{shown}} di {{total}} righe",
+    clearFilters: "Cancella i filtri",
+  },
   readActions: {
     copySection: "Copia la sezione ‘{{name}}’",
     copyLink: "Copia il link a ‘{{name}}’",

@@ -286,6 +286,17 @@ export default {
     withdraw: "Да се оттегли ли връзката? Който я има, вече няма да може да чете бележката.",
     keep: "Запазване",
   },
+  tableView: {
+    filterRows: "Филтриране на редовете",
+    filter: "Филтър",
+    filterColumn: "Филтриране на „{{column}}“: текст или сравнение като >= 690",
+    sortBy: "Сортиране по „{{column}}“",
+    sortedUp: "Сортирано по „{{column}}“ във възходящ ред: сортиране в низходящ ред",
+    sortedDown: "Сортирано по „{{column}}“ в низходящ ред: обратно към реда на бележката",
+    shown_one: "{{shown}} от {{total}} ред",
+    shown_other: "{{shown}} от {{total}} реда",
+    clearFilters: "Изчистване на филтрите",
+  },
   readActions: {
     copySection: "Копиране на раздела „{{name}}“",
     copyLink: "Копиране на връзка към „{{name}}“",

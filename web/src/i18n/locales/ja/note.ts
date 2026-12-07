@@ -286,6 +286,17 @@ export default {
     withdraw: "リンクを取り消しますか？リンクを持っている人はノートを読めなくなります。",
     keep: "残す",
   },
+  tableView: {
+    filterRows: "行を絞り込む",
+    filter: "絞り込み",
+    filterColumn: "「{{column}}」で絞り込む：テキスト、または >= 690 のような比較",
+    sortBy: "「{{column}}」で並べ替え",
+    sortedUp: "「{{column}}」の昇順：降順にする",
+    sortedDown: "「{{column}}」の降順：ノートの順に戻す",
+    shown_one: "{{total}} 行中 {{shown}} 行",
+    shown_other: "{{total}} 行中 {{shown}} 行",
+    clearFilters: "絞り込みを解除",
+  },
   readActions: {
     copySection: "セクション「{{name}}」をコピー",
     copyLink: "「{{name}}」へのリンクをコピー",
