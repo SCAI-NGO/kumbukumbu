@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { chartBlock, chartComment, embeddedChart, embedTarget, newBlockId, ownChart } from "./chartBlock";
-import { plotOf } from "./chartData";
+import { chartBlock, chartComment, embeddedChart, embedTarget, newBlockId, ownChart, csvTable, eventRowsOf } from "./chartBlock";
+import { guessCsvChart, plotOf } from "./chartData";
 import { parseTable } from "./tableModel";
 
 const note = [
@@ -120,5 +120,39 @@ describe("newBlockId", () => {
     const id = newBlockId("x ^aaaaaa\n", () => ids[n++]);
     expect(id).toBe("bbbbbb");
     expect(newBlockId("")).toMatch(/^[a-z0-9]{6}$/);
+  });
+});
+
+describe("events from a table (ADR 0111)", () => {
+  it("reads the body of the table with that id", () => {
+    const content = "| t | label | until |\n|---|---|---|\n| 120 | burner off | |\n| 150 | swap | 180 |\n\n^runlog\n";
+    expect(eventRowsOf(content, "runlog")).toEqual([["120", "burner off", ""], ["150", "swap", "180"]]);
+    expect(eventRowsOf(content, "nope")).toEqual([]);
+    expect(eventRowsOf(content, undefined)).toEqual([]);
+  });
+});
+
+describe("a CSV file as a chart's table (ADR 0112)", () => {
+  it("reads every record, the first as the header", () => {
+    const rows = Array.from({ length: 2000 }, (_, i) => `${i},${i * 2}`).join("\n");
+    const t = csvTable(`time [s],T [°C]\n${rows}`, "run.csv")!;
+    expect(t.rows.length).toBe(2001);
+    expect(t.rows[0].cells).toEqual(["time [s]", "T [°C]"]);
+    expect(plotOf(guessCsvChart(t))).toMatchObject({ type: "xy", x: { name: "time", unit: "s" } });
+  });
+
+  it("reads decimal commas in a semicolon file, and leaves a column of words alone", () => {
+    const t = csvTable("Zeit;T;Ort\n2026-11-29 10:00:00;12,5;Wien, Hof\n2026-11-29 10:01:00;-3,25;Graz", "run.csv")!;
+    expect(t.rows.slice(1).map((r) => r.cells)).toEqual([
+      ["2026-11-29 10:00:00", "12.5", "Wien, Hof"],
+      ["2026-11-29 10:01:00", "-3.25", "Graz"],
+    ]);
+    const plot = plotOf(t);
+    expect(plot.type).toBe("xy");
+    expect(plot.type === "xy" && plot.series[0].points[0]).toEqual([Date.UTC(2026, 10, 29, 10), 12.5]);
+  });
+
+  it("is null for an empty file", () => {
+    expect(csvTable("", "a.csv")).toBeNull();
   });
 });

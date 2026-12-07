@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { describe, expect, it } from "vitest";
+import { remarkChartComments } from "../note/blocks/chartBlock";
 import { remarkPythonOutput } from "./remarkPythonOutput";
 
 const html = (source: string) => renderToStaticMarkup(createElement(Markdown, { remarkPlugins: [remarkGfm, remarkPythonOutput] }, source));
@@ -41,5 +42,16 @@ describe("remarkPythonOutput", () => {
   it("finds the block in a quote and a list item", () => {
     expect(html("> ```python\n> 1\n> ```\n>\n> ```output\n> 1\n> ```\n>\n> <!-- end of output -->\n")).toContain("data-python-output");
     expect(html("- ```python\n  1\n  ```\n\n  ```output\n  1\n  ```\n\n  <!-- end of output -->\n")).toContain("data-python-output");
+  });
+});
+
+describe("a kept chart (ADR 0113)", () => {
+  it("frames the chart's table, its block id and its chart block as the block's output", () => {
+    const chartKept = "```output\n```\n\n| t | T |\n| --- | --- |\n| 0 | 1 |\n\n^abc123\n\n<!-- kumbu:chart\ntype: xy\n-->\n![[N#^abc123]]\n\n<!-- end of output -->";
+    const out = renderToStaticMarkup(
+      createElement(Markdown, { remarkPlugins: [remarkGfm, remarkChartComments, remarkPythonOutput] }, `\`\`\`python\n1\n\`\`\`\n\n${chartKept}\n\nAfter\n`),
+    );
+    expect(out).toMatch(/<div data-python-output="">.*<table>.*<p>\^abc123<\/p>.*<p data-chart="\[&quot;type: xy&quot;\]">!\[\[N#\^abc123\]\]<\/p><\/div>\n<p>After<\/p>/s);
+    expect(out).not.toContain("end of output");
   });
 });

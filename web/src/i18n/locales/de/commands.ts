@@ -10,6 +10,7 @@ export default {
     photo: "Foto aufnehmen",
     manuscript: "Als Manuskript zusammenstellen…",
     trash: "In den Papierkorb",
+    paste: "Hier einfügen",
   },
   note: {
     "open-beside": "Daneben öffnen",
@@ -37,6 +38,7 @@ export default {
     publish: "Veröffentlichen…",
   },
   file: {
+    copy: "Kopieren",
     "copy-path": "Dateipfad kopieren",
     rename: "Umbenennen oder verschieben…",
     trash: "In den Papierkorb",

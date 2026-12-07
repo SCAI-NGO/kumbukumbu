@@ -14,7 +14,8 @@ import { fileKindIcon } from "../components/fileKindIcon";
 import { download } from "../data/exportUrl";
 import { useErrorTextFor } from "../discreet/errorText";
 import { i18n } from "../i18n/i18n";
-import ChartEmbed from "./blocks/ChartEmbed";
+import ChartEmbed, { CsvChartEmbed } from "./blocks/ChartEmbed";
+import { isCsvPath } from "../attachments/csvPreview";
 import { remarkChartComments, remarkChartEmbeds } from "./blocks/chartBlock";
 import { rehypeTableFoot, remarkTableFormats } from "./blocks/remarkTableFormats";
 import TableSourceLine from "./blocks/TableSourceLine";
@@ -396,6 +397,14 @@ function WikiLink({ index, embed, chart, children }: { index: number; embed: unk
     return (
       <RenderBoundary fallback={<BlockFailed />} retry={link.raw}>
         <ChartEmbed path={link.path} block={subpathBlock(link.raw)} settings={chart} own={link.path === path} />
+      </RenderBoundary>
+    );
+  }
+  // A chart of a CSV file (ADR 0112), drawn from the file.
+  if (!checkpointLink && embed === "block" && typeof chart === "string" && link?.kind === "attachment" && link.path && isCsvPath(link.path) && path) {
+    return (
+      <RenderBoundary fallback={<BlockFailed />} retry={link.raw}>
+        <CsvChartEmbed path={link.path} settings={chart} note={path} />
       </RenderBoundary>
     );
   }

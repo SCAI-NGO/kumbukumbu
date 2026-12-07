@@ -7,6 +7,7 @@ export default {
     photo: "Take photo",
     manuscript: "Compile as manuscript…",
     trash: "Move to trash",
+    paste: "Paste here",
   },
   note: {
     "open-beside": "Open beside",
@@ -34,6 +35,7 @@ export default {
     publish: "Publish…",
   },
   file: {
+    copy: "Copy",
     "copy-path": "Copy file path",
     rename: "Rename or move…",
     trash: "Move to trash",

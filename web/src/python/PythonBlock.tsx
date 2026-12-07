@@ -9,6 +9,7 @@ import { useNoteQuery } from "../queries/noteQuery";
 import { frontmatterOf } from "./bridge";
 import { PythonBar, Unavailable, useUnavailable, type BarControl, type Phase, type RunEnd } from "./PythonBar";
 import { PythonOutput, useOutput, type OutputItem } from "./PythonOutput";
+import type { Table } from "../note/blocks/tableModel";
 import { registerBlock } from "./runAll";
 
 type Highlight = (typeof import("./highlight"))["highlightPython"];
@@ -58,6 +59,7 @@ export default function PythonBlock({
   canWrite,
   kept: keptBelow = false,
   onKeep,
+  onInsert,
 }: {
   code: string;
   notePath: string;
@@ -67,6 +69,8 @@ export default function PythonBlock({
   kept?: boolean;
   /** Keeps the output of the run that ended at `ran` in the note; says in a sentence how it came out. */
   onKeep?(items: OutputItem[], ran: Date | undefined): Promise<string | void> | void;
+  /** Writes a table of the output right below the block (ADR 0113); says in a sentence how it came out. */
+  onInsert?(table: Table): Promise<string>;
 }) {
   const { t } = useTranslation();
   const unavailable = useUnavailable();
@@ -141,7 +145,7 @@ export default function PythonBlock({
       {pre}
       {output.items.length > 0 && (
         <div className="border-t border-line">
-          <PythonOutput items={output.items} />
+          <PythonOutput items={output.items} actions={{ notePath, ...(canWrite && onInsert ? { onInsert } : {}) }} />
           {phase === "idle" && (
             <div className="flex flex-wrap gap-2 px-2 pb-2">
               {canWrite && (

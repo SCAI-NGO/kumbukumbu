@@ -10,6 +10,7 @@ export default {
     photo: "写真を撮る",
     manuscript: "原稿としてまとめる…",
     trash: "ゴミ箱に移動",
+    paste: "ここに貼り付け",
   },
   note: {
     "open-beside": "横に開く",
@@ -37,6 +38,7 @@ export default {
     publish: "公開…",
   },
   file: {
+    copy: "コピー",
     "copy-path": "ファイルパスをコピー",
     rename: "名前の変更または移動…",
     trash: "ゴミ箱に移動",
