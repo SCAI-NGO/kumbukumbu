@@ -86,7 +86,7 @@ export default function QueryEmbed(props: {
             <Fragment key={a.name}>
               {i > 0 && <span aria-hidden className="px-0.5 text-dim">·</span>}
               {a.source === "this note" && props.onJump ? (
-                <button type="button" onClick={() => props.onJump!(a.name)} title={t("queries.embed.editInNote")} className="inline-flex items-baseline gap-1.5 rounded-[4px] focus-visible:outline-2 focus-visible:outline-accent">
+                <button type="button" data-print="keep" onClick={() => props.onJump!(a.name)} title={t("queries.embed.editInNote")} className="inline-flex items-baseline gap-1.5 rounded-[4px] focus-visible:outline-2 focus-visible:outline-accent">
                   <code className="font-mono text-text-body">{a.name}</code>
                   <span className={a.value === "" ? "text-dim italic" : "text-text"}>{a.value === "" ? t("queries.embed.empty") : a.value}</span>
                   <span className="underline decoration-dim underline-offset-[3px]">{t("queries.embed.thisNote")}</span>

@@ -718,3 +718,114 @@ html {
 .tok-invalid {
   color: var(--warning);
 }
+
+/* Print, and Save as PDF through the browser's print dialog (ADR 0094, print/printing.ts). Always light, on white paper,
+   whatever the scheme on screen: ink is for text, not for backgrounds. */
+@media print {
+  :root:root {
+    color-scheme: light;
+    --bg: #ffffff;
+    --surface: #f6f6f7;
+    --surface-2: #ececef;
+    --line: #d4d4d8;
+    --text: #18181b;
+    --text-body: #27272a;
+    --muted: #52525b;
+    --dim: #63636b;
+    --accent: #8839ef;
+    --accent-text: #6b21c8;
+    --on-accent: #ffffff;
+    --warning: #a64107;
+    --success: #2d701e;
+    --discreet: #643b00;
+    --discreet-line: #a05800;
+    --discreet-soft: color-mix(in srgb, #643b00 14%, transparent);
+    --highlight: #fbe68f;
+    --flag-red: #d20f39;
+    --flag-green: #3a9027;
+    --flag-blue: #1e66f5;
+    --flag-purple: #8839ef;
+    --flag-yellow: #ae6f17;
+    --code-keyword: #7d34dc;
+    --code-string: #2d701e;
+    --code-number: #885712;
+    --code-name: #1a59d5;
+    /* About 10.5 pt: a page is read closer than a screen. */
+    --reader-size: 0.875rem;
+    print-color-adjust: exact;
+  }
+
+  @page {
+    margin: 1.6cm 1.5cm 1.8cm;
+    @top-center {
+      font: 0.5625rem / 1 "IBM Plex Sans", system-ui, sans-serif;
+      color: #63636b;
+    }
+    @bottom-center {
+      font: 0.5625rem / 1 "IBM Plex Sans", system-ui, sans-serif;
+      color: #63636b;
+    }
+  }
+
+  /* With a note marked to print, nothing else of the page: not the tree, the bars, the side panel, the other pane, nor
+     a dialog. The elements around the note give up their own heights and scrolling, so that it runs over the pages. */
+  body:has([data-print-root]) :not(:has([data-print-root]), [data-print-root], [data-print-root] *) {
+    display: none !important;
+  }
+  :root:has([data-print-root]),
+  body:has([data-print-root]),
+  body:has([data-print-root]) :has([data-print-root]),
+  [data-print-root] {
+    display: block !important;
+    position: static !important;
+    overflow: visible !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    transform: none !important;
+  }
+
+  /* The note's controls: buttons, fields and menus do nothing on paper. A button whose words are the note's (a task's
+     box, a link to a note still to write, a column's name) says so with data-print="keep". */
+  [data-print-root] :is(button:not([role="checkbox"], [data-print="keep"]), input, select, textarea) {
+    display: none !important;
+  }
+  [data-print-root] [data-print="keep"] {
+    background: none !important;
+  }
+  /* The room kept at a heading's and a table's right for their buttons. */
+  [data-print-root] [class~="group/actions"] {
+    padding-right: 0 !important;
+  }
+  [data-print-root] .overflow-x-auto {
+    overflow: visible !important;
+  }
+  [data-print-root] img {
+    max-width: 100% !important;
+  }
+  [data-print-root] :is(td, th) {
+    overflow-wrap: anywhere;
+  }
+
+  /* Page breaks: a heading stays with what follows it; a row, a picture, a diagram, a chart, a code block, a callout or
+     an embed is not cut where it fits on a page; a table's head repeats on every page it runs over. */
+  [data-print-root] :is(h1, h2, h3, h4, h5, h6) {
+    break-after: avoid;
+    break-inside: avoid;
+  }
+  [data-print-root] :is(tr, img, svg, figure, pre, blockquote, aside, details, li, .k-embed, [data-python-block], .katex-display) {
+    break-inside: avoid;
+  }
+  [data-print-root] thead {
+    display: table-header-group;
+  }
+  [data-print-root] p {
+    orphans: 3;
+    widows: 3;
+  }
+}

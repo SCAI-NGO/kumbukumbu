@@ -444,6 +444,14 @@ describe("formulas in the table editor (table formulas spec §6, §7)", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Formula of column C, for every row");
   });
 
+  it("says where formulas and summaries are kept while the table has one, and nothing for a plain table", async () => {
+    open(sheet);
+    expect(screen.getByRole("status")).toHaveTextContent("formulas and summaries in the settings comment above the table");
+    cleanup();
+    open();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("changes the formula for every row as one step of Undo", async () => {
     const { last } = open(sheet);
     await userEvent.type(cell("C3"), " + 1");

@@ -76,6 +76,7 @@ export function CellView(props: { cell: Cell; errorOpen?: boolean; onToggleError
           type="button"
           aria-expanded={props.errorOpen ?? false}
           aria-label={t("queries.format.error", { message: cell.message })}
+          data-print="keep"
           onClick={props.onToggleError}
           className="inline-flex min-h-8 items-center gap-1 rounded-[6px] text-warning focus-visible:outline-2 focus-visible:outline-accent"
         >
@@ -127,6 +128,7 @@ function ObjectCell({ cell }: { cell: Extract<Cell, { t: "object" }> }) {
       type="button"
       aria-expanded={open}
       aria-label={open ? undefined : t("queries.cells.object", { count: cell.v.length, n: cell.v.length })}
+      data-print="keep"
       onClick={() => setOpen((o) => !o)}
       className="rounded-[4px] text-left font-mono text-[0.9em] text-text-body focus-visible:outline-2 focus-visible:outline-accent"
     >

@@ -156,6 +156,7 @@ export default {
     custom: "Personnalisée…",
     formulaHint: "Formule de la colonne {{column}}, pour chaque ligne",
     formulaHintError: "Formule de la colonne {{column}}, pour chaque ligne. {{error}}",
+    whereKept: "Les valeurs sont enregistrées dans les cellules ; les formules et les synthèses dans le commentaire de réglages au-dessus du tableau (<!-- kumbu:table -->).",
     savedAs: "Enregistré sous {{file}}.",
     savedAsWith: "Enregistré sous {{file}}. {{values}}",
     extras_one: "{{n}} cellule au-delà de l’en-tête est retirée des lignes que vous modifiez.",

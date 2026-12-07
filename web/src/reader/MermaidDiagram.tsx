@@ -25,13 +25,14 @@ const drawClass = "min-h-12 rounded-[8px] px-3 text-[0.875rem] text-muted hover:
  * inside a link: a blob SVG opened on its own would be a document on the page's origin, while a page can't open a
  * `data:` URL as a document, and one opened by hand from the address bar has an origin of its own. A large diagram
  * waits for Draw diagram, as does one the note leaves no place among those drawing by themselves (`auto`); the largest
- * are not drawn here.
+ * are not drawn here. While the page is `printing`, every diagram it may draw is drawn, light.
  */
-export default function MermaidDiagram({ source, dark, auto = true }: { source: string; dark: boolean; auto?: boolean }) {
+export default function MermaidDiagram({ source, dark: onScreen, auto = true, printing = false }: { source: string; dark: boolean; auto?: boolean; printing?: boolean }) {
   const { t } = useTranslation();
   const how = useMemo(() => drawing(source), [source]);
   const [asked, setAsked] = useState(false);
-  const draws = how !== "never" && (asked || (auto && how === "itself"));
+  const draws = how !== "never" && (asked || printing || (auto && how === "itself"));
+  const dark = onScreen && !printing;
   const [state, setState] = useState<State>({ kind: "drawing" });
   const [open, setOpen] = useState(false);
   const [wide, setWide] = useState(false);
@@ -101,7 +102,7 @@ export default function MermaidDiagram({ source, dark, auto = true }: { source: 
       </div>
     );
   }
-  if (state.kind === "drawing") return <p className="my-3 text-[0.875rem] text-muted">{t("reader.diagram.drawing")}</p>;
+  if (state.kind === "drawing") return <p data-print-pending="" className="my-3 text-[0.875rem] text-muted">{t("reader.diagram.drawing")}</p>;
   if (state.kind === "failed" || state.kind === "unavailable") {
     return (
       <div className="my-3">
