@@ -3,6 +3,8 @@ using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
 using Kumbu.Core.Sh;
 using Kumbu.Core.Tags;
+using Kumbu.Server.Auth;
+using Kumbu.Server.Metrics;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Kumbu.Server.Api;
@@ -13,7 +15,36 @@ public sealed record TagCountView(string Tag, int Count);
 /// <summary>A line where a tag stands, 1-based; <c>tag</c> as written there (a nested one for a parent asked for).</summary>
 public sealed record TagLineView(string Path, int Line, string Text, string Tag);
 
-/// <summary>Tags for the web app, read as <c>tags</c> in <c>sh</c> reads them: from the notes, nothing stored.</summary>
+/// <summary>A rename of the tag <c>from</c> (and every tag nested below it) to <c>to</c> below <c>path</c> (a vault, a
+/// folder or a note).</summary>
+public sealed record TagRenameRequest(string Path, string From, string To);
+
+/// <summary>The apply of a rename preview's <c>plan</c>, with the call the preview was made for.</summary>
+public sealed record TagRenameApplyRequest(string Path, string From, string To, string Plan);
+
+/// <summary>A line the rename changes, 1-based; <c>after</c> null where the line goes (a frontmatter list item a merge
+/// makes twice). Of a long line a window around the change, "…" where it is cut.</summary>
+public sealed record TagRenameLineView(int Line, string Before, string? After);
+
+public sealed record TagRenameNoteView(string Path, string Version, IReadOnlyList<TagRenameLineView> Lines);
+
+/// <summary>A note carrying the tag that the rename leaves as it is: <c>reason</c> <c>structural</c> (the board's
+/// Board.md, which needs maintain) or <c>frontmatter</c> (its tags written in a way the rename can't safely rewrite).</summary>
+public sealed record TagLeftOutView(string Path, string Reason);
+
+/// <summary>The changed lines by note, <c>total</c> the tags renamed; <c>plan</c> null when nothing changes.</summary>
+public sealed record TagRenamePreviewView(IReadOnlyList<TagRenameNoteView> Notes, int Total, IReadOnlyList<TagLeftOutView> LeftOut, string? Plan);
+
+public sealed record TagRenamedNoteView(string Path, string Version);
+
+public sealed record TagRenamedView(int Renamed, IReadOnlyList<TagRenamedNoteView> Versions);
+
+/// <summary>The 409 of an apply: <c>changed</c> names the notes that changed since the preview.</summary>
+public sealed record TagRenameConflictView(string Error, IReadOnlyList<string> Changed);
+
+/// <summary>Tags for the web app, read as <c>tags</c> in <c>sh</c> reads them: from the notes, nothing stored. Rename tag…
+/// (teamwork design §3) is the web app's own feature, sessions only, and like find and replace takes one of the places
+/// of the calls that cost seconds of CPU (<see cref="HeavyCallGate"/>).</summary>
 public static class TagApi
 {
     public static void MapTagApi(this IEndpointRouteBuilder app)
@@ -21,7 +52,46 @@ public static class TagApi
         var api = app.MapGroup("/api/tags").AddEndpointFilter(ApiErrors.Filter);
         api.MapGet("", ListAsync).Errors(400, 401, 404, 503);
         api.MapGet("notes", NotesAsync).Errors(400, 401, 404, 503);
+        api.MapPost("rename/preview", RenamePreviewAsync).WithMetadata(SessionOnlyMetadata.Instance).Errors(400, 401, 403, 404, 503);
+        api.MapPost("rename", RenameAsync).WithMetadata(SessionOnlyMetadata.Instance).Errors(400, 401, 403, 404, 503)
+            .Produces<TagRenameConflictView>(StatusCodes.Status409Conflict);
     }
+
+    private static async Task<Ok<TagRenamePreviewView>> RenamePreviewAsync(
+        TagRenameRequest body, TagRenamer renamer, HeavyCallGate gate, RequestCaller caller, CancellationToken ct)
+    {
+        using var place = await gate.StartAsync(caller.User?.Id ?? "", ct);
+        var (preview, error) = await renamer.PreviewAsync(body.Path, body.From, body.To, ct);
+        if (preview is null) throw Refusal(error!);
+        return TypedResults.Ok(new TagRenamePreviewView(
+            [.. preview.Notes.Select(n => new TagRenameNoteView(n.Path, n.Version, [.. n.Lines.Select(l => new TagRenameLineView(l.Line, l.Before, l.After))]))],
+            preview.Total, [.. preview.LeftOut.Select(l => new TagLeftOutView(l.Path, l.Reason))], preview.Plan));
+    }
+
+    private static async Task<Results<Ok<TagRenamedView>, JsonHttpResult<TagRenameConflictView>>> RenameAsync(
+        TagRenameApplyRequest body, TagRenamer renamer, HeavyCallGate gate, RequestCaller caller, CancellationToken ct)
+    {
+        using var place = await gate.StartAsync(caller.User?.Id ?? "", ct);
+        var (result, error, changed) = await renamer.ApplyAsync(body.Path, body.From, body.To, body.Plan, ct);
+        if (changed.Count > 0)
+        {
+            KumbuMetrics.WriteConflict(KumbuMetrics.WriteVia.Api);
+            return TypedResults.Json(new TagRenameConflictView(Sentence(error!), changed), statusCode: StatusCodes.Status409Conflict);
+        }
+
+        if (result is null) throw Refusal(error!);
+        return TypedResults.Ok(new TagRenamedView(result.Renamed, [.. result.Versions.Select(v => new TagRenamedNoteView(v.Path, v.Token))]));
+    }
+
+    /// <summary>The engine's refusal as its status: a refused right 403 with its code, a path that isn't there 404, the rest 400.</summary>
+    private static ApiException Refusal(ShellResult error) =>
+        error.Code is not null ? NoteApi.Refused(error)
+        : error.Output.EndsWith("No such file or directory", StringComparison.Ordinal) ? ApiErrors.NotFound(Sentence(error))
+        : ApiErrors.BadRequest(Sentence(error));
+
+    private const string Prefix = "tags rename: ";
+
+    private static string Sentence(ShellResult error) => error.Output.StartsWith(Prefix, StringComparison.Ordinal) ? error.Output[Prefix.Length..] : error.Output;
 
     /// <summary>The tags of the notes below <c>path</c> (a vault, folder or note; default every vault the caller
     /// reads), most notes first.</summary>
