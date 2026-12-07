@@ -54,6 +54,24 @@ describe("a view's chart in the base", () => {
     expect(viewChart(written, "Plain")).toEqual({ index: 1, chart });
     expect(chartOf(chartTable({ columns: ["when", "kg"] }, [], chart))).toEqual(chart);
   });
+
+  it("keeps a pie's rotation with the view's chart", () => {
+    const chart = { type: "pie" as const, title: "", x: "when", series: [["kg", ""]] as [string, string][], rotation: 120 };
+    const written = withViewChart(yaml, 1, chart);
+    expect(written).toMatch(/rotation: 120/);
+    expect(viewChart(written, "Plain")).toEqual({ index: 1, chart });
+    expect(chartOf(chartTable({ columns: ["when", "kg"] }, [], chart))).toEqual(chart);
+  });
+
+  it("keeps the series on the right axis and its ends with the view's chart, and in the chart's table", () => {
+    const chart = { type: "line" as const, title: "", x: "when", series: [["kg", ""], ["fat", ""]] as [string, string][], right: ["fat"], y2: { min: 0 } };
+    const written = withViewChart(yaml, 1, chart);
+    expect(written).toMatch(/axis:\n\s+fat: right\n\s+y2:\n\s+min: 0/);
+    expect(viewChart(written, "Plain")).toEqual({ index: 1, chart });
+    const t = chartTable({ columns: ["when", "kg", "fat"] }, [], chart);
+    expect(t.columns.map((c) => c.axis)).toEqual([undefined, undefined, "right"]);
+    expect(chartOf(t)).toEqual(chart);
+  });
 });
 
 const run = { columns: ["file.name", "when", "kg"] };

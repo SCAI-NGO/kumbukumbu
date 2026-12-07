@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A query result as a chart (ADR 0063): the view's `chart` key, which names columns as the view's `order` does, read and
 // written through the surgical YAML; and the result's rows as the table the chart preview draws (ADR 0056).
-import { CHART_TYPES, colourOf, rangeOf, type ChartSettings } from "../note/blocks/chartSettings";
+import { CHART_TYPES, colourOf, rangeOf, rotationOf, type ChartSettings } from "../note/blocks/chartSettings";
 import type { Table } from "../note/blocks/tableModel";
 import type { QueryRun, RunRow } from "./contract";
 import { getIn, quoted, removeIn, setIn, type YamlValue } from "./edit/baseYaml";
@@ -28,8 +28,13 @@ function readChart(yaml: string, view: string): { index: number; chart: ChartSet
   const raw = record(getIn(yaml, ["views", index, "chart"]));
   if (!raw) return { index, chart: null };
   const series = record(raw.series);
-  const y = record(raw.y);
-  const range = y ? rangeOf(y.min, y.max) : undefined;
+  const range = (v: unknown) => {
+    const r = record(v);
+    return r ? rangeOf(r.min, r.max) : undefined;
+  };
+  const [y, y2] = [range(raw.y), range(raw.y2)];
+  const rotation = rotationOf(raw.rotation);
+  const right = Object.entries(record(raw.axis) ?? {}).flatMap(([name, side]) => (side === "right" ? [name] : []));
   return {
     index,
     chart: {
@@ -37,7 +42,10 @@ function readChart(yaml: string, view: string): { index: number; chart: ChartSet
       title: typeof raw.title === "string" ? raw.title : "",
       x: typeof raw.x === "string" && raw.x !== "" ? raw.x : null,
       series: series ? Object.entries(series).map(([name, colour]) => [name, colourOf(typeof colour === "string" ? colour : "")]) : [],
-      ...(range ? { y: range } : {}),
+      ...(y ? { y } : {}),
+      ...(right.length ? { right } : {}),
+      ...(y2 ? { y2 } : {}),
+      ...(rotation ? { rotation } : {}),
     },
   };
 }
@@ -51,6 +59,9 @@ export function withViewChart(yaml: string, index: number, chart: ChartSettings 
   if (chart.x !== null) value.x = chart.x;
   if (chart.series.length) value.series = Object.fromEntries(chart.series.map(([name, colour]) => [name, quoted(colour)]));
   if (chart.y) value.y = { ...chart.y };
+  if (chart.right?.length) value.axis = Object.fromEntries(chart.right.map((name) => [name, "right"]));
+  if (chart.y2) value.y2 = { ...chart.y2 };
+  if (chart.rotation) value.rotation = chart.rotation;
   return setIn(yaml, at, value);
 }
 
@@ -66,11 +77,12 @@ export function chartTable(run: Pick<QueryRun, "columns">, rows: readonly RunRow
   };
   return {
     settings: null,
-    chart: chart ? { type: chart.type, title: chart.title, ...(chart.y ? { y: chart.y } : {}) } : null,
+    chart: chart ? { type: chart.type, title: chart.title, ...(chart.y ? { y: chart.y } : {}), ...(chart.y2 ? { y2: chart.y2 } : {}), ...(chart.rotation ? { rotation: chart.rotation } : {}) } : null,
     rows: [line([...run.columns]), ...rows.map((r) => line(run.columns.map((_, c) => (r.cells[c] ? rawText(r.cells[c]!) : ""))))],
     columns: run.columns.map((name, c) => {
       const part = !chart ? undefined : chart.x === name ? "x" : chart.series.find(([n]) => n === name)?.[1];
-      return { origin: c, align: "none" as const, format: isDates(c) ? "date" : "", ...(part !== undefined ? { chart: part } : {}) };
+      const right = part !== undefined && part !== "x" && chart!.right?.includes(name);
+      return { origin: c, align: "none" as const, format: isDates(c) ? "date" : "", ...(part !== undefined ? { chart: part } : {}), ...(right ? { axis: "right" as const } : {}) };
     }),
     delimiter: null,
     lead: true,
@@ -85,5 +97,15 @@ export function chartOf(t: Table): ChartSettings | null {
   const names = t.rows[0].cells;
   const x = t.columns.findIndex((c) => c.chart === "x");
   const series = t.columns.flatMap((c, i): [string, string][] => (c.chart === undefined || c.chart === "x" ? [] : [[names[i], c.chart]]));
-  return { type: t.chart.type, title: t.chart.title, x: x < 0 ? null : names[x], series, ...(t.chart.y ? { y: t.chart.y } : {}) };
+  const right = t.columns.flatMap((c, i) => (c.chart !== undefined && c.chart !== "x" && c.axis === "right" ? [names[i]] : []));
+  return {
+    type: t.chart.type,
+    title: t.chart.title,
+    x: x < 0 ? null : names[x],
+    series,
+    ...(t.chart.y ? { y: t.chart.y } : {}),
+    ...(right.length ? { right } : {}),
+    ...(t.chart.y2 ? { y2: t.chart.y2 } : {}),
+    ...(t.chart.rotation ? { rotation: t.chart.rotation } : {}),
+  };
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { formatCell, parseFormat } from "./columnFormats";
 import type { Plot } from "./chartData";
+import type { YRange } from "./chartSettings";
 import { formatLocale, i18n } from "../../i18n/i18n";
 
 /**
@@ -62,6 +63,19 @@ const typeName = (type: Plot["type"]) => i18n.t(`blocks.chart.typeNames.${type}`
 
 const list = (names: string[]) => new Intl.ListFormat(formatLocale(), { type: "conjunction" }).format(names);
 
+type Lines = Exclude<Plot, { type: "pie" }>;
+
+const valuesOf = (s: Lines["series"][number]) => ("points" in s ? s.points.map((pt) => pt[1]) : s.values.filter((v): v is number => v !== null));
+
+/**
+ * Whether the chart draws two value axes: only where series on the right and on the left both have numbers. Otherwise
+ * every series is drawn against one axis, on the left, which takes the right axis's ends where only the right has any.
+ */
+function twoAxes(p: Lines) {
+  const has = (right: boolean) => p.series.some((s) => !!s.right === right && valuesOf(s).length > 0);
+  return { dual: has(true) && has(false), rightOnly: has(true) && !has(false) };
+}
+
 /** The chart in one sentence, for its `<desc>` and for a screen reader. */
 export function describePlot(p: Plot): string {
   const count = (n: number) => ({ count: n, n: n.toLocaleString(formatLocale()) });
@@ -71,8 +85,9 @@ export function describePlot(p: Plot): string {
       ? i18n.t("blocks.chart.describePie", { type: typeName("pie"), series: p.series.name, x: p.x.name, ...count(p.slices.length) })
       : i18n.t("blocks.chart.describePieEmpty", { type: typeName("pie") });
   const names = list(p.series.map((s) => s.name));
-  if (p.type === "xy") return i18n.t("blocks.chart.describeXy", { type: typeName("xy"), names, x: p.x.name, ...count(Math.max(0, ...p.series.map((s) => s.points.length))) });
-  return i18n.t("blocks.chart.describe", { type: typeName(p.type), names, x: p.x.name, ...count(p.categories.length) });
+  const right = twoAxes(p).dual ? ` ${i18n.t("blocks.chart.onRightAxis", { names: list(p.series.filter((s) => s.right).map((s) => s.name)) })}` : "";
+  if (p.type === "xy") return i18n.t("blocks.chart.describeXy", { type: typeName("xy"), names, x: p.x.name, ...count(Math.max(0, ...p.series.map((s) => s.points.length))) }) + right;
+  return i18n.t("blocks.chart.describe", { type: typeName(p.type), names, x: p.x.name, ...count(p.categories.length) }) + right;
 }
 
 function marker(shape: (typeof SHAPES)[number], x: number, y: number, colour: string, tip: string) {
@@ -109,8 +124,9 @@ export function renderChart(p: Plot, { width = 720, height = 420, locale }: Rend
       let x = 16;
       for (const s of series) {
         parts.push(`<rect x="${x}" y="${top}" width="10" height="10" rx="2" fill="${s.colour}"/>`);
-        parts.push(text(x + 14, top + 9, s.name, ` data-legend="" font-size="12" fill="${INK.text}"`));
-        x += 14 + s.name.length * 7 + 18;
+        const label = s.right && twoAxes(p).dual ? i18n.t("blocks.chart.rightAxisLegend", { name: s.name }) : s.name;
+        parts.push(text(x + 14, top + 9, label, ` data-legend="" font-size="12" fill="${INK.text}"`));
+        x += 14 + label.length * 7 + 18;
       }
       top += 24;
     }
@@ -128,7 +144,7 @@ export function renderChart(p: Plot, { width = 720, height = 420, locale }: Rend
 
 type Box = { left: number; right: number; top: number; bottom: number };
 
-function axes(p: Exclude<Plot, { type: "pie" }>, parts: string[], box: Box, locale: string) {
+function axes(p: Lines, parts: string[], box: Box, locale: string) {
   // The marks are drawn in the plot's box and clipped to it (a nested viewport clips without an id that two charts on
   // one page could share), a marker's width spare on every side; what lies past an end the person set is cut off.
   const marks: string[] = [];
@@ -138,33 +154,30 @@ function axes(p: Exclude<Plot, { type: "pie" }>, parts: string[], box: Box, loca
     parts.push(`<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}" overflow="hidden">${marks.join("")}</svg>`);
   };
 
-  const ys = p.type === "xy" ? p.series.flatMap((s) => s.points.map((pt) => pt[1])) : p.series.flatMap((s) => s.values.filter((v): v is number => v !== null));
-  // Bars stand on zero; lines and points span their values.
-  let [lo, hi] = p.type === "bar" ? [Math.min(0, ...ys), Math.max(0, ...ys)] : [Math.min(...ys), Math.max(...ys)];
-  // The ends the person set stand as set; one that would turn the axis around is left to the data.
-  const own = { min: p.y?.min, max: p.y?.max };
-  if (own.min !== undefined && own.max !== undefined && own.min >= own.max) own.min = own.max = undefined;
-  if (own.min !== undefined && own.min >= hi) hi = own.min + Math.max(1, Math.abs(own.min) * 0.1);
-  if (own.max !== undefined && own.max <= lo) lo = own.max - Math.max(1, Math.abs(own.max) * 0.1);
-  [lo, hi] = [own.min ?? lo, own.max ?? hi];
-  let yTicks = niceTicks(lo, hi);
-  const [y0, y1] = [own.min ?? yTicks[0], own.max ?? yTicks[yTicks.length - 1]];
-  yTicks = yTicks.filter((t) => t >= y0 - 1e-9 && t <= y1 + 1e-9);
-  // A set end is labelled; a round tick too close to it to read beside it gives way.
-  const gap = (y1 - y0) / 12;
-  const ends = [own.min, own.max].filter((e): e is number => e !== undefined);
-  yTicks = [...yTicks.filter((t) => ends.every((e) => t === e || Math.abs(t - e) >= gap)), ...ends.filter((e) => !yTicks.includes(e))].sort((a, b) => a - b);
-  const yAt = (v: number) => box.bottom - ((v - y0) / (y1 - y0)) * (box.bottom - box.top);
-  const yFormat = p.series[0]?.format ?? "";
-  const yLabels = yTicks.map((t) => tickLabel(t, yFormat, locale, digitsOf(yTicks)));
-  // Room for the longest label (about 6.5 px a character at 11 px).
-  box = { ...box, left: 24 + Math.max(...yLabels.map((l) => l.length)) * 6.5 };
-  const yAxis = yTicks.map(
+  const { dual, rightOnly } = twoAxes(p);
+  const side = (right: boolean) => p.series.filter((s) => !dual || !!s.right === right);
+  const left = valueScale(side(false).flatMap(valuesOf), rightOnly ? p.y2 : p.y, p.type === "bar", side(false)[0]?.format ?? "", locale);
+  const right = dual ? valueScale(side(true).flatMap(valuesOf), p.y2, false, side(true)[0].format, locale) : null;
+  // Room for the longest label (about 6.5 px a character at 11 px), on each side that has an axis.
+  const room = (labels: string[]) => Math.max(...labels.map((l) => l.length)) * 6.5;
+  box = { ...box, left: 24 + room(left.labels), right: right ? box.right - 8 - room(right.labels) : box.right };
+  const at = (s: Lines["series"][number]) => (dual && s.right ? right!.at : left.at);
+  const yAt = (v: number) => left.at(v, box);
+  const yAxis = left.ticks.map(
     (t, i) =>
       `<line x1="${box.left}" x2="${box.right}" y1="${n(yAt(t))}" y2="${n(yAt(t))}" stroke="${t === 0 ? INK.axis : INK.grid}" stroke-width="1"/>` +
-      `<text x="${box.left - 8}" y="${n(yAt(t) + 4)}" text-anchor="end" font-size="11" fill="${INK.muted}">${esc(yLabels[i])}</text>`,
+      `<text x="${box.left - 8}" y="${n(yAt(t) + 4)}" text-anchor="end" font-size="11" fill="${INK.muted}">${esc(left.labels[i])}</text>`,
   );
   parts.push(`<g data-axis="y">${yAxis.join("")}</g>`);
+  // The right axis labels its own ticks beside the plot; the grid stays the left's, one set of lines to read across.
+  if (right) {
+    const ticks = right.ticks.map(
+      (t, i) =>
+        `<line x1="${n(box.right)}" x2="${n(box.right + 4)}" y1="${n(right.at(t, box))}" y2="${n(right.at(t, box))}" stroke="${INK.axis}" stroke-width="1"/>` +
+        `<text x="${n(box.right + 8)}" y="${n(right.at(t, box) + 4)}" font-size="11" fill="${INK.muted}">${esc(right.labels[i])}</text>`,
+    );
+    parts.push(`<g data-axis="y2"><line x1="${n(box.right)}" x2="${n(box.right)}" y1="${n(box.top)}" y2="${n(box.bottom)}" stroke="${INK.axis}" stroke-width="1"/>${ticks.join("")}</g>`);
+  }
 
   const xLabel = (x: number, s: string) => `<text x="${n(x)}" y="${box.bottom + 18}" text-anchor="middle" font-size="11" fill="${INK.muted}">${esc(s)}</text>`;
   const axisName = `<text x="${n((box.left + box.right) / 2)}" y="${box.bottom + 36}" text-anchor="middle" font-size="12" fill="${INK.text}">${esc(p.x.name)}</text>`;
@@ -194,6 +207,7 @@ function axes(p: Exclude<Plot, { type: "pie" }>, parts: string[], box: Box, loca
     const xAt = (v: number) => box.left + ((v - x0) / (x1 - x0)) * (box.right - box.left);
     parts.push(`<g data-axis="x">${xTicks.map((t) => xLabel(xAt(t), tickLabel(t, p.x.format, locale, digitsOf(xTicks)))).join("")}${axisName}</g>`);
     p.series.forEach((s, i) => {
+      const yAt = (v: number) => at(s)(v, box);
       const path = s.points.map(([x, y], j) => `${j ? "L" : "M"}${n(xAt(x))} ${n(yAt(y))}`).join(" ");
       marks.push(`<path data-mark="line" d="${path}" fill="none" stroke="${s.colour}" stroke-width="2" stroke-linejoin="round"/>`);
       for (const [x, y] of s.points) marks.push(marker(SHAPES[i % SHAPES.length], xAt(x), yAt(y), s.colour, `${s.name}, ${show(x, p.x.format, locale)}: ${show(y, s.format, locale)}`));
@@ -221,6 +235,7 @@ function axes(p: Exclude<Plot, { type: "pie" }>, parts: string[], box: Box, loca
     return clip();
   }
   p.series.forEach((s, j) => {
+    const yAt = (v: number) => at(s)(v, box);
     let path = "";
     let pen = false;
     s.values.forEach((v, i) => {
@@ -236,11 +251,37 @@ function axes(p: Exclude<Plot, { type: "pie" }>, parts: string[], box: Box, loca
   clip();
 }
 
+/**
+ * A value axis over `values`: its ticks, their labels and where a value lies in the box. Bars stand on zero; lines and
+ * points span their values. The ends the person set stand as set; one that would turn the axis around is left to the data.
+ */
+function valueScale(values: number[], range: YRange | undefined, fromZero: boolean, format: string, locale: string) {
+  let [lo, hi] = fromZero ? [Math.min(0, ...values), Math.max(0, ...values)] : [Math.min(...values), Math.max(...values)];
+  const own = { min: range?.min, max: range?.max };
+  if (own.min !== undefined && own.max !== undefined && own.min >= own.max) own.min = own.max = undefined;
+  if (own.min !== undefined && own.min >= hi) hi = own.min + Math.max(1, Math.abs(own.min) * 0.1);
+  if (own.max !== undefined && own.max <= lo) lo = own.max - Math.max(1, Math.abs(own.max) * 0.1);
+  [lo, hi] = [own.min ?? lo, own.max ?? hi];
+  let ticks = niceTicks(lo, hi);
+  const [y0, y1] = [own.min ?? ticks[0], own.max ?? ticks[ticks.length - 1]];
+  ticks = ticks.filter((t) => t >= y0 - 1e-9 && t <= y1 + 1e-9);
+  // A set end is labelled; a round tick too close to it to read beside it gives way.
+  const gap = (y1 - y0) / 12;
+  const ends = [own.min, own.max].filter((e): e is number => e !== undefined);
+  ticks = [...ticks.filter((t) => ends.every((e) => t === e || Math.abs(t - e) >= gap)), ...ends.filter((e) => !ticks.includes(e))].sort((a, b) => a - b);
+  return {
+    ticks,
+    labels: ticks.map((t) => tickLabel(t, format, locale, digitsOf(ticks))),
+    at: (v: number, box: Box) => box.bottom - ((v - y0) / (y1 - y0)) * (box.bottom - box.top),
+  };
+}
+
 function pie(p: Extract<Plot, { type: "pie" }>, parts: string[], top: number, width: number, height: number, locale: string) {
   const total = p.slices.reduce((t, s) => t + s.value, 0);
   const r = Math.min((height - top - 16) / 2, width / 3);
   const [cx, cy] = [16 + r, top + (height - top) / 2];
-  let angle = -Math.PI / 2;
+  // The first slice starts at twelve o'clock, turned clockwise by the pie's rotation.
+  let angle = -Math.PI / 2 + ((p.rotation ?? 0) * Math.PI) / 180;
   const share = (v: number) => new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(v / total);
   p.slices.forEach((s, i) => {
     const sweep = (s.value / total) * 2 * Math.PI;

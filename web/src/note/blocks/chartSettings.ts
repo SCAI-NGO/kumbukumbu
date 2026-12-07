@@ -4,7 +4,9 @@ import { entryOf, key } from "./tableSettings";
 /**
  * A table's chart (chart preview spec §3, ADR 0055): the `chart` section of its settings comment, which names columns
  * by their header as `formats` does. Two levels deep: `type`, `title` and `x`; `series`, a map of column names to
- * colours in the order the series are drawn; and `y`, the value axis's `min` and `max` where they aren't its own.
+ * colours in the order the series are drawn; `y`, the value axis's `min` and `max` where they aren't its own; `axis`, the
+ * series a line or xy chart draws against a second value axis on the right (`Name: right`), and `y2`, that axis's ends;
+ * `rotation`, where a pie's first slice starts, in whole degrees clockwise from twelve o'clock.
  */
 
 export const CHART_TYPES = ["bar", "line", "xy", "pie"] as const;
@@ -13,7 +15,14 @@ export type ChartType = (typeof CHART_TYPES)[number];
 /** The value axis's ends where they are set; an end left out is the data's own (auto). */
 export type YRange = { min?: number; max?: number };
 
-export type ChartSettings = { type: ChartType; title: string; x: string | null; series: [string, string][]; y?: YRange };
+/** `right`, `y2` and `rotation` are there only where set: the series on the right axis, by name, its own ends, a pie's turn. */
+export type ChartSettings = { type: ChartType; title: string; x: string | null; series: [string, string][]; y?: YRange; right?: string[]; y2?: YRange; rotation?: number };
+
+/** A pie's turn as kept: whole degrees from 1 to 359; anything else (0 among it) is no turn (`undefined`). */
+export function rotationOf(v: unknown): number | undefined {
+  const deg = typeof v === "number" ? v : typeof v === "string" && /^\d{1,3}$/.test(v.trim()) ? Number(v.trim()) : NaN;
+  return Number.isInteger(deg) && deg > 0 && deg < 360 ? deg : undefined;
+}
 
 const bound = /^-?\d+(\.\d+)?$/;
 
@@ -34,9 +43,10 @@ const indentOf = (line: string) => /^[ \t]*/.exec(line)![0].length;
 export function readChart(lines: string[]): ChartSettings {
   const chart: ChartSettings = { type: "bar", title: "", x: null, series: [] };
   let top = -1;
-  let inSeries = false;
-  let inY = false;
+  let section = "";
   const y: Record<string, string> = {};
+  const y2: Record<string, string> = {};
+  const right: string[] = [];
   for (const line of lines.slice(1)) {
     if (line.trim() === "" || /^[ \t]*#/.test(line)) continue;
     const indent = indentOf(line);
@@ -44,21 +54,29 @@ export function readChart(lines: string[]): ChartSettings {
     const entry = entryOf(line);
     if (!entry) continue;
     if (indent > top) {
-      if (inSeries) chart.series.push([entry[0], colourOf(entry[1])]);
-      else if (inY) y[entry[0]] = entry[1];
+      if (section === "series") chart.series.push([entry[0], colourOf(entry[1])]);
+      else if (section === "y") y[entry[0]] = entry[1];
+      else if (section === "y2") y2[entry[0]] = entry[1];
+      else if (section === "axis" && entry[1] === "right") right.push(entry[0]);
       continue;
     }
     const [name, value] = entry;
-    inSeries = name === "series";
-    inY = name === "y";
+    section = name;
     if (name === "type") chart.type = CHART_TYPES.find((t) => t === value) ?? "bar";
     else if (name === "title") chart.title = value;
     else if (name === "x") chart.x = value === "" ? null : value;
+    else if (name === "rotation" && rotationOf(value) !== undefined) chart.rotation = rotationOf(value);
   }
   const range = rangeOf(y.min, y.max);
   if (range) chart.y = range;
+  if (right.length) chart.right = right;
+  const range2 = rangeOf(y2.min, y2.max);
+  if (range2) chart.y2 = range2;
   return chart;
 }
+
+const rangeLines = (name: string, r: YRange | undefined) =>
+  r ? [`  ${name}:`, ...(r.min !== undefined ? [`    min: ${r.min}`] : []), ...(r.max !== undefined ? [`    max: ${r.max}`] : [])] : [];
 
 /** The section's lines, as `readChart` reads them back. */
 export function writeChart(c: ChartSettings): string[] {
@@ -67,7 +85,10 @@ export function writeChart(c: ChartSettings): string[] {
     `  type: ${c.type}`,
     ...(c.title ? [`  title: ${key(c.title)}`] : []),
     ...(c.x !== null ? [`  x: ${key(c.x)}`] : []),
+    ...(c.rotation ? [`  rotation: ${c.rotation}`] : []),
     ...(c.series.length ? ["  series:", ...c.series.map(([n, colour]) => `    ${key(n)}: "${colour}"`)] : []),
-    ...(c.y ? ["  y:", ...(c.y.min !== undefined ? [`    min: ${c.y.min}`] : []), ...(c.y.max !== undefined ? [`    max: ${c.y.max}`] : [])] : []),
+    ...rangeLines("y", c.y),
+    ...(c.right?.length ? ["  axis:", ...c.right.map((n) => `    ${key(n)}: right`)] : []),
+    ...rangeLines("y2", c.y2),
   ];
 }
