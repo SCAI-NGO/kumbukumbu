@@ -154,7 +154,7 @@ describe("the server's list, when there is one", () => {
   it("online, a list that can't be read says so, and the copy's vaults stand in for nothing", async () => {
     const { queryClient } = await withCopy(false, () => json(500, { error: "Down." }));
     renderApp("/", queryClient);
-    expect(await screen.findByText("The server can't be reached right now. Try again in a moment.")).toBeInTheDocument();
+    expect(await screen.findByText("Something went wrong on the server. Try again in a moment.")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Your vaults" })).toBeNull();
   });
 
