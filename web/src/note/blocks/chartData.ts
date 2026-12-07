@@ -232,5 +232,11 @@ export function guessCsvChart(t: Table): Table {
   if (g.chart!.type !== "bar" || g.columns.some((c) => c.chart === "x") || t.rows.length < 3) return g;
   const first = t.rows.slice(1).map((r) => numberOf(r.cells[0] ?? ""));
   if (first.some((v, i) => v === null || (i > 0 && v <= first[i - 1]!))) return g;
-  return setColumnChart(setChart(g, { ...g.chart!, type: "xy" }), 0, "x");
+  // The other series take the palette from its start again, as they would have with x chosen first.
+  let next = setColumnChart(setChart(g, { ...g.chart!, type: "xy" }), 0, "x");
+  let n = 0;
+  next.columns.forEach((c, i) => {
+    if (c.chart !== undefined && c.chart !== "x") next = setColumnChart(next, i, PALETTE[n++ % PALETTE.length]);
+  });
+  return next;
 }

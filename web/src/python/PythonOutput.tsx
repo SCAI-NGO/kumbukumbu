@@ -267,7 +267,7 @@ function FrameChart({ frame, rows, actions, onClose, onInserted }: { frame: Fram
         </div>
         <ChartView
           table={table}
-          path={actions?.notePath}
+          path={actions?.onInsert ? actions.notePath : undefined}
           name={actions?.notePath.split("/").pop()?.replace(/\.md$/i, "")}
           onChange={setTable}
           extra={

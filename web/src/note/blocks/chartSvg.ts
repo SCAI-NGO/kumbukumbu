@@ -69,6 +69,16 @@ const MARKED = 200;
 
 const MARK_INK = "#666666";
 
+/** The least and the greatest of `values`, by a loop: a spread of 100,000 of them overflows the call stack. */
+function extent(values: Iterable<number>): [number, number] {
+  let [lo, hi] = [Infinity, -Infinity];
+  for (const v of values) {
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  return [lo, hi];
+}
+
 const digitsOf = (ticks: number[]) => Math.max(0, ...ticks.map((t) => String(t).split(".")[1]?.length ?? 0));
 
 const typeName = (type: Plot["type"]) => i18n.t(`blocks.chart.typeNames.${type}`);
@@ -198,7 +208,9 @@ function axes(p: Lines, parts: string[], box: Box, locale: string) {
       const y = (dual && l.right ? right!.at : left.at)(l.value, box);
       const tip = `<title>${esc(`${l.label}: ${show(l.value, "", locale)}`)}</title>`;
       marks.push(`<line data-mark="limit" x1="${n(box.left)}" x2="${n(box.right)}" y1="${n(y)}" y2="${n(y)}" stroke="${MARK_INK}" stroke-width="1.5" stroke-dasharray="6 4">${tip}</line>`);
-      marks.push(`<text x="${n(box.right - 4)}" y="${n(y - 5)}" text-anchor="end" font-size="11" fill="${MARK_INK}">${esc(l.label)}</text>`);
+      // Above its line, or below it where the plot's top (and the events' labels) would cut it.
+      const ly = y - 5 < box.top + 26 ? y + 14 : y - 5;
+      marks.push(`<text x="${n(box.right - 4)}" y="${n(ly)}" text-anchor="end" font-size="11" fill="${MARK_INK}">${esc(l.label)}</text>`);
     });
   // Events: a span behind the series, a mark's line over them; their labels along the plot's top.
   const eventMarks = (events: PlotEvent[], at: (e: PlotEvent) => { x0: number; x1?: number }, spans: boolean) =>
@@ -224,9 +236,8 @@ function axes(p: Lines, parts: string[], box: Box, locale: string) {
   const axisName = `<text x="${n((box.left + box.right) / 2)}" y="${box.bottom + 36}" text-anchor="middle" font-size="12" fill="${INK.text}">${esc(p.x.unit ? `${p.x.name} (${p.x.unit})` : p.x.name)}</text>`;
 
   if (p.type === "xy") {
-    const xs = p.series.flatMap((s) => s.points.map((pt) => pt[0]));
     const date = parseFormat(p.x.format).kind === "date";
-    let [x0, x1] = [Math.min(...xs), Math.max(...xs)];
+    let [x0, x1] = extent(p.series.flatMap((s) => s.points.map((pt) => pt[0])));
     let xTicks: number[];
     if (date) {
       const day = 86400000;
@@ -314,7 +325,7 @@ function axes(p: Lines, parts: string[], box: Box, locale: string) {
  * points span their values. The ends the person set stand as set; one that would turn the axis around is left to the data.
  */
 function valueScale(values: number[], range: YRange | undefined, fromZero: boolean, format: string, locale: string) {
-  let [lo, hi] = fromZero ? [Math.min(0, ...values), Math.max(0, ...values)] : [Math.min(...values), Math.max(...values)];
+  let [lo, hi] = extent(fromZero ? [0, ...values] : values);
   const own = { min: range?.min, max: range?.max };
   if (own.min !== undefined && own.max !== undefined && own.min >= own.max) own.min = own.max = undefined;
   if (own.min !== undefined && own.min >= hi) hi = own.min + Math.max(1, Math.abs(own.min) * 0.1);
