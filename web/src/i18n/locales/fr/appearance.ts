@@ -13,7 +13,7 @@ export default {
   theme: {
     title: "Thème",
     mode: "Mode",
-    followSystem: "Comme le système",
+    followSystem: "Système",
     dark: "Sombre",
     light: "Clair",
     whichSlot: "Quel thème choisir",

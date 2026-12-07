@@ -13,7 +13,7 @@ export default {
   theme: {
     title: "テーマ",
     mode: "モード",
-    followSystem: "システムに合わせる",
+    followSystem: "システム",
     dark: "ダーク",
     light: "ライト",
     whichSlot: "選択するテーマ",
