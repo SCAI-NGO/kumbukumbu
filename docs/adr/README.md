@@ -112,6 +112,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0095](0095-an-embedded-svg-is-rebuilt-from-an-allowlist.md) | An embedded SVG is drawn inline, rebuilt from an allowlist | Accepted |
 | [0096](0096-template-dates-are-named-in-the-interfaces-language.md) | A template's days and months are named in the interface's language, as Moment names them | Accepted |
 | [0097](0097-an-apps-first-fetch-is-allowed-in-one-window.md) | An app's first fetch is allowed in one window | Accepted |
+| [0098](0098-webdav-reports-checksums-for-rclone.md) | WebDAV reports SHA-1 and MD5 checksums the ownCloud way | Accepted |
 | [0100](0100-a-note-is-handed-to-the-agent-in-its-frontmatter.md) | A note is handed to the agent in its frontmatter | Accepted |
 | [0101](0101-a-published-copy-may-follow-its-notes.md) | A published copy may follow its notes | Accepted |
 | [0102](0102-a-written-note-settles-before-it-is-embedded.md) | A written note settles before it is embedded | Accepted |

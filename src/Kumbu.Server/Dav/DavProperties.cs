@@ -21,7 +21,15 @@ public sealed class DavProperties(DavCaller caller, DavLocks locks, StorageQuota
     private static readonly XName Available = D + "quota-available-bytes";
     private static readonly XName Used = D + "quota-used-bytes";
 
+    /// <summary>ownCloud's checksums, which rclone's <c>vendor = owncloud</c> reads (ADR 0098).</summary>
+    private static readonly XNamespace Oc = "http://owncloud.org/ns";
+    private static readonly XName Checksums = Oc + "checksums";
+
     private readonly bool _quotaAsked = propfind.Kind == DavPropfindKind.Prop && propfind.Names.Any(n => n == Available || n == Used);
+
+    /// <summary>Only when named, never in <c>allprop</c>: a note's are hashed when asked, which the listings of file
+    /// managers shouldn't pay for.</summary>
+    private readonly bool _checksumsAsked = propfind.Kind == DavPropfindKind.Prop && propfind.Names.Contains(Checksums);
 
     /// <summary>The share's user's figure, once per request.</summary>
     private Task<(long Used, long Limit)?>? _usage;
@@ -37,6 +45,15 @@ public sealed class DavProperties(DavCaller caller, DavLocks locks, StorageQuota
         {
             properties[Available] = () => new XElement(Available, Math.Max(0, usage.Limit - usage.Used).ToString(CultureInfo.InvariantCulture));
             properties[Used] = () => new XElement(Used, usage.Used.ToString(CultureInfo.InvariantCulture));
+        }
+
+        if (_checksumsAsked && resource.Checksums is { } checksums)
+        {
+            properties[Checksums] = () =>
+            {
+                var (sha1, md5) = checksums();
+                return new XElement(Checksums, new XElement(Oc + "checksum", $"SHA1:{sha1} MD5:{md5}"));
+            };
         }
 
         return properties;

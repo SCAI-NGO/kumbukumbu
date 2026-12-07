@@ -13,7 +13,7 @@ public sealed record WriteResult(ShellResult Result, StoredAttachment? Attachmen
 
 /// <summary>A file larger than 15 MB in the store, before its record names it (<see cref="AttachmentWriter.PutLargeAsync"/>):
 /// its blob id, its size, and the version token of its bytes.</summary>
-public sealed record LargeBlob(string BlobId, long Size, string Version);
+public sealed record LargeBlob(string BlobId, long Size, string Version, string? Sha1 = null, string? Md5 = null);
 
 /// <summary>
 /// Every change to an attachment goes through here, with the rules of <see cref="NoteWriter"/>: validation, version
@@ -86,7 +86,7 @@ public sealed class AttachmentWriter(INoteStore notes, IAttachmentStore store, T
         // The head goes to the store as it is: copied, a body read to 15 MB to tell it from a small one would be held twice.
         await using var read = new CountedStream(head, rest);
         var id = await store.PutBlobAsync(vault, head, read, declaredLength, ct);
-        return new LargeBlob(id, read.Position, read.Version);
+        return new LargeBlob(id, read.Position, read.Version, read.Sums.Sha1, read.Sums.Md5);
     }
 
     /// <summary>
@@ -107,7 +107,7 @@ public sealed class AttachmentWriter(INoteStore notes, IAttachmentStore store, T
 
         var image = format.Kind == AttachmentKind.Image ? dimensions : null;
         var state = new AttachmentState(
-            format == AttachmentFormat.File ? AttachmentFormat.OctetStream : format.MediaType, blob.Size, image?.W, image?.H, blob.Version, blob.BlobId);
+            format == AttachmentFormat.File ? AttachmentFormat.OctetStream : format.MediaType, blob.Size, image?.W, image?.H, blob.Version, blob.BlobId, blob.Sha1, blob.Md5);
         return await CommitAsync(path, blob.Version, version, () => Task.FromResult(state), ct);
     }
 
@@ -199,9 +199,13 @@ public sealed class AttachmentWriter(INoteStore notes, IAttachmentStore store, T
         public CountedStream(ReadOnlyMemory<byte> head, Stream rest)
         {
             _hash.AppendData(head.Span);
+            Sums.Append(head.Span);
             _position = head.Length;
             _rest = rest;
         }
+
+        /// <summary>The bytes' SHA-1 and MD5 (ADR 0098), read once they all are.</summary>
+        public FileChecksums.Incremental Sums { get; } = new();
 
         /// <summary>The token of the bytes read, once they all are.</summary>
         public string Version => Convert.ToHexStringLower(_hash.GetCurrentHash())[..VersionToken.Length];
@@ -220,6 +224,7 @@ public sealed class AttachmentWriter(INoteStore notes, IAttachmentStore store, T
         {
             var n = await _rest.ReadAsync(buffer, cancellationToken);
             _hash.AppendData(buffer.Span[..n]);
+            Sums.Append(buffer.Span[..n]);
             _position += n;
             return n;
         }
@@ -241,7 +246,12 @@ public sealed class AttachmentWriter(INoteStore notes, IAttachmentStore store, T
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) _hash.Dispose();
+            if (disposing)
+            {
+                _hash.Dispose();
+                Sums.Dispose();
+            }
+
             base.Dispose(disposing);
         }
     }
@@ -415,9 +425,12 @@ public sealed class AttachmentWriter(INoteStore notes, IAttachmentStore store, T
         Changeset.ForAsync(notes, path.Segments[0], caller.ReferenceIn(path.Segments[0]), caller.WriterIn(path.Segments[0]), caller.ChangesetIdle, Now, ct);
 
     private async Task<AttachmentState> StateAsync(
-        VaultPath path, AttachmentFormat format, ReadOnlyMemory<byte> bytes, (int W, int H)? image, CancellationToken ct) =>
-        new(format == AttachmentFormat.File ? AttachmentFormat.MediaTypeOf(bytes.Span) : format.MediaType,
-            bytes.Length, image?.W, image?.H, VersionToken.Of(bytes.Span), await store.PutBlobAsync(path.Segments[0], bytes, ct));
+        VaultPath path, AttachmentFormat format, ReadOnlyMemory<byte> bytes, (int W, int H)? image, CancellationToken ct)
+    {
+        var (sha1, md5) = FileChecksums.Of(bytes.Span);
+        return new(format == AttachmentFormat.File ? AttachmentFormat.MediaTypeOf(bytes.Span) : format.MediaType,
+            bytes.Length, image?.W, image?.H, VersionToken.Of(bytes.Span), await store.PutBlobAsync(path.Segments[0], bytes, ct), sha1, md5);
+    }
 
     private static bool IsDeclaredTypes(VaultPath path) =>
         path.Segments is [_, ".obsidian", "types.json"];
