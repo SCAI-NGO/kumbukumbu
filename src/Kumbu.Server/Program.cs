@@ -243,6 +243,12 @@ builder.Services.AddScoped(sp =>
     var writer = sp.GetRequiredService<NoteWriter>();
     return new FlagService(sp.GetRequiredService<INoteStore>(), writer, () => writer.Now, sp.GetRequiredService<ICallerZone>());
 });
+// The hand-off's writes for the REST API (ADR 0100); its done day is today as the calendar's is.
+builder.Services.AddScoped(sp =>
+{
+    var writer = sp.GetRequiredService<NoteWriter>();
+    return new Kumbu.Core.Handoffs.HandoffService(sp.GetRequiredService<INoteStore>(), writer, () => writer.Now, sp.GetRequiredService<ICallerZone>());
+});
 // The answers to a suggested link (link prediction) for the REST API.
 builder.Services.AddScoped(sp => new SuggestionService(sp.GetRequiredService<INoteStore>(), sp.GetRequiredService<NoteWriter>()));
 builder.Services.AddScoped(sp => ActivatorUtilities.CreateInstance<Shell>(sp, BuildVersion.Full));
@@ -405,6 +411,7 @@ app.MapFavouritesApi();
 app.MapVaultIconsApi();
 app.MapMirrorSlotsApi();
 app.MapFlagApi();
+app.MapHandoffApi();
 app.MapSimilarApi();
 app.MapRecentApi();
 app.MapWriteActivityApi();
