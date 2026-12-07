@@ -102,6 +102,8 @@ export default {
   account: {
     label: "Account",
     whatsOn: "What's on",
+    accessRequests_one: "{{n}} open access request",
+    accessRequests_other: "{{n}} open access requests",
     recent: "Recent changes",
     me: "Me …",
     settings: "Settings …",

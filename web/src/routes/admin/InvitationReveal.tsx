@@ -7,11 +7,16 @@ import { labelClass, primaryButtonClass, secondaryButtonClass } from "../../comp
 import { CopyButton, LeaveDialog, useLeaveGuard } from "../../components/shownOnce";
 import { useWindowLock } from "../../windows/context";
 
+/** An e-mail with the link, in the admin's own mail app: Kumbu² sends none. */
+function mailto(to: string, subject: string, body: string) {
+  return `mailto:${encodeURIComponent(to).replace(/%40/g, "@")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
 /**
  * A new invitation's link and QR code, shown once. Until the link was copied, leaving the page or closing asks
- * once. Link and QR live in component state only.
+ * once. Link and QR live in component state only. For an access request, `mail` adds an e-mail to send it in.
  */
-export default function InvitationReveal({ link, onDone }: { link: string; onDone(): void }) {
+export default function InvitationReveal({ link, mail, onDone }: { link: string; mail?: { to: string; name: string }; onDone(): void }) {
   const { t } = useTranslation();
   const id = useId();
   const [saved, setSaved] = useState(false);
@@ -59,6 +64,19 @@ export default function InvitationReveal({ link, onDone }: { link: string; onDon
           {link}
         </pre>
         <CopyButton value={link} label={t("admin.invitationReveal.copy")} className={secondaryButtonClass} onResult={copied} />
+        {mail && (
+          <a
+            href={mailto(
+              mail.to,
+              t("admin.invitationReveal.mailSubject"),
+              t("admin.invitationReveal.mailBody", { name: mail.name, link }),
+            )}
+            onClick={() => setSaved(true)}
+            className={`${secondaryButtonClass} flex items-center justify-center`}
+          >
+            {t("admin.invitationReveal.mail", { to: mail.to })}
+          </a>
+        )}
       </div>
 
       {qr && (

@@ -107,10 +107,12 @@ Records are public. A security decision says what we do and why, never which con
 | [0090](0090-vault-icons-are-each-persons-own-and-sealed.md) | A vault's icon is each person's own, sealed under her user key | Accepted |
 | [0091](0091-a-chart-embeds-a-table-by-its-block-id.md) | A chart is a `kumbu:chart` comment above an embed of its table | Accepted |
 | [0092](0092-the-operator-shows-an-imprint-and-a-privacy-statement.md) | The operator shows an imprint and a privacy statement, without a cookie banner | Accepted |
+| [0093](0093-strangers-may-request-access-with-a-proof-of-work.md) | Strangers may request access, checked by a proof of work of our own | Accepted |
 | [0094](0094-a-note-prints-in-the-browser.md) | A note prints, and becomes a PDF, in the browser | Accepted |
 | [0095](0095-an-embedded-svg-is-rebuilt-from-an-allowlist.md) | An embedded SVG is drawn inline, rebuilt from an allowlist | Accepted |
 | [0096](0096-template-dates-are-named-in-the-interfaces-language.md) | A template's days and months are named in the interface's language, as Moment names them | Accepted |
 | [0097](0097-an-apps-first-fetch-is-allowed-in-one-window.md) | An app's first fetch is allowed in one window | Accepted |
+| [0098](0098-webdav-reports-checksums-for-rclone.md) | WebDAV reports SHA-1 and MD5 checksums the ownCloud way | Accepted |
 | [0099](0099-voice-reaches-elevenlabs-without-a-key-in-the-browser.md) | Voice reaches ElevenLabs without a key in the browser, and under quotas | Proposed |
 | [0100](0100-a-note-is-handed-to-the-agent-in-its-frontmatter.md) | A note is handed to the agent in its frontmatter | Accepted |
 

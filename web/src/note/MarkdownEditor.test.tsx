@@ -232,6 +232,8 @@ describe("Write mode", () => {
     await u.click(within(toast()!).getByRole("button", { name: "keep mine" }));
     await waitFor(() => expect(puts[1]).toEqual({ content: `${source} mine more`, version: "v7" }));
     await waitFor(() => expect(toast()).not.toBeInTheDocument());
+    // The choice gives the editor its focus back, so typing goes on there and not into the page.
+    expect(editorBox()).toHaveFocus();
 
     await u.type(editorBox(), ".");
     await wait(800);
@@ -257,6 +259,7 @@ describe("Write mode", () => {
     await wait(800);
     await u.click(within(await screen.findByRole("alert", { name: "Changed elsewhere" })).getByRole("button", { name: "reload" }));
     expect(editorBox()).toHaveValue(theirs);
+    expect(editorBox()).toHaveFocus();
     expect(toast()).not.toBeInTheDocument();
     await wait(5000);
     expect(puts).toHaveLength(1);

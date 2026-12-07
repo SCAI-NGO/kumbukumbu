@@ -746,4 +746,16 @@ describe("leaving the vault from its menu", () => {
     // Settings opens on its Offline page, which works offline.
     expect(within(account).getByRole("link", { name: "Settings …" })).toHaveAttribute("href", "/settings/this-device/overview");
   });
+
+  it("counts an admin's open access requests on Settings, which then leads to them", async () => {
+    const lea = { id: "r1", name: "Lea", email: "lea@example.org", message: null, createdAt: "2026-12-01T09:00:00Z", expiresAt: "2026-12-31T09:00:00Z" };
+    api({
+      "GET /api/session": () => json(200, { user: { ...user, role: "admin" }, previousSignInAt: null, publishEnabled: true }),
+      "GET /api/admin/access-requests": () => json(200, [lea, { ...lea, id: "r2" }]),
+    });
+    await openDrawer();
+    const account = within(drawer()).getByRole("navigation", { name: "Account" });
+    const settings = await within(account).findByRole("link", { name: /^Settings …\s*2 open access requests$/ });
+    expect(settings).toHaveAttribute("href", "/settings/admin/access-requests");
+  });
 });

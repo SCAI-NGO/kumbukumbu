@@ -128,6 +128,20 @@ describe("VaultSwitcher", () => {
     expect(button).toHaveFocus();
   });
 
+  it("only the vaults scroll: the actions stay below the list, in sight", async () => {
+    useEditor.setState({ activeVault: "Work" });
+    renderSwitcher();
+    await userEvent.click(await screen.findByRole("button", { name: "Switch vault: Work" }));
+    const list = within(popout()).getByTestId("vault-popout-list");
+    expect(list).toHaveClass("overflow-y-auto", "min-h-0");
+    expect(popout()).not.toHaveClass("overflow-y-auto");
+    expect(within(list).getByRole("button", { name: "Gartenarbeit" })).toBeInTheDocument();
+    for (const name of ["New vault", "All vaults", "More vaults…"]) {
+      const action = within(popout()).getByRole("button", { name });
+      expect(list).not.toContainElement(action);
+    }
+  });
+
   it("a long name doesn't overflow a narrow sidebar", async () => {
     useEditor.setState({ activeVault: longName });
     renderSwitcher([own(longName), own("Work")]);

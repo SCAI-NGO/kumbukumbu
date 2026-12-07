@@ -79,6 +79,8 @@ public sealed class KumbuOptions
     public ActivityOptions Activity { get; set; } = new();
 
     public VoiceOptions Voice { get; set; } = new();
+
+    public AccessRequestOptions AccessRequests { get; set; } = new();
 }
 
 /// <summary>Dictation and read-aloud through ElevenLabs (voice spec, ADR 0099). Off by default.</summary>
@@ -147,6 +149,18 @@ public sealed class VoiceOptions
 
     /// <summary>The host of the region, for the server's requests and the browser's sockets alike.</summary>
     public string Host => Hosts[Region];
+}
+
+/// <summary>Strangers asking for an account from the sign-in page (access requests design; ADR 0093).</summary>
+public sealed class AccessRequestOptions
+{
+    /// <summary>On (<c>KUMBU_ALLOW_ACCESS_REQUEST=true</c>), the sign-in page offers "Request access" and admins see the
+    /// requests under Settings › Admin › Access requests. Off, the default: nobody can ask, and what was asked still expires.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>Days an unanswered request is kept before it is deleted (<c>KUMBU_ACCESS_REQUEST_DAYS</c>), 1 to 365. An
+    /// answered one is deleted at once.</summary>
+    public int Days { get; set; } = 30;
 }
 
 /// <summary>The activity chart (activity chart design §3).</summary>

@@ -52,6 +52,8 @@ public sealed partial class KumbuOptionsValidator(IHostEnvironment? environment 
     /// <summary>An ElevenLabs model or voice id: it goes into a socket's URL in the browser, so nothing that could leave its place.</summary>
     internal static bool IsVoiceName(string? s) => s is { Length: > 0 and <= 64 } && s.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-');
 
+    public const string AccessRequestDaysMessage = "Kumbu:AccessRequests:Days (KUMBU_ACCESS_REQUEST_DAYS) must be between 1 and 365";
+
     public const string CurlLimitMessage = "Kumbu:Curl:PerHour, PerUser and Server must be 1 or more";
 
     public const string FiltersLimitMessage = "Kumbu:Filters:Seconds, MemoryMb and Server must be 1 or more";
@@ -118,6 +120,7 @@ public sealed partial class KumbuOptionsValidator(IHostEnvironment? environment 
         var curl = options.Curl;
         if (curl.PerHour < 1 || curl.PerUser < 1 || curl.Server < 1) failures.Add(CurlLimitMessage);
         if (options.Activity.Days is < 1 or > 3650) failures.Add(ActivityDaysMessage);
+        if (options.AccessRequests.Days is < 1 or > 365) failures.Add(AccessRequestDaysMessage);
         if (curl.Enabled && !Path.IsPathRooted(curl.KeyPath)) failures.Add(CurlKeyPathMessage);
         if (!string.IsNullOrEmpty(curl.Key) && !string.IsNullOrEmpty(curl.KeyFile))
         {
