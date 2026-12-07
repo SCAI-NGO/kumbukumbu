@@ -51,11 +51,11 @@ Name (autocomplete `name`), e-mail (`type=email`, autocomplete `email`), message
 
 ## 6. The admin tab
 
-Between Invitations and Server, shown while the server takes requests or any are open, labelled "Access requests (3)" while some are. A row per request: the name as title, the address and message below it, "asked … · deleted unanswered …" as its meta. **Invite** is the row's primary action; **Decline** its removal, confirmed inline ("Decline the request from Lea? The request is deleted. Kumbu² tells them nothing."). Invite shows the invitation reveal (link, QR, Copy link) with one more button, **Write an e-mail to lea@example.org**, a `mailto:` link with subject and body filled in: Kumbu² sends no mail of its own, and an admin's own mail app is where such a mail belongs anyway.
+The drawer's **Settings** entry carries the open requests' count for admins, and leads to this tab while there are any. The tab sits between Invitations and Server, shown while the server takes requests or any are open, labelled "Access requests (3)" while some are. A row per request: the name as title, the address and message below it, "asked … · deleted unanswered …" as its meta. **Invite** is the row's primary action; **Decline** its removal, confirmed inline ("Decline the request from Lea? The request is deleted. Kumbu² tells them nothing."). Invite shows the invitation reveal (link, QR, Copy link) with one more button, **Write an e-mail to lea@example.org**, a `mailto:` link with subject and body filled in: Kumbu² sends no mail of its own, and an admin's own mail app is where such a mail belongs anyway.
 
 ### UX review (for the maintainer, point by point)
 
-1. **No notification.** Admins learn of a request from the tab's count only. Mail would need SMTP, which Kumbu² doesn't have; a badge on the drawer's Settings entry would be the next step if the count alone is missed.
+1. **No mail.** Kumbu² has no SMTP. Admins learn of a request from a small count on the drawer's **Settings** entry (admins only, nothing at zero, no room taken), which then leads to the tab, and from the tab's own count. Easy to take out again if it is in the way.
 2. **Invite makes a user, never an admin, valid 7 days.** An admin who wants other terms declines nothing and makes an invitation by hand.
 3. **Decline is silent.** The person hears nothing, as with most such forms; a "no" by mail is the admin's to write.
 4. **The reveal counts the mail button as saving the link**, so closing after it doesn't ask again.

@@ -49,6 +49,8 @@ import { useNoteEntry } from "../calendar/api";
 import { calendarItems, useRemoveFromCalendar, useTaskSwitch } from "../calendar/DateDialog";
 import Badge from "../calendar/Badge";
 import { useBadge } from "../calendar/useBadge";
+import { useAccessRequests } from "../api/accessRequests";
+import { useIsAdmin } from "../routes/admin/AdminOnly";
 import type { FlagName } from "../flags/api";
 import { flagItem } from "../flags/flagItem";
 import { flaggable } from "../flags/FlagMenu";
@@ -399,6 +401,8 @@ function AccountRow() {
   const [failed, setFailed] = useState(false);
   const badge = useBadge();
   const offline = useOffline();
+  // An admin's open access requests, a count on Settings that leads to them; nothing for anyone else, or at none.
+  const requests = useAccessRequests(useIsAdmin() === true && !offline).data?.length ?? 0;
 
   const [waitingAsk, setWaitingAsk] = useState<number | null>(null);
 
@@ -466,9 +470,19 @@ function AccountRow() {
         <CircleUserRound size={16} aria-hidden className="text-muted" />
         {t("shell.account.me")}
       </Link>
-      <Link to={offline ? "/settings/this-device/overview" : "/settings/appearance"} onClick={close} className={link}>
+      <Link
+        to={offline ? "/settings/this-device/overview" : requests > 0 ? "/settings/admin/access-requests" : "/settings/appearance"}
+        onClick={close}
+        className={link}
+      >
         <Settings size={16} aria-hidden className="text-muted" />
-        {t("shell.account.settings")}
+        <span className="flex-1">{t("shell.account.settings")}</span>
+        {requests > 0 && (
+          <span className="inline-flex h-5 min-w-5 flex-none items-center justify-center rounded-full border border-line bg-surface-2 px-1.5 text-xs font-semibold tabular-nums text-text">
+            <span aria-hidden>{requests > 99 ? "99+" : requests}</span>
+            <span className="sr-only">{t("shell.account.accessRequests", { count: requests, n: requests.toLocaleString(formatLocale()) })}</span>
+          </span>
+        )}
       </Link>
       <div role="group" aria-label={t("shell.account.group")} className="mt-1 flex items-center border-t border-line pt-1">
         {/* The keyboard's shortcuts for now; a manual later. It needs no connection. */}

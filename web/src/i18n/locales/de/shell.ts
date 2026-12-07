@@ -105,6 +105,8 @@ export default {
   account: {
     label: "Konto",
     whatsOn: "Was ansteht",
+    accessRequests_one: "{{n}} offene Zugangsanfrage",
+    accessRequests_other: "{{n}} offene Zugangsanfragen",
     recent: "Letzte Änderungen",
     me: "Ich …",
     settings: "Einstellungen …",

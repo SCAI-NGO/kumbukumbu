@@ -113,6 +113,10 @@ export default {
   account: {
     label: "Обліковий запис",
     whatsOn: "Що заплановано",
+    accessRequests_one: "{{n}} відкритий запит на доступ",
+    accessRequests_few: "{{n}} відкриті запити на доступ",
+    accessRequests_many: "{{n}} відкритих запитів на доступ",
+    accessRequests_other: "{{n}} відкритого запиту на доступ",
     recent: "Останні зміни",
     me: "Я…",
     settings: "Налаштування…",

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { UserPlus } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { accessRequestsKey, useAccessRequests } from "../../api/accessRequests";
 import { api, call } from "../../api/client";
 import { errorText } from "../../api/error-text";
 import type { components } from "../../api/schema";
@@ -15,12 +16,6 @@ import InvitationReveal from "./InvitationReveal";
 
 type Invited = components["schemas"]["AccessRequestInvitedView"];
 
-export const accessRequestsKey = ["admin", "access-requests"] as const;
-
-/** The open access requests, for the tab's count and its list. */
-export function useAccessRequests(enabled: boolean) {
-  return useQuery({ queryKey: accessRequestsKey, queryFn: () => call(api.GET("/api/admin/access-requests")), enabled });
-}
 
 /**
  * Settings › Admin › Access requests (access requests design §6): who asked for an account, oldest first, each answered
