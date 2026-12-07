@@ -108,7 +108,7 @@ describe("Write mode", () => {
     const area = editorBox();
     expect(area).toHaveValue(source);
     expect(area).toHaveFocus();
-    expect(area.className).toMatch(/\btext-\[16px\]/);
+    expect(area.className).toMatch(/\btext-\(length:--write-size\)/);
     expect(area.className).toMatch(/\bfont-mono\b/);
     expect(screen.getByRole("toolbar", { name: "Markdown" })).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Vault actions" })).not.toBeInTheDocument();
@@ -859,6 +859,53 @@ describe("The block editors", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(fireEvent.keyDown(area, { key: "Enter", code: "Enter", altKey: true })).toBe(false);
     expect(screen.getByRole("dialog", { name: "Table" })).toBeInTheDocument();
+  });
+});
+
+describe("Formula cells in Write mode", () => {
+  const money = ["# Money", "", "<!-- kumbu:table", "formulas:", '  Profit: "Revenue - Costs"', "-->", "| Month | Revenue | Costs | Profit |", "|---|--:|--:|--:|", "| Jan | 2000 | 300 | 1700 |", "| Feb | 1900 | 420 | 1480 |"].join("\n");
+  const typed = money.replace("| 2000 |", "| 2500 |");
+  const current = typed.replace("| 1700 |", "| 2200 |");
+
+  /** Write mode on the money note, a cell of it typed in and the caret left at `caret` in the cell. */
+  async function typedIn(caret: number) {
+    const puts = editorApi([ok], () => json(200, noteView(PLAN, money, "v1")));
+    await openInWrite();
+    const area = editorBox();
+    area.setSelectionRange(caret, caret);
+    fireEvent.select(area);
+    fireEvent.change(area, { target: { value: typed, selectionStart: caret, selectionEnd: caret } });
+    fireEvent.select(area);
+    return { area, puts };
+  }
+
+  it("recalculates once the caret leaves the cell that was typed in, the caret kept where it went", async () => {
+    const at = typed.indexOf("2500") + 2;
+    const { area } = await typedIn(at);
+    expect(area).toHaveValue(typed);
+    const feb = typed.indexOf("| Feb") + 3;
+    area.setSelectionRange(feb, feb);
+    fireEvent.select(area);
+    expect(area).toHaveValue(current);
+    expect(area.selectionStart).toBe(feb);
+  });
+
+  it("changes nothing while the caret only passes through a table", async () => {
+    editorApi([ok], () => json(200, noteView(PLAN, money.replace("| 1700 |", "| 9 |"), "v1")));
+    await openInWrite();
+    const area = editorBox();
+    for (const at of [money.indexOf("| Jan") + 3, money.indexOf("| Feb") + 3, 0]) {
+      area.setSelectionRange(at, at);
+      fireEvent.select(area);
+    }
+    expect(area).toHaveValue(money.replace("| 1700 |", "| 9 |"));
+  });
+
+  it("saves the recalculated values when Write mode ends, with the caret still in the cell", async () => {
+    const { puts } = await typedIn(typed.indexOf("2500") + 2);
+    await act(() => useEditor.getState().endWrite());
+    expect(puts.at(-1)?.content).toBe(current);
+    expect(useEditor.getState().mode).toBe("read");
   });
 });
 

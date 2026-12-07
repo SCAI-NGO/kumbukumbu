@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { TFunction } from "i18next";
+import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import { usePublishEnabled } from "../api/publications";
 import { useCallouts } from "../callouts/api";
@@ -8,12 +10,12 @@ import { useOffline } from "../offline/mode";
 import TabbedWindow from "../windows/TabbedWindow";
 import type { NavEntry } from "../windows/WindowNav";
 
-const entries: NavEntry[] = [
-  { to: "/me/whats-on", label: "What's on", match: "/me/whats-on" },
-  { to: "/me/published", label: "Published", match: "/me/published" },
-  { to: "/me/callouts", label: "Callouts", match: "/me/callouts" },
-  { to: "/me/access-history", label: "Access history", match: "/me/access-history" },
-  { to: "/me/activity", label: "Activity", match: "/me/activity" },
+const entries = (t: TFunction): NavEntry[] => [
+  { to: "/me/whats-on", label: t("me.window.whatsOn"), match: "/me/whats-on" },
+  { to: "/me/published", label: t("me.window.published"), match: "/me/published" },
+  { to: "/me/callouts", label: t("me.window.callouts"), match: "/me/callouts" },
+  { to: "/me/access-history", label: t("me.window.accessHistory"), match: "/me/access-history" },
+  { to: "/me/activity", label: t("me.window.activity"), match: "/me/activity" },
 ];
 
 /** Callouts' count: what needs the person ("5"), and the discoveries she hasn't opened ("· ✦2"); nothing when neither. */
@@ -33,9 +35,10 @@ function useCalloutsCount(): string | undefined {
  * person reading it: what is out can still be withdrawn there.
  */
 export default function MeWindow() {
+  const { t } = useTranslation();
   const { pathname } = useLocation();
   const publishing = usePublishEnabled() !== false || pathname.startsWith("/me/published");
   const count = useCalloutsCount();
-  const shown = (publishing ? entries : entries.filter((e) => e.match !== "/me/published")).map((e) => (e.match === "/me/callouts" ? { ...e, count } : e));
-  return <TabbedWindow title="Me" entries={shown} />;
+  const shown = (publishing ? entries(t) : entries(t).filter((e) => e.match !== "/me/published")).map((e) => (e.match === "/me/callouts" ? { ...e, count } : e));
+  return <TabbedWindow title={t("me.window.title")} entries={shown} />;
 }

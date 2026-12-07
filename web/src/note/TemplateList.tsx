@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useId, useMemo, useState, type KeyboardEvent, type RefObject, type SyntheticEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { api, call } from "../api/client";
 import { useCreateUntitled, useTree } from "../api/notes";
@@ -26,6 +27,7 @@ export default function TemplateList({
   onChange(value: string): void;
   onHint(hint: string | null): void;
 }) {
+  const { t } = useTranslation();
   const vault = vaultOf(path);
   const tree = useTree(vault);
   const zone = useCalendarPreferences().data?.zone ?? browserZone();
@@ -59,7 +61,7 @@ export default function TemplateList({
       apply(area, edit, onChange);
       onHint(hint);
     } catch {
-      setProblem("Couldn't read the template. Try again.");
+      setProblem(t("note.templates.readFailed"));
     } finally {
       setReading(false);
     }
@@ -71,7 +73,7 @@ export default function TemplateList({
         useEditor.getState().openNote(created, "write");
         navigate(noteUrl(created));
       },
-      onError: () => setProblem("Couldn't make the template. Try again."),
+      onError: () => setProblem(t("note.templates.createFailed")),
     });
 
   const at = Math.min(active, shown.length - 1);
@@ -87,10 +89,10 @@ export default function TemplateList({
   };
 
   return (
-    <div role="group" aria-label="Insert template" className="mx-2 mb-1.5 flex max-h-[40vh] flex-none flex-col rounded-[12px] border border-line bg-surface-2 p-1 shadow-lg">
+    <div role="group" aria-label={t("note.templates.insert")} className="mx-2 mb-1.5 flex max-h-[40vh] flex-none flex-col rounded-[12px] border border-line bg-surface-2 p-1 shadow-lg">
       <input
         role="combobox"
-        aria-label="Find a template"
+        aria-label={t("note.templates.find")}
         aria-expanded={shown.length > 0}
         aria-controls={listId}
         aria-activedescendant={at >= 0 ? `${listId}-${at}` : undefined}
@@ -105,11 +107,11 @@ export default function TemplateList({
           // Into the textarea or another field it closes, as a menu does; not when the window loses the focus.
           if (e.relatedTarget && !e.currentTarget.parentElement?.contains(e.relatedTarget)) useEditor.getState().setTemplates(false);
         }}
-        placeholder="Templates"
-        className="h-11 flex-none rounded-[8px] bg-transparent px-3 text-[16px] text-text outline-none placeholder:text-muted"
+        placeholder={t("note.templates.title")}
+        className="h-11 flex-none rounded-[8px] bg-transparent px-3 text-[max(1rem,16px)] text-text outline-none placeholder:text-muted"
       />
       {/* There in every state, as the combobox's aria-controls needs, empty where there is nothing to choose. */}
-      <ul id={listId} role="listbox" aria-label="Templates" className="min-h-0 overflow-y-auto">
+      <ul id={listId} role="listbox" aria-label={t("note.templates.title")} className="min-h-0 overflow-y-auto">
         {shown.map((template, i) => (
           <li
             key={template.path}
@@ -122,18 +124,18 @@ export default function TemplateList({
             onClick={() => void insert(template.path)}
             className={`flex min-h-11 cursor-pointer flex-col justify-center rounded-[8px] px-3 py-1 ${i === at ? "bg-accent/15" : ""}`}
           >
-            <span className="truncate text-[15px] text-text">{template.name}</span>
-            {template.folder && <span className="truncate font-mono text-[11px] text-dim">{template.folder}</span>}
+            <span className="truncate text-[0.9375rem] text-text">{template.name}</span>
+            {template.folder && <span className="truncate font-mono text-[0.6875rem] text-dim">{template.folder}</span>}
           </li>
         ))}
       </ul>
       {tree.isPending ? (
-        <p className="px-3 py-2 text-[15px] text-muted">Loading…</p>
+        <p className="px-3 py-2 text-[0.9375rem] text-muted">{t("common.loading")}</p>
       ) : tree.isError ? (
-        <p className="px-3 py-2 text-[15px] text-muted">Couldn't load the templates.</p>
+        <p className="px-3 py-2 text-[0.9375rem] text-muted">{t("note.templates.loadFailed")}</p>
       ) : all.length === 0 ? (
         <div className="flex flex-col items-start gap-2 px-3 py-2">
-          <p className="text-[15px] text-text">No templates yet. Notes in a folder named Templates at the top of this vault show up here.</p>
+          <p className="text-[0.9375rem] text-text">{t("note.templates.none")}</p>
           <button
             type="button"
             onPointerDown={keepFocus}
@@ -142,14 +144,14 @@ export default function TemplateList({
             disabled={createUntitled.isPending}
             className="min-h-11 rounded-[10px] bg-accent px-4 text-sm font-semibold text-on-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
-            New template
+            {t("note.templates.new")}
           </button>
         </div>
       ) : (
-        shown.length === 0 && <p className="px-3 py-2 text-[15px] text-muted">No template matches</p>
+        shown.length === 0 && <p className="px-3 py-2 text-[0.9375rem] text-muted">{t("note.templates.noMatch")}</p>
       )}
       {problem && (
-        <p role="alert" className="px-3 py-2 text-[15px] text-text">
+        <p role="alert" className="px-3 py-2 text-[0.9375rem] text-text">
           {problem}
         </p>
       )}

@@ -2,6 +2,7 @@
 import { attachmentKind, isMarker } from "eidolon-core/engine/paths";
 import { mirrors, type OfflineChoice } from "eidolon-core/store/choice";
 import type { SealedMirror } from "eidolon-core/store/mirror";
+import { formatLocale, i18n } from "../i18n/i18n";
 
 /** How much of a vault this device keeps: its notes here of all of them, or none while it isn't kept. */
 export type OnDevice = { kept: false } | { kept: true; here: number; total: number };
@@ -41,6 +42,10 @@ export function keepNewVaults(c: OfflineChoice, listed: readonly string[], on: b
   return on ? { ...c, all: true, vaults: [], except: listed.filter((id) => !kept.includes(id)) } : { ...c, all: false, vaults: kept, except: [] };
 }
 
-/** "All", "2 of 3" or "Online only". */
+/** "All", "2 of 3" or "Online only"; called while a component renders. */
 export const onDeviceText = (state: OnDevice) =>
-  !state.kept ? "Online only" : state.here >= state.total ? "All" : `${state.here.toLocaleString("en-GB")} of ${state.total.toLocaleString("en-GB")}`;
+  !state.kept
+    ? i18n.t("offline.onDevice.online")
+    : state.here >= state.total
+      ? i18n.t("offline.onDevice.all")
+      : i18n.t("offline.onDevice.some", { here: state.here.toLocaleString(formatLocale()), total: state.total.toLocaleString(formatLocale()) });

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Ban } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { FLAGS, type FlagName } from "./api";
 import FlagIcon, { flagLabel, flagName } from "./FlagIcon";
 
@@ -28,22 +29,23 @@ const Divider = () => <span aria-hidden className="mx-0.5 h-5 w-px flex-none bg-
  * menu, Recent changes and History's Changes: `onPick` hears the flag chosen, `null` for No flag. As a filter
  * (`clears`), the swatch pressed again lets go, and there is no No flag.
  */
-export default function FlagSwatches({ value, onPick, clears = false, label = "Flag" }: { value: FlagName | null; onPick(flag: FlagName | null): void; clears?: boolean; label?: string }) {
+export default function FlagSwatches({ value, onPick, clears = false, label }: { value: FlagName | null; onPick(flag: FlagName | null): void; clears?: boolean; label?: string }) {
+  const { t } = useTranslation();
   const pick = (flag: FlagName) => onPick(clears && value === flag ? null : flag);
   const swatch = (flag: FlagName, face: React.ReactNode) => (
-    <button key={flag} type="button" aria-label={flagName(flag)} title={flagLabel[flag]} aria-pressed={value === flag} onClick={() => pick(flag)} className={swatchClass(value === flag)}>
+    <button key={flag} type="button" aria-label={flagName(flag)} title={flagLabel(flag)} aria-pressed={value === flag} onClick={() => pick(flag)} className={swatchClass(value === flag)}>
       {face}
     </button>
   );
   return (
-    <div role="group" aria-label={label} className="flex items-center gap-0.5">
+    <div role="group" aria-label={label ?? t("flags.flag")} className="flex items-center gap-0.5">
       {COLOURS.map((f) => swatch(f, <span aria-hidden className={`size-3.5 rounded-full ${dot[f]}`} />))}
       <Divider />
       {MARKS.map((f) => swatch(f, <FlagIcon flag={f} size={16} decorative />))}
       {!clears && (
         <>
           <Divider />
-          <button type="button" aria-label="No flag" title="No flag" aria-pressed={value === null} onClick={() => onPick(null)} className={swatchClass(value === null)}>
+          <button type="button" aria-label={t("flags.none")} title={t("flags.none")} aria-pressed={value === null} onClick={() => onPick(null)} className={swatchClass(value === null)}>
             <Ban size={16} aria-hidden className="text-muted" />
           </button>
         </>

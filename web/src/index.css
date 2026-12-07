@@ -5,6 +5,12 @@
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "@fontsource/ibm-plex-mono/500.css";
 
+/* The reader's and Write mode's text, set from Settings › Appearance (theme/textSize.ts). */
+:root {
+  --reader-size: 1rem;
+  --write-size: 1rem;
+}
+
 /* The tokens of each scheme; the values live in src/theme/schemes.ts too (apply.test.ts keeps them in step). */
 :root,
 [data-scheme="kumbu"] {
@@ -555,8 +561,20 @@ html {
   background: var(--bg);
   color: var(--text-body);
   font-family: var(--font-sans);
-  font-size: 16px;
+  /* The interface's zoom (Settings › Appearance, theme/textSize.ts) scales every rem; the browser's own text size, 100 %,
+     is where it starts. */
+  font-size: calc(var(--ui-zoom, 1) * 100%);
   line-height: 1.6;
+}
+
+/* Japanese (i18n design §5): IBM Plex has no kana or kanji, so the system's Japanese faces come before the generic
+   fallback, which may pick a Chinese one; lines break by phrase where the browser can, and strictly before small kana
+   and closing marks. */
+:lang(ja) {
+  --font-sans: "IBM Plex Sans", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic UI", "Yu Gothic", Meiryo, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", "Noto Sans Mono CJK JP", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", ui-monospace, monospace;
+  line-break: strict;
+  word-break: auto-phrase;
 }
 
 /* A PIN field: a text field, so that no browser offers to save the PIN as a password, with its digits masked. Where
@@ -605,17 +623,17 @@ html {
 /* A block an agent changed while "Show" is on (MOBILE_EDITOR §5): an accent tint, the key's name top right. */
 [data-changed] {
   position: relative;
-  margin-inline: -8px;
-  padding: 4px 52px 4px 8px;
+  margin-inline: -0.5rem;
+  padding: 0.25rem 3.25rem 0.25rem 0.5rem;
   border-radius: 8px;
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 [data-changed]::after {
   content: attr(data-writer);
   position: absolute;
-  top: 4px;
-  right: 8px;
-  font: 500 11px/1.4 var(--font-mono);
+  top: 0.25rem;
+  right: 0.5rem;
+  font: 500 0.6875rem/1.4 var(--font-mono);
   color: var(--accent-text);
 }
 

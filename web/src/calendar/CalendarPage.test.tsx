@@ -109,7 +109,9 @@ describe("the calendar's week", () => {
     await title();
     const week = screen.getByRole("region", { name: "Week 46" });
     expect(within(week).getAllByRole("heading", { level: 2 })).toHaveLength(7);
-    expect(screen.getByRole("link", { name: "Back to the notes" })).toHaveAttribute("href", "/");
+    // In the shell's editor area: no way back of its own, the tree is beside it.
+    expect(screen.queryByRole("link", { name: "Back to the notes" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("shell")).toContainElement(week);
     expect(screen.getByRole("link", { name: "Previous week" })).toHaveAttribute("href", "/calendar/Work?week=2026-W45");
     expect(screen.getByRole("link", { name: "Next week" })).toHaveAttribute("href", "/calendar/Work?week=2026-W47");
   });
@@ -553,11 +555,11 @@ describe("the calendar's week", () => {
     expect(link.closest("li")).toHaveClass("@container");
   });
 
-  it("keeps the back link and the arrows at 48 px", async () => {
+  it("keeps the arrows at 48 px", async () => {
     api(calendar());
     renderApp("/calendar/Work");
     await title();
-    for (const name of ["Back to the notes", "Previous week", "Next week"]) expect(screen.getByRole("link", { name })).toHaveClass("size-12");
+    for (const name of ["Previous week", "Next week"]) expect(screen.getByRole("link", { name })).toHaveClass("size-12");
   });
 
   it("says where Later moved a to-do, with Undo that moves it back", async () => {

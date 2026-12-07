@@ -202,11 +202,11 @@ describe("the sidebar on the desktop", () => {
     await within(sidebar()).findByRole("button", { name: "inbox" });
   });
 
-  it("the drawer on a phone still focuses its heading", async () => {
+  it("the drawer on a phone still focuses its title, the vault switcher", async () => {
     desktop = false;
     await open();
     await userEvent.click(screen.getByRole("button", { name: "Open file tree" }));
-    expect(within(screen.getByRole("dialog", { name: "File tree" })).getByRole("heading", { name: "Work" })).toHaveFocus();
+    expect(within(screen.getByRole("dialog", { name: "File tree" })).getByRole("button", { name: "Switch vault: Work" })).toHaveFocus();
   });
 
   it("works without local storage", async () => {

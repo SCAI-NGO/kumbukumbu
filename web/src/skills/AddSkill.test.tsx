@@ -7,10 +7,10 @@ import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
 import { fakeApi, json, renderApp, user } from "../test/app";
 import { skillCodeKey } from "./AddSkill";
-import { scriptNotice } from "./InstallDialog";
 
 // Made up for the test, in the shape of a link's code.
 const code = "ABCD-EFGH-JKLM-NPQR-STUV-WXYZ";
+const scriptNotice = "This skill contains scripts. Kumbu² never runs them; a harness you give the skill to may.";
 const notice = "This adds a copy. For your safety it is never updated automatically; you'll be told when there's a newer version and can review it first.";
 
 const vault = (name: string, canWrite = true, kind?: string) => ({ name, notes: 1, embeddings: "", pending: false, canWrite, level: "owner", shared: false, kind }) as VaultView;

@@ -31,11 +31,12 @@ function show(props: Partial<Parameters<typeof BaseBlock>[0]> = {}) {
 }
 
 describe("a query result as a chart (ADR 0063)", () => {
-  it("shows a view with a chart as its chart, its data as a table below, and its rows on Table", async () => {
+  it("shows a view with a chart as its chart, its data as a table it unfolds, and its rows on Table", async () => {
     show();
     const picture = await screen.findByRole("img", { name: "Days left" });
     expect(picture.querySelector("svg")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Chart" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(screen.getByRole("button", { name: "Chart data" }));
     const data = screen.getByRole("table", { name: "Chart data" });
     expect(within(data).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["file.name", "daysLeft"]);
     expect(within(data).getByRole("rowheader", { name: "Garden shed rebuild" })).toBeInTheDocument();

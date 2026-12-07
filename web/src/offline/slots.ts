@@ -5,6 +5,7 @@
 import { AuthError, OfflineError, RejectedError } from "eidolon-core/engine/ports";
 import type { MirrorSlotsPort, SlotAnswer } from "eidolon-core/store/ports";
 import { mark } from "../api/use";
+import { i18n } from "../i18n/i18n";
 import { useSession } from "../state/session";
 
 const BASE = "/api/account/mirror-slots";
@@ -24,7 +25,8 @@ async function answer<T>(response: Response): Promise<T> {
   const error = (await response.json().catch(() => null)) as { error?: string; code?: string } | null;
   if (response.status === 401) throw new AuthError(error?.error ?? "Signed out.");
   if (response.status >= 500 || response.status === 429) throw new OfflineError(error?.error ?? `Kumbu² answered ${response.status}.`);
-  throw new RejectedError(error?.error ?? `Kumbu² answered ${response.status}.`, response.status);
+  // A refusal's sentence is shown (failureText): the server's own, else one of the interface's.
+  throw new RejectedError(error?.error ?? i18n.t("offline.answered", { status: response.status }), response.status);
 }
 
 /** A device with a copy, as Settings, Offline lists them (§4.6). `current`: this browser's. `waiting` null: not known yet. */

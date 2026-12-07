@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
@@ -40,6 +41,7 @@ async function sessionOrNull(): Promise<SessionView | null> {
  * she may write); the code is forgotten once the copy is made or she cancels, so a taken name leaves it for another try.
  */
 export default function AddSkill() {
+  const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
   const [code, setCode] = useState(() => {
@@ -65,18 +67,16 @@ export default function AddSkill() {
     if (session.data) signedIn(session.data);
   }, [session.data, signedIn]);
 
-  if (!code) return <AddScreen title="Add a shared skill" lead="This link has no skill in it. Open the full link you were sent." />;
-  if (session.isPending) return <AddScreen title="Add a shared skill" />;
-  if (session.isError) return <AddScreen title="Add a shared skill" lead={errorText(session.error)} />;
+  const title = t("skills.add.title");
+  if (!code) return <AddScreen title={title} lead={t("skills.add.noCode")} />;
+  if (session.isPending) return <AddScreen title={title} />;
+  if (session.isError) return <AddScreen title={title} lead={errorText(session.error)} />;
   if (!session.data) {
     return (
-      <AddScreen title="Add a shared skill" lead="Someone shared a skill with you on this Kumbu².">
-        <p className="text-text-body">
-          To add a copy to your skills, sign in first: it needs an account on this server, which only an admin makes. Without one, the page you came from
-          offers the skill as a .zip.
-        </p>
+      <AddScreen title={title} lead={t("skills.add.sharedWithYou")}>
+        <p className="text-text-body">{t("skills.add.signInFirst")}</p>
         <Link to={`/signin?next=${encodeURIComponent("/skills/add")}`} className={`${primaryButtonClass} flex items-center justify-center`}>
-          Sign in
+          {t("skills.add.signIn")}
         </Link>
       </AddScreen>
     );
@@ -86,11 +86,12 @@ export default function AddSkill() {
 
 /** The frame of this page, with a way out on each screen. */
 function AddScreen({ title, lead, children }: { title: string; lead?: ReactNode; children?: ReactNode }) {
+  const { t } = useTranslation();
   return (
     <AuthScreen title={title} lead={lead}>
       {children}
       <Link to="/skills/installed" className="flex min-h-11 items-center self-start text-accent-text">
-        To your skills
+        {t("skills.add.toYourSkills")}
       </Link>
     </AuthScreen>
   );
@@ -102,17 +103,18 @@ function forget(code: string) {
 }
 
 function Target({ code }: { code: string }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const vaults = useVaults();
   const [added, setAdded] = useState<string | null>(null);
 
   if (added) {
     const at = added.split("/").filter(Boolean);
-    return <AddScreen title="Added" lead={`${at.at(-1)} is in ${at[0]} now. It stays as it is; you'll be told when there's a newer version.`} />;
+    return <AddScreen title={t("skills.add.added")} lead={t("skills.add.addedLead", { name: at.at(-1) ?? "", vault: at[0] })} />;
   }
   return (
     <>
-      <AddScreen title="Add a shared skill" lead="Choose where the copy goes." />
+      <AddScreen title={t("skills.add.title")} lead={t("skills.add.chooseWhere")} />
       <TargetDialog
         mode="add"
         code={code}

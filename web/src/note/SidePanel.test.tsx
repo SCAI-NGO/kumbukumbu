@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -85,14 +85,14 @@ describe("side panel", () => {
   it("takes the gap and the rule above Linked from for the note's bottom only", async () => {
     show();
     const linked = await screen.findByRole("region", { name: "Linked from" });
-    expect(linked).not.toHaveClass("mt-[30px]");
+    expect(linked).not.toHaveClass("mt-[1.875rem]");
     expect(linked).not.toHaveClass("border-t");
   });
 
   it("takes the gap and the rule above the unlinked mentions for the note's bottom only, without links to the note", async () => {
     show({}, []);
     const mentions = screen.getByRole("region", { name: "Unlinked mentions" });
-    expect(mentions).not.toHaveClass("mt-[30px]");
+    expect(mentions).not.toHaveClass("mt-[1.875rem]");
     expect(mentions).not.toHaveClass("border-t");
   });
 
@@ -151,5 +151,56 @@ describe("side panel", () => {
     cleanup();
     show();
     expect(screen.getByRole("tab", { name: "Outline" })).toHaveAttribute("aria-selected", "true");
+  });
+});
+
+describe("the side panel's width", () => {
+  const storageKey = "kumbu.sidePanelWidth";
+  const handle = () => screen.getByRole("separator", { name: "Resize the side panel" });
+  const widthOf = () => screen.getByRole("complementary", { name: "Side panel" }).style.getPropertyValue("--side-panel-width");
+
+  it("starts at the default and widens with the left arrow, the handle being on its left edge", async () => {
+    window.innerWidth = 1440;
+    show();
+    expect(handle()).toHaveAttribute("aria-valuemin", "240");
+    expect(handle()).toHaveAttribute("aria-valuemax", "480");
+    expect(handle()).toHaveAttribute("aria-valuenow", "300");
+    expect(widthOf()).toBe("300px");
+
+    act(() => handle().focus());
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(handle()).toHaveAttribute("aria-valuenow", "316");
+    expect(widthOf()).toBe("316px");
+    await userEvent.keyboard("{ArrowRight}{ArrowRight}");
+    expect(handle()).toHaveAttribute("aria-valuenow", "284");
+    await userEvent.keyboard("{Home}{ArrowRight}");
+    expect(handle()).toHaveAttribute("aria-valuenow", "240");
+    await userEvent.keyboard("{End}");
+    expect(handle()).toHaveAttribute("aria-valuenow", "480");
+    expect(localStorage.getItem(storageKey)).toBe("480");
+  });
+
+  it("allows a third of the viewport at most", () => {
+    window.innerWidth = 1280;
+    show();
+    expect(handle()).toHaveAttribute("aria-valuemax", "426");
+  });
+
+  it("widens when dragged left, stores the width when the drag ends and resets on a double click", async () => {
+    window.innerWidth = 1440;
+    show();
+    fireEvent.pointerDown(handle(), { button: 0, clientX: 1000, pointerId: 1 });
+    fireEvent.pointerMove(handle(), { clientX: 900, pointerId: 1 });
+    expect(handle()).toHaveAttribute("aria-valuenow", "400");
+    expect(localStorage.getItem(storageKey)).toBeNull();
+    fireEvent.pointerUp(handle(), { pointerId: 1 });
+    expect(localStorage.getItem(storageKey)).toBe("400");
+    cleanup();
+
+    show();
+    expect(handle()).toHaveAttribute("aria-valuenow", "400");
+    await userEvent.dblClick(handle());
+    expect(handle()).toHaveAttribute("aria-valuenow", "300");
+    expect(localStorage.getItem(storageKey)).toBeNull();
   });
 });

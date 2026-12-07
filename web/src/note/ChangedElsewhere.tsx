@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useIsFetching, useIsMutating } from "@tanstack/react-query";
 import { useEffect, useRef, type ReactNode } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { deviceOf } from "../api/activity";
 import { HttpError } from "../api/client";
@@ -42,22 +43,21 @@ export function movedTo(message: string): string | null {
 
 /** "This note was moved elsewhere, to <link>", or "… moved or removed elsewhere." */
 export function GoneText({ movedTo }: { movedTo: string | null }) {
+  const { t } = useTranslation();
   const noteHref = useNoteHref();
-  if (!movedTo) return <>This note was moved or removed elsewhere.</>;
+  if (!movedTo) return <>{t("note.elsewhere.gone")}</>;
   return (
-    <>
-      This note was moved elsewhere, to{" "}
-      <Link to={noteHref(movedTo)} className="font-medium text-accent-text underline underline-offset-2">
-        {movedTo.slice(1)}
-      </Link>
-      .
-    </>
+    <Trans
+      i18nKey="note.elsewhere.movedTo"
+      values={{ to: movedTo.slice(1) }}
+      components={{ target: <Link to={noteHref(movedTo)} className="font-medium text-accent-text underline underline-offset-2" /> }}
+    />
   );
 }
 
 /** A bar's buttons and the bar itself, also the publication's above the note. */
 export const barButtonClass = "h-11 flex-none rounded-[8px] px-2.5 font-medium text-accent-text focus-visible:outline-2 focus-visible:outline-accent";
-export const barClass = "flex min-h-11 flex-none flex-wrap items-center gap-x-1 border-b border-line bg-surface pr-1.5 pl-4 text-[13px] text-muted";
+export const barClass = "flex min-h-11 flex-none flex-wrap items-center gap-x-1 border-b border-line bg-surface pr-1.5 pl-4 text-[0.8125rem] text-muted";
 
 /**
  * "liz changed this note just now"; "You changed this note in Obsidian (Laptop) …" for a write by one of the user's
@@ -66,22 +66,28 @@ export const barClass = "flex min-h-11 flex-none flex-wrap items-center gap-x-1 
  * them. In Write mode (`write`), where the user's own text is on screen: "Bob saved a newer version".
  */
 export function ChangeText({ change, write = false }: { change: NoteVersion; write?: boolean }) {
+  const { t } = useTranslation();
   const writer = shownWriter(change.lastWriter, change.lastWriterKind);
+  const when = ago(change.lastWriteAt);
   if (change.lastWriterKind === "device") {
-    return write ? <>You saved a newer version in Obsidian ({deviceOf(writer)})</> : <>You changed this note in Obsidian ({deviceOf(writer)}) {ago(change.lastWriteAt)}</>;
+    const device = deviceOf(writer);
+    return <>{write ? t("note.elsewhere.deviceSaved", { device }) : t("note.elsewhere.deviceChanged", { device, when })}</>;
   }
-  if (change.lastWriterKind === "self") return write ? <>You saved a newer version elsewhere</> : <>You changed this note elsewhere {ago(change.lastWriteAt)}</>;
+  if (change.lastWriterKind === "self") return <>{write ? t("note.elsewhere.selfSaved") : t("note.elsewhere.selfChanged", { when })}</>;
   return (
-    <>
-      <code className="font-mono text-text">{writer}</code> {write ? "saved a newer version" : `changed this note ${ago(change.lastWriteAt)}`}
-    </>
+    <Trans
+      i18nKey={write ? "note.elsewhere.otherSaved" : "note.elsewhere.otherChanged"}
+      values={{ writer, when }}
+      components={{ code: <code className="font-mono text-text" /> }}
+    />
   );
 }
 
 /** The quiet bar over the note: what changed elsewhere, and what the user can do about it. */
 export function ElsewhereBar({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
+  const { t } = useTranslation();
   return (
-    <section aria-label="Changed elsewhere" className={barClass}>
+    <section aria-label={t("note.elsewhere.label")} className={barClass}>
       <span aria-hidden className="size-2 flex-none rounded-full bg-accent" />
       <span role="status" className="min-w-0 flex-1 py-2 pl-1.5">
         {children}

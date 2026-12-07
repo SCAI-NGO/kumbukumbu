@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { primaryButtonClass } from "../../components/form";
 import { mediaQueryHook } from "../../hooks/mediaQuery";
 import { useDialog } from "../../hooks/useDialog";
@@ -34,6 +35,7 @@ export default function FormulaPopover({
   onChange(value: string): void;
   onClose(caret: [number, number]): void;
 }) {
+  const { t } = useTranslation();
   const { start, end, prefix } = target;
   const fresh = isNew(target) ? target : undefined;
   const [opened] = useState(() => ({
@@ -116,7 +118,7 @@ export default function FormulaPopover({
         ref={dialog}
         role="dialog"
         aria-modal="true"
-        aria-label="Formula"
+        aria-label={t("blocks.formula.label")}
         data-sheet={wide ? undefined : ""}
         onKeyDown={onKeyDown}
         style={wide ? place : { bottom: keyboard }}
@@ -130,13 +132,13 @@ export default function FormulaPopover({
           onChange={(value) => (next.current = value)}
           actions={
             <button type="button" onClick={done} className={`${primaryButtonClass} min-h-11 w-auto`}>
-              Done
+              {t("common.done")}
             </button>
           }
         />
         {changed && (
           <p role="alert" className="rounded-[10px] border border-line bg-surface-2 px-3 py-2 text-sm text-text">
-            This formula changed in the note meanwhile, so it isn't written. Press Escape, and open it again.
+            {t("blocks.formula.changed")}
           </p>
         )}
       </div>

@@ -2,6 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Globe } from "lucide-react";
 import { useEffect, useId } from "react";
+import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import { api, call } from "../api/client";
 import { sessionQuery } from "../api/publications";
@@ -10,10 +11,9 @@ import type { MenuItem } from "../components/Menu";
 /** Whether the server fetches from the web (`Kumbu:Curl:Enabled`): off, nobody is offered "May fetch from the web". */
 export const useCurlEnabled = (): boolean => useQuery({ ...sessionQuery, select: (s) => s.curlEnabled === true }).data === true;
 
-const hint = "Its agent can fetch, with curl, from the sites you let your agents fetch from.";
-
 /** "May fetch from the web" as a switch, with its hint while it is on (named sources and curl design §3.4). */
 export function FetchSwitch({ checked, disabled, onChange }: { checked: boolean; disabled?: boolean; onChange(checked: boolean): void }) {
+  const { t } = useTranslation();
   const id = useId();
   return (
     <div className="flex flex-col gap-1">
@@ -27,11 +27,11 @@ export function FetchSwitch({ checked, disabled, onChange }: { checked: boolean;
           onChange={(e) => onChange(e.target.checked)}
           className="size-5 shrink-0 accent-accent"
         />
-        May fetch from the web
+        {t("routes.mayFetch.label")}
       </label>
       {checked && (
         <p id={id} className="text-sm text-muted">
-          {hint}
+          {t("routes.mayFetch.hint")}
         </p>
       )}
     </div>
@@ -43,6 +43,7 @@ export function FetchSwitch({ checked, disabled, onChange }: { checked: boolean;
  * on every fetch. `error` is the last refusal, for the page to show.
  */
 export function useMayFetch(kind: "keys" | "connections") {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const save = useMutation({
     mutationFn: ({ id, next }: { id: string; next: boolean }) =>
@@ -56,7 +57,7 @@ export function useMayFetch(kind: "keys" | "connections") {
   const item = (id: string, mayFetch: boolean | undefined): MenuItem => {
     // While the answer is out, the switch shows what was asked for.
     const checked = save.isPending && save.variables.id === id ? save.variables.next : mayFetch === true;
-    return { label: "May fetch from the web", icon: Globe, group: "organise", checked, title: hint, disabled: save.isPending, onSelect: () => save.mutate({ id, next: !checked }) };
+    return { label: t("routes.mayFetch.label"), icon: Globe, group: "organise", checked, title: t("routes.mayFetch.hint"), disabled: save.isPending, onSelect: () => save.mutate({ id, next: !checked }) };
   };
   return { item, error: save.isError ? save.error : null };
 }

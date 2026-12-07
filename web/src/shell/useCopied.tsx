@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 /**
  * Copies text to the clipboard and says how that went for a few seconds, where the menu was opened: the menu closes
@@ -7,6 +8,7 @@ import { useEffect, useState } from "react";
  * places the line in it. `say` shows any other confirmation there, the same way.
  */
 export function useCopied(className = "") {
+  const { t } = useTranslation();
   // `n` counts the lines: each one shows for its full time, also when it follows another.
   const [state, setState] = useState<{ text: string; n: number } | null>(null);
   useEffect(() => {
@@ -18,9 +20,9 @@ export function useCopied(className = "") {
   const copy = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      say("Copied");
+      say(t("common.copied"));
     } catch {
-      say("Couldn't copy. Copy it by hand.");
+      say(t("shell.copied.failed"));
     }
   };
   return {

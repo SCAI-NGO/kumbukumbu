@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Eye, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useHideAgain } from "./hideAgain";
 import { useDiscreet } from "./state";
 
@@ -38,18 +39,19 @@ export function DiscreetFrame() {
  * none for Never, and ✕ hides them again at once.
  */
 export default function DiscreetPill() {
+  const { t } = useTranslation();
   const until = useDiscreet((s) => s.until);
   const minutes = useMinutesLeft(until);
   const hide = useHideAgain();
   return (
-    <div role="group" aria-label="Discreet vaults shown" className="flex min-h-9 w-fit max-w-full items-center gap-1.5 rounded-full border border-discreet-line bg-discreet-soft pr-0.5 pl-3 text-sm font-medium text-discreet">
+    <div role="group" aria-label={t("discreet.pill.label")} className="flex min-h-9 w-fit max-w-full items-center gap-1.5 rounded-full border border-discreet-line bg-discreet-soft pr-0.5 pl-3 text-sm font-medium text-discreet">
       <Eye size={16} aria-hidden className="flex-none" />
       <span className="truncate">
-        Discreet
+        {t("discreet.pill.discreet")}
         {minutes !== null && (
-          <span className="font-mono text-[13px]">
+          <span className="font-mono text-[0.8125rem]">
             <span aria-hidden> · </span>
-            {minutes} min
+            {t("discreet.minutes", { count: minutes })}
           </span>
         )}
       </span>
@@ -57,8 +59,8 @@ export default function DiscreetPill() {
       <button
         type="button"
         onClick={() => void hide()}
-        aria-label="Hide discreet vaults"
-        title="Hide discreet vaults"
+        aria-label={t("discreet.pill.hide")}
+        title={t("discreet.pill.hide")}
         // 32 px drawn, 44 px to tap: the area reaches past the circle on every side.
         className="relative flex size-8 flex-none items-center justify-center rounded-full after:absolute after:-inset-1.5 hover:bg-discreet/15 focus-visible:outline-2 focus-visible:outline-discreet"
       >

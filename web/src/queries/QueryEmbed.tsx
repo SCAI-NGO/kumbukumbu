@@ -3,6 +3,7 @@ import type { QueryParam } from "eidolon-core/query/query";
 import type { Value } from "eidolon-core/query/value";
 import { CornerDownRight, Table } from "lucide-react";
 import { Fragment } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { titleOf } from "../api/paths";
 import { useNoteHref } from "../shell/openInPane";
@@ -12,31 +13,24 @@ import { blockYaml } from "./edit/baseYaml";
 import { embedArgs, type EmbedProblem } from "./embedArgs";
 import { callArgs } from "./params";
 
-const NEEDS: Record<QueryParam["type"], string> = {
-  text: "a text",
-  multitext: "texts",
-  number: "a number",
-  checkbox: "true or false",
-  date: "a date",
-  datetime: "a date and time",
-};
-
-const Code = ({ children }: { children: string }) => <code className="rounded-[4px] bg-surface-2 px-1.5 py-0.5 font-mono text-[13px] text-text">{children}</code>;
+const code = <code className="rounded-[4px] bg-surface-2 px-1.5 py-0.5 font-mono text-[0.8125rem] text-text" />;
 
 /** What the card says instead of the block, and its one way out (E3, E4). */
 function Problem({ problem, onAdd, onJump }: { problem: EmbedProblem; onAdd?(name: string): void; onJump?(name: string): void }) {
+  const { t } = useTranslation();
   const p = problem.param;
   const [text, action, run] =
     problem.kind === "missing"
-      ? [<>Needs <Code>{p}</Code>: add it to this note’s properties.</>, `Add ${p}`, onAdd]
+      ? [<Trans i18nKey="queries.embed.missing" values={{ param: p }} components={{ code }} />, t("queries.embed.add", { param: p }), onAdd]
       : problem.kind === "empty"
-        ? [<>Needs <Code>{p}</Code>: fill it in, in this note’s properties.</>, `Go to ${p}`, onJump]
+        ? [<Trans i18nKey="queries.embed.emptyParam" values={{ param: p }} components={{ code }} />, t("queries.embed.goTo", { param: p }), onJump]
         : [
-            <>
-              <Code>{p}</Code> is ‘{problem.value}’ here, from this note’s own properties;{" "}
-              {problem.allowed.length > 0 ? `the query allows ${problem.allowed.join(", ")}.` : `the query needs ${NEEDS[problem.type]}.`}
-            </>,
-            `Edit ${p}`,
+            problem.allowed.length > 0 ? (
+              <Trans i18nKey="queries.embed.wrongAllows" values={{ param: p, value: problem.value, allowed: problem.allowed.join(", ") }} components={{ code }} />
+            ) : (
+              <Trans i18nKey="queries.embed.wrongNeeds" values={{ param: p, value: problem.value, needs: t(`queries.embed.needs.${problem.type}`) }} components={{ code }} />
+            ),
+            t("queries.embed.edit", { param: p }),
             onJump,
           ];
   return (
@@ -69,38 +63,39 @@ export default function QueryEmbed(props: {
   /** The query note's text, whose first base block's views keep their charts (ADR 0063). */
   content?: string;
 }) {
+  const { t } = useTranslation();
   const noteHref = useNoteHref();
   const inWindow = useInWindow();
   const { line, args, problem } = embedArgs(props.params, props.own);
   const title = props.view ? `${titleOf(props.path)} › ${props.view}` : titleOf(props.path);
   return (
-    <section aria-label={`Embedded query: ${title}`} className="k-embed my-3 rounded-[10px] border border-line border-l-[3px] border-l-accent/60 bg-surface pt-1">
+    <section aria-label={t("queries.embed.label", { title })} className="k-embed my-3 rounded-[10px] border border-line border-l-[3px] border-l-accent/60 bg-surface pt-1">
       <Link
         to={noteHref(props.path)}
         replace={inWindow}
         data-note-path={props.path}
-        className="mx-2.5 flex min-h-11 items-center gap-1.5 rounded-[6px] px-1 font-mono text-[12px] text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
+        className="mx-2.5 flex min-h-11 items-center gap-1.5 rounded-[6px] px-1 font-mono text-[0.75rem] text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
       >
         <CornerDownRight size={14} aria-hidden className="flex-none" />
         <span className="truncate">{title}</span>
-        <span className="sr-only">(open the query)</span>
+        <span className="sr-only">{t("queries.embed.open")}</span>
       </Link>
       {line.length > 0 && (
-        <p aria-label="Arguments" className="mx-3.5 mb-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-[12.5px] text-muted">
+        <p aria-label={t("queries.embed.arguments")} className="mx-3.5 mb-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-[0.78125rem] text-muted">
           {line.map((a, i) => (
             <Fragment key={a.name}>
               {i > 0 && <span aria-hidden className="px-0.5 text-dim">·</span>}
               {a.source === "this note" && props.onJump ? (
-                <button type="button" onClick={() => props.onJump!(a.name)} title="Edit in this note’s properties" className="inline-flex items-baseline gap-1.5 rounded-[4px] focus-visible:outline-2 focus-visible:outline-accent">
+                <button type="button" onClick={() => props.onJump!(a.name)} title={t("queries.embed.editInNote")} className="inline-flex items-baseline gap-1.5 rounded-[4px] focus-visible:outline-2 focus-visible:outline-accent">
                   <code className="font-mono text-text-body">{a.name}</code>
-                  <span className={a.value === "" ? "text-dim italic" : "text-text"}>{a.value === "" ? "empty" : a.value}</span>
-                  <span className="underline decoration-dim underline-offset-[3px]">this note</span>
+                  <span className={a.value === "" ? "text-dim italic" : "text-text"}>{a.value === "" ? t("queries.embed.empty") : a.value}</span>
+                  <span className="underline decoration-dim underline-offset-[3px]">{t("queries.embed.thisNote")}</span>
                 </button>
               ) : (
                 <span className="inline-flex items-baseline gap-1.5">
                   <code className="font-mono text-text-body">{a.name}</code>
                   <span className="text-text">{a.value}</span>
-                  <span>{a.source}</span>
+                  <span>{a.source === "this note" ? t("queries.embed.thisNote") : t("queries.embed.default")}</span>
                 </span>
               )}
             </Fragment>
@@ -120,6 +115,7 @@ export default function QueryEmbed(props: {
 
 /** A query inside an embedded note, one level down (E7): a compact card to open it, not a bare wikilink. */
 export function QueryCard({ path }: { path: string }) {
+  const { t } = useTranslation();
   const noteHref = useNoteHref();
   const inWindow = useInWindow();
   return (
@@ -131,8 +127,8 @@ export function QueryCard({ path }: { path: string }) {
     >
       <Table size={16} aria-hidden className="text-accent" />
       <span className="font-medium text-text">{titleOf(path)}</span>
-      <span className="text-[13px] text-muted">query</span>
-      <span className="text-[13px] font-medium text-accent-text">Open</span>
+      <span className="text-[0.8125rem] text-muted">{t("queries.embed.card")}</span>
+      <span className="text-[0.8125rem] font-medium text-accent-text">{t("common.open")}</span>
     </Link>
   );
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Adapted from chatsundere (apps/user-client/src/components/RecoveryKeyReveal.tsx, packages/ui-shared/src/components/ConfirmTyped.tsx)
 import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { labelClass, primaryButtonClass, secondaryButtonClass } from "./form";
 import { CopyButton, LeaveDialog, useLeaveGuard } from "./shownOnce";
 import { useWindowLock } from "../windows/context";
@@ -12,12 +13,13 @@ import { useWindowLock } from "../windows/context";
  * to keep it, but neither the username nor the instance: a file found on its own is not enough to take the account over.
  */
 export function RecoveryKeyReveal({ value, onContinue }: { value: string; onContinue(): void }) {
+  const { t } = useTranslation();
   const checkId = useId();
   const [saved, setSaved] = useState(false);
   const [stored, setStored] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   const blocker = useLeaveGuard(saved);
-  useWindowLock("Save the recovery key first");
+  useWindowLock(t("components.recoveryKey.lock"));
 
   const copied = (ok: boolean) => {
     setCopyFailed(!ok);
@@ -25,11 +27,7 @@ export function RecoveryKeyReveal({ value, onContinue }: { value: string; onCont
   };
 
   function download() {
-    const text =
-      `Kumbu² recovery key\n\n${value}\n\n` +
-      "Keep it somewhere safe, such as a password manager, and not on this device.\n" +
-      "Together with your username it sets a new password and opens your notes, so whoever has both has your account.\n" +
-      "It is shown only once: Kumbu² can't show it again.\n";
+    const text = t("components.recoveryKey.file", { key: value });
     const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
     const link = document.createElement("a");
     link.href = url;
@@ -42,15 +40,12 @@ export function RecoveryKeyReveal({ value, onContinue }: { value: string; onCont
 
   return (
     <div className="flex flex-col gap-5">
-      <p className="text-text-body">
-        This is shown only now. If you forget your password, this key is the only way back to your notes: nobody can
-        reset it for you, not even an admin.
-      </p>
+      <p className="text-text-body">{t("components.recoveryKey.lead")}</p>
 
       <div className="flex flex-col gap-1.5">
-        <p className={labelClass}>Recovery key</p>
+        <p className={labelClass}>{t("components.recoveryKey.label")}</p>
         <pre
-          aria-label="Recovery key"
+          aria-label={t("components.recoveryKey.label")}
           className="rounded-[12px] border border-line bg-surface p-4 font-mono text-base leading-relaxed tracking-[0.08em] break-all whitespace-pre-wrap text-text select-all"
         >
           {value}
@@ -59,13 +54,13 @@ export function RecoveryKeyReveal({ value, onContinue }: { value: string; onCont
 
       <div className="flex gap-3">
         <button type="button" onClick={download} className={`${secondaryButtonClass} flex-1`}>
-          Download
+          {t("components.recoveryKey.download")}
         </button>
-        <CopyButton value={value} label={saved && !copyFailed ? "Copy again" : "Copy"} className={`${secondaryButtonClass} flex-1`} onResult={copied} />
+        <CopyButton value={value} label={saved && !copyFailed ? t("components.recoveryKey.copyAgain") : t("common.copy")} className={`${secondaryButtonClass} flex-1`} onResult={copied} />
       </div>
       {copyFailed && (
         <p aria-live="polite" className="text-sm text-text">
-          Copying didn't work. Select the key and copy it by hand, or download it.
+          {t("components.recoveryKey.copyFailed")}
         </p>
       )}
 
@@ -77,12 +72,12 @@ export function RecoveryKeyReveal({ value, onContinue }: { value: string; onCont
           onChange={(e) => setStored(e.target.checked)}
           className="size-5 shrink-0 accent-accent"
         />
-        I have stored my recovery key somewhere safe, such as a password manager.
+        {t("components.recoveryKey.stored")}
       </label>
 
       {!saved && (
         <p id={`${checkId}-hint`} className="text-sm text-text-body">
-          Download or copy the key first.
+          {t("components.recoveryKey.first")}
         </p>
       )}
       <button
@@ -92,14 +87,14 @@ export function RecoveryKeyReveal({ value, onContinue }: { value: string; onCont
         onClick={onContinue}
         className={primaryButtonClass}
       >
-        Continue
+        {t("common.continue")}
       </button>
 
       {blocker.state === "blocked" && (
         <LeaveDialog
           id={`${checkId}-leave`}
-          title="You haven't saved your recovery key"
-          text="Without it, a forgotten password means your notes are gone. You won't see this key again."
+          title={t("components.recoveryKey.leaveTitle")}
+          text={t("components.recoveryKey.leaveText")}
           onStay={() => blocker.reset?.()}
           onLeave={() => blocker.proceed?.()}
         />

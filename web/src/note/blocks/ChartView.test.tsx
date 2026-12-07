@@ -46,8 +46,27 @@ describe("the chart view", () => {
     const { changes } = open();
     expect(changes()).toBe(0);
     expect(screen.getByRole("img", { name: "Bar chart" })).toBeInTheDocument();
+  });
+
+  it("folds the chart's data above it: a click keeps it open until the next, a mouse over it shows it while there", async () => {
+    open();
+    const toggle = screen.getByRole("button", { name: "Chart data" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("table", { name: "Chart data" })).toBeNull();
+    expect(toggle.compareDocumentPosition(screen.getByRole("img", { name: "Bar chart" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
     const data = screen.getByRole("table", { name: "Chart data" });
     expect(within(data).getAllByRole("row").map((r) => r.textContent)).toEqual(["MonthSalesCost", "Jan31", "Feb42"]);
+    await userEvent.click(toggle);
+    expect(screen.queryByRole("table", { name: "Chart data" })).toBeNull();
+
+    await userEvent.unhover(toggle);
+    await userEvent.hover(toggle);
+    expect(screen.getByRole("table", { name: "Chart data" })).toBeInTheDocument();
+    await userEvent.unhover(toggle);
+    expect(screen.queryByRole("table", { name: "Chart data" })).toBeNull();
   });
 
   it("writes the chart into the table's settings once something is chosen", async () => {

@@ -2,6 +2,7 @@
 import type { QueryParam } from "eidolon-core/query/query";
 import { X } from "lucide-react";
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { argOf, defaultTexts, widgetOf } from "./params";
 
 /** How a change came: typing (runs after a pause, the address replaced) or a commit (runs now, a new history entry). */
@@ -27,8 +28,9 @@ const field = "min-h-10 rounded-[8px] border border-line bg-bg px-2.5 text-text 
  * written, its description and message linked to it. It runs nothing itself: the note's view does, on each change.
  */
 export default function ParamForm(props: ParamFormProps) {
+  const { t } = useTranslation();
   return (
-    <form role="search" aria-label="Parameters" onSubmit={(e) => e.preventDefault()} className="my-3 flex flex-wrap items-start gap-x-5 gap-y-3">
+    <form role="search" aria-label={t("queries.params.form")} onSubmit={(e) => e.preventDefault()} className="my-3 flex flex-wrap items-start gap-x-5 gap-y-3">
       {props.params.map((p) => (
         <Field key={p.name} param={p} {...props} />
       ))}
@@ -37,6 +39,7 @@ export default function ParamForm(props: ParamFormProps) {
 }
 
 function Field({ param, values, errors, highlight, onChange, onLeave }: ParamFormProps & { param: QueryParam }) {
+  const { t } = useTranslation();
   const id = useId();
   const widget = widgetOf(param);
   const given = argOf(values, param.name);
@@ -84,7 +87,7 @@ function Field({ param, values, errors, highlight, onChange, onLeave }: ParamFor
     case "select":
       control = (
         <select id={id} value={given[0] ?? fallback?.[0] ?? ""} onChange={(e) => change([e.target.value], "commit")} onBlur={leave} className={field} {...a11y}>
-          {!param.required && fallback === null && <option value="">Any</option>}
+          {!param.required && fallback === null && <option value="">{t("queries.params.any")}</option>}
           {param.options.map((o) => (
             <option key={o}>{o}</option>
           ))}
@@ -125,7 +128,7 @@ function Field({ param, values, errors, highlight, onChange, onLeave }: ParamFor
                 type="button"
                 aria-pressed={on}
                 onClick={() => change(on ? given.filter((g) => g !== o) : [...given, o], "commit")}
-                className={`min-h-9 rounded-full border px-3 text-[13px] focus-visible:outline-2 focus-visible:outline-accent ${on ? "border-accent bg-accent/15 text-accent-text" : "border-line text-text-body"}`}
+                className={`min-h-9 rounded-full border px-3 text-[0.8125rem] focus-visible:outline-2 focus-visible:outline-accent ${on ? "border-accent bg-accent/15 text-accent-text" : "border-line text-text-body"}`}
               >
                 {o}
               </button>
@@ -139,24 +142,24 @@ function Field({ param, values, errors, highlight, onChange, onLeave }: ParamFor
   return (
     <div className={`flex flex-col gap-1 rounded-[10px] ${highlight === param.name ? "-m-1.5 p-1.5 ring-2 ring-accent" : ""}`}>
       {group ? (
-        <span id={`${id}-label`} className="flex items-baseline gap-2 font-mono text-[13px] text-text">
+        <span id={`${id}-label`} className="flex items-baseline gap-2 font-mono text-[0.8125rem] text-text">
           {param.name}
-          {param.required && <span className="font-sans text-[12px] text-muted">Required</span>}
+          {param.required && <span className="font-sans text-[0.75rem] text-muted">{t("queries.params.required")}</span>}
         </span>
       ) : (
-        <label id={`${id}-label`} htmlFor={id} className="flex items-baseline gap-2 font-mono text-[13px] text-text">
+        <label id={`${id}-label`} htmlFor={id} className="flex items-baseline gap-2 font-mono text-[0.8125rem] text-text">
           {param.name}
-          {param.required && <span className="font-sans text-[12px] text-muted">Required</span>}
+          {param.required && <span className="font-sans text-[0.75rem] text-muted">{t("queries.params.required")}</span>}
         </label>
       )}
       {control}
       {param.description !== null && (
-        <span id={`${id}-desc`} className="max-w-64 text-[12px] text-muted">
+        <span id={`${id}-desc`} className="max-w-64 text-[0.75rem] text-muted">
           {param.description}
         </span>
       )}
       {error && (
-        <span id={`${id}-err`} className="max-w-64 text-[12px] text-warning">
+        <span id={`${id}-err`} className="max-w-64 text-[0.75rem] text-warning">
           {error}
         </span>
       )}
@@ -166,7 +169,8 @@ function Field({ param, values, errors, highlight, onChange, onLeave }: ParamFor
 
 /** A few short options as one row of choices, a radio group the arrows move through (G6). */
 function Segmented({ id, param, value, onPick, a11y }: { id: string; param: QueryParam; value: string; onPick(v: string): void; a11y: object }) {
-  const choices = [...(!param.required && param.default === null ? [{ v: "", label: "Any" }] : []), ...param.options.map((o) => ({ v: o, label: o }))];
+  const { t } = useTranslation();
+  const choices = [...(!param.required && param.default === null ? [{ v: "", label: t("queries.params.any") }] : []), ...param.options.map((o) => ({ v: o, label: o }))];
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const current = Math.max(0, choices.findIndex((c) => c.v === value));
   const onKey = (e: KeyboardEvent, i: number) => {
@@ -191,7 +195,7 @@ function Segmented({ id, param, value, onPick, a11y }: { id: string; param: Quer
           tabIndex={i === current ? 0 : -1}
           onClick={() => onPick(c.v)}
           onKeyDown={(e) => onKey(e, i)}
-          className={`min-h-9 rounded-[6px] px-3 text-[13px] focus-visible:outline-2 focus-visible:outline-accent ${i === current ? "bg-surface-2 font-medium text-text" : "text-muted"}`}
+          className={`min-h-9 rounded-[6px] px-3 text-[0.8125rem] focus-visible:outline-2 focus-visible:outline-accent ${i === current ? "bg-surface-2 font-medium text-text" : "text-muted"}`}
         >
           {c.label}
         </button>
@@ -202,13 +206,14 @@ function Segmented({ id, param, value, onPick, a11y }: { id: string; param: Quer
 
 /** Values typed one by one (G6): Enter adds the text, Backspace in an empty field takes the last one off. */
 function ChipInput({ id, values, onChange, onLeave, a11y }: { id: string; values: string[]; onChange(v: string[]): void; onLeave(): void; a11y: object }) {
+  const { t } = useTranslation();
   const [text, setText] = useState("");
   return (
     <div data-chip-input className={`${field} flex w-64 flex-wrap items-center gap-1 py-1`}>
       {values.map((v, i) => (
-        <span key={`${v}-${i}`} className="inline-flex items-center gap-0.5 rounded-[4px] bg-surface-2 py-0.5 pr-0.5 pl-1.5 text-[12px] text-text-body">
+        <span key={`${v}-${i}`} className="inline-flex items-center gap-0.5 rounded-[4px] bg-surface-2 py-0.5 pr-0.5 pl-1.5 text-[0.75rem] text-text-body">
           {v}
-          <button type="button" aria-label={`Remove ${v}`} onClick={() => onChange(values.filter((_, j) => j !== i))} className="inline-flex size-5 items-center justify-center rounded-[4px] text-muted focus-visible:outline-2 focus-visible:outline-accent">
+          <button type="button" aria-label={t("queries.params.remove", { value: v })} onClick={() => onChange(values.filter((_, j) => j !== i))} className="inline-flex size-5 items-center justify-center rounded-[4px] text-muted focus-visible:outline-2 focus-visible:outline-accent">
             <X size={12} aria-hidden />
           </button>
         </span>

@@ -2,15 +2,17 @@
 // Adapted from chatsundere (apps/user-client/src/components/chat/markdown/MarkdownContent.tsx)
 import { Check, ChevronRight, CornerDownRight, Download, Info, Lightbulb, OctagonAlert, Pencil, Quote, TriangleAlert, type LucideIcon } from "lucide-react";
 import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentPropsWithoutRef, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useTranslation } from "react-i18next";
 import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
 import { Link } from "react-router-dom";
 import remarkGfm from "remark-gfm";
-import { useLinks, useNote } from "../api/notes";
+import { useAttachmentUrl, useLinks, useNote } from "../api/notes";
 import { fileKindOf, fileUrl, inVault, isAttachment, namesKnownFormat, titleOf, vaultOf, viewUrl, type LightboxState, type NoteAt } from "../api/paths";
 import { BlockFailed, RenderBoundary } from "../components/AppError";
 import { fileKindIcon } from "../components/fileKindIcon";
 import { download } from "../data/exportUrl";
 import { useErrorTextFor } from "../discreet/errorText";
+import { i18n } from "../i18n/i18n";
 import { rehypeTableFoot, remarkTableFormats } from "./blocks/remarkTableFormats";
 import { remarkHideBlockIds } from "../reader/blockIds";
 import { drawing } from "../reader/diagramSize";
@@ -18,9 +20,12 @@ import MermaidDiagram from "../reader/MermaidDiagram";
 import TagChip from "../tags/TagChip";
 import { remarkTags } from "../tags/tags";
 import NotePythonBlock from "../python/NotePythonBlock";
+import KeptOutput from "../python/KeptOutput";
+import { remarkPythonOutput } from "../python/remarkPythonOutput";
 import { useDarkScheme } from "../theme/dark";
 import { useNoteHref } from "../shell/openInPane";
 import { useInWindow } from "../windows/context";
+import { useDeviceState } from "../queries/deviceState";
 import { useRunner } from "../queries/fakeRunner";
 import { NoteBaseBlock, readQuery, useNoteQuery } from "../queries/noteQuery";
 import QueryEmbed from "../queries/QueryEmbed";
@@ -198,6 +203,7 @@ function TaskItem({ node, children, ...rest }: { node: HastNode; children: React
  * don't tick from here.
  */
 function EmbeddedNote({ path, heading, block }: { path: string; heading: string | null; block: string | null }) {
+  const { t } = useTranslation();
   const note = useNote(path);
   const errorFor = useErrorTextFor(path);
   const links = useLinks(path, note.data?.version);
@@ -224,21 +230,21 @@ function EmbeddedNote({ path, heading, block }: { path: string; heading: string 
   }
 
   return (
-    <section aria-label={`Embedded: ${title}`} className="k-embed my-3 rounded-[10px] border border-line border-l-[3px] border-l-accent/60 bg-surface px-3.5 pt-1 pb-2">
+    <section aria-label={t("note.view.embedded", { title })} className="k-embed my-3 rounded-[10px] border border-line border-l-[3px] border-l-accent/60 bg-surface px-3.5 pt-1 pb-2">
       <Link
         to={noteHref(path)}
         replace={inWindow}
         data-note-path={path}
-        className="-mx-1 flex min-h-11 items-center gap-1.5 rounded-[6px] px-1 font-mono text-[12px] text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
+        className="-mx-1 flex min-h-11 items-center gap-1.5 rounded-[6px] px-1 font-mono text-[0.75em] text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
       >
         <CornerDownRight size={14} aria-hidden className="flex-none" />
         <span className="truncate">{title}</span>
-        <span className="sr-only">(open the note)</span>
+        <span className="sr-only">{t("note.view.openNote")}</span>
       </Link>
-      {note.isPending && <p className="text-sm text-muted">Loading …</p>}
+      {note.isPending && <p className="text-sm text-muted">{t("note.view.loading")}</p>}
       {note.isError && <p className="text-sm text-muted">{errorFor(note.error)}</p>}
       {note.data && body === null && (
-        <p className="text-sm text-muted">{block !== null ? `This note has no block ^${block}.` : `This note has no heading “${heading}”.`}</p>
+        <p className="text-sm text-muted">{block !== null ? t("note.view.noBlock", { block }) : t("note.view.noHeading", { heading: heading ?? "" })}</p>
       )}
       {body !== null && (
         <MarkdownView source={body.source} mask={body.mask} links={links.data} tasksDisabled onToggleTask={() => {}} onCreateMissing={onCreateMissing} nested diagramsAsCode={diagramsAsCode} tagsStill={tagsStill} />
@@ -254,8 +260,9 @@ const missingClass = "text-muted underline decoration-dim decoration-dashed unde
  * and its name, never the bytes, which open in the lightbox with the note's other attachments to page through. In a
  * checkpoint, they open as the checkpoint held them (`checkpointLink`).
  */
-function AttachmentChip({ path }: { path: string }) {
-  const { attachments, checkpointLink } = useContext(NoteContext);
+function AttachmentChip({ path, embed = false }: { path: string; embed?: boolean }) {
+  const { t } = useTranslation();
+  const { attachments, checkpointLink, path: note } = useContext(NoteContext);
   const inWindow = useInWindow();
   const kind = fileKindOf(path);
   const Icon = fileKindIcon[kind];
@@ -272,12 +279,14 @@ function AttachmentChip({ path }: { path: string }) {
       to={checkpointLink ? checkpointLink(path) : viewUrl(path)}
       replace={inWindow}
       state={{ paths: attachments } satisfies LightboxState}
-      aria-label={`Open the ${kind === "pdf" ? "PDF" : kind === "image" ? "image" : "file"} ${name}`}
+      aria-label={t(kind === "pdf" ? "note.view.openPdf" : kind === "image" ? "note.view.openImage" : "note.view.openFile", { name })}
       className={`${chip} text-accent-text focus-visible:outline-2 focus-visible:outline-accent`}
     >
       {content}
     </Link>
   );
+  // An embedded image of the note shown can unfold below its chip; inside an embedded note or a checkpoint it stays a chip.
+  if (embed && kind === "image" && note && !checkpointLink) return <ImageEmbed note={note} path={path} chip={open} />;
   // A file has nothing to show, only to download: today's, straight from the chip; a checkpoint's from the lightbox.
   if (kind !== "file" || checkpointLink) return open;
   return (
@@ -285,7 +294,7 @@ function AttachmentChip({ path }: { path: string }) {
       {open}
       <button
         type="button"
-        aria-label={`Download ${name}`}
+        aria-label={t("note.view.download", { name })}
         onClick={() => download(`${fileUrl(vaultOf(path), inVault(path))}?download=1`)}
         className="inline-flex size-6 flex-none items-center justify-center rounded-[6px] text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
       >
@@ -293,6 +302,49 @@ function AttachmentChip({ path }: { path: string }) {
       </button>
     </span>
   );
+}
+
+/**
+ * An embedded image's chip with an arrow that shows the picture below it, at most as wide as the text and 70 % of the
+ * screen high; a tap on it opens the lightbox, as the chip does. Folded is the default, as pictures in a note's text
+ * swamp it on a phone (attachments foundation design); this device remembers the choice per note and image, and
+ * nothing is fetched until it is unfolded.
+ */
+function ImageEmbed({ note, path, chip }: { note: string; path: string; chip: ReactNode }) {
+  const { attachments } = useContext(NoteContext);
+  const inWindow = useInWindow();
+  const [shown, setShown] = useDeviceState(`image:${note}#${path}`, false);
+  const name = titleOf(path);
+  return (
+    <>
+      <span className="inline-flex max-w-full items-center gap-0.5 align-bottom">
+        {chip}
+        <button
+          type="button"
+          aria-expanded={shown}
+          aria-label={`${shown ? "Hide" : "Show"} the image ${name}${shown ? "" : " here"}`}
+          onClick={() => setShown(!shown)}
+          className="inline-flex size-6 flex-none items-center justify-center rounded-[6px] text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <ChevronRight size={14} strokeWidth={2} aria-hidden className={`transition-transform ${shown ? "rotate-90" : ""}`} />
+        </button>
+      </span>
+      {shown && (
+        <Link to={viewUrl(path)} replace={inWindow} state={{ paths: attachments } satisfies LightboxState} className="my-2 block w-fit max-w-full focus-visible:outline-2 focus-visible:outline-accent">
+          <InlineImage path={path} name={name} />
+        </Link>
+      )}
+    </>
+  );
+}
+
+function InlineImage({ path, name }: { path: string; name: string }) {
+  const url = useAttachmentUrl(vaultOf(path), inVault(path));
+  const [broken, setBroken] = useState(false);
+  const { t } = useTranslation();
+  if (url === undefined) return <span className="text-sm text-muted">{t("note.inlineImage.loading")}</span>;
+  if (url === null || broken) return <span className="text-sm text-muted">{t("note.inlineImage.broken")}</span>;
+  return <img src={url} alt={name} decoding="async" onError={() => setBroken(true)} className="block h-auto max-h-[70vh] max-w-full rounded-[6px] border border-line" />;
 }
 
 /** Where a link to another note opens it: at the block or the heading its subpath names, else as usual. */
@@ -304,6 +356,7 @@ function noteAt(raw: string): NoteAt | undefined {
 }
 
 function WikiLink({ index, embed, children }: { index: number; embed: unknown; children: ReactNode }) {
+  const { t } = useTranslation();
   const { links, onCreateMissing, path, checkpointLink } = useContext(NoteContext);
   const link = links?.[index];
   const [choosing, setChoosing] = useState(false);
@@ -322,7 +375,7 @@ function WikiLink({ index, embed, children }: { index: number; embed: unknown; c
   switch (link?.kind) {
     case "attachment":
       // Without a path: a file of a kind the vault doesn't keep (a .docx), named, not opened.
-      return link.path ? <AttachmentChip path={link.path} /> : <span className="text-text-body">{children}</span>;
+      return link.path ? <AttachmentChip path={link.path} embed={embed !== undefined} /> : <span className="text-text-body">{children}</span>;
     case undefined:
       return <span>{children}</span>;
     case "note": {
@@ -344,7 +397,7 @@ function WikiLink({ index, embed, children }: { index: number; embed: unknown; c
         return (
           <span className="text-muted">
             {children}
-            <span className="ml-1 rounded-[4px] bg-surface-2 px-1 font-mono text-[11px] text-muted">not in this checkpoint</span>
+            <span className="ml-1 rounded-[4px] bg-surface-2 px-1 font-mono text-[0.6875em] text-muted">{t("note.view.notInCheckpoint")}</span>
           </span>
         );
       }
@@ -354,14 +407,14 @@ function WikiLink({ index, embed, children }: { index: number; embed: unknown; c
         return (
           <span className={missingClass}>
             {children}
-            <span className="sr-only"> (missing)</span>
+            <span className="sr-only"> {t("note.view.missing")}</span>
           </span>
         );
       }
       return (
         <button
           type="button"
-          aria-label={`Create the note “${link.target}”`}
+          aria-label={t("note.view.create", { target: link.target })}
           onClick={() => onCreateMissing(link.target)}
           className={`text-left ${missingClass} focus-visible:outline-2 focus-visible:outline-accent`}
         >
@@ -378,7 +431,7 @@ function WikiLink({ index, embed, children }: { index: number; embed: unknown; c
             className="text-left text-text-body underline decoration-dim decoration-dotted underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent"
           >
             {children}
-            <span className="ml-1 rounded-[4px] bg-surface-2 px-1 font-mono text-[11px] text-muted no-underline">{link.candidates.length} notes</span>
+            <span className="ml-1 rounded-[4px] bg-surface-2 px-1 font-mono text-[0.6875em] text-muted no-underline">{t("note.view.candidates", { count: link.candidates.length })}</span>
           </button>
           {choosing && (
             <AmbiguousLinkDialog
@@ -576,14 +629,14 @@ const components: Components = {
       </CalloutTitle>
     </summary>
   ),
-  h1: ({ node, ...props }) => <Heading as="h1" node={node} tabIndex={-1} className="mt-6 mb-3 text-[28px] leading-tight font-bold text-text first:mt-0 focus:outline-none" {...props} />,
+  h1: ({ node, ...props }) => <Heading as="h1" node={node} tabIndex={-1} className="mt-6 mb-3 text-[1.75em] leading-tight font-bold text-text first:mt-0 focus:outline-none" {...props} />,
   h2: ({ node, ...props }) => (
-    <Heading as="h2" node={node} className="mt-7 mb-2.5 font-mono text-[12px] leading-[1.4] font-semibold tracking-[0.08em] text-accent-text uppercase first:mt-0" {...props} id={useHeadingId(props.id)} />
+    <Heading as="h2" node={node} className="mt-7 mb-2.5 font-mono text-[0.75em] leading-[1.4] font-semibold tracking-[0.08em] text-accent-text uppercase first:mt-0" {...props} id={useHeadingId(props.id)} />
   ),
-  h3: ({ node, ...props }) => <Heading as="h3" node={node} className="mt-5 mb-2 text-[17px] font-bold text-text" {...props} />,
-  h4: ({ node, ...props }) => <Heading as="h4" node={node} className="mt-4 mb-1.5 text-[16px] font-bold text-text" {...props} />,
-  h5: ({ node, ...props }) => <Heading as="h5" node={node} className="mt-4 mb-1.5 text-[15px] font-bold text-text-body" {...props} />,
-  h6: ({ node, ...props }) => <Heading as="h6" node={node} className="mt-4 mb-1.5 text-[14px] font-semibold text-muted" {...props} />,
+  h3: ({ node, ...props }) => <Heading as="h3" node={node} className="mt-5 mb-2 text-[1.0625em] font-bold text-text" {...props} />,
+  h4: ({ node, ...props }) => <Heading as="h4" node={node} className="mt-4 mb-1.5 text-[1em] font-bold text-text" {...props} />,
+  h5: ({ node, ...props }) => <Heading as="h5" node={node} className="mt-4 mb-1.5 text-[0.9375em] font-bold text-text-body" {...props} />,
+  h6: ({ node, ...props }) => <Heading as="h6" node={node} className="mt-4 mb-1.5 text-[0.875em] font-semibold text-muted" {...props} />,
   // Find's matches take the accent, `==highlights==` (highlights.ts) a highlighter's yellow. dataFind is a number
   // from 0, so test for presence.
   mark: ({ node, ...props }) =>
@@ -612,7 +665,7 @@ const components: Components = {
     const mixed = !!className?.includes("contains-task-list") && !onlyTasks;
     return (
       <ul
-        className={`my-3 ${onlyTasks ? "list-none pl-1" : "list-disc pl-6"} ${mixed ? "[&>.k-task]:-ml-[22px] [&>.k-task>div]:-ml-3" : ""}`}
+        className={`my-3 ${onlyTasks ? "list-none pl-1" : "list-disc pl-6"} ${mixed ? "[&>.k-task]:-ml-[1.375rem] [&>.k-task>div]:-ml-3" : ""}`}
         {...props}
       />
     );
@@ -657,6 +710,7 @@ const components: Components = {
               number={Number(python.properties.dataPython)}
               end={node?.position?.end.offset ?? 0}
               canWrite={noteQuery.onWriteAt !== undefined}
+              kept={python.properties.dataKept !== undefined}
             />
           </RenderBoundary>
         </div>
@@ -669,10 +723,15 @@ const components: Components = {
         </RenderBoundary>
       </div>
     ) : (
-      <pre {...lines} className="my-3 overflow-x-auto rounded-[10px] border border-line bg-surface px-3.5 py-3 font-mono text-[12.5px] leading-[1.6] text-text-body [&>code]:bg-transparent [&>code]:p-0" {...props} />
+      <pre
+        {...lines}
+        // A python block that doesn't run here (an embedded note, a presentation) still joins its kept output.
+        className={`${python?.properties.dataKept !== undefined ? "mt-3 rounded-t-[10px]" : "my-3 rounded-[10px]"} overflow-x-auto border border-line bg-surface px-3.5 py-3 font-mono text-[0.78125em] leading-[1.6] text-text-body [&>code]:bg-transparent [&>code]:p-0`}
+        {...props}
+      />
     );
   },
-  code: ({ node: _, ...props }) => <code className="rounded-[4px] bg-surface-2 px-[5px] py-px font-mono text-[0.85em]" {...props} />,
+  code: ({ node: _, ...props }) => <code className="rounded-[4px] bg-surface-2 px-[0.3125rem] py-px font-mono text-[0.85em]" {...props} />,
   strong: ({ node: _, ...props }) => <strong className="font-bold text-text" {...props} />,
   hr: ({ node }) => {
     const line = useLine(node);
@@ -687,7 +746,7 @@ const components: Components = {
   table: ({ node, ...props }) => (
     <div {...useLines(node)} className="my-3">
       <TableFrame line={useLine(node)}>
-        <table className="border-collapse text-[15px] [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_tfoot_td]:border-t-2 [&_tfoot_td]:font-semibold" {...props} />
+        <table className="border-collapse text-[0.9375em] [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_tfoot_td]:border-t-2 [&_tfoot_td]:font-semibold" {...props} />
       </TableFrame>
     </div>
   ),
@@ -702,15 +761,25 @@ const components: Components = {
   // The footnotes remark-gfm gathers at the end; their "Footnotes" heading is only for screen readers (sr-only).
   section: ({ node, ...props }) =>
     node?.properties.dataFootnotes !== undefined ? (
-      <section {...props} className="mt-8 border-t border-line pt-3 text-[14px] text-muted [&_li]:my-0.5 [&_p]:my-1" />
+      <section {...props} className="mt-8 border-t border-line pt-3 text-[0.875em] text-muted [&_li]:my-0.5 [&_p]:my-1" />
     ) : (
       <section {...props} />
     ),
   // No image is fetched: a note's `![](url)` would tell a third party who reads it, and when. One of the vault's
   // own (`![](/Screenshots/shot.png)`) is an attachment chip instead (`remarkWikiLinks`).
   // A line of embeds (`remarkWikiLinks`) and a display of maths.
-  div: ({ node, ...props }) => <div {...useLines(node)} {...props} />,
-  img: ({ alt }) => <span className="rounded-[4px] bg-surface-2 px-1.5 font-mono text-[0.85em] text-muted">[image{alt ? `: ${alt}` : ""}]</span>,
+  // Keep output's output, framed under its block (remarkPythonOutput).
+  div: ({ node, ...props }) => {
+    const lines = useLines(node);
+    return node?.properties.dataPythonOutput !== undefined ? (
+      <KeptOutput lines={lines} ran={typeof node.properties.dataRan === "string" ? node.properties.dataRan : null}>
+        {props.children}
+      </KeptOutput>
+    ) : (
+      <div {...lines} {...props} />
+    );
+  },
+  img: ({ alt }) => <span className="rounded-[4px] bg-surface-2 px-1.5 font-mono text-[0.85em] text-muted">{alt ? i18n.t("note.view.imageAlt", { alt }) : i18n.t("note.view.image")}</span>,
   span: ({ node, children, ...props }) => {
     const index = node?.properties.dataWikiLink;
     const tag = node?.properties.dataTag;
@@ -748,6 +817,7 @@ function useMath(wanted: boolean): MathPlugins | null {
 }
 
 function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled, onToggleTask, onCreateMissing, highlight = null, find = null, path, nested = false, checkpointLink, ruleNotice, diagramsAsCode = false, tagsStill = false }: Props) {
+  const { t } = useTranslation();
   const query = find?.query ?? "";
   const current = find?.current ?? 0;
   // Comments masked as the server's fair copy reads them, so the view hides exactly what the copy leaves out.
@@ -765,6 +835,8 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
         ...(math ? [math.remarkMath, [remarkRestoreDollars, { original: source }]] : []),
         // Before the tags, which would take the mask for a tag's character.
         [remarkMaskedComments, { mask }],
+        // Before the wiki links, which show raw HTML as text: Keep output's end marker shows nothing.
+        remarkPythonOutput,
         remarkCallouts,
         remarkTags,
         [remarkWikiLinks, { links: links ?? [] }],
@@ -793,7 +865,15 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
   const root = useRef<HTMLDivElement>(null);
   const footnotes = useMemo(() => ({ prefix, root }), [prefix]);
   // The back link's arrow in text presentation: no colour emoji.
-  const rehypeOptions = useMemo(() => ({ clobberPrefix: prefix, footnoteBackContent: "↩︎" }), [prefix]);
+  const rehypeOptions = useMemo(
+    () => ({
+      clobberPrefix: prefix,
+      footnoteBackContent: "↩︎",
+      footnoteLabel: t("note.view.footnotes"),
+      footnoteBackLabel: (reference: number, rereference: number) => t("note.view.footnoteBack", { n: `${reference + 1}${rereference > 1 ? `-${rereference}` : ""}` }),
+    }),
+    [prefix, t],
+  );
   const rehypePlugins = useMemo(() => [...(math?.rehypePlugins ?? []), rehypeTableFoot], [math]);
   // An embedded note's diagrams count with the note's.
   const outer = useContext(DiagramSlots);
@@ -803,7 +883,7 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
     <DiagramSlots.Provider value={slots}>
       <NoteContext.Provider value={context}>
         <FootnoteContext.Provider value={footnotes}>
-          <div ref={root} className="text-[16px] leading-[1.6] break-words text-text-body">
+          <div ref={root} className="text-(length:--reader-size) leading-[1.6] break-words text-text-body">
             <ReactMarkdown remarkPlugins={remarkPlugins as never} rehypePlugins={rehypePlugins as never} remarkRehypeOptions={rehypeOptions} components={components}>
               {math ? prepared.source : source}
             </ReactMarkdown>

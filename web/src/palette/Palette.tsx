@@ -3,6 +3,7 @@ import { useQueries, useQueryClient, type UseQueryResult } from "@tanstack/react
 import { ChevronRight, Search, Star, X } from "lucide-react";
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type SyntheticEvent } from "react";
 import { createPortal, flushSync } from "react-dom";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { favouriteKey, useFavourites, type Favourite, type FavouriteInput } from "../api/favourites";
 import { treeQuery, useByok, useVaults, type TreeView } from "../api/notes";
@@ -61,6 +62,8 @@ const FRESH = 60_000;
  * vaults with a note favourite are read: the empty palette shows no other note of a tree.
  */
 function useRows(typed: boolean, favourites: Favourite[]): { commands: Row[]; vaults: Row[]; notes: Row[]; trees: ReadonlyMap<string, ReadTree> } {
+  // The rows carry their words: built again when the language changes.
+  const { t } = useTranslation();
   const admin = useSession((s) => s.user?.role) === "admin";
   // As the Skills window decides its tabs.
   const shared = usePublishEnabled() === true;
@@ -85,7 +88,7 @@ function useRows(typed: boolean, favourites: Favourite[]): { commands: Row[]; va
       notes: (vaults ?? []).flatMap((v, i) => (trees[i] ? noteRows(v.name, trees[i].tree.root) : [])),
       trees: new Map((vaults ?? []).flatMap((v, i) => (trees[i] ? [[v.name, trees[i]] as const] : []))),
     }),
-    [admin, shared, marketplaces, external, fetching, vaults, trees],
+    [admin, shared, marketplaces, external, fetching, vaults, trees, t],
   );
 }
 
@@ -118,6 +121,7 @@ export default function Palette({
   /** New note and New vault…, at the top level. */
   create?: MenuItem[];
 }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const closeWindow = useCloseWindow();
   // From what Callouts or the Me window last read in this tab: asking would read every note at each Ctrl+P.
@@ -160,8 +164,8 @@ export default function Palette({
   const runQueryRow: Row = {
     key: favouriteKey({ kind: "command", id: "query.run" }),
     group: "Commands",
-    name: "Run query…",
-    place: "Queries",
+    name: t("palette.command.runQuery"),
+    place: t("palette.place.queries"),
     favourite: { kind: "command", id: "query.run" },
     run: {
       inside: () => {
@@ -189,24 +193,24 @@ export default function Palette({
     // The open note opens its level; another note opens.
     const drilled = (row: Row, path: string) => (note && path === note.path ? { ...row, drill: { kind: "note", path } as Level } : row);
     const extras = [...(writing ? writeRows(titleOf(writing)) : []), ...(onSplit ? [splitRow(onSplit)] : [])];
-    const createRows: Row[] = create.map((item) => ({ key: `create:${item.label}`, group: "Commands", name: item.label, place: "Create", run: { action: item.onSelect } }));
+    const createRows: Row[] = create.map((item) => ({ key: `create:${item.label}`, group: "Commands", name: item.label, place: t("palette.place.create"), run: { action: item.onSelect } }));
     const goRows: Row[] = [
       ...(discoveries > 0
-        ? [{ key: "go:discoveries", group: "Commands" as const, name: `✦ ${discoveries} new ${discoveries === 1 ? "discovery" : "discoveries"}`, place: "Me", run: { to: "/me/callouts" } }]
+        ? [{ key: "go:discoveries", group: "Commands" as const, name: t("palette.discoveries", { count: discoveries }), place: t("palette.place.me"), run: { to: "/me/callouts" } }]
         : []),
       ...others.filter((r) => r.favourite?.kind === "command" && ["open.whatson", "open.recent"].includes(r.favourite.id ?? "")),
-      { key: "level:settings", group: "Commands", name: "Settings", place: "", run: { inside: () => goTo({ kind: "settings" }) }, drill: { kind: "settings" } },
+      { key: "level:settings", group: "Commands", name: t("palette.place.settings"), place: "", run: { inside: () => goTo({ kind: "settings" }) }, drill: { kind: "settings" } },
     ];
 
     let own: Section[];
-    if (queriesMode) own = [{ heading: "Queries", rows: queryRows(queryList ?? [], setPicked) }];
+    if (queriesMode) own = [{ heading: t("palette.heading.queries"), rows: queryRows(queryList ?? [], setPicked) }];
     else if (level.kind === "note" && note) own = noteSections(note.path, note.items, extras);
     else if (level.kind === "vault" || level.kind === "note") {
       const name = levelVault!;
       const views = sources.vaults.filter((r) => r.place === name);
       const recent = recentPaths.filter((p) => vaultOf(p) === name).map((p) => drilled(recentRow(p), p));
       own = vaultSections(name, views, vault?.name === name ? vault.items : [], recent);
-    } else if (level.kind === "settings") own = [{ heading: "Settings", rows: settings }];
+    } else if (level.kind === "settings") own = [{ heading: t("palette.heading.settings"), rows: settings }];
     else {
       // A favourite with no row (a command this version doesn't know, a note not in its tree) isn't shown.
       const starred = favourites.list.flatMap((f) => byKey.get(favouriteKey(f)) ?? []);
@@ -215,16 +219,16 @@ export default function Palette({
       const openRows = open.map((p) => drilled(recentRow(p), p)).filter((r) => !shownKeys.has(r.key));
       openRows.forEach((r) => shownKeys.add(r.key));
       own = [
-        { heading: "Favourites", rows: starred },
-        { heading: "Open notes", rows: openRows },
-        { heading: "Recent", rows: recentPaths.map(recentRow).filter((r) => !shownKeys.has(r.key)) },
-        { heading: "Vaults", rows: sources.vaults.filter((r) => r.drill) },
-        { heading: "Create", rows: createRows },
-        { heading: "Go to", rows: goRows },
+        { heading: t("palette.heading.favourites"), rows: starred },
+        { heading: t("palette.heading.openNotes"), rows: openRows },
+        { heading: t("palette.heading.recent"), rows: recentPaths.map(recentRow).filter((r) => !shownKeys.has(r.key)) },
+        { heading: t("palette.heading.vaults"), rows: sources.vaults.filter((r) => r.drill) },
+        { heading: t("palette.heading.create"), rows: createRows },
+        { heading: t("palette.heading.goTo"), rows: goRows },
       ];
     }
     if (!typed) return own;
-    if (queriesMode) return [{ heading: "Queries", rows: findRows(own[0].rows, typed) }];
+    if (queriesMode) return [{ heading: t("palette.heading.queries"), rows: findRows(own[0].rows, typed) }];
     const found = own.map((sec) => ({ heading: sec.heading, rows: findRows(sec.rows, typed) }));
     const shown = new Set(found.flatMap((sec) => sec.rows.map((r) => r.key)));
     // Elsewhere: every level's rows, the open note's actions and the vault's with their object beside them.
@@ -236,11 +240,11 @@ export default function Palette({
       ...sources.vaults,
       ...sources.notes.map((r) => drilled(r, `/${r.favourite!.vault}/${r.favourite!.path}`)),
     ].filter((r) => !shown.has(r.key));
-    return [...found, { heading: level.kind === "top" ? "Everywhere" : "Elsewhere", rows: findRows(elsewhere, typed) }];
-  }, [sources, typed, favourites.list, recentPaths, queriesMode, queryList, level, note, vault, create, onSplit, writing, panes, discoveries]);
+    return [...found, { heading: t(level.kind === "top" ? "palette.heading.everywhere" : "palette.heading.elsewhere"), rows: findRows(elsewhere, typed) }];
+  }, [sources, typed, favourites.list, recentPaths, queriesMode, queryList, level, note, vault, create, onSplit, writing, panes, discoveries, t]);
 
   // Found by the words typed, each group shows its first rows, the rest behind "Show all {n}" (spec §9.4).
-  const capOf = (heading: string) => (heading === "Everywhere" || heading === "Elsewhere" ? ELSEWHERE : CAP);
+  const capOf = (heading: string) => (heading === t("palette.heading.everywhere") || heading === t("palette.heading.elsewhere") ? ELSEWHERE : CAP);
   const shownSections = sections
     .filter((sec) => sec.rows.length)
     .map((sec) => {
@@ -248,7 +252,7 @@ export default function Palette({
       const whole = !typed || queriesMode || all.includes(sec.heading) || sec.rows.length <= cap + 1;
       return { ...sec, rows: whole ? sec.rows : sec.rows.slice(0, cap), more: whole ? 0 : sec.rows.length };
     });
-  const searchLabel = `Search note contents for “${typed}”`;
+  const searchLabel = t("palette.searchContents", { query: typed });
   type Entry = Row | { more: string; count: number } | null;
   const entries: Entry[] = [
     ...shownSections.flatMap((sec): Entry[] => [...sec.rows, ...(sec.more ? [{ more: sec.heading, count: sec.more }] : [])]),
@@ -345,7 +349,7 @@ export default function Palette({
     if (entry === null)
       return (
         <li {...common} aria-label={searchLabel} className={box}>
-          <span className="flex min-w-0 flex-1 items-center gap-2 py-1 text-[15px] text-text">
+          <span className="flex min-w-0 flex-1 items-center gap-2 py-1 text-[0.9375rem] text-text">
             <Search size={16} strokeWidth={1.9} aria-hidden className="flex-none text-muted" />
             <span className="truncate">{searchLabel}</span>
           </span>
@@ -353,8 +357,8 @@ export default function Palette({
       );
     if ("more" in entry)
       return (
-        <li {...common} aria-label={`Show all ${entry.count}`} className={box}>
-          <span className="py-1 text-[14px] text-accent-text">Show all {entry.count}</span>
+        <li {...common} aria-label={t("palette.showAll", { count: entry.count })} className={box}>
+          <span className="py-1 text-[0.875rem] text-accent-text">{t("palette.showAll", { count: entry.count })}</span>
         </li>
       );
     const row = entry;
@@ -362,14 +366,14 @@ export default function Palette({
     return (
       <li {...common} aria-label={row.place ? `${row.name}, ${row.place}` : row.name} aria-disabled={row.disabled} className={`${box} ${row.disabled ? "opacity-40" : ""}`}>
         <span className={`flex min-w-0 flex-1 ${desktop ? "items-baseline gap-3" : "flex-col py-1"}`}>
-          <span className={`min-w-0 truncate text-[15px] ${row.danger ? "text-danger" : "text-text"}`}>{row.name}</span>
-          <span className={`min-w-0 truncate font-mono text-[12px] text-dim ${desktop ? "ml-auto flex-none" : ""}`}>{row.place}</span>
+          <span className={`min-w-0 truncate text-[0.9375rem] ${row.danger ? "text-danger" : "text-text"}`}>{row.name}</span>
+          <span className={`min-w-0 truncate font-mono text-[0.75rem] text-dim ${desktop ? "ml-auto flex-none" : ""}`}>{row.place}</span>
         </span>
         {row.favourite && (
           <button
             type="button"
             tabIndex={-1}
-            aria-label={on ? `Remove ${row.name} from favourites` : `Add ${row.name} to favourites`}
+            aria-label={t(on ? "palette.favourite.remove" : "palette.favourite.add", { name: row.name })}
             aria-pressed={on}
             onClick={(e) => {
               e.stopPropagation();
@@ -398,14 +402,14 @@ export default function Palette({
     </div>
   ) : (
     <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
-      {queriesMode && queryList === null && <p className="px-3 py-2.5 text-sm text-muted">Looking for queries …</p>}
-      {queriesMode && queryList !== null && entries.length === 0 && <p className="px-3 py-2.5 text-sm text-muted">No queries found.</p>}
-      {hint && <p className="px-3 py-2.5 text-sm text-muted">Star anything here to keep it on top.</p>}
-      <ul id={listId} role="listbox" aria-label="Favourites and commands" className="flex flex-col gap-1">
+      {queriesMode && queryList === null && <p className="px-3 py-2.5 text-sm text-muted">{t("search.queries.looking")}</p>}
+      {queriesMode && queryList !== null && entries.length === 0 && <p className="px-3 py-2.5 text-sm text-muted">{t("search.queries.none")}</p>}
+      {hint && <p className="px-3 py-2.5 text-sm text-muted">{t("palette.starHint")}</p>}
+      <ul id={listId} role="listbox" aria-label={t("palette.title")} className="flex flex-col gap-1">
         {shownSections.map((sec) => (
           <li key={sec.heading} role="presentation">
             <ul role="group" aria-label={sec.heading}>
-              <li role="presentation" aria-hidden className="px-3 pt-2 pb-1 font-mono text-[11px] tracking-[0.08em] text-muted uppercase">
+              <li role="presentation" aria-hidden className="px-3 pt-2 pb-1 font-mono text-[0.6875rem] tracking-[0.08em] text-muted uppercase">
                 {sec.heading}
               </li>
               {sec.rows.map(option)}
@@ -423,11 +427,11 @@ export default function Palette({
     <>
       <div className="flex min-h-12 flex-none flex-wrap items-center gap-x-1.5 gap-y-1 rounded-[24px] border border-line bg-surface-2 px-4 py-1.5 focus-within:outline-2 focus-within:outline-accent">
         <Search size={20} strokeWidth={1.9} aria-hidden className="flex-none text-muted" />
-        <nav aria-label="Palette level" className="contents">
+        <nav aria-label={t("palette.level")} className="contents">
           {crumbs.map((crumb, i) => (
             <Fragment key={crumb ? crumbLabel(crumb) : "queries"}>
               {i > 0 && (
-                <span aria-hidden className="text-[13px] text-dim">
+                <span aria-hidden className="text-[0.8125rem] text-dim">
                   ›
                 </span>
               )}
@@ -443,9 +447,9 @@ export default function Palette({
                   setPicked(null);
                   if (crumb) goTo(crumb);
                 }}
-                className="max-w-40 truncate rounded-[6px] bg-surface px-1.5 py-0.5 text-[13px] text-text-body"
+                className="max-w-40 truncate rounded-[6px] bg-surface px-1.5 py-0.5 text-[0.8125rem] text-text-body"
               >
-                {crumb ? crumbLabel(crumb) : "Queries"}
+                {crumb ? crumbLabel(crumb) : t("palette.place.queries")}
               </button>
             </Fragment>
           ))}
@@ -453,7 +457,7 @@ export default function Palette({
         <input
           type="text"
           role="combobox"
-          aria-label={queriesMode ? "Find a query to run" : "Find a command, vault or note"}
+          aria-label={queriesMode ? t("palette.findQuery") : t("palette.find")}
           aria-expanded
           aria-controls={listId}
           aria-autocomplete="list"
@@ -466,9 +470,9 @@ export default function Palette({
             setQuery(e.target.value);
             setActiveKey(null);
           }}
-          placeholder={queriesMode ? "Find a query to run" : "Commands, vaults, notes"}
+          placeholder={queriesMode ? t("palette.findQuery") : t("palette.placeholder")}
           autoComplete="off"
-          className="h-9 min-w-24 flex-1 bg-transparent text-[16px] text-text outline-none placeholder:text-muted"
+          className="h-9 min-w-24 flex-1 bg-transparent text-[max(1rem,16px)] text-text outline-none placeholder:text-muted"
         />
       </div>
       {/* A star that could not be kept, until the next change. */}
@@ -480,13 +484,13 @@ export default function Palette({
     </>
   );
   const keys = (
-    <p aria-hidden className="flex flex-none flex-wrap gap-x-4 gap-y-1 border-t border-line px-4 py-2 font-mono text-[11px] text-dim">
-      <span>↑↓ move</span>
-      <span>↵ run</span>
-      <span>Tab open level</span>
-      {wide && <span>⇧↵ beside</span>}
-      <span>⌫ up</span>
-      <span>Esc close</span>
+    <p aria-hidden className="flex flex-none flex-wrap gap-x-4 gap-y-1 border-t border-line px-4 py-2 font-mono text-[0.6875rem] text-dim">
+      <span>{t("palette.keys.move")}</span>
+      <span>{t("palette.keys.run")}</span>
+      <span>{t("palette.keys.level")}</span>
+      {wide && <span>{t("palette.keys.beside")}</span>}
+      <span>{t("palette.keys.up")}</span>
+      <span>{t("palette.keys.close")}</span>
     </p>
   );
 
@@ -496,7 +500,7 @@ export default function Palette({
         ref={dialog}
         role="dialog"
         aria-modal="true"
-        aria-label="Favourites and commands"
+        aria-label={t("palette.title")}
         className={
           desktop
             ? "flex max-h-[70vh] w-[min(640px,100vw-32px)] flex-col overflow-hidden rounded-[14px] border border-line bg-surface shadow-2xl"
@@ -511,11 +515,11 @@ export default function Palette({
           </>
         ) : (
           <>
-            <div className="flex flex-none items-center justify-between py-1 pr-2 pl-[18px]">
-              <h2 className="text-[17px] font-bold text-text">Favourites and commands</h2>
+            <div className="flex flex-none items-center justify-between py-1 pr-2 pl-[1.125rem]">
+              <h2 className="text-[1.0625rem] font-bold text-text">{t("palette.title")}</h2>
               <button
                 type="button"
-                aria-label="Close"
+                aria-label={t("common.close")}
                 onClick={close}
                 className="flex size-11 flex-none items-center justify-center rounded-[10px] text-text-body focus-visible:outline-2 focus-visible:outline-accent"
               >

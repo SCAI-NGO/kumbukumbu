@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { AlertTriangle } from "lucide-react";
+import { formatLocale, i18n } from "../i18n/i18n";
 
 /** What the badge says to a screen reader: "3 on", "3 on, some overdue". */
-export const badgeLabel = (count: number, overdue: boolean) => (overdue ? `${count} on, ${count === 1 ? "overdue" : "some overdue"}` : `${count} on`);
+export const badgeLabel = (count: number, overdue: boolean) => i18n.t(overdue ? "calendar.badge.overdue" : "calendar.badge.on", { count, n: count.toLocaleString(formatLocale()) });
 
 /**
  * The count of What's on (spec §7.7): nothing at zero; the scheme's warning colour when anything is overdue, a calm

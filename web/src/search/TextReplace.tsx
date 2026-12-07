@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { CaseSensitive, Regex, Search, WholeWord, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { errorText } from "../api/error-text";
 import { useVaults } from "../api/notes";
 import { folderOf, vaultOf } from "../api/paths";
@@ -14,11 +15,9 @@ import { ChangedSincePreview, useApplyReplace, useReplacePreview, type ReplacePr
 const SHOWN_MS = 8_000;
 
 const fieldClass =
-  "h-12 min-w-0 flex-1 rounded-full border border-line bg-surface px-4 text-[16px] text-text outline-none placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent aria-invalid:border-warning [&::-webkit-search-cancel-button]:hidden";
+  "h-12 min-w-0 flex-1 rounded-full border border-line bg-surface px-4 text-[max(1rem,16px)] text-text outline-none placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent aria-invalid:border-warning [&::-webkit-search-cancel-button]:hidden";
 
-const replaceToggleClass = "min-h-11 flex-none rounded-full border px-3.5 text-[13px] focus-visible:outline-2 focus-visible:outline-accent";
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const replaceToggleClass = "min-h-11 flex-none rounded-full border px-3.5 text-[0.8125rem] focus-visible:outline-2 focus-visible:outline-accent";
 
 /**
  * The search sheet's Text mode (find and replace spec, the vault find and replace): every match of the query in a vault
@@ -26,6 +25,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * and "Replace in N notes" to apply the ticked ones in one batch (an empty replacement deletes). The query is the sheet's; `chips` are its mode chips.
  */
 export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpen(path: string, line: number): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const find = useEditor((s) => s.searchQuery);
   const setFind = useEditor((s) => s.setSearchQuery);
@@ -95,17 +95,17 @@ export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpe
         onSuccess: (r) =>
           setDone((d) => ({
             // Ignore case may find "Über" for "über" and leave it as it is.
-            text: Number(r.replaced) ? `Replaced ${r.replaced} in ${plural(Number(r.notes), "note")}` : "Nothing changed: each match already read as its replacement",
+            text: Number(r.replaced) ? t("search.replace.replaced", { count: Number(r.notes), replaced: r.replaced }) : t("search.replace.nothingChanged"),
             n: (d?.n ?? 0) + 1,
           })),
         onError: (err) =>
           setProblem(
             err instanceof ChangedSincePreview
-              ? `Nothing was replaced: ${err.changed.join(", ")} changed since the preview. Here is the preview again.`
+              ? t("search.replace.changedSince", { notes: err.changed.join(", ") })
               : // The engine's words for an agent ("unknown or expired plan 1a2b…; preview again"), said for the sheet.
                 /^(unknown or expired )?plan /.test(errorText(err))
-                ? "Nothing was replaced: the preview had run out, or was used already. Here is the preview again."
-                : `${errorText(err)} Here is the preview again.`,
+                ? t("search.replace.expired")
+                : t("search.replace.failed", { error: errorText(err) }),
           ),
       },
     );
@@ -113,7 +113,7 @@ export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpe
 
   return (
     <>
-      <section aria-label="Results" aria-busy={preview.waiting} className="min-h-0 flex-1 overflow-y-auto px-[22px] py-3">
+      <section aria-label={t("search.sheet.resultsLabel")} aria-busy={preview.waiting} className="min-h-0 flex-1 overflow-y-auto px-[1.375rem] py-3">
         {problem && (
           <p role="alert" className="mb-3 rounded-[10px] border border-warning px-3 py-2 text-sm text-text">
             {problem}
@@ -124,9 +124,9 @@ export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpe
             {errorText(preview.error)}
           </p>
         )}
-        {!find && <p className="text-text-body">Type the text to find; a replacement shows each change before it is made.</p>}
+        {!find && <p className="text-text-body">{t("search.replace.empty")}</p>}
         <p role="status" className="mb-3 text-sm text-muted">
-          {data && (data.notes.length ? `${plural(Number(data.total), "match", "matches")} in ${plural(data.notes.length, "note")}` : "No matches")}
+          {data && (data.notes.length ? t("search.replace.found", { matches: t("search.replace.matches", { count: Number(data.total) }), count: data.notes.length }) : t("find.bar.noMatches"))}
         </p>
         {data && <Results data={data} replacing={!!data.plan} off={off} onTick={tick} onOpen={onOpen} />}
       </section>
@@ -140,7 +140,7 @@ export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpe
             <input
               ref={field}
               type="search"
-              aria-label="Find"
+              aria-label={t("find.bar.find")}
               data-autofocus
               data-text-find
               value={find}
@@ -150,17 +150,17 @@ export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpe
               }}
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? `${id}-error` : undefined}
-              placeholder="Find in the notes"
+              placeholder={t("search.replace.findPlaceholder")}
               autoComplete="off"
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
-              className="min-w-0 flex-1 bg-transparent text-[16px] text-text outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
+              className="min-w-0 flex-1 bg-transparent text-[max(1rem,16px)] text-text outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
             />
           </label>
-          <Toggle name="Match case" icon={CaseSensitive} on={toggles.matchCase} onClick={() => setToggle("matchCase")} />
-          <Toggle name="Whole word" icon={WholeWord} on={toggles.word} onClick={() => setToggle("word")} />
-          <Toggle name="Regular expression" icon={Regex} on={toggles.regex} onClick={() => setToggle("regex")} />
+          <Toggle name={t("find.bar.matchCase")} icon={CaseSensitive} on={toggles.matchCase} onClick={() => setToggle("matchCase")} />
+          <Toggle name={t("find.bar.wholeWord")} icon={WholeWord} on={toggles.word} onClick={() => setToggle("word")} />
+          <Toggle name={t("find.bar.regex")} icon={Regex} on={toggles.regex} onClick={() => setToggle("regex")} />
           <button
             type="button"
             aria-expanded={replacing}
@@ -171,7 +171,7 @@ export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpe
             }}
             className={`${replaceToggleClass} ${replacing ? "border-accent bg-accent/15 text-accent-text" : "border-line text-text-body"}`}
           >
-            Replace
+            {t("find.bar.replace")}
           </button>
         </div>
         {error && (
@@ -182,7 +182,7 @@ export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpe
         {replacing && (
           <div id={`${id}-replace-row`} className="flex flex-col gap-2.5">
             <label htmlFor={`${id}-replace`} className="sr-only">
-              Replace with
+              {t("find.bar.replaceWith")}
             </label>
             <input
               autoFocus
@@ -194,7 +194,7 @@ export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpe
               }}
               aria-invalid={replacementError ? true : undefined}
               aria-describedby={replacementError ? `${id}-replace-error` : undefined}
-              placeholder="Replace with"
+              placeholder={t("find.bar.replaceWith")}
               autoComplete="off"
               autoCapitalize="none"
               autoCorrect="off"
@@ -206,12 +206,12 @@ export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpe
                 {replacementError}
               </p>
             )}
-            {same && <p className="px-4 text-sm text-text-body">The replacement is the text found; nothing would change.</p>}
+            {same && <p className="px-4 text-sm text-text-body">{t("search.replace.same")}</p>}
           </div>
         )}
         <div className="flex flex-wrap items-center gap-2">
           <label htmlFor={`${id}-in`} className="text-sm text-text-body">
-            In
+            {t("search.replace.in")}
           </label>
           <select
             id={`${id}-in`}
@@ -220,7 +220,7 @@ export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpe
               setPicked(e.target.value);
               changed();
             }}
-            className="h-11 min-w-0 flex-1 rounded-[10px] border border-line bg-surface px-3 text-[16px] text-text focus-visible:outline-2 focus-visible:outline-accent"
+            className="h-11 min-w-0 flex-1 rounded-[10px] border border-line bg-surface px-3 text-[max(1rem,16px)] text-text focus-visible:outline-2 focus-visible:outline-accent"
           >
             {scopes.map((s) => (
               <option key={s} value={s}>
@@ -235,7 +235,7 @@ export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpe
               onClick={run}
               className={`${primaryButtonClass} w-auto flex-none`}
             >
-              Replace in {plural(ticked.length, "note")}
+              {t("search.replace.replaceIn", { count: ticked.length })}
             </button>
           )}
         </div>
@@ -259,6 +259,7 @@ function Results({
   onTick(path: string, on: boolean): void;
   onOpen(path: string, line: number): void;
 }) {
+  const { t } = useTranslation();
   return (
     <>
       {(data.linkWarnings.length > 0 || data.namedAfter.length > 0) && (
@@ -266,14 +267,14 @@ function Results({
           {data.linkWarnings.map((w) => (
             <p key={w}>{w}</p>
           ))}
-          {data.namedAfter.length > 0 && <p>Named after the text, and not renamed: {data.namedAfter.join(", ")}</p>}
+          {data.namedAfter.length > 0 && <p>{t("search.replace.namedAfter", { notes: data.namedAfter.join(", ") })}</p>}
         </div>
       )}
-      <ul aria-label="Notes" className="flex flex-col gap-3">
+      <ul aria-label={t("search.replace.notes")} className="flex flex-col gap-3">
         {data.notes.map((note) => (
           <li key={note.path} className="rounded-[12px] border border-line bg-surface px-3 py-2">
             {replacing ? (
-              <label className="flex min-h-11 items-center gap-2.5 font-mono text-[13px] text-text">
+              <label className="flex min-h-11 items-center gap-2.5 font-mono text-[0.8125rem] text-text">
                 <input
                   type="checkbox"
                   checked={!off.has(note.path)}
@@ -283,7 +284,7 @@ function Results({
                 <span className="min-w-0 break-all">{note.path}</span>
               </label>
             ) : (
-              <p className="py-1 font-mono text-[13px] break-all text-text">{note.path}</p>
+              <p className="py-1 font-mono text-[0.8125rem] break-all text-text">{note.path}</p>
             )}
             <ul className="flex flex-col">
               {note.matches.map((m, i) => {
@@ -294,11 +295,15 @@ function Results({
                     <button
                       type="button"
                       // A button's content is flattened into its name, so <del> and <ins> would run together: said in words.
-                      aria-label={`Line ${m.line}: ${m.lineText}${replacing ? `, becomes: ${m.lineText.slice(0, start)}${m.replacement}${m.lineText.slice(end)}` : ""}`}
+                      aria-label={
+                        replacing
+                          ? t("search.replace.lineBecomes", { line: m.line, text: m.lineText, after: `${m.lineText.slice(0, start)}${m.replacement}${m.lineText.slice(end)}` })
+                          : t("search.replace.line", { line: m.line, text: m.lineText })
+                      }
                       onClick={() => onOpen(note.path, Number(m.line))}
-                      className="flex min-h-11 w-full items-baseline gap-2.5 rounded-[8px] px-1 text-left text-[14px] text-text-body focus-visible:outline-2 focus-visible:outline-accent"
+                      className="flex min-h-11 w-full items-baseline gap-2.5 rounded-[8px] px-1 text-left text-[0.875rem] text-text-body focus-visible:outline-2 focus-visible:outline-accent"
                     >
-                      <span className="w-8 flex-none text-right font-mono text-[12px] text-dim">{m.line}</span>
+                      <span className="w-8 flex-none text-right font-mono text-[0.75rem] text-dim">{m.line}</span>
                       <span className="min-w-0 break-words">
                         {m.lineText.slice(0, start)}
                         {replacing ? (
@@ -325,6 +330,7 @@ function Results({
 
 /** "Replaced 12 in 4 notes", for 8 seconds or until dismissed. */
 function ReplacedToast({ text, onDone }: { text: string; onDone(): void }) {
+  const { t } = useTranslation();
   const done = useRef(onDone);
   done.current = onDone;
   useEffect(() => {
@@ -334,13 +340,13 @@ function ReplacedToast({ text, onDone }: { text: string; onDone(): void }) {
   return (
     <div
       role="status"
-      aria-label="Replaced"
+      aria-label={t("search.replace.replacedLabel")}
       className="fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md items-center rounded-[12px] border border-line bg-surface-2 py-1 pr-1.5 pl-3.5 text-sm text-text shadow-lg"
     >
       <span>{text}</span>
       <button
         type="button"
-        aria-label="Dismiss"
+        aria-label={t("components.toast.dismiss")}
         onClick={onDone}
         className="ml-auto flex size-12 items-center justify-center rounded-[10px] text-muted focus-visible:outline-2 focus-visible:outline-accent"
       >

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useId, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { levelOf, ownerLabel, useEmbeddingProviders, useVaults, type Level, type VaultView } from "../api/notes";
@@ -10,14 +11,13 @@ import { maintainSentence } from "../routes/rights";
 import { useEditor } from "../state/editor";
 import { movedPanesUrl, panesNow, useLeaveGoneVault } from "./openInPane";
 
-const levelLabels: Record<Level, string> = { read: "Read", write: "Read and write", maintain: "Maintain", owner: "Owner" };
-
-/** The member's level in words: her role, or why it is read-only for everyone just now. */
+/** The member's level in words (`shell.member.level.<level>`): her role, or why it is read-only for everyone just now. */
 function LevelText({ vault }: { vault: VaultView }) {
-  const level = levelOf(vault);
-  if (vault.closingAt) return <>Read only: the vault is closing</>;
-  if (vault.ownerInactive) return <>Read only while the owner's account is deactivated</>;
-  return level === "maintain" ? <span className="text-warning">{levelLabels[level]}</span> : <>{levelLabels[level]}</>;
+  const { t } = useTranslation();
+  const level: Level = levelOf(vault);
+  if (vault.closingAt) return <>{t("shell.member.closing")}</>;
+  if (vault.ownerInactive) return <>{t("shell.member.ownerInactive")}</>;
+  return level === "maintain" ? <span className="text-warning">{t(`shell.member.level.${level}`)}</span> : <>{t(`shell.member.level.${level}`)}</>;
 }
 
 /**
@@ -25,6 +25,7 @@ function LevelText({ vault }: { vault: VaultView }) {
  * invite her again. Away from the vault afterwards, if one of its notes was open.
  */
 export function LeaveVaultDialog({ vault, membership, onClose, onLeft }: { vault: string; membership: string; onClose(): void; onLeft?(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLDivElement>(onClose);
   const leaveGone = useLeaveGoneVault();
@@ -39,15 +40,15 @@ export function LeaveVaultDialog({ vault, membership, onClose, onLeft }: { vault
         className="flex w-full max-w-sm flex-col gap-4 rounded-[14px] border border-line bg-surface-2 p-5"
       >
         <h2 id={`${id}-title`} className="text-lg font-bold break-words text-text">
-          Leave {vault}?
+          {t("shell.member.leaveTitle", { vault })}
         </h2>
         <p className="text-text-body">
-          You, and every key and app you gave {vault}, lose access at once. What you wrote stays in the vault. Only its owner can invite you again.
+          {t("shell.member.leaveText", { vault })}
         </p>
         {leave.isError && <FormError>{errorText(leave.error)}</FormError>}
         <div className="flex gap-3">
           <button type="button" data-autofocus onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button
             type="button"
@@ -60,13 +61,13 @@ export function LeaveVaultDialog({ vault, membership, onClose, onLeft }: { vault
               } catch {
                 return; // shown above, from leave.error
               }
-              leaveGone(vault, `You no longer have access to ${vault}.`);
+              leaveGone(vault, t("shell.member.left", { vault }));
               onLeft?.();
               onClose();
             }}
             className={`${primaryButtonClass} flex-1`}
           >
-            Leave vault
+            {t("shell.member.leave")}
           </button>
         </div>
       </div>
@@ -85,6 +86,7 @@ export default function MemberPanel({ vault: name, onClose }: { vault: string; o
 }
 
 function Panel({ vault, membership, onClose }: { vault: VaultView; membership: string; onClose(): void }) {
+  const { t } = useTranslation();
   const name = vault.name;
   const id = useId();
   const providers = useEmbeddingProviders();
@@ -123,30 +125,30 @@ function Panel({ vault, membership, onClose }: { vault: VaultView; membership: s
         aria-labelledby={`${id}-title`}
         className="k-sheet flex max-h-dvh w-full max-w-md flex-col gap-4 overflow-y-auto rounded-t-[16px] border border-line bg-surface p-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:rounded-[16px]"
       >
-        <h2 id={`${id}-title`} className="text-[22px] font-bold break-words text-text">
+        <h2 id={`${id}-title`} className="text-[1.375rem] font-bold break-words text-text">
           {name}
         </h2>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-text-body">
-          <dt className={labelClass}>Shared by</dt>
+          <dt className={labelClass}>{t("shell.member.sharedBy")}</dt>
           <dd className="min-w-0 break-words">{ownerLabel(vault)}</dd>
-          <dt className={labelClass}>Your role</dt>
+          <dt className={labelClass}>{t("shell.member.role")}</dt>
           <dd>
             <LevelText vault={vault} />
           </dd>
-          <dt className={labelClass}>Semantic search</dt>
+          <dt className={labelClass}>{t("shell.member.semanticSearch")}</dt>
           <dd className="min-w-0 break-words">
             {provider?.label ?? vault.embeddings}
-            {provider?.external && <span className="block text-sm text-muted">Its notes go to this provider; so do your searches that take it in.</span>}
+            {provider?.external && <span className="block text-sm text-muted">{t("shell.member.external")}</span>}
           </dd>
         </dl>
         {levelOf(vault) === "maintain" && !vault.closingAt && !vault.ownerInactive && <p className="text-sm text-warning">{maintainSentence}</p>}
 
         <form onSubmit={submit} className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-alias`} className={labelClass}>
-            Your name for this vault
+            {t("shell.member.alias")}
           </label>
           <p id={`${id}-alias-lead`} className="text-sm text-text-body">
-            Give this vault a name of your own. Only you see it; the owner and others keep theirs.
+            {t("shell.member.aliasLead")}
           </p>
           <div className="flex gap-2">
             <input
@@ -164,7 +166,7 @@ function Panel({ vault, membership, onClose }: { vault: VaultView; membership: s
               className={`${inputClass} min-w-0 flex-1`}
             />
             <button type="submit" disabled={!changed || rename.isPending} className={secondaryButtonClass}>
-              Rename
+              {t("common.rename")}
             </button>
           </div>
           {rename.isError && <FormError>{errorText(rename.error)}</FormError>}
@@ -172,10 +174,10 @@ function Panel({ vault, membership, onClose }: { vault: VaultView; membership: s
 
         <div className="flex gap-2">
           <button type="button" onClick={() => setLeaving(true)} className={secondaryButtonClass}>
-            Leave this vault
+            {t("shell.sharedBanner.leave")}
           </button>
           <button type="button" onClick={onClose} className={`${primaryButtonClass} flex-1`}>
-            Done
+            {t("common.done")}
           </button>
         </div>
       </div>

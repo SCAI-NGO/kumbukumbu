@@ -123,6 +123,48 @@ describe("a python block in Read mode", () => {
     expect(screen.queryByRole("button", { name: "Restart" })).not.toBeInTheDocument();
   });
 
+  it("folds the code until it is opened, and keeps the choice on this device", async () => {
+    const user = userEvent.setup();
+    localStorage.clear();
+    show({ code: "a = 1\nb = 2\n" });
+    const fold = screen.getByRole("button", { name: /^Code/ });
+    expect(fold).toHaveTextContent("Code3 lines");
+    expect(fold).toHaveAttribute("aria-expanded", "false");
+    expect(document.querySelector("pre")).not.toBeVisible();
+    await user.click(fold);
+    expect(fold).toHaveAttribute("aria-expanded", "true");
+    expect(document.querySelector("pre")).toBeVisible();
+    cleanup();
+    show({ code: "a = 1\nb = 2\n" });
+    expect(screen.getByRole("button", { name: /^Code/ })).toHaveAttribute("aria-expanded", "true");
+    await user.click(screen.getByRole("button", { name: /^Code/ }));
+    expect(localStorage.length).toBe(0);
+  });
+
+  it("Run all runs the block through its bar, and hears how it ended", async () => {
+    const { runAll } = await import("./runAll");
+    show();
+    let all!: Promise<void>;
+    act(() => void (all = runAll("/Work/Budget.md")));
+    await waitFor(() => expect(run()).toHaveTextContent("Stop"));
+    emit({ kind: "loaded" });
+    emit({ kind: "done", ms: 5 });
+    await end("done");
+    await act(() => all);
+    expect(run()).toHaveTextContent("Run");
+  });
+
+  it("says when the output's run ended", async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(run());
+    emit({ kind: "loaded" });
+    emit({ kind: "value", text: "1" });
+    emit({ kind: "done", ms: 3 });
+    await end("done");
+    expect(screen.getByText(/^Ran \d{1,2} \w{3} \d{4}, \d\d:\d\d$/)).toBeInTheDocument();
+  });
+
   it("highlights the code: a keyword gets a highlight class", async () => {
     show({ code: "import math\nmath.pi  # a circle\n" });
     expect(await screen.findByText("import")).toHaveClass("tok-keyword");
@@ -305,14 +347,14 @@ describe("a python block in Read mode", () => {
     show({ enabled: false });
     expect(document.querySelector("code.language-python")).toHaveTextContent("1 / 0");
     expect(screen.getByText("Python isn't available here: switched off on this server.")).toBeInTheDocument();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Run" })).not.toBeInTheDocument();
   });
 
   it("without WebAssembly shows the can't-run line", () => {
     vi.stubGlobal("WebAssembly", undefined);
     show();
     expect(screen.getByText("Python isn't available here: this browser can't run it.")).toBeInTheDocument();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Run" })).not.toBeInTheDocument();
   });
 
   it("without module Workers shows the can't-run line", () => {
@@ -437,7 +479,7 @@ describe("a python block in Read mode", () => {
     emit({ kind: "done", ms: 3 });
     await end("done");
     await user.click(screen.getByRole("button", { name: "Keep output" }));
-    expect(onKeep).toHaveBeenCalledWith([{ kind: "text", stream: "value", text: "1234.5" }]);
+    expect(onKeep).toHaveBeenCalledWith([{ kind: "text", stream: "value", text: "1234.5" }], expect.any(Date));
     cleanup();
     show({ canWrite: false });
     await user.click(run());

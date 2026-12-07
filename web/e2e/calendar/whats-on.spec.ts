@@ -193,9 +193,7 @@ test("calendar #7: What's on lists the open tasks with vault, icon and a calm sp
   const badge = link.getByText(badgeWords(count, true)).locator("..");
   expect(await badge.evaluate((e) => getComputedStyle(e).backgroundColor), "warning-coloured while something is overdue").toBe(await warningColour(page));
   await switchVault(page, panel, "Work");
-  await panel.getByRole("button", { name: "Actions for Work", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: /^Calendar/ })).toHaveAccessibleName(named("Calendar", work.count, true));
-  await page.keyboard.press("Escape");
+  await expect(panel.getByRole("button", { name: "Calendar", exact: true })).toHaveAccessibleDescription(badgeWords(work.count, true));
   await panel.getByRole("button", { name: /^Switch vault/ }).click();
   await expect(page.getByRole("dialog", { name: "Vaults" }).getByRole("button", { name: /^Work\b/ })).toHaveAccessibleName(named("Work", work.count, true));
   await page.keyboard.press("Escape");
@@ -357,11 +355,10 @@ test("calendar #15: a hidden discreet vault leaves no trace in What's on, the ba
     // Shown: its calendar's address is /discreet, and What's on has its entry.
     let panel = await treePanel(page, testInfo);
     await switchVault(page, panel, "Home");
-    await panel.getByRole("button", { name: "Actions for Home", exact: true }).click();
-    await page.getByRole("menuitem", { name: /^Calendar/ }).click();
+    await panel.getByRole("button", { name: "Calendar", exact: true }).click();
     await expect(page.getByRole("banner").getByText("Home", { exact: true })).toBeVisible();
     await expect(page).toHaveURL(`${baseURL}/discreet`);
-    await page.getByRole("link", { name: "Back to the notes" }).click();
+    await page.goBack();
     panel = await treePanel(page, testInfo);
     await panel.getByRole("navigation", { name: "Account" }).getByRole("link", { name: /^What's on/ }).click();
     await expect(itemOf(page, "Zahnarzt")).toContainText("Home");

@@ -12,7 +12,8 @@ const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISO
 const events = [
   { kind: "role-changed", at: daysAgo(3), text: "“Alice” changed your role to write.", role: "write", vault: "Garten" },
   { kind: "membership-removed", at: daysAgo(40), text: "“Alice” removed you from a vault shared with you.", role: null, vault: null },
-  { kind: "invitation-accepted", at: hoursAgo(0.1), text: "Bob accepted the invitation.", role: null, vault: "Work" },
+  // Now, not minutes ago: just after midnight those fall under Yesterday.
+  { kind: "invitation-accepted", at: hoursAgo(0), text: "Bob accepted the invitation.", role: null, vault: "Work" },
   { kind: "membership-left", at: daysAgo(10), text: "Carol left Work.", role: null, vault: "Work" },
 ];
 

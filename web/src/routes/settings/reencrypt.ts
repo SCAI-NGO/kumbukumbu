@@ -43,5 +43,3 @@ export function useReencrypt(onKey: (recoveryKey: string) => void) {
  * after the new keys were in place, with the new recovery key lost on the way: the old one no longer works then.
  */
 export const mayHaveGoneThrough = (error: unknown) => !(error instanceof HttpError && error.status < 500);
-
-export const goneThroughText = " The re-encryption may have gone through even so: make a new recovery key under Keys, since the old one may no longer work.";

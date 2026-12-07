@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Banknote, CalendarDays, ChartColumn, Grid3x3, Download, FileUp, FolderDown, GripVertical, Hash, Highlighter, Minus, Percent, Plus, Redo2, Type, TextAlignCenter, TextAlignEnd, TextAlignStart, Undo2, X } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import type { TFunction } from "i18next";
+import { useTranslation } from "react-i18next";
 import { folderOf, inVault, vaultOf } from "../../api/paths";
+import { formatLocale } from "../../i18n/i18n";
 import { isMac } from "../../palette/usePaletteShortcut";
 import { isKey } from "../../shortcuts/keys";
 import type { BlockEditorProps } from "./BlockOverlay";
@@ -61,7 +64,7 @@ function writeHighlight(on: boolean) {
 }
 
 /** What To CSV says of the formulas it wrote as their values, if any. */
-const asValuesText = (n: number) => (n > 0 ? `${n === 1 ? "1 formula" : `${n} formulas`} exported as ${n === 1 ? "its value" : "values"}.` : null);
+const asValuesText = (t: TFunction, n: number) => (n > 0 ? t("blocks.table.asValues", { count: n, n: n.toLocaleString(formatLocale()) }) : null);
 
 /** A, B, …, Z, AA, AB, …: a column's name in the strip and in the cells' addresses. */
 function columnName(index: number) {
@@ -76,19 +79,10 @@ const alignText: Record<Align, string> = { none: "", left: "text-left", centre: 
 
 const formatIcon: Record<Format["kind"], typeof Type> = { text: Type, number: Hash, currency: Banknote, percent: Percent, date: CalendarDays };
 
-// What a cell that isn't a raw value of its column's format should hold (spec §4.7).
-const expected: Record<Format["kind"], string> = {
-  text: "",
-  number: "Not a number: write 1234.5",
-  currency: "Not an amount: write 1234.5",
-  percent: "Not a fraction: write 0.25 for 25 %",
-  date: "Not a date: write 2026-11-29",
-};
-
 type History = { past: Table[]; present: Table; future: Table[] };
 
 // A summary row's choices (table formulas spec §6): Bases' summaries; anything else is a formula over the column's values.
-const SUMMARY_NAMES = ["Sum", "Average", "Min", "Max", "Median", "Range", "Stddev", "Earliest", "Latest", "Empty", "Filled", "Unique", "Checked", "Unchecked"];
+const SUMMARY_NAMES = ["Sum", "Average", "Min", "Max", "Median", "Range", "Stddev", "Earliest", "Latest", "Empty", "Filled", "Unique", "Checked", "Unchecked"] as const;
 type Drag = { axis: "col" | "row"; from: number; to: number; at: number };
 
 const cellSelector = (r: number, c: number) => `[data-cell="${r}:${c}"]`;
@@ -123,6 +117,7 @@ function Station({ label, onClick, place }: { label: string; onClick(): void; pl
  * Redo. The Markdown side is `tableModel`; this is its first view.
  */
 export default function TableEditor({ text, name, path, note, start, onChange }: BlockEditorProps) {
+  const { t } = useTranslation();
   // No text is Insert table's: a new table (a blank line it goes on counts as none).
   const isNew = text.trim() === "";
   const [history, setHistory] = useState<History>(() => ({ past: [], present: isNew ? newTable() : parseTable(text), future: [] }));
@@ -210,15 +205,15 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
     const column = table.columns[c];
     const read = table.columns.some((col) => col.formula !== undefined && renameInFormula(col.formula, from, "x") !== col.formula);
     if (!read && column.formula === undefined && !column.summary && !column.format) return;
-    const clash = to === "" ? "a column with a formula, a format or a summary needs a name" : table.rows[0].cells.some((h, i) => i !== c && h.trim() === to) ? `another column is called '${to}'` : null;
+    const clash = to === "" ? "blocks.table.keepsNameUnnamed" : table.rows[0].cells.some((h, i) => i !== c && h.trim() === to) ? "blocks.table.keepsNameTaken" : null;
     if (clash) {
       setHistory((h) => ({ ...h, present: setCell(h.present, 0, c, from) }));
-      setMessage(`Column ${columnName(c)} keeps its name '${from}': ${clash}.`);
+      setMessage(t(clash, { column: columnName(c), from, to }));
       return;
     }
     setHistory((h) => ({ ...h, present: renameReferences(h.present, from, to) }));
     const elsewhere = id !== null && tables.some((t, i) => i !== own && t.table.columns.some((col) => col.formula !== undefined && referencesColumn(col.formula, id, from)));
-    setMessage(elsewhere ? `Another table's formulas read '${from}' of this one; they show "No column '${from}'" until you change them.` : null);
+    setMessage(elsewhere ? t("blocks.table.readElsewhere", { from }) : null);
   };
   const undo = () => {
     session.current = null;
@@ -321,96 +316,102 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
   return (
     <div onKeyDown={onKeyDown} className="relative flex min-h-0 flex-1 flex-col">
       <div className="flex flex-none flex-wrap items-center gap-1 border-b border-line px-4 py-1.5">
-        <button type="button" aria-label="Undo" title={`Undo (${mod}+Z)`} disabled={history.past.length === 0} onClick={undo} className="flex size-8 items-center justify-center rounded-[8px] text-muted hover:text-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent">
+        <button type="button" aria-label={t("blocks.table.undo")} title={t("blocks.table.undoTitle", { keys: `${mod}+Z` })} disabled={history.past.length === 0} onClick={undo} className="flex size-8 items-center justify-center rounded-[8px] text-muted hover:text-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent">
           <Undo2 size={16} aria-hidden />
         </button>
-        <button type="button" aria-label="Redo" title={`Redo (${mod}+Shift+Z)`} disabled={history.future.length === 0} onClick={redo} className="flex size-8 items-center justify-center rounded-[8px] text-muted hover:text-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent">
+        <button type="button" aria-label={t("blocks.table.redo")} title={t("blocks.table.redoTitle", { keys: `${mod}+Shift+Z` })} disabled={history.future.length === 0} onClick={redo} className="flex size-8 items-center justify-center rounded-[8px] text-muted hover:text-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent">
           <Redo2 size={16} aria-hidden />
         </button>
-        <div role="group" aria-label="View" className="ml-2 flex gap-1">
+        <div role="group" aria-label={t("blocks.table.view")} className="ml-2 flex gap-1">
           {(["table", "chart"] as const).map((v) => {
             const Icon = v === "table" ? Grid3x3 : ChartColumn;
             return (
               <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={`flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-accent ${view === v ? "bg-accent/15 text-text" : "text-muted hover:text-text"}`}>
                 <Icon size={14} aria-hidden />
-                {v === "table" ? "Table" : "Chart"}
+                {t(`blocks.table.views.${v}`)}
               </button>
             );
           })}
         </div>
         {view === "table" && (
           <>
-        <button type="button" onClick={() => setImporting(true)} className={`${barButton} ml-auto`}>
-          <FileUp size={14} aria-hidden />
-          From CSV…
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            const { csv, asValues } = exported(csvDelimiter);
-            download(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${name ?? "Note"} table.csv`);
-            setMessage(asValuesText(asValues));
-          }}
-          className={barButton}
-        >
-          <Download size={14} aria-hidden />
-          To CSV
-        </button>
-        {path !== undefined && (
-          <button type="button" onClick={() => setSaving(true)} className={barButton}>
-            <FolderDown size={14} aria-hidden />
-            Save to vault…
-          </button>
-        )}
-        <select
-          aria-label="CSV delimiter"
-          title="CSV delimiter"
-          value={csvDelimiter}
-          onChange={(e) => {
-            const d = e.target.value as Delimiter;
-            setCsvDelimiter(d);
-            writeCsvDelimiter(d);
-          }}
-          className="h-8 rounded-[8px] border border-line bg-surface-2 px-1.5 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          {delimiters.map((d) => (
-            <option key={d} value={d}>
-              {delimiterName[d]}
-            </option>
-          ))}
-        </select>
-        {table.columns.some((c) => c.summary) && (
-          <label className={`${barButton} cursor-pointer`}>
-            <input type="checkbox" checked={csvSummary} onChange={(e) => setCsvSummary(e.target.checked)} className="accent-accent" />
-            Summary row
-          </label>
-        )}
-        {table.columns.some((c) => c.formula !== undefined || c.summary) && (
-          <label className={`${barButton} cursor-pointer`} title="A spreadsheet runs these formulas when it opens the file">
-            <input
-              type="checkbox"
-              checked={csvFormulas}
-              onChange={(e) => {
-                setCsvFormulas(e.target.checked);
-                setMessage(e.target.checked ? "A spreadsheet runs these formulas when it opens the file." : null);
+            <button
+              type="button"
+              aria-pressed={highlight}
+              onClick={() => {
+                setHighlight(!highlight);
+                writeHighlight(!highlight);
               }}
-              className="accent-accent"
-            />
-            Formulas as spreadsheet formulas
-          </label>
-        )}
-        <button
-          type="button"
-          aria-pressed={highlight}
-          onClick={() => {
-            setHighlight(!highlight);
-            writeHighlight(!highlight);
-          }}
-          className={`flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent ${highlight ? "bg-accent/15" : "text-muted"}`}
-        >
-          <Highlighter size={14} aria-hidden />
-          Highlight header
-        </button>
+              className={`flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent ${highlight ? "bg-accent/15" : "text-muted"}`}
+            >
+              <Highlighter size={14} aria-hidden />
+              {t("blocks.table.highlightHeader")}
+            </button>
+            <button type="button" onClick={() => setImporting(true)} className={`${barButton} ml-auto`}>
+              <FileUp size={14} aria-hidden />
+              {t("blocks.table.fromCsv")}
+            </button>
+            {/* What goes out, and how, in one frame: the summary row and the formulas change the file only, never the table. */}
+            <div role="group" aria-label={t("blocks.table.csvExport")} className="flex flex-wrap items-center gap-1 rounded-[10px] border border-line py-0.5 pr-1 pl-2.5">
+              <span aria-hidden className="text-[0.6875rem] font-semibold tracking-wide text-dim uppercase">
+                {t("blocks.table.export")}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const { csv, asValues } = exported(csvDelimiter);
+                  download(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${name ?? "Note"} table.csv`);
+                  setMessage(asValuesText(t, asValues));
+                }}
+                className={barButton}
+              >
+                <Download size={14} aria-hidden />
+                {t("blocks.table.toCsv")}
+              </button>
+              {path !== undefined && (
+                <button type="button" onClick={() => setSaving(true)} className={barButton}>
+                  <FolderDown size={14} aria-hidden />
+                  {t("blocks.table.saveToVault")}
+                </button>
+              )}
+              <select
+                aria-label={t("blocks.table.csvDelimiter")}
+                title={t("blocks.table.csvDelimiter")}
+                value={csvDelimiter}
+                onChange={(e) => {
+                  const d = e.target.value as Delimiter;
+                  setCsvDelimiter(d);
+                  writeCsvDelimiter(d);
+                }}
+                className="h-8 rounded-[8px] border border-line bg-surface-2 px-1.5 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                {delimiters.map((d) => (
+                  <option key={d} value={d}>
+                    {t(`blocks.csv.delimiters.${delimiterName[d]}`)}
+                  </option>
+                ))}
+              </select>
+              {table.columns.some((c) => c.summary) && (
+                <label className={`${barButton} cursor-pointer`}>
+                  <input type="checkbox" checked={csvSummary} onChange={(e) => setCsvSummary(e.target.checked)} className="accent-accent" />
+                  {t("blocks.table.summaryRow")}
+                </label>
+              )}
+              {table.columns.some((c) => c.formula !== undefined || c.summary) && (
+                <label className={`${barButton} cursor-pointer`} title={t("blocks.table.spreadsheetRuns")}>
+                  <input
+                    type="checkbox"
+                    checked={csvFormulas}
+                    onChange={(e) => {
+                      setCsvFormulas(e.target.checked);
+                      setMessage(e.target.checked ? t("blocks.table.spreadsheetRunsSentence") : null);
+                    }}
+                    className="accent-accent"
+                  />
+                  {t("blocks.table.asSpreadsheetFormulas")}
+                </label>
+              )}
+            </div>
           </>
         )}
       </div>
@@ -425,56 +426,56 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
             const FormatIcon = formatIcon[format.kind];
             // A format is kept by the column's name (spec §4.7): one without a name, or with another's, can't have one.
             const header = table.rows[0].cells[c].trim();
-            const unnamed = header === "" ? "Name the column to give it a format" : table.rows[0].cells.some((h, i) => i !== c && h.trim() === header) ? "Another column has this name" : null;
+            const unnamed = header === "" ? t("blocks.table.unnamed") : table.rows[0].cells.some((h, i) => i !== c && h.trim() === header) ? t("blocks.table.nameTaken") : null;
             return (
-              <div key={c} data-col={c} className="relative flex h-5 items-center gap-0.5 bg-surface-2 px-1 text-[11px] text-dim">
-                {c === 0 && <Station label="Insert column before A" place="left-0 top-1/2 -translate-x-1/2 -translate-y-1/2" onClick={() => commit(insertColumn(table, 0), cellSelector(0, 0))} />}
-                <button type="button" aria-label={`Move column ${name}`} title={`Move column ${name}`} data-move-col={c} onPointerDown={startDrag("col", c)} onKeyDown={onHandleKey("col", c)} className={`${control} cursor-grab touch-none`}>
+              <div key={c} data-col={c} className="relative flex h-5 items-center gap-0.5 bg-surface-2 px-1 text-[0.6875rem] text-dim">
+                {c === 0 && <Station label={t("blocks.table.insertColumnBefore", { column: "A" })} place="left-0 top-1/2 -translate-x-1/2 -translate-y-1/2" onClick={() => commit(insertColumn(table, 0), cellSelector(0, 0))} />}
+                <button type="button" aria-label={t("blocks.table.moveColumn", { column: name })} title={t("blocks.table.moveColumn", { column: name })} data-move-col={c} onPointerDown={startDrag("col", c)} onKeyDown={onHandleKey("col", c)} className={`${control} cursor-grab touch-none`}>
                   <GripVertical size={12} aria-hidden />
                 </button>
                 <span className="flex-1 text-center font-medium">{name}</span>
                 {column.formula !== undefined && (
-                  <span role="img" aria-label="Formula column" title={`Formula of column ${name}: =${column.formula}`} className="font-serif italic text-text">
+                  <span role="img" aria-label={t("blocks.table.formulaColumn")} title={t("blocks.table.formulaOf", { column: name, formula: column.formula })} className="font-serif italic text-text">
                     ƒ
                   </span>
                 )}
                 <button
                   type="button"
-                  aria-label={`Format of column ${name}, now ${format.kind}`}
-                  title={unnamed ?? `Format of column ${name}: ${format.kind}`}
+                  aria-label={t("blocks.table.formatNow", { column: name, format: t(`blocks.table.kinds.${format.kind}`) })}
+                  title={unnamed ?? t("blocks.table.formatIs", { column: name, format: t(`blocks.table.kinds.${format.kind}`) })}
                   disabled={unnamed !== null}
                   onClick={() => setFormatting(c)}
                   className={`${control} disabled:opacity-40`}
                 >
                   <FormatIcon size={12} aria-hidden />
                 </button>
-                <button type="button" aria-label={`Align column ${name}, now ${column.align}`} title={`Align column ${name}: ${column.align}`} onClick={() => commit(setAlign(table, c, nextAlign[column.align]))} className={control}>
+                <button type="button" aria-label={t("blocks.table.alignNow", { column: name, align: t(`blocks.table.aligns.${column.align}`) })} title={t("blocks.table.alignIs", { column: name, align: t(`blocks.table.aligns.${column.align}`) })} onClick={() => commit(setAlign(table, c, nextAlign[column.align]))} className={control}>
                   <AlignIcon size={12} aria-hidden />
                 </button>
                 {columns > 1 && (
-                  <button type="button" aria-label={`Delete column ${name}`} title={`Delete column ${name}`} onClick={() => commit(deleteColumn(table, c))} className={control}>
+                  <button type="button" aria-label={t("blocks.table.deleteColumn", { column: name })} title={t("blocks.table.deleteColumn", { column: name })} onClick={() => commit(deleteColumn(table, c))} className={control}>
                     <X size={12} aria-hidden />
                   </button>
                 )}
-                <Station label={`Insert column after ${name}`} place="right-0 top-1/2 translate-x-1/2 -translate-y-1/2" onClick={() => commit(insertColumn(table, c + 1), cellSelector(0, c + 1))} />
+                <Station label={t("blocks.table.insertColumnAfter", { column: name })} place="right-0 top-1/2 translate-x-1/2 -translate-y-1/2" onClick={() => commit(insertColumn(table, c + 1), cellSelector(0, c + 1))} />
               </div>
             );
           })}
           {table.rows.map((row, r) => (
             <Fragment key={r}>
-              <div data-row={r} className="relative flex items-center gap-0.5 bg-surface-2 px-1 text-[11px] text-dim">
+              <div data-row={r} className="relative flex items-center gap-0.5 bg-surface-2 px-1 text-[0.6875rem] text-dim">
                 {r > 0 && (
-                  <button type="button" aria-label={`Move row ${r + 1}`} title={`Move row ${r + 1}`} data-move-row={r} onPointerDown={startDrag("row", r)} onKeyDown={onHandleKey("row", r)} className={`${control} cursor-grab touch-none`}>
+                  <button type="button" aria-label={t("blocks.table.moveRow", { row: r + 1 })} title={t("blocks.table.moveRow", { row: r + 1 })} data-move-row={r} onPointerDown={startDrag("row", r)} onKeyDown={onHandleKey("row", r)} className={`${control} cursor-grab touch-none`}>
                     <GripVertical size={12} aria-hidden />
                   </button>
                 )}
                 <span className="min-w-3 flex-1 text-center font-medium">{r + 1}</span>
                 {r > 0 && (
-                  <button type="button" aria-label={`Delete row ${r + 1}`} title={`Delete row ${r + 1}`} onClick={() => commit(deleteRow(table, r))} className={control}>
+                  <button type="button" aria-label={t("blocks.table.deleteRow", { row: r + 1 })} title={t("blocks.table.deleteRow", { row: r + 1 })} onClick={() => commit(deleteRow(table, r))} className={control}>
                     <X size={12} aria-hidden />
                   </button>
                 )}
-                <Station label={`Insert row after ${r + 1}`} place="bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2" onClick={() => commit(insertRow(table, r + 1), cellSelector(r + 1, 0))} />
+                <Station label={t("blocks.table.insertRowAfter", { row: r + 1 })} place="bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2" onClick={() => commit(insertRow(table, r + 1), cellSelector(r + 1, 0))} />
               </div>
               {row.cells.map((value, c) => {
                 const header = r === 0 && highlight;
@@ -488,14 +489,14 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
                 const wrong = r > 0 && formula === undefined && !isRawValue(value.trim(), table.columns[c].format);
                 return (
                   <div key={c} data-highlight={header || undefined} className={`grid min-w-16 ${header ? "bg-accent/10 font-semibold text-text" : "bg-bg text-text-body"}`}>
-                    <span aria-hidden className="invisible col-start-1 row-start-1 whitespace-pre px-2 py-1 text-[16px] leading-normal">
+                    <span aria-hidden className="invisible col-start-1 row-start-1 whitespace-pre px-2 py-1 text-[max(1rem,16px)] leading-normal">
                       {shown}{" "}
                     </span>
                     <input
                       aria-label={`${columnName(c)}${r + 1}`}
                       data-cell={`${r}:${c}`}
                       aria-invalid={wrong || failed !== null || undefined}
-                      title={wrong ? expected[kind] : (failed ?? undefined)}
+                      title={wrong ? (kind === "text" ? "" : t(`blocks.table.expected.${kind}`)) : (failed ?? undefined)}
                       data-autofocus={r === 0 && c === 0 ? "" : undefined}
                       value={shown}
                       spellCheck={false}
@@ -511,40 +512,40 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
                       }}
                       onKeyDown={onCellKey(r, c)}
                       onPaste={onPaste(r, c)}
-                      className={`col-start-1 row-start-1 w-full min-w-0 bg-transparent px-2 py-1 text-[16px] leading-normal caret-accent outline-none focus:outline-2 focus:-outline-offset-2 focus:outline-accent ${alignText[table.columns[c].align]} ${wrong ? "underline decoration-dotted underline-offset-4" : ""}`}
+                      className={`col-start-1 row-start-1 w-full min-w-0 bg-transparent px-2 py-1 text-[max(1rem,16px)] leading-normal caret-accent outline-none focus:outline-2 focus:-outline-offset-2 focus:outline-accent ${alignText[table.columns[c].align]} ${wrong ? "underline decoration-dotted underline-offset-4" : ""}`}
                     />
                   </div>
                 );
               })}
             </Fragment>
           ))}
-          <div className="flex items-center justify-center bg-surface-2 px-1 text-[11px] font-medium text-dim" title="Summary row">
+          <div className="flex items-center justify-center bg-surface-2 px-1 text-[0.6875rem] font-medium text-dim" title={t("blocks.table.summaryRow")}>
             Σ
           </div>
           {table.columns.map((column, c) => {
             const summary = column.summary;
-            const custom = summary !== undefined && !SUMMARY_NAMES.includes(summary);
+            const custom = summary !== undefined && !(SUMMARY_NAMES as readonly string[]).includes(summary);
             const v = result?.summary[c] ?? null;
-            const label = `Summary of column ${columnName(c)}`;
+            
             return (
               <div key={c} data-summary={c} className="flex min-w-16 flex-col gap-1 border-t-2 border-line bg-surface px-1.5 py-1 text-sm">
                 <select
-                  aria-label={label}
+                  aria-label={t("blocks.table.summaryOf", { column: columnName(c) })}
                   value={summary === undefined ? "" : custom ? "custom" : summary}
                   onChange={(e) => commit(setSummary(table, c, e.target.value === "" ? null : e.target.value === "custom" ? "values.last()" : e.target.value))}
                   className="h-7 rounded-[6px] border border-line bg-surface-2 px-1 text-xs text-text focus-visible:outline-2 focus-visible:outline-accent"
                 >
-                  <option value="">None</option>
+                  <option value="">{t("blocks.table.none")}</option>
                   {SUMMARY_NAMES.map((n) => (
                     <option key={n} value={n}>
-                      {n}
+                      {t(`blocks.table.summaries.${n}`)}
                     </option>
                   ))}
-                  <option value="custom">Custom…</option>
+                  <option value="custom">{t("blocks.table.custom")}</option>
                 </select>
                 {custom && (
                   <input
-                    aria-label={`${label}, a formula over values`}
+                    aria-label={t("blocks.table.summaryFormula", { column: columnName(c) })}
                     data-cell={`s:${c}`}
                     value={summary}
                     spellCheck={false}
@@ -575,7 +576,7 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
         const [r, c] = (focused ?? "").split(":").map(Number);
         const formula = focused !== null && r > 0 ? table.columns[c]?.formula : undefined;
         const failed = formula !== undefined ? result?.cells[r - 1]?.[c] : undefined;
-        const hint = formula !== undefined ? `Formula of column ${columnName(c)}, for every row${failed?.kind === "error" ? `. ${failed.message}` : ""}` : message;
+        const hint = formula !== undefined ? (failed?.kind === "error" ? t("blocks.table.formulaHintError", { column: columnName(c), error: failed.message }) : t("blocks.table.formulaHint", { column: columnName(c) })) : message;
         return hint && view === "table" ? (
           <p role="status" className="flex-none border-t border-line px-4 py-2 text-sm text-muted">
             {hint}
@@ -614,15 +615,15 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
           onSaved={(file) => {
             setSaving(false);
             const { asValues } = exported(csvDelimiter);
-            setMessage(`Saved as ${file}.${asValues > 0 ? ` ${asValuesText(asValues)}` : ""}`);
+            setMessage(asValues > 0 ? t("blocks.table.savedAsWith", { file, values: asValuesText(t, asValues) ?? "" }) : t("blocks.table.savedAs", { file }));
           }}
         />
       )}
       {extras.cells > 0 && (
         <p className="flex-none border-t border-line px-4 py-2 text-sm text-muted">
-          {extras.cells === 1 ? "1 cell beyond the header is" : `${extras.cells} cells beyond the header are`} dropped from rows you change.{" "}
+          {t("blocks.table.extras", { count: extras.cells, n: extras.cells.toLocaleString(formatLocale()) })}{" "}
           <button type="button" onClick={() => commit(addColumnsForExtras(table))} className="text-accent-text underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent">
-            Add {extras.columns === 1 ? "1 column" : `${extras.columns} columns`} for {extras.cells === 1 ? "it" : "them"}
+            {t(extras.cells === 1 ? "blocks.table.addColumnsForIt" : "blocks.table.addColumnsForThem", { count: extras.columns, n: extras.columns.toLocaleString(formatLocale()) })}
           </button>
         </p>
       )}

@@ -1,16 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { Trans, useTranslation } from "react-i18next";
+import { i18n } from "../i18n/i18n";
 import { atLeast, isPrivate, levelOf, othersWrite, type Level, type VaultView } from "../api/notes";
 
-/** What `maintain` adds to `write` (collab concept §7), said wherever it is chosen or shown. */
+/** What `maintain` adds to `write` (collab concept §7), said wherever it is chosen or shown: `t("routes.rights.maintainSentence")`. */
 export const maintainSentence = "Can change the vault's structure: the board's columns, checkpoints.";
 
 /** "read", "read and write", "read, write and maintain" (in the warning colour), or a right this app doesn't know, as it is. */
 export function RightText({ right }: { right: string }) {
-  if (right === "maintain") return <span className="text-warning">read, write and maintain</span>;
-  return <>{right === "write" ? "read and write" : right}</>;
+  const { t } = useTranslation();
+  const known = rank(right);
+  if (known === "maintain") return <span className="text-warning">{t("routes.rights.text.maintain")}</span>;
+  return <>{known ? t(`routes.rights.text.${known}`) : right}</>;
 }
 
-const rank = (right: string): Level | null => (right === "read" || right === "write" || right === "maintain" ? right : null);
+const rank = (right: string): Exclude<Level, "owner"> | null => (right === "read" || right === "write" || right === "maintain" ? right : null);
+
+/** A right as a verb, "read", or one this app doesn't know, as it is. */
+const verb = (right: string) => {
+  const known = rank(right);
+  return known ? i18n.t(`routes.rights.verb.${known}`) : right;
+};
 
 /** Whether a credential's `right` on `vault` is more than the caller has there now, so it acts as less. */
 export function isCapped(right: string, vault: VaultView) {
@@ -20,7 +30,10 @@ export function isCapped(right: string, vault: VaultView) {
 }
 
 /** A right as the lists name it, Read · Write · Maintain (UX package spec §0.10), or one this app doesn't know, as it is. */
-export const rightWord = (right: string) => (rank(right) ? right[0].toUpperCase() + right.slice(1) : right);
+export const rightWord = (right: string) => {
+  const known = rank(right);
+  return known ? i18n.t(`routes.rights.${known}`) : right;
+};
 
 /**
  * The vaults a credential opens, in one line of plain text: "Work: Write, may publish · Home: Read", a capped right with
@@ -30,8 +43,9 @@ export function vaultSummary(rights: Record<string, string>, publish: string[], 
   return Object.entries(rights)
     .map(([name, right]) => {
       const vault = vaults?.find((v) => v.name === name);
-      const capped = vault && isCapped(right, vault) ? `, acts as ${rightWord(levelOf(vault))}` : "";
-      return `${name}: ${rightWord(right)}${capped}${publish.includes(name) ? ", may publish" : ""}`;
+      const capped = !!vault && isCapped(right, vault);
+      const key = capped ? (publish.includes(name) ? "cappedPublish" : "capped") : publish.includes(name) ? "publish" : "plain";
+      return i18n.t(`routes.rights.summary.${key}`, { vault: name, right: rightWord(right), level: vault ? rightWord(levelOf(vault)) : "" });
     })
     .join(" · ");
 }
@@ -49,9 +63,7 @@ export function CappedRight({ right, vault }: { right: string; vault: VaultView 
 export function ActsAs({ right, level, vault }: { right: string; level: string | undefined; vault: string }) {
   if (!level) return <RightText right={right} />;
   return (
-    <>
-      {right}, acts as {level} while you can only {level} <em>{vault}</em>
-    </>
+    <Trans i18nKey="routes.rights.actsAs" values={{ right: verb(right), level: verb(level), vault }} components={{ em: <em /> }} />
   );
 }
 
@@ -68,8 +80,7 @@ export function mixedVault(vaults: VaultView[] | undefined, names: string[]) {
 export function MixedWarning({ vault, id, folded }: { vault: string; id?: string; folded?: boolean }) {
   return (
     <p id={id} role="note" className={folded ? "sr-only" : "text-sm text-warning"}>
-      Others can write into <em>{vault}</em>. An agent that reads their text and also reaches your private vaults could be talked into copying from them. Consider a
-      separate key for shared vaults.
+      <Trans i18nKey="routes.rights.mixed" values={{ vault }} components={{ em: <em /> }} />
     </p>
   );
 }

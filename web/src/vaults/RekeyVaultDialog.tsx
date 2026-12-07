@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
 import { withdrawnSentence } from "../api/sharing";
 import { FormError, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { PasswordField } from "../components/PasswordField";
 import { useDialog } from "../hooks/useDialog";
+import { formatLocale } from "../i18n/i18n";
 import { contact } from "../offline/mode";
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** What loses access is listed first; only then is the password asked. The answer waits for the vault to be done. */
 export default function RekeyVaultDialog({ vault, onDone, onClose }: { vault: string; onDone(message: string): void; onClose(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const queryClient = useQueryClient();
   const dialog = useDialog<HTMLFormElement>(onClose);
@@ -32,11 +33,12 @@ export default function RekeyVaultDialog({ vault, onDone, onClose }: { vault: st
       const keys = Number(view.revokedApiKeys);
       const apps = Number(view.disconnectedApps);
       const shares = Number(view.revokedShares ?? 0);
+      const n = (count: number) => ({ count, n: count.toLocaleString(formatLocale()) });
       onDone(
         (keys + apps === 0
-          ? `${vault} is re-encrypted.`
-          : `${vault} is re-encrypted. ${plural(keys, "API key was", "API keys were")} revoked and ${plural(apps, "app was", "apps were")} disconnected.`) +
-          (shares === 0 ? "" : ` ${plural(shares, "WebDAV share was", "WebDAV shares were")} revoked.`) +
+          ? t("vaults.rekey.done", { vault })
+          : t("vaults.rekey.doneLost", { vault, keys: t("vaults.rekey.keys", n(keys)), apps: t("vaults.rekey.apps", n(apps)) })) +
+          (shares === 0 ? "" : ` ${t("vaults.rekey.shares", n(shares))}`) +
           withdrawnSentence(view),
       );
       await Promise.all(["vaults", "keys", "connections", "dav-shares"].map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
@@ -65,25 +67,25 @@ export default function RekeyVaultDialog({ vault, onDone, onClose }: { vault: st
         className="flex max-h-full w-full max-w-sm flex-col gap-4 overflow-y-auto rounded-[14px] border border-line bg-surface-2 p-5"
       >
         <h2 id={`${id}-title`} className="text-lg font-bold break-words text-text">
-          Re-encrypt {vault}?
+          {t("vaults.rekey.title", { vault })}
         </h2>
-        <p className="text-text-body">The vault gets a new key. What has access to it now loses it and needs to be set up or reconnected.</p>
-        {access.isPending && <p className="text-muted">Looking up what has access…</p>}
+        <p className="text-text-body">{t("vaults.rekey.lead")}</p>
+        {access.isPending && <p className="text-muted">{t("vaults.rekey.looking")}</p>}
         {access.isError && <FormError>{errorText(access.error)}</FormError>}
-        {nothing && <p className="text-text-body">No API key, connected app or WebDAV share has access to it.</p>}
-        {lists && lists.apiKeys.length > 0 && <Losing title="API keys" names={lists.apiKeys} />}
-        {lists && lists.connections.length > 0 && <Losing title="Connected apps" names={lists.connections} />}
-        {lists && lists.shares.length > 0 && <Losing title="WebDAV shares" names={lists.shares} />}
-        {membersWith.length > 0 && <Losing title="Members' keys and apps" names={membersWith.map((m) => `${m.label}: ${m.credentials.map((c) => c.name).join(", ")}`)} />}
-        {lists && <PasswordField label="Your password" value={password} onChange={setPassword} autoComplete="current-password" />}
-        {rekey.isPending && <p className="text-muted">Re-encrypting; this can take a while for a large vault.</p>}
+        {nothing && <p className="text-text-body">{t("vaults.rekey.nothing")}</p>}
+        {lists && lists.apiKeys.length > 0 && <Losing title={t("vaults.rekey.apiKeys")} names={lists.apiKeys} />}
+        {lists && lists.connections.length > 0 && <Losing title={t("vaults.rekey.connectedApps")} names={lists.connections} />}
+        {lists && lists.shares.length > 0 && <Losing title={t("vaults.rekey.webdavShares")} names={lists.shares} />}
+        {membersWith.length > 0 && <Losing title={t("vaults.rekey.members")} names={membersWith.map((m) => `${m.label}: ${m.credentials.map((c) => c.name).join(", ")}`)} />}
+        {lists && <PasswordField label={t("vaults.rekey.password")} value={password} onChange={setPassword} autoComplete="current-password" />}
+        {rekey.isPending && <p className="text-muted">{t("vaults.rekey.pending")}</p>}
         {rekey.isError && <FormError>{errorText(rekey.error)}</FormError>}
         <div className="flex gap-3">
           <button type="button" onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button type="submit" disabled={!lists || !password || rekey.isPending} className={`${primaryButtonClass} flex-1`}>
-            Re-encrypt vault
+            {t("vaults.rekey.confirm")}
           </button>
         </div>
       </form>

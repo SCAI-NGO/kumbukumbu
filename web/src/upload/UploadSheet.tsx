@@ -2,12 +2,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FilePlus, FolderPlus } from "lucide-react";
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { api, call, HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
 import { shownPath } from "../api/paths";
 import { sessionQuery } from "../api/publications";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { useDialog } from "../hooks/useDialog";
+import { formatLocale, i18n } from "../i18n/i18n";
 import { useEditor } from "../state/editor";
 import { collectFromDrop, collectFromInput, contentsOf, soleFolder, type Picked } from "./collectFiles";
 import ConflictList from "./ConflictList";
@@ -16,26 +18,25 @@ import { putFile } from "./putFile";
 import { shrinkImage, ShrinkError, shrinkType, shrunkName, type ShrinkType } from "./shrinkImage";
 import { useHoldUpdates } from "../update/apply";
 
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+type Counted = "upload.sheet.notes" | "upload.sheet.files" | "upload.sheet.skipped" | "upload.sheet.folders" | "upload.sheet.markdown" | "upload.sheet.filesToUpload" | "upload.sheet.markdownFiles";
+const count = (key: Counted, n: number) => i18n.t(key, { count: n, n: n.toLocaleString(formatLocale()) });
 
 /**
  * "34 notes uploaded, 3 replaced, 12 files skipped"; with `files` (a pick that held images or PDFs), "34 notes and
  * 5 files uploaded, …".
  */
-export const summaryText = ({ written, files, replaced, skipped }: { written: number; files?: number; replaced: number; skipped: number }) =>
-  `${count(written, "note", "notes")}${files === undefined ? "" : ` and ${count(files, "file", "files")}`} uploaded, ${replaced} replaced, ${count(skipped, "file", "files")} skipped`;
-
-/** The question for images over 15 MB (attachments spec, "Formats and limits"; files spec, decision 12: a larger one is
- * kept, but nothing in the server reads it, `img` included). */
-export const SHRINK_QUESTION = "Larger than 15 MB: Kumbu² keeps it as it is, but doesn't read it, so an AI can't look at it. Shrink it?";
+export const summaryText = ({ written, files, replaced, skipped }: { written: number; files?: number; replaced: number; skipped: number }) => {
+  const numbers = { notes: count("upload.sheet.notes", written), replaced: replaced.toLocaleString(formatLocale()), skipped: count("upload.sheet.files", skipped) };
+  return files === undefined ? i18n.t("upload.sheet.summary", numbers) : i18n.t("upload.sheet.summaryWithFiles", { ...numbers, files: count("upload.sheet.files", files) });
+};
 
 /** What shrinking does to an image beyond its size: a new extension, a GIF's animation lost. */
 export function shrinkNotices(path: string, type: ShrinkType): string[] {
   const name = path.slice(path.lastIndexOf("/") + 1);
   const renamed = shrunkName(name, type);
   return [
-    ...(renamed !== name ? [`It is uploaded as ${renamed}.`] : []),
-    ...(/\.gif$/i.test(name) ? ["An animated GIF loses its animation."] : []),
+    ...(renamed !== name ? [i18n.t("upload.sheet.uploadedAs", { name: renamed })] : []),
+    ...(/\.gif$/i.test(name) ? [i18n.t("upload.sheet.gifAnimation")] : []),
   ];
 }
 
@@ -111,32 +112,29 @@ type View =
 
 const emptyRun = (): Run => ({ steps: [], written: 0, filesWritten: 0, replaced: 0, skipped: [], paths: [], held: [], conflicts: [], fileConflicts: [], withFiles: false });
 
-const NOTE_EXISTS = "a note exists at this path";
-const FILE_EXISTS = "a file exists at this path";
-const CHANGED = "changed after you chose to replace it; kept as it is";
-
 // Notes and files appear and change: the tree, the counts, search and any open note are asked again.
 const touched = (vault: string) => [["tree", vault], ["vaults"], ["search"], ["note"], ["links"], ["backlinks"], ["history"], ["changes"]];
 
 const pickButtonClass = `${secondaryButtonClass} flex flex-1 cursor-pointer items-center justify-center gap-2 focus-within:outline-2 focus-within:outline-accent`;
 
 function reviewText(notes: number, files: number, folders: number) {
-  if (notes === 0 && files === 0) return folders === 0 ? "Nothing to upload" : `${count(folders, "empty folder", "empty folders")} to upload`;
-  if (files === 0) return `${count(notes, "Markdown file", "Markdown files")} to upload`;
-  if (notes === 0) return `${count(files, "file", "files")} to upload`;
-  return `${count(notes, "Markdown file", "Markdown files")} and ${count(files, "other file", "other files")} to upload`;
+  if (notes === 0 && files === 0) return folders === 0 ? i18n.t("upload.sheet.nothing") : count("upload.sheet.folders", folders);
+  if (files === 0) return count("upload.sheet.markdown", notes);
+  if (notes === 0) return count("upload.sheet.filesToUpload", files);
+  return i18n.t("upload.sheet.markdownAndFiles", { markdown: count("upload.sheet.markdownFiles", notes), count: files, n: files.toLocaleString(formatLocale()) });
 }
 
 export function SkippedList({ skipped }: { skipped: Skipped[] }) {
+  const { t } = useTranslation();
   if (skipped.length === 0) return null;
   return (
     <details className="rounded-[10px] border border-line bg-surface-2 px-3 py-2">
-      <summary className="flex min-h-11 cursor-pointer items-center text-sm text-text-body">{count(skipped.length, "file", "files")} skipped</summary>
-      <ul aria-label="Skipped files" className="mt-1.5 flex max-h-48 flex-col gap-1.5 overflow-y-auto">
+      <summary className="flex min-h-11 cursor-pointer items-center text-sm text-text-body">{count("upload.sheet.skipped", skipped.length)}</summary>
+      <ul aria-label={t("upload.sheet.skippedFiles")} className="mt-1.5 flex max-h-48 flex-col gap-1.5 overflow-y-auto">
         {skipped.map((s, i) => (
           <li key={`${i}${s.path}`} className="flex flex-col">
-            <span className="truncate font-mono text-[12.5px] text-text">{s.path}</span>
-            <span className="text-[12.5px] text-muted">{s.reason}</span>
+            <span className="truncate font-mono text-[0.78125rem] text-text">{s.path}</span>
+            <span className="text-[0.78125rem] text-muted">{s.reason}</span>
           </li>
         ))}
       </ul>
@@ -168,6 +166,7 @@ export default function UploadSheet({
   /** Told the paths written once a run is through: the editor toolbar's Attachment embeds them. */
   onWritten?: (paths: string[]) => void;
 }) {
+  const { t } = useTranslation();
   const setOverlay = useEditor((s) => s.setOverlay);
   const queryClient = useQueryClient();
   const [view, setView] = useState<View>({ kind: "pick" });
@@ -213,7 +212,7 @@ export default function UploadSheet({
     try {
       notes = await Promise.all(plan.notes.map(async (k) => ({ path: k.path, content: await k.file.text() })));
     } catch {
-      setView({ kind: "pick", error: "The files couldn't be read. Choose them again." });
+      setView({ kind: "pick", error: t("upload.sheet.unreadable") });
       return;
     }
     const { batches, skipped } = toBatches(notes);
@@ -309,7 +308,7 @@ export default function UploadSheet({
     }
     if (result.kind === "conflict") {
       if (step.version === undefined) r.fileConflicts.push({ path: step.path, file: step.file, version: result.current.version });
-      else r.skipped.push({ path: step.path, reason: CHANGED });
+      else r.skipped.push({ path: step.path, reason: t("upload.sheet.changed") });
     } else {
       if (result.kind === "created") r.filesWritten++;
       else r.replaced++;
@@ -359,8 +358,8 @@ export default function UploadSheet({
     const fresh = r.held.filter((f) => !conflicting.has(f.path));
     const chosen = r.held.filter((f) => replace.has(f.path));
     r.skipped.push(
-      ...r.conflicts.filter((p) => !replace.has(p)).map((path) => ({ path, reason: NOTE_EXISTS })),
-      ...r.fileConflicts.filter((f) => !replace.has(f.path)).map(({ path }) => ({ path, reason: FILE_EXISTS })),
+      ...r.conflicts.filter((p) => !replace.has(p)).map((path) => ({ path, reason: t("upload.sheet.noteExists") })),
+      ...r.fileConflicts.filter((f) => !replace.has(f.path)).map(({ path }) => ({ path, reason: t("upload.sheet.fileExists") })),
     );
     r.steps = [
       ...toBatches(fresh).batches.map((files): Step => ({ kind: "notes", files, onConflict: "skip" })),
@@ -402,7 +401,7 @@ export default function UploadSheet({
     if (!file) return;
     e.preventDefault();
     const extension = pastedExtensions[file.type];
-    if (!extension) setView({ kind: "pick", error: "Only images (PNG, JPEG, GIF, WebP) can be pasted here." });
+    if (!extension) setView({ kind: "pick", error: t("upload.sheet.pasteOnlyImages") });
     else setView({ kind: "paste", file, extension, name: pastedName(new Date(), extension) });
   };
   const uploadPasted = (paste: Extract<View, { kind: "paste" }>) => {
@@ -414,7 +413,7 @@ export default function UploadSheet({
   const totals = { written: r.written, files: r.withFiles ? r.filesWritten : undefined, replaced: r.replaced, skipped: r.skipped.length };
   const steps = r.steps.length;
   const onlyNotes = r.steps.every((s) => s.kind === "notes");
-  const stepText = (at: number) => `${onlyNotes ? "Batch" : "Step"} ${at + 1} of ${steps}`;
+  const stepText = (at: number) => t(onlyNotes ? "upload.sheet.batch" : "upload.sheet.step", { at: at + 1, steps });
 
   return (
     <div className="absolute inset-0 z-30 flex items-end justify-center bg-black/55 p-3 sm:items-center">
@@ -427,21 +426,18 @@ export default function UploadSheet({
         onDragOver={onDragOver}
         onDrop={onDrop}
         onPaste={onPaste}
-        className="k-sheet flex max-h-full w-full max-w-md flex-col gap-3 overflow-y-auto rounded-[16px] border border-line bg-surface p-[18px]"
+        className="k-sheet flex max-h-full w-full max-w-md flex-col gap-3 overflow-y-auto rounded-[16px] border border-line bg-surface p-[1.125rem]"
       >
         <header>
-          <h2 id="upload-title" className="text-[20px] font-bold text-text">
-            Upload
+          <h2 id="upload-title" className="text-[1.25rem] font-bold text-text">
+            {t("upload.sheet.title")}
           </h2>
-          <p className="font-mono text-[12px] text-dim">Into {[vault, ...rest].join(" / ")}</p>
+          <p className="font-mono text-[0.75rem] text-dim">{t("upload.sheet.into", { folder: [vault, ...rest].join(" / ") })}</p>
         </header>
 
         {view.kind === "pick" && (
           <>
-            <p className="text-text-body">
-              Markdown files (.md, .markdown) become notes; every other file is kept as it is, up to {boundText(bound)} (files whose name starts with a dot are skipped). A folder comes in with its own name, or only with what is inside
-              it if you choose. Choose files picks files only: drop files and folders here to bring both. You can paste an image too.
-            </p>
+            <p className="text-text-body">{t("upload.sheet.help", { bound: boundText(bound) })}</p>
             {view.error && (
               <p role="alert" className="rounded-[10px] border border-line bg-surface-2 px-3 py-2 text-sm text-text">
                 {view.error}
@@ -451,16 +447,16 @@ export default function UploadSheet({
               <label className={pickButtonClass}>
                 <input type="file" multiple className="sr-only" onChange={(e) => pick(collectFromInput(e.target.files ?? []))} />
                 <FilePlus size={18} aria-hidden className="text-muted" />
-                Choose files
+                {t("upload.sheet.chooseFiles")}
               </label>
               <label className={pickButtonClass}>
                 <input type="file" multiple className="sr-only" {...{ webkitdirectory: "" }} onChange={(e) => pick(collectFromInput(e.target.files ?? []))} />
                 <FolderPlus size={18} aria-hidden className="text-muted" />
-                Choose a folder
+                {t("upload.sheet.chooseFolder")}
               </label>
             </div>
             <button type="button" onClick={close} className={secondaryButtonClass}>
-              Cancel
+              {t("common.cancel")}
             </button>
           </>
         )}
@@ -474,31 +470,31 @@ export default function UploadSheet({
             }}
           >
             <label className="flex flex-col gap-1.5 text-sm text-text-body">
-              Name of the pasted image
+              {t("upload.sheet.pastedName")}
               <input data-autofocus value={view.name} onChange={(e) => setView({ ...view, name: e.target.value })} className={inputClass} />
             </label>
             <div className="flex gap-2.5">
               <button type="button" onClick={close} className={`${secondaryButtonClass} flex-1`}>
-                Cancel
+                {t("common.cancel")}
               </button>
               <button type="submit" disabled={!view.name.trim()} className={`${primaryButtonClass} flex-1`}>
-                Upload
+                {t("upload.sheet.upload")}
               </button>
             </div>
           </form>
         )}
 
-        {view.kind === "reading" && <p role="status" className="text-text-body">Reading the files …</p>}
+        {view.kind === "reading" && <p role="status" className="text-text-body">{t("upload.sheet.reading")}</p>}
 
         {view.kind === "shrink" && (
           <>
-            <p className="text-text">{SHRINK_QUESTION}</p>
-            <ul aria-label="Images over 15 MB" className="flex flex-col gap-1.5">
+            <p className="text-text">{t("upload.sheet.shrinkQuestion")}</p>
+            <ul aria-label={t("upload.sheet.largeImages")} className="flex flex-col gap-1.5">
               {view.images.map((image) => (
                 <li key={image.path} className="flex flex-col">
-                  <span className="truncate font-mono text-[12.5px] text-text">{image.path}</span>
+                  <span className="truncate font-mono text-[0.78125rem] text-text">{image.path}</span>
                   {shrinkNotices(image.path, view.type).map((notice) => (
-                    <span key={notice} className="text-[12.5px] text-muted">
+                    <span key={notice} className="text-[0.78125rem] text-muted">
                       {notice}
                     </span>
                   ))}
@@ -507,35 +503,35 @@ export default function UploadSheet({
             </ul>
             <div className="flex gap-2.5">
               <button type="button" onClick={() => void shrink(view.images, false)} className={`${secondaryButtonClass} flex-1`}>
-                {view.images.length === 1 ? "Keep it as it is" : "Keep them as they are"}
+                {t(view.images.length === 1 ? "upload.sheet.keepIt" : "upload.sheet.keepThem")}
               </button>
               <button type="button" data-autofocus onClick={() => void shrink(view.images, true)} className={`${primaryButtonClass} flex-1`}>
-                Shrink
+                {t("upload.sheet.shrink")}
               </button>
             </div>
           </>
         )}
 
-        {view.kind === "shrinking" && <p role="status" className="text-text-body">{`Shrinking ${view.path} …`}</p>}
+        {view.kind === "shrinking" && <p role="status" className="text-text-body">{t("upload.sheet.shrinking", { path: view.path })}</p>}
 
         {view.kind === "review" && (
           <>
             <p className="text-text">
-              {reviewText(view.notes, view.files, view.folders)}, {count(r.skipped.length, "file", "files")} skipped
+              {t("upload.sheet.review", { what: reviewText(view.notes, view.files, view.folders), skipped: count("upload.sheet.skipped", r.skipped.length) })}
             </p>
             <SkippedList skipped={r.skipped} />
             {picks.current && (
               <label className="flex min-h-11 items-center gap-3 text-text">
                 <input type="checkbox" checked={contents} onChange={(e) => chooseContents(e.target.checked)} className="size-5 accent-accent" />
-                {`Only what's inside ${picks.current.folder}, not the folder itself`}
+                {t("upload.sheet.onlyInside", { folder: picks.current.folder })}
               </label>
             )}
             <div className="flex gap-2.5">
               <button type="button" onClick={close} className={`${secondaryButtonClass} flex-1`}>
-                Cancel
+                {t("common.cancel")}
               </button>
               <button type="button" data-autofocus disabled={steps === 0} onClick={() => runFrom(0)} className={`${primaryButtonClass} flex-1`}>
-                Upload
+                {t("upload.sheet.upload")}
               </button>
             </div>
           </>
@@ -544,15 +540,15 @@ export default function UploadSheet({
         {view.kind === "running" && (
           <div role="status" className="flex flex-col gap-2">
             <p className="text-text">{stepText(view.at)}</p>
-            <div role="progressbar" aria-label="Upload progress" aria-valuemin={0} aria-valuemax={steps} aria-valuenow={view.at} className="h-2 overflow-hidden rounded-full bg-surface-2">
+            <div role="progressbar" aria-label={t("upload.sheet.progress")} aria-valuemin={0} aria-valuemax={steps} aria-valuenow={view.at} className="h-2 overflow-hidden rounded-full bg-surface-2">
               <div className="h-full bg-accent motion-safe:transition-[width]" style={{ width: `${(view.at / steps) * 100}%` }} />
             </div>
             {sending && (
               <>
-                <p className="truncate font-mono text-[12.5px] text-text-body">{`${sending.path}: ${sending.percent} %`}</p>
+                <p className="truncate font-mono text-[0.78125rem] text-text-body">{t("upload.sheet.percent", { path: sending.path, percent: sending.percent })}</p>
                 <div
                   role="progressbar"
-                  aria-label={`${sending.path} sent`}
+                  aria-label={t("upload.sheet.sent", { path: sending.path })}
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={sending.percent}
@@ -572,13 +568,13 @@ export default function UploadSheet({
             <p role="alert" className="rounded-[10px] border border-line bg-surface-2 px-3 py-2 text-sm text-text">
               {view.error}
             </p>
-            <p className="text-text-body">{`${stepText(view.at)} failed. So far: ${summaryText(totals)}`}</p>
+            <p className="text-text-body">{t("upload.sheet.failed", { step: stepText(view.at), summary: summaryText(totals) })}</p>
             <div className="flex gap-2.5">
               <button type="button" onClick={close} className={`${secondaryButtonClass} flex-1`}>
-                Close
+                {t("common.close")}
               </button>
               <button type="button" data-autofocus onClick={() => runFrom(view.at)} className={`${primaryButtonClass} flex-1`}>
-                Retry
+                {t("upload.sheet.retry")}
               </button>
             </div>
           </>
@@ -591,7 +587,7 @@ export default function UploadSheet({
             </p>
             <SkippedList skipped={r.skipped} />
             <button type="button" data-autofocus onClick={close} className={primaryButtonClass}>
-              Done
+              {t("common.done")}
             </button>
           </>
         )}

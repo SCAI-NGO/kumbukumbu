@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { errorText } from "../api/error-text";
 import { FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { useDialog } from "../hooks/useDialog";
@@ -11,6 +12,7 @@ import { useDialog } from "../hooks/useDialog";
  */
 export default function FormDialog(props: { title: string; submitLabel: string; ready: boolean; onCancel(): void; onSubmit(): Promise<unknown>; errorTextOf?(error: unknown): ReactNode; children: ReactNode }) {
   const { title, submitLabel, ready, onCancel, onSubmit, errorTextOf = errorText, children } = props;
+  const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLFormElement>(onCancel);
   const [pending, setPending] = useState(false);
@@ -37,16 +39,16 @@ export default function FormDialog(props: { title: string; submitLabel: string; 
         aria-modal="true"
         aria-labelledby={`${id}-title`}
         onSubmit={(e) => void submit(e)}
-        className="k-sheet flex w-full max-w-md flex-col gap-4 rounded-[16px] border border-line bg-surface p-[18px] pb-[max(18px,env(safe-area-inset-bottom))]"
+        className="k-sheet flex w-full max-w-md flex-col gap-4 rounded-[16px] border border-line bg-surface p-[1.125rem] pb-[max(18px,env(safe-area-inset-bottom))]"
       >
-        <h2 id={`${id}-title`} className="text-[20px] font-bold break-words text-text">
+        <h2 id={`${id}-title`} className="text-[1.25rem] font-bold break-words text-text">
           {title}
         </h2>
         {children}
         {problem && <FormError>{problem}</FormError>}
         <div className="flex gap-2.5">
           <button type="button" onClick={onCancel} className={`${secondaryButtonClass} flex-1`}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button type="submit" disabled={pending || !ready} className={`${primaryButtonClass} flex-1`}>
             {submitLabel}
