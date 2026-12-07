@@ -212,6 +212,12 @@ export default {
     notes: "Notas que enlazar",
     headings: "Encabezados que enlazar",
     blocks: "Bloques que enlazar",
+    dates: "Fechas que enlazar",
+  },
+  dateShortcuts: {
+    today: "Hoy, {{date}}",
+    tomorrow: "Mañana, {{date}}",
+    yesterday: "Ayer, {{date}}",
   },
   markdownToolbar: {
     wikiLink: "Enlace wiki",

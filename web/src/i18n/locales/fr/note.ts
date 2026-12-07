@@ -212,6 +212,12 @@ export default {
     notes: "Notes à lier",
     headings: "Titres à lier",
     blocks: "Blocs à lier",
+    dates: "Dates à lier",
+  },
+  dateShortcuts: {
+    today: "Aujourd'hui, {{date}}",
+    tomorrow: "Demain, {{date}}",
+    yesterday: "Hier, {{date}}",
   },
   markdownToolbar: {
     wikiLink: "Lien wiki",
