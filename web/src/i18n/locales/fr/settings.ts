@@ -15,6 +15,7 @@ export default {
     account: "Compte",
     admin: "Admin",
     about: "À propos",
+    legal: "Mentions légales",
   },
   needsConnection: "Ces réglages ont besoin d’une connexion. Ils reviennent avec elle.",
   later: "Plus tard",

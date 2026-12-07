@@ -34,8 +34,10 @@ describe("Join", () => {
     await userEvent.click(screen.getByRole("button", { name: "Create account" }));
     expect(await screen.findByText("RK-1234")).toBeInTheDocument();
 
-    const requests = fetch.mock.calls.map(([r]) => r);
-    expect(requests.map((r) => r.url).some((u) => u.includes(code))).toBe(false);
+    const all = fetch.mock.calls.map(([r]) => r);
+    expect(all.map((r) => r.url).some((u) => u.includes(code))).toBe(false);
+    // The page's own requests; the imprint's and privacy statement's question beside them carries no code either.
+    const requests = all.filter((r) => r.method === "POST");
     expect(await requests[0].json()).toEqual({ code });
     expect(await requests[1].json()).toEqual({ code, username: "ada", password: "correct horse battery" });
     expect(router.state.location.search).toBe("");
