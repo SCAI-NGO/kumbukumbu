@@ -196,7 +196,6 @@ export default {
     max: "Max",
     wrongBound: "Scrivi un numero, come 0 o 2.5, oppure lascia vuoto per auto.",
     turned: "Min è sopra Max, quindi entrambi sono auto.",
-    preview: "<strong>Anteprima.</strong> I grafici sono un abbozzo di ciò che abbiamo in mente. <feedback>Dicci di cosa hai bisogno</feedback>.",
     type: "Tipo di grafico",
     title: "Titolo",
     xAxis: "Asse X",
