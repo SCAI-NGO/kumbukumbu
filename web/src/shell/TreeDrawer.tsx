@@ -15,7 +15,7 @@ import { entry, type Place } from "../commands/registry";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
 import { formatLocale, i18n } from "../i18n/i18n";
 import { isBaseFile, useQueryList } from "../queries/queryList";
-import { fileKindIcon } from "../components/fileKindIcon";
+import { fileIcon } from "../components/fileKindIcon";
 import { FormError } from "../components/form";
 import { Menu, type MenuItem } from "../components/Menu";
 import { LeaveDialog } from "../components/shownOnce";
@@ -326,7 +326,7 @@ function NoteButton({ path, fileKind, flag, current, other = false, query = fals
   const { t } = useTranslation();
   const { ref, ...truncated } = useTruncated<HTMLSpanElement>(path);
   // A query note or `.base` file has a small table for its icon (5.7, Q3).
-  const Icon = query ? Table2 : fileKindIcon[fileKind];
+  const Icon = query ? Table2 : fileIcon(path, fileKind);
   const quiet = other && !current;
   return (
     <button

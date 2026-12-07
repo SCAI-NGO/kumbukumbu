@@ -7,7 +7,7 @@ import { errorText } from "../api/error-text";
 import { findFolder, type TreeFolder } from "../api/notes";
 import { useCheckpointTree } from "../api/history";
 import { boardUrl, checkpointUrl, crumbOf, fileKindOf, folderOf, isAttachment, pathFromRoute, titleOf, viewUrl, type LightboxState } from "../api/paths";
-import { fileKindIcon } from "../components/fileKindIcon";
+import { fileIcon } from "../components/fileKindIcon";
 import { timeText } from "../components/Sheet";
 import CheckpointNote from "../note/CheckpointNote";
 import { rows } from "../shell/TreeDrawer";
@@ -98,7 +98,7 @@ export default function Checkpoint() {
 
 function FileLink({ root, vault, name, path }: { root: TreeFolder; vault: string; name: string; path: string }) {
   const kind = fileKindOf(path);
-  const Icon = fileKindIcon[kind];
+  const Icon = fileIcon(path, kind);
   const attachments = kind === "note" ? [] : (findFolder(root, folderOf(path))?.notes.filter((n) => isAttachment(n.path)).map((n) => n.path) ?? [path]);
   return (
     <Link

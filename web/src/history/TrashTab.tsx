@@ -9,7 +9,7 @@ import { useLevel } from "../api/notes";
 import { usePasswordWindowOpen } from "../api/publications";
 import { crumbOf, fileKindOf, folderOf, isAttachment, isMarker, titleOf, viewUrl, type LightboxState } from "../api/paths";
 import ConfirmTyped from "../components/ConfirmTyped";
-import { fileKindIcon } from "../components/fileKindIcon";
+import { fileIcon } from "../components/fileKindIcon";
 import { FormError } from "../components/form";
 import { formatLocale } from "../i18n/i18n";
 import type { DataItem } from "../components/list/items";
@@ -59,7 +59,7 @@ export default function TrashTab() {
     const size = isMarker(entry.path) ? (entry.files ? `${filesText(t, Number(entry.files))} · ${sizeText(Number(entry.size))}` : "") : sizeText(Number(entry.size));
     return {
       id: `${i}-${entry.path}-${entry.version}`,
-      icon: fileKindIcon[fileKindOf(entry.path)],
+      icon: fileIcon(entry.path, fileKindOf(entry.path)),
       title: name,
       meta: [
         placeOf(entry.path),
