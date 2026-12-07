@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { guessChart, PALETTE, plotOf } from "./chartData";
+import { guessChart, headerOf, PALETTE, plotOf, timeOf } from "./chartData";
 import { parseTable } from "./tableModel";
 
 const table = (settings: string, rows: string) => parseTable(`<!-- kumbu:table\n${settings}\n-->\n${rows}`);
@@ -115,5 +115,59 @@ describe("a first chart for a table without one", () => {
     const g = guessChart(t);
     expect(g.chart).toEqual({ type: "bar", title: "" });
     expect(g.columns.map((c) => c.chart)).toEqual(["#257de0", "x", "#f47230", undefined]);
+  });
+});
+
+describe("units from column headers (ADR 0110)", () => {
+  it("splits a unit in square brackets off a header, and reads Markdown escapes", () => {
+    expect(headerOf("T_hot [°C]")).toEqual({ name: "T_hot", unit: "°C" });
+    expect(headerOf("time[s]")).toEqual({ name: "time", unit: "s" });
+    expect(headerOf("T\\_hot \\[°C\\]")).toEqual({ name: "T_hot", unit: "°C" });
+    expect(headerOf("Sales")).toEqual({ name: "Sales" });
+    expect(headerOf("[s]")).toEqual({ name: "[s]" });
+    expect(headerOf("note [a very long remark here]")).toEqual({ name: "note [a very long remark here]" });
+  });
+
+  it("gives series and the x axis their units, the names without them", () => {
+    const rows = "| time [s] | T_hot [°C] | p |\n|---|---|---|\n| 0 | 600 | 1 |\n| 10 | 690 | 2 |";
+    const plot = plotOf(table('chart:\n  type: xy\n  x: time [s]\n  series:\n    T_hot [°C]: ""\n    p: ""', rows));
+    expect(plot).toMatchObject({ x: { name: "time", unit: "s" }, series: [{ name: "T_hot", unit: "°C" }, { name: "p" }] });
+    expect(plot.type === "xy" && "unit" in plot.series[1]).toBe(false);
+  });
+});
+
+describe("limit lines and events (ADR 0111)", () => {
+  const rows = "| t | T |\n|---|---|\n| 0 | 600 |\n| 100 | 690 |\n| 200 | 550 |";
+  const xy = (extra: string) => table(`chart:\n  type: xy\n  x: t\n  series:\n    T: ""\n${extra}`, rows);
+
+  it("passes limit lines on, and reads events as the x axis reads them", () => {
+    const plot = plotOf(xy('  lines:\n    target: 690\n  events:\n    burner off: 120\n    swap: "150..180"\n    bad: soon'));
+    expect(plot).toMatchObject({
+      lines: [{ label: "target", value: 690 }],
+      events: [
+        { label: "burner off", from: 120 },
+        { label: "swap", from: 150, to: 180 },
+      ],
+    });
+  });
+
+  it("reads dates on a date axis, and categories by their label", () => {
+    const dated = table('chart:\n  type: xy\n  x: d\n  series:\n    v: ""\n  events:\n    e: 2026-11-30T12:00', "| d | v |\n|---|---|\n| 2026-11-29 | 1 |\n| 2026-12-01 | 2 |");
+    expect(plotOf(dated)).toMatchObject({ events: [{ label: "e", from: Date.UTC(2026, 10, 30, 12) }] });
+    const cats = table('chart:\n  type: line\n  x: m\n  series:\n    v: ""\n  events:\n    e: "Feb..Mar"\n    f: Dec', "| m | v |\n|---|---|\n| Jan | 1 |\n| Feb | 2 |\n| Mar | 3 |");
+    expect(plotOf(cats)).toMatchObject({ events: [{ label: "e", from: 1, to: 2 }] });
+  });
+
+  it("takes events from a table's rows: x, label, until", () => {
+    const plot = plotOf(xy(""), { eventRows: [["120", "burner off", ""], ["150", "swap", "180"], ["x", "bad", ""]] });
+    expect(plot).toMatchObject({ events: [{ label: "burner off", from: 120 }, { label: "swap", from: 150, to: 180 }] });
+  });
+
+  it("reads numbers with an exponent, and date-times with a space or a zone", () => {
+    expect(timeOf("2026-11-29 10:15:30")).toBe(Date.UTC(2026, 10, 29, 10, 15, 30));
+    expect(timeOf("2026-11-29T10:15:30Z")).toBe(Date.UTC(2026, 10, 29, 10, 15, 30));
+    expect(timeOf("2026-11-29T10:15:30+01:00")).toBe(Date.UTC(2026, 10, 29, 9, 15, 30));
+    const plot = plotOf(table('chart:\n  type: xy\n  x: a\n  series:\n    b: ""', "| a | b |\n|---|---|\n| 1e-3 | 2.5E2 |"));
+    expect(plot.type === "xy" && plot.series[0].points).toEqual([[0.001, 250]]);
   });
 });

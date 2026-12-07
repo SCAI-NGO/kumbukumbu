@@ -177,3 +177,51 @@ describe("an axis' ticks", () => {
     expect(niceTicks(0, 1e-120).length).toBeGreaterThan(2);
   });
 });
+
+describe("engineering charts (ADRs 0110 to 0112)", () => {
+  const run: Plot = {
+    type: "xy",
+    title: "",
+    x: { name: "time", format: "", unit: "s" },
+    series: [
+      { name: "T_hot", colour: "#257de0", format: "", unit: "°C", points: [[0, 600], [10, 690], [20, 550]] },
+      { name: "T_cold", colour: "#f47230", format: "", unit: "°C", points: [[0, 20], [10, 25], [20, 30]] },
+    ],
+  };
+
+  it("shows a shared unit over the value axis, the x axis's after its name, and units in the tooltips", () => {
+    const d = doc(renderChart(run, { locale: "en" }));
+    expect(d.querySelector("[data-unit=y]")!.textContent).toBe("°C");
+    expect(d.querySelector("[data-axis=x]")!.textContent).toContain("time (s)");
+    expect([...d.querySelectorAll("[data-mark=point] title")].map((t) => t.textContent)).toContain("T_hot, 10 s: 690 °C");
+    expect([...d.querySelectorAll("[data-legend]")].map((e) => e.textContent)).toEqual(["T_hot", "T_cold"]);
+  });
+
+  it("shows no unit over an axis whose series have different ones", () => {
+    const mixed: Plot = { ...run, series: [run.series[0], { ...run.series[1], unit: "bar" }] };
+    expect(doc(renderChart(mixed, { locale: "en" })).querySelector("[data-unit=y]")).toBeNull();
+  });
+
+  it("draws limit lines and events with their labels, a limit counting toward the axis", () => {
+    const marked: Plot = { ...run, lines: [{ label: "target", value: 800 }], events: [{ label: "burner off", from: 12 }, { label: "swap", from: 14, to: 18 }] };
+    const d = doc(renderChart(marked, { locale: "en" }));
+    expect(d.querySelectorAll("[data-mark=limit]").length).toBe(1);
+    expect(d.querySelectorAll("[data-mark=event]").length).toBe(1);
+    expect(d.querySelectorAll("[data-mark=span]").length).toBe(1);
+    expect(d.documentElement.textContent).toContain("target");
+    expect(d.documentElement.textContent).toContain("burner off");
+    const labels = [...d.querySelectorAll("[data-axis=y] text")].map((t) => Number(t.textContent!.replace(/,/g, "")));
+    expect(Math.max(...labels)).toBeGreaterThanOrEqual(800);
+  });
+
+  it("thins a long series to about two points a pixel, keeping its drop, and draws its line without markers", () => {
+    const points = Array.from({ length: 100_000 }, (_, i): [number, number] => [i, i < 60_000 ? 690 : 550]);
+    const big: Plot = { type: "xy", title: "", x: { name: "t", format: "" }, series: [{ name: "T", colour: "#257de0", format: "", points }] };
+    const d = doc(renderChart(big, { locale: "en" }));
+    const path = d.querySelector("[data-mark=line]")!.getAttribute("d")!;
+    expect(count(path, /[ML]/g)).toBeLessThanOrEqual(1500);
+    expect(d.querySelectorAll("[data-mark=point]").length).toBe(0);
+    const ys = new Set(path.split(/[ML]/).filter(Boolean).map((p) => p.trim().split(" ")[1]));
+    expect(ys.size).toBeGreaterThanOrEqual(2);
+  });
+});

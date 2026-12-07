@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Copy, Download, FolderDown, Trash2 } from "lucide-react";
-import { useId, useState, type PointerEvent } from "react";
+import { ChevronDown, Copy, Download, FolderDown, Plus, Trash2, X } from "lucide-react";
+import { useId, useState, type PointerEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { errorText } from "../../api/error-text";
 import { folderOf, inVault, vaultOf } from "../../api/paths";
 import { putFile } from "../../upload/putFile";
 import { guessChart, PALETTE, plotOf, type Plot } from "./chartData";
-import { CHART_TYPES, rangeOf, type YRange } from "./chartSettings";
+import { blockIdOf, CHART_TYPES, limitOf, limitText, markOf, markText, rangeOf, type Limit, type Mark, type Marks, type YRange } from "./chartSettings";
 import { describePlot, renderChart, show as showValue } from "./chartSvg";
 import { setChart, setColumnAxis, setColumnChart, type Chart, type Table } from "./tableModel";
 
@@ -45,6 +45,12 @@ async function pngOf(svg: string): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("The PNG couldn't be drawn"))), "image/png"));
 }
 
+/** The rows the chart's data table lists at most: a picture of 100,000 rows is read, not listed (ADR 0112). */
+const DATA_ROWS = 1000;
+
+/** A column's name with its unit, as the data table heads it (ADR 0110). */
+const headed = (name: string, unit?: string) => (unit ? `${name} (${unit})` : name);
+
 /** The chart's data as a table, the text alternative to its picture (spec §6). */
 function DataTable({ plot, locale }: { plot: Plot; locale: string }) {
   const { t } = useTranslation();
@@ -66,22 +72,34 @@ function DataTable({ plot, locale }: { plot: Plot; locale: string }) {
     ));
   let rows: string[][];
   let header: string[];
+  const x = headed(plot.x.name, plot.x.unit);
+  let total: number;
   if (plot.type === "pie") {
-    header = [plot.x.name, plot.series?.name ?? ""];
+    header = [x, plot.series ? headed(plot.series.name, plot.series.unit) : ""];
     rows = plot.slices.map((s) => [s.label, show(s.value, plot.series?.format ?? "")]);
+    total = rows.length;
   } else if (plot.type === "xy") {
-    header = [t("blocks.chart.series"), plot.x.name, t("blocks.chart.value")];
-    rows = plot.series.flatMap((s) => s.points.map(([x, y]) => [s.name, show(x, plot.x.format), show(y, s.format)]));
+    header = [t("blocks.chart.series"), x, t("blocks.chart.value")];
+    total = plot.series.reduce((n, s) => n + s.points.length, 0);
+    rows = [];
+    for (const s of plot.series) {
+      for (const [px, py] of s.points.slice(0, DATA_ROWS - rows.length)) rows.push([s.name, show(px, plot.x.format), show(py, s.format) + (s.unit ? ` ${s.unit}` : "")]);
+    }
   } else {
-    header = [plot.x.name, ...plot.series.map((s) => s.name)];
-    rows = plot.categories.map((c, i) => [c, ...plot.series.map((s) => show(s.values[i], s.format))]);
+    header = [x, ...plot.series.map((s) => headed(s.name, s.unit))];
+    total = plot.categories.length;
+    rows = plot.categories.slice(0, DATA_ROWS).map((c, i) => [c, ...plot.series.map((s) => show(s.values[i], s.format))]);
   }
+  const count = (n: number) => n.toLocaleString(locale);
   return (
-    <table className="text-sm text-text-body">
-      <caption className="sr-only">{t("blocks.chart.data")}</caption>
-      <thead>{head(header)}</thead>
-      <tbody>{body(rows)}</tbody>
-    </table>
+    <>
+      <table className="text-sm text-text-body">
+        <caption className="sr-only">{t("blocks.chart.data")}</caption>
+        <thead>{head(header)}</thead>
+        <tbody>{body(rows)}</tbody>
+      </table>
+      {rows.length < total && <p className="px-2 pt-1 text-xs text-muted">{t("blocks.chart.marks.firstRows", { shown: count(rows.length), total: count(total) })}</p>}
+    </>
   );
 }
 
@@ -173,6 +191,91 @@ function YAxis({ legend, range, onChange }: { legend: string; range: YRange | un
   );
 }
 
+const fieldClass = "h-8 min-w-0 rounded-[8px] border border-line bg-surface-2 px-2 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent";
+const smallButton = "flex size-8 flex-none items-center justify-center rounded-[8px] text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent";
+
+/**
+ * A list of labelled values (ADR 0111): each row a label and its value as the settings write it, kept as typed and taken
+ * where it reads; a row that doesn't is left out of the chart, never refused.
+ */
+function MarkList<T>({ legend, items, read, text, onChange, valueLabel, placeholder }: { legend: string; items: T[]; read(label: string, value: string): T | null; text(item: T): [string, string]; onChange(next: T[]): void; valueLabel: string; placeholder: string }) {
+  const { t } = useTranslation();
+  // The rows as typed, while the chart still has what they read to; an Undo (or any change from outside) shows the chart's.
+  const [typed, setTyped] = useState<{ rows: [string, string][]; basis: string } | null>(null);
+  const basis = JSON.stringify(items);
+  const shown = typed?.basis === basis ? typed.rows : items.map(text);
+  const change = (rows: [string, string][]) => {
+    const next = rows.map(([l, v]) => read(l.trim(), v)).filter((i): i is T => i !== null);
+    setTyped({ rows, basis: JSON.stringify(next) });
+    if (JSON.stringify(next) !== basis) onChange(next);
+  };
+  return (
+    <fieldset className="flex flex-col gap-1">
+      <legend className="mb-1 text-sm text-muted">{legend}</legend>
+      {shown.map(([label, value], i) => (
+        <div key={i} className="flex items-center gap-1">
+          <input aria-label={t("blocks.chart.marks.label")} value={label} onChange={(e) => change(shown.map((r, j) => (j === i ? [e.target.value, r[1]] : r)))} className={`${fieldClass} flex-[3]`} />
+          <input aria-label={valueLabel} placeholder={placeholder} value={value} onChange={(e) => change(shown.map((r, j) => (j === i ? [r[0], e.target.value] : r)))} className={`${fieldClass} flex-[2]`} />
+          <button type="button" aria-label={t("blocks.chart.marks.remove", { label })} onClick={() => change(shown.filter((_, j) => j !== i))} className={smallButton}>
+            <X size={14} aria-hidden />
+          </button>
+        </div>
+      ))}
+      <button type="button" onClick={() => setTyped({ rows: [...shown, ["", ""]], basis })} className={`${barButton} self-start`}>
+        <Plus size={14} aria-hidden />
+        {t("blocks.chart.marks.add")}
+      </button>
+    </fieldset>
+  );
+}
+
+/** The chart's limit lines, events and the table events come from (ADR 0111); every change a step of the editor's Undo. */
+function MarksFields({ marks, onChange }: { marks: Marks; onChange(next: Marks): void }) {
+  const { t } = useTranslation();
+  const [from, setFrom] = useState<string | null>(null);
+  const set = (next: Marks) => {
+    const merged = { ...marks, ...next };
+    onChange({ ...(merged.lines?.length ? { lines: merged.lines } : {}), ...(merged.events?.length ? { events: merged.events } : {}), ...(merged.eventsFrom ? { eventsFrom: merged.eventsFrom } : {}) });
+  };
+  return (
+    <>
+      <MarkList<Limit>
+        legend={t("blocks.chart.marks.lines")}
+        items={marks.lines ?? []}
+        read={(label, value) => limitOf(label, value.replace(",", "."))}
+        text={(l) => [l.label, limitText(l)]}
+        onChange={(lines) => set({ lines })}
+        valueLabel={t("blocks.chart.value")}
+        placeholder="690"
+      />
+      <MarkList<Mark>
+        legend={t("blocks.chart.marks.events")}
+        items={marks.events ?? []}
+        read={markOf}
+        text={(m) => [m.label, markText(m)]}
+        onChange={(events) => set({ events })}
+        valueLabel={t("blocks.chart.marks.at")}
+        placeholder="120..180"
+      />
+      <label className="flex flex-col gap-1 text-sm text-muted">
+        {t("blocks.chart.marks.from")}
+        <input
+          value={from ?? (marks.eventsFrom ? `^${marks.eventsFrom}` : "")}
+          placeholder="^runlog"
+          onChange={(e) => {
+            setFrom(e.target.value);
+            const v = e.target.value.trim();
+            if (v === "" || blockIdOf(v.startsWith("^") ? v : `^${v}`)) set({ eventsFrom: v === "" ? undefined : blockIdOf(v.startsWith("^") ? v : `^${v}`) });
+          }}
+          onBlur={() => setFrom(null)}
+          className={fieldClass}
+        />
+        <span className="text-xs text-dim">{t("blocks.chart.marks.fromHint")}</span>
+      </label>
+    </>
+  );
+}
+
 type Saved = { kind: "idle" } | { kind: "saving" } | { kind: "exists"; ext: "svg" | "png"; version: string } | { kind: "saved"; file: string } | { kind: "error"; text: string };
 
 /**
@@ -186,11 +289,17 @@ export default function ChartView({
   path,
   onChange,
   copyBlock,
+  eventRows,
+  extra,
 }: {
   table: Table;
   name?: string;
   path?: string;
   onChange(next: Table): void;
+  /** The rows of the table `events from` names, where the caller found it (ADR 0111). */
+  eventRows?: string[][];
+  /** More actions beside the export's. */
+  extra?: ReactNode;
   /** The chart as a `kumbu:chart` block to embed (ADR 0091), and the block id the table gets for it, if it had none. */
   copyBlock?(): { text: string; added: string | null };
 }) {
@@ -201,7 +310,7 @@ export default function ChartView({
   const locale = navigator.language || "en";
   const shown = table.chart ? table : guessChart(table);
   const chart = shown.chart!;
-  const plot = plotOf(shown);
+  const plot = plotOf(shown, { eventRows });
   const svg = renderChart(plot, { width: WIDTH, height: HEIGHT, locale });
   const fileName = (ext: string) => `${name ?? "Note"} chart.${ext}`;
 
@@ -334,6 +443,15 @@ export default function ChartView({
         )}
         {chart.type !== "pie" && <YAxis legend={t(anyRight ? "blocks.chart.leftYAxis" : "blocks.chart.yAxis")} range={chart.y} onChange={(y) => withRange("y", y)} />}
         {anyRight && <YAxis legend={t("blocks.chart.rightYAxis")} range={chart.y2} onChange={(y2) => withRange("y2", y2)} />}
+        {chart.type !== "pie" && (
+          <MarksFields
+            marks={chart}
+            onChange={(marks) => {
+              const { lines: _, events: __, eventsFrom: ___, ...rest } = chart;
+              onChange(setChart(shown, { ...rest, ...marks }));
+            }}
+          />
+        )}
         {table.chart && (
           <button type="button" onClick={() => onChange(setChart(table, null))} className={`${barButton} self-start`}>
             <Trash2 size={14} aria-hidden />
@@ -383,6 +501,7 @@ export default function ChartView({
               {t("blocks.chart.copyBlock")}
             </button>
           )}
+          {extra}
         </div>
         <p aria-live="polite" className="min-h-5 text-sm text-muted">
           {copied}
