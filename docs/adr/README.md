@@ -127,5 +127,8 @@ Records are public. A security decision says what we do and why, never which con
 | [0122](0122-a-folders-default-template-is-its-template-note.md) | A folder's default template is its `_template.md` | Accepted |
 | [0123](0123-day-and-week-notes-start-from-the-vaults-templates.md) | Day and week notes start from the vault's Daily and Weekly templates | Accepted |
 | [0124](0124-shared-items-land-in-a-vaults-inbox.md) | Shared items land in a vault's Inbox, kept by the worker until signed in | Accepted |
+| [0128](0128-a-published-link-may-expire-and-ask-for-a-password.md) | A published link may expire and ask for a reader password | Accepted |
+| [0129](0129-history-since-last-keeps-a-cursor-per-credential.md) | `history --since last` keeps a cursor per credential | Accepted |
+| [0130](0130-oauth-clients-may-sign-in-with-private-key-jwt.md) | OAuth clients by metadata document may sign in with private_key_jwt | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

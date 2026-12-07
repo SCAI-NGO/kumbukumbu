@@ -263,6 +263,17 @@ describe("Consent", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["not_public_client", "In the app's OAuth settings, choose dynamic client registration (DCR) instead."],
+    ["bad_jwks_uri", "The app's signing keys aren't published in a way Kumbu² accepts"],
+    ["unreachable", "or found it invalid (unreachable)"],
+    ["something_new", "The app could not be identified, so Kumbu² can't connect it."],
+  ])("a refused app description says why: %s", async (reason, text) => {
+    fakeApi({});
+    renderApp(`/consent?error=unknown_client&reason=${reason}`);
+    expect(await screen.findByText((content) => content.includes(text))).toBeInTheDocument();
+  });
+
   it("keeps nothing in browser storage", async () => {
     const setItem = vi.spyOn(Storage.prototype, "setItem");
     api();

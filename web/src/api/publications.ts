@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { i18n } from "../i18n/i18n";
+import { formatLocale, i18n } from "../i18n/i18n";
 import { api, call, HttpError } from "./client";
 import { inVault, vaultOf } from "./paths";
 import type { components } from "./schema";
@@ -165,12 +165,16 @@ export function usePublish(path: string) {
       without = [],
       expected,
       auto = false,
+      expiresAt,
+      readerPassword,
     }: {
       password?: string;
       depth?: number;
       without?: string[];
       expected?: string[];
       auto?: boolean;
+      expiresAt?: string;
+      readerPassword?: string;
     }) =>
       bundled(
         api.POST("/api/publications/{vault}/{path}", {
@@ -178,6 +182,8 @@ export function usePublish(path: string) {
           body: {
             ...(password ? { password } : {}),
             ...(auto ? { auto } : {}),
+            ...(expiresAt ? { expiresAt } : {}),
+            ...(readerPassword ? { readerPassword } : {}),
             ...(depth > 0 ? { depth, without: without.map(inItsVault), ...(expected ? { expected: expected.map(inItsVault) } : {}) } : {}),
           },
         }),
@@ -227,6 +233,45 @@ export function useFollow() {
     mutationFn: async ({ path, auto }: { path: string; auto: boolean }) =>
       void (await call(api.PATCH("/api/publications/{vault}/{path}", { params: params(path), body: { auto } }))),
     onSettled: (_, __, { path }) => invalidate(queryClient, path),
+  });
+}
+
+/** The days a link can be set to work for (ADR 0128); 0: until it is withdrawn. */
+export const expiryDays = [0, 1, 7, 30, 90] as const;
+
+/** The words for each of {@link expiryDays}, `shell.publish.<key>`. */
+export const expiryKeys = { 0: "expiryNever", 1: "expiryDay", 7: "expiryWeek", 30: "expiryMonth", 90: "expiryQuarter" } as const;
+
+/** A link's expiry in the reader's own time. Called while rendering. */
+export const expiryText = (at: string) => new Intl.DateTimeFormat(formatLocale(), { dateStyle: "medium", timeStyle: "short" }).format(new Date(at));
+
+/** The shortest reader password the server takes. */
+export const readerPasswordMin = 8;
+
+/** When a link set to work for `days` from now stops; undefined for 0, never. */
+export const expiryFrom = (days: number, now = Date.now()) => (days > 0 ? new Date(now + days * 24 * 60 * 60 * 1000).toISOString() : undefined);
+
+/**
+ * When the note's link stops working; null: never (ADR 0128). A later expiry or none takes the password window, as
+ * Update copy does; an earlier one takes nothing.
+ */
+export function useSetExpiry(path: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (expiresAt: string | null) =>
+      void (await call(api.PUT("/api/publication-expiry/{vault}/{path}", { params: params(path), body: { expiresAt } }))),
+    onSettled: () => invalidate(queryClient, path),
+  });
+}
+
+/** Sets, changes or (null) removes the link's reader password; not kept in the mutation cache. */
+export function useSetReaderPassword(path: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (readerPassword: string | null) =>
+      void (await call(api.PUT("/api/publication-password/{vault}/{path}", { params: params(path), body: { readerPassword } }))),
+    gcTime: 0,
+    onSettled: () => invalidate(queryClient, path),
   });
 }
 

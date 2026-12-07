@@ -67,6 +67,44 @@ function stubClipboard() {
 }
 
 describe("PublicationBar", () => {
+  it("shows the link's expiry and password, and changes them in Link settings", async () => {
+    const expiresAt = new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString();
+    const bodies: { url: string; body: unknown }[] = [];
+    const put = (url: string) => async (r: Request) => {
+      bodies.push({ url, body: await r.json() });
+      return noContent();
+    };
+    fakeApi({
+      "GET /api/session": session(),
+      [LIST]: listed(),
+      [`GET ${API}`]: () => json(200, { ...current, expiresAt, expired: false, password: true }),
+      "PUT /api/publication-expiry/Work/Questions.md": put("expiry"),
+      "PUT /api/publication-password/Work/Questions.md": put("password"),
+      "GET /api/publications": () => json(200, []),
+      "GET /api/vaults/Work/tree": () => json(200, { damaged: 0, root: { name: "Work", path: "/Work", folders: [], notes: [] } }),
+    });
+    renderBar();
+    const region = await bar();
+    await within(region).findByText(/link works until .* · asks for a password/);
+    await userEvent.click(within(region).getByRole("button", { name: "Link settings" }));
+    const dialog = await screen.findByRole("dialog", { name: "Link settings" });
+    expect(within(dialog).getByText("Readers give a password before the note opens.")).toBeInTheDocument();
+
+    await userEvent.selectOptions(within(dialog).getByLabelText("Link works"), "Until you unpublish it");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await userEvent.type(within(dialog).getByLabelText("New password for readers"), "another long one");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Change password" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Remove password" }));
+
+    await waitFor(() =>
+      expect(bodies).toEqual([
+        { url: "expiry", body: { expiresAt: null } },
+        { url: "password", body: { readerPassword: "another long one" } },
+        { url: "password", body: { readerPassword: null } },
+      ]),
+    );
+  });
+
   it("is green when up to date", async () => {
     const writeText = stubClipboard();
     fakeApi({ "GET /api/session": session(), [LIST]: listed(), [`GET ${API}`]: () => json(200, current) });
