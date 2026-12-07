@@ -2,7 +2,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useDiscreet } from "../discreet/state";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
@@ -10,6 +10,10 @@ import { fakeApi, json, navigateAway, renderApp, user } from "../test/app";
 import { FakeSocket } from "../test/socket";
 import type { RecentItem, RecentView } from "./api";
 import { timeGroup } from "./rows";
+
+// The rows are written minutes ago and grouped by day: at midday they never straddle midnight, whenever the tests run.
+vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 4, 12, 0), shouldAdvanceTime: true });
+afterAll(() => vi.useRealTimers());
 
 beforeEach(() => {
   FakeSocket.all = [];
