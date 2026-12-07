@@ -59,7 +59,7 @@ df = pd.read_csv(sys.stdin)
 df.to_csv(sys.stdout, index=False)
 ```
 
-- The file's first statement is a string literal (`"""` or `'''`, raw or not) whose text starts, after blank lines, with `---`; the YAML between that line and the next `---` is the header, read with the same reader as a note's front matter (`Properties`), the rest is the prose. A shebang, an encoding line and comments may come before it.
+- The file's first statement is a string literal (`"""` or `'''`, raw or not) whose text starts, after blank lines, with `---`; the YAML between that line and the next `---` is the header, read with the same reader as a note's front matter (`Properties`), the rest is the prose. A shebang, an encoding line and comments may come before it; `r` or `u` may prefix it.
 - `type: filter` makes the file a filter: `filter ls` lists only those. Without it, or with a header that doesn't parse, the file is still a filter when named by its path, with the problem shown (`filter inspect`) and the run refused, as a source with problems is.
 - `description` (required): what it does and when to use it, as a skill's description; `filter ls` shows it on one line.
 - `params`: the queries' schema (ADR 0026): `type` (text, number, checkbox, date, datetime; not list), `required`, `default`, `description`.
@@ -116,7 +116,7 @@ The endpoint PR 544 adds (`POST /api/account/fetch-sources/fetch`) runs the sour
 
 ## 6. Built-in filters
 
-Shipped with the server (`src/Kumbu.Server/Filters/Builtin/*.py`), each with the header of §4.1, readable with `filter inspect`, and a model for filters people write. All read and write CSV (`sep` parameter, default `,`), keep the header and the columns, and keep the first and the last row.
+Shipped with the server (`src/Kumbu.Core/Filters/Builtin/*.py`, embedded in the assembly), each with the header of §4.1, readable with `filter inspect`, and a model for filters people write. All read and write CSV (`sep` parameter, default `,`), keep the header and the columns, and keep the first and the last row.
 
 | Name | Keeps | Parameters |
 |---|---|---|
@@ -137,9 +137,9 @@ Each run is a new process: `deno run` of the runner (`src/Kumbu.Server/Filters/r
 
 - `--no-prompt --cached-only --no-remote --no-config --no-npm --allow-read=<pyodide folder>` and no other permission: no network, no writes, no environment, no subprocess, no FFI, no system information;
 - an empty environment but `DENO_DIR` (a folder of its own under the server's temp folder), `DENO_NO_UPDATE_CHECK=1` and `NO_COLOR=1`, so no key, connection string or path of the server reaches it;
-- the job on stdin as one JSON object (`code`, `params`, `input`), the output on stdout, the error on stderr, both read with a cap.
+- the job on stdin as one JSON object (`code`, `params`, `types`, `input`), the output on stdout, the error on stderr as one JSON line (`type`, `line`, `message`, `traceback`) with exit code 2, both read with a cap.
 
-The runner loads Pyodide from the folder, loads the packages the code imports (`loadPackagesFromImports`, from the folder only), sets `sys.stdin`, `sys.stdout` and `params`, and runs the code with `runPythonAsync`. The spike (2026-12-07): Deno 2.9.8 with Pyodide 314.0.8; Python's `js.Deno` reading `/etc/passwd`, the environment, writing, the host name and `fetch` were each refused with `NotCapable`. 100,000 rows through a pandas deadband: 7–8 s, about half of it loading Pyodide with numpy and pandas, 414 MB at most.
+The runner loads Pyodide from the folder, loads the packages the code imports (`loadPackagesFromImports`, from the folder only), sets `sys.stdin`, `sys.stdout` and `params`, and runs the code compiled with top-level `await` allowed (Python can't connect, so there is little to await; it lets the tests try `fetch`). The spike (2026-12-07): Deno 2.9.8 with Pyodide 314.0.8; Python's `js.Deno` reading `/etc/passwd`, the environment, writing, the host name and `fetch` were each refused with `NotCapable`. 100,000 rows through a pandas deadband: 7–8 s, about half of it loading Pyodide with numpy and pandas, 414 MB at most.
 
 ### 7.2 Limits
 
