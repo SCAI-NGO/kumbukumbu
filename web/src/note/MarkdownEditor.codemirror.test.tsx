@@ -180,6 +180,16 @@ describe("Write mode on CodeMirror", () => {
     await waitFor(() => expect(document.querySelectorAll(".cm-find-match")).toHaveLength(0));
   });
 
+  it("pastes a spreadsheet's cells as a table, which the hint turns back into the text", async () => {
+    const { u } = await openInWrite("Before\n");
+    caretAt(7);
+    const data = { "text/plain": "a\tb\n1\t2", "text/html": "<table><tr><td>a</td></tr></table>" } as Record<string, string>;
+    fireEvent.paste(box(), { clipboardData: { getData: (type: string) => data[type] ?? "" } });
+    expect(text()).toContain("| a | b |");
+    await u.click(screen.getByRole("button", { name: "paste as text" }));
+    expect(text()).toBe("Before\na\tb\n1\t2");
+  });
+
   it("Done saves what is pending and shows Read mode", async () => {
     const { u, puts } = await openInWrite();
     caretAt(source.length);
