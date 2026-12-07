@@ -6,7 +6,8 @@ import { useTranslation } from "react-i18next";
 import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
 import { Link } from "react-router-dom";
 import remarkGfm from "remark-gfm";
-import { useAttachmentUrl, useLinks, useNote } from "../api/notes";
+import { useAttachmentBlob, useAttachmentUrl, useLinks, useNote } from "../api/notes";
+import SvgDrawing from "../reader/SvgDrawing";
 import { fileKindOf, fileUrl, inVault, isAttachment, namesKnownFormat, titleOf, vaultOf, viewUrl, type LightboxState, type NoteAt } from "../api/paths";
 import { BlockFailed, RenderBoundary } from "../components/AppError";
 import { fileKindIcon } from "../components/fileKindIcon";
@@ -342,13 +343,29 @@ function ImageEmbed({ note, path, chip }: { note: string; path: string; chip: Re
   );
 }
 
+const inlineImageClass = "block h-auto max-h-[70vh] max-w-full rounded-[6px] border border-line";
+
+/** An SVG is drawn in the page (ADR 0095), any other image shown as one. */
 function InlineImage({ path, name }: { path: string; name: string }) {
+  return /\.svg$/i.test(path) ? <InlineSvg path={path} name={name} /> : <InlinePicture path={path} name={name} />;
+}
+
+function InlineSvg({ path, name }: { path: string; name: string }) {
+  const blob = useAttachmentBlob(vaultOf(path), inVault(path));
+  const [broken, setBroken] = useState(false);
+  const { t } = useTranslation();
+  if (blob === undefined) return <span className="text-sm text-muted">{t("note.inlineImage.loading")}</span>;
+  if (blob === null || broken) return <span className="text-sm text-muted">{t("note.inlineImage.broken")}</span>;
+  return <SvgDrawing blob={blob} name={name} className={inlineImageClass} onBroken={() => setBroken(true)} />;
+}
+
+function InlinePicture({ path, name }: { path: string; name: string }) {
   const url = useAttachmentUrl(vaultOf(path), inVault(path));
   const [broken, setBroken] = useState(false);
   const { t } = useTranslation();
   if (url === undefined) return <span className="text-sm text-muted">{t("note.inlineImage.loading")}</span>;
   if (url === null || broken) return <span className="text-sm text-muted">{t("note.inlineImage.broken")}</span>;
-  return <img src={url} alt={name} decoding="async" onError={() => setBroken(true)} className="block h-auto max-h-[70vh] max-w-full rounded-[6px] border border-line" />;
+  return <img src={url} alt={name} decoding="async" onError={() => setBroken(true)} className={inlineImageClass} />;
 }
 
 /** Where a link to another note opens it: at the block or the heading its subpath names, else as usual. */

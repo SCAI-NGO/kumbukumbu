@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type F
 import { useTranslation } from "react-i18next";
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import SvgDrawing from "./SvgDrawing";
 import { remarkHideBlockIds } from "./blockIds";
 import { atxHeading, headingText } from "./headings";
 import { makeAiLink, readAgain, readFile, readWithCode, type AiLinkResult, type ReaderCopy, type ReaderNote, type ReadResult } from "./readerApi";
@@ -21,9 +22,12 @@ const webLink = (href: string | undefined) => {
   }
 };
 
+const copiedImageClass = "my-3 max-w-full rounded-[8px]";
+
 /** A file of the copy, fetched with the reader cookie and the copy's id, and shown from a blob URL (the page's CSP allows no other). */
 function CopiedImage({ copy, index, alt }: { copy: string; index: number; alt: string }) {
   const [src, setSrc] = useState<string>();
+  const [svg, setSvg] = useState<Blob>();
   const [broken, setBroken] = useState(false);
   useEffect(() => {
     let url: string | undefined;
@@ -31,6 +35,8 @@ function CopiedImage({ copy, index, alt }: { copy: string; index: number; alt: s
     readFile(copy, index).then(
       (blob) => {
         if (gone) return;
+        // An SVG is drawn in the page (ADR 0095), rebuilt from the allowlist; it shows as an image only if it can't be.
+        if (blob.type.startsWith("image/svg+xml")) return setSvg(blob);
         url = URL.createObjectURL(blob);
         setSrc(url);
       },
@@ -42,7 +48,8 @@ function CopiedImage({ copy, index, alt }: { copy: string; index: number; alt: s
     };
   }, [copy, index]);
   if (broken) return <span className="font-mono text-[0.85em] text-muted">{alt}</span>;
-  return src ? <img src={src} alt={alt} onError={() => setBroken(true)} className="my-3 max-w-full rounded-[8px]" /> : null;
+  if (svg) return <SvgDrawing blob={svg} name={alt} className={`${copiedImageClass} h-auto`} onBroken={() => setBroken(true)} />;
+  return src ? <img src={src} alt={alt} onError={() => setBroken(true)} className={copiedImageClass} /> : null;
 }
 
 /** The copy's id and the indices of its files: an `f/<n>` that names none of them is no image. In a bundle, `map[n]`
