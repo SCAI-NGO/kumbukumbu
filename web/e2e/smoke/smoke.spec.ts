@@ -69,7 +69,7 @@ test("smoke #2: a note renders its text, a wikilink and an image @smoke @phone",
   const chip = article.getByRole("link", { name: "Open the image pixel.png" });
   await expect(chip).toHaveAttribute("href", `/view/Work/${folder}/pixel.png`);
   await chip.click();
-  const viewer = page.getByRole("main", { name: "pixel.png" });
+  const viewer = page.getByRole("dialog", { name: "pixel.png" });
   const image = viewer.getByRole("img", { name: "pixel.png" });
   await expect(image).toBeVisible();
   await expect.poll(() => image.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth), "the image loaded").toBeGreaterThan(0);
@@ -199,7 +199,7 @@ test("smoke #7: an uploaded image opens @smoke", async ({ page, seedAs, folder }
   if ((await folderButton.getAttribute("aria-expanded")) !== "true") await folderButton.click();
   await files.getByRole("button", { name: "upload.png", exact: true }).click();
 
-  const viewer = page.getByRole("main", { name: "upload.png" });
+  const viewer = page.getByRole("dialog", { name: "upload.png" });
   const image = viewer.getByRole("img", { name: "upload.png" });
   await expect(image).toBeVisible();
   await expect.poll(() => image.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth), "the image loaded").toBeGreaterThan(0);

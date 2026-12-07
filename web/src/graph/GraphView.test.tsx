@@ -59,11 +59,13 @@ afterEach(() => {
 const BUDGET = "/Work/Budget.md";
 const PLAN = "/Work/Plan.md";
 const node = (path: string | null, title: string, depth: number, kind = "note") => ({ path, title, kind, tags: [], archived: false, in: 1, out: 1, depth });
+const CHART = "/Work/chart.png";
 const graph: LocalGraphView = {
-  nodes: [node(BUDGET, "Budget", 0), node(PLAN, "Plan", 1), node(null, "Anna", 1, "ghost")],
+  nodes: [node(BUDGET, "Budget", 0), node(PLAN, "Plan", 1), node(null, "Anna", 1, "ghost"), node(CHART, "chart.png", 1, "attachment")],
   edges: [
     [0, 1, 0],
     [0, 2, 0],
+    [0, 3, 0],
   ],
   leftOut: {},
 };
@@ -158,6 +160,16 @@ describe("GraphView in the dialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "node Plan" }));
     expect(screen.getByTestId("where")).toHaveTextContent("/notes/Work/Budget.md?beside=Work/Plan.md");
     expect(onOpened).toHaveBeenCalledTimes(1);
+  });
+
+  it("an attachment opens in the lightbox over the graph, which stays open", async () => {
+    fromSm = true;
+    const { onOpened } = show();
+    await userEvent.click(await screen.findByRole("button", { name: "node chart.png" }));
+    expect(screen.queryByRole("button", { name: "Open beside" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Open" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/view/Work/chart.png");
+    expect(onOpened).not.toHaveBeenCalled();
   });
 
   it("a second tap on a selected ghost opens nothing", async () => {

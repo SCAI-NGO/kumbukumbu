@@ -374,7 +374,7 @@ test("gaps #1c: a folder kept offline keeps its large attachment; one in another
   await page.goto(notePage(`/Work/${folder}/Kept/Plan.md`));
   await expect(article(page)).toBeVisible();
   await goOffline(page);
-  const viewer = (name: string) => page.getByRole("main", { name });
+  const viewer = (name: string) => page.getByRole("dialog", { name });
   await article(page).getByRole("link", { name: `Open the image ${kept}` }).click();
   await expect(viewer(kept).getByRole("img", { name: kept })).toBeVisible();
   await page.goBack();

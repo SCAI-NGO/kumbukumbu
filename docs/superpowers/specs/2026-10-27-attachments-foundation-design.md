@@ -117,7 +117,7 @@ All in the existing look (`web/src/theme/schemes.ts` tokens), mobile first, and 
 
 ### Lightbox
 
-- Full screen on black. Top: close, file name, info, menu. Bottom: download, move, copy link (`![[name.png]]`), delete. Info: folder, dimensions or page count, size, date, writer.
+- Full screen, over the app: since 1.0.0 it is a window (`handle: { window: true }`), so the note, the graph or whatever it was opened from stays behind it, dimmed and out of reach, and closing comes back to it as it was. Reason: opened from the graph dialog, the lightbox used to take the whole app away and close the graph; an overlay is easier to handle and reads cleaner (Chris). Reached from outside the shell (a deep link, the gallery) it stays on black, since only the vault list would show through. An attachment in the graph offers Open only: Open beside would put it in a pane, which holds notes only. Top: close, file name, info, menu. Bottom: download, move, copy link (`![[name.png]]`), delete. Info: folder, dimensions or page count, size, date, writer.
 - Swipe left/right: next/previous in the gallery's current order (or the folder's, when opened from the tree); swipe down: close; pinch: zoom; one finger while zoomed: pan; double tap: 2× and back. A zoom percentage while zoomed. Desktop: arrow keys, Esc, mouse wheel zoom, drag to pan.
 - PDFs: pages one below the other, pinch zoom, "page 3 / 14".
 - A library is fine (e.g. yet-another-react-lightbox with its zoom plugin, MIT; builder's call), as long as it works with touch on Android Chrome and iOS Safari and has no CDN dependency.

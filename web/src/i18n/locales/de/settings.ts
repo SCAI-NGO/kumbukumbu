@@ -277,8 +277,6 @@ export default {
   },
   fetching: {
     title: "Abruf aus dem Web",
-    preview: "Vorschau",
-    tellUs: "Sag uns, wofür du es nutzt",
     intro:
       "Deine Agenten können mit curl Daten in deine Vaults abrufen, von den Websites, die du hier einträgst, und von keinen anderen. Jeder Abruf deiner Apps, ob in einen Vault oder nicht: <log>Abrufprotokoll, alle Vaults</log>",
     caution: "Wer eine Website erlaubt, vertraut ihr alles an, was ein Agent von dir in eine URL schreibt, <strong>deine Notizen eingeschlossen</strong>.",
@@ -353,8 +351,7 @@ export default {
       headerN: "Header {{n}}",
       removeHeader: "Header {{n}} entfernen",
       addHeader: "Header hinzufügen",
-      keyCaution:
-        "Wer diesen Server betreibt, kann in dieser Vorschau den Schlüssel lesen. Nutze einen Schlüssel, den die Website einschränken und widerrufen lässt. Kumbu² 1.0.0 ändert das.",
+      keyCaution: "Wer diesen Server betreibt, sieht den Schlüssel, während eine deiner Apps ihn nutzt. Nutze einen Schlüssel, den die Website einschränken und widerrufen lässt.",
       example: "Was ein Agent sendet",
     },
   },
