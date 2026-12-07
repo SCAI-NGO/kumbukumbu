@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { closure, listing, verify } from "./pyodide.mjs";
+import { closure, listing, stack, verify } from "./pyodide.mjs";
 
 const pkg = (depends = []) => ({ file_name: "x.whl", sha256: "", depends });
 const lock = {
@@ -76,5 +76,18 @@ describe("listing", () => {
   it("refuses a wheel named as a path or a hidden file", () => {
     expect(() => listing(source, wheels("../six.whl"))).toThrow("unexpected file name");
     expect(() => listing(source, wheels(".six.whl"))).toThrow("unexpected file name");
+  });
+});
+
+describe("stack", () => {
+  it("names Python, Pyodide and the browser's packages with their versions from the lock", () => {
+    const versioned = { info: { python: "3.14.2" }, packages: { numpy: { version: "2.4.6" }, pandas: { version: "3.0.2" }, matplotlib: { version: "3.10.8" } } };
+    expect(stack(versioned, "314.0.8")).toEqual([
+      ["Python", "3.14.2"],
+      ["Pyodide", "314.0.8"],
+      ["numpy", "2.4.6"],
+      ["pandas", "3.0.2"],
+      ["matplotlib", "3.10.8"],
+    ]);
   });
 });

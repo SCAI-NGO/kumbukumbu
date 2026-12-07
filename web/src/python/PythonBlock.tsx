@@ -2,14 +2,19 @@
 // A ```python block of the note shown, in Read mode (preview spec §3.1): the bar, the code, and the output of its runs.
 import { useTranslation } from "react-i18next";
 import { ChevronRight } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { timeText } from "../components/Sheet";
+import { handoffable, openHandoff } from "../handoff/store";
 import { useDeviceState } from "../queries/deviceState";
 import { useNoteQuery } from "../queries/noteQuery";
 import { frontmatterOf } from "./bridge";
+import { linesText } from "./OutputOnlyCode";
 import { PythonBar, Unavailable, useUnavailable, type BarControl, type Phase, type RunEnd } from "./PythonBar";
+import type { RunAbout } from "./keepOutput";
+import { codeHash, type Source } from "./provenance";
 import { PythonOutput, useOutput, type OutputItem } from "./PythonOutput";
 import { registerBlock } from "./runAll";
+import type { RunMessage } from "./session";
 
 type Highlight = (typeof import("./highlight"))["highlightPython"];
 // The highlighter (Lezer's python parser) loads with the first python block shown, not with the app; until then, and
@@ -37,12 +42,24 @@ function useHighlighted(code: string): ReactNode {
 
 const codeClass = "overflow-x-auto bg-surface px-3.5 py-3 font-mono text-[0.78125rem] leading-[1.6] text-text-body";
 
-/** "12 lines": the code's length, said on its folded line. */
-const linesText = (code: string) => {
-  const n = code === "" ? 0 : code.split("\n").length;
-  return `${n} line${n === 1 ? "" : "s"}`;
-};
+/** The last lines of a traceback for the agent's task (kept output and runs spec §6): 8 lines, each cut at 200 characters. */
+export const tracebackTail = (traceback: string) =>
+  traceback
+    .trimEnd()
+    .split("\n")
+    .slice(-8)
+    .map((line) => ([...line].length > 200 ? `${[...line].slice(0, 200).join("")}…` : line))
+    .join("\n");
 
+/**
+ * Moves focus to the Run button of the python block after `section` in the same view, where there is one (kept output
+ * and runs spec §7); the last block keeps it.
+ */
+function focusNext(section: HTMLElement) {
+  const view = section.closest("[data-note-view]") ?? section.ownerDocument;
+  const all = [...view.querySelectorAll<HTMLElement>("section[data-python-block]")];
+  all[all.indexOf(section) + 1]?.querySelector<HTMLButtonElement>("button")?.focus();
+}
 /**
  * `number` is the block's among the note's python blocks (1 the first), `end` its end in the note's body: where Keep
  * output writes (spec §5.3), with `onKeep`, offered only with `canWrite`. `kept`: the note holds a kept output right
@@ -50,6 +67,10 @@ const linesText = (code: string) => {
  *
  * The code is folded until the reader opens it (Python read mode spec §2): one line with its length, the bar and the
  * output stay. Open or folded is kept per block on this device, as a query's groups are, so it writes nothing.
+ * `outputOnly` (` ```python output `, ADR 0106): the fold line says so, and print leaves the code out even when open.
+ *
+ * With focus inside the block, Shift+Enter runs it and moves on to the next block, Ctrl/⌘+Enter runs it in place
+ * (kept output and runs spec §7). A failed run offers Hand to agent… with the block and its traceback (spec §6).
  */
 export default function PythonBlock({
   code,
@@ -57,6 +78,7 @@ export default function PythonBlock({
   number,
   canWrite,
   kept: keptBelow = false,
+  outputOnly = false,
   onKeep,
 }: {
   code: string;
@@ -65,8 +87,9 @@ export default function PythonBlock({
   end: number;
   canWrite: boolean;
   kept?: boolean;
-  /** Keeps the output of the run that ended at `ran` in the note; says in a sentence how it came out. */
-  onKeep?(items: OutputItem[], ran: Date | undefined): Promise<string | void> | void;
+  outputOnly?: boolean;
+  /** Keeps the output of the run that ended at `ran`, `about` what made it, in the note; says in a sentence how it came out. */
+  onKeep?(items: OutputItem[], ran: Date | undefined, about: RunAbout): Promise<string | void> | void;
 }) {
   const { t } = useTranslation();
   const unavailable = useUnavailable();
@@ -91,6 +114,13 @@ export default function PythonBlock({
     setPhase(next);
   };
   const [kept, setKept] = useState<{ said: string; busy: boolean } | null>(null);
+  // What the last run read, which Keep output writes into its marker (ADR 0105); the code it ran, as its hash.
+  const sources = useRef<Source[]>([]);
+  const ranCode = useRef(code);
+  const take = (m: Exclude<RunMessage, { kind: "started" }>) => {
+    if ("kind" in m && m.kind === "sources") sources.current = m.sources;
+    else output.take(m);
+  };
   // The keep whose answer counts: a Clear or a new run ends it, and its late answer is dropped.
   const keeping = useRef(0);
   const clear = () => {
@@ -98,21 +128,38 @@ export default function PythonBlock({
     output.clear();
     setKept(null);
   };
+  const started = () => {
+    clear();
+    sources.current = [];
+    ranCode.current = code;
+  };
   const keep = async () => {
     if (kept?.busy) return;
     const mine = ++keeping.current;
     setKept({ said: "", busy: true });
     let said: string;
     try {
-      said = (await onKeep?.(output.items, ran)) || "";
+      said = (await onKeep?.(output.items, ran, { code: codeHash(ranCode.current), with: __PYODIDE_STACK__, read: sources.current })) || "";
     } catch {
       said = t("python.block.keepFailed");
     }
     if (keeping.current === mine) setKept({ said, busy: false });
   };
   const highlighted = useHighlighted(code);
+  const failure = output.items.find((i): i is Extract<OutputItem, { kind: "error" }> => i.kind === "error");
+  const handOff = () => openHandoff(notePath, t("python.block.handoffTask", { number, tail: tracebackTail(failure?.traceback ?? "") }));
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key !== "Enter" || e.altKey || unavailable !== null) return;
+    const next = e.shiftKey && !e.ctrlKey && !e.metaKey;
+    const here = !e.shiftKey && (e.ctrlKey || e.metaKey);
+    if (!next && !here) return;
+    e.preventDefault();
+    if (phase !== "idle") return;
+    void bar.current?.run();
+    if (next) focusNext(e.currentTarget);
+  };
   const pre = (
-    <pre id={codeId} hidden={!open} className={codeClass}>
+    <pre id={codeId} hidden={!open} className={`${codeClass} ${outputOnly ? "print:hidden" : ""}`}>
       <code className="language-python">{highlighted}</code>
     </pre>
   );
@@ -120,10 +167,11 @@ export default function PythonBlock({
     <section
       aria-label={t("python.block.label", { number })}
       data-python-block={number}
+      onKeyDown={onKeyDown}
       className={`overflow-hidden border border-line bg-surface ${keptBelow ? "mt-3 rounded-t-[10px]" : "my-3 rounded-[10px]"}`}
     >
       {unavailable === null ? (
-        <PythonBar control={bar} code={code} notePath={notePath} frontmatter={() => frontmatterOf(nq?.content ?? "")} onRun={clear} onMessage={output.take} onPhase={onPhase} said={kept?.said} />
+        <PythonBar control={bar} code={code} notePath={notePath} frontmatter={() => frontmatterOf(nq?.content ?? "")} onRun={started} onMessage={take} onPhase={onPhase} said={kept?.said} />
       ) : (
         unavailable && <Unavailable reason={unavailable} />
       )}
@@ -132,11 +180,12 @@ export default function PythonBlock({
         aria-expanded={open}
         aria-controls={codeId}
         onClick={() => setOpen(!open)}
-        className={`flex min-h-9 w-full items-center gap-1.5 px-2.5 text-left text-[0.8125rem] text-muted hover:text-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${open ? "border-b border-line" : ""}`}
+        className={`flex min-h-9 w-full items-center gap-1.5 px-2.5 text-left text-[0.8125rem] text-muted hover:text-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${open ? "border-b border-line" : ""} ${outputOnly ? "print:hidden" : ""}`}
       >
         <ChevronRight size={15} aria-hidden className={`flex-none transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`} />
         <span className="font-medium text-text-body">{t("python.block.code")}</span>
         <span>{linesText(code)}</span>
+        {outputOnly && <span>· {t("python.block.outputOnly")}</span>}
       </button>
       {pre}
       {output.items.length > 0 && (
@@ -152,6 +201,15 @@ export default function PythonBlock({
                   className="min-h-8 rounded-[6px] border border-line bg-surface-2 px-2.5 text-sm font-medium text-text focus-visible:outline-2 focus-visible:outline-accent"
                 >
                   {t("python.block.keep")}
+                </button>
+              )}
+              {failure && canWrite && handoffable(notePath) && (
+                <button
+                  type="button"
+                  onClick={handOff}
+                  className="min-h-8 rounded-[6px] border border-line bg-surface-2 px-2.5 text-sm font-medium text-text focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  {t("commands.note.handoff")}
                 </button>
               )}
               <button type="button" onClick={clear} className="min-h-8 rounded-[6px] px-2.5 text-sm text-text-body focus-visible:outline-2 focus-visible:outline-accent">

@@ -17,6 +17,7 @@ export default {
     history: "Історія нотатки…",
     blame: "Хто що написав",
     "run-python": "Запустити всі блоки Python",
+    "run-python-stale": "Запустити застарілі блоки Python",
     present: "Почати презентацію…",
     print: "Друк або збереження у PDF…",
     "copy-wiki-link": "Копіювати вікі-посилання",

@@ -25,6 +25,7 @@ import TagChip from "../tags/TagChip";
 import { remarkTags } from "../tags/tags";
 import NotePythonBlock from "../python/NotePythonBlock";
 import KeptOutput from "../python/KeptOutput";
+import OutputOnlyCode from "../python/OutputOnlyCode";
 import { remarkPythonOutput } from "../python/remarkPythonOutput";
 import { usePrinting } from "../print/printing";
 import { useDarkScheme } from "../theme/dark";
@@ -56,6 +57,7 @@ export interface Highlight {
 interface MdBlock {
   type: string;
   lang?: string | null;
+  meta?: string | null;
   children?: MdBlock[];
   position?: { start: { line: number }; end: { line: number } };
   data?: { hProperties?: Record<string, unknown> };
@@ -87,12 +89,20 @@ function remarkBaseOrder() {
   };
 }
 
-/** Numbers the note's python blocks in reading order, 1 the first: Keep output names a block's figures by it. */
+/**
+ * Numbers the note's python blocks in reading order, 1 the first: Keep output names a block's figures by it, and its
+ * kept output (remarkPythonOutput, right after it) gets the same number. ` ```python output ` marks the block as one
+ * whose readers want the output (ADR 0106).
+ */
 function remarkPythonOrder() {
   return (tree: MdBlock) => {
     let n = 0;
     const walk = (node: MdBlock) => {
-      if (node.type === "code" && (node.lang === "python" || node.lang === "py")) node.data = { ...node.data, hProperties: { ...node.data?.hProperties, dataPython: ++n } };
+      if (node.type === "code" && (node.lang === "python" || node.lang === "py")) {
+        const outputOnly = (node.meta ?? "").split(/\s+/).includes("output");
+        node.data = { ...node.data, hProperties: { ...node.data?.hProperties, dataPython: ++n, ...(outputOnly ? { dataOutputOnly: true } : {}) } };
+      }
+      if (node.type === "pythonOutput") node.data = { ...node.data, hProperties: { ...node.data?.hProperties, dataBlock: n } };
       for (const child of node.children ?? []) walk(child);
     };
     walk(tree);
@@ -745,11 +755,14 @@ const components: Components = {
               end={node?.position?.end.offset ?? 0}
               canWrite={noteQuery.onWriteAt !== undefined}
               kept={python.properties.dataKept !== undefined}
+              outputOnly={python.properties.dataOutputOnly !== undefined}
             />
           </RenderBoundary>
         </div>
       );
     }
+    // Output only (ADR 0106) where the block doesn't run: its code folded, one click away.
+    if (python && python.properties.dataOutputOnly !== undefined) return <OutputOnlyCode lines={lines} code={textOf(python)} kept={python.properties.dataKept !== undefined} />;
     return code ? (
       <div {...lines} data-diagram data-changed={code.properties.dataChanged} data-writer={code.properties.dataWriter}>
         <RenderBoundary fallback={<BlockFailed />} retry={textOf(code)}>
@@ -809,8 +822,16 @@ const components: Components = {
   // Keep output's output, framed under its block (remarkPythonOutput).
   div: ({ node, ...props }) => {
     const lines = useLines(node);
+    const { nested } = useContext(NoteContext);
     return node?.properties.dataPythonOutput !== undefined ? (
-      <KeptOutput lines={lines} ran={typeof node.properties.dataRan === "string" ? node.properties.dataRan : null}>
+      <KeptOutput
+        lines={lines}
+        compare={!nested}
+        ran={typeof node.properties.dataRan === "string" ? node.properties.dataRan : null}
+        marker={typeof node.properties.dataMarker === "string" ? node.properties.dataMarker : null}
+        codeNow={typeof node.properties.dataCodeNow === "string" ? node.properties.dataCodeNow : null}
+        block={node.properties.dataBlock === undefined ? null : Number(node.properties.dataBlock)}
+      >
         {props.children}
       </KeptOutput>
     ) : (
@@ -923,7 +944,7 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
     <DiagramSlots.Provider value={slots}>
       <NoteContext.Provider value={context}>
         <FootnoteContext.Provider value={footnotes}>
-          <div ref={root} className="text-(length:--reader-size) leading-[1.6] break-words text-text-body">
+          <div ref={root} data-note-view className="text-(length:--reader-size) leading-[1.6] break-words text-text-body">
             <ReactMarkdown remarkPlugins={remarkPlugins as never} rehypePlugins={rehypePlugins as never} remarkRehypeOptions={rehypeOptions} components={components}>
               {math ? prepared.source : source}
             </ReactMarkdown>

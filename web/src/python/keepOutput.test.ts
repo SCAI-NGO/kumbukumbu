@@ -60,11 +60,54 @@ describe("keptText", () => {
 
 describe("endMarker", () => {
   it("reads the marker with and without the run's time", () => {
-    expect(endMarker("<!-- end of output -->")).toEqual({ ran: null });
-    expect(endMarker("  <!-- end of output, ran 2026-12-06T23:05:41Z -->  ")).toEqual({ ran: "2026-12-06T23:05:41Z" });
+    expect(endMarker("<!-- end of output -->")).toEqual({ ran: null, code: null, with: [], read: [] });
+    expect(endMarker("  <!-- end of output, ran 2026-12-06T23:05:41Z -->  ")).toEqual({ ran: "2026-12-06T23:05:41Z", code: null, with: [], read: [] });
     expect(endMarker("<!-- end of output, ran yesterday -->")).toBeNull();
     expect(endMarker("<!-- end of output --> and more")).toBeNull();
     expect(endMarker("text")).toBeNull();
+  });
+
+  it("reads the code's hash, what made the output and what it read (ADR 0105)", () => {
+    expect(endMarker(`<!-- end of output, ran 2026-12-07T21:04:11Z, code 3f9a1c2e7b4d5a60, with Python 3.14.2 numpy 2.4.6, read /Work/runs.csv@v1 query:/Work/Q.base this -->`)).toEqual({
+      ran: "2026-12-07T21:04:11Z",
+      code: "3f9a1c2e7b4d5a60",
+      with: [
+        ["Python", "3.14.2"],
+        ["numpy", "2.4.6"],
+      ],
+      read: [
+        { kind: "read", path: "/Work/runs.csv", version: "v1" },
+        { kind: "query", path: "/Work/Q.base" },
+        { kind: "this", ref: null, hash: null },
+      ],
+    });
+    // Each field may be left out; their order is fixed.
+    expect(endMarker("<!-- end of output, ran 2026-12-07T21:04:11Z, read /W/a.md@v -->")?.read).toEqual([{ kind: "read", path: "/W/a.md", version: "v" }]);
+    expect(endMarker("<!-- end of output, read /W/a.md@v, code 3f9a1c2e7b4d5a60 -->")).toBeNull();
+    expect(endMarker("<!-- end of output, code 3f9a -->")).toBeNull();
+  });
+});
+
+describe("keptText with what made the run", () => {
+  it("writes the code's hash, the stack and the sources into the marker, each left out when empty", () => {
+    const about = { code: "3f9a1c2e7b4d5a60", with: [["Python", "3.14.2"], ["numpy", "2.4.6"]] as [string, string][], read: [{ kind: "read" as const, path: "/Work/Lab notes.md", version: "v1" }] };
+    expect(keptText([text("1")], [], new Date("2026-12-07T21:04:11Z"), about)).toBe(
+      "```output\n1\n```\n\n<!-- end of output, ran 2026-12-07T21:04:11Z, code 3f9a1c2e7b4d5a60, with Python 3.14.2 numpy 2.4.6, read /Work/Lab%20notes.md@v1 -->",
+    );
+    expect(keptText([text("1")], [], undefined, { ...about, with: [], read: [] })).toBe("```output\n1\n```\n\n<!-- end of output, code 3f9a1c2e7b4d5a60 -->");
+  });
+
+  it("reads back what it wrote", () => {
+    const about = { code: "3f9a1c2e7b4d5a60", with: [["Pyodide", "314.0.8"]] as [string, string][], read: [{ kind: "this" as const, ref: "^runs", hash: "0123456789abcdef" }] };
+    const line = keptText([text("1")], [], new Date("2026-12-07T21:04:11Z"), about).split("\n").at(-1)!;
+    expect(endMarker(line)).toEqual({ ran: "2026-12-07T21:04:11Z", ...about });
+  });
+
+  it("a second keep replaces an output whose marker says what made it", () => {
+    const about = { code: "3f9a1c2e7b4d5a60", with: [] as [string, string][], read: [{ kind: "query" as const, path: "/W/Q.base" }] };
+    const note = "```python\n1\n```\n\nText\n";
+    const once = replaceOutput(note, 15, keptText([text("1")], [], undefined, about));
+    expect(replaceOutput(once, 15, keptText([text("2")], []))).toBe("```python\n1\n```\n\n```output\n2\n```\n\n<!-- end of output -->\n\nText\n");
   });
 });
 

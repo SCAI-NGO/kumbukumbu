@@ -17,6 +17,7 @@ export default {
     history: "Historique de la note…",
     blame: "Qui a écrit quoi",
     "run-python": "Exécuter tous les blocs Python",
+    "run-python-stale": "Exécuter les blocs Python périmés",
     present: "Lancer la présentation…",
     print: "Imprimer ou enregistrer en PDF…",
     "copy-wiki-link": "Copier le lien wiki",

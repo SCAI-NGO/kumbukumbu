@@ -3,6 +3,7 @@
 // own: what writes is handed in, so the order (figures, then the note) can be tested.
 import { inVault, folderOf, vaultOf } from "../api/paths";
 import type { PutResult } from "../upload/putFile";
+import { decodeSources, encodeSources, type Source } from "./provenance";
 import type { OutputItem } from "./PythonOutput";
 
 type Figure = Extract<OutputItem, { kind: "figure" }>;
@@ -60,16 +61,43 @@ function tableText({ frame }: Table): string {
 }
 
 /**
+ * What made a run, for its marker (ADR 0105): the hash of the block's code, Python's stack by name and version, and the
+ * sources it read through `kumbu.*`.
+ */
+export type RunAbout = { code: string; with: [string, string][]; read: Source[] };
+
+const iso = (at: Date) => at.toISOString().replace(/\.\d+Z$/, "Z");
+
+/**
  * Ends what a keep wrote, so a later keep knows where it stops: a comment, hidden in Obsidian, and in Read mode, where
  * the output it ends is shown as the block's (remarkPythonOutput). It names the run's time, in UTC to the second, so
- * Read mode can say when the output was made; a marker from before 1.0 names none.
+ * Read mode can say when the output was made (ADR 0079); then the code's hash, what made it and what it read (ADR 0105),
+ * each field left out when it has nothing to say. A marker from before 1.0 names none.
  */
-const marker = (ran?: Date) => (ran ? `<!-- end of output, ran ${ran.toISOString().replace(/\.\d+Z$/, "Z")} -->` : "<!-- end of output -->");
+function marker(ran?: Date, about?: RunAbout): string {
+  const fields = [
+    ran && `ran ${iso(ran)}`,
+    about && `code ${about.code}`,
+    about && about.with.length > 0 && `with ${about.with.map(([name, version]) => `${name} ${version}`).join(" ")}`,
+    about && about.read.length > 0 && `read ${encodeSources(about.read)}`,
+  ].filter(Boolean);
+  return `<!-- end of output${fields.map((f) => `, ${f}`).join("")} -->`;
+}
 
-/** The marker on `line` (alone on it, blanks aside), with the run's time it names; null for any other line. */
-export function endMarker(line: string): { ran: string | null } | null {
-  const m = /^\s*<!-- end of output(?:, ran (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ))? -->\s*$/.exec(line);
-  return m ? { ran: m[1] ?? null } : null;
+const markerLine = /^\s*<!-- end of output(?:, ran (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ))?(?:, code ([0-9a-f]{16}))?(?:, with ([^,]*?))?(?:, read ([^,]*?))? -->\s*$/;
+const stackWord = /^[A-Za-z0-9._+-]{1,64}$/;
+
+/** What an end marker says: the run's time, the code's hash, what made it and what it read, each null or empty where it doesn't say. */
+export type EndMarker = { ran: string | null; code: string | null; with: [string, string][]; read: Source[] };
+
+/** The marker on `line` (alone on it, blanks aside), with what it names; null for any other line. */
+export function endMarker(line: string): EndMarker | null {
+  const m = markerLine.exec(line);
+  if (!m) return null;
+  const words = m[3]?.split(" ") ?? [];
+  const stack: [string, string][] = [];
+  for (let i = 0; i + 1 < words.length; i += 2) if (stackWord.test(words[i]!) && stackWord.test(words[i + 1]!)) stack.push([words[i]!, words[i + 1]!]);
+  return { ran: m[1] ?? null, code: m[2] ?? null, with: stack, read: m[4] ? decodeSources(m[4]) : [] };
 }
 
 /** A file name as a link target: `#`, `?`, parentheses and spaces can't end or split the link. */
@@ -80,7 +108,7 @@ const linkTo = (name: string) => encodeURIComponent(name).replace(/[()]/g, (c) =
  * its figures as links to `figureNames` (in the order of the figures), ended by a comment line. Empty for no output.
  * The fence is written even without text: it is what a second keep finds to replace.
  */
-export function keptText(items: OutputItem[], figureNames: string[], ran?: Date): string {
+export function keptText(items: OutputItem[], figureNames: string[], ran?: Date, about?: RunAbout): string {
   if (items.length === 0) return "";
   const body = items
     .flatMap((i) => (i.kind === "text" ? [i.text] : i.kind === "error" ? [i.traceback] : []))
@@ -97,7 +125,7 @@ export function keptText(items: OutputItem[], figureNames: string[], ran?: Date)
   for (const item of items) if (item.kind === "table") parts.push(tableText(item));
   const links = items.filter((i): i is Figure => i.kind === "figure").map((f, n) => `![${inert(f.alt)}](${linkTo(figureNames[n] ?? "")})`);
   if (links.length > 0) parts.push(links.join("\n"));
-  parts.push(marker(ran));
+  parts.push(marker(ran, about));
   return parts.filter((p) => p !== "").join("\n\n");
 }
 
@@ -190,7 +218,7 @@ export type Kept = { kind: "empty" } | { kind: "kept" } | { kind: "conflict" };
 
 /**
  * Keeps `items` as block `block`'s output in `note` (the note as read, `end` the block's end in its content), made by
- * the run that ended at `ran`: the figures' PNGs first, next to the note (an existing file is replaced at its version), then one write of the note at
+ * the run that ended at `ran`, `about` what made it: the figures' PNGs first, next to the note (an existing file is replaced at its version), then one write of the note at
  * its version. A figure that can't be saved throws, before the note is touched.
  */
 export async function keepOutput(
@@ -200,6 +228,7 @@ export async function keepOutput(
     block: number;
     end: number;
     ran?: Date;
+    about?: RunAbout;
     note: { content: string; version: string };
     putFile(vault: string, path: string, body: Uint8Array, version?: string): Promise<PutResult>;
     save(content: string, version: string): Promise<Saved>;
@@ -218,7 +247,7 @@ export async function keepOutput(
     if (put.kind === "conflict" && (await o.putFile(vaultOf(o.path), file, bytes, put.current.version)).kind === "conflict") return { kind: "conflict" };
     names.push(name);
   }
-  const content = replaceOutput(o.note.content, o.end, keptText(items, names, o.ran));
+  const content = replaceOutput(o.note.content, o.end, keptText(items, names, o.ran, o.about));
   const result = await o.save(content, o.note.version);
   return "conflict" in result ? { kind: "conflict" } : { kind: "kept" };
 }

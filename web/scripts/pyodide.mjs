@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const roots = ["numpy", "pandas", "matplotlib"];
+export const roots = ["numpy", "pandas", "matplotlib"];
 // The server's import filters (import filters spec §7): no plotting, scipy for signal work. `node scripts/pyodide.mjs --server <folder>`.
 const serverRoots = ["numpy", "pandas", "scipy"];
 const coreFiles = ["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json"];
@@ -52,6 +52,14 @@ export function listing(source, lock, packages = roots) {
       return { name: file, sha256 };
     });
   return [...core, ...wheels];
+}
+
+/**
+ * What a kept output was made with (ADR 0105), as name and version: Python and Pyodide, then the packages the browser
+ * loads, by the lock. Known at build time, so the Worker, which runs a note's code, is never asked.
+ */
+export function stack(lock, version, packages = roots) {
+  return [["Python", lock.info.python], ["Pyodide", version], ...packages.map((name) => [name, lock.packages[name].version])];
 }
 
 /** The npm package's folder, its version and its lock. */

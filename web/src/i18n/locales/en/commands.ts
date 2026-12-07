@@ -14,6 +14,7 @@ export default {
     history: "Note history…",
     blame: "Who wrote what",
     "run-python": "Run all Python blocks",
+    "run-python-stale": "Run out-of-date Python blocks",
     present: "Start presentation…",
     print: "Print or save as PDF…",
     "copy-wiki-link": "Copy wiki link",
