@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Archive, CalendarClock, CalendarDays, ChevronRight, CircleHelp, Clock, CircleUserRound, Ellipsis, EyeOff, Folder, LogOut, Plus, Settings, SquareKanban, SquareTerminal, Table2 } from "lucide-react";
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { Link, useMatch, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
 import { useBoardAction } from "../api/board";
@@ -22,7 +22,7 @@ import { lockEverywhere, NEEDS_CONNECTION, uploaded, useOffline, useOfflineMode 
 import SignOutDialog from "../offline/SignOutDialog";
 import { PENDING_NOTICE, signOutOffline } from "../offline/unlock";
 import { topDialog, useDialog } from "../hooks/useDialog";
-import { sidebarStep, useSidebarWidth } from "../hooks/useSidebarWidth";
+import { sidebarPane, usePaneWidth } from "../hooks/usePaneWidth";
 import { useTruncated } from "../hooks/useTruncated";
 import DiscreetPill, { DiscreetFrame, useRevealed } from "../discreet/DiscreetPill";
 import PinDialog from "../discreet/PinDialog";
@@ -54,6 +54,7 @@ import FlagIcon from "../flags/FlagIcon";
 import VaultSwitcher from "./VaultSwitcher";
 import { forgetLastNote } from "./lastNote";
 import { useKeepOffline } from "../offline/keepOffline";
+import ResizeHandle from "./ResizeHandle";
 import { useVaultMenu, type VaultSheet } from "./vaultMenu";
 import { templatesFolder } from "../note/templates";
 
@@ -382,55 +383,6 @@ function ViewEntry({ icon: Icon, label, current, offline, disabled = false, badg
   );
 }
 
-/**
- * The drag handle on the sidebar's right edge (from `md` widths on: the drawer's `md:`, and the docked sidebar). A
- * separator that is focusable is a window splitter (ARIA): arrows resize, Home and End jump to the limits, a double
- * click resets.
- */
-function ResizeHandle({ sidebar, onDragging }: { sidebar: ReturnType<typeof useSidebarWidth>; onDragging(dragging: boolean): void }) {
-  const { width, min, max, set, store, reset } = sidebar;
-  const [drag, setDrag] = useState<{ x: number; width: number } | null>(null);
-
-  const end = () => {
-    if (!drag) return;
-    setDrag(null);
-    onDragging(false);
-    store();
-  };
-  const onKeyDown = (e: KeyboardEvent) => {
-    const next = { ArrowLeft: width - sidebarStep, ArrowRight: width + sidebarStep, Home: min, End: max }[e.key];
-    if (next === undefined) return;
-    e.preventDefault();
-    set(next);
-  };
-  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    e.preventDefault(); // no text selection from the press
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-    setDrag({ x: e.clientX, width });
-    onDragging(true);
-  };
-
-  return (
-    <div
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="Resize the sidebar"
-      aria-valuenow={width}
-      aria-valuemin={min}
-      aria-valuemax={max}
-      tabIndex={0}
-      onKeyDown={onKeyDown}
-      onPointerDown={onPointerDown}
-      onPointerMove={(e) => drag && set(drag.width + e.clientX - drag.x, false)}
-      onPointerUp={end}
-      onPointerCancel={end}
-      onDoubleClick={reset}
-      className={`absolute inset-y-0 -right-1 z-10 hidden w-2 cursor-col-resize touch-none select-none transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none md:block ${drag ? "bg-accent/40" : ""}`}
-    />
-  );
-}
-
 function AccountRow() {
   const navigate = useNavigate();
   // The drawer's state outlives the page: left open, it would be open again on the way back to the notes.
@@ -601,7 +553,7 @@ export default function TreeDrawer(props: {
   const navigate = useNavigate();
   const vaults = useVaults();
   const [askingPin, setAskingPin] = useState(false);
-  const sidebar = useSidebarWidth();
+  const sidebar = usePaneWidth(sidebarPane);
   const [resizing, setResizing] = useState(false);
   const active = vaults.data?.find((v) => v.name === activeVault);
   const keepOffline = useKeepOffline(active?.id);
@@ -891,7 +843,7 @@ export default function TreeDrawer(props: {
       </div>
       {revealed && <DiscreetFrame />}
       {/* Last in the tab order: the tree and its controls come first. */}
-      <ResizeHandle sidebar={sidebar} onDragging={setResizing} />
+      <ResizeHandle pane={sidebar} edge="right" label="Resize the sidebar" onDragging={setResizing} />
     </>
   );
   // Outside the sidebar's box, which would otherwise hold them: they cover the whole shell, docked or not.
