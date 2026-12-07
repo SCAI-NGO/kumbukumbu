@@ -93,7 +93,7 @@ describe("the shortcuts window", () => {
     api({ "GET /api/voice": () => json(200, voice) });
     renderApp("/shortcuts");
     const row = await within(await window()).findByRole("row", { name: /Start or stop dictating/ });
-    expect(within(row).getAllByText(/./, { selector: "kbd" }).map((k) => k.textContent)).toEqual(["Ctrl", "Alt", "."]);
+    expect(within(row).getAllByText(/./, { selector: "kbd" }).map((k) => k.textContent)).toEqual(["Ctrl", "Shift", "D"]);
   });
 
   it("opens with ? over the notes, and closes on Escape", async () => {

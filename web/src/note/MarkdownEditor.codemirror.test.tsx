@@ -209,7 +209,7 @@ describe("Dictation on CodeMirror", () => {
     fakeMicrophone();
     const { u } = await openInWrite();
     caretAt(6);
-    fireEvent.keyDown(box(), { key: "≥", code: "Period", ctrlKey: true, altKey: true });
+    fireEvent.keyDown(box(), { key: "D", code: "KeyD", ctrlKey: true, shiftKey: true });
     await waitFor(() => expect(dictationSockets()).toHaveLength(1));
     const socket = dictationSockets()[0];
     socket.open();
@@ -224,7 +224,7 @@ describe("Dictation on CodeMirror", () => {
     expect(selection()).toEqual([28, 28]);
     await u.click(screen.getByRole("button", { name: /^Undo/ }));
     expect(text()).toBe("# Plan and the budget.\n\n- [ ] write the roadmap");
-    fireEvent.keyDown(box(), { key: "≥", code: "Period", ctrlKey: true, altKey: true });
+    fireEvent.keyDown(box(), { key: "D", code: "KeyD", ctrlKey: true, shiftKey: true });
     expect(socket.closed).toBe(true);
   });
 });

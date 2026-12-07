@@ -106,16 +106,16 @@ describe("the editor toolbar", () => {
     expect(screen.queryByRole("button", { name: "Dictate" })).toBeNull();
   });
 
-  it("starts and stops dictation from the microphone and by Ctrl+Alt+., pressed and pulsing while it runs", async () => {
+  it("starts and stops dictation from the microphone and by Ctrl+Shift+D, pressed and pulsing while it runs", async () => {
     const toggle = vi.fn();
     const { rerender } = render(<Harness initial="" dictation={{ on: false, toggle }} />);
     const area = screen.getByRole("textbox", { name: "Markdown source" });
     const mic = screen.getByRole("button", { name: "Dictate" });
     expect(mic).toHaveAttribute("aria-pressed", "false");
-    expect(mic).toHaveAttribute("aria-keyshortcuts", "Control+Alt+.");
+    expect(mic).toHaveAttribute("aria-keyshortcuts", "Control+Shift+D");
     await userEvent.click(mic);
     expect(toggle).toHaveBeenCalledOnce();
-    fireEvent.keyDown(area, { key: "≥", code: "Period", ctrlKey: true, altKey: true });
+    fireEvent.keyDown(area, { key: "D", code: "KeyD", ctrlKey: true, shiftKey: true });
     expect(toggle).toHaveBeenCalledTimes(2);
     rerender(<Harness initial="" dictation={{ on: true, toggle }} />);
     expect(mic).toHaveAttribute("aria-pressed", "true");

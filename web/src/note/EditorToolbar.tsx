@@ -104,7 +104,7 @@ const clearKeys: Keys = { shift: true, code: "Space", key: "Space" };
 const focusKeys: Keys = { shift: true, code: "Enter", key: "Enter" };
 const readKeys: Keys = { code: "KeyE", key: "E" };
 // Beside the emoji key, as the spec's Ctrl+Shift+. is Quote's (voice spec, decision 7).
-const dictateKeys: Keys = { alt: true, code: "Period", key: "." };
+const dictateKeys: Keys = { shift: true, code: "KeyD", key: "D" };
 const undoKeys: Keys = { code: "KeyZ", key: "Z" };
 const redoKeys: Keys = { shift: true, code: "KeyZ", key: "Z" };
 
