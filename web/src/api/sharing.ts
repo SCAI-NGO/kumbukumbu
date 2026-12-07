@@ -177,7 +177,7 @@ export function followRename(queryClient: QueryClient, navigate: NavigateFunctio
   // The drawer shows only on `/` and on a note, so an open note is all there is to follow.
   if (url) navigate(url, { replace: true });
   forgetOnceUnused(queryClient, (q) => q.queryKey.some((k) => typeof k === "string" && (k === vault || k.startsWith(from))));
-  void Promise.all(["vaults", "keys", "connections", "search", "changes"].map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
+  void Promise.all(["vaults", "vault-icons", "keys", "connections", "search", "changes"].map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
 }
 
 /**

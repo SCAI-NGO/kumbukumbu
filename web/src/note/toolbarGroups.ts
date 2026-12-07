@@ -2,7 +2,7 @@
 
 /**
  * The editor toolbar's groups, left to right (toolbars spec §3). Insert is shown as one group but folds in two parts:
- * `insert` (Attachment, Code block, Add properties) and `editors` (Table, Formula, and Edit Python block where the caret
+ * `insert` (Attachment, Code block, Add properties, Emoji) and `editors` (Table, Formula, and Edit Python block where the caret
  * is in one), which stay longer.
  */
 export type Group = "history" | "heading" | "inline" | "blocks" | "insert" | "editors" | "cleanup";
@@ -18,7 +18,7 @@ const widths: Record<Group, number> = {
   heading: 56,
   inline: 6 * button,
   blocks: 4 * button + 44,
-  insert: 3 * button,
+  insert: 4 * button,
   editors: 2 * button,
   cleanup: button,
 };

@@ -49,6 +49,7 @@ export const shortcuts: Shortcut[] = [
   { id: "attachment", group: "writeMode", keys: ["Mod", "Shift", "A"] },
   { id: "code-block", group: "writeMode", keys: ["Mod", "Alt", "C"] },
   { id: "properties", group: "writeMode", keys: ["Mod", ";"] },
+  { id: "emoji", group: "writeMode", keys: ["Mod", "."] },
   { id: "clear", group: "writeMode", keys: ["Mod", "Shift", "Space"] },
   { id: "focus", group: "writeMode", keys: ["Mod", "Shift", "Enter"] },
   { id: "find", group: "writeMode", keys: ["Mod", "F"] },

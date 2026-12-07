@@ -1,4 +1,4 @@
-# 0085. A vault's icon is each person's own, sealed under her user key
+# 0090. A vault's icon is each person's own, sealed under her user key
 
 - **Date:** 2026-12-07
 - **Status:** Accepted

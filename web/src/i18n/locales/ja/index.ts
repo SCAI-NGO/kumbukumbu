@@ -17,6 +17,7 @@ import console from "./console";
 import data from "./data";
 import discreet from "./discreet";
 import editor from "./editor";
+import emoji from "./emoji";
 import fetches from "./fetches";
 import find from "./find";
 import flags from "./flags";
@@ -49,4 +50,4 @@ import upload from "./upload";
 import vaults from "./vaults";
 import windows from "./windows";
 
-export default { common, app, appearance, activity, api, attachments, blame, blocks, board, calendar, callouts, commands, components, console, data, discreet, editor, fetches, find, flags, graph, history, hooks, me, note, offline, palette, present, published, python, queries, reader, recent, routes, settings, admin, search, shell, shortcuts, skillpage, skills, state, tags, theme, update, upload, vaults, windows } satisfies Messages;
+export default { common, app, appearance, activity, api, attachments, blame, blocks, board, calendar, callouts, commands, components, console, data, discreet, editor, emoji, fetches, find, flags, graph, history, hooks, me, note, offline, palette, present, published, python, queries, reader, recent, routes, settings, admin, search, shell, shortcuts, skillpage, skills, state, tags, theme, update, upload, vaults, windows } satisfies Messages;

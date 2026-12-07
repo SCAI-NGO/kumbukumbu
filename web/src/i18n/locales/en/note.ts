@@ -154,6 +154,7 @@ export default {
     calloutType: "Callout: {{name}}",
     attachment: "Attachment",
     codeBlock: "Code block",
+    emoji: "Emoji",
     addProperties: "Add properties",
     edit: {
       table: "Edit table",

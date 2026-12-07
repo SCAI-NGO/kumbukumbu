@@ -162,6 +162,7 @@ export default {
     calloutType: "Encadré : {{name}}",
     attachment: "Pièce jointe",
     codeBlock: "Bloc de code",
+    emoji: "Emoji",
     addProperties: "Ajouter des propriétés",
     edit: {
       table: "Modifier le tableau",
