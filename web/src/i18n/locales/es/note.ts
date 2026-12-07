@@ -36,6 +36,7 @@ export default {
     },
     show: "Mostrar",
     hide: "Ocultar",
+    revert: "Deshacer…",
   },
   ambiguousLink: {
     title: "Varias notas coinciden con «{{target}}»",

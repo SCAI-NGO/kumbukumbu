@@ -178,7 +178,7 @@ public sealed class InMemoryNoteStore : INoteStore, IAttachmentStore
         // As the real store: every entry the batch stores has a reference, or nothing is written.
         // A move or a carried state keeps the reference it was read with; anything the caller writes now needs its own.
         foreach (var (current, next) in batch.Replaces.Concat(batch.Moves)) WriterRef.RequireStorable(next.Ref, kept: WriterRef.Keeps(current, next));
-        foreach (var note in batch.Creates) RequireRef(note.Ref);
+        foreach (var note in batch.Creates.Concat(batch.Restores.Select(r => r.Restored))) RequireRef(note.Ref);
         foreach (var (current, next) in batch.AttachmentReplaces.Concat(batch.AttachmentMoves)) WriterRef.RequireStorable(next.Ref, kept: WriterRef.Keeps(current, next));
         foreach (var attachment in batch.AttachmentCreates.Concat(batch.AttachmentRestores.Select(r => r.Restored))) RequireRef(attachment.Ref);
 
@@ -194,9 +194,13 @@ public sealed class InMemoryNoteStore : INoteStore, IAttachmentStore
         }
 
         var leaving = batch.Moves.Select(m => m.Current.Path).Concat(batch.Trashes.Select(t => t.Path)).ToHashSet();
-        foreach (var target in batch.Moves.Select(m => m.Target).Concat(batch.Creates))
+        var restoredGone = batch.Restores.Where(r => !_trash.Any(t => t.IsSameEntry(r.Trashed))).Select(r => r.Restored).ToHashSet();
+        foreach (var target in batch.Moves.Select(m => m.Target).Concat(batch.Creates).Concat(batch.Restores.Select(r => r.Restored)))
         {
-            if ((_notes.ContainsKey(target.Path) && !leaving.Contains(target.Path)) || Damaged.Contains(target.Path)) conflicts.Add(target.Path);
+            if ((_notes.ContainsKey(target.Path) && !leaving.Contains(target.Path)) || Damaged.Contains(target.Path) || restoredGone.Contains(target))
+            {
+                conflicts.Add(target.Path);
+            }
         }
 
         foreach (var current in batch.AttachmentReplaces.Select(r => r.Current).Concat(batch.AttachmentMoves.Select(m => m.Current)).Concat(batch.AttachmentTrashes))
@@ -227,6 +231,12 @@ public sealed class InMemoryNoteStore : INoteStore, IAttachmentStore
 
         foreach (var (current, _) in batch.Moves) _notes.Remove(current.Path);
         foreach (var created in batch.Creates) _notes[created.Path] = created with { Authorship = Authorship.After(null, created) };
+        foreach (var (trashed, restored) in batch.Restores)
+        {
+            var entry = _trash.Find(t => t.IsSameEntry(trashed))!;
+            _trash.Remove(entry);
+            _notes[restored.Path] = restored with { Authorship = Authorship.After(entry.Note, restored) };
+        }
         foreach (var (current, target) in batch.Moves)
         {
             _notes[target.Path] = target with { Authorship = Authorship.After(replaced[current.Path], target) };

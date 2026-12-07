@@ -207,6 +207,73 @@ public sealed class EncryptedNoteStoreTests(MongoFixture fixture)
     }
 
     [Fact]
+    public async Task A_batch_restores_a_note_from_the_trash_with_its_history()
+    {
+        var (world, _, store) = await WorldAsync();
+        var a = New("/Work/a.md", "one");
+        await store.TryCreateAsync(a, Ct);
+        var two = NoteWriter.Next(a, "two", Writers.Dev, WriterRef.Server, T0.AddMinutes(1));
+        Assert.True(await store.TryReplaceAsync(a, two, Ct));
+        Assert.Empty(await store.TryCommitAsync(new NoteBatch { Trashes = { two } }, Writers.Dev, WriterRef.Server, T0.AddMinutes(2), Ct));
+        var trashed = Assert.Single(await Store(world.Catalog()).ListTrashAsync(P("/Work"), Ct));
+        var restored = NoteWriter.Restored(trashed.Note, "dev (restore)", WriterRef.Server, T0.AddMinutes(3), null);
+
+        Assert.Empty(await store.TryCommitAsync(new NoteBatch { Restores = { (trashed, restored) } }, "dev (restore)", WriterRef.Server, T0.AddMinutes(3), Ct));
+
+        var later = Store(world.Catalog());
+        var back = (await later.GetAsync(P("/Work/a.md"), Ct))!;
+        Assert.Equal(("two", true, (Changeset?)null), (back.Content, back.Restored, back.Changeset));
+        Assert.Contains(back.History, h => h.Content == "one");
+        Assert.Empty(await later.ListTrashAsync(P("/Work"), Ct));
+        // The same trash entry can't come back twice.
+        Assert.NotEmpty(await later.TryCommitAsync(new NoteBatch { Restores = { (trashed, restored) } }, "dev (restore)", WriterRef.Server, T0.AddMinutes(4), Ct));
+    }
+
+    [Fact]
+    public async Task A_batch_restoring_a_note_whose_trash_entry_went_meanwhile_writes_nothing()
+    {
+        var (world, _, store) = await WorldAsync();
+        var a = New("/Work/a.md", "a");
+        var b = New("/Work/b.md", "b");
+        await store.TryCreateAsync(a, Ct);
+        await store.TryCreateAsync(b, Ct);
+        Assert.Empty(await store.TryCommitAsync(new NoteBatch { Trashes = { a } }, Writers.Dev, WriterRef.Server, T0, Ct));
+        var trashed = Assert.Single(await store.ListTrashAsync(P("/Work"), Ct));
+        // Someone else brings it back and removes it again: another entry, at the same path.
+        Assert.NotNull(await store.TryRestoreFromTrashAsync(P("/Work/a.md"), null, Writers.Dev, WriterRef.Server, T0.AddMinutes(1), Changeset.New(T0), Ct));
+        Assert.Empty(await store.TryCommitAsync(new NoteBatch { Trashes = { (await store.GetAsync(P("/Work/a.md"), Ct))! } }, Writers.Dev, WriterRef.Server, T0.AddMinutes(2), Ct));
+
+        var batch = new NoteBatch { Restores = { (trashed, NoteWriter.Restored(trashed.Note, "dev (restore)", WriterRef.Server, T0.AddMinutes(3), null)) }, Trashes = { b } };
+        Assert.Equal([P("/Work/a.md")], await store.TryCommitAsync(batch, "dev (restore)", WriterRef.Server, T0.AddMinutes(3), Ct));
+
+        var later = Store(world.Catalog());
+        Assert.Null(await later.GetAsync(P("/Work/a.md"), Ct));
+        Assert.Equal("b", await later.ReadAsync(P("/Work/b.md"), Ct));
+        Assert.Single(await later.ListTrashAsync(P("/Work"), Ct));
+    }
+
+    [Fact]
+    public async Task A_batch_restoring_a_note_onto_a_taken_path_writes_nothing()
+    {
+        var (world, _, store) = await WorldAsync();
+        var a = New("/Work/a.md", "a");
+        var b = New("/Work/b.md", "b");
+        await store.TryCreateAsync(a, Ct);
+        await store.TryCreateAsync(b, Ct);
+        Assert.Empty(await store.TryCommitAsync(new NoteBatch { Trashes = { a } }, Writers.Dev, WriterRef.Server, T0, Ct));
+        var trashed = Assert.Single(await store.ListTrashAsync(P("/Work"), Ct));
+        await store.TryCreateAsync(New("/Work/a.md", "new"), Ct);
+
+        var batch = new NoteBatch { Restores = { (trashed, NoteWriter.Restored(trashed.Note, "dev (restore)", WriterRef.Server, T0.AddMinutes(1), null)) }, Trashes = { b } };
+        Assert.Equal([P("/Work/a.md")], await store.TryCommitAsync(batch, "dev (restore)", WriterRef.Server, T0.AddMinutes(1), Ct));
+
+        var later = Store(world.Catalog());
+        Assert.Equal("new", await later.ReadAsync(P("/Work/a.md"), Ct));
+        Assert.Equal("b", await later.ReadAsync(P("/Work/b.md"), Ct));
+        Assert.Single(await later.ListTrashAsync(P("/Work"), Ct));
+    }
+
+    [Fact]
     public async Task A_changeset_survives_a_restart()
     {
         var (world, _, store) = await WorldAsync();

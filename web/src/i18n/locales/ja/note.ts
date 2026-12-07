@@ -32,6 +32,7 @@ export default {
     },
     show: "表示",
     hide: "非表示",
+    revert: "元に戻す…",
   },
   ambiguousLink: {
     title: "「{{target}}」に一致するノートが複数あります",

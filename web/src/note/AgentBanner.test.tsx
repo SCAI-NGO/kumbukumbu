@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import type { HistoryEntry } from "../api/notes";
-import { ago, lastSeen, pauseText } from "./AgentBanner";
+import { ago, currentChangeset, lastSeen, pauseText } from "./AgentBanner";
 
 const entry = (version: string, writtenAt: string, writer: string, writerKind: string | null, current = false): HistoryEntry => ({
   version,
@@ -65,6 +65,22 @@ describe("lastSeen", () => {
 
     expect(lastSeen(history, "2026-10-26T08:00:00Z", change)).toBe("v1");
     expect(lastSeen(history, "2026-10-26T08:00:00Z")).toBe("v2");
+  });
+});
+
+describe("currentChangeset", () => {
+  const withChangeset = (e: HistoryEntry, changeset: string | null) => ({ ...e, changeset });
+
+  it("is the changeset of the note's current state, when the banner's write is that state", () => {
+    const history = [withChangeset(entry("v2", "2026-10-26T10:00:00Z", "liz", "agent", true), "c2abcdef"), withChangeset(entry("v1", "2026-10-26T09:00:00Z", "ada", "self"), "c1abcdef")];
+
+    expect(currentChangeset(history, "v2")).toBe("c2abcdef");
+  });
+
+  it("is none for a state written outside a changeset, or once the note moved on from the banner's write", () => {
+    expect(currentChangeset([entry("v2", "2026-10-26T10:00:00Z", "liz", "agent", true)], "v2")).toBeNull();
+    expect(currentChangeset([withChangeset(entry("v3", "2026-10-26T11:00:00Z", "ada", "self", true), "c3abcdef")], "v2")).toBeNull();
+    expect(currentChangeset([], "v2")).toBeNull();
   });
 });
 

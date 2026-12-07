@@ -58,6 +58,9 @@ export const agentAccess = (vault: string) => ({ to: "/settings/access/apps", st
 /** The app's URL of a vault's History hub, at one of its tabs. */
 export const historyUrl = (vault: string, tab: HistoryTab = "changes") => `/history/${encodeURIComponent(vault)}/${tab}`;
 
+/** The app's URL of a vault's Activity with the revert of changeset `id` open (teamwork design §2.1). */
+export const revertUrl = (vault: string, id: string) => `${historyUrl(vault, "activity")}?revert=${encodeURIComponent(id)}`;
+
 /** The app's URL of a vault's fetch log (named sources and curl design §6.3): a tab of its History hub. */
 export const fetchLogUrl = (vault: string) => historyUrl(vault, "fetch-log");
 

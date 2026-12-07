@@ -228,6 +228,8 @@ builder.Services.AddScoped<Replacer>();
 builder.Services.AddScoped<TagRenamer>();
 builder.Services.AddScoped<DeepLinks>();
 builder.Services.AddScoped<BoardService>();
+builder.Services.AddScoped(sp => new ChangesetReverter(
+    sp.GetRequiredService<INoteStore>(), sp.GetRequiredService<NoteWriter>(), sp.GetRequiredService<Plans>(), sp.GetRequiredService<IWriterLabels>()));
 builder.Services.AddScoped(sp => new Checkpoints(
     sp.GetRequiredService<INoteStore>(), sp.GetRequiredService<NoteWriter>(), sp.GetRequiredService<Plans>(),
     sp.GetRequiredService<IOptions<KumbuOptions>>().Value.Vaults.CheckpointLimit, sp.GetRequiredService<IWriterLabels>()));

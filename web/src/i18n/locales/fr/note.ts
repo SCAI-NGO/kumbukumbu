@@ -36,6 +36,7 @@ export default {
     },
     show: "Afficher",
     hide: "Masquer",
+    revert: "Annuler…",
   },
   ambiguousLink: {
     title: "Plusieurs notes correspondent à « {{target}} »",

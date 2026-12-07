@@ -34,6 +34,7 @@ export default {
     },
     show: "Zeigen",
     hide: "Ausblenden",
+    revert: "Zurücknehmen…",
   },
   ambiguousLink: {
     title: "Mehrere Notizen passen zu „{{target}}“",

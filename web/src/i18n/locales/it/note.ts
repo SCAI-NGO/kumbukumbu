@@ -36,6 +36,7 @@ export default {
     },
     show: "Mostra",
     hide: "Nascondi",
+    revert: "Annulla…",
   },
   ambiguousLink: {
     title: "Più note corrispondono a “{{target}}”",

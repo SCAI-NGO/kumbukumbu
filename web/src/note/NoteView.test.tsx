@@ -425,6 +425,17 @@ describe("the note view", () => {
     expect(within(banner).getByRole("button", { name: "Hide" })).toBeInTheDocument();
   });
 
+  it("offers to revert the changeset the agent's write belongs to, in Activity", async () => {
+    noteApi({
+      "GET /api/changes": () => json(200, [{ path: PLAN, writer: "liz", lastWriteAt: new Date().toISOString(), version: "v1" }]),
+      [`GET /api/history${PLAN}`]: () => json(200, [{ version: "v1", writtenAt: new Date().toISOString(), writer: "liz", lines: 11, current: true, changeset: "c1abcdef" }]),
+    });
+    renderApp(planUrl);
+    const banner = await screen.findByRole("region", { name: "Agent changes" });
+
+    expect(await within(banner).findByRole("link", { name: "Revert…" })).toHaveAttribute("href", "/history/Work/activity?revert=c1abcdef");
+  });
+
   it("makes a device's write after a long pause stand out, names the device and leads to Access", async () => {
     const resumedAt = new Date(Date.now() - 2 * 3_600_000).toISOString();
     noteApi({
