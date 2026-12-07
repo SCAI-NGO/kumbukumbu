@@ -135,6 +135,46 @@ describe("Write mode on CodeMirror", () => {
     expect(text()).toBe(`${source}\n- [ ] `);
   });
 
+  it("Enter on an empty item ends the list, also on the second item, and leaves no blank line", async () => {
+    await openInWrite("- a");
+    caretAt(3);
+    fireEvent.keyDown(box(), { key: "Enter", code: "Enter" });
+    expect(text()).toBe("- a\n- ");
+    fireEvent.keyDown(box(), { key: "Enter", code: "Enter" });
+    expect(text()).toBe("- a\n");
+  });
+
+  it("Enter on an empty nested item moves it out a level, without trailing spaces", async () => {
+    await openInWrite("- a\n  - b");
+    caretAt(9);
+    fireEvent.keyDown(box(), { key: "Enter", code: "Enter" });
+    expect(text()).toBe("- a\n  - b\n  - ");
+    fireEvent.keyDown(box(), { key: "Enter", code: "Enter" });
+    expect(text()).toBe("- a\n  - b\n- ");
+  });
+
+  it("Ctrl+Shift+Z redoes on every platform, as the toolbar's Redo says", async () => {
+    desktop();
+    await openInWrite();
+    act(() => view().dispatch({ selection: EditorSelection.range(2, 6) }));
+    fireEvent.keyDown(box(), { key: "b", code: "KeyB", ctrlKey: true });
+    fireEvent.keyDown(box(), { key: "z", code: "KeyZ", ctrlKey: true });
+    expect(text()).toBe(source);
+    fireEvent.keyDown(box(), { key: "Z", code: "KeyZ", keyCode: 90, ctrlKey: true, shiftKey: true });
+    expect(text()).toBe("# **Plan**\n\n- [ ] write the roadmap");
+  });
+
+  it("a completion is its own undo step, apart from what is typed right after it", async () => {
+    await openInWrite();
+    caretAt(source.length);
+    await type(" [[ro");
+    await screen.findByRole("listbox", { name: "Notes to link" });
+    fireEvent.keyDown(box(), { key: "Enter", code: "Enter" });
+    await type(" more");
+    fireEvent.keyDown(box(), { key: "z", code: "KeyZ", ctrlKey: true });
+    expect(text()).toBe(`${source} [[roadmap]]`);
+  });
+
   it("[[ completes a link with Enter", async () => {
     await openInWrite();
     caretAt(source.length);
