@@ -567,8 +567,9 @@ describe("the shell", () => {
     await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/signin"));
     await waitFor(() => expect(queryClient.getQueryCache().getAll()).toEqual([]));
-    // Nothing asks for the session again on the way out: the shell, shown again for it, would open the note again.
-    const calls = fetch.mock.calls.map(([r]) => `${r.method} ${new URL(r.url).pathname}`);
+    // Nothing asks for the session again on the way out: the shell, shown again for it, would open the note again. The
+    // sign-in page's own anonymous question, whether the server takes access requests, isn't one.
+    const calls = fetch.mock.calls.map(([r]) => `${r.method} ${new URL(r.url).pathname}`).filter((c) => c !== "GET /api/access-requests");
     expect(calls.slice(calls.indexOf("DELETE /api/session"))).toEqual(["DELETE /api/session"]);
     expect(useEditor.getState().recentPaths).toEqual([]);
     expect(useSession.getState().user).toBeNull();

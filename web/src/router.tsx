@@ -153,6 +153,7 @@ export const routes: RouteObject[] = [
       { path: "/skills/add", lazy: lazyPage(() => import("./skills/AddSkill")) },
       { path: "/signin", element: <SignIn /> },
       { path: "/forgot", element: <ForgotPassword /> },
+      { path: "/request-access", lazy: lazyPage(() => import("./routes/RequestAccess")) },
       { path: "/consent", element: <ConsentRoute /> },
       // A discreet view's address: one this tab no longer remembers (a reload, a hide) shows the vault list.
       { path: NEUTRAL, element: <Navigate to="/" replace /> },
