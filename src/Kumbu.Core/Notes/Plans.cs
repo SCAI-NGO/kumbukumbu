@@ -4,7 +4,7 @@ using System.Globalization;
 namespace Kumbu.Core.Notes;
 
 /// <summary>
-/// Previews made in this process, by token, for an hour (a <c>replace</c>, a <c>restore</c> of a folder), each one
+/// Previews made in this process, by token, for an hour (a <c>replace</c>, a <c>restore</c> of a folder, a revert of a changeset), each one
 /// account's: a token another account presents is unknown to it, even for a plan of the same call on the same notes.
 /// A plan is applied once. What became of it is remembered for the same hour, so a client that lost the
 /// answer to an apply learns that it was applied, instead of "unknown". Not kept across a restart.
@@ -114,6 +114,7 @@ public sealed class Plans(Plans.Store store, string account)
         {
             ReplacePlan p => 256 + 2L * (p.Path.Length + p.OldText.Length + p.NewText.Length) + p.Notes.Sum(n => 64 + 2L * (n.Path.Value.Length + n.Version.Length)),
             RestorePlan p => 256 + 2L * (p.Scope.Length + p.Name.Length) + p.Current.Sum(n => 64 + 2L * (n.Path.Value.Length + n.Version.Length)),
+            RevertPlan p => 256 + 2L * (p.Vault.Length + p.Changeset.Length) + p.Expected.Sum(e => 64 + 2L * (e.Path.Length + e.State.Length)),
             _ => 256,
         };
     }
