@@ -180,6 +180,7 @@ export default {
     newVault: "新規保管庫",
     allVaults: "すべての保管庫",
     moreVaults: "その他の保管庫…",
+    favourites: "お気に入り",
     switch: "保管庫を切り替え",
     switchTo: "保管庫を切り替え：{{vault}}",
   },

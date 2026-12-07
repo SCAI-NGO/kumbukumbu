@@ -180,6 +180,7 @@ export default {
     newVault: "Neuer Vault",
     allVaults: "Alle Vaults",
     moreVaults: "Weitere Vaults…",
+    favourites: "Favoriten",
     switch: "Vault wechseln",
     switchTo: "Vault wechseln: {{vault}}",
   },

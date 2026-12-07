@@ -13,12 +13,10 @@ import { timeGroup } from "./rows";
 
 // Midday on a fixed day (only Date is faked, timers run as ever): the rows, minutes apart, fall under one time header whenever the
 // tests run (shortly after midnight they split between Today and Yesterday, and change places).
-const noon = new Date(2026, 11, 4, 12, 0);
-vi.useFakeTimers({ toFake: ["Date"], now: noon });
+vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 4, 12, 0) });
 
 beforeEach(() => {
-  // Each test again: afterEach goes back to the real clock, and the rows were made at noon.
-  vi.useFakeTimers({ toFake: ["Date"], now: noon, shouldAdvanceTime: true });
+  vi.useFakeTimers({ now: noon, toFake: ["Date"] });
   FakeSocket.all = [];
   vi.stubGlobal("WebSocket", FakeSocket);
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(min-width: 64rem)", media: query, addEventListener() {}, removeEventListener() {} }));
@@ -36,7 +34,10 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+// Every test at noon: run in the hours after midnight, a row of three hours ago would be yesterday's, under a header of
+// its own, and the rows in another order.
+const noon = new Date(2026, 11, 4, 12, 0).getTime();
+const minutesAgo = (minutes: number) => new Date(noon - minutes * 60_000).toISOString();
 
 /** A row as the server answers it, for a path from the root (`/Work/Pump/Certificate.md`). */
 function item(path: string, extra: Partial<RecentItem> = {}): RecentItem {
@@ -227,12 +228,8 @@ describe("Recent changes", () => {
   });
 
   it("an image opens in the lightbox, which pages through the attachments listed", async () => {
-    // At noon, so that every row is of today: run in the hours after midnight, Garden (three hours ago) would be
-    // yesterday's, under a header of its own, and the rows in another order.
-    vi.useFakeTimers({ now: new Date(2026, 11, 4, 12, 0), toFake: ["Date"] });
-    const at = (row: RecentItem, minutes: number) => ({ ...row, writtenAt: minutesAgo(minutes) });
     const manual = item("/Home/manual.pdf", { kind: "pdf", title: "manual.pdf" });
-    api(() => view([at(certificate, 10), at(sketch, 30), at(garden, 180), manual]));
+    api(() => view([certificate, sketch, garden, manual]));
     const router = renderApp("/recent");
     await page();
     await waitFor(() => expect(rows()).toHaveLength(4));

@@ -780,7 +780,7 @@ export default function TreeDrawer(props: {
       </div>
       {vaultMenu.error != null && (
         <div className="flex-none px-[1.125rem] pb-2.5">
-          <FormError>{errorText(vaultMenu.error)}</FormError>
+          <FormError>{typeof vaultMenu.error === "string" ? vaultMenu.error : errorText(vaultMenu.error)}</FormError>
         </div>
       )}
       {marking.error && (

@@ -65,5 +65,7 @@ export default {
     rename: "Vault umbenennen…",
     delete: "Vault löschen…",
     leave: "Diesen Vault verlassen…",
+    favourite: "Zu Favoriten hinzufügen",
+    unfavourite: "Aus Favoriten entfernen",
   },
 } satisfies Messages<typeof en>;

@@ -188,6 +188,7 @@ export default {
     newVault: "Nouveau coffre",
     allVaults: "Tous les coffres",
     moreVaults: "Plus de coffres…",
+    favourites: "Favoris",
     switch: "Changer de coffre",
     switchTo: "Changer de coffre : {{vault}}",
   },

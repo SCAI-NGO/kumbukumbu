@@ -38,6 +38,7 @@ export default {
     usedOfLimit: "{{used}} used · {{limit}} limit",
     title: "Your vaults",
     new: "New vault…",
+    favourite: "Favourite:",
     things: "vaults",
     empty: "You have no vault yet.",
   },

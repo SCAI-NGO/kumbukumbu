@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useBoardAction } from "../api/board";
+import { useFavourites } from "../api/favourites";
 import { atLeast, findFolder, useEmbeddingProviders, useLevel, useTree, useVaults } from "../api/notes";
 import { agentAccess, boardUrl, galleryUrl, historyUrl } from "../api/paths";
 import { entry } from "../commands/registry";
@@ -47,6 +48,7 @@ export function useVaultMenu(
   const createBoard = useBoardAction(vault ?? "");
   const markDiscreet = useMarkDiscreet();
   const revealed = useRevealed();
+  const favourites = useFavourites();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   // A dialog about a vault hidden again goes with it: the docked sidebar and the shell stay mounted.
   useEffect(() => useDiscreet.subscribe((s) => setDialog((d) => (d && goneVault(s, d.vault) ? null : d))), []);
@@ -102,6 +104,10 @@ export function useVaultMenu(
               },
             ]
           : []),
+        // Once the list is read: a change before would replace it. The switcher and Your vaults list favourites first.
+        ...(favourites.ready
+          ? [entry(favourites.has({ kind: "vault", vault }) ? "vault.unfavourite" : "vault.favourite", () => favourites.toggle({ kind: "vault", vault }), { needsConnection: true })]
+          : []),
         entry("vault.export", () => setDialog({ kind: "export", vault }), { needsConnection: true }),
         ...(owner ? [entry("vault.rename", () => setDialog({ kind: "rename", vault }), { needsConnection: true })] : []),
         // The dialog Settings has, with the name typed and the password.
@@ -128,7 +134,8 @@ export function useVaultMenu(
   return {
     items,
     dialogs,
-    error: createBoard.error ?? markDiscreet.error,
+    // The favourites' error is a sentence already.
+    error: createBoard.error ?? markDiscreet.error ?? favourites.error,
     openMember: () => vault && setDialog({ kind: "member", vault }),
   };
 }

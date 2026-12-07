@@ -65,5 +65,7 @@ export default {
     rename: "保管庫の名前を変更…",
     delete: "保管庫を削除…",
     leave: "この保管庫から退出…",
+    favourite: "お気に入りに追加",
+    unfavourite: "お気に入りから削除",
   },
 } satisfies Messages<typeof en>;

@@ -41,6 +41,7 @@ export default {
     usedOfLimit: "{{used}} 使用 · 上限 {{limit}}",
     title: "保管庫",
     new: "新しい保管庫…",
+    favourite: "お気に入り:",
     things: "保管庫",
     empty: "保管庫はまだありません。",
   },

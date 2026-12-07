@@ -65,5 +65,7 @@ export default {
     rename: "Renommer le coffre…",
     delete: "Supprimer le coffre…",
     leave: "Quitter ce coffre…",
+    favourite: "Ajouter aux favoris",
+    unfavourite: "Retirer des favoris",
   },
 } satisfies Messages<typeof en>;

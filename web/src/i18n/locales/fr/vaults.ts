@@ -45,6 +45,7 @@ export default {
     usedOfLimit: "{{used}} utilisés · limite de {{limit}}",
     title: "Vos coffres",
     new: "Nouveau coffre…",
+    favourite: "Favori :",
     things: "coffres",
     empty: "Vous n’avez pas encore de coffre.",
   },

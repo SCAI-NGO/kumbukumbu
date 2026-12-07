@@ -62,5 +62,7 @@ export default {
     rename: "Rename vault…",
     delete: "Delete vault…",
     leave: "Leave this vault…",
+    favourite: "Add to favourites",
+    unfavourite: "Remove from favourites",
   },
 } as const;
