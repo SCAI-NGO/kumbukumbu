@@ -13,8 +13,8 @@ The same filters apply to files already in the vault: a CSV an agent fetched yes
 
 ## 2. Scope
 
-- **In:** a filter is a `.py` file in the vault whose docstring opens with a header that says what it does and when to use it (§4); filters ship with the server for the common cases (§6); `curl … --filter <name> --arg k=v` and a source note's `filter:` (§5.1); `filter ls`, `filter inspect` and `filter run` on a file in the vault (§5.2); "Update from source" runs its source's filter (§5.3); the sandbox on the server (§7); `KUMBU_FILTERS` (§7.4).
-- **Out, for now:** chains (`--filter a --filter b`: write one filter that does both); filters that read anything but their input (other notes, queries, the network); packages beyond numpy, pandas and scipy; binary input or output; running filters in the browser (the note's Python blocks keep their own engine, ADR 0059, and a filter can be tried there by reading the file with `kumbu.csv`); a filter picker in the web app's source dialog (§5.3, after PR 544).
+- **In:** a filter is a `.py` file in the vault whose docstring opens with a header that says what it does and when to use it (§4); filters ship with the server for the common cases (§6); `curl … --filter <name> --arg k=v` and a source note's `filter:` (§5.1); `filter ls`, `filter inspect` and `filter run` on a file in the vault (§5.2); "Update from source" runs its source's filter (§5.3); the sandbox on the server (§7); `KUMBU_FILTERS` (§7.4); a filter picker in the web app's source dialog (§5.4).
+- **Out, for now:** chains (`--filter a --filter b`: write one filter that does both); filters that read anything but their input (other notes, queries, the network); packages beyond numpy, pandas and scipy; binary input or output; running filters in the browser (the note's Python blocks keep their own engine, ADR 0059, and a filter can be tried there by reading the file with `kumbu.csv`).
 
 ## 3. Decisions and their reasons
 
@@ -112,7 +112,23 @@ filter run <name|path> <file> [--arg n=v]... [-o <path>]
 
 ### 5.3 Update from source
 
-The endpoint PR 544 adds (`POST /api/account/fetch-sources/fetch`) runs the source's `filter` with its `filter_args` on the body, between the fetch and the answer, and answers the filter's output (its `Kumbu-Content-Type` from the filter's `output` hint: `text/csv`, `application/json`, `text/plain`; else the site's). A table that updates from a source thereby gets the thinned data. The web app's dialog for a table's source shows the source's filter; choosing one there (a picker fed by `filter ls`) is the next step after PR 544, with its UX review.
+The endpoint PR 544 adds (`POST /api/account/fetch-sources/fetch`) runs the source's `filter` with its `filter_args` on the body, between the fetch and the answer, and answers the filter's output (its `Kumbu-Content-Type` from the filter's `output` hint: `text/csv`, `application/json`, `text/plain`; else the site's). A table that updates from a source thereby gets the thinned data. The web app's dialog for a table's source shows the source's filter and lets a new source name one (§5.4).
+
+### 5.4 The filter in the source dialog
+
+The table editor's *From a source…* (and the editor toolbar's *Table from the web*, which opens the same dialog) offers a filter for a new source: the maintainer asked for the filter script on the curl button as well (2026-12-07). Before building it, a UX review of the dialog; its findings and what was decided, each with its reason, for the maintainer to check on staging:
+
+| # | Finding | Decision | Reason |
+|---|---|---|---|
+| U1 | Where does the choice live: on the table, or on the source? | **On the source note**: the dialog writes `filter:` and `filter_args:` into the new source's front matter. | One truth: an agent's `curl` of the source and every table that updates from it thin the data the same way. A per-table filter would make the same source answer differently in two places. |
+| U2 | How is a filter chosen? | **An optional select, *Filter*, under the URL**: *None* first, then *Built in* (by name) and *In this vault* (by path), as `<optgroup>`s. | A vault has a handful of filters, not hundreds; a native select is accessible, keyboard-friendly and the phone's own picker. |
+| U3 | How does a person know what a filter does? | **The chosen filter's `description` shows under the select**, tied to it by `aria-describedby`. | Skill-like discovery (§3, 3) for people as for agents: choose by what it does and when to use it, not by a name. |
+| U4 | How are its parameters given? | **One field per declared parameter**, typed as the queries' parameters are: number (decimal keyboard), checkbox, date, date and time, options as a select, else text. The name is the label, the `description` the hint, the `default` the placeholder; a required one is marked. Only values given are written to `filter_args`. | The header's schema already says everything a form needs; leaving defaults out keeps the note short and lets it follow a changed default. |
+| U5 | What happens on a typo? | **Checked before the note is written**: a required parameter left empty or a number that isn't one is said at once, and nothing is written. The server binds the values again on every run. | No half-made source note to clean up; the server stays the authority (§3, 4). |
+| U6 | Can an existing source's filter be changed here? | **No: the list shows each source's filter beside its host**, and a change is made in the source note. | Changing a source changes its version, so a source another member wrote would need confirming again (ADR 0060); the dialog stays *pick or make*. |
+| U7 | How is the filter named in the note? | **A built-in by its name, a vault filter by its path.** | A built-in's name means the same everywhere (§3, 7); a vault filter's file name could later match a second file and become ambiguous. |
+| U8 | What if the server runs no filters? | **No select at all** (the session's `filtersEnabled`). | A choice that can only fail is no choice. |
+| U9 | A vault filter with problems? | **Listed, but not selectable, marked *can't run*.** | It shows the file is found and needs fixing, without making a source that can't run. |
 
 ## 6. Built-in filters
 

@@ -11,6 +11,9 @@ import type { MenuItem } from "../components/Menu";
 /** Whether the server fetches from the web (`Kumbu:Curl:Enabled`): off, nobody is offered "May fetch from the web". */
 export const useCurlEnabled = (): boolean => useQuery({ ...sessionQuery, select: (s) => s.curlEnabled === true }).data === true;
 
+/** Whether the server runs import filters (`Kumbu:Filters:Enabled`): off, a new source is offered none. */
+export const useFiltersEnabled = (): boolean => useQuery({ ...sessionQuery, select: (s) => s.filtersEnabled === true }).data === true;
+
 /** "May fetch from the web" as a switch, with its hint while it is on (named sources and curl design §3.4). */
 export function FetchSwitch({ checked, disabled, onChange }: { checked: boolean; disabled?: boolean; onChange(checked: boolean): void }) {
   const { t } = useTranslation();

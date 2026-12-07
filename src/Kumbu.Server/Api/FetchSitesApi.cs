@@ -61,8 +61,18 @@ public sealed record SourceConfirmationView(
     bool Confirmed, string? Bound = null);
 
 /// <summary>A named source as the table's picker lists it, as <c>curl ls</c> does: its <c>path</c>, the <c>host</c> it
-/// fetches from (none without a URL the server would fetch), its <c>format</c> hint and its <c>problems</c>.</summary>
-public sealed record FetchSourceListed(string Path, string? Host, string? Format, IReadOnlyList<string> Problems);
+/// fetches from (none without a URL the server would fetch), its <c>format</c> hint, its <c>problems</c>,
+/// and the <c>filter</c> it runs as its note names it (import filters spec §5.4).</summary>
+public sealed record FetchSourceListed(string Path, string? Host, string? Format, IReadOnlyList<string> Problems, string? Filter = null);
+
+/// <summary>A parameter of a filter, for the source dialog's fields (import filters spec §5.4): its <c>type</c> as the
+/// queries' schema names it, its <c>default</c> as text, and the <c>options</c>, <c>min</c> and <c>max</c> it allows.</summary>
+public sealed record FilterParamView(
+    string Name, string Type, bool Required, string? Default, string? Description, IReadOnlyList<string> Options, double? Min, double? Max);
+
+/// <summary>A filter the source dialog offers: a built-in's <c>name</c>, or a vault filter's path as <c>name</c> with
+/// <c>builtin</c> false; what its header says, and its <c>problems</c> (empty when it can run).</summary>
+public sealed record FilterListedView(string Name, bool Builtin, string? Description, IReadOnlyList<FilterParamView> Params, IReadOnlyList<string> Problems);
 
 /// <summary>A fetch of a source for a table (update tables from source design §4): the source's <c>path</c>, the
 /// <c>version</c> the person saw, and the table's parameter values as <c>name=value</c>.</summary>
@@ -95,6 +105,7 @@ public static class FetchSitesApi
         // A confirmation spends her keys on another member's URL: as a site, it wants the password window.
         sites.MapPost("/fetch-sources/confirm", ConfirmAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403, 404, 409);
         sites.MapGet("/fetch-sources/list", ListSourcesAsync).Errors(400, 401, 403, 404);
+        sites.MapGet("/filters", ListFiltersAsync).Errors(400, 401, 403, 404);
         sites.MapPost("/fetch-sources/fetch", FetchSourceAsync)
             .Produces(StatusCodes.Status200OK, typeof(byte[]), "application/octet-stream")
             .Errors(400, 401, 403, 404, 409, 429, 502);
@@ -149,7 +160,24 @@ public static class FetchSitesApi
         if (!VaultPath.TryParse("/" + vault, out var scope) || scope.Vault is null || scope.Vault != vault) throw ApiErrors.BadRequest("Give the vault's name.");
         var listed = await new Sources(notes).ListAsync(scope, ct);
         return TypedResults.Ok<IReadOnlyList<FetchSourceListed>>([.. listed.Select(s => new FetchSourceListed(
-            s.Path.Value, CurlCommand.Shape(s.Source) is { Scheme: "https", UserInfo: "" } u ? u.Authority : null, s.Source.Format, s.Source.Problems))]);
+            s.Path.Value, CurlCommand.Shape(s.Source) is { Scheme: "https", UserInfo: "" } u ? u.Authority : null, s.Source.Format, s.Source.Problems, s.Source.Filter))]);
+    }
+
+    /// <summary>
+    /// The filters a source of the vault may name (import filters spec §5.4): the built-ins, then the vault's own. 404 where
+    /// the server runs no filters, so the dialog offers none.
+    /// </summary>
+    private static async Task<Ok<IReadOnlyList<FilterListedView>>> ListFiltersAsync(string vault, INoteStore notes, HttpContext http, CancellationToken ct)
+    {
+        if (http.RequestServices.GetService<IFilterRunner>() is null) throw ApiErrors.NotFound("Filters are switched off on this server.");
+        if (!VaultPath.TryParse("/" + vault, out var scope) || scope.Vault is null || scope.Vault != vault) throw ApiErrors.BadRequest("Give the vault's name.");
+        var listed = await new Kumbu.Core.Filters.Filters(notes, "filter").ListAsync(scope, ct);
+        return TypedResults.Ok<IReadOnlyList<FilterListedView>>([.. listed.Select(f => new FilterListedView(
+            f.Name, f.IsBuiltin, f.Script.Description,
+            [.. f.Script.Params.Select(p => new FilterParamView(
+                p.Name, Kumbu.Core.Queries.Query.Name(p.Type), p.Required, p.Default is null ? null : Kumbu.Core.Queries.Evaluator.Display(p.Default),
+                p.Description, p.Options, p.Min, p.Max))],
+            f.Script.Problems))]);
     }
 
     /// <summary>
