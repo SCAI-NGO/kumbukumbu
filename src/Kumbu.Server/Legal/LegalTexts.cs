@@ -52,7 +52,7 @@ public sealed class LegalTexts(IOptions<KumbuOptions> options)
     }
 
     /// <summary>
-    /// Fills in the shipped statement: <c>{{contact}}</c> and <c>{{activityDays}}</c>, and keeps a section between
+    /// Fills in the shipped statement: <c>{{contact}}</c>, <c>{{activityDays}}</c> and <c>{{accessRequestDays}}</c>, and keeps a section between
     /// <c>&lt;!-- if:feature --&gt;</c> and <c>&lt;!-- end --&gt;</c> (each on a line of its own) only where the feature is on.
     /// </summary>
     internal static string Render(string template, KumbuOptions options)
@@ -64,8 +64,7 @@ public sealed class LegalTexts(IOptions<KumbuOptions> options)
             ["marketplaces"] = options.Skills.Marketplaces.Enabled,
             ["publish"] = options.Publish.Enabled,
             ["python"] = options.Python.Enabled,
-            // The request-access form's section; its pull request sets this, and fills in {{accessRequestDays}}.
-            ["accessrequests"] = false,
+            ["accessrequests"] = options.AccessRequests.Enabled,
             ["contact"] = !string.IsNullOrWhiteSpace(options.Privacy.Contact),
             ["nocontact"] = string.IsNullOrWhiteSpace(options.Privacy.Contact),
         };
@@ -89,6 +88,7 @@ public sealed class LegalTexts(IOptions<KumbuOptions> options)
         return text.ToString()
             .Replace("{{contact}}", options.Privacy.Contact?.Trim() ?? "", StringComparison.Ordinal)
             .Replace("{{activityDays}}", options.Activity.Days.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("{{accessRequestDays}}", options.AccessRequests.Days.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
             .Trim();
     }
 

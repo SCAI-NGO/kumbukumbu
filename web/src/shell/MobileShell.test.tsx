@@ -576,10 +576,11 @@ describe("the shell", () => {
     await openDrawer();
     await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/signin"));
-    // The sign-in page's imprint and privacy statement are no one's session: they may be asked for again.
-    await waitFor(() => expect(queryClient.getQueryCache().getAll().filter((q) => q.queryKey[0] !== "legal")).toEqual([]));
+    // The sign-in page's imprint and privacy statement, and whether the server takes access requests, are no one's
+    // session: they may be asked for again.
+    await waitFor(() => expect(queryClient.getQueryCache().getAll().filter((q) => q.queryKey[0] !== "legal" && q.queryKey[0] !== "access-requests")).toEqual([]));
     // Nothing asks for the session again on the way out: the shell, shown again for it, would open the note again.
-    const calls = fetch.mock.calls.map(([r]) => `${r.method} ${new URL(r.url).pathname}`).filter((c) => c !== "GET /api/legal");
+    const calls = fetch.mock.calls.map(([r]) => `${r.method} ${new URL(r.url).pathname}`).filter((c) => c !== "GET /api/legal" && c !== "GET /api/access-requests");
     expect(calls.slice(calls.indexOf("DELETE /api/session"))).toEqual(["DELETE /api/session"]);
     expect(useEditor.getState().recentPaths).toEqual([]);
     expect(useSession.getState().user).toBeNull();

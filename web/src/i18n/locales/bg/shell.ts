@@ -105,6 +105,8 @@ export default {
   account: {
     label: "Акаунт",
     whatsOn: "Предстоящо",
+    accessRequests_one: "{{n}} отворена заявка за достъп",
+    accessRequests_other: "{{n}} отворени заявки за достъп",
     recent: "Последни промени",
     me: "Аз…",
     settings: "Настройки…",

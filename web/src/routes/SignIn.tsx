@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -40,6 +40,8 @@ export default function SignIn() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(false);
+  // Whether strangers may ask for an account here (KUMBU_ALLOW_ACCESS_REQUEST); while it is unknown, no link.
+  const accessRequests = useQuery({ queryKey: ["access-requests"], queryFn: () => call(api.GET("/api/access-requests")), retry: false });
 
   // After a sign-out, nothing of the session stays cached. Cleared here, once the signed-in pages are gone: cleared
   // while they were still shown, they would ask again (for the session too) before the way here was in.
@@ -150,6 +152,14 @@ export default function SignIn() {
       <Link to="/forgot" className="flex min-h-11 items-center self-start text-accent-text underline-offset-4 hover:underline">
         {t("routes.signIn.forgot")}
       </Link>
+      {accessRequests.data?.enabled && !away && (
+        <p className="text-text-body">
+          {t("routes.signIn.noAccount")}{" "}
+          <Link to="/request-access" className="text-accent-text underline-offset-4 hover:underline">
+            {t("routes.signIn.requestAccess")}
+          </Link>
+        </p>
+      )}
       <LegalLinks />
     </AuthScreen>
   );

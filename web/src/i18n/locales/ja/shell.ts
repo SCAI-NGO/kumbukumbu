@@ -105,6 +105,8 @@ export default {
   account: {
     label: "アカウント",
     whatsOn: "予定",
+    accessRequests_one: "未対応のアクセスリクエスト {{n}} 件",
+    accessRequests_other: "未対応のアクセスリクエスト {{n}} 件",
     recent: "最近の変更",
     me: "自分…",
     settings: "設定…",

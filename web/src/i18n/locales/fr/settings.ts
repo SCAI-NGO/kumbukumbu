@@ -21,7 +21,7 @@ export default {
   later: "Plus tard",
   currentPassword: "Mot de passe actuel",
   account: { signIn: "Connexion", keys: "Clés", privacy: "Confidentialité", data: "Données" },
-  admin: { users: "Utilisateurs", invitations: "Invitations", server: "Serveur" },
+  admin: { users: "Utilisateurs", invitations: "Invitations", accessRequests: "Demandes d’accès", accessRequestsCount: "Demandes d’accès ({{n}})", server: "Serveur" },
   external: { semanticSearch: "Recherche sémantique", webFetching: "Récupération web", none: "Ce serveur ne propose aucun service externe." },
   editor: {
     title: "Modifications faites ailleurs",

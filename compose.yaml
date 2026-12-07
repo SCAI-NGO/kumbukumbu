@@ -114,6 +114,10 @@ services:
       Kumbu__Quota__Default: ${KUMBU_QUOTA_DEFAULT:-}
       # Days of write counts the activity chart keeps and shows; older ones are deleted.
       Kumbu__Activity__Days: ${KUMBU_ACTIVITY_DAYS:-90}
+      # Access requests from the sign-in page (name and e-mail address), answered by an admin with an invitation.
+      Kumbu__AccessRequests__Enabled: ${KUMBU_ALLOW_ACCESS_REQUEST:-false}
+      # Days an unanswered request is kept before it is deleted; an answered one is deleted at once.
+      Kumbu__AccessRequests__Days: ${KUMBU_ACCESS_REQUEST_DAYS:-30}
       # Skill marketplaces on GitHub. Off, the Marketplaces tab is hidden and nothing is fetched; installed copies stay.
       Kumbu__Skills__Marketplaces__Enabled: ${KUMBU_SKILLS_MARKETPLACES:-true}
       # Optional GitHub token, for more than 60 requests an hour (sent to api.github.com only). Kumbu__Skills__GitHubTokenFile

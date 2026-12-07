@@ -397,6 +397,16 @@ public sealed class AccountLimits : IDisposable
     /// </summary>
     public const int EmbeddingsKeyChecksPerUser = 5;
 
+    /// <summary>
+    /// Access requests from the sign-in page, an hour per address and per network (access requests design §3): a person
+    /// asks once, maybe again after a typo; a script on one network gets 20 an hour, which the proof of work makes cost
+    /// a second or two each. No server-wide count, which would let anyone hold off everyone's requests:
+    /// <see cref="Accounts.AccessRequests.MaxOpen"/> bounds what many networks together can leave.
+    /// </summary>
+    public const int AccessRequestsPerAddress = 5;
+
+    public const int AccessRequestsPerNetwork = 20;
+
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
 
     /// <summary>No username is longer; a longer one only needs a partition, not a distinct one.</summary>
@@ -420,6 +430,8 @@ public sealed class AccountLimits : IDisposable
     private readonly PartitionedRateLimiter<string> _aliasRenameByUser;
     private readonly PartitionedRateLimiter<string> _gitHubFetchByUser = Limiter(GitHubFetchesPerUser);
     private readonly PartitionedRateLimiter<string> _embeddingsKeyCheckByUser = Limiter(EmbeddingsKeyChecksPerUser);
+    private readonly PartitionedRateLimiter<string> _accessRequestByAddress = Limiter(AccessRequestsPerAddress, TimeSpan.FromHours(1));
+    private readonly PartitionedRateLimiter<string> _accessRequestByNetwork = Limiter(AccessRequestsPerNetwork, TimeSpan.FromHours(1));
     private readonly PartitionedRateLimiter<string> _readerReadByAddress;
     private readonly PartitionedRateLimiter<string> _readerReadByNetwork;
     private readonly PartitionedRateLimiter<string> _readerReads;
@@ -506,6 +518,10 @@ public sealed class AccountLimits : IDisposable
     /// <summary>A check of a TensorX key the user typed, counted per user across her sessions.</summary>
     public TimeSpan? EmbeddingsKeyCheck(string userId) => Take(_embeddingsKeyCheckByUser, userId);
 
+    /// <summary>An access request: the address is asked first, so one over its own limit uses up nothing of its network's.</summary>
+    public TimeSpan? AccessRequest(HttpContext context) =>
+        Take(_accessRequestByAddress, Address(context)) ?? Take(_accessRequestByNetwork, Network(context));
+
     public const string HistoryScansRefused = "Too many searches of earlier versions or reads of activity; try again in a minute.";
 
     /// <summary>
@@ -577,11 +593,13 @@ public sealed class AccountLimits : IDisposable
         return lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter) ? retryAfter : Window;
     }
 
-    private static PartitionedRateLimiter<string> Limiter(int permits) => PartitionedRateLimiter.Create<string, string>(key =>
+    private static PartitionedRateLimiter<string> Limiter(int permits) => Limiter(permits, Window);
+
+    private static PartitionedRateLimiter<string> Limiter(int permits, TimeSpan window) => PartitionedRateLimiter.Create<string, string>(key =>
         RateLimitPartition.GetSlidingWindowLimiter(key, _ => new SlidingWindowRateLimiterOptions
         {
             PermitLimit = permits,
-            Window = Window,
+            Window = window,
             SegmentsPerWindow = 6,
             QueueLimit = 0,
             AutoReplenishment = true,
@@ -590,6 +608,8 @@ public sealed class AccountLimits : IDisposable
     public void Dispose()
     {
         _signInByUsername.Dispose();
+        _accessRequestByAddress.Dispose();
+        _accessRequestByNetwork.Dispose();
         _signInByAddress.Dispose();
         _passwordCheckByUsername.Dispose();
         _pinCheckByUser.Dispose();

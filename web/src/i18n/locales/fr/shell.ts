@@ -109,6 +109,9 @@ export default {
   account: {
     label: "Compte",
     whatsOn: "Au programme",
+    accessRequests_one: "{{n}} demande d’accès en attente",
+    accessRequests_many: "{{n}} demandes d’accès en attente",
+    accessRequests_other: "{{n}} demandes d’accès en attente",
     recent: "Modifications récentes",
     me: "Moi…",
     settings: "Réglages…",
