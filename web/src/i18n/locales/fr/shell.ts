@@ -242,6 +242,11 @@ export default {
     notices: "Avis",
     dismissThis: "Masquer : {{text}}",
   },
+  paste: {
+    copied: "« {{name}} » copié. Collez-le depuis le menu ⋯ d’un dossier ou d’un coffre.",
+    here: "Coller « {{name}} » ici",
+    pasted: "Collé sous le nom « {{name}} ».",
+  },
   move: {
     topLevel: "{{vault}} (premier niveau)",
     badName: "Un nom ne peut pas être vide ni contenir « / ».",
@@ -265,6 +270,8 @@ export default {
       file: "Les liens vers ce fichier dans les notes sont mis à jour vers le nouvel emplacement et continuent de fonctionner. Il reste dans ce coffre.",
       image: "Les liens vers cette image dans les notes sont mis à jour vers le nouvel emplacement et continuent de fonctionner. Elle reste dans ce coffre.",
     },
+    vault: "Coffre",
+    across: "Dans un autre coffre, les liens de {{vault}} ne peuvent pas le suivre et ne mènent plus nulle part. Les images et fichiers intégrés sont copiés avec lui ; l’original, avec son historique, va dans la corbeille de {{vault}}.",
     submit: "Déplacer",
   },
   member: {

@@ -181,6 +181,11 @@ public sealed record ConflictView(string Error, CurrentNoteView Current);
 /// folder found there is a 409 (the web app's restore from the archive, which checked the place was free).</summary>
 public sealed record MoveRequest(string From, string To, bool KeepLinks = false, bool Exact = false);
 
+/// <summary>A copy (ADR 0101): <c>from</c> a note, attachment or folder (ending in '/'), <c>to</c> a path, or a folder to
+/// copy into (ending in '/'); also in another vault. <c>freeName</c>: where the name is taken, the first free
+/// "Copy of" name instead of a 409 (Paste in the tree).</summary>
+public sealed record CopyRequest(string From, string To, bool FreeName = false);
+
 /// <summary><c>path</c> and <c>version</c> of the moved note or attachment; null for a folder move.</summary>
 public sealed record MovedView(string Message, string? Path, string? Version);
 
@@ -279,7 +284,8 @@ public static class NoteApi
         api.MapPut("/notes/{vault}/{**path}", WriteAsync).WithMetadata(LateSaveMetadata.Instance).AddEndpointFilter(LateSave.Filter).AddEndpointFilter(SyncApi.VaultIdFilter)
             .Errors(400, 401, 403, 404, 413, 503, 507);
         api.MapDelete("/notes/{vault}/{**path}", DeleteAsync).AddEndpointFilter(SyncApi.VaultIdFilter).Errors(400, 401, 403, 404, 409, 503);
-        api.MapPost("/move", MoveAsync).AddEndpointFilter(SyncApi.VaultIdFilter).Errors(400, 401, 403, 404, 409, 503);
+        api.MapPost("/move", MoveAsync).AddEndpointFilter(SyncApi.VaultIdFilter).Errors(400, 401, 403, 404, 409, 503, 507);
+        api.MapPost("/copy", CopyAsync).Errors(400, 401, 403, 404, 409, 503, 507);
         api.MapPost("/folders/trash", TrashFolderAsync).WithMetadata(SessionOnlyMetadata.Instance).Errors(400, 401, 403, 404, 409, 503);
 
         api.MapGet("/links/{vault}/{**path}", LinksAsync).Errors(400, 401, 404, 503);
@@ -787,24 +793,64 @@ public static class NoteApi
         throw new ApiException(StatusCodes.Status409Conflict, result.Output);
     }
 
-    private static async Task<Ok<MovedView>> MoveAsync(MoveRequest body, RequestCaller caller, INoteStore store, NoteMover mover, CancellationToken ct)
+    /// <summary>The two paths of a move or a copy, checked as every path from a client is.</summary>
+    private static (VaultPath Source, VaultPath Target) Paths(string from, string to)
     {
-        if (!VaultPath.TryParse(body.From, out var source) || source.Segments.Count < 2)
+        if (!VaultPath.TryParse(from, out var source) || source.Segments.Count < 2)
         {
             throw ApiErrors.BadRequest("'from' is the path of a note or folder in a vault, e.g. /Work/plan.md or /Work/projects/.");
         }
 
-        if (!VaultPath.TryParse(body.To, out var target) || target.IsRoot) throw ApiErrors.BadRequest("'to' is a path in the vault, e.g. /Work/archive/plan.md.");
-        if (body.From.Contains('\\') || body.To.Contains('\\')) throw ApiErrors.BadRequest("Paths separate folders with '/', not '\\'.");
+        if (!VaultPath.TryParse(to, out var target) || target.IsRoot) throw ApiErrors.BadRequest("'to' is a path in a vault, e.g. /Work/archive/plan.md.");
+        if (from.Contains('\\') || to.Contains('\\')) throw ApiErrors.BadRequest("Paths separate folders with '/', not '\\'.");
         // As in URL paths: a path names one place exactly, never one reached by stepping up.
-        if (new[] { body.From, body.To }.SelectMany(p => p.Split('/')).Any(seg => seg is "." or ".."))
+        if (new[] { from, to }.SelectMany(p => p.Split('/')).Any(seg => seg is "." or ".."))
         {
             throw ApiErrors.BadRequest("Paths may not contain '.' or '..' segments.");
         }
 
+        return (source, target);
+    }
+
+    /// <summary>A copy, or a move into another vault, as <c>cp</c> and <c>mv</c> make them (ADR 0101).</summary>
+    private static async Task<Ok<MovedView>> CopyAsync(CopyRequest body, INoteStore store, TreeWriter trees, CancellationToken ct)
+    {
+        var (source, target) = Paths(body.From, body.To);
+        await RequireVaultAsync(store, source, ct);
+        await RequireVaultAsync(store, target, ct);
+        return await CopyOrMoveAsync(store, trees, source, body.From.EndsWith('/'), target, body.To.EndsWith('/'), body.FreeName, exact: false, move: false, ct);
+    }
+
+    private static async Task<Ok<MovedView>> CopyOrMoveAsync(
+        INoteStore store, TreeWriter trees, VaultPath source, bool sourceIsFolder, VaultPath target, bool targetIsFolder, bool freeName, bool exact, bool move, CancellationToken ct)
+    {
+        var command = move ? "mv" : "cp";
+        if (await Cp.SourceProblemAsync(store, command, source, sourceIsFolder, ct) is { } problem)
+        {
+            throw problem.Kind == ShellErrorKind.NotFound ? await MissingAsync(store, source, ct) : ApiErrors.BadRequest(problem.Output);
+        }
+
+        // Exact: the client chose the whole path, so the copy goes there or nowhere, never into a folder found there.
+        var to = exact ? target : await CopyTarget.ResolveAsync(store, source, sourceIsFolder, target, targetIsFolder, freeName, ct);
+        var change = move ? await trees.MoveAcrossAsync(source, to, ct)
+            : to.Vault == source.Vault ? await trees.CopyAsync(source, to, deep: true, overwrite: false, ct)
+            : await trees.CopyAcrossAsync(source, to, ct);
+        var result = change.Result;
+        if (result.Code is not null) throw Refused(result);
+        if (result.IsError) throw result.Kind == ShellErrorKind.Invalid ? ApiErrors.BadRequest(result.Output) : new ApiException(StatusCodes.Status409Conflict, result.Output);
+        return TypedResults.Ok(new MovedView(result.Output, to.Value, result.Version?.Token));
+    }
+
+    private static async Task<Ok<MovedView>> MoveAsync(MoveRequest body, RequestCaller caller, INoteStore store, NoteMover mover, TreeWriter trees, CancellationToken ct)
+    {
+        var (source, target) = Paths(body.From, body.To);
         await RequireVaultAsync(store, source, ct);
         Refuse(caller, "mv", source);
-        if (target.Vault != source.Vault) throw ApiErrors.BadRequest($"Notes can't move between vaults ({source.Vault} → {target.Vault}).");
+        if (target.Vault != source.Vault)
+        {
+            await RequireVaultAsync(store, target, ct);
+            return await CopyOrMoveAsync(store, trees, source, body.From.EndsWith('/'), target, body.To.EndsWith('/'), freeName: false, body.Exact, move: true, ct);
+        }
 
         // The trailing '/' says "the folder", as in mv: a mistyped note name never moves a folder.
         var folder = body.From.EndsWith('/');

@@ -2,24 +2,28 @@
 using Kumbu.Core.Attachments;
 using Kumbu.Core.Paths;
 using Kumbu.Core.Sh;
+using Kumbu.Core.Skills;
 
 namespace Kumbu.Core.Notes;
 
-/// <summary>What a <see cref="TreeWriter"/> did: its result, and the notes that went to the trash, as they were.</summary>
+/// <summary>What a <see cref="TreeWriter"/> did: its result, the notes that went to the trash, as they were, and for a
+/// copy the paths it created.</summary>
 public sealed record TreeChange(ShellResult Result, IReadOnlyList<StoredNote> Trashed)
 {
     public static TreeChange Failed(ShellResult result) => new(result, []);
+
+    public IReadOnlyList<VaultPath> Created { get; init; } = [];
 }
 
 /// <summary>
 /// Removes and copies a note, an attachment, or a folder with everything below it, each in one batch: all or nothing,
 /// with one changeset and one removal time for everything it trashes (WebDAV's <c>DELETE</c> and <c>COPY</c>, WebDAV
-/// design §3.5; <c>sh</c> has neither <c>rm -r</c> nor <c>cp</c>). A copy rewrites no link: it is the source's content
-/// at another path. The rules are <see cref="NoteWriter"/>'s and <see cref="NoteMover"/>'s: the caller's rights on every
+/// design §3.5; <c>sh cp</c>; <c>sh</c> has no <c>rm -r</c>). A copy within a vault rewrites no link: it is the source's
+/// content at another path. A copy into another vault, and a move there, are <see cref="CopyAcrossAsync"/>'s (ADR 0101). The rules are <see cref="NoteWriter"/>'s and <see cref="NoteMover"/>'s: the caller's rights on every
 /// path written, structural files below a folder included, the names a note or an attachment may have, a damaged path.
 /// A published note in what the batch trashes is the store's to refuse (<see cref="Publishing.PublishedNoteException"/>).
 /// </summary>
-public sealed class TreeWriter(INoteStore store, TimeProvider time, ICaller caller)
+public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICaller caller)
 {
     private const string Rm = "rm";
     private const string Cp = "cp";
@@ -57,17 +61,16 @@ public sealed class TreeWriter(INoteStore store, TimeProvider time, ICaller call
     /// goes to the trash in the same batch if <paramref name="overwrite"/>, and is a conflict otherwise. Every check runs
     /// before anything is written.
     /// </summary>
-    public async Task<TreeChange> CopyAsync(VaultPath source, VaultPath target, bool deep, bool overwrite, CancellationToken ct)
-    {
-        if (source.Segments.Count < 2 || target.Segments.Count < 2) return Fail(ShellErrorKind.Invalid, $"{Cp}: a vault can't be copied, nor copied onto");
-        if (target.Vault != source.Vault)
-        {
-            return Fail(ShellErrorKind.Invalid, $"{Cp}: notes can't be copied between vaults ({source.Vault} → {target.Vault}); a vault is its own space");
-        }
+    public Task<TreeChange> CopyAsync(VaultPath source, VaultPath target, bool deep, bool overwrite, CancellationToken ct) =>
+        CopyAsync(source, target, deep, overwrite, Cp, bring: false, ct);
 
+    private async Task<TreeChange> CopyAsync(VaultPath source, VaultPath target, bool deep, bool overwrite, string command, bool bring, CancellationToken ct)
+    {
+        if (source.Segments.Count < 2 || target.Segments.Count < 2) return Fail(ShellErrorKind.Invalid, $"{command}: a vault can't be copied, nor copied onto");
+        var across = target.Vault != source.Vault;
         if (target == source || Below(target, source) || Below(source, target))
         {
-            return Fail(ShellErrorKind.Invalid, $"{Cp}: {source.Value} can't be copied onto itself, into itself or onto a folder it is in");
+            return Fail(ShellErrorKind.Invalid, $"{command}: {source.Value} can't be copied onto itself, into itself or onto a folder it is in");
         }
 
         // What is copied, by its path at the target: a note, an attachment, or what a folder holds.
@@ -80,13 +83,13 @@ public sealed class TreeWriter(INoteStore store, TimeProvider time, ICaller call
         {
             var below = await store.ListNotesUnderAsync(source, ct);
             var attachments = await StoreAttachments.UnderAsync(store, source, ct);
-            if (below.Count == 0 && attachments.Count == 0) return Fail(ShellErrorKind.NotFound, $"{Cp}: {source.Value}: No such file or directory");
+            if (below.Count == 0 && attachments.Count == 0) return Fail(ShellErrorKind.NotFound, $"{command}: {source.Value}: No such file or directory");
             folder = true;
             if (deep)
             {
                 foreach (var path in below)
                 {
-                    if (await store.GetAsync(path, ct) is not { } each) return Changed(path);
+                    if (await store.GetAsync(path, ct) is not { } each) return Changed(path, command);
                     notes.Add((each, Rebase(path, source, target)));
                 }
 
@@ -94,29 +97,29 @@ public sealed class TreeWriter(INoteStore store, TimeProvider time, ICaller call
             }
         }
 
-        if (store is not IAttachmentStore && (files.Count > 0 || folder)) return Fail(ShellErrorKind.Invalid, $"{Cp}: this store keeps no attachments");
+        if (store is not IAttachmentStore && (files.Count > 0 || folder)) return Fail(ShellErrorKind.Invalid, $"{command}: this store keeps no attachments");
         foreach (var path in notes.Select(n => n.To).Concat(files.Select(f => f.To)).Append(target))
         {
-            if (caller.Refuse(Cp, path) is { } refused) return TreeChange.Failed(refused);
+            if (caller.Refuse(command, path) is { } refused) return TreeChange.Failed(refused);
         }
 
         foreach (var (_, to) in notes)
         {
-            if (NoteNames.Problem(to) is { } problem) return Fail(ShellErrorKind.Invalid, $"{Cp}: {to.Value}: {problem}");
+            if (NoteNames.Problem(to) is { } problem) return Fail(ShellErrorKind.Invalid, $"{command}: {to.Value}: {problem}");
         }
 
         var skillsVault = await store.SkillsVaultAsync(ct);
         foreach (var (from, to) in files)
         {
             // Every file, as mv checks them: a folder copied into a skill's folder would make its SVGs text files.
-            if (AttachmentFormat.RenameProblem(from.Path, from.Current.MediaType, from.Current.Size, to, skillsVault) is { } renameProblem) return Fail(ShellErrorKind.Invalid, $"{Cp}: {to.Value}: {renameProblem}");
-            if (NoteNames.NameProblem(to) is { } problem) return Fail(ShellErrorKind.Invalid, $"{Cp}: {FolderMarker.Shown(to)}: {problem}");
+            if (AttachmentFormat.RenameProblem(from.Path, from.Current.MediaType, from.Current.Size, to, skillsVault) is { } renameProblem) return Fail(ShellErrorKind.Invalid, $"{command}: {to.Value}: {renameProblem}");
+            if (NoteNames.NameProblem(to) is { } problem) return Fail(ShellErrorKind.Invalid, $"{command}: {FolderMarker.Shown(to)}: {problem}");
         }
 
-        if (folder && NoteNames.NameProblem(target) is { } folderProblem) return Fail(ShellErrorKind.Invalid, $"{Cp}: {target.Value}: {folderProblem}");
+        if (folder && NoteNames.NameProblem(target) is { } folderProblem) return Fail(ShellErrorKind.Invalid, $"{command}: {target.Value}: {folderProblem}");
         foreach (var path in notes.Select(n => n.To).Concat(files.Select(f => f.To)).Append(target))
         {
-            if (await store.IsDamagedAsync(path, ct)) return Fail(ShellErrorKind.Conflict, Damage.Message(Cp, path));
+            if (await store.IsDamagedAsync(path, ct)) return Fail(ShellErrorKind.Conflict, Damage.Message(command, path));
         }
 
         // A folder on the way may not be a note or an attachment.
@@ -124,8 +127,24 @@ public sealed class TreeWriter(INoteStore store, TimeProvider time, ICaller call
         {
             if (await store.GetAsync(dir, ct) is not null || await StoreAttachments.GetAsync(store, dir, ct) is not null)
             {
-                return Fail(ShellErrorKind.Conflict, FileOrFolder.NotFolder(Cp, dir));
+                return Fail(ShellErrorKind.Conflict, FileOrFolder.NotFolder(command, dir));
             }
+        }
+
+        var contents = notes.ToDictionary(n => n.To, n => n.From.Content);
+        Across? plan = null;
+        if (across)
+        {
+            // Skills cross vaults only as the person's deliberate step on the Skills screen (skills design §5).
+            if (notes.Select(n => (n.From.Path, n.To)).Concat(files.Select(f => (f.From.Path, f.To))).Append((source, target))
+                .Any(p => SkillPaths.LocationOf(p.Item1, skillsVault) is not null || SkillPaths.LocationOf(p.Item2, skillsVault) is not null))
+            {
+                return Fail(ShellErrorKind.Invalid, $"{command}: skills go to another vault on the Skills screen (Copy to… or Move to…), not with {command}");
+            }
+
+            plan = await PlanAcrossAsync(notes, files, bring, ct);
+            if (plan.Changed is { } changed) return Changed(changed, command);
+            contents = plan.Contents;
         }
 
         var now = Now;
@@ -139,12 +158,24 @@ public sealed class TreeWriter(INoteStore store, TimeProvider time, ICaller call
         }
         else if (await ExistsAsync(target, ct))
         {
-            return Fail(ShellErrorKind.Conflict, $"{Cp}: {target.Value} already exists");
+            return Fail(ShellErrorKind.Conflict, $"{command}: {target.Value} already exists");
         }
 
-        batch.Creates.AddRange(notes.Select(n => new StoredNote(n.To, n.From.Content, 1, writer, now, [], Changeset: batch.Changeset, Ref: reference)));
-        // The same bytes in the same vault are the same blob: a copy of an attachment shares its source's.
-        batch.AttachmentCreates.AddRange(files.Select(f => new StoredAttachment(f.To, f.From.Current, 1, writer, now, [], batch.Changeset, reference)));
+        batch.Creates.AddRange(notes.Select(n => new StoredNote(n.To, contents[n.To], 1, writer, now, [], Changeset: batch.Changeset, Ref: reference)));
+        foreach (var (from, to) in plan is null ? files : [.. files, .. plan.Brought])
+        {
+            // The same bytes in the same vault are the same blob: a copy of an attachment shares its source's. Another
+            // vault seals them under its own key, so they are read and stored there anew.
+            var state = from.Current;
+            if (across)
+            {
+                if (await StoreAttachments.ReadBytesAsync(store, from.Path, from.Current, ct) is not { } bytes) return Changed(from.Path, command);
+                state = state with { BlobId = await ((IAttachmentStore)store).PutBlobAsync(vault, bytes, ct) };
+            }
+
+            batch.AttachmentCreates.Add(new StoredAttachment(to, state, 1, writer, now, [], batch.Changeset, reference));
+        }
+
         if (folder && !deep)
         {
             var marker = FolderMarker.In(target);
@@ -152,11 +183,15 @@ public sealed class TreeWriter(INoteStore store, TimeProvider time, ICaller call
                 marker, FolderMarker.State(await ((IAttachmentStore)store).PutBlobAsync(vault, ReadOnlyMemory<byte>.Empty, ct)), 1, writer, now, [], batch.Changeset, reference));
         }
 
-        if ((await CommitAsync(batch, target, ct)) is { } conflict) return Fail(ShellErrorKind.Conflict, $"{Cp}: nothing was copied: {conflict.Value} changed or appeared meanwhile; try again");
+        if ((await CommitAsync(batch, target, ct)) is { } conflict) return Fail(ShellErrorKind.Conflict, $"{command}: nothing was copied: {conflict.Value} changed or appeared meanwhile; try again");
         var version = notes.Count + files.Count == 1 && !folder
             ? new NoteVersion(target.Value, notes.Count == 1 ? batch.Creates[0].Version : batch.AttachmentCreates[0].Version)
             : null;
-        return new TreeChange(ShellResult.Ok($"copied {source.Value} to {target.Value}") with { Version = version }, batch.Trashes);
+        var message = $"copied {source.Value} to {target.Value}" + (plan is null ? "" : plan.Sentence(source.Vault!));
+        return new TreeChange(ShellResult.Ok(message) with { Version = version }, batch.Trashes)
+        {
+            Created = [.. batch.Creates.Select(n => n.Path), .. batch.AttachmentCreates.Select(a => a.Path)],
+        };
     }
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
@@ -214,7 +249,7 @@ public sealed class TreeWriter(INoteStore store, TimeProvider time, ICaller call
         return result;
     }
 
-    private static TreeChange Changed(VaultPath path) => Fail(ShellErrorKind.Conflict, $"{Cp}: nothing was copied: {path.Value} changed meanwhile; try again");
+    private static TreeChange Changed(VaultPath path, string command = Cp) => Fail(ShellErrorKind.Conflict, $"{command}: nothing was copied: {path.Value} changed meanwhile; try again");
 
     private static TreeChange Fail(ShellErrorKind kind, string message) => TreeChange.Failed(ShellResult.Error(message) with { Kind = kind });
 }

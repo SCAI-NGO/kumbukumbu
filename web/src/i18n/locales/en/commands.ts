@@ -6,6 +6,7 @@ export default {
     upload: "Upload here…",
     photo: "Take photo",
     trash: "Move to trash",
+    paste: "Paste here",
   },
   note: {
     "open-beside": "Open beside",
@@ -33,6 +34,7 @@ export default {
     publish: "Publish…",
   },
   file: {
+    copy: "Copy",
     "copy-path": "Copy file path",
     rename: "Rename or move…",
     trash: "Move to trash",
