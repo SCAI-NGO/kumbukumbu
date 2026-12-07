@@ -22,6 +22,8 @@ export default {
     restart: "Riavvia",
     waitingBefore: "In attesa del blocco precedente…",
     loadingOnce: "Caricamento di Python (30 MB, una volta sola)…",
+    loadingPackage: "Caricamento di {{name}}…",
+    loadingPackageOnce: "Caricamento di {{name}} (14 MB, una volta sola)…",
     runningFor: "In esecuzione… {{seconds}} s",
     took: "{{seconds}} s",
   },
@@ -58,5 +60,17 @@ export default {
   },
   editor: {
     label: "Codice Python",
+  },
+  variables: {
+    label: "Variabili",
+    close: "Chiudi variabili",
+    notStarted: "Python non è ancora avviato per questa nota. Esegui un blocco e le sue variabili appariranno qui.",
+    none: "Ancora nessuna variabile.",
+    caption: "Variabili del Python della nota",
+    name: "Nome",
+    type: "Tipo",
+    shape: "Forma",
+    size: "Dimensione",
+    head: "Prime righe di {{name}}",
   },
 } satisfies Messages<typeof en>;

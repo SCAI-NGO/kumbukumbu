@@ -19,6 +19,8 @@ export default {
     restart: "Restart",
     waitingBefore: "Waiting for the block before…",
     loadingOnce: "Loading Python (30 MB, once)…",
+    loadingPackage: "Loading {{name}}…",
+    loadingPackageOnce: "Loading {{name}} (14 MB, once)…",
     runningFor: "Running… {{seconds}} s",
     took: "{{seconds}} s",
   },
@@ -54,5 +56,17 @@ export default {
   },
   editor: {
     label: "Python code",
+  },
+  variables: {
+    label: "Variables",
+    close: "Close variables",
+    notStarted: "Python hasn't started for this note. Run a block, and its variables show here.",
+    none: "No variables yet.",
+    caption: "Variables of the note's Python",
+    name: "Name",
+    type: "Type",
+    shape: "Shape",
+    size: "Size",
+    head: "First rows of {{name}}",
   },
 } as const;

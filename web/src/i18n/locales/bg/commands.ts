@@ -19,6 +19,7 @@ export default {
     history: "История на бележката…",
     blame: "Кой какво е писал",
     "run-python": "Изпълнение на всички Python блокове",
+    "python-variables": "Променливи на Python",
     present: "Започване на презентация…",
     print: "Печат или запазване като PDF…",
     "copy-wiki-link": "Копиране на уики връзка",
