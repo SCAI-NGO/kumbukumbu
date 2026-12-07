@@ -118,7 +118,7 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${id}-title`}
-        className="k-sheet fixed inset-x-0 bottom-0 z-40 flex max-h-[85dvh] flex-col overflow-y-auto rounded-t-[16px] border border-line bg-surface p-2 pb-[max(16px,env(safe-area-inset-bottom))] md:absolute md:inset-x-auto md:top-full md:left-0 md:mt-1 md:max-h-[min(70dvh,32rem)] md:w-80 md:max-w-[calc(100vw-2rem)] md:rounded-[12px] md:bg-surface-2 md:pb-2 md:shadow-lg"
+        className="k-sheet fixed inset-x-0 bottom-0 z-40 flex max-h-[85dvh] flex-col overflow-y-auto rounded-t-[16px] border border-line bg-surface p-2 pb-[max(16px,env(safe-area-inset-bottom))] md:absolute md:inset-x-auto md:top-full md:bottom-auto md:left-0 md:mt-1 md:max-h-[min(70dvh,32rem)] md:w-80 md:max-w-[calc(100vw-2rem)] md:rounded-[12px] md:bg-surface-2 md:pb-2 md:shadow-lg"
       >
         <h2 id={`${id}-title`} className="px-3 pt-2 pb-1 text-[1.25rem] font-bold text-text md:sr-only">
           {t("shell.topBar.vaults")}
