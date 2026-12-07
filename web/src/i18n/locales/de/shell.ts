@@ -440,6 +440,8 @@ export default {
     update: "Kopie aktualisieren",
     publishNotes: "{{notes}} veröffentlichen",
     publish: "Veröffentlichen",
+    auto: "Die Kopie automatisch aktualisieren",
+    autoHint: "Der Server aktualisiert die Kopie 2 Minuten nach der letzten Änderung, mit allem, was jemand mit Schreibrecht geschrieben hat. Neu verlinkte Notizen warten, bis du die Kopie selbst aktualisierst.",
   },
   archive: {
     restored: "{{name}} nach {{to}} wiederhergestellt.",

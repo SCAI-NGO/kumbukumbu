@@ -291,6 +291,9 @@ export default {
     bundledOlder_other: "Veröffentlichte Kopien sind älter als diese Notiz. {{times}}. Aktualisiere sie von <names/> aus.",
     withdraw: "Link zurückziehen? Wer ihn hat, kann die Notiz dann nicht mehr lesen.",
     keep: "Behalten",
+    auto: "Automatisch aktualisieren",
+    autoOn: "aktualisiert sich 2 Minuten nach der letzten Änderung",
+    autoHint: "Der Server aktualisiert die Kopie 2 Minuten nach der letzten Änderung, mit allem, was jemand mit Schreibrecht geschrieben hat. Neu verlinkte Notizen warten, bis du die Kopie selbst aktualisierst.",
   },
   tableView: {
     filterRows: "Zeilen filtern",

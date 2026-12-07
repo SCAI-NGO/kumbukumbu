@@ -1646,7 +1646,8 @@ public sealed class EncryptedNoteStore(
             apply();
             if (reservation is not null) _quota!.Commit(reservation);
             written = VaultCatalog.ContentsOf(vault, paths);
-            index?.Enqueue(vault, paths.Where(p => !p.IsAttachment || AttachmentFormat.IsPdf(p)));
+            index?.Written(vault, paths.Where(p => !p.IsAttachment || AttachmentFormat.IsPdf(p)));
+            catalog.RaiseWritten(vault, paths);
             await RecordAsync(vault, paths);
             // Sealed under the vault key, read and written again: under the gate, so no other write or re-keying meets it.
             if (counted is { Count: > 0 }) await catalog.Activity.RecordAsync(vault, counted, catalog.Now, CancellationToken.None);

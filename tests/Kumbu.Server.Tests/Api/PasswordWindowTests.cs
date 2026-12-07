@@ -121,6 +121,8 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         "POST /api/skills/shared",
         "POST /api/skills/shared/{id}/update",
         "PUT /api/account/embeddings-key",
+        "PUT /api/voice/key",
+        "PUT /api/admin/voice/users/{id}",
         "POST /api/account/fetch-sites",
         "PUT /api/account/fetch-sites/{id}",
         "PUT /api/account/fetch-sites/any-host",
@@ -223,6 +225,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["GET /api/publication-previews/{vault}/{**path}"] = Reading,
         ["POST /api/publications/{vault}/{**path}"] = "guarded inline: the password in the body, else the window (publish decision 9)",
         ["DELETE /api/publications/{vault}/{**path}"] = "withdrawing reduces what is out: never guarded",
+        ["PATCH /api/publications/{vault}/{**path}"] = "guarded inline: turning following on needs the window, turning it off reduces what goes out (ADR 0101)",
         ["PUT /api/unpublishable/{vault}/{**path}"] = "a mark reduces what can go out: never guarded",
         ["DELETE /api/unpublishable/{vault}/{**path}"] = "the owner's own mark, lifted in her session: it publishes nothing",
         ["PUT /api/keys/{id}/instructions"] = "how skills reach a key's instructions: a preference about a text, no right (skills spec §3.4)",
@@ -262,6 +265,13 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["PUT /api/account/mirror-slots/{id}/label"] = "renaming an offline copy in the device list: its key, token and vaults stay as they are",
         ["DELETE /api/account/mirror-slots/{id}"] = "removing this browser's own offline copy reduces what is out; another device's needs the password (the next route)",
         ["POST /api/account/mirror-slots/{id}/remove"] = OwnPassword,
+        ["GET /api/voice/"] = "reading: the voice offer and only the own key's last four characters, never the key (voice spec)",
+        ["POST /api/voice/token"] = "a dictation session of the caller's own, under her quota: it reads no vault and grants nothing (voice spec, decision 1)",
+        ["POST /api/voice/speech"] = "text the person's own browser sends to be read aloud, under her quota: it reads no vault and grants nothing (voice spec, decision 8)",
+        ["POST /api/voice/sample"] = "a fixed sample sentence: nothing of hers goes out, nothing is granted (voice spec, decision 6)",
+        ["GET /api/voice/voices"] = Reading,
+        ["DELETE /api/voice/key"] = "removing the own key reduces what goes out",
+        ["GET /api/admin/voice/"] = Reading,
     };
 
     [Fact]

@@ -10,9 +10,9 @@ import { isMac } from "../palette/usePaletteShortcut";
  * (⌘H hides the app there), gives them as `mac`. What it does is `shortcuts.does.<id>`. Only keys
  * that the common Western layouts (US, UK, German, French, Spanish, Italian, Nordic) type without AltGr: letters, digits,
  * F keys, arrows, and `.` (by its place: AZERTY's `:` key); not `` ` ``, `\`, `;` or brackets, which need AltGr or Shift
- * on some of them.
+ * on some of them. One of `voice` is listed only where voice is offered: until then nothing may hint at it (voice spec, decision 2).
  */
-export type Shortcut = { id: keyof typeof en.does; group: keyof typeof en.groups; keys: string[]; mac?: string[] };
+export type Shortcut = { id: keyof typeof en.does; group: keyof typeof en.groups; keys: string[]; mac?: string[]; voice?: true };
 
 export const shortcuts: Shortcut[] = [
   { id: "palette", group: "everywhere", keys: ["Mod", "P"] },
@@ -53,6 +53,7 @@ export const shortcuts: Shortcut[] = [
   { id: "code-block", group: "writeMode", keys: ["Mod", "Alt", "C"] },
   { id: "properties", group: "writeMode", keys: ["Mod", "Shift", "M"] },
   { id: "emoji", group: "writeMode", keys: ["Mod", "."] },
+  { id: "dictate", group: "writeMode", keys: ["Mod", "Shift", "D"], voice: true },
   { id: "clear", group: "writeMode", keys: ["Mod", "Shift", "Space"] },
   { id: "focus", group: "writeMode", keys: ["Mod", "Shift", "Enter"] },
   { id: "find", group: "writeMode", keys: ["Mod", "F"] },

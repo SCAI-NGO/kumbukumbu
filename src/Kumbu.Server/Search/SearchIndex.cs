@@ -49,12 +49,35 @@ public sealed class SearchIndex : BackgroundService
     private readonly CancellationTokenSource _stopping = new();
     private readonly SemaphoreSlim _warming = new(1, 1);
     private Task _warm = Task.CompletedTask;
+    // Written notes wait here for the writes after them (ADR 0102), then go to their route's queue.
+    private readonly Debouncer<(string Vault, VaultPath Path), UnlockedVault> _written;
+
+    /// <summary>How long a written note waits for more writes before it is queued (ADR 0102): writes come in bursts (an
+    /// editor saves within a second of each pause, an agent writes a note in several steps), and each embedding of a
+    /// note that is still being written is spent. <see cref="WriteCeiling"/> bounds it for a note written without pause.</summary>
+    public static readonly TimeSpan WriteQuiet = TimeSpan.FromSeconds(20);
+
+    /// <summary>The longest a written note waits before it is queued, however often it is written meanwhile.</summary>
+    public static readonly TimeSpan WriteCeiling = TimeSpan.FromMinutes(2);
 
     /// <param name="analyses">Where the text of PDFs is read from; without it, PDFs aren't indexed.</param>
     /// <param name="tokenizer">What bounds the chunks; without it, the fallback bound.</param>
-    public SearchIndex(VaultCatalog catalog, EmbeddingProviders providers, ILogger<SearchIndex> log, PdfAnalyses? analyses = null, ChunkTokenizer? tokenizer = null)
+    public SearchIndex(
+        VaultCatalog catalog, EmbeddingProviders providers, ILogger<SearchIndex> log, PdfAnalyses? analyses = null, ChunkTokenizer? tokenizer = null,
+        TimeProvider? time = null)
     {
         (_catalog, _providers, _log, _analyses, _tokenizer) = (catalog, providers, log, analyses, tokenizer);
+        _written = new(WriteQuiet, WriteCeiling, time ?? TimeProvider.System, (key, vault) =>
+        {
+            try
+            {
+                Enqueue(vault, [key.Path]);
+            }
+            catch (Exception e)
+            {
+                _log.LogError("Queueing a written note of vault {VaultId} failed: {Message}", key.Vault, e.Message);
+            }
+        });
         // A queue per provider: one that is down or still loading holds up its own vaults only.
         foreach (var provider in providers.All) Queue(provider);
         catalog.Unlocked += CatchUp;
@@ -69,13 +92,24 @@ public sealed class SearchIndex : BackgroundService
     /// <summary>Whether the bound is final; until then, a search by meaning is getting ready.</summary>
     public bool TokenizerSettled => _tokenizer?.Settled ?? true;
 
-    /// <summary>How many notes and PDFs wait to be indexed or are being indexed, in all vaults.</summary>
-    public int Queued => _queued.Count + Volatile.Read(ref _busy);
+    /// <summary>How many notes and PDFs wait to be indexed or are being indexed, in all vaults, those whose writes
+    /// are still settling included.</summary>
+    public int Queued => _queued.Count + Volatile.Read(ref _busy) + _written.Count;
 
     /// <summary>How many of the vault's notes and PDFs wait to be indexed by its provider now: while it is embedded
     /// anew, after a switch of model, the count of what is left (the one being indexed not counted).</summary>
     public int QueuedIn(UnlockedVault vault) =>
         _queuedPerVault.TryGetValue((_providers.RouteOf(vault), vault.Id), out var n) ? n : 0;
+
+    /// <summary>Notes and PDFs just written: each is queued once no write of it came for <see cref="WriteQuiet"/>, or
+    /// <see cref="WriteCeiling"/> after the first. A lock or restart meanwhile loses nothing: the next unlock catches up.</summary>
+    public void Written(UnlockedVault vault, IEnumerable<VaultPath> paths)
+    {
+        foreach (var path in paths) _written.Touch((vault.Id, path), vault);
+    }
+
+    /// <summary>Queues what waits for its writes to settle now (tests).</summary>
+    internal void Settle() => _written.Flush();
 
     /// <summary>Queues notes to be indexed by the vault's provider. While it is off, its queue just waits; it holds
     /// each note once, however often it is written. A vault whose provider isn't configured isn't indexed.</summary>
@@ -463,9 +497,11 @@ public sealed class SearchIndex : BackgroundService
         return false;
     }
 
-    /// <summary>Waits until nothing is queued (tests, and a search that wants a fresh index).</summary>
+    /// <summary>Queues what waits for its writes to settle, and waits until nothing is queued (tests, and a search that
+    /// wants a fresh index).</summary>
     public async Task IdleAsync(TimeSpan timeout, CancellationToken ct)
     {
+        Settle();
         var until = DateTime.UtcNow + timeout;
         while (Queued > 0 && DateTime.UtcNow < until) await Task.Delay(50, ct);
     }
@@ -523,6 +559,7 @@ public sealed class SearchIndex : BackgroundService
     {
         _catalog.Unlocked -= CatchUp;
         if (_analyses is not null) _analyses.Stored -= OnAnalysed;
+        _written.Dispose();
         // Not disposed: a warm-up may still look at its token.
         _stopping.Cancel();
         base.Dispose();

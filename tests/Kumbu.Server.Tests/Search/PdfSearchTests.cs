@@ -266,6 +266,7 @@ public sealed class PdfSearchTests(KumbuAppFactory app)
         var (from, to) = (P($"/{user.Vault}/inbox.pdf"), P($"/{user.Vault}/Papers/puffins.pdf"));
 
         var moved = await user.ShAsync($"mv {from.Value} {to.Value}", key);
+        host.Services.GetRequiredService<SearchIndex>().Settle();
         await EventuallyAsync(() => Task.FromResult(Current(host, vault).Embeddings.ContainsKey(to) && !Current(host, vault).Embeddings.ContainsKey(from)), "the pages move along");
         var (_, output) = await user.ShAsync($"semsearch puffins dive sand eels /{user.Vault}", key);
 

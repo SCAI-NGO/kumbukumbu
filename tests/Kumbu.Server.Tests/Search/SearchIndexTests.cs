@@ -799,6 +799,7 @@ public sealed class SearchIndexTests(MongoFixture fixture)
         await catalog.CreateForUserAsync("Bert", "u2", KeyOfU2, Ct);
         await WriteAsync(catalog, index, "u1", KeyOfU1, "Anna", "anna", 20);
         await WriteAsync(catalog, index, "u2", KeyOfU2, "Bert", "bert", 1);
+        index.Settle();
 
         await index.StartAsync(Ct);
         await index.IdleAsync(TimeSpan.FromSeconds(10), Ct);
@@ -821,6 +822,7 @@ public sealed class SearchIndexTests(MongoFixture fixture)
         await WriteAsync(catalog, index, "u1", KeyOfU1, "Anna", "anna", 3);
         await WriteAsync(catalog, index, "u1", KeyOfU1, "Archive", "archive", 3);
         await WriteAsync(catalog, index, "u2", KeyOfU2, "Bert", "bert", 3);
+        index.Settle();
 
         await index.StartAsync(Ct);
         await index.IdleAsync(TimeSpan.FromSeconds(10), Ct);

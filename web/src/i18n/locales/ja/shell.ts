@@ -440,6 +440,8 @@ export default {
     update: "コピーを更新",
     publishNotes: "{{notes}}を公開",
     publish: "公開",
+    auto: "コピーを自動で更新する",
+    autoHint: "最後の変更から2分後に、書き込み権限を持つ人が書いた内容でサーバーがコピーを更新します。新しくリンクされたノートは、あなたが自分でコピーを更新するまで含まれません。",
   },
   archive: {
     restored: "{{name}} を {{to}} に復元しました。",

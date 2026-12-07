@@ -20,4 +20,7 @@ export default {
   changed: "Geändert",
   updateCopy: "Kopie aktualisieren",
   copyLink: "Link kopieren",
+  autoOn: "aktualisiert sich automatisch",
+  autoTurnOn: "Automatisch aktualisieren",
+  autoOff: "Nicht mehr automatisch aktualisieren",
 } satisfies Messages<typeof en>;

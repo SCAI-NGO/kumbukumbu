@@ -437,6 +437,8 @@ export default {
     update: "Update copy",
     publishNotes: "Publish {{notes}}",
     publish: "Publish",
+    auto: "Update the copy automatically",
+    autoHint: "The server updates the copy 2 minutes after the last change, with whatever anyone with write access wrote. Notes newly linked wait until you update the copy yourself.",
   },
   archive: {
     restored: "Restored {{name}} to {{to}}.",

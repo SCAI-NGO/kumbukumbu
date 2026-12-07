@@ -19,7 +19,7 @@ export default {
   currentPassword: "Current password",
   account: { signIn: "Sign-in", keys: "Keys", privacy: "Privacy", data: "Data" },
   admin: { users: "Users", invitations: "Invitations", accessRequests: "Access requests", accessRequestsCount: "Access requests ({{n}})", server: "Server" },
-  external: { semanticSearch: "Semantic search", webFetching: "Web fetching", none: "This server offers no external services." },
+  external: { semanticSearch: "Semantic search", webFetching: "Web fetching", voice: "Voice", none: "This server offers no external services." },
   editor: {
     title: "Changes made elsewhere",
     refresh: "Refresh Read mode automatically",

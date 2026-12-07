@@ -21,7 +21,7 @@ export type Language = (typeof languages)[number]["code"];
 export type LanguageChoice = "system" | Language;
 
 const storageKey = "kumbu.language";
-const isLanguage = (code: unknown): code is Language => languages.some((l) => l.code === code);
+export const isLanguage = (code: unknown): code is Language => languages.some((l) => l.code === code);
 
 // English is in the bundle; the others load when chosen, so nobody downloads seven languages they never read.
 const loaders: Record<Exclude<Language, "en">, () => Promise<{ default: object }>> = {
@@ -70,9 +70,14 @@ export function browserLanguage(languageList: readonly (string | undefined)[] = 
 
 const listeners = new Set<() => void>();
 
-async function show(language: Language): Promise<void> {
+/** A language's strings, loaded once; also for what is said in a note's own language (read-aloud). */
+export async function loadLanguage(language: Language): Promise<void> {
   if (language !== "en" && !i18next.hasResourceBundle(language, "translation"))
     i18next.addResourceBundle(language, "translation", (await loaders[language]()).default);
+}
+
+async function show(language: Language): Promise<void> {
+  await loadLanguage(language);
   await i18next.changeLanguage(language);
   document.documentElement.lang = language;
 }

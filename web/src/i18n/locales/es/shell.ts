@@ -461,6 +461,8 @@ export default {
     update: "Actualizar copia",
     publishNotes: "Publicar {{notes}}",
     publish: "Publicar",
+    auto: "Actualizar la copia automáticamente",
+    autoHint: "El servidor actualiza la copia 2 minutos después del último cambio, con lo que haya escrito cualquiera con permiso de escritura. Las notas enlazadas nuevas esperan a que actualices tú la copia.",
   },
   archive: {
     restored: "{{name}} restaurado en {{to}}.",

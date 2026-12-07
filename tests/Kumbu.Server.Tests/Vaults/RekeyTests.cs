@@ -1364,6 +1364,7 @@ public sealed class RekeyTests(MongoFixture fixture) : IAsyncDisposable
         var store = Store(a);
         var plan = (await store.GetAsync(P("/Arbeit/plan.md"), Ct))!;
         Assert.True(await store.TryReplaceAsync(plan, NoteWriter.Next(plan, "# Plan\n\nembedded while the run begins\n", "lea", WriterRef.Server, Now.AddHours(1)), Ct));
+        Index().Settle();
         await _remote.Hanging.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
 
         // The call holds the index gate, which the run waits for: the mark cancels it.

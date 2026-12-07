@@ -101,6 +101,7 @@ public sealed class ByokIndexTests(MongoFixture fixture)
         await OnKeyAsync(s, "Bert", KeyB);
         await s.Store("Anna").TryCreateAsync(New("/Anna/hens.md", "The hens laid eggs today.\n"), Ct);
         await s.Store("Bert").TryCreateAsync(New("/Bert/ducks.md", "The ducks swam in the pond.\n"), Ct);
+        s.Index.Settle();
         await Task.Delay(500, Ct);
 
         Assert.Contains(KeyB, s.TensorX.Keys);

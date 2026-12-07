@@ -158,6 +158,7 @@ export default function PublishDialog({ path, onClose, update }: { path: string;
   const [published, setPublished] = useState<{ link: string; plain: string[] } | null>(null);
   const [refusal, setRefusal] = useState<Error | null>(null);
   const [copyFailed, setCopyFailed] = useState(false);
+  const [auto, setAuto] = useState(false);
   const publish = usePublish(path);
   const updating = useUpdatePublication(path);
   const bundle = depth > 0;
@@ -202,7 +203,7 @@ export default function PublishDialog({ path, onClose, update }: { path: string;
       return;
     }
     publish.mutate(
-      { ...(asks ? { password } : {}), depth, without, expected },
+      { ...(asks ? { password } : {}), depth, without, expected, auto },
       {
         onSuccess: (view) => {
           setPassword("");
@@ -287,6 +288,17 @@ export default function PublishDialog({ path, onClose, update }: { path: string;
               </div>
             </div>
             {preview && <BundleList preview={preview} start={path} without={without} focus={focus} onToggle={toggle} onFocused={() => setFocus(null)} />}
+            {!update && (
+              <div className="flex flex-col gap-1">
+                <label className="flex min-h-11 items-center gap-3 text-text">
+                  <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} aria-describedby={`${id}-auto-hint`} className="size-5 shrink-0 accent-accent" />
+                  {t("shell.publish.auto")}
+                </label>
+                <p id={`${id}-auto-hint`} className="text-sm text-text-body">
+                  {t("shell.publish.autoHint")}
+                </p>
+              </div>
+            )}
             {asks && <PasswordField label={t("shell.deleteVault.password")} value={password} onChange={setPassword} autoComplete="current-password" />}
             {refusal && <FormError>{refusal instanceof BundleChangedError ? refusal.message : errorText(refusal)}</FormError>}
             {asked.error && <FormError>{errorText(asked.error)}</FormError>}
