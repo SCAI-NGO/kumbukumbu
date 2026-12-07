@@ -67,5 +67,6 @@ export default {
     leave: "Напускане на това хранилище…",
     favourite: "Добавяне към любими",
     unfavourite: "Премахване от любими",
+    icon: "Икона…",
   },
 } satisfies Messages<typeof en>;

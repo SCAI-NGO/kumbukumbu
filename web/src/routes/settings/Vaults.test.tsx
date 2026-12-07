@@ -11,6 +11,7 @@ import { useOfflineCopy } from "../../offline/copy";
 import { useEditor } from "../../state/editor";
 import { useSession } from "../../state/session";
 import { fakeApi, json, noContent, renderApp, user } from "../../test/app";
+import { serveEmojis } from "../../test/emoji";
 
 const contact = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("../../offline/mode", async (original) => ({ ...(await original<typeof import("../../offline/mode")>()), contact }));
@@ -119,6 +120,13 @@ describe("Settings › Vaults: the Vaults list (UX package spec §11.4)", () => 
     expect(within(await row("Work")).queryByText("Favourite:")).toBeNull();
   });
 
+  it("shows her icon before a vault's name, and nothing before one without", async () => {
+    api({ "GET /api/account/vault-icons": () => json(200, { icons: { Garden: "🌱" } }) });
+    renderApp("/settings/vaults");
+    await waitFor(async () => expect(within(await row("Garden")).getByText("🌱")).toHaveAttribute("aria-hidden"));
+    expect((await row("Work")).querySelector("[data-vault-icon]")).toBeNull();
+  });
+
   it("has More vaults… beside New vault…, which asks for the PIN", async () => {
     api();
     renderApp("/settings/vaults");
@@ -195,6 +203,33 @@ describe("the vault page (UX package spec §11.4)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Open vault" }));
     expect(useEditor.getState().activeVault).toBe("Work");
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  });
+
+  it("sets her icon for the vault from the header's picker, and removes it there", async () => {
+    const puts: unknown[] = [];
+    let icons: Record<string, string> = {};
+    api({
+      "GET /api/account/vault-icons": () => json(200, { icons }),
+      "PUT /api/account/vault-icons/Work": async (r) => {
+        const { icon } = (await r.json()) as { icon: string | null };
+        puts.push(icon);
+        icons = icon ? { Work: icon } : {};
+        return json(200, { icons });
+      },
+    });
+    // After the API's: other requests go to it.
+    serveEmojis();
+    renderApp("/settings/vaults/Work");
+    await screen.findByRole("heading", { name: "Work", level: 2 });
+    await userEvent.click(screen.getByRole("button", { name: "Icon…" }));
+    const picker = await screen.findByRole("dialog", { name: "Icon for Work" });
+    expect(within(picker).queryByRole("button", { name: "Remove icon" })).toBeNull();
+    await userEvent.click(await within(picker).findByRole("gridcell", { name: "Grinning face" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Icon…" })).toHaveTextContent("😀"));
+    await userEvent.click(screen.getByRole("button", { name: "Icon…" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Remove icon" }));
+    await waitFor(() => expect(puts).toEqual(["😀", null]));
+    expect(screen.getByRole("button", { name: "Icon…" })).not.toHaveTextContent("😀");
   });
 
   it("Overview: Notes, Size and On this device as tiles, and where the rest is", async () => {

@@ -305,7 +305,7 @@ describe("the toolbar", () => {
     expect(blocks).toEqual([
       ["Upload…", "Gallery", "Trash"],
       ["Share…", "Agent access…", "Connect Obsidian…"],
-      ["Export as ZIP…", "Rename vault…"],
+      ["Icon…", "Export as ZIP…", "Rename vault…"],
       ["Delete vault…"],
     ]);
   });

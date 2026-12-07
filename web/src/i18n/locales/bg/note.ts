@@ -157,6 +157,7 @@ export default {
     calloutType: "Акцентен блок: {{name}}",
     attachment: "Прикачен файл",
     codeBlock: "Блок с код",
+    emoji: "Емоджи",
     addProperties: "Добавяне на свойства",
     tableFromWeb: "Таблица от уеба",
     edit: {

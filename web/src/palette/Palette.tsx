@@ -10,6 +10,7 @@ import { treeQuery, useByok, useVaults, type TreeView } from "../api/notes";
 import { useCurlEnabled } from "../routes/MayFetch";
 import { crumbOf, inVault, noteUrl, titleOf, vaultOf, viewUrl } from "../api/paths";
 import { usePublishEnabled } from "../api/publications";
+import { useVaultIcons } from "../api/vaultIcons";
 import { useMarketplaces } from "../api/skills";
 import type { MenuItem } from "../components/Menu";
 import { useDesktop } from "../hooks/useDesktop";
@@ -72,6 +73,7 @@ function useRows(typed: boolean, favourites: Favourite[]): { commands: Row[]; va
   const external = useByok().data?.offered === true;
   const fetching = useCurlEnabled();
   const vaults = useVaults().data;
+  const icons = useVaultIcons();
   // Each vault's tree as the drawer has it, from the cache where it was read before.
   const trees = useQueries({
     queries: (vaults ?? []).map((v) => ({
@@ -84,11 +86,11 @@ function useRows(typed: boolean, favourites: Favourite[]): { commands: Row[]; va
   return useMemo(
     () => ({
       commands: commandRows({ admin, shared, marketplaces, external, fetching }),
-      vaults: vaultRows(vaults ?? []),
+      vaults: vaultRows(vaults ?? [], icons),
       notes: (vaults ?? []).flatMap((v, i) => (trees[i] ? noteRows(v.name, trees[i].tree.root) : [])),
       trees: new Map((vaults ?? []).flatMap((v, i) => (trees[i] ? [[v.name, trees[i]] as const] : []))),
     }),
-    [admin, shared, marketplaces, external, fetching, vaults, trees, t],
+    [admin, shared, marketplaces, external, fetching, vaults, icons, trees, t],
   );
 }
 
@@ -366,7 +368,16 @@ export default function Palette({
     return (
       <li {...common} aria-label={row.place ? `${row.name}, ${row.place}` : row.name} aria-disabled={row.disabled} className={`${box} ${row.disabled ? "opacity-40" : ""}`}>
         <span className={`flex min-w-0 flex-1 ${desktop ? "items-baseline gap-3" : "flex-col py-1"}`}>
-          <span className={`min-w-0 truncate text-[0.9375rem] ${row.danger ? "text-danger" : "text-text"}`}>{row.name}</span>
+          {row.emoji ? (
+            <span className="flex min-w-0 items-baseline gap-2">
+              <span aria-hidden data-vault-icon className="flex-none leading-none">
+                {row.emoji}
+              </span>
+              <span className="min-w-0 truncate text-[0.9375rem] text-text">{row.name}</span>
+            </span>
+          ) : (
+            <span className={`min-w-0 truncate text-[0.9375rem] ${row.danger ? "text-danger" : "text-text"}`}>{row.name}</span>
+          )}
           <span className={`min-w-0 truncate font-mono text-[0.75rem] text-dim ${desktop ? "ml-auto flex-none" : ""}`}>{row.place}</span>
         </span>
         {row.favourite && (

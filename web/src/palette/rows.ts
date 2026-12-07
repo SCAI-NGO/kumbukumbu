@@ -17,6 +17,8 @@ export type Row = {
   group: "Note" | "Vault" | "Commands" | "Vaults" | "Notes" | "Queries";
   name: string;
   place: string;
+  /** A vault's icon, hers, before its name (vault icons design §2.3). */
+  emoji?: string;
   favourite?: FavouriteInput;
   /** The level the row opens (spec §9.2): Enter, Tab or a click goes there, and the row ends in ›. */
   drill?: Level;
@@ -117,12 +119,12 @@ export function writeRows(title: string): Row[] {
   return [{ key: "write:insert-template", group: "Commands", name: i18n.t("palette.command.insertTemplate"), place: title, run: { action: () => useEditor.getState().setTemplates(true) } }];
 }
 
-export function vaultRows(vaults: VaultView[]): Row[] {
+export function vaultRows(vaults: VaultView[], icons: Record<string, string> = {}): Row[] {
   return vaults.flatMap(({ name }) => {
     const row = (favourite: FavouriteInput, label: string, to: string, where = name): Row => ({ key: favouriteKey(favourite), group: "Vaults", name: label, place: where, favourite, run: { to } });
     const at = encodeURIComponent(name);
     return [
-      { ...row({ kind: "vault", vault: name }, name, `/notes/${at}`, i18n.t("palette.place.vault")), drill: { kind: "vault", vault: name } },
+      { ...row({ kind: "vault", vault: name }, name, `/notes/${at}`, i18n.t("palette.place.vault")), drill: { kind: "vault", vault: name }, ...(icons[name] ? { emoji: icons[name] } : {}) },
       row({ kind: "board", vault: name }, i18n.t("palette.command.board"), `/board/${at}`),
       row({ kind: "calendar", vault: name }, i18n.t("palette.command.calendar"), `/calendar/${at}`),
       row({ kind: "gallery", vault: name }, i18n.t("palette.command.gallery"), `/gallery/${at}`),

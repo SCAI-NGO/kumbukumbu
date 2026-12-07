@@ -162,6 +162,7 @@ export default {
     calloutType: "Callout: {{name}}",
     attachment: "Allegato",
     codeBlock: "Blocco di codice",
+    emoji: "Emoji",
     addProperties: "Aggiungi proprietà",
     tableFromWeb: "Tabella dal web",
     edit: {

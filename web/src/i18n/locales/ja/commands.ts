@@ -67,5 +67,6 @@ export default {
     leave: "この保管庫から退出…",
     favourite: "お気に入りに追加",
     unfavourite: "お気に入りから削除",
+    icon: "アイコン…",
   },
 } satisfies Messages<typeof en>;
