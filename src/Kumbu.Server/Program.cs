@@ -16,6 +16,7 @@ using Kumbu.Server.Attachments;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Cli;
 using Kumbu.Server.Dav;
+using Kumbu.Server.Legal;
 using Kumbu.Server.Mcp;
 using Kumbu.Server.Metrics;
 using Kumbu.Server.Notes;
@@ -57,6 +58,7 @@ builder.Services.AddSingleton<IValidateOptions<KumbuOptions>, KumbuOptionsValida
 // The PDF sidecar's addresses, refused on both listeners: started before the metrics listener, and before the app's,
 // which the host starts after every hosted service registered here.
 builder.Services.AddSingleton<SidecarPeers>();
+builder.Services.AddSingleton<LegalTexts>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SidecarPeers>());
 
 // /metrics is served on a listener of its own, not on the app's port: a proxy forwards whatever Host header a client
@@ -385,6 +387,7 @@ app.MapDiscovery();
 app.MapOAuthEndpoints();
 app.MapOpenApi("/api/openapi.json").AllowAnonymous();
 app.MapAccountApi();
+app.MapLegalApi();
 app.MapDiscreetApi();
 app.MapConnectionApi();
 app.MapNoteApi();

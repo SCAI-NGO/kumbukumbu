@@ -55,6 +55,8 @@ public sealed class KumbuOptions
 
     public PrivacyOptions Privacy { get; set; } = new();
 
+    public LegalOptions Legal { get; set; } = new();
+
     public DeletionsOptions Deletions { get; set; } = new();
 
     public MetricsOptions Metrics { get; set; } = new();
@@ -223,6 +225,18 @@ public sealed class PrivacyOptions
     /// <summary>Optional: the deployer's privacy contact (<c>KUMBU_PRIVACY_CONTACT</c>), e.g. <c>privacy@example.org</c>;
     /// unset, the reply leaves a placeholder.</summary>
     public string? Contact { get; set; }
+}
+
+/// <summary>The imprint and the privacy statement (ADR 0092).</summary>
+public sealed class LegalOptions
+{
+    /// <summary><c>KUMBU_LEGAL</c>: on, the sign-in page and the app show them. Off by default: a private instance needs neither,
+    /// and a public one's operator has an imprint to write first.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>The operator's folder (Compose: <c>/legal</c>, from <c>KUMBU_LEGAL_DIR</c>) with <c>imprint.md</c> and, to replace
+    /// the shipped statement, <c>privacy.md</c>; each also as <c>imprint.de.md</c>, <c>privacy.de.md</c> and so on per language.</summary>
+    public string? Path { get; set; }
 }
 
 public sealed class OAuthOptions

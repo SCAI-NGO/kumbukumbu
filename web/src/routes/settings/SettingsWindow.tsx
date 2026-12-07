@@ -7,6 +7,7 @@ import NeedsConnection from "../../offline/NeedsConnection";
 import TabbedWindow from "../../windows/TabbedWindow";
 import type { NavEntry } from "../../windows/WindowNav";
 import { useIsAdmin } from "../admin/AdminOnly";
+import { useLegal } from "../../legal/legal";
 import { useCurlEnabled } from "../MayFetch";
 
 /**
@@ -26,6 +27,7 @@ const entries = (t: TFunction): NavEntry[] => [
   { to: "/settings/account/sign-in", label: t("settings.tabs.account"), match: "/settings/account" },
   { to: "/settings/admin/users", label: t("settings.tabs.admin"), match: "/settings/admin", tone: "admin" },
   { to: "/settings/about", label: t("settings.tabs.about"), match: "/settings/about" },
+  { to: "/settings/legal", label: t("settings.tabs.legal"), match: "/settings/legal" },
 ];
 
 /**
@@ -37,8 +39,10 @@ export default function SettingsWindow() {
   const byok = useByok().data?.offered === true;
   const fetching = useCurlEnabled();
   const admin = useIsAdmin() === true;
+  // The imprint and the privacy statement, last, where the server shows them (ADR 0092).
+  const legal = useLegal() != null;
   const { pathname } = useLocation();
-  const shown = entries(t).filter((e) => (e.match !== "/settings/external" || byok || fetching) && (e.match !== "/settings/admin" || admin));
+  const shown = entries(t).filter((e) => (e.match !== "/settings/external" || byok || fetching) && (e.match !== "/settings/admin" || admin) && (e.match !== "/settings/legal" || legal));
   return (
     <TabbedWindow title={t("common.settings")} entries={shown}>
       {/* Offline, This device is the one page that works (offline mode design §3a). */}

@@ -530,6 +530,16 @@ describe("the shell", () => {
     for (const name of ["Skills", "Access", "Admin", "Published", "Callouts"]) expect(within(account).queryByRole("link", { name })).not.toBeInTheDocument();
   });
 
+  it("adds the imprint and the privacy statement to the utility row as an icon, where the server shows them (ADR 0092)", async () => {
+    signedInApi({ "GET /api/legal": () => json(200, { imprint: "# Imprint", privacy: "# Privacy statement", ownPrivacy: false }) });
+    renderApp("/notes/Work/inbox.md");
+    const account = within(await openDrawer()).getByRole("navigation", { name: "Account" });
+    const utility = within(account).getByRole("group", { name: "Help, console and sign-out" });
+    const legal = await within(utility).findByRole("link", { name: "Imprint and privacy" });
+    expect(legal).toHaveAttribute("href", "/settings/legal");
+    expect(legal).toHaveAttribute("title", "Imprint and privacy");
+  });
+
   it.each([
     ["What's on", "Me"],
     ["Me …", "Me"],
@@ -566,9 +576,10 @@ describe("the shell", () => {
     await openDrawer();
     await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/signin"));
-    await waitFor(() => expect(queryClient.getQueryCache().getAll()).toEqual([]));
+    // The sign-in page's imprint and privacy statement are no one's session: they may be asked for again.
+    await waitFor(() => expect(queryClient.getQueryCache().getAll().filter((q) => q.queryKey[0] !== "legal")).toEqual([]));
     // Nothing asks for the session again on the way out: the shell, shown again for it, would open the note again.
-    const calls = fetch.mock.calls.map(([r]) => `${r.method} ${new URL(r.url).pathname}`);
+    const calls = fetch.mock.calls.map(([r]) => `${r.method} ${new URL(r.url).pathname}`).filter((c) => c !== "GET /api/legal");
     expect(calls.slice(calls.indexOf("DELETE /api/session"))).toEqual(["DELETE /api/session"]);
     expect(useEditor.getState().recentPaths).toEqual([]);
     expect(useSession.getState().user).toBeNull();
