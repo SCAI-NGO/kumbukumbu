@@ -299,7 +299,6 @@ public class LinkCommandsTests
     [InlineData("mv /Demo/a /Demo/c", "mv: /Demo/a: Is a directory (to move the folder, write /Demo/a/)")]
     [InlineData("mv /Demo/a/plan.md /Demo/b/plan.md", "mv: /Demo/b/plan.md already exists; rm it first, or choose another name")]
     [InlineData("mv /Demo/a/plan.md /Demo/a/plan.md", "mv: /Demo/a/plan.md and /Demo/a/plan.md are the same note")]
-    [InlineData("mv /Demo/a/plan.md /Ideas/plan.md", "mv: notes can't move between vaults (Demo → Ideas); a vault is its own space")]
     [InlineData("mv /Demo/a/plan.md /Demo/CON.md", "mv: /Demo/CON.md: 'CON.md' is a reserved name on Windows")]
     [InlineData("mv /Demo/a/plan.md /Demo/a/plan.txt", "mv: /Demo/a/plan.txt: note names end in .md")]
     [InlineData("mv /Demo/a/plan.md /Demo/welcome.md/x.md", "mv: /Demo/welcome.md is a note, not a folder; nothing can be kept below it")]

@@ -102,8 +102,8 @@ public sealed class Tour : ICommand
         person in a shared vault is theirs: ask your user first. In a shared vault the others read what you write.
         Machine-made knowledge goes into a report note, never into the user's own text. Show the
         web app's link that `cat` and the write tools give. Changes go through the tools beside
-        `sh`: `write`, `edit`, `replace`, `board`, `upload`; `mv`, `rm`, `mkdir`, `archive` are
-        the ones inside it.
+        `sh`: `write`, `edit`, `replace`, `board`, `upload`; `mv`, `cp`, `rm`, `mkdir`, `archive` are
+        the ones inside it (`cp` and `mv` also into another vault).
 
         10. Where next
         `help` lists the commands, `help <command>` one of them, `help <topic>` a topic

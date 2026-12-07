@@ -361,7 +361,7 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
     /// links, links to other notes caught by a name collision, and forms that would not resolve fall back to
     /// the vault path, which can't be ambiguous.
     /// </summary>
-    private static string NewTarget(string oldTarget, VaultPath linking, VaultPath meant, bool namedMovedNote, LinkResolver after)
+    internal static string NewTarget(string oldTarget, VaultPath linking, VaultPath meant, bool namedMovedNote, LinkResolver after)
     {
         var text = oldTarget.Trim();
         var vaultPath = LinkResolver.LinkText(meant);
@@ -381,7 +381,7 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
     }
 
     /// <summary>Whether a link leads to one note or attachment.</summary>
-    private static bool Found(LinkResolution r) => r.Kind is LinkKind.Note or LinkKind.Attachment && r.Target is not null;
+    internal static bool Found(LinkResolution r) => r.Kind is LinkKind.Note or LinkKind.Attachment && r.Target is not null;
 
     /// <summary>Replaces each link at its exact position; null if the text there is no longer that link.</summary>
     public static string? Apply(string content, List<(NoteLink Link, string Replacement)> links)
