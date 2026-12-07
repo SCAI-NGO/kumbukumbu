@@ -32,6 +32,7 @@ export default {
     },
     show: "Показване",
     hide: "Скриване",
+    revert: "Отмяна…",
   },
   ambiguousLink: {
     title: "Няколко бележки съвпадат с „{{target}}“",

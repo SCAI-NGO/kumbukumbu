@@ -29,6 +29,7 @@ export default {
     },
     show: "Show",
     hide: "Hide",
+    revert: "Revert…",
   },
   ambiguousLink: {
     title: "Several notes match “{{target}}”",

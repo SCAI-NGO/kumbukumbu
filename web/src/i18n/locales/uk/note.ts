@@ -40,6 +40,7 @@ export default {
     },
     show: "Показати",
     hide: "Сховати",
+    revert: "Скасувати…",
   },
   ambiguousLink: {
     title: "«{{target}}» відповідає кілька нотаток",
