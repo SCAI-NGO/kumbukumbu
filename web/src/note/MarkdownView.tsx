@@ -14,6 +14,7 @@ import { download } from "../data/exportUrl";
 import { useErrorTextFor } from "../discreet/errorText";
 import { i18n } from "../i18n/i18n";
 import { rehypeTableFoot, remarkTableFormats } from "./blocks/remarkTableFormats";
+import TableSourceLine from "./blocks/TableSourceLine";
 import { remarkHideBlockIds } from "../reader/blockIds";
 import { drawing } from "../reader/diagramSize";
 import MermaidDiagram from "../reader/MermaidDiagram";
@@ -743,13 +744,19 @@ const components: Components = {
       </>
     );
   },
-  table: ({ node, ...props }) => (
-    <div {...useLines(node)} className="my-3">
-      <TableFrame line={useLine(node)}>
-        <table className="border-collapse text-[0.9375em] [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_tfoot_td]:border-t-2 [&_tfoot_td]:font-semibold" {...props} />
-      </TableFrame>
-    </div>
-  ),
+  table: ({ node, ...props }) => {
+    const { nested } = useContext(NoteContext);
+    // A table fed from a named source has its Update from source below it, in the note shown only.
+    const fed = !nested && node?.properties.dataSource !== undefined && node.position?.start.offset !== undefined;
+    return (
+      <div {...useLines(node)} className="my-3">
+        <TableFrame line={useLine(node)}>
+          <table className="border-collapse text-[0.9375em] [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_tfoot_td]:border-t-2 [&_tfoot_td]:font-semibold" {...props} />
+        </TableFrame>
+        {fed && <TableSourceLine offset={node!.position!.start.offset!} />}
+      </div>
+    );
+  },
   // react-markdown's default urlTransform already drops dangerous protocols (javascript: and the like).
   // A link within the page (a footnote, its way back, or any other `#` link) scrolls there and leaves the URL alone:
   // a hash in the address bar would leave the router's location, and in a discreet note show the real path again.

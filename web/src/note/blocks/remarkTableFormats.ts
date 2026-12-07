@@ -2,7 +2,7 @@
 import { i18n } from "../../i18n/i18n";
 import { formatCell } from "./columnFormats";
 import { computeNote, rawOf, type NoteTable, type TableResult } from "./tableFormulas";
-import { isClose, isOpen, readSettings } from "./tableSettings";
+import { isClose, isOpen, readSettings, readSource } from "./tableSettings";
 
 interface MdNode {
   type: string;
@@ -64,6 +64,8 @@ function walk(node: MdNode, locale: string, computed: () => { tables: NoteTable[
     }
     // The comment shows nothing; the table's body shows its raw values formatted, and its formulas' values.
     children.splice(i, 1);
+    // A table fed from a named source is marked, for its Update from source below it (update tables from source spec §5.1).
+    if (readSource(settings)) table.data = { ...table.data, hProperties: { ...(table.data?.hProperties as object | undefined), dataSource: "" } };
     if ((table.children?.length ?? 0) > 2 && idRow(table.children!.at(-1))) table.children!.pop();
     const [header, ...body] = table.children ?? [];
     const names = (header?.children ?? []).map((cell) => textOf(cell).trim());

@@ -189,6 +189,7 @@ public static class FetchSitesApi
 
         // Never the body: a key an API echoes back in its error stays out of the page.
         if (!fetched.IsSuccess) throw new ApiException(StatusCodes.Status502BadGateway, $"{url.Host} answered {fetched.Status}{(fetched.Reason is { Length: > 0 } r ? " " + r : "")}.");
+        // The seam for import filters: the source's filter runs on the body here, before it is answered.
         if (fetched.ContentType is { } type && IsPrintable(type)) http.Response.Headers[ContentTypeHeader] = type;
         return TypedResults.Bytes(fetched.Body.ToArray(), "application/octet-stream");
     }

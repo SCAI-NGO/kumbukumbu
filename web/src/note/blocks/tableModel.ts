@@ -2,7 +2,7 @@
 import type { Block } from "./blockAt";
 import { parseFormat } from "./columnFormats";
 import { readChart, writeChart, type ChartType, type YRange } from "./chartSettings";
-import { CLOSE, isClose, isOpen, OPEN, readSettings, writeSettings, type ColumnSection, type Settings } from "./tableSettings";
+import { CLOSE, isClose, isOpen, OPEN, readSettings, readSource, sourceLines, writeSettings, type ColumnSection, type Settings, type SourceRef } from "./tableSettings";
 
 /**
  * A GFM table as the table editor reads and writes it (block editors spec §4.1, §4.2, §4.5): no React, so that later
@@ -50,7 +50,9 @@ export type Table = {
    * The settings comment above the header (spec §4.7): its lines as read, what they say, and the columns' formats as
    * they opened (by name); null where the table has none.
    */
-  settings: { lines: Line[]; read: Settings; opened: Record<ColumnSection, [string, string][]>; openedChart: string[] | null } | null;
+  settings: { lines: Line[]; read: Settings; opened: Record<ColumnSection, [string, string][]>; openedChart: string[] | null; openedSource?: string[] | null } | null;
+  /** The named source the table is updated from (update tables from source spec §3); none where undefined or null. */
+  source?: SourceRef | null;
   /** The chart, its columns marked on `columns`; null where the table has none. */
   chart: Chart | null;
   /** The header first, then the body. */
@@ -161,8 +163,10 @@ export function parseTable(text: string): Table {
     return column;
   });
   const own = chart ? { type: chart.type, title: chart.title, ...(chart.y ? { y: chart.y } : {}), ...(chart.y2 ? { y2: chart.y2 } : {}), ...(chart.rotation ? { rotation: chart.rotation } : {}) } : null;
+  const source = readSource(read);
   return {
-    settings: read ? { lines: settingsLines, read, opened: namedAll({ rows, columns }), openedChart: chartWritten({ rows, columns, chart: own }) } : null,
+    settings: read ? { lines: settingsLines, read, opened: namedAll({ rows, columns }), openedChart: chartWritten({ rows, columns, chart: own }), openedSource: sourceLines(source) } : null,
+    source,
     chart: own,
     rows,
     columns,
@@ -237,9 +241,12 @@ const sameLines = (a: string[] | null, b: string[] | null) => (a === null || b =
 function settingsLines(t: Table): Line[] {
   const now = namedAll(t);
   const chart = chartWritten(t);
-  if (t.settings && sameNamed(now, t.settings.opened) && sameLines(chart, t.settings.openedChart)) return t.settings.lines;
-  if (!t.settings && !now.formats.length && !now.formulas.length && !now.summaries.length && !chart) return [];
-  const body = writeSettings(t.settings?.read ?? null, { ...now, chart });
+  const source = sourceLines(t.source);
+  const sourceSame = sameLines(source, t.settings?.openedSource ?? null);
+  if (t.settings && sameNamed(now, t.settings.opened) && sameLines(chart, t.settings.openedChart) && sourceSame) return t.settings.lines;
+  if (!t.settings && !now.formats.length && !now.formulas.length && !now.summaries.length && !chart && !source) return [];
+  // A source section this doesn't read (one without a note) is kept as it was.
+  const body = writeSettings(t.settings?.read ?? null, { ...now, chart, ...(sourceSame ? {} : { source }) });
   return body ? [OPEN, ...body, CLOSE].map((b) => ({ body: b, cr: t.cr })) : [];
 }
 
@@ -386,6 +393,7 @@ export function tableFromRows(rows: string[][], old: Table): Table {
   const width = Math.max(...rows.map((r) => r.length));
   return {
     settings: old.settings,
+    source: old.source,
     chart: old.chart,
     rows: rows.map((r) => ({ cells: [...r, ...Array<string>(width - r.length).fill("")], extra: [], source: null, opened: [], cr: old.cr })),
     columns: Array.from({ length: width }, () => ({ origin: null, align: "none" as const, format: "" })),

@@ -39,6 +39,7 @@ import { cancelRename, scheduleRename } from "./nameFromHeading";
 import TemplateList from "./TemplateList";
 import { apply } from "./textEdit";
 import { useAutosave } from "./useAutosave";
+import { useCurlEnabled } from "../routes/MayFetch";
 
 /** Where the line below a note's heading starts, when the note (after its frontmatter) is that heading alone; else null. */
 function belowOnlyHeading(text: string): number | null {
@@ -191,7 +192,8 @@ export default function MarkdownEditor({
     });
   };
   // The block editors (their spec §3): the toolbar follows the caret once it rests; a press or Alt+Enter asks afresh.
-  const blockEditor = useBlockEditor(textarea, change, titleOf(path), path);
+  const curl = useCurlEnabled();
+  const blockEditor = useBlockEditor(textarea, change, titleOf(path), path, curl);
   const [here, setHere] = useState<Record<BlockKind, boolean>>({ table: false, formula: false, python: false });
   const blockPause = useRef<ReturnType<typeof setTimeout>>(undefined);
   // The Edit button beside the block the caret rests in (Chris, 2026-12-04: Alt+Enter alone is hard to find), always
@@ -238,6 +240,15 @@ export default function MarkdownEditor({
     }
     blockEditor.edit(kind, block ?? newFormula(area.value, start, end));
   };
+  // Table from the web (update tables from source spec §5.3): a new table at the caret, its editor opened on From a source….
+  const tableFromWeb = curl
+    ? () => {
+        const area = textarea.current;
+        if (!area) return;
+        const { target, before, after } = tableInsertion(area.value, area.selectionEnd);
+        blockEditor.edit("table", target, { before, after }, undefined, true);
+      }
+    : null;
   // Formula cells kept current (table formulas spec §5a). The table cell the caret is in, which typing takes along (a
   // `|` typed makes a new cell, not a cell left), and whether it was typed in: a caret then moving out of it recalculates.
   const cell = useRef<{ key: string | null; typed: boolean }>({ key: null, typed: false });
@@ -590,6 +601,7 @@ export default function MarkdownEditor({
             onKeys={onToolbarKeys}
             here={here}
             onBlock={editBlock}
+            onTableFromWeb={tableFromWeb}
           />
           <input
             ref={picker}
