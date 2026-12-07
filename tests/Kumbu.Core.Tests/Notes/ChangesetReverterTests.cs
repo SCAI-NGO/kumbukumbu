@@ -265,6 +265,21 @@ public class ChangesetReverterTests
     }
 
     [Fact]
+    public async Task A_changeset_is_found_by_the_short_id_a_notes_history_shows()
+    {
+        var id = await AgentSessionAsync();
+        var shortId = (await _store.GetAsync(P("/W/a.md"), Ct))!.Changeset!.Short;
+
+        var preview = await PreviewAsync(shortId);
+
+        Assert.Equal(6, preview.Changes.Count);
+        Assert.False((await Reverter().ApplyAsync("W", shortId, preview.Plan!, Ct)).Result.IsError);
+        // Shorter than that names no changeset.
+        var (_, error) = await Reverter().PreviewAsync("W", id[..7], Ct);
+        Assert.Equal(ShellErrorKind.NotFound, error!.Kind);
+    }
+
+    [Fact]
     public async Task Below_write_the_revert_is_refused()
     {
         var id = await AgentSessionAsync();

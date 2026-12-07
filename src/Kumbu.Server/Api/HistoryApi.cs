@@ -134,9 +134,11 @@ public sealed record RevertChangeView(string Kind, string Path, string? From, st
 
 /// <summary>A file of the changeset the revert leaves as it is, where it is now. <c>reason</c>: <c>changed</c>,
 /// <c>moved</c> or <c>deleted</c> since (by <c>by</c>, as the caller is shown writers: "another user" for another member),
-/// <c>taken</c> (something is at its place, by <c>by</c>) or <c>lost</c> (its state before is no longer kept).</summary>
+/// <c>taken</c> (something is at its place, by <c>by</c>) or <c>lost</c> (its state before is no longer kept).
+/// <c>byKind</c> as a row's <c>writerKind</c>.</summary>
 public sealed record RevertSkipView(
-    string Path, string Reason, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? By = null, string FileKind = "note");
+    string Path, string Reason, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? By = null, string FileKind = "note",
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ByKind = null);
 
 /// <summary>What reverting the changeset would do. <c>plan</c> applies exactly this, for an hour; null when nothing would
 /// change.</summary>
@@ -516,7 +518,7 @@ public static class HistoryApi
         if (preview is null) throw RevertError(error!);
         return TypedResults.Ok(new RevertPreviewView(
             [.. preview.Changes.Select(c => new RevertChangeView(c.Kind.ToString().ToLowerInvariant(), c.Path.Value, c.From?.Value, c.FileKind))],
-            [.. preview.Skipped.Select(s => new RevertSkipView(s.Path.Value, s.Reason.ToString().ToLowerInvariant(), s.By, s.FileKind))],
+            [.. preview.Skipped.Select(s => new RevertSkipView(s.Path.Value, s.Reason.ToString().ToLowerInvariant(), s.By, s.FileKind, s.ByKind))],
             preview.Plan));
     }
 

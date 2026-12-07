@@ -45,8 +45,9 @@ public enum RevertSkipReason
 public sealed record RevertChange(RevertChangeKind Kind, VaultPath Path, VaultPath? From, string FileKind);
 
 /// <summary>A file of the changeset the revert leaves as it is, where it is now; <paramref name="By"/>: who changed, moved,
-/// deleted or took its place, as the caller is shown them (null when no one is to name).</summary>
-public sealed record RevertSkip(VaultPath Path, RevertSkipReason Reason, string? By, string FileKind);
+/// deleted or took its place, as the caller is shown them (null when no one is to name), and <paramref name="ByKind"/> its
+/// kind for the caller (<see cref="IWriterLabels"/>).</summary>
+public sealed record RevertSkip(VaultPath Path, RevertSkipReason Reason, string? By, string FileKind, string? ByKind = null);
 
 /// <summary>What reverting a changeset would do; <paramref name="Plan"/> applies it, null when there is nothing to revert.</summary>
 public sealed record RevertPreview(IReadOnlyList<RevertChange> Changes, IReadOnlyList<RevertSkip> Skipped, string? Plan);
@@ -71,6 +72,9 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
 {
     private const string Tool = "revert";
 
+    /// <summary>The length of <see cref="Changeset.Short"/>, the least of an id a changeset is found by.</summary>
+    private const int ShortId = 8;
+
     private readonly IWriterLabels _labels = labels ?? PlainWriterLabels.Instance;
 
     public async Task<(RevertPreview? Preview, ShellResult? Error)> PreviewAsync(string vault, string id, CancellationToken ct)
@@ -83,8 +87,8 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
         var skipped = new List<RevertSkip>();
         foreach (var skip in work.Skips)
         {
-            var by = skip.Label is null ? null : (await _labels.RenderAsync(vault, skip.Label, skip.Ref, ct)).Display;
-            skipped.Add(new RevertSkip(skip.Path, skip.Reason, by, skip.FileKind));
+            var (by, kind) = skip.Label is null ? (null, null) : await _labels.RenderAsync(vault, skip.Label, skip.Ref, ct);
+            skipped.Add(new RevertSkip(skip.Path, skip.Reason, by, skip.FileKind, kind));
         }
 
         string? token = null;
@@ -223,10 +227,12 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
     private async Task<Work?> WorkAsync(VaultPath root, string id, CancellationToken ct)
     {
         var vault = await SnapshotAsync(root, ct);
-        var row = Activity.Rows(
-            [.. vault.Notes.Values], vault.Trash, vault.Moves, null, int.MaxValue, attachments: [.. vault.Attachments.Values], attachmentTrash: vault.AttachmentTrash)
-            .FirstOrDefault(r => r.Id == id);
-        if (row is null) return null;
+        // By its id, or by the short id a note's history shows (Changeset.Short) while one changeset of the vault has it.
+        var rows = Activity.Rows(
+                [.. vault.Notes.Values], vault.Trash, vault.Moves, null, int.MaxValue, attachments: [.. vault.Attachments.Values], attachmentTrash: vault.AttachmentTrash)
+            .Where(r => r.Id is { } full && (full == id || (id.Length >= ShortId && full.StartsWith(id, StringComparison.Ordinal))))
+            .ToList();
+        if ((rows.FirstOrDefault(r => r.Id == id) ?? (rows.Count == 1 ? rows[0] : null)) is not { } row) return null;
 
         var steps = new List<Step>();
         var skips = new List<Skip>();

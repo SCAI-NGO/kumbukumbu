@@ -166,4 +166,16 @@ public sealed class RevertApiTests(KumbuAppFactory app)
         using var byReader = await PreviewAsync(dave, "garten", id);
         Assert.Equal(HttpStatusCode.Forbidden, byReader.StatusCode);
     }
+
+    [Fact]
+    public async Task The_openapi_document_lists_the_revert_endpoints()
+    {
+        var user = await RestClient.NewAsync(Api);
+        using var response = await user.GetAsync("/api/openapi.json");
+
+        var paths = (await RestClient.JsonAsync(response))["paths"]!.AsObject();
+        Assert.NotNull(paths["/api/vaults/{vault}/changesets/{id}/preview"]?["post"]);
+        var revert = paths["/api/vaults/{vault}/changesets/{id}/revert"]?["post"];
+        Assert.NotNull(revert?["responses"]?["409"]);
+    }
 }
