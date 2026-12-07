@@ -64,8 +64,14 @@ function failureOf(t: TFunction, traceback: string): string {
 
 export type Phase = "idle" | "waiting" | "loading" | "running";
 
-/** What a keyboard shortcut does through the bar: `run` starts a run as Run does, and is nothing while one goes. */
-export type BarControl = { run(): void };
+/** How a run through the bar ended; `busy` if one was going already, and nothing was started. */
+export type RunEnd = "done" | "failed" | "stopped" | "busy";
+
+/**
+ * What a keyboard shortcut and Run all do through the bar: `run` starts a run as Run does, and is nothing while one
+ * goes; it settles when the run has ended.
+ */
+export type BarControl = { run(): Promise<RunEnd> };
 
 const noSession = () => () => {};
 
@@ -160,9 +166,12 @@ export function PythonBar({
     announce(t("python.bar.running"));
   };
 
-  const run = async () => {
-    if (!session) return;
-    if (phase !== "idle") return session.stop();
+  const run = async (): Promise<RunEnd> => {
+    if (!session) return "busy";
+    if (phase !== "idle") {
+      session.stop();
+      return "busy";
+    }
     onRun();
     setLine(null);
     setTook(null);
@@ -198,9 +207,10 @@ export function PythonBar({
       setTook(ms);
       announce(ended === "done" ? t("python.bar.finished", { seconds: seconds(ms ?? 0) }) : failureOf(t, failure ?? ""));
     }
+    return unavailable !== null ? "failed" : ended;
   };
 
-  useImperativeHandle(control, () => ({ run: () => void (phase === "idle" && run()) }));
+  useImperativeHandle(control, () => ({ run: () => (phase === "idle" ? run() : Promise.resolve<RunEnd>("busy")) }));
 
   const restart = () => {
     session?.restart();

@@ -98,7 +98,7 @@ describe("the badge", () => {
     expect(badge("1 on, overdue")).toBeInTheDocument();
   });
 
-  it("the badge sits on What's on, the active vault's Calendar and each vault in the switcher", async () => {
+  it("the badge sits on What's on, the active vault's Calendar entry and each vault in the switcher", async () => {
     shell(() => count(3, true, [{ vault: "Work", count: 2, overdue: true }, { vault: "Home", count: 1, overdue: false }]));
     useEditor.setState({ activeVault: "Work" });
     renderApp("/notes/Work/inbox.md");
@@ -121,9 +121,8 @@ describe("the badge", () => {
     expect(links[0]).toHaveTextContent(/^What's on/);
     expect(within(links[0]).getByText("3 on, some overdue")).toBeInTheDocument();
 
-    // The toolbar's Calendar carries the vault's share, as its description: its name stays what it does.
-    const tools = within(drawer()).getByRole("group", { name: "Tools for this vault" });
-    expect(within(tools).getByRole("button", { name: "Calendar" })).toHaveAccessibleDescription("2 on, some overdue");
+    // The Calendar entry above the tree carries the vault's share, as its description: its name stays what it does.
+    expect(within(drawer()).getByRole("button", { name: "Calendar" })).toHaveAccessibleDescription("2 on, some overdue");
 
     await userEvent.click(within(drawer()).getByRole("button", { name: "Switch vault: Work" }));
     const vaults = screen.getByRole("dialog", { name: "Vaults" });

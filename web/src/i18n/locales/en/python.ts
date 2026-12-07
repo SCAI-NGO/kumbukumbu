@@ -30,6 +30,10 @@ export default {
     clear: "Clear",
     kept: "Output kept below the block.",
     conflict: "Changed elsewhere — showing the newer version; tap again.",
+    code: "Code",
+    ran: "Ran {{time}}",
+    keptOutput: "Kept output",
+    keptRan: "ran {{time}}",
   },
   output: {
     label: "Output of the block",

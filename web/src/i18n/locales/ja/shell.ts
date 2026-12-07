@@ -143,6 +143,7 @@ export default {
   },
   noteBar: {
     label: "このノート",
+    runningAll: "すべての Python ブロックを実行中…",
     preview: "{{title}} のライブプレビュー",
     rename: "名前の変更または移動",
     split: "分割表示",

@@ -33,6 +33,10 @@ export default {
     clear: "Effacer",
     kept: "Sortie conservée sous le bloc.",
     conflict: "Modifié ailleurs — la version la plus récente est affichée ; touchez à nouveau.",
+    code: "Code",
+    ran: "Exécuté {{time}}",
+    keptOutput: "Sortie conservée",
+    keptRan: "exécuté {{time}}",
   },
   output: {
     label: "Sortie du bloc",

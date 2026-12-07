@@ -59,7 +59,7 @@ function Action({ icon, onSelect, children }: { icon: ReactNode; onSelect(): voi
  * The vaults' popout: the user's own first, then those shared with her, each owner's together under the owner's name;
  * then a new vault, the overview of all of them, and More vaults… last, always (discreet spec §3.6): whether or not
  * she has a PIN or discreet vaults, so its presence tells nothing. A sheet from the bottom on a phone; from `md` on, a
- * panel above the switcher, wider than a narrow sidebar so that names fit. A modal dialog either way: Escape or a tap
+ * panel below the switcher, wider than a narrow sidebar so that names fit. A modal dialog either way: Escape or a tap
  * beside it closes it, and the focus goes back to the switcher. After an offline start, the vaults the copy holds, in
  * one list: it doesn't know whose they are.
  */
@@ -102,7 +102,7 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${id}-title`}
-        className="k-sheet fixed inset-x-0 bottom-0 z-40 flex max-h-[85dvh] flex-col overflow-y-auto rounded-t-[16px] border border-line bg-surface p-2 pb-[max(16px,env(safe-area-inset-bottom))] md:absolute md:inset-x-auto md:bottom-full md:left-0 md:mb-2 md:max-h-[min(70dvh,32rem)] md:w-80 md:max-w-[calc(100vw-2rem)] md:rounded-[12px] md:bg-surface-2 md:pb-2 md:shadow-lg"
+        className="k-sheet fixed inset-x-0 bottom-0 z-40 flex max-h-[85dvh] flex-col overflow-y-auto rounded-t-[16px] border border-line bg-surface p-2 pb-[max(16px,env(safe-area-inset-bottom))] md:absolute md:inset-x-auto md:top-full md:left-0 md:mt-1 md:max-h-[min(70dvh,32rem)] md:w-80 md:max-w-[calc(100vw-2rem)] md:rounded-[12px] md:bg-surface-2 md:pb-2 md:shadow-lg"
       >
         <h2 id={`${id}-title`} className="px-3 pt-2 pb-1 text-[1.25rem] font-bold text-text md:sr-only">
           {t("shell.topBar.vaults")}
@@ -154,31 +154,57 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
 }
 
 /**
- * The switcher at the bottom of the drawer: a button with the current vault's name, which opens the popout of all of
- * them. `onRename` opens her side of a vault shared with her, where she gives it her own name; `onMoreVaults` the PIN
+ * The switcher at the top of the drawer, which is its title too: the current vault's name as the drawer's heading, a
+ * button that opens the popout of all of them. One control instead of a title above the tree and a picker below it.
+ * `sharedBy` names the owner of a vault shared with her, above the name; `autoFocus` takes the focus when the drawer
+ * opens. `onRename` opens her side of a vault shared with her, where she gives it her own name; `onMoreVaults` the PIN
  * dialog.
  */
-export default function VaultSwitcher({ onNewVault, onRename, onMoreVaults }: { onNewVault(): void; onRename?(): void; onMoreVaults(): void }) {
+export default function VaultSwitcher({
+  sharedBy,
+  autoFocus = false,
+  onNewVault,
+  onRename,
+  onMoreVaults,
+}: {
+  sharedBy?: string;
+  autoFocus?: boolean;
+  onNewVault(): void;
+  onRename?(): void;
+  onMoreVaults(): void;
+}) {
   const { t } = useTranslation();
+  const id = useId();
   const active = useEditor((s) => s.activeVault);
   const [open, setOpen] = useState(false);
   const { ref, ...truncated } = useTruncated<HTMLSpanElement>(active ?? "");
   return (
     <div className="relative flex min-w-0 items-center gap-1">
-      <button
-        type="button"
-        aria-label={active ? t("shell.vaultSwitcher.switchTo", { vault: active }) : t("shell.vaultSwitcher.switch")}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        {...truncated}
-        className="flex min-h-11 w-full min-w-0 items-center gap-2 rounded-[10px] border border-line bg-surface px-3.5 text-left text-[0.9375rem] text-text focus-visible:outline-2 focus-visible:outline-accent"
-      >
-        <span ref={ref} className="min-w-0 flex-1 truncate font-medium">
-          {active ?? t("shell.topBar.vaults")}
-        </span>
-        <ChevronsUpDown size={16} aria-hidden className="flex-none text-muted" />
-      </button>
+      <h2 aria-labelledby={`${id}-name`} className="min-w-0 flex-1">
+        <button
+          type="button"
+          aria-label={active ? t("shell.vaultSwitcher.switchTo", { vault: active }) : t("shell.vaultSwitcher.switch")}
+          aria-describedby={sharedBy ? `${id}-owner` : undefined}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          data-autofocus={autoFocus ? true : undefined}
+          onClick={() => setOpen(!open)}
+          {...truncated}
+          className={`flex min-h-11 w-full min-w-0 items-center gap-2 rounded-[10px] px-2 py-1 text-left hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent ${open ? "bg-surface" : ""}`}
+        >
+          <span className="flex min-w-0 flex-1 flex-col">
+            {sharedBy && (
+              <span id={`${id}-owner`} className="truncate font-mono text-[0.6875rem] tracking-[0.08em] text-dim uppercase">
+                {t("shell.treeDrawer.sharedBy", { owner: sharedBy })}
+              </span>
+            )}
+            <span ref={ref} id={`${id}-name`} className="truncate text-[1.375rem] leading-tight font-bold text-text">
+              {active ?? t("shell.treeDrawer.noVault")}
+            </span>
+          </span>
+          <ChevronsUpDown size={18} aria-hidden className="flex-none text-muted" />
+        </button>
+      </h2>
       <OfflineMark />
       {open && <Popout onClose={() => setOpen(false)} onNewVault={onNewVault} onRename={onRename} onMoreVaults={onMoreVaults} />}
     </div>

@@ -33,6 +33,10 @@ export default {
     clear: "Leeren",
     kept: "Ausgabe unter dem Block behalten.",
     conflict: "Anderswo geändert – die neuere Version wird gezeigt; tipp noch einmal.",
+    code: "Code",
+    ran: "Ausgeführt {{time}}",
+    keptOutput: "Behaltene Ausgabe",
+    keptRan: "ausgeführt {{time}}",
   },
   output: {
     label: "Ausgabe des Blocks",

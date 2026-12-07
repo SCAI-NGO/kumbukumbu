@@ -16,6 +16,7 @@ export default {
     find: "Rechercher dans la note",
     history: "Historique de la note…",
     blame: "Qui a écrit quoi",
+    "run-python": "Exécuter tous les blocs Python",
     present: "Lancer la présentation…",
     "copy-wiki-link": "Copier le lien wiki",
     "copy-markdown-link": "Copier le lien Markdown",

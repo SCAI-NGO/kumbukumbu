@@ -13,6 +13,7 @@ export default {
     find: "Find in note",
     history: "Note history…",
     blame: "Who wrote what",
+    "run-python": "Run all Python blocks",
     present: "Start presentation…",
     "copy-wiki-link": "Copy wiki link",
     "copy-markdown-link": "Copy markdown link",

@@ -33,6 +33,10 @@ export default {
     clear: "クリア",
     kept: "出力をブロックの下に保持しました。",
     conflict: "別の場所で変更されました。新しいバージョンを表示しています。もう一度タップしてください。",
+    code: "コード",
+    ran: "{{time}} に実行",
+    keptOutput: "保持した出力",
+    keptRan: "{{time}} に実行",
   },
   output: {
     label: "ブロックの出力",

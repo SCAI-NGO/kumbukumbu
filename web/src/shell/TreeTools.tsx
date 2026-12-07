@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { useTranslation } from "react-i18next";
 import { historyUrl } from "../api/paths";
 import {
   ArrowDownAZ,
   ArrowDownZA,
   CalendarArrowDown,
   CalendarArrowUp,
-  CalendarDays,
   Check,
   ChevronsDownUp,
   ChevronRight,
@@ -17,15 +17,12 @@ import {
   LocateFixed,
   Plus,
   Search,
-  SquareKanban,
   TextSearch,
   X,
   type LucideIcon,
 } from "lucide-react";
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import Badge from "../calendar/Badge";
 import { entry } from "../commands/registry";
 import { Menu, type MenuItem } from "../components/Menu";
 import type { FlagName } from "../flags/api";
@@ -58,8 +55,8 @@ const iconTarget = `${target} relative size-12 flex-none justify-center text-mut
 
 /**
  * The tree's toolbar, one row directly above the folders (UX package spec §3), the tree's tools first: + New note,
- * New folder, Sort ▾ (six orders), Show current note, Collapse all; then the vault's views: Find in this vault, its
- * Calendar (with its share of What's on), its Board, its History hub; and the vault's menu. What the
+ * New folder, Sort ▾ (six orders), Show current note, Collapse all; then Find in this vault and the vault's
+ * History hub; and the vault's menu (its Calendar and Board are entries above the tree). What the
  * person can't do (`writes`) isn't offered. Where the row is too narrow (its width followed live, as the sidebar is
  * resized), `cut` moves tools by priority to the top of the menu, in two blocks, the tree's and the views. Find opens
  * the search by name and flag over the vault the tree shows; closing it (✕ or Escape) clears it and gives the full tree
@@ -73,8 +70,6 @@ export default function TreeTools({
   onReveal,
   onCollapse,
   onHistory,
-  calendar,
-  board,
   menu,
   flags,
   search,
@@ -94,9 +89,6 @@ export default function TreeTools({
   onCollapse(): void;
   /** The vault's History hub (UX package spec §4), a window of its own: the drawer around the tree closes. */
   onHistory(): void;
-  calendar: { open(): void; share?: { count: number; overdue: boolean } };
-  /** Null while the vault has no board. */
-  board: (() => void) | null;
   /** The vault's menu: its fixed part, below the tools the row has no room for. */
   menu: MenuItem[];
   /** The flags some note of the vault carries: Find by name's chips. */
@@ -110,7 +102,6 @@ export default function TreeTools({
   nothing: boolean;
 }) {
   const { t } = useTranslation();
-  const badge = useId();
   // Offline, the tools that need a connection stay, dimmed, with the reason as their title (offline mode design §3a).
   const offline = useOffline();
   const reach = (title: string) => (offline ? { disabled: true, title: NEEDS_CONNECTION } : { title });
@@ -158,7 +149,6 @@ export default function TreeTools({
   if (!search) {
     const sort = sortLabel(order);
     const SortIcon = orderIcons[order];
-    const share = calendar.share && calendar.share.count > 0 ? calendar.share : undefined;
     const findOpen = () => onSearch({ words: "", flag: null });
     const tools: Tool[] = [
       ...(writes ? (["newNote", "newFolder"] as const) : []),
@@ -166,8 +156,6 @@ export default function TreeTools({
       "reveal",
       "collapse",
       "find",
-      "calendar",
-      ...(board ? (["board"] as const) : []),
       "history",
       "menu",
     ];
@@ -179,15 +167,13 @@ export default function TreeTools({
     }));
     const revealLabel = t(onReveal ? "commands.tree.reveal" : "shell.treeTools.revealNone");
     // In the toolbar's order, the tree's block, then the views' (spec §3); dividers come between the blocks.
-    const moved: MenuItem[] = inMenu.flatMap((tool): MenuItem[] => {
-      if (tool === "newFolder") return [entry("folder.new-folder", onNewFolder, { group: "tree", needsConnection: true })];
-      if (tool === "sort") return [entry("tree.sort", () => {}, { render: (close) => <SortInMenu order={order} onOrder={onOrder} close={close} /> })];
-      if (tool === "reveal") return [entry("tree.reveal", () => onReveal?.(), { disabled: !onReveal })];
-      if (tool === "collapse") return [entry("tree.collapse", onCollapse)];
-      if (tool === "find") return [entry("vault.find", findOpen)];
-      if (tool === "calendar") return [entry("vault.calendar", calendar.open, { after: share && <Badge count={share.count} overdue={share.overdue} />, needsConnection: true })];
-      if (tool === "board") return [entry("vault.board", () => board?.(), { needsConnection: true })];
-      if (tool === "history") return [entry("vault.history", onHistory, { group: "views", needsConnection: true })];
+    const moved: MenuItem[] = inMenu.flatMap((t): MenuItem[] => {
+      if (t === "newFolder") return [entry("folder.new-folder", onNewFolder, { group: "tree", needsConnection: true })];
+      if (t === "sort") return [entry("tree.sort", () => {}, { render: (close) => <SortInMenu order={order} onOrder={onOrder} close={close} /> })];
+      if (t === "reveal") return [entry("tree.reveal", () => onReveal?.(), { disabled: !onReveal })];
+      if (t === "collapse") return [entry("tree.collapse", onCollapse)];
+      if (t === "find") return [entry("vault.find", findOpen)];
+      if (t === "history") return [entry("vault.history", onHistory, { group: "views", needsConnection: true })];
       return [];
     });
     const items = [...moved, ...menu];
@@ -223,17 +209,6 @@ export default function TreeTools({
       find: (
         <button ref={opener} type="button" aria-label={t("shell.treeTools.find")} title={t("shell.treeTools.find")} onClick={findOpen} className={iconTarget}>
           <Search size={20} aria-hidden />
-        </button>
-      ),
-      calendar: (
-        <button type="button" aria-label={t("commands.vault.calendar")} {...reach(t("commands.vault.calendar"))} aria-describedby={share && badge} onClick={calendar.open} className={iconTarget}>
-          <CalendarDays size={20} aria-hidden />
-          {share && <Badge id={badge} count={share.count} overdue={share.overdue} className="pointer-events-none absolute top-0.5 right-0" />}
-        </button>
-      ),
-      board: (
-        <button type="button" aria-label={t("commands.vault.board")} {...reach(t("commands.vault.board"))} onClick={() => board?.()} className={iconTarget}>
-          <SquareKanban size={20} aria-hidden />
         </button>
       ),
       // A link, so it can open in a tab of its own; a plain tap goes the menu's way.

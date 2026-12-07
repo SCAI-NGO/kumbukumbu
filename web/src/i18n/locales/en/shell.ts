@@ -140,6 +140,7 @@ export default {
   },
   noteBar: {
     label: "This note",
+    runningAll: "Running all Python blocks…",
     preview: "Live preview of {{title}}",
     rename: "Rename or move",
     split: "Split view",

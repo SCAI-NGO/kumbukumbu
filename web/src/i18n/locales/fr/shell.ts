@@ -151,6 +151,7 @@ export default {
   },
   noteBar: {
     label: "Cette note",
+    runningAll: "Exécution de tous les blocs Python…",
     preview: "Aperçu en direct de {{title}}",
     rename: "Renommer ou déplacer",
     split: "Vue partagée",

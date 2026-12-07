@@ -16,6 +16,7 @@ export default {
     find: "ノート内を検索",
     history: "ノートの履歴…",
     blame: "誰が何を書いたか",
+    "run-python": "すべての Python ブロックを実行",
     present: "プレゼンテーションを開始…",
     "copy-wiki-link": "Wiki リンクをコピー",
     "copy-markdown-link": "Markdown リンクをコピー",

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { ArrowLeftRight, Columns2, FolderInput, Glasses, Trash2, X } from "lucide-react";
+import { ArrowLeftRight, Columns2, FastForward, FolderInput, Glasses, LoaderCircle, Trash2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { NEEDS_CONNECTION } from "../offline/mode";
@@ -16,6 +16,8 @@ const buttonClass =
  * the reading glasses mark the live preview of the note the other pane writes (`preview`). With `needsConnection`
  * Rename and Delete stay, dimmed, with the reason as their title; with `renameNeedsConnection` (offline, where the copy
  * can trash but not move) Rename alone. `query`: a query note's indicator (queries spec G1), first in the row.
+ * `runAll`: Run all Python blocks, while the note shows blocks that can run (Python read mode spec §4), first of the
+ * note's actions; dimmed while it goes.
  */
 export default function NoteBar({
   onRename,
@@ -29,6 +31,7 @@ export default function NoteBar({
   needsConnection = false,
   renameNeedsConnection = false,
   query = null,
+  runAll = null,
 }: {
   onRename: (() => void) | null;
   onDelete: (() => void) | null;
@@ -41,6 +44,7 @@ export default function NoteBar({
   needsConnection?: boolean;
   renameNeedsConnection?: boolean;
   query?: ReactNode;
+  runAll?: { going: boolean; run(): void } | null;
 }) {
   const { t } = useTranslation();
   const renameDimmed = needsConnection || renameNeedsConnection;
@@ -53,6 +57,18 @@ export default function NoteBar({
         </span>
       )}
       {title !== null && <span className={`min-w-0 flex-1 truncate px-2 text-sm font-medium ${dim ? "text-dim" : "text-text"}`}>{title}</span>}
+      {runAll && (
+        <button
+          type="button"
+          aria-label={t("commands.note.run-python")}
+          title={t(runAll.going ? "shell.noteBar.runningAll" : "commands.note.run-python")}
+          disabled={runAll.going}
+          onClick={runAll.run}
+          className={buttonClass}
+        >
+          {runAll.going ? <LoaderCircle size={19} strokeWidth={1.8} aria-hidden className="animate-spin" /> : <FastForward size={19} strokeWidth={1.8} aria-hidden />}
+        </button>
+      )}
       {onRename && (
         <button type="button" aria-label={t("shell.noteBar.rename")} title={renameDimmed ? NEEDS_CONNECTION : t("shell.noteBar.rename")} disabled={renameDimmed} onClick={onRename} className={buttonClass}>
           <FolderInput size={19} strokeWidth={1.8} aria-hidden />

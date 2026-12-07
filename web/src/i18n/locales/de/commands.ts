@@ -16,6 +16,7 @@ export default {
     find: "In Notiz suchen",
     history: "Verlauf der Notiz…",
     blame: "Wer schrieb was",
+    "run-python": "Alle Python-Blöcke ausführen",
     present: "Präsentation starten…",
     "copy-wiki-link": "Wiki-Link kopieren",
     "copy-markdown-link": "Markdown-Link kopieren",

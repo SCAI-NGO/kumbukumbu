@@ -143,6 +143,7 @@ export default {
   },
   noteBar: {
     label: "Diese Notiz",
+    runningAll: "Alle Python-Blöcke laufen …",
     preview: "Live-Vorschau von {{title}}",
     rename: "Umbenennen oder verschieben",
     split: "Geteilte Ansicht",
