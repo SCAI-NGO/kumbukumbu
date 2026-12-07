@@ -66,6 +66,7 @@ export function SourceField({
   on = {},
   attributes = {},
   typewriter = false,
+  spelling = null,
 }: {
   area: RefObject<SourceArea | null>;
   value: string;
@@ -73,6 +74,7 @@ export function SourceField({
   on?: Partial<Omit<SourceEvents, "change">>;
   attributes?: Record<string, string | undefined>;
   typewriter?: boolean;
+  spelling?: string[] | null;
 }) {
   return (
     <CodeMirrorSource
@@ -82,6 +84,7 @@ export function SourceField({
       attributes={attributes}
       className=""
       typewriter={typewriter}
+      spelling={spelling}
       on={{ select: quiet, keyDown: quiet, paste: quiet, scroll: quiet, blur: quiet, ...on, change: onChange }}
     />
   );

@@ -318,6 +318,13 @@ export default {
     links: "リンク",
     outline: "アウトライン",
   },
+  spelling: {
+    check: "スペルチェック",
+    detected: "検出: {{languages}}",
+    set: "言語: {{languages}}",
+    menu: "このノートの言語",
+    detect: "自分の言語から検出",
+  },
   similar: {
     title: "類似ノート",
     off: "類似ノートにはセマンティック検索が必要ですが、この保管庫では無効になっています。",

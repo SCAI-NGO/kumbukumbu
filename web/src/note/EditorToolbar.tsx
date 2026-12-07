@@ -43,6 +43,7 @@ import EmojiPicker, { type Anchor } from "../emoji/EmojiPicker";
 import { i18n } from "../i18n/i18n";
 import { isMac } from "../palette/usePaletteShortcut";
 import { isKey } from "../shortcuts/keys";
+import SpellingTools, { type Spelling } from "./spelling/SpellingTools";
 import type { BlockKind } from "./blocks/BlockOverlay";
 import { calloutIcon, calloutName } from "./calloutIcons";
 import { caretOf } from "./caretOf";
@@ -177,6 +178,7 @@ export default function EditorToolbar({
   here,
   onBlock,
   onTableFromWeb = null,
+  spelling,
 }: {
   textarea: RefObject<SourceArea | null>;
   /** Picks files to upload beside the note and puts their embeds at the caret; null where nothing may be uploaded. */
@@ -191,6 +193,8 @@ export default function EditorToolbar({
   onBlock(kind: BlockKind): void;
   /** A new table from a named source (update tables from source spec §5.3); null where the server doesn't fetch. */
   onTableFromWeb?: (() => void) | null;
+  /** Spell checking's switch and the note's languages (ADR 0119). */
+  spelling?: Spelling;
 }) {
   const { t } = useTranslation();
   // The state at the caret is read on every render: a caret move, a selection or a change renders again.
@@ -430,6 +434,7 @@ export default function EditorToolbar({
         </>
       )}
       <div className="ml-auto flex flex-none items-center">
+        {spelling && <SpellingTools spelling={spelling} />}
         <ToolButton name={t("note.format.switchToRead")} keys={readKeys} icon={BookOpen} onClick={onRead} />
         <ToolButton name={focus.on ? t("note.format.leaveFocus") : t("note.format.focus")} keys={focusKeys} icon={focus.on ? Minimize2 : Maximize2} active={focus.on} onClick={focus.toggle} />
       </div>

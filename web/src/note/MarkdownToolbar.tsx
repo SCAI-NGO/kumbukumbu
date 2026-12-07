@@ -8,6 +8,7 @@ import type { BlockKind } from "./blocks/BlockOverlay";
 import { setHeading, toggleBlock, toggleInline, toggleLink } from "./format";
 import type { Edit } from "./textEdit";
 import type { SourceArea } from "./sourceArea";
+import SpellingTools, { type Spelling } from "./spelling/SpellingTools";
 
 /** `name` is the key of the button's name. */
 type Tool = { label: string; name: string; edit(value: string, start: number, end: number): Edit };
@@ -45,6 +46,7 @@ export default function MarkdownToolbar({
   templatesOpen,
   here,
   onBlock,
+  spelling,
 }: {
   textarea: RefObject<SourceArea | null>;
   tools?: boolean;
@@ -55,6 +57,8 @@ export default function MarkdownToolbar({
   /** Which kinds of block the caret is in. */
   here: Record<BlockKind, boolean>;
   onBlock(kind: BlockKind): void;
+  /** Spell checking's switch and the note's languages (ADR 0119), on the phone's bar; the editor toolbar has them on a desktop. */
+  spelling?: Spelling;
 }) {
   const { t } = useTranslation();
   const keyboard = useVisualViewport();
@@ -134,6 +138,7 @@ export default function MarkdownToolbar({
         >
           <LayoutTemplate size={18} strokeWidth={1.8} aria-hidden />
         </button>
+        {withTools && spelling && <SpellingTools spelling={spelling} phone />}
       </div>
       <button
         type="button"

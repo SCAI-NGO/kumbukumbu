@@ -11,6 +11,7 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import type { Found } from "../find/match";
 import type { Caret, SourceArea } from "./sourceArea";
 import { moveLines } from "./moveLines";
+import { spelling as spellingIn } from "./spelling/codemirror";
 import type { Edit } from "./textEdit";
 
 // Keys the app has already: Ctrl/⌘+I is italic (the toolbar), not CodeMirror's "select the syntax around".
@@ -197,6 +198,7 @@ export default function CodeMirrorSource({
   attributes,
   className,
   typewriter: centred = false,
+  spelling = null,
   on,
 }: {
   area: RefObject<SourceArea | null>;
@@ -206,6 +208,8 @@ export default function CodeMirrorSource({
   className: string;
   /** Focus mode: the caret's line kept near the middle. */
   typewriter?: boolean;
+  /** The note's languages, the first its own, for the browser's spell checking; null where it is off (ADR 0119). */
+  spelling?: string[] | null;
   on: SourceEvents;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -214,6 +218,9 @@ export default function CodeMirrorSource({
   handlers.current = on;
   const aria = useRef(new Compartment());
   const scrolling = useRef(new Compartment());
+  const checking = useRef(new Compartment());
+  const latestSpelling = useRef(spelling);
+  latestSpelling.current = spelling;
   const latestCentred = useRef(centred);
   latestCentred.current = centred;
   // The texts this editor reported that `value` hasn't come back with yet: React may bring them later, and more than
@@ -269,6 +276,7 @@ export default function CodeMirrorSource({
       ...base,
       aria.current.of(EditorView.contentAttributes.of(latestAttributes.current as Record<string, string>)),
       scrolling.current.of(latestCentred.current ? typewriter : []),
+      checking.current.of(latestSpelling.current ? spellingIn(latestSpelling.current) : []),
     ];
     // A text from outside (the note reloaded, a version kept) starts afresh, as a textarea's undo does: undoing into the
     // text it replaced would bring back what the user chose to leave.
@@ -310,6 +318,15 @@ export default function CodeMirrorSource({
       effects: [scrolling.current.reconfigure(centred ? typewriter : []), ...(centred ? [EditorView.scrollIntoView(view.state.selection.main.head, { y: "center" })] : [])],
     });
   }, [centred]);
+
+  const spellingKey = spelling?.join(" ") ?? null;
+  useEffect(() => {
+    const view = made.current?.view;
+    if (!view) return;
+    view.dispatch({ effects: checking.current.reconfigure(spelling ? spellingIn(spelling) : []) });
+    // By the languages: the host may make a new list on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spellingKey]);
 
   const ariaKey = JSON.stringify(attributes);
   useEffect(() => {

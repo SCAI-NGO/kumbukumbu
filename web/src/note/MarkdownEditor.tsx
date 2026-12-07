@@ -37,6 +37,7 @@ import EditorToolbar from "./EditorToolbar";
 import { useCalloutCompletion } from "./CalloutCompletion";
 import { useLinkCompletion } from "./LinkCompletion";
 import MarkdownToolbar from "./MarkdownToolbar";
+import { useSpelling } from "./spelling/useSpelling";
 import CodeMirrorSource from "./CodeMirrorSource";
 import { cancelRename, scheduleRename } from "./nameFromHeading";
 import type { SourceArea } from "./sourceArea";
@@ -178,6 +179,7 @@ export default function MarkdownEditor({
     toolbarKeys.current = handler;
   }, []);
   const focusMode = useEditor((s) => s.focusMode);
+  const spelling = useSpelling(path, value, textarea);
   useEffect(() => () => useEditor.getState().setFocusMode(false), []);
   // Attachment: the files picked go into the note's folder by way of the upload sheet, and those written are embedded
   // at the caret, one per line, as Obsidian writes them.
@@ -626,6 +628,7 @@ export default function MarkdownEditor({
             here={here}
             onBlock={editBlock}
             onTableFromWeb={tableFromWeb}
+            spelling={spelling.spelling}
           />
           <input
             ref={picker}
@@ -659,6 +662,7 @@ export default function MarkdownEditor({
             blur: () => saveNow(),
           }}
           typewriter={focusMode}
+          spelling={spelling.editor}
         className="relative z-[1] min-h-0 w-full flex-1 font-mono text-(length:--write-size) pointer-coarse:text-[max(var(--write-size),16px)]"
         />
         {editHere && editTop !== null && !blockEditor.editing && (
@@ -723,6 +727,7 @@ export default function MarkdownEditor({
         templatesOpen={templates}
         here={here}
         onBlock={editBlock}
+        spelling={spelling.spelling}
       />
     </>
   );

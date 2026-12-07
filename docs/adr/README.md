@@ -112,5 +112,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0096](0096-template-dates-are-named-in-the-interfaces-language.md) | A template's days and months are named in the interface's language, as Moment names them | Accepted |
 | [0097](0097-an-apps-first-fetch-is-allowed-in-one-window.md) | An app's first fetch is allowed in one window | Accepted |
 | [0118](0118-write-mode-runs-on-codemirror-only.md) | Write mode runs on CodeMirror only | Accepted |
+| [0119](0119-spell-check-is-the-browsers-per-paragraph-language.md) | Spell check is the browser's, per paragraph's language, switched on per note and device | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

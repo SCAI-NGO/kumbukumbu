@@ -327,6 +327,13 @@ export default {
     links: "Liens",
     outline: "Plan",
   },
+  spelling: {
+    check: "Vérification orthographique",
+    detected: "Détecté : {{languages}}",
+    set: "Langues : {{languages}}",
+    menu: "Langues de cette note",
+    detect: "Détecter parmi mes langues",
+  },
   similar: {
     title: "Notes similaires",
     off: "Les notes similaires demandent la recherche sémantique, désactivée pour ce coffre.",

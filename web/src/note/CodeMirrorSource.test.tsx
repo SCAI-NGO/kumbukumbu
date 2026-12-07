@@ -52,3 +52,24 @@ describe("Write mode's CodeMirror source", () => {
     expect(margins()).toEqual([]);
   });
 });
+
+describe("spell checking (ADR 0119)", () => {
+  it("is on with each paragraph's language, leaves what isn't prose alone, and goes off again", () => {
+    const area = createRef<SourceArea>();
+    const text = "The keeper winds the clockwork in the tower, see https://exmple.org.\n\nDer Wärter zieht die Uhr im Turm auf, und das jeden Tag.";
+    const field = (spelling: string[] | null) => <SourceField area={area} value={text} onChange={() => {}} spelling={spelling} />;
+    const { rerender } = render(field(["en", "de"]));
+    const { view } = source();
+    const content = view.contentDOM;
+    expect(content).toHaveAttribute("spellcheck", "true");
+    expect(content).toHaveAttribute("lang", "en");
+    const lines = [...content.querySelectorAll(".cm-line")];
+    expect(lines.map((l) => l.getAttribute("lang"))).toEqual(["en", null, "de"]);
+    expect([...content.querySelectorAll('[spellcheck="false"]')].map((s) => s.textContent)).toEqual(["https://exmple.org"]);
+
+    rerender(field(null));
+    expect(content).toHaveAttribute("spellcheck", "false");
+    expect(content).not.toHaveAttribute("lang");
+    expect(content.querySelectorAll("[lang], [spellcheck='false']")).toHaveLength(0);
+  });
+});

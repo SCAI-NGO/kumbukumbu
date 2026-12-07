@@ -203,4 +203,27 @@ describe("Write mode on CodeMirror", () => {
     await waitFor(() => expect(puts).toEqual([{ content: `${source}!`, version: "v1" }]));
     await waitFor(() => expect(screen.queryByRole("textbox", { name: "Markdown source" })).toBeNull());
   });
+
+  it("checks spelling once it is switched on, for this note on this device, and sets the languages the chip detected", async () => {
+    desktop();
+    vi.spyOn(navigator, "languages", "get").mockReturnValue(["en-GB", "de-AT"]);
+    const prose = "The keeper winds the clockwork in the tower, and it is late.\n\nDer Wärter zieht die Uhr im Turm auf, und das ist gut so.";
+    const { u } = await openInWrite(prose);
+    expect(box()).toHaveAttribute("spellcheck", "false");
+    await u.click(screen.getByRole("button", { name: "Spell check" }));
+    expect(box()).toHaveAttribute("spellcheck", "true");
+    expect([...box().querySelectorAll(".cm-line")].map((l) => l.getAttribute("lang"))).toEqual(["en", null, "de"]);
+    expect(localStorage.getItem(`kumbu.query.spelling:${PLAN}`)).toBe("true");
+
+    await u.click(screen.getByRole("button", { name: "Detected: English, Deutsch" }));
+    await u.click(screen.getByRole("menuitemcheckbox", { name: "français" }));
+    expect(text()).toBe(`---\nlang: [en, de, fr]\n---\n${prose}`);
+    expect(screen.getByRole("button", { name: "Languages: English, Deutsch, français" })).toBeInTheDocument();
+    fireEvent.keyDown(box(), { key: "z", code: "KeyZ", ctrlKey: true });
+    expect(text()).toBe(prose);
+
+    await u.click(screen.getByRole("button", { name: "Spell check" }));
+    expect(box()).toHaveAttribute("spellcheck", "false");
+    expect(localStorage.getItem(`kumbu.query.spelling:${PLAN}`)).toBeNull();
+  });
 });
