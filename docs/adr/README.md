@@ -99,7 +99,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0082](0082-the-interface-speaks-several-languages.md) | The interface speaks several languages, English its source | Superseded by [0088](0088-the-interface-speaks-eight-languages.md) |
 | [0083](0083-the-interface-zooms-by-its-root-size.md) | The interface zooms by its root's size, its sizes in rem | Proposed |
 | [0084](0084-the-lightbox-shows-text-formats-as-text.md) | The lightbox shows common text formats as their text | Accepted |
-| [0085](0085-write-mode-may-run-on-codemirror.md) | Write mode may run on CodeMirror, on trial beside the textarea | Proposed |
+| [0085](0085-write-mode-may-run-on-codemirror.md) | Write mode may run on CodeMirror, on trial beside the textarea | Superseded by [0118](0118-write-mode-runs-on-codemirror-only.md) |
 | [0086](0086-a-table-names-its-source-in-its-settings.md) | A table names its named source in its settings, and Update from source replaces its rows | Accepted |
 | [0087](0087-import-filters-run-in-pyodide-on-the-server.md) | Import filters run in Pyodide on the server, one Deno process per run | Accepted |
 | [0088](0088-the-interface-speaks-eight-languages.md) | The interface speaks eight languages, English its source | Proposed |
@@ -111,5 +111,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0095](0095-an-embedded-svg-is-rebuilt-from-an-allowlist.md) | An embedded SVG is drawn inline, rebuilt from an allowlist | Accepted |
 | [0096](0096-template-dates-are-named-in-the-interfaces-language.md) | A template's days and months are named in the interface's language, as Moment names them | Accepted |
 | [0097](0097-an-apps-first-fetch-is-allowed-in-one-window.md) | An app's first fetch is allowed in one window | Accepted |
+| [0118](0118-write-mode-runs-on-codemirror-only.md) | Write mode runs on CodeMirror only | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

@@ -5,7 +5,6 @@ import { LoadBoundary, page } from "../../components/AppError";
 import { LeaveDialog } from "../../components/shownOnce";
 import { primaryButtonClass, secondaryButtonClass } from "../../components/form";
 import WindowFrame from "../../windows/WindowFrame";
-import { apply } from "../textEdit";
 import { blockText, withPrefix, type Block } from "./blockAt";
 import { formulaEditor } from "./FormulaEditor";
 import FormulaPopover from "./FormulaPopover";
@@ -61,7 +60,6 @@ function BlockOverlay({
   path,
   fromSource,
   fetches,
-  onChange,
   onClose,
 }: {
   textarea: SourceArea;
@@ -73,7 +71,6 @@ function BlockOverlay({
   path?: string;
   fromSource?: boolean;
   fetches?: boolean;
-  onChange(value: string): void;
   onClose(caret: [number, number]): void;
 }) {
   const { t } = useTranslation();
@@ -92,7 +89,7 @@ function BlockOverlay({
     if (textarea.value.slice(start, end) !== opened.source) return setChanged(true);
     const written = withPrefix(around ? around.before + next + around.after : next, prefix);
     const at = start + withPrefix((around?.before ?? "") + next, prefix).length;
-    apply(textarea, { start, end, text: written, selStart: at, selEnd: at }, onChange);
+    textarea.edit({ start, end, text: written, selStart: at, selEnd: at });
     onClose([at, at]);
   };
   const onKeyDown = (e: KeyboardEvent) => {
@@ -152,7 +149,7 @@ function BlockOverlay({
  * focus is back in the textarea, the caret where the overlay said: after the dialog's own focus return, which goes to
  * whatever opened it.
  */
-export function useBlockEditor(textarea: RefObject<SourceArea | null>, onChange: (value: string) => void, name?: string, path?: string, fetches = false) {
+export function useBlockEditor(textarea: RefObject<SourceArea | null>, name?: string, path?: string, fetches = false) {
   const [open, setOpen] = useState<{ kind: BlockKind; target: Target; editor: ComponentType<BlockEditorProps>; around?: Around; then?: () => void; fromSource?: boolean } | null>(null);
   const back = useRef<[number, number] | null>(null);
   useEffect(() => {
@@ -173,9 +170,9 @@ export function useBlockEditor(textarea: RefObject<SourceArea | null>, onChange:
   const overlay =
     open && area ? (
       open.kind === "formula" && open.target.kind === "math-inline" ? (
-        <FormulaPopover textarea={area} target={open.target} onChange={onChange} onClose={close} />
+        <FormulaPopover textarea={area} target={open.target} onClose={close} />
       ) : (
-        <BlockOverlay textarea={area} kind={open.kind} target={open.target} around={open.around} editor={open.editor} name={name} path={path} fromSource={open.fromSource} fetches={fetches} onChange={onChange} onClose={close} />
+        <BlockOverlay textarea={area} kind={open.kind} target={open.target} around={open.around} editor={open.editor} name={name} path={path} fromSource={open.fromSource} fetches={fetches} onClose={close} />
       )
     ) : null;
   /** `then` runs once the editor has closed, after Done or Cancel; `fromSource` opens a new table with From a source… open. */

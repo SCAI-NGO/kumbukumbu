@@ -48,9 +48,9 @@ import { calloutIcon, calloutName } from "./calloutIcons";
 import { caretOf } from "./caretOf";
 import { calloutTypes } from "./callouts";
 import { addFrontmatter, clearFormatting, formatState, setHeading, toggleBlock, toggleCallout, toggleCodeBlock, toggleInline, toggleLink, type Block, type Inline } from "./format";
-import { apply, type Edit } from "./textEdit";
+import type { Edit } from "./textEdit";
 import { fold, shownIn, type Group } from "./toolbarGroups";
-import { isView, type SourceArea } from "./sourceArea";
+import type { SourceArea } from "./sourceArea";
 
 /**
  * A shortcut: Ctrl (⌘ on a Mac), with Shift or Alt (⌥) or neither, and the key: a letter by the letter typed, any other
@@ -170,7 +170,6 @@ const Kbd = ({ keys }: { keys: Keys }) => <kbd className="font-sans text-xs text
  */
 export default function EditorToolbar({
   textarea,
-  onChange,
   onAttach,
   focus,
   onRead,
@@ -180,7 +179,6 @@ export default function EditorToolbar({
   onTableFromWeb = null,
 }: {
   textarea: RefObject<SourceArea | null>;
-  onChange(value: string): void;
   /** Picks files to upload beside the note and puts their embeds at the caret; null where nothing may be uploaded. */
   onAttach: (() => void) | null;
   focus: { on: boolean; toggle(): void };
@@ -232,18 +230,13 @@ export default function EditorToolbar({
   const change = (f: Change) => {
     const a = textarea.current;
     if (!a) return;
-    apply(a, f(a.value, a.selectionStart, a.selectionEnd), onChange);
+    a.edit(f(a.value, a.selectionStart, a.selectionEnd));
     refresh();
   };
   const history = (command: "undo" | "redo") => {
     const a = textarea.current;
     if (!a) return;
-    if (isView(a)) a[command]();
-    else {
-      if (document.activeElement !== a) a.focus({ preventScroll: true });
-      // As Ctrl+Z does: the browser's own undo stack, which the toolbar's edits go into by `insertText`.
-      document.execCommand(command);
-    }
+    a[command]();
     refresh();
   };
 

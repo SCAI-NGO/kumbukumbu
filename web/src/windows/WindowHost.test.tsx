@@ -12,6 +12,7 @@ import { useSyncStatus } from "../state/sync";
 import { fakeApi, json, navigateAway, noContent, renderApp, user } from "../test/app";
 import { FakeSocket } from "../test/socket";
 import { useWindows } from "./store";
+import { source as sourceOf, typeInto } from "../test/source";
 
 beforeEach(() => {
   window.innerWidth = 390;
@@ -119,9 +120,9 @@ describe("a window over the notes", () => {
     await userEvent.click(write);
     // On its first load the editor replaces a stand-in; it takes the focus once it is in.
     await waitFor(() => expect(screen.getByRole("textbox", { name: "Markdown source" })).toHaveFocus());
-    const source = screen.getByRole("textbox", { name: "Markdown source" });
-    await userEvent.type(source, "Draft");
-    const draft = (source as HTMLTextAreaElement).value;
+    const source = sourceOf(screen.getByRole("textbox", { name: "Markdown source" }));
+    await typeInto(userEvent, "Draft", {}, source);
+    const draft = source.value;
     expect(draft).toContain("Draft");
     const reads = noteReads(fetch);
     const puts = () => fetch.mock.calls.filter(([r]) => (r as Request).method === "PUT" && new URL((r as Request).url).pathname.startsWith("/api/notes/")).length;
@@ -133,7 +134,7 @@ describe("a window over the notes", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Console" })).not.toBeInTheDocument());
     expect(router.state.location.pathname).toBe("/notes/Work/inbox.md");
     expect(useEditor.getState().mode).toBe("write");
-    expect(screen.getByRole("textbox", { name: "Markdown source" })).toHaveValue(draft);
+    expect(sourceOf(screen.getByRole("textbox", { name: "Markdown source" })).value).toBe(draft);
     expect(useEditor.getState().unsaved?.()?.text).toBe(draft);
     // The blur as the focus moves into the window saves, as the autosave would anyway; nothing waits for it.
     expect(puts()).toBeLessThanOrEqual(putsBefore + 1);

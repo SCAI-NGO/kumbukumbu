@@ -6,7 +6,7 @@ import { useVisualViewport } from "../hooks/useVisualViewport";
 import { isMac } from "../palette/usePaletteShortcut";
 import type { BlockKind } from "./blocks/BlockOverlay";
 import { setHeading, toggleBlock, toggleInline, toggleLink } from "./format";
-import { apply, type Edit } from "./textEdit";
+import type { Edit } from "./textEdit";
 import type { SourceArea } from "./sourceArea";
 
 /** `name` is the key of the button's name. */
@@ -39,7 +39,6 @@ const blockButtons = [
  */
 export default function MarkdownToolbar({
   textarea,
-  onChange,
   tools: withTools = true,
   onDone,
   onTemplates,
@@ -48,7 +47,6 @@ export default function MarkdownToolbar({
   onBlock,
 }: {
   textarea: RefObject<SourceArea | null>;
-  onChange(value: string): void;
   tools?: boolean;
   onDone(): void;
   onTemplates(): void;
@@ -63,7 +61,7 @@ export default function MarkdownToolbar({
   const run = (tool: Tool) => {
     const area = textarea.current;
     if (!area) return;
-    apply(area, tool.edit(area.value, area.selectionStart, area.selectionEnd), onChange);
+    area.edit(tool.edit(area.value, area.selectionStart, area.selectionEnd));
   };
 
   return (

@@ -4,6 +4,7 @@
 import type { Page } from "@playwright/test";
 import type { Api } from "../support/api";
 import { expect, test } from "../support/test";
+import { sourceSelection, sourceText } from "../support/source";
 
 const noteUrl = (path: string) => `/notes/${path.replace(/^\//, "").split("/").map(encodeURIComponent).join("/")}`;
 
@@ -89,7 +90,8 @@ test("workspace #3: in Write mode the outline follows the unsaved text, and a he
 
   await outlineEntries(page).filter({ hasText: "Goals" }).click();
   await expect(source).toBeFocused();
-  const caret = await source.evaluate((area: HTMLTextAreaElement) => ({ start: area.selectionStart, end: area.selectionEnd, line: area.value.indexOf("## Goals") }));
+  const [start, end] = await sourceSelection(source);
+  const caret = { start, end, line: (await sourceText(source)).indexOf("## Goals") };
   expect(caret.start, "the caret at the start of the heading's line").toBe(caret.line);
   expect(caret.end).toBe(caret.line);
   await expect(outlineEntries(page).filter({ hasText: "Goals" })).toHaveAttribute("aria-current", "location");

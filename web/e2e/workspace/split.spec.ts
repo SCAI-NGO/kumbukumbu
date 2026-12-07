@@ -6,6 +6,7 @@ import type { Locator, Page } from "@playwright/test";
 import { dismissInstallHint } from "../calendar/helpers";
 import type { Api } from "../support/api";
 import { expect, onPhone, test } from "../support/test";
+import { expectSource, sourceSelection, sourceText } from "../support/source";
 
 const encoded = (path: string) => path.replace(/^\//, "").split("/").map(encodeURIComponent).join("/");
 const noteUrl = (path: string) => `/notes/${encoded(path)}`;
@@ -68,8 +69,11 @@ async function pointAt(where: Locator, word: string, into = 1) {
   );
 }
 
-/** Where the textarea's caret stands, and the selection's end. */
-const caret = (area: Locator) => area.evaluate((a: HTMLTextAreaElement) => ({ start: a.selectionStart, end: a.selectionEnd, value: a.value }));
+/** Where the source's caret stands, the selection's end, and its text. */
+const caret = async (area: Locator) => {
+  const [start, end] = await sourceSelection(area);
+  return { start, end, value: await sourceText(area) };
+};
 
 test.afterEach(async ({ aliceApi, folder }) => {
   const n = names(folder);
@@ -101,7 +105,7 @@ test("workspace split #2: the right pane chosen by its note bar, a note from the
 
   await expect(pane(page, "right").getByRole("heading", { name: "Beta" })).toBeVisible();
   await expect(page).toHaveURL(splitUrl(n.alphaPath, n.betaPath));
-  await expect(source(pane(page, "left"))).toHaveValue(`${alphaText(n.beta)}\n\nKept on the left`);
+  await expectSource(source(pane(page, "left")), `${alphaText(n.beta)}\n\nKept on the left`);
   await expect(glasses(pane(page, "right"))).toHaveCount(0);
 });
 
@@ -203,7 +207,7 @@ test("workspace split #5: a click in the preview swaps the roles, the caret wher
   await pane(page, "left").getByRole("link", { name: n.beta }).click();
   await expect(pane(page, "left").getByRole("heading", { name: "Beta" })).toBeVisible();
   await expect(glasses(page.locator("main"))).toHaveCount(0);
-  await expect(source(pane(page, "right"))).toHaveValue(text.replace("left first", "then left first"));
+  await expectSource(source(pane(page, "right")), text.replace("left first", "then left first"));
 });
 
 test("workspace split #6: the preview follows the caret, until scrolled by hand, and typing in a long note isn't held up by it @workspace", async ({ page, aliceApi, folder }) => {
@@ -232,7 +236,7 @@ test("workspace split #6: the preview follows the caret, until scrolled by hand,
   await page.keyboard.type("\n\nAt the", { delay: 40 });
   await page.waitForTimeout(400);
   await page.keyboard.type(" very end", { delay: 40 });
-  await expect(area).toHaveValue(/At the very end$/);
+  await expectSource(area, /At the very end$/);
   const waits = await page.evaluate(() => (window as unknown as { waits: number[] }).waits);
   expect(waits.filter((w) => w > 100).length, `each key handled at once (${waits.map(Math.round).join(", ")} ms)`).toBeLessThanOrEqual(1);
 
@@ -270,17 +274,17 @@ test("workspace split #8: Split view on while writing, and the right ✕ while t
 
   await page.getByRole("button", { name: "Split view" }).click();
   await expect(glasses(pane(page, "right"))).toBeVisible();
-  await expect(source(pane(page, "left"))).toHaveValue(`${alphaText(n.beta)}\n\nTyped before the split`);
+  await expectSource(source(pane(page, "left")), `${alphaText(n.beta)}\n\nTyped before the split`);
   await source(pane(page, "left")).focus();
   await page.keyboard.type(", and after");
 
   await pane(page, "right").getByRole("button", { name: "Close this pane" }).click();
   await expect(page).toHaveURL(noteUrl(n.alphaPath));
   await expect(page.getByRole("region", { name: /^(Left|Right) pane/ })).toHaveCount(0);
-  await expect(source(page)).toHaveValue(`${alphaText(n.beta)}\n\nTyped before the split, and after`);
+  await expectSource(source(page), `${alphaText(n.beta)}\n\nTyped before the split, and after`);
   await source(page).focus();
   await page.keyboard.type(" and on");
-  await expect(source(page)).toHaveValue(`${alphaText(n.beta)}\n\nTyped before the split, and after and on`);
+  await expectSource(source(page), `${alphaText(n.beta)}\n\nTyped before the split, and after and on`);
 });
 
 test("workspace split #9: at 1024 px and on a phone nothing of the split shows, and a click on the text starts nothing @workspace @phone", async ({ page, aliceApi, folder }, testInfo) => {

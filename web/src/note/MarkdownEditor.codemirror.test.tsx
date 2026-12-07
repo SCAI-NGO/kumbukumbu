@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Write mode on CodeMirror (Settings › Editor, ADR 0085): the textarea's tests hold for the textarea; these show that
-// the editor, the toolbars, the completions, the find bar and the block editors work the same on CodeMirror.
+// Write mode on CodeMirror (ADR 0118): CodeMirror's own part, its undo, list continuation, find marks and keys, beside
+// MarkdownEditor.test.tsx, which tests Write mode's behaviour.
 import { EditorSelection } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -12,16 +12,9 @@ import { fakeApi, json, renderApp, user } from "../test/app";
 
 vi.mock("mathlive", () => import("./blocks/mathliveFake"));
 
-// jsdom lays nothing out: CodeMirror measures text ranges, which here have no boxes.
-const noRects = () => Object.assign([], { item: () => null }) as unknown as DOMRectList;
-Range.prototype.getClientRects ??= noRects;
-Range.prototype.getBoundingClientRect ??= () => new DOMRect();
 const desktop = () => vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(min-width: 64rem)", media: query, addEventListener() {}, removeEventListener() {} }));
 
-beforeEach(() => {
-  localStorage.setItem("kumbu.sourceEditor", "codemirror");
-  vi.useFakeTimers({ shouldAdvanceTime: true });
-});
+beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
 afterEach(() => {
   cleanup();
   localStorage.clear();
@@ -91,14 +84,13 @@ async function openInWrite(text = source) {
 }
 
 describe("Write mode on CodeMirror", () => {
-  it("is the editor once chosen: the source, focused, in the write size, with the id the app finds it by", async () => {
+  it("is the editor: the source, focused, in the write size, with the id the app finds it by", async () => {
     await openInWrite();
     expect(box()).toHaveAttribute("contenteditable", "true");
     expect(box().id).toBe("markdown-source");
     expect(text()).toBe(source);
     expect(box()).toHaveFocus();
     expect(box().closest(".cm-editor")!.parentElement!.className).toMatch(/\btext-\(length:--write-size\)/);
-    expect(screen.queryByRole("textbox", { name: "Markdown source", hidden: true })?.tagName).not.toBe("TEXTAREA");
   });
 
   it("saves what is typed 800 ms after the last keystroke", async () => {

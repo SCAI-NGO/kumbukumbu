@@ -6,7 +6,9 @@ import { useCallback, useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { shortcuts } from "../shortcuts/registry";
 import { serveEmojis } from "../test/emoji";
+import { source, SourceField } from "../test/source";
 import EditorToolbar from "./EditorToolbar";
+import type { SourceArea } from "./sourceArea";
 
 afterEach(cleanup);
 
@@ -26,23 +28,22 @@ function Harness({
   onTableFromWeb?: (() => void) | null;
 }) {
   const [value, setValue] = useState(initial);
-  const ref = useRef<HTMLTextAreaElement>(null);
+  const ref = useRef<SourceArea>(null);
   const keys = useRef<((e: KeyboardEvent) => void) | null>(null);
   const onKeys = useCallback((h: (e: KeyboardEvent) => void) => void (keys.current = h), []);
   return (
     <>
-      <EditorToolbar textarea={ref} onChange={setValue} onAttach={onAttach} focus={{ on: false, toggle: onFocus }} onRead={() => {}} onKeys={onKeys} here={here} onBlock={onBlock} onTableFromWeb={onTableFromWeb} />
-      <textarea aria-label="Markdown source" ref={ref} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => keys.current?.(e.nativeEvent)} />
+      <EditorToolbar textarea={ref} onAttach={onAttach} focus={{ on: false, toggle: onFocus }} onRead={() => {}} onKeys={onKeys} here={here} onBlock={onBlock} onTableFromWeb={onTableFromWeb} />
+      <SourceField area={ref} value={value} onChange={setValue} on={{ keyDown: (e) => keys.current?.(e) }} />
     </>
   );
 }
 
 function editor(text: string, start: number, end = start, props: Partial<Parameters<typeof Harness>[0]> = {}) {
   render(<Harness initial={text} {...props} />);
-  const area = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Markdown source" });
+  const area = source();
   area.focus();
   area.setSelectionRange(start, end);
-  fireEvent.select(area);
   return area;
 }
 
@@ -115,19 +116,19 @@ describe("the editor toolbar", () => {
     const bold = screen.getByRole("button", { name: "Bold" });
     expect(bold).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(bold);
-    expect(area).toHaveValue("a bold b");
+    expect(area.value).toBe("a bold b");
     expect(bold).toHaveAttribute("aria-pressed", "false");
   });
 
   it("adds properties to a note without them, with an empty tags list, and then gives way", async () => {
     const area = editor("# Plan\n\nText", 13);
     await userEvent.click(screen.getByRole("button", { name: "Add properties" }));
-    expect(area).toHaveValue("---\ntags: []\n---\n# Plan\n\nText");
+    expect(area.value).toBe("---\ntags: []\n---\n# Plan\n\nText");
     expect(area.selectionStart).toBe(11);
     expect(screen.queryByRole("button", { name: "Add properties" })).toBeNull();
     // Its shortcut adds nothing to a note that has properties.
     await userEvent.keyboard("{Control>}{Shift>}M{/Shift}{/Control}");
-    expect(area).toHaveValue("---\ntags: []\n---\n# Plan\n\nText");
+    expect(area.value).toBe("---\ntags: []\n---\n# Plan\n\nText");
   });
 
   it("labels Heading ▾ with the line's level and changes it", async () => {
@@ -136,7 +137,7 @@ describe("the editor toolbar", () => {
     expect(heading).toHaveTextContent("H2");
     await userEvent.click(heading);
     await userEvent.click(screen.getByRole("menuitem", { name: /Heading 4/ }));
-    expect(area).toHaveValue("#### Title");
+    expect(area.value).toBe("#### Title");
     expect(screen.getByRole("button", { name: "Block type: Heading 4" })).toBeInTheDocument();
   });
 
@@ -151,45 +152,45 @@ describe("the editor toolbar", () => {
     const names = screen.getAllByRole("menuitem").map(menuText);
     for (const type of ["Note", "Question", "Tip", "Warning", "Danger", "Quote"]) expect(names.some((n) => n?.startsWith(type))).toBe(true);
     await userEvent.click(screen.getByRole("menuitem", { name: /Question/ }));
-    expect(area).toHaveValue("> [!question]\n> ");
+    expect(area.value).toBe("> [!question]\n> ");
   });
 
   it("formats by its shortcuts while the caret is in the note", () => {
     const area = editor("word", 2);
-    fireEvent.keyDown(area, { key: "b", code: "KeyB", ctrlKey: true });
-    expect(area).toHaveValue("**word**");
-    fireEvent.keyDown(area, { key: "*", code: "Digit8", ctrlKey: true, shiftKey: true });
-    expect(area).toHaveValue("- **word**");
-    fireEvent.keyDown(area, { key: "*", code: "Digit8", ctrlKey: true, shiftKey: true });
-    fireEvent.keyDown(area, { key: "3", code: "Digit3", ctrlKey: true });
-    expect(area).toHaveValue("### **word**");
+    fireEvent.keyDown(area.el, { key: "b", code: "KeyB", ctrlKey: true });
+    expect(area.value).toBe("**word**");
+    fireEvent.keyDown(area.el, { key: "*", code: "Digit8", ctrlKey: true, shiftKey: true });
+    expect(area.value).toBe("- **word**");
+    fireEvent.keyDown(area.el, { key: "*", code: "Digit8", ctrlKey: true, shiftKey: true });
+    fireEvent.keyDown(area.el, { key: "3", code: "Digit3", ctrlKey: true });
+    expect(area.value).toBe("### **word**");
   });
 
   it("takes a letter by the letter typed and other keys by their place, so its shortcuts hold on every layout", () => {
     const area = editor("word", 2);
-    fireEvent.keyDown(area, { key: "X", code: "KeyX", ctrlKey: true, shiftKey: true });
-    expect(area).toHaveValue("~~word~~");
+    fireEvent.keyDown(area.el, { key: "X", code: "KeyX", ctrlKey: true, shiftKey: true });
+    expect(area.value).toBe("~~word~~");
     // Dvorak: Q sits at X's place. A letter's place doesn't count where the key types a Latin letter.
-    fireEvent.keyDown(area, { key: "Q", code: "KeyX", ctrlKey: true, shiftKey: true });
-    expect(area).toHaveValue("~~word~~");
+    fireEvent.keyDown(area.el, { key: "Q", code: "KeyX", ctrlKey: true, shiftKey: true });
+    expect(area.value).toBe("~~word~~");
     // Russian: by the place, where the key types no Latin letter.
-    fireEvent.keyDown(area, { key: "ч", code: "KeyX", ctrlKey: true, shiftKey: true });
-    expect(area).toHaveValue("word");
+    fireEvent.keyDown(area.el, { key: "ч", code: "KeyX", ctrlKey: true, shiftKey: true });
+    expect(area.value).toBe("word");
     // AZERTY: the digits need Shift; Ctrl+Shift on the 8 key types _.
-    fireEvent.keyDown(area, { key: "_", code: "Digit8", ctrlKey: true, shiftKey: true });
-    expect(area).toHaveValue("- word");
+    fireEvent.keyDown(area.el, { key: "_", code: "Digit8", ctrlKey: true, shiftKey: true });
+    expect(area.value).toBe("- word");
     // German: Ctrl+Shift+. types :, by its place; AZERTY: . is Shift+; at another place, by its character.
-    fireEvent.keyDown(area, { key: ":", code: "Period", ctrlKey: true, shiftKey: true });
-    expect(area).toHaveValue("> - word");
-    fireEvent.keyDown(area, { key: ".", code: "Comma", ctrlKey: true, shiftKey: true });
-    expect(area).toHaveValue("- word");
+    fireEvent.keyDown(area.el, { key: ":", code: "Period", ctrlKey: true, shiftKey: true });
+    expect(area.value).toBe("> - word");
+    fireEvent.keyDown(area.el, { key: ".", code: "Comma", ctrlKey: true, shiftKey: true });
+    expect(area.value).toBe("- word");
   });
 
   it("toggles focus mode by its button and its shortcut", async () => {
     const onFocus = vi.fn();
     const area = editor("", 0, 0, { onFocus });
     await userEvent.click(screen.getByRole("button", { name: "Focus mode" }));
-    fireEvent.keyDown(area, { key: "Enter", code: "Enter", ctrlKey: true, shiftKey: true });
+    fireEvent.keyDown(area.el, { key: "Enter", code: "Enter", ctrlKey: true, shiftKey: true });
     expect(onFocus).toHaveBeenCalledTimes(2);
   });
 
@@ -260,19 +261,19 @@ describe("the emoji picker in Write mode", () => {
   ])("opens on Mod+. %s and types the emoji chosen at the caret, as one undo step", async (_, keys) => {
     serveEmojis();
     const area = editor("Hello world", 5, 5);
-    fireEvent.keyDown(area, { ...keys, ctrlKey: true });
+    fireEvent.keyDown(area.el, { ...keys, ctrlKey: true });
     const dialog = await screen.findByRole("dialog", { name: "Insert an emoji" });
     await userEvent.click(await within(dialog).findByRole("gridcell", { name: "Grinning face" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(area).toHaveValue("Hello😀 world");
+    expect(area.value).toBe("Hello😀 world");
     expect(area.selectionStart).toBe(7);
-    expect(area).toHaveFocus();
+    expect(area.el).toHaveFocus();
   });
 
   it("leaves Mod+Shift+. to Quote", () => {
     const area = editor("word", 2);
-    fireEvent.keyDown(area, { key: ">", code: "Period", ctrlKey: true, shiftKey: true });
-    expect(area).toHaveValue("> word");
+    fireEvent.keyDown(area.el, { key: ">", code: "Period", ctrlKey: true, shiftKey: true });
+    expect(area.value).toBe("> word");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -283,6 +284,6 @@ describe("the emoji picker in Write mode", () => {
     await screen.findByRole("dialog", { name: "Insert an emoji" });
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(area).toHaveValue("Hi");
+    expect(area.value).toBe("Hi");
   });
 });

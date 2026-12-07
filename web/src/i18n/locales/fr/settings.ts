@@ -27,11 +27,6 @@ export default {
     title: "Modifications faites ailleurs",
     refresh: "Actualiser le mode lecture automatiquement",
     what: "Quand la note que vous lisez est modifiée par un agent, un autre onglet ou un autre appareil, elle s’affiche aussitôt, avec les changements surlignés. Désactivé, une barre vous le signale et vous actualisez quand vous le souhaitez. Le mode écriture ne remplace jamais votre texte de lui-même. Conservé sur cet appareil uniquement.",
-    trial: {
-      title: "Mode écriture",
-      use: "Utiliser le nouvel éditeur (en essai)",
-      what: "Met le Markdown en couleur, poursuit les listes avec Entrée et annule chaque modification, y compris celles de la barre d’outils et des éditeurs de blocs. Il est en essai : si quelque chose se comporte autrement que dans l’éditeur simple, désactivez-le ici. S’applique la prochaine fois que vous passez en mode écriture. Conservé sur cet appareil uniquement.",
-    },
   },
   about: {
     title: "À propos",

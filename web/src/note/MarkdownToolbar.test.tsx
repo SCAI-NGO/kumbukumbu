@@ -3,7 +3,9 @@ import { cleanup, createEvent, fireEvent, render, screen } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { source, SourceField, type TestSource } from "../test/source";
 import MarkdownToolbar from "./MarkdownToolbar";
+import type { SourceArea } from "./sourceArea";
 
 afterEach(cleanup);
 
@@ -21,11 +23,11 @@ function Harness({
   here?: { table: boolean; formula: boolean; python?: boolean };
 }) {
   const [value, setValue] = useState(initial);
-  const ref = useRef<HTMLTextAreaElement>(null);
+  const ref = useRef<SourceArea>(null);
   return (
     <>
-      <textarea aria-label="Markdown source" ref={ref} value={value} onChange={(e) => setValue(e.target.value)} />
-      <MarkdownToolbar textarea={ref} onChange={setValue} onDone={onDone} onTemplates={() => {}} templatesOpen={false} here={{ python: false, ...here }} onBlock={onBlock} tools={tools} />
+      <SourceField area={ref} value={value} onChange={setValue} />
+      <MarkdownToolbar textarea={ref} onDone={onDone} onTemplates={() => {}} templatesOpen={false} here={{ python: false, ...here }} onBlock={onBlock} tools={tools} />
     </>
   );
 }
@@ -33,13 +35,13 @@ function Harness({
 /** Renders the editor with `text`, focuses it and selects `start`–`end`. */
 function editor(text: string, start: number, end = start) {
   render(<Harness initial={text} />);
-  const area = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Markdown source" });
+  const area = source();
   area.focus();
   area.setSelectionRange(start, end);
   return area;
 }
 
-const selection = (area: HTMLTextAreaElement) => area.value.slice(area.selectionStart, area.selectionEnd);
+const selection = (area: TestSource) => area.value.slice(area.selectionStart, area.selectionEnd);
 
 describe("the Markdown toolbar", () => {
   it.each([
@@ -49,9 +51,9 @@ describe("the Markdown toolbar", () => {
   ])("%s wraps the selection and keeps it selected", async (name, text, start, end, expected) => {
     const area = editor(text, start, end);
     await userEvent.click(screen.getByRole("button", { name }));
-    expect(area).toHaveValue(expected);
+    expect(area.value).toBe(expected);
     expect(selection(area)).toBe("plan");
-    expect(area).toHaveFocus();
+    expect(area.el).toHaveFocus();
   });
 
   it.each([
@@ -61,9 +63,9 @@ describe("the Markdown toolbar", () => {
   ])("%s without a selection inserts the pair with the caret inside", async (name, text, expected, caret) => {
     const area = editor(text, 4);
     await userEvent.click(screen.getByRole("button", { name }));
-    expect(area).toHaveValue(expected);
+    expect(area.value).toBe(expected);
     expect([area.selectionStart, area.selectionEnd]).toEqual([caret, caret]);
-    expect(area).toHaveFocus();
+    expect(area.el).toHaveFocus();
   });
 
   it.each([
@@ -74,19 +76,19 @@ describe("the Markdown toolbar", () => {
   ])("%s prefixes the caret's line and moves the caret along", async (name, prefix) => {
     const area = editor("first\nsecond line\nthird", 9);
     await userEvent.click(screen.getByRole("button", { name }));
-    expect(area).toHaveValue(`first\n${prefix}second line\nthird`);
+    expect(area.value).toBe(`first\n${prefix}second line\nthird`);
     expect(area.selectionStart).toBe(9 + prefix.length);
-    expect(area).toHaveFocus();
+    expect(area.el).toHaveFocus();
   });
 
   it("prefixes every line the selection touches", async () => {
     const area = editor("first\nsecond\nthird", 8, 15);
     await userEvent.click(screen.getByRole("button", { name: "List item" }));
-    expect(area).toHaveValue("first\n- second\n- third");
+    expect(area.value).toBe("first\n- second\n- third");
     expect(selection(area)).toBe("cond\n- th");
   });
 
-  it("keeps the focus in the textarea: its buttons cancel pointerdown and mousedown", () => {
+  it("keeps the focus in the source: its buttons cancel pointerdown and mousedown", () => {
     editor("x", 0);
     for (const name of ["Wiki link", "Heading", "Task", "List item", "Bold", "Inline code", "Quote", "Insert table", "Insert formula", "Done"]) {
       const button = screen.getByRole("button", { name });

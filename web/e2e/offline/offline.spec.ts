@@ -34,6 +34,7 @@ import { secrets, usernames } from "../support/env";
 import { quietNetwork } from "../support/network";
 import { limitWindow, reservePassword } from "../support/session";
 import { expect, test } from "../support/test";
+import { fillSource } from "../support/source";
 
 // Failure screenshots would show the copy's notes only, but the sign-in form may hold the password.
 test.use({ screenshot: "off" });
@@ -156,7 +157,7 @@ async function notesIn(api: { json<T>(method: "GET", url: string): Promise<T> },
 async function write(page: Page, text: string) {
   await page.getByRole("button", { name: "Write" }).click();
   await expect(source(page)).toBeVisible();
-  await source(page).fill(text);
+  await fillSource(source(page), text);
   await page.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);
 }
@@ -201,7 +202,7 @@ for (const [way, network] of Object.entries(networks)) {
     await page.getByRole("button", { name: "New", exact: true }).click();
     await page.getByRole("menuitem", { name: "New note" }).click();
     await expect(source(page)).toBeVisible();
-    await source(page).fill("# Made offline\n\nNew here.\n");
+    await fillSource(source(page), "# Made offline\n\nNew here.\n");
     await page.getByRole("button", { name: "Done" }).click();
     await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);
     const created = decodeURIComponent(new URL(page.url()).pathname.replace(/^\/notes/, ""));
@@ -276,7 +277,7 @@ test("offline: idle, the copy locks, the unsaved text goes into it first, and th
   await goOffline(page);
 
   await page.getByRole("button", { name: "Write" }).click();
-  await source(page).fill("# Plan\n\nTyped, never saved by hand.\n");
+  await fillSource(source(page), "# Plan\n\nTyped, never saved by hand.\n");
   // The laptop sleeps past the copy's idle limit without "Keep me signed in" (30 minutes); waking up, the page looks
   // at the clock (§3a: no timer runs while it sleeps).
   await page.clock.install();

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
 import { fakeApi, json, renderApp, user } from "../test/app";
+import { source as sourceOf } from "../test/source";
 
 beforeEach(() => {
   vi.stubGlobal("innerHeight", 800);
@@ -56,7 +57,7 @@ async function writeNote() {
   const write = screen.getByRole("button", { name: "Write" });
   await waitFor(() => expect(write).toBeEnabled());
   await userEvent.click(write);
-  return (await screen.findByRole("textbox", { name: "Markdown source" })) as HTMLTextAreaElement;
+  return sourceOf(await screen.findByRole("textbox", { name: "Markdown source" }));
 }
 
 describe("the note's menu from the keyboard (UX package spec §9.2)", () => {
@@ -116,10 +117,10 @@ describe("the note's menu from the keyboard (UX package spec §9.2)", () => {
     source.setSelectionRange(5, 5);
     shiftF10();
     await screen.findByRole("dialog", { name: "Favourites and commands" });
-    expect(source).not.toHaveFocus();
+    expect(source.el).not.toHaveFocus();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(palette()).not.toBeInTheDocument());
-    expect(source).toHaveFocus();
+    expect(source.el).toHaveFocus();
     expect(source.selectionStart).toBe(5);
     // Still Write mode: Escape closed the palette only.
     expect(useEditor.getState().mode).toBe("write");

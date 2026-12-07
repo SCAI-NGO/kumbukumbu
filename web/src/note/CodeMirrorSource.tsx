@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Write mode's source on CodeMirror 6 (ADR 0085), chosen in Settings › Editor: the same raw Markdown as the textarea,
-// highlighted, with an undo that every toolbar, completion and block edit goes into.
+// Write mode's source on CodeMirror 6 (ADR 0118): the raw Markdown, highlighted, with an undo that every toolbar,
+// completion and block edit goes into.
 import { defaultKeymap, history, historyKeymap, redo, undo } from "@codemirror/commands";
 import { markdownKeymap, markdownLanguage } from "@codemirror/lang-markdown";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
@@ -9,13 +9,13 @@ import { Decoration, EditorView, keymap, type DecorationSet } from "@codemirror/
 import { tags } from "@lezer/highlight";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import type { Found } from "../find/match";
-import type { Caret, SourceArea, SourceView } from "./sourceArea";
+import type { Caret, SourceArea } from "./sourceArea";
 import type { Edit } from "./textEdit";
 
 // Keys the app has already: Ctrl/⌘+I is italic (the toolbar), not CodeMirror's "select the syntax around".
 const appKeys = new Set(["Mod-i"]);
 
-// The find bar's marks, as decorations: they scroll and wrap with the text, which the textarea's mirror had to copy.
+// The find bar's marks, as decorations: they scroll and wrap with the text.
 const setMarks = StateEffect.define<{ found: Found[]; current: number }>();
 const match = Decoration.mark({ class: "cm-find-match" });
 const currentMatch = Decoration.mark({ class: "cm-find-match cm-find-current" });
@@ -34,7 +34,7 @@ const marks = StateField.define<DecorationSet>({
   provide: (field) => EditorView.decorations.from(field),
 });
 
-// The app's tokens, which every colour scheme sets; the write size and the font are the host's, as the textarea's.
+// The app's tokens, which every colour scheme sets; the write size and the font are the host's.
 const theme = EditorView.theme({
   "&": { height: "100%", backgroundColor: "transparent", color: "var(--text-body)" },
   "&.cm-focused": { outline: "none" },
@@ -58,8 +58,8 @@ const markdownStyle = HighlightStyle.define([
   { tag: tags.quote, fontStyle: "italic" },
 ]);
 
-/** CodeMirror's view with a textarea's surface, for the code that works on either (`SourceView`). */
-class CodeMirrorArea implements SourceView {
+/** CodeMirror's view through the surface the code around the editor uses (`SourceArea`). */
+class CodeMirrorArea implements SourceArea {
   private readonly events = new EventTarget();
   private text: { doc: Text; value: string } | null = null;
 
@@ -178,7 +178,9 @@ export default function CodeMirrorSource({
   const handlers = useRef(on);
   handlers.current = on;
   const aria = useRef(new Compartment());
-  const followed = useRef(value);
+  // The texts this editor reported that `value` hasn't come back with yet: React may bring them later, and more than
+  // the latest one (a completion picked right after typing), so each is known as the editor's own.
+  const reported = useRef<string[]>([]);
   const restart = useRef<(text: string, at: number) => void>(() => {});
   const latestAttributes = useRef(attributes);
   latestAttributes.current = attributes;
@@ -206,7 +208,8 @@ export default function CodeMirrorSource({
       EditorView.updateListener.of((update) => {
         if (!source) return;
         if (update.docChanged) {
-          followed.current = source.value;
+          // Bounded: a host that never echoes its text keeps no backlog.
+          reported.current = [...reported.current.slice(-50), source.value];
           handlers.current.change(source.value);
           source.notify("input");
         }
@@ -244,8 +247,10 @@ export default function CodeMirrorSource({
   // Only a value that changed from outside: one this editor reported comes back as it is, and may lag its latest text.
   useEffect(() => {
     const source = made.current;
-    if (!source || value === followed.current) return;
-    followed.current = value;
+    if (!source) return;
+    const own = reported.current.indexOf(value);
+    if (own >= 0) return void reported.current.splice(0, own + 1);
+    reported.current = [];
     if (source.value === value) return;
     restart.current(value, source.view.state.selection.main.head);
   }, [value]);

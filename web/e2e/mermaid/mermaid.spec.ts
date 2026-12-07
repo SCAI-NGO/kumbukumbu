@@ -24,6 +24,7 @@ import {
   test,
   withdraw,
 } from "./helpers";
+import { fillSource, sourceText } from "../support/source";
 
 // No failure screenshots in this file: #14's reader page shows the AI link and its token (a describe of its own
 // can't turn them off).
@@ -128,7 +129,7 @@ test("mermaid #5: a broken diagram says it can't be drawn above its code @mermai
   await page.getByRole("button", { name: "Write" }).click();
   const source = page.getByRole("textbox", { name: "Markdown source", exact: true });
   await expect(source).toBeVisible();
-  await source.fill(`${await source.inputValue()}\n\`\`\`mermaid\nflowchart LR\n  A -->\n\`\`\`\n`);
+  await fillSource(source, `${await sourceText(source)}\n\`\`\`mermaid\nflowchart LR\n  A -->\n\`\`\`\n`);
   await page.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);
   await expect.poll(async () => (await aliceApi.getNote(plan)).content).toContain("  A -->\n```");

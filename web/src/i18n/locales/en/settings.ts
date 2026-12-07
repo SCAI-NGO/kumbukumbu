@@ -24,11 +24,6 @@ export default {
     title: "Changes made elsewhere",
     refresh: "Refresh Read mode automatically",
     what: "When the note you are reading is changed by an agent, another tab or another device, it is shown at once, with what changed tinted. Off, a bar says so and you refresh when you are ready. Write mode never replaces your text by itself. Kept on this device only.",
-    trial: {
-      title: "Write mode",
-      use: "Use the new editor (trial)",
-      what: "Highlights Markdown, continues lists when you press Enter, and takes back every edit with Undo, also those of the toolbar and the block editors. It is on trial: if something works differently from the plain editor, switch it off here. Applies the next time you start writing. Kept on this device only.",
-    },
   },
   about: {
     title: "About",

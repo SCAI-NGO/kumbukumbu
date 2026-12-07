@@ -9,6 +9,7 @@ import { useSession } from "../state/session";
 import { fakeApi, json, renderApp, user } from "../test/app";
 import { setAutoRefresh, storedAutoRefresh } from "./autoRefresh";
 import { movedTo } from "./ChangedElsewhere";
+import { source as sourceOf, typeInto } from "../test/source";
 
 beforeEach(() => localStorage.clear());
 
@@ -464,7 +465,7 @@ describe("a change made elsewhere to the open note, in Write mode", () => {
     api(server, puts);
     renderApp("/notes/Work/plan.md");
     await userEvent.click(await screen.findByRole("button", { name: "Write" }));
-    return screen.findByRole("textbox", { name: "Markdown source" });
+    return sourceOf(await screen.findByRole("textbox", { name: "Markdown source" }));
   }
 
   it("names the writer of a newer version from the server", async () => {
@@ -489,13 +490,13 @@ describe("a change made elsewhere to the open note, in Write mode", () => {
 
     const shown = await bar();
     expect(shown).toHaveTextContent("liz saved a newer version");
-    expect(editor).toHaveValue(texts.v1);
+    expect(editor.value).toBe(texts.v1);
 
     await userEvent.click(within(shown).getByRole("button", { name: "View the new version" }));
 
     const diff = await screen.findByRole("dialog", { name: "Changed elsewhere" });
     expect(within(diff).getByText("Second, changed by liz.")).toBeInTheDocument();
-    expect(editor).toHaveValue(texts.v1);
+    expect(editor.value).toBe(texts.v1);
     expect(puts).toHaveLength(0);
   });
 
@@ -509,15 +510,15 @@ describe("a change made elsewhere to the open note, in Write mode", () => {
     await userEvent.click(within(await bar()).getByRole("button", { name: "Keep writing" }));
 
     expect(screen.queryByRole("region", { name: "Changed elsewhere" })).not.toBeInTheDocument();
-    expect(editor).toHaveValue(texts.v1);
+    expect(editor.value).toBe(texts.v1);
 
-    await userEvent.type(editor, " mine");
-    fireEvent.blur(editor);
+    await typeInto(userEvent, " mine", {}, editor);
+    fireEvent.blur(editor.el);
 
     expect(await screen.findByRole("alert", { name: "Changed elsewhere" })).toHaveTextContent("reload / keep mine / view diff");
     expect(puts).toEqual([{ content: `${texts.v1} mine`, version: "v1" }]);
     expect(server.version).toBe("v2");
-    expect(editor).toHaveValue(`${texts.v1} mine`);
+    expect(editor.value).toBe(`${texts.v1} mine`);
   });
 
   it("stops saving once the note is gone, keeps the text, and offers to copy it or save it as a new note", async () => {
@@ -534,11 +535,11 @@ describe("a change made elsewhere to the open note, in Write mode", () => {
     expect(shown).toHaveTextContent("This note was moved or removed elsewhere. Your text is kept here, but no longer saved");
     expect(screen.getAllByRole("region", { name: "Changed elsewhere" })).toHaveLength(1);
 
-    await userEvent.type(editor, " kept");
-    fireEvent.blur(editor);
+    await typeInto(userEvent, " kept", {}, editor);
+    fireEvent.blur(editor.el);
     await new Promise((r) => setTimeout(r, 900));
     expect(puts).toHaveLength(0);
-    expect(editor).toHaveValue(`${texts.v1} kept`);
+    expect(editor.value).toBe(`${texts.v1} kept`);
 
     await userEvent.click(within(shown).getByRole("button", { name: "Copy text" }));
     expect(writeText).toHaveBeenCalledWith(`${texts.v1} kept`);
@@ -555,8 +556,8 @@ describe("a change made elsewhere to the open note, in Write mode", () => {
     server.gone = "There is no note at /Work/plan.md (if it was removed, it is in the trash).";
     backToThePage();
     await bar();
-    await userEvent.type(editor, " a");
-    fireEvent.blur(editor);
+    await typeInto(userEvent, " a", {}, editor);
+    fireEvent.blur(editor.el);
     await settle();
     expect(puts).toHaveLength(0);
 
@@ -566,8 +567,8 @@ describe("a change made elsewhere to the open note, in Write mode", () => {
     // What was kept is saved at once, on the version the note had.
     await waitFor(() => expect(puts).toEqual([{ content: `${texts.v1} a`, version: "v1" }]));
 
-    await userEvent.type(editor, "b");
-    fireEvent.blur(editor);
+    await typeInto(userEvent, "b", {}, editor);
+    fireEvent.blur(editor.el);
 
     await waitFor(() => expect(puts.at(-1)).toEqual({ content: `${texts.v1} ab`, version: "v9" }));
   });
@@ -577,8 +578,8 @@ describe("a change made elsewhere to the open note, in Write mode", () => {
     const puts: unknown[] = [];
     const editor = await openInWrite(server, puts);
 
-    await userEvent.type(editor, " more");
-    fireEvent.blur(editor);
+    await typeInto(userEvent, " more", {}, editor);
+    fireEvent.blur(editor.el);
     await waitFor(() => expect(puts).toHaveLength(1));
     backToThePage();
     await settle();

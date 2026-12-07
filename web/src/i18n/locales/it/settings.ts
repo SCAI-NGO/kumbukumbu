@@ -27,11 +27,6 @@ export default {
     title: "Modifiche fatte altrove",
     refresh: "Aggiorna automaticamente la modalità lettura",
     what: "Quando la nota che stai leggendo viene modificata da un agente, da un’altra scheda o da un altro dispositivo, viene mostrata subito, con le modifiche evidenziate. Se disattivato, una barra lo segnala e aggiorni quando sei pronto. La modalità scrittura non sostituisce mai il tuo testo da sola. Viene conservato solo su questo dispositivo.",
-    trial: {
-      title: "Modalità scrittura",
-      use: "Usa il nuovo editor (in prova)",
-      what: "Evidenzia il Markdown, continua gli elenchi quando premi Invio e annulla ogni modifica con Annulla, anche quelle della barra degli strumenti e degli editor dei blocchi. È in prova: se qualcosa funziona diversamente dall’editor semplice, disattivalo qui. Vale dalla prossima volta che inizi a scrivere. Viene conservato solo su questo dispositivo.",
-    },
   },
   about: {
     title: "Informazioni",
