@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ChevronsUpDown, Ellipsis, LayoutList, PenLine, Plus } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { groupVaults, useShownVaults, type ShownVault, type VaultView } from "../api/notes";
 import Badge from "../calendar/Badge";
@@ -20,6 +21,7 @@ const groupTitle = "truncate px-3 pt-2 pb-1 font-mono text-[0.6875rem] tracking-
  * its tree can't be read until the connection is back.
  */
 function VaultEntry({ vault, current, share, notKept, onChoose }: { vault: ShownVault; current: boolean; share?: Share; notKept: boolean; onChoose(): void }) {
+  const { t } = useTranslation();
   const { ref, ...truncated } = useTruncated<HTMLSpanElement>(vault.name);
   return (
     <li>
@@ -36,7 +38,7 @@ function VaultEntry({ vault, current, share, notKept, onChoose }: { vault: Shown
           <span ref={ref} className="truncate">
             {vault.name}
           </span>
-          {notKept && <span className="text-[0.8125rem] text-muted">Not kept on this device</span>}
+          {notKept && <span className="text-[0.8125rem] text-muted">{t("shell.vaultSwitcher.notKept")}</span>}
         </span>
         {share && <Badge count={share.count} overdue={share.overdue} />}
       </button>
@@ -62,6 +64,7 @@ function Action({ icon, onSelect, children }: { icon: ReactNode; onSelect(): voi
  * one list: it doesn't know whose they are.
  */
 function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): void; onNewVault(): void; onRename?(): void; onMoreVaults(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLDivElement>(onClose);
   const navigate = useNavigate();
@@ -102,22 +105,22 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
         className="k-sheet fixed inset-x-0 bottom-0 z-40 flex max-h-[85dvh] flex-col overflow-y-auto rounded-t-[16px] border border-line bg-surface p-2 pb-[max(16px,env(safe-area-inset-bottom))] md:absolute md:inset-x-auto md:bottom-full md:left-0 md:mb-2 md:max-h-[min(70dvh,32rem)] md:w-80 md:max-w-[calc(100vw-2rem)] md:rounded-[12px] md:bg-surface-2 md:pb-2 md:shadow-lg"
       >
         <h2 id={`${id}-title`} className="px-3 pt-2 pb-1 text-[1.25rem] font-bold text-text md:sr-only">
-          Vaults
+          {t("shell.topBar.vaults")}
         </h2>
         <h3 id={`${id}-own`} className={groupTitle}>
-          {kept.length > 0 ? "On this device" : "Your vaults"}
+          {t(kept.length > 0 ? "shell.vaultSwitcher.onDevice" : "shell.vaultSwitcher.yours")}
         </h3>
         <ul aria-labelledby={`${id}-own`}>{[...own, ...kept].map(entry)}</ul>
         {shared.length > 0 && (
           <>
-            <h3 className={`${groupTitle} mt-2 border-t border-line pt-3`}>Shared with me</h3>
+            <h3 className={`${groupTitle} mt-2 border-t border-line pt-3`}>{t("shell.vaultSwitcher.sharedWithMe")}</h3>
             {shared.map(({ key, owner, vaults: list }) => (
               <section key={key}>
                 {/* The owner's display name, as she typed it: quoted by the server, so it reads as a name and nothing more. */}
                 <p aria-hidden className="truncate px-3 pt-1 text-[0.75rem] text-muted">
                   {owner}
                 </p>
-                <ul aria-label={`Shared by ${owner}`}>{list.map(entry)}</ul>
+                <ul aria-label={t("shell.treeDrawer.sharedBy", { owner })}>{list.map(entry)}</ul>
               </section>
             ))}
           </>
@@ -125,11 +128,11 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
         <div className="mt-2 flex flex-col border-t border-line pt-2">
           {current && !current.fromCopy && current.membership && onRename && (
             <Action icon={<PenLine size={18} strokeWidth={1.8} aria-hidden className="flex-none text-muted" />} onSelect={then(onRename)}>
-              Your name for this vault…
+              {t("shell.vaultSwitcher.yourName")}
             </Action>
           )}
           <Action icon={<Plus size={18} strokeWidth={1.8} aria-hidden className="flex-none text-muted" />} onSelect={then(onNewVault)}>
-            New vault
+            {t("shell.vaultSwitcher.newVault")}
           </Action>
           <Action
             icon={<LayoutList size={18} strokeWidth={1.8} aria-hidden className="flex-none text-muted" />}
@@ -139,10 +142,10 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
               navigate("/", { state: { overview: true } });
             })}
           >
-            All vaults
+            {t("shell.vaultSwitcher.allVaults")}
           </Action>
           <Action icon={<Ellipsis size={18} strokeWidth={1.8} aria-hidden className="flex-none text-muted" />} onSelect={then(onMoreVaults)}>
-            More vaults…
+            {t("shell.vaultSwitcher.moreVaults")}
           </Action>
         </div>
       </div>
@@ -156,6 +159,7 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
  * dialog.
  */
 export default function VaultSwitcher({ onNewVault, onRename, onMoreVaults }: { onNewVault(): void; onRename?(): void; onMoreVaults(): void }) {
+  const { t } = useTranslation();
   const active = useEditor((s) => s.activeVault);
   const [open, setOpen] = useState(false);
   const { ref, ...truncated } = useTruncated<HTMLSpanElement>(active ?? "");
@@ -163,7 +167,7 @@ export default function VaultSwitcher({ onNewVault, onRename, onMoreVaults }: { 
     <div className="relative flex min-w-0 items-center gap-1">
       <button
         type="button"
-        aria-label={active ? `Switch vault: ${active}` : "Switch vault"}
+        aria-label={active ? t("shell.vaultSwitcher.switchTo", { vault: active }) : t("shell.vaultSwitcher.switch")}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
@@ -171,7 +175,7 @@ export default function VaultSwitcher({ onNewVault, onRename, onMoreVaults }: { 
         className="flex min-h-11 w-full min-w-0 items-center gap-2 rounded-[10px] border border-line bg-surface px-3.5 text-left text-[0.9375rem] text-text focus-visible:outline-2 focus-visible:outline-accent"
       >
         <span ref={ref} className="min-w-0 flex-1 truncate font-medium">
-          {active ?? "Vaults"}
+          {active ?? t("shell.topBar.vaults")}
         </span>
         <ChevronsUpDown size={16} aria-hidden className="flex-none text-muted" />
       </button>

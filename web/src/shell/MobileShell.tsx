@@ -2,6 +2,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { useLocation, useMatch, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
 import { errorText } from "../api/error-text";
@@ -95,6 +96,7 @@ function SearchLoadFailed({ onClose }: { onClose(): void }) {
 
 /** `/` without a last note, or asked for ("All vaults" in the switcher): the vaults, or the way to the first one. */
 function VaultOverview({ onNewVault }: { onNewVault(): void }) {
+  const { t } = useTranslation();
   const vaults = useShownVaults();
   // Why the shell came here, when a vault went from under a window (`useLeaveGoneVault`).
   const notice = (useLocation().state as { notice?: string } | null)?.notice;
@@ -109,10 +111,10 @@ function VaultOverview({ onNewVault }: { onNewVault(): void }) {
   if (vaults.data.length === 0) {
     return (
       <div className="flex flex-1 flex-col justify-center gap-4 px-[1.375rem]">
-        <h1 className="text-[1.75rem] leading-tight font-bold text-text">No vault yet</h1>
-        <p className="text-text-body">A vault holds your notes, and agents get their keys to it. Start with one.</p>
+        <h1 className="text-[1.75rem] leading-tight font-bold text-text">{t("shell.treeDrawer.noVault")}</h1>
+        <p className="text-text-body">{t("shell.overview.lead")}</p>
         <button type="button" onClick={onNewVault} className={primaryButtonClass}>
-          Create your first vault
+          {t("shell.overview.first")}
         </button>
       </div>
     );
@@ -133,13 +135,13 @@ function VaultOverview({ onNewVault }: { onNewVault(): void }) {
     );
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-[1.375rem] pt-[1.375rem] pb-7">
-      <h1 className="text-[1.75rem] leading-tight font-bold text-text">On this device</h1>
+      <h1 className="text-[1.75rem] leading-tight font-bold text-text">{t("shell.vaultSwitcher.onDevice")}</h1>
       {notice && (
         <p role="status" className="mt-2 text-text-body">
           {notice}
         </p>
       )}
-      <ul aria-label="On this device" className="mt-4 flex flex-col gap-2">
+      <ul aria-label={t("shell.vaultSwitcher.onDevice")} className="mt-4 flex flex-col gap-2">
         {kept.map((v) => (
           <li key={v.name}>
             <button
@@ -151,13 +153,13 @@ function VaultOverview({ onNewVault }: { onNewVault(): void }) {
               }`}
             >
               <span className="truncate font-medium">{v.name}</span>
-              <span className="flex-none font-mono text-[0.75rem] text-dim">{v.level === "read" ? "Read only" : null}</span>
+              <span className="flex-none font-mono text-[0.75rem] text-dim">{v.level === "read" ? t("shell.overview.readOnly") : null}</span>
             </button>
           </li>
         ))}
       </ul>
       <button type="button" onClick={onNewVault} className={`${secondaryButtonClass} mt-4`}>
-        New vault
+        {t("shell.vaultSwitcher.newVault")}
       </button>
     </div>
   );
@@ -182,6 +184,7 @@ function NoteSidePanel({ path, hidden }: { path: string; hidden: boolean }) {
 
 /** The signed-in app: top bar, the note (or the vaults), the dock, and the drawer and sheets over them. */
 export default function MobileShell() {
+  const { t } = useTranslation();
   const match = useMatch("/notes/:vault/*");
   const path = match ? pathFromRoute(match.params.vault!, match.params["*"]!) : null;
   const location = useLocation();
@@ -664,8 +667,8 @@ export default function MobileShell() {
               vault={paletteVault ? { name: paletteVault, items: paletteMenu.items } : null}
               onVault={setPaletteVault}
               create={[
-                ...(dockFolder && dockWrites ? [entry("folder.new-note", () => newNote(dockFolder), { label: "New note" })] : []),
-                { label: "New vault…", icon: Plus, onSelect: () => setVaultDialog(true) },
+                ...(dockFolder && dockWrites ? [entry("folder.new-note", () => newNote(dockFolder), { label: t("shell.treeTools.newNote") })] : []),
+                { label: t("shell.overview.newVault"), icon: Plus, onSelect: () => setVaultDialog(true) },
               ]}
             />
           </Suspense>

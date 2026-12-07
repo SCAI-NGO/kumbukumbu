@@ -2,4 +2,67 @@
 import type { Messages } from "../../types";
 import type en from "../en/commands";
 
-export default {} satisfies Messages<typeof en>;
+export default {
+  folder: {
+    "new-note": "Neue Notiz hier",
+    "new-folder": "Neuer Ordner…",
+    upload: "Hierher hochladen…",
+    photo: "Foto aufnehmen",
+    trash: "In den Papierkorb",
+  },
+  note: {
+    "open-beside": "Daneben öffnen",
+    graph: "Graph öffnen…",
+    find: "In Notiz suchen",
+    history: "Verlauf der Notiz…",
+    blame: "Wer schrieb was",
+    present: "Präsentation starten…",
+    "copy-wiki-link": "Wiki-Link kopieren",
+    "copy-markdown-link": "Markdown-Link kopieren",
+    "copy-published-link": "Veröffentlichten Link kopieren",
+    duplicate: "Duplizieren",
+    favourite: "Zu Favoriten hinzufügen",
+    unfavourite: "Aus Favoriten entfernen",
+    flag: "Markieren",
+    date: "Zum Kalender hinzufügen…",
+    "edit-date": "Datum bearbeiten…",
+    "make-todo": "Zur Aufgabe machen",
+    "make-appointment": "Nur ein Termin",
+    "remove-date": "Aus Kalender entfernen",
+    "add-property": "Eigenschaft hinzufügen…",
+    publish: "Veröffentlichen…",
+  },
+  file: {
+    "copy-path": "Dateipfad kopieren",
+    rename: "Umbenennen oder verschieben…",
+    trash: "In den Papierkorb",
+  },
+  mark: {
+    "prevent-publishing": "Veröffentlichen verhindern",
+    "allow-publishing": "Veröffentlichen erlauben",
+  },
+  tree: {
+    sort: "Sortieren…",
+    reveal: "Aktuelle Notiz zeigen",
+    collapse: "Alle einklappen",
+  },
+  vault: {
+    find: "In diesem Vault suchen…",
+    calendar: "Kalender",
+    board: "Board",
+    history: "Verlauf…",
+    upload: "Hochladen…",
+    gallery: "Galerie",
+    "semantic-search": "Semantische Suche…",
+    trash: "Papierkorb",
+    "create-board": "Board erstellen",
+    share: "Teilen…",
+    "shared-with-you": "Mit dir geteilt…",
+    "agent-access": "Zugang für Agenten…",
+    "connect-obsidian": "Obsidian verbinden…",
+    export: "Als ZIP exportieren…",
+    rename: "Vault umbenennen…",
+    delete: "Vault löschen…",
+    leave: "Diesen Vault verlassen…",
+  },
+} satisfies Messages<typeof en>;

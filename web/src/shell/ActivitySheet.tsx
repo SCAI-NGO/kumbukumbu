@@ -2,6 +2,7 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { countsText, mergeActivity, useActivity, writerText, type ActivityFile, type ActivityRow } from "../api/activity";
 import { errorText } from "../api/error-text";
@@ -25,7 +26,9 @@ const kindOf = (f: ActivityFile): FileKind => (f.fileKind === "image" || f.fileK
 
 /** A folder as its marker's folder, within the vault: "Drafts/". */
 const folderText = (path: string) => inVault(shownPath(path));
-const folderLabel = { added: "made", deleted: "removed", renamed: "moved" } as const;
+/** A folder's change, `shell.activity.folder.<kind>`; a file's is `shell.activity.file.<kind>`. */
+const folderKinds = ["added", "deleted", "renamed"] as const;
+const fileKinds = ["added", "changed", "deleted", "renamed", "restored"] as const;
 
 const spanText = (row: ActivityRow) => (row.from === row.to || timeText(row.from) === timeText(row.to) ? timeText(row.to) : `${timeText(row.from)} – ${timeText(row.to)}`);
 
@@ -35,6 +38,7 @@ const spanText = (row: ActivityRow) => (row.from === row.to || timeText(row.from
  * change left. Says plainly that older changes may be incomplete.
  */
 export default function ActivitySheet({ vault, onClose, onOpenTrash }: { vault: string; onClose(): void; onOpenTrash(): void }) {
+  const { t } = useTranslation();
   const activity = useActivity(vault);
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const [chosen, setChosen] = useState<ActivityFile | null>(null);
@@ -57,13 +61,13 @@ export default function ActivitySheet({ vault, onClose, onOpenTrash }: { vault: 
   // One dialog for both steps, so the focus stays in it on the way to a note and back.
   if (chosen) {
     return (
-      <Sheet title={nameOf(chosen.path)} onClose={onClose} onBack={() => setChosen(null)} backLabel="All changes">
+      <Sheet title={nameOf(chosen.path)} onClose={onClose} onBack={() => setChosen(null)} backLabel={t("shell.activity.all")}>
         <p className="truncate font-mono text-[0.75rem] text-dim">{chosen.path}</p>
         {chosen.kind === "deleted" ? (
           <>
-            <p className="text-sm text-text-body">Deleted in this change</p>
+            <p className="text-sm text-text-body">{t("shell.activity.deleted")}</p>
             <button type="button" onClick={onOpenTrash} className={`${secondaryButtonClass} self-start`}>
-              Open the trash
+              {t("shell.activity.openTrash")}
             </button>
           </>
         ) : (
@@ -82,12 +86,12 @@ export default function ActivitySheet({ vault, onClose, onOpenTrash }: { vault: 
     });
 
   return (
-    <Sheet title="Activity" onClose={onClose}>
-      {activity.isPending && <p className="text-sm text-muted">Loading the changes …</p>}
+    <Sheet title={t("shell.activity.title")} onClose={onClose}>
+      {activity.isPending && <p className="text-sm text-muted">{t("shell.activity.loading")}</p>}
       {activity.isError && <FormError>{errorText(activity.error)}</FormError>}
-      {activity.data && items.length === 0 && <p className="text-sm text-muted">No changes yet.</p>}
+      {activity.data && items.length === 0 && <p className="text-sm text-muted">{t("shell.activity.none")}</p>}
       {items.length > 0 && (
-        <ul aria-label="Changes" className="flex flex-col gap-1.5">
+        <ul aria-label={t("shell.activity.changes")} className="flex flex-col gap-1.5">
           {items.map((item, i) => {
             if (item.type === "event") {
               return (
@@ -116,7 +120,7 @@ export default function ActivitySheet({ vault, onClose, onOpenTrash }: { vault: 
                     <span className="flex w-full items-baseline gap-2">
                       <span className="min-w-0 flex-1 truncate font-medium text-text">
                         {writerText(row)}
-                        {row.restore && " · restore"}
+                        {row.restore && ` · ${t("shell.activity.restore")}`}
                       </span>
                       <span className="flex-none text-[0.75rem] text-dim">{ago(row.to)}</span>
                     </span>
@@ -126,7 +130,7 @@ export default function ActivitySheet({ vault, onClose, onOpenTrash }: { vault: 
                   <Chevron size={18} aria-hidden className="mt-1 flex-none text-dim" />
                 </button>
                 {expanded && (
-                  <ul aria-label="Files" className="flex flex-col border-t border-line py-1">
+                  <ul aria-label={t("shell.dock.files")} className="flex flex-col border-t border-line py-1">
                     {row.files.map((f, j) => {
                       const Icon = fileKindIcon[kindOf(f)];
                       if (kindOf(f) === "folder") {
@@ -135,7 +139,7 @@ export default function ActivitySheet({ vault, onClose, onOpenTrash }: { vault: 
                           <li key={`${j}-${f.path}`} data-file-kind="folder" className="flex min-h-11 items-center gap-2 px-3.5 py-1.5">
                             <Icon size={16} strokeWidth={1.8} aria-hidden className="flex-none text-dim" />
                             <span className="min-w-0 flex-1 truncate text-text">{moved}</span>
-                            <span className="flex-none font-mono text-[0.6875rem] text-dim">{folderLabel[f.kind as keyof typeof folderLabel] ?? f.kind}</span>
+                            <span className="flex-none font-mono text-[0.6875rem] text-dim">{(folderKinds as readonly string[]).includes(f.kind) ? t(`shell.activity.folder.${f.kind as (typeof folderKinds)[number]}`) : f.kind}</span>
                           </li>
                         );
                       }
@@ -149,8 +153,8 @@ export default function ActivitySheet({ vault, onClose, onOpenTrash }: { vault: 
                             <Icon size={16} strokeWidth={1.8} aria-hidden className="flex-none text-dim" />
                             <span className="min-w-0 flex-1 truncate text-text">{f.kind === "renamed" && f.from ? renameText(f.from, f.to ?? f.path) : inVault(f.path)}</span>
                             <span className="flex-none font-mono text-[0.6875rem] text-dim">
-                              {f.kind}
-                              {f.trashed && f.kind !== "deleted" ? " · in the trash" : ""}
+                              {(fileKinds as readonly string[]).includes(f.kind) ? t(`shell.activity.file.${f.kind as (typeof fileKinds)[number]}`) : f.kind}
+                              {f.trashed && f.kind !== "deleted" ? ` · ${t("shell.activity.inTrash")}` : ""}
                             </span>
                           </button>
                         </li>
@@ -165,10 +169,10 @@ export default function ActivitySheet({ vault, onClose, onOpenTrash }: { vault: 
       )}
       {activity.hasNextPage && (
         <button type="button" disabled={activity.isFetchingNextPage} onClick={() => void activity.fetchNextPage()} className={`${secondaryButtonClass} self-center`}>
-          Load more
+          {t("shell.activity.more")}
         </button>
       )}
-      <p className="text-sm text-muted">Older changes may be incomplete: Kumbu² keeps the last 10 versions of each note and file.</p>
+      <p className="text-sm text-muted">{t("shell.activity.incomplete")}</p>
     </Sheet>
   );
 }

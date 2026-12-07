@@ -1,2 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-export default {} as const;
+export default {
+  nav: {
+    show: "Show navigation",
+  },
+} as const;

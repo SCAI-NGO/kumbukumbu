@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Archive, CalendarClock, ChevronRight, CircleHelp, Clock, CircleUserRound, Ellipsis, EyeOff, Folder, LogOut, Settings, SquareTerminal, Table2 } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
 import { api } from "../api/client";
@@ -11,6 +12,7 @@ import { usePublications, usePublishEnabled } from "../api/publications";
 import { storageText } from "../api/storage";
 import { entry, type Place } from "../commands/registry";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
+import { formatLocale, i18n } from "../i18n/i18n";
 import { isBaseFile, useQueryList } from "../queries/queryList";
 import { fileKindIcon } from "../components/fileKindIcon";
 import { FormError } from "../components/form";
@@ -114,7 +116,7 @@ const entriesOf = (publishing: Publishing | null, path: string, note: boolean): 
     : [];
 
 /** The row's mark of a note, file or folder marked unpublishable itself. */
-const UnpublishableMark = () => <EyeOff size={14} role="img" aria-label="Unpublishable" className="flex-none text-dim" />;
+const UnpublishableMark = () => <EyeOff size={14} role="img" aria-label={i18n.t("shell.publishing.unpublishable")} className="flex-none text-dim" />;
 
 type FolderActions = {
   onNewNote(folder: string): void;
@@ -161,10 +163,11 @@ function folderItems(folder: TreeFolder, { onNewNote, onNewFolder, onMove, onTra
 }
 
 function FolderMenu({ folder, ...actions }: FolderActions & { folder: TreeFolder }) {
+  const { t } = useTranslation();
   const items = folderItems(folder, actions);
   if (items.length === 0) return null;
   return (
-    <Menu label={`Actions for ${folder.name}`} items={items} placement="below" className={menuButtonClass}>
+    <Menu label={t("shell.treeTools.actionsFor", { vault: folder.name })} items={items} placement="below" className={menuButtonClass}>
       <Ellipsis size={18} aria-hidden />
     </Menu>
   );
@@ -194,6 +197,7 @@ function FolderButton({
   view?: { label: string; open(): void };
   onToggle(): void;
 }) {
+  const { t } = useTranslation();
   const { ref, ...truncated } = useTruncated<HTMLSpanElement>(folder.name);
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -211,7 +215,7 @@ function FolderButton({
       <>
         <button
           type="button"
-          aria-label={`${open ? "Hide" : "Show"} the folder ${folder.name}`}
+          aria-label={t(open ? "shell.treeDrawer.hideFolder" : "shell.treeDrawer.showFolder", { name: folder.name })}
           aria-expanded={open}
           onClick={onToggle}
           className={`${viewToggleClass} ${selected ? "bg-accent/15 text-accent-text" : "text-text-body"}`}
@@ -236,12 +240,12 @@ function FolderButton({
           {unpublishable && (
             <span id={`${described}-mark`} className="flex-none text-dim">
               <EyeOff size={14} aria-hidden />
-              <span className="sr-only">Unpublishable</span>
+              <span className="sr-only">{t("shell.publishing.unpublishable")}</span>
             </span>
           )}
           <span id={`${described}-count`} className="flex-none font-mono text-[0.6875rem] text-dim">
             <span aria-hidden>{count}</span>
-            <span className="sr-only">{count === 1 ? "1 item" : `${count} items`}</span>
+            <span className="sr-only">{t("shell.treeDrawer.items", { count, n: count.toLocaleString(formatLocale()) })}</span>
           </span>
         </button>
       </>
@@ -264,7 +268,7 @@ function FolderButton({
       {unpublishable && <UnpublishableMark />}
       <span className="flex-none font-mono text-[0.6875rem] text-dim">
         {count}
-        <span className="sr-only">{count === 1 ? " item" : " items"}</span>
+        <span className="sr-only">{` ${t("shell.treeDrawer.itemsWord", { count })}`}</span>
       </span>
     </button>
   );
@@ -281,7 +285,7 @@ export type OnFlag = (path: string, flag?: FlagName | null) => void;
  * Move to trash, without asking and with Undo (UX package spec §0.5); a published note asks first, as the trash can't
  * give its link back, and so has the ellipsis (§0.3).
  */
-export const trashItem = (asks: boolean, onSelect: () => void, place: Place): MenuItem => entry("file.trash", onSelect, { in: place, ...(asks ? { label: "Move to trash…" } : {}) });
+export const trashItem = (asks: boolean, onSelect: () => void, place: Place): MenuItem => entry("file.trash", onSelect, { in: place, ...(asks ? { label: i18n.t("shell.treeDrawer.trashAsks") } : {}) });
 
 /** What a file row's "Delete" opens: a note's dialog, or an attachment's at the version the tree shows. */
 export type DeleteSubject = { kind: "note"; path: string } | { kind: "attachment"; path: string; version: string };
@@ -323,6 +327,7 @@ function FileMenu({
   onOpenBeside?: (path: string) => void;
   onGraph?: (path: string) => void;
 }) {
+  const { t } = useTranslation();
   const note = row.fileKind === "note";
   const { path, version } = row;
   const changes = mayChange(level, path);
@@ -348,7 +353,7 @@ function FileMenu({
         : [{ ...trashItem(false, () => version && onDelete({ kind: "attachment", path, version }), "tree"), disabled: !version, needsConnection: true }]),
   ];
   return (
-    <Menu label={`Actions for ${titleOf(path)}`} items={items} placement="below" className={menuButtonClass} onOpen={() => setAsked(true)}>
+    <Menu label={t("shell.treeTools.actionsFor", { vault: titleOf(path) })} items={items} placement="below" className={menuButtonClass} onOpen={() => setAsked(true)}>
       <Ellipsis size={18} aria-hidden />
     </Menu>
   );
@@ -362,6 +367,7 @@ const otherPaneId = "tree-other-pane";
  * (`other`) with an outline only, described as such.
  */
 function NoteButton({ path, fileKind, flag, current, other = false, query = false, unpublishable, onOpen }: { path: string; fileKind: FileKind; flag?: string | null; current: boolean; other?: boolean; query?: boolean; unpublishable: boolean; onOpen(): void }) {
+  const { t } = useTranslation();
   const { ref, ...truncated } = useTruncated<HTMLSpanElement>(path);
   // A query note or `.base` file has a small table for its icon (5.7, Q3).
   const Icon = query ? Table2 : fileKindIcon[fileKind];
@@ -375,7 +381,7 @@ function NoteButton({ path, fileKind, flag, current, other = false, query = fals
       onClick={onOpen}
       data-file-kind={fileKind}
       data-query={query || undefined}
-      aria-label={query ? `${titleOf(path)} (query)` : undefined}
+      aria-label={query ? t("shell.treeDrawer.query", { title: titleOf(path) }) : undefined}
       {...truncated}
       className={`${rowClass} pl-[1.375rem] ${current ? "bg-accent/15 text-accent-text" : quiet ? "text-text-body outline-1 -outline-offset-1 outline-accent/60" : "text-text-body"}`}
     >
@@ -389,11 +395,12 @@ function NoteButton({ path, fileKind, flag, current, other = false, query = fals
 
 /** The archive's entry at the bottom of the tree, dimmed: what it holds is put away, yet it takes space. */
 function ArchiveEntry({ files, bytes, onOpen }: { files: number; bytes: number; onOpen(): void }) {
+  const { t } = useTranslation();
   return (
     <button type="button" data-tree-row onClick={onOpen} className={`${rowClass} mt-1 w-full pl-[1.375rem] text-muted`}>
       <Archive size={18} strokeWidth={1.8} aria-hidden className="flex-none text-dim" />
       <span className="min-w-0 flex-1 truncate">
-        Archive · {files === 1 ? "1 item" : `${files} items`} · {storageText(bytes)}
+        {t("shell.treeDrawer.archive", { count: files, n: files.toLocaleString(formatLocale()), size: storageText(bytes) })}
       </span>
     </button>
   );
@@ -405,6 +412,7 @@ function ArchiveEntry({ files, bytes, onOpen }: { files: number; bytes: number; 
  * click resets.
  */
 function ResizeHandle({ sidebar, onDragging }: { sidebar: ReturnType<typeof useSidebarWidth>; onDragging(dragging: boolean): void }) {
+  const { t } = useTranslation();
   const { width, min, max, set, store, reset } = sidebar;
   const [drag, setDrag] = useState<{ x: number; width: number } | null>(null);
 
@@ -432,7 +440,7 @@ function ResizeHandle({ sidebar, onDragging }: { sidebar: ReturnType<typeof useS
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="Resize the sidebar"
+      aria-label={t("shell.treeDrawer.resize")}
       aria-valuenow={width}
       aria-valuemin={min}
       aria-valuemax={max}
@@ -449,6 +457,7 @@ function ResizeHandle({ sidebar, onDragging }: { sidebar: ReturnType<typeof useS
 }
 
 function AccountRow() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   // The drawer's state outlives the page: left open, it would be open again on the way back to the notes.
   const close = () => useEditor.getState().setOverlay("none");
@@ -509,51 +518,51 @@ function AccountRow() {
   // to its tab in Me, not a home of its own; Recent changes under it, as both span every vault (UX package spec §7);
   // a divider, then Me and Settings; what is used least sits in the row at the bottom, without a heading.
   return (
-    <nav aria-label="Account" className="flex flex-col">
+    <nav aria-label={t("shell.account.label")} className="flex flex-col">
       <Link to="/me/whats-on" {...reach} className={link}>
         <CalendarClock size={16} aria-hidden className="text-muted" />
-        <span className="flex-1">What's on</span>
+        <span className="flex-1">{t("shell.account.whatsOn")}</span>
         <Badge count={badge.count} overdue={badge.overdue} />
       </Link>
       <Link to="/recent" {...reach} className={link}>
         <Clock size={16} aria-hidden className="text-muted" />
-        Recent changes
+        {t("shell.account.recent")}
       </Link>
       <Link to="/me/whats-on" {...reach} className={`${link} mt-1 border-t border-line`}>
         <CircleUserRound size={16} aria-hidden className="text-muted" />
-        Me …
+        {t("shell.account.me")}
       </Link>
       <Link to={offline ? "/settings/this-device/overview" : "/settings/appearance"} onClick={close} className={link}>
         <Settings size={16} aria-hidden className="text-muted" />
-        Settings …
+        {t("shell.account.settings")}
       </Link>
-      <div role="group" aria-label="Help, console and sign-out" className="mt-1 flex items-center border-t border-line pt-1">
+      <div role="group" aria-label={t("shell.account.group")} className="mt-1 flex items-center border-t border-line pt-1">
         {/* The keyboard's shortcuts for now; a manual later. It needs no connection. */}
-        <Link to="/shortcuts" onClick={close} title={`Keyboard shortcuts (${labelOf("shortcuts")})`} className={link}>
+        <Link to="/shortcuts" onClick={close} title={t("shell.account.shortcutsTitle", { keys: labelOf("shortcuts") })} className={link}>
           <CircleHelp size={16} aria-hidden className="text-muted" />
-          Help
+          {t("shell.account.help")}
         </Link>
-        <Link to="/console" {...reach} {...(offline ? {} : { title: `Console (${labelOf("console")})` })} className={link}>
+        <Link to="/console" {...reach} {...(offline ? {} : { title: t("shell.account.consoleTitle", { keys: labelOf("console") }) })} className={link}>
           <SquareTerminal size={16} aria-hidden className="text-muted" />
-          Console
+          {t("shell.account.console")}
         </Link>
         <button type="button" onClick={() => void signOut()} className={`${link} ml-auto`}>
           <LogOut size={16} aria-hidden className="text-muted" />
-          Sign out
+          {t("shell.account.signOut")}
         </button>
       </div>
       {failed && (
         <p role="alert" className="w-full px-2 pb-1 text-sm text-text">
-          Couldn't sign out. Try again.
+          {t("shell.account.signOutFailed")}
         </p>
       )}
       {waitingAsk !== null && <SignOutDialog waiting={waitingAsk} onStay={() => setWaitingAsk(null)} onSignOut={(remove) => void signOut(true, remove ? "remove" : "keep")} />}
       {asking && (
         <LeaveDialog
           id="sign-out-unsaved"
-          title="Sign out with unsaved changes?"
-          text="The open note has changes that aren't saved. Signing out now loses them."
-          leaveLabel="Sign out anyway"
+          title={t("shell.account.unsavedTitle")}
+          text={t("shell.account.unsavedText")}
+          leaveLabel={t("shell.account.signOutAnyway")}
           onStay={() => setAsking(false)}
           onLeave={() => void signOut(true)}
         />
@@ -564,14 +573,15 @@ function AccountRow() {
 
 /** What the drawer adds around the tree below the desktop breakpoint: a modal dialog with a focus trap, and the scrim. */
 function DrawerFrame({ style, className, children, after }: { style: CSSProperties; className: string; children: ReactNode; after: ReactNode }) {
+  const { t } = useTranslation();
   const close = () => useEditor.getState().setOverlay("none");
   const dialog = useDialog<HTMLDivElement>(close);
   return (
     <div className="absolute inset-0 z-20 flex">
-      <div ref={dialog} role="dialog" aria-modal="true" aria-label="File tree" data-drawer style={style} className={`k-drawer w-[19.875rem] max-w-[85%] md:w-(--sidebar-width) md:max-w-none ${className}`}>
+      <div ref={dialog} role="dialog" aria-modal="true" aria-label={t("shell.treeDrawer.fileTree")} data-drawer style={style} className={`k-drawer w-[19.875rem] max-w-[85%] md:w-(--sidebar-width) md:max-w-none ${className}`}>
         {children}
       </div>
-      <button type="button" aria-label="Close file tree" onClick={close} className="flex-1 bg-black/55" />
+      <button type="button" aria-label={t("shell.treeDrawer.closeFileTree")} onClick={close} className="flex-1 bg-black/55" />
       {after}
     </div>
   );
@@ -600,6 +610,7 @@ export default function TreeDrawer(props: {
   onGraph?: (path: string) => void;
 }) {
   const { docked = false, hidden = false, onNewNote, onNewFolder, onNewVault, onMove, onDelete, onVaultSheet, onDate, onFlag, onGraph } = props;
+  const { t } = useTranslation();
   // Picked: docked beside the editor, the tree isn't rendered again for every key typed (`live`).
   const { activeVault, currentPath, expandedFolders, selectedFolder, toggleFolder, setOverlay } = useEditor(
     useShallow(({ activeVault, currentPath, expandedFolders, selectedFolder, toggleFolder, setOverlay }) => ({ activeVault, currentPath, expandedFolders, selectedFolder, toggleFolder, setOverlay })),
@@ -733,8 +744,8 @@ export default function TreeDrawer(props: {
   // The vault's own Calendar and Board folders open their views; any other folder of that name is a folder.
   const folderView = (row: Extract<Row, { kind: "folder" }>, vault: string) => {
     if (row.depth !== 0) return undefined;
-    if (row.folder.path === `/${vault}/Calendar`) return { label: "Calendar, open the calendar", open: () => openCalendar(vault) };
-    if (row.folder.path === `/${vault}/Board` && hasBoard) return { label: "Board, open the board", open: () => openBoard(vault) };
+    if (row.folder.path === `/${vault}/Calendar`) return { label: t("shell.treeDrawer.openCalendar"), open: () => openCalendar(vault) };
+    if (row.folder.path === `/${vault}/Board` && hasBoard) return { label: t("shell.treeDrawer.openBoard"), open: () => openBoard(vault) };
     return undefined;
   };
   const openHistory = () => {
@@ -780,8 +791,8 @@ export default function TreeDrawer(props: {
     <>
       <div className="flex flex-none items-start gap-2 px-[1.125rem] pt-[1.125rem] pb-2.5">
         <div className="min-w-0 flex-1">
-          <p className="truncate font-mono text-[0.6875rem] tracking-[0.08em] text-dim uppercase">{active?.owner != null ? `Shared by ${ownerLabel(active)}` : "Vault"}</p>
-          <h2 tabIndex={-1} data-autofocus={docked ? undefined : true} className="mt-0.5 truncate text-[1.375rem] font-bold text-text focus:outline-none">{activeVault ?? "No vault yet"}</h2>
+          <p className="truncate font-mono text-[0.6875rem] tracking-[0.08em] text-dim uppercase">{active?.owner != null ? t("shell.treeDrawer.sharedBy", { owner: ownerLabel(active) }) : t("shell.treeDrawer.vault")}</p>
+          <h2 tabIndex={-1} data-autofocus={docked ? undefined : true} className="mt-0.5 truncate text-[1.375rem] font-bold text-text focus:outline-none">{activeVault ?? t("shell.treeDrawer.noVault")}</h2>
         </div>
       </div>
       {vaultMenu.error != null && (
@@ -820,7 +831,7 @@ export default function TreeDrawer(props: {
         {tree.isError && <p className="px-2.5 text-sm text-muted">{errorText(tree.error)}</p>}
         {otherPath && (
           <span id={otherPaneId} hidden>
-            Open in the other pane
+            {t("shell.treeDrawer.otherPane")}
           </span>
         )}
         {shownRoot && !notKept && (
@@ -865,11 +876,11 @@ export default function TreeDrawer(props: {
           </ul>
         )}
         {tree.data && !notKept && !found && tree.data.root.folders.length + tree.data.root.notes.length === 0 && (
-          <p className="px-2.5 py-2 text-sm text-muted">{atLeast(level, "write") ? "No notes yet. Make the first with + New note above." : "No notes yet."}</p>
+          <p className="px-2.5 py-2 text-sm text-muted">{t(atLeast(level, "write") ? "shell.treeDrawer.emptyWrite" : "shell.treeDrawer.empty")}</p>
         )}
         {!!tree.data?.damaged && !notKept && (
           <p className="px-2.5 py-2 text-sm text-muted">
-            {tree.data.damaged === 1 ? "1 note doesn't open, so it isn't shown." : `${tree.data.damaged} notes don't open, so they aren't shown.`}
+            {t("shell.treeDrawer.damaged", { count: tree.data.damaged, n: tree.data.damaged.toLocaleString(formatLocale()) })}
           </p>
         )}
         {tree.data?.archive && activeVault && !notKept && !found && (
@@ -932,7 +943,7 @@ export default function TreeDrawer(props: {
   }
   return (
     <>
-      <aside id={sidebarId} aria-label="File tree" hidden={hidden} style={style} className={`w-(--sidebar-width) flex-none ${className}`}>
+      <aside id={sidebarId} aria-label={t("shell.treeDrawer.fileTree")} hidden={hidden} style={style} className={`w-(--sidebar-width) flex-none ${className}`}>
         {panel}
       </aside>
       {dialogs}

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import Thumbnail from "../attachments/Thumbnail";
 import { HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
@@ -35,13 +36,14 @@ const tabClass = (on: boolean) =>
   `min-h-11 flex-1 rounded-[10px] px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-accent ${on ? "bg-accent text-on-accent" : "text-text-body"}`;
 
 function ModeSwitch({ mode, onMode }: { mode: CompareMode; onMode(mode: CompareMode): void }) {
+  const { t } = useTranslation();
   return (
-    <div role="group" aria-label="Compare" className="flex gap-1 rounded-[12px] border border-line p-1">
+    <div role="group" aria-label={t("shell.compare.label")} className="flex gap-1 rounded-[12px] border border-line p-1">
       <button type="button" aria-pressed={mode === "before"} onClick={() => onMode("before")} className={tabClass(mode === "before")}>
-        Against the version before
+        {t("shell.compare.againstBefore")}
       </button>
       <button type="button" aria-pressed={mode === "now"} onClick={() => onMode("now")} className={tabClass(mode === "now")}>
-        Against now
+        {t("shell.compare.againstNow")}
       </button>
     </div>
   );
@@ -56,7 +58,9 @@ export default function CompareVersions(props: Props) {
   return (props.kind ? props.kind !== "note" : isAttachment(props.path)) ? <CompareFileVersions {...props} /> : <CompareNoteVersions {...props} />;
 }
 
-function CompareNoteVersions({ path, version, before, trashed, beforeLost, initial = "before", versionLabel = "After this change", fixed = false }: Props) {
+function CompareNoteVersions({ path, version, before, trashed, beforeLost, initial = "before", versionLabel: label, fixed = false }: Props) {
+  const { t } = useTranslation();
+  const versionLabel = label ?? t("shell.compare.after");
   const [mode, setMode] = useState<CompareMode>(initial);
   const againstNow = mode === "now";
   const left = useNoteVersion(path, againstNow ? version : before);
@@ -66,36 +70,37 @@ function CompareNoteVersions({ path, version, before, trashed, beforeLost, initi
   const gone = againstNow && (trashed || (now.error instanceof HttpError && now.error.status === 404));
 
   // Every column either shows lines or says why not: never "Loading" for a version nobody will fetch.
-  const notKept = "This version is no longer kept";
+  const notKept = t("shell.compare.notKept");
+  const added = t("shell.compare.added");
   // A published copy's version that the history no longer holds answers 404; elsewhere the version was just listed.
-  const unread = (q: { error: unknown }) => (fixed && q.error instanceof HttpError && q.error.status === 404 ? notKept : q.error ? "This version couldn't be read" : null);
+  const unread = (q: { error: unknown }) => (fixed && q.error instanceof HttpError && q.error.status === 404 ? notKept : q.error ? t("shell.compare.unread") : null);
   const leftMissing = againstNow
     ? version === null
       ? notKept
       : unread(left)
     : before === null
       ? beforeLost
-        ? "Earlier versions are no longer kept"
-        : "Added in this change"
+        ? t("shell.compare.earlierGone")
+        : added
       : unread(left);
-  const rightMissing = againstNow ? (gone ? "This note is in the trash now" : unread(now)) : version === null ? notKept : unread(right);
+  const rightMissing = againstNow ? (gone ? t("shell.compare.noteTrashed") : unread(now)) : version === null ? notKept : unread(right);
   const diff = useMemo(() => {
     if (rightText === undefined || gone) return null;
     // Added: every line is new. Otherwise there is nothing to compare with, so the text shows as it is.
-    if (leftMissing) return leftMissing === "Added in this change" ? lineDiff("", rightText) : lineDiff(rightText, rightText);
+    if (leftMissing) return leftMissing === added ? lineDiff("", rightText) : lineDiff(rightText, rightText);
     return left.data ? lineDiff(left.data.content, rightText) : null;
-  }, [left.data, rightText, leftMissing, gone]);
+  }, [left.data, rightText, leftMissing, gone, added]);
   // Without a left side, the right one shows its text as it is; without a right side, the left one does.
   const leftOnly = useMemo(() => (rightMissing && left.data ? lineDiff(left.data.content, left.data.content) : null), [rightMissing, left.data]);
   const unchanged = !againstNow && before !== null && before === version;
   const error = [left.error, againstNow ? (gone ? null : now.error) : right.error].find((e) => e && !(e instanceof HttpError && e.status === 404));
-  const labels = againstNow ? [versionLabel, "Now"] : ["Before", versionLabel];
+  const labels = againstNow ? [versionLabel, t("shell.compare.now")] : [t("shell.compare.before"), versionLabel];
 
   return (
     <>
       {!fixed && <ModeSwitch mode={mode} onMode={setMode} />}
       {error && <FormError>{errorText(error)}</FormError>}
-      {unchanged && <p className="text-sm text-text-body">The text didn't change in this change.</p>}
+      {unchanged && <p className="text-sm text-text-body">{t("shell.compare.textSame")}</p>}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <Column label={labels[0]} message={leftMissing} lines={leftOnly ?? diff?.filter((l) => l.kind !== "added")} />
         <Column label={labels[1]} message={rightMissing} lines={diff?.filter((l) => l.kind !== "removed")} />
@@ -111,6 +116,7 @@ const lineClass = {
 };
 
 function Column({ label, message, lines }: { label: string; message: string | null; lines: DiffLine[] | undefined }) {
+  const { t } = useTranslation();
   return (
     <section className="flex min-w-0 flex-col gap-1">
       <h3 className="font-mono text-[0.6875rem] tracking-[0.08em] text-dim uppercase">{label}</h3>
@@ -125,23 +131,25 @@ function Column({ label, message, lines }: { label: string; message: string | nu
           ))}
         </ol>
       ) : (
-        <p className="text-sm text-muted">Loading …</p>
+        <p className="text-sm text-muted">{t("shell.compare.loading")}</p>
       )}
     </section>
   );
 }
 
-function CompareFileVersions({ path, version, before, trashed, beforeLost, initial = "before", versionLabel = "After this change", kind }: Props) {
+function CompareFileVersions({ path, version, before, trashed, beforeLost, initial = "before", versionLabel: label, kind }: Props) {
+  const { t } = useTranslation();
+  const versionLabel = label ?? t("shell.compare.after");
   const [mode, setMode] = useState<CompareMode>(initial);
-  const notKept = "This version is no longer kept";
+  const notKept = t("shell.compare.notKept");
   const sides: FileSide[] =
     mode === "now"
       ? [
           { label: versionLabel, version, message: version === null ? notKept : null },
-          { label: "Now", version: null, message: trashed ? "This file is in the trash now" : null },
+          { label: t("shell.compare.now"), version: null, message: trashed ? t("shell.compare.fileTrashed") : null },
         ]
       : [
-          { label: "Before", version: before, message: before === null ? (beforeLost ? "Earlier versions are no longer kept" : "Added in this change") : null },
+          { label: t("shell.compare.before"), version: before, message: before === null ? t(beforeLost ? "shell.compare.earlierGone" : "shell.compare.added") : null },
           { label: versionLabel, version, message: version === null ? notKept : null },
         ];
   // The versions' sizes, from the file's history: until it is in, nothing is fetched, as a side may be a large file.
@@ -154,8 +162,8 @@ function CompareFileVersions({ path, version, before, trashed, beforeLost, initi
   return (
     <>
       <ModeSwitch mode={mode} onMode={setMode} />
-      {mode === "before" && before !== null && before === version && <p className="text-sm text-text-body">The file didn't change in this change.</p>}
-      {pictured && history.isPending ? <p className="text-sm text-muted">Loading …</p> : <CompareFiles path={path} sides={sized} kind={kind} />}
+      {mode === "before" && before !== null && before === version && <p className="text-sm text-text-body">{t("shell.compare.fileSame")}</p>}
+      {pictured && history.isPending ? <p className="text-sm text-muted">{t("shell.compare.loading")}</p> : <CompareFiles path={path} sides={sized} kind={kind} />}
     </>
   );
 }

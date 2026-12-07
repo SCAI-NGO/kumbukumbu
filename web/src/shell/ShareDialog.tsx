@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
 import { roles, type Role } from "../api/sharing";
@@ -8,14 +9,13 @@ import { FormError, labelClass, primaryButtonClass, secondaryButtonClass, TextFi
 import { PasswordField } from "../components/PasswordField";
 import { CopyButton } from "../components/shownOnce";
 import { useDialog } from "../hooks/useDialog";
+import { formatLocale } from "../i18n/i18n";
 import { maintainClass, segmentClass } from "../routes/accessForm";
 import { maintainSentence } from "../routes/rights";
 
 // Write implies read (UX package spec §0.10).
 /** The primary button, neutral grey while it can't be pressed rather than a dimmed accent (UX package spec §6). */
 const createClass = primaryButtonClass.replace("disabled:opacity-40", "disabled:bg-raised disabled:text-dim");
-
-const roleLabels: Record<Role, string> = { read: "Read", write: "Write", maintain: "Maintain" };
 
 /** How long the link lasts: the server takes 1 to 30 days. */
 const expiries = [1, 7, 14, 30];
@@ -26,6 +26,7 @@ const expiries = [1, 7, 14, 30];
  * component's state only: closed, it is gone, here and in the caches; a new link takes a new invitation.
  */
 export default function ShareDialog({ vault, onClose }: { vault: string; onClose(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const queryClient = useQueryClient();
   const dialog = useDialog<HTMLDivElement>(onClose);
@@ -72,39 +73,38 @@ export default function ShareDialog({ vault, onClose }: { vault: string; onClose
         className="k-sheet flex max-h-full w-full max-w-md flex-col gap-4 overflow-y-auto rounded-t-[16px] border border-line bg-surface p-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:rounded-[16px]"
       >
         <h2 id={`${id}-title`} className="text-[1.375rem] font-bold break-words text-text">
-          Create invite link
+          {t("shell.share.title")}
         </h2>
         {link ? (
           <>
             <p className="text-text-body">
-              This link is shown only now. Send it through a safe channel, such as a password manager's secure send or a one-time secret link: whoever opens
-              it first {confirm ? "asks you for access" : "gets access"}, and it works once.
+              {t(confirm ? "shell.share.shownOnceAsks" : "shell.share.shownOnce")}
             </p>
             <div className="flex flex-col gap-1.5">
-              <p className={labelClass}>Invitation link</p>
+              <p className={labelClass}>{t("shell.share.link")}</p>
               <pre
-                aria-label="Invitation link"
+                aria-label={t("shell.share.link")}
                 className="rounded-[12px] border border-line bg-surface-2 p-4 font-mono text-sm leading-relaxed break-all whitespace-pre-wrap text-text select-all"
               >
                 {link}
               </pre>
-              <CopyButton value={link} label="Copy link" className={secondaryButtonClass} onResult={(ok) => setCopyFailed(!ok)} />
+              <CopyButton value={link} label={t("shell.share.copyLink")} className={secondaryButtonClass} onResult={(ok) => setCopyFailed(!ok)} />
             </div>
             {copyFailed && (
               <p aria-live="polite" className="text-sm text-text">
-                Copying didn't work. Select the link and copy it by hand.
+                {t("shell.share.copyFailed")}
               </p>
             )}
             <button type="button" onClick={onClose} className={primaryButtonClass}>
-              Done
+              {t("common.done")}
             </button>
           </>
         ) : asking ? (
           <form onSubmit={submit} className="flex flex-col gap-4" aria-busy={create.isPending}>
             <p className="text-text-body">
-              A link for <em>{label.trim()}</em> to {vault}, with {roleLabels[role]} access. Your password confirms it.
+              <Trans i18nKey="shell.share.confirmLead" values={{ label: label.trim(), vault, role: t(`shell.share.role.${role}`) }} components={{ em: <em /> }} />
             </p>
-            <PasswordField label="Your password" value={password} onChange={setPassword} autoComplete="current-password" />
+            <PasswordField label={t("shell.deleteVault.password")} value={password} onChange={setPassword} autoComplete="current-password" />
             {create.isError && <FormError>{errorText(create.error)}</FormError>}
             <div className="flex gap-2">
               <button
@@ -116,25 +116,25 @@ export default function ShareDialog({ vault, onClose }: { vault: string; onClose
                 }}
                 className={secondaryButtonClass}
               >
-                Back
+                {t("common.back")}
               </button>
               <button type="submit" disabled={password === "" || create.isPending} className={createClass}>
-                Create link
+                {t("shell.share.create")}
               </button>
             </div>
           </form>
         ) : (
           <form onSubmit={submit} className="flex flex-col gap-4">
-            <TextField label="Who it is for" value={label} onChange={setLabel} autoComplete="off" ignoreManagers />
-            <p className="-mt-2 text-sm text-muted">Your name for them, shown only to you. Whoever opens the link gets in under it.</p>
+            <TextField label={t("shell.share.whoFor")} value={label} onChange={setLabel} autoComplete="off" ignoreManagers />
+            <p className="-mt-2 text-sm text-muted">{t("shell.share.whoForNote")}</p>
 
             <fieldset className="flex min-w-0 flex-col gap-1">
-              <legend className={`${labelClass} mb-1`}>Role</legend>
+              <legend className={`${labelClass} mb-1`}>{t("shell.share.roleLegend")}</legend>
               <div className="flex rounded-[10px] border border-line bg-surface-2 p-0.5">
                 {roles.map((r) => (
                   <label key={r} className={r === "maintain" ? maintainClass : segmentClass}>
                     <input type="radio" name={`${id}-role`} value={r} checked={role === r} onChange={() => setRole(r)} className="sr-only" />
-                    {roleLabels[r]}
+                    {t(`shell.share.role.${r}`)}
                   </label>
                 ))}
               </div>
@@ -142,12 +142,12 @@ export default function ShareDialog({ vault, onClose }: { vault: string; onClose
             </fieldset>
 
             <fieldset className="flex min-w-0 flex-col gap-1">
-              <legend className={`${labelClass} mb-1`}>The link expires after</legend>
+              <legend className={`${labelClass} mb-1`}>{t("shell.share.expires")}</legend>
               <div className="flex rounded-[10px] border border-line bg-surface-2 p-0.5">
                 {expiries.map((d) => (
                   <label key={d} className={segmentClass}>
                     <input type="radio" name={`${id}-expiry`} value={d} checked={days === d} onChange={() => setDays(d)} className="sr-only" />
-                    {d === 1 ? "1 day" : `${d} days`}
+                    {t("shell.share.days", { count: d, n: d.toLocaleString(formatLocale()) })}
                   </label>
                 ))}
               </div>
@@ -156,23 +156,22 @@ export default function ShareDialog({ vault, onClose }: { vault: string; onClose
             <label className="flex min-h-11 cursor-pointer items-start gap-3 text-text">
               <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-accent" />
               <span>
-                Ask me to confirm before access is granted
-                <span className="block text-sm text-muted">You see who opened the link, with their username, and decide then.</span>
+                {t("shell.share.confirm")}
+                <span className="block text-sm text-muted">{t("shell.share.confirmNote")}</span>
               </span>
             </label>
 
             <p className="text-sm text-text-body">
-              Members with <em>write</em> can change and delete notes. Deleted notes stay in the trash for 30 days, and earlier versions in the history, as far
-              as its limits go.
+              <Trans i18nKey="shell.share.writeNote" components={{ em: <em /> }} />
             </p>
-            <p className="text-sm text-text-body">New members see everything in the vault, also what was written before they joined.</p>
+            <p className="text-sm text-text-body">{t("shell.share.newMembers")}</p>
 
             <div className="flex gap-2">
               <button type="button" onClick={onClose} className={secondaryButtonClass}>
-                Cancel
+                {t("common.cancel")}
               </button>
               <button type="submit" disabled={label.trim() === ""} className={createClass}>
-                Continue
+                {t("common.continue")}
               </button>
             </div>
           </form>
