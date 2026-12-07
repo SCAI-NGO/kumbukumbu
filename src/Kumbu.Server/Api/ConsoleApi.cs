@@ -44,7 +44,7 @@ public static class ConsoleApi
 
     /// <summary>The commands that write. Not what the check reads (that is <see cref="Allowed"/>): it is for the test
     /// that every command of the shell has been decided on, and for the web app's help.</summary>
-    internal static readonly FrozenSet<string> Refused = FrozenSet.Create(StringComparer.Ordinal, "pdfimages", "curl", "filter", "restore", "mv", "archive", "mkdir", "rm", "mkcp", "rmcp");
+    internal static readonly FrozenSet<string> Refused = FrozenSet.Create(StringComparer.Ordinal, "pdfimages", "curl", "filter", "handoff", "restore", "mv", "archive", "mkdir", "rm", "mkcp", "rmcp");
 
     public static void MapConsoleApi(this IEndpointRouteBuilder app)
     {
