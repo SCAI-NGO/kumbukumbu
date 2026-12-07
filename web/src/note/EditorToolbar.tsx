@@ -21,6 +21,7 @@ import {
   MessageSquareText,
   Minimize2,
   ListPlus,
+  Globe,
   Paperclip,
   Pilcrow,
   Quote,
@@ -112,13 +113,13 @@ const keepFocus = (e: { preventDefault(): void }) => e.preventDefault();
 const buttonClass =
   "flex size-8 flex-none items-center justify-center rounded-[6px] text-muted hover:bg-surface-2 hover:text-text aria-pressed:bg-surface-2 aria-pressed:text-accent-text focus-visible:outline-2 focus-visible:outline-accent";
 
-function ToolButton({ name, keys, icon: Icon, active, onClick }: { name: string; keys: Keys; icon: LucideIcon; active?: boolean; onClick(): void }) {
+function ToolButton({ name, keys, icon: Icon, active, onClick }: { name: string; keys?: Keys; icon: LucideIcon; active?: boolean; onClick(): void }) {
   return (
     <button
       type="button"
       aria-label={name}
-      title={tip(name, keys)}
-      aria-keyshortcuts={keysAria(keys)}
+      title={keys ? tip(name, keys) : name}
+      aria-keyshortcuts={keys ? keysAria(keys) : undefined}
       aria-pressed={active === undefined ? undefined : active}
       onPointerDown={keepFocus}
       onMouseDown={keepFocus}
@@ -176,6 +177,7 @@ export default function EditorToolbar({
   onKeys,
   here,
   onBlock,
+  onTableFromWeb = null,
 }: {
   textarea: RefObject<SourceArea | null>;
   onChange(value: string): void;
@@ -189,6 +191,8 @@ export default function EditorToolbar({
   /** Whether the caret is in a table, a formula or a Python block, and opening its editor (or a new table's or formula's). */
   here: Record<BlockKind, boolean>;
   onBlock(kind: BlockKind): void;
+  /** A new table from a named source (update tables from source spec §5.3); null where the server doesn't fetch. */
+  onTableFromWeb?: (() => void) | null;
 }) {
   const { t } = useTranslation();
   // The state at the caret is read on every render: a caret move, a selection or a change renders again.
@@ -311,6 +315,7 @@ export default function EditorToolbar({
         ...(onAttach ? [{ label: t("note.format.attachment"), icon: Paperclip, onSelect: onAttach, needsConnection: true, after: <Kbd keys={attachKeys} /> }] : []),
         { label: t("note.format.codeBlock") + on(state?.codeBlock), icon: SquareCode, onSelect: () => change(toggleCodeBlock), after: <Kbd keys={codeBlockKeys} /> },
         ...(bare ? [{ label: t("note.format.addProperties"), icon: ListPlus, onSelect: () => change(addFrontmatter), after: <Kbd keys={propertiesKeys} /> }] : []),
+        ...(onTableFromWeb ? [{ label: t("note.format.tableFromWeb"), icon: Globe, onSelect: onTableFromWeb, needsConnection: true }] : []),
         { label: t("note.format.emoji"), icon: Smile, onSelect: openEmoji, after: <Kbd keys={emojiKeys} /> },
       ],
     },
@@ -388,6 +393,7 @@ export default function EditorToolbar({
         {onAttach && <ToolButton name={t("note.format.attachment")} keys={attachKeys} icon={Paperclip} onClick={onAttach} />}
         <ToolButton name={t("note.format.codeBlock")} keys={codeBlockKeys} icon={SquareCode} active={!!state?.codeBlock} onClick={() => change(toggleCodeBlock)} />
         {bare && <ToolButton name={t("note.format.addProperties")} keys={propertiesKeys} icon={ListPlus} onClick={() => change(addFrontmatter)} />}
+        {onTableFromWeb && <ToolButton name={t("note.format.tableFromWeb")} icon={Globe} onClick={onTableFromWeb} />}
         <ToolButton name={t("note.format.emoji")} keys={emojiKeys} icon={Smile} onClick={openEmoji} />
       </>
     ),

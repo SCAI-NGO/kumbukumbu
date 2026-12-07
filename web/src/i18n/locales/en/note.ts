@@ -156,6 +156,7 @@ export default {
     codeBlock: "Code block",
     emoji: "Emoji",
     addProperties: "Add properties",
+    tableFromWeb: "Table from the web",
     edit: {
       table: "Edit table",
       formula: "Edit formula",

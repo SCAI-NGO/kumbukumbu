@@ -159,6 +159,7 @@ export default {
     codeBlock: "Блок с код",
     emoji: "Емоджи",
     addProperties: "Добавяне на свойства",
+    tableFromWeb: "Таблица от уеба",
     edit: {
       table: "Редактиране на таблицата",
       formula: "Редактиране на формулата",
