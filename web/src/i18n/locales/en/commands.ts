@@ -16,6 +16,7 @@ export default {
     "run-python": "Run all Python blocks",
     present: "Start presentation…",
     print: "Print or save as PDF…",
+    "export-ipynb": "Export as .ipynb",
     "copy-wiki-link": "Copy wiki link",
     "copy-markdown-link": "Copy markdown link",
     "copy-published-link": "Copy published link",

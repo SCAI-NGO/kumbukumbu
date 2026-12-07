@@ -19,6 +19,7 @@ export default {
     "run-python": "Запустити всі блоки Python",
     present: "Почати презентацію…",
     print: "Друк або збереження у PDF…",
+    "export-ipynb": "Експортувати як .ipynb",
     "copy-wiki-link": "Копіювати вікі-посилання",
     "copy-markdown-link": "Копіювати посилання Markdown",
     "copy-published-link": "Копіювати публічне посилання",
