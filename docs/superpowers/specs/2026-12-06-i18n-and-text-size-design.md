@@ -157,6 +157,23 @@ Decisions behind the less obvious ones: German keeps **Vault**, as the people wh
 "Tresor" would suggest a safe; it is a masculine noun ("der Vault"). Owner in German is **Besitzer** (gender-neutral
 forms only where they read naturally). Japanese **保管庫** for vault follows Obsidian's Japanese edition.
 
+### 7.1 Places, as the menus name them
+
+| English | Deutsch | Français | 日本語 |
+|---|---|---|---|
+| Settings | Einstellungen | Réglages | 設定 |
+| Appearance | Darstellung | Apparence | 外観 |
+| This device | Dieses Gerät | Cet appareil | この端末 |
+| Access | Zugriff | Accès | アクセス |
+| Account › Privacy | Konto › Datenschutz | Compte › Confidentialité | アカウント › プライバシー |
+| Danger | Gefahr | Zone de danger | 危険な操作 |
+| Me | Ich | Moi | 自分 |
+| What's on | Was ansteht | Au programme | 予定 |
+| pane | Bereich | volet | ペイン |
+| API key | API-Schlüssel | clé API | API キー |
+
+The rest, decided slice by slice, is in the locale files; a term that recurs follows its first file.
+
 ## 8. Decisions recorded
 
 [ADR 0082](../../adr/0082-the-interface-speaks-several-languages.md) records §2, [ADR 0083](../../adr/0083-the-interface-zooms-by-its-root-size.md) §4's zoom.
