@@ -139,10 +139,13 @@ internal sealed class PublicationStore(VaultCatalog catalog)
         }
     }
 
-    /// <summary>A new copy under <paramref name="code"/>, sealed under <paramref name="key"/>; file n is <paramref name="files"/>[n].</summary>
+    /// <summary>A new copy under <paramref name="code"/>, sealed under <paramref name="key"/>; file n is <paramref name="files"/>[n].
+    /// With <paramref name="expiresAt"/> the link stops opening it then; with <paramref name="readerLock"/> it asks for a
+    /// reader password (ADR 0128).</summary>
     public Task InsertCopyAsync(
-        IClientSessionHandle session, string vaultId, string code, byte[] key, string ownerId, PublishedCopy copy, IReadOnlyList<byte[]> files, CancellationToken ct) =>
-        InsertAsync(session, vaultId, code, key, ownerId, null, l => SealCopy(key, l, copy), files, ct);
+        IClientSessionHandle session, string vaultId, string code, byte[] key, string ownerId, PublishedCopy copy, IReadOnlyList<byte[]> files, CancellationToken ct,
+        DateTime? expiresAt = null, ReaderLock? readerLock = null) =>
+        InsertAsync(session, vaultId, code, key, ownerId, null, l => SealCopy(key, l, copy), files, ct, expiresAt, readerLock);
 
     /// <summary>A skill's new copy under <paramref name="code"/>, of kind <see cref="PublicationKinds.Skill"/>, sealed under
     /// <paramref name="key"/> to <c>publication:{L}:skill</c>; file n is <paramref name="files"/>[n], as it is in the folder.</summary>
@@ -152,26 +155,18 @@ internal sealed class PublicationStore(VaultCatalog catalog)
 
     private async Task InsertAsync(
         IClientSessionHandle session, string vaultId, string code, byte[] key, string ownerId, string? kind, Func<string, byte[]> seal, IReadOnlyList<byte[]> files,
-        CancellationToken ct)
+        CancellationToken ct, DateTime? expiresAt = null, ReaderLock? readerLock = null)
     {
         var lookup = ShareCode.Lookup(code);
         var l = Convert.ToHexStringLower(lookup);
-        var readerKey = ShareCode.ReaderKey(code);
-        byte[] reader;
-        try
-        {
-            reader = VaultCrypto.Seal(readerKey, JsonSerializer.SerializeToUtf8Bytes(new ReaderSlot(key, ownerId)), ReaderContext(l));
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(readerKey);
-        }
-
+        var reader = SealSlot(code, l, new ReaderSlot(key, ownerId, readerLock));
         var id = ObjectId.GenerateNewId();
         try
         {
             await catalog.Publications.InsertOneAsync(
-                session, new PublicationDocument { Id = id, Vault = vaultId, Lookup = lookup, Reader = reader, Blob = seal(l), At = catalog.Now, Kind = kind }, cancellationToken: ct);
+                session,
+                new PublicationDocument { Id = id, Vault = vaultId, Lookup = lookup, Reader = reader, Blob = seal(l), At = catalog.Now, Kind = kind, ExpiresAt = expiresAt },
+                cancellationToken: ct);
         }
         catch (MongoWriteException e) when (e.WriteError.Category == ServerErrorCategory.DuplicateKey)
         {
@@ -197,12 +192,46 @@ internal sealed class PublicationStore(VaultCatalog catalog)
         var l = Convert.ToHexStringLower(lookup);
         var doc = await catalog.Publications.Find(session, P.Eq(d => d.Lookup, lookup)).FirstOrDefaultAsync(ct) ?? throw new PublishingConflictException();
         if (doc.Kind != kind) throw new PublishingConflictException();
-        // The reader slot stays: a copy under another key than the slot's would never open for a reader.
+        // The reader slot stays, with its password: a copy under another key than the slot's would never open for a reader.
+        CheckedSlot(code, l, doc, key);
+        var updated = await catalog.Publications.UpdateOneAsync(
+            session, P.Eq(d => d.Id, doc.Id) & P.Eq(d => d.Blob, doc.Blob), Builders<PublicationDocument>.Update.Set(d => d.Blob, seal(l)), cancellationToken: ct);
+        if (updated.MatchedCount == 0) throw new PublishingConflictException();
+        await catalog.PublicationFiles.DeleteManyAsync(session, Files.Eq(d => d.Publication, doc.Id), cancellationToken: ct);
+        await InsertFilesAsync(session, doc.Vault, doc.Id, l, key, files, ct);
+    }
+
+    /// <summary>Moves or lifts the link's expiry (ADR 0128); nothing when the copy is gone.</summary>
+    public async Task SetExpiryAsync(IClientSessionHandle session, string code, DateTime? expiresAt, CancellationToken ct) =>
+        await catalog.Publications.UpdateOneAsync(
+            session, P.Eq(d => d.Lookup, ShareCode.Lookup(code)),
+            expiresAt is { } at ? Builders<PublicationDocument>.Update.Set(d => d.ExpiresAt, at) : Builders<PublicationDocument>.Update.Unset(d => d.ExpiresAt),
+            cancellationToken: ct);
+
+    /// <summary>Seals the reader slot again with <paramref name="readerLock"/> (null: no password), the key and the owner
+    /// as they were (ADR 0128); only if the slot holds <paramref name="key"/>.</summary>
+    public async Task SetLockAsync(IClientSessionHandle session, string code, byte[] key, ReaderLock? readerLock, CancellationToken ct)
+    {
+        var lookup = ShareCode.Lookup(code);
+        var l = Convert.ToHexStringLower(lookup);
+        var doc = await catalog.Publications.Find(session, P.Eq(d => d.Lookup, lookup)).FirstOrDefaultAsync(ct) ?? throw new PublishingConflictException();
+        var slot = CheckedSlot(code, l, doc, key);
+        var updated = await catalog.Publications.UpdateOneAsync(
+            session, P.Eq(d => d.Id, doc.Id) & P.Eq(d => d.Reader, doc.Reader),
+            Builders<PublicationDocument>.Update.Set(d => d.Reader, SealSlot(code, l, slot with { Lock = readerLock })), cancellationToken: ct);
+        if (updated.MatchedCount == 0) throw new PublishingConflictException();
+    }
+
+    /// <summary>The document's reader slot, if it opens with the code and holds <paramref name="key"/>; else
+    /// <see cref="PublishingConflictException"/>.</summary>
+    private static ReaderSlot CheckedSlot(string code, string l, PublicationDocument doc, byte[] key)
+    {
         var readerKey = ShareCode.ReaderKey(code);
         try
         {
             var slot = JsonSerializer.Deserialize<ReaderSlot>(VaultCrypto.Open(readerKey, doc.Reader, ReaderContext(l)));
             if (slot?.Key is not { } slotKey || !CryptographicOperations.FixedTimeEquals(slotKey, key)) throw new PublishingConflictException();
+            return slot;
         }
         catch (Exception e) when (e is CryptographicException or JsonException)
         {
@@ -212,12 +241,19 @@ internal sealed class PublicationStore(VaultCatalog catalog)
         {
             CryptographicOperations.ZeroMemory(readerKey);
         }
+    }
 
-        var updated = await catalog.Publications.UpdateOneAsync(
-            session, P.Eq(d => d.Id, doc.Id) & P.Eq(d => d.Blob, doc.Blob), Builders<PublicationDocument>.Update.Set(d => d.Blob, seal(l)), cancellationToken: ct);
-        if (updated.MatchedCount == 0) throw new PublishingConflictException();
-        await catalog.PublicationFiles.DeleteManyAsync(session, Files.Eq(d => d.Publication, doc.Id), cancellationToken: ct);
-        await InsertFilesAsync(session, doc.Vault, doc.Id, l, key, files, ct);
+    private static byte[] SealSlot(string code, string l, ReaderSlot slot)
+    {
+        var readerKey = ShareCode.ReaderKey(code);
+        try
+        {
+            return VaultCrypto.Seal(readerKey, JsonSerializer.SerializeToUtf8Bytes(slot), ReaderContext(l));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(readerKey);
+        }
     }
 
     /// <summary>
@@ -341,7 +377,7 @@ internal sealed class PublicationStore(VaultCatalog catalog)
         // A note's copy has no kind.
         if (await FindAsync(code, ct) is not { } doc || doc.Kind is not null) return null;
         return Open(code, doc, (key, l) => JsonSerializer.Deserialize<PublishedCopy>(VaultCrypto.Open(key, doc.Blob, CopyContext(l))),
-            (owner, copy, key) => new OpenedPublication(doc.Id, owner, copy, key, doc.Lookup));
+            (slot, copy) => new OpenedPublication(doc.Id, slot.Owner, copy, slot.Key, doc.Lookup) { Lock = slot.Lock });
     }
 
     /// <summary>The skill's copy under <paramref name="code"/>, opened; null if no document has the code's lookup, it is a
@@ -350,14 +386,17 @@ internal sealed class PublicationStore(VaultCatalog catalog)
     {
         if (await FindAsync(code, ct) is not { } doc || doc.Kind != PublicationKinds.Skill) return null;
         return Open(code, doc, (key, l) => JsonSerializer.Deserialize<PublishedSkillCopy>(VaultCrypto.Open(key, doc.Blob, SkillContext(l))),
-            (owner, copy, key) => new OpenedSkill(doc.Id, owner, copy, key, doc.Lookup));
+            (slot, copy) => new OpenedSkill(doc.Id, slot.Owner, copy, slot.Key, doc.Lookup));
     }
 
+    /// <summary>The document of the code's lookup, unless its link expired (ADR 0128): then it reads as a withdrawn one.</summary>
     private async Task<PublicationDocument?> FindAsync(string code, CancellationToken ct) =>
-        await catalog.Publications.Find(P.Eq(d => d.Lookup, ShareCode.Lookup(code))).FirstOrDefaultAsync(ct);
+        await catalog.Publications.Find(P.Eq(d => d.Lookup, ShareCode.Lookup(code)) & Live).FirstOrDefaultAsync(ct);
+
+    private FilterDefinition<PublicationDocument> Live => P.Eq(d => d.ExpiresAt, null) | P.Gt(d => d.ExpiresAt, catalog.Now);
 
     /// <summary>The reader slot opened with the code's reader key, then the copy with the publication key it holds.</summary>
-    private static T? Open<TCopy, T>(string code, PublicationDocument doc, Func<byte[], string, TCopy?> copyOf, Func<string, TCopy, byte[], T> opened)
+    private static T? Open<TCopy, T>(string code, PublicationDocument doc, Func<byte[], string, TCopy?> copyOf, Func<ReaderSlot, TCopy, T> opened)
         where TCopy : class where T : class
     {
         var l = Convert.ToHexStringLower(doc.Lookup);
@@ -365,8 +404,8 @@ internal sealed class PublicationStore(VaultCatalog catalog)
         try
         {
             var slot = JsonSerializer.Deserialize<ReaderSlot>(VaultCrypto.Open(readerKey, doc.Reader, ReaderContext(l)));
-            if (slot?.Key is not { } key || slot.Owner is not { } owner) return null;
-            return copyOf(key, l) is { } copy ? opened(owner, copy, key) : null;
+            if (slot?.Key is not { } key || slot.Owner is null) return null;
+            return copyOf(key, l) is { } copy ? opened(slot, copy) : null;
         }
         catch (Exception e) when (e is CryptographicException or JsonException)
         {
@@ -451,7 +490,7 @@ internal sealed class PublicationStore(VaultCatalog catalog)
 
         if (slot?.Key is not { } publicationKey || slot.Owner is not { } owner) return null;
         // A note's copy has no kind.
-        var doc = await catalog.Publications.Find(P.Eq(d => d.Id, link.Publication)).FirstOrDefaultAsync(ct);
+        var doc = await catalog.Publications.Find(P.Eq(d => d.Id, link.Publication) & Live).FirstOrDefaultAsync(ct);
         if (doc is null || doc.Kind is not null)
         {
             CryptographicOperations.ZeroMemory(publicationKey);
@@ -517,6 +556,9 @@ internal sealed class OpenedPublication(ObjectId id, string owner, PublishedCopy
     internal byte[] Key { get; } = key;
 
     internal byte[] Lookup { get; } = lookup;
+
+    /// <summary>The reader password's lock, if the link has one (ADR 0128): the reader endpoint asks for it.</summary>
+    internal ReaderLock? Lock { get; init; }
 }
 
 /// <summary>A skill's copy opened with its code (<see cref="PublicationStore.OpenSkillAsync"/>), as

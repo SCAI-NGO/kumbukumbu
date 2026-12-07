@@ -63,7 +63,7 @@ public sealed class Shell
             new Df(notes, figures ?? NoStorageFigures.Instance), new Du(notes),
             new Mkcp(_checkpoints), new Lscp(_checkpoints), new Rmcp(_checkpoints),
             new SkillsCommand(new Skills.SkillDirectory(notes, labels ?? PlainWriterLabels.Instance), notes, writer, search ?? new Search.NoSearchIndex(), updates ?? Skills.NoSkillUpdates.Instance, marks),
-            new PublishCommand(publisher),
+            new PublishCommand(publisher, () => writer.Now),
             new Uname(version), new Tour(), new Help(_commands),
         ];
         foreach (var command in commands)
