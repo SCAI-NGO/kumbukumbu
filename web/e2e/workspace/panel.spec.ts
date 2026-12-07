@@ -66,6 +66,10 @@ test("workspace #2: the Outline tab lists the note's headings and jumps to one @
   await expect(outlineEntries(page)).toHaveText(["Plan", "Goals", "Risks"]);
   await outlineEntries(page).filter({ hasText: "Risks" }).click();
   await expect(page.locator("article").getByRole("heading", { name: "Risks" })).toBeInViewport();
+  // The heading clicked is the current one, though the short note can't scroll it to the top.
+  await expect(outlineEntries(page).filter({ hasText: "Risks" })).toHaveAttribute("aria-current", "location");
+  await outlineEntries(page).filter({ hasText: "Goals" }).click();
+  await expect(outlineEntries(page).filter({ hasText: "Goals" })).toHaveAttribute("aria-current", "location");
 });
 
 test("workspace #3: in Write mode the outline follows the unsaved text, and a heading puts the caret on its line @workspace", async ({ page, aliceApi, folder }) => {
