@@ -45,6 +45,12 @@ public sealed partial class KumbuOptionsValidator(IHostEnvironment? environment 
     public const string CurlKeyPathMessage = "Kumbu:Curl:KeyPath must be an absolute path";
 
     public const string ActivityDaysMessage = "Kumbu:Activity:Days (KUMBU_ACTIVITY_DAYS) must be between 1 and 3650";
+    public const string VoiceRegionMessage = "Kumbu:Voice:Region (KUMBU_VOICE_REGION) must be one of default, us, eu, in, sg";
+    public const string VoiceSecondsMessage = "Kumbu:Voice:MaxDictationSeconds (KUMBU_VOICE_MAX_DICTATION_SECONDS) must be between 10 and 3600";
+    public const string VoiceNameMessage = "Kumbu:Voice: TtsModel, SttModel and DefaultVoice are ElevenLabs ids: letters, digits, '_' and '-', at most 64";
+
+    /// <summary>An ElevenLabs model or voice id: it goes into a socket's URL in the browser, so nothing that could leave its place.</summary>
+    internal static bool IsVoiceName(string? s) => s is { Length: > 0 and <= 64 } && s.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-');
 
     public const string AccessRequestDaysMessage = "Kumbu:AccessRequests:Days (KUMBU_ACCESS_REQUEST_DAYS) must be between 1 and 365";
 
@@ -91,6 +97,20 @@ public sealed partial class KumbuOptionsValidator(IHostEnvironment? environment 
                 // The path is the admin's own setting; what the file holds is never repeated.
                 failures.Add($"Kumbu:Skills:GitHubTokenFile {options.Skills.GitHubTokenFile} {problem}");
             }
+        }
+
+        var voice = options.Voice;
+        if (!VoiceOptions.Hosts.ContainsKey(voice.Region)) failures.Add(VoiceRegionMessage);
+        if (voice.MaxDictationSeconds is < 10 or > 3600) failures.Add(VoiceSecondsMessage);
+        if (voice.TtsCharacters < 0 || voice.SttMinutes < 0) failures.Add("Kumbu:Voice: TtsCharacters and SttMinutes are 0 (no limit) or more");
+        if (!IsVoiceName(voice.TtsModel) || !IsVoiceName(voice.SttModel) || (voice.DefaultVoice is { Length: > 0 } v && !IsVoiceName(v)))
+        {
+            failures.Add(VoiceNameMessage);
+        }
+        if (!string.IsNullOrEmpty(voice.ElevenLabsKeyFile))
+        {
+            if (!string.IsNullOrEmpty(voice.ElevenLabsKey)) failures.Add("Kumbu:Voice: set only one of ElevenLabsKey and ElevenLabsKeyFile");
+            else if (FileProblem(voice.ReadKey) is { } problem) failures.Add($"Kumbu:Voice:ElevenLabsKeyFile {voice.ElevenLabsKeyFile} {problem}");
         }
 
         var filters = options.Filters;

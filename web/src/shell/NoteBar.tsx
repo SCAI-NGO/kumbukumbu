@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { ArrowLeftRight, BotMessageSquare, Columns2, FastForward, FolderInput, Glasses, LoaderCircle, Trash2, X } from "lucide-react";
+import { ArrowLeftRight, BotMessageSquare, Columns2, FastForward, FolderInput, Glasses, LoaderCircle, Trash2, Volume2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { HandoffState } from "../handoff/store";
@@ -18,7 +18,9 @@ const buttonClass =
  * Rename and Delete stay, dimmed, with the reason as their title; with `renameNeedsConnection` (offline, where the copy
  * can trash but not move) Rename alone. `query`: a query note's indicator (queries spec G1), first in the row.
  * `runAll`: Run all Python blocks, while the note shows blocks that can run (Python read mode spec §4), first of the
- * note's actions; dimmed while it goes. `handoff`: Hand to agent (ADR 0100), where the note may be changed, in the accent
+ * note's actions; dimmed while it goes. `readAloud`: Read aloud, where voice is offered, in Read mode (voice spec,
+ * decision 8); while it reads, the same button stops it.
+ * `handoff`: Hand to agent (ADR 0100), where the note may be changed, in the accent
  * colour while the note waits for the agent or the agent is done with it.
  */
 export default function NoteBar({
@@ -34,6 +36,7 @@ export default function NoteBar({
   renameNeedsConnection = false,
   query = null,
   runAll = null,
+  readAloud = null,
   handoff = null,
 }: {
   onRename: (() => void) | null;
@@ -48,6 +51,7 @@ export default function NoteBar({
   renameNeedsConnection?: boolean;
   query?: ReactNode;
   runAll?: { going: boolean; run(): void } | null;
+  readAloud?: { reading: boolean; toggle(): void } | null;
   handoff?: { state: HandoffState; open(): void } | null;
 }) {
   const { t } = useTranslation();
@@ -62,6 +66,17 @@ export default function NoteBar({
         </span>
       )}
       {title !== null && <span className={`min-w-0 flex-1 truncate px-2 text-sm font-medium ${dim ? "text-dim" : "text-text"}`}>{title}</span>}
+      {readAloud && (
+        <button
+          type="button"
+          aria-label={t(readAloud.reading ? "voice.reading.stop" : "voice.reading.read")}
+          title={t(readAloud.reading ? "voice.reading.stop" : "voice.reading.read")}
+          onClick={readAloud.toggle}
+          className={`${buttonClass} ${readAloud.reading ? "text-accent-text" : ""}`}
+        >
+          <Volume2 size={19} strokeWidth={1.8} aria-hidden />
+        </button>
+      )}
       {runAll && (
         <button
           type="button"

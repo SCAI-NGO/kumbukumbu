@@ -34,7 +34,12 @@ For questions and requests about your data, contact the operator named in the im
 Python blocks run in your browser alone: their code and data go neither to the server nor anywhere else.
 <!-- end -->
 
+<!-- if:novoice -->
 **No tracking.** Kumbu² uses only the cookies above, which are strictly necessary. It has no analytics, no advertising and no tracking, and it loads nothing from other servers, no fonts, scripts or images: the browser may connect to this server only. That is why it asks for no consent to cookies.
+<!-- end -->
+<!-- if:voice -->
+**No tracking.** Kumbu² uses only the cookies above, which are strictly necessary. It has no analytics, no advertising and no tracking, and it loads nothing from other servers, no fonts, scripts or images: the browser connects to this server only, and, while you dictate or have a note read aloud, to ElevenLabs (see below). That is why it asks for no consent to cookies.
+<!-- end -->
 
 ## When data leaves this server
 
@@ -47,6 +52,27 @@ Only when you or the operator decide so:
 <!-- end -->
 <!-- if:embeddings -->
 - **Search by meaning with an external provider.** By default search runs on this server. If a vault's owner, or the operator, chose an external provider for a vault, the text of its notes and its search queries go to that provider.
+<!-- end -->
+<!-- if:voice -->
+- **Dictation and reading aloud.** While you dictate, the sound of your microphone goes from your browser straight to ElevenLabs (ElevenLabs Inc.), which turns it into text; while you have a note read aloud, its text goes there and comes back as speech. Your browser's IP address goes with it. Nothing goes while you do neither, and nothing of it passes through this server.
+<!-- end -->
+<!-- if:voiceus -->
+  ElevenLabs processes it outside the EU, mainly in the USA.
+<!-- end -->
+<!-- if:voiceeu -->
+  ElevenLabs processes it in the EU.
+<!-- end -->
+<!-- if:voicein -->
+  ElevenLabs processes it in India.
+<!-- end -->
+<!-- if:voicesg -->
+  ElevenLabs processes it in Singapore.
+<!-- end -->
+<!-- if:voicezero -->
+  The operator has ElevenLabs keep none of it (zero retention mode).
+<!-- end -->
+<!-- if:voicelogged -->
+  ElevenLabs keeps it as its own privacy policy says.
 <!-- end -->
 <!-- if:marketplaces -->
 - **Skill marketplaces.** When you browse them, the server fetches lists of skills from GitHub. Nothing about you is sent.

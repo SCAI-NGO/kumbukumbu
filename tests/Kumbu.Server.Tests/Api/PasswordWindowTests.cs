@@ -121,6 +121,8 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         "POST /api/skills/shared",
         "POST /api/skills/shared/{id}/update",
         "PUT /api/account/embeddings-key",
+        "PUT /api/voice/key",
+        "PUT /api/admin/voice/users/{id}",
         "POST /api/account/fetch-sites",
         "PUT /api/account/fetch-sites/{id}",
         "PUT /api/account/fetch-sites/any-host",
@@ -262,6 +264,13 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["PUT /api/account/mirror-slots/{id}/label"] = "renaming an offline copy in the device list: its key, token and vaults stay as they are",
         ["DELETE /api/account/mirror-slots/{id}"] = "removing this browser's own offline copy reduces what is out; another device's needs the password (the next route)",
         ["POST /api/account/mirror-slots/{id}/remove"] = OwnPassword,
+        ["GET /api/voice/"] = "reading: the voice offer and only the own key's last four characters, never the key (voice spec)",
+        ["POST /api/voice/token"] = "a dictation session of the caller's own, under her quota: it reads no vault and grants nothing (voice spec, decision 1)",
+        ["POST /api/voice/speech"] = "text the person's own browser sends to be read aloud, under her quota: it reads no vault and grants nothing (voice spec, decision 8)",
+        ["POST /api/voice/sample"] = "a fixed sample sentence: nothing of hers goes out, nothing is granted (voice spec, decision 6)",
+        ["GET /api/voice/voices"] = Reading,
+        ["DELETE /api/voice/key"] = "removing the own key reduces what goes out",
+        ["GET /api/admin/voice/"] = Reading,
     };
 
     [Fact]

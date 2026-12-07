@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useEffect, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { mayChange, refusalSentence, useLevel, useNoteText, useVaults } from "../api/notes";
 import { handoffable, handoffState, openHandoff } from "../handoff/store";
@@ -15,6 +15,7 @@ import { startWrite } from "./ModeToggle";
 import NoteBar from "./NoteBar";
 import { runAll, useRunAll } from "../python/runAll";
 import { PaneSide, useOpenNote } from "./openInPane";
+import { useVoiceReady } from "../voice/api";
 
 /**
  * Whether the note at `path` may be written here: `readOnly` once the vault list says it can't be changed, or while a
@@ -118,6 +119,15 @@ export default function Pane({
     />
   );
 
+  // Read aloud, in Read mode where voice is offered (voice spec, decision 8): until a second press, the end, another
+  // note or Write mode.
+  const voice = useVoiceReady();
+  const [readingPath, setReadingPath] = useState<string | null>(null);
+  const reading = readingPath === path && !writing;
+  const endReading = useCallback(() => setReadingPath(null), []);
+  useEffect(() => setReadingPath(null), [path, writing]);
+  const readAloud = voice && !writing ? { reading, toggle: () => setReadingPath(reading ? null : path) } : null;
+
   // The note's python blocks that can run, shown in Read mode (Python read mode spec §4).
   const python = useRunAll(path);
   // Read from the note's frontmatter, so the button asks the server nothing until it is pressed.
@@ -128,7 +138,7 @@ export default function Pane({
     <div className="flex-1 px-[1.375rem] pt-[1.375rem]">{!hiding && <p className="text-text-body">{NO_SUCH_NOTE}</p>}</div>
   ) : (
     <>
-      {(changes || split || onSplit || query || python.blocks > 0) && (
+      {(changes || split || onSplit || query || python.blocks > 0 || readAloud) && (
         <NoteBar
           title={split ? titleOf(path) : null}
           dim={dim}
@@ -142,10 +152,11 @@ export default function Pane({
           renameNeedsConnection={offline}
           query={query || null}
           runAll={python.blocks > 0 ? { going: python.going, run: () => void runAll(path) } : null}
+          readAloud={readAloud}
           handoff={changes && !preview && handoffable(path) ? { state: handoff, open: () => openHandoff(path) } : null}
         />
       )}
-      <NoteView key={path} path={path} panel={panel} dim={dim} clickToWrite={split} />
+      <NoteView key={path} path={path} panel={panel} dim={dim} clickToWrite={split} readAloud={reading ? { onEnd: endReading } : null} />
     </>
   );
 

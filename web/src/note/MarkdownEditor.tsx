@@ -44,6 +44,11 @@ import TemplateList from "./TemplateList";
 import { apply } from "./textEdit";
 import { useAutosave } from "./useAutosave";
 import { useCurlEnabled } from "../routes/MayFetch";
+import { useVoiceReady } from "../voice/api";
+import { noteLanguage } from "../voice/dictation";
+import { useDictation } from "../voice/useDictation";
+import { insertDictated } from "./dictate";
+import { handoffable, openHandoff } from "../handoff/store";
 
 /** Where the line below a note's heading starts, when the note (after its frontmatter) is that heading alone; else null. */
 function belowOnlyHeading(text: string): number | null {
@@ -86,7 +91,7 @@ export default function MarkdownEditor({
   /** Where the source starts scrolled to, asked once on mount: after a reload into a new release, where the writer was. */
   takeScrollTop?: () => number | undefined;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const save = useSaveNote(path);
   const queryClient = useQueryClient();
   const [draft] = useState(() => {
@@ -184,6 +189,32 @@ export default function MarkdownEditor({
   }, []);
   const focusMode = useEditor((s) => s.focusMode);
   useEffect(() => () => useEditor.getState().setFocusMode(false), []);
+  // Dictation (voice spec, decision 7), where voice is offered: in the note's language, else the interface's. It stops
+  // as the editor goes, leaving Write mode, and when another note opens in it.
+  const voice = useVoiceReady();
+  const dictated = useRef(false);
+  const dictation = useDictation(voice, (text) => {
+    if (!textarea.current) return;
+    insertDictated(textarea.current, text, change);
+    dictated.current = true;
+  });
+  const { stop: stopDictation } = dictation;
+  useEffect(() => stopDictation, [path, stopDictation]);
+  const dictating = dictation.status !== "off";
+  // Once a dictation that wrote something ends, the agent is offered to clean the transcript up (ADR 0100).
+  const [offerHandoff, setOfferHandoff] = useState(false);
+  useEffect(() => {
+    if (dictating || !dictated.current) return;
+    dictated.current = false;
+    setOfferHandoff(true);
+  }, [dictating]);
+  useEffect(() => setOfferHandoff(false), [path]);
+  const dictate = voice
+    ? {
+        on: dictating,
+        toggle: () => (dictating ? stopDictation() : dictation.start(noteLanguage(textarea.current?.value ?? value) ?? i18n.resolvedLanguage?.slice(0, 2) ?? null)),
+      }
+    : null;
   // Attachment: the files picked go into the note's folder by way of the upload sheet, and those written are embedded
   // at the caret, one per line, as Obsidian writes them.
   const offline = useOffline();
@@ -630,6 +661,7 @@ export default function MarkdownEditor({
             here={here}
             onBlock={editBlock}
             onTableFromWeb={tableFromWeb}
+            dictation={dictate}
           />
           <input
             ref={picker}
@@ -646,6 +678,43 @@ export default function MarkdownEditor({
       )}
       {finding && findIn && (
         <FindBar area={findIn} value={value} onChange={change} replace={finding.replace} onClose={() => setFinding(null)} />
+      )}
+      {dictating && (
+        <div className="flex flex-none items-baseline gap-2 border-b border-line bg-bg px-[1.375rem] py-1.5 text-sm">
+          <span role="status" className="flex-none font-medium text-accent-text">
+            {t(dictation.status === "listening" ? "voice.dictation.listening" : "voice.dictation.starting")}
+          </span>
+          {/* Not in the text yet, nor announced: the committed passage is, in the text. */}
+          <span aria-hidden className="min-w-0 text-muted italic">
+            {dictation.partial}
+          </span>
+        </div>
+      )}
+      {dictation.error && (
+        <div role="alert" className="mx-3 mt-2 flex flex-none items-center rounded-[0.75rem] border border-line bg-surface-2 py-1 pr-1.5 pl-3.5 text-sm text-text">
+          <span className="mr-0.5 flex-1">{dictation.error}</span>
+          <button type="button" onClick={dictation.dismiss} className="min-h-11 px-1.5 font-medium text-accent-text focus-visible:outline-2 focus-visible:outline-accent">
+            {t("common.close")}
+          </button>
+        </div>
+      )}
+      {offerHandoff && !dictation.error && !offline && handoffable(path) && (
+        <div role="status" className="mx-3 mt-2 flex flex-none items-center rounded-[0.75rem] border border-line bg-surface-2 py-1 pr-1.5 pl-3.5 text-sm text-text">
+          <span className="mr-0.5 flex-1">{t("voice.dictation.handoff")}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setOfferHandoff(false);
+              openHandoff(path, t("handoff.voiceSuggestion"));
+            }}
+            className="min-h-11 px-1.5 font-medium text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            {t("voice.dictation.handoffGo")}
+          </button>
+          <button type="button" onClick={() => setOfferHandoff(false)} className="min-h-11 px-1.5 font-medium text-muted focus-visible:outline-2 focus-visible:outline-accent">
+            {t("common.close")}
+          </button>
+        </div>
       )}
       {editor === "textarea" && (
         <label htmlFor="markdown-source" className="sr-only">
@@ -750,6 +819,7 @@ export default function MarkdownEditor({
         templatesOpen={templates}
         here={here}
         onBlock={editBlock}
+        dictation={dictate}
       />
     </>
   );

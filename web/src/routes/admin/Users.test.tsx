@@ -27,6 +27,7 @@ function api(who = admin, extra: Parameters<typeof fakeApi>[0] = {}) {
     "GET /api/admin/users": () =>
       json(200, [row(root), row(admin), row(plain, { lastActiveAt: null, bytesStored: 5 * 1024 * 1024 + 300000, vaults: 0 })]),
     "GET /api/admin/deletions": () => json(200, { configured: true, restored: [] }),
+    "GET /api/admin/voice": () => json(404, { error: "This server doesn't offer voice." }),
     ...extra,
   });
 }
@@ -503,5 +504,71 @@ describe("Admin users", () => {
     expect(screen.getByRole("dialog", { name: "Settings" })).toHaveTextContent("Only an admin can see this.");
     expect(screen.queryByRole("row")).not.toBeInTheDocument();
     expect(fetch.mock.calls.some(([r]) => new URL(r.url).pathname.startsWith("/api/admin"))).toBe(false);
+  });
+});
+
+describe("Admin users: voice allowances", () => {
+  const voice = (extra = {}) => ({
+    defaultCharacters: 45000,
+    defaultMinutes: null,
+    users: [
+      { id: "u0", characters: "default", minutes: "default", charactersAllowed: 45000, minutesAllowed: null, usedCharacters: 0, usedSeconds: 0 },
+      { id: "u1", characters: "unlimited", minutes: "default", charactersAllowed: null, minutesAllowed: null, usedCharacters: 120, usedSeconds: 0 },
+      { id: "u2", characters: "default", minutes: "60", charactersAllowed: 45000, minutesAllowed: 60, usedCharacters: 9000, usedSeconds: 300 },
+    ],
+    ...extra,
+  });
+
+  it("shows nothing of voice where the server has no quotas", async () => {
+    api();
+    renderApp("/settings/admin/users");
+    expect(within(await menuOf("Bob")).queryByRole("menuitem", { name: "Set voice allowances…" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: /Voice/ })).not.toBeInTheDocument();
+  });
+
+  it("shows this month's use and sets each allowance at once from the row's ⋯", async () => {
+    const puts: unknown[] = [];
+    api(admin, {
+      "GET /api/admin/voice": () => json(200, voice()),
+      "PUT /api/admin/voice/users/u2": async (r) => {
+        puts.push(await r.json());
+        return noContent();
+      },
+    });
+    renderApp("/settings/admin/users");
+    const bob = within(await screen.findByRole("row", { name: "Bob" }));
+    expect(await bob.findByText("9,000 / 45,000 characters")).toBeInTheDocument();
+    expect(bob.getByText("5 / 60 min")).toBeInTheDocument();
+    expect(within(card("Ada")).getByText("120 characters")).toBeInTheDocument();
+    // Another admin doesn't set the primary admin's.
+    expect(within(card("Root")).queryByRole("button", { name: /Actions for/ })).not.toBeInTheDocument();
+
+    await choose("Bob", "Set voice allowances…");
+    const dialog = screen.getByRole("dialog", { name: "Voice allowances of Bob" });
+    const reading = within(within(dialog).getByRole("group", { name: "Reading aloud" }));
+    const dictation = within(within(dialog).getByRole("group", { name: "Dictation" }));
+    expect(reading.getByRole("radio", { name: "The server's default (45,000 characters)" })).toBeChecked();
+    expect(reading.getByText("Used this month: 9,000 characters")).toBeInTheDocument();
+    expect(dictation.getByRole("radio", { name: "An allowance of its own" })).toBeChecked();
+    expect(dictation.getByRole("spinbutton", { name: "Minutes a month" })).toHaveValue(60);
+    expect(dictation.getByText("Used this month: 5 min")).toBeInTheDocument();
+
+    await userEvent.click(reading.getByRole("radio", { name: "An allowance of its own" }));
+    expect(puts).toEqual([]);
+    await userEvent.type(reading.getByRole("spinbutton", { name: "Characters a month" }), "90000{Enter}");
+    await vi.waitFor(() => expect(puts).toEqual([{ characters: 90000, minutes: 60 }]));
+    await userEvent.click(dictation.getByRole("radio", { name: "Unlimited" }));
+    await vi.waitFor(() => expect(puts).toEqual([{ characters: 90000, minutes: 60 }, { characters: 90000, minutes: "unlimited" }]));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("dialog", { name: "Voice allowances of Bob" })).not.toBeInTheDocument();
+  });
+
+  it("says no limit for the default where the server sets none", async () => {
+    api(admin, { "GET /api/admin/voice": () => json(200, voice()) });
+    renderApp("/settings/admin/users");
+    await screen.findByRole("row", { name: "Bob" });
+    await choose("Ada", "Set voice allowances…");
+    const dictation = within(within(screen.getByRole("dialog", { name: "Voice allowances of Ada" })).getByRole("group", { name: "Dictation" }));
+    expect(dictation.getByRole("radio", { name: "The server's default (no limit)" })).toBeChecked();
   });
 });

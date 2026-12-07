@@ -57,6 +57,7 @@ public sealed class LegalTexts(IOptions<KumbuOptions> options)
     /// </summary>
     internal static string Render(string template, KumbuOptions options)
     {
+        var voice = options.Voice;
         var features = new Dictionary<string, bool>(StringComparer.Ordinal)
         {
             ["curl"] = options.Curl.Enabled,
@@ -65,6 +66,15 @@ public sealed class LegalTexts(IOptions<KumbuOptions> options)
             ["publish"] = options.Publish.Enabled,
             ["python"] = options.Python.Enabled,
             ["accessrequests"] = options.AccessRequests.Enabled,
+            // Voice (ADR 0099): its own paragraph on where the browser connects, and the region and retention the operator chose.
+            ["voice"] = voice.Offered,
+            ["novoice"] = !voice.Offered,
+            ["voiceus"] = voice.Offered && voice.Region is "default" or "us",
+            ["voiceeu"] = voice.Offered && voice.Region == "eu",
+            ["voicein"] = voice.Offered && voice.Region == "in",
+            ["voicesg"] = voice.Offered && voice.Region == "sg",
+            ["voicezero"] = voice.Offered && voice.ZeroRetention,
+            ["voicelogged"] = voice.Offered && !voice.ZeroRetention,
             ["contact"] = !string.IsNullOrWhiteSpace(options.Privacy.Contact),
             ["nocontact"] = string.IsNullOrWhiteSpace(options.Privacy.Contact),
         };
