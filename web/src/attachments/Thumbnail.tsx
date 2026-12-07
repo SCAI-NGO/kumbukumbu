@@ -3,7 +3,7 @@ import { FileText, Image as ImageIcon } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, type RefObject } from "react";
 import { fetchFile, useAttachmentUrl } from "../api/notes";
 import { fileKindOf, inVault, type FileAt, type FileKind } from "../api/paths";
-import { fileKindIcon } from "../components/fileKindIcon";
+import { fileIcon } from "../components/fileKindIcon";
 import { MAX_ATTACHMENT_BYTES } from "../upload/planUpload";
 import { openPdf } from "./pdf";
 
@@ -59,7 +59,7 @@ export default function Thumbnail(props: Props) {
 export function FileThumb({ vault, path, at = {}, fit = "cover", alt = "", kind = fileKindOf(path), size }: Props) {
   // A text file or any other file is never drawn, not even as an image: an icon stands for it.
   if (kind === "text" || kind === "file") {
-    const Icon = fileKindIcon[kind];
+    const Icon = fileIcon(path, kind);
     return <Icon size={28} role={alt ? "img" : undefined} aria-label={alt || undefined} aria-hidden={alt ? undefined : true} className="absolute inset-0 m-auto text-dim" />;
   }
   // Over 15 MB (up to a gigabyte) a picture would cost the whole file: only opening it in the lightbox fetches it.

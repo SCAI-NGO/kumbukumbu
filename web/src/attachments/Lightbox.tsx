@@ -21,6 +21,7 @@ import PdfPages, { type PdfStatus } from "./PdfPages";
 import TextFile from "./TextFile";
 import CsvFile from "./CsvFile";
 import { isCsvPath } from "./csvPreview";
+import { isTextPreviewPath, languageOf, MAX_TEXT_PREVIEW_BYTES } from "./textPreview";
 import { notOnDevice, OPENS_ONLINE } from "../offline/source";
 import { useOpenedOnline } from "../offline/useOpenedOnline";
 import { useWindows } from "../windows/store";
@@ -92,7 +93,10 @@ export default function Lightbox() {
   // was kept without it): the browser would decode whatever its header declares.
   const sized = served && "width" in served && served.width != null && served.height != null ? { width: Number(served.width), height: Number(served.height) } : null;
   const undrawable = !!sized && (sized.width * sized.height > MAX_PIXELS || sized.width > MAX_SIDE || sized.height > MAX_SIDE);
-  const waiting = kind === "image" && !served && (readOnly ? (version ? history.isPending : checkpointTree.isPending) : info.isPending);
+  // A file in a common text format (YAML, JSON, TOML, code, a log) is read as its text, up to a bound a screen can
+  // take: so not before its size is known.
+  const textPreview = kind === "file" && isTextPreviewPath(path);
+  const waiting = (kind === "image" || textPreview) && !served && (readOnly ? (version ? history.isPending : checkpointTree.isPending) : info.isPending);
   const name = titleOf(path);
 
   const [showInfo, setShowInfo] = useState(false);
@@ -206,6 +210,7 @@ export default function Lightbox() {
   // bytes aren't text, it is a file like any other.
   const csv = (kind === "file" || kind === "text") && isCsvPath(path);
   const csvTooLarge = csv && !!facts && Number(facts.size) > MAX_ATTACHMENT_BYTES;
+  const textTooLarge = textPreview && !!facts && Number(facts.size) > MAX_TEXT_PREVIEW_BYTES;
   const fileCard = (note?: string) => <FileCard name={name} size={facts ? Number(facts.size) : undefined} note={note} onDownload={() => download(downloadUrl)} />;
 
   return (
@@ -220,12 +225,16 @@ export default function Lightbox() {
         fileCard(t("attachments.lightbox.tooLargeToPreview"))
       ) : csv ? (
         <CsvFile key={stageKey} vault={vault} path={inVault(path)} at={source} name={name} fallback={fileCard()} />
-      ) : kind === "file" || (kind === "image" && undrawable) ? (
+      ) : textTooLarge ? (
+        fileCard(t("attachments.lightbox.tooLargeToPreview"))
+      ) : textPreview && !waiting ? (
+        <TextFile key={stageKey} vault={vault} path={inVault(path)} at={source} language={languageOf(path)} fallback={fileCard()} />
+      ) : (kind === "file" && !waiting) || (kind === "image" && undrawable) ? (
         fileCard(kind === "image" ? t("attachments.lightbox.tooLargeToDraw", { width: sized!.width, height: sized!.height }) : undefined)
       ) : waiting ? (
         <p className="absolute inset-x-6 top-1/2 -translate-y-1/2 text-center text-[#a09d96]">{t("attachments.loading")}</p>
       ) : kind === "text" ? (
-        <TextFile key={stageKey} vault={vault} path={inVault(path)} at={source} />
+        <TextFile key={stageKey} vault={vault} path={inVault(path)} at={source} language={languageOf(path)} />
       ) : kind === "pdf" ? (
         <PdfPages key={stageKey} vault={vault} path={inVault(path)} at={source} onStatus={setPdf} onSwipe={swipe} />
       ) : (

@@ -8,6 +8,7 @@ import { useSession } from "../state/session";
 import { MAX_ATTACHMENT_BYTES } from "../upload/planUpload";
 import { fakeApi, json, noContent, renderApp, user } from "../test/app";
 import { openPdf } from "./pdf";
+import { MAX_TEXT_PREVIEW_BYTES } from "./textPreview";
 
 // pdf.js itself doesn't run in jsdom: a PDF opens as the fake below; its links are read as the app reads them.
 vi.mock("./pdf", async (actual) => ({ ...(await actual<typeof import("./pdf")>()), openPdf: vi.fn() }));
@@ -361,6 +362,37 @@ describe("Lightbox", () => {
     expect(screen.queryByText("No preview for this file")).toBeNull();
     expect(screen.getByText("File 2 of 2")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy link" })).toBeInTheDocument();
+  });
+
+  it("shows a YAML file as its text, highlighted, keeping its link and paging", async () => {
+    api({
+      "GET /api/version/*": () => json(200, { ...fileInfo("/W/shots/sort.yaml"), kind: "file", mediaType: "application/octet-stream", size: 30, width: undefined, height: undefined }),
+      "GET /api/files/W/shots/sort.yaml": () => new Response("# sort\nby: name\nlimit: 12\n", { headers: { "Content-Type": "application/octet-stream" } }),
+    });
+    renderApp(opened("/W/shots/sort.yaml", ["/W/shots/a.png", "/W/shots/sort.yaml"]));
+    const content = await screen.findByLabelText("File content");
+    await waitFor(() => expect(content).toHaveTextContent("by: name"));
+    await waitFor(() => expect(within(content).getByText("12")).toHaveClass("tok-number"));
+    expect(screen.queryByText("No preview for this file")).toBeNull();
+    expect(screen.getByText("File 2 of 2")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy link" })).toBeInTheDocument();
+  });
+
+  it("shows a text file that isn't UTF-8 as a card", async () => {
+    api({
+      "GET /api/version/*": () => json(200, { ...fileInfo("/W/shots/odd.txt"), kind: "file", mediaType: "application/octet-stream", size: 3, width: undefined, height: undefined }),
+      "GET /api/files/W/shots/odd.txt": () => new Response(new Uint8Array([0xff, 0xfe, 0x00])),
+    });
+    renderApp(opened("/W/shots/odd.txt", ["/W/shots/odd.txt"]));
+    expect(await screen.findByText("No preview for this file")).toBeInTheDocument();
+    expect(screen.queryByLabelText("File content")).toBeNull();
+  });
+
+  it("shows a text file past the preview bound as a card, and never fetches it", async () => {
+    const fetch = api({ "GET /api/version/*": () => json(200, { ...fileInfo("/W/shots/big.log"), kind: "file", mediaType: "application/octet-stream", size: MAX_TEXT_PREVIEW_BYTES + 1, width: undefined, height: undefined }) });
+    renderApp(opened("/W/shots/big.log", ["/W/shots/big.log"]));
+    expect(await screen.findByText("Too large to preview here.")).toBeInTheDocument();
+    expect(fetch.mock.calls.map(([r]) => new URL((r as Request).url).pathname)).not.toContain("/api/files/W/shots/big.log");
   });
 
   it("shows a CSV file past the text bound as a card", async () => {
