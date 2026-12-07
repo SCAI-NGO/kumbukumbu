@@ -283,6 +283,17 @@ export default {
     withdraw: "Withdraw the link? Whoever has it can't read the note any more.",
     keep: "Keep",
   },
+  tableView: {
+    filterRows: "Filter rows",
+    filter: "Filter",
+    filterColumn: "Filter ‘{{column}}’: text, or a comparison such as >= 690",
+    sortBy: "Sort by ‘{{column}}’",
+    sortedUp: "Sorted by ‘{{column}}’, ascending: sort descending",
+    sortedDown: "Sorted by ‘{{column}}’, descending: back to the note's order",
+    shown_one: "{{shown}} of {{total}} row",
+    shown_other: "{{shown}} of {{total}} rows",
+    clearFilters: "Clear filters",
+  },
   readActions: {
     copySection: "Copy section ‘{{name}}’",
     copyLink: "Copy link to ‘{{name}}’",

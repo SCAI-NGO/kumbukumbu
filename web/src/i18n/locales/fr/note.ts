@@ -294,6 +294,18 @@ export default {
     withdraw: "Retirer le lien ? Les personnes qui l’ont ne pourront plus lire la note.",
     keep: "Garder",
   },
+  tableView: {
+    filterRows: "Filtrer les lignes",
+    filter: "Filtre",
+    filterColumn: "Filtrer « {{column}} » : du texte, ou une comparaison comme >= 690",
+    sortBy: "Trier par « {{column}} »",
+    sortedUp: "Trié par « {{column}} », croissant : trier par ordre décroissant",
+    sortedDown: "Trié par « {{column}} », décroissant : revenir à l'ordre de la note",
+    shown_one: "{{shown}} sur {{total}} ligne",
+    shown_many: "{{shown}} sur {{total}} lignes",
+    shown_other: "{{shown}} sur {{total}} lignes",
+    clearFilters: "Effacer les filtres",
+  },
   readActions: {
     copySection: "Copier la section « {{name}} »",
     copyLink: "Copier le lien vers « {{name}} »",
