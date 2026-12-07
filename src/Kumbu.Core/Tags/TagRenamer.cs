@@ -221,7 +221,8 @@ public sealed class TagRenamer(INoteStore store, TimeProvider time, Plans plans,
         var count = 0;
         var safe = true;
 
-        if (end > 0 && TagReader.Read(content).Where(u => u.Line < end).Select(u => u.Tag).ToList() is { Count: > 0 } read)
+        List<string> read = end > 0 ? [.. TagReader.Read(content).Where(u => u.Line < end).Select(u => u.Tag)] : [];
+        if (read.Count > 0)
         {
             var tokens = FrontmatterTokens(lines, end);
             if (!tokens.Select(t => t.Tag).SequenceEqual(read, StringComparer.Ordinal)) safe = !read.Any(t => TagMatch.Covers(from, t));
@@ -257,7 +258,7 @@ public sealed class TagRenamer(INoteStore store, TimeProvider time, Plans plans,
         // The frontmatter must read afterwards as the rename means it to; if not, the note is left as it is.
         if (end > 0 && edits.Keys.Concat(gone).Any(i => i < end))
         {
-            var expected = ExpectedFrontmatter(TagReader.Read(content).Where(u => u.Line < end).Select(u => u.Tag), from, to);
+            var expected = ExpectedFrontmatter(read, from, to);
             var newEnd = Outline.FrontmatterEnd(Lines.Split(rewritten));
             var reread = TagReader.Read(rewritten).Where(u => u.Line < newEnd).Select(u => u.Tag);
             if (Frontmatter.Read(rewritten).Problem is not null || !reread.SequenceEqual(expected, StringComparer.Ordinal)) return new TagRewrite(null, [], count, false);
