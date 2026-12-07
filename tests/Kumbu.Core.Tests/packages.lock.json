@@ -35,8 +35,8 @@
       },
       "AngleSharp": {
         "type": "Transitive",
-        "resolved": "1.10.5",
-        "contentHash": "+XcQgYnOCjizDLpBImAscxgyje0ypUdWXvP+TDEVowygb50J6frELXN3YD2SjOR/BuJInWUr6tFUwl9WN1l31w=="
+        "resolved": "1.11.0",
+        "contentHash": "1wEWfvt74q9RNAgWYLC9lfS1rT/CNfFw2rvjLJTaZEKRJ3qf35iTbwjH15VTQDwv48CjekHQIcVbxuD/GSiWcQ=="
       },
       "Microsoft.ApplicationInsights": {
         "type": "Transitive",
@@ -182,7 +182,7 @@
       "kumbu.core": {
         "type": "Project",
         "dependencies": {
-          "AngleSharp": "[1.10.5, )",
+          "AngleSharp": "[1.11.0, )",
           "YamlDotNet": "[18.1.0, )"
         }
       }

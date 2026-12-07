@@ -11,7 +11,7 @@ namespace Kumbu.Core.Sh.Commands;
 /// The elements a CSS selector picks, in document order. AngleSharp's own matching tries every ancestor for each space
 /// in turn, so 'p div div div' on a page of 1,000 nested divs takes minutes and each further space multiplies that:
 /// here a chain of combinators is matched one compound at a time over the whole page, in time linear in the page, and
-/// AngleSharp matches only the compounds. A few pseudo-classes cost more (:nth-child() counts the siblings before each
+/// AngleSharp matches only the compounds. A few pseudo-classes cost more (:nth-of-type() counts the siblings before each
 /// element); the token, checked at every element, stops them at the call's budget. Inside a pseudo-class's argument
 /// AngleSharp matches on its own again, where the token can't stop it, so <see cref="Refusal"/> keeps out what would
 /// be quadratic or worse there.
