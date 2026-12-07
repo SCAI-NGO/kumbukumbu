@@ -118,44 +118,47 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${id}-title`}
-        className="k-sheet fixed inset-x-0 bottom-0 z-40 flex max-h-[85dvh] flex-col overflow-y-auto rounded-t-[16px] border border-line bg-surface p-2 pb-[max(16px,env(safe-area-inset-bottom))] md:absolute md:inset-x-auto md:top-full md:bottom-auto md:left-0 md:mt-1 md:max-h-[min(70dvh,32rem)] md:w-80 md:max-w-[calc(100vw-2rem)] md:rounded-[12px] md:bg-surface-2 md:pb-2 md:shadow-lg"
+        className="k-sheet fixed inset-x-0 bottom-0 z-40 flex max-h-[85dvh] flex-col rounded-t-[16px] border border-line bg-surface p-2 pb-[max(16px,env(safe-area-inset-bottom))] md:absolute md:inset-x-auto md:top-full md:bottom-auto md:left-0 md:mt-1 md:max-h-[min(70dvh,32rem)] md:w-80 md:max-w-[calc(100vw-2rem)] md:rounded-[12px] md:bg-surface-2 md:pb-2 md:shadow-lg"
       >
-        <h2 id={`${id}-title`} className="px-3 pt-2 pb-1 text-[1.25rem] font-bold text-text md:sr-only">
+        <h2 id={`${id}-title`} className="flex-none px-3 pt-2 pb-1 text-[1.25rem] font-bold text-text md:sr-only">
           {t("shell.topBar.vaults")}
         </h2>
-        {starred.length > 0 && (
-          <>
-            <h3 id={`${id}-favourites`} className={groupTitle}>
-              {t("shell.vaultSwitcher.favourites")}
-            </h3>
-            <ul aria-labelledby={`${id}-favourites`} className="mb-2 border-b border-line pb-2">
-              {starred.map(entry)}
-            </ul>
-          </>
-        )}
-        {own.length + kept.length > 0 && (
-          <>
-            <h3 id={`${id}-own`} className={groupTitle}>
-              {t(kept.length > 0 ? "shell.vaultSwitcher.onDevice" : "shell.vaultSwitcher.yours")}
-            </h3>
-            <ul aria-labelledby={`${id}-own`}>{[...own, ...kept].map(entry)}</ul>
-          </>
-        )}
-        {shared.length > 0 && (
-          <>
-            <h3 className={`${groupTitle} mt-2 border-t border-line pt-3`}>{t("shell.vaultSwitcher.sharedWithMe")}</h3>
-            {shared.map(({ key, owner, vaults: list }) => (
-              <section key={key}>
-                {/* The owner's display name, as she typed it: quoted by the server, so it reads as a name and nothing more. */}
-                <p aria-hidden className="truncate px-3 pt-1 text-[0.75rem] text-muted">
-                  {owner}
-                </p>
-                <ul aria-label={t("shell.treeDrawer.sharedBy", { owner })}>{list.map(entry)}</ul>
-              </section>
-            ))}
-          </>
-        )}
-        <div className="mt-2 flex flex-col border-t border-line pt-2">
+        {/* Only the vaults scroll: the actions below stay in sight however many vaults she has. */}
+        <div data-testid="vault-popout-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          {starred.length > 0 && (
+            <>
+              <h3 id={`${id}-favourites`} className={groupTitle}>
+                {t("shell.vaultSwitcher.favourites")}
+              </h3>
+              <ul aria-labelledby={`${id}-favourites`} className="mb-2 border-b border-line pb-2">
+                {starred.map(entry)}
+              </ul>
+            </>
+          )}
+          {own.length + kept.length > 0 && (
+            <>
+              <h3 id={`${id}-own`} className={groupTitle}>
+                {t(kept.length > 0 ? "shell.vaultSwitcher.onDevice" : "shell.vaultSwitcher.yours")}
+              </h3>
+              <ul aria-labelledby={`${id}-own`}>{[...own, ...kept].map(entry)}</ul>
+            </>
+          )}
+          {shared.length > 0 && (
+            <>
+              <h3 className={`${groupTitle} mt-2 border-t border-line pt-3`}>{t("shell.vaultSwitcher.sharedWithMe")}</h3>
+              {shared.map(({ key, owner, vaults: list }) => (
+                <section key={key}>
+                  {/* The owner's display name, as she typed it: quoted by the server, so it reads as a name and nothing more. */}
+                  <p aria-hidden className="truncate px-3 pt-1 text-[0.75rem] text-muted">
+                    {owner}
+                  </p>
+                  <ul aria-label={t("shell.treeDrawer.sharedBy", { owner })}>{list.map(entry)}</ul>
+                </section>
+              ))}
+            </>
+          )}
+        </div>
+        <div className="mt-2 flex flex-none flex-col border-t border-line pt-2">
           {current && !current.fromCopy && current.membership && onRename && (
             <Action icon={<PenLine size={18} strokeWidth={1.8} aria-hidden className="flex-none text-muted" />} onSelect={then(onRename)}>
               {t("shell.vaultSwitcher.yourName")}
