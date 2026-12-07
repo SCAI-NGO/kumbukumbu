@@ -84,6 +84,10 @@ export default {
     replace: "Sostituisci",
   },
   table: {
+    sortBy: "Ordina le righe per la colonna {{column}}",
+    ascending: "Crescente",
+    descending: "Decrescente",
+    sortedPrev: "Ordinato in modo permanente. Le formule che leggono prev ora leggono la riga sopra nel nuovo ordine.",
     asValues_one: "{{n}} formula esportata come valore.",
     asValues_many: "{{n}} formule esportate come valori.",
     asValues_other: "{{n}} formule esportate come valori.",
