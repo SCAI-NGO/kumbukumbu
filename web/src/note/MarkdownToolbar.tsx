@@ -7,6 +7,7 @@ import { isMac } from "../palette/usePaletteShortcut";
 import type { BlockKind } from "./blocks/BlockOverlay";
 import { setHeading, toggleBlock, toggleInline, toggleLink } from "./format";
 import { apply, type Edit } from "./textEdit";
+import type { SourceArea } from "./sourceArea";
 
 /** `name` is the key of the button's name. */
 type Tool = { label: string; name: string; edit(value: string, start: number, end: number): Edit };
@@ -46,7 +47,7 @@ export default function MarkdownToolbar({
   here,
   onBlock,
 }: {
-  textarea: RefObject<HTMLTextAreaElement | null>;
+  textarea: RefObject<SourceArea | null>;
   onChange(value: string): void;
   tools?: boolean;
   onDone(): void;

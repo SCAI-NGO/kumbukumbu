@@ -46,6 +46,7 @@ import { calloutTypes } from "./callouts";
 import { addFrontmatter, clearFormatting, formatState, setHeading, toggleBlock, toggleCallout, toggleCodeBlock, toggleInline, toggleLink, type Block, type Inline } from "./format";
 import { apply, type Edit } from "./textEdit";
 import { fold, shownIn, type Group } from "./toolbarGroups";
+import { isView, type SourceArea } from "./sourceArea";
 
 /**
  * A shortcut: Ctrl (⌘ on a Mac), with Shift or Alt (⌥) or neither, and the key: a letter by the letter typed, any other
@@ -171,7 +172,7 @@ export default function EditorToolbar({
   here,
   onBlock,
 }: {
-  textarea: RefObject<HTMLTextAreaElement | null>;
+  textarea: RefObject<SourceArea | null>;
   onChange(value: string): void;
   /** Picks files to upload beside the note and puts their embeds at the caret; null where nothing may be uploaded. */
   onAttach: (() => void) | null;
@@ -179,7 +180,7 @@ export default function EditorToolbar({
   /** Ends Write mode, as Done does; its shortcut (Ctrl+E) is the editor's, which toggles. */
   onRead(): void;
   /** Hands the editor the toolbar's shortcuts, for the textarea's keydown. */
-  onKeys(handler: (e: ReactKeyboardEvent) => void): void;
+  onKeys(handler: (e: KeyboardEvent) => void): void;
   /** Whether the caret is in a table, a formula or a Python block, and opening its editor (or a new table's or formula's). */
   here: Record<BlockKind, boolean>;
   onBlock(kind: BlockKind): void;
@@ -221,9 +222,12 @@ export default function EditorToolbar({
   const history = (command: "undo" | "redo") => {
     const a = textarea.current;
     if (!a) return;
-    if (document.activeElement !== a) a.focus({ preventScroll: true });
-    // As Ctrl+Z does: the browser's own undo stack, which the toolbar's edits go into by `insertText`.
-    document.execCommand(command);
+    if (isView(a)) a[command]();
+    else {
+      if (document.activeElement !== a) a.focus({ preventScroll: true });
+      // As Ctrl+Z does: the browser's own undo stack, which the toolbar's edits go into by `insertText`.
+      document.execCommand(command);
+    }
     refresh();
   };
 
@@ -242,7 +246,7 @@ export default function EditorToolbar({
     { keys: clearKeys, go: () => change(clearFormatting) },
     { keys: focusKeys, go: focus.toggle },
   ];
-  const onKeyDown = (e: ReactKeyboardEvent) => {
+  const onKeyDown = (e: KeyboardEvent) => {
     if (e.defaultPrevented) return;
     const hit = run.find((r) => pressed(e, r.keys));
     if (!hit) return;

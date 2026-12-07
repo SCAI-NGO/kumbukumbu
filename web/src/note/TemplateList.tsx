@@ -9,6 +9,7 @@ import { browserZone, useCalendarPreferences } from "../calendar/preferences";
 import { useEditor } from "../state/editor";
 import { findTemplates, templateEdit, templatePaths, templatesFolder } from "./templates";
 import { apply } from "./textEdit";
+import type { SourceArea } from "./sourceArea";
 
 const keepFocus = (e: SyntheticEvent) => e.preventDefault();
 
@@ -23,7 +24,7 @@ export default function TemplateList({
   onHint,
 }: {
   path: string;
-  textarea: RefObject<HTMLTextAreaElement | null>;
+  textarea: RefObject<SourceArea | null>;
   onChange(value: string): void;
   onHint(hint: string | null): void;
 }) {
