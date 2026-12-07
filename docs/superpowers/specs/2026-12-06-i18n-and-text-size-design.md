@@ -51,10 +51,10 @@ text of Write mode.
   colon or star. Typographic quotes („…“) and the ellipsis with a space where words are left out ("Wird geladen …").
 - **French: "vous"**, the norm in French software. Non-breaking space before `: ; ! ? %` and inside « … ».
 - **Spanish: "tú"; Italian: "tu"**, for the same reason as German's "du", and as the large consumer software in both
-  languages does. Spanish of Spain (`es-ES`). Added on 2026-12-07 (ADR 0085).
+  languages does. Spanish of Spain (`es-ES`). Added on 2026-12-07 (ADR 0088).
 - **Ukrainian: "ви"; Bulgarian: "Вие"-style address**, the norm in software in both languages, where the familiar form
   reads as careless. Ukrainian quotes « … », Bulgarian „…“; Ukrainian writes all four plural forms (`_one` covers 21 and
-  31 too, so it keeps the count). Added on 2026-12-07 (ADR 0085).
+  31 too, so it keeps the count). Added on 2026-12-07 (ADR 0088).
 - **Japanese: polite です/ます** in sentences, short noun phrases for labels and buttons (保存, 削除), no trailing 。 on
   labels. Full-width punctuation（、。「」）in Japanese text, half-width around Latin words and numbers.
 

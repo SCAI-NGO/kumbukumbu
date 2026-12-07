@@ -1,4 +1,4 @@
-# 0085. The interface speaks eight languages, English its source
+# 0088. The interface speaks eight languages, English its source
 
 - **Date:** 2026-12-07
 - **Status:** Proposed
