@@ -107,5 +107,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0090](0090-vault-icons-are-each-persons-own-and-sealed.md) | A vault's icon is each person's own, sealed under her user key | Accepted |
 | [0091](0091-a-chart-embeds-a-table-by-its-block-id.md) | A chart is a `kumbu:chart` comment above an embed of its table | Accepted |
 | [0092](0092-the-operator-shows-an-imprint-and-a-privacy-statement.md) | The operator shows an imprint and a privacy statement, without a cookie banner | Accepted |
+| [0095](0095-template-dates-are-named-in-the-interfaces-language.md) | A template's days and months are named in the interface's language, as Moment names them | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

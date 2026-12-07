@@ -77,16 +77,26 @@ afterEach(() => {
 });
 
 describe("Settings › Vaults: the Vaults list (UX package spec §11.4)", () => {
-  it("is a table: Vault, Notes, Size, On this device, Shared; a vault shared with her names its owner", async () => {
+  it("is a table: Vault, Notes, Size, Search, On this device, Shared; a vault shared with her names its owner", async () => {
     api();
     useEditor.setState({ activeVault: "Diary" });
     renderApp("/settings/vaults");
     const work = await row("Work");
-    expect(within(await list()).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Vault", "Notes", "Size", "On this device", "Shared", "Actions"]);
-    await waitFor(() => expect(cells(work).slice(0, 5)).toEqual(["Work", "3", "2 MB", "Online only", "2 people"]));
-    expect(cells(await row("Diary")).slice(0, 5)).toEqual(["Diaryopen now", "1", "1 MB", "Online only", ""]);
-    expect(cells(await row("Garden")).slice(0, 5)).toEqual(["Gardenfrom Alice (alice)", "5", "", "Online only", ""]);
+    expect(within(await list()).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Vault", "Notes", "Size", "Search", "On this device", "Shared", "Actions"]);
+    await waitFor(() => expect(cells(work).slice(0, 6)).toEqual(["Work", "3", "2 MB", "Built-in", "Online only", "2 people"]));
+    expect(cells(await row("Diary")).slice(0, 6)).toEqual(["Diaryopen now", "1", "1 MB", "Built-in", "Online only", ""]);
+    expect(cells(await row("Garden")).slice(0, 6)).toEqual(["Gardenfrom Alice (alice)", "5", "", "Built-in", "Online only", ""]);
   });
+
+  it("says how many notes are left while a vault is embedded anew, and reads the list again until none are", async () => {
+    let queued = 1234;
+    api({ "GET /api/vaults": () => json(200, [own("Work", "v-work", 3, { embeddings: "tensorx-byok", queued }), own("Diary", "v-diary", 1)]) });
+    renderApp("/settings/vaults");
+    await waitFor(async () => expect(cells(await row("Work"))[3]).toBe("TensorXEmbedding: 1,234 notes left"));
+    expect((await row("Diary")).querySelector("[data-embedding]")).toBeNull();
+    queued = 0;
+    await waitFor(async () => expect(cells(await row("Work"))[3]).toBe("TensorX"), { timeout: 15000 });
+  }, 20000);
 
   it("the header: Your vaults, the total of the limit with why in its tooltip, and New vault…", async () => {
     api();
@@ -171,8 +181,8 @@ describe("Settings › Vaults: the Vaults list (UX package spec §11.4)", () => 
     api();
     copy({ all: false, vaults: ["v-work"] });
     renderApp("/settings/vaults");
-    await waitFor(async () => expect(cells(await row("Work"))[3]).toBe("0 of 3"));
-    expect(cells(await row("Diary"))[3]).toBe("Online only");
+    await waitFor(async () => expect(cells(await row("Work"))[4]).toBe("0 of 3"));
+    expect(cells(await row("Diary"))[4]).toBe("Online only");
   });
 
   it("a click on a row opens the vault page; Open opens the vault and closes the window", async () => {
@@ -319,6 +329,14 @@ describe("the vault page (UX package spec §11.4)", () => {
       await userEvent.click(within(dialog).getByRole("button", { name: "Send to TensorX" }));
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "Semantic search in Work" })).not.toBeInTheDocument());
       expect(body).toEqual({ provider: "tensorx" });
+    });
+
+    it("says how far the vault is while it is embedded anew", async () => {
+      api({ "GET /api/embeddings": () => json(200, [internal, tensorx]), "GET /api/vaults": () => json(200, [own("Work", "v-work", 3, { embeddings: "tensorx", queued: 1 })]) });
+      renderApp("/settings/vaults/Work/search");
+      const panel = await screen.findByRole("tabpanel");
+      expect(await within(panel).findByRole("status")).toHaveTextContent("Being embedded anew: 1 note left. Until it is, it is found by its words.");
+      expect(panel).toHaveTextContent("TensorX");
     });
 
     it("has nothing to change where the server offers only its own model", async () => {

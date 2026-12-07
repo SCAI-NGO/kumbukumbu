@@ -15772,6 +15772,11 @@ export interface components {
             kind?: null | string;
             /** @default false */
             discreet: boolean;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            queued: number | string;
         };
         VersionEntry: {
             path: string;

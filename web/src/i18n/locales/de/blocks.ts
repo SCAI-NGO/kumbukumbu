@@ -153,6 +153,7 @@ export default {
     custom: "Eigene…",
     formulaHint: "Formel von Spalte {{column}}, für jede Zeile",
     formulaHintError: "Formel von Spalte {{column}}, für jede Zeile. {{error}}",
+    whereKept: "Werte stehen in den Zellen; Formeln und Ergebnisse im Einstellungskommentar über der Tabelle (<!-- kumbu:table -->).",
     savedAs: "Gespeichert als {{file}}.",
     savedAsWith: "Gespeichert als {{file}}. {{values}}",
     extras_one: "{{n}} Zelle jenseits der Kopfzeile fällt in Zeilen weg, die du änderst.",

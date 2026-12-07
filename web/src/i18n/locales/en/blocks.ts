@@ -150,6 +150,7 @@ export default {
     custom: "Custom…",
     formulaHint: "Formula of column {{column}}, for every row",
     formulaHintError: "Formula of column {{column}}, for every row. {{error}}",
+    whereKept: "Values are saved in the cells; formulas and summaries in the settings comment above the table (<!-- kumbu:table -->).",
     savedAs: "Saved as {{file}}.",
     savedAsWith: "Saved as {{file}}. {{values}}",
     extras_one: "{{n}} cell beyond the header is dropped from rows you change.",
