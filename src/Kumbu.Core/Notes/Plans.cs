@@ -114,6 +114,7 @@ public sealed class Plans(Plans.Store store, string account)
         {
             ReplacePlan p => 256 + 2L * (p.Path.Length + p.OldText.Length + p.NewText.Length) + p.Notes.Sum(n => 64 + 2L * (n.Path.Value.Length + n.Version.Length)),
             RestorePlan p => 256 + 2L * (p.Scope.Length + p.Name.Length) + p.Current.Sum(n => 64 + 2L * (n.Path.Value.Length + n.Version.Length)),
+            Tags.TagRenamePlan p => 256 + 2L * (p.Path.Length + p.From.Length + p.To.Length) + p.Notes.Sum(n => 64 + 2L * (n.Path.Value.Length + n.Version.Length)),
             _ => 256,
         };
     }
