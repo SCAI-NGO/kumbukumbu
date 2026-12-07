@@ -362,6 +362,9 @@ export const deleteRow = (t: Table, r: number): Table => (r < 1 ? t : { ...t, ro
 /** Row `from` moved to index `to`; the header stays first. */
 export const moveRow = (t: Table, from: number, to: number): Table => (from < 1 || to < 1 ? t : { ...t, rows: moved(t.rows, from, to) });
 
+/** The body rows in `order`, indices into the body (table sort and filter spec, Editor); each keeps its line. */
+export const orderRows = (t: Table, order: readonly number[]): Table => ({ ...t, rows: [t.rows[0], ...order.map((r) => t.rows[r + 1])] });
+
 /** The cells beyond the header, and the columns it would take to hold them (spec §4.1). */
 export function extraCells(t: Table) {
   return { cells: t.rows.reduce((n, r) => n + r.extra.length, 0), columns: Math.max(0, ...t.rows.map((r) => r.extra.length)) };

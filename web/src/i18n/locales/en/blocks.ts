@@ -79,6 +79,10 @@ export default {
     replace: "Replace",
   },
   table: {
+    sortBy: "Sort rows by column {{column}}",
+    ascending: "Ascending",
+    descending: "Descending",
+    sortedPrev: "Sorted for good. Formulas that read prev now read the row above in the new order.",
     asValues_one: "{{n}} formula exported as its value.",
     asValues_other: "{{n}} formulas exported as values.",
     expected: {
