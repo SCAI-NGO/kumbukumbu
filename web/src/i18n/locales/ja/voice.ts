@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Messages } from "../../types";
+import type en from "../en/voice";
+
+export default {
+  speech: {
+    end: "。",
+    separator: "、",
+    table: "{{rows}}{{columns}}の表：{{headers}}。",
+    rows_one: "{{count}}行",
+    rows_other: "{{count}}行",
+    columns_one: "{{count}}列",
+    columns_other: "{{count}}列",
+    row: "{{n}}行目：{{cells}}。",
+    code: "{{language}}のコードブロック、{{lines}}。",
+    codePlain: "コードブロック、{{lines}}。",
+    lines_one: "{{count}}行",
+    lines_other: "{{count}}行",
+    diagram: "図。",
+    chart: "グラフ。",
+    query: "クエリ。",
+    formula: "数式。",
+    formulaInline: "数式",
+    image: "画像。",
+    imageNamed: "画像：{{name}}。",
+    imageInline: "画像",
+    embedded: "埋め込み：{{name}}。",
+    done: "完了：{{text}}",
+    open: "未完了：{{text}}",
+    callout: "{{kind}}：{{text}}",
+    kinds: {
+      note: "メモ",
+      abstract: "要約",
+      info: "情報",
+      todo: "やること",
+      tip: "ヒント",
+      success: "成功",
+      question: "質問",
+      warning: "警告",
+      failure: "失敗",
+      danger: "危険",
+      bug: "バグ",
+      example: "例",
+      quote: "引用",
+    },
+  },
+} satisfies Messages<typeof en>;

@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Messages } from "../../types";
+import type en from "../en/voice";
+
+export default {
+  speech: {
+    end: ".",
+    separator: ", ",
+    table: "Таблица с {{rows}} и {{columns}}: {{headers}}.",
+    rows_one: "{{count}} ред",
+    rows_other: "{{count}} реда",
+    columns_one: "{{count}} колона",
+    columns_other: "{{count}} колони",
+    row: "Ред {{n}}: {{cells}}.",
+    code: "Блок код на {{language}}, {{lines}}.",
+    codePlain: "Блок код, {{lines}}.",
+    lines_one: "{{count}} ред",
+    lines_other: "{{count}} реда",
+    diagram: "Диаграма.",
+    chart: "Графика.",
+    query: "Заявка.",
+    formula: "Формула.",
+    formulaInline: "формула",
+    image: "Изображение.",
+    imageNamed: "Изображение: {{name}}.",
+    imageInline: "изображение",
+    embedded: "Вградено: {{name}}.",
+    done: "изпълнено: {{text}}",
+    open: "предстои: {{text}}",
+    callout: "{{kind}}: {{text}}",
+    kinds: {
+      note: "Бележка",
+      abstract: "Резюме",
+      info: "Информация",
+      todo: "Задача",
+      tip: "Съвет",
+      success: "Успех",
+      question: "Въпрос",
+      warning: "Предупреждение",
+      failure: "Неуспех",
+      danger: "Опасност",
+      bug: "Грешка",
+      example: "Пример",
+      quote: "Цитат",
+    },
+  },
+} satisfies Messages<typeof en>;

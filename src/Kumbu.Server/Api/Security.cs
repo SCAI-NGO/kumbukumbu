@@ -121,6 +121,11 @@ public static class Security
     private static bool IsLoopbackHost(string host) =>
         host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host is "127.0.0.1" or "[::1]";
 
+    /// <summary>The app's policy with voice's one host (ADR 0099): its sockets, <c>wss://</c> only, as the app's
+    /// <c>connect-src</c>, which otherwise falls back to <c>'self'</c>. Without a host, the policy as it is.</summary>
+    public static string WithVoice(string policy, string? voiceHost) =>
+        voiceHost is null ? policy : policy.Replace("default-src 'self';", $"default-src 'self'; connect-src 'self' wss://{voiceHost};", StringComparison.Ordinal);
+
     /// <summary>
     /// The security headers, on every response (API, MCP, static files and errors alike), and
     /// <c>Cache-Control: no-store</c> and <c>X-Kumbu-Version</c> on the API's. Added when the response
@@ -130,8 +135,10 @@ public static class Security
     /// pinned there, the browser would force https on every local port for a year. Never on plain http: a browser
     /// ignores it there, and on a plain-http localhost it would pin https for every local port.
     /// </summary>
-    public static IApplicationBuilder UseSecurityHeaders(this IApplicationBuilder app, string? publicUrl)
+    public static IApplicationBuilder UseSecurityHeaders(this IApplicationBuilder app, string? publicUrl, string? voiceHost = null)
     {
+        var appPolicy = WithVoice(ContentSecurityPolicy, voiceHost);
+        var sameOriginFramesPolicy = WithVoice(SameOriginFramesPolicy, voiceHost);
         var httpsPublicUrl = publicUrl is not null && publicUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
         return app.Use((context, next) =>
         {
@@ -155,10 +162,10 @@ public static class Security
                 var metadata = context.GetEndpoint()?.Metadata;
                 headers.ContentSecurityPolicy = metadata?.GetMetadata<FileContentMetadata>() is not null ? FileContentPolicy
                     : reader ? ReaderPagePolicy
-                    : metadata?.GetMetadata<SameOriginFramesMetadata>() is not null ? SameOriginFramesPolicy
+                    : metadata?.GetMetadata<SameOriginFramesMetadata>() is not null ? sameOriginFramesPolicy
                     : IsKdfWorker(context.Request.Path) ? KdfWorkerPolicy
                     : IsPythonWorker(context.Request.Path) ? PythonWorkerPolicy
-                    : ContentSecurityPolicy;
+                    : appPolicy;
                 if (httpsPublicUrl || (context.Request.IsHttps && !IsLoopbackHost(context.Request.Host.Host))) headers.StrictTransportSecurity = StrictTransportSecurity;
                 // API answers are per user and some carry a secret shown once (keys, codes, recovery keys):
                 // no browser or proxy cache may keep them.
@@ -397,6 +404,10 @@ public sealed class AccountLimits : IDisposable
     /// </summary>
     public const int EmbeddingsKeyChecksPerUser = 5;
 
+    /// <summary>Voice tokens, a minute per user (voice spec, decision 4): each starts a dictation or a reading on someone's
+    /// ElevenLabs account; a person starts a few a minute at most, a stolen session no more.</summary>
+    public const int VoiceTokensPerUser = 6;
+
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
 
     /// <summary>No username is longer; a longer one only needs a partition, not a distinct one.</summary>
@@ -420,6 +431,7 @@ public sealed class AccountLimits : IDisposable
     private readonly PartitionedRateLimiter<string> _aliasRenameByUser;
     private readonly PartitionedRateLimiter<string> _gitHubFetchByUser = Limiter(GitHubFetchesPerUser);
     private readonly PartitionedRateLimiter<string> _embeddingsKeyCheckByUser = Limiter(EmbeddingsKeyChecksPerUser);
+    private readonly PartitionedRateLimiter<string> _voiceTokenByUser = Limiter(VoiceTokensPerUser);
     private readonly PartitionedRateLimiter<string> _readerReadByAddress;
     private readonly PartitionedRateLimiter<string> _readerReadByNetwork;
     private readonly PartitionedRateLimiter<string> _readerReads;
@@ -505,6 +517,9 @@ public sealed class AccountLimits : IDisposable
 
     /// <summary>A check of a TensorX key the user typed, counted per user across her sessions.</summary>
     public TimeSpan? EmbeddingsKeyCheck(string userId) => Take(_embeddingsKeyCheckByUser, userId);
+
+    /// <summary>A voice token or a check of an ElevenLabs key, counted per user across their sessions.</summary>
+    public TimeSpan? VoiceToken(string userId) => Take(_voiceTokenByUser, userId);
 
     public const string HistoryScansRefused = "Too many searches of earlier versions or reads of activity; try again in a minute.";
 
@@ -607,6 +622,7 @@ public sealed class AccountLimits : IDisposable
         _aliasRenameByUser.Dispose();
         _gitHubFetchByUser.Dispose();
         _embeddingsKeyCheckByUser.Dispose();
+        _voiceTokenByUser.Dispose();
         _readerReadByAddress.Dispose();
         _readerReadByNetwork.Dispose();
         _readerReads.Dispose();

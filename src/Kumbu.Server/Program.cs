@@ -125,6 +125,10 @@ builder.Services.AddSingleton(_ => new Argon2Kdf());
 builder.Services.AddSingleton<UserCatalog>();
 builder.Services.AddSingleton<DiscreetVaults>();
 builder.Services.AddSingleton<EmbeddingsKeys>();
+builder.Services.AddSingleton<Kumbu.Server.Voice.VoiceKeys>();
+builder.Services.AddSingleton<Kumbu.Server.Voice.ElevenLabs>();
+builder.Services.AddMemoryCache();
+Kumbu.Server.Voice.ElevenLabs.Register(builder.Services);
 builder.Services.AddSingleton<Kumbu.Server.Curl.FetchSites>();
 builder.Services.AddSingleton<Kumbu.Server.Curl.FetchKeys>();
 builder.Services.AddSingleton<Kumbu.Server.Curl.FetchLog>();
@@ -327,7 +331,9 @@ if (app.Services.GetRequiredService<IOptions<KumbuOptions>>().Value.Proxy.Truste
 }
 
 var publicUrl = app.Services.GetRequiredService<IOptions<KumbuOptions>>().Value.PublicUrl is { Length: > 0 } url ? url : null;
-app.UseSecurityHeaders(publicUrl);
+// Voice's one host joins connect-src only while voice is offered (ADR 0099); off, the policy is the one of before.
+var voiceOptions = app.Services.GetRequiredService<IOptions<KumbuOptions>>().Value.Voice;
+app.UseSecurityHeaders(publicUrl, voiceOptions.Offered ? voiceOptions.Host : null);
 app.Use(ApiErrors.BadRequestsAsync);
 // Dot segments in an /api URL are refused as the client sent them: Kestrel resolves them before routing.
 app.Use(ApiPaths.RefuseDotSegmentsAsync);
@@ -398,6 +404,7 @@ app.MapHistoryApi();
 app.MapBoardApi();
 app.MapCalendarApi();
 app.MapEmbeddingsKeyApi();
+Kumbu.Server.Voice.VoiceApi.MapVoiceApi(app);
 app.MapFetchSitesApi();
 app.MapFetchLogApi();
 app.MapFavouritesApi();

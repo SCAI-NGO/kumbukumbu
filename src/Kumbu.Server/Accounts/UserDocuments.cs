@@ -180,6 +180,11 @@ public sealed class UserDocument
     [BsonElement("embeddingsKeyId"), BsonIgnoreIfNull]
     public string? EmbeddingsKeyId { get; set; }
 
+    /// <summary>Their own ElevenLabs key (voice spec, decision 3), sealed under a key derived from the user key
+    /// (<see cref="Voice.VoiceKeys"/>); null until they save one.</summary>
+    [BsonElement("voiceKey"), BsonIgnoreIfNull]
+    public byte[]? VoiceKey { get; set; }
+
     /// <summary>Her favourite commands, each <c>&lt;id&gt;@&lt;ticks added&gt;</c> (<see cref="Accounts.Favourites"/>); null
     /// until she keeps one. Plain, as the zone: a command names no vault.</summary>
     [BsonElement("favourites"), BsonIgnoreIfNull]

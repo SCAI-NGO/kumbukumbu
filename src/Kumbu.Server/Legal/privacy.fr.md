@@ -34,7 +34,12 @@ Pour toute question ou demande concernant vos données, adressez-vous à l’exp
 Les blocs Python s’exécutent uniquement dans votre navigateur : leur code et leurs données ne vont ni au serveur ni ailleurs.
 <!-- end -->
 
+<!-- if:novoice -->
 **Aucun pistage.** Kumbu² n’utilise que les cookies ci-dessus, strictement nécessaires. Il n’a ni mesure d’audience, ni publicité, ni pistage, et ne charge rien depuis d’autres serveurs, ni polices, ni scripts, ni images : le navigateur ne peut se connecter qu’à ce serveur. C’est pourquoi il ne demande aucun consentement aux cookies.
+<!-- end -->
+<!-- if:voice -->
+**Aucun pistage.** Kumbu² n’utilise que les cookies ci-dessus, strictement nécessaires. Il n’a ni mesure d’audience, ni publicité, ni pistage, et ne charge rien depuis d’autres serveurs, ni polices, ni scripts, ni images : le navigateur ne se connecte qu’à ce serveur et, pendant que vous dictez ou faites lire une note à voix haute, à ElevenLabs (voir plus bas). C’est pourquoi il ne demande aucun consentement aux cookies.
+<!-- end -->
 
 ## Quand des données quittent ce serveur
 
@@ -47,6 +52,27 @@ Seulement si vous ou l’exploitant le décidez :
 <!-- end -->
 <!-- if:embeddings -->
 - **Recherche par le sens chez un fournisseur externe.** Par défaut, la recherche se fait sur ce serveur. Si le propriétaire d’un coffre, ou l’exploitant, a choisi un fournisseur externe pour un coffre, le texte de ses notes et ses requêtes de recherche vont à ce fournisseur.
+<!-- end -->
+<!-- if:voice -->
+- **Dictée et lecture à voix haute.** Pendant que vous dictez, le son de votre micro va directement de votre navigateur à ElevenLabs (ElevenLabs Inc.), qui le transforme en texte ; pendant que vous faites lire une note, son texte y va et revient sous forme de parole. L’adresse IP de votre navigateur l’accompagne. Rien ne part tant que vous ne faites ni l’un ni l’autre, et rien ne passe par ce serveur.
+<!-- end -->
+<!-- if:voiceus -->
+  ElevenLabs le traite hors de l’UE, principalement aux États-Unis.
+<!-- end -->
+<!-- if:voiceeu -->
+  ElevenLabs le traite dans l’UE.
+<!-- end -->
+<!-- if:voicein -->
+  ElevenLabs le traite en Inde.
+<!-- end -->
+<!-- if:voicesg -->
+  ElevenLabs le traite à Singapour.
+<!-- end -->
+<!-- if:voicezero -->
+  L’exploitant demande à ElevenLabs de n’en rien conserver (mode de conservation zéro).
+<!-- end -->
+<!-- if:voicelogged -->
+  ElevenLabs le conserve selon sa propre politique de confidentialité.
 <!-- end -->
 <!-- if:marketplaces -->
 - **Places de marché de skills.** Quand vous les parcourez, le serveur récupère des listes de skills sur GitHub. Rien vous concernant n’est envoyé.

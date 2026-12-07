@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Messages } from "../../types";
+import type en from "../en/voice";
+
+export default {
+  speech: {
+    end: ".",
+    separator: ", ",
+    table: "Eine Tabelle mit {{rows}} und {{columns}}: {{headers}}.",
+    rows_one: "{{count}} Zeile",
+    rows_other: "{{count}} Zeilen",
+    columns_one: "{{count}} Spalte",
+    columns_other: "{{count}} Spalten",
+    row: "Zeile {{n}}: {{cells}}.",
+    code: "Ein {{language}}-Codeblock, {{lines}}.",
+    codePlain: "Ein Codeblock, {{lines}}.",
+    lines_one: "{{count}} Zeile",
+    lines_other: "{{count}} Zeilen",
+    diagram: "Ein Diagramm.",
+    chart: "Ein Schaubild.",
+    query: "Eine Abfrage.",
+    formula: "Eine Formel.",
+    formulaInline: "eine Formel",
+    image: "Ein Bild.",
+    imageNamed: "Ein Bild: {{name}}.",
+    imageInline: "ein Bild",
+    embedded: "Eingebettet: {{name}}.",
+    done: "erledigt: {{text}}",
+    open: "offen: {{text}}",
+    callout: "{{kind}}: {{text}}",
+    kinds: {
+      note: "Notiz",
+      abstract: "Zusammenfassung",
+      info: "Info",
+      todo: "Aufgabe",
+      tip: "Tipp",
+      success: "Erfolg",
+      question: "Frage",
+      warning: "Warnung",
+      failure: "Fehlschlag",
+      danger: "Gefahr",
+      bug: "Fehler",
+      example: "Beispiel",
+      quote: "Zitat",
+    },
+  },
+} satisfies Messages<typeof en>;

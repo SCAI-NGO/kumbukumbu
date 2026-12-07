@@ -134,6 +134,18 @@ services:
       Kumbu__Filters__Seconds: ${KUMBU_FILTERS_SECONDS:-60}
       Kumbu__Filters__MemoryMb: ${KUMBU_FILTERS_MEMORY_MB:-1024}
       Kumbu__Filters__Server: ${KUMBU_FILTERS_SERVER:-2}
+      # Voice, dictation and read-aloud through ElevenLabs (README, "Voice"). Off by default. With KUMBU_VOICE_ELEVENLABS_KEY
+      # everyone uses the operator's key; without it, KUMBU_VOICE_BYOK lets each person save their own.
+      Kumbu__Voice__Enabled: ${KUMBU_VOICE:-false}
+      Kumbu__Voice__ElevenLabsKey: ${KUMBU_VOICE_ELEVENLABS_KEY:-}
+      Kumbu__Voice__ElevenLabsKeyFile: ${KUMBU_VOICE_ELEVENLABS_KEY_FILE:-}
+      Kumbu__Voice__Byok: ${KUMBU_VOICE_BYOK:-false}
+      Kumbu__Voice__Region: ${KUMBU_VOICE_REGION:-default}
+      Kumbu__Voice__ZeroRetention: ${KUMBU_VOICE_ZERO_RETENTION:-false}
+      Kumbu__Voice__TtsModel: ${KUMBU_VOICE_TTS_MODEL:-eleven_v4_turbo}
+      Kumbu__Voice__SttModel: ${KUMBU_VOICE_STT_MODEL:-scribe_v3_live}
+      Kumbu__Voice__DefaultVoice: ${KUMBU_VOICE_DEFAULT_VOICE:-}
+      Kumbu__Voice__MaxDictationSeconds: ${KUMBU_VOICE_MAX_DICTATION_SECONDS:-600}
       # The embedding provider of vaults whose owner never chose one: internal, or an external provider's name.
       Kumbu__Embeddings__Default: ${KUMBU_EMBEDDINGS_DEFAULT:-internal}
       # Whether people may save their own TensorX key for their vaults' search by meaning; only with an internal default.
