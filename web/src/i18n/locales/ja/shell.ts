@@ -160,6 +160,7 @@ export default {
     focused: "{{name}}、フォーカス中",
   },
   topBar: {
+    properties: "プロパティ",
     palette: "お気に入りとコマンド（{{keys}}）",
     graph: "グラフ",
     showGraph: "グラフを表示（{{keys}} または {{mac}}）",

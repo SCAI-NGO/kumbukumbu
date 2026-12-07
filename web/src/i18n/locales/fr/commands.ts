@@ -11,6 +11,8 @@ export default {
     trash: "Mettre à la corbeille",
   },
   note: {
+    "hide-properties": "Masquer les propriétés",
+    "show-properties": "Afficher les propriétés",
     "open-beside": "Ouvrir à côté",
     graph: "Ouvrir le graphe…",
     find: "Rechercher dans la note",

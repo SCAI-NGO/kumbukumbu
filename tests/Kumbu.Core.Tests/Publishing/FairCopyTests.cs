@@ -495,12 +495,23 @@ public class FairCopyTests
         Assert.Empty(one.Plain);
 
         var twice = Copy("![[flow.png]]\n![[flow.png|300]]");
-        Assert.Equal("![flow.png](f/0)\n![flow.png](f/0)", twice.Markdown);
+        Assert.Equal("![flow.png](f/0)\n![flow.png\\|300](f/0)", twice.Markdown);
         Assert.Single(twice.Files);
 
         var two = Copy("![[flow.png]] ![map](map.png) ![](flow.png)");
         Assert.Equal("![flow.png](f/0) ![map](f/1) ![flow.png](f/0)", two.Markdown);
         Assert.Equal([P("/Work/Routing/flow.png"), P("/Work/Routing/map.png")], two.Files);
+    }
+
+    [Fact]
+    public void An_image_keeps_its_size_as_Obsidian_writes_it()
+    {
+        // ADR 0115: the published reader sizes the image by its alt's `|300` or `|300x200`.
+        Assert.Equal("![flow.png\\|300x200](f/0)", Text("![[flow.png|300x200]]"));
+        Assert.Equal("![the map\\|120](f/0)", Text("![the map|120](map.png)"));
+        // An alias is no size, and a link has none.
+        Assert.Equal("![flow.png](f/0)", Text("![[flow.png|The flow]]"));
+        Assert.Equal("flow.png", Copy("![[flow.png|300]]", mayCopy: false).Markdown);
     }
 
     [Fact]

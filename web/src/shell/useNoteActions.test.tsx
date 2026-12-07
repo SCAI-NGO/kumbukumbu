@@ -130,6 +130,7 @@ describe("the note's actions", () => {
       "Find in note",
       "Note history…",
       "Who wrote what",
+      "Hide properties",
       "Start presentation…F5",
       "Print or save as PDF…",
       "Open graph…",
@@ -158,7 +159,7 @@ describe("the note's actions", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Write" }));
     await waitFor(() => expect(useEditor.getState().mode).toBe("write"));
     expect(offered()).toContain("Duplicate");
-    for (const label of ["Find in note", "Note history…", "Who wrote what", "Start presentation…", "Publish…", "Add property…"]) expect(offered()).not.toContain(label);
+    for (const label of ["Find in note", "Note history…", "Who wrote what", "Hide properties", "Start presentation…", "Publish…", "Add property…"]) expect(offered()).not.toContain(label);
   });
 
   it("declares_what_needs_a_connection_for_the_menu_to_dim_offline", async () => {

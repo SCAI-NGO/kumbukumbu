@@ -24,8 +24,17 @@ const webLink = (href: string | undefined) => {
 
 const copiedImageClass = "my-3 max-w-full rounded-[8px]";
 
+/** The size an image's alt ends with, as Obsidian writes it (`flow.png|300`, `flow.png|300x200`; ADR 0115), and the alt without it. */
+function sized(alt: string): { alt: string; width?: number; height?: number } {
+  const m = /^([\s\S]*)\|(\d{1,5})(?:x(\d{1,5}))?$/.exec(alt);
+  if (!m || Number(m[2]) === 0 || m[3] === "0") return { alt };
+  return { alt: m[1], width: Number(m[2]), height: m[3] === undefined ? undefined : Number(m[3]) };
+}
+
 /** A file of the copy, fetched with the reader cookie and the copy's id, and shown from a blob URL (the page's CSP allows no other). */
-function CopiedImage({ copy, index, alt }: { copy: string; index: number; alt: string }) {
+function CopiedImage({ copy, index, alt: written }: { copy: string; index: number; alt: string }) {
+  // Attributes, not a style: the page's CSP takes no inline style.
+  const { alt, width, height } = sized(written);
   const [src, setSrc] = useState<string>();
   const [svg, setSvg] = useState<Blob>();
   const [broken, setBroken] = useState(false);
@@ -49,7 +58,9 @@ function CopiedImage({ copy, index, alt }: { copy: string; index: number; alt: s
   }, [copy, index]);
   if (broken) return <span className="font-mono text-[0.85em] text-muted">{alt}</span>;
   if (svg) return <SvgDrawing blob={svg} name={alt} className={`${copiedImageClass} h-auto`} onBroken={() => setBroken(true)} />;
-  return src ? <img src={src} alt={alt} onError={() => setBroken(true)} className={copiedImageClass} /> : null;
+  return src ? (
+    <img src={src} alt={alt} width={width} height={height} onError={() => setBroken(true)} className={`${copiedImageClass} ${height === undefined ? "h-auto" : "object-contain object-left-top"}`} />
+  ) : null;
 }
 
 /** The copy's id and the indices of its files: an `f/<n>` that names none of them is no image. In a bundle, `map[n]`

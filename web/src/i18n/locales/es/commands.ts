@@ -11,6 +11,8 @@ export default {
     trash: "Mover a la papelera",
   },
   note: {
+    "hide-properties": "Ocultar propiedades",
+    "show-properties": "Mostrar propiedades",
     "open-beside": "Abrir al lado",
     graph: "Abrir grafo…",
     find: "Buscar en la nota",

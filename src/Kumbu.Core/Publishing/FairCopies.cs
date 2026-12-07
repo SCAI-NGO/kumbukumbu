@@ -1002,18 +1002,19 @@ public static partial class FairCopies
             var subpath = hash >= 0 ? inner[(hash + 1)..] : "";
             if (target.Trim().Length == 0 && subpath.Length == 0) return null;
             var embed = wiki.Groups[1].Length > 0;
-            // "![[shot.png|300]]" gives a size, not a text.
-            if (embed && SizeRegex().IsMatch(alias)) alias = "";
+            // "![[shot.png|300]]" gives a size, not a text; the copy keeps it in the image's alt (ADR 0115).
+            var size = "";
+            if (embed && SizeRegex().IsMatch(alias)) (size, alias) = (alias, "");
             var shown = alias.Length > 0 ? Inline(alias, flat: true)
                 : target.Length == 0 ? subpath.TrimStart('^')
                 : StripMd(target.TrimEnd('/').Split('/')[^1]);
             if (copy && NoteHref(target, subpath) is { } href) return ($"{(embed ? "!" : "")}[{Escape(shown)}]({href})", true);
-            return embed && target.Length > 0 ? Embed(target, "", shown, copy) : (shown, false);
+            return embed && target.Length > 0 ? Embed(target, "", shown, copy, size) : (shown, false);
         }
 
         /// <summary>An embed of <paramref name="target"/>: with <paramref name="copy"/>, the attachment by number if it
         /// may go with the copy; else plain text: <paramref name="alt"/>, <paramref name="plain"/> or its name.</summary>
-        public (string Text, bool Kept) Embed(string target, string alt, string? plain, bool copy)
+        public (string Text, bool Kept) Embed(string target, string alt, string? plain, bool copy, string size = "")
         {
             var file = target.Length > 0 ? attachment(target) : null;
             if (copy && file is not null && mayCopy(file))
@@ -1024,7 +1025,8 @@ public static partial class FairCopies
                     Files.Add(file);
                 }
 
-                return ($"![{Escape(alt.Length > 0 ? alt : file.Name)}]({FilePrefix}{n})", true);
+                // The size after an escaped bar, which a table row doesn't split at.
+                return ($"![{Escape(alt.Length > 0 ? alt : file.Name)}{(size.Length > 0 ? $"\\|{size}" : "")}]({FilePrefix}{n})", true);
             }
 
             var name = file?.Name ?? target.TrimEnd('/').Split('/')[^1];
@@ -1181,7 +1183,11 @@ public static partial class FairCopies
                                 break;
                             case Kind.Vault:
                                 var hash = link.Destination.IndexOf('#');
-                                var embed = _copier.Embed(MarkdownLink.Decode(hash >= 0 ? link.Destination[..hash] : link.Destination), alt, null, copy: true);
+                                // "![the map|300](map.png)" gives a size as Obsidian reads it (ADR 0115).
+                                var bar = alt.LastIndexOf('|');
+                                var size = bar >= 0 && SizeRegex().IsMatch(alt[(bar + 1)..]) ? alt[(bar + 1)..] : "";
+                                if (size.Length > 0) alt = alt[..bar].TrimEnd('\\');
+                                var embed = _copier.Embed(MarkdownLink.Decode(hash >= 0 ? link.Destination[..hash] : link.Destination), alt, null, copy: true, size);
                                 o.Append(embed.Text, embed.Kept);
                                 break;
                             default:

@@ -11,6 +11,8 @@ export default {
     trash: "In den Papierkorb",
   },
   note: {
+    "hide-properties": "Eigenschaften ausblenden",
+    "show-properties": "Eigenschaften einblenden",
     "open-beside": "Daneben öffnen",
     graph: "Graph öffnen…",
     find: "In Notiz suchen",

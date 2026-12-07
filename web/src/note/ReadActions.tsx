@@ -23,7 +23,7 @@ export const useReadActions = () => useContext(ReadActionsContext);
 const DONE_MS = 1_500;
 
 /** A copy's outcome at the button itself (Chris, 2026-12-04): a check for a moment, no toast, said to a screen reader. */
-function useCopyResult() {
+export function useCopyResult() {
   const { t } = useTranslation();
   const [result, setResult] = useState<{ ok: boolean; n: number } | null>(null);
   useEffect(() => {
@@ -54,7 +54,7 @@ function useCopyResult() {
  * Hidden until the row is hovered (the `group/actions` around it) or a button has the focus; on a touch screen always
  * there, dimmed. Hidden, not taken away: the text never moves.
  */
-const quiet =
+export const quietActions =
   "opacity-0 transition-opacity group-hover/actions:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-60 [@media(hover:none)]:focus-within:opacity-100";
 const buttonClass = "flex size-8 items-center justify-center rounded-[8px] hover:bg-surface-2 hover:text-text focus-visible:outline-2 focus-visible:outline-accent";
 
@@ -77,7 +77,7 @@ export function HeadingActions({ line, name }: { line: number; name: string }) {
   const link = useCopyResult();
   const noteLink = actions.noteLink();
   return (
-    <span className={`absolute top-1/2 right-0 flex -translate-y-1/2 gap-0.5 font-sans normal-case tracking-normal ${quiet}`}>
+    <span className={`absolute top-1/2 right-0 flex -translate-y-1/2 gap-0.5 font-sans normal-case tracking-normal ${quietActions}`}>
       <IconButton label={t("note.readActions.copySection", { name })} icon={section.icon(Copy)} done={section.done} onClick={() => section.copy(sectionText(actions.content, line))} />
       {noteLink && (
         <IconButton
@@ -104,7 +104,7 @@ export function TableActions({ line, filter }: { line: number; filter?: TableFil
   const table = () => tableCopy(actions.content, line);
   const at = useRef<HTMLDivElement>(null);
   return (
-    <div ref={at} className={`absolute top-0 left-full ml-1 flex gap-0.5 ${filter?.active ? "" : quiet}`}>
+    <div ref={at} className={`absolute top-0 left-full ml-1 flex gap-0.5 ${filter?.active ? "" : quietActions}`}>
       {filter && (
         <button
           type="button"

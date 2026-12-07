@@ -11,6 +11,8 @@ export default {
     trash: "Sposta nel cestino",
   },
   note: {
+    "hide-properties": "Nascondi proprietà",
+    "show-properties": "Mostra proprietà",
     "open-beside": "Apri di fianco",
     graph: "Apri il grafo…",
     find: "Trova nella nota",

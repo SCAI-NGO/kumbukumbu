@@ -8,6 +8,8 @@ export default {
     trash: "Move to trash",
   },
   note: {
+    "hide-properties": "Hide properties",
+    "show-properties": "Show properties",
     "open-beside": "Open beside",
     graph: "Open graph…",
     find: "Find in note",
