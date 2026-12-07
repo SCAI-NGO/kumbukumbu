@@ -116,6 +116,7 @@ export default function ResultTable(props: {
             <button
               type="button"
               tabIndex={copy ? -1 : undefined}
+              data-print="keep"
               onClick={() => props.onSort(c)}
               className="-mx-1 inline-flex min-h-8 items-center gap-1 rounded-[4px] px-1 font-medium text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
             >
@@ -220,7 +221,7 @@ export default function ResultTable(props: {
 
   return (
     <div className={`relative transition-opacity ${dimmed ? "opacity-50" : ""}`}>
-      <div aria-hidden className="pointer-events-none sticky top-0 z-[5] h-0">
+      <div aria-hidden className="pointer-events-none sticky top-0 z-[5] h-0 print:hidden">
         <div ref={clone} className="pointer-events-auto overflow-hidden" style={{ visibility: "hidden" }}>
           <table ref={cloneTable} className="border-separate border-spacing-0">
             <thead>{header(true)}</thead>
@@ -280,6 +281,7 @@ function GroupRow({ group, cols, expanded, onToggle }: { group: RunGroup; cols: 
         <button
           type="button"
           aria-expanded={expanded}
+          data-print="keep"
           aria-label={t("queries.table.group", { property: group.property, value: label, count: group.count, n: group.count.toLocaleString(formatLocale()) })}
           onClick={onToggle}
           className="sticky left-0 inline-flex min-h-9 items-center gap-2 px-3 text-text focus-visible:outline-2 focus-visible:outline-accent"
