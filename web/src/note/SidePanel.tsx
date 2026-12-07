@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useDeferredValue, useId, useMemo, useRef, type KeyboardEvent } from "react";
+import { useDeferredValue, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { sidePanelPane, usePaneWidth } from "../hooks/usePaneWidth";
 import { useSidePanelTab, type SidePanelTab } from "../hooks/useSidePanel";
+import ResizeHandle from "../shell/ResizeHandle";
 import BacklinksList from "./BacklinksList";
 import { OutlineList } from "./NoteTools";
 import { outline } from "./outline";
@@ -19,7 +21,7 @@ export const sidePanelId = "side-panel";
 
 /**
  * Beside the note on wide windows: its links (what links here, unlinked mentions) and its outline, a tab each, the
- * last one chosen remembered. `text` is the note as it stands (the editor's while writing), `currentLine` the
+ * last one chosen remembered, its width dragged at its left edge. `text` is the note as it stands (the editor's while writing), `currentLine` the
  * 1-based source line the reader is at: the last heading at or above it is marked. `hidden` while collapsed.
  */
 export default function SidePanel({
@@ -42,6 +44,8 @@ export default function SidePanel({
   const deferred = useDeferredValue(text);
   const headings = useMemo(() => (tab === "outline" ? outline(splitFrontmatter(deferred).body) : []), [tab, deferred]);
   const current = headings.findLast((h) => h.line <= currentLine)?.line;
+  const pane = usePaneWidth(sidePanelPane);
+  const [resizing, setResizing] = useState(false);
 
   const index = tabs.findIndex((t) => t.id === tab);
   const onKeyDown = (e: KeyboardEvent) => {
@@ -54,7 +58,14 @@ export default function SidePanel({
   };
 
   return (
-    <aside id={sidePanelId} aria-label="Side panel" hidden={hidden} className="flex w-[300px] flex-none flex-col border-l border-line bg-surface">
+    <aside
+      id={sidePanelId}
+      aria-label="Side panel"
+      hidden={hidden}
+      style={{ "--side-panel-width": `${pane.width}px` } as CSSProperties}
+      className={`relative flex w-(--side-panel-width) flex-none flex-col border-l border-line bg-surface ${resizing ? "select-none" : ""}`}
+    >
+      <ResizeHandle pane={pane} edge="left" label="Resize the side panel" onDragging={setResizing} />
       <div role="tablist" onKeyDown={onKeyDown} className="m-3 flex flex-none gap-1 rounded-[12px] border border-line p-1">
         {tabs.map((t) => (
           <button
