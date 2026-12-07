@@ -2,4 +2,8 @@
 import type { Messages } from "../../types";
 import type en from "../en/state";
 
-export default {} satisfies Messages<typeof en>;
+export default {
+  session: {
+    ended: "セッションが終了しました。もう一度サインインしてください。",
+  },
+} satisfies Messages<typeof en>;

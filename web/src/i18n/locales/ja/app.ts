@@ -2,4 +2,6 @@
 import type { Messages } from "../../types";
 import type en from "../en/app";
 
-export default {} satisfies Messages<typeof en>;
+export default {
+  noAnswer: "Kumbu² から応答がありません",
+} satisfies Messages<typeof en>;

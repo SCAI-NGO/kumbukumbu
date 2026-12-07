@@ -2,4 +2,11 @@
 import type { Messages } from "../../types";
 import type en from "../en/present";
 
-export default {} satisfies Messages<typeof en>;
+export default {
+  label: "プレゼンテーション",
+  nothing: "このノートには表示する内容がありません。",
+  previous: "前のスライド",
+  next: "次のスライド",
+  end: "プレゼンテーションを終了",
+  position: "{{at}} / {{of}}",
+} satisfies Messages<typeof en>;
