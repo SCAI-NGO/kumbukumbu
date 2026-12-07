@@ -129,7 +129,8 @@ public sealed class FetchLog(IMongoDatabase db, CurlKey key, VaultCatalog catalo
         var f = Builders<FetchDocument>.Filter;
         var groups = await Docs.Aggregate()
             .Match(f.Eq(d => d.User, me) & f.Ne(d => d.Site, null) & Visible(await caller.HiddenIdsAsync(ct), hiddenApps))
-            .SortByDescending(d => d.At)
+            // By site, then the newest first, as the index of person, site and time has them: Last is a site's newest.
+            .Sort(Builders<FetchDocument>.Sort.Ascending(d => d.Site).Descending(d => d.At))
             // More is absent on most entries, and $sum leaves out what is absent.
             .Group(d => d.Site, g => new
             {
@@ -419,10 +420,21 @@ public sealed class FetchLog(IMongoDatabase db, CurlKey key, VaultCatalog catalo
             [
                 new CreateIndexModel<FetchDocument>(keys.Ascending(d => d.At), new CreateIndexOptions { ExpireAfter = Retention }),
                 new CreateIndexModel<FetchDocument>(keys.Ascending(d => d.Vault).Descending(d => d.At)),
-                new CreateIndexModel<FetchDocument>(keys.Ascending(d => d.User).Ascending(d => d.Site)),
+                // UsageAsync's match and its sort, by site and then the newest first.
+                new CreateIndexModel<FetchDocument>(keys.Ascending(d => d.User).Ascending(d => d.Site).Descending(d => d.At)),
                 new CreateIndexModel<FetchDocument>(keys.Ascending(d => d.User).Descending(d => d.At)),
             ],
             ct);
+        // Replaced by the one above, which serves its queries too.
+        try
+        {
+            await Docs.Indexes.DropOneAsync("user_1_site_1", ct);
+        }
+        catch (MongoCommandException e) when (e.Code is 26 or 27)
+        {
+            // No such collection or index (any more).
+        }
+
         _ready = true;
     }
 
