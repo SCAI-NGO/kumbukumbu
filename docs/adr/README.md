@@ -117,5 +117,8 @@ Records are public. A security decision says what we do and why, never which con
 | [0100](0100-a-note-is-handed-to-the-agent-in-its-frontmatter.md) | A note is handed to the agent in its frontmatter | Accepted |
 | [0101](0101-a-published-copy-may-follow-its-notes.md) | A published copy may follow its notes | Accepted |
 | [0102](0102-a-written-note-settles-before-it-is-embedded.md) | A written note settles before it is embedded | Accepted |
+| [0125](0125-a-comment-is-a-callout-and-mentions-resolve-per-viewer.md) | A comment is a callout, and a mention resolves per viewer | Accepted |
+| [0126](0126-a-changeset-is-reverted-in-one-transaction-around-later-changes.md) | A changeset is reverted in one transaction, around later changes | Accepted |
+| [0127](0127-a-tag-is-renamed-through-a-previewed-plan.md) | A tag is renamed through a previewed plan | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.
