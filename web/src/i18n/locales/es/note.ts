@@ -356,6 +356,12 @@ export default {
     notMerged: "No se han añadido las propiedades de la plantilla: no se han podido fusionar de forma segura con las de esta nota.",
   },
   view: {
+    chart: {
+      label: "Gráfico: {{title}}",
+      open: "(abrir la nota de la tabla)",
+      noId: "Un gráfico nombra su tabla por el id de bloque de la tabla, como en ![[{{note}}#^id]].",
+      noTable: "{{note}} no tiene ninguna tabla con el id de bloque ^{{block}}.",
+    },
     embedded: "Incrustada: {{title}}",
     openNote: "(abrir la nota)",
     loading: "Cargando…",

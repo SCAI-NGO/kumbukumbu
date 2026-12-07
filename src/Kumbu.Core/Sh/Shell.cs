@@ -38,7 +38,7 @@ public sealed class Shell
         INoteStore notes, NoteWriter writer, NoteMover mover, Checkpoints? checkpoints = null, Search.ISearchIndex? search = null, IShellObserver? observer = null,
         IAttachmentPixels? pixels = null, IWriterLabels? labels = null, Publishing.IPublisher? publisher = null, string version = "0.0.0-dev",
         IStorageFigures? figures = null, Skills.ISkillUpdates? updates = null, ICallerZone? zone = null, Search.IHeavyCalls? heavy = null,
-        Curl.IFetcher? fetcher = null, Curl.IFetchLog? fetchLog = null)
+        Curl.IFetcher? fetcher = null, Curl.IFetchLog? fetchLog = null, Filters.IFilterRunner? filters = null)
     {
         _observer = observer;
         _pixels = pixels;
@@ -57,7 +57,7 @@ public sealed class Shell
             .. pixels is null ? Array.Empty<ICommand>() : [new Img(notes, pixels), new PdfCommand(notes, pixels)],
             .. pixels is null || files is null ? Array.Empty<ICommand>() : [new PdfImages(notes, pixels, files, mover.Time)],
             new History(notes, () => writer.Now, labels), new Blame(notes, labels), new DiffCommand(notes, _checkpoints, labels, marks), new Restore(writer, _checkpoints, files),
-            new CurlCommand(notes, _now, files, fetcher, fetchLog, marks),
+            new CurlCommand(notes, _now, files, fetcher, fetchLog, marks, filters), new FilterCommand(notes, files, filters, marks),
             new Mv(mover), new ArchiveCommand(notes, mover, mover.Time), .. files is null ? Array.Empty<ICommand>() : [new Mkdir(files)], new Rm(writer, files), new Trash(notes, labels),
             new Df(notes, figures ?? NoStorageFigures.Instance), new Du(notes),
             new Mkcp(_checkpoints), new Lscp(_checkpoints), new Rmcp(_checkpoints),
@@ -139,6 +139,7 @@ public sealed class Shell
                 }
                 // curl never reads a pipe, so in a pipeline it stands first and its output goes on: it prints and writes nothing.
                 else if (command is CurlCommand curl) result = await curl.RunAsync(args, piped: stages.Count > 1, ct);
+                else if (command is FilterCommand filter) result = await filter.RunAsync(args, piped: stages.Count > 1, ct);
                 else result = await command.RunAsync(args, input, ct);
             }
             finally

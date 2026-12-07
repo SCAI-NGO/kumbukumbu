@@ -26,6 +26,8 @@ A table in Read mode can be sorted by a column and filtered by its columns' valu
 9. **Said where it hides.** While a filter is set, the funnel stays visible and accent-coloured, the count shows below the table, and the filter row stays open on the next visit. *Reason:* a remembered filter that hides rows silently would read as lost data.
 10. **Accessible.** The sort button names the column and what a press does next ("Sorted by ‘Temp’, ascending: sort descending"); the header carries `aria-sort`; each filter field is labelled with its column; the count is a status.
 
-## Editor (second step)
+## Editor
 
-The table editor gets the same filter as a view (rows hidden while editing, never deleted) and an explicit **Sort rows permanently** by a column, ascending or descending, which writes the Markdown and is one Undo step. A view sort inside the editor would be ambiguous: where does a new row go, what does "move row up" mean. Formulas recompute in the new order, which changes what `prev` reads; the action says so where a formula uses `prev`.
+Each column's strip in the table editor gets **Sort rows** (↕), a menu of **Ascending** and **Descending**, which sorts the body rows for good: it writes the Markdown and is one step of Undo. It sorts by the values Read mode shows (a formula column's computed ones), by the same order as Read mode's sort, empty cells last. Where a formula reads `prev`, the editor says that it now reads the row above in the new order. *Reason:* a view sort inside the editor would be ambiguous (where does a new row go, what does "move row up" mean); in the editor, a sort is an edit, and says so.
+
+**No filter in the editor, for now.** *Reason:* rows hidden while editing make insert, move and delete ambiguous (a row moved "down" past hidden ones), and a filter there would need its own rules for each. Filter in Read mode, then Edit; a filter in the editor waits until someone misses it.

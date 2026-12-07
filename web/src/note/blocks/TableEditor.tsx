@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Banknote, CalendarDays, ChartColumn, Grid3x3, Download, FileUp, FolderDown, GripVertical, Hash, Highlighter, Minus, Percent, Plus, Redo2, Type, TextAlignCenter, TextAlignEnd, TextAlignStart, Undo2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Banknote, CalendarDays, ChartColumn, Grid3x3, Download, FileUp, FolderDown, GripVertical, Hash, Highlighter, Minus, Percent, Plus, Redo2, Type, TextAlignCenter, TextAlignEnd, TextAlignStart, Undo2, X } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
@@ -9,13 +9,16 @@ import { isMac } from "../../palette/usePaletteShortcut";
 import { isKey } from "../../shortcuts/keys";
 import type { BlockEditorProps } from "./BlockOverlay";
 import { isRawValue, parseFormat, type Format } from "./columnFormats";
+import { chartBlock, embedTarget, newBlockId } from "./chartBlock";
 import ChartView, { download } from "./ChartView";
 import CsvImport from "./CsvImport";
 import { SaveCsvToVault } from "./CsvVault";
+import { Menu } from "../../components/Menu";
 import FormatMenu from "./FormatMenu";
 import { delimiterName, delimiters, readCsvDelimiter, writeCsv, writeCsvDelimiter, type Delimiter } from "./csv";
 import { csvRows } from "./csvFormulas";
 import { localTime } from "eidolon-core/read/queries";
+import { visibleRows } from "./tableView";
 import { computeTables, noteTables, rawOf, referencesColumn, renameInFormula, renameReferences, tableSource, writeValues } from "./tableFormulas";
 import {
   addColumnsForExtras,
@@ -27,6 +30,7 @@ import {
   isEmpty,
   moveColumn,
   moveRow,
+  orderRows,
   newTable,
   parseTable,
   serialiseTable,
@@ -143,6 +147,8 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
   const tables = useMemo(() => (note === undefined ? [] : noteTables(note)), [note]);
   const own = tables.findIndex((t) => t.block.start === start);
   const id = own >= 0 ? tables[own].id : null;
+  // The block id Copy chart block gave a table without one (ADR 0091), written below it with the table.
+  const [addedId, setAddedId] = useState<string | null>(null);
   const result = useMemo(() => {
     if (!table.columns.some((c) => c.formula !== undefined || c.summary)) return null;
     const sources = tables.map((t, i) => (i === own ? tableSource(table, id) : tableSource(t.table, t.id)));
@@ -156,9 +162,16 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
   useEffect(() => {
     // A new table is nothing while every cell is empty.
     // The formula columns' cells hold their computed values (spec §5).
-    const written = isNew && isEmpty(table) ? null : serialiseTable(result ? writeValues(table, result) : table);
+    const eol = table.cr ? "\r\n" : "\n";
+    const written = isNew && isEmpty(table) ? null : serialiseTable(result ? writeValues(table, result) : table) + (addedId ? `${eol}${eol}^${addedId}` : "");
     onChange(written === text ? null : written);
-  }, [table, result, text, isNew, onChange]);
+  }, [table, result, text, isNew, onChange, addedId]);
+
+  const copyBlock = () => {
+    const blockId = id ?? addedId ?? newBlockId(note ?? "");
+    if (id === null && addedId === null) setAddedId(blockId);
+    return { text: chartBlock(embedTarget(path!), blockId, table), added: id === null ? blockId : null };
+  };
 
   useLayoutEffect(() => {
     if (!focusAfter.current) return;
@@ -313,6 +326,21 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
     commit(axis === "col" ? moveColumn(table, from, to) : moveRow(table, from, to), `[data-move-${axis}="${to}"]`);
   };
 
+  // Sort rows for good (table sort and filter spec, Editor): by the values Read mode shows, a formula column's computed
+  // ones; as one step of Undo. Columns by their place, as two may share a name.
+  const sortRows = (c: number, dir: "asc" | "desc") => {
+    const cells = table.rows.slice(1).map((row, r) =>
+      row.cells.map((raw, cc) => {
+        const v = table.columns[cc].formula !== undefined ? result?.cells[r]?.[cc] : undefined;
+        const text = v ? rawOf(v) : raw.trim();
+        return { text, sort: text };
+      }),
+    );
+    const order = visibleRows(cells, table.columns.map((_, i) => String(i)), { sort: { column: String(c), dir }, filters: {} }, formatLocale());
+    commit(orderRows(table, order));
+    setMessage(table.columns.some((col) => col.formula !== undefined && /\bprev\b/.test(col.formula)) ? t("blocks.table.sortedPrev") : null);
+  };
+
   return (
     <div onKeyDown={onKeyDown} className="relative flex min-h-0 flex-1 flex-col">
       <div className="flex flex-none flex-wrap items-center gap-1 border-b border-line px-4 py-1.5">
@@ -415,7 +443,7 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
           </>
         )}
       </div>
-      {view === "chart" && <ChartView table={table} name={name} path={path} onChange={(next) => commit(next)} />}
+      {view === "chart" && <ChartView table={table} name={name} path={path} onChange={(next) => commit(next)} copyBlock={path ? copyBlock : undefined} />}
       <div hidden={view !== "table"} className="min-h-0 flex-1 overflow-auto px-4 py-3">
         <div ref={grid} className="group/grid relative inline-grid min-w-max gap-px border border-line bg-line" style={{ gridTemplateColumns: `auto repeat(${columns}, auto)` }}>
           <div className="bg-surface-2" />
@@ -449,6 +477,18 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
                 >
                   <FormatIcon size={12} aria-hidden />
                 </button>
+                <Menu
+                  label={t("blocks.table.sortBy", { column: name })}
+                  title={t("blocks.table.sortBy", { column: name })}
+                  placement="below"
+                  className={control}
+                  items={[
+                    { label: t("blocks.table.ascending"), icon: ArrowUp, onSelect: () => sortRows(c, "asc") },
+                    { label: t("blocks.table.descending"), icon: ArrowDown, onSelect: () => sortRows(c, "desc") },
+                  ]}
+                >
+                  <ArrowUpDown size={12} aria-hidden />
+                </Menu>
                 <button type="button" aria-label={t("blocks.table.alignNow", { column: name, align: t(`blocks.table.aligns.${column.align}`) })} title={t("blocks.table.alignIs", { column: name, align: t(`blocks.table.aligns.${column.align}`) })} onClick={() => commit(setAlign(table, c, nextAlign[column.align]))} className={control}>
                   <AlignIcon size={12} aria-hidden />
                 </button>
