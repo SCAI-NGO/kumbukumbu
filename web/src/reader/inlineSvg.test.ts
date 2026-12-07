@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { describe, expect, it } from "vitest";
+import { inlineSvg, MAX_ELEMENTS } from "./inlineSvg";
+
+const NS = 'xmlns="http://www.w3.org/2000/svg"';
+const XLINK = 'xmlns:xlink="http://www.w3.org/1999/xlink"';
+
+const draw = (body: string, root = `<svg ${NS} ${XLINK} width="100" height="50">`) => {
+  const svg = inlineSvg(`${root}${body}</svg>`, "diagram.svg");
+  if (!svg) throw new Error("not drawn");
+  return svg;
+};
+
+/** Every element and attribute of the drawing, as `name[attr=value,…]`, to read off what got through. */
+const shape = (el: Element): string[] => [
+  `${el.localName}[${[...el.attributes].map((a) => `${a.name}=${a.value}`).join(",")}]`,
+  ...[...el.children].flatMap(shape),
+];
+
+describe("inlineSvg", () => {
+  it("draws shapes, text and their geometry in the page's own document, in the SVG namespace", () => {
+    const svg = draw('<g transform="translate(5 5)"><rect x="1" y="2" width="30" height="20" rx="3" fill="currentColor"/><text x="4" y="40" font-size="12">Pump 2</text></g>');
+    expect(svg.ownerDocument).toBe(document);
+    expect(svg.namespaceURI).toBe("http://www.w3.org/2000/svg");
+    const rect = svg.querySelector("rect")!;
+    expect(rect.namespaceURI).toBe("http://www.w3.org/2000/svg");
+    expect(rect.getAttribute("fill")).toBe("currentColor");
+    expect(rect.getAttribute("rx")).toBe("3");
+    expect(svg.querySelector("g")!.getAttribute("transform")).toBe("translate(5 5)");
+    expect(svg.querySelector("text")!.textContent).toBe("Pump 2");
+  });
+
+  it("drops scripts, foreign objects, animation and editor metadata with everything inside them", () => {
+    const svg = draw(
+      '<script>alert(1)</script><foreignObject><div xmlns="http://www.w3.org/1999/xhtml"><img src="x" onerror="alert(1)"/></div></foreignObject>' +
+        '<a href="#r"><animate attributeName="href" to="javascript:alert(1)"/><set attributeName="fill" to="red"/></a>' +
+        '<metadata><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"/></metadata>' +
+        '<sodipodi:namedview xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"/>' +
+        '<filter id="f"><feImage href="https://tracker.example/p.png"/><feGaussianBlur stdDeviation="2"/></filter>' +
+        '<rect id="r" width="1" height="1"/>',
+    );
+    expect(shape(svg).map((s) => s.slice(0, s.indexOf("[")))).toEqual(["svg", "filter", "feGaussianBlur", "rect"]);
+    expect(svg.textContent).not.toContain("alert");
+  });
+
+  it("unwraps links and switches, keeping what they hold", () => {
+    const svg = draw('<a href="https://example.com"><switch><circle r="4"/></switch></a>');
+    expect(svg.querySelector("a, switch")).toBeNull();
+    expect(svg.querySelector("circle")!.parentElement).toBe(svg);
+  });
+
+  it("drops event handlers, class, xml:base and anything not listed", () => {
+    const svg = draw('<rect width="1" height="1" onclick="alert(1)" onload="alert(1)" class="fixed inset-0" xml:base="https://x.example/" data-x="1" tabindex="0"/>');
+    expect(shape(svg)[1]).toBe("rect[width=1,height=1]");
+  });
+
+  it("keeps only same-drawing fragments in href and xlink:href", () => {
+    const svg = draw(
+      '<defs><path id="p" d="M0 0L10 0"/></defs>' +
+        '<use href="#p"/><use xlink:href="#p"/><use href="other.svg#p"/><use href="https://x.example/s.svg#p"/><use href="javascript:alert(1)"/><use href="#missing"/>',
+    );
+    const uses = [...svg.querySelectorAll("use")].map((u) => u.getAttribute("href"));
+    const id = svg.querySelector("path")!.id;
+    expect(uses).toEqual([`#${id}`, `#${id}`, null, null, null, null]);
+    expect(svg.querySelector("use")!.hasAttributeNS("http://www.w3.org/1999/xlink", "href")).toBe(false);
+  });
+
+  it("keeps an image only when it embeds a raster picture as base64", () => {
+    const svg = draw(
+      '<image width="1" height="1" href="data:image/png;base64,iVBORw0KGgo="/>' +
+        '<image xlink:href="data:image/jpeg;base64,/9j/4AAQ"/>' +
+        '<image href="data:image/svg+xml;base64,PHN2Zz4="/><image href="https://tracker.example/pixel.png"/><image href="/api/files/Work/x.png"/><image/>',
+    );
+    expect([...svg.querySelectorAll("image")].map((i) => i.getAttribute("href"))).toEqual(["data:image/png;base64,iVBORw0KGgo=", "data:image/jpeg;base64,/9j/4AAQ"]);
+  });
+
+  it("keeps url() only as a reference to the drawing's own id, and refuses CSS escapes", () => {
+    const svg = draw(
+      '<linearGradient id="g"><stop offset="0" stop-color="red"/></linearGradient>' +
+        '<rect fill="url(#g)" stroke="url(\'#g\') blue"/><rect fill="url(https://tracker.example/p.svg#g)"/><rect fill="u\\72l(https://x.example)"/><rect mask="url(#nothing)"/><rect fill="url(#g) url(x)"/>',
+    );
+    const id = svg.querySelector("linearGradient")!.id;
+    const [a, b, c, d, e] = svg.querySelectorAll("rect");
+    expect(a.getAttribute("fill")).toBe(`url(#${id})`);
+    expect(a.getAttribute("stroke")).toBe(`url(#${id}) blue`);
+    expect(b.hasAttribute("fill")).toBe(false);
+    expect(c.hasAttribute("fill")).toBe(false);
+    expect(d.hasAttribute("mask")).toBe(false);
+    expect(e.hasAttribute("fill")).toBe(false);
+  });
+
+  it("prefixes ids, so two drawings on one page never share one", () => {
+    const file = `<svg ${NS}><defs><linearGradient id="grad"/></defs><rect fill="url(#grad)"/></svg>`;
+    const one = inlineSvg(file, "a.svg")!;
+    const two = inlineSvg(file, "b.svg")!;
+    const first = one.querySelector("linearGradient")!.id;
+    const second = two.querySelector("linearGradient")!.id;
+    expect(first).not.toBe("grad");
+    expect(first).toMatch(/grad$/);
+    expect(second).not.toBe(first);
+    expect(two.querySelector("rect")!.getAttribute("fill")).toBe(`url(#${second})`);
+  });
+
+  it("turns style attributes and simple style rules into presentation attributes, by CSS's precedence", () => {
+    const svg = draw(
+      "<style>/* Illustrator */ .cls-1{fill:#ff0000;stroke:blue} rect{fill:green;stroke-width:3} #r2{fill:#00f !important} g > .cls-1, circle{opacity:.5}" +
+        " @import url(https://tracker.example/x.css); @font-face{font-family:x;src:url(https://x.example/f.woff)} rect:hover{fill:black} .a+.b{fill:red}" +
+        " rect{position:fixed;fill:url(https://tracker.example/p)}</style>" +
+        '<g><rect class="cls-1" fill="yellow" width="1" height="1"/></g>' +
+        '<rect id="r2" class="cls-1" style="stroke: purple; fill: url(#nope); position: fixed; stroke-dasharray:2,2" width="1" height="1"/>' +
+        '<circle r="1" style="fill:currentColor;opacity:1"/>',
+    );
+    expect(svg.querySelector("style")).toBeNull();
+    const [first, second] = svg.querySelectorAll("rect");
+    // The rule's class beats the type selector, and both the element's own attribute; the child combinator matches.
+    expect(first.getAttribute("fill")).toBe("#ff0000");
+    expect(first.getAttribute("stroke")).toBe("blue");
+    expect(first.getAttribute("stroke-width")).toBe("3");
+    expect(first.getAttribute("opacity")).toBe(".5");
+    expect(first.hasAttribute("style")).toBe(false);
+    // The id beats the class; the style attribute beats every rule; a refused value leaves the one below it.
+    expect(second.getAttribute("fill")).toBe("#00f");
+    expect(second.getAttribute("stroke")).toBe("purple");
+    expect(second.getAttribute("stroke-dasharray")).toBe("2,2");
+    expect(second.hasAttribute("position")).toBe(false);
+    expect(second.hasAttribute("class")).toBe(false);
+    const circle = svg.querySelector("circle")!;
+    expect(circle.getAttribute("fill")).toBe("currentColor");
+    expect(circle.getAttribute("opacity")).toBe("1");
+  });
+
+  it("keeps the drawing in its box: no transform, filter, mask, clip or overflow on the root", () => {
+    const svg = draw("<rect/>", `<svg ${NS} width="100" height="50" transform="translate(-500 -500) scale(40)" overflow="visible" filter="url(#f)" style="mask:url(#m);clip-path:url(#c)" fill="red">`);
+    expect(shape(svg)[0]).toBe("svg[width=100,height=50,fill=red,viewBox=0 0 100 50,role=img,aria-label=diagram.svg]");
+  });
+
+  it("gives a root with only a viewBox its size, as the server reads it", () => {
+    const svg = draw("<rect/>", `<svg ${NS} viewBox="0 0 640 480">`);
+    expect(svg.getAttribute("width")).toBe("640");
+    expect(svg.getAttribute("height")).toBe("480");
+    expect(svg.getAttribute("viewBox")).toBe("0 0 640 480");
+  });
+
+  it("keeps a root's viewBox and leaves a size in other units alone", () => {
+    const svg = draw("<rect/>", `<svg ${NS} width="10cm" height="5cm" viewBox="0 0 100 50" preserveAspectRatio="xMinYMin meet">`);
+    expect(svg.getAttribute("viewBox")).toBe("0 0 100 50");
+    expect(svg.getAttribute("width")).toBe("10cm");
+    expect(svg.getAttribute("preserveAspectRatio")).toBe("xMinYMin meet");
+  });
+
+  it("is named by its first title, else by the file's name", () => {
+    expect(draw("<title>Cooling loop</title><rect/>").getAttribute("aria-label")).toBe("Cooling loop");
+    expect(draw("<rect><title>A part</title></rect>").getAttribute("aria-label")).toBe("diagram.svg");
+    expect(draw("<rect/>").getAttribute("role")).toBe("img");
+  });
+
+  it("draws a file without the SVG namespace in it", () => {
+    const svg = inlineSvg('<svg width="10" height="10"><circle r="3"/></svg>', "hand.svg")!;
+    expect(svg.querySelector("circle")!.namespaceURI).toBe("http://www.w3.org/2000/svg");
+  });
+
+  it("refuses what isn't an SVG, and one too large to lay out with the note", () => {
+    expect(inlineSvg("<svg><rect></svg>", "broken.svg")).toBeNull();
+    expect(inlineSvg(`<html ${NS}/>`, "page.svg")).toBeNull();
+    expect(inlineSvg("not xml", "x.svg")).toBeNull();
+    expect(inlineSvg(`<svg ${NS}>${"<rect/>".repeat(MAX_ELEMENTS)}</svg>`, "plot.svg")).toBeNull();
+    expect(inlineSvg(`<svg ${NS}>${"<rect/>".repeat(MAX_ELEMENTS - 1)}</svg>`, "plot.svg")).not.toBeNull();
+  });
+});
