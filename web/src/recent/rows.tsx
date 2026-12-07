@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { writerText } from "../api/activity";
 import { fileKindOfEntry } from "../api/notes";
 import { viewUrl, type LightboxState } from "../api/paths";
-import { fileKindIcon } from "../components/fileKindIcon";
+import { fileIcon } from "../components/fileKindIcon";
 import type { DataItem } from "../components/list/items";
 import { filterChipClass } from "../components/list/ListView";
 import type { FlagName } from "../flags/api";
@@ -46,7 +46,7 @@ export function changeItems(
     const kind = fileKindOfEntry(item);
     return {
       id: item.path,
-      icon: fileKindIcon[kind],
+      icon: fileIcon(item.path, kind),
       title: item.title,
       meta: `${item.folder} · ${writerText(item)} · ${ago(item.writtenAt)}`,
       group: timeGroup(item.writtenAt, now),

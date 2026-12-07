@@ -228,7 +228,8 @@ describe("Recent changes", () => {
   });
 
   it("an image opens in the lightbox, which pages through the attachments listed", async () => {
-    const manual = item("/Home/manual.pdf", { kind: "pdf", title: "manual.pdf" });
+    // Written last of all, so that the rows keep this order when the day's groups split them (shortly after midnight).
+    const manual = item("/Home/manual.pdf", { kind: "pdf", title: "manual.pdf", writtenAt: minutesAgo(200) });
     api(() => view([certificate, sketch, garden, manual]));
     const router = renderApp("/recent");
     await page();
