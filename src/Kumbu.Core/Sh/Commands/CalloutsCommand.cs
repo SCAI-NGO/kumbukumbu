@@ -34,6 +34,10 @@ public sealed class CalloutsCommand(INoteReader notes, WriterMarks? marks = null
         Lines that start with [!type] but lack the '>' render as plain text: they follow under
         "Not callouts (no '>')", for the person to fix.
 
+        A comment is a > [!comment] callout under the block it speaks of, titled with the commented text in
+        quotes and without an author (the history knows who wrote it); @name in it mentions someone, and
+        resolving it folds it with [!comment]-. Write one with edit like any text: callouts --type comment.
+
           callouts --type question /Work
           callouts --type question --answered
           callouts /Work/Project.md
