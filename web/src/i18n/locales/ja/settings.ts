@@ -15,6 +15,7 @@ export default {
     account: "アカウント",
     admin: "管理",
     about: "情報",
+    legal: "運営者情報とプライバシー",
   },
   needsConnection: "これらの設定には接続が必要です。オンラインに戻ると表示されます。",
   later: "後で",
@@ -320,6 +321,15 @@ export default {
       agentOutput: "エージェントの出力、またはエージェントが指定したファイル",
       confirmed: "確認しました。エージェントはこのバージョンを実行できます。",
       confirm: "確認",
+    },
+    allowApp: {
+      title: "{{app}} に {{host}} からの取得を許可",
+      also: "{{app}} はまだウェブから取得できません。「許可」すると、そのエージェントはこのサイトだけでなく、エージェントに許可しているすべてのサイトから curl で取得できるようになります。",
+      knownWithKey: "{{site}} はすでにあなたのサイトにあります。そのキーも一緒に送られます。",
+      knownNoKey: "{{site}} はすでにあなたのサイトにあります（キーなし）。",
+      anyHost: "エージェントにすべての公開サイトからの取得を許可しているので、{{host}} に専用のサイトは必要ありません。",
+      already: "{{app}} はすでに {{host}} から取得できます。",
+      allow: "許可",
     },
     modes: { bearer: "Bearer トークン", custom: "カスタムヘッダー", basic: "Basic 認証" },
     dialog: {

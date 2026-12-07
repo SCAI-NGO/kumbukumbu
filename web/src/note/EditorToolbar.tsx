@@ -21,12 +21,14 @@ import {
   MessageSquareText,
   Minimize2,
   ListPlus,
+  Globe,
   Paperclip,
   Pilcrow,
   Quote,
   Redo2,
   RemoveFormatting,
   Sigma,
+  Smile,
   SquareCode,
   SquareTerminal,
   Strikethrough,
@@ -37,11 +39,13 @@ import {
 import { Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Menu, type MenuItem, type MenuSection } from "../components/Menu";
+import EmojiPicker, { type Anchor } from "../emoji/EmojiPicker";
 import { i18n } from "../i18n/i18n";
 import { isMac } from "../palette/usePaletteShortcut";
 import { isKey } from "../shortcuts/keys";
 import type { BlockKind } from "./blocks/BlockOverlay";
 import { calloutIcon, calloutName } from "./calloutIcons";
+import { caretOf } from "./caretOf";
 import { calloutTypes } from "./callouts";
 import { addFrontmatter, clearFormatting, formatState, setHeading, toggleBlock, toggleCallout, toggleCodeBlock, toggleInline, toggleLink, type Block, type Inline } from "./format";
 import { apply, type Edit } from "./textEdit";
@@ -93,6 +97,8 @@ const attachKeys: Keys = { shift: true, code: "KeyA", key: "A" };
 const codeBlockKeys: Keys = { alt: true, code: "KeyC", key: "C" };
 // M for metadata: Obsidian's Ctrl+; needs Shift on German and other layouts.
 const propertiesKeys: Keys = { shift: true, code: "KeyM", key: "M" };
+// Close to the systems' own emoji keys (Win+.), by its place or its character (vault icons design §2.6).
+const emojiKeys: Keys = { code: "Period", key: "." };
 const clearKeys: Keys = { shift: true, code: "Space", key: "Space" };
 const focusKeys: Keys = { shift: true, code: "Enter", key: "Enter" };
 const readKeys: Keys = { code: "KeyE", key: "E" };
@@ -107,13 +113,13 @@ const keepFocus = (e: { preventDefault(): void }) => e.preventDefault();
 const buttonClass =
   "flex size-8 flex-none items-center justify-center rounded-[6px] text-muted hover:bg-surface-2 hover:text-text aria-pressed:bg-surface-2 aria-pressed:text-accent-text focus-visible:outline-2 focus-visible:outline-accent";
 
-function ToolButton({ name, keys, icon: Icon, active, onClick }: { name: string; keys: Keys; icon: LucideIcon; active?: boolean; onClick(): void }) {
+function ToolButton({ name, keys, icon: Icon, active, onClick }: { name: string; keys?: Keys; icon: LucideIcon; active?: boolean; onClick(): void }) {
   return (
     <button
       type="button"
       aria-label={name}
-      title={tip(name, keys)}
-      aria-keyshortcuts={keysAria(keys)}
+      title={keys ? tip(name, keys) : name}
+      aria-keyshortcuts={keys ? keysAria(keys) : undefined}
       aria-pressed={active === undefined ? undefined : active}
       onPointerDown={keepFocus}
       onMouseDown={keepFocus}
@@ -159,7 +165,7 @@ const Kbd = ({ keys }: { keys: Keys }) => <kbd className="font-sans text-xs text
  * The editor toolbar above the note in Write mode (toolbars spec §3): History, Heading ▾, Inline, Blocks with Callout ▾,
  * Insert, Cleanup, and Focus mode at the end. Every button writes plain Markdown and is a toggle; each shows whether its
  * format is on at the caret, and has a shortcut, in its tooltip, that works while the caret is in the note. Where the row
- * is too narrow, Cleanup, Insert's Attachment, Code block and Add properties, Blocks, Table and Formula, and Inline fold
+ * is too narrow, Cleanup, Insert's Attachment, Code block, Add properties and Emoji, Blocks, Table and Formula, and Inline fold
  * into ⋯ in that order; History and Heading stay.
  */
 export default function EditorToolbar({
@@ -171,6 +177,7 @@ export default function EditorToolbar({
   onKeys,
   here,
   onBlock,
+  onTableFromWeb = null,
 }: {
   textarea: RefObject<SourceArea | null>;
   onChange(value: string): void;
@@ -184,6 +191,8 @@ export default function EditorToolbar({
   /** Whether the caret is in a table, a formula or a Python block, and opening its editor (or a new table's or formula's). */
   here: Record<BlockKind, boolean>;
   onBlock(kind: BlockKind): void;
+  /** A new table from a named source (update tables from source spec §5.3); null where the server doesn't fetch. */
+  onTableFromWeb?: (() => void) | null;
 }) {
   const { t } = useTranslation();
   // The state at the caret is read on every render: a caret move, a selection or a change renders again.
@@ -210,6 +219,13 @@ export default function EditorToolbar({
     return () => observer.disconnect();
   }, []);
   const callout = useRef<HTMLDivElement>(null);
+  // The emoji picker, open at the caret.
+  const [emojiAt, setEmojiAt] = useState<Anchor | null>(null);
+  const openEmoji = () => {
+    const a = textarea.current;
+    if (a) setEmojiAt(caretOf(a));
+  };
+  const insertEmoji = (emoji: string) => change((_, s, e) => ({ start: s, end: e, text: emoji, selStart: s + emoji.length, selEnd: s + emoji.length }));
 
   const area = textarea.current;
   const state = area ? formatState(area.value, area.selectionStart, area.selectionEnd) : null;
@@ -243,6 +259,7 @@ export default function EditorToolbar({
     ...(onAttach ? [{ keys: attachKeys, go: onAttach }] : []),
     { keys: codeBlockKeys, go: () => change(toggleCodeBlock) },
     { keys: propertiesKeys, go: () => { if (bare) change(addFrontmatter); } },
+    { keys: emojiKeys, go: openEmoji },
     { keys: clearKeys, go: () => change(clearFormatting) },
     { keys: focusKeys, go: focus.toggle },
   ];
@@ -298,6 +315,8 @@ export default function EditorToolbar({
         ...(onAttach ? [{ label: t("note.format.attachment"), icon: Paperclip, onSelect: onAttach, needsConnection: true, after: <Kbd keys={attachKeys} /> }] : []),
         { label: t("note.format.codeBlock") + on(state?.codeBlock), icon: SquareCode, onSelect: () => change(toggleCodeBlock), after: <Kbd keys={codeBlockKeys} /> },
         ...(bare ? [{ label: t("note.format.addProperties"), icon: ListPlus, onSelect: () => change(addFrontmatter), after: <Kbd keys={propertiesKeys} /> }] : []),
+        ...(onTableFromWeb ? [{ label: t("note.format.tableFromWeb"), icon: Globe, onSelect: onTableFromWeb, needsConnection: true }] : []),
+        { label: t("note.format.emoji"), icon: Smile, onSelect: openEmoji, after: <Kbd keys={emojiKeys} /> },
       ],
     },
     editors: {
@@ -374,6 +393,8 @@ export default function EditorToolbar({
         {onAttach && <ToolButton name={t("note.format.attachment")} keys={attachKeys} icon={Paperclip} onClick={onAttach} />}
         <ToolButton name={t("note.format.codeBlock")} keys={codeBlockKeys} icon={SquareCode} active={!!state?.codeBlock} onClick={() => change(toggleCodeBlock)} />
         {bare && <ToolButton name={t("note.format.addProperties")} keys={propertiesKeys} icon={ListPlus} onClick={() => change(addFrontmatter)} />}
+        {onTableFromWeb && <ToolButton name={t("note.format.tableFromWeb")} icon={Globe} onClick={onTableFromWeb} />}
+        <ToolButton name={t("note.format.emoji")} keys={emojiKeys} icon={Smile} onClick={openEmoji} />
       </>
     ),
     editors: (
@@ -419,6 +440,7 @@ export default function EditorToolbar({
         <ToolButton name={t("note.format.switchToRead")} keys={readKeys} icon={BookOpen} onClick={onRead} />
         <ToolButton name={focus.on ? t("note.format.leaveFocus") : t("note.format.focus")} keys={focusKeys} icon={focus.on ? Minimize2 : Maximize2} active={focus.on} onClick={focus.toggle} />
       </div>
+      {emojiAt && <EmojiPicker title={t("emoji.insert")} anchor={emojiAt} onPick={insertEmoji} onClose={() => setEmojiAt(null)} />}
     </div>
   );
 }

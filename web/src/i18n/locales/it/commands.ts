@@ -18,6 +18,7 @@ export default {
     blame: "Chi ha scritto cosa",
     "run-python": "Esegui tutti i blocchi Python",
     present: "Avvia la presentazione…",
+    print: "Stampa o salva come PDF…",
     "copy-wiki-link": "Copia wikilink",
     "copy-markdown-link": "Copia link Markdown",
     "copy-published-link": "Copia link pubblico",
@@ -67,5 +68,6 @@ export default {
     leave: "Lascia questo vault…",
     favourite: "Aggiungi ai preferiti",
     unfavourite: "Rimuovi dai preferiti",
+    icon: "Icona…",
   },
 } satisfies Messages<typeof en>;

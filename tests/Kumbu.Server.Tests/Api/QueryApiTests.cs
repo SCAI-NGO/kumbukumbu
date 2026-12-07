@@ -286,7 +286,7 @@ public sealed class QueryApiTests(KumbuAppFactory app)
     [Fact]
     public async Task A_run_that_may_not_search_by_meaning_refuses_a_query_with_meaning_before_anything_is_sent()
     {
-        // A Python block's runs (audit 0.8.0 D7): search by meaning isn't in the preview.
+        // A Python block's runs (audit 0.8.0 D7): search by meaning isn't open to Python blocks.
         var user = await RestClient.NewAsync(app.PublicApi, "Work");
         await user.CreateAsync("Close.md", """
             ---

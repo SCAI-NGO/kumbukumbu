@@ -18,6 +18,7 @@ export default {
     blame: "誰が何を書いたか",
     "run-python": "すべての Python ブロックを実行",
     present: "プレゼンテーションを開始…",
+    print: "印刷または PDF として保存…",
     "copy-wiki-link": "Wiki リンクをコピー",
     "copy-markdown-link": "Markdown リンクをコピー",
     "copy-published-link": "公開リンクをコピー",
@@ -67,5 +68,6 @@ export default {
     leave: "この保管庫から退出…",
     favourite: "お気に入りに追加",
     unfavourite: "お気に入りから削除",
+    icon: "アイコン…",
   },
 } satisfies Messages<typeof en>;

@@ -53,6 +53,7 @@ export default {
     attachment: "Attach a file",
     "code-block": "Code block",
     properties: "Add properties to a note without them",
+    emoji: "Insert an emoji at the caret",
     clear: "Clear formatting",
     focus: "Focus mode",
     find: "Find in the note",

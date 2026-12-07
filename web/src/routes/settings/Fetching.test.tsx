@@ -320,7 +320,7 @@ describe("Settings, External: Web fetching", () => {
     api({
       "PUT /api/account/fetch-sites/s1": async (r) => {
         bodies.push(await r.json());
-        return bodies.length === 1 ? json(400, { error: again }) : json(200, grafana);
+        return bodies.length === 1 ? json(400, { error: again, code: "values-again" }) : json(200, grafana);
       },
     });
     renderApp("/settings/external/web-fetching");
@@ -355,7 +355,7 @@ describe("Settings, External: Web fetching", () => {
     const again = "Enter the values of Authorization and X-Org-Id again to send them to a new host.";
     api({
       "GET /api/account/fetch-sites": () => json(200, view({ sites: [two] })),
-      "PUT /api/account/fetch-sites/s1": () => json(400, { error: again }),
+      "PUT /api/account/fetch-sites/s1": () => json(400, { error: again, code: "values-again" }),
     });
     renderApp("/settings/external/web-fetching");
     await userEvent.click(within(await item("Grafana")).getByRole("button", { name: "Edit…" }));
@@ -454,6 +454,98 @@ describe("Settings, External: Web fetching", () => {
       expect(screen.queryByRole("dialog", { name: "Add a site" })).not.toBeInTheDocument();
       cleanup();
     }
+  });
+
+  describe("allowing an app and its site in one window", () => {
+    const keys = (mayFetch = false) => ({ "GET /api/keys": () => json(200, [{ id: "k1", name: "Claude Code", mayFetch }]) });
+    const apps = (mayFetch = false) => ({ "GET /api/connections": () => json(200, [{ id: "c1", name: "Claude", mayFetch }]) });
+    const writes = (fetch: ReturnType<typeof api>) =>
+      fetch.mock.calls.map(([r]) => r as Request).filter((r) => r.method !== "GET").map((r) => `${r.method} ${new URL(r.url).pathname}`);
+
+    it("adds the site and lets the app fetch with one Allow, saying the app reaches every site", async () => {
+      const bodies: unknown[] = [];
+      const fetch = api({
+        ...keys(),
+        "POST /api/account/fetch-sites": async (r) => {
+          bodies.push(await r.json());
+          return json(200, view());
+        },
+        "PUT /api/keys/k1/fetch": async (r) => {
+          bodies.push(await r.json());
+          return noContent();
+        },
+      });
+      const router = renderApp("/settings/external/web-fetching?app=key-k1&add=new.example&path=%2Fv2%2F");
+      const form = await dialog("Let Claude Code fetch from new.example");
+      expect(within(form).getByText(/Claude Code may not fetch from the web yet/)).toHaveTextContent("every site you let your agents fetch from");
+      expect(tokens(form)).toEqual(["new.example"]);
+      expect(prefixes(form)).toHaveValue("/v2/");
+      await userEvent.type(within(form).getByLabelText("Key or token (optional)"), "secret_value_1234");
+      await userEvent.click(within(form).getByRole("button", { name: "Allow" }));
+
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: /^Let / })).not.toBeInTheDocument());
+      expect(writes(fetch)).toEqual(["POST /api/account/fetch-sites", "PUT /api/keys/k1/fetch"]);
+      expect(bodies[1]).toEqual({ mayFetch: true });
+      expect(router.state.location.search).toBe("");
+    });
+
+    it("asks only for the app where the site is already hers, and saves no site", async () => {
+      const fetch = api({ ...apps(), "PUT /api/connections/c1/fetch": () => noContent() });
+      renderApp("/settings/external/web-fetching?app=app-c1&add=grafana.example.com&path=%2Fapi%2F");
+      const form = await dialog("Let Claude fetch from grafana.example.com");
+      expect(form).toHaveTextContent("Grafana is already among your sites; its key goes along.");
+      await userEvent.click(within(form).getByRole("button", { name: "Allow" }));
+
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: /^Let / })).not.toBeInTheDocument());
+      expect(writes(fetch)).toEqual(["PUT /api/connections/c1/fetch"]);
+    });
+
+    it("counts a wildcard site and any public site as hers", async () => {
+      api(apps());
+      renderApp("/settings/external/web-fetching?app=app-c1&add=a.data.gv.at");
+      expect(await dialog("Let Claude fetch from a.data.gv.at")).toHaveTextContent("*.data.gv.at is already among your sites, without a key.");
+      cleanup();
+
+      api({ ...apps(), "GET /api/account/fetch-sites": () => json(200, view({ anyHostOffered: true, anyHost: true })) });
+      renderApp("/settings/external/web-fetching?app=app-c1&add=open.example");
+      expect(await dialog("Let Claude fetch from open.example")).toHaveTextContent("You let your agents fetch from any public site, so open.example needs no site of its own.");
+    });
+
+    it("says so when the app may already fetch and the site is hers", async () => {
+      const fetch = api(apps(true));
+      renderApp("/settings/external/web-fetching?app=app-c1&add=grafana.example.com&path=%2Fapi%2F");
+      const form = await dialog("Let Claude fetch from grafana.example.com");
+      expect(within(form).getByRole("status")).toHaveTextContent("Claude may already fetch from grafana.example.com.");
+      await userEvent.click(within(form).getByRole("button", { name: "Done" }));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: /^Let / })).not.toBeInTheDocument());
+      expect(writes(fetch)).toEqual([]);
+    });
+
+    it("keeps the site saved when allowing the app fails, and Allow again only asks for the app", async () => {
+      let tries = 0;
+      const fetch = api({
+        ...keys(),
+        "POST /api/account/fetch-sites": () => json(200, view()),
+        "PUT /api/keys/k1/fetch": () => (++tries === 1 ? json(404, { error: "This key is gone." }) : noContent()),
+      });
+      renderApp("/settings/external/web-fetching?app=key-k1&add=new.example");
+      const form = await dialog("Let Claude Code fetch from new.example");
+      await userEvent.click(within(form).getByRole("button", { name: "Allow" }));
+      expect(await within(form).findByText("This key is gone.")).toBeInTheDocument();
+      await userEvent.click(within(form).getByRole("button", { name: "Allow" }));
+
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: /^Let / })).not.toBeInTheDocument());
+      expect(writes(fetch)).toEqual(["POST /api/account/fetch-sites", "PUT /api/keys/k1/fetch", "PUT /api/keys/k1/fetch"]);
+    });
+
+    it("opens the plain form for an app that isn't hers or doesn't parse", async () => {
+      for (const app of ["key-zz", "nonsense"]) {
+        api(keys());
+        renderApp(`/settings/external/web-fetching?app=${app}&add=new.example`);
+        expect(await dialog("Add a site")).toBeInTheDocument();
+        cleanup();
+      }
+    });
   });
 
   it("links to her apps' own fetches", async () => {
@@ -575,8 +667,13 @@ describe("Settings, External: Web fetching", () => {
       "'10.0.0.1' isn't a host this can fetch from: a name such as grafana.example.com, or *.example.com for its subdomains, optionally with :port; no address, no path.";
     const prefix = "That isn't a path prefix: it starts with /, such as /api/v1/, without spaces, ? or #.";
     const label = "A label is at most 200 characters.";
-    const answers = [host, prefix, label];
-    api({ "POST /api/account/fetch-sites": () => json(400, { error: answers.shift() }) });
+    const answers = [
+      { error: host, code: "hosts" },
+      { error: prefix, code: "prefixes" },
+      // A sentence that reads like a field's is still no field's without its code.
+      { error: label + " Not a path prefix." },
+    ];
+    api({ "POST /api/account/fetch-sites": () => json(400, answers.shift()) });
     renderApp("/settings/external/web-fetching");
     await userEvent.click(await within(await section()).findByRole("button", { name: "Add a site…" }));
     const form = await dialog("Add a site");
@@ -598,7 +695,7 @@ describe("Settings, External: Web fetching", () => {
     expect(hosts).not.toHaveAttribute("aria-invalid");
 
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
-    expect(await within(form).findByText(label)).toBeInTheDocument();
+    expect(await within(form).findByText(label + " Not a path prefix.")).toBeInTheDocument();
     expect(hosts).not.toHaveAttribute("aria-invalid");
     expect(paths).not.toHaveAttribute("aria-invalid");
   });

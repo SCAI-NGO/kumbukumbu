@@ -87,7 +87,7 @@ export default function ViewTable({ node, path, line, children, ...props }: { no
       ),
       ...others,
       filtering && (
-        <tr key="filters">
+        <tr key="filters" className="print:hidden">
           {names.map((name, c) => (
             <td key={c} className="bg-surface-2/50 !p-1">
               <input

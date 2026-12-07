@@ -71,6 +71,7 @@ import { useSession } from "../state/session";
 import { PaneSide, useOpenNote } from "../shell/openInPane";
 import { useNotePython } from "../python/useNotePython";
 import { sourceScroller } from "./sourceArea";
+import { readingLine } from "./readingLine";
 
 // Write mode (the editor, its toolbar and the [[ list) is loaded apart from reading; fetched ahead once a note is
 // shown, so switching to Write rarely waits.
@@ -371,12 +372,6 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
     tried.current.add(versionKey(newer));
     void refresh(newer, true);
   }, [autoRefresh, newer, refresh]);
-  useEffect(() => {
-    if (!scrollTarget || scrollTarget.path !== path || mode !== "read" || !note.data || !article.current) return;
-    const headings = [...article.current.querySelectorAll<HTMLElement>(headingLines)].filter((h) => Number(h.dataset.line) <= scrollTarget.line);
-    headings.at(-1)?.scrollIntoView({ block: "start" });
-    useEditor.getState().setScrollTarget(null);
-  }, [scrollTarget, path, mode, note.data]);
 
   // Opened at a block (a `[[Plan#^id]]` link), a heading (`[[Plan#Goals]]`) or a line (an unlinked mention): the block holding it comes into view
   // and lights up briefly. Once per navigation, when the note is shown.
@@ -445,15 +440,16 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
     current?.scrollIntoView({ block: "center" });
   }, [noteTool, mode, finding?.query, finding?.current, note.data?.content]);
 
-  // Beside the side panel, where the reader is: the last heading above the top of the visible text, as they scroll.
+  // Beside the side panel, where the reader is, as they scroll (`readingLine`).
+  const jumped = useRef<{ line: number; scrollTop: number } | null>(null);
   const readAt = useCallback(() => {
     if (!scroller.current || !article.current) return;
-    const top = scroller.current.getBoundingClientRect().top + 1;
-    let line = 0;
-    for (const h of article.current.querySelectorAll<HTMLElement>(headingLines)) {
-      if (h.getBoundingClientRect().top > top) break;
-      line = Number(h.dataset.line);
-    }
+    const { top, bottom } = scroller.current.getBoundingClientRect();
+    const { scrollTop, scrollHeight, clientHeight } = scroller.current;
+    const headings = [...article.current.querySelectorAll<HTMLElement>(headingLines)].map((h) => ({ line: Number(h.dataset.line), top: h.getBoundingClientRect().top }));
+    const atEnd = scrollHeight > clientHeight + 1 && scrollTop + clientHeight >= scrollHeight - 1;
+    const line = readingLine(headings, { top: top + 1, bottom, scrollTop, atEnd }, jumped.current);
+    if (jumped.current && line !== jumped.current.line) jumped.current = null;
     const { reading, setReading } = useEditor.getState();
     if (reading?.path !== path || reading.line !== line) setReading({ path, line });
   }, [path]);
@@ -466,12 +462,26 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
     observer.observe(article.current);
     return () => observer.disconnect();
   }, [panel, mode, note.data, readAt]);
+  // A heading chosen in the side panel's outline comes into view.
+  useEffect(() => {
+    if (!scrollTarget || scrollTarget.path !== path || mode !== "read" || !note.data || !article.current) return;
+    const headings = [...article.current.querySelectorAll<HTMLElement>(headingLines)].filter((h) => Number(h.dataset.line) <= scrollTarget.line);
+    const heading = headings.at(-1);
+    heading?.scrollIntoView({ block: "start" });
+    useEditor.getState().setScrollTarget(null);
+    // The heading jumped to is where the reader is, also where it stopped short of the top near the end of the note.
+    if (heading && scroller.current) {
+      jumped.current = { line: Number(heading.dataset.line), scrollTop: scroller.current.scrollTop };
+      readAt();
+    }
+  }, [scrollTarget, path, mode, note.data, readAt]);
   // The outline is the panel's once it shows (a window widened past 1280 px): the sheet goes, and stays gone.
   useEffect(() => {
     if (panel && useEditor.getState().noteTool === "outline") useEditor.getState().setNoteTool(null);
   }, [panel]);
   useEffect(
     () => () => {
+      jumped.current = null;
       if (useEditor.getState().reading?.path === path) useEditor.getState().setReading(null);
     },
     [path],
@@ -895,7 +905,7 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
         {notice && (
           <p
             role={notice.kind === "error" ? "alert" : "status"}
-            className="mt-3 rounded-[10px] border border-line bg-surface-2 px-3 py-2 text-sm text-text"
+            className="mt-3 rounded print:hidden-[10px] border border-line bg-surface-2 px-3 py-2 text-sm text-text"
           >
             {notice.kind === "conflict"
               ? t("note.view.conflict")
@@ -968,7 +978,11 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
             </RenderBoundary>
           </article>
         )}
-        {note.data && !panel && <BacklinksList path={path} />}
+        {note.data && !panel && (
+          <div className="print:hidden">
+            <BacklinksList path={path} />
+          </div>
+        )}
       </div>
       {formula && (
         <PointMenu

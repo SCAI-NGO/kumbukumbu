@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { useCallback, useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { shortcuts } from "../shortcuts/registry";
+import { serveEmojis } from "../test/emoji";
 import EditorToolbar from "./EditorToolbar";
 
 afterEach(cleanup);
@@ -15,12 +16,14 @@ function Harness({
   onFocus = () => {},
   here = { table: false, formula: false, python: false },
   onBlock = () => {},
+  onTableFromWeb = null,
 }: {
   initial: string;
   onAttach?: (() => void) | null;
   onFocus?: () => void;
   here?: Record<"table" | "formula" | "python", boolean>;
   onBlock?: (kind: "table" | "formula") => void;
+  onTableFromWeb?: (() => void) | null;
 }) {
   const [value, setValue] = useState(initial);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -28,7 +31,7 @@ function Harness({
   const onKeys = useCallback((h: (e: KeyboardEvent) => void) => void (keys.current = h), []);
   return (
     <>
-      <EditorToolbar textarea={ref} onChange={setValue} onAttach={onAttach} focus={{ on: false, toggle: onFocus }} onRead={() => {}} onKeys={onKeys} here={here} onBlock={onBlock} />
+      <EditorToolbar textarea={ref} onChange={setValue} onAttach={onAttach} focus={{ on: false, toggle: onFocus }} onRead={() => {}} onKeys={onKeys} here={here} onBlock={onBlock} onTableFromWeb={onTableFromWeb} />
       <textarea aria-label="Markdown source" ref={ref} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => keys.current?.(e.nativeEvent)} />
     </>
   );
@@ -49,8 +52,17 @@ describe("the editor toolbar", () => {
     const bar = screen.getByRole("toolbar", { name: "Formatting" });
     expect(within(bar).getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual(["History", "Heading", "Inline", "Blocks", "Insert", "Cleanup"]);
     const insert = within(within(bar).getByRole("group", { name: "Insert" })).getAllByRole("button");
-    expect(insert.map((b) => b.getAttribute("aria-label"))).toEqual(["Code block", "Add properties", "Insert table", "Insert formula"]);
+    expect(insert.map((b) => b.getAttribute("aria-label"))).toEqual(["Code block", "Add properties", "Emoji", "Insert table", "Insert formula"]);
     expect(within(bar).queryByRole("button", { name: /underline/i })).toBeNull();
+  });
+
+  it("offers Table from the web in Insert only where the server fetches", async () => {
+    const onTableFromWeb = vi.fn();
+    editor("", 0, 0, { onTableFromWeb });
+    const insert = within(screen.getByRole("group", { name: "Insert" })).getAllByRole("button");
+    expect(insert.map((b) => b.getAttribute("aria-label"))).toEqual(["Code block", "Add properties", "Table from the web", "Emoji", "Insert table", "Insert formula"]);
+    await userEvent.click(screen.getByRole("button", { name: "Table from the web" }));
+    expect(onTableFromWeb).toHaveBeenCalledOnce();
   });
 
   it("names every button's shortcut in its tooltip", () => {
@@ -232,8 +244,45 @@ describe("the editor toolbar where the row is narrow", () => {
       "Attachment",
       "Code block",
       "Add properties",
+      "Emoji",
       "Insert table",
       "Insert formula",
     ]);
+  });
+});
+
+describe("the emoji picker in Write mode", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ["by its place", { key: ".", code: "Period" }],
+    ["by its character, on a layout with the full stop elsewhere", { key: ".", code: "KeyQ" }],
+  ])("opens on Mod+. %s and types the emoji chosen at the caret, as one undo step", async (_, keys) => {
+    serveEmojis();
+    const area = editor("Hello world", 5, 5);
+    fireEvent.keyDown(area, { ...keys, ctrlKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Insert an emoji" });
+    await userEvent.click(await within(dialog).findByRole("gridcell", { name: "Grinning face" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(area).toHaveValue("Hello😀 world");
+    expect(area.selectionStart).toBe(7);
+    expect(area).toHaveFocus();
+  });
+
+  it("leaves Mod+Shift+. to Quote", () => {
+    const area = editor("word", 2);
+    fireEvent.keyDown(area, { key: ">", code: "Period", ctrlKey: true, shiftKey: true });
+    expect(area).toHaveValue("> word");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("opens from Insert's Emoji, and Escape gives the text back unchanged", async () => {
+    serveEmojis();
+    const area = editor("Hi", 2);
+    await userEvent.click(screen.getByRole("button", { name: "Emoji" }));
+    await screen.findByRole("dialog", { name: "Insert an emoji" });
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(area).toHaveValue("Hi");
   });
 });

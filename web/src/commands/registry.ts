@@ -32,8 +32,10 @@ import {
   LogOut,
   Pencil,
   Presentation,
+  Printer,
   Search,
   Share2,
+  SmilePlus,
   Sparkles,
   SquareKanban,
   Star,
@@ -83,6 +85,8 @@ export const commands = {
   // Every python block of the note in Read mode, in order (Python read mode spec §4).
   "note.run-python": { icon: FastForward, group: "open" },
   "note.present": { icon: Presentation, group: "open", key: { shortcut: "present", in: "note" } },
+  // The browser's print dialog, which saves as PDF too (ADR 0094); no key of its own: Mod+P is the palette's.
+  "note.print": { icon: Printer, group: "open" },
   "note.copy-wiki-link": { icon: Brackets, group: "copy" },
   "note.copy-markdown-link": { icon: Link, group: "copy" },
   "file.copy-path": { icon: File, group: "copy" },
@@ -126,6 +130,7 @@ export const commands = {
   "vault.connect-obsidian": { icon: Link2, group: "share" },
   "vault.favourite": { icon: Star, group: "organise" },
   "vault.unfavourite": { icon: Star, group: "organise" },
+  "vault.icon": { icon: SmilePlus, group: "organise" },
   "vault.export": { icon: Download, group: "organise" },
   "vault.rename": { icon: Pencil, group: "organise" },
   "vault.delete": { icon: TriangleAlert, group: "danger", danger: true },

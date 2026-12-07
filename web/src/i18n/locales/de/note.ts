@@ -159,7 +159,9 @@ export default {
     calloutType: "Callout: {{name}}",
     attachment: "Anhang",
     codeBlock: "Codeblock",
+    emoji: "Emoji",
     addProperties: "Eigenschaften hinzufügen",
+    tableFromWeb: "Tabelle aus dem Web",
     edit: {
       table: "Tabelle bearbeiten",
       formula: "Formel bearbeiten",
@@ -350,6 +352,12 @@ export default {
     notMerged: "Die Eigenschaften der Vorlage wurden nicht übernommen: Sie ließen sich nicht sicher mit denen dieser Notiz zusammenführen.",
   },
   view: {
+    chart: {
+      label: "Diagramm: {{title}}",
+      open: "(Notiz der Tabelle öffnen)",
+      noId: "Ein Diagramm nennt seine Tabelle über deren Block-ID, etwa ![[{{note}}#^id]].",
+      noTable: "{{note}} hat keine Tabelle mit der Block-ID ^{{block}}.",
+    },
     embedded: "Eingebettet: {{title}}",
     openNote: "(Notiz öffnen)",
     loading: "Wird geladen …",

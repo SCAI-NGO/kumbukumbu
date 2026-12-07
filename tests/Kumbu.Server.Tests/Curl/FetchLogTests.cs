@@ -295,6 +295,19 @@ public sealed class FetchLogTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task The_usage_of_sites_reads_an_index_of_person_site_and_time_and_the_old_one_goes()
+    {
+        var api = Api();
+        var indexes = app.Database.GetCollection<BsonDocument>(FetchLog.CollectionName).Indexes;
+        await indexes.CreateOneAsync(new CreateIndexModel<BsonDocument>(new BsonDocument { { "user", 1 }, { "site", 1 } }), cancellationToken: Ct);
+        await api.Services.GetRequiredService<FetchLog>().EnsureReadyAsync(Ct);
+
+        var keys = (await (await indexes.ListAsync(Ct)).ToListAsync(Ct)).Select(i => i["key"].AsBsonDocument).ToList();
+        Assert.Contains(new BsonDocument { { "user", 1 }, { "site", 1 }, { "at", -1 } }, keys);
+        Assert.DoesNotContain(new BsonDocument { { "user", 1 }, { "site", 1 } }, keys);
+    }
+
+    [Fact]
     public async Task A_deleted_member_shows_as_deleted_user_and_the_counts_stay()
     {
         var api = Api();
@@ -338,6 +351,27 @@ public sealed class FetchLogTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal(2, list.Length);
         Assert.All(list, l => Assert.Contains("  deleted user  -  not_allowed  ", l, StringComparison.Ordinal));
         Assert.All(list, l => Assert.EndsWith("data.example/b → /Arbeit/b.csv", l, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_deleted_member_s_entries_keep_only_details_their_vault_opens()
+    {
+        var api = Api();
+        var ann = await RestClient.NewAsync(api);
+        var bob = await RestClient.NewAsync(api);
+        await ann.ShareWithAsync(bob, "Work", MemberRole.Write, label: "Bob");
+        var log = api.Services.GetRequiredService<FetchLog>();
+        var refused = FetchResult.Refused(FetchRefusals.NotAllowed, "no");
+        await log.RecordAsync(Session(bob), new FetchRequest(new Uri("https://data.example/vault"), null, P("/Work/a.csv")), refused, null, TimeSpan.Zero, Ct);
+        await log.RecordAsync(Session(bob), new FetchRequest(new Uri("https://data.example/his"), null, P("/Work/b.csv")), refused, null, TimeSpan.Zero, Ct);
+        var (underVault, underHis) = (await EntriesOfAsync(bob.User)) switch { [var a, var b] => (a, b), var other => throw new InvalidOperationException($"{other.Count} entries") };
+        // As if logged while the vault was re-keyed: sealed under his key, which goes with him.
+        await Fetches.UpdateOneAsync(d => d.Id == underHis.Id, Builders<FetchDocument>.Update.Set(d => d.UserSealed, true), cancellationToken: Ct);
+
+        Assert.True(await api.Services.GetRequiredService<Deletion>().DeleteOwnAccountAsync(bob.User, bob.UserKey, RestClient.Password, bob.Username, Ct));
+
+        Assert.NotNull((await Fetches.Find(d => d.Id == underVault.Id).SingleAsync(Ct)).Details);
+        Assert.Null((await Fetches.Find(d => d.Id == underHis.Id).SingleAsync(Ct)).Details);
     }
 
     [Fact]

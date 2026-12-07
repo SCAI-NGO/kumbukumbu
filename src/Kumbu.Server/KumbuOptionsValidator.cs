@@ -50,6 +50,10 @@ public sealed partial class KumbuOptionsValidator(IHostEnvironment? environment 
 
     public const string CurlLimitMessage = "Kumbu:Curl:PerHour, PerUser and Server must be 1 or more";
 
+    public const string FiltersLimitMessage = "Kumbu:Filters:Seconds, MemoryMb and Server must be 1 or more";
+
+    public const string FiltersPathMessage = "Kumbu:Filters:Deno and Pyodide must be absolute paths";
+
     public ValidateOptionsResult Validate(string? name, KumbuOptions options)
     {
         var failures = new List<string>();
@@ -88,6 +92,10 @@ public sealed partial class KumbuOptionsValidator(IHostEnvironment? environment 
                 failures.Add($"Kumbu:Skills:GitHubTokenFile {options.Skills.GitHubTokenFile} {problem}");
             }
         }
+
+        var filters = options.Filters;
+        if (filters.Seconds < 1 || filters.MemoryMb < 1 || filters.Server < 1) failures.Add(FiltersLimitMessage);
+        if (filters.Enabled && (!Path.IsPathRooted(filters.Deno) || !Path.IsPathRooted(filters.Pyodide))) failures.Add(FiltersPathMessage);
 
         var curl = options.Curl;
         if (curl.PerHour < 1 || curl.PerUser < 1 || curl.Server < 1) failures.Add(CurlLimitMessage);

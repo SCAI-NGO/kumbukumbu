@@ -171,6 +171,25 @@ describe("VaultSwitcher", () => {
     expect(within(dialog).queryByRole("heading", { name: "Shared with me" })).toBeNull();
   });
 
+  it("shows her icon before a vault's name, in the title and the popout, and nothing before one without", async () => {
+    useEditor.setState({ activeVault: "Work" });
+    fakeApi({
+      "GET /api/vaults": () => json(200, [own("Work"), own("Gartenarbeit")]),
+      "GET /api/account/vault-icons": () => json(200, { icons: { Work: "💼" } }),
+    });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <RouterProvider router={createMemoryRouter([{ path: "*", element: <VaultSwitcher onNewVault={vi.fn()} onMoreVaults={vi.fn()} /> }])} />
+      </QueryClientProvider>,
+    );
+    const button = await screen.findByRole("button", { name: "Switch vault: Work" });
+    await waitFor(() => expect(button).toHaveTextContent("💼Work"));
+    // The heading's name is the vault's alone.
+    expect(screen.getByRole("heading", { level: 2, name: "Work" })).toBeInTheDocument();
+    await userEvent.click(button);
+    expect(labels(within(popout()).getByRole("list", { name: "Your vaults" }))).toEqual(["💼Work", "Gartenarbeit"]);
+  });
+
   it("has All vaults beside it too, one tap to the overview", async () => {
     useEditor.setState({ activeVault: "Work", overlay: "tree" });
     const { router } = renderSwitcher();

@@ -7,10 +7,10 @@
   <ItemGroup>
     <PackageReference Include="Konscious.Security.Cryptography.Argon2" Version="1.3.1" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
-    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
     <PackageReference Include="prometheus-net" Version="8.2.1" />
     <PackageReference Include="prometheus-net.AspNetCore" Version="8.2.1" />
-    <PackageReference Include="MongoDB.Driver" Version="3.13.0" />
+    <PackageReference Include="MongoDB.Driver" Version="3.14.1" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
     <PackageReference Include="System.Numerics.Tensors" Version="10.0.14" />
   </ItemGroup>
@@ -18,6 +18,10 @@
   <ItemGroup>
     <EmbeddedResource Include="Accounts/common-passwords.txt" LogicalName="Kumbu.Server.Accounts.common-passwords.txt" />
     <EmbeddedResource Include="Welcome/Notes/*.md" LogicalName="Kumbu.Server.Welcome.Notes.%(Filename)%(Extension)" />
+    <!-- Not culture resources: privacy.de.md would otherwise go to a satellite assembly. -->
+    <EmbeddedResource Include="Legal/privacy.*.md" LogicalName="Kumbu.Server.Legal.%(Filename)%(Extension)" WithCulture="false" />
+    <!-- The import filters' runner, a file Deno starts (DenoFilterRunner.cs). -->
+    <None Include="Filters/runner.mjs" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The bar of a python block (preview spec §3.1, §3.3): Run/Stop, Restart, the preview line, the time of the run and one
+// The bar of a python block (preview spec §3.1, §3.3): Run/Stop, Restart, the time of the run and one
 // polite live region. Shared by the block in Read mode and its block editor.
 import { useQuery } from "@tanstack/react-query";
 import { LoaderCircle, Play, RotateCcw, Square } from "lucide-react";
 import type { TFunction } from "i18next";
 import { useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore, type Ref } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { sessionQuery } from "../api/publications";
 import { formatLocale } from "../i18n/i18n";
 import { useRunner } from "../queries/fakeRunner";
@@ -223,7 +223,7 @@ export function PythonBar({
   const busy = phase !== "idle";
   const buttonClass = "inline-flex min-h-8 items-center gap-1.5 rounded-[6px] px-2.5 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
   return (
-    <div className="border-b border-line text-sm">
+    <div className="border-b border-line text-sm print:hidden">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-2 py-1.5">
         <button ref={button} type="button" onClick={() => void run()} className={`${buttonClass} ${busy ? "border border-line bg-surface-2 text-text" : "bg-accent text-on-accent"}`}>
           {busy ? <Square size={14} aria-hidden /> : <Play size={14} aria-hidden />}
@@ -235,15 +235,7 @@ export function PythonBar({
             {t("python.bar.restart")}
           </button>
         )}
-        <p className="min-w-0 flex-1 px-1 text-xs text-text-body">
-          <Trans
-            i18nKey="python.bar.preview"
-            components={{
-              strong: <span className="font-semibold" />,
-              feedback: <a href="https://github.com/SCAI-NGO/kumbukumbu/issues" target="_blank" rel="noreferrer" className="text-accent-text underline underline-offset-[3px]" />,
-            }}
-          />
-        </p>
+        <span className="flex-1" />
         <span className="inline-flex items-center gap-1.5 px-1 text-[0.8125rem] text-muted tabular-nums">
           {busy && <LoaderCircle size={14} aria-hidden className="animate-spin text-accent" />}
           {phase === "waiting"

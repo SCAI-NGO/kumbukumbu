@@ -162,7 +162,9 @@ export default {
     calloutType: "Encadré : {{name}}",
     attachment: "Pièce jointe",
     codeBlock: "Bloc de code",
+    emoji: "Emoji",
     addProperties: "Ajouter des propriétés",
+    tableFromWeb: "Tableau depuis le web",
     edit: {
       table: "Modifier le tableau",
       formula: "Modifier la formule",
@@ -355,6 +357,12 @@ export default {
     notMerged: "Les propriétés du modèle n’ont pas été ajoutées : elles n’ont pas pu être fusionnées sans risque avec celles de cette note.",
   },
   view: {
+    chart: {
+      label: "Graphique : {{title}}",
+      open: "(ouvrir la note du tableau)",
+      noId: "Un graphique désigne son tableau par l’identifiant de bloc du tableau, comme ![[{{note}}#^id]].",
+      noTable: "{{note}} n’a pas de tableau avec l’identifiant de bloc ^{{block}}.",
+    },
     embedded: "Intégrée : {{title}}",
     openNote: "(ouvrir la note)",
     loading: "Chargement…",

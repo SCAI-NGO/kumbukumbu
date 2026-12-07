@@ -67,7 +67,7 @@ afterEach(() => {
 
 describe("Discreet in the vault's menu", () => {
   // The menu as it was before the entry: outside the mode nothing tells whether a vault is discreet.
-  const before = ["Upload…", "Gallery", "Trash", "Create board", "Share…", "Agent access…", "Connect Obsidian…", "Export as ZIP…", "Rename vault…", "Delete vault…"];
+  const before = ["Upload…", "Gallery", "Trash", "Create board", "Share…", "Agent access…", "Connect Obsidian…", "Icon…", "Export as ZIP…", "Rename vault…", "Delete vault…"];
 
   // While hidden the server leaves discreet vaults out; a list that still names one is read again.
   it.each([
@@ -142,7 +142,7 @@ describe("Discreet in the vault's menu", () => {
     api(true, own, { "PUT /api/account/discreet/vaults/Work": () => json(500, { error: "later" }) });
     await openMenu(true);
     await userEvent.click(discreet());
-    expect(await within(drawer()).findByText("The server can't be reached right now. Try again in a moment.")).toBeInTheDocument();
+    expect(await within(drawer()).findByText("Something went wrong on the server. Try again in a moment.")).toBeInTheDocument();
     expect(drawer().querySelector("[aria-live='polite']")).not.toHaveTextContent("Marked as discreet");
   });
 

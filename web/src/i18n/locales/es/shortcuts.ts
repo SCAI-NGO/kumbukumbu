@@ -56,6 +56,7 @@ export default {
     attachment: "Adjuntar un archivo",
     "code-block": "Bloque de código",
     properties: "Añadir propiedades a una nota que no tiene",
+    emoji: "Insertar un emoji en el cursor",
     clear: "Borrar el formato",
     focus: "Modo concentración",
     find: "Buscar en la nota",

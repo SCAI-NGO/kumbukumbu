@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Kumbu.Core.Curl;
+using Kumbu.Core.Filters;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
 using Kumbu.Core.Sh;
@@ -53,9 +54,29 @@ public sealed record SourceSiteView(string? Label, IReadOnlyList<string> Hosts, 
 /// server would connect to, read as the fetch reads the URL (none: not an https URL it would fetch), so that the page never
 /// shows a host of its own reading.
 /// </summary>
+/// <remarks><c>bound</c>: the URL with the request's parameters bound, as a fetch of it would fetch it (update tables from
+/// source design §4); null where they don't bind, the reason then among <c>problems</c>.</remarks>
 public sealed record SourceConfirmationView(
     string Path, string? Url, string? Host, string? Target, string ChangedBy, bool ByOther, SourceSiteView? Site, IReadOnlyList<string> Problems, string Version,
-    bool Confirmed);
+    bool Confirmed, string? Bound = null);
+
+/// <summary>A named source as the table's picker lists it, as <c>curl ls</c> does: its <c>path</c>, the <c>host</c> it
+/// fetches from (none without a URL the server would fetch), its <c>format</c> hint, its <c>problems</c>,
+/// and the <c>filter</c> it runs as its note names it (import filters spec §5.4).</summary>
+public sealed record FetchSourceListed(string Path, string? Host, string? Format, IReadOnlyList<string> Problems, string? Filter = null);
+
+/// <summary>A parameter of a filter, for the source dialog's fields (import filters spec §5.4): its <c>type</c> as the
+/// queries' schema names it, its <c>default</c> as text, and the <c>options</c>, <c>min</c> and <c>max</c> it allows.</summary>
+public sealed record FilterParamView(
+    string Name, string Type, bool Required, string? Default, string? Description, IReadOnlyList<string> Options, double? Min, double? Max);
+
+/// <summary>A filter the source dialog offers: a built-in's <c>name</c>, or a vault filter's path as <c>name</c> with
+/// <c>builtin</c> false; what its header says, and its <c>problems</c> (empty when it can run).</summary>
+public sealed record FilterListedView(string Name, bool Builtin, string? Description, IReadOnlyList<FilterParamView> Params, IReadOnlyList<string> Problems);
+
+/// <summary>A fetch of a source for a table (update tables from source design §4): the source's <c>path</c>, the
+/// <c>version</c> the person saw, and the table's parameter values as <c>name=value</c>.</summary>
+public sealed record SourceFetchRequest(string Path, string Version, IReadOnlyList<string>? Params = null);
 
 /// <summary>The version of the source she saw (<see cref="SourceConfirmationView.Version"/>).</summary>
 public sealed record SourceConfirmRequest(string Path, string Version);
@@ -83,7 +104,15 @@ public static class FetchSitesApi
         sites.MapGet("/fetch-sources", SourceAsync).Errors(400, 401, 403, 404);
         // A confirmation spends her keys on another member's URL: as a site, it wants the password window.
         sites.MapPost("/fetch-sources/confirm", ConfirmAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403, 404, 409);
+        sites.MapGet("/fetch-sources/list", ListSourcesAsync).Errors(400, 401, 403, 404);
+        sites.MapGet("/filters", ListFiltersAsync).Errors(400, 401, 403, 404);
+        sites.MapPost("/fetch-sources/fetch", FetchSourceAsync)
+            .Produces(StatusCodes.Status200OK, typeof(byte[]), "application/octet-stream")
+            .Errors(400, 401, 403, 404, 409, 429, 502);
     }
+
+    /// <summary>The header that carries the content type the site declared, on a source's body.</summary>
+    public const string ContentTypeHeader = "Kumbu-Content-Type";
 
     /// <summary>The ids of her keys and connections that cover only vaults her session hides (discreet design, Decision 9):
     /// what they fetched without a vault isn't shown or counted while hidden.</summary>
@@ -98,7 +127,8 @@ public static class FetchSitesApi
 
     /// <summary>The source at <c>path</c> as she would confirm it, read as her session reads notes.</summary>
     private static async Task<Ok<SourceConfirmationView>> SourceAsync(
-        string path, INoteStore notes, IWriterLabels labels, [Microsoft.AspNetCore.Mvc.FromServices] IFetcher fetcher, RequestCaller caller, SourceConfirmations confirmations, CancellationToken ct)
+        string path, INoteStore notes, IWriterLabels labels, [Microsoft.AspNetCore.Mvc.FromServices] IFetcher fetcher, RequestCaller caller, SourceConfirmations confirmations,
+        CancellationToken ct, [Microsoft.AspNetCore.Mvc.FromQuery] string[]? param = null)
     {
         var (source, note) = await FindAsync(path, notes, ct);
         var byOther = (await new WriterMarks(notes, labels).ByOthersAsync([source.Path], ct)).Count > 0;
@@ -107,10 +137,12 @@ public static class FetchSitesApi
         var host = shape is { Scheme: "https", UserInfo: "" } ? shape.IsDefaultPort ? shape.IdnHost : $"{shape.IdnHost}:{shape.Port}" : null;
         // Without a host the server fetches nothing, so the card names no site and no key that would be sent.
         var site = host is null ? null : await fetcher.SiteAsync(shape!, ct);
+        var (bound, bindProblem) = source.Source.Problems.Count > 0 ? (null, null) : Bind(source, param ?? []);
         return TypedResults.Ok(new SourceConfirmationView(
             source.Path.Value, source.Source.Url, host, source.Source.Target, changedBy, byOther,
             site is null ? null : new SourceSiteView(site.Label, site.Hosts, site.Prefixes, [.. site.Headers.Select(h => new FetchHeaderView("", h.Name, h.Prefix, h.LastFour))], site.AnyHost),
-            source.Source.Problems, source.Digest, await confirmations.IsConfirmedAsync(caller.User!.Id, source.Digest, ct)));
+            [.. source.Source.Problems, .. bindProblem is null ? [] : new[] { bindProblem }], source.Digest,
+            await confirmations.IsConfirmedAsync(caller.User!.Id, source.Digest, ct), bound?.AbsoluteUri));
     }
 
     /// <summary>Confirms the version she saw; 409 when the source changed since, so she looks again.</summary>
@@ -120,6 +152,149 @@ public static class FetchSitesApi
         if (source.Digest != body.Version) throw new ApiException(StatusCodes.Status409Conflict, "This source changed while you looked at it; look at it again.");
         await confirmations.ConfirmAsync(caller.User!.Id, source.Digest, ct);
         return TypedResults.NoContent();
+    }
+
+    /// <summary>The named sources of a vault, for the picker of a table's source.</summary>
+    private static async Task<Ok<IReadOnlyList<FetchSourceListed>>> ListSourcesAsync(string vault, INoteStore notes, CancellationToken ct)
+    {
+        if (!VaultPath.TryParse("/" + vault, out var scope) || scope.Vault is null || scope.Vault != vault) throw ApiErrors.BadRequest("Give the vault's name.");
+        var listed = await new Sources(notes).ListAsync(scope, ct);
+        return TypedResults.Ok<IReadOnlyList<FetchSourceListed>>([.. listed.Select(s => new FetchSourceListed(
+            s.Path.Value, CurlCommand.Shape(s.Source) is { Scheme: "https", UserInfo: "" } u ? u.Authority : null, s.Source.Format, s.Source.Problems, s.Source.Filter))]);
+    }
+
+    /// <summary>
+    /// The filters a source of the vault may name (import filters spec §5.4): the built-ins, then the vault's own. 404 where
+    /// the server runs no filters, so the dialog offers none.
+    /// </summary>
+    private static async Task<Ok<IReadOnlyList<FilterListedView>>> ListFiltersAsync(string vault, INoteStore notes, HttpContext http, CancellationToken ct)
+    {
+        if (http.RequestServices.GetService<IFilterRunner>() is null) throw ApiErrors.NotFound("Filters are switched off on this server.");
+        if (!VaultPath.TryParse("/" + vault, out var scope) || scope.Vault is null || scope.Vault != vault) throw ApiErrors.BadRequest("Give the vault's name.");
+        var listed = await new Kumbu.Core.Filters.Filters(notes, "filter").ListAsync(scope, ct);
+        return TypedResults.Ok<IReadOnlyList<FilterListedView>>([.. listed.Select(f => new FilterListedView(
+            f.Name, f.IsBuiltin, f.Script.Description,
+            [.. f.Script.Params.Select(p => new FilterParamView(
+                p.Name, Kumbu.Core.Queries.Query.Name(p.Type), p.Required, p.Default is null ? null : Kumbu.Core.Queries.Evaluator.Display(p.Default),
+                p.Description, p.Options, p.Min, p.Max))],
+            f.Script.Problems))]);
+    }
+
+    /// <summary>
+    /// A source's body for a table (update tables from source design §4): the version she saw, confirmed where another
+    /// user last wrote it (D5, now for her session too), its parameters bound, then fetched as <c>curl</c> fetches it, logged
+    /// in the source's vault with no target. The source's import filter, if it names one, runs on the bytes before they go to
+    /// her browser (import filters spec §5.3); otherwise they go untouched.
+    /// </summary>
+    private static async Task<IResult> FetchSourceAsync(
+        SourceFetchRequest body, INoteStore notes, IWriterLabels labels, [Microsoft.AspNetCore.Mvc.FromServices] IFetcher? fetcher, RequestCaller caller,
+        SourceConfirmations confirmations, HttpContext http, CancellationToken ct)
+    {
+        var (source, _) = await FindAsync(body.Path, notes, ct);
+        // Registered only where the operator switched filters on (KUMBU_FILTERS).
+        var filterRunner = http.RequestServices.GetService<IFilterRunner>();
+        if (source.Digest != body.Version) throw new ApiException(StatusCodes.Status409Conflict, "This source changed since you looked at it; look at it again.");
+        var byOther = (await new WriterMarks(notes, labels).ByOthersAsync([source.Path], ct)).Count > 0;
+        if (byOther && !await confirmations.IsConfirmedAsync(caller.User!.Id, source.Digest, ct))
+        {
+            throw new ApiException(StatusCodes.Status409Conflict, $"{source.Path.Value} was last changed by another user; look at it and confirm it before it runs with your sites and keys.", code: "unconfirmed");
+        }
+
+        if (source.Source.Problems.Count > 0) throw ApiErrors.BadRequest($"{source.Path.Value} can't run: {string.Join(" ", source.Source.Problems)}");
+        var (url, problem) = Bind(source, body.Params ?? []);
+        if (url is null) throw ApiErrors.BadRequest(problem!);
+        if (url.OriginalString.Length > FetchRequest.MaxUrl) throw ApiErrors.BadRequest($"A URL is at most {FetchRequest.MaxUrl} characters long.");
+
+        // The source's import filter (import filters spec §5.3), found and its arguments checked before anything is fetched.
+        ListedFilter? filter = null;
+        if (source.Source.Filter is { } filterName && filterName != "none")
+        {
+            if (filterRunner is null) throw ApiErrors.BadRequest($"{source.Path.Value} names the filter {filterName}, and filters are switched off on this server.");
+            var (found, error) = await new Kumbu.Core.Filters.Filters(notes, "filter").FindAsync(filterName, ct);
+            if (found is null) throw ApiErrors.BadRequest(Sentence(error!.Output));
+            try
+            {
+                found.Script.Bind(source.Source.FilterArgs);
+            }
+            catch (Kumbu.Core.Queries.QueryError e)
+            {
+                throw ApiErrors.BadRequest($"{source.Path.Value}: its filter {found.Name} can't run: {e.Message}");
+            }
+
+            filter = found;
+        }
+
+        // Without curl on the server there is no fetcher, and the switch's filter has answered 404 before this runs.
+        var fetched = await fetcher!.FetchAsync(new FetchRequest(url, source.Path, null, byOther ? source.Digest : null), ct);
+        if (fetched.Refusal is { } refusal)
+        {
+            throw new ApiException(refusal switch
+            {
+                FetchRefusals.NotAllowed or FetchRefusals.NotPermitted or FetchRefusals.NotConfirmed => StatusCodes.Status403Forbidden,
+                FetchRefusals.RateLimited => StatusCodes.Status429TooManyRequests,
+                FetchRefusals.SwitchedOff => StatusCodes.Status404NotFound,
+                _ => StatusCodes.Status502BadGateway,
+            }, Sentence(fetched.Message ?? refusal), code: refusal);
+        }
+
+        // Never the body: a key an API echoes back in its error stays out of the page.
+        if (!fetched.IsSuccess) throw new ApiException(StatusCodes.Status502BadGateway, $"{url.Host} answered {fetched.Status}{(fetched.Reason is { Length: > 0 } r ? " " + r : "")}.");
+        if (filter is not null)
+        {
+            // The page sees the data anyway, so a failure may quote it; only its first line, the sentence.
+            var (output, failure) = await FilterRun.RunAsync("filter", filterRunner!, filter, source.Source.FilterArgs, fetched.Body, quote: true, ct);
+            if (failure is not null)
+            {
+                var sentence = Sentence(failure.Output.Split('\n')[0]);
+                throw failure.Kind == ShellErrorKind.Unavailable ? new ApiException(StatusCodes.Status503ServiceUnavailable, sentence) : new ApiException(StatusCodes.Status422UnprocessableEntity, sentence);
+            }
+
+            // The filter's output hint says what it made; without one, the site's type stays.
+            var made = filter.Script.Output?.Trim().ToLowerInvariant() switch
+            {
+                "csv" => "text/csv",
+                "tsv" => "text/tab-separated-values",
+                "json" => "application/json",
+                "text" => "text/plain",
+                _ => fetched.ContentType,
+            };
+            if (made is not null && IsPrintable(made)) http.Response.Headers[ContentTypeHeader] = made;
+            return TypedResults.Bytes(output!, "application/octet-stream");
+        }
+
+        if (fetched.ContentType is { } type && IsPrintable(type)) http.Response.Headers[ContentTypeHeader] = type;
+        return TypedResults.Bytes(fetched.Body.ToArray(), "application/octet-stream");
+    }
+
+    /// <summary>The fetcher's or a filter's sentence for the page: without <c>curl:</c> or <c>filter:</c>, which name the command an agent typed.</summary>
+    private static string Sentence(string message)
+    {
+        var text = message.StartsWith("curl: ", StringComparison.Ordinal) ? message["curl: ".Length..]
+            : message.StartsWith("filter: ", StringComparison.Ordinal) ? message["filter: ".Length..] : message;
+        return text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+    }
+
+    private static bool IsPrintable(string value) => value.Length <= 256 && value.All(c => c is >= ' ' and <= '~');
+
+    /// <summary>A source's URL with <c>name=value</c> parameters bound, as <c>curl --param</c> binds them; else why not.</summary>
+    private static (Uri? Url, string? Problem) Bind(ListedSource source, IReadOnlyList<string> pairs)
+    {
+        var arguments = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        foreach (var pair in pairs)
+        {
+            var eq = pair.IndexOf('=');
+            if (eq <= 0) return (null, $"Give a parameter as name=value, not '{pair}'.");
+            arguments[pair[..eq]] = [.. arguments.GetValueOrDefault(pair[..eq]) ?? [], pair[(eq + 1)..]];
+        }
+
+        try
+        {
+            return (source.Source.Bind(arguments), null);
+        }
+        catch (Kumbu.Core.Queries.QueryError e)
+        {
+            return (null, e.Message);
+        }
     }
 
     private static async Task<(ListedSource Source, StoredNote Note)> FindAsync(string path, INoteStore notes, CancellationToken ct)

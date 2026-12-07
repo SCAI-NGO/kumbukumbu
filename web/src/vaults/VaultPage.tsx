@@ -3,13 +3,14 @@
 // app's overview and in Settings › Vaults alike.
 import { useQuery } from "@tanstack/react-query";
 import { mirrors } from "eidolon-core/store/choice";
-import { ChevronLeft, HardDrive, KeyRound, Plug } from "lucide-react";
+import { ChevronLeft, HardDrive, KeyRound, Plug, SmilePlus } from "lucide-react";
 import { useEffect, useId, useReducer, useState, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { WriteActivity } from "../activity/ActivityPage";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
+import { useSetVaultIcon, useVaultIcon } from "../api/vaultIcons";
 import { ownerLabel, useEmbeddingProviders, useVaults, type VaultView } from "../api/notes";
 import { agentAccess } from "../api/paths";
 import { storageText } from "../api/storage";
@@ -17,6 +18,7 @@ import { dangerButtonClass, dangerGhostButtonClass, FormError, primaryButtonClas
 import type { DataItem } from "../components/list/items";
 import ListView from "../components/list/ListView";
 import { goneVault, useDiscreet } from "../discreet/state";
+import EmojiPicker from "../emoji/EmojiPicker";
 import { formatLocale, i18n } from "../i18n/i18n";
 import { useOfflineCopy } from "../offline/copy";
 import { chooseOffline } from "../offline/engines";
@@ -34,10 +36,41 @@ import { canChangeModel, modelLabel, VaultModelDialog } from "../shell/Embedding
 import { LeaveVaultDialog } from "../shell/MemberPanel";
 import { useOpenVault, vaultPageUrl, type VaultTab } from "./open";
 import RekeyVaultDialog from "./RekeyVaultDialog";
-import { peopleText, useOnDevice, useVaultBytes } from "./VaultsList";
+import { peopleText, queuedOf, useOnDevice, useVaultBytes } from "./VaultsList";
 
 const notesText = (n: number) => i18n.t("vaults.page.notes", { count: n, n: n.toLocaleString(formatLocale()) });
 /** The page's accent action at its own width. */
+/** Her icon for the vault, which opens the picker to change or remove it (vault icons design §2.4); without one, a sign to add it. */
+function IconButton({ vault }: { vault: string }) {
+  const { t } = useTranslation();
+  const icon = useVaultIcon(vault);
+  const setIcon = useSetVaultIcon();
+  const [picking, setPicking] = useState(false);
+  const offline = useOffline();
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={t("commands.vault.icon")}
+        title={t("commands.vault.icon")}
+        disabled={offline}
+        onClick={() => setPicking(true)}
+        className="flex size-12 flex-none items-center justify-center rounded-[12px] border border-line bg-surface text-[1.75rem] leading-none text-muted hover:bg-surface-2 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        {icon ?? <SmilePlus size={22} strokeWidth={1.8} aria-hidden />}
+      </button>
+      {picking && (
+        <EmojiPicker
+          title={t("emoji.vaultIcon", { vault })}
+          onPick={(next) => setIcon.mutate({ vault, icon: next })}
+          onRemove={icon ? () => setIcon.mutate({ vault, icon: null }) : undefined}
+          onClose={() => setPicking(false)}
+        />
+      )}
+    </>
+  );
+}
+
 const actionClass = primaryButtonClass.replace("min-h-12 w-full", "inline-flex min-h-11 flex-none items-center");
 
 /** "3 notes · 2 MB · shared with 2 people", or a shared vault's owner. */
@@ -89,6 +122,7 @@ export default function VaultPage() {
           {t("vaults.page.back")}
         </Link>
         <div className="flex min-w-0 basis-full flex-wrap items-center gap-x-4 gap-y-2">
+          <IconButton vault={vault.name} />
           <div className="min-w-0 flex-1">
             <h2 className="text-[1.375rem] font-bold break-words text-text">{vault.name}</h2>
             <p className="text-[0.875rem] text-muted">{summaryOf(vault, bytesOf(vault))}</p>
@@ -201,12 +235,18 @@ function SearchTab({ vault }: { vault: VaultView }) {
   const [changing, setChanging] = useState(false);
   if (!vault.embeddings) return <p className="text-text-body">{t("vaults.page.searchOff", { vault: vault.name })}</p>;
   const changeable = canChangeModel(vault, providers.data);
+  const queued = queuedOf(vault);
   return (
     <>
       <div className="flex flex-wrap items-center gap-3 rounded-[12px] border border-line p-4">
         <div className="min-w-0 flex-1 basis-48">
           <h3 className="font-medium text-text">{t("vaults.page.model")}</h3>
           <p className="text-[0.875rem] text-text-body">{modelLabel(vault.embeddings, providers.data)}</p>
+          {queued > 0 && (
+            <p role="status" className="text-[0.875rem] text-muted">
+              {t("vaults.page.embedding", { count: queued, n: queued.toLocaleString(formatLocale()) })}
+            </p>
+          )}
         </div>
         {changeable && (
           <button type="button" onClick={() => setChanging(true)} className={secondaryButtonClass}>

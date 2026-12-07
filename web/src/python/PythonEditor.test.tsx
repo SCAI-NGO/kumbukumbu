@@ -142,7 +142,7 @@ describe("the python block editor", () => {
     await userEvent.keyboard("{Control>}m{/Control}");
     expect(code).toHaveFocus();
     await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
-    expect(screen.getByRole("link", { name: "Tell us what you need" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Run" })).toHaveFocus();
     code.focus();
     await userEvent.keyboard("{Tab}");
     expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();

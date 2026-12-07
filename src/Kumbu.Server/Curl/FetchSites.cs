@@ -53,8 +53,21 @@ public sealed record HeaderInput(string? Id, string Name, string Prefix, string?
 /// she lets her agents fetch from any public site, only where the server offers it.</summary>
 public sealed record FetchSitesState(IReadOnlyList<Site> Sites, bool Unopenable, bool AnyHost, bool Locked = false);
 
-/// <summary>A site that breaks a rule of §3.1: the message says which, and never holds a header's value.</summary>
-public sealed class InvalidSiteException(string message) : Exception(message);
+/// <summary>A site that breaks a rule of §3.1: the message says which, and never holds a header's value; <see cref="Code"/>
+/// the field it is about, for the settings to mark it, never told by the sentence's wording (#452's review).</summary>
+public sealed class InvalidSiteException(string message, string? code = null) : Exception(message)
+{
+    /// <summary>The hosts are refused.</summary>
+    public const string Hosts = "hosts";
+
+    /// <summary>The path prefixes are refused.</summary>
+    public const string Prefixes = "prefixes";
+
+    /// <summary>Kept values would go to a new host: every kept header's value is asked for again.</summary>
+    public const string ValuesAgain = "values-again";
+
+    public string? Code { get; } = code;
+}
 
 /// <summary>Two changes to a person's sites at once kept crossing: 409, try again.</summary>
 public sealed class FetchSitesConflictException() : Exception("Your sites changed elsewhere at the same moment; try again.");
@@ -198,10 +211,10 @@ public sealed class FetchSites(IMongoDatabase db, CurlKey key, IOptions<KumbuOpt
     public static SiteInput Normalise(SiteInput input)
     {
         var hosts = input.Hosts.Select(NormaliseHost).Distinct(StringComparer.Ordinal).ToList();
-        if (hosts.Count == 0) throw new InvalidSiteException("A site needs at least one host.");
-        if (hosts.Count > MaxHosts) throw new InvalidSiteException($"A site has at most {MaxHosts} hosts.");
+        if (hosts.Count == 0) throw new InvalidSiteException("A site needs at least one host.", InvalidSiteException.Hosts);
+        if (hosts.Count > MaxHosts) throw new InvalidSiteException($"A site has at most {MaxHosts} hosts.", InvalidSiteException.Hosts);
         var prefixes = input.Prefixes.Select(NormalisePrefix).Distinct(StringComparer.Ordinal).ToList();
-        if (prefixes.Count > MaxPrefixes) throw new InvalidSiteException($"A site has at most {MaxPrefixes} path prefixes.");
+        if (prefixes.Count > MaxPrefixes) throw new InvalidSiteException($"A site has at most {MaxPrefixes} path prefixes.", InvalidSiteException.Prefixes);
         var headers = input.Headers.Select(NormaliseHeader).ToList();
         if (headers.Count > MaxHeaders) throw new InvalidSiteException($"A site sends at most {MaxHeaders} headers.");
         if (headers.GroupBy(h => h.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice)
@@ -219,7 +232,7 @@ public sealed class FetchSites(IMongoDatabase db, CurlKey key, IOptions<KumbuOpt
         // What was typed is echoed only when it looks like a host: a token pasted into the wrong field never comes back.
         var shown = text.Length is > 0 and <= 253 && text.All(c => char.IsLetterOrDigit(c) || c is '.' or '-' or '*' or ':') ? $"'{text}' isn't" : "That isn't";
         var refused = new InvalidSiteException(
-            $"{shown} a host this can fetch from: a name such as grafana.example.com, or *.example.com for its subdomains, optionally with :port; no address, no path.");
+            $"{shown} a host this can fetch from: a name such as grafana.example.com, or *.example.com for its subdomains, optionally with :port; no address, no path.", InvalidSiteException.Hosts);
         if (text.Contains('[', StringComparison.Ordinal) || text.Count(c => c == ':') > 1) throw refused;
         var port = 443;
         if (text.LastIndexOf(':') is var colon and >= 0)
@@ -260,7 +273,7 @@ public sealed class FetchSites(IMongoDatabase db, CurlKey key, IOptions<KumbuOpt
         var prefix = given.Trim();
         if (!prefix.StartsWith('/') || prefix.Length > MaxPrefixLength || prefix.Any(c => c is < '!' or > '~' or '?' or '#')
             || prefix.Split('/').Any(s => s is "." or ".."))
-            throw new InvalidSiteException("That isn't a path prefix: it starts with /, such as /api/v1/, without spaces, ? or #.");
+            throw new InvalidSiteException("That isn't a path prefix: it starts with /, such as /api/v1/, without spaces, ? or #.", InvalidSiteException.Prefixes);
         return prefix;
     }
 
@@ -293,7 +306,7 @@ public sealed class FetchSites(IMongoDatabase db, CurlKey key, IOptions<KumbuOpt
         {
             throw new InvalidSiteException(again.Count == 1
                 ? $"Enter the value of {again[0]} again to send it to a new host."
-                : $"Enter the values of {string.Join(", ", again[..^1])} and {again[^1]} again to send them to a new host.");
+                : $"Enter the values of {string.Join(", ", again[..^1])} and {again[^1]} again to send them to a new host.", InvalidSiteException.ValuesAgain);
         }
 
         var headers = given.Headers.Select(h =>
@@ -310,7 +323,7 @@ public sealed class FetchSites(IMongoDatabase db, CurlKey key, IOptions<KumbuOpt
     {
         var taken = others.SelectMany(Keys).ToHashSet(StringComparer.Ordinal);
         if (Keys(site).FirstOrDefault(taken.Contains) is { } clash)
-            throw new InvalidSiteException($"{clash} is already in another of your sites.");
+            throw new InvalidSiteException($"{clash} is already in another of your sites.", InvalidSiteException.Hosts);
 
         static IEnumerable<string> Keys(Site s) => s.Hosts.SelectMany(h => s.Prefixes.Count == 0 ? [h] : s.Prefixes.Select(p => h + p));
     }

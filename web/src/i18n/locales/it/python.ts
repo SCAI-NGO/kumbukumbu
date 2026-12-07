@@ -20,7 +20,6 @@ export default {
     stop: "Ferma",
     run: "Esegui",
     restart: "Riavvia",
-    preview: "<strong>Anteprima.</strong> Python gira nel tuo browser. <feedback>Dicci di cosa hai bisogno</feedback>",
     waitingBefore: "In attesa del blocco precedente…",
     loadingOnce: "Caricamento di Python (30 MB, una volta sola)…",
     runningFor: "In esecuzione… {{seconds}} s",

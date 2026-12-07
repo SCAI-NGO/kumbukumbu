@@ -35,6 +35,9 @@ export default {
     size: "Größe",
     device: "Auf diesem Gerät",
     shared: "Geteilt",
+    search: "Suche",
+    embedding_one: "Wird eingebettet: noch {{n}} Notiz",
+    embedding_other: "Wird eingebettet: noch {{n}} Notizen",
     storageWhy:
       "Deine Vaults zählen samt Verlauf, Papierkorb und Dateien. Vaults, die du teilst, zählen bei dir, egal wer darin schreibt. Mit dir geteilte Vaults zählen bei ihrem Besitzer.",
     usedNoLimit: "{{used}} belegt · kein Limit",
@@ -83,6 +86,8 @@ export default {
     giveAccess: "Einem Agenten Zugang geben…",
     searchOff: "Die Suche nach Bedeutung ist auf diesem Server aus: {{vault}} wird über Wörter gefunden.",
     model: "Modell",
+    embedding_one: "Wird neu eingebettet: noch {{n}} Notiz. Bis dahin wird sie über ihre Wörter gefunden.",
+    embedding_other: "Wird neu eingebettet: noch {{n}} Notizen. Bis dahin werden sie über ihre Wörter gefunden.",
     change: "Ändern…",
     builtInOnly: "Dieser Server bietet nur sein eingebautes Modell.",
     copyOff: "„Meine Notizen auf diesem Gerät behalten“ ist hier aus. Schalte es unter <page>Dieses Gerät</page> ein und behalte dann {{vault}} hier.",

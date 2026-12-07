@@ -5,7 +5,8 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { useFavourites } from "../api/favourites";
-import { ownerLabel, useVaults, type VaultView } from "../api/notes";
+import { useVaultIcons } from "../api/vaultIcons";
+import { ownerLabel, useEmbeddingProviders, useVaults, type VaultView } from "../api/notes";
 import { storageText, useAccountStorage } from "../api/storage";
 import { FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import type { DataItem } from "../components/list/items";
@@ -14,6 +15,7 @@ import PinDialog from "../discreet/PinDialog";
 import { useOfflineCopy } from "../offline/copy";
 import { useOffline } from "../offline/mode";
 import { onDevice, onDeviceText, type OnDevice } from "../offline/onDevice";
+import { modelLabel } from "../shell/EmbeddingsDialog";
 import NewVaultDialog from "../shell/NewVaultDialog";
 import { formatLocale, i18n } from "../i18n/i18n";
 import { useEditor } from "../state/editor";
@@ -21,6 +23,9 @@ import { useOpenVault, vaultPageUrl } from "./open";
 
 /** "3 people": whom a vault is shared with. */
 export const peopleText = (n: number) => i18n.t("vaults.list.people", { count: n, n: n.toLocaleString(formatLocale()) });
+
+/** How many of a vault's notes wait to be embedded by its model, while any do: after a switch, it is embedded anew. */
+export const queuedOf = (v: Pick<VaultView, "queued">) => Number(v.queued ?? 0);
 
 /** What a vault takes, as the storage figure counts it; only her own vaults have one. */
 export const useVaultBytes = () => {
@@ -59,6 +64,7 @@ const newButtonClass = primaryButtonClass.replace("min-h-12 w-full", "min-h-11 f
 export default function VaultsList({ level = 2 }: { level?: 1 | 2 }) {
   const { t } = useTranslation();
   const vaults = useVaults();
+  const providers = useEmbeddingProviders();
   const { storage, bytesOf } = useVaultBytes();
   const active = useEditor((s) => s.activeVault);
   const openVault = useOpenVault();
@@ -72,6 +78,7 @@ export default function VaultsList({ level = 2 }: { level?: 1 | 2 }) {
   // Her favourites first, in the order she added them; then her own, then those shared with her, each kind in the
   // server's order.
   const favourites = useFavourites();
+  const icons = useVaultIcons();
   const starred = favourites.list.flatMap((f) => (f.kind === "vault" ? listed.filter((v) => v.name === f.vault) : []));
   const rest = listed.filter((v) => !starred.includes(v));
   const ordered = [...starred, ...rest.filter((v) => v.owner == null), ...rest.filter((v) => v.owner != null)];
@@ -106,6 +113,11 @@ export default function VaultsList({ level = 2 }: { level?: 1 | 2 }) {
                   <span className="sr-only">{t("vaults.list.favourite")}</span>
                 </>
               )}
+              {icons[r.title] && (
+                <span aria-hidden data-vault-icon className="flex-none text-[1.125rem] leading-none">
+                  {icons[r.title]}
+                </span>
+              )}
               <span className="truncate text-text">{r.title}</span>
               {r.title === active && <span className="flex-none rounded-full bg-raised px-2 py-0.5 text-[0.75rem] text-text-body">{t("vaults.list.openNow")}</span>}
             </span>
@@ -129,6 +141,24 @@ export default function VaultsList({ level = 2 }: { level?: 1 | 2 }) {
             <span className="whitespace-nowrap">{storageText(r.bytes)}</span>
           </span>
         ),
+    },
+    {
+      key: "search",
+      label: t("vaults.list.search"),
+      render: (r) => {
+        if (!r.vault.embeddings || r.vault.pending) return null;
+        const queued = queuedOf(r.vault);
+        return (
+          <span className="flex min-w-0 flex-col">
+            <span className="whitespace-nowrap text-text-body">{modelLabel(r.vault.embeddings, providers.data)}</span>
+            {queued > 0 && (
+              <span data-embedding className="whitespace-nowrap text-[0.8125rem] text-muted">
+                {t("vaults.list.embedding", { count: queued, n: queued.toLocaleString(formatLocale()) })}
+              </span>
+            )}
+          </span>
+        );
+      },
     },
     { key: "device", label: t("vaults.list.device"), render: (r) => <span className="whitespace-nowrap text-text-body">{r.device}</span> },
     {

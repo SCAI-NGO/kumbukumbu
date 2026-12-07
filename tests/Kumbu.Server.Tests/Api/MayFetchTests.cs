@@ -119,7 +119,7 @@ public sealed class MayFetchTests(KumbuAppFactory app) : IAsyncDisposable
         var (isError, text) = await user.ShAsync(Health, key);
 
         Assert.True(isError);
-        Assert.Equal($"This app may not fetch from the web. Allow it: https://kumbu.test/settings/access/keys#key-{id}", text);
+        Assert.Equal($"This app may not fetch from the web. Allow it to fetch from grafana.example.com: https://kumbu.test/settings/fetching?app=key-{id}&add=grafana.example.com&path=%2Fapi%2F", text);
     }
 
     [Fact]
@@ -203,7 +203,7 @@ public sealed class MayFetchTests(KumbuAppFactory app) : IAsyncDisposable
 
         Assert.False((await RowAsync(user, "/api/connections", id))["mayFetch"]!.GetValue<bool>());
         Assert.Equal(
-            $"This app may not fetch from the web. Allow it: https://kumbu.test/settings/access/apps#app-{id}", await ConnectionShAsync(api, id, token, Health));
+            $"This app may not fetch from the web. Allow it to fetch from grafana.example.com: https://kumbu.test/settings/fetching?app=app-{id}&add=grafana.example.com&path=%2Fapi%2F", await ConnectionShAsync(api, id, token, Health));
 
         using (var on = await SwitchAsync(user, $"/api/connections/{id}/fetch", true)) Assert.Equal(HttpStatusCode.NoContent, on.StatusCode);
         Assert.True((await RowAsync(user, "/api/connections", id))["mayFetch"]!.GetValue<bool>());

@@ -7,6 +7,7 @@ import { api, call, HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
 import { solve } from "../api/proofOfWork";
 import { AuthScreen, FormError, labelClass, primaryButtonClass, TextField } from "../components/form";
+import LegalLinks from "../legal/LegalLinks";
 
 const MAX_NAME = 100;
 const MAX_EMAIL = 254;
@@ -126,6 +127,7 @@ export default function RequestAccess() {
       <Link to="/signin" className={backLinkClass}>
         {t("routes.requestAccess.back")}
       </Link>
+      <LegalLinks />
     </AuthScreen>
   );
 }

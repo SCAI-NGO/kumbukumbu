@@ -31,10 +31,11 @@ public sealed record UserView(string Id, string Username, string Display, string
 /// and until when (null: until it ends or hides them); never revealed in the sign-in's answer. <c>skillsNotice</c>: the
 /// vault or alias renamed to make room for the vault Skills, until she dismisses it (<c>DELETE
 /// /api/account/skills-notice</c>); null when there is none. <c>curlEnabled</c>: whether this server fetches from the web
-/// (<c>Kumbu:Curl:Enabled</c>); off, the web app hides "May fetch from the web".</summary>
+/// (<c>Kumbu:Curl:Enabled</c>); off, the web app hides "May fetch from the web". <c>filtersEnabled</c>: whether it runs
+/// import filters (<c>Kumbu:Filters:Enabled</c>); off, the source dialog offers none.</summary>
 public sealed record SessionView(
     UserView User, DateTime? PreviousSignInAt, bool PasswordWindowOpen, bool PublishEnabled, bool PythonEnabled, bool StorageLimited, long MaxFileBytes,
-    DiscreetView Discreet, SkillsNoticeView? SkillsNotice = null, bool CurlEnabled = false);
+    DiscreetView Discreet, SkillsNoticeView? SkillsNotice = null, bool CurlEnabled = false, bool FiltersEnabled = false);
 
 /// <summary><c>renamed</c>: the name the vault (or, with <c>alias</c>, the vault shared with her) has now.</summary>
 public sealed record SkillsNoticeView(string Renamed, bool Alias)
@@ -314,7 +315,7 @@ public static class AccountApi
 
         return TypedResults.Ok(new SessionView(
             UserView.From(user), user.PreviousSignInAt, PasswordWindowOpen: true, options.Value.Publish.Enabled, options.Value.Python.Enabled, await quota.LimitedAsync(user.Id, ct),
-            options.Value.Vaults.MaxFileBytes, DiscreetView.Hidden, notice, options.Value.Curl.Enabled));
+            options.Value.Vaults.MaxFileBytes, DiscreetView.Hidden, notice, options.Value.Curl.Enabled, options.Value.Filters.Enabled));
     }
 
     private static async Task<Ok<InvitationPeekView>> PeekInvitationAsync(
@@ -386,7 +387,7 @@ public static class AccountApi
         return TypedResults.Ok(new SessionView(
             UserView.From(caller.User!), caller.User!.PreviousSignInAt, caller.PasswordWindowOpen, options.Value.Publish.Enabled, options.Value.Python.Enabled,
             await quota.LimitedAsync(caller.User.Id, ct), options.Value.Vaults.MaxFileBytes, DiscreetView.Of(caller.Discreet),
-            await SkillsNoticeAsync(caller, skills, ct), options.Value.Curl.Enabled));
+            await SkillsNoticeAsync(caller, skills, ct), options.Value.Curl.Enabled, options.Value.Filters.Enabled));
     }
 
     /// <summary>The notice of the vault Skills as the session may show it (<see cref="ShownAsync"/>).</summary>

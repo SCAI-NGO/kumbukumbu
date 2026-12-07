@@ -18,6 +18,7 @@ export default {
     blame: "Qui a écrit quoi",
     "run-python": "Exécuter tous les blocs Python",
     present: "Lancer la présentation…",
+    print: "Imprimer ou enregistrer en PDF…",
     "copy-wiki-link": "Copier le lien wiki",
     "copy-markdown-link": "Copier le lien Markdown",
     "copy-published-link": "Copier le lien publié",
@@ -67,5 +68,6 @@ export default {
     leave: "Quitter ce coffre…",
     favourite: "Ajouter aux favoris",
     unfavourite: "Retirer des favoris",
+    icon: "Icône…",
   },
 } satisfies Messages<typeof en>;

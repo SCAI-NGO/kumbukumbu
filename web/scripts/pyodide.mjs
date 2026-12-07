@@ -10,6 +10,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const roots = ["numpy", "pandas", "matplotlib"];
+// The server's import filters (import filters spec §7): no plotting, scipy for signal work. `node scripts/pyodide.mjs --server <folder>`.
+const serverRoots = ["numpy", "pandas", "scipy"];
 const coreFiles = ["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json"];
 
 /** The names of the packages and everything they depend on, as the lock spells them (lower case). */
@@ -39,9 +41,9 @@ const safeName = /^[\w+-][\w.+-]*$/;
  * list them: the core files hashed from the npm package, the wheels by the lock's digests. The page checks each file
  * against this list before handing it to the Worker, since any page of the origin can write the cache it is kept in.
  */
-export function listing(source, lock) {
+export function listing(source, lock, packages = roots) {
   const core = coreFiles.map((name) => ({ name, sha256: createHash("sha256").update(readFileSync(join(source, name))).digest("hex") }));
-  const wheels = closure(lock, roots)
+  const wheels = closure(lock, packages)
     .sort()
     .map((name) => {
       const { file_name: file, sha256 } = lock.packages[name];
@@ -63,15 +65,15 @@ export function pyodidePackage(web) {
   };
 }
 
-async function build() {
+async function build(server) {
   const web = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const { source, version, lock } = pyodidePackage(web);
-  const target = join(web, "dist/assets", `pyodide-${version}`);
+  const target = server ? resolve(server) : join(web, "dist/assets", `pyodide-${version}`);
   const cache = join(web, ".pyodide-cache", version);
   mkdirSync(target, { recursive: true });
   mkdirSync(cache, { recursive: true });
 
-  const files = listing(source, lock);
+  const files = listing(source, lock, server ? serverRoots : roots);
   for (const file of coreFiles) writeFileSync(join(target, file), readFileSync(join(source, file)));
 
   for (const { name: file, sha256 } of files.filter((f) => f.name.endsWith(".whl"))) {
@@ -102,4 +104,8 @@ async function build() {
   console.log(`pyodide ${version}: ${files.length} files in ${target}`);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await build();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const server = process.argv[2] === "--server" ? process.argv[3] : undefined;
+  if (process.argv[2] === "--server" && !server) throw new Error("--server needs a folder");
+  await build(server);
+}

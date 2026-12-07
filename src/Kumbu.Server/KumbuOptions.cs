@@ -55,6 +55,8 @@ public sealed class KumbuOptions
 
     public PrivacyOptions Privacy { get; set; } = new();
 
+    public LegalOptions Legal { get; set; } = new();
+
     public DeletionsOptions Deletions { get; set; } = new();
 
     public MetricsOptions Metrics { get; set; } = new();
@@ -65,6 +67,8 @@ public sealed class KumbuOptions
     public PythonOptions Python { get; set; } = new();
 
     public CurlOptions Curl { get; set; } = new();
+
+    public FiltersOptions Filters { get; set; } = new();
 
     public DavOptions Dav { get; set; } = new();
 
@@ -193,6 +197,28 @@ public sealed class CurlOptions
     }
 }
 
+/// <summary>Import filters, Python run on the server (import filters spec §7): off by default, as it runs people's code.</summary>
+public sealed class FiltersOptions
+{
+    /// <summary>On (<c>KUMBU_FILTERS=true</c>), <c>curl --filter</c>, <c>filter run</c> and a source's filter run; off, they answer that they are off.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>The most a run may take, loading Python included (<c>KUMBU_FILTERS_SECONDS</c>).</summary>
+    public int Seconds { get; set; } = 60;
+
+    /// <summary>The most memory a run may hold, resident (<c>KUMBU_FILTERS_MEMORY_MB</c>).</summary>
+    public int MemoryMb { get; set; } = 1024;
+
+    /// <summary>Runs at once on the server (<c>KUMBU_FILTERS_SERVER</c>); one per person.</summary>
+    public int Server { get; set; } = 2;
+
+    /// <summary>Deno, which runs Pyodide (<c>KUMBU_FILTERS_DENO</c>); the image carries it here.</summary>
+    public string Deno { get; set; } = "/usr/local/bin/deno";
+
+    /// <summary>Pyodide's files with numpy, pandas and scipy (<c>KUMBU_FILTERS_PYODIDE</c>); the image carries them here.</summary>
+    public string Pyodide { get; set; } = "/app/pyodide";
+}
+
 /// <summary>Python blocks in notes, run in the browser (Python preview design §6.3).</summary>
 public sealed class PythonOptions
 {
@@ -237,6 +263,18 @@ public sealed class PrivacyOptions
     /// <summary>Optional: the deployer's privacy contact (<c>KUMBU_PRIVACY_CONTACT</c>), e.g. <c>privacy@example.org</c>;
     /// unset, the reply leaves a placeholder.</summary>
     public string? Contact { get; set; }
+}
+
+/// <summary>The imprint and the privacy statement (ADR 0092).</summary>
+public sealed class LegalOptions
+{
+    /// <summary><c>KUMBU_LEGAL</c>: on, the sign-in page and the app show them. Off by default: a private instance needs neither,
+    /// and a public one's operator has an imprint to write first.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>The operator's folder (Compose: <c>/legal</c>, from <c>KUMBU_LEGAL_DIR</c>) with <c>imprint.md</c> and, to replace
+    /// the shipped statement, <c>privacy.md</c>; each also as <c>imprint.de.md</c>, <c>privacy.de.md</c> and so on per language.</summary>
+    public string? Path { get; set; }
 }
 
 public sealed class OAuthOptions

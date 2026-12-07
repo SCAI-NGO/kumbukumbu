@@ -125,6 +125,20 @@ public sealed class FetchSitesApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_refusal_names_the_field_it_is_about_by_its_code()
+    {
+        var user = await RestClient.NewAsync(Api());
+
+        using var host = await user.SendAsync(HttpMethod.Post, Route, new { hosts = new[] { "10.0.0.1" } });
+        using var prefix = await user.SendAsync(HttpMethod.Post, Route, new { hosts = new[] { "example.com" }, prefixes = new[] { "api" } });
+        using var header = await user.SendAsync(HttpMethod.Post, Route, new { hosts = new[] { "example.com" }, headers = new[] { new { name = "Cookie", prefix = "", value = "a=b" } } });
+
+        Assert.Equal("hosts", (await RestClient.JsonAsync(host))["code"]!.GetValue<string>());
+        Assert.Equal("prefixes", (await RestClient.JsonAsync(prefix))["code"]!.GetValue<string>());
+        Assert.Null((await RestClient.JsonAsync(header))["code"]);
+    }
+
+    [Fact]
     public async Task Only_a_session_reaches_the_sites()
     {
         var api = Api();

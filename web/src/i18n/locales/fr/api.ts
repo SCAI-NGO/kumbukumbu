@@ -7,6 +7,8 @@ export default {
     passwordRequired: "Cette action nécessite votre mot de passe ; rien n’a été fait.",
     unreachable: "Le serveur est injoignable pour le moment. Réessayez dans un instant.",
     unexpected: "Une erreur s’est produite. Réessayez.",
+    server: "Une erreur s’est produite sur le serveur. Réessayez dans un instant.",
+    fault: "Une erreur s’est produite sur le serveur (erreur {{fault}}). Réessayez ; si cela se reproduit, communiquez ce numéro d’erreur à votre administrateur.",
   },
   storage: {
     free: "Videz la corbeille ou demandez plus d’espace à votre administrateur.",

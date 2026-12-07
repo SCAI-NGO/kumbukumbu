@@ -6,14 +6,18 @@ import { useTranslation } from "react-i18next";
 import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
 import { Link } from "react-router-dom";
 import remarkGfm from "remark-gfm";
-import { useAttachmentUrl, useLinks, useNote } from "../api/notes";
+import { useAttachmentBlob, useAttachmentUrl, useLinks, useNote } from "../api/notes";
+import SvgDrawing from "../reader/SvgDrawing";
 import { fileKindOf, fileUrl, inVault, isAttachment, namesKnownFormat, titleOf, vaultOf, viewUrl, type LightboxState, type NoteAt } from "../api/paths";
 import { BlockFailed, RenderBoundary } from "../components/AppError";
 import { fileKindIcon } from "../components/fileKindIcon";
 import { download } from "../data/exportUrl";
 import { useErrorTextFor } from "../discreet/errorText";
 import { i18n } from "../i18n/i18n";
+import ChartEmbed from "./blocks/ChartEmbed";
+import { remarkChartComments, remarkChartEmbeds } from "./blocks/chartBlock";
 import { rehypeTableFoot, remarkTableFormats } from "./blocks/remarkTableFormats";
+import TableSourceLine from "./blocks/TableSourceLine";
 import { remarkHideBlockIds } from "../reader/blockIds";
 import { drawing } from "../reader/diagramSize";
 import MermaidDiagram from "../reader/MermaidDiagram";
@@ -22,6 +26,7 @@ import { remarkTags } from "../tags/tags";
 import NotePythonBlock from "../python/NotePythonBlock";
 import KeptOutput from "../python/KeptOutput";
 import { remarkPythonOutput } from "../python/remarkPythonOutput";
+import { usePrinting } from "../print/printing";
 import { useDarkScheme } from "../theme/dark";
 import { useNoteHref } from "../shell/openInPane";
 import { useInWindow } from "../windows/context";
@@ -242,7 +247,7 @@ function EmbeddedNote({ path, heading, block }: { path: string; heading: string 
         <span className="truncate">{title}</span>
         <span className="sr-only">{t("note.view.openNote")}</span>
       </Link>
-      {note.isPending && <p className="text-sm text-muted">{t("note.view.loading")}</p>}
+      {note.isPending && <p data-print-pending="" className="text-sm text-muted">{t("note.view.loading")}</p>}
       {note.isError && <p className="text-sm text-muted">{errorFor(note.error)}</p>}
       {note.data && body === null && (
         <p className="text-sm text-muted">{block !== null ? t("note.view.noBlock", { block }) : t("note.view.noHeading", { heading: heading ?? "" })}</p>
@@ -314,7 +319,9 @@ function AttachmentChip({ path, embed = false }: { path: string; embed?: boolean
 function ImageEmbed({ note, path, chip }: { note: string; path: string; chip: ReactNode }) {
   const { attachments } = useContext(NoteContext);
   const inWindow = useInWindow();
-  const [shown, setShown] = useDeviceState(`image:${note}#${path}`, false);
+  const [unfolded, setUnfolded] = useDeviceState(`image:${note}#${path}`, false);
+  // A print shows the picture, folded or not: paper has no arrow to unfold it.
+  const shown = usePrinting((s) => unfolded || s.printing);
   const name = titleOf(path);
   return (
     <>
@@ -324,7 +331,7 @@ function ImageEmbed({ note, path, chip }: { note: string; path: string; chip: Re
           type="button"
           aria-expanded={shown}
           aria-label={`${shown ? "Hide" : "Show"} the image ${name}${shown ? "" : " here"}`}
-          onClick={() => setShown(!shown)}
+          onClick={() => setUnfolded(!unfolded)}
           className="inline-flex size-6 flex-none items-center justify-center rounded-[6px] text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
         >
           <ChevronRight size={14} strokeWidth={2} aria-hidden className={`transition-transform ${shown ? "rotate-90" : ""}`} />
@@ -339,13 +346,29 @@ function ImageEmbed({ note, path, chip }: { note: string; path: string; chip: Re
   );
 }
 
+const inlineImageClass = "block h-auto max-h-[70vh] max-w-full rounded-[6px] border border-line";
+
+/** An SVG is drawn in the page (ADR 0095), any other image shown as one. */
 function InlineImage({ path, name }: { path: string; name: string }) {
+  return /\.svg$/i.test(path) ? <InlineSvg path={path} name={name} /> : <InlinePicture path={path} name={name} />;
+}
+
+function InlineSvg({ path, name }: { path: string; name: string }) {
+  const blob = useAttachmentBlob(vaultOf(path), inVault(path));
+  const [broken, setBroken] = useState(false);
+  const { t } = useTranslation();
+  if (blob === undefined) return <span className="text-sm text-muted">{t("note.inlineImage.loading")}</span>;
+  if (blob === null || broken) return <span className="text-sm text-muted">{t("note.inlineImage.broken")}</span>;
+  return <SvgDrawing blob={blob} name={name} className={inlineImageClass} onBroken={() => setBroken(true)} />;
+}
+
+function InlinePicture({ path, name }: { path: string; name: string }) {
   const url = useAttachmentUrl(vaultOf(path), inVault(path));
   const [broken, setBroken] = useState(false);
   const { t } = useTranslation();
-  if (url === undefined) return <span className="text-sm text-muted">{t("note.inlineImage.loading")}</span>;
+  if (url === undefined) return <span data-print-pending="" className="text-sm text-muted">{t("note.inlineImage.loading")}</span>;
   if (url === null || broken) return <span className="text-sm text-muted">{t("note.inlineImage.broken")}</span>;
-  return <img src={url} alt={name} decoding="async" onError={() => setBroken(true)} className="block h-auto max-h-[70vh] max-w-full rounded-[6px] border border-line" />;
+  return <img src={url} alt={name} decoding="async" onError={() => setBroken(true)} className={inlineImageClass} />;
 }
 
 /** Where a link to another note opens it: at the block or the heading its subpath names, else as usual. */
@@ -356,7 +379,7 @@ function noteAt(raw: string): NoteAt | undefined {
   return heading ? { heading } : undefined;
 }
 
-function WikiLink({ index, embed, children }: { index: number; embed: unknown; children: ReactNode }) {
+function WikiLink({ index, embed, chart, children }: { index: number; embed: unknown; chart?: unknown; children: ReactNode }) {
   const { t } = useTranslation();
   const { links, onCreateMissing, path, checkpointLink } = useContext(NoteContext);
   const link = links?.[index];
@@ -365,6 +388,14 @@ function WikiLink({ index, embed, children }: { index: number; embed: unknown; c
   const inWindow = useInWindow();
   // Into the pane the link is in (workspace spec §3), which Ctrl+Alt+click turns to the right one (`data-note-path`).
   const noteHref = useNoteHref();
+  // A chart of a table (ADR 0091), of this note's too: it draws a table, never another embed, so there is no cycle.
+  if (!checkpointLink && embed === "block" && typeof chart === "string" && link?.kind === "note" && path && link.path) {
+    return (
+      <RenderBoundary fallback={<BlockFailed />} retry={link.raw}>
+        <ChartEmbed path={link.path} block={subpathBlock(link.raw)} settings={chart} own={link.path === path} />
+      </RenderBoundary>
+    );
+  }
   // Only a note, never this one, and only from the note shown (not from inside an embedded one).
   if (!checkpointLink && embed === "block" && link?.kind === "note" && path && link.path && link.path !== path) {
     return (
@@ -416,6 +447,7 @@ function WikiLink({ index, embed, children }: { index: number; embed: unknown; c
         <button
           type="button"
           aria-label={t("note.view.create", { target: link.target })}
+          data-print="keep"
           onClick={() => onCreateMissing(link.target)}
           className={`text-left ${missingClass} focus-visible:outline-2 focus-visible:outline-accent`}
         >
@@ -428,6 +460,7 @@ function WikiLink({ index, embed, children }: { index: number; embed: unknown; c
           <button
             type="button"
             aria-haspopup="dialog"
+            data-print="keep"
             onClick={() => setChoosing(true)}
             className="text-left text-text-body underline decoration-dim decoration-dotted underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent"
           >
@@ -605,7 +638,7 @@ function Mermaid({ source, order }: { source: string; order: number }) {
     slots.add(key);
     return () => void slots.delete(key);
   }, [auto, key, slots]);
-  return <MermaidDiagram source={source} dark={useDarkScheme()} auto={auto} />;
+  return <MermaidDiagram source={source} dark={useDarkScheme()} auto={auto} printing={usePrinting((s) => s.printing)} />;
 }
 
 const components: Components = {
@@ -745,10 +778,13 @@ const components: Components = {
     );
   },
   table: ({ node, ...props }) => {
-    const { path } = useContext(NoteContext);
+    const { path, nested } = useContext(NoteContext);
+    // A table fed from a named source has its Update from source below it, in the note shown only.
+    const fed = !nested && node?.properties.dataSource !== undefined && node.position?.start.offset !== undefined;
     return (
       <div {...useLines(node)} className="my-3">
         <ViewTable node={node} path={path} line={useLine(node)} className="border-collapse text-[0.9375em] [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_tfoot_td]:border-t-2 [&_tfoot_td]:font-semibold" {...props} />
+        {fed && <TableSourceLine offset={node!.position!.start.offset!} />}
       </div>
     );
   },
@@ -787,7 +823,7 @@ const components: Components = {
     const tag = node?.properties.dataTag;
     if (typeof tag === "string") return <InlineTag tag={tag} />;
     return typeof index === "number" ? (
-      <WikiLink index={index} embed={node?.properties.dataEmbed}>
+      <WikiLink index={index} embed={node?.properties.dataEmbed} chart={node?.properties.dataChart}>
         {children}
       </WikiLink>
     ) : (
@@ -833,6 +869,7 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
         // Before the wiki links, which show raw HTML as text: a table's settings comment shows nothing, and its formulas
         // show their values.
         remarkTableFormats,
+        remarkChartComments,
         // The prepared source keeps the original's offsets and lines, so positions, links and tags hold.
         ...(math ? [math.remarkMath, [remarkRestoreDollars, { original: source }]] : []),
         // Before the tags, which would take the mask for a tag's character.
@@ -842,6 +879,7 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
         remarkCallouts,
         remarkTags,
         [remarkWikiLinks, { links: links ?? [] }],
+        remarkChartEmbeds,
         remarkHideBlockIds,
         remarkHighlights,
         [remarkFind, { query, current }],

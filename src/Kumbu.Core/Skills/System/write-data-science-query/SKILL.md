@@ -4,7 +4,7 @@ description: Write a ```python block for the user that analyses their notes' tab
 ---
 # Write a Python block
 
-Python in notes is a preview: the user runs a ```python block in their browser, and the `kumbu` module reads their vault from it. The API may change; if a call here fails in a way this skill doesn't explain, say so rather than guess.
+Python in notes: the user runs a ```python block in their browser, and the `kumbu` module reads their vault from it. If a call here fails in a way this skill doesn't explain, say so rather than guess.
 
 1. Find the data: sh `query properties <folder>` and `query ls` for what the notes say, `cat` the note to see its tables (a table's `^block-id` is on the line after it), `ls` for CSV files. Read a few rows before you write code against a column: names, units, decimal commas, empty cells.
 2. Prefer a query or a table formula where it is enough: a list of notes by their properties is a query (skills cat create-query), a sum or an average of one table's column a formula in the table. Python is for what they can't: statistics over many rows, joins of two sources, reshaping, plots.

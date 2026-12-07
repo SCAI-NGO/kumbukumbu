@@ -530,6 +530,16 @@ describe("the shell", () => {
     for (const name of ["Skills", "Access", "Admin", "Published", "Callouts"]) expect(within(account).queryByRole("link", { name })).not.toBeInTheDocument();
   });
 
+  it("adds the imprint and the privacy statement to the utility row as an icon, where the server shows them (ADR 0092)", async () => {
+    signedInApi({ "GET /api/legal": () => json(200, { imprint: "# Imprint", privacy: "# Privacy statement", ownPrivacy: false }) });
+    renderApp("/notes/Work/inbox.md");
+    const account = within(await openDrawer()).getByRole("navigation", { name: "Account" });
+    const utility = within(account).getByRole("group", { name: "Help, console and sign-out" });
+    const legal = await within(utility).findByRole("link", { name: "Imprint and privacy" });
+    expect(legal).toHaveAttribute("href", "/settings/legal");
+    expect(legal).toHaveAttribute("title", "Imprint and privacy");
+  });
+
   it.each([
     ["What's on", "Me"],
     ["Me …", "Me"],
@@ -566,10 +576,11 @@ describe("the shell", () => {
     await openDrawer();
     await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/signin"));
-    await waitFor(() => expect(queryClient.getQueryCache().getAll()).toEqual([]));
-    // Nothing asks for the session again on the way out: the shell, shown again for it, would open the note again. The
-    // sign-in page's own anonymous question, whether the server takes access requests, isn't one.
-    const calls = fetch.mock.calls.map(([r]) => `${r.method} ${new URL(r.url).pathname}`).filter((c) => c !== "GET /api/access-requests");
+    // The sign-in page's imprint and privacy statement, and whether the server takes access requests, are no one's
+    // session: they may be asked for again.
+    await waitFor(() => expect(queryClient.getQueryCache().getAll().filter((q) => q.queryKey[0] !== "legal" && q.queryKey[0] !== "access-requests")).toEqual([]));
+    // Nothing asks for the session again on the way out: the shell, shown again for it, would open the note again.
+    const calls = fetch.mock.calls.map(([r]) => `${r.method} ${new URL(r.url).pathname}`).filter((c) => c !== "GET /api/legal" && c !== "GET /api/access-requests");
     expect(calls.slice(calls.indexOf("DELETE /api/session"))).toEqual(["DELETE /api/session"]);
     expect(useEditor.getState().recentPaths).toEqual([]);
     expect(useSession.getState().user).toBeNull();
@@ -766,7 +777,7 @@ describe("the shell", () => {
     await screen.findByRole("heading", { name: "garden" });
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
     const items = screen.getAllByRole("menuitem").map(menuText);
-    expect(items.slice(items.indexOf("Note history…") + 1, items.indexOf("Note history…") + 7)).toEqual(["Who wrote what", "Start presentation…F5", "Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path"]);
+    expect(items.slice(items.indexOf("Note history…") + 1, items.indexOf("Note history…") + 8)).toEqual(["Who wrote what", "Start presentation…F5", "Print or save as PDF…", "Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path"]);
 
     await userEvent.click(screen.getByRole("menuitem", { name: "Copy wiki link" }));
     expect(writeText).toHaveBeenCalledWith("[[garden]]");
@@ -1003,7 +1014,7 @@ describe("vaults shared with the user", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
     // Copying writes nothing: the three copy items stay.
-    expect(screen.getAllByRole("menuitem").map(menuText)).toEqual(["Find in note", "Note history…", "Who wrote what", "Start presentation…F5", "Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path"]);
+    expect(screen.getAllByRole("menuitem").map(menuText)).toEqual(["Find in note", "Note history…", "Who wrote what", "Start presentation…F5", "Print or save as PDF…", "Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path"]);
     await userEvent.keyboard("{Escape}");
     await userEvent.click(screen.getByRole("button", { name: "New" }));
     for (const item of screen.getAllByRole("menuitem")) expect(item).toBeDisabled();
@@ -1012,7 +1023,7 @@ describe("vaults shared with the user", () => {
     await openDrawer();
     await within(drawer()).findByText("Sweets");
     // Reading, the gallery, the trash, activity, checkpoints, her side of the sharing, agent access, pairing her own device, the export and leaving stay; nothing that writes, nor the owner's choices.
-    expect(await menuItems("Actions for Rezepte")).toEqual(["Gallery", "Trash", "Shared with you…", "Agent access…", "Connect Obsidian…", "Export as ZIP…", "Leave this vault…"]);
+    expect(await menuItems("Actions for Rezepte")).toEqual(["Gallery", "Trash", "Shared with you…", "Agent access…", "Connect Obsidian…", "Icon…", "Export as ZIP…", "Leave this vault…"]);
     // A folder's path is a reader's to copy, and nothing else.
     expect(await menuItems("Actions for Sweets")).toEqual(["Copy file path"]);
     expect(await menuItems("Actions for soup")).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path"]);
@@ -1028,7 +1039,7 @@ describe("vaults shared with the user", () => {
     expect(screen.getByRole("button", { name: "Write" })).toHaveAttribute("title", sentence);
     expect(screen.getByText(sentence)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
-    expect(screen.getAllByRole("menuitem").map(menuText)).toEqual(["Find in note", "Note history…", "Who wrote what", "Start presentation…F5", "Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path"]);
+    expect(screen.getAllByRole("menuitem").map(menuText)).toEqual(["Find in note", "Note history…", "Who wrote what", "Start presentation…F5", "Print or save as PDF…", "Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path"]);
     await userEvent.keyboard("{Escape}");
 
     await openDrawer();

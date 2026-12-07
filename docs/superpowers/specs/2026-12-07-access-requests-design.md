@@ -59,4 +59,4 @@ The drawer's **Settings** entry carries the open requests' count for admins, and
 2. **Invite makes a user, never an admin, valid 7 days.** An admin who wants other terms declines nothing and makes an invitation by hand.
 3. **Decline is silent.** The person hears nothing, as with most such forms; a "no" by mail is the admin's to write.
 4. **The reveal counts the mail button as saving the link**, so closing after it doesn't ask again.
-5. **The privacy statement** gets a section on requests (thread "Add imprint and privacy statement"), and the form should link it once that lands.
+5. **The privacy statement** has a section on requests, shown while the server takes them, with its days; the form links the imprint and the statement as the sign-in page does.

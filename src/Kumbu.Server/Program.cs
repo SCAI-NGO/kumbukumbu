@@ -16,6 +16,7 @@ using Kumbu.Server.Attachments;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Cli;
 using Kumbu.Server.Dav;
+using Kumbu.Server.Legal;
 using Kumbu.Server.Mcp;
 using Kumbu.Server.Metrics;
 using Kumbu.Server.Notes;
@@ -57,6 +58,7 @@ builder.Services.AddSingleton<IValidateOptions<KumbuOptions>, KumbuOptionsValida
 // The PDF sidecar's addresses, refused on both listeners: started before the metrics listener, and before the app's,
 // which the host starts after every hosted service registered here.
 builder.Services.AddSingleton<SidecarPeers>();
+builder.Services.AddSingleton<LegalTexts>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SidecarPeers>());
 
 // /metrics is served on a listener of its own, not on the app's port: a proxy forwards whatever Host header a client
@@ -129,8 +131,10 @@ builder.Services.AddSingleton<Kumbu.Server.Curl.FetchLog>();
 builder.Services.AddSingleton<Kumbu.Server.Curl.SourceConfirmations>();
 // The shell gets a fetcher only with curl on; without one, curl answers that it is switched off.
 if (builder.Configuration.GetValue("Kumbu:Curl:Enabled", false)) Kumbu.Server.Curl.FetcherServices.AddFetcher(builder.Services);
+if (builder.Configuration.GetValue("Kumbu:Filters:Enabled", false)) Kumbu.Server.Filters.FilterServices.AddFilters(builder.Services);
 builder.Services.AddSingleton<CalendarSettings>();
 builder.Services.AddSingleton<Favourites>();
+builder.Services.AddSingleton<VaultIcons>();
 builder.Services.AddSingleton<MirrorSlots>();
 // The server's zone for a caller without one of her own; tests replace it.
 builder.Services.AddSingleton(ServerZone.Instance);
@@ -326,6 +330,7 @@ if (app.Services.GetRequiredService<IOptions<KumbuOptions>>().Value.Proxy.Truste
 
 var publicUrl = app.Services.GetRequiredService<IOptions<KumbuOptions>>().Value.PublicUrl is { Length: > 0 } url ? url : null;
 app.UseSecurityHeaders(publicUrl);
+app.Use(ApiErrors.FaultsAsync);
 app.Use(ApiErrors.BadRequestsAsync);
 // Dot segments in an /api URL are refused as the client sent them: Kestrel resolves them before routing.
 app.Use(ApiPaths.RefuseDotSegmentsAsync);
@@ -388,6 +393,7 @@ app.MapOAuthEndpoints();
 app.MapOpenApi("/api/openapi.json").AllowAnonymous();
 app.MapAccountApi();
 app.MapAccessRequestApi();
+app.MapLegalApi();
 app.MapDiscreetApi();
 app.MapConnectionApi();
 app.MapNoteApi();
@@ -399,6 +405,7 @@ app.MapEmbeddingsKeyApi();
 app.MapFetchSitesApi();
 app.MapFetchLogApi();
 app.MapFavouritesApi();
+app.MapVaultIconsApi();
 app.MapMirrorSlotsApi();
 app.MapFlagApi();
 app.MapSimilarApi();

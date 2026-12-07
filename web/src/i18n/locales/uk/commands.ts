@@ -18,6 +18,7 @@ export default {
     blame: "Хто що написав",
     "run-python": "Запустити всі блоки Python",
     present: "Почати презентацію…",
+    print: "Друк або збереження у PDF…",
     "copy-wiki-link": "Копіювати вікі-посилання",
     "copy-markdown-link": "Копіювати посилання Markdown",
     "copy-published-link": "Копіювати публічне посилання",
@@ -67,5 +68,6 @@ export default {
     leave: "Залишити це сховище…",
     favourite: "Додати до обраного",
     unfavourite: "Прибрати з обраного",
+    icon: "Значок…",
   },
 } satisfies Messages<typeof en>;

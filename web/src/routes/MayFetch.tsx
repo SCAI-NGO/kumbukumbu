@@ -11,6 +11,9 @@ import type { MenuItem } from "../components/Menu";
 /** Whether the server fetches from the web (`Kumbu:Curl:Enabled`): off, nobody is offered "May fetch from the web". */
 export const useCurlEnabled = (): boolean => useQuery({ ...sessionQuery, select: (s) => s.curlEnabled === true }).data === true;
 
+/** Whether the server runs import filters (`Kumbu:Filters:Enabled`): off, a new source is offered none. */
+export const useFiltersEnabled = (): boolean => useQuery({ ...sessionQuery, select: (s) => s.filtersEnabled === true }).data === true;
+
 /** "May fetch from the web" as a switch, with its hint while it is on (named sources and curl design §3.4). */
 export function FetchSwitch({ checked, disabled, onChange }: { checked: boolean; disabled?: boolean; onChange(checked: boolean): void }) {
   const { t } = useTranslation();
@@ -38,6 +41,14 @@ export function FetchSwitch({ checked, disabled, onChange }: { checked: boolean;
   );
 }
 
+/** Switches an agent key's or a connection's "May fetch from the web"; in her session, switching it on gives the app its slot of her fetch key. */
+export const setMayFetch = (kind: "keys" | "connections", id: string, next: boolean) =>
+  call(
+    kind === "keys"
+      ? api.PUT("/api/keys/{id}/fetch", { params: { path: { id } }, body: { mayFetch: next } })
+      : api.PUT("/api/connections/{id}/fetch", { params: { path: { id } }, body: { mayFetch: next } }),
+  );
+
 /**
  * Agent keys' or connections' "May fetch from the web" as a switch in a row's ⋯, switched at once: the server reads it
  * on every fetch. `error` is the last refusal, for the page to show.
@@ -46,12 +57,7 @@ export function useMayFetch(kind: "keys" | "connections") {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const save = useMutation({
-    mutationFn: ({ id, next }: { id: string; next: boolean }) =>
-      call(
-        kind === "keys"
-          ? api.PUT("/api/keys/{id}/fetch", { params: { path: { id } }, body: { mayFetch: next } })
-          : api.PUT("/api/connections/{id}/fetch", { params: { path: { id } }, body: { mayFetch: next } }),
-      ),
+    mutationFn: ({ id, next }: { id: string; next: boolean }) => setMayFetch(kind, id, next),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [kind] }),
   });
   const item = (id: string, mayFetch: boolean | undefined): MenuItem => {

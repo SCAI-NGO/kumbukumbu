@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { sizeText, timeText } from "../components/Sheet";
 import { vaultOf } from "../api/paths";
@@ -12,9 +12,9 @@ import { StatusPill } from "../components/list/ListRow";
 import { Chip } from "../flags/FlagChips";
 import { formatLocale } from "../i18n/i18n";
 import NeedsConnection from "../offline/NeedsConnection";
-import { useCloseWindow } from "../windows/context";
+import { useCloseWindow, useInWindow } from "../windows/context";
 import WindowFrame from "../windows/WindowFrame";
-import { periods, useFetchLog, type FetchEntry, type FetchSummary, type Period } from "./api";
+import { defaultPeriod, periodOf, periods, useFetchLog, type FetchEntry, type FetchSummary, type Period } from "./api";
 
 // In the browser's time zone, as Who wrote what has its times: a log of up to 90 days names the day.
 const shortTime = (iso: string) =>
@@ -29,7 +29,7 @@ const entryColumns = ["time", "person", "app", "source", "status", "size", "targ
 
 /**
  * `/fetches/:vault`, a light window over the notes: the vault's fetch log as `curl log` gives it (named sources and curl
- * design §6.3), a summary and the entries over 1, 7 or 90 days, 200 at a time with "Show older fetches". The server
+ * design §6.3), a summary and the entries over 1, 7 or 90 days (`?days=`), 200 at a time with "Show older fetches". The server
  * decides what the person sees of it: the owner and maintainers every entry, a member her own; shown as it comes.
  * `/fetches` alone is "Fetch log, all vaults": her own fetches of every vault and none, the one view of those without a
  * vault (audit 0.8.0, D3).
@@ -57,7 +57,21 @@ export default function FetchLogPage() {
 /** The log itself, of a vault or (null) of every vault and none: the History hub's Fetch log tab is this too. */
 export function FetchLog({ vault }: { vault: string | null }) {
   const { t } = useTranslation();
-  const [days, setDays] = useState<Period>(7);
+  // The period in the address (`?days=90`), so a reload, Back or a shared link keeps it; the default left out.
+  const [params, setParams] = useSearchParams();
+  const days = periodOf(params.get("days"));
+  // Inside a window every move replaces its one history entry.
+  const inWindow = useInWindow();
+  const setDays = (next: Period) =>
+    setParams(
+      (current) => {
+        const changed = new URLSearchParams(current);
+        if (next === defaultPeriod) changed.delete("days");
+        else changed.set("days", String(next));
+        return changed;
+      },
+      { replace: inWindow },
+    );
   const log = useFetchLog(vault, days);
   const labelId = useId();
   // Her own view spans vaults: one this tab hides again takes its rows with it.

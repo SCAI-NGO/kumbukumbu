@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } 
 import { useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { mayChange, useDuplicateNote, useLevel, useNoteText, useTree, useVaults } from "../api/notes";
-import { blameUrl, inVault, publishableAsNote, vaultOf } from "../api/paths";
+import { blameUrl, inVault, publishableAsNote, titleOf, vaultOf } from "../api/paths";
 import { useOpenNote } from "./openInPane";
 import { usePublication, usePublications, usePublishEnabled } from "../api/publications";
 import { useFavourites } from "../api/favourites";
@@ -22,6 +22,7 @@ import { parseProperties, splitFrontmatter } from "../note/properties";
 import { useNotKeptHere } from "../offline/writing";
 import { staleNotes } from "../palette/rows";
 import { previewSide, useEditor } from "../state/editor";
+import { printNote } from "../print/printing";
 import { runAll, useRunAll } from "../python/runAll";
 import { useMarking } from "./ConfirmMark";
 import { copyItems, noteNames } from "./copyItems";
@@ -188,6 +189,8 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
           : []),
         ...(path && python.blocks > 0 ? [entry("note.run-python", () => void runAll(path), { disabled: python.going })] : []),
         ...(mayPresent ? [entry("note.present", () => present.current(false), { in: "note" })] : []),
+        // As Start presentation: the note as Read mode shows it.
+        ...(mayPresent ? [entry("note.print", () => void printNote(titleOf(path)))] : []),
         ...(shell.onGraph ? [entry("note.graph", () => shell.onGraph!(path))] : []),
         ...copyItems(path, noteNamesInVault, true, copied.copy),
         ...(publishedLink ? [entry("note.copy-published-link", () => copied.copy(publishedLink))] : []),

@@ -15,6 +15,7 @@ export default {
     blame: "Who wrote what",
     "run-python": "Run all Python blocks",
     present: "Start presentation…",
+    print: "Print or save as PDF…",
     "copy-wiki-link": "Copy wiki link",
     "copy-markdown-link": "Copy markdown link",
     "copy-published-link": "Copy published link",
@@ -64,5 +65,6 @@ export default {
     leave: "Leave this vault…",
     favourite: "Add to favourites",
     unfavourite: "Remove from favourites",
+    icon: "Icon…",
   },
 } as const;

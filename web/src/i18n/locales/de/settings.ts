@@ -15,6 +15,7 @@ export default {
     account: "Konto",
     admin: "Admin",
     about: "Über",
+    legal: "Impressum & Datenschutz",
   },
   needsConnection: "Diese Einstellungen brauchen eine Verbindung. Sie sind wieder da, sobald du es bist.",
   later: "Später",
@@ -327,6 +328,15 @@ export default {
       agentOutput: "die Ausgabe des Agenten oder die Datei, die der Agent nennt",
       confirmed: "Bestätigt. Deine Agenten können diese Version ausführen.",
       confirm: "Bestätigen",
+    },
+    allowApp: {
+      title: "{{app}} von {{host}} abrufen lassen",
+      also: "{{app}} darf noch nicht aus dem Web abrufen. „Erlauben“ lässt seinen Agenten mit curl von jeder Website abrufen, die du deinen Agenten erlaubst, nicht nur von dieser.",
+      knownWithKey: "{{site}} ist schon unter deinen Websites; ihr Schlüssel wird mitgeschickt.",
+      knownNoKey: "{{site}} ist schon unter deinen Websites, ohne Schlüssel.",
+      anyHost: "Deine Agenten dürfen von jeder öffentlichen Website abrufen, also braucht {{host}} keine eigene Website.",
+      already: "{{app}} darf schon von {{host}} abrufen.",
+      allow: "Erlauben",
     },
     modes: { bearer: "Bearer-Token", custom: "Eigener Header", basic: "Basic Auth" },
     dialog: {
