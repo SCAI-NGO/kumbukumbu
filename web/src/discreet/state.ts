@@ -2,6 +2,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { create } from "zustand";
 import { forgetFavourites } from "../api/favourites";
+import { forgetVaultIcons } from "../api/vaultIcons";
 import { vaultOf } from "../api/paths";
 import type { components } from "../api/schema";
 import { useEditor } from "../state/editor";
@@ -78,6 +79,7 @@ export function followVaults(queryClient: QueryClient): () => void {
       // The favourites answered are those of the vaults listed: a shown or hidden discreet vault changes them. Forgotten,
       // so none is cached unseen (a hidden vault's would show once the palette opens); mounted ones read again.
       forgetFavourites(queryClient);
+      forgetVaultIcons(queryClient);
     }
   });
 }

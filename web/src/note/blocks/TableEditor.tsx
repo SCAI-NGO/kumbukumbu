@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { ArrowDown, ArrowUp, ArrowUpDown, Banknote, CalendarDays, ChartColumn, Grid3x3, Download, FileUp, FolderDown, GripVertical, Hash, Highlighter, Minus, Percent, Plus, Redo2, Type, TextAlignCenter, TextAlignEnd, TextAlignStart, Undo2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Banknote, CalendarDays, ChartColumn, Globe, Grid3x3, Download, FileUp, FolderDown, GripVertical, Hash, Highlighter, Minus, Percent, Plus, RefreshCw, Redo2, Type, TextAlignCenter, TextAlignEnd, TextAlignStart, Undo2, X } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
@@ -12,6 +12,8 @@ import { isRawValue, parseFormat, type Format } from "./columnFormats";
 import { chartBlock, embedTarget, newBlockId } from "./chartBlock";
 import ChartView, { download } from "./ChartView";
 import CsvImport from "./CsvImport";
+import TableSourceDialog, { fetchRows } from "./TableSourceDialog";
+import { updatedTable } from "./tableSource";
 import { SaveCsvToVault } from "./CsvVault";
 import { Menu } from "../../components/Menu";
 import FormatMenu from "./FormatMenu";
@@ -120,7 +122,7 @@ function Station({ label, onClick, place }: { label: string; onClick(): void; pl
  * letters above it and of row numbers beside it with the controls, + stations on every boundary, its own Undo and
  * Redo. The Markdown side is `tableModel`; this is its first view.
  */
-export default function TableEditor({ text, name, path, note, start, onChange }: BlockEditorProps) {
+export default function TableEditor({ text, name, path, note, start, fromSource, fetches = false, onChange }: BlockEditorProps) {
   const { t } = useTranslation();
   // No text is Insert table's: a new table (a blank line it goes on counts as none).
   const isNew = text.trim() === "";
@@ -129,6 +131,10 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
   const [highlight, setHighlight] = useState(readHighlight);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [importing, setImporting] = useState(false);
+  // From a source… (update tables from source spec §5.2): only where the server fetches, for a note in a vault.
+  const curl = fetches;
+  const [sourcing, setSourcing] = useState(fromSource === true && path !== undefined);
+  const [updating, setUpdating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formatting, setFormatting] = useState<number | null>(null);
   const [csvDelimiter, setCsvDelimiter] = useState(readCsvDelimiter);
@@ -207,6 +213,17 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
     if (typed.startsWith("'=")) return edit(r, c, typed.slice(1));
     if (typed.startsWith("=")) return editWith(key, (t) => setFormula(t, c, typed.slice(1)));
     edit(r, c, typed);
+  };
+  // Update from source in the editor (spec §5.2): into the grid, one step of Undo; Done writes it.
+  const updateFromSource = async () => {
+    if (!table.source || path === undefined) return;
+    setUpdating(true);
+    setMessage(t("blocks.source.updating"));
+    const fetched = await fetchRows(t, vaultOf(path), table.source);
+    setUpdating(false);
+    if (!("rows" in fetched)) return setMessage(fetched.link ? `${fetched.text} ${fetched.link.label}: ${fetched.link.href}` : fetched.text);
+    commit(updatedTable(table, fetched.rows));
+    setMessage(t("blocks.source.updated", { count: fetched.rows.length - 1, n: (fetched.rows.length - 1).toLocaleString(formatLocale()) }));
   };
   // In the step of the header's typing: a rename carries its references along, or is refused where they would point
   // elsewhere (spec §7).
@@ -375,10 +392,22 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
               <Highlighter size={14} aria-hidden />
               {t("blocks.table.highlightHeader")}
             </button>
-            <button type="button" onClick={() => setImporting(true)} className={`${barButton} ml-auto`}>
+            {table.source && path !== undefined && curl && (
+              <button type="button" disabled={updating} onClick={() => void updateFromSource()} title={table.source.note} className={`${barButton} ml-auto disabled:opacity-60`}>
+                <RefreshCw size={14} aria-hidden />
+                {t("blocks.source.update")}
+              </button>
+            )}
+            <button type="button" onClick={() => setImporting(true)} className={`${barButton} ${table.source && path !== undefined && curl ? "" : "ml-auto"}`}>
               <FileUp size={14} aria-hidden />
               {t("blocks.table.fromCsv")}
             </button>
+            {path !== undefined && curl && (
+              <button type="button" onClick={() => setSourcing(true)} className={barButton}>
+                <Globe size={14} aria-hidden />
+                {t("blocks.sourcePicker.open")}
+              </button>
+            )}
             {/* What goes out, and how, in one frame: the summary row and the formulas change the file only, never the table. */}
             <div role="group" aria-label={t("blocks.table.csvExport")} className="flex flex-wrap items-center gap-1 rounded-[10px] border border-line py-0.5 pr-1 pl-2.5">
               <span aria-hidden className="text-[0.6875rem] font-semibold tracking-wide text-dim uppercase">
@@ -643,6 +672,23 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
           onImport={(rows) => {
             setImporting(false);
             commit(tableFromRows(rows, table), cellSelector(0, 0));
+          }}
+        />
+      )}
+      {sourcing && path !== undefined && (
+        <TableSourceDialog
+          vault={vaultOf(path)}
+          folder={folderOf(path)}
+          current={table.source ?? null}
+          onClose={() => setSourcing(false)}
+          onStop={() => {
+            setSourcing(false);
+            commit({ ...table, source: null });
+          }}
+          onFetched={(source, rows) => {
+            setSourcing(false);
+            commit({ ...updatedTable(table, rows), source }, cellSelector(0, 0));
+            setMessage(t("blocks.source.updated", { count: rows.length - 1, n: (rows.length - 1).toLocaleString(formatLocale()) }));
           }}
         />
       )}

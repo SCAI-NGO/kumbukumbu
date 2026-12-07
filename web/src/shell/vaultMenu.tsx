@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useBoardAction } from "../api/board";
 import { useFavourites } from "../api/favourites";
+import { useSetVaultIcon, useVaultIcons } from "../api/vaultIcons";
 import { atLeast, findFolder, useEmbeddingProviders, useLevel, useTree, useVaults } from "../api/notes";
 import { agentAccess, boardUrl, galleryUrl, historyUrl } from "../api/paths";
 import { entry } from "../commands/registry";
@@ -12,6 +13,7 @@ import type { MenuItem } from "../components/Menu";
 import { exportUrl } from "../data/exportUrl";
 import ExportConfirm from "../data/ExportConfirm";
 import { useMarkDiscreet } from "../discreet/api";
+import EmojiPicker from "../emoji/EmojiPicker";
 import { useRevealed } from "../discreet/DiscreetPill";
 import { goneVault, useDiscreet } from "../discreet/state";
 import { useKeepOffline } from "../offline/keepOffline";
@@ -26,7 +28,7 @@ import RenameVaultDialog from "./RenameVaultDialog";
 /** The vault's sheet the shell shows, its archive, as `MobileShell` opens it; the rest of its history is the History hub's. */
 export type VaultSheet = { kind: "archive"; vault: string };
 
-type Dialog = { kind: "share" | "member" | "connect" | "export" | "rename" | "delete" | "embeddings"; vault: string } | { kind: "leave"; vault: string; membership: string };
+type Dialog = { kind: "share" | "member" | "connect" | "export" | "rename" | "delete" | "embeddings" | "icon"; vault: string } | { kind: "leave"; vault: string; membership: string };
 
 /**
  * A vault's menu (UX package spec §3): the fixed part's entries, in their blocks, and the dialogs they open, held by the
@@ -49,6 +51,8 @@ export function useVaultMenu(
   const markDiscreet = useMarkDiscreet();
   const revealed = useRevealed();
   const favourites = useFavourites();
+  const icons = useVaultIcons();
+  const setIcon = useSetVaultIcon();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   // A dialog about a vault hidden again goes with it: the docked sidebar and the shell stay mounted.
   useEffect(() => useDiscreet.subscribe((s) => setDialog((d) => (d && goneVault(s, d.vault) ? null : d))), []);
@@ -108,6 +112,8 @@ export function useVaultMenu(
         ...(favourites.ready
           ? [entry(favourites.has({ kind: "vault", vault }) ? "vault.unfavourite" : "vault.favourite", () => favourites.toggle({ kind: "vault", vault }), { needsConnection: true })]
           : []),
+        // Her own emoji for it, sealed as her favourites (vault icons design §2.4).
+        entry("vault.icon", () => setDialog({ kind: "icon", vault }), { needsConnection: true }),
         entry("vault.export", () => setDialog({ kind: "export", vault }), { needsConnection: true }),
         ...(owner ? [entry("vault.rename", () => setDialog({ kind: "rename", vault }), { needsConnection: true })] : []),
         // The dialog Settings has, with the name typed and the password.
@@ -129,13 +135,21 @@ export function useVaultMenu(
       {dialog.kind === "delete" && <DeleteVaultDialog vault={dialog.vault} onClose={close} />}
       {dialog.kind === "leave" && <LeaveVaultDialog vault={dialog.vault} membership={dialog.membership} onClose={close} />}
       {dialog.kind === "embeddings" && of && <VaultModelDialog vault={of} onClose={close} />}
+      {dialog.kind === "icon" && (
+        <EmojiPicker
+          title={t("emoji.vaultIcon", { vault: dialog.vault })}
+          onPick={(icon) => setIcon.mutate({ vault: dialog.vault, icon })}
+          onRemove={icons[dialog.vault] ? () => setIcon.mutate({ vault: dialog.vault, icon: null }) : undefined}
+          onClose={close}
+        />
+      )}
     </>
   );
   return {
     items,
     dialogs,
     // The favourites' error is a sentence already.
-    error: createBoard.error ?? markDiscreet.error ?? favourites.error,
+    error: createBoard.error ?? markDiscreet.error ?? favourites.error ?? setIcon.error,
     openMember: () => vault && setDialog({ kind: "member", vault }),
   };
 }

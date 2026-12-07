@@ -311,7 +311,7 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
     /// for this run (queries UI plan §1). Throws <see cref="QueryError"/> for a call that can't run, and
     /// <see cref="OperationCanceledException"/> at the next row once <paramref name="ct"/> is cancelled. Without
     /// <paramref name="meaning"/> a query that ranks by meaning fails before its text goes anywhere: a Python block's
-    /// runs, as search by meaning isn't in the Python preview (audit 0.8.0 D7).
+    /// runs, as search by meaning isn't open to Python blocks (audit 0.8.0 D7).
     /// </summary>
     public async Task<QueryRun?> RunAsync(VaultPath path, string? view, IReadOnlyDictionary<string, IReadOnlyList<string>> arguments, int? rows, CancellationToken ct, string? source = null, int? block = null, RunSort? sort = null, bool meaning = true)
     {
@@ -335,7 +335,7 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
         var query = Query.Read(note);
         if (block is { } index) query = query.Block(index);
         if (!meaningAllowed && query.Meaning is not null)
-            throw new QueryError("meaning-refused", "This query searches by meaning, which a Python block can't run in the preview.", 0);
+            throw new QueryError("meaning-refused", "This query searches by meaning, which a Python block can't run.", 0);
         // Before anything is read or sent: a property the vault doesn't search by meaning, or a text that may not go to
         // the provider, fails here.
         await SemanticAsync(path, query, ct);

@@ -119,7 +119,7 @@ services:
       # Optional GitHub token, for more than 60 requests an hour (sent to api.github.com only). Kumbu__Skills__GitHubTokenFile
       # in its place reads it from a file (a Docker secret, see the README).
       Kumbu__Skills__GitHubToken: ${KUMBU_GITHUB_TOKEN:-}
-      # Preview: sh curl fetches from the web for the vault. Off by default. With it on and no key given, the server makes
+      # sh curl fetches from the web for the vault. Off by default. With it on and no key given, the server makes
       # one in /data (the data volume). KUMBU_CURL_KEY (openssl rand -base64 32) in its place; or KUMBU_CURL_KEY_FILE, a file
       # holding it (a Docker secret, see the README).
       Kumbu__Curl__Enabled: ${KUMBU_CURL:-false}

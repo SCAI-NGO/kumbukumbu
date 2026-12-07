@@ -157,7 +157,9 @@ export default {
     calloutType: "コールアウト：{{name}}",
     attachment: "添付ファイル",
     codeBlock: "コードブロック",
+    emoji: "絵文字",
     addProperties: "プロパティを追加",
+    tableFromWeb: "Web から表を作成",
     edit: {
       table: "表を編集",
       formula: "数式を編集",

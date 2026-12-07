@@ -114,11 +114,11 @@ const live = () => screen.getByRole("status");
 const run = () => screen.getByRole("button", { name: /^(Run|Stop)$/ });
 
 describe("a python block in Read mode", () => {
-  it("shows Run, the preview line and its link", () => {
+  it("shows Run, and no preview line", () => {
     show();
     expect(screen.getByRole("button", { name: "Run" })).toBeInTheDocument();
-    expect(screen.getByText(/Python runs in your browser\./)).toHaveTextContent("Preview. Python runs in your browser. Tell us what you need");
-    expect(screen.getByRole("link", { name: "Tell us what you need" })).toHaveAttribute("href", "https://github.com/SCAI-NGO/kumbukumbu/issues");
+    expect(screen.queryByText(/Preview/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Tell us what you need" })).not.toBeInTheDocument();
     expect(document.querySelector("code.language-python")).toHaveTextContent("1 / 0");
     expect(screen.queryByRole("button", { name: "Restart" })).not.toBeInTheDocument();
   });

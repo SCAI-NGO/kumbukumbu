@@ -56,6 +56,7 @@ export default {
     attachment: "Datei anhängen",
     "code-block": "Codeblock",
     properties: "Einer Notiz ohne Eigenschaften welche hinzufügen",
+    emoji: "Ein Emoji an der Einfügemarke einfügen",
     clear: "Formatierung entfernen",
     focus: "Fokusmodus",
     find: "In der Notiz suchen",
