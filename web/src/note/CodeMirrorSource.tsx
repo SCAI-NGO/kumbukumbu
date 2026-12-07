@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Write mode's source on CodeMirror 6 (ADR 0118): the raw Markdown, highlighted, with an undo that every toolbar,
 // completion and block edit goes into.
-import { defaultKeymap, history, historyKeymap, redo, undo } from "@codemirror/commands";
-import { markdownKeymap, markdownLanguage } from "@codemirror/lang-markdown";
+import { defaultKeymap, history, historyKeymap, isolateHistory, redo, undo } from "@codemirror/commands";
+import { deleteMarkupBackward, insertNewlineContinueMarkupCommand, markdownLanguage } from "@codemirror/lang-markdown";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { Compartment, EditorSelection, EditorState, Prec, StateEffect, StateField, type Text } from "@codemirror/state";
 import { Decoration, EditorView, keymap, type DecorationSet } from "@codemirror/view";
@@ -16,6 +16,15 @@ import type { Edit } from "./textEdit";
 
 // Keys the app has already: Ctrl/⌘+I is italic (the toolbar), not CodeMirror's "select the syntax around".
 const appKeys = new Set(["Mod-i"]);
+
+// Enter on an empty item always ends the list (a nested one moves out a level), as in Obsidian. CodeMirror's default
+// makes a tight list loose on its second item instead, with a blank line, and a nested one leaves a space behind.
+const markdownKeys = [
+  { key: "Enter", run: insertNewlineContinueMarkupCommand({ nonTightLists: false }) },
+  { key: "Backspace", run: deleteMarkupBackward },
+];
+// The toolbar promises Ctrl+Shift+Z for redo everywhere; CodeMirror binds it on Linux and macOS only.
+const redoKeys = [{ key: "Mod-Shift-z", run: redo, preventDefault: true }];
 
 // The find bar's marks, as decorations: they scroll and wrap with the text.
 const setMarks = StateEffect.define<{ found: Found[]; current: number }>();
@@ -124,7 +133,8 @@ class CodeMirrorArea implements SourceArea {
   }
   edit({ start, end, text, selStart, selEnd }: Edit) {
     if (!this.view.hasFocus) this.view.focus();
-    this.view.dispatch({ changes: { from: start, to: end, insert: text }, selection: EditorSelection.single(selStart, selEnd), scrollIntoView: true, userEvent: "input" });
+    // A tool's edit is an undo step of its own: typing right after it would otherwise join it within half a second.
+    this.view.dispatch({ changes: { from: start, to: end, insert: text }, selection: EditorSelection.single(selStart, selEnd), scrollIntoView: true, userEvent: "input", annotations: isolateHistory.of("full") });
   }
   focus() {
     // CodeMirror focuses without scrolling.
@@ -249,8 +259,9 @@ export default function CodeMirrorSource({
       keymap.of([
         { key: "Alt-ArrowUp", run: moveBy(-1) },
         { key: "Alt-ArrowDown", run: moveBy(1) },
-        ...markdownKeymap,
+        ...markdownKeys,
         ...historyKeymap,
+        ...redoKeys,
         ...defaultKeymap.filter((binding) => !binding.key || !appKeys.has(binding.key)),
       ]),
       // As the textarea: its id and label, the phone's autocorrect and capitals, no spelling marks on Markdown.

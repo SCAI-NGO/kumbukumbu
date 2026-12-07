@@ -20,4 +20,7 @@ export default {
   changed: "Променена",
   updateCopy: "Обновяване на копието",
   copyLink: "Копиране на връзката",
+  autoOn: "обновява се автоматично",
+  autoTurnOn: "Автоматично обновяване",
+  autoOff: "Спиране на автоматичното обновяване",
 } satisfies Messages<typeof en>;

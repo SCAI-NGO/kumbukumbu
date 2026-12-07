@@ -6,6 +6,7 @@ export default {
     upload: "Upload here…",
     photo: "Take photo",
     trash: "Move to trash",
+    paste: "Paste here",
   },
   note: {
     "open-beside": "Open beside",
@@ -29,9 +30,11 @@ export default {
     "make-appointment": "Just an appointment",
     "remove-date": "Remove from calendar",
     "add-property": "Add property…",
+    handoff: "Hand to agent…",
     publish: "Publish…",
   },
   file: {
+    copy: "Copy",
     "copy-path": "Copy file path",
     rename: "Rename or move…",
     trash: "Move to trash",

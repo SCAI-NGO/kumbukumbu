@@ -57,6 +57,7 @@ export default {
     "code-block": "Bloque de código",
     properties: "Añadir propiedades a una nota que no tiene",
     emoji: "Insertar un emoji en el cursor",
+    dictate: "Iniciar o detener el dictado",
     clear: "Borrar el formato",
     focus: "Modo concentración",
     find: "Buscar en la nota",

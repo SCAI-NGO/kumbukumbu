@@ -9,6 +9,7 @@ export default {
     upload: "Téléverser ici…",
     photo: "Prendre une photo",
     trash: "Mettre à la corbeille",
+    paste: "Coller ici",
   },
   note: {
     "open-beside": "Ouvrir à côté",
@@ -32,9 +33,11 @@ export default {
     "make-appointment": "Juste un rendez-vous",
     "remove-date": "Retirer du calendrier",
     "add-property": "Ajouter une propriété…",
+    handoff: "Confier à l’agent…",
     publish: "Publier…",
   },
   file: {
+    copy: "Copier",
     "copy-path": "Copier le chemin du fichier",
     rename: "Renommer ou déplacer…",
     trash: "Mettre à la corbeille",

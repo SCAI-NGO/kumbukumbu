@@ -87,6 +87,9 @@ public sealed record PreparedRotation(
 
     /// <summary>Her fetch key (fetch keys at rest design §2 #2), sealed again under the new user key.</summary>
     public ListReseal FetchKey { get; init; } = new(null, null);
+
+    /// <summary>Their own ElevenLabs key (voice spec), sealed again under the new user key.</summary>
+    public ListReseal VoiceKey { get; init; } = new(null, null);
 }
 
 /// <summary>Something the rotation was prepared from changed before it was applied; nothing was written.</summary>
@@ -182,6 +185,7 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
             DiscreetList = await PrepareDiscreetListAsync(userId, oldUserKey, newUserKey, ct),
             EmbeddingsKey = await PrepareEmbeddingsKeyAsync(userId, oldUserKey, newUserKey, ct),
             FetchKey = await PrepareFetchKeyAsync(userId, oldUserKey, newUserKey, ct),
+            VoiceKey = await PrepareVoiceKeyAsync(userId, oldUserKey, newUserKey, ct),
         };
     }
 
@@ -197,6 +201,20 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
         }
 
         return new ListReseal(old, Curl.FetchKeys.Seal(userId, newUserKey, key));
+    }
+
+    /// <summary>Their ElevenLabs key sealed again under the new key; one that doesn't open with the old key is left as it is.</summary>
+    private async Task<ListReseal> PrepareVoiceKeyAsync(string userId, byte[] oldUserKey, byte[] newUserKey, CancellationToken ct)
+    {
+        var old = await Users.Find(u => u.Id == userId).Project(u => u.VoiceKey).FirstOrDefaultAsync(ct);
+        if (old is null) return new ListReseal(null, null);
+        if (Voice.VoiceKeys.Open(userId, oldUserKey, old, out var failure) is not { } key)
+        {
+            log.LogWarning("The voice key of user {UserId} does not open: {Reason}; it is left as it is", userId, failure);
+            return new ListReseal(old, old);
+        }
+
+        return new ListReseal(old, Voice.VoiceKeys.Seal(userId, newUserKey, key));
     }
 
     /// <summary>The list of discreet vaults sealed again under the new key; one that doesn't open with the old key is
@@ -361,6 +379,18 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
             Require(await Users.UpdateOneAsync(session, fetchUnchanged, Builders<UserDocument>.Update.Set(u => u.FetchKey, resealedFetch), cancellationToken: ct));
         }
         else if (!await Users.Find(session, fetchUnchanged).AnyAsync(ct))
+        {
+            throw new RotationConflictException();
+        }
+
+        // Their ElevenLabs key likewise.
+        var voice = rotation.VoiceKey;
+        var voiceUnchanged = users.Eq(u => u.Id, userId) & (voice.Old is { } oldVoice ? users.Eq(u => u.VoiceKey, oldVoice) : users.Exists(u => u.VoiceKey, false));
+        if (voice.New is { } resealedVoice)
+        {
+            Require(await Users.UpdateOneAsync(session, voiceUnchanged, Builders<UserDocument>.Update.Set(u => u.VoiceKey, resealedVoice), cancellationToken: ct));
+        }
+        else if (!await Users.Find(session, voiceUnchanged).AnyAsync(ct))
         {
             throw new RotationConflictException();
         }

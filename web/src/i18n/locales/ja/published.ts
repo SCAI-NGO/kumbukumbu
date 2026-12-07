@@ -20,4 +20,7 @@ export default {
   changed: "変更あり",
   updateCopy: "コピーを更新",
   copyLink: "リンクをコピー",
+  autoOn: "自動で更新",
+  autoTurnOn: "自動で更新する",
+  autoOff: "自動更新をやめる",
 } satisfies Messages<typeof en>;

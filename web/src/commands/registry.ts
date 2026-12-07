@@ -2,6 +2,7 @@
 import {
   ArrowDownUp,
   Bot,
+  BotMessageSquare,
   Brackets,
   CalendarCheck,
   CalendarClock,
@@ -10,7 +11,9 @@ import {
   CalendarX,
   Camera,
   ChevronsDownUp,
+  ClipboardPaste,
   Columns2,
+  Copy,
   CopyPlus,
   Download,
   Eye,
@@ -76,6 +79,8 @@ export const commands = {
   "folder.new-folder": { icon: FolderPlus, group: "create" },
   "folder.upload": { icon: Upload, group: "create" },
   "folder.photo": { icon: Camera, group: "create" },
+  // The tree's own clipboard (ADR 0103): Copy keeps a note, file or folder, Paste copies it into a folder of any vault.
+  "folder.paste": { icon: ClipboardPaste, group: "create" },
   "note.open-beside": { icon: Columns2, group: "open" },
   "note.graph": { icon: Waypoints, group: "open" },
   "note.find": { icon: TextSearch, group: "open" },
@@ -89,6 +94,7 @@ export const commands = {
   "note.print": { icon: Printer, group: "open" },
   "note.copy-wiki-link": { icon: Brackets, group: "copy" },
   "note.copy-markdown-link": { icon: Link, group: "copy" },
+  "file.copy": { icon: Copy, group: "copy" },
   "file.copy-path": { icon: File, group: "copy" },
   "note.copy-published-link": { icon: Globe, group: "copy" },
   "note.duplicate": { icon: CopyPlus, group: "organise" },
@@ -102,6 +108,8 @@ export const commands = {
   "note.make-appointment": { icon: CalendarCheck, group: "organise" },
   "note.remove-date": { icon: CalendarX, group: "organise" },
   "note.add-property": { icon: ListPlus, group: "organise" },
+  // The note and a task for the agent (ADR 0100); the dialog shows where a hand-off stands.
+  "note.handoff": { icon: BotMessageSquare, group: "organise" },
   "note.publish": { icon: Share2, group: "publish" },
   "mark.prevent-publishing": { icon: EyeOff, group: "publish" },
   "mark.allow-publishing": { icon: Eye, group: "publish" },

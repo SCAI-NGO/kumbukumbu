@@ -77,6 +77,90 @@ public sealed class KumbuOptions
     public SkillsOptions Skills { get; set; } = new();
 
     public ActivityOptions Activity { get; set; } = new();
+
+    public VoiceOptions Voice { get; set; } = new();
+
+    public AccessRequestOptions AccessRequests { get; set; } = new();
+}
+
+/// <summary>Dictation and read-aloud through ElevenLabs (voice spec, ADR 0099). Off by default.</summary>
+public sealed class VoiceOptions
+{
+    /// <summary><c>KUMBU_VOICE</c>: off, nothing of voice exists, not even in the Content Security Policy or the privacy
+    /// statement.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>The operator's ElevenLabs key (<c>KUMBU_VOICE_ELEVENLABS_KEY</c>): everyone's voice runs on it, and nobody
+    /// is offered a key of their own. Sent to ElevenLabs only, never logged or returned.</summary>
+    public string? ElevenLabsKey { get; set; }
+
+    /// <summary>In place of <see cref="ElevenLabsKey"/>: a file holding it, e.g. a Docker secret under <c>/run/secrets/</c>.</summary>
+    public string? ElevenLabsKeyFile { get; set; }
+
+    /// <summary><c>KUMBU_VOICE_BYOK</c>: without an operator key, each person may save an ElevenLabs key of their own.</summary>
+    public bool Byok { get; set; }
+
+    /// <summary><c>KUMBU_VOICE_REGION</c>: <c>default</c>, <c>us</c>, or a data residency region, <c>eu</c>, <c>in</c> or
+    /// <c>sg</c>; the key must belong to that ElevenLabs environment.</summary>
+    public string Region { get; set; } = "default";
+
+    /// <summary><c>KUMBU_VOICE_ZERO_RETENTION</c>: ElevenLabs' zero retention mode (<c>enable_logging=false</c>), which
+    /// only its enterprise accounts may use.</summary>
+    public bool ZeroRetention { get; set; }
+
+    public string TtsModel { get; set; } = "eleven_v4_turbo";
+
+    public string SttModel { get; set; } = "scribe_v3_live";
+
+    /// <summary>The voice of everyone who chose none; unset, the account's first premade voice.</summary>
+    public string? DefaultVoice { get; set; }
+
+    /// <summary><c>KUMBU_VOICE_TTS_CHARACTERS</c>: with the operator's key, each person's monthly reading aloud in ElevenLabs
+    /// characters, unless an admin set their own; 0 for no limit.</summary>
+    public long TtsCharacters { get; set; }
+
+    /// <summary><c>KUMBU_VOICE_STT_MINUTES</c>: with the operator's key, each person's monthly dictation in minutes, unless an
+    /// admin set their own; 0 for no limit.</summary>
+    public long SttMinutes { get; set; }
+
+    /// <summary>A dictation's session ends after this long; the person starts another.</summary>
+    public int MaxDictationSeconds { get; set; } = 600;
+
+    /// <summary>The operator key set, or the one in <see cref="ElevenLabsKeyFile"/> (read now, trimmed); null for neither.</summary>
+    public string? ReadKey() =>
+        !string.IsNullOrEmpty(ElevenLabsKey) ? ElevenLabsKey : EmbeddingProviderOptions.ReadKey(string.IsNullOrEmpty(ElevenLabsKeyFile) ? null : ElevenLabsKeyFile);
+
+    public bool HasOperatorKey => !string.IsNullOrEmpty(ElevenLabsKey) || !string.IsNullOrEmpty(ElevenLabsKeyFile);
+
+    /// <summary>People may bring their own key: only without an operator key, as with TensorX.</summary>
+    public bool ByokOffered => Enabled && Byok && !HasOperatorKey;
+
+    /// <summary>Whether voice exists on this server at all: switched on, with a key someone can use.</summary>
+    public bool Offered => Enabled && (HasOperatorKey || Byok);
+
+    public static readonly IReadOnlyDictionary<string, string> Hosts = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["default"] = "api.elevenlabs.io",
+        ["us"] = "api.us.elevenlabs.io",
+        ["eu"] = "api.eu.residency.elevenlabs.io",
+        ["in"] = "api.in.residency.elevenlabs.io",
+        ["sg"] = "api.sg.residency.elevenlabs.io",
+    };
+
+    /// <summary>The host of the region, for the server's requests and the browser's sockets alike.</summary>
+    public string Host => Hosts[Region];
+}
+
+/// <summary>Strangers asking for an account from the sign-in page (access requests design; ADR 0093).</summary>
+public sealed class AccessRequestOptions
+{
+    /// <summary>On (<c>KUMBU_ALLOW_ACCESS_REQUEST=true</c>), the sign-in page offers "Request access" and admins see the
+    /// requests under Settings › Admin › Access requests. Off, the default: nobody can ask, and what was asked still expires.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>Days an unanswered request is kept before it is deleted (<c>KUMBU_ACCESS_REQUEST_DAYS</c>), 1 to 365. An
+    /// answered one is deleted at once.</summary>
+    public int Days { get; set; } = 30;
 }
 
 /// <summary>The activity chart (activity chart design §3).</summary>

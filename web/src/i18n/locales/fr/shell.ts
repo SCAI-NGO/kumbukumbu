@@ -109,6 +109,9 @@ export default {
   account: {
     label: "Compte",
     whatsOn: "Au programme",
+    accessRequests_one: "{{n}} demande d’accès en attente",
+    accessRequests_many: "{{n}} demandes d’accès en attente",
+    accessRequests_other: "{{n}} demandes d’accès en attente",
     recent: "Modifications récentes",
     me: "Moi…",
     settings: "Réglages…",
@@ -157,6 +160,8 @@ export default {
     split: "Vue partagée",
     swap: "Échanger les volets",
     closePane: "Fermer ce volet",
+    handoffOpen: "Confiée à l’agent : en attente",
+    handoffDone: "L’agent en a terminé",
   },
   pane: {
     left: "Volet de gauche",
@@ -237,6 +242,11 @@ export default {
     notices: "Avis",
     dismissThis: "Masquer : {{text}}",
   },
+  paste: {
+    copied: "« {{name}} » copié. Collez-le depuis le menu ⋯ d’un dossier ou d’un coffre.",
+    here: "Coller « {{name}} » ici",
+    pasted: "Collé sous le nom « {{name}} ».",
+  },
   move: {
     topLevel: "{{vault}} (premier niveau)",
     badName: "Un nom ne peut pas être vide ni contenir « / ».",
@@ -260,6 +270,8 @@ export default {
       file: "Les liens vers ce fichier dans les notes sont mis à jour vers le nouvel emplacement et continuent de fonctionner. Il reste dans ce coffre.",
       image: "Les liens vers cette image dans les notes sont mis à jour vers le nouvel emplacement et continuent de fonctionner. Elle reste dans ce coffre.",
     },
+    vault: "Coffre",
+    across: "Dans un autre coffre, les liens de {{vault}} ne peuvent pas le suivre et ne mènent plus nulle part. Les images et fichiers intégrés sont copiés avec lui ; l’original, avec son historique, va dans la corbeille de {{vault}}.",
     submit: "Déplacer",
   },
   member: {
@@ -449,6 +461,8 @@ export default {
     update: "Mettre à jour la copie",
     publishNotes: "Publier {{notes}}",
     publish: "Publier",
+    auto: "Mettre la copie à jour automatiquement",
+    autoHint: "Le serveur met la copie à jour 2 minutes après la dernière modification, avec ce qu’a écrit toute personne ayant le droit d’écriture. Les notes nouvellement liées attendent que vous mettiez vous-même la copie à jour.",
   },
   archive: {
     restored: "{{name}} restauré dans {{to}}.",

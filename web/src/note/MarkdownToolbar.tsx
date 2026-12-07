@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { LayoutTemplate, Sigma, SquareTerminal, Table } from "lucide-react";
+import { LayoutTemplate, Mic, Sigma, SquareTerminal, Table } from "lucide-react";
 import type { RefObject, SyntheticEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useVisualViewport } from "../hooks/useVisualViewport";
@@ -46,6 +46,7 @@ export default function MarkdownToolbar({
   templatesOpen,
   here,
   onBlock,
+  dictation = null,
   spelling,
 }: {
   textarea: RefObject<SourceArea | null>;
@@ -57,6 +58,8 @@ export default function MarkdownToolbar({
   /** Which kinds of block the caret is in. */
   here: Record<BlockKind, boolean>;
   onBlock(kind: BlockKind): void;
+  /** Dictation, with the tools: on a desktop the editor toolbar has it; null where voice isn't offered. */
+  dictation?: { on: boolean; toggle(): void } | null;
   /** Spell checking's switch and the note's languages (ADR 0119), on the phone's bar; the editor toolbar has them on a desktop. */
   spelling?: Spelling;
 }) {
@@ -124,6 +127,19 @@ export default function MarkdownToolbar({
             className="flex h-11 min-w-11 flex-none items-center justify-center rounded-[10px] bg-accent/15 px-2.5 text-text focus-visible:outline-2 focus-visible:outline-accent"
           >
             <SquareTerminal size={18} strokeWidth={1.8} aria-hidden />
+          </button>
+        )}
+        {withTools && dictation && (
+          <button
+            type="button"
+            aria-label={t("voice.dictation.start")}
+            aria-pressed={dictation.on}
+            onPointerDown={keepFocus}
+            onMouseDown={keepFocus}
+            onClick={dictation.toggle}
+            className={`flex h-11 min-w-11 flex-none items-center justify-center rounded-[10px] px-2.5 focus-visible:outline-2 focus-visible:outline-accent ${dictation.on ? "animate-pulse bg-accent/15 text-accent-text motion-reduce:animate-none" : "bg-surface-2 text-text"}`}
+          >
+            <Mic size={18} strokeWidth={1.8} aria-hidden />
           </button>
         )}
         <button

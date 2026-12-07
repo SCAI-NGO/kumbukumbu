@@ -12,8 +12,11 @@ namespace Kumbu.Server.Dav;
 /// files (WebDAV design §3.4); <see cref="DavProperties"/> makes its properties of it. <paramref name="Length"/>, <paramref name="ContentType"/>, <paramref name="Version"/> and
 /// <paramref name="LastWrite"/> are a file's; a collection has none of them (Kumbu² keeps no time for a folder).
 /// </summary>
+/// <param name="Checksums">The file's SHA-1 and MD5 (ADR 0098), made when a <c>PROPFIND</c> asks for them; null where there
+/// are none.</param>
 public sealed record DavResource(
-    VaultPath Path, bool IsCollection, long? Length = null, string? ContentType = null, string? Version = null, DateTime? LastWrite = null)
+    VaultPath Path, bool IsCollection, long? Length = null, string? ContentType = null, string? Version = null, DateTime? LastWrite = null,
+    Func<(string Sha1, string Md5)>? Checksums = null)
 {
     public const string NoteContentType = "text/markdown; charset=utf-8";
 
@@ -161,9 +164,13 @@ public sealed class DavTree(INoteStore notes, IAttachmentStore attachments, DavC
     private async Task<bool> IsFolderAsync(VaultPath path, CancellationToken ct) =>
         (await notes.ListNotesUnderAsync(path, ct)).Count > 0 || (await attachments.ListAttachmentsUnderAsync(path, ct)).Count > 0;
 
+    /// <summary>A note, whose checksums are those of the bytes <see cref="DavContent.Note"/> serves.</summary>
     private static DavResource Note(StoredNote note) =>
-        new(note.Path, false, Encoding.UTF8.GetByteCount(note.Content), DavResource.NoteContentType, note.Version, note.LastWriteAt);
+        new(note.Path, false, Encoding.UTF8.GetByteCount(note.Content), DavResource.NoteContentType, note.Version, note.LastWriteAt,
+            () => FileChecksums.Of(Encoding.UTF8.GetBytes(note.Content)));
 
+    /// <summary>An attachment, with the checksums kept since it was written, if it has any.</summary>
     private static DavResource Attachment(StoredAttachment file) =>
-        new(file.Path, false, file.Current.Size, file.Current.MediaType, file.Version, file.LastWriteAt);
+        new(file.Path, false, file.Current.Size, file.Current.MediaType, file.Version, file.LastWriteAt,
+            file.Current is { Sha1: { } sha1, Md5: { } md5 } ? () => (sha1, md5) : null);
 }

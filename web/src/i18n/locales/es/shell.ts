@@ -109,6 +109,9 @@ export default {
   account: {
     label: "Cuenta",
     whatsOn: "Agenda",
+    accessRequests_one: "{{n}} solicitud de acceso abierta",
+    accessRequests_many: "{{n}} solicitudes de acceso abiertas",
+    accessRequests_other: "{{n}} solicitudes de acceso abiertas",
     recent: "Cambios recientes",
     me: "Yo…",
     settings: "Ajustes…",
@@ -157,6 +160,8 @@ export default {
     split: "Vista dividida",
     swap: "Intercambiar paneles",
     closePane: "Cerrar este panel",
+    handoffOpen: "Pasada al agente: en espera",
+    handoffDone: "El agente ha terminado con ella",
   },
   pane: {
     left: "Panel izquierdo",
@@ -237,6 +242,11 @@ export default {
     notices: "Avisos",
     dismissThis: "Descartar: {{text}}",
   },
+  paste: {
+    copied: "«{{name}}» copiado. Pégalo desde el menú ⋯ de una carpeta o de una bóveda.",
+    here: "Pegar «{{name}}» aquí",
+    pasted: "Pegado como «{{name}}».",
+  },
   move: {
     topLevel: "{{vault}} (nivel superior)",
     badName: "Un nombre no puede estar vacío ni contener «/».",
@@ -260,6 +270,8 @@ export default {
       file: "Los enlaces a este archivo en las notas se actualizan al nuevo lugar, así que siguen funcionando. Se queda en esta bóveda.",
       image: "Los enlaces a esta imagen en las notas se actualizan al nuevo lugar, así que siguen funcionando. Se queda en esta bóveda.",
     },
+    vault: "Bóveda",
+    across: "En otra bóveda, los enlaces de {{vault}} no pueden seguirlo y no llevan a ninguna parte. Las imágenes y archivos incrustados se copian con él; el original, con su historial, va a la papelera de {{vault}}.",
     submit: "Mover",
   },
   member: {
@@ -449,6 +461,8 @@ export default {
     update: "Actualizar copia",
     publishNotes: "Publicar {{notes}}",
     publish: "Publicar",
+    auto: "Actualizar la copia automáticamente",
+    autoHint: "El servidor actualiza la copia 2 minutos después del último cambio, con lo que haya escrito cualquiera con permiso de escritura. Las notas enlazadas nuevas esperan a que actualices tú la copia.",
   },
   archive: {
     restored: "{{name}} restaurado en {{to}}.",

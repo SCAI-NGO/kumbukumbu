@@ -302,6 +302,44 @@ describe("PublicationBar", () => {
     expect(readsAfter).not.toHaveBeenCalled();
   });
 
+  it("turns automatic updates on and off, and says so", async () => {
+    let auto = false;
+    const patch = vi.fn(async (request: Request) => {
+      auto = ((await request.json()) as { auto: boolean }).auto;
+      return noContent();
+    });
+    fakeApi({
+      "GET /api/session": session(),
+      [`GET ${API}`]: () => json(200, { ...current, auto }),
+      [`PATCH ${API}`]: patch,
+      "GET /api/publications": () => json(200, []),
+      [LIST]: listed(),
+      "GET /api/vaults/Work/tree": () => json(200, { damaged: 0, root: { name: "Work", path: "/Work", folders: [], notes: [] } }),
+    });
+    renderBar();
+    const region = await bar();
+    const box = await within(region).findByRole("checkbox", { name: "Update automatically" });
+    expect(box).not.toBeChecked();
+    await userEvent.click(box);
+    expect(await within(region).findByText(/updates itself 2 minutes after the last change/)).toBeInTheDocument();
+    expect(within(region).getByRole("checkbox", { name: "Update automatically" })).toBeChecked();
+    await userEvent.click(within(region).getByRole("checkbox", { name: "Update automatically" }));
+    await waitFor(() => expect(within(region).queryByText(/updates itself/)).not.toBeInTheDocument());
+    expect(patch).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers automatic updates disabled while switched off, and lets them be turned off", async () => {
+    fakeApi({
+      "GET /api/session": session(false),
+      [`GET ${API}`]: () => json(200, older),
+      "GET /api/publications": () => json(200, []),
+      [LIST]: listed(),
+      "GET /api/vaults/Work/tree": () => json(200, { damaged: 0, root: { name: "Work", path: "/Work", folders: [], notes: [] } }),
+    });
+    renderBar();
+    expect(await within(await bar()).findByRole("checkbox", { name: "Update automatically" })).toBeDisabled();
+  });
+
   it("offers only Unpublish while switched off", async () => {
     const del = vi.fn(() => noContent());
     fakeApi({

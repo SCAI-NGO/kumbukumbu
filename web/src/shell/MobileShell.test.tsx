@@ -576,10 +576,11 @@ describe("the shell", () => {
     await openDrawer();
     await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/signin"));
-    // The sign-in page's imprint and privacy statement are no one's session: they may be asked for again.
-    await waitFor(() => expect(queryClient.getQueryCache().getAll().filter((q) => q.queryKey[0] !== "legal")).toEqual([]));
+    // The sign-in page's imprint and privacy statement, and whether the server takes access requests, are no one's
+    // session: they may be asked for again.
+    await waitFor(() => expect(queryClient.getQueryCache().getAll().filter((q) => q.queryKey[0] !== "legal" && q.queryKey[0] !== "access-requests")).toEqual([]));
     // Nothing asks for the session again on the way out: the shell, shown again for it, would open the note again.
-    const calls = fetch.mock.calls.map(([r]) => `${r.method} ${new URL(r.url).pathname}`).filter((c) => c !== "GET /api/legal");
+    const calls = fetch.mock.calls.map(([r]) => `${r.method} ${new URL(r.url).pathname}`).filter((c) => c !== "GET /api/legal" && c !== "GET /api/access-requests");
     expect(calls.slice(calls.indexOf("DELETE /api/session"))).toEqual(["DELETE /api/session"]);
     expect(useEditor.getState().recentPaths).toEqual([]);
     expect(useSession.getState().user).toBeNull();
@@ -805,7 +806,7 @@ describe("the shell", () => {
     renderApp("/notes/Home/garden.md");
     await screen.findByRole("heading", { name: "garden" });
     const bar = () => screen.getByRole("group", { name: "This note" });
-    expect(within(bar()).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Rename or move", "Move to trash"]);
+    expect(within(bar()).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Hand to agent…", "Rename or move", "Move to trash"]);
 
     await userEvent.click(within(bar()).getByRole("button", { name: "Rename or move" }));
     expect(await screen.findByRole("dialog", { name: /Rename or move garden/ })).toBeInTheDocument();
@@ -1024,8 +1025,8 @@ describe("vaults shared with the user", () => {
     // Reading, the gallery, the trash, activity, checkpoints, her side of the sharing, agent access, pairing her own device, the export and leaving stay; nothing that writes, nor the owner's choices.
     expect(await menuItems("Actions for Rezepte")).toEqual(["Gallery", "Trash", "Shared with you…", "Agent access…", "Connect Obsidian…", "Icon…", "Export as ZIP…", "Leave this vault…"]);
     // A folder's path is a reader's to copy, and nothing else.
-    expect(await menuItems("Actions for Sweets")).toEqual(["Copy file path"]);
-    expect(await menuItems("Actions for soup")).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path"]);
+    expect(await menuItems("Actions for Sweets")).toEqual(["Copy", "Copy file path"]);
+    expect(await menuItems("Actions for soup")).toEqual(["Open graph…", "Copy", "Copy wiki link", "Copy markdown link", "Copy file path"]);
   });
 
   it("shows Board.md read-only below maintain", async () => {
@@ -1046,10 +1047,10 @@ describe("vaults shared with the user", () => {
     expect(await within(drawer()).findAllByRole("button", { name: "Board" })).toHaveLength(2);
     expect(within(drawer()).getAllByRole("button", { name: "Board" })[0].closest("ul")).toBeNull();
     // A note beside it can be changed; the board's definition and its folder can't, and the definition is only copied.
-    expect(await menuItems("Actions for plan")).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path", "Rename or move…", "Add to calendar…", "Move to trash"]);
+    expect(await menuItems("Actions for plan")).toEqual(["Open graph…", "Copy", "Copy wiki link", "Copy markdown link", "Copy file path", "Rename or move…", "Add to calendar…", "Hand to agent…", "Move to trash"]);
     expect(within(drawer()).getAllByRole("button", { name: "Actions for Board" })).toHaveLength(2);
-    expect(await menuItems("Actions for Board")).toEqual(["New note here", "New folder…", "Upload here…", "Copy file path"]);
-    expect(await menuItems("Actions for Board", 1)).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path"]);
+    expect(await menuItems("Actions for Board")).toEqual(["New note here", "New folder…", "Upload here…", "Copy", "Copy file path"]);
+    expect(await menuItems("Actions for Board", 1)).toEqual(["Open graph…", "Copy", "Copy wiki link", "Copy markdown link", "Copy file path"]);
     expect(await menuItems("Actions for garten")).toEqual(
       expect.arrayContaining(["Upload…", "Gallery", "Trash", "Export as ZIP…"]),
     );
@@ -1128,7 +1129,7 @@ describe("vaults shared with the user", () => {
     expect(within(drawer()).getAllByRole("button", { name: "Board" })[0].closest("ul")).toBeNull();
     // The folder's menu, then the note's.
     expect(await menuItems("Actions for Board")).toContain("Rename or move…");
-    expect(await menuItems("Actions for Board", 1)).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path", "Rename or move…", "Move to trash"]);
+    expect(await menuItems("Actions for Board", 1)).toEqual(["Open graph…", "Copy", "Copy wiki link", "Copy markdown link", "Copy file path", "Rename or move…", "Move to trash"]);
     const items = await menuItems("Actions for Beete");
     // The board is the toolbar's; a vault that has one isn't offered another.
     expect(items).not.toContain("Create board");

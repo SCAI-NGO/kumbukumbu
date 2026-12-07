@@ -153,6 +153,7 @@ export const routes: RouteObject[] = [
       { path: "/skills/add", lazy: lazyPage(() => import("./skills/AddSkill")) },
       { path: "/signin", element: <SignIn /> },
       { path: "/forgot", element: <ForgotPassword /> },
+      { path: "/request-access", lazy: lazyPage(() => import("./routes/RequestAccess")) },
       // Signed in or not (ADR 0092): the sign-in and join pages link here.
       { path: "/legal", lazy: lazyPage(() => import("./legal/LegalPage")) },
       { path: "/consent", element: <ConsentRoute /> },

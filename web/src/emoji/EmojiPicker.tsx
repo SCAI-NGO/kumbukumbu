@@ -55,7 +55,9 @@ export default function EmojiPicker({ title, anchor, onPick, onRemove, onClose }
     const box = opener.getBoundingClientRect();
     return box.width === 0 && box.height === 0 ? undefined : { left: box.left, top: box.top, bottom: box.bottom };
   });
-  const [place, setPlace] = useState<CSSProperties>({ visibility: "hidden" });
+  // Unseen while it is measured, but not `visibility: hidden`: the search can't take the focus then, and the dialog
+  // gives it on open, before the place is set.
+  const [place, setPlace] = useState<CSSProperties>({ opacity: 0 });
 
   useLayoutEffect(() => {
     if (!wide || !at) return setPlace({});

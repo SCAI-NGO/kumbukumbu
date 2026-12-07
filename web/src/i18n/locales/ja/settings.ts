@@ -21,8 +21,8 @@ export default {
   later: "後で",
   currentPassword: "現在のパスワード",
   account: { signIn: "サインイン", keys: "キー", privacy: "プライバシー", data: "データ" },
-  admin: { users: "ユーザー", invitations: "招待", server: "サーバー" },
-  external: { semanticSearch: "セマンティック検索", webFetching: "Web からの取得", none: "このサーバーには外部サービスがありません。" },
+  admin: { users: "ユーザー", invitations: "招待", accessRequests: "アクセスリクエスト", accessRequestsCount: "アクセスリクエスト（{{n}}）", server: "サーバー" },
+  external: { semanticSearch: "セマンティック検索", webFetching: "Web からの取得", voice: "音声", none: "このサーバーには外部サービスがありません。" },
   editor: {
     title: "他の場所での変更",
     refresh: "閲覧モードを自動で更新",

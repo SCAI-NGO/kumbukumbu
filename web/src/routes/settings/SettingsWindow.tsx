@@ -8,6 +8,7 @@ import TabbedWindow from "../../windows/TabbedWindow";
 import type { NavEntry } from "../../windows/WindowNav";
 import { useIsAdmin } from "../admin/AdminOnly";
 import { useLegal } from "../../legal/legal";
+import { useVoice } from "../../voice/api";
 import { useCurlEnabled } from "../MayFetch";
 
 /**
@@ -31,18 +32,19 @@ const entries = (t: TFunction): NavEntry[] => [
 ];
 
 /**
- * The settings. External holds the services outside this server: semantic search with a key of one's own, and fetching
- * from the web; where the server offers neither, the entry goes. Admin is for admins only.
+ * The settings. External holds the services outside this server: semantic search with a key of one's own, voice, and
+ * fetching from the web; where the server offers none of them, the entry goes. Admin is for admins only.
  */
 export default function SettingsWindow() {
   const { t } = useTranslation();
   const byok = useByok().data?.offered === true;
+  const voice = useVoice().data != null;
   const fetching = useCurlEnabled();
   const admin = useIsAdmin() === true;
   // The imprint and the privacy statement, last, where the server shows them (ADR 0092).
   const legal = useLegal() != null;
   const { pathname } = useLocation();
-  const shown = entries(t).filter((e) => (e.match !== "/settings/external" || byok || fetching) && (e.match !== "/settings/admin" || admin) && (e.match !== "/settings/legal" || legal));
+  const shown = entries(t).filter((e) => (e.match !== "/settings/external" || byok || voice || fetching) && (e.match !== "/settings/admin" || admin) && (e.match !== "/settings/legal" || legal));
   return (
     <TabbedWindow title={t("common.settings")} entries={shown}>
       {/* Offline, This device is the one page that works (offline mode design §3a). */}

@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+export default {
+  title: "Affida all’agente",
+  titleOpen: "Affidata all’agente",
+  titleDone: "Fatta dall’agente",
+  task: "Che cosa deve fare l’agente?",
+  hint: "Il tuo agente trova questa nota con il suo compito quando gli chiedi di occuparsi di ciò che gli hai affidato.",
+  readOnly: "Puoi leggere questa nota, ma non affidarla.",
+  withdraw: "Ritira",
+  clear: "Rimuovi",
+  hand: "Affida all’agente",
+  save: "Salva compito",
+  again: "Affida di nuovo",
+  askedBy: "{{who}} l’ha affidata all’agente {{when}}.",
+  askedByYou: "L’hai affidata all’agente {{when}}.",
+  askedByUnknown: "È stata affidata prima che Kumbu² tenesse traccia di chi ha scritto cosa.",
+  waiting: "In attesa dell’agente.",
+  doneBy: "{{who}} l’ha segnata come fatta il {{day}}.",
+  doneByYou: "L’hai segnata come fatta il {{day}}.",
+  done: "Segnata come fatta il {{day}}.",
+  voiceSuggestion: "Sistema questa trascrizione dettata: punteggiatura, paragrafi e titoli; mantieni le mie parole.",
+};

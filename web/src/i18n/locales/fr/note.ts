@@ -295,6 +295,9 @@ export default {
     bundledOlder_other: "La copie publiée est plus ancienne que cette note. {{times}}. Mettez-les à jour depuis <names/>.",
     withdraw: "Retirer le lien ? Les personnes qui l’ont ne pourront plus lire la note.",
     keep: "Garder",
+    auto: "Mettre à jour automatiquement",
+    autoOn: "se met à jour 2 minutes après la dernière modification",
+    autoHint: "Le serveur met la copie à jour 2 minutes après la dernière modification, avec ce qu’a écrit toute personne ayant le droit d’écriture. Les notes nouvellement liées attendent que vous mettiez vous-même la copie à jour.",
   },
   tableView: {
     filterRows: "Filtrer les lignes",

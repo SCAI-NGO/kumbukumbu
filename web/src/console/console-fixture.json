@@ -1,6 +1,6 @@
 {
-  "allowed": ["ls", "cat", "outline", "rg", "semsearch", "similar", "img", "pdf", "links", "backlinks", "graph", "tags", "callouts", "board", "calendar", "query", "head", "tail", "wc", "sort", "csv", "html", "xml", "history", "blame", "diff", "trash", "df", "du", "lscp", "publish", "skills", "uname", "tour", "help"],
-  "refused": ["pdfimages", "curl", "filter", "restore", "mv", "archive", "mkdir", "rm", "mkcp", "rmcp"],
+  "allowed": ["ls", "cat", "outline", "rg", "semsearch", "similar", "img", "pdf", "links", "backlinks", "graph", "tags", "callouts", "board", "calendar", "query", "head", "tail", "wc", "sort", "csv", "html", "xml", "handoff", "history", "blame", "diff", "trash", "df", "du", "lscp", "publish", "skills", "uname", "tour", "help"],
+  "refused": ["pdfimages", "curl", "filter", "restore", "mv", "cp", "archive", "mkdir", "rm", "mkcp", "rmcp"],
   "lines": [
     { "line": "", "stages": [] },
     { "line": "   ", "stages": [] },

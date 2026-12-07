@@ -71,7 +71,7 @@ public sealed class LegalApiTests(KumbuAppFactory app) : IDisposable
     [Fact]
     public async Task Every_language_has_a_shipped_statement_without_placeholders_left()
     {
-        using var web = Legal(("Kumbu:Curl:Enabled", "true"));
+        using var web = Legal(("Kumbu:Curl:Enabled", "true"), ("Kumbu:AccessRequests:Enabled", "true"));
 
         foreach (var language in LegalTexts.Languages)
         {
@@ -90,6 +90,16 @@ public sealed class LegalApiTests(KumbuAppFactory app) : IDisposable
 
         Assert.DoesNotContain("Fetching from the web", (await ReadAsync(off)).Privacy, StringComparison.Ordinal);
         Assert.Contains("Fetching from the web", (await ReadAsync(on)).Privacy, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Requests_for_access_are_covered_while_the_server_takes_them_with_its_days()
+    {
+        using var off = Legal();
+        using var on = Legal(("Kumbu:AccessRequests:Enabled", "true"), ("Kumbu:AccessRequests:Days", "14"));
+
+        Assert.DoesNotContain("Requests for access", (await ReadAsync(off)).Privacy, StringComparison.Ordinal);
+        Assert.Contains("an unanswered one after 14 days", (await ReadAsync(on)).Privacy, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -105,6 +105,8 @@ export default {
   account: {
     label: "アカウント",
     whatsOn: "予定",
+    accessRequests_one: "未対応のアクセスリクエスト {{n}} 件",
+    accessRequests_other: "未対応のアクセスリクエスト {{n}} 件",
     recent: "最近の変更",
     me: "自分…",
     settings: "設定…",
@@ -149,6 +151,8 @@ export default {
     split: "分割表示",
     swap: "ペインを入れ替え",
     closePane: "このペインを閉じる",
+    handoffOpen: "エージェントに渡しました：待機中",
+    handoffDone: "エージェントが完了しました",
   },
   pane: {
     left: "左のペイン",
@@ -224,6 +228,11 @@ export default {
     notices: "お知らせ",
     dismissThis: "閉じる：{{text}}",
   },
+  paste: {
+    copied: "「{{name}}」をコピーしました。フォルダーまたは保管庫の ⋯ メニューから貼り付けてください。",
+    here: "「{{name}}」をここに貼り付け",
+    pasted: "「{{name}}」として貼り付けました。",
+  },
   move: {
     topLevel: "{{vault}}（最上位）",
     badName: "名前は空にできず、「/」も使えません。",
@@ -247,6 +256,8 @@ export default {
       file: "ノートからこのファイルへのリンクは新しい場所に合わせて更新されるので、そのまま使えます。ファイルはこの保管庫にとどまります。",
       image: "ノートからこの画像へのリンクは新しい場所に合わせて更新されるので、そのまま使えます。画像はこの保管庫にとどまります。",
     },
+    vault: "保管庫",
+    across: "別の保管庫に移すと、{{vault}} からのリンクは追従できず、どこにもつながらなくなります。埋め込まれた画像やファイルはコピーとして一緒に移り、元のものは履歴ごと {{vault}} のゴミ箱に入ります。",
     submit: "移動",
   },
   member: {
@@ -429,6 +440,8 @@ export default {
     update: "コピーを更新",
     publishNotes: "{{notes}}を公開",
     publish: "公開",
+    auto: "コピーを自動で更新する",
+    autoHint: "最後の変更から2分後に、書き込み権限を持つ人が書いた内容でサーバーがコピーを更新します。新しくリンクされたノートは、あなたが自分でコピーを更新するまで含まれません。",
   },
   archive: {
     restored: "{{name}} を {{to}} に復元しました。",

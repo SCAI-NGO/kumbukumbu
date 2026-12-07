@@ -885,7 +885,7 @@ public static class AccountApi
         info.ExpiresAt,
         [.. info.LostVaults.Where(v => hidden?.Contains(v) != true)]);
 
-    private static AdminInvitationView InvitationView(InvitationInfo i) =>
+    internal static AdminInvitationView InvitationView(InvitationInfo i) =>
         new(i.Id, i.Role, i.Note, i.CreatedBy, i.CreatedAt, i.ExpiresAt, i.UsedAt, i.UsedBy, i.RevokedAt, StateText(i.State));
 
     private static string StateText(InvitationState state) => state.ToString().ToLowerInvariant();

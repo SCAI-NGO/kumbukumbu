@@ -213,4 +213,46 @@ describe("Rename or move", () => {
     expect(within(dialog).getAllByRole("alert")[0]).toHaveTextContent("A name can't be empty or contain “/”.");
     expect(moves).toHaveLength(1);
   });
+
+  it("moves a note into another vault the user may write, saying what that means, and opens it there", async () => {
+    const homeTree = { damaged: 0, root: { name: "Home", path: "/Home", folders: [{ name: "inbox", path: "/Home/inbox", folders: [], notes: [] }], notes: [] } };
+    const { moves } = api(() => json(200, { message: "moved /Work/inbox.md to /Home/inbox/inbox.md; the original, with its history, is in Work's trash", path: "/Home/inbox/inbox.md", version: "v1" }), {
+      "GET /api/vaults": () =>
+        json(200, [
+          { name: "Work", notes: 3, canWrite: true },
+          { name: "Home", notes: 0, canWrite: true },
+          { name: "Shared", notes: 4, canWrite: false },
+        ]),
+      "GET /api/vaults/Home/tree": () => json(200, homeTree),
+    });
+    const router = renderApp("/notes/Work/inbox.md");
+    await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Rename or move inbox" });
+
+    const vault = await within(dialog).findByLabelText("Vault");
+    expect(vault).toHaveValue("Work");
+    expect(within(vault).getAllByRole("option").map((o) => o.textContent)).toEqual(["Work", "Home"]);
+    await userEvent.selectOptions(vault, "Home");
+    expect(dialog).toHaveTextContent("In another vault, links from Work can't follow it");
+    await waitFor(() => expect(within(dialog).getByRole("option", { name: "Home / inbox" })).toBeInTheDocument());
+    expect(within(dialog).getByLabelText("Folder")).toHaveValue("/Home");
+    await userEvent.selectOptions(within(dialog).getByLabelText("Folder"), "/Home/inbox");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Move" }));
+
+    expect(await within(dialog).findByRole("status")).toHaveTextContent("Moved.");
+    expect(moves).toEqual([{ from: "/Work/inbox.md", to: "/Home/inbox/inbox.md", keepLinks: false, exact: true }]);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Home/inbox/inbox.md"));
+  });
+
+  it("offers no vault to choose where the user may write no other", async () => {
+    api(() => json(500, { error: "" }), { "GET /api/vaults": () => json(200, [{ name: "Work", notes: 3, canWrite: true }, { name: "Shared", notes: 4, canWrite: false }]) });
+    renderApp("/notes/Work/inbox.md");
+    await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Rename or move inbox" });
+    await waitFor(() => expect(within(dialog).getByRole("option", { name: "Work / archive" })).toBeInTheDocument());
+
+    expect(within(dialog).queryByLabelText("Vault")).not.toBeInTheDocument();
+  });
 });

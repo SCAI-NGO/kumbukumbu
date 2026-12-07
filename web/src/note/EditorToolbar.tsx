@@ -19,6 +19,7 @@ import {
   ListTodo,
   Maximize2,
   MessageSquareText,
+  Mic,
   Minimize2,
   ListPlus,
   Globe,
@@ -103,6 +104,8 @@ const emojiKeys: Keys = { code: "Period", key: "." };
 const clearKeys: Keys = { shift: true, code: "Space", key: "Space" };
 const focusKeys: Keys = { shift: true, code: "Enter", key: "Enter" };
 const readKeys: Keys = { code: "KeyE", key: "E" };
+// Beside the emoji key, as the spec's Ctrl+Shift+. is Quote's (voice spec, decision 7).
+const dictateKeys: Keys = { shift: true, code: "KeyD", key: "D" };
 const undoKeys: Keys = { code: "KeyZ", key: "Z" };
 const redoKeys: Keys = { shift: true, code: "KeyZ", key: "Z" };
 
@@ -114,7 +117,7 @@ const keepFocus = (e: { preventDefault(): void }) => e.preventDefault();
 const buttonClass =
   "flex size-8 flex-none items-center justify-center rounded-[6px] text-muted hover:bg-surface-2 hover:text-text aria-pressed:bg-surface-2 aria-pressed:text-accent-text focus-visible:outline-2 focus-visible:outline-accent";
 
-function ToolButton({ name, keys, icon: Icon, active, onClick }: { name: string; keys?: Keys; icon: LucideIcon; active?: boolean; onClick(): void }) {
+function ToolButton({ name, keys, icon: Icon, active, onClick, className = "" }: { name: string; keys?: Keys; icon: LucideIcon; active?: boolean; onClick(): void; className?: string }) {
   return (
     <button
       type="button"
@@ -125,7 +128,7 @@ function ToolButton({ name, keys, icon: Icon, active, onClick }: { name: string;
       onPointerDown={keepFocus}
       onMouseDown={keepFocus}
       onClick={onClick}
-      className={buttonClass}
+      className={`${buttonClass} ${className}`}
     >
       <Icon size={17} strokeWidth={1.9} aria-hidden />
     </button>
@@ -178,6 +181,7 @@ export default function EditorToolbar({
   here,
   onBlock,
   onTableFromWeb = null,
+  dictation = null,
   spelling,
 }: {
   textarea: RefObject<SourceArea | null>;
@@ -193,6 +197,8 @@ export default function EditorToolbar({
   onBlock(kind: BlockKind): void;
   /** A new table from a named source (update tables from source spec §5.3); null where the server doesn't fetch. */
   onTableFromWeb?: (() => void) | null;
+  /** Dictation, whether it runs and starting or stopping it; null where voice isn't offered (voice spec, decision 7). */
+  dictation?: { on: boolean; toggle(): void } | null;
   /** Spell checking's switch and the note's languages (ADR 0119). */
   spelling?: Spelling;
 }) {
@@ -259,6 +265,7 @@ export default function EditorToolbar({
     { keys: emojiKeys, go: openEmoji },
     { keys: clearKeys, go: () => change(clearFormatting) },
     { keys: focusKeys, go: focus.toggle },
+    ...(dictation ? [{ keys: dictateKeys, go: dictation.toggle }] : []),
   ];
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.defaultPrevented) return;
@@ -405,7 +412,8 @@ export default function EditorToolbar({
     cleanup: <ToolButton name={t("note.format.clearFormatting")} keys={clearKeys} icon={RemoveFormatting} onClick={() => change(clearFormatting)} />,
   };
 
-  const { shown, folded } = fold(width);
+  // The microphone stands at the end, beside Read and Focus mode, and never folds.
+  const { shown, folded } = fold(dictation ? width - 32 : width);
   // Insert's two parts are one group on the row, and one section in ⋯.
   const visible = [...new Set(shown.map(shownIn))];
   const sections = folded
@@ -434,6 +442,16 @@ export default function EditorToolbar({
         </>
       )}
       <div className="ml-auto flex flex-none items-center">
+        {dictation && (
+          <ToolButton
+            name={t("voice.dictation.start")}
+            keys={dictateKeys}
+            icon={Mic}
+            active={dictation.on}
+            onClick={dictation.toggle}
+            className={dictation.on ? "animate-pulse motion-reduce:animate-none" : ""}
+          />
+        )}
         {spelling && <SpellingTools spelling={spelling} />}
         <ToolButton name={t("note.format.switchToRead")} keys={readKeys} icon={BookOpen} onClick={onRead} />
         <ToolButton name={focus.on ? t("note.format.leaveFocus") : t("note.format.focus")} keys={focusKeys} icon={focus.on ? Minimize2 : Maximize2} active={focus.on} onClick={focus.toggle} />

@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+export default {
+  title: "An den Agenten übergeben",
+  titleOpen: "An den Agenten übergeben",
+  titleDone: "Vom Agenten erledigt",
+  task: "Was soll der Agent tun?",
+  hint: "Dein Agent findet diese Notiz mit ihrer Aufgabe, wenn du ihn deine Übergaben abarbeiten lässt.",
+  readOnly: "Du kannst diese Notiz lesen, aber nicht übergeben.",
+  withdraw: "Zurückziehen",
+  clear: "Entfernen",
+  hand: "An den Agenten übergeben",
+  save: "Aufgabe speichern",
+  again: "Erneut übergeben",
+  askedBy: "{{who}} hat sie {{when}} an den Agenten übergeben.",
+  askedByYou: "Du hast sie {{when}} an den Agenten übergeben.",
+  askedByUnknown: "Sie wurde übergeben, bevor Kumbu² festhielt, wer was schrieb.",
+  waiting: "Wartet auf den Agenten.",
+  doneBy: "{{who}} hat sie am {{day}} erledigt.",
+  doneByYou: "Du hast sie am {{day}} als erledigt markiert.",
+  done: "Am {{day}} erledigt.",
+  voiceSuggestion: "Räume dieses diktierte Transkript auf: Satzzeichen, Absätze und Überschriften; behalte meine Formulierungen.",
+};

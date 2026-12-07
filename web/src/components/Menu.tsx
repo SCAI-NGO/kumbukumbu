@@ -46,8 +46,8 @@ export interface MenuSection {
  * A button that opens a short list of actions; a tap outside or Escape closes it. The list is `position: fixed` at the
  * button's position, in `document.body` or, for a button inside an `aria-modal` dialog, in that dialog (so assistive
  * technology that keeps to the dialog still reaches it), so no scrolling or clipping container around the button can
- * cut it off; it turns upward where there is no room below, and scrolls within the room on its side where it is
- * taller. A scroll the person makes (the wheel, a drag, a key, a scrollbar) closes it; a scroll the page makes by itself
+ * cut it off; it turns upward where there is no room below, scrolls within the room on its side where it is taller,
+ * and moves right where it is wider than the room left of its button. A scroll the person makes (the wheel, a drag, a key, a scrollbar) closes it; a scroll the page makes by itself
  * (the tree bringing the open note into view) moves it with its button; a resize repositions it.
  */
 export function Menu(props: {
@@ -72,8 +72,9 @@ export function Menu(props: {
   const place = () => {
     if (!button.current || !list.current) return;
     const anchor = button.current.getBoundingClientRect();
+    const box = list.current.getBoundingClientRect();
     // Its whole height, not the part its limit shows: the scroll height once it scrolls.
-    const height = Math.max(list.current.getBoundingClientRect().height, list.current.scrollHeight);
+    const height = Math.max(box.height, list.current.scrollHeight);
     const below = anchor.bottom + 4;
     const fitsBelow = below + height <= window.innerHeight;
     const fitsAbove = anchor.top - 8 - height >= 0;
@@ -84,7 +85,10 @@ export function Menu(props: {
       props.placement === "below" ? fitsBelow || (!fitsAbove && roomBelow >= roomAbove) : !fitsAbove && (fitsBelow || roomBelow > roomAbove);
     const maxHeight = Math.max(MIN_HEIGHT, down ? roomBelow : roomAbove);
     const top = down ? below : Math.max(8, anchor.top - 8 - Math.min(height, maxHeight));
-    setAt({ top, right: window.innerWidth - anchor.right, maxHeight });
+    // It ends at the button's right edge, unless it is wider than the room left of it (a narrow window, a browser's side
+    // panel): then it moves right until it starts 8 px from the left edge, but never past the window's right edge.
+    const right = Math.max(0, Math.min(window.innerWidth - anchor.right, window.innerWidth - 8 - box.width));
+    setAt({ top, right, maxHeight });
   };
 
   useLayoutEffect(() => {
@@ -293,7 +297,7 @@ export function MenuList(props: {
         aria-label={props.label}
         onKeyDown={onItemKey}
         style={props.style}
-        className="fixed z-[70] min-w-48 overflow-y-auto overscroll-contain rounded-[12px] border border-line bg-surface-2 p-1 shadow-lg"
+        className="fixed z-[70] max-w-[calc(100vw-1rem)] min-w-48 overflow-y-auto overscroll-contain rounded-[12px] border border-line bg-surface-2 p-1 shadow-lg"
       >
         {props.items.map((item, i) => renderItem(item, item.label, divided(props.items, i)))}
         {props.sections?.map((section, i) => (

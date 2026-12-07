@@ -56,6 +56,12 @@ public class PublishCommandTests
             Calls.Add($"rm {note}");
             return Throws is null ? Task.CompletedTask : Task.FromException(Throws);
         }
+
+        public Task SetAutoAsync(VaultPath note, bool auto, CancellationToken ct)
+        {
+            Calls.Add($"auto {note} {(auto ? "on" : "off")}");
+            return Throws is null ? Task.CompletedTask : Task.FromException(Throws);
+        }
     }
 
     private static Task<ShellResult> Run(IPublisher? publisher, string line)
@@ -185,7 +191,7 @@ public class PublishCommandTests
 
         var result = await Run(publisher, line);
 
-        Assert.Equal(ShellResult.Error("publish: give ls, add, update or rm (help publish)") with { Kind = ShellErrorKind.Invalid }, result);
+        Assert.Equal(ShellResult.Error("publish: give ls, add, update, auto or rm (help publish)") with { Kind = ShellErrorKind.Invalid }, result);
         Assert.Empty(publisher.Calls);
     }
 
@@ -219,14 +225,20 @@ public class PublishCommandTests
         Assert.Equal(
             """
             publish ls [path]        the published notes below a path; a link is never shown again
-            publish add <note> [--depth N] [--without <note>]... [--dry-run]
+            publish add <note> [--depth N] [--without <note>]... [--dry-run] [--auto]
                                      publish a copy of the note behind a secret link, shown once
             publish update <note> [--depth N] [--without <note>]...
                                      replace the copy with the notes as they are now; the link stays
               --depth N              also take the notes it links to, N links deep (0 to 5; for add, default 0)
               --without <note>       leave a note out, and what is reached only through it (repeatable)
               --dry-run              add only: list what would be published, publish nothing
+              --auto                 add only: the copy follows its notes, as publish auto on
               update keeps the stored depth and --without list unless given.
+            publish auto <note> on|off
+                                     on: the server updates the copy 2 minutes after its notes were last
+                                     written (at the latest 30 minutes after a write), with whatever anyone
+                                     with write access wrote; never with notes the copy doesn't hold yet
+                                     (a changed list waits for publish update). off: the copy stays as it is
             publish rm <note>        withdraw the publication; its link reads nothing from then on
             Only the vault's owner publishes, with a key or connection she allowed to ("May publish").
             add and update print every note the copy takes and every note left behind. Before you
@@ -240,7 +252,7 @@ public class PublishCommandTests
         int Line(string start) => Array.FindIndex(lines, l => l.StartsWith(start, StringComparison.Ordinal));
         Assert.True(Line("publish add ") < Line("  --depth N") && Line("publish update ") < Line("  --depth N"));
         Assert.True(Line("  update keeps the stored depth") < Line("publish rm <note>"));
-        Assert.Equal("publish ls [path] | add|update <note> [--depth N] [--without <note>]... | rm <note>", new Kumbu.Core.Sh.Commands.PublishCommand(null).Usage);
+        Assert.Equal("publish ls [path] | add|update <note> [--depth N] [--without <note>]... | auto <note> on|off | rm <note>", new Kumbu.Core.Sh.Commands.PublishCommand(null).Usage);
         Assert.Contains("\n  publish ls|add|update|rm <note> share a note, with --depth N the notes it links to, as a read-only copy behind a secret link; show the person the list it prints before publishing more than one note\n", Manual.ToolDescription);
     }
 
@@ -289,6 +301,10 @@ public class PublishCommandTests
     [InlineData("publish update /Work/Plan.md --dry-run")]
     [InlineData("publish ls --depth 1")]
     [InlineData("publish add /Work/Plan.md --deep 1")]
+    [InlineData("publish update /Work/Plan.md --auto")]
+    [InlineData("publish auto /Work/Plan.md")]
+    [InlineData("publish auto /Work/Plan.md yes")]
+    [InlineData("publish auto /Work/Plan.md on --depth 1")]
     public async Task Wrong_options_are_invalid(string line)
     {
         var publisher = new FakePublisher();
@@ -308,5 +324,39 @@ public class PublishCommandTests
         var result = await Run(publisher, "publish ls /Work");
 
         Assert.Equal("/Work/A.md  2026-11-05 14:32 UTC  older: no\n/Work/Plan.md  2026-11-05 14:32 UTC  older: no  notes: 3", result.Output);
+    }
+
+    [Fact]
+    public async Task Auto_turns_following_on_and_off()
+    {
+        var publisher = new FakePublisher();
+
+        var on = await Run(publisher, "publish auto /Work/Plan.md on");
+        var off = await Run(publisher, "publish auto /Work/Plan.md off");
+
+        Assert.Equal(["auto /Work/Plan.md on", "auto /Work/Plan.md off"], publisher.Calls);
+        Assert.Equal("/Work/Plan.md: the copy follows its notes: the server updates it 2 minutes after they were last written", on.Output);
+        Assert.Equal("/Work/Plan.md: the copy no longer follows its notes; publish update makes a new one", off.Output);
+    }
+
+    [Fact]
+    public async Task Add_with_auto_says_the_copy_follows()
+    {
+        var publisher = new FakePublisher { Outcome = new PublishOutcome(Link, At, [], false, Auto: true) };
+
+        var result = await Run(publisher, "publish add /Work/Plan.md --auto");
+
+        Assert.True(publisher.Options!.Auto);
+        Assert.Contains("the copy follows its notes", result.Output);
+    }
+
+    [Fact]
+    public async Task Ls_says_which_copies_follow()
+    {
+        var publisher = new FakePublisher { Lines = [new PublicationLine(P("/Work/Plan.md"), At, false, 1, true)] };
+
+        var result = await Run(publisher, "publish ls /Work");
+
+        Assert.Equal("/Work/Plan.md  2026-11-05 14:32 UTC  older: no  auto: on", result.Output);
     }
 }

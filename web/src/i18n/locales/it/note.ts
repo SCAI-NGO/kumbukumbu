@@ -295,6 +295,9 @@ export default {
     bundledOlder_other: "La copia pubblicata è più vecchia di questa nota. {{times}}. Aggiornale da <names/>.",
     withdraw: "Ritirare il link? Chi lo possiede non potrà più leggere la nota.",
     keep: "Mantieni",
+    auto: "Aggiorna automaticamente",
+    autoOn: "si aggiorna 2 minuti dopo l’ultima modifica",
+    autoHint: "Il server aggiorna la copia 2 minuti dopo l’ultima modifica, con ciò che ha scritto chiunque abbia accesso in scrittura. Le note collegate di recente aspettano che aggiorni tu la copia.",
   },
   tableView: {
     filterRows: "Filtra le righe",

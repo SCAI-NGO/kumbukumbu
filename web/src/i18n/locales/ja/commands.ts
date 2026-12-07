@@ -9,6 +9,7 @@ export default {
     upload: "ここにアップロード…",
     photo: "写真を撮る",
     trash: "ゴミ箱に移動",
+    paste: "ここに貼り付け",
   },
   note: {
     "open-beside": "横に開く",
@@ -32,9 +33,11 @@ export default {
     "make-appointment": "ただの予定にする",
     "remove-date": "カレンダーから削除",
     "add-property": "プロパティを追加…",
+    handoff: "エージェントに渡す…",
     publish: "公開…",
   },
   file: {
+    copy: "コピー",
     "copy-path": "ファイルパスをコピー",
     rename: "名前の変更または移動…",
     trash: "ゴミ箱に移動",

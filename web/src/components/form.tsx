@@ -41,6 +41,10 @@ export function TextField(props: {
   mono?: boolean;
   /** For a field that isn't a username and sits before a password: the managers then leave it alone. */
   ignoreManagers?: boolean;
+  type?: "text" | "email";
+  maxLength?: number;
+  /** For a person's name, which starts with capitals; everything else is typed as it is. */
+  words?: boolean;
 }) {
   const id = useId();
   return (
@@ -52,8 +56,10 @@ export function TextField(props: {
         id={id}
         value={props.value}
         onChange={(e) => props.onChange(e.target.value)}
+        type={props.type ?? "text"}
+        maxLength={props.maxLength}
         autoComplete={props.autoComplete}
-        autoCapitalize="none"
+        autoCapitalize={props.words ? "words" : "none"}
         autoCorrect="off"
         spellCheck={false}
         required

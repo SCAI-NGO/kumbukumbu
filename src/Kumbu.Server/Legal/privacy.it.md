@@ -34,7 +34,12 @@ Per domande e richieste sui tuoi dati, rivolgiti al gestore indicato nelle note 
 I blocchi Python girano solo nel tuo browser: il loro codice e i loro dati non vanno né al server né altrove.
 <!-- end -->
 
+<!-- if:novoice -->
 **Nessun tracciamento.** Kumbu² usa solo i cookie qui sopra, strettamente necessari. Non ha statistiche, pubblicità né tracciamento, e non carica nulla da altri server, né font, né script, né immagini: il browser può collegarsi solo a questo server. Per questo non chiede il consenso ai cookie.
+<!-- end -->
+<!-- if:voice -->
+**Nessun tracciamento.** Kumbu² usa solo i cookie qui sopra, strettamente necessari. Non ha statistiche, pubblicità né tracciamento, e non carica nulla da altri server, né font, né script, né immagini: il browser si collega solo a questo server e, mentre detti o ti fai leggere una nota ad alta voce, a ElevenLabs (vedi sotto). Per questo non chiede il consenso ai cookie.
+<!-- end -->
 
 ## Quando i dati lasciano questo server
 
@@ -47,6 +52,27 @@ Solo quando lo decidi tu o il gestore:
 <!-- end -->
 <!-- if:embeddings -->
 - **Ricerca per significato presso un fornitore esterno.** Di norma la ricerca gira su questo server. Se il proprietario di un vault, o il gestore, ha scelto un fornitore esterno per un vault, il testo delle sue note e le sue ricerche vanno a quel fornitore.
+<!-- end -->
+<!-- if:voice -->
+- **Dettatura e lettura ad alta voce.** Mentre detti, il suono del tuo microfono va dal browser direttamente a ElevenLabs (ElevenLabs Inc.), che lo trasforma in testo; mentre ti fai leggere una nota, il suo testo va lì e torna come voce. Con esso va l’indirizzo IP del tuo browser. Finché non fai né l’una né l’altra cosa non parte nulla, e nulla passa per questo server.
+<!-- end -->
+<!-- if:voiceus -->
+  ElevenLabs lo elabora fuori dall’UE, soprattutto negli Stati Uniti.
+<!-- end -->
+<!-- if:voiceeu -->
+  ElevenLabs lo elabora nell’UE.
+<!-- end -->
+<!-- if:voicein -->
+  ElevenLabs lo elabora in India.
+<!-- end -->
+<!-- if:voicesg -->
+  ElevenLabs lo elabora a Singapore.
+<!-- end -->
+<!-- if:voicezero -->
+  Il gestore chiede a ElevenLabs di non conservarne nulla (modalità a conservazione zero).
+<!-- end -->
+<!-- if:voicelogged -->
+  ElevenLabs lo conserva secondo la propria informativa sulla privacy.
 <!-- end -->
 <!-- if:marketplaces -->
 - **Marketplace di skill.** Quando li sfogli, il server scarica elenchi di skill da GitHub. Nulla su di te viene inviato.
