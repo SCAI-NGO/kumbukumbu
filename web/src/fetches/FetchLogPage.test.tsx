@@ -181,6 +181,29 @@ describe("the vault's fetch log", () => {
     await waitFor(() => expect(asked).toEqual(["7", "90"]));
   });
 
+  it("keeps the period in the address, the 7 days' default left out", async () => {
+    const asked: (string | null)[] = [];
+    api((days) => (asked.push(days), { ...everyone, days: Number(days) }));
+    const router = renderApp("/history/Work/fetch-log?days=90");
+    const period = await screen.findByRole("group", { name: "Period" });
+    expect(within(period).getByRole("button", { name: "90 days" })).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(asked).toEqual(["90"]));
+
+    await userEvent.click(within(period).getByRole("button", { name: "1 day" }));
+    await waitFor(() => expect(router.state.location.search).toBe("?days=1"));
+    await userEvent.click(within(period).getByRole("button", { name: "7 days" }));
+    await waitFor(() => expect(router.state.location.search).toBe(""));
+  });
+
+  it("takes a period it doesn't offer as the default", async () => {
+    const asked: (string | null)[] = [];
+    api((days) => (asked.push(days), { ...everyone, days: Number(days) }));
+    renderApp("/history/Work/fetch-log?days=30");
+    const period = await screen.findByRole("group", { name: "Period" });
+    expect(within(period).getByRole("button", { name: "7 days" })).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(asked).toEqual(["7"]));
+  });
+
   it("the summary as a table: fetches per person, app and source", async () => {
     api(() => everyone);
     renderApp("/fetches/Work");
