@@ -22,6 +22,20 @@ describe("a chart's data from its table", () => {
     });
   });
 
+  it("puts a line's series on the right axis with that axis's ends, and a bar's on the one axis", () => {
+    const settings = 'chart:\n  type: line\n  x: Month\n  series:\n    Sales: ""\n    Cost: ""\n  axis:\n    Cost: right\n  y2:\n    min: 0';
+    const line = plotOf(table(settings, sales));
+    expect(line).toMatchObject({ y2: { min: 0 }, series: [{ name: "Sales" }, { name: "Cost", right: true }] });
+    expect("right" in (line as { series: object[] }).series[0]).toBe(false);
+    const bar = plotOf(table(settings.replace("type: line", "type: bar"), sales));
+    expect(bar).not.toHaveProperty("y2");
+    expect((bar as { series: object[] }).series.every((s) => !("right" in s))).toBe(true);
+  });
+
+  it("gives a pie its rotation", () => {
+    expect(plotOf(table('chart:\n  type: pie\n  x: Month\n  rotation: 45\n  series:\n    Sales: ""', sales))).toMatchObject({ type: "pie", rotation: 45 });
+  });
+
   it("numbers the rows where no column is x", () => {
     const t = table('chart:\n  type: line\n  series:\n    Sales: ""', sales);
     expect(plotOf(t)).toMatchObject({ categories: ["1", "2", "3"], x: { name: "Row", format: "" } });

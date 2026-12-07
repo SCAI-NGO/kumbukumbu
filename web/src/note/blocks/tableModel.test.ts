@@ -20,6 +20,7 @@ import {
   setAlign,
   setCell,
   setChart,
+  setColumnAxis,
   setColumnChart,
   setFormat,
   setFormula,
@@ -344,6 +345,33 @@ describe("a table's chart (chart preview spec §3)", () => {
     const plain = "| a | b |\n|---|---|\n| x | 2 |";
     const t = setColumnChart(setColumnChart(setChart(parseTable(plain), { type: "bar", title: "Totals" }), 0, "x"), 1, "#257de0");
     expect(serialiseTable(t)).toBe('<!-- kumbu:table\nchart:\n  type: bar\n  title: Totals\n  x: a\n  series:\n    b: "#257de0"\n-->\n' + plain);
+  });
+});
+
+describe("a chart's right value axis (chart preview spec §3a)", () => {
+  const twoAxes = '<!-- kumbu:table\nchart:\n  type: line\n  x: Month\n  series:\n    Sales: ""\n    Temp: ""\n  axis:\n    Temp: right\n  y2:\n    max: 40\n-->\n| Month | Sales | Temp |\n|---|---|---|\n| Jan | 3 | 1 |';
+
+  it("is read onto its series' column and written back as it opened", () => {
+    const t = parseTable(twoAxes);
+    expect(t.columns.map((c) => c.axis)).toEqual([undefined, undefined, "right"]);
+    expect(t.chart).toEqual({ type: "line", title: "", y2: { max: 40 } });
+    expect(serialiseTable(setCell(t, 0, 0, "Month"))).toBe(twoAxes);
+  });
+
+  it("goes with its column's name and leaves with its series", () => {
+    const t = parseTable(twoAxes);
+    expect(serialiseTable(setCell(t, 0, 2, "Temperature"))).toContain('    Temperature: ""\n  axis:\n    Temperature: right\n');
+    expect(serialiseTable(setColumnChart(t, 2, "#123456"))).toContain("  axis:\n    Temp: right\n");
+    expect(serialiseTable(setColumnChart(t, 2, undefined))).not.toContain("axis:");
+    expect(setColumnChart(t, 2, "x").columns[2].axis).toBeUndefined();
+    expect(setChart(t, null).columns[2].axis).toBeUndefined();
+  });
+
+  it("is chosen per series, and not for a column outside the chart", () => {
+    const t = parseTable(twoAxes);
+    expect(serialiseTable(setColumnAxis(t, 2, false))).not.toContain("axis:");
+    expect(setColumnAxis(t, 1, true).columns[1].axis).toBe("right");
+    expect(setColumnAxis(t, 0, true).columns[0].axis).toBeUndefined();
   });
 });
 

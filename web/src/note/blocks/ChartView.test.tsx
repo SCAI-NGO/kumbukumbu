@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -98,6 +98,32 @@ describe("the chart view", () => {
     await userEvent.clear(screen.getByRole("textbox", { name: "Min" }));
     await userEvent.clear(screen.getByRole("textbox", { name: "Max" }));
     expect(last()).not.toContain("y:");
+  });
+
+  it("puts a line's series on the right axis, which has ends of its own", async () => {
+    const { last } = open();
+    expect(screen.queryByRole("combobox", { name: "Axis of Cost" })).toBeNull();
+    await userEvent.click(screen.getByRole("radio", { name: "Line" }));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Axis of Cost" }), "Right");
+    expect(last()).toContain('  series:\n    Sales: "#257de0"\n    Cost: "#f47230"\n  axis:\n    Cost: right\n');
+    const right = screen.getByRole("group", { name: "Right Y axis" });
+    await userEvent.type(within(right).getByRole("textbox", { name: "Max" }), "10");
+    await userEvent.type(within(screen.getByRole("group", { name: "Left Y axis" })).getByRole("textbox", { name: "Min" }), "0");
+    expect(last()).toContain("  y:\n    min: 0\n  axis:\n    Cost: right\n  y2:\n    max: 10\n");
+    expect(screen.getByRole("img", { name: "Line chart" })).toHaveAccessibleDescription(/Cost on the right axis\./);
+    await userEvent.click(screen.getByRole("radio", { name: "Bar" }));
+    expect(screen.queryByRole("group", { name: "Right Y axis" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Axis of Cost" })).toBeNull();
+  });
+
+  it("turns a pie, and only a pie", async () => {
+    const { last } = open();
+    expect(screen.queryByRole("slider", { name: "Rotation" })).toBeNull();
+    await userEvent.click(screen.getByRole("radio", { name: "Pie" }));
+    fireEvent.change(screen.getByRole("slider", { name: "Rotation" }), { target: { value: "90" } });
+    expect(last()).toContain("  x: Month\n  rotation: 90\n");
+    fireEvent.change(screen.getByRole("slider", { name: "Rotation" }), { target: { value: "0" } });
+    expect(last()).not.toContain("rotation");
   });
 
   it("removes the chart", async () => {

@@ -9,7 +9,7 @@ import { putFile } from "../../upload/putFile";
 import { guessChart, PALETTE, plotOf, type Plot } from "./chartData";
 import { CHART_TYPES, rangeOf, type YRange } from "./chartSettings";
 import { describePlot, renderChart, show as showValue } from "./chartSvg";
-import { setChart, setColumnChart, type Table } from "./tableModel";
+import { setChart, setColumnAxis, setColumnChart, type Chart, type Table } from "./tableModel";
 
 /** The chart's size in the editor and in an export; a PNG is drawn at twice it. */
 const WIDTH = 720;
@@ -133,7 +133,7 @@ const bound = /^-?\d+([.,]\d+)?$/;
  * The value axis's ends: empty is the data's own (auto). An end is kept as typed until it is a number, with a decimal
  * point or comma; an end that would turn the axis around says so, and the chart leaves both to the data.
  */
-function YAxis({ range, onChange }: { range: YRange | undefined; onChange(next: YRange | undefined): void }) {
+function YAxis({ legend, range, onChange }: { legend: string; range: YRange | undefined; onChange(next: YRange | undefined): void }) {
   const { t } = useTranslation();
   const [typed, setTyped] = useState<{ min: string; max: string } | null>(null);
   const text = typed ?? { min: range?.min?.toString() ?? "", max: range?.max?.toString() ?? "" };
@@ -161,7 +161,7 @@ function YAxis({ range, onChange }: { range: YRange | undefined; onChange(next: 
   );
   return (
     <fieldset className="flex flex-col gap-1">
-      <legend className="mb-1 text-sm text-muted">{t("blocks.chart.yAxis")}</legend>
+      <legend className="mb-1 text-sm text-muted">{legend}</legend>
       <div className="flex gap-2">
         {field("min", t("blocks.chart.min"))}
         {field("max", t("blocks.chart.max"))}
@@ -195,6 +195,13 @@ export default function ChartView({ table, name, path, onChange }: { table: Tabl
   const usable = names.flatMap((n, c) => (n !== "" && names.indexOf(n) === c ? [c] : []));
   const xAt = shown.columns.findIndex((c) => c.chart === "x");
   let seriesIndex = 0;
+  // Lines and points can have a second value axis on the right; bars and slices can't (chart preview spec §3a).
+  const twoAxes = chart.type === "line" || chart.type === "xy";
+  const anyRight = twoAxes && shown.columns.some((c) => c.chart !== undefined && c.chart !== "x" && c.axis === "right");
+  const withRange = (end: "y" | "y2", range: YRange | undefined) => {
+    const { [end]: _, ...rest } = chart;
+    return onChange(setChart(shown, { ...rest, ...(range ? { [end]: range } : {}) } as Chart));
+  };
 
   const bytes = async (ext: "svg" | "png") => (ext === "svg" ? new TextEncoder().encode(svg) : new Uint8Array(await (await pngOf(svg)).arrayBuffer()));
   const save = async (ext: "svg" | "png", version?: string) => {
@@ -276,6 +283,17 @@ export default function ChartView({ table, name, path, onChange }: { table: Tabl
                   <label htmlFor={`series-${c}`} className="flex-1 truncate">
                     {names[c]}
                   </label>
+                  {on && twoAxes && (
+                    <select
+                      aria-label={t("blocks.chart.axisOf", { name: names[c] })}
+                      value={shown.columns[c].axis ?? "left"}
+                      onChange={(e) => onChange(setColumnAxis(shown, c, e.target.value === "right"))}
+                      className="h-6 rounded border border-line bg-surface-2 px-1 text-xs text-text focus-visible:outline-2 focus-visible:outline-accent"
+                    >
+                      <option value="left">{t("blocks.chart.left")}</option>
+                      <option value="right">{t("blocks.chart.right")}</option>
+                    </select>
+                  )}
                   {on && chart.type !== "pie" && (
                     <input type="color" aria-label={t("blocks.chart.colourOf", { name: names[c] })} value={colour} onChange={(e) => onChange(setColumnChart(shown, c, e.target.value))} className="h-6 w-8 cursor-pointer rounded border border-line bg-transparent" />
                   )}
@@ -283,7 +301,33 @@ export default function ChartView({ table, name, path, onChange }: { table: Tabl
               );
             })}
         </fieldset>
-        {chart.type !== "pie" && <YAxis range={chart.y} onChange={(y) => onChange(setChart(shown, { type: chart.type, title: chart.title, ...(y ? { y } : {}) }))} />}
+        {chart.type === "pie" && (
+          <label className="flex flex-col gap-1 text-sm text-muted">
+            <span className="flex justify-between">
+              {t("blocks.chart.rotation")}
+              <span aria-hidden className="tabular-nums text-text">
+                {chart.rotation ?? 0}°
+              </span>
+            </span>
+            <input
+              type="range"
+              aria-label={t("blocks.chart.rotation")}
+              aria-valuetext={t("blocks.chart.degrees", { n: chart.rotation ?? 0 })}
+              min={0}
+              max={355}
+              step={5}
+              value={chart.rotation ?? 0}
+              onChange={(e) => {
+                const { rotation: _, ...rest } = chart;
+                const rotation = Number(e.target.value);
+                onChange(setChart(shown, { ...rest, ...(rotation ? { rotation } : {}) }));
+              }}
+              className="accent-accent"
+            />
+          </label>
+        )}
+        {chart.type !== "pie" && <YAxis legend={t(anyRight ? "blocks.chart.leftYAxis" : "blocks.chart.yAxis")} range={chart.y} onChange={(y) => withRange("y", y)} />}
+        {anyRight && <YAxis legend={t("blocks.chart.rightYAxis")} range={chart.y2} onChange={(y2) => withRange("y2", y2)} />}
         {table.chart && (
           <button type="button" onClick={() => onChange(setChart(table, null))} className={`${barButton} self-start`}>
             <Trash2 size={14} aria-hidden />
