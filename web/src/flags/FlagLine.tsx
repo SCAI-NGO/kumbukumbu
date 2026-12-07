@@ -32,7 +32,7 @@ export default function FlagLine({ path, version }: { path: string; version: str
     if (flagged || !removed.current) return;
     removed.current = false;
     if (!document.activeElement || document.activeElement === document.body)
-      document.querySelector<HTMLElement>('nav[aria-label="Vault actions"] button[aria-label="Note actions"]')?.focus();
+      document.querySelector<HTMLElement>("[data-note-actions] button")?.focus();
   }, [flagged]);
   // The menu and its message stay in the same place whether the line is shown or not: No flag takes the line away.
   if (!view || !isFlag(view.flag)) return <>{null}{flagging.element}</>;

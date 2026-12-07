@@ -106,7 +106,7 @@ export default {
     label: "Konto",
     whatsOn: "Was ansteht",
     recent: "Letzte Änderungen",
-    me: "Mein Bereich …",
+    me: "Ich …",
     settings: "Einstellungen …",
     group: "Hilfe, Konsole und Abmelden",
     shortcutsTitle: "Tastenkürzel ({{keys}})",

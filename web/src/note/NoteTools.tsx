@@ -84,7 +84,7 @@ export function FindBar() {
       setNoteTool(null);
       setFind({ query: "", index: 0, count: 0 });
     });
-    document.querySelector<HTMLElement>('nav[aria-label="Vault actions"] button[aria-label="Note actions"]')?.focus();
+    document.querySelector<HTMLElement>("[data-note-actions] button")?.focus();
   };
   const step = (by: number) => find.count && setFind({ index: (find.index + by + find.count) % find.count });
   const onKeyDown = (e: KeyboardEvent) => {

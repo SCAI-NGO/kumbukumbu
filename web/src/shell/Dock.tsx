@@ -87,14 +87,17 @@ export default function Dock(props: { phone: boolean; newNote: (() => void) | nu
         <span className="flex-none rounded-full bg-surface-2 px-2.5 py-1 font-mono text-[0.6875rem] text-accent-text @max-[11rem]:hidden">{searchMode}</span>
       </button>
       {noteActions && (
-        <Menu
-          label={t("shell.dock.noteActions")}
-          items={noteActions}
-          placement="above"
-          className="flex size-12 items-center justify-center rounded-[14px] border border-line bg-surface text-text-body focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          <Ellipsis size={22} strokeWidth={1.8} aria-hidden />
-        </Menu>
+        // Found by this mark, as its name changes with the language: the find bar and the flag line give the focus back to it.
+        <span data-note-actions className="contents">
+          <Menu
+            label={t("shell.dock.noteActions")}
+            items={noteActions}
+            placement="above"
+            className="flex size-12 items-center justify-center rounded-[14px] border border-line bg-surface text-text-body focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <Ellipsis size={22} strokeWidth={1.8} aria-hidden />
+          </Menu>
+        </span>
       )}
       <Menu
         label={t("shell.dock.new")}
