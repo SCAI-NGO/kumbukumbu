@@ -88,7 +88,7 @@ The server also serves a web app, built from `web/` into the image. It works on 
 - **Safari on the Mac:** File → `Add to Dock`.
 - Any other browser says that it can't install Kumbu², and which can. Installed, the section says so instead.
 
-**Languages:** the web app speaks English, German, French and Japanese. It follows the browser's language until one is chosen in Settings, "Appearance", kept in this browser only, as the theme is; dates and numbers follow it. Notes stay as they were written, and the server's own messages (errors, mails) are in English. A new word in the web app goes into `web/src/i18n/locales/en/` and, in the same change, into each language; the tests fail on a missing one and on a word written straight into a component.
+**Languages:** the web app speaks English, German, French, Spanish, Italian, Ukrainian, Bulgarian and Japanese. It follows the browser's language until one is chosen in Settings, "Appearance", kept in this browser only, as the theme is; dates and numbers follow it. Notes stay as they were written, and the server's own messages (errors, mails) are in English. A new word in the web app goes into `web/src/i18n/locales/en/` and, in the same change, into each language; the tests fail on a missing one and on a word written straight into a component.
 
 **Text size** sits in "Appearance" too, kept in this browser: the **Interface** zoom (80 to 200 %) scales the whole app from the browser's own text size, and **Read mode** and **Write mode** each have a size of their own in pixels at 100 %, shown in a sample line as they change. Fields keep at least 16 px, so that phones don't zoom into them.
 

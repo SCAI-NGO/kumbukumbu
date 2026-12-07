@@ -20,12 +20,12 @@ text of Write mode.
 - **TypeScript, not JSON:** English is `as const`, so the compiler checks every key and its `{{values}}`; every other
   language `satisfies Messages<typeof en>`, so a missing or misspelt key fails the build. `i18n.test.ts` checks what
   types can't: every plural form a language needs, no key English lacks, the same `{{values}}` and `<tags>`.
-- **English is in the bundle, the others load when chosen** (a chunk each): nobody downloads three languages they never
+- **English is in the bundle, the others load when chosen** (a chunk each): nobody downloads seven languages they never
   read. The chosen language loads before the first render; one that fails to load leaves English.
 - **The choice follows the browser until one is made, and is kept in this browser only** (`kumbu.language`), as the
   theme is: the first of `navigator.languages` the app speaks, by its main tag (`de-AT` is German), else English. A
   per-account setting would need the server and would follow a user onto a shared computer; it can come later.
-- **Dates and numbers** follow the interface's language through `formatLocale()` (`en-GB`, `de-DE`, `fr-FR`, `ja-JP`),
+- **Dates and numbers** follow the interface's language through `formatLocale()` (`en-GB`, `de-DE`, `fr-FR`, `es-ES`, `it-IT`, `uk-UA`, `bg-BG`, `ja-JP`),
   where they used `en-GB` before. Sorting (`textOrder.ts`) stays as it is: an order that changes with the language
   would move notes under people's hands.
 - **`<html lang>`** is set to the language: screen readers, hyphenation and the Japanese rules below depend on it.
@@ -50,6 +50,11 @@ text of Write mode.
   make it formal where English isn't. Gender-neutral where it costs nothing ("Mitglieder", "Personen"), no gender
   colon or star. Typographic quotes („…“) and the ellipsis with a space where words are left out ("Wird geladen …").
 - **French: "vous"**, the norm in French software. Non-breaking space before `: ; ! ? %` and inside « … ».
+- **Spanish: "tú"; Italian: "tu"**, for the same reason as German's "du", and as the large consumer software in both
+  languages does. Spanish of Spain (`es-ES`). Added on 2026-12-07 (ADR 0085).
+- **Ukrainian: "ви"; Bulgarian: "Вие"-style address**, the norm in software in both languages, where the familiar form
+  reads as careless. Ukrainian quotes « … », Bulgarian „…“; Ukrainian writes all four plural forms (`_one` covers 21 and
+  31 too, so it keeps the count). Added on 2026-12-07 (ADR 0085).
 - **Japanese: polite です/ます** in sentences, short noun phrases for labels and buttons (保存, 削除), no trailing 。 on
   labels. Full-width punctuation（、。「」）in Japanese text, half-width around Latin words and numbers.
 
