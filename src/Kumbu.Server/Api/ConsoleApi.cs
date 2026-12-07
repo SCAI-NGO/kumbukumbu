@@ -40,11 +40,11 @@ public static class ConsoleApi
     internal static readonly FrozenSet<string> Allowed = FrozenSet.Create(
         StringComparer.Ordinal,
         "ls", "cat", "outline", "rg", "semsearch", "similar", "img", "pdf", "links", "backlinks", "graph", "tags", "callouts", "board", "calendar", "query", "head", "tail", "wc", "sort",
-        "csv", "html", "xml", "history", "blame", "diff", "trash", "df", "du", "lscp", "publish", "skills", "uname", "tour", "help");
+        "csv", "html", "xml", "handoff", "history", "blame", "diff", "trash", "df", "du", "lscp", "publish", "skills", "uname", "tour", "help");
 
     /// <summary>The commands that write. Not what the check reads (that is <see cref="Allowed"/>): it is for the test
     /// that every command of the shell has been decided on, and for the web app's help.</summary>
-    internal static readonly FrozenSet<string> Refused = FrozenSet.Create(StringComparer.Ordinal, "pdfimages", "curl", "filter", "restore", "mv", "archive", "mkdir", "rm", "mkcp", "rmcp");
+    internal static readonly FrozenSet<string> Refused = FrozenSet.Create(StringComparer.Ordinal, "pdfimages", "curl", "filter", "restore", "mv", "cp", "archive", "mkdir", "rm", "mkcp", "rmcp");
 
     public static void MapConsoleApi(this IEndpointRouteBuilder app)
     {
@@ -97,6 +97,12 @@ public static class ConsoleApi
             if (stages.Any(s => s[0] == "skills" && s.Count > 1 && s[1] == "copy"))
             {
                 return ShellResult.Error("skills copy: not in this console, which only reads");
+            }
+
+            // Of handoff, ls reads and done writes; the verb found as the command finds it, the first operand.
+            if (stages.Any(s => s[0] == "handoff" && s.Skip(1).FirstOrDefault(a => !a.StartsWith('-')) == "done"))
+            {
+                return ShellResult.Error("handoff done: not in this console, which only reads");
             }
 
             // Also when the shell then refuses the line: the check stays as simple as the read-only one.

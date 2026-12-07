@@ -7,7 +7,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useBoardAction } from "../api/board";
 import { api } from "../api/client";
 import { errorText } from "../api/error-text";
-import { atLeast, fileKindOfEntry, findFolder, mayChange, ownerLabel, useLevel, useTree, useVaults, type Level, type TreeFolder, type VaultView } from "../api/notes";
+import { atLeast, fileKindOfEntry, findFolder, mayChange, ownerLabel, useLevel, usePaste, useTree, useVaults, type Level, type TreeFolder, type VaultView } from "../api/notes";
 import { boardUrl, calendarUrl, folderOf, historyUrl, inVault, publishableAsNote, titleOf, vaultOf, viewUrl, type FileKind, type LightboxState } from "../api/paths";
 import { usePublications, usePublishEnabled } from "../api/publications";
 import { storageText } from "../api/storage";
@@ -45,11 +45,15 @@ import { publishingItems } from "./publishingItems";
 import { filterTree, usedFlags } from "./treeFilter";
 import { orderTree, useTreeOrder } from "./treeOrder";
 import TreeTools, { type TreeSearch } from "./TreeTools";
+import { useFileClipboard, type CopiedItem } from "../state/fileClipboard";
 import { useCopied } from "./useCopied";
 import { useNoteEntry } from "../calendar/api";
 import { calendarItems, useRemoveFromCalendar, useTaskSwitch } from "../calendar/DateDialog";
+import { handoffable, openHandoff } from "../handoff/store";
 import Badge from "../calendar/Badge";
 import { useBadge } from "../calendar/useBadge";
+import { useAccessRequests } from "../api/accessRequests";
+import { useIsAdmin } from "../routes/admin/AdminOnly";
 import type { FlagName } from "../flags/api";
 import { flagItem } from "../flags/flagItem";
 import { flaggable } from "../flags/FlagMenu";
@@ -130,13 +134,17 @@ type FolderActions = {
   publishing: Publishing | null;
   /** Keep offline for a folder (its path in the vault, "" the vault): only with a copy on this device. */
   keepOffline(folder: string): MenuItem[];
+  /** Copy: the folder into the tree's clipboard (ADR 0103). */
+  onCopyItem(item: CopiedItem): void;
+  /** Paste: what the tree's clipboard holds, copied into `folder`; null while it holds nothing. */
+  paste: { name: string; into(folder: string): void } | null;
 };
 
 /**
  * The items of a folder's menu (the vault's root too, which can't be moved nor trashed; the toolbar's menu adds the
  * vault's own entries to them), in the blocks of UX package spec §2: create, copy, organise, publish, Move to trash.
  */
-function folderItems(folder: TreeFolder, { onNewNote, onNewFolder, onMove, onTrash, onPhoto, copy, level, publishing, keepOffline }: FolderActions): MenuItem[] {
+function folderItems(folder: TreeFolder, { onNewNote, onNewFolder, onMove, onTrash, onPhoto, copy, level, publishing, keepOffline, onCopyItem, paste }: FolderActions): MenuItem[] {
   const inner = folder.path.split("/").length > 2;
   const writes = atLeast(level, "write");
   const moves = inner && mayChange(level, folder.path);
@@ -149,8 +157,10 @@ function folderItems(folder: TreeFolder, { onNewNote, onNewFolder, onMove, onTra
           entry("folder.upload", () => useEditor.getState().openUpload(folder.path), { needsConnection: true }),
           // Only where the browser opens a camera: on a desktop it would open the file chooser, as Upload here… does.
           ...(isPhone() ? [entry("folder.photo", () => onPhoto(folder.path), { needsConnection: true })] : []),
+          ...(paste ? [pasteItem(paste, folder.path)] : []),
         ]
       : []),
+    ...(inner ? [entry("file.copy", () => onCopyItem({ kind: "folder", path: folder.path }))] : []),
     // The vault's own path is its name: the vault menu has it otherwise.
     ...(inner ? [entry("file.copy-path", () => copy(filePathText(folder.path)))] : []),
     ...(moves ? [entry("file.rename", () => onMove({ kind: "folder", path: folder.path }), { needsConnection: true })] : []),
@@ -160,6 +170,13 @@ function folderItems(folder: TreeFolder, { onNewNote, onNewFolder, onMove, onTra
     ...(moves ? [folderTrashItem(folder, onTrash)] : []),
   ];
 }
+
+/** How the clipboard names an item: a note by its title, a file or folder by its name. */
+const shownName = (path: string) => (path.toLowerCase().endsWith(".md") ? titleOf(path) : path.slice(path.lastIndexOf("/") + 1));
+
+/** Paste “plan” here: the tree's clipboard into `folder`, of this vault or another (ADR 0103). */
+const pasteItem = (paste: NonNullable<FolderActions["paste"]>, folder: string): MenuItem =>
+  entry("folder.paste", () => paste.into(folder), { label: i18n.t("shell.paste.here", { name: paste.name }), needsConnection: true });
 
 function FolderMenu({ folder, ...actions }: FolderActions & { folder: TreeFolder }) {
   const { t } = useTranslation();
@@ -260,6 +277,7 @@ function FileMenu({
   level,
   publishing,
   copy,
+  onCopyItem,
   onMove,
   onDelete,
   onDate,
@@ -274,6 +292,7 @@ function FileMenu({
   level: Level;
   publishing: Publishing | null;
   copy(text: string): void;
+  onCopyItem(item: CopiedItem): void;
   onMove(subject: MoveSubject): void;
   onDelete(subject: DeleteSubject): void;
   onDate?: (path: string) => void;
@@ -297,10 +316,12 @@ function FileMenu({
   const items: MenuItem[] = [
     ...(note && onOpenBeside ? [entry("note.open-beside", () => onOpenBeside(path))] : []),
     ...(note && onGraph ? [entry("note.graph", () => onGraph(path))] : []),
+    entry("file.copy", () => onCopyItem({ kind: note ? "note" : "attachment", path })),
     ...copyItems(path, names, note, copy),
     ...(changes && !renaming ? [entry("file.rename", () => onMove({ kind: note ? "note" : "attachment", path }), { in: "tree", needsConnection: true })] : []),
     ...(changes && note && onFlag && flaggable(path) ? [flagItem(row.flag, (flag) => onFlag(path, flag), () => onFlag(path))] : []),
     ...(changes && note && onDate ? calendarItems(path, dated, onDate, onRemoveDate, onTask) : []),
+    ...(changes && note && handoffable(path) ? [entry("note.handoff", () => openHandoff(path), { needsConnection: true })] : []),
     // An attachment can be marked too: a copy that holds it is then withdrawn (publish spec §3.6).
     ...entriesOf(publishing, path, note),
     ...(!changes
@@ -401,6 +422,8 @@ function AccountRow() {
   const badge = useBadge();
   const legal = useLegal() != null;
   const offline = useOffline();
+  // An admin's open access requests, a count on Settings that leads to them; nothing for anyone else, or at none.
+  const requests = useAccessRequests(useIsAdmin() === true && !offline).data?.length ?? 0;
 
   const [waitingAsk, setWaitingAsk] = useState<number | null>(null);
 
@@ -468,9 +491,19 @@ function AccountRow() {
         <CircleUserRound size={16} aria-hidden className="text-muted" />
         {t("shell.account.me")}
       </Link>
-      <Link to={offline ? "/settings/this-device/overview" : "/settings/appearance"} onClick={close} className={link}>
+      <Link
+        to={offline ? "/settings/this-device/overview" : requests > 0 ? "/settings/admin/access-requests" : "/settings/appearance"}
+        onClick={close}
+        className={link}
+      >
         <Settings size={16} aria-hidden className="text-muted" />
-        {t("shell.account.settings")}
+        <span className="flex-1">{t("shell.account.settings")}</span>
+        {requests > 0 && (
+          <span className="inline-flex h-5 min-w-5 flex-none items-center justify-center rounded-full border border-line bg-surface-2 px-1.5 text-xs font-semibold tabular-nums text-text">
+            <span aria-hidden>{requests > 99 ? "99+" : requests}</span>
+            <span className="sr-only">{t("shell.account.accessRequests", { count: requests, n: requests.toLocaleString(formatLocale()) })}</span>
+          </span>
+        )}
       </Link>
       <div role="group" aria-label={t("shell.account.group")} className="mt-1 flex items-center border-t border-line pt-1">
         {/* The keyboard's shortcuts for now; a manual later. It needs no connection. */}
@@ -659,6 +692,21 @@ export default function TreeDrawer(props: {
     const name = ext ? photoName(new Date(), ext, taken) : file.name;
     useEditor.getState().openUpload(folder, [{ path: name, file }], true);
   };
+  // The tree's clipboard (ADR 0103): Copy keeps the item, Paste in a folder's or the vault's menu copies it there.
+  const clip = useFileClipboard((s) => s.item);
+  const pasting = usePaste();
+  const copyItem = (item: CopiedItem) => {
+    useFileClipboard.getState().copy(item);
+    copied.say(t("shell.paste.copied", { name: shownName(item.path) }));
+  };
+  const paste = clip && {
+    name: shownName(clip.path),
+    into: (folder: string) =>
+      pasting.mutate(
+        { from: clip.kind === "folder" ? `${clip.path}/` : clip.path, folder },
+        { onSuccess: (path) => copied.say(t("shell.paste.pasted", { name: shownName(path) })), onError: (error) => copied.say(errorText(error)) },
+      ),
+  };
   const folderActions: FolderActions = {
     onNewNote,
     onNewFolder,
@@ -672,6 +720,8 @@ export default function TreeDrawer(props: {
     level,
     publishing: publishingActions,
     keepOffline,
+    onCopyItem: copyItem,
+    paste,
   };
   const hasBoard = !!(activeVault && tree.data && findFolder(tree.data.root, `/${activeVault}/Board`)?.notes.some((n) => n.name === "Board.md"));
   // The folders the app itself uses, at the vault's top: they stand out a little from the person's own.
@@ -757,7 +807,7 @@ export default function TreeDrawer(props: {
           onReveal={currentPath && vaultOf(currentPath) === activeVault ? () => reveal(currentPath) : null}
           onCollapse={() => useEditor.getState().collapseFolders()}
           onHistory={openHistory}
-          menu={vaultMenu.items}
+          menu={[...(paste && atLeast(level, "write") ? [pasteItem(paste, tree.data.root.path)] : []), ...vaultMenu.items]}
           flags={flagsInUse}
           search={search}
           onSearch={setSearch}
@@ -836,7 +886,7 @@ export default function TreeDrawer(props: {
                       unpublishable={!!marks?.includes(row.path)}
                       onOpen={() => openEntry(row.path, row.fileKind)}
                     />
-                    <FileMenu row={row} names={names} level={level} publishing={publishingActions} copy={copied.copy} onMove={onMove} onDelete={onDelete} onDate={onDate} onRemoveDate={removeDate} onTask={switchTask} onFlag={onFlag} onGraph={onGraph} onOpenBeside={wide ? (path) => openNote(path, { side: "right" }) : undefined} />
+                    <FileMenu row={row} names={names} level={level} publishing={publishingActions} copy={copied.copy} onCopyItem={copyItem} onMove={onMove} onDelete={onDelete} onDate={onDate} onRemoveDate={removeDate} onTask={switchTask} onFlag={onFlag} onGraph={onGraph} onOpenBeside={wide ? (path) => openNote(path, { side: "right" }) : undefined} />
                   </>
                 )}
               </li>

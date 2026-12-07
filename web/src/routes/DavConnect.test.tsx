@@ -123,7 +123,7 @@ describe("DavConnect", () => {
     const rclone = each["rclone"].querySelector("pre")!.textContent;
     expect(rclone).toContain("type = webdav");
     expect(rclone).toContain(`url = ${url}`);
-    expect(rclone).toContain("vendor = other");
+    expect(rclone).toContain("vendor = owncloud");
     expect(rclone).toContain("user = ada.k7qm");
     expect(rclone).toMatch(/^pass = /m);
     expect(each["rclone"]).toHaveTextContent("rclone obscure");

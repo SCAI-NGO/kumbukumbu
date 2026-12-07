@@ -27,6 +27,8 @@ public sealed class SkillsShellTests(KumbuAppFactory app)
         using var put = await alice.SendAsync(HttpMethod.Put, "/api/notes/Skills/write-as-alice/SKILL.md", new { content = WriteAsAlice });
         Assert.Equal(HttpStatusCode.Created, put.StatusCode);
         await alice.CreateAsync("_skills/release-notes/SKILL.md", ReleaseNotes);
+        // Embedded, so that skills find ranks them by meaning too.
+        await app.IndexedAsync();
         return alice;
     }
 

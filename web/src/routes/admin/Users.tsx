@@ -3,12 +3,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, call } from "../../api/client";
+import { api, call, HttpError } from "../../api/client";
 import { errorText } from "../../api/error-text";
 import { storageText } from "../../api/storage";
 import type { components } from "../../api/schema";
 import ConfirmTyped from "../../components/ConfirmTyped";
-import { HardDrive, ShieldCheck, Trash2, UserCheck, UserRound, UserX } from "lucide-react";
+import { AudioLines, HardDrive, ShieldCheck, Trash2, UserCheck, UserRound, UserX } from "lucide-react";
 import { FormError, inputClass, secondaryButtonClass } from "../../components/form";
 import type { DataItem } from "../../components/list/items";
 import ListView, { type Column } from "../../components/list/ListView";
@@ -22,12 +22,14 @@ import { useIsAdmin } from "./AdminOnly";
 import DeletionReceipt, { type Receipt } from "./DeletionReceipt";
 
 type AdminUser = components["schemas"]["AdminUserView"];
+type AdminVoice = components["schemas"]["AdminVoiceView"];
+type VoiceQuota = components["schemas"]["AdminVoiceQuotaView"];
 
 const roles = new Set(["user", "admin", "primary_admin"]);
 
 const GB = 1024 ** 3;
 
-type Dialog = { kind: "toggle" | "delete" | "promote" | "limit"; user: AdminUser };
+type Dialog = { kind: "toggle" | "delete" | "promote" | "limit" | "voice"; user: AdminUser };
 
 /**
  * Everyone on the server, as metadata only: no note, no vault name. A table (UX package spec §10.5), as admins compare
@@ -49,6 +51,21 @@ export default function Users() {
     enabled: isAdmin,
   });
   const restored = deletions.data?.restored ?? [];
+  // Voice allowances exist only while voice runs on the operator's key; otherwise the server answers 404 and nothing shows.
+  const voice = useQuery({
+    queryKey: ["admin", "voice"],
+    queryFn: async (): Promise<AdminVoice | null> => {
+      try {
+        return await call(api.GET("/api/admin/voice"));
+      } catch (e) {
+        if (e instanceof HttpError && e.status === 404) return null;
+        throw e;
+      }
+    },
+    enabled: isAdmin,
+    retry: false,
+  });
+  const quotas = new Map((voice.data?.users ?? []).map((q) => [q.id, q]));
 
   const itemOf = (user: AdminUser): DataItem => {
     const self = user.id === me;
@@ -58,6 +75,8 @@ export default function Users() {
     const actions: MenuItem[] = [
       // The primary admin's storage is set by the primary admin alone, as the server says.
       ...(!primary || self ? [{ label: t("admin.users.setLimit"), icon: HardDrive, group: "organise", onSelect: open("limit") }] : []),
+      // The same rule for voice allowances.
+      ...(voice.data && quotas.has(user.id) && (!primary || self) ? [{ label: t("admin.users.setVoice"), icon: AudioLines, group: "organise", onSelect: open("voice") }] : []),
       // Another admin can demote you; doing it to yourself by one click would lock you out of this page.
       ...(!primary && !(self && !makeAdmin)
         ? [
@@ -108,6 +127,7 @@ export default function Users() {
     { key: "role", label: t("admin.users.role"), sortable: true, render: (i) => <span className="text-text-body">{i.sortKeys!.role}</span> },
     { key: "vaults", label: t("admin.users.vaults"), sortable: true, render: (i) => <span className="text-text-body">{i.sortKeys!.vaults}</span> },
     { key: "storage", label: t("admin.users.storage"), sortable: true, render: (i) => <StorageFigure user={of(i)} /> },
+    ...(voice.data ? [{ key: "voice", label: t("admin.users.voice"), render: (i: DataItem) => <VoiceFigure quota={quotas.get(i.id)} /> }] : []),
     {
       key: "active",
       label: t("admin.users.lastActive"),
@@ -141,6 +161,9 @@ export default function Users() {
       {dialog?.kind === "toggle" && <ToggleDialog user={dialog.user} onClose={() => setDialog(null)} />}
       {dialog?.kind === "promote" && <PromoteDialog user={dialog.user} onClose={() => setDialog(null)} />}
       {dialog?.kind === "limit" && <StorageLimitDialog user={dialog.user} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "voice" && voice.data && quotas.has(dialog.user.id) && (
+        <VoiceAllowanceDialog user={dialog.user} quota={quotas.get(dialog.user.id)!} defaults={voice.data} onClose={() => setDialog(null)} />
+      )}
       {dialog?.kind === "delete" && (
         <DeleteDialog
           user={dialog.user}
@@ -281,6 +304,168 @@ function StorageLimitDialog({ user, onClose }: { user: AdminUser; onClose(): voi
         </button>
       </div>
     </div>
+  );
+}
+
+const minutesOf = (seconds: number | string) => Math.round(Number(seconds) / 60);
+
+/** This month's reading and dictation of a user: "9,000 / 45,000 characters" over "5 / 60 min", or the use alone without a limit. */
+function VoiceFigure({ quota }: { quota: VoiceQuota | undefined }) {
+  const { t } = useTranslation();
+  if (!quota) return null;
+  const n = (value: number | string) => Number(value).toLocaleString(formatLocale());
+  const used = n(quota.usedCharacters);
+  const minutes = n(minutesOf(quota.usedSeconds));
+  return (
+    <span className="flex flex-col text-text-body">
+      <span>
+        {quota.charactersAllowed == null
+          ? t("admin.voice.figureCharactersFree", { used })
+          : t("admin.voice.figureCharacters", { used, allowed: n(quota.charactersAllowed) })}
+      </span>
+      <span>
+        {quota.minutesAllowed == null
+          ? t("admin.voice.figureMinutesFree", { used: minutes })
+          : t("admin.voice.figureMinutes", { used: minutes, allowed: n(quota.minutesAllowed) })}
+      </span>
+    </span>
+  );
+}
+
+type Allowance = "default" | "unlimited" | number;
+const allowanceOf = (stored: string): Allowance => (stored === "default" || stored === "unlimited" ? stored : Number(stored));
+
+/**
+ * The admin's override of a user's voice allowances (voice spec, decision 11), as the storage limit's: for reading
+ * (characters a month) and dictation (minutes a month) each the server's default, none, or an amount of its own. Both go
+ * together, as the server takes them; a choice applies at once, an amount when Enter is pressed or the field is left.
+ */
+function VoiceAllowanceDialog({ user, quota, defaults, onClose }: { user: AdminUser; quota: VoiceQuota; defaults: AdminVoice; onClose(): void }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const dialog = useDialog<HTMLDivElement>(onClose);
+  const queryClient = useQueryClient();
+  const [sent, setSent] = useState({ characters: allowanceOf(quota.characters), minutes: allowanceOf(quota.minutes) });
+  const update = useMutation({
+    mutationFn: (body: { characters: Allowance; minutes: Allowance }) =>
+      call(api.PUT("/api/admin/voice/users/{id}", { params: { path: { id: user.id } }, body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "voice"] }),
+  });
+  const set = (which: "characters" | "minutes") => (value: Allowance) => {
+    const next = { ...sent, [which]: value };
+    setSent(next);
+    update.mutate(next);
+  };
+  const n = (value: number | string) => Number(value).toLocaleString(formatLocale());
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-bg/80 p-4 sm:items-center">
+      <div
+        ref={dialog}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={`${id}-title`}
+        className="flex max-h-full w-full max-w-sm flex-col gap-4 overflow-y-auto rounded-[14px] border border-line bg-surface-2 p-5"
+      >
+        <h2 id={`${id}-title`} className="text-lg font-bold text-text">
+          {t("admin.voice.title", { name: user.display })}
+        </h2>
+        <AllowanceField
+          legend={t("admin.voice.reading")}
+          defaultLabel={t("admin.voice.default", {
+            amount: defaults.defaultCharacters == null ? t("admin.voice.noLimit") : t("admin.voice.amountCharacters", { n: n(defaults.defaultCharacters) }),
+          })}
+          amountLabel={t("admin.voice.characters")}
+          used={t("admin.voice.usedCharacters", { n: n(quota.usedCharacters) })}
+          value={sent.characters}
+          onChange={set("characters")}
+        />
+        <AllowanceField
+          legend={t("admin.voice.dictation")}
+          defaultLabel={t("admin.voice.default", {
+            amount: defaults.defaultMinutes == null ? t("admin.voice.noLimit") : t("admin.voice.amountMinutes", { n: n(defaults.defaultMinutes) }),
+          })}
+          amountLabel={t("admin.voice.minutes")}
+          used={t("admin.voice.usedMinutes", { n: n(minutesOf(quota.usedSeconds)) })}
+          value={sent.minutes}
+          onChange={set("minutes")}
+        />
+        {update.isError && <FormError>{errorText(update.error)}</FormError>}
+        <button type="button" onClick={onClose} className={`${secondaryButtonClass} self-end`}>
+          {t("common.done")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** One allowance: the server's default, unlimited, or a whole number of its own, with this month's use beneath. */
+function AllowanceField({
+  legend,
+  defaultLabel,
+  amountLabel,
+  used,
+  value,
+  onChange,
+}: {
+  legend: string;
+  defaultLabel: string;
+  amountLabel: string;
+  used: string;
+  value: Allowance;
+  onChange(value: Allowance): void;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const [kind, setKind] = useState<QuotaKind>(typeof value === "number" ? "custom" : value);
+  const [amount, setAmount] = useState(typeof value === "number" ? String(value) : "");
+  const [applied, setApplied] = useState(amount);
+  const applyAmount = () => {
+    const number = Number(amount);
+    if (amount.trim() === "" || !Number.isInteger(number) || number < 0 || amount === applied) return;
+    setApplied(amount);
+    onChange(number);
+  };
+  const labels: Record<QuotaKind, string> = { default: defaultLabel, unlimited: t("admin.voice.unlimited"), custom: t("admin.voice.custom") };
+  return (
+    <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
+      <legend className="mb-1 font-medium text-text">{legend}</legend>
+      {quotaKinds.map((k) => (
+        <label key={k} className="flex min-h-11 cursor-pointer items-center gap-2 text-text">
+          <input
+            type="radio"
+            name={`${id}-kind`}
+            value={k}
+            checked={kind === k}
+            onChange={() => {
+              setKind(k);
+              setApplied("");
+              if (k !== "custom") onChange(k);
+            }}
+            className="size-5 accent-accent"
+          />
+          {labels[k]}
+        </label>
+      ))}
+      {kind === "custom" && (
+        <input
+          type="number"
+          min={0}
+          step={1}
+          inputMode="numeric"
+          aria-label={amountLabel}
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          onBlur={applyAmount}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            applyAmount();
+          }}
+          className={`${inputClass} w-36`}
+        />
+      )}
+      <p className="text-sm text-muted">{used}</p>
+    </fieldset>
   );
 }
 

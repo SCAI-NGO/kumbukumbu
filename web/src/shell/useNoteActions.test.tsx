@@ -140,6 +140,7 @@ describe("the note's actions", () => {
       "Duplicate",
       "Rename or move…",
       "Add to calendar…",
+      "Hand to agent…",
       "Move to trash",
     ]);
     // Flag is its swatch row, between Rename or move… and Add to calendar….
@@ -178,6 +179,7 @@ describe("the note's actions", () => {
       "Rename or move…",
       "Flag",
       "Add to calendar…",
+      "Hand to agent…",
       "Publish…",
       "Prevent publishing",
     ]);

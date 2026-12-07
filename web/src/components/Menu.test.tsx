@@ -10,12 +10,12 @@ import { useOfflineMode } from "../offline/mode";
 const rect = (r: Partial<DOMRect>) => ({ x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, toJSON() {}, ...r }) as DOMRect;
 
 /** jsdom has no layout: the button sits where the test says, and the menu is 120 high unless the test says otherwise. */
-function layout(button: Partial<DOMRect>, viewportHeight = 800, menuHeight = 120) {
+function layout(button: Partial<DOMRect>, viewportHeight = 800, menuHeight = 120, viewportWidth = 1000, menuWidth = 192) {
   vi.stubGlobal("innerHeight", viewportHeight);
-  vi.stubGlobal("innerWidth", 1000);
+  vi.stubGlobal("innerWidth", viewportWidth);
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     if (this.getAttribute("aria-haspopup") === "menu") return rect(button);
-    if (this.getAttribute("role") === "menu") return rect({ width: 192, height: menuHeight });
+    if (this.getAttribute("role") === "menu") return rect({ width: menuWidth, height: menuHeight });
     return rect({});
   });
 }
@@ -81,6 +81,22 @@ describe("Menu", () => {
     style = screen.getByRole("menu").style;
     expect(style.top).toBe("612px"); // 740 - 8 - 120
     expect(style.right).toBe("60px");
+  });
+
+  it("a list wider than the room left of its button moves right, to stay on the screen", async () => {
+    // A narrow window (a browser's side panel, a phone): the list ending at its button would start past the left edge.
+    layout({ top: 700, bottom: 730, left: 360, right: 398 }, 800, 120, 410, 420);
+    render(<Clipped />);
+    await userEvent.click(screen.getByRole("button", { name: "Actions" }));
+    expect(screen.getByRole("menu").style.right).toBe("0px"); // as far right as the window allows: 410 - 420 < 8
+    expect(screen.getByRole("menu")).toHaveClass("max-w-[calc(100vw-1rem)]");
+  });
+
+  it("a list just too wide for the room left of its button keeps 8 px from the left edge", async () => {
+    layout({ top: 100, bottom: 130, left: 200, right: 240 }, 800, 120, 1000, 300);
+    render(<Clipped />);
+    await userEvent.click(screen.getByRole("button", { name: "Actions" }));
+    expect(screen.getByRole("menu").style.right).toBe("692px"); // 1000 - 8 - 300: its left edge at 8
   });
 
   it("an 'above' menu stays above", async () => {

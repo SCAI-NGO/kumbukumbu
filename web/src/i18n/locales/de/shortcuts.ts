@@ -57,6 +57,7 @@ export default {
     "code-block": "Codeblock",
     properties: "Einer Notiz ohne Eigenschaften welche hinzufügen",
     emoji: "Ein Emoji an der Einfügemarke einfügen",
+    dictate: "Diktat starten oder beenden",
     clear: "Formatierung entfernen",
     focus: "Fokusmodus",
     find: "In der Notiz suchen",

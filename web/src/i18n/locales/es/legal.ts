@@ -9,4 +9,5 @@ export default {
   title: "Aviso legal y privacidad",
   none: "Este servidor no muestra aviso legal ni declaración de privacidad.",
   back: "Volver a Kumbu²",
+  noBanner: "Sin aviso de cookies: Kumbu² solo guarda lo que necesita para funcionar, sin analítica ni rastreo.",
 } satisfies Messages<typeof en>;

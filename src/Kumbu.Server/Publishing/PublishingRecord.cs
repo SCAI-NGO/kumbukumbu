@@ -65,9 +65,13 @@ internal sealed record SkippedUpdate(string Path, string Hash);
 /// <param name="Depth">How many links deep the publication goes (Publish 2.0); null, 0: the note alone, as before.</param>
 /// <param name="Without">The notes the owner took out of the bundle (stored paths), kept across updates.</param>
 /// <param name="Members">Every note of the bundle but the start, with its id in the copy and the version copied.</param>
+/// <param name="Auto">The copy follows its notes (ADR 0101): updated by the server a while after they are written; null: off.</param>
+/// <param name="Origin">The origin the owner's session had when she turned <paramref name="Auto"/> on: what an automatic
+/// update makes the copy's links with when <c>Kumbu:PublicUrl</c> isn't set.</param>
 internal sealed record PublicationEntry(
     string Id, string Note, string Code, byte[] Key, DateTime SnapshotAt, string NoteVersion, IReadOnlyList<PublishedFile> Files, string By, WriterRefPayload ByRef,
-    string? Kind = null, int? Depth = null, IReadOnlyList<string>? Without = null, IReadOnlyList<BundleMember>? Members = null)
+    string? Kind = null, int? Depth = null, IReadOnlyList<string>? Without = null, IReadOnlyList<BundleMember>? Members = null,
+    bool? Auto = null, string? Origin = null)
 {
     public override string ToString() => $"PublicationEntry {{ Id = {Id}, Note = {Note}, SnapshotAt = {SnapshotAt:O}, Files = {Files.Count}, Kind = {Kind} }}";
 }
@@ -96,6 +100,12 @@ internal static class PublishingKinds
     /// <summary>A caller that may not withdraw the publication tried to remove its note, and the note stayed (WebDAV
     /// design §3.6 case 6: a share's <c>DELETE</c>). Nothing of the publication changed.</summary>
     public const string Kept = "kept";
+}
+
+internal static class UpdateReasons
+{
+    /// <summary>The server updated the copy, as its notes were written (ADR 0101).</summary>
+    public const string Auto = "auto";
 }
 
 internal static class WithdrawalReasons

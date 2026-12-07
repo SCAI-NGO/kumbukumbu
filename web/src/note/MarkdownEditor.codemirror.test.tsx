@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
 import { fakeApi, json, renderApp, user } from "../test/app";
+import { dictationSockets, fakeMicrophone, voiceReady } from "../test/microphone";
 
 vi.mock("mathlive", () => import("./blocks/mathliveFake"));
 
@@ -49,6 +50,8 @@ function editorApi(text = source) {
   const puts: Put[] = [];
   let current = noteView(PLAN, text, "v1");
   fakeApi({
+    "GET /api/voice": () => json(200, voiceReady),
+    "POST /api/voice/token": () => json(200, { token: "t1", seconds: 120 }),
     "GET /api/session": () => json(200, { user, previousSignInAt: null }),
     "GET /api/vaults": () => json(200, [{ name: "Work", notes: 2 }]),
     "GET /api/vaults/Work/tree": () => json(200, tree),
@@ -135,6 +138,46 @@ describe("Write mode on CodeMirror", () => {
     expect(text()).toBe(`${source}\n- [ ] `);
   });
 
+  it("Enter on an empty item ends the list, also on the second item, and leaves no blank line", async () => {
+    await openInWrite("- a");
+    caretAt(3);
+    fireEvent.keyDown(box(), { key: "Enter", code: "Enter" });
+    expect(text()).toBe("- a\n- ");
+    fireEvent.keyDown(box(), { key: "Enter", code: "Enter" });
+    expect(text()).toBe("- a\n");
+  });
+
+  it("Enter on an empty nested item moves it out a level, without trailing spaces", async () => {
+    await openInWrite("- a\n  - b");
+    caretAt(9);
+    fireEvent.keyDown(box(), { key: "Enter", code: "Enter" });
+    expect(text()).toBe("- a\n  - b\n  - ");
+    fireEvent.keyDown(box(), { key: "Enter", code: "Enter" });
+    expect(text()).toBe("- a\n  - b\n- ");
+  });
+
+  it("Ctrl+Shift+Z redoes on every platform, as the toolbar's Redo says", async () => {
+    desktop();
+    await openInWrite();
+    act(() => view().dispatch({ selection: EditorSelection.range(2, 6) }));
+    fireEvent.keyDown(box(), { key: "b", code: "KeyB", ctrlKey: true });
+    fireEvent.keyDown(box(), { key: "z", code: "KeyZ", ctrlKey: true });
+    expect(text()).toBe(source);
+    fireEvent.keyDown(box(), { key: "Z", code: "KeyZ", keyCode: 90, ctrlKey: true, shiftKey: true });
+    expect(text()).toBe("# **Plan**\n\n- [ ] write the roadmap");
+  });
+
+  it("a completion is its own undo step, apart from what is typed right after it", async () => {
+    await openInWrite();
+    caretAt(source.length);
+    await type(" [[ro");
+    await screen.findByRole("listbox", { name: "Notes to link" });
+    fireEvent.keyDown(box(), { key: "Enter", code: "Enter" });
+    await type(" more");
+    fireEvent.keyDown(box(), { key: "z", code: "KeyZ", ctrlKey: true });
+    expect(text()).toBe(`${source} [[roadmap]]`);
+  });
+
   it("[[ completes a link with Enter", async () => {
     await openInWrite();
     caretAt(source.length);
@@ -197,5 +240,31 @@ describe("Write mode on CodeMirror", () => {
     await u.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => expect(puts).toEqual([{ content: `${source}!`, version: "v1" }]));
     await waitFor(() => expect(screen.queryByRole("textbox", { name: "Markdown source" })).toBeNull());
+  });
+});
+
+describe("Dictation on CodeMirror", () => {
+  it("types each committed passage at the caret, spaced, and undo takes back one passage at a time", async () => {
+    desktop();
+    fakeMicrophone();
+    const { u } = await openInWrite();
+    caretAt(6);
+    fireEvent.keyDown(box(), { key: "D", code: "KeyD", ctrlKey: true, shiftKey: true });
+    await waitFor(() => expect(dictationSockets()).toHaveLength(1));
+    const socket = dictationSockets()[0];
+    socket.open();
+    socket.frame({ message_type: "session_started" });
+    expect(screen.getByRole("button", { name: /^Dictate/ })).toHaveAttribute("aria-pressed", "true");
+    socket.frame({ message_type: "partial_transcript", text: "and the" });
+    expect(text()).toBe(source);
+    socket.frame({ message_type: "committed_transcript", text: "and the budget." });
+    await wait(1000);
+    socket.frame({ message_type: "committed_transcript", text: "Soon." });
+    expect(text()).toBe("# Plan and the budget. Soon.\n\n- [ ] write the roadmap");
+    expect(selection()).toEqual([28, 28]);
+    await u.click(screen.getByRole("button", { name: /^Undo/ }));
+    expect(text()).toBe("# Plan and the budget.\n\n- [ ] write the roadmap");
+    fireEvent.keyDown(box(), { key: "D", code: "KeyD", ctrlKey: true, shiftKey: true });
+    expect(socket.closed).toBe(true);
   });
 });

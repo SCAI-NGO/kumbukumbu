@@ -21,8 +21,8 @@ export default {
   later: "По-късно",
   currentPassword: "Текуща парола",
   account: { signIn: "Вход", keys: "Ключове", privacy: "Поверителност", data: "Данни" },
-  admin: { users: "Потребители", invitations: "Покани", server: "Сървър" },
-  external: { semanticSearch: "Семантично търсене", webFetching: "Извличане от уеб", none: "Този сървър не предлага външни услуги." },
+  admin: { users: "Потребители", invitations: "Покани", accessRequests: "Заявки за достъп", accessRequestsCount: "Заявки за достъп ({{n}})", server: "Сървър" },
+  external: { semanticSearch: "Семантично търсене", webFetching: "Извличане от уеб", voice: "Глас", none: "Този сървър не предлага външни услуги." },
   editor: {
     title: "Промени, направени другаде",
     refresh: "Автоматично опресняване в режим на четене",

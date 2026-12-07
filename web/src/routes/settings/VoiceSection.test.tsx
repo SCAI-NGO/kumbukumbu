@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { useSession } from "../../state/session";
+import { fakeApi, json, noContent, renderApp, user } from "../../test/app";
+
+vi.mock("../../voice/player", () => ({ Player: class {} }));
+
+const info = {
+  host: "api.eu.residency.elevenlabs.io",
+  ttsModel: "eleven_v4_turbo",
+  sttModel: "scribe_v3_live",
+  defaultVoice: null,
+  byok: false,
+  ready: true,
+  last4: null,
+  zeroRetention: false,
+  region: "eu",
+  usage: null,
+};
+const voices = { voices: [{ id: "rachel", name: "Rachel", language: "en", category: "premade", gender: "female", description: null }], hidden: 0 };
+
+function api(voice: unknown, overrides: Record<string, (r: Request) => Response | Promise<Response>> = {}) {
+  return fakeApi({
+    "GET /api/session": () => json(200, { user, previousSignInAt: null }),
+    "GET /api/vaults": () => json(200, []),
+    "GET /api/account/preferences": () => json(200, { askPasswordForDownloads: true }),
+    "GET /api/vault-events": () => json(200, []),
+    "GET /api/account/storage": () => json(200, { used: 0, limit: null }),
+    "GET /api/account/embeddings-key": () => json(200, { offered: false, keySaved: false, last4: null, refusedAt: null }),
+    "GET /api/voice": () => (voice ? json(200, voice) : json(404, { error: "This server doesn't offer voice." })),
+    "GET /api/voice/voices": () => json(200, voices),
+    ...overrides,
+  });
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  useSession.getState().reset();
+  localStorage.clear();
+});
+
+const section = () => screen.findByRole("region", { name: "Voice" });
+
+describe("Settings, External: Voice", () => {
+  it("isn't there while the server doesn't offer voice", async () => {
+    api(null);
+    renderApp("/settings/external/voice");
+    expect(await screen.findByText("This server offers no external services.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "External" })).not.toBeInTheDocument();
+  });
+
+  it("is a tab of External when it does, with the voice picker and where the data goes", async () => {
+    api(info);
+    renderApp("/settings/external/voice");
+    const region = await section();
+    expect(screen.getByRole("tab", { name: "Voice" })).toHaveAttribute("aria-selected", "true");
+    expect(await within(region).findByRole("radio", { name: "Rachel" })).toBeInTheDocument();
+    const note = within(region).getByRole("note");
+    expect(note).toHaveTextContent("ElevenLabs");
+    expect(note).toHaveTextContent("the European Union");
+    expect(note).not.toHaveTextContent("keeps none");
+    // The operator's key: no key of one's own offered, no quota shown.
+    expect(within(region).queryByRole("group", { name: "ElevenLabs key" })).not.toBeInTheDocument();
+    expect(within(region).queryByRole("group", { name: "This month" })).not.toBeInTheDocument();
+  });
+
+  it("says when ElevenLabs keeps nothing", async () => {
+    api({ ...info, zeroRetention: true });
+    renderApp("/settings/external/voice");
+    expect(within(await section()).getByText(/keeps none of it/)).toBeInTheDocument();
+  });
+
+  it("shows this month's use, reading also in minutes, and no limit where there is none", async () => {
+    api({ ...info, usage: { characters: 9000, charactersAllowed: 45000, seconds: 300, secondsAllowed: null } });
+    renderApp("/settings/external/voice");
+    const month = within(within(await section()).getByRole("group", { name: "This month" }));
+    expect(month.getByText("9,000 of 45,000 characters (about 10 of 50 min)")).toBeInTheDocument();
+    expect(month.getByRole("meter", { name: "Reading aloud" })).toHaveAttribute("aria-valuenow", "20");
+    expect(month.getByText("5 min, no limit")).toBeInTheDocument();
+    expect(month.queryByRole("meter", { name: "Dictation" })).not.toBeInTheDocument();
+  });
+
+  it("adds a key of one's own and then offers the voices", async () => {
+    let view: unknown = { ...info, byok: true, ready: false };
+    const bodies: unknown[] = [];
+    api(view, {
+      "GET /api/voice": () => json(200, view),
+      "PUT /api/voice/key": async (r) => {
+        bodies.push(await r.json());
+        view = { ...info, byok: true, ready: true, last4: "wxyz" };
+        return json(200, view);
+      },
+    });
+    renderApp("/settings/external/voice");
+    const region = await section();
+    const key = within(region).getByRole("group", { name: "ElevenLabs key" });
+    expect(key).toHaveTextContent("Not saved");
+    expect(within(region).queryByRole("radiogroup")).not.toBeInTheDocument();
+    await userEvent.click(within(key).getByRole("button", { name: "Add a key…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add an ElevenLabs key" });
+    await userEvent.type(within(dialog).getByLabelText("ElevenLabs key"), " sk_eleven_wxyz ");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save key" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add an ElevenLabs key" })).not.toBeInTheDocument());
+    expect(bodies).toEqual([{ key: "sk_eleven_wxyz" }]);
+    expect(await within(key).findByText("Saved · ends in …wxyz")).toBeInTheDocument();
+    expect(await within(region).findByRole("radio", { name: "Rachel" })).toBeInTheDocument();
+  });
+
+  it("shows the server's sentence for a refused key", async () => {
+    api({ ...info, byok: true, ready: false }, { "PUT /api/voice/key": () => json(400, { error: "ElevenLabs refused this key." }) });
+    renderApp("/settings/external/voice");
+    await userEvent.click(within(await section()).getByRole("button", { name: "Add a key…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add an ElevenLabs key" });
+    await userEvent.type(within(dialog).getByLabelText("ElevenLabs key"), "sk_wrong_0000");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save key" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("ElevenLabs refused this key.");
+  });
+
+  it("removes a key of one's own after asking", async () => {
+    let view: unknown = { ...info, byok: true, ready: true, last4: "abcd" };
+    let removed = false;
+    api(view, {
+      "GET /api/voice": () => json(200, view),
+      "DELETE /api/voice/key": () => {
+        removed = true;
+        view = { ...info, byok: true, ready: false };
+        return noContent();
+      },
+    });
+    renderApp("/settings/external/voice");
+    const key = within(await section()).getByRole("group", { name: "ElevenLabs key" });
+    expect(key).toHaveTextContent("Saved · ends in …abcd");
+    await userEvent.click(within(key).getByRole("button", { name: "Replace…" }));
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Replace the ElevenLabs key" })).getByRole("button", { name: "Cancel" }));
+    await userEvent.click(within(key).getByRole("button", { name: "Remove…" }));
+    const ask = await screen.findByRole("alertdialog", { name: "Remove the ElevenLabs key?" });
+    await userEvent.click(within(ask).getByRole("button", { name: "Remove key" }));
+    await waitFor(() => expect(removed).toBe(true));
+    expect(await within(key).findByRole("button", { name: "Add a key…" })).toBeInTheDocument();
+  });
+});

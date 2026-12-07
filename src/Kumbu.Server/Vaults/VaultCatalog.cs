@@ -154,6 +154,29 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
         }
     }
 
+    /// <summary>
+    /// Raised with the paths of every committed write of notes and files, as the vault stores them, after the commit and
+    /// under the vault's gate: handlers must only enqueue (what follows publications listens, ADR 0101).
+    /// </summary>
+    internal event Action<UnlockedVault, IReadOnlyList<VaultPath>>? Written;
+
+    /// <summary>A handler that throws is logged; the write it reports has committed and stands.</summary>
+    internal void RaiseWritten(UnlockedVault vault, IReadOnlyList<VaultPath> paths)
+    {
+        if (Written is not { } handlers || paths.Count == 0) return;
+        foreach (var handler in handlers.GetInvocationList().Cast<Action<UnlockedVault, IReadOnlyList<VaultPath>>>())
+        {
+            try
+            {
+                handler(vault, paths);
+            }
+            catch (Exception e)
+            {
+                log.LogError(e, "A handler of Written failed for vault {VaultId}", vault.Id);
+            }
+        }
+    }
+
     /// <summary>Named checkpoints: one document each, the name as a keyed hash in "pid".</summary>
     internal IMongoCollection<SealedDocument> Checkpoints { get; } = db.GetCollection<SealedDocument>("checkpoints");
 

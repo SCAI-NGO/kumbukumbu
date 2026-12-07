@@ -109,6 +109,9 @@ export default {
   account: {
     label: "Account",
     whatsOn: "In programma",
+    accessRequests_one: "{{n}} richiesta di accesso aperta",
+    accessRequests_many: "{{n}} richieste di accesso aperte",
+    accessRequests_other: "{{n}} richieste di accesso aperte",
     recent: "Modifiche recenti",
     me: "Io…",
     settings: "Impostazioni…",
@@ -157,6 +160,8 @@ export default {
     split: "Vista divisa",
     swap: "Scambia i riquadri",
     closePane: "Chiudi questo riquadro",
+    handoffOpen: "Affidata all’agente: in attesa",
+    handoffDone: "L’agente ha finito",
   },
   pane: {
     left: "Riquadro sinistro",
@@ -237,6 +242,11 @@ export default {
     notices: "Avvisi",
     dismissThis: "Ignora: {{text}}",
   },
+  paste: {
+    copied: "«{{name}}» copiato. Incollalo dal menu ⋯ di una cartella o di un vault.",
+    here: "Incolla «{{name}}» qui",
+    pasted: "Incollato come «{{name}}».",
+  },
   move: {
     topLevel: "{{vault}} (livello principale)",
     badName: "Un nome non può essere vuoto né contenere “/”.",
@@ -260,6 +270,8 @@ export default {
       file: "I link a questo file nelle note vengono aggiornati alla nuova posizione, così continuano a funzionare. Resta in questo vault.",
       image: "I link a questa immagine nelle note vengono aggiornati alla nuova posizione, così continuano a funzionare. Resta in questo vault.",
     },
+    vault: "Vault",
+    across: "In un altro vault, i link da {{vault}} non possono seguirlo e non portano più da nessuna parte. Immagini e file incorporati vengono copiati con esso; l’originale, con la sua cronologia, va nel cestino di {{vault}}.",
     submit: "Sposta",
   },
   member: {
@@ -449,6 +461,8 @@ export default {
     update: "Aggiorna la copia",
     publishNotes: "Pubblica {{notes}}",
     publish: "Pubblica",
+    auto: "Aggiorna la copia automaticamente",
+    autoHint: "Il server aggiorna la copia 2 minuti dopo l’ultima modifica, con ciò che ha scritto chiunque abbia accesso in scrittura. Le note collegate di recente aspettano che aggiorni tu la copia.",
   },
   archive: {
     restored: "{{name}} ripristinato in {{to}}.",

@@ -432,6 +432,7 @@ public sealed class ByokApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Null((await KeyViewAsync(user))["refusedAt"]?.GetValue<DateTimeOffset?>());
         _tensorx.Refused.Add(Key);
         await user.CreateAsync("hens.md", "# Hens\n\nThe hens laid eggs today.\n");
+        user.Api.Services.GetRequiredService<SearchIndex>().Settle();
 
         DateTimeOffset? refusedAt = null;
         for (var until = DateTime.UtcNow.AddSeconds(10); refusedAt is null && DateTime.UtcNow < until; await Task.Delay(50, Ct))

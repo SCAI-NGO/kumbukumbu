@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { ArrowLeftRight, Columns2, FastForward, FolderInput, Glasses, LoaderCircle, Trash2, Variable, X } from "lucide-react";
+import { ArrowLeftRight, BotMessageSquare, Columns2, FastForward, FolderInput, Glasses, LoaderCircle, Trash2, Variable, Volume2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import type { HandoffState } from "../handoff/store";
 import { NEEDS_CONNECTION } from "../offline/mode";
 
 const buttonClass =
@@ -19,6 +20,10 @@ const buttonClass =
  * `runAll`: Run all Python blocks, while the note shows blocks that can run (Python read mode spec §4), first of the
  * note's actions; dimmed while it goes. `variables`: the note's Python variables panel, beside it (Python session tools
  * spec §4), pressed while open.
+ * `readAloud`: Read aloud, where voice is offered, in Read mode (voice spec,
+ * decision 8); while it reads, the same button stops it.
+ * `handoff`: Hand to agent (ADR 0100), where the note may be changed, in the accent
+ * colour while the note waits for the agent or the agent is done with it.
  */
 export default function NoteBar({
   onRename,
@@ -34,6 +39,8 @@ export default function NoteBar({
   query = null,
   runAll = null,
   variables = null,
+  readAloud = null,
+  handoff = null,
 }: {
   onRename: (() => void) | null;
   onDelete: (() => void) | null;
@@ -48,9 +55,12 @@ export default function NoteBar({
   query?: ReactNode;
   runAll?: { going: boolean; run(): void } | null;
   variables?: { open: boolean; toggle(): void } | null;
+  readAloud?: { reading: boolean; toggle(): void } | null;
+  handoff?: { state: HandoffState; open(): void } | null;
 }) {
   const { t } = useTranslation();
   const renameDimmed = needsConnection || renameNeedsConnection;
+  const handoffLabel = t(handoff?.state === "open" ? "shell.noteBar.handoffOpen" : handoff?.state === "done" ? "shell.noteBar.handoffDone" : "commands.note.handoff");
   return (
     <div role="group" aria-label={t("shell.noteBar.label")} className="flex min-h-11 flex-none items-center justify-end gap-1 border-b border-line bg-bg px-1.5">
       {query && <div className={title === null ? "mr-auto pl-1.5" : "flex-none pl-1.5"}>{query}</div>}
@@ -60,6 +70,17 @@ export default function NoteBar({
         </span>
       )}
       {title !== null && <span className={`min-w-0 flex-1 truncate px-2 text-sm font-medium ${dim ? "text-dim" : "text-text"}`}>{title}</span>}
+      {readAloud && (
+        <button
+          type="button"
+          aria-label={t(readAloud.reading ? "voice.reading.stop" : "voice.reading.read")}
+          title={t(readAloud.reading ? "voice.reading.stop" : "voice.reading.read")}
+          onClick={readAloud.toggle}
+          className={`${buttonClass} ${readAloud.reading ? "text-accent-text" : ""}`}
+        >
+          <Volume2 size={19} strokeWidth={1.8} aria-hidden />
+        </button>
+      )}
       {runAll && (
         <button
           type="button"
@@ -82,6 +103,18 @@ export default function NoteBar({
           className={`${buttonClass} ${variables.open ? "text-accent-text" : ""}`}
         >
           <Variable size={19} strokeWidth={1.8} aria-hidden />
+        </button>
+      )}
+      {handoff && (
+        <button
+          type="button"
+          aria-label={handoffLabel}
+          title={needsConnection ? NEEDS_CONNECTION : handoffLabel}
+          disabled={needsConnection}
+          onClick={handoff.open}
+          className={`${buttonClass} ${handoff.state === "none" ? "" : "text-accent-text"}`}
+        >
+          <BotMessageSquare size={19} strokeWidth={1.8} aria-hidden />
         </button>
       )}
       {onRename && (

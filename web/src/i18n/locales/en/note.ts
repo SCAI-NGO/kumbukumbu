@@ -284,6 +284,9 @@ export default {
     bundledOlder_other: "Published copy is older than this note. {{times}}. Update them from <names/>.",
     withdraw: "Withdraw the link? Whoever has it can't read the note any more.",
     keep: "Keep",
+    auto: "Update automatically",
+    autoOn: "updates itself 2 minutes after the last change",
+    autoHint: "The server updates the copy 2 minutes after the last change, with whatever anyone with write access wrote. Notes newly linked wait until you update the copy yourself.",
   },
   tableView: {
     filterRows: "Filter rows",

@@ -22,6 +22,7 @@ import fetches from "./fetches";
 import find from "./find";
 import flags from "./flags";
 import graph from "./graph";
+import handoff from "./handoff";
 import history from "./history";
 import legal from "./legal";
 import hooks from "./hooks";
@@ -49,6 +50,7 @@ import theme from "./theme";
 import update from "./update";
 import upload from "./upload";
 import vaults from "./vaults";
+import voice from "./voice";
 import windows from "./windows";
 
-export default { common, app, appearance, activity, api, attachments, blame, blocks, board, calendar, callouts, commands, components, console, data, discreet, editor, emoji, fetches, find, flags, graph, history, legal, hooks, me, note, offline, palette, present, published, python, queries, reader, recent, routes, settings, admin, search, shell, shortcuts, skillpage, skills, state, tags, theme, update, upload, vaults, windows } as const;
+export default { common, app, appearance, activity, api, attachments, blame, blocks, board, calendar, callouts, commands, components, console, data, discreet, editor, emoji, fetches, find, flags, graph, handoff, history, legal, hooks, me, note, offline, palette, present, published, python, queries, reader, recent, routes, settings, admin, search, shell, shortcuts, skillpage, skills, state, tags, theme, update, upload, vaults, voice, windows } as const;
