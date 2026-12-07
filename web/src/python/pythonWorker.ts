@@ -152,6 +152,11 @@ const host = {
     for (const c of parsed.columns) if (c.kind === "number") c.values = c.values.map((v) => (typeof v === "string" ? Number(v) : v));
     send({ kind: "table", frame: parsed as Extract<FromWorker, { kind: "table" }>["frame"], total, totalColumns });
   },
+  chart(frame: string, total: number, chart: string) {
+    const parsed = JSON.parse(frame) as { columns: { kind: string; values: unknown[] }[] };
+    for (const c of parsed.columns) if (c.kind === "number") c.values = c.values.map((v) => (typeof v === "string" ? Number(v) : v));
+    send({ kind: "chart", frame: parsed as Extract<FromWorker, { kind: "chart" }>["frame"], total, chart: JSON.parse(chart) as unknown });
+  },
   value(text: string) {
     send({ kind: "value", text });
   },

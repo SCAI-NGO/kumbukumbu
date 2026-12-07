@@ -120,5 +120,9 @@ Records are public. A security decision says what we do and why, never which con
 | [0103](0103-a-copy-into-another-vault-stands-on-its-own.md) | A copy or move into another vault stands on its own there | Accepted |
 | [0108](0108-lazy-pyodide-packages-load-on-import.md) | scipy loads when a block imports it, from the one Pyodide folder | Accepted |
 | [0109](0109-the-page-inspects-the-idle-python-session.md) | The page inspects the note's Python while it is idle | Accepted |
+| [0110](0110-a-column-header-names-its-unit-in-square-brackets.md) | A column header names its unit in square brackets | Accepted |
+| [0111](0111-limit-lines-and-events-are-chart-keys.md) | Limit lines and events are keys of a chart's section | Accepted |
+| [0112](0112-a-chart-draws-a-csv-file-thinned-with-lttb.md) | A chart draws a CSV file, thinned with LTTB | Accepted |
+| [0113](0113-dataframes-become-tables-and-live-charts.md) | DataFrames become tables and live charts of the note | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

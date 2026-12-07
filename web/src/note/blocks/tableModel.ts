@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Block } from "./blockAt";
 import { parseFormat } from "./columnFormats";
-import { readChart, writeChart, type ChartSettings, type ChartType, type YRange } from "./chartSettings";
+import { marksOf, readChart, writeChart, type ChartSettings, type ChartType, type Marks, type YRange } from "./chartSettings";
 import { CLOSE, isClose, isOpen, OPEN, readSettings, readSource, sourceLines, writeSettings, type ColumnSection, type Settings, type SourceRef } from "./tableSettings";
 
 /**
@@ -41,7 +41,7 @@ export type Column = {
 };
 
 /** A table's chart beyond its columns' parts (chart preview spec §3). */
-export type Chart = { type: ChartType; title: string; y?: YRange; y2?: YRange; rotation?: number };
+export type Chart = { type: ChartType; title: string; y?: YRange; y2?: YRange; rotation?: number } & Marks;
 
 type Line = { body: string; cr: boolean };
 
@@ -179,7 +179,7 @@ export function withChart<T extends Pick<Table, "rows" | "columns">>(t: T, chart
     if (part === undefined) return column;
     return part !== "x" && chart.right?.includes(names[i]) ? { ...column, chart: part, axis: "right" } : { ...column, chart: part };
   });
-  const own = chart ? { type: chart.type, title: chart.title, ...(chart.y ? { y: chart.y } : {}), ...(chart.y2 ? { y2: chart.y2 } : {}), ...(chart.rotation ? { rotation: chart.rotation } : {}) } : null;
+  const own = chart ? { type: chart.type, title: chart.title, ...(chart.y ? { y: chart.y } : {}), ...(chart.y2 ? { y2: chart.y2 } : {}), ...(chart.rotation ? { rotation: chart.rotation } : {}), ...marksOf(chart) } : null;
   return { ...t, columns, chart: own };
 }
 
