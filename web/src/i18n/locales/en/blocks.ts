@@ -187,7 +187,6 @@ export default {
     max: "Max",
     wrongBound: "Write a number, such as 0 or 2.5, or leave it empty for auto.",
     turned: "Min is above Max, so both are auto.",
-    preview: "<strong>Preview.</strong> Charts are a sketch of what we have in mind. <feedback>Tell us what you need</feedback>.",
     type: "Chart type",
     title: "Title",
     xAxis: "X axis",

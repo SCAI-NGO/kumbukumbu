@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Kumbu² for Python blocks (preview): read the vault, read-only.
+"""Kumbu² for Python blocks: read the vault, read-only.
 
 Every read is a coroutine: ``df = await kumbu.table("^sales")``. Paths are vault paths (``/Work/Data/run.csv``); a
 relative path is relative to the note's folder. ``kumbu.show(df)`` shows a DataFrame as a table in the output.
@@ -38,7 +38,7 @@ class NotAllowed(Exception):
 
 
 class TooLarge(Exception):
-    """A file over 50 MB or a query over 100,000 rows, the preview's bounds."""
+    """A file over 50 MB or a query over 100,000 rows."""
 
 
 class QueryFailed(Exception):
