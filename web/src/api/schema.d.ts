@@ -3096,6 +3096,78 @@ export interface paths {
         head?: never;
         patch?: never;
         trace?: never;
+    };    "/api/account/filters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query: {
+                    vault: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FilterListedView"][];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };    "/api/account/fetch-sources/fetch": {
         parameters: {
             query?: never;
@@ -15222,6 +15294,25 @@ export interface components {
             host: null | string;
             format: null | string;
             problems: string[];
+            /** @default null */
+            filter: null | string;
+        };
+        FilterParamView: {
+            name: string;
+            type: string;
+            required: boolean;
+            default: null | string;
+            description: null | string;
+            options: string[];
+            min: null | number | string;
+            max: null | number | string;
+        };
+        FilterListedView: {
+            name: string;
+            builtin: boolean;
+            description: null | string;
+            params: components["schemas"]["FilterParamView"][];
+            problems: string[];
         };
         SourceConfirmRequest: {
             path: string;
@@ -15456,6 +15547,8 @@ export interface components {
             skillsNotice?: null | components["schemas"]["SkillsNoticeView"];
             /** @default false */
             curlEnabled: boolean;
+            /** @default false */
+            filtersEnabled: boolean;
         };
         SetConnectionVaultsRequest: {
             vaults: {
