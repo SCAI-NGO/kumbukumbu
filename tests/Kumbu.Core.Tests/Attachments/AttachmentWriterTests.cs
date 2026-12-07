@@ -108,7 +108,8 @@ public class AttachmentWriterTests
         {
             Assert.True(result.Result.IsError);
             Assert.Equal(ShellErrorKind.Conflict, result.Result.Kind);
-            Assert.Equal(new AttachmentState("image/png", Png(2).Length, 10, 20, v2, (await Get("/Work/x.png")).Current.BlobId), result.Attachment!.Current);
+            var (sha1, md5) = FileChecksums.Of(Png(2));
+            Assert.Equal(new AttachmentState("image/png", Png(2).Length, 10, 20, v2, (await Get("/Work/x.png")).Current.BlobId, sha1, md5), result.Attachment!.Current);
         }
 
         Assert.Equal("upload: /Work/x.png has changed since version " + v1 + " (it is now " + v2 + "); fetch it again and redo the change", stale.Result.Output);
@@ -152,7 +153,8 @@ public class AttachmentWriterTests
         await Write(writer, "/Work/Makefile", "all:\n\tmake\n"u8.ToArray(), null);
         await Write(writer, "/Work/zero.txt", [(byte)'a', 0, (byte)'b'], null);
 
-        Assert.Equal(new AttachmentState("application/octet-stream", Png(1).Length, null, null, VersionToken.Of(Png(1)), (await Get("/Work/x.docx")).Current.BlobId),
+        var (sha1, md5) = FileChecksums.Of(Png(1));
+        Assert.Equal(new AttachmentState("application/octet-stream", Png(1).Length, null, null, VersionToken.Of(Png(1)), (await Get("/Work/x.docx")).Current.BlobId, sha1, md5),
             (await Get("/Work/x.docx")).Current);
         Assert.Equal(AttachmentFormat.TextMediaType, (await Get("/Work/data.csv")).Current.MediaType);
         Assert.Equal(AttachmentFormat.TextMediaType, (await Get("/Work/Makefile")).Current.MediaType);

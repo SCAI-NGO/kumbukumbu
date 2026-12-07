@@ -1088,11 +1088,15 @@ public sealed record NoteEmbeddings(
 /// <summary>A property's vector, by its name, with the hash of the text it was made from, as a chunk's.</summary>
 public sealed record EmbeddedProperty(string Name, string Hash, float[] Vector);
 
-internal sealed record AttachmentStatePayload(string MediaType, long Size, int? Width, int? Height, string Version, string BlobId)
+/// <remarks>Sha1 and Md5 are missing in states written before ADR 0098, which are sealed as before.</remarks>
+internal sealed record AttachmentStatePayload(
+    string MediaType, long Size, int? Width, int? Height, string Version, string BlobId,
+    [property: JsonPropertyName("sha1"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Sha1 = null,
+    [property: JsonPropertyName("md5"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Md5 = null)
 {
-    public static AttachmentStatePayload From(AttachmentState s) => new(s.MediaType, s.Size, s.Width, s.Height, s.Version, s.BlobId);
+    public static AttachmentStatePayload From(AttachmentState s) => new(s.MediaType, s.Size, s.Width, s.Height, s.Version, s.BlobId, s.Sha1, s.Md5);
 
-    public AttachmentState ToState() => new(MediaType, Size, Width, Height, Version, BlobId);
+    public AttachmentState ToState() => new(MediaType, Size, Width, Height, Version, BlobId, Sha1, Md5);
 }
 
 internal sealed record AttachmentVersionPayload(

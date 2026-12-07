@@ -31,7 +31,7 @@ function Field({ label, copy, value, onCopied }: { label: string; copy: string; 
 function clients(username: string, host: string, t: TFunction): { name: string; steps: ReactNode }[] {
   const url = `https://${host}/dav/`;
   const dolphin = `webdavs://${username}@${host}/dav/`;
-  const rclone = `[kumbu]\ntype = webdav\nurl = ${url}\nvendor = other\nuser = ${username}\npass = ${t("routes.davConnect.rclonePass")}`;
+  const rclone = `[kumbu]\ntype = webdav\nurl = ${url}\nvendor = owncloud\nuser = ${username}\npass = ${t("routes.davConnect.rclonePass")}`;
   const code = { code: <Code /> };
   return [
     {
