@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { ArrowLeftRight, Columns2, FastForward, FolderInput, Glasses, LoaderCircle, Trash2, X } from "lucide-react";
+import { ArrowLeftRight, Columns2, FastForward, FolderInput, Glasses, LoaderCircle, Trash2, Variable, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { NEEDS_CONNECTION } from "../offline/mode";
@@ -17,7 +17,8 @@ const buttonClass =
  * Rename and Delete stay, dimmed, with the reason as their title; with `renameNeedsConnection` (offline, where the copy
  * can trash but not move) Rename alone. `query`: a query note's indicator (queries spec G1), first in the row.
  * `runAll`: Run all Python blocks, while the note shows blocks that can run (Python read mode spec §4), first of the
- * note's actions; dimmed while it goes.
+ * note's actions; dimmed while it goes. `variables`: the note's Python variables panel, beside it (Python session tools
+ * spec §4), pressed while open.
  */
 export default function NoteBar({
   onRename,
@@ -32,6 +33,7 @@ export default function NoteBar({
   renameNeedsConnection = false,
   query = null,
   runAll = null,
+  variables = null,
 }: {
   onRename: (() => void) | null;
   onDelete: (() => void) | null;
@@ -45,6 +47,7 @@ export default function NoteBar({
   renameNeedsConnection?: boolean;
   query?: ReactNode;
   runAll?: { going: boolean; run(): void } | null;
+  variables?: { open: boolean; toggle(): void } | null;
 }) {
   const { t } = useTranslation();
   const renameDimmed = needsConnection || renameNeedsConnection;
@@ -67,6 +70,18 @@ export default function NoteBar({
           className={buttonClass}
         >
           {runAll.going ? <LoaderCircle size={19} strokeWidth={1.8} aria-hidden className="animate-spin" /> : <FastForward size={19} strokeWidth={1.8} aria-hidden />}
+        </button>
+      )}
+      {variables && (
+        <button
+          type="button"
+          aria-label={t("python.variables.label")}
+          title={t("python.variables.label")}
+          aria-pressed={variables.open}
+          onClick={variables.toggle}
+          className={`${buttonClass} ${variables.open ? "text-accent-text" : ""}`}
+        >
+          <Variable size={19} strokeWidth={1.8} aria-hidden />
         </button>
       )}
       {onRename && (

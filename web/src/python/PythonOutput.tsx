@@ -71,7 +71,8 @@ export function useOutput() {
 /** A cell as text, booleans as Python writes them. */
 const cellText = (v: Column["values"][number]) => (v === null ? "" : typeof v === "boolean" ? (v ? "True" : "False") : String(v));
 
-function Table({ item, n }: { item: Extract<OutputItem, { kind: "table" }>; n: number }) {
+/** A table of a run (`n` its number in the block), or with a `caption` of its own (the variables panel's first rows). */
+export function Table({ item, n = 0, caption }: { item: Extract<OutputItem, { kind: "table" }>; n?: number; caption?: string }) {
   const { t } = useTranslation();
   const count = new Intl.NumberFormat(formatLocale());
   const { columns, index } = item.frame;
@@ -84,7 +85,7 @@ function Table({ item, n }: { item: Extract<OutputItem, { kind: "table" }>; n: n
     <div className="my-2">
       <div className="overflow-x-auto">
         <table className="border-collapse font-mono text-[0.78125rem] [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-0.5 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-0.5 [&_th]:text-left">
-          <caption className="pb-1 text-left font-sans text-[0.8125rem] text-muted">{t("python.output.caption", { number: n, count: item.total, n: count.format(item.total) })}</caption>
+          <caption className="pb-1 text-left font-sans text-[0.8125rem] text-muted">{caption ?? t("python.output.caption", { number: n, count: item.total, n: count.format(item.total) })}</caption>
           <thead>
             <tr>
               {columns.map((c, i) => (

@@ -127,8 +127,10 @@ jobs:
           node-version: 26
       - run: npm install -g pnpm@10.32.1
       - run: pnpm install --frozen-lockfile
-      - name: Pyodide for the server
-        run: node web/scripts/pyodide.mjs --server "$RUNNER_TEMP/pyodide"
+      - name: Pyodide, linked for the server as the Dockerfile links the web app's
+        run: |
+          node web/scripts/pyodide.mjs --into "$RUNNER_TEMP/pyodide-web"
+          ln -s "$RUNNER_TEMP/pyodide-web" "$RUNNER_TEMP/pyodide"
       - name: Deno, as the Dockerfile pins it
         run: |
           image=$(sed -n 's/^FROM \(denoland\/deno:bin-[^ ]*\) AS deno$/\1/p' Dockerfile)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useEffect, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { mayChange, refusalSentence, useLevel, useVaults } from "../api/notes";
 import { titleOf, vaultOf, type NoteAt } from "../api/paths";
@@ -13,6 +13,7 @@ import { previewSide, useEditor, type Side } from "../state/editor";
 import { startWrite } from "./ModeToggle";
 import NoteBar from "./NoteBar";
 import { runAll, useRunAll } from "../python/runAll";
+import VariablesPanel from "../python/VariablesPanel";
 import { PaneSide, useOpenNote } from "./openInPane";
 
 /**
@@ -119,6 +120,7 @@ export default function Pane({
 
   // The note's python blocks that can run, shown in Read mode (Python read mode spec §4).
   const python = useRunAll(path);
+  const [variables, setVariables] = useState(false);
   const dim = split && !focused;
   const content = gone ? (
     // Empty while the hide goes on; reached again later (a bookmark, say), said as a discreet note's 404 is.
@@ -139,8 +141,10 @@ export default function Pane({
           renameNeedsConnection={offline}
           query={query || null}
           runAll={python.blocks > 0 ? { going: python.going, run: () => void runAll(path) } : null}
+          variables={python.blocks > 0 ? { open: variables, toggle: () => setVariables((v) => !v) } : null}
         />
       )}
+      {python.blocks > 0 && variables && <VariablesPanel path={path} onClose={() => setVariables(false)} />}
       <NoteView key={path} path={path} panel={panel} dim={dim} clickToWrite={split} />
     </>
   );

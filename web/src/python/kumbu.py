@@ -5,13 +5,16 @@ Every read is a coroutine: ``df = await kumbu.table("^sales")``. Paths are vault
 relative path is relative to the note's folder. ``kumbu.show(df)`` shows a DataFrame as a table in the output.
 """
 
+import builtins as _builtins
 import datetime as _dt
+import inspect as _ins
 import io as _io
 import json as _json
 import keyword as _keyword
 import linecache as _linecache
 import math as _math
 import numbers as _numbers
+import re as _re
 import sys as _sys
 import traceback as _traceback
 import types as _pytypes
@@ -176,6 +179,7 @@ async def use(path, name=None):
     if name in _sys.modules and name not in _used:
         raise ValueError(f"A module named {name} is already loaded: name the file's module another way with name=")
     source = (await file(path)).decode("utf-8")
+    await _kumbu_host.packages(source)
     filename = f"<vault {path}>"
     _linecache.cache[filename] = (len(source), None, source.splitlines(True), filename)
     module = _pytypes.ModuleType(name)
@@ -307,6 +311,160 @@ async def _run(code, path, front):
         _figures()
     except Exception as e:  # noqa: BLE001
         _kumbu_host.error(_cut(_traceback_of(e)))
+
+
+# What the page asks of the session while it is idle (Python session tools spec §3, ADR 0109): completions, the
+# variables, a frame's first rows. Nothing here runs a block's code but what reading an attribute or a frame's size runs.
+_ITEMS = 500
+_DETAIL = 200
+_HEAD = 10
+_NAME = r"[A-Za-z_]\w*"
+_PATH = rf"{_NAME}(?:\.{_NAME})*"
+
+
+def _resolve(path):
+    first, *rest = path.split(".")
+    obj = _globals[first] if first in _globals else getattr(_builtins, first)
+    for name in rest:
+        obj = getattr(obj, name)
+    return obj
+
+
+def _kind(obj):
+    if isinstance(obj, _pytypes.ModuleType):
+        return "namespace"
+    if isinstance(obj, type):
+        return "class"
+    if callable(obj):
+        return "function"
+    return "variable"
+
+
+def _detail(obj, kind):
+    if kind in ("function", "method", "class"):
+        try:
+            return str(_ins.signature(obj))[:_DETAIL]
+        except (TypeError, ValueError):
+            return ""
+    if kind == "namespace":
+        return "module"
+    return type(obj).__name__
+
+
+def _members(obj, prefix):
+    names = getattr(obj, "__all__", None) if isinstance(obj, _pytypes.ModuleType) and not prefix.startswith("_") else None
+    if not isinstance(names, (list, tuple)):
+        names = dir(obj)
+    out = []
+    for name in names:
+        if not isinstance(name, str) or not name.startswith(prefix) or (name.startswith("_") and not prefix.startswith("_")):
+            continue
+        # A property is named, not read: reading it could run anything.
+        if isinstance(_ins.getattr_static(obj, name, None), property):
+            out.append([name, "property", ""])
+            continue
+        try:
+            value = getattr(obj, name)
+        except Exception:  # noqa: BLE001 - an attribute that fails to read is left out
+            continue
+        kind = _kind(value)
+        if kind == "function" and not isinstance(obj, _pytypes.ModuleType):
+            kind = "method"
+        out.append([name, kind, _detail(value, kind)])
+        if len(out) >= _ITEMS:
+            break
+    return out
+
+
+def _complete(before):
+    """Completions for the text before the caret on its line: modules after ``import``, a frame's columns or a dict's
+    keys after ``name["``, attributes after ``name.``, else the session's names, the builtins and the keywords."""
+    m = _re.match(r"\s*(?:import|from)\s+(\w*)$", before)
+    if m:
+        # The modules loaded, and scipy, which loads on import (ADR 0108).
+        names = {n.split(".")[0] for n in _sys.modules} | {"scipy"}
+        return [[n, "namespace", "module"] for n in sorted(names) if n.startswith(m.group(1)) and not n.startswith("_")][:_ITEMS]
+    m = _re.search(rf"({_PATH})\[([\"'])([^\"']*)$", before)
+    if m:
+        obj = _resolve(m.group(1))
+        if isinstance(obj, _pd.DataFrame):
+            keys, detail = [str(c) for c in obj.columns], "column"
+        elif isinstance(obj, dict):
+            keys, detail = [k for k in obj if isinstance(k, str)], "key"
+        else:
+            return []
+        return [[k, "constant", detail] for k in keys if k.startswith(m.group(3))][:_ITEMS]
+    m = _re.search(rf"({_PATH})\.(\w*)$", before)
+    if m:
+        return _members(_resolve(m.group(1)), m.group(2))
+    prefix = _re.search(r"(?<![\w.])(\w*)$", before).group(1)
+    out = [[k, "keyword", "keyword"] for k in _keyword.kwlist if k.startswith(prefix)]
+    seen = set()
+    for source in (_globals, vars(_builtins)):
+        for name, value in source.items():
+            if name in seen or not name.startswith(prefix) or (name.startswith("_") and not prefix.startswith("_")):
+                continue
+            seen.add(name)
+            kind = _kind(value)
+            out.append([name, kind, _detail(value, kind)])
+    return out[:_ITEMS]
+
+
+def _size(v):
+    if isinstance(v, _pd.DataFrame):
+        return int(v.memory_usage(index=True).sum())
+    if isinstance(v, _pd.Series):
+        return int(v.memory_usage(index=True))
+    nbytes = getattr(v, "nbytes", None)
+    return int(nbytes) if isinstance(nbytes, _numbers.Integral) else _sys.getsizeof(v)
+
+
+def _variables():
+    """The session's variables by name: not modules, classes, functions or names starting with _."""
+    out = []
+    for name, v in sorted(_globals.items()):
+        if name.startswith("_") or name == "kumbu" or isinstance(v, (_pytypes.ModuleType, type)) or (callable(v) and not hasattr(v, "shape")):
+            continue
+        shape = getattr(v, "shape", None)
+        if isinstance(shape, tuple) and all(isinstance(n, _numbers.Integral) for n in shape):
+            shape = [int(n) for n in shape]
+        elif isinstance(v, (list, tuple, dict, set, frozenset, str, bytes)):
+            shape = [len(v)]
+        else:
+            shape = None
+        dtype = getattr(v, "dtype", None)
+        kind = type(v).__name__ + (f" ({dtype})" if dtype is not None and not isinstance(v, _pd.DataFrame) else "")
+        plain = isinstance(v, (_numbers.Number, str, bytes, bool, _dt.date, _dt.time, _dt.timedelta)) or v is None
+        out.append({"name": name, "type": kind, "shape": shape, "size": _size(v), "value": repr(v)[:_DETAIL] if plain else "",
+                    "frame": isinstance(v, (_pd.DataFrame, _pd.Series))})
+        if len(out) >= _ITEMS:
+            break
+    return out
+
+
+def _head(name):
+    v = _globals.get(name)
+    if not isinstance(v, (_pd.DataFrame, _pd.Series)):
+        return None
+    frame, _, columns = _shown(v.head(_HEAD))
+    return {"frame": frame, "total": len(v), "totalColumns": columns}
+
+
+def _inspect(what, args):
+    """The page's question as JSON in, its answer as JSON out; null where it can't be answered."""
+    args = _json.loads(args)
+    try:
+        if what == "complete":
+            result = _complete(str(args["before"])[-1000:])
+        elif what == "variables":
+            result = _variables()
+        elif what == "head":
+            result = _head(str(args["name"]))
+        else:
+            result = None
+        return _json.dumps(result, allow_nan=False, default=str)
+    except Exception:  # noqa: BLE001 - a question that fails is answered with nothing
+        return "null"
 
 
 def _start():
