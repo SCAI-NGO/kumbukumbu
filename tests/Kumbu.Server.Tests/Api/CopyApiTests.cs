@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Kumbu.Server.Tests.Api;
 
-/// <summary><c>POST /api/copy</c>, and <c>/api/move</c> into another vault (ADR 0101): the copy is stored sealed under
+/// <summary><c>POST /api/copy</c>, and <c>/api/move</c> into another vault (ADR 0103): the copy is stored sealed under
 /// the other vault's key, its embedded files with it.</summary>
 [Collection("app")]
 public sealed class CopyApiTests(KumbuAppFactory app)

@@ -181,7 +181,7 @@ public sealed record ConflictView(string Error, CurrentNoteView Current);
 /// folder found there is a 409 (the web app's restore from the archive, which checked the place was free).</summary>
 public sealed record MoveRequest(string From, string To, bool KeepLinks = false, bool Exact = false);
 
-/// <summary>A copy (ADR 0101): <c>from</c> a note, attachment or folder (ending in '/'), <c>to</c> a path, or a folder to
+/// <summary>A copy (ADR 0103): <c>from</c> a note, attachment or folder (ending in '/'), <c>to</c> a path, or a folder to
 /// copy into (ending in '/'); also in another vault. <c>freeName</c>: where the name is taken, the first free
 /// "Copy of" name instead of a 409 (Paste in the tree).</summary>
 public sealed record CopyRequest(string From, string To, bool FreeName = false);
@@ -812,7 +812,7 @@ public static class NoteApi
         return (source, target);
     }
 
-    /// <summary>A copy, or a move into another vault, as <c>cp</c> and <c>mv</c> make them (ADR 0101).</summary>
+    /// <summary>A copy, or a move into another vault, as <c>cp</c> and <c>mv</c> make them (ADR 0103).</summary>
     private static async Task<Ok<MovedView>> CopyAsync(CopyRequest body, INoteStore store, TreeWriter trees, CancellationToken ct)
     {
         var (source, target) = Paths(body.From, body.To);

@@ -498,7 +498,7 @@ export function useMove() {
 
 /**
  * Pastes a copy of a note, file or folder (`from`, a folder ending in "/") into `folder`, in its vault or another
- * (ADR 0101): under its own name, or "Copy of …" where that is taken. Into another vault the server brings the files
+ * (ADR 0103): under its own name, or "Copy of …" where that is taken. Into another vault the server brings the files
  * its notes embed along. Answers the copy's path.
  */
 export function usePaste() {

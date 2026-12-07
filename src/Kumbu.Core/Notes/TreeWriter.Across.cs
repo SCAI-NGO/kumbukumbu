@@ -8,7 +8,7 @@ using Kumbu.Core.Sh;
 namespace Kumbu.Core.Notes;
 
 /// <summary>
-/// A copy into another vault, and a move there (ADR 0101). Links never cross a vault, so the copy is written to work on
+/// A copy into another vault, and a move there (ADR 0103). Links never cross a vault, so the copy is written to work on
 /// its own there: the files its notes embed or link come along as copies, and every link to something copied is
 /// rewritten where it would no longer lead to the copy. Links to notes left behind stay as written and are counted.
 /// A move is that copy, then the source to its vault's trash, with its history: a history holds other people's writes,

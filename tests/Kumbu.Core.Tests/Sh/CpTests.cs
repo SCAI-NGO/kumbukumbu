@@ -7,7 +7,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Kumbu.Core.Tests.Sh;
 
-/// <summary>cp, and mv into another vault (ADR 0101): within a vault a plain copy; across, the files the notes link to
+/// <summary>cp, and mv into another vault (ADR 0103): within a vault a plain copy; across, the files the notes link to
 /// come along and links to what was copied lead to the copies.</summary>
 public class CpTests
 {

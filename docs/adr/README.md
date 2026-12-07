@@ -113,6 +113,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0096](0096-template-dates-are-named-in-the-interfaces-language.md) | A template's days and months are named in the interface's language, as Moment names them | Accepted |
 | [0097](0097-an-apps-first-fetch-is-allowed-in-one-window.md) | An app's first fetch is allowed in one window | Accepted |
 | [0100](0100-a-note-is-handed-to-the-agent-in-its-frontmatter.md) | A note is handed to the agent in its frontmatter | Accepted |
-| [0101](0101-a-copy-into-another-vault-stands-on-its-own.md) | A copy or move into another vault stands on its own there | Accepted |
+| [0103](0103-a-copy-into-another-vault-stands-on-its-own.md) | A copy or move into another vault stands on its own there | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

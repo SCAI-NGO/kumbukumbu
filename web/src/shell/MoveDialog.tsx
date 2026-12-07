@@ -31,7 +31,7 @@ function linksSentence(message: string) {
  * before, and names the notes it changed after. An attachment keeps its extension, which says what it holds: the
  * name is edited without it. `onMoved` hears the new path.
  *
- * The vault, its own by default, can be another the user may write (ADR 0101): links can't follow it there, its
+ * The vault, its own by default, can be another the user may write (ADR 0103): links can't follow it there, its
  * embedded files come along as copies, and the original goes to its vault's trash with its history. The dialog says so
  * before, in place of the sentence about links.
  */

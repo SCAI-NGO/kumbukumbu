@@ -19,7 +19,7 @@ public sealed record TreeChange(ShellResult Result, IReadOnlyList<StoredNote> Tr
 /// Removes and copies a note, an attachment, or a folder with everything below it, each in one batch: all or nothing,
 /// with one changeset and one removal time for everything it trashes (WebDAV's <c>DELETE</c> and <c>COPY</c>, WebDAV
 /// design §3.5; <c>sh cp</c>; <c>sh</c> has no <c>rm -r</c>). A copy within a vault rewrites no link: it is the source's
-/// content at another path. A copy into another vault, and a move there, are <see cref="CopyAcrossAsync"/>'s (ADR 0101). The rules are <see cref="NoteWriter"/>'s and <see cref="NoteMover"/>'s: the caller's rights on every
+/// content at another path. A copy into another vault, and a move there, are <see cref="CopyAcrossAsync"/>'s (ADR 0103). The rules are <see cref="NoteWriter"/>'s and <see cref="NoteMover"/>'s: the caller's rights on every
 /// path written, structural files below a folder included, the names a note or an attachment may have, a damaged path.
 /// A published note in what the batch trashes is the store's to refuse (<see cref="Publishing.PublishedNoteException"/>).
 /// </summary>

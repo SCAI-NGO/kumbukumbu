@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-07
 - **Asked by:** Chris ("copy file, paste file, vault-übergreifend; and the Move window gets the target vault, the source vault as the default")
-- **Decision record:** [ADR 0101](../../adr/0101-a-copy-into-another-vault-stands-on-its-own.md)
+- **Decision record:** [ADR 0103](../../adr/0103-a-copy-into-another-vault-stands-on-its-own.md)
 
 ## 1. What
 

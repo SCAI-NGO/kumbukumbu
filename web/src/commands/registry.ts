@@ -79,7 +79,7 @@ export const commands = {
   "folder.new-folder": { icon: FolderPlus, group: "create" },
   "folder.upload": { icon: Upload, group: "create" },
   "folder.photo": { icon: Camera, group: "create" },
-  // The tree's own clipboard (ADR 0101): Copy keeps a note, file or folder, Paste copies it into a folder of any vault.
+  // The tree's own clipboard (ADR 0103): Copy keeps a note, file or folder, Paste copies it into a folder of any vault.
   "folder.paste": { icon: ClipboardPaste, group: "create" },
   "note.open-beside": { icon: Columns2, group: "open" },
   "note.graph": { icon: Waypoints, group: "open" },

@@ -134,7 +134,7 @@ type FolderActions = {
   publishing: Publishing | null;
   /** Keep offline for a folder (its path in the vault, "" the vault): only with a copy on this device. */
   keepOffline(folder: string): MenuItem[];
-  /** Copy: the folder into the tree's clipboard (ADR 0101). */
+  /** Copy: the folder into the tree's clipboard (ADR 0103). */
   onCopyItem(item: CopiedItem): void;
   /** Paste: what the tree's clipboard holds, copied into `folder`; null while it holds nothing. */
   paste: { name: string; into(folder: string): void } | null;
@@ -174,7 +174,7 @@ function folderItems(folder: TreeFolder, { onNewNote, onNewFolder, onMove, onTra
 /** How the clipboard names an item: a note by its title, a file or folder by its name. */
 const shownName = (path: string) => (path.toLowerCase().endsWith(".md") ? titleOf(path) : path.slice(path.lastIndexOf("/") + 1));
 
-/** Paste “plan” here: the tree's clipboard into `folder`, of this vault or another (ADR 0101). */
+/** Paste “plan” here: the tree's clipboard into `folder`, of this vault or another (ADR 0103). */
 const pasteItem = (paste: NonNullable<FolderActions["paste"]>, folder: string): MenuItem =>
   entry("folder.paste", () => paste.into(folder), { label: i18n.t("shell.paste.here", { name: paste.name }), needsConnection: true });
 
@@ -692,7 +692,7 @@ export default function TreeDrawer(props: {
     const name = ext ? photoName(new Date(), ext, taken) : file.name;
     useEditor.getState().openUpload(folder, [{ path: name, file }], true);
   };
-  // The tree's clipboard (ADR 0101): Copy keeps the item, Paste in a folder's or the vault's menu copies it there.
+  // The tree's clipboard (ADR 0103): Copy keeps the item, Paste in a folder's or the vault's menu copies it there.
   const clip = useFileClipboard((s) => s.item);
   const pasting = usePaste();
   const copyItem = (item: CopiedItem) => {

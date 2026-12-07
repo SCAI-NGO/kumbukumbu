@@ -1,4 +1,4 @@
-# 0101. A copy or move into another vault stands on its own there
+# 0103. A copy or move into another vault stands on its own there
 
 - **Date:** 2026-12-07
 - **Status:** Accepted
