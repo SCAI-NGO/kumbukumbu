@@ -4,6 +4,7 @@
 import { isKept, mirrors } from "eidolon-core/store/choice";
 import { CloudDownload } from "lucide-react";
 import { useReducer } from "react";
+import { useTranslation } from "react-i18next";
 import type { MenuItem } from "../components/Menu";
 import { useOfflineCopy } from "./copy";
 import { chooseOffline } from "./engines";
@@ -14,6 +15,7 @@ import { chooseOffline } from "./engines";
  * whole, only that one is offered.
  */
 export function useKeepOffline(vaultId: string | undefined): (folder: string) => MenuItem[] {
+  const { t } = useTranslation();
   const mirror = useOfflineCopy((s) => s.mirror);
   const [, changed] = useReducer((n: number) => n + 1, 0);
   return (folder) => {
@@ -21,7 +23,7 @@ export function useKeepOffline(vaultId: string | undefined): (folder: string) =>
     const kept = mirror.choice.kept[vaultId] ?? [];
     if (kept.includes(folder)) {
       const remove = () => void chooseOffline(mirror, (c) => ({ ...c, kept: { ...c.kept, [vaultId]: (c.kept[vaultId] ?? []).filter((f) => f !== folder) } })).then(changed);
-      return [{ label: "Keep offline", icon: CloudDownload, checked: true, onSelect: remove }];
+      return [{ label: t("offline.keepOffline"), icon: CloudDownload, checked: true, onSelect: remove }];
     }
     if (folder !== "" && isKept(mirror.choice, vaultId, `${folder}/x`)) return [];
     // A folder kept whole takes the folders kept below it into itself.
@@ -30,6 +32,6 @@ export function useKeepOffline(vaultId: string | undefined): (folder: string) =>
         ...c,
         kept: { ...c.kept, [vaultId]: [...(c.kept[vaultId] ?? []).filter((f) => folder !== "" && !f.startsWith(`${folder}/`)), folder] },
       })).then(changed);
-    return [{ label: "Keep offline", icon: CloudDownload, checked: false, onSelect: keep }];
+    return [{ label: t("offline.keepOffline"), icon: CloudDownload, checked: false, onSelect: keep }];
   };
 }

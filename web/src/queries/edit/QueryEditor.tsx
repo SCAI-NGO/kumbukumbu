@@ -7,14 +7,16 @@ import { foldCase } from "eidolon-core/links/text";
 import type { PropertyType } from "eidolon-core/query/propertyTypes";
 import { Plus, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { primaryButtonClass, secondaryButtonClass } from "../../components/form";
 import { LeaveDialog } from "../../components/shownOnce";
 import { vaultOf } from "../../api/paths";
+import { formatLocale } from "../../i18n/i18n";
 import WindowFrame from "../../windows/WindowFrame";
 import BaseBlock from "../BaseBlock";
 import { useRunner } from "../fakeRunner";
 import { blockYaml, frontmatterOf, getIn } from "./baseYaml";
-import { NO_OPERAND, paramName, readFilters, type Condition, type FilterItem, type Filters, type Op, type Operand } from "./filters";
+import { NO_OPERAND, OP_KEYS, paramName, readFilters, type Condition, type FilterItem, type Filters, type Op, type Operand } from "./filters";
 import { askedParams, opsFor, saveDraft } from "./queryDraft";
 import { useVaultPropertiesPort, type VaultProperty } from "./vaultProperties";
 import { readViews, type ViewDraft } from "./views";
@@ -33,6 +35,7 @@ const typeOfProperty = (p: VaultProperty | undefined): PropertyType | null => p?
 
 /** The editor's body: the sentences and the preview; `onChange` gets the note as Save would write it, null unchanged. */
 export function QueryEditor({ path, content, block, onChange }: Props) {
+  const { t } = useTranslation();
   const vault = vaultOf(path);
   const { properties } = useVaultPropertiesPort().use(vault);
   const byName = useMemo(() => new Map([...(properties?.values() ?? [])].map((p) => [foldCase(p.name), p])), [properties]);
@@ -85,29 +88,29 @@ export function QueryEditor({ path, content, block, onChange }: Props) {
     <div className="flex flex-col gap-5 p-4">
       <section aria-labelledby={`${listId}-find`} className="flex flex-col gap-3">
         <h3 id={`${listId}-find`} className="text-base font-semibold text-text">
-          Find
+          {t("queries.editor.find")}
         </h3>
         {after === null ? (
           <p className="text-text-body">{"unreadable" in read ? read.unreadable : ""}</p>
         ) : (
           <>
             <div className="flex flex-wrap gap-x-6 gap-y-2">
-              <Switch label="Notes only" checked={after.notesOnly} onChange={(notesOnly) => update((f) => ({ ...f, notesOnly }))} />
-              <Switch label="Include archive" checked={after.includeArchive} onChange={(includeArchive) => update((f) => ({ ...f, includeArchive }))} />
+              <Switch label={t("queries.editor.notesOnly")} checked={after.notesOnly} onChange={(notesOnly) => update((f) => ({ ...f, notesOnly }))} />
+              <Switch label={t("queries.editor.includeArchive")} checked={after.includeArchive} onChange={(includeArchive) => update((f) => ({ ...f, includeArchive }))} />
             </div>
             <p className="flex flex-wrap items-center gap-2 text-text">
-              <span>Show {after.notesOnly ? "notes" : "files"} that match</span>
-              <select aria-label="Match" value={after.match} onChange={(e) => update((f) => ({ ...f, match: e.target.value as "and" | "or" }))} className={fieldClass}>
-                <option value="and">all of these</option>
-                <option value="or">any of these</option>
+              <span>{after.notesOnly ? t("queries.editor.showNotes") : t("queries.editor.showFiles")}</span>
+              <select aria-label={t("queries.editor.match")} value={after.match} onChange={(e) => update((f) => ({ ...f, match: e.target.value as "and" | "or" }))} className={fieldClass}>
+                <option value="and">{t("queries.editor.all")}</option>
+                <option value="or">{t("queries.editor.any")}</option>
               </select>
             </p>
             <datalist id={`${listId}-properties`}>
               {names.map((p) => (
-                <option key={p.name} value={p.name}>{`${p.name} · ${typeOfProperty(p) ?? "text"} · ${p.notes} ${p.notes === 1 ? "note" : "notes"}`}</option>
+                <option key={p.name} value={p.name}>{t("queries.editor.propertyOption", { name: p.name, type: typeOfProperty(p) ?? "text", count: p.notes, n: p.notes.toLocaleString(formatLocale()) })}</option>
               ))}
             </datalist>
-            <ul aria-label="Conditions" className="flex flex-col gap-2">
+            <ul aria-label={t("queries.editor.conditions")} className="flex flex-col gap-2">
               {after.items.map((item, i) => (
                 <li key={i} className="flex flex-wrap items-center gap-2">
                   {item.kind === "condition" ? (
@@ -125,8 +128,8 @@ export function QueryEditor({ path, content, block, onChange }: Props) {
                     />
                   ) : (
                     <p className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-[8px] bg-surface-2 px-3 py-2 text-muted">
-                      <span className="text-sm">Expression · Edit in Write</span>
-                      <code className="font-mono text-[13px] break-all whitespace-pre-wrap text-text-body">{item.kind === "expression" ? item.text : item.yaml}</code>
+                      <span className="text-sm">{t("queries.editor.expression")}</span>
+                      <code className="font-mono text-[0.8125rem] break-all whitespace-pre-wrap text-text-body">{item.kind === "expression" ? item.text : item.yaml}</code>
                     </p>
                   )}
                 </li>
@@ -142,20 +145,20 @@ export function QueryEditor({ path, content, block, onChange }: Props) {
                 }}
                 className={`${secondaryButtonClass} inline-flex w-auto items-center gap-1.5`}
               >
-                <Plus size={16} aria-hidden /> Add condition
+                <Plus size={16} aria-hidden /> {t("queries.editor.addCondition")}
               </button>
             </div>
           </>
         )}
         {"refused" in draft && (
           <p role="alert" className="text-warning">
-            {`Can't write this: ${draft.refused}`}
+            {t("queries.editor.cantWrite", { reason: draft.refused })}
           </p>
         )}
       </section>
       {views.length > 1 && (
         <p className="flex flex-wrap items-center gap-2 text-text">
-          <label htmlFor={`${listId}-view`}>View</label>
+          <label htmlFor={`${listId}-view`}>{t("queries.editor.view")}</label>
           <select id={`${listId}-view`} value={viewIndex} onChange={(e) => setViewIndex(Number(e.target.value))} className={fieldClass}>
             {views.map((v, i) => (
               <option key={i} value={i}>
@@ -191,6 +194,7 @@ function ConditionRow(props: {
   ask(c: Condition): string;
   onRemove(): void;
 }) {
+  const { t } = useTranslation();
   const { condition: c, n } = props;
   const type = props.typeOf(c.property);
   const ops = opsFor(type);
@@ -208,9 +212,9 @@ function ConditionRow(props: {
 
   return (
     <>
-      <span className="text-text">{n === 1 ? "where" : "and"}</span>
+      <span className="text-text">{n === 1 ? t("queries.editor.where") : t("queries.editor.and")}</span>
       <input
-        aria-label={`Property of condition ${n}`}
+        aria-label={t("queries.editor.property", { n })}
         list={props.list}
         value={c.property}
         onChange={(e) => {
@@ -220,29 +224,29 @@ function ConditionRow(props: {
         }}
         className={`${fieldClass} w-36`}
       />
-      <select aria-label={`Operator of condition ${n}`} value={c.op} onChange={(e) => props.onChange({ ...c, op: e.target.value as Op, operand: NO_OPERAND.includes(e.target.value as Op) ? null : c.operand })} className={fieldClass}>
+      <select aria-label={t("queries.editor.operator", { n })} value={c.op} onChange={(e) => props.onChange({ ...c, op: e.target.value as Op, operand: NO_OPERAND.includes(e.target.value as Op) ? null : c.operand })} className={fieldClass}>
         {shownOps.map((op) => (
           <option key={op} value={op}>
-            {op}
+            {t(`queries.editor.ops.${OP_KEYS[op]}`)}
           </option>
         ))}
       </select>
       {needs && (
         <>
           <select
-            aria-label={`Value of condition ${n} from`}
+            aria-label={t("queries.editor.valueFrom", { n })}
             value={asked ? "ask" : "value"}
             onChange={(e) => props.onChange({ ...c, operand: e.target.value === "ask" ? { ask: props.ask(c) } : null })}
             className={fieldClass}
           >
-            <option value="value">a value</option>
-            <option value="ask">ask when run</option>
+            <option value="value">{t("queries.editor.aValue")}</option>
+            <option value="ask">{t("queries.editor.askWhenRun")}</option>
           </select>
           {asked ? (
-            <span className="rounded-full border border-line px-2.5 py-1 text-sm text-muted">asks for {(c.operand as { ask: string }).ask}</span>
+            <span className="rounded-full border border-line px-2.5 py-1 text-sm text-muted">{t("queries.editor.asksFor", { param: (c.operand as { ask: string }).ask })}</span>
           ) : (
             <input
-              aria-label={`Value of condition ${n}`}
+              aria-label={t("queries.editor.value", { n })}
               type={c.op === "is before" || c.op === "is after" ? "date" : "text"}
               inputMode={c.op === "is in month" || type === "number" ? "numeric" : undefined}
               value={valueText(c.operand)}
@@ -252,7 +256,7 @@ function ConditionRow(props: {
           )}
         </>
       )}
-      <button type="button" aria-label={`Remove condition ${n}`} onClick={props.onRemove} className={iconButton}>
+      <button type="button" aria-label={t("queries.editor.remove", { n })} onClick={props.onRemove} className={iconButton}>
         <X size={16} aria-hidden />
       </button>
     </>
@@ -261,12 +265,13 @@ function ConditionRow(props: {
 
 /** Result and YAML (C2): the YAML tab shows exactly what Save writes; the result runs it, after a pause in typing. */
 function Preview({ path, block, view, source, yaml, asked }: { path: string; block: number; view?: string; source: string; yaml: string; asked: string[] }) {
+  const { t } = useTranslation();
   const runner = useRunner();
   const [tab, setTab] = useState<"result" | "yaml">("result");
   const [ran, setRan] = useState(source);
   useEffect(() => {
-    const t = setTimeout(() => setRan(source), PREVIEW_MS);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setRan(source), PREVIEW_MS);
+    return () => clearTimeout(timer);
   }, [source]);
   const [tryWith, setTryWith] = useState<Record<string, string>>({});
   const args = Object.fromEntries(asked.filter((a) => (tryWith[a] ?? "") !== "").map((a) => [a, tryWith[a]!]));
@@ -283,47 +288,47 @@ function Preview({ path, block, view, source, yaml, asked }: { path: string; blo
   return (
     <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3">
       <h3 id={`${id}-title`} className="text-base font-semibold text-text">
-        Preview
+        {t("queries.editor.preview")}
       </h3>
       {asked.length > 0 && (
         <div className="flex flex-wrap items-center gap-3">
-          <span className="text-muted">Try with</span>
+          <span className="text-muted">{t("queries.editor.tryWith")}</span>
           {asked.map((a) => (
             <label key={a} className="flex items-center gap-2 text-text">
               {a}
-              <input value={tryWith[a] ?? ""} onChange={(e) => setTryWith((t) => ({ ...t, [a]: e.target.value }))} className={`${fieldClass} w-32`} />
+              <input value={tryWith[a] ?? ""} onChange={(e) => setTryWith((was) => ({ ...was, [a]: e.target.value }))} className={`${fieldClass} w-32`} />
             </label>
           ))}
         </div>
       )}
-      <div role="tablist" aria-label="Preview" onKeyDown={onKey} className="flex gap-1 self-start rounded-[12px] border border-line p-1">
-        {(["result", "yaml"] as const).map((t, i) => (
+      <div role="tablist" aria-label={t("queries.editor.preview")} onKeyDown={onKey} className="flex gap-1 self-start rounded-[12px] border border-line p-1">
+        {(["result", "yaml"] as const).map((which, i) => (
           <button
-            key={t}
+            key={which}
             ref={(el) => {
               tabs.current[i] = el;
             }}
             type="button"
             role="tab"
-            id={`${id}-${t}`}
-            aria-selected={tab === t}
-            aria-controls={`${id}-${t}-panel`}
-            tabIndex={tab === t ? 0 : -1}
-            onClick={() => setTab(t)}
-            className={`min-h-9 rounded-[8px] px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-accent ${tab === t ? "bg-surface-2 text-text" : "text-muted"}`}
+            id={`${id}-${which}`}
+            aria-selected={tab === which}
+            aria-controls={`${id}-${which}-panel`}
+            tabIndex={tab === which ? 0 : -1}
+            onClick={() => setTab(which)}
+            className={`min-h-9 rounded-[8px] px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-accent ${tab === which ? "bg-surface-2 text-text" : "text-muted"}`}
           >
-            {t === "result" ? "Result" : "YAML"}
+            {which === "result" ? t("queries.editor.result") : "YAML"}
           </button>
         ))}
       </div>
       <div role="tabpanel" id={`${id}-${tab}-panel`} aria-labelledby={`${id}-${tab}`}>
         {tab === "result" && !runner ? (
           // Opened from the note's bar on a server that doesn't run queries yet: nothing to run it with.
-          <p className="text-muted">The result shows here once queries run on this server. The YAML tab shows what Save writes.</p>
+          <p className="text-muted">{t("queries.editor.noRunner")}</p>
         ) : tab === "result" ? (
           <BaseBlock request={{ path, block, view, args, source: ran }} />
         ) : (
-          <pre className="overflow-x-auto rounded-[10px] border border-line bg-bg p-3 font-mono text-[13px] text-text">{yaml}</pre>
+          <pre className="overflow-x-auto rounded-[10px] border border-line bg-bg p-3 font-mono text-[0.8125rem] text-text">{yaml}</pre>
         )}
       </div>
     </section>
@@ -335,6 +340,7 @@ function Preview({ path, block, view, source, yaml, asked }: { path: string; blo
  * the note and answers null, or the sentence that stopped it; the dialog then stays open with the sentence.
  */
 export default function QueryEditorDialog({ onSave, onClose, ...props }: Omit<Props, "onChange"> & { onSave(next: string): Promise<string | null>; onClose(): void }) {
+  const { t } = useTranslation();
   const [next, setNext] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
@@ -351,7 +357,7 @@ export default function QueryEditorDialog({ onSave, onClose, ...props }: Omit<Pr
   };
 
   return (
-    <WindowFrame kind="navigated" title="Edit query" onClose={cancel}>
+    <WindowFrame kind="navigated" title={t("queries.editor.title")} onClose={cancel}>
       <div className="flex min-h-full flex-col">
         <div className="flex-1">
           <QueryEditor {...props} onChange={setNext} />
@@ -363,15 +369,15 @@ export default function QueryEditorDialog({ onSave, onClose, ...props }: Omit<Pr
         )}
         <div className="sticky bottom-0 flex flex-none justify-end gap-3 border-t border-line bg-surface px-4 py-3">
           <button type="button" onClick={cancel} className={secondaryButtonClass}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button type="button" disabled={saving} onClick={() => void save()} className={`${primaryButtonClass} w-auto`}>
-            Save
+            {t("common.save")}
           </button>
         </div>
       </div>
       {asking && (
-        <LeaveDialog id={questionId} title="Discard your changes to this query?" stayLabel="Keep editing" leaveLabel="Discard" onStay={() => setAsking(false)} onLeave={onClose} />
+        <LeaveDialog id={questionId} title={t("queries.editor.discardQuestion")} stayLabel={t("queries.editor.keepEditing")} leaveLabel={t("queries.editor.discard")} onStay={() => setAsking(false)} onLeave={onClose} />
       )}
     </WindowFrame>
   );

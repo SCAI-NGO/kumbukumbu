@@ -108,7 +108,7 @@ describe("Write mode", () => {
     const area = editorBox();
     expect(area).toHaveValue(source);
     expect(area).toHaveFocus();
-    expect(area.className).toMatch(/\btext-\[16px\]/);
+    expect(area.className).toMatch(/\btext-\(length:--write-size\)/);
     expect(area.className).toMatch(/\bfont-mono\b/);
     expect(screen.getByRole("toolbar", { name: "Markdown" })).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Vault actions" })).not.toBeInTheDocument();

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { covered, useSetUnpublishable } from "../api/publications";
 import { primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { useDialog } from "../hooks/useDialog";
@@ -26,6 +27,7 @@ export function useMarking(published: readonly string[] | undefined) {
 }
 
 function ConfirmMark({ busy, onKeep, onMark }: { busy: boolean; onKeep(): void; onMark(): void }) {
+  const { t } = useTranslation();
   const dialog = useDialog<HTMLDivElement>(onKeep);
   const id = useId();
   return (
@@ -38,14 +40,14 @@ function ConfirmMark({ busy, onKeep, onMark }: { busy: boolean; onKeep(): void; 
         className="flex w-full max-w-sm flex-col gap-4 rounded-[14px] border border-line bg-surface-2 p-5"
       >
         <p id={`${id}-title`} className="text-text-body">
-          Marking it unpublishable withdraws its published link: whoever has it can't read the note any more.
+          {t("shell.confirmMark.text")}
         </p>
         <div className="flex gap-3">
           <button type="button" data-autofocus onClick={onKeep} className={`${secondaryButtonClass} flex-1`}>
-            Keep
+            {t("shell.confirmMark.keep")}
           </button>
           <button type="button" disabled={busy} onClick={onMark} className={`${primaryButtonClass} flex-1`}>
-            Prevent publishing
+            {t("commands.mark.prevent-publishing")}
           </button>
         </div>
       </div>

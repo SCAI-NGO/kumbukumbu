@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { isoWeekday } from "./dates";
+import { i18n } from "../i18n/i18n";
 import type { DayLevel } from "./preferences";
 
 /** What a day is in the person's week. */
@@ -13,4 +14,4 @@ export const dayShade: Record<DayLevel, string> = {
 };
 
 /** The shading in words, for a screen reader: colour alone says nothing to it. */
-export const dayWord: Record<DayLevel, string | null> = { workday: null, lighter: "Lighter day", off: "Day off" };
+export const dayWord = (level: DayLevel): string | null => (level === "workday" ? null : i18n.t(`calendar.levels.${level}`));

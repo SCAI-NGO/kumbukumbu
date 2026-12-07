@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { formatLocale, i18n } from "../../i18n/i18n";
 
 /** CSV in and out of the table editor (block editors spec §4.6): no React, rows of plain cell text. */
 
@@ -6,7 +7,7 @@ export type Delimiter = ";" | "," | "\t";
 
 export const delimiters: Delimiter[] = [";", ",", "\t"];
 
-export const delimiterName: Record<Delimiter, string> = { ";": "semicolon", ",": "comma", "\t": "tab" };
+export const delimiterName: Record<Delimiter, "semicolon" | "comma" | "tab"> = { ";": "semicolon", ",": "comma", "\t": "tab" };
 
 /** A note is at most 1 MiB; a grid of more cells than this is no longer one edited by hand. */
 export const MAX_TEXT = 1024 * 1024;
@@ -81,13 +82,13 @@ export type CsvRead = { rows: string[][]; delimiter: Delimiter; detected: Delimi
 
 /** The rows of a CSV text, read with `delimiter` or the one detected; or why it isn't read (spec §4.6, limits). */
 export function readCsv(text: string, delimiter?: Delimiter): CsvRead {
-  if (text.length > MAX_TEXT) return { error: "This is more than 1 MiB of text, too much for a table in a note." };
+  if (text.length > MAX_TEXT) return { error: i18n.t("blocks.csv.tooMuchText") };
   const detected = detectDelimiter(text);
   const used = delimiter ?? detected;
   const rows = parseCsv(text, used);
-  if (rows.length === 0) return { error: "There is nothing to read." };
+  if (rows.length === 0) return { error: i18n.t("blocks.csv.nothing") };
   const width = Math.max(...rows.map((r) => r.length));
-  if (width * rows.length > MAX_CELLS) return { error: `This is more than ${MAX_CELLS.toLocaleString("en")} cells, too many for a table in a note.` };
+  if (width * rows.length > MAX_CELLS) return { error: i18n.t("blocks.csv.tooManyCells", { max: MAX_CELLS.toLocaleString(formatLocale()) }) };
   return { rows, delimiter: used, detected };
 }
 

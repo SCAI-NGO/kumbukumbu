@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { CalendarDays, ChevronRight, ChevronsRight, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import FormDialog from "../board/FormDialog";
 import { inputClass, labelClass } from "../components/form";
 import { Menu, type MenuItem } from "../components/Menu";
 import { errorText } from "../api/error-text";
+import { i18n } from "../i18n/i18n";
 import { useEntryAction, type EntryView, type LaterRequest, type WrittenView } from "./api";
-import { shortDay, weekOf } from "./dates";
+import { shortDay, weekOf, weekTitle } from "./dates";
 
 type Part = LaterRequest["part"];
 
@@ -32,6 +34,7 @@ export default function LaterMenu({
   onMoved?(moved: Moved): void;
   className?: string;
 }) {
+  const { t } = useTranslation();
   const action = useEntryAction();
   const [picking, setPicking] = useState<Part | null>(null);
   const moved = (part: Part) => (written: WrittenView) => onMoved?.({ before: entry, part, after: written.note.entry });
@@ -41,27 +44,27 @@ export default function LaterMenu({
     action.mutate({ kind: "later", path: entry.path, part, step }, { onSuccess: moved(part), onError: (err) => onProblem(errorText(err)) });
   };
   const items = (part: Part, value: string): MenuItem[] => [
-    ...(isWeek(value) ? [] : [{ label: "+1 day", icon: ChevronRight, onSelect: () => later(part, "day") }]),
-    { label: "+1 week", icon: ChevronsRight, onSelect: () => later(part, "week") },
-    { label: "Pick a date…", icon: CalendarDays, onSelect: () => setPicking(part) },
+    ...(isWeek(value) ? [] : [{ label: t("calendar.laterMenu.plusDay"), icon: ChevronRight, onSelect: () => later(part, "day") }]),
+    { label: t("calendar.laterMenu.plusWeek"), icon: ChevronsRight, onSelect: () => later(part, "week") },
+    { label: t("calendar.laterMenu.pickDate"), icon: CalendarDays, onSelect: () => setPicking(part) },
   ];
   const withEnd = entry.kind !== "card" && entry.until !== null;
 
   return (
     <>
       <Menu
-        label={`Later: ${entry.title}`}
+        label={t("calendar.laterFor", { title: entry.title })}
         items={withEnd ? [] : items("postpone", entry.when)}
-        sections={withEnd ? [{ heading: "Postpone", items: items("postpone", entry.when) }, { heading: "More time", items: items("moreTime", entry.until!) }] : undefined}
+        sections={withEnd ? [{ heading: t("calendar.laterMenu.postpone"), items: items("postpone", entry.when) }, { heading: t("calendar.laterMenu.moreTime"), items: items("moreTime", entry.until!) }] : undefined}
         placement="below"
         className={className}
       >
-        Later
+        {t("calendar.later")}
       </Menu>
       {picking && (
         <PickDate
-          title={picking === "postpone" ? `Postpone ${entry.title}` : `More time for ${entry.title}`}
-          submitLabel={picking === "postpone" ? "Postpone" : "Give more time"}
+          title={t(picking === "postpone" ? "calendar.laterMenu.postponeTitle" : "calendar.laterMenu.moreTimeTitle", { title: entry.title })}
+          submitLabel={t(picking === "postpone" ? "calendar.laterMenu.postpone" : "calendar.laterMenu.giveMoreTime")}
           onCancel={() => setPicking(null)}
           onPick={async (date) => {
             onProblem(null);
@@ -77,13 +80,14 @@ export default function LaterMenu({
 
 /** Pick a date…: the browser's own date input. A week is moved to the week of the day picked. */
 function PickDate({ title, submitLabel, onCancel, onPick }: { title: string; submitLabel: string; onCancel(): void; onPick(date: string): Promise<unknown> }) {
+  const { t } = useTranslation();
   const id = useId();
   const [date, setDate] = useState("");
   return (
     <FormDialog title={title} submitLabel={submitLabel} ready={date !== ""} onCancel={onCancel} onSubmit={() => onPick(date)}>
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-day`} className={labelClass}>
-          Day
+          {t("calendar.day")}
         </label>
         <input id={`${id}-day`} data-autofocus type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
       </div>
@@ -97,12 +101,14 @@ export type Moved = { before: EntryView; part: Part; after: EntryView | null };
 const SHOWN_MS = 8_000;
 
 /** "Sun 15 Nov", or "Week 47" for a week. */
-const dateWords = (value: string, day: string) => (isWeek(value) ? `Week ${weekOf(day).week}` : shortDay(day, true));
+const dateWords = (value: string, day: string) => (isWeek(value) ? weekTitle(weekOf(day).week) : shortDay(day, true));
 
 /** "Moved to Sun 15 Nov", or for More time "More time until Fri 20 Nov". */
 export function movedText({ part, after }: Moved): string {
-  if (!after) return "Moved";
-  return part === "moreTime" && after.until ? `More time until ${dateWords(after.until, after.lastDay)}` : `Moved to ${dateWords(after.when, after.firstDay)}`;
+  if (!after) return i18n.t("calendar.laterMenu.moved");
+  return part === "moreTime" && after.until
+    ? i18n.t("calendar.laterMenu.moreTimeUntil", { date: dateWords(after.until, after.lastDay) })
+    : i18n.t("calendar.laterMenu.movedTo", { date: dateWords(after.when, after.firstDay) });
 }
 
 /**
@@ -123,6 +129,7 @@ export function useMoved() {
  * old date (a card's due through Later's own date), More time gives back the old end.
  */
 function MovedToast({ moved, onDone }: { moved: Moved; onDone(): void }) {
+  const { t } = useTranslation();
   const action = useEntryAction();
   const [problem, setProblem] = useState<string | null>(null);
   const done = useRef(onDone);
@@ -147,7 +154,7 @@ function MovedToast({ moved, onDone }: { moved: Moved; onDone(): void }) {
   return (
     <div
       role="status"
-      aria-label="Moved"
+      aria-label={t("calendar.laterMenu.moved")}
       className="fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md flex-col gap-1 rounded-[12px] border border-line bg-surface-2 py-1 pr-1.5 pl-3.5 text-sm text-text shadow-lg"
     >
       <div className="flex flex-wrap items-center">
@@ -159,9 +166,9 @@ function MovedToast({ moved, onDone }: { moved: Moved; onDone(): void }) {
           disabled={action.isPending}
           className="min-h-12 min-w-12 px-1.5 text-center font-medium text-accent-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-accent"
         >
-          Undo
+          {t("common.undo")}
         </button>
-        <button type="button" aria-label="Dismiss" onClick={onDone} className="ml-auto flex size-12 items-center justify-center rounded-[10px] text-muted focus-visible:outline-2 focus-visible:outline-accent">
+        <button type="button" aria-label={t("calendar.dismiss")} onClick={onDone} className="ml-auto flex size-12 items-center justify-center rounded-[10px] text-muted focus-visible:outline-2 focus-visible:outline-accent">
           <X size={18} aria-hidden />
         </button>
       </div>

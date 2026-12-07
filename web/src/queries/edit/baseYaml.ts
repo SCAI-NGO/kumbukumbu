@@ -5,6 +5,7 @@
 // never writes the document back, as re-serialising would normalise what people wrote.
 import { baseBlockLines } from "eidolon-core/query/query";
 import { frontmatterEnd, splitLines } from "eidolon-core/links/text";
+import { i18n } from "../../i18n/i18n";
 import { isAlias, isMap, isPair, isScalar, isSeq, parseDocument, stringify, type Node, type Pair, type YAMLMap, type YAMLSeq } from "yaml";
 
 /** A step into the YAML: a key of a map, or an index of a list (its length appends). */
@@ -42,14 +43,14 @@ export function setIn(text: string, path: YamlPath, value: YamlValue): string {
   const out = new Splicer(text, eol);
   if (doc.contents === null || isEmptyScalar(doc.contents)) {
     const whole = nest(path, value);
-    if (!isRecord(whole) && !isList(whole)) throw new BaseYamlError("A base is a map of keys and values.");
+    if (!isRecord(whole) && !isList(whole)) throw new BaseYamlError(i18n.t("queries.yaml.notMap"));
     return out.splice(0, text.length, out.block(whole, 0) + (text.endsWith("\n") || text === "" ? eol : ""));
   }
   let node = doc.contents as Node;
   let parent: { pair: Pair; map: YAMLMap } | { seq: YAMLSeq; index: number } | null = null;
   for (let i = 0; i < path.length; i++) {
     const step = path[i]!;
-    if (isAlias(node)) throw new BaseYamlError("The path runs through an alias; edit it in Write.");
+    if (isAlias(node)) throw new BaseYamlError(i18n.t("queries.yaml.alias"));
     if (isEmptyScalar(node) && parent !== null) return replace(out, node, parent, nest(path.slice(i), value));
     const next = stepInto(node, step);
     if (next === undefined) return insert(out, node, step, nest(path.slice(i + 1), value));
@@ -57,20 +58,20 @@ export function setIn(text: string, path: YamlPath, value: YamlValue): string {
     node = next.node as Node;
   }
   if (parent === null) return out.splice(0, text.length, out.block(value, 0) + (text.endsWith("\n") ? eol : ""));
-  if (isAlias(node)) throw new BaseYamlError("The value is an alias; edit it in Write.");
+  if (isAlias(node)) throw new BaseYamlError(i18n.t("queries.yaml.valueAlias"));
   return replace(out, node, parent, value);
 }
 
 /** The text without the key or item at a path; the same text when it isn't there. Throws `BaseYamlError`. */
 export function removeIn(text: string, path: YamlPath): string {
-  if (path.length === 0) throw new BaseYamlError("Nothing to remove.");
+  if (path.length === 0) throw new BaseYamlError(i18n.t("queries.yaml.nothingToRemove"));
   const { doc, eol } = read(text);
   const out = new Splicer(text, eol);
   let node: unknown = doc.contents;
   let next: ReturnType<typeof stepInto>;
   const containers: Node[] = [];
   for (const step of path) {
-    if (isAlias(node)) throw new BaseYamlError("The path runs through an alias; edit it in Write.");
+    if (isAlias(node)) throw new BaseYamlError(i18n.t("queries.yaml.alias"));
     next = stepInto(node, step);
     if (next === undefined) return text;
     containers.push(node as Node);
@@ -99,10 +100,10 @@ export function removeIn(text: string, path: YamlPath): string {
   const prefix = text.slice(lineStart, first);
   if (isMap(container) && /\S/.test(prefix)) {
     // The first key of a list item ("- type: table"): the next key moves up behind the dash.
-    if (at + 1 >= items.length) throw new BaseYamlError("The entry shares its line; edit it in Write.");
+    if (at + 1 >= items.length) throw new BaseYamlError(i18n.t("queries.yaml.entryShares"));
     return out.splice(first, itemStart(items[at + 1]!), "");
   }
-  if (isSeq(container) && !/^\s*-\s*$/.test(prefix)) throw new BaseYamlError("The item shares its line; edit it in Write.");
+  if (isSeq(container) && !/^\s*-\s*$/.test(prefix)) throw new BaseYamlError(i18n.t("queries.yaml.itemShares"));
   return out.removeLines(lineStart, contentEnd(items[at]!));
 }
 
@@ -112,13 +113,13 @@ export function renameIn(text: string, path: YamlPath, key: string): string {
   let node: unknown = doc.contents;
   let pair: Pair | null = null;
   for (const step of path) {
-    if (isAlias(node)) throw new BaseYamlError("The path runs through an alias; edit it in Write.");
+    if (isAlias(node)) throw new BaseYamlError(i18n.t("queries.yaml.alias"));
     const next = stepInto(node, step);
-    if (next === undefined) throw new BaseYamlError(`There is no ${String(step)} to rename.`);
+    if (next === undefined) throw new BaseYamlError(i18n.t("queries.yaml.noSuchKey", { key: String(step) }));
     pair = "pair" in next.parent ? (next.parent.pair ?? null) : null;
     node = next.node;
   }
-  if (pair === null) throw new BaseYamlError("Only a key can be renamed.");
+  if (pair === null) throw new BaseYamlError(i18n.t("queries.yaml.onlyKey"));
   const out = new Splicer(text, eol);
   const name = pair.key as Node;
   return out.splice(name.range![0], name.range![1], out.scalar(key, (pair as Pair & { flow?: boolean }).flow ?? false));
@@ -130,7 +131,7 @@ function nest(path: YamlPath, value: YamlValue): YamlValue {
   for (let i = path.length - 1; i >= 0; i--) {
     const step = path[i]!;
     if (typeof step === "number") {
-      if (step !== 0) throw new BaseYamlError("A list index past the end.");
+      if (step !== 0) throw new BaseYamlError(i18n.t("queries.yaml.pastEnd"));
       v = [v];
     } else v = { [step]: v };
   }
@@ -140,7 +141,7 @@ function nest(path: YamlPath, value: YamlValue): YamlValue {
 function read(text: string) {
   // The failsafe schema reads every scalar as its text, as the engine does; a value's place doesn't depend on it.
   const doc = parseDocument(text, { schema: "failsafe", uniqueKeys: false });
-  if (doc.errors.length > 0) throw new BaseYamlError(`The YAML can't be read: ${doc.errors[0]!.message}`);
+  if (doc.errors.length > 0) throw new BaseYamlError(i18n.t("queries.yaml.unreadable", { message: doc.errors[0]!.message }));
   return { doc, eol: text.includes("\r\n") ? "\r\n" : "\n" };
 }
 
@@ -152,11 +153,11 @@ function stepInto(node: unknown, step: string | number) {
     return pair === undefined ? undefined : { node: pair.value as Node | null, parent: { pair: pair as Pair, map: node as YAMLMap } };
   }
   if (isSeq(node) && typeof step === "number") {
-    if (step < 0 || step > node.items.length) throw new BaseYamlError("A list index past the end.");
+    if (step < 0 || step > node.items.length) throw new BaseYamlError(i18n.t("queries.yaml.pastEnd"));
     return step === node.items.length ? undefined : { node: node.items[step] as Node, parent: { seq: node as YAMLSeq, index: step } };
   }
-  if (isMap(node) || isSeq(node)) throw new BaseYamlError(`Expected a ${isMap(node) ? "key" : "list index"} at ${String(step)}.`);
-  throw new BaseYamlError("The path runs through a text; edit it in Write.");
+  if (isMap(node) || isSeq(node)) throw new BaseYamlError(i18n.t(isMap(node) ? "queries.yaml.expectedKey" : "queries.yaml.expectedIndex", { step: String(step) }));
+  throw new BaseYamlError(i18n.t("queries.yaml.throughText"));
 }
 
 // Where an entry's text starts (a pair's key) and ends: the end of its last scalar or flow collection, so the line
@@ -247,11 +248,11 @@ class Splicer {
     if (value === null) return "null";
     if (typeof value === "boolean") return String(value);
     if (typeof value === "number") {
-      if (!Number.isFinite(value)) throw new BaseYamlError("A number must be finite.");
+      if (!Number.isFinite(value)) throw new BaseYamlError(i18n.t("queries.yaml.finite"));
       return String(value);
     }
     if (isQuoted(value)) return JSON.stringify(value.quoted);
-    if (typeof value !== "string") throw new BaseYamlError("Expected a text.");
+    if (typeof value !== "string") throw new BaseYamlError(i18n.t("queries.yaml.expectedText"));
     if (keep === "QUOTE_SINGLE" && !value.includes("\n")) return `'${value.replaceAll("'", "''")}'`;
     if (keep === "QUOTE_DOUBLE" || value.includes("\n")) return JSON.stringify(value);
     // The library knows when a plain text would read as something else (a number, a key, a comment) and quotes it then.
@@ -327,7 +328,7 @@ function editRegion(content: string, region: Region, edit: (yaml: string) => str
 /** The note with its `index`th base block edited. Throws `BaseYamlError` when it has no such block. */
 export function editBaseBlock(content: string, index: number, edit: (yaml: string) => string): string {
   const region = baseBlocks(content)[index];
-  if (region === undefined) throw new BaseYamlError(`The note has no base block ${index + 1}.`);
+  if (region === undefined) throw new BaseYamlError(i18n.t("queries.yaml.noBlock", { n: index + 1 }));
   return editRegion(content, region, edit);
 }
 

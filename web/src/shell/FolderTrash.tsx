@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
 import { useRestoreNote, vaultChanged } from "../api/history";
@@ -10,6 +11,7 @@ import { entry } from "../commands/registry";
 import { dangerButtonClass } from "../components/form";
 import type { MenuItem } from "../components/Menu";
 import { showToast } from "../components/Toast";
+import { formatLocale, i18n } from "../i18n/i18n";
 import { offlineWrites } from "../offline/writing";
 
 /** What a folder holds, below it at any depth, markers left out: the tree's count is `notes + attachments`. */
@@ -24,8 +26,8 @@ export function contentsOf(folder: TreeFolder): { notes: number; attachments: nu
   );
 }
 
-const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-export const filesText = (n: number) => counted(n, "file", "files");
+const counted = (n: number, what: "files" | "notes" | "attachments" | "subfolders") => i18n.t(`shell.folderTrash.${what}`, { count: n, n: n.toLocaleString(formatLocale()) });
+export const filesText = (n: number) => counted(n, "files");
 
 /**
  * Moves a folder to the trash with all it holds, one entry there (UX package spec §2), and says so with Undo, which
@@ -48,8 +50,8 @@ export function useTrashFolder() {
     const { notes, attachments } = contentsOf(folder);
     const files = notes + attachments;
     showToast(
-      files === 0 ? `“${folder.name}” moved to trash` : `“${folder.name}” and ${filesText(files)} moved to trash`,
-      offline ? [] : [{ label: "Undo", run: () => restore.mutateAsync({ path: `${folder.path}/.vaultkeep` }) }],
+      files === 0 ? i18n.t("shell.moveToTrash.moved", { title: folder.name }) : i18n.t("shell.folderTrash.movedWith", { name: folder.name, files: filesText(files) }),
+      offline ? [] : [{ label: i18n.t("common.undo"), run: () => restore.mutateAsync({ path: `${folder.path}/.vaultkeep` }) }],
     );
   };
 }
@@ -61,10 +63,10 @@ export function useTrashFolder() {
 export function folderTrashItem(folder: TreeFolder, onTrash: (folder: TreeFolder) => void): MenuItem {
   const contents = contentsOf(folder);
   const files = contents.notes + contents.attachments;
-  const count = <span className="text-[13px] text-muted">{files === 0 ? "empty" : filesText(files)}</span>;
+  const count = <span className="text-[0.8125rem] text-muted">{files === 0 ? i18n.t("shell.folderTrash.empty") : filesText(files)}</span>;
   if (files === 0) return entry("folder.trash", () => onTrash(folder), { after: count, needsConnection: true });
   return entry("folder.trash", () => onTrash(folder), {
-    label: "Move to trash…",
+    label: i18n.t("shell.treeDrawer.trashAsks"),
     after: count,
     needsConnection: true,
     render: (close) => (
@@ -82,6 +84,7 @@ export function folderTrashItem(folder: TreeFolder, onTrash: (folder: TreeFolder
 }
 
 function AskInMenu({ folder, contents, after, onTrash }: { folder: TreeFolder; contents: ReturnType<typeof contentsOf>; after: ReactNode; onTrash(): void }) {
+  const { t } = useTranslation();
   const [asking, setAsking] = useState(false);
   const { icon: Icon } = entry("folder.trash", onTrash);
   const files = contents.notes + contents.attachments;
@@ -91,30 +94,30 @@ function AskInMenu({ folder, contents, after, onTrash }: { folder: TreeFolder; c
         type="button"
         role="menuitem"
         onClick={() => setAsking(true)}
-        className="-mx-2 -my-1 flex min-h-12 w-[calc(100%+1rem)] items-center gap-2.5 rounded-[8px] px-3 text-left text-[15px] text-danger hover:bg-danger/12 focus-visible:outline-2 focus-visible:outline-accent"
+        className="-mx-2 -my-1 flex min-h-12 w-[calc(100%+1rem)] items-center gap-2.5 rounded-[8px] px-3 text-left text-[0.9375rem] text-danger hover:bg-danger/12 focus-visible:outline-2 focus-visible:outline-accent"
       >
         <Icon size={18} strokeWidth={1.8} aria-hidden className="text-danger" />
-        Move to trash…
+        {t("shell.treeDrawer.trashAsks")}
         <span className="ml-auto flex items-center gap-2 pl-4">{after}</span>
       </button>
     );
   }
   const parts = [
-    ...(contents.notes ? [counted(contents.notes, "note", "notes")] : []),
-    ...(contents.attachments ? [counted(contents.attachments, "attachment", "attachments")] : []),
-    ...(contents.folders ? [counted(contents.folders, "subfolder", "subfolders")] : []),
+    ...(contents.notes ? [counted(contents.notes, "notes")] : []),
+    ...(contents.attachments ? [counted(contents.attachments, "attachments")] : []),
+    ...(contents.folders ? [counted(contents.folders, "subfolders")] : []),
   ];
   return (
-    <div role="group" aria-label={`Move “${folder.name}” to trash?`} className="flex flex-col gap-2 px-1 py-1">
-      <p className="text-[15px] font-medium text-text">Move “{folder.name}” to trash?</p>
-      <p className="text-[13px] text-muted">{parts.join(", ")}</p>
+    <div role="group" aria-label={t("shell.folderTrash.ask", { name: folder.name })} className="flex flex-col gap-2 px-1 py-1">
+      <p className="text-[0.9375rem] font-medium text-text">{t("shell.folderTrash.ask", { name: folder.name })}</p>
+      <p className="text-[0.8125rem] text-muted">{parts.join(", ")}</p>
       <div className="flex justify-end gap-2">
         {/* The focus stays in the menu: on the entry it came from. */}
-        <button type="button" autoFocus onClick={() => setAsking(false)} className="min-h-11 rounded-[8px] px-3 text-[15px] text-text hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent">
-          Cancel
+        <button type="button" autoFocus onClick={() => setAsking(false)} className="min-h-11 rounded-[8px] px-3 text-[0.9375rem] text-text hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent">
+          {t("common.cancel")}
         </button>
         <button type="button" onClick={onTrash} className={dangerButtonClass}>
-          Move {filesText(files)} to trash
+          {t("shell.folderTrash.confirm", { files: filesText(files) })}
         </button>
       </div>
     </div>

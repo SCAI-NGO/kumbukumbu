@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Messages } from "../../types";
+import type en from "../en/api";
+
+export default {
+  error: {
+    passwordRequired: "Dafür ist dein Passwort nötig, deshalb wurde nichts getan.",
+    unreachable: "Der Server ist gerade nicht erreichbar. Versuch es gleich noch einmal.",
+    unexpected: "Etwas ist schiefgelaufen. Versuch es noch einmal.",
+  },
+  storage: {
+    free: "Leere den Papierkorb oder bitte deinen Admin um mehr.",
+    freeWithArchive: "Leere den Papierkorb oder das Archiv, oder bitte deinen Admin um mehr.",
+    full: "Dein Speicher ist voll. {{free}}",
+    fullOf: "Dein Speicher ist voll ({{limit}}). {{free}}",
+  },
+  writer: {
+    you: "Du",
+    device: "Du in Obsidian ({{device}})",
+    agent: "Agent {{writer}}",
+    agentOfAnother: "Agent einer anderen Person",
+    agentOfFormer: "Agent eines früheren Mitglieds",
+  },
+  counts: {
+    changed_one: "{{count}} geändert",
+    changed_other: "{{count}} geändert",
+    added_one: "{{count}} hinzugefügt",
+    added_other: "{{count}} hinzugefügt",
+    renamed_one: "{{count}} umbenannt",
+    renamed_other: "{{count}} umbenannt",
+    deleted_one: "{{count}} gelöscht",
+    deleted_other: "{{count}} gelöscht",
+    restored_one: "{{count}} wiederhergestellt",
+    restored_other: "{{count}} wiederhergestellt",
+    folders_one: "{{count}} Ordner",
+    folders_other: "{{count}} Ordner",
+  },
+  publications: {
+    changed: "Im Vault hat sich etwas geändert: Prüf die Liste noch einmal.",
+  },
+  refusal: {
+    closing: "{{vault}} ist schreibgeschützt: Sein Besitzer hat sein Konto gelöscht, und der Vault wird geschlossen.",
+    ownerInactive: "{{vault}} ist schreibgeschützt, solange das Konto seines Besitzers deaktiviert ist.",
+    readOnly: "Du kannst {{vault}} nur lesen.",
+    structural: "Nur wer {{vault}} verwalten darf, kann die Spalten seines Boards ändern.",
+  },
+  owner: {
+    gone: "Der Besitzer",
+  },
+  duplicate: {
+    tooMany: "Es gibt schon 99 Kopien von {{name}}; benenne eine um und versuch es noch einmal.",
+  },
+} satisfies Messages<typeof en>;

@@ -257,13 +257,13 @@ export function MenuList(props: {
         aria-keyshortcuts={hint === "Del" ? "Delete" : hint}
         disabled={item.disabled || unreachable}
         onClick={() => props.onChoose(item)}
-        className={`flex min-h-12 w-full items-center gap-2.5 rounded-[8px] px-3 text-left text-[15px] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent ${danger ? "text-danger hover:bg-danger/12" : "text-text hover:bg-surface"}`}
+        className={`flex min-h-12 w-full items-center gap-2.5 rounded-[8px] px-3 text-left text-[0.9375rem] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent ${danger ? "text-danger hover:bg-danger/12" : "text-text hover:bg-surface"}`}
       >
         <Icon size={18} strokeWidth={1.8} aria-hidden className={danger ? "text-danger" : "text-muted"} />
         {unreachable ? (
           <span className="flex flex-col py-1">
             {label}
-            <span className="text-[13px] text-muted">{NEEDS_CONNECTION}</span>
+            <span className="text-[0.8125rem] text-muted">{NEEDS_CONNECTION}</span>
           </span>
         ) : (
           label
@@ -273,7 +273,7 @@ export function MenuList(props: {
             {after}
             {checked && <Check size={18} aria-hidden className="text-accent-text" />}
             {hint && (
-              <kbd aria-hidden className="font-mono text-[12px] text-dim">
+              <kbd aria-hidden className="font-mono text-[0.75rem] text-dim">
                 {hint}
               </kbd>
             )}
@@ -298,7 +298,7 @@ export function MenuList(props: {
         {props.items.map((item, i) => renderItem(item, item.label, divided(props.items, i)))}
         {props.sections?.map((section, i) => (
           <div key={section.heading} role="group" aria-labelledby={`${id}-${i}`}>
-            <div id={`${id}-${i}`} role="presentation" className="px-3 pt-2 pb-1 font-mono text-[11px] tracking-[0.08em] text-muted uppercase">
+            <div id={`${id}-${i}`} role="presentation" className="px-3 pt-2 pb-1 font-mono text-[0.6875rem] tracking-[0.08em] text-muted uppercase">
               {section.heading}
             </div>
             {section.items.map((item, j) => renderItem(item, `${section.heading}-${item.label}`, divided(section.items, j)))}

@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { i18n } from "../i18n/i18n";
 import type { EntryView } from "./api";
-import { addDays, isoWeekday, shortDay } from "./dates";
+import { addDays, isoWeekday, shortDay, shortWeekday } from "./dates";
 
 /** What's on's day sections (UX package spec §11.12), in their order; beyond this week's Sunday is Later. */
 export const AGENDA = ["Overdue", "Today", "Tomorrow", "Later this week", "Later"] as const;
 export type AgendaGroup = (typeof AGENDA)[number];
+
+/** A section's heading in the interface's language. */
+const headings = { Overdue: "overdue", Today: "today", Tomorrow: "tomorrow", "Later this week": "laterThisWeek", Later: "later" } as const;
+export const agendaHeading = (group: AgendaGroup) => i18n.t(`calendar.agenda.${headings[group]}`);
 
 /** The day an entry stands on in the agenda: its first day, or today for one that began before. */
 const dayOf = (entry: EntryView, today: string) => (entry.firstDay > today ? entry.firstDay : today);
@@ -26,8 +31,8 @@ export function timeLabel(entry: EntryView, today: string): string {
   if (group === "Overdue") return shortDay(entry.firstDay, true);
   const day = dayOf(entry, today);
   const time = day === entry.firstDay ? entry.time : null;
-  if (group === "Today" || group === "Tomorrow") return time ?? "all day";
-  const weekday = group === "Later this week" ? shortDay(day).split(" ")[0] : shortDay(day);
+  if (group === "Today" || group === "Tomorrow") return time ?? i18n.t("calendar.agenda.allDay");
+  const weekday = group === "Later this week" ? shortWeekday(day) : shortDay(day);
   return time ? `${weekday} ${time}` : weekday;
 }
 

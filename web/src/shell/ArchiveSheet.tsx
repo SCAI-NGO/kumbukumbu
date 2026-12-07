@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ChevronRight } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useOpenNote } from "./openInPane";
 import { useArchive, useArchivedFiles, useDeleteArchived, useRestoreArchived, type ArchiveItem } from "../api/archive";
@@ -11,6 +12,7 @@ import { fileKindIcon } from "../components/fileKindIcon";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { Sheet, timeText } from "../components/Sheet";
 import { useDialog } from "../hooks/useDialog";
+import { formatLocale, i18n } from "../i18n/i18n";
 import { useEditor } from "../state/editor";
 
 const smallButton =
@@ -20,9 +22,9 @@ const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 /** What the item was called before it was archived: a note by its title, a folder as the folder ("Manual/"). */
 const shownName = (item: ArchiveItem) => (item.folder ? `${nameOf(item.originalPath)}/` : titleOf(item.originalPath));
 const kindOf = (item: ArchiveItem): FileKind => (item.folder ? "folder" : fileKindOf(item.path));
-const filesText = (n: number) => (n === 1 ? "1 file" : `${n} files`);
+const filesText = (n: number) => i18n.t("shell.folderTrash.files", { count: n, n: n.toLocaleString(formatLocale()) });
 /** "Restored Manual/ to Work.": named at `to` as the row names an item, a folder as the folder, a note by its title. */
-const restoredText = (item: ArchiveItem, to: string) => `Restored ${item.folder ? `${nameOf(to)}/` : titleOf(to)} to ${crumbOf(to)}.`;
+const restoredText = (item: ArchiveItem, to: string) => i18n.t("shell.archive.restored", { name: item.folder ? `${nameOf(to)}/` : titleOf(to), to: crumbOf(to) });
 
 /**
  * The vault's archive (`_archive/`, which the tree leaves out): what `archive` put away, newest first, each with
@@ -30,6 +32,7 @@ const restoredText = (item: ArchiveItem, to: string) => `Restored ${item.folder 
  * restores an item to where it was (or under another name, when that one is taken) or deletes it to the trash.
  */
 export default function ArchiveSheet({ vault, onClose }: { vault: string; onClose(): void }) {
+  const { t } = useTranslation();
   const archive = useArchive(vault);
   const navigate = useNavigate();
   const openNote = useOpenNote();
@@ -45,20 +48,20 @@ export default function ArchiveSheet({ vault, onClose }: { vault: string; onClos
   const items = archive.data?.items;
   const canWrite = archive.data?.canWrite === true;
   return (
-    <Sheet title="Archive" onClose={onClose}>
+    <Sheet title={t("shell.archive.title")} onClose={onClose}>
       <p className="text-sm text-text-body">
-        What was archived in {vault} is kept here, out of the way, and still counts towards your storage. Restoring an item puts it back where it was; deleting it moves it to the trash.
+        {t("shell.archive.lead", { vault })}
       </p>
       {done && (
         <p role="status" className="rounded-[12px] border border-accent bg-surface-2 px-3.5 py-2 text-sm text-text">
           {done}
         </p>
       )}
-      {archive.isPending && <p className="text-sm text-muted">Loading the archive …</p>}
+      {archive.isPending && <p className="text-sm text-muted">{t("shell.archive.loading")}</p>}
       {archive.isError && <FormError>{errorText(archive.error)}</FormError>}
-      {items && items.length === 0 && <p className="text-sm text-muted">The archive is empty.</p>}
+      {items && items.length === 0 && <p className="text-sm text-muted">{t("shell.archive.empty")}</p>}
       {items && items.length > 0 && (
-        <ul aria-label="Archived items" className="flex flex-col gap-1.5">
+        <ul aria-label={t("shell.archive.items")} className="flex flex-col gap-1.5">
           {items.map((item) => (
             <ArchiveRow
               key={item.path}
@@ -91,7 +94,7 @@ export default function ArchiveSheet({ vault, onClose }: { vault: string; onClos
           item={deleting}
           onDeleted={() => {
             setDeleting(null);
-            setDone(`Moved ${shownName(deleting)} to the trash.`);
+            setDone(t("shell.archive.trashed", { name: shownName(deleting) }));
           }}
           onClose={() => setDeleting(null)}
         />
@@ -117,6 +120,7 @@ function ArchiveRow({
   onTaken(message?: string): void;
   onDelete(): void;
 }) {
+  const { t } = useTranslation();
   const restore = useRestoreArchived(vault);
   const [expanded, setExpanded] = useState(false);
   const files = useArchivedFiles(item.path, item.folder && expanded);
@@ -130,23 +134,23 @@ function ArchiveRow({
         <Icon size={18} strokeWidth={1.8} aria-hidden className="flex-none text-text-body" />
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="truncate font-medium text-text">{name}</span>
-          <span className="truncate font-mono text-[11px] text-dim">{crumbOf(item.originalPath)}</span>
+          <span className="truncate font-mono text-[0.6875rem] text-dim">{crumbOf(item.originalPath)}</span>
         </div>
       </div>
       <p className="text-sm text-muted">
-        {item.archivedAt ? `Archived ${timeText(item.archivedAt)} · ` : ""}
+        {item.archivedAt ? `${t("shell.archive.archived", { when: timeText(item.archivedAt) })} · ` : ""}
         {item.folder ? `${filesText(Number(item.files))} · ` : ""}
         {storageText(Number(item.bytes))}
       </p>
       <div className="flex flex-wrap gap-2">
         {item.folder ? (
-          <button type="button" aria-label={`Open ${name}`} aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)} className={`${smallButton} flex items-center gap-1`}>
+          <button type="button" aria-label={t("shell.archive.openName", { name })} aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)} className={`${smallButton} flex items-center gap-1`}>
             <ChevronRight size={14} aria-hidden className={`transition-transform ${expanded ? "rotate-90" : ""}`} />
-            Open
+            {t("common.open")}
           </button>
         ) : (
-          <button type="button" aria-label={`Open ${name}`} onClick={() => onOpen(item.path)} className={smallButton}>
-            Open
+          <button type="button" aria-label={t("shell.archive.openName", { name })} onClick={() => onOpen(item.path)} className={smallButton}>
+            {t("common.open")}
           </button>
         )}
         {canWrite && (
@@ -154,7 +158,7 @@ function ArchiveRow({
             {/* Not disabled while it works, which would drop the focus that the Restore as… dialog gives back: a click then is ignored. */}
             <button
               type="button"
-              aria-label={`Restore ${name}`}
+              aria-label={t("shell.archive.restoreName", { name })}
               aria-disabled={restore.isPending}
               onClick={() => {
                 if (restore.isPending) return;
@@ -165,21 +169,21 @@ function ArchiveRow({
               }}
               className={smallButton}
             >
-              Restore
+              {t("shell.archive.restore")}
             </button>
-            <button type="button" aria-label={`Delete ${name}`} onClick={onDelete} className={smallButton}>
-              Delete
+            <button type="button" aria-label={t("shell.archive.deleteName", { name })} onClick={onDelete} className={smallButton}>
+              {t("common.delete")}
             </button>
           </>
         )}
       </div>
       {item.folder && expanded && (
         <div id={id}>
-          {files.isPending && <p className="text-sm text-muted">Loading its files …</p>}
+          {files.isPending && <p className="text-sm text-muted">{t("shell.archive.loadingFiles")}</p>}
           {files.isError && <FormError>{errorText(files.error)}</FormError>}
-          {files.data && files.data.length === 0 && <p className="text-sm text-muted">It holds no files.</p>}
+          {files.data && files.data.length === 0 && <p className="text-sm text-muted">{t("shell.archive.noFiles")}</p>}
           {files.data && files.data.length > 0 && (
-            <ul aria-label={`Files in ${name}`} className="flex flex-col gap-1">
+            <ul aria-label={t("shell.archive.filesIn", { name })} className="flex flex-col gap-1">
               {files.data.map((path) => {
                 const FileIcon = fileKindIcon[fileKindOf(path)];
                 // Its place inside the archived folder: "Manual / images".
@@ -189,10 +193,10 @@ function ArchiveRow({
                     <FileIcon size={16} strokeWidth={1.8} aria-hidden className="flex-none text-dim" />
                     <div className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate text-sm text-text-body">{titleOf(path)}</span>
-                      {inner && <span className="truncate font-mono text-[11px] text-dim">{inner}</span>}
+                      {inner && <span className="truncate font-mono text-[0.6875rem] text-dim">{inner}</span>}
                     </div>
-                    <button type="button" aria-label={`Open ${titleOf(path)}`} onClick={() => onOpen(path)} className={smallButton}>
-                      Open
+                    <button type="button" aria-label={t("shell.archive.openName", { name: titleOf(path) })} onClick={() => onOpen(path)} className={smallButton}>
+                      {t("common.open")}
                     </button>
                   </li>
                 );
@@ -211,6 +215,7 @@ function ArchiveRow({
  * many files go with it.
  */
 function DeleteArchivedDialog({ vault, item, onDeleted, onClose }: { vault: string; item: ArchiveItem; onDeleted(): void; onClose(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLDivElement>(onClose);
   const remove = useDeleteArchived(vault);
@@ -222,19 +227,19 @@ function DeleteArchivedDialog({ vault, item, onDeleted, onClose }: { vault: stri
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${id}-title`}
-        className="k-sheet flex w-full max-w-md flex-col gap-3 rounded-[16px] border border-line bg-surface p-[18px] pb-[max(18px,env(safe-area-inset-bottom))]"
+        className="k-sheet flex w-full max-w-md flex-col gap-3 rounded-[16px] border border-line bg-surface p-[1.125rem] pb-[max(18px,env(safe-area-inset-bottom))]"
       >
-        <h2 id={`${id}-title`} className="text-[20px] font-bold break-words text-text">
-          {item.folder ? `Move ${name} and its ${filesText(Number(item.files))} to the trash?` : `Delete ${name}?`}
+        <h2 id={`${id}-title`} className="text-[1.25rem] font-bold break-words text-text">
+          {item.folder ? t("shell.archive.deleteFolder", { name, files: filesText(Number(item.files)) }) : t("shell.archive.deleteFile", { name })}
         </h2>
-        <p className="text-text-body">{item.folder ? "They go to the vault's trash, out of the archive." : "It goes to the vault's trash."}</p>
+        <p className="text-text-body">{t(item.folder ? "shell.archive.theyGo" : "shell.archive.itGoes")}</p>
         {remove.isError && <FormError>{errorText(remove.error)}</FormError>}
         <div className="mt-1 flex gap-2.5">
           <button type="button" data-autofocus onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button type="button" disabled={remove.isPending} onClick={() => remove.mutate(item, { onSuccess: onDeleted })} className={`${primaryButtonClass} flex-1`}>
-            Delete
+            {t("common.delete")}
           </button>
         </div>
       </div>
@@ -247,6 +252,7 @@ function DeleteArchivedDialog({ vault, item, onDeleted, onClose }: { vault: stri
  * tree showed or the server said (`message`). An attachment keeps its extension and a note its `.md`, as in Move.
  */
 function RestoreAsDialog({ vault, item, message, onRestored, onClose }: { vault: string; item: ArchiveItem; message?: string; onRestored(to: string): void; onClose(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLFormElement>(onClose);
   const restore = useRestoreArchived(vault);
@@ -254,18 +260,18 @@ function RestoreAsDialog({ vault, item, message, onRestored, onClose }: { vault:
   const isNote = !item.folder && !isAttachment(item.path);
   const extension = item.folder ? "" : isNote ? ".md" : baseName.includes(".") ? baseName.slice(baseName.lastIndexOf(".")) : "";
   const [name, setName] = useState(extension ? baseName.slice(0, baseName.length - extension.length) : baseName);
-  const [problem, setProblem] = useState<string | null>(message ?? `There is already something named “${baseName}” in ${crumbOf(item.originalPath)}.`);
+  const [problem, setProblem] = useState<string | null>(message ?? t("shell.archive.takenIn", { name: baseName, in: crumbOf(item.originalPath) }));
   const parent = folderOf(item.originalPath);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setProblem(null);
     const stem = extension && name.trim().toLowerCase().endsWith(extension.toLowerCase()) ? name.trim().slice(0, -extension.length) : name.trim();
-    if (!stem || stem.includes("/")) return setProblem("A name can't be empty or contain “/”.");
+    if (!stem || stem.includes("/")) return setProblem(t("shell.move.badName"));
     const fileName = stem + extension;
     restore.mutate(
       { item, to: `${parent}/${fileName}` },
-      { onSuccess: (result) => ("moved" in result ? onRestored(result.moved) : setProblem(result.message ?? `There is already something named “${fileName}” there.`)) },
+      { onSuccess: (result) => ("moved" in result ? onRestored(result.moved) : setProblem(result.message ?? t("shell.archive.taken", { name: fileName }))) },
     );
   };
 
@@ -277,17 +283,17 @@ function RestoreAsDialog({ vault, item, message, onRestored, onClose }: { vault:
         aria-modal="true"
         aria-labelledby={`${id}-title`}
         onSubmit={submit}
-        className="k-sheet flex w-full max-w-md flex-col gap-4 rounded-[16px] border border-line bg-surface p-[18px] pb-[max(18px,env(safe-area-inset-bottom))]"
+        className="k-sheet flex w-full max-w-md flex-col gap-4 rounded-[16px] border border-line bg-surface p-[1.125rem] pb-[max(18px,env(safe-area-inset-bottom))]"
       >
-        <h2 id={`${id}-title`} className="text-[20px] font-bold break-words text-text">
-          Restore as…
+        <h2 id={`${id}-title`} className="text-[1.25rem] font-bold break-words text-text">
+          {t("shell.archive.restoreAs")}
         </h2>
         <p className="text-sm text-text-body">
-          {shownName(item)} goes back to {crumbOf(item.originalPath)} under the name you give it.
+          {t("shell.archive.goesBack", { name: shownName(item), to: crumbOf(item.originalPath) })}
         </p>
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-name`} className={labelClass}>
-            Name
+            {t("shell.newFolder.name")}
           </label>
           <div className="flex items-center gap-2">
             <input
@@ -308,10 +314,10 @@ function RestoreAsDialog({ vault, item, message, onRestored, onClose }: { vault:
         {restore.isError && <FormError>{errorText(restore.error)}</FormError>}
         <div className="flex gap-2.5">
           <button type="button" onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button type="submit" disabled={restore.isPending || !name.trim()} className={`${primaryButtonClass} flex-1`}>
-            Restore
+            {t("shell.archive.restore")}
           </button>
         </div>
       </form>

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useId, useState, type FormEvent } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { useCheckpoints, useCreateCheckpoint, usePreviewCheckpoint, useRemoveCheckpoint, useRestoreCheckpoint, type CheckpointEntry, type RestorePreview } from "../api/history";
@@ -9,6 +10,7 @@ import { Sheet, timeText } from "../components/Sheet";
 import { PasswordField } from "../components/PasswordField";
 import { checkpointExportUrl } from "../data/exportUrl";
 import { useExport } from "../data/useExport";
+import { formatLocale, i18n } from "../i18n/i18n";
 import { ago } from "../note/AgentBanner";
 import { useEditor } from "../state/editor";
 
@@ -27,13 +29,14 @@ type Step = { kind: "list" } | { kind: "restore"; checkpoint: CheckpointEntry } 
  * changes), remove one (for good). One dialog for every step, so the focus stays in it.
  */
 export default function CheckpointsSheet({ vault, onClose }: { vault: string; onClose(): void }) {
+  const { t } = useTranslation();
   const [step, setStep] = useState<Step>({ kind: "list" });
   const [done, setDone] = useState<string | null>(null);
   const back = () => setStep({ kind: "list" });
 
   if (step.kind === "restore") {
     return (
-      <Sheet title={`Restore ${step.checkpoint.name}?`} onClose={onClose} onBack={back} backLabel="All checkpoints">
+      <Sheet title={t("shell.checkpoints.restoreTitle", { name: step.checkpoint.name })} onClose={onClose} onBack={back} backLabel={t("shell.checkpoints.all")}>
         <RestoreStep
           vault={vault}
           checkpoint={step.checkpoint}
@@ -48,20 +51,20 @@ export default function CheckpointsSheet({ vault, onClose }: { vault: string; on
   }
   if (step.kind === "export") {
     return (
-      <Sheet title={`Export ${step.checkpoint.name}?`} onClose={onClose} onBack={back} backLabel="All checkpoints">
+      <Sheet title={t("shell.vaultMenu.exportTitle", { vault: step.checkpoint.name })} onClose={onClose} onBack={back} backLabel={t("shell.checkpoints.all")}>
         <ExportStep vault={vault} checkpoint={step.checkpoint} onBack={back} onDone={back} />
       </Sheet>
     );
   }
   if (step.kind === "remove") {
     return (
-      <Sheet title={`Remove ${step.checkpoint.name}?`} onClose={onClose} onBack={back} backLabel="All checkpoints">
+      <Sheet title={t("shell.checkpoints.removeTitle", { name: step.checkpoint.name })} onClose={onClose} onBack={back} backLabel={t("shell.checkpoints.all")}>
         <RemoveStep
           vault={vault}
           checkpoint={step.checkpoint}
           onBack={back}
           onDone={() => {
-            setDone(`Removed checkpoint ${step.checkpoint.name}. The notes are as they were.`);
+            setDone(t("shell.checkpoints.removed", { name: step.checkpoint.name }));
             back();
           }}
         />
@@ -69,7 +72,7 @@ export default function CheckpointsSheet({ vault, onClose }: { vault: string; on
     );
   }
   return (
-    <Sheet title="Checkpoints" onClose={onClose}>
+    <Sheet title={t("shell.checkpoints.title")} onClose={onClose}>
       <ListStep
         vault={vault}
         onClose={onClose}
@@ -97,6 +100,7 @@ function ListStep({
   onRemove(c: CheckpointEntry): void;
   onExport(c: CheckpointEntry): void;
 }) {
+  const { t } = useTranslation();
   const id = useId();
   const navigate = useNavigate();
   const checkpoints = useCheckpoints(vault);
@@ -111,15 +115,15 @@ function ListStep({
     e.preventDefault();
     setProblem(null);
     const wanted = name.trim();
-    if (!NAME.test(wanted)) return setProblem("A name has letters, digits, “.”, “-” and “_”, starts with a letter or digit, and has at most 64 characters.");
-    if (list.some((c) => c.name === wanted)) return setProblem(`There is a checkpoint named “${wanted}” already.`);
+    if (!NAME.test(wanted)) return setProblem(t("shell.checkpoints.badName"));
+    if (list.some((c) => c.name === wanted)) return setProblem(t("shell.checkpoints.exists", { name: wanted }));
     create.mutate(wanted, { onSuccess: () => setName("") });
   };
 
   return (
     <>
       <p className="text-sm text-text-body">
-        A checkpoint keeps the state of every note and file in {vault} under a name, until you remove it. Unlike the history, it never runs out. Open one to read it as it was, or export it as a ZIP.
+        {t("shell.checkpoints.lead", { vault })}
       </p>
       {done && (
         <p role="status" className="rounded-[10px] border border-line bg-surface-2 px-3 py-2 text-sm text-text">
@@ -128,14 +132,14 @@ function ListStep({
       )}
       <form onSubmit={submit} className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-name`} className={labelClass}>
-          New checkpoint
+          {t("shell.checkpoints.new")}
         </label>
         <div className="flex gap-2">
           <input
             id={`${id}-name`}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="before-cleanup"
+            placeholder={t("shell.checkpoints.example")}
             autoComplete="off"
             autoCapitalize="none"
             autoCorrect="off"
@@ -145,36 +149,36 @@ function ListStep({
             className={`${inputClass} min-w-0 flex-1`}
           />
           <button type="submit" disabled={create.isPending || full || name.trim() === ""} className={`${secondaryButtonClass} flex-none`}>
-            Make
+            {t("shell.checkpoints.make")}
           </button>
         </div>
-        {full && <p className="text-sm text-muted">{vault} has {limit} checkpoints, the most it keeps. Remove one to make another.</p>}
+        {full && <p className="text-sm text-muted">{t("shell.checkpoints.full", { vault, n: limit.toLocaleString(formatLocale()) })}</p>}
         {problem && <FormError>{problem}</FormError>}
         {create.isError && <FormError>{errorText(create.error)}</FormError>}
       </form>
-      {checkpoints.isPending && <p className="text-sm text-muted">Loading the checkpoints …</p>}
+      {checkpoints.isPending && <p className="text-sm text-muted">{t("shell.checkpoints.loading")}</p>}
       {checkpoints.isError && <FormError>{errorText(checkpoints.error)}</FormError>}
       {checkpoints.data && (
         <p className="text-sm text-muted">
-          {list.length} of {limit} checkpoints
+          {t("shell.checkpoints.of", { n: list.length.toLocaleString(formatLocale()), limit: limit.toLocaleString(formatLocale()) })}
         </p>
       )}
       {list.length > 0 && (
-        <ul aria-label="Checkpoints" className="flex flex-col gap-1.5">
+        <ul aria-label={t("shell.checkpoints.title")} className="flex flex-col gap-1.5">
           {list.map((c) => (
             <li key={c.name} className="flex flex-col gap-1.5 rounded-[12px] border border-line bg-surface-2 px-3.5 py-2.5">
               <div className="flex items-baseline gap-2">
                 <span className="min-w-0 flex-1 truncate font-mono font-medium text-text">{c.name}</span>
-                <span className="flex-none text-[12px] text-dim">{ago(c.createdAt)}</span>
+                <span className="flex-none text-[0.75rem] text-dim">{ago(c.createdAt)}</span>
               </div>
               <p className="text-sm text-muted">
                 {c.scope} · {count(Number(c.notes), "note")}
-                {Number(c.attachments ?? 0) > 0 && ` · ${count(Number(c.attachments), "file")}`} · {timeText(c.createdAt)} by {c.createdBy}
+                {Number(c.attachments ?? 0) > 0 && ` · ${count(Number(c.attachments), "file")}`} · {t("shell.checkpoints.madeBy", { when: timeText(c.createdAt), who: c.createdBy })}
               </p>
               <div className="flex gap-2">
                 <button
                   type="button"
-                  aria-label={`Open ${c.name}`}
+                  aria-label={t("shell.archive.openName", { name: c.name })}
                   onClick={() => {
                     onClose();
                     useEditor.getState().setOverlay("none");
@@ -182,18 +186,18 @@ function ListStep({
                   }}
                   className={smallButton}
                 >
-                  Open
+                  {t("common.open")}
                 </button>
-                <button type="button" aria-label={`Export ${c.name} as ZIP`} onClick={() => onExport(c)} className={smallButton}>
-                  Export as ZIP…
+                <button type="button" aria-label={t("shell.checkpoints.exportName", { name: c.name })} onClick={() => onExport(c)} className={smallButton}>
+                  {t("commands.vault.export")}
                 </button>
               </div>
               <div className="flex gap-2">
-                <button type="button" aria-label={`Restore ${c.name}`} onClick={() => onRestore(c)} className={smallButton}>
-                  Restore…
+                <button type="button" aria-label={t("shell.archive.restoreName", { name: c.name })} onClick={() => onRestore(c)} className={smallButton}>
+                  {t("shell.checkpoints.restore")}
                 </button>
-                <button type="button" aria-label={`Remove ${c.name}`} onClick={() => onRemove(c)} className={smallButton}>
-                  Remove…
+                <button type="button" aria-label={t("shell.checkpoints.removeName", { name: c.name })} onClick={() => onRemove(c)} className={smallButton}>
+                  {t("shell.checkpoints.remove")}
                 </button>
               </div>
             </li>
@@ -204,24 +208,26 @@ function ListStep({
   );
 }
 
-const count = (n: number, noun: string) => (n === 1 ? `1 ${noun}` : `${n} ${noun}s`);
+const count = (n: number, noun: "note" | "file" | "link") => i18n.t(`shell.checkpoints.count.${noun}`, { count: n, n: n.toLocaleString(formatLocale()) });
 
 /** What the preview says, file by file: what happens to it. */
 function changeText(c: RestorePreview["changes"][number]) {
-  const lines = c.added !== null && c.removed !== null ? ` (+${c.added} −${c.removed} lines)` : "";
+  const t = i18n.t;
+  const lines = c.added !== null && c.removed !== null ? ` ${t("shell.checkpoints.change.lines", { added: c.added, removed: c.removed })}` : "";
   switch (c.kind) {
     case "changed":
-      return c.fileKind === "image" || c.fileKind === "pdf" || c.fileKind === "file" ? "goes back to how it was then" : `gets its text from then${lines}`;
+      return c.fileKind === "image" || c.fileKind === "pdf" || c.fileKind === "file" ? t("shell.checkpoints.change.fileBack") : `${t("shell.checkpoints.change.text")}${lines}`;
     case "back":
-      return c.fileKind === "folder" ? "comes back" : "comes back (it was removed since)";
+      return t(c.fileKind === "folder" ? "shell.checkpoints.change.folderBack" : "shell.checkpoints.change.back");
     case "trash":
-      return c.fileKind === "folder" ? "goes to the trash" : "goes to the trash (it was made since)";
+      return t(c.fileKind === "folder" ? "shell.checkpoints.change.folderTrash" : "shell.checkpoints.change.trash");
     default:
-      return `moves back from ${c.from ? shownPath(c.from) : c.from}${lines}`;
+      return `${t("shell.checkpoints.change.moves", { from: c.from ? shownPath(c.from) : String(c.from) })}${lines}`;
   }
 }
 
 function RestoreStep({ vault, checkpoint, onBack, onDone }: { vault: string; checkpoint: CheckpointEntry; onBack(): void; onDone(message: string): void }) {
+  const { t } = useTranslation();
   const preview = usePreviewCheckpoint(vault, checkpoint.name);
   const restore = useRestoreCheckpoint(vault, checkpoint.name);
   const data = preview.data;
@@ -233,33 +239,34 @@ function RestoreStep({ vault, checkpoint, onBack, onDone }: { vault: string; che
   return (
     <>
       <p className="text-sm text-text-body">
-        Made {timeText(checkpoint.createdAt)} by {checkpoint.createdBy}, of {checkpoint.scope}.
+        {t("shell.checkpoints.made", { when: timeText(checkpoint.createdAt), who: checkpoint.createdBy, scope: checkpoint.scope })}
       </p>
-      {preview.isPending && <p className="text-sm text-muted">Working out what would change …</p>}
+      {preview.isPending && <p className="text-sm text-muted">{t("shell.checkpoints.working")}</p>}
       {preview.isError && <FormError>{errorText(preview.error)}</FormError>}
-      {data && changes.length === 0 && <p className="text-text-body">{data.scope} already matches this checkpoint. There is nothing to restore.</p>}
+      {data && changes.length === 0 && <p className="text-text-body">{t("shell.checkpoints.matches", { scope: data.scope })}</p>}
       {data && changes.length > 0 && (
         <>
           <div role="note" className="flex flex-col gap-2 rounded-[12px] border border-accent bg-surface-2 p-3 text-text-body">
             <p>
-              <strong className="text-text">Restoring makes {data.scope} match the checkpoint exactly.</strong> {count(changes.length, noun)} change:
+              <Trans i18nKey="shell.checkpoints.restoreLead" values={{ scope: data.scope }} components={{ strong: <strong className="text-text" /> }} />{" "}
+              {t(noun === "note" ? "shell.checkpoints.notesChange" : "shell.checkpoints.filesChange", { count: changes.length, n: changes.length.toLocaleString(formatLocale()) })}
             </p>
-            <ul aria-label="What changes" className="flex max-h-60 flex-col gap-1 overflow-y-auto">
+            <ul aria-label={t("shell.checkpoints.whatChanges")} className="flex max-h-60 flex-col gap-1 overflow-y-auto">
               {changes.map((c) => (
                 <li key={`${c.kind}-${c.path}`} className="text-sm">
-                  <span className="font-mono text-[12px] text-text">{shownPath(c.path)}</span> {changeText(c)}
+                  <span className="font-mono text-[0.75rem] text-text">{shownPath(c.path)}</span> {changeText(c)}
                 </li>
               ))}
             </ul>
             {rewritten > 0 && (
               <p className="text-sm">
-                {count(rewritten, "link")} in {data.rewrittenIn.join(", ")} follow the notes that move back.
+                {t("shell.checkpoints.rewritten", { links: count(rewritten, "link"), notes: data.rewrittenIn.join(", ") })}
               </p>
             )}
             {data.broken.length > 0 && (
               <div className="text-sm">
-                <p>{data.broken.length === 1 ? "Afterwards, this link outside would lead nowhere:" : "Afterwards, these links outside would lead nowhere:"}</p>
-                <ul className="mt-1 flex flex-col gap-0.5 font-mono text-[12px]">
+                <p>{t("shell.checkpoints.broken", { count: data.broken.length })}</p>
+                <ul className="mt-1 flex flex-col gap-0.5 font-mono text-[0.75rem]">
                   {data.broken.map((b) => (
                     <li key={b}>{b}</li>
                   ))}
@@ -267,8 +274,7 @@ function RestoreStep({ vault, checkpoint, onBack, onDone }: { vault: string; che
               </div>
             )}
             <p className="text-sm">
-              Nothing is lost: each note or file keeps what it had before in its history, and what goes to the trash stays there for 30 days. If anything
-              changes before you confirm, nothing is restored.
+              {t("shell.checkpoints.nothingLost")}
             </p>
           </div>
           {restore.isError && <FormError>{errorText(restore.error)}</FormError>}
@@ -276,11 +282,11 @@ function RestoreStep({ vault, checkpoint, onBack, onDone }: { vault: string; che
       )}
       <div className="flex gap-2.5">
         <button type="button" onClick={onBack} className={`${secondaryButtonClass} flex-1`}>
-          Cancel
+          {t("common.cancel")}
         </button>
         {data?.plan && (
           <button type="button" disabled={restore.isPending} onClick={() => restore.mutate(data.plan!, { onSuccess: (r) => onDone(sentence(r.message)) })} className={dangerButton}>
-            Restore {count(changes.length, noun)}
+            {t("shell.checkpoints.restoreCount", { what: count(changes.length, noun) })}
           </button>
         )}
       </div>
@@ -293,6 +299,7 @@ const sentence = (message: string) => message[0].toUpperCase() + message.slice(1
 
 /** The password first: the ZIP holds the checkpoint's notes as plain text, outside Kumbu²'s encryption. */
 function ExportStep({ vault, checkpoint, onBack, onDone }: { vault: string; checkpoint: CheckpointEntry; onBack(): void; onDone(): void }) {
+  const { t } = useTranslation();
   const [password, setPassword] = useState("");
   const exporting = useExport();
   return (
@@ -303,15 +310,15 @@ function ExportStep({ vault, checkpoint, onBack, onDone }: { vault: string; chec
       }}
       className="flex flex-col gap-4"
     >
-      <p className="text-text-body">The ZIP holds the notes, PDFs and images as they are, outside Kumbu²'s encryption: your password confirms it.</p>
-      <PasswordField label="Your password" value={password} onChange={setPassword} autoComplete="current-password" />
+      <p className="text-text-body">{t("shell.checkpoints.zip")}</p>
+      <PasswordField label={t("shell.deleteVault.password")} value={password} onChange={setPassword} autoComplete="current-password" />
       {exporting.error && <FormError>{exporting.error}</FormError>}
       <div className="flex gap-2.5">
         <button type="button" onClick={onBack} className={`${secondaryButtonClass} flex-1`}>
-          Cancel
+          {t("common.cancel")}
         </button>
         <button type="submit" disabled={password === "" || exporting.pending} className={dangerButton}>
-          Export
+          {t("shell.checkpoints.export")}
         </button>
       </div>
     </form>
@@ -319,20 +326,20 @@ function ExportStep({ vault, checkpoint, onBack, onDone }: { vault: string; chec
 }
 
 function RemoveStep({ vault, checkpoint, onBack, onDone }: { vault: string; checkpoint: CheckpointEntry; onBack(): void; onDone(): void }) {
+  const { t } = useTranslation();
   const remove = useRemoveCheckpoint(vault);
   return (
     <>
       <p role="note" className="rounded-[12px] border border-accent bg-surface-2 p-3 text-text-body">
-        <strong className="text-text">Removing a checkpoint is permanent:</strong> it can't be brought back, and neither can the state it kept. The notes
-        themselves stay as they are.
+        <Trans i18nKey="shell.checkpoints.permanent" components={{ strong: <strong className="text-text" /> }} />
       </p>
       {remove.isError && <FormError>{errorText(remove.error)}</FormError>}
       <div className="flex gap-2.5">
         <button type="button" onClick={onBack} className={`${secondaryButtonClass} flex-1`}>
-          Cancel
+          {t("common.cancel")}
         </button>
         <button type="button" disabled={remove.isPending} onClick={() => remove.mutate(checkpoint.name, { onSuccess: onDone })} className={dangerButton}>
-          Remove for good
+          {t("shell.checkpoints.removeForGood")}
         </button>
       </div>
     </>

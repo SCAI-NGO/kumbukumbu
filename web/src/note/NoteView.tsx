@@ -3,6 +3,7 @@
 import { lazy, Suspense, useCallback, useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Copy, Pencil, X } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { deviceOf } from "../api/activity";
 import { errorText, isNotFound } from "../api/error-text";
@@ -41,13 +42,13 @@ import { maskedBody } from "./comments";
 import AddPropertyDialog, { type AddRefusal, type AddSaid } from "./AddPropertyDialog";
 import { addProperty, findPropertyBlocks, frontmatterUnreadable, moveToProperties, type PropertyBlock } from "./frontmatterText";
 import { parseProperties, splitFrontmatter } from "./properties";
-import PropertyHint, { CHANGED_ELSEWHERE, type MoveSaid } from "./PropertyHint";
+import PropertyHint, { type MoveSaid } from "./PropertyHint";
 import { useStoredOpen } from "./propertiesOpen";
 import PropertyTypeMenu from "../queries/edit/PropertyTypeMenu";
 import { BaseYamlError, editBaseBlock, editFrontmatter, removeIn, setIn } from "../queries/edit/baseYaml";
 import { withViewChart } from "../queries/resultChart";
 import type { ChartSettings } from "./blocks/chartSettings";
-import { declaredTypes, isBuiltIn, misfitsOf, uiTypeOf, useVaultPropertiesPort, withArticle, type VaultProperty } from "../queries/edit/vaultProperties";
+import { declaredTypes, isBuiltIn, misfitsOf, uiTypeOf, useVaultPropertiesPort, type Misfit, type VaultProperty } from "../queries/edit/vaultProperties";
 import { foldCase } from "eidolon-core/links/text";
 import { taskToggle } from "./taskToggle";
 import { createdPath } from "./wikiLinks";
@@ -93,7 +94,7 @@ function EditorLoadFailed() {
 
 /** Links, task boxes, buttons, the properties box and what else answers a click of its own: no Write mode from these. */
 // A formula has its own: its menu (read view actions spec).
-const OWN_CLICK = "a, button, input, label, select, summary, textarea, [role=button], [role=checkbox], [aria-label=Properties], .katex";
+const OWN_CLICK = "a, button, input, label, select, summary, textarea, [role=button], [role=checkbox], [data-properties], .katex";
 
 /** How long a plain click waits for a second one before it starts Write mode: a double click selects a word. */
 const DOUBLE_CLICK_MS = 200;
@@ -112,8 +113,6 @@ const idleFind = { query: "", index: 0, count: 0 };
 
 /** One write of the note: a version alone may come back (a restore), its time doesn't. */
 const versionKey = (v: { version: string; lastWriteAt: string }) => `${v.version}@${v.lastWriteAt}`;
-
-const CONFLICT_NOTICE = "Changed elsewhere — showing the newer version; tap again.";
 
 /** What a rewrite of the note's properties came to: written, refused by the change, or stopped with a sentence. */
 type Rewritten<R> = { written: true } | { refused: R; version: string } | { text: string; version: string };
@@ -162,6 +161,7 @@ function keepCentred(article: HTMLElement, target: HTMLElement): () => void {
  * the same note, it is that note's live preview: the editor's text as it stands, the caret's block kept in view.
  */
 export default function NoteView({ path, panel = false, dim = false, clickToWrite = false }: { path: string; panel?: boolean; dim?: boolean; clickToWrite?: boolean }) {
+  const { t } = useTranslation();
   const note = useNote(path);
   // The note's Python lives as long as the note is open here, in any mode (python preview spec §5.1).
   useNotePython(path);
@@ -647,19 +647,19 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
       if (!(await editorSettled(path))) return { text: UNSAVED, version: before?.version ?? "" };
       // The text as it is now, not as the tap saw it; none left, it went or changed under the tap.
       const latest = queryClient.getQueryData<typeof note.data>(["note", path]);
-      if (!latest) return { text: CHANGED_ELSEWHERE, version: "" };
+      if (!latest) return { text: t("note.propertyHint.changedElsewhere"), version: "" };
       const changed = change(latest.content);
       if ("refused" in changed) return { refused: changed.refused, version: latest.version };
       try {
         const result = await saveAsync({ content: changed.content, version: latest.version });
-        if ("conflict" in result) return { text: CHANGED_ELSEWHERE, version: result.conflict.version };
+        if ("conflict" in result) return { text: t("note.propertyHint.changedElsewhere"), version: result.conflict.version };
         void afterEntryWrite(queryClient, vaultOf(path), path);
         return { written: true };
       } catch (err) {
         return { text: errorFor(err), version: latest.version };
       }
     },
-    [path, queryClient, saveAsync, errorFor],
+    [path, queryClient, saveAsync, errorFor, t],
   );
 
   // Blocks below the title that look like frontmatter, and what the last tap on Move to properties came to: for the
@@ -721,11 +721,11 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
     async (next: string): Promise<string | null> => {
       const opened = editingQuery?.content;
       const done = await rewrite((content): { content: string } | { refused: string } =>
-        content === opened ? { content: next } : { refused: "The note changed since you opened this; cancel, and open Edit query again." },
+        content === opened ? { content: next } : { refused: t("note.view.queryChanged") },
       );
       return "written" in done ? null : "text" in done ? done.text : done.refused;
     },
-    [rewrite, editingQuery],
+    [rewrite, editingQuery, t],
   );
   // A query view's chart, saved from its block (ADR 0063): only the view's `chart` key changes, on the note as it is now.
   const saveChart = useCallback(
@@ -734,13 +734,13 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
         try {
           return { content: editBaseBlock(content, block, (yaml) => withViewChart(yaml, view, chart)) };
         } catch (e) {
-          if (e instanceof BaseYamlError) return { refused: "This query's YAML can't be changed here; change it in Write mode." };
+          if (e instanceof BaseYamlError) return { refused: t("note.view.queryYaml") };
           throw e;
         }
       });
       return "written" in done ? null : "text" in done ? done.text : done.refused;
     },
-    [rewrite],
+    [rewrite, t],
   );
   // A value that doesn't fit its type, written as what it already means (spec 5.8, T4): only that node changes.
   const fixValue = useCallback(
@@ -749,13 +749,13 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
         try {
           return { content: editFrontmatter(content, (yaml) => setIn(yaml, [key], value)) };
         } catch (e) {
-          if (e instanceof BaseYamlError) return { refused: "The properties at the top can't be changed here; change them in Write mode." };
+          if (e instanceof BaseYamlError) return { refused: t("note.view.propertiesYaml") };
           throw e;
         }
       });
       return "written" in done ? null : "text" in done ? done.text : done.refused;
     },
-    [rewrite],
+    [rewrite, t],
   );
   const ruleNotice = useCallback(
     (line: number) => {
@@ -805,7 +805,7 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
         </>
       );
     }
-    return <div className="flex-1 px-[22px] pt-[22px]">{note.isError && <p className="text-text-body">{noteError}</p>}</div>;
+    return <div className="flex-1 px-[1.375rem] pt-[1.375rem]">{note.isError && <p className="text-text-body">{noteError}</p>}</div>;
   }
 
   // Files dropped on the note go into its folder, by way of the upload sheet (which asks before sending).
@@ -830,8 +830,8 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
   const sameWrite = (w: { version: string; lastWriteAt: string } | null | undefined) =>
     !!change && !!w && w.version === change.version && Date.parse(w.lastWriteAt) === Date.parse(change.lastWriteAt);
   const offerRefresh = !!newer && (!autoRefresh || refreshFailed === versionKey(newer));
-  const refreshButton = newer && <BarButton onClick={() => void refresh(newer, false)}>Refresh</BarButton>;
-  const failedText = newer && refreshFailed === versionKey(newer) && <span className="block text-text">Couldn't load the new version. Try again.</span>;
+  const refreshButton = newer && <BarButton onClick={() => void refresh(newer, false)}>{t("note.view.refresh")}</BarButton>;
+  const failedText = newer && refreshFailed === versionKey(newer) && <span className="block text-text">{t("note.view.refreshFailed")}</span>;
   const bannerHasIt = sameWrite(newer);
 
   // The board's own note is mostly its frontmatter (and, below `maintain`, refused for writing): the board is what is wanted.
@@ -841,9 +841,9 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
   return (
     <>
       {boardOfNote && (
-        <nav aria-label="Board" className="flex min-h-11 flex-none items-center border-b border-line bg-surface px-4 text-sm">
+        <nav aria-label={t("note.view.board")} className="flex min-h-11 flex-none items-center border-b border-line bg-surface px-4 text-sm">
           <Link to={boardUrl(boardOfNote)} className="font-medium text-accent-text underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent">
-            Open the board
+            {t("note.view.openBoard")}
           </Link>
         </nav>
       )}
@@ -869,12 +869,12 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
         // Taken automatically: the banner already names the agent whose write it was.
         updatedBy &&
         !(note.data && sameWrite(note.data)) && (
-          <p role="status" aria-label="Updated" className="flex min-h-11 flex-none items-center border-b border-line bg-surface px-4 text-[13px] text-muted">
+          <p role="status" aria-label={t("note.view.updated")} className="flex min-h-11 flex-none items-center border-b border-line bg-surface px-4 text-[0.8125rem] text-muted">
             {"writer" in updatedBy
-              ? `Updated by ${updatedBy.writer} ${ago(updatedBy.at)}`
+              ? t("note.view.updatedBy", { writer: updatedBy.writer, when: ago(updatedBy.at) })
               : "device" in updatedBy
-                ? `Updated: you changed this note in Obsidian (${updatedBy.device})`
-                : "Updated: you changed this note elsewhere"}
+                ? t("note.view.updatedDevice", { device: updatedBy.device })
+                : t("note.view.updatedSelf")}
           </p>
         )
       )}
@@ -886,21 +886,21 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
         onMouseDown={mode === "read" ? pressed : undefined}
         onClick={clickToWrite ? writeHere : undefined}
         onDoubleClick={mode === "read" ? writeAtDouble : undefined}
-        className={`min-h-0 flex-1 overflow-y-auto px-[22px] pt-[22px] pb-7 ${dropping ? "outline-2 -outline-offset-4 outline-dashed outline-accent" : ""}`}>
+        className={`min-h-0 flex-1 overflow-y-auto px-[1.375rem] pt-[1.375rem] pb-7 ${dropping ? "outline-2 -outline-offset-4 outline-dashed outline-accent" : ""}`}>
         {/* A note with its own H1 would show two titles; the page keeps exactly one. */}
         {/* Nor one made from the path of a missing note whose vault the list doesn't name (a hidden one's bookmark). */}
-        {!(note.data && startsWithH1(parts.body)) && !(unnamed && isNotFound(note.error)) && <h1 ref={fileTitle} tabIndex={-1} className={`text-[28px] leading-tight font-bold focus:outline-none ${dim ? "text-dim" : "text-text"}`}>{titleOf(path)}</h1>}
+        {!(note.data && startsWithH1(parts.body)) && !(unnamed && isNotFound(note.error)) && <h1 ref={fileTitle} tabIndex={-1} className={`text-[calc(var(--reader-size)*1.75)] leading-tight font-bold focus:outline-none ${dim ? "text-dim" : "text-text"}`}>{titleOf(path)}</h1>}
         {notice && (
           <p
             role={notice.kind === "error" ? "alert" : "status"}
             className="mt-3 rounded-[10px] border border-line bg-surface-2 px-3 py-2 text-sm text-text"
           >
             {notice.kind === "conflict"
-              ? CONFLICT_NOTICE
+              ? t("note.view.conflict")
               : notice.kind === "block"
-                ? `There is no block ^${notice.id} in this note.`
+                ? t("note.view.noBlockHere", { id: notice.id })
                 : notice.kind === "heading"
-                  ? `There is no heading ${notice.address} in this note.`
+                  ? t("note.view.noHeadingHere", { address: notice.address })
                   : notice.text}
           </p>
         )}
@@ -926,11 +926,11 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
               retry={content}
               onError={() => noteFailed(useSession.getState().user?.id ?? null, path)}
               fallback={
-                <div role="note" className="my-3 flex flex-col items-start gap-2.5 rounded-[10px] border border-line bg-surface px-3.5 py-3 text-[14px] text-muted">
-                  <p>This note couldn't be shown in Read mode. Its text is unchanged, and Write mode shows it.</p>
+                <div role="note" className="my-3 flex flex-col items-start gap-2.5 rounded-[10px] border border-line bg-surface px-3.5 py-3 text-[0.875rem] text-muted">
+                  <p>{t("note.view.renderFailed")}</p>
                   {writeOn && !preview && (
                     <button type="button" onClick={() => void useEditor.getState().setMode("write")} className={secondaryButtonClass}>
-                      Open in Write mode
+                      {t("note.view.openInWrite")}
                     </button>
                   )}
                 </div>
@@ -970,12 +970,12 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
       </div>
       {formula && (
         <PointMenu
-          label="Formula"
+          label={t("note.view.formula")}
           at={formula.at}
           onClose={() => setFormula(null)}
           items={[
-            { label: "Copy LaTeX", icon: Copy, onSelect: () => void copyLatex(formula.latex, formula.element) },
-            ...(readActions.onEdit && formula.offset !== null ? [{ label: "Edit formula", icon: Pencil, onSelect: () => readActions.onEdit!(formula.offset!, formula.at.top) }] : []),
+            { label: t("note.view.copyLatex"), icon: Copy, onSelect: () => void copyLatex(formula.latex, formula.element) },
+            ...(readActions.onEdit && formula.offset !== null ? [{ label: t("note.format.edit.formula"), icon: Pencil, onSelect: () => readActions.onEdit!(formula.offset!, formula.at.top) }] : []),
           ]}
         />
       )}
@@ -1039,13 +1039,14 @@ export function Properties({
   /** Keys left out of the box: a query note's `type` and `params`, which its indicator shows (queries spec G1). */
   hide?: ReadonlySet<string>;
 }) {
+  const { t } = useTranslation();
   const yaml = useMemo(() => without(written, hide), [written, hide]);
   const props = useMemo(() => parseProperties(yaml), [yaml]);
   const [open, setOpen] = useStoredOpen();
   const port = useVaultPropertiesPort();
   const { properties, refusal: typeRefusal } = port.use(vault);
   const byName = useMemo(() => new Map([...(properties?.values() ?? [])].map((p) => [foldCase(p.name), p])), [properties]);
-  const misfits = useMemo(() => (properties ? misfitsOf(yaml, declaredTypes(properties)) : new Map()), [properties, yaml]);
+  const misfits = useMemo(() => (properties ? misfitsOf(yaml, declaredTypes(properties)) : new Map<string, Misfit>()), [properties, yaml]);
   const [menu, setMenu] = useState<string | null>(null);
   const [fixSaid, setFixSaid] = useState<{ key: string; text: string } | null>(null);
   const menuId = useId();
@@ -1055,9 +1056,10 @@ export function Properties({
   if (!props) {
     return (
       <pre
-        aria-label="Properties"
+        aria-label={t("note.properties.label")}
+        data-properties
         {...tint}
-        className="mb-4 overflow-x-auto rounded-[10px] border border-line bg-surface px-3.5 py-2.5 font-mono text-[12.5px] leading-[1.6] whitespace-pre-wrap text-muted"
+        className="mb-4 overflow-x-auto rounded-[10px] border border-line bg-surface px-3.5 py-2.5 font-mono text-[0.78125rem] leading-[1.6] whitespace-pre-wrap text-muted"
       >
         {yaml}
       </pre>
@@ -1070,10 +1072,10 @@ export function Properties({
       type="button"
       aria-expanded={shown}
       onClick={() => setOpen(!open)}
-      className="mb-2 flex min-h-12 items-center gap-1.5 rounded-[8px] px-1 text-[13px] text-muted focus-visible:outline-2 focus-visible:outline-accent"
+      className="mb-2 flex min-h-12 items-center gap-1.5 rounded-[8px] px-1 text-[0.8125rem] text-muted focus-visible:outline-2 focus-visible:outline-accent"
     >
       <ChevronRight aria-hidden size={14} className={shown ? "rotate-90" : ""} />
-      Properties · {props.length}
+      {t("note.properties.count", { count: props.length })}
     </button>
   );
   if (!shown) return disclosure;
@@ -1081,9 +1083,10 @@ export function Properties({
     <>
       {disclosure}
       <dl
-        aria-label="Properties"
+        aria-label={t("note.properties.label")}
+        data-properties
         {...tint}
-        className={`${onAdd ? "mb-1" : "mb-4"} grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-[10px] border border-line bg-surface px-3.5 py-2.5 text-[14px] leading-[1.5]`}
+        className={`${onAdd ? "mb-1" : "mb-4"} grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-[10px] border border-line bg-surface px-3.5 py-2.5 text-[0.875rem] leading-[1.5]`}
       >
         {props.map(({ key, value }, i) => {
           const type = typed(key);
@@ -1091,12 +1094,12 @@ export function Properties({
           const menuOpen = type !== undefined && menu === key;
           return (
           <div key={`${i}${key}`} className="contents">
-            <dt className="truncate font-mono text-[12px] leading-[21px] text-muted">
+            <dt className="truncate font-mono text-[0.75rem] leading-[1.3125rem] text-muted">
               {type ? (
                 <button
                   type="button"
                   ref={(el) => void (el ? nameButtons.current.set(key, el) : nameButtons.current.delete(key))}
-                  aria-label={`Type of ${key}`}
+                  aria-label={t("note.properties.typeOf", { key })}
                   aria-expanded={menuOpen}
                   aria-controls={menuOpen ? `${menuId}-${i}` : undefined}
                   onClick={() => setMenu(menuOpen ? null : key)}
@@ -1110,22 +1113,22 @@ export function Properties({
             </dt>
             <dd className="min-w-0 break-words text-text-body">
               {key === "tags" && frontmatterTags(value).length > 0 ? (
-                <ul aria-label="Tags" className="flex flex-wrap gap-1">
-                  {frontmatterTags(value).map((t, j) => (
+                <ul aria-label={t("note.properties.tags")} className="flex flex-wrap gap-1">
+                  {frontmatterTags(value).map((tag, j) => (
                     <li key={j} className="flex">
-                      <TagChip tag={t} still={still} />
+                      <TagChip tag={tag} still={still} />
                     </li>
                   ))}
                 </ul>
               ) : key === "not-related" && onSuggestAgain && (Array.isArray(value) || value) ? (
-                <ul aria-label="Not related" className="flex flex-wrap gap-1">
+                <ul aria-label={t("note.properties.notRelated")} className="flex flex-wrap gap-1">
                   {(Array.isArray(value) ? value : [value]).map((v, j) => (
-                    <li key={j} className="flex items-center gap-0.5 rounded-full bg-surface-2 pl-2 text-[13px] text-text-body">
+                    <li key={j} className="flex items-center gap-0.5 rounded-full bg-surface-2 pl-2 text-[0.8125rem] text-text-body">
                       {v}
                       <button
                         type="button"
-                        aria-label={`Suggest ${entryTitle(v)} again`}
-                        title="Suggest again"
+                        aria-label={t("note.properties.suggestTitleAgain", { title: entryTitle(v) })}
+                        title={t("note.properties.suggestAgain")}
                         onClick={() => onSuggestAgain(v)}
                         className="flex h-6 w-6 items-center justify-center rounded-full text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
                       >
@@ -1137,7 +1140,7 @@ export function Properties({
               ) : Array.isArray(value) ? (
                 <ul className="flex flex-wrap gap-1">
                   {value.map((v, j) => (
-                    <li key={j} className="rounded-full bg-surface-2 px-2 text-[13px] text-text-body">
+                    <li key={j} className="rounded-full bg-surface-2 px-2 text-[0.8125rem] text-text-body">
                       {v}
                     </li>
                   ))}
@@ -1146,12 +1149,13 @@ export function Properties({
                 value || <span className="text-dim">—</span>
               )}
               {type && uiTypeOf(type) === "semantic" && (
-                <span className="ml-2 rounded-full border border-line px-2 text-[11.5px] text-muted">meaning</span>
+                <span className="ml-2 rounded-full border border-line px-2 text-[0.71875rem] text-muted">{t("note.properties.meaning")}</span>
               )}
               {misfit && (
-                <span className="flex flex-wrap items-center gap-x-2 text-[12.5px] text-warning">
+                <span className="flex flex-wrap items-center gap-x-2 text-[0.78125rem] text-warning">
                   <span>
-                    <span aria-hidden>⚠ </span>Not {withArticle(misfit.type)}. The vault reads {key} as {withArticle(misfit.type)}.
+                    <span aria-hidden>⚠ </span>
+                    {t("note.properties.misfit", { key, type: t(`note.properties.types.${misfit.type}`) })}
                   </span>
                   {misfit.fix !== null && onFix && (
                     <button
@@ -1162,13 +1166,13 @@ export function Properties({
                       }}
                       className="font-bold text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
                     >
-                      Read as {withArticle(misfit.type)}
+                      {t("note.properties.readAs", { type: t(`note.properties.types.${misfit.type}`) })}
                     </button>
                   )}
                 </span>
               )}
               {fixSaid?.key === key && (
-                <span role="alert" className="block text-[12.5px] text-warning">
+                <span role="alert" className="block text-[0.78125rem] text-warning">
                   {fixSaid.text}
                 </span>
               )}
@@ -1195,9 +1199,9 @@ export function Properties({
         <button
           type="button"
           onClick={onAdd}
-          className="mb-3 flex min-h-12 items-center gap-1.5 rounded-[8px] px-1 text-[13px] text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
+          className="mb-3 flex min-h-12 items-center gap-1.5 rounded-[8px] px-1 text-[0.8125rem] text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
         >
-          <span aria-hidden>+</span> Add property
+          <span aria-hidden>+</span> {t("note.addProperty.title")}
         </button>
       )}
     </>
@@ -1241,6 +1245,7 @@ export function useTrashNote() {
  * back), naming the notes whose links to it then lead nowhere.
  */
 export function DeleteNoteDialog({ path, open = true, onClose }: { path: string; open?: boolean; onClose(): void }) {
+  const { t } = useTranslation();
   const backlinks = useBacklinks(path);
   const { trash, remove } = useTrashNote();
   const dialog = useDialog<HTMLDivElement>(onClose);
@@ -1265,25 +1270,25 @@ export function DeleteNoteDialog({ path, open = true, onClose }: { path: string;
 
   return (
     <div className="absolute inset-0 z-30 flex items-end justify-center bg-black/55 p-3 sm:items-center">
-      <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="delete-note-title" className="k-sheet flex w-full max-w-md flex-col gap-3 rounded-[16px] border border-line bg-surface p-[18px]">
-        <h2 id="delete-note-title" className="text-[20px] font-bold text-text">
-          Move {titleOf(path)} to trash?
+      <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="delete-note-title" className="k-sheet flex w-full max-w-md flex-col gap-3 rounded-[16px] border border-line bg-surface p-[1.125rem]">
+        <h2 id="delete-note-title" className="text-[1.25rem] font-bold text-text">
+          {t("note.delete.title", { title: titleOf(path) })}
         </h2>
-        {own && published && <p className="text-text-body">It is published: moving it to the trash withdraws the link, and restoring it doesn't publish it again.</p>}
+        {own && published && <p className="text-text-body">{t("note.delete.published")}</p>}
         {backlinks.isPending ? (
-          <p className="text-sm text-muted">Looking for notes that link here …</p>
+          <p className="text-sm text-muted">{t("note.delete.looking")}</p>
         ) : backlinks.isError ? (
-          <p className="text-sm text-muted">Couldn't check which notes link here.</p>
+          <p className="text-sm text-muted">{t("note.delete.lookFailed")}</p>
         ) : sources.length === 0 ? (
-          <p className="text-sm text-muted">No other note links here.</p>
+          <p className="text-sm text-muted">{t("note.delete.noLinks")}</p>
         ) : (
           <div>
-            <p className="text-sm text-text-body">{sources.length === 1 ? "This note links here; its link will lead nowhere:" : "These notes link here; their links will lead nowhere:"}</p>
+            <p className="text-sm text-text-body">{t("note.delete.linksHere", { count: sources.length })}</p>
             <ul className="mt-1.5 flex max-h-40 flex-col gap-1 overflow-y-auto">
               {sources.map((s) => (
                 <li key={s} className="flex items-baseline gap-2 text-text">
                   <span className="truncate">{titleOf(s)}</span>
-                  <span className="truncate font-mono text-[11px] text-dim">{crumbOf(s)}</span>
+                  <span className="truncate font-mono text-[0.6875rem] text-dim">{crumbOf(s)}</span>
                 </li>
               ))}
             </ul>
@@ -1291,7 +1296,7 @@ export function DeleteNoteDialog({ path, open = true, onClose }: { path: string;
         )}
         {unsaved && (
           <p role="alert" className="rounded-[10px] border border-line bg-surface-2 px-3 py-2 text-sm text-text">
-            The other pane's text couldn't be saved, so {titleOf(path)} wasn't deleted.
+            {t("note.delete.unsaved", { title: titleOf(path) })}
           </p>
         )}
         {remove.isError && (
@@ -1301,7 +1306,7 @@ export function DeleteNoteDialog({ path, open = true, onClose }: { path: string;
         )}
         <div className="mt-1 flex gap-2.5">
           <button type="button" data-autofocus onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button
             type="button"
@@ -1309,7 +1314,7 @@ export function DeleteNoteDialog({ path, open = true, onClose }: { path: string;
             onClick={() => void confirm()}
             className={`${dangerButtonClass} flex-1`}
           >
-            Move to trash
+            {t("note.delete.confirm")}
           </button>
         </div>
       </div>

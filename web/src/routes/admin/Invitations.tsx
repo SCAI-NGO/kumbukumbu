@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Adapted from chatsundere (apps/admin-client/src/routes/invitations/index.tsx)
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api, call } from "../../api/client";
 import { errorText } from "../../api/error-text";
 import type { components } from "../../api/schema";
@@ -10,37 +12,42 @@ import { FormError, primaryButtonClass, secondaryButtonClass } from "../../compo
 import type { DataItem } from "../../components/list/items";
 import ListView from "../../components/list/ListView";
 import { useDialog } from "../../hooks/useDialog";
+import { formatLocale } from "../../i18n/i18n";
+import { date } from "../dates";
 import { useIsAdmin } from "./AdminOnly";
 import InvitationReveal from "./InvitationReveal";
 import NewInvitationDialog from "./NewInvitationDialog";
 
 type Invitation = components["schemas"]["AdminInvitationView"];
 
-const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
-const date = (iso: string) => day.format(new Date(iso));
 const DAY = 24 * 60 * 60 * 1000;
 
-function expiresIn(iso: string) {
+function expiresIn(iso: string, t: TFunction) {
   const days = Math.ceil((new Date(iso).getTime() - Date.now()) / DAY);
-  return days <= 1 ? "expires within a day" : `expires in ${days} days`;
+  return days <= 1 ? t("admin.invitations.withinADay") : t("admin.invitations.expiresIn", { count: days, n: days.toLocaleString(formatLocale()) });
 }
 
 /** What became of it, in one line: when it expires, or when and by whom it was used. */
-function metaOf(i: Invitation, username: (id: string) => string | undefined) {
-  if (i.state === "open") return `${expiresIn(i.expiresAt)} · created ${date(i.createdAt)}`;
+function metaOf(i: Invitation, username: (id: string) => string | undefined, t: TFunction) {
+  if (i.state === "open") return t("admin.invitations.open", { expires: expiresIn(i.expiresAt, t), date: date(i.createdAt) });
   if (i.state === "used") {
     const by = i.usedBy && username(i.usedBy);
-    return `used ${date(i.usedAt ?? i.createdAt)}${by ? ` by @${by}` : ""}`;
+    return by ? t("admin.invitations.usedBy", { date: date(i.usedAt ?? i.createdAt), by }) : t("admin.invitations.used", { date: date(i.usedAt ?? i.createdAt) });
   }
-  if (i.state === "revoked") return `revoked ${date(i.revokedAt ?? i.createdAt)}`;
-  return `expired ${date(i.expiresAt)}`;
+  if (i.state === "revoked") return t("admin.invitations.revoked", { date: date(i.revokedAt ?? i.createdAt) });
+  return t("admin.invitations.expired", { date: date(i.expiresAt) });
 }
 
 /** "2 used · 1 expired": what the collapsed history holds. */
-function historyOf(archived: DataItem[]) {
+function historyOf(archived: DataItem[], t: TFunction) {
   const counts = new Map<string, number>();
   for (const i of archived) counts.set(i.sortKeys!.state as string, (counts.get(i.sortKeys!.state as string) ?? 0) + 1);
-  return ["used", "expired", "revoked"].flatMap((s) => (counts.get(s) ? [`${counts.get(s)} ${s}`] : [])).join(" · ");
+  return (["used", "expired", "revoked"] as const)
+    .flatMap((s) => {
+      const count = counts.get(s);
+      return count ? [t(`admin.invitations.count.${s}`, { count, n: count.toLocaleString(formatLocale()) })] : [];
+    })
+    .join(" · ");
 }
 
 /**
@@ -48,6 +55,7 @@ function historyOf(archived: DataItem[]) {
  * expire; the used, expired and revoked ones collapsed at the end. The note is the title, the role a badge.
  */
 export default function Invitations() {
+  const { t } = useTranslation();
   const isAdmin = useIsAdmin() === true;
   const invitations = useQuery({ queryKey: ["admin", "invitations"], queryFn: () => call(api.GET("/api/admin/invitations")), enabled: isAdmin });
   // Who used one: the users' own list, which the Users page shares.
@@ -65,12 +73,12 @@ export default function Invitations() {
   const items: DataItem[] = (invitations.data ?? []).map((i) => ({
     id: i.id,
     icon: Ticket,
-    title: i.note || (i.role === "admin" ? "Admin invitation" : "User invitation"),
-    meta: metaOf(i, username),
-    status: { label: i.role === "admin" ? "Admin" : "User", tone: "neutral" },
+    title: i.note || (i.role === "admin" ? t("admin.invitations.adminInvitation") : t("admin.invitations.userInvitation")),
+    meta: metaOf(i, username, t),
+    status: { label: i.role === "admin" ? t("admin.roles.admin") : t("admin.roles.user"), tone: "neutral" },
     archived: i.state !== "open",
     sortKeys: { state: i.state },
-    actions: i.state === "open" ? [{ label: "Revoke…", icon: Ban, danger: true, onSelect: () => setRevoking(i) }] : undefined,
+    actions: i.state === "open" ? [{ label: t("admin.invitations.revoke"), icon: Ban, danger: true, onSelect: () => setRevoking(i) }] : undefined,
   }));
 
   return (
@@ -78,14 +86,14 @@ export default function Invitations() {
       {invitations.isError && <FormError>{errorText(invitations.error)}</FormError>}
       {invitations.data && (
         <ListView
-          title="Invitations"
-          things="invitations"
+          title={t("admin.invitations.title")}
+          things={t("admin.invitations.things")}
           items={items}
-          empty="The invitations you make appear here, until they are used or expire."
-          history={historyOf}
+          empty={t("admin.invitations.empty")}
+          history={(archived) => historyOf(archived, t)}
           action={
             <button type="button" onClick={() => setCreating(true)} className={secondaryButtonClass}>
-              New invitation…
+              {t("admin.invitations.new")}
             </button>
           }
         />
@@ -107,6 +115,7 @@ export default function Invitations() {
 
 /** "Revoke this invitation?": Escape cancels. The link stops working at once. */
 function RevokeDialog({ invitation, onClose }: { invitation: Invitation; onClose(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const queryClient = useQueryClient();
   const dialog = useDialog<HTMLDivElement>(onClose);
@@ -128,16 +137,16 @@ function RevokeDialog({ invitation, onClose }: { invitation: Invitation; onClose
         className="flex w-full max-w-sm flex-col gap-4 rounded-[14px] border border-line bg-surface-2 p-5"
       >
         <h2 id={`${id}-title`} className="text-lg font-bold text-text">
-          Revoke this invitation?
+          {t("admin.invitations.revokeTitle")}
         </h2>
-        <p className="text-text-body">The link stops working at once. This can't be undone.</p>
+        <p className="text-text-body">{t("admin.invitations.revokeText")}</p>
         {revoke.isError && <FormError>{errorText(revoke.error)}</FormError>}
         <div className="flex gap-3">
           <button type="button" data-autofocus onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button type="button" disabled={revoke.isPending} onClick={() => revoke.mutate()} className={`${primaryButtonClass} flex-1`}>
-            Revoke
+            {t("admin.invitations.revokeConfirm")}
           </button>
         </div>
       </div>

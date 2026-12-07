@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { useTranslation } from "react-i18next";
 import { archiveNoticeable, freeSentence, fullSentence, percentUsed, storageText, useAccountStorage, useStorageLimited } from "../api/storage";
 
 /** From this share of her limit on, the owner is told (WebDAV design §3.10). */
@@ -12,6 +13,7 @@ const WARN_FROM = 90;
  * applies, since counting reads every document of her vaults, and at most once a minute.
  */
 export default function StorageNotice() {
+  const { t } = useTranslation();
   const limited = useStorageLimited();
   const storage = useAccountStorage({ enabled: limited === true, staleTime: 60_000, refetchOnWindowFocus: false });
   const percent = storage.data ? percentUsed(storage.data) : null;
@@ -21,7 +23,7 @@ export default function StorageNotice() {
     <p role="status" className="mx-3 mb-2 rounded-[10px] border border-line bg-surface-2 px-3 py-2 text-sm text-text">
       {percent >= 100
         ? fullSentence(Number(storage.data.limit), archive)
-        : `Your storage is ${percent} % full: ${storageText(Number(storage.data.used))} of ${storageText(Number(storage.data.limit))}. ${freeSentence(archive)}`}
+        : `${t("shell.storageNotice.nearlyFull", { percent, used: storageText(Number(storage.data.used)), limit: storageText(Number(storage.data.limit)) })} ${freeSentence(archive)}`}
     </p>
   );
 }

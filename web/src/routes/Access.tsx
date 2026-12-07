@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { api, call } from "../api/client";
 import Connections, { isOver as connectionIsOver } from "./Connections";
@@ -12,11 +13,7 @@ import KeyReveal from "./KeyReveal";
 import Keys from "./Keys";
 import NewAccessDialog, { type AccessKind, type Created } from "./NewAccessDialog";
 
-const tabs = [
-  { id: "keys", label: "API keys" },
-  { id: "apps", label: "Apps" },
-  { id: "dav", label: "WebDAV" },
-] as const;
+const tabs = [{ id: "keys" }, { id: "apps" }, { id: "dav" }] as const;
 
 type Tab = (typeof tabs)[number]["id"];
 
@@ -63,6 +60,7 @@ function Reveal({ created, onDone }: { created: Created; onDone(): void }) {
  * location whose state names a vault (`agentAccess`) opens the new-access dialog for it.
  */
 export default function Access() {
+  const { t } = useTranslation();
   const { tab } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -82,7 +80,7 @@ export default function Access() {
     navigate({ pathname, search, hash }, { replace: true, state: null });
   }, [forVault, pathname, search, hash, navigate]);
 
-  const index = tabs.findIndex((t) => t.id === tab);
+  const index = tabs.findIndex((item) => item.id === tab);
   if (index < 0) return <Navigate to="/settings/access/keys" replace state={location.state} />;
   const current = tabs[index];
 
@@ -108,28 +106,28 @@ export default function Access() {
     <>
       {!alone && (
         <>
-          <p className="text-text-body">Everything that opens your vaults without you signing in: agents, apps and drives.</p>
-          <div role="tablist" aria-label="Access" onKeyDown={onKeyDown} className="flex gap-1 rounded-[12px] border border-line p-1">
-            {tabs.map((t) => (
+          <p className="text-text-body">{t("routes.access.lead")}</p>
+          <div role="tablist" aria-label={t("routes.access.label")} onKeyDown={onKeyDown} className="flex gap-1 rounded-[12px] border border-line p-1">
+            {tabs.map((tab) => (
               <Link
-                key={t.id}
+                key={tab.id}
                 ref={(el) => {
-                  refs.current[t.id] = el;
+                  refs.current[tab.id] = el;
                 }}
-                to={`/settings/access/${t.id}`}
+                to={`/settings/access/${tab.id}`}
                 replace
                 role="tab"
-                id={`access-tab-${t.id}`}
-                aria-selected={t.id === current.id}
-                aria-controls={t.id === current.id ? "access-panel" : undefined}
-                tabIndex={t.id === current.id ? 0 : -1}
-                className={tabClass(t.id === current.id)}
+                id={`access-tab-${tab.id}`}
+                aria-selected={tab.id === current.id}
+                aria-controls={tab.id === current.id ? "access-panel" : undefined}
+                tabIndex={tab.id === current.id ? 0 : -1}
+                className={tabClass(tab.id === current.id)}
               >
-                {t.label}
-                {counts[t.id] !== undefined && (
+                {t(`routes.access.tabs.${tab.id}`)}
+                {counts[tab.id] !== undefined && (
                   <>
                     {" "}
-                    <span className="text-muted">{counts[t.id]}</span>
+                    <span className="text-muted">{counts[tab.id]}</span>
                   </>
                 )}
               </Link>

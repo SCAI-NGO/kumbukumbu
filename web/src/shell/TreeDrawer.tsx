@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Archive, CalendarClock, ChevronRight, CircleHelp, Clock, CircleUserRound, Ellipsis, EyeOff, Folder, LogOut, Settings, SquareTerminal, Table2 } from "lucide-react";
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import { Archive, CalendarClock, CalendarDays, ChevronRight, CircleHelp, Clock, CircleUserRound, Ellipsis, EyeOff, Folder, LogOut, Plus, Settings, SquareKanban, SquareTerminal, Table2 } from "lucide-react";
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { Link, useMatch, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
+import { useBoardAction } from "../api/board";
 import { api } from "../api/client";
 import { errorText } from "../api/error-text";
 import { atLeast, fileKindOfEntry, findFolder, mayChange, ownerLabel, useLevel, useTree, useVaults, type Level, type TreeFolder, type VaultView } from "../api/notes";
@@ -11,6 +13,7 @@ import { usePublications, usePublishEnabled } from "../api/publications";
 import { storageText } from "../api/storage";
 import { entry, type Place } from "../commands/registry";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
+import { formatLocale, i18n } from "../i18n/i18n";
 import { isBaseFile, useQueryList } from "../queries/queryList";
 import { fileKindIcon } from "../components/fileKindIcon";
 import { FormError } from "../components/form";
@@ -21,7 +24,7 @@ import { lockEverywhere, NEEDS_CONNECTION, uploaded, useOffline, useOfflineMode 
 import SignOutDialog from "../offline/SignOutDialog";
 import { PENDING_NOTICE, signOutOffline } from "../offline/unlock";
 import { topDialog, useDialog } from "../hooks/useDialog";
-import { sidebarStep, useSidebarWidth } from "../hooks/useSidebarWidth";
+import { sidebarPane, usePaneWidth } from "../hooks/usePaneWidth";
 import { useTruncated } from "../hooks/useTruncated";
 import DiscreetPill, { DiscreetFrame, useRevealed } from "../discreet/DiscreetPill";
 import PinDialog from "../discreet/PinDialog";
@@ -53,7 +56,9 @@ import FlagIcon from "../flags/FlagIcon";
 import VaultSwitcher from "./VaultSwitcher";
 import { forgetLastNote } from "./lastNote";
 import { useKeepOffline } from "../offline/keepOffline";
+import ResizeHandle from "./ResizeHandle";
 import { useVaultMenu, type VaultSheet } from "./vaultMenu";
+import { templatesFolder } from "../note/templates";
 
 const PublishDialog = lazy(() => import("./PublishDialog"));
 
@@ -79,13 +84,8 @@ export function rows(folder: TreeFolder, expanded: Record<string, boolean>, dept
   ];
 }
 
-const rowParts = "flex min-w-0 flex-1 items-center gap-2 rounded-[8px] pr-2.5 text-left text-[15px] focus-visible:outline-2 focus-visible:outline-accent";
+const rowParts = "flex min-w-0 flex-1 items-center gap-2 rounded-[8px] pr-2.5 text-left text-[0.9375rem] focus-visible:outline-2 focus-visible:outline-accent";
 const rowClass = `${rowParts} min-h-11`;
-// The name of a folder that opens a view sits beside its own chevron button, 48 px like it. The button starts as an
-// ordinary folder row does (6 px, the chevron, 8 px, the folder icon: 46 px) and the name 6 px after its 48, so both
-// line up with the other folders'; selected, the two read as one row.
-const viewToggleClass = "flex size-12 flex-none items-center gap-2 rounded-l-[8px] pl-1.5 focus-visible:outline-2 focus-visible:outline-accent";
-const viewRowClass = `${rowParts.replace("rounded-[8px]", "rounded-r-[8px]")} min-h-12 pl-1.5`;
 const menuButtonClass = "flex size-11 items-center justify-center rounded-[8px] text-muted focus-visible:outline-2 focus-visible:outline-accent";
 
 /**
@@ -114,7 +114,7 @@ const entriesOf = (publishing: Publishing | null, path: string, note: boolean): 
     : [];
 
 /** The row's mark of a note, file or folder marked unpublishable itself. */
-const UnpublishableMark = () => <EyeOff size={14} role="img" aria-label="Unpublishable" className="flex-none text-dim" />;
+const UnpublishableMark = () => <EyeOff size={14} role="img" aria-label={i18n.t("shell.publishing.unpublishable")} className="flex-none text-dim" />;
 
 type FolderActions = {
   onNewNote(folder: string): void;
@@ -161,10 +161,11 @@ function folderItems(folder: TreeFolder, { onNewNote, onNewFolder, onMove, onTra
 }
 
 function FolderMenu({ folder, ...actions }: FolderActions & { folder: TreeFolder }) {
+  const { t } = useTranslation();
   const items = folderItems(folder, actions);
   if (items.length === 0) return null;
   return (
-    <Menu label={`Actions for ${folder.name}`} items={items} placement="below" className={menuButtonClass}>
+    <Menu label={t("shell.treeTools.actionsFor", { vault: folder.name })} items={items} placement="below" className={menuButtonClass}>
       <Ellipsis size={18} aria-hidden />
     </Menu>
   );
@@ -173,9 +174,8 @@ function FolderMenu({ folder, ...actions }: FolderActions & { folder: TreeFolder
 /**
  * A folder's entry; the selected one (just made, or found by its name) is marked, and the first time it is shown
  * after that, scrolled to and focused: once only, not again each time it is shown anew (its parent opened again).
- *
- * With `view` (the vault's Calendar and Board folders, spec §2.3.2), a tap on the name opens that view and the chevron
- * is a button of its own that opens and closes the folder.
+ * A `special` one (a folder the app itself uses: the vault's Calendar, Board, Templates) has its icon and name in the
+ * accent's text colour, without the background that marks the selected one.
  */
 function FolderButton({
   folder,
@@ -183,7 +183,7 @@ function FolderButton({
   open,
   selected,
   unpublishable,
-  view,
+  special = false,
   onToggle,
 }: {
   folder: TreeFolder;
@@ -191,9 +191,10 @@ function FolderButton({
   open: boolean;
   selected: boolean;
   unpublishable: boolean;
-  view?: { label: string; open(): void };
+  special?: boolean;
   onToggle(): void;
 }) {
+  const { t } = useTranslation();
   const { ref, ...truncated } = useTruncated<HTMLSpanElement>(folder.name);
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -204,49 +205,7 @@ function FolderButton({
     const top = topDialog();
     if (!top || top.contains(button.current)) button.current?.focus();
   }, [selected]);
-  const described = useId();
   const chevron = <ChevronRight size={14} aria-hidden className={`flex-none text-dim transition-transform ${open ? "rotate-90" : ""}`} />;
-  if (view) {
-    return (
-      <>
-        <button
-          type="button"
-          aria-label={`${open ? "Hide" : "Show"} the folder ${folder.name}`}
-          aria-expanded={open}
-          onClick={onToggle}
-          className={`${viewToggleClass} ${selected ? "bg-accent/15 text-accent-text" : "text-text-body"}`}
-        >
-          {chevron}
-          <Folder size={18} strokeWidth={1.8} aria-hidden className="flex-none" />
-        </button>
-        <button
-          ref={button}
-          type="button"
-          data-tree-row
-          aria-label={view.label}
-          // The name says what the tap does; the mark and the count, which it hides, are its description, each as plain
-          // text of its own.
-          aria-describedby={unpublishable ? `${described}-mark ${described}-count` : `${described}-count`}
-          aria-current={selected ? "true" : undefined}
-          onClick={view.open}
-          {...truncated}
-          className={`${viewRowClass} font-medium ${selected ? "bg-accent/15 text-accent-text" : "text-text-body"}`}
-        >
-          <span ref={ref} className="min-w-0 flex-1 truncate">{folder.name}</span>
-          {unpublishable && (
-            <span id={`${described}-mark`} className="flex-none text-dim">
-              <EyeOff size={14} aria-hidden />
-              <span className="sr-only">Unpublishable</span>
-            </span>
-          )}
-          <span id={`${described}-count`} className="flex-none font-mono text-[11px] text-dim">
-            <span aria-hidden>{count}</span>
-            <span className="sr-only">{count === 1 ? "1 item" : `${count} items`}</span>
-          </span>
-        </button>
-      </>
-    );
-  }
   return (
     <button
       ref={button}
@@ -256,15 +215,16 @@ function FolderButton({
       aria-current={selected ? "true" : undefined}
       onClick={onToggle}
       {...truncated}
-      className={`${rowClass} pl-1.5 font-medium ${selected ? "bg-accent/15 text-accent-text" : "text-text-body"}`}
+      data-special={special || undefined}
+      className={`${rowClass} pl-1.5 font-medium ${selected ? "bg-accent/15 text-accent-text" : special ? "text-accent-text" : "text-text-body"}`}
     >
       {chevron}
       <Folder size={18} strokeWidth={1.8} aria-hidden className="flex-none" />
       <span ref={ref} className="min-w-0 flex-1 truncate">{folder.name}</span>
       {unpublishable && <UnpublishableMark />}
-      <span className="flex-none font-mono text-[11px] text-dim">
+      <span className="flex-none font-mono text-[0.6875rem] text-dim">
         {count}
-        <span className="sr-only">{count === 1 ? " item" : " items"}</span>
+        <span className="sr-only">{` ${t("shell.treeDrawer.itemsWord", { count })}`}</span>
       </span>
     </button>
   );
@@ -281,7 +241,7 @@ export type OnFlag = (path: string, flag?: FlagName | null) => void;
  * Move to trash, without asking and with Undo (UX package spec §0.5); a published note asks first, as the trash can't
  * give its link back, and so has the ellipsis (§0.3).
  */
-export const trashItem = (asks: boolean, onSelect: () => void, place: Place): MenuItem => entry("file.trash", onSelect, { in: place, ...(asks ? { label: "Move to trash…" } : {}) });
+export const trashItem = (asks: boolean, onSelect: () => void, place: Place): MenuItem => entry("file.trash", onSelect, { in: place, ...(asks ? { label: i18n.t("shell.treeDrawer.trashAsks") } : {}) });
 
 /** What a file row's "Delete" opens: a note's dialog, or an attachment's at the version the tree shows. */
 export type DeleteSubject = { kind: "note"; path: string } | { kind: "attachment"; path: string; version: string };
@@ -323,6 +283,7 @@ function FileMenu({
   onOpenBeside?: (path: string) => void;
   onGraph?: (path: string) => void;
 }) {
+  const { t } = useTranslation();
   const note = row.fileKind === "note";
   const { path, version } = row;
   const changes = mayChange(level, path);
@@ -348,7 +309,7 @@ function FileMenu({
         : [{ ...trashItem(false, () => version && onDelete({ kind: "attachment", path, version }), "tree"), disabled: !version, needsConnection: true }]),
   ];
   return (
-    <Menu label={`Actions for ${titleOf(path)}`} items={items} placement="below" className={menuButtonClass} onOpen={() => setAsked(true)}>
+    <Menu label={t("shell.treeTools.actionsFor", { vault: titleOf(path) })} items={items} placement="below" className={menuButtonClass} onOpen={() => setAsked(true)}>
       <Ellipsis size={18} aria-hidden />
     </Menu>
   );
@@ -362,6 +323,7 @@ const otherPaneId = "tree-other-pane";
  * (`other`) with an outline only, described as such.
  */
 function NoteButton({ path, fileKind, flag, current, other = false, query = false, unpublishable, onOpen }: { path: string; fileKind: FileKind; flag?: string | null; current: boolean; other?: boolean; query?: boolean; unpublishable: boolean; onOpen(): void }) {
+  const { t } = useTranslation();
   const { ref, ...truncated } = useTruncated<HTMLSpanElement>(path);
   // A query note or `.base` file has a small table for its icon (5.7, Q3).
   const Icon = query ? Table2 : fileKindIcon[fileKind];
@@ -375,9 +337,9 @@ function NoteButton({ path, fileKind, flag, current, other = false, query = fals
       onClick={onOpen}
       data-file-kind={fileKind}
       data-query={query || undefined}
-      aria-label={query ? `${titleOf(path)} (query)` : undefined}
+      aria-label={query ? t("shell.treeDrawer.query", { title: titleOf(path) }) : undefined}
       {...truncated}
-      className={`${rowClass} pl-[22px] ${current ? "bg-accent/15 text-accent-text" : quiet ? "text-text-body outline-1 -outline-offset-1 outline-accent/60" : "text-text-body"}`}
+      className={`${rowClass} pl-[1.375rem] ${current ? "bg-accent/15 text-accent-text" : quiet ? "text-text-body outline-1 -outline-offset-1 outline-accent/60" : "text-text-body"}`}
     >
       <Icon size={18} strokeWidth={1.8} aria-hidden className="flex-none" />
       <span ref={ref} className="min-w-0 flex-1 truncate">{titleOf(path)}</span>
@@ -389,66 +351,47 @@ function NoteButton({ path, fileKind, flag, current, other = false, query = fals
 
 /** The archive's entry at the bottom of the tree, dimmed: what it holds is put away, yet it takes space. */
 function ArchiveEntry({ files, bytes, onOpen }: { files: number; bytes: number; onOpen(): void }) {
+  const { t } = useTranslation();
   return (
-    <button type="button" data-tree-row onClick={onOpen} className={`${rowClass} mt-1 w-full pl-[22px] text-muted`}>
+    <button type="button" data-tree-row onClick={onOpen} className={`${rowClass} mt-1 w-full pl-[1.375rem] text-muted`}>
       <Archive size={18} strokeWidth={1.8} aria-hidden className="flex-none text-dim" />
       <span className="min-w-0 flex-1 truncate">
-        Archive · {files === 1 ? "1 item" : `${files} items`} · {storageText(bytes)}
+        {t("shell.treeDrawer.archive", { count: files, n: files.toLocaleString(formatLocale()), size: storageText(bytes) })}
       </span>
     </button>
   );
 }
 
 /**
- * The drag handle on the sidebar's right edge (from `md` widths on: the drawer's `md:`, and the docked sidebar). A
- * separator that is focusable is a window splitter (ARIA): arrows resize, Home and End jump to the limits, a double
- * click resets.
+ * One of the vault's views above the tree (views in the editor area spec): a row with its icon on the left, set apart
+ * from the notes by its weight, and marked while its view is shown. Offline it stays, dimmed, with the reason as its
+ * title: the views need a connection.
  */
-function ResizeHandle({ sidebar, onDragging }: { sidebar: ReturnType<typeof useSidebarWidth>; onDragging(dragging: boolean): void }) {
-  const { width, min, max, set, store, reset } = sidebar;
-  const [drag, setDrag] = useState<{ x: number; width: number } | null>(null);
-
-  const end = () => {
-    if (!drag) return;
-    setDrag(null);
-    onDragging(false);
-    store();
-  };
-  const onKeyDown = (e: KeyboardEvent) => {
-    const next = { ArrowLeft: width - sidebarStep, ArrowRight: width + sidebarStep, Home: min, End: max }[e.key];
-    if (next === undefined) return;
-    e.preventDefault();
-    set(next);
-  };
-  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    e.preventDefault(); // no text selection from the press
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-    setDrag({ x: e.clientX, width });
-    onDragging(true);
-  };
-
+function ViewEntry({ icon: Icon, label, current, offline, disabled = false, badge, onOpen }: { icon: typeof Plus; label: string; current: boolean; offline: boolean; disabled?: boolean; badge?: { count: number; overdue: boolean }; onOpen(): void }) {
+  const badgeId = useId();
+  const counted = !!badge && badge.count > 0;
   return (
-    <div
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="Resize the sidebar"
-      aria-valuenow={width}
-      aria-valuemin={min}
-      aria-valuemax={max}
-      tabIndex={0}
-      onKeyDown={onKeyDown}
-      onPointerDown={onPointerDown}
-      onPointerMove={(e) => drag && set(drag.width + e.clientX - drag.x, false)}
-      onPointerUp={end}
-      onPointerCancel={end}
-      onDoubleClick={reset}
-      className={`absolute inset-y-0 -right-1 z-10 hidden w-2 cursor-col-resize touch-none select-none transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none md:block ${drag ? "bg-accent/40" : ""}`}
-    />
+    <button
+      type="button"
+      data-tree-row
+      // The name says what it opens; the badge is its description.
+      aria-label={label}
+      aria-describedby={counted ? badgeId : undefined}
+      aria-current={current ? "page" : undefined}
+      disabled={offline || disabled}
+      title={offline ? NEEDS_CONNECTION : undefined}
+      onClick={onOpen}
+      className={`${rowClass} w-full pl-[1.375rem] font-medium disabled:opacity-40 ${current ? "bg-accent/15 text-accent-text" : "text-text-body"}`}
+    >
+      <Icon size={18} strokeWidth={1.8} aria-hidden className="flex-none" />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {counted && <Badge id={badgeId} count={badge.count} overdue={badge.overdue} />}
+    </button>
   );
 }
 
 function AccountRow() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   // The drawer's state outlives the page: left open, it would be open again on the way back to the notes.
   const close = () => useEditor.getState().setOverlay("none");
@@ -509,51 +452,51 @@ function AccountRow() {
   // to its tab in Me, not a home of its own; Recent changes under it, as both span every vault (UX package spec §7);
   // a divider, then Me and Settings; what is used least sits in the row at the bottom, without a heading.
   return (
-    <nav aria-label="Account" className="flex flex-col">
+    <nav aria-label={t("shell.account.label")} className="flex flex-col">
       <Link to="/me/whats-on" {...reach} className={link}>
         <CalendarClock size={16} aria-hidden className="text-muted" />
-        <span className="flex-1">What's on</span>
+        <span className="flex-1">{t("shell.account.whatsOn")}</span>
         <Badge count={badge.count} overdue={badge.overdue} />
       </Link>
       <Link to="/recent" {...reach} className={link}>
         <Clock size={16} aria-hidden className="text-muted" />
-        Recent changes
+        {t("shell.account.recent")}
       </Link>
       <Link to="/me/whats-on" {...reach} className={`${link} mt-1 border-t border-line`}>
         <CircleUserRound size={16} aria-hidden className="text-muted" />
-        Me …
+        {t("shell.account.me")}
       </Link>
       <Link to={offline ? "/settings/this-device/overview" : "/settings/appearance"} onClick={close} className={link}>
         <Settings size={16} aria-hidden className="text-muted" />
-        Settings …
+        {t("shell.account.settings")}
       </Link>
-      <div role="group" aria-label="Help, console and sign-out" className="mt-1 flex items-center border-t border-line pt-1">
+      <div role="group" aria-label={t("shell.account.group")} className="mt-1 flex items-center border-t border-line pt-1">
         {/* The keyboard's shortcuts for now; a manual later. It needs no connection. */}
-        <Link to="/shortcuts" onClick={close} title={`Keyboard shortcuts (${labelOf("shortcuts")})`} className={link}>
+        <Link to="/shortcuts" onClick={close} title={t("shell.account.shortcutsTitle", { keys: labelOf("shortcuts") })} className={link}>
           <CircleHelp size={16} aria-hidden className="text-muted" />
-          Help
+          {t("shell.account.help")}
         </Link>
-        <Link to="/console" {...reach} {...(offline ? {} : { title: `Console (${labelOf("console")})` })} className={link}>
+        <Link to="/console" {...reach} {...(offline ? {} : { title: t("shell.account.consoleTitle", { keys: labelOf("console") }) })} className={link}>
           <SquareTerminal size={16} aria-hidden className="text-muted" />
-          Console
+          {t("shell.account.console")}
         </Link>
         <button type="button" onClick={() => void signOut()} className={`${link} ml-auto`}>
           <LogOut size={16} aria-hidden className="text-muted" />
-          Sign out
+          {t("shell.account.signOut")}
         </button>
       </div>
       {failed && (
         <p role="alert" className="w-full px-2 pb-1 text-sm text-text">
-          Couldn't sign out. Try again.
+          {t("shell.account.signOutFailed")}
         </p>
       )}
       {waitingAsk !== null && <SignOutDialog waiting={waitingAsk} onStay={() => setWaitingAsk(null)} onSignOut={(remove) => void signOut(true, remove ? "remove" : "keep")} />}
       {asking && (
         <LeaveDialog
           id="sign-out-unsaved"
-          title="Sign out with unsaved changes?"
-          text="The open note has changes that aren't saved. Signing out now loses them."
-          leaveLabel="Sign out anyway"
+          title={t("shell.account.unsavedTitle")}
+          text={t("shell.account.unsavedText")}
+          leaveLabel={t("shell.account.signOutAnyway")}
           onStay={() => setAsking(false)}
           onLeave={() => void signOut(true)}
         />
@@ -564,14 +507,15 @@ function AccountRow() {
 
 /** What the drawer adds around the tree below the desktop breakpoint: a modal dialog with a focus trap, and the scrim. */
 function DrawerFrame({ style, className, children, after }: { style: CSSProperties; className: string; children: ReactNode; after: ReactNode }) {
+  const { t } = useTranslation();
   const close = () => useEditor.getState().setOverlay("none");
   const dialog = useDialog<HTMLDivElement>(close);
   return (
     <div className="absolute inset-0 z-20 flex">
-      <div ref={dialog} role="dialog" aria-modal="true" aria-label="File tree" data-drawer style={style} className={`k-drawer w-[318px] max-w-[85%] md:w-(--sidebar-width) md:max-w-none ${className}`}>
+      <div ref={dialog} role="dialog" aria-modal="true" aria-label={t("shell.treeDrawer.fileTree")} data-drawer style={style} className={`k-drawer w-[19.875rem] max-w-[85%] md:w-(--sidebar-width) md:max-w-none ${className}`}>
         {children}
       </div>
-      <button type="button" aria-label="Close file tree" onClick={close} className="flex-1 bg-black/55" />
+      <button type="button" aria-label={t("shell.treeDrawer.closeFileTree")} onClick={close} className="flex-1 bg-black/55" />
       {after}
     </div>
   );
@@ -600,6 +544,7 @@ export default function TreeDrawer(props: {
   onGraph?: (path: string) => void;
 }) {
   const { docked = false, hidden = false, onNewNote, onNewFolder, onNewVault, onMove, onDelete, onVaultSheet, onDate, onFlag, onGraph } = props;
+  const { t } = useTranslation();
   // Picked: docked beside the editor, the tree isn't rendered again for every key typed (`live`).
   const { activeVault, currentPath, expandedFolders, selectedFolder, toggleFolder, setOverlay } = useEditor(
     useShallow(({ activeVault, currentPath, expandedFolders, selectedFolder, toggleFolder, setOverlay }) => ({ activeVault, currentPath, expandedFolders, selectedFolder, toggleFolder, setOverlay })),
@@ -618,7 +563,7 @@ export default function TreeDrawer(props: {
   const navigate = useNavigate();
   const vaults = useVaults();
   const [askingPin, setAskingPin] = useState(false);
-  const sidebar = useSidebarWidth();
+  const sidebar = usePaneWidth(sidebarPane);
   const [resizing, setResizing] = useState(false);
   const active = vaults.data?.find((v) => v.name === activeVault);
   const keepOffline = useKeepOffline(active?.id);
@@ -632,7 +577,7 @@ export default function TreeDrawer(props: {
   const published = publications.data?.publications.map((p) => p.path);
   const marking = useMarking(published);
   // Said here, not over the note: the drawer covers that on a phone.
-  const copied = useCopied("mx-[18px] mb-2.5");
+  const copied = useCopied("mx-[1.125rem] mb-2.5");
   const removeDate = useRemoveFromCalendar(copied.say);
   const switchTask = useTaskSwitch(copied.say);
   // Counted once per tree, not once per row: what makes a bare name unique for Copy link.
@@ -721,22 +666,18 @@ export default function TreeDrawer(props: {
     keepOffline,
   };
   const hasBoard = !!(activeVault && tree.data && findFolder(tree.data.root, `/${activeVault}/Board`)?.notes.some((n) => n.name === "Board.md"));
-  // The board is a page of its own: the drawer, left open, would be open again on the way back to the notes.
-  const openBoard = (vault: string) => {
-    setOverlay("none");
-    navigate(boardUrl(vault));
+  // The folders the app itself uses, at the vault's top: they stand out a little from the person's own.
+  const special = new Set(activeVault ? [`/${activeVault}/Calendar`, templatesFolder(activeVault), ...(hasBoard ? [`/${activeVault}/Board`] : [])] : []);
+  // The views open in the editor area, as a note does: the drawer closes over them on a phone.
+  const openView = (to: string) => {
+    if (!docked) setOverlay("none");
+    navigate(to);
   };
-  const openCalendar = (vault: string) => {
-    setOverlay("none");
-    navigate(calendarUrl(vault));
-  };
-  // The vault's own Calendar and Board folders open their views; any other folder of that name is a folder.
-  const folderView = (row: Extract<Row, { kind: "folder" }>, vault: string) => {
-    if (row.depth !== 0) return undefined;
-    if (row.folder.path === `/${vault}/Calendar`) return { label: "Calendar, open the calendar", open: () => openCalendar(vault) };
-    if (row.folder.path === `/${vault}/Board` && hasBoard) return { label: "Board, open the board", open: () => openBoard(vault) };
-    return undefined;
-  };
+  const createBoard = useBoardAction(activeVault ?? "");
+  // Which of this vault's views the shell shows: its entry is marked, and the open note's row is not.
+  const calendarShown = useMatch("/calendar/:vault")?.params.vault === activeVault;
+  const boardShown = useMatch("/board/:vault")?.params.vault === activeVault;
+  const viewShown = calendarShown || boardShown;
   const openHistory = () => {
     if (!activeVault) return;
     setOverlay("none");
@@ -778,19 +719,23 @@ export default function TreeDrawer(props: {
   // `data-autofocus` is for the drawer, a dialog that takes the focus in; the docked sidebar is a landmark beside the note.
   const panel = (
     <>
-      <div className="flex flex-none items-start gap-2 px-[18px] pt-[18px] pb-2.5">
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-mono text-[11px] tracking-[0.08em] text-dim uppercase">{active?.owner != null ? `Shared by ${ownerLabel(active)}` : "Vault"}</p>
-          <h2 tabIndex={-1} data-autofocus={docked ? undefined : true} className="mt-0.5 truncate text-[22px] font-bold text-text focus:outline-none">{activeVault ?? "No vault yet"}</h2>
-        </div>
+      <div className="flex flex-none flex-col gap-2 px-3 pt-3 pb-2">
+        {revealed && <DiscreetPill />}
+        <VaultSwitcher
+          sharedBy={active?.owner != null ? ownerLabel(active) : undefined}
+          autoFocus={!docked}
+          onNewVault={onNewVault}
+          onRename={vaultMenu.openMember}
+          onMoreVaults={() => setAskingPin(true)}
+        />
       </div>
       {vaultMenu.error != null && (
-        <div className="flex-none px-[18px] pb-2.5">
-          <FormError>{errorText(vaultMenu.error)}</FormError>
+        <div className="flex-none px-[1.125rem] pb-2.5">
+          <FormError>{typeof vaultMenu.error === "string" ? vaultMenu.error : errorText(vaultMenu.error)}</FormError>
         </div>
       )}
       {marking.error && (
-        <div className="flex-none px-[18px] pb-2.5">
+        <div className="flex-none px-[1.125rem] pb-2.5">
           <FormError>{errorText(marking.error)}</FormError>
         </div>
       )}
@@ -804,8 +749,6 @@ export default function TreeDrawer(props: {
           onReveal={currentPath && vaultOf(currentPath) === activeVault ? () => reveal(currentPath) : null}
           onCollapse={() => useEditor.getState().collapseFolders()}
           onHistory={openHistory}
-          calendar={{ open: () => openCalendar(activeVault), share }}
-          board={hasBoard ? () => openBoard(activeVault) : null}
           menu={vaultMenu.items}
           flags={flagsInUse}
           search={search}
@@ -820,8 +763,36 @@ export default function TreeDrawer(props: {
         {tree.isError && <p className="px-2.5 text-sm text-muted">{errorText(tree.error)}</p>}
         {otherPath && (
           <span id={otherPaneId} hidden>
-            Open in the other pane
+            {t("shell.treeDrawer.otherPane")}
           </span>
+        )}
+        {tree.data && activeVault && !notKept && !finding && (
+          <div className="mb-1 flex flex-col border-b border-line pb-1">
+            <ViewEntry
+              icon={CalendarDays}
+              label={t("commands.vault.calendar")}
+              current={calendarShown}
+              offline={offline}
+              badge={share}
+              onOpen={() => openView(calendarUrl(activeVault))}
+            />
+            {hasBoard ? (
+              <ViewEntry icon={SquareKanban} label={t("commands.vault.board")} current={boardShown} offline={offline} onOpen={() => openView(boardUrl(activeVault))} />
+            ) : (
+              atLeast(level, "maintain") && (
+                <ViewEntry
+                  icon={Plus}
+                  label={t("board.page.create")}
+                  current={false}
+                  offline={offline}
+                  disabled={createBoard.isPending}
+                  onOpen={() =>
+                    createBoard.mutate({ kind: "create" }, { onSuccess: () => openView(boardUrl(activeVault)), onError: (error) => copied.say(errorText(error)) })
+                  }
+                />
+              )
+            )}
+          </div>
         )}
         {shownRoot && !notKept && (
           <ul>
@@ -840,7 +811,7 @@ export default function TreeDrawer(props: {
                       open={row.open}
                       selected={row.folder.path === selectedFolder}
                       unpublishable={!!marks?.includes(row.folder.path)}
-                      view={activeVault ? folderView(row, activeVault) : undefined}
+                      special={special.has(row.folder.path)}
                       onToggle={() => toggle(row.folder.path)}
                     />
                     <FolderMenu folder={row.folder} {...folderActions} />
@@ -851,7 +822,7 @@ export default function TreeDrawer(props: {
                       path={row.path}
                       fileKind={row.fileKind}
                       flag={row.flag}
-                      current={row.path === currentPath}
+                      current={row.path === currentPath && !viewShown}
                       other={row.path === otherPath}
                       query={isBaseFile(row.path) || queryPaths.has(row.path)}
                       unpublishable={!!marks?.includes(row.path)}
@@ -865,11 +836,11 @@ export default function TreeDrawer(props: {
           </ul>
         )}
         {tree.data && !notKept && !found && tree.data.root.folders.length + tree.data.root.notes.length === 0 && (
-          <p className="px-2.5 py-2 text-sm text-muted">{atLeast(level, "write") ? "No notes yet. Make the first with + New note above." : "No notes yet."}</p>
+          <p className="px-2.5 py-2 text-sm text-muted">{t(atLeast(level, "write") ? "shell.treeDrawer.emptyWrite" : "shell.treeDrawer.empty")}</p>
         )}
         {!!tree.data?.damaged && !notKept && (
           <p className="px-2.5 py-2 text-sm text-muted">
-            {tree.data.damaged === 1 ? "1 note doesn't open, so it isn't shown." : `${tree.data.damaged} notes don't open, so they aren't shown.`}
+            {t("shell.treeDrawer.damaged", { count: tree.data.damaged, n: tree.data.damaged.toLocaleString(formatLocale()) })}
           </p>
         )}
         {tree.data?.archive && activeVault && !notKept && !found && (
@@ -878,13 +849,11 @@ export default function TreeDrawer(props: {
       </div>
 
       <div className="flex flex-none flex-col gap-2.5 border-t border-line px-3 pt-3 pb-[max(20px,env(safe-area-inset-bottom))]">
-        {revealed && <DiscreetPill />}
-        <VaultSwitcher onNewVault={onNewVault} onRename={vaultMenu.openMember} onMoreVaults={() => setAskingPin(true)} />
         <AccountRow />
       </div>
       {revealed && <DiscreetFrame />}
       {/* Last in the tab order: the tree and its controls come first. */}
-      <ResizeHandle sidebar={sidebar} onDragging={setResizing} />
+      <ResizeHandle pane={sidebar} edge="right" label={t("shell.treeDrawer.resize")} onDragging={setResizing} />
     </>
   );
   // Outside the sidebar's box, which would otherwise hold them: they cover the whole shell, docked or not.
@@ -932,7 +901,7 @@ export default function TreeDrawer(props: {
   }
   return (
     <>
-      <aside id={sidebarId} aria-label="File tree" hidden={hidden} style={style} className={`w-(--sidebar-width) flex-none ${className}`}>
+      <aside id={sidebarId} aria-label={t("shell.treeDrawer.fileTree")} hidden={hidden} style={style} className={`w-(--sidebar-width) flex-none ${className}`}>
         {panel}
       </aside>
       {dialogs}

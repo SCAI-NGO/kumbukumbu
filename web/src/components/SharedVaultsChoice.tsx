@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useId, type ReactNode } from "react";
+import { Trans } from "react-i18next";
 
 /** What becomes of the deleted account's vaults that are shared with others (collab design §7.3); the values are the server's. */
 export type SharedVaultsChoice = "give-members-7-days" | "delete-now";
@@ -23,13 +24,12 @@ export default function SharedVaultsChoiceField({
   value: SharedVaultsChoice;
   onChange(value: SharedVaultsChoice): void;
 }) {
-  const one = count === 1;
   const name = useId();
-  const option = (choice: SharedVaultsChoice, title: string, text: string) => (
+  const option = (choice: SharedVaultsChoice, key: "giveMembers" | "deleteNow") => (
     <label className="flex items-start gap-2 text-text-body">
       <input type="radio" name={name} checked={value === choice} onChange={() => onChange(choice)} className="mt-1" />
       <span>
-        <b className="text-text">{title}</b>: {text}
+        <Trans i18nKey={`components.sharedVaults.${key}`} count={count} components={{ b: <b className="text-text" /> }} />
       </span>
     </label>
   );
@@ -37,16 +37,8 @@ export default function SharedVaultsChoiceField({
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-1 font-bold text-text">{legend}</legend>
       <div className="text-text-body">{intro}</div>
-      {option(
-        "give-members-7-days",
-        "Give members 7 days",
-        `${one ? "it" : "each"} stays read-only for its members for 7 days, so that they can export what they need, and is then deleted.`,
-      )}
-      {option(
-        "delete-now",
-        `Delete ${one ? "it" : "them"} for everyone now`,
-        `${one ? "it" : "each"} is deleted at once, and each member is told that the owner deleted it.`,
-      )}
+      {option("give-members-7-days", "giveMembers")}
+      {option("delete-now", "deleteNow")}
     </fieldset>
   );
 }

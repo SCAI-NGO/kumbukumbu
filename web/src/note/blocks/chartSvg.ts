@@ -2,6 +2,7 @@
 import { formatCell, parseFormat } from "./columnFormats";
 import type { Plot } from "./chartData";
 import type { YRange } from "./chartSettings";
+import { formatLocale, i18n } from "../../i18n/i18n";
 
 /**
  * A chart as an SVG document (chart preview spec §5): the same text is shown in the editor and exported, so it draws on
@@ -58,9 +59,9 @@ function tickLabel(v: number, entry: string, locale: string, digits: number) {
 
 const digitsOf = (ticks: number[]) => Math.max(0, ...ticks.map((t) => String(t).split(".")[1]?.length ?? 0));
 
-const typeName = { bar: "Bar chart", line: "Line chart", xy: "XY chart", pie: "Pie chart" };
+const typeName = (type: Plot["type"]) => i18n.t(`blocks.chart.typeNames.${type}`);
 
-const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+const list = (names: string[]) => new Intl.ListFormat(formatLocale(), { type: "conjunction" }).format(names);
 
 type Lines = Exclude<Plot, { type: "pie" }>;
 
@@ -77,12 +78,16 @@ function twoAxes(p: Lines) {
 
 /** The chart in one sentence, for its `<desc>` and for a screen reader. */
 export function describePlot(p: Plot): string {
-  if (p.empty) return `${typeName[p.type]} with nothing to draw: ${p.empty.reason}. ${p.empty.fix}`;
-  if (p.type === "pie") return p.series ? `${typeName.pie} of ${p.series.name} by ${p.x.name}, ${p.slices.length} slices.` : `${typeName.pie} without a series.`;
+  const count = (n: number) => ({ count: n, n: n.toLocaleString(formatLocale()) });
+  if (p.empty) return i18n.t("blocks.chart.describeEmpty", { type: typeName(p.type), reason: p.empty.reason, fix: p.empty.fix });
+  if (p.type === "pie")
+    return p.series
+      ? i18n.t("blocks.chart.describePie", { type: typeName("pie"), series: p.series.name, x: p.x.name, ...count(p.slices.length) })
+      : i18n.t("blocks.chart.describePieEmpty", { type: typeName("pie") });
   const names = list(p.series.map((s) => s.name));
-  const right = twoAxes(p).dual ? ` ${list(p.series.filter((s) => s.right).map((s) => s.name))} on the right axis.` : "";
-  if (p.type === "xy") return `${typeName.xy} of ${names} over ${p.x.name}, ${Math.max(0, ...p.series.map((s) => s.points.length))} points.${right}`;
-  return `${typeName[p.type]} of ${names} by ${p.x.name}, ${p.categories.length} categories.${right}`;
+  const right = twoAxes(p).dual ? ` ${i18n.t("blocks.chart.onRightAxis", { names: list(p.series.filter((s) => s.right).map((s) => s.name)) })}` : "";
+  if (p.type === "xy") return i18n.t("blocks.chart.describeXy", { type: typeName("xy"), names, x: p.x.name, ...count(Math.max(0, ...p.series.map((s) => s.points.length))) }) + right;
+  return i18n.t("blocks.chart.describe", { type: typeName(p.type), names, x: p.x.name, ...count(p.categories.length) }) + right;
 }
 
 function marker(shape: (typeof SHAPES)[number], x: number, y: number, colour: string, tip: string) {
@@ -108,7 +113,7 @@ export function renderChart(p: Plot, { width = 720, height = 420, locale }: Rend
   }
   const empty = p.type === "pie" ? p.slices.length === 0 : p.series.every((s) => ("values" in s ? s.values.every((v) => v === null) : s.points.length === 0));
   if (p.empty || empty) {
-    const { reason, fix } = p.empty ?? { reason: "No numbers to draw", fix: "" };
+    const { reason, fix } = p.empty ?? { reason: i18n.t("blocks.chart.noNumbers"), fix: "" };
     parts.push(text(width / 2, height / 2 - (fix ? 10 : 0), reason, ` data-empty="" text-anchor="middle" font-size="14" font-weight="600" fill="${INK.text}"`));
     if (fix) parts.push(text(width / 2, height / 2 + 14, fix, ` text-anchor="middle" font-size="13" fill="${INK.muted}"`));
   }
@@ -119,7 +124,7 @@ export function renderChart(p: Plot, { width = 720, height = 420, locale }: Rend
       let x = 16;
       for (const s of series) {
         parts.push(`<rect x="${x}" y="${top}" width="10" height="10" rx="2" fill="${s.colour}"/>`);
-        const label = s.right && twoAxes(p).dual ? `${s.name} (right axis)` : s.name;
+        const label = s.right && twoAxes(p).dual ? i18n.t("blocks.chart.rightAxisLegend", { name: s.name }) : s.name;
         parts.push(text(x + 14, top + 9, label, ` data-legend="" font-size="12" fill="${INK.text}"`));
         x += 14 + label.length * 7 + 18;
       }
@@ -129,7 +134,7 @@ export function renderChart(p: Plot, { width = 720, height = 420, locale }: Rend
   }
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" font-family="${esc(FONT)}">`,
-    `<title>${esc(p.title || typeName[p.type])}</title>`,
+    `<title>${esc(p.title || typeName(p.type))}</title>`,
     `<desc>${esc(describePlot(p))}</desc>`,
     `<rect width="${width}" height="${height}" fill="${INK.surface}"/>`,
     ...parts,

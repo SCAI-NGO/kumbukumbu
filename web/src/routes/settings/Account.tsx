@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { TFunction } from "i18next";
+import { useTranslation } from "react-i18next";
 import { DeleteAccountRow, ExportRow, ImportRow } from "./Data";
 import RouteTabs, { type RouteTab } from "./RouteTabs";
 import { DiscreetRow, DownloadsRow, PasskeysRow, PasswordRow, ReencryptRow, RecoveryRow, SessionsList } from "./Security";
@@ -7,10 +9,10 @@ import { DiscreetRow, DownloadsRow, PasskeysRow, PasswordRow, ReencryptRow, Reco
  * Security and Your data in one, the tabs named by purpose and every action a row (UX package spec §11.9). No password
  * field sits open on the page: the dialog of the action that needs it asks for it.
  */
-const tabs: readonly RouteTab[] = [
+const tabs = (t: TFunction): readonly RouteTab[] => [
   {
     id: "sign-in",
-    label: "Sign-in",
+    label: t("settings.account.signIn"),
     panel: () => (
       <>
         <PasswordRow />
@@ -21,7 +23,7 @@ const tabs: readonly RouteTab[] = [
   },
   {
     id: "keys",
-    label: "Keys",
+    label: t("settings.account.keys"),
     panel: () => (
       <>
         <RecoveryRow />
@@ -31,7 +33,7 @@ const tabs: readonly RouteTab[] = [
   },
   {
     id: "privacy",
-    label: "Privacy",
+    label: t("settings.account.privacy"),
     panel: () => (
       <>
         <DiscreetRow />
@@ -41,7 +43,7 @@ const tabs: readonly RouteTab[] = [
   },
   {
     id: "data",
-    label: "Data",
+    label: t("settings.account.data"),
     panel: () => (
       <>
         <ExportRow />
@@ -54,5 +56,6 @@ const tabs: readonly RouteTab[] = [
 
 /** Settings › Account: what is the person's own across the server, a tab each. */
 export default function Account() {
-  return <RouteTabs label="Account" base="/settings/account" tabs={tabs} />;
+  const { t } = useTranslation();
+  return <RouteTabs label={t("settings.tabs.account")} base="/settings/account" tabs={tabs(t)} />;
 }

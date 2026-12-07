@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { VaultView } from "../api/notes";
 import { HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
@@ -11,12 +12,6 @@ import SkillContents from "./SkillContents";
 
 /** What the server takes as `from`: the skill's folder, or `system:<name>` for a system skill. */
 export const sourceOf = (skill: SkillView) => skill.path ?? `system:${skill.name}`;
-
-/** The notice of Add to my skills (skills design §3.12): a copy, never updated by itself. */
-export const addNotice = "This adds a copy. For your safety it is never updated automatically; you'll be told when there's a newer version and can review it first.";
-
-/** Add to my skills, when the link's copy was updated after the dialog showed it. */
-export const changedNotice = "This skill was changed since it was shown; look at it again before adding.";
 
 type Props = { vaults: VaultView[] | undefined; onClose(): void } & (
   | { mode: "copy" | "move"; skill: SkillView }
@@ -34,6 +29,7 @@ type Props = { vaults: VaultView[] | undefined; onClose(): void } & (
 export default function TargetDialog(props: Props) {
   const { mode, vaults, onClose } = props;
   const skill = props.mode === "add" || props.mode === "install" ? null : props.skill;
+  const { t } = useTranslation();
   const id = useId();
   const queryClient = useQueryClient();
   const dialog = useDialog<HTMLDivElement>(onClose);
@@ -85,7 +81,7 @@ export default function TargetDialog(props: Props) {
   });
   const refused = run.isError && !(run.error instanceof HttpError && (run.error.type === "name-taken" || run.error.type === "skill-changed"));
 
-  const verb = mode === "copy" ? "Copy" : mode === "move" ? "Move" : mode === "install" ? "Install" : "Add";
+  const verb = t(`skills.target.${mode}`);
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-bg/80 p-4 sm:items-center">
       <div
@@ -96,24 +92,25 @@ export default function TargetDialog(props: Props) {
         className={`flex max-h-full w-full ${mode === "add" ? "max-w-xl" : "max-w-sm"} flex-col gap-4 overflow-y-auto rounded-[14px] border border-line bg-surface-2 p-5`}
       >
         <h2 id={`${id}-title`} className="text-lg font-bold break-words text-text">
-          {skill ? `${verb} ${skill.name} to…` : props.mode === "install" ? `Install ${props.name} to…` : "Add to my skills"}
+          {skill ? t(`skills.target.${mode}Title`, { name: skill.name }) : props.mode === "install" ? t("skills.target.installTitle", { name: props.name }) : t("skills.target.addTitle")}
         </h2>
         {mode === "add" && (
           <>
-            {changed && <p className="text-text">{changedNotice}</p>}
+            {/* The link's copy was updated after the dialog showed it. */}
+            {changed && <p className="text-text">{t("skills.target.changedNotice")}</p>}
             {preview.isError ? (
               // A code that is wrong or gone: the link page's own sentence, which the server's answer carries.
               <FormError>{errorText(preview.error)}</FormError>
             ) : !shown ? (
-              <p className="text-text-body">Loading…</p>
+              <p className="text-text-body">{t("common.loading")}</p>
             ) : (
               <>
                 <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-                  <dt className={labelClass}>Name</dt>
+                  <dt className={labelClass}>{t("skills.target.name")}</dt>
                   <dd className="font-mono text-sm break-all text-text">{shown.name}</dd>
                   {shown.description && (
                     <>
-                      <dt className={labelClass}>Description</dt>
+                      <dt className={labelClass}>{t("skills.target.description")}</dt>
                       <dd className="text-sm break-words text-text">{shown.description}</dd>
                     </>
                   )}
@@ -124,12 +121,12 @@ export default function TargetDialog(props: Props) {
           </>
         )}
         {!vaults ? (
-          <p className="text-text-body">Loading…</p>
+          <p className="text-text-body">{t("common.loading")}</p>
         ) : targets.length === 0 ? (
-          <p className="text-text-body">There is no {skill ? "other " : ""}vault you may write.</p>
+          <p className="text-text-body">{skill ? t("skills.target.noOtherVault") : t("skills.target.noVault")}</p>
         ) : (
           <fieldset className="flex flex-col gap-1">
-            <legend className={labelClass}>Vault</legend>
+            <legend className={labelClass}>{t("skills.target.vault")}</legend>
             {targets.map((v) => (
               <label key={v.name} className="flex min-h-11 items-center gap-2 text-text">
                 <input
@@ -149,9 +146,9 @@ export default function TargetDialog(props: Props) {
         )}
         {taken && (
           <div className="flex flex-col gap-1.5">
-            <p className="text-text-body">{to} has a skill of this name already. Choose another name.</p>
+            <p className="text-text-body">{t("skills.target.taken", { vault: to })}</p>
             <label htmlFor={`${id}-name`} className={labelClass}>
-              Name
+              {t("skills.target.name")}
             </label>
             <input
               id={`${id}-name`}
@@ -165,13 +162,14 @@ export default function TargetDialog(props: Props) {
           </div>
         )}
         {mode === "move" && skill && (
-          <p className="text-text-body">The skill leaves {skill.location === "system" ? "the system" : skill.location}; its files go to that vault's trash.</p>
+          <p className="text-text-body">{skill.location === "system" ? t("skills.target.leavesSystem") : t("skills.target.leaves", { vault: skill.location })}</p>
         )}
-        {mode === "add" && <p className="text-text-body">{addNotice}</p>}
+        {/* A copy, never updated by itself (skills design §3.12). */}
+        {mode === "add" && <p className="text-text-body">{t("skills.target.addNotice")}</p>}
         {refused && <FormError>{errorText(run.error)}</FormError>}
         <div className="flex gap-3">
           <button type="button" onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button
             type="button"

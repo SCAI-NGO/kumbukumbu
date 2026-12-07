@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { i18n } from "../../i18n/i18n";
 import { dateOf, parseFormat, rawNumber } from "./columnFormats";
 import type { ChartType, YRange } from "./chartSettings";
 import { setChart, setColumnChart, type Table } from "./tableModel";
@@ -50,14 +51,16 @@ function isDates(t: Table, c: number) {
   return cells.length > 0 && cells.every((v) => timeOf(v) !== null);
 }
 
-const quote = (name: string) => `“${name}”`;
-const noSeries: Empty = { reason: "No series chosen", fix: "Tick a column of numbers under Series." };
+const noSeries = (): Empty => ({ reason: i18n.t("blocks.chart.noSeries"), fix: i18n.t("blocks.chart.tickSeries") });
 
-/** Why series with these numbers draw nothing: none of them has a number. */
-function noNumbers(names: string[], what = "numbers"): Empty {
+/** Why series with these numbers draw nothing: none of them has a number (`positive`: above zero). */
+function noNumbers(names: string[], positive = false): Empty {
   return {
-    reason: names.length === 1 ? `${quote(names[0])} has no ${what}` : `None of the series has ${what}`,
-    fix: "Choose a column of numbers under Series, or write the numbers as 12.5.",
+    reason:
+      names.length === 1
+        ? i18n.t(positive ? "blocks.chart.noPositiveIn" : "blocks.chart.noNumbersIn", { name: names[0] })
+        : i18n.t(positive ? "blocks.chart.noPositiveAny" : "blocks.chart.noNumbersAny"),
+    fix: i18n.t("blocks.chart.chooseNumbers"),
   };
 }
 
@@ -69,7 +72,7 @@ export function plotOf(t: Table): Plot {
   const body = t.rows.slice(1);
   const name = (c: number) => t.rows[0].cells[c].trim();
   const xAt = t.columns.findIndex((c) => c.chart === "x");
-  const x: Axis = xAt < 0 ? { name: "Row", format: "" } : { name: name(xAt), format: t.columns[xAt].format };
+  const x: Axis = xAt < 0 ? { name: i18n.t("blocks.chart.row"), format: "" } : { name: name(xAt), format: t.columns[xAt].format };
   // A second value axis is a line's or a point's: bars measure from one zero, so two scales would make their lengths lie.
   const twoAxes = type === "line" || type === "xy";
   const y = { ...(t.chart!.y ? { y: t.chart!.y } : {}), ...(twoAxes && t.chart!.y2 ? { y2: t.chart!.y2 } : {}) };
@@ -110,24 +113,24 @@ export function plotOf(t: Table): Plot {
       })),
     };
     if (plot.series.some((s) => s.points.length)) return plot;
-    if (!series.length) return { ...plot, empty: noSeries };
+    if (!series.length) return { ...plot, empty: noSeries() };
     if (xAt >= 0 && !body.some((_, r) => xOf(r) !== null))
-      return { ...plot, empty: { reason: `X axis ${quote(x.name)} has no numbers or dates`, fix: "Write dates as 2026-11-29 or 29.11.2026, or choose another X axis." } };
+      return { ...plot, empty: { reason: i18n.t("blocks.chart.xEmpty", { name: x.name }), fix: i18n.t("blocks.chart.writeDates") } };
     if (!series.some((s) => numbers(s.column))) return { ...plot, empty: noNumbers(names) };
-    return { ...plot, empty: { reason: "No row has both an X value and a number", fix: `Fill in ${quote(x.name)} and a series in the same row.` } };
+    return { ...plot, empty: { reason: i18n.t("blocks.chart.noRow"), fix: i18n.t("blocks.chart.fillIn", { name: x.name }) } };
   }
   if (type === "pie") {
     const first = series[0];
-    if (!first) return { type, title, x, series: null, slices: [], empty: noSeries };
+    if (!first) return { type, title, x, series: null, slices: [], empty: noSeries() };
     const all = body.flatMap((row, r) => {
       const v = numberOf(row.cells[first.column]);
       return v !== null && v > 0 ? [{ label: label(r), value: v }] : [];
     });
     const kept = all.length > MAX_SLICES ? all.slice(0, MAX_SLICES - 1) : all;
-    if (kept.length < all.length) kept.push({ label: "Other", value: all.slice(MAX_SLICES - 1).reduce((n, s) => n + s.value, 0) });
+    if (kept.length < all.length) kept.push({ label: i18n.t("blocks.chart.other"), value: all.slice(MAX_SLICES - 1).reduce((n, s) => n + s.value, 0) });
     const rotation = t.chart!.rotation ? { rotation: t.chart!.rotation } : {};
     const pie: Plot = { type, title, x, series: { name: first.name, format: first.format }, slices: kept.map((s, i) => ({ ...s, colour: PALETTE[i] })), ...rotation };
-    return kept.length ? pie : { ...pie, empty: noNumbers([first.name], "numbers above zero") };
+    return kept.length ? pie : { ...pie, empty: noNumbers([first.name], true) };
   }
   const plot: Plot = {
     type,
@@ -138,7 +141,7 @@ export function plotOf(t: Table): Plot {
     series: series.map(({ column, ...s }) => ({ ...s, values: body.map((row) => numberOf(row.cells[column])) })),
   };
   if (plot.series.some((s) => s.values.some((v) => v !== null))) return plot;
-  return { ...plot, empty: series.length ? noNumbers(names) : noSeries };
+  return { ...plot, empty: series.length ? noNumbers(names) : noSeries() };
 }
 
 const numeric = (entry: string) => ["number", "currency", "percent"].includes(parseFormat(entry).kind);

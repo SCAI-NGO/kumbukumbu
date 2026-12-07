@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useId, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { useParams } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { sizeText, timeText } from "../components/Sheet";
@@ -9,21 +10,22 @@ import { secondaryButtonClass } from "../components/form";
 import type { Tone } from "../components/list/items";
 import { StatusPill } from "../components/list/ListRow";
 import { Chip } from "../flags/FlagChips";
+import { formatLocale } from "../i18n/i18n";
 import NeedsConnection from "../offline/NeedsConnection";
 import { useCloseWindow } from "../windows/context";
 import WindowFrame from "../windows/WindowFrame";
 import { periods, useFetchLog, type FetchEntry, type FetchSummary, type Period } from "./api";
 
-const periodText = (days: number) => (days === 1 ? "1 day" : `${days} days`);
-const lastText = (days: number) => (days === 1 ? "the last day" : `the last ${days} days`);
-
 // In the browser's time zone, as Who wrote what has its times: a log of up to 90 days names the day.
 const shortTime = (iso: string) =>
-  `${new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} ${new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+  `${new Date(iso).toLocaleDateString(formatLocale(), { day: "numeric", month: "short" })} ${new Date(iso).toLocaleTimeString(formatLocale(), { hour: "2-digit", minute: "2-digit" })}`;
 
-const th = "border-b border-line px-2 py-1.5 text-left font-mono text-[11px] font-normal tracking-[0.08em] whitespace-nowrap text-muted uppercase";
+const th = "border-b border-line px-2 py-1.5 text-left font-mono text-[0.6875rem] font-normal tracking-[0.08em] whitespace-nowrap text-muted uppercase";
 const td = "border-b border-line px-2 py-1.5 align-top";
-const caption = "pb-1 text-left text-[15px] font-bold text-text";
+const caption = "pb-1 text-left text-[0.9375rem] font-bold text-text";
+
+const summaryColumns = ["fetches", "person", "app", "source", "last"] as const;
+const entryColumns = ["time", "person", "app", "source", "status", "size", "target"] as const;
 
 /**
  * `/fetches/:vault`, a light window over the notes: the vault's fetch log as `curl log` gives it (named sources and curl
@@ -33,6 +35,7 @@ const caption = "pb-1 text-left text-[15px] font-bold text-text";
  * vault (audit 0.8.0, D3).
  */
 export default function FetchLogPage() {
+  const { t } = useTranslation();
   const { vault } = useParams();
   // Its address names a vault: it goes with the vault, which the location behind has already left.
   const gone = useGoneWithVaults(vault === undefined ? null : `/${vault}`);
@@ -43,7 +46,7 @@ export default function FetchLogPage() {
 
   if (gone) return <></>;
   return (
-    <WindowFrame kind="navigated" robust={false} title={vault === undefined ? "Fetch log, all vaults" : "Fetch log"} heading={vault}>
+    <WindowFrame kind="navigated" robust={false} title={vault === undefined ? t("fetches.titleAll") : t("fetches.title")} heading={vault}>
       <div className="px-3 py-3 lg:px-4">
         <FetchLog vault={vault ?? null} />
       </div>
@@ -53,6 +56,7 @@ export default function FetchLogPage() {
 
 /** The log itself, of a vault or (null) of every vault and none: the History hub's Fetch log tab is this too. */
 export function FetchLog({ vault }: { vault: string | null }) {
+  const { t } = useTranslation();
   const [days, setDays] = useState<Period>(7);
   const log = useFetchLog(vault, days);
   const labelId = useId();
@@ -61,20 +65,20 @@ export function FetchLog({ vault }: { vault: string | null }) {
   const names = useDiscreet((s) => s.names);
   const hidden = (path: string | null | undefined) => !!path && goneVault({ gone: goneSet, names }, vaultOf(path));
   return (
-    <NeedsConnection sentence="The fetch log needs a connection. It's back when you are.">
+    <NeedsConnection sentence={t("fetches.needsConnection")}>
       <div className="flex flex-col gap-5">
         {/* As chips, one chosen at a time (UX package spec §4). */}
         <div role="group" aria-labelledby={labelId} className="flex flex-wrap items-center gap-x-1">
           <span id={labelId} className="mr-2 font-mono text-xs tracking-[0.08em] text-muted uppercase">
-            Period
+            {t("fetches.period")}
           </span>
           {periods.map((p) => (
             <Chip key={p} pressed={days === p} onClick={() => setDays(p)}>
-              {periodText(p)}
+              {t("fetches.days", { count: p, n: p.toLocaleString(formatLocale()) })}
             </Chip>
           ))}
         </div>
-        {log.isPending && <p className="text-sm text-muted">Loading …</p>}
+        {log.isPending && <p className="text-sm text-muted">{t("fetches.loading")}</p>}
         {log.isError && <p className="text-text">{errorText(log.error)}</p>}
         {log.data && !log.isError && (
           <Log
@@ -103,17 +107,18 @@ function Log({
   older?: () => void;
   loading: boolean;
 }) {
-  if (entries.length === 0 && summary.length === 0) return <p className="text-text-body">No fetches in {lastText(days)}.</p>;
+  const { t } = useTranslation();
+  if (entries.length === 0 && summary.length === 0) return <p className="text-text-body">{t("fetches.none", { count: days, n: days.toLocaleString(formatLocale()) })}</p>;
   return (
     <>
       <Scroll>
         <table className="w-full border-separate border-spacing-0 text-sm text-text-body">
-          <caption className={caption}>Fetches by person, app and source</caption>
+          <caption className={caption}>{t("fetches.summaryCaption")}</caption>
           <thead>
             <tr>
-              {["Fetches", "Person", "App", "Source", "Last"].map((h) => (
+              {summaryColumns.map((h) => (
                 <th key={h} scope="col" className={th}>
-                  {h}
+                  {t(`fetches.columns.${h}`)}
                 </th>
               ))}
             </tr>
@@ -127,12 +132,12 @@ function Log({
       </Scroll>
       <Scroll>
         <table className="w-full border-separate border-spacing-0 text-sm text-text-body">
-          <caption className={caption}>Fetches, newest first</caption>
+          <caption className={caption}>{t("fetches.entriesCaption")}</caption>
           <thead>
             <tr>
-              {["Time", "Person", "App", "Source", "Status", "Size", "Target"].map((h) => (
+              {entryColumns.map((h) => (
                 <th key={h} scope="col" className={th}>
-                  {h}
+                  {t(`fetches.columns.${h}`)}
                 </th>
               ))}
             </tr>
@@ -146,7 +151,7 @@ function Log({
       </Scroll>
       {older && (
         <button type="button" onClick={older} disabled={loading} className={`${secondaryButtonClass} self-start`}>
-          Show older fetches
+          {t("fetches.older")}
         </button>
       )}
     </>
@@ -157,12 +162,13 @@ function Log({
 const Scroll = ({ children }: { children: ReactNode }) => <div className="overflow-x-auto">{children}</div>;
 
 function SummaryRow({ row }: { row: FetchSummary }) {
+  const { t } = useTranslation();
   return (
     <tr>
-      <td className={`${td} text-right tabular-nums`}>{Number(row.count)}</td>
+      <td className={`${td} text-right tabular-nums`}>{Number(row.count).toLocaleString(formatLocale())}</td>
       <td className={td}>{row.person}</td>
       <td className={td}>{row.app}</td>
-      <td className={`${td} font-mono break-all`}>{row.source ?? <span className="font-sans">URL given as it is</span>}</td>
+      <td className={`${td} font-mono break-all`}>{row.source ?? <span className="font-sans">{t("fetches.urlAsIs")}</span>}</td>
       <td className={td}>
         <When iso={row.last} />
       </td>
@@ -205,9 +211,12 @@ function When({ iso }: { iso: string }) {
 }
 
 /** An empty cell, read as "none" rather than "dash". */
-const None = () => (
-  <>
-    <span aria-hidden="true">—</span>
-    <span className="sr-only">none</span>
-  </>
-);
+function None() {
+  const { t } = useTranslation();
+  return (
+    <>
+      <span aria-hidden="true">—</span>
+      <span className="sr-only">{t("fetches.noneCell")}</span>
+    </>
+  );
+}

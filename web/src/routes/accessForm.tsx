@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useId, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
 import { ownerLabel, type VaultView } from "../api/notes";
@@ -10,19 +11,14 @@ import { CappedRight, isCapped, MixedWarning, mixedVault } from "./rights";
 /** A right on a vault, Read · Write · Maintain (UX package spec §0.10); "none" leaves the vault out. */
 export type Right = "none" | "read" | "write" | "maintain";
 
-const rights: { value: Right; label: string }[] = [
-  { value: "none", label: "None" },
-  { value: "read", label: "Read" },
-  { value: "write", label: "Write" },
-  { value: "maintain", label: "Maintain" },
-];
+const rights: readonly Right[] = ["none", "read", "write", "maintain"];
 
 /** The lifetimes the server accepts; 0 stands for "never". */
-export const expiries: { days: number; label: string }[] = [
-  { days: 30, label: "30 days" },
-  { days: 90, label: "90 days" },
-  { days: 365, label: "1 year" },
-  { days: 0, label: "Never" },
+export const expiries: { days: number; label: "days30" | "days90" | "year" | "never" }[] = [
+  { days: 30, label: "days30" },
+  { days: 90, label: "days90" },
+  { days: 365, label: "year" },
+  { days: 0, label: "never" },
 ];
 
 // A neutral raised state when chosen, never the accent (UX package spec §0.9).
@@ -68,6 +64,7 @@ export function VaultMatrix({
   pinned?: string;
   children?: ReactNode;
 }) {
+  const { t } = useTranslation();
   const id = useId();
   const session = useQuery({ queryKey: ["session"], queryFn: () => call(api.GET("/api/session")) });
   const publishEnabled = session.data?.publishEnabled === true && onPublishChange !== undefined;
@@ -77,51 +74,51 @@ export function VaultMatrix({
   return (
     <div role="group" aria-labelledby={`${id}-label`} className="flex flex-col gap-1">
       <p id={`${id}-label`} className={labelClass}>
-        Vaults
+        {t("routes.matrix.vaults")}
       </p>
-      {vaults.isPending && <p className="text-muted">Loading your vaults…</p>}
+      {vaults.isPending && <p className="text-muted">{t("routes.matrix.loading")}</p>}
       {vaults.isError && <FormError>{errorText(vaults.error)}</FormError>}
-      {vaults.data?.length === 0 && <p className="text-text-body">You have no vault yet. Make one first.</p>}
+      {vaults.data?.length === 0 && <p className="text-text-body">{t("routes.matrix.none")}</p>}
       {list.length > 0 && (
-        <div aria-hidden className={`${columns} px-2 text-center text-[12px] text-muted`}>
+        <div aria-hidden className={`${columns} px-2 text-center text-[0.75rem] text-muted`}>
           <span />
           {rights.map((right) => (
-            <span key={right.value} className={right.value === "maintain" ? "text-warning" : undefined}>
-              {right.label}
+            <span key={right} className={right === "maintain" ? "text-warning" : undefined}>
+              {t(`routes.rights.${right}`)}
             </span>
           ))}
         </div>
       )}
       {ordered.map((vault) => {
         const right = chosen[vault.name] ?? "none";
-        const shared = vault.owner != null && `shared by ${ownerLabel(vault)}`;
+        const shared = vault.owner != null && t("routes.matrix.sharedBy", { owner: ownerLabel(vault) });
         const isPinned = vault.name === pinned;
         return (
           <fieldset key={vault.name} className={`flex min-w-0 flex-col gap-1 rounded-[10px] px-2 ${isPinned ? "bg-surface-2 py-1" : ""}`}>
             <legend className="sr-only">
               {vault.name}
               {shared && ` ${shared}`}
-              {isPinned && ", from menu"}
+              {isPinned && t("routes.matrix.fromMenuSpoken")}
             </legend>
             <div className={columns}>
               <span aria-hidden className="min-w-0 break-words text-text">
                 {vault.name}
                 {shared && <span className="ml-2 text-sm text-muted">{shared}</span>}
-                {isPinned && <span className="ml-2 text-sm text-muted">from menu</span>}
+                {isPinned && <span className="ml-2 text-sm text-muted">{t("routes.matrix.fromMenu")}</span>}
               </span>
               {rights.map((r) => (
-                <label key={r.value} className="flex min-h-11 cursor-pointer items-center justify-center">
+                <label key={r} className="flex min-h-11 cursor-pointer items-center justify-center">
                   <input
                     type="radio"
                     name={`${id}-${vault.name}`}
-                    value={r.value}
-                    aria-label={r.label}
-                    checked={right === r.value}
+                    value={r}
+                    aria-label={t(`routes.rights.${r}`)}
+                    checked={right === r}
                     onChange={() => {
-                      onChange({ ...chosen, [vault.name]: r.value });
-                      if (r.value === "none" && publish.includes(vault.name)) onPublishChange?.(publish.filter((v) => v !== vault.name));
+                      onChange({ ...chosen, [vault.name]: r });
+                      if (r === "none" && publish.includes(vault.name)) onPublishChange?.(publish.filter((v) => v !== vault.name));
                     }}
-                    className={`size-5 ${r.value === "maintain" ? "accent-warning" : "accent-accent"}`}
+                    className={`size-5 ${r === "maintain" ? "accent-warning" : "accent-accent"}`}
                   />
                 </label>
               ))}
@@ -136,11 +133,11 @@ export function VaultMatrix({
                     onChange={(e) => onPublishChange?.(e.target.checked ? [...publish, vault.name] : publish.filter((v) => v !== vault.name))}
                     className="size-5 accent-accent"
                   />
-                  May publish
+                  {t("routes.matrix.mayPublish")}
                 </label>
                 {publish.includes(vault.name) && (
                   <p id={`${id}-${vault.name}-publish`} className="text-sm text-muted">
-                    Can publish this vault's notes behind a secret link, update and withdraw them.
+                    {t("routes.matrix.mayPublishHint")}
                   </p>
                 )}
               </>
@@ -155,7 +152,7 @@ export function VaultMatrix({
       })}
       {mixed && <MixedWarning vault={mixed} />}
       <p className="text-sm text-muted">
-        Write is enough for most agents. Maintain also changes the vault's structure: the board's columns, checkpoints.
+        {t("routes.matrix.hint")}
         {children && <> {children}</>}
       </p>
     </div>
@@ -164,10 +161,11 @@ export function VaultMatrix({
 
 /** How long it lasts; 0 stands for "never". `children` is the hint underneath. */
 export function ExpiryPicker({ value, onChange, children }: { value: number; onChange(days: number): void; children?: ReactNode }) {
+  const { t } = useTranslation();
   const id = useId();
   return (
     <fieldset className="flex min-w-0 flex-col gap-1">
-      <legend className={`${labelClass} mb-1`}>Expires after</legend>
+      <legend className={`${labelClass} mb-1`}>{t("routes.expiry.label")}</legend>
       <div className="flex rounded-[10px] border border-line bg-surface-2 p-0.5">
         {expiries.map((expiry) => (
           <label key={expiry.days} className={segmentClass}>
@@ -179,7 +177,7 @@ export function ExpiryPicker({ value, onChange, children }: { value: number; onC
               onChange={() => onChange(expiry.days)}
               className="sr-only"
             />
-            {expiry.label}
+            {t(`routes.expiry.${expiry.label}`)}
           </label>
         ))}
       </div>

@@ -1,21 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Check, ExclamationMark, Flag } from "lucide-react";
+import { i18n } from "../i18n/i18n";
 import { isFlag, type FlagName } from "./api";
 
-/** What the menu calls each flag. */
-export const flagLabel: Record<FlagName, string> = {
-  red: "Red",
-  green: "Green",
-  blue: "Blue",
-  purple: "Purple",
-  yellow: "Yellow",
-  white: "White",
-  done: "Done",
-  important: "Important",
-};
+/** What the menu calls each flag: "Red", "Done". */
+export const flagLabel = (flag: FlagName) => i18n.t(`flags.label.${flag}`);
 
 /** What the icon says of itself: "Red flag", "Done", "Important". */
-export const flagName = (flag: FlagName) => (flag === "done" || flag === "important" ? flagLabel[flag] : `${flagLabel[flag]} flag`);
+export const flagName = (flag: FlagName) => i18n.t(`flags.name.${flag}`);
 
 // Literal class names, so that Tailwind finds them.
 const colour: Record<FlagName, string> = {

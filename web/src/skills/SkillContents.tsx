@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { useTranslation } from "react-i18next";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { sizeText } from "../components/Sheet";
 import { labelClass } from "../components/form";
-
-/** The sentence of a skill with scripts (skills design §3.9). */
-export const scriptNotice = "This skill contains scripts. Kumbu² never runs them; a harness you give the skill to may.";
 
 const remarkPlugins = [remarkGfm];
 
@@ -33,11 +31,13 @@ type Contents = { hasScripts: boolean; files: { path: string; size: number | str
  * SKILL.md as a third party's text. The install dialog's, and Add to my skills' (`TargetDialog`).
  */
 export default function SkillContents({ hasScripts, files, skipped = [], manifest }: Contents) {
+  const { t } = useTranslation();
   return (
     <>
-      {hasScripts && <p className="text-text">{scriptNotice}</p>}
+      {/* The sentence of a skill with scripts (skills design §3.9). */}
+      {hasScripts && <p className="text-text">{t("skills.contents.scriptNotice")}</p>}
       <section className="flex flex-col gap-1">
-        <h3 className={labelClass}>Files</h3>
+        <h3 className={labelClass}>{t("skills.contents.files")}</h3>
         <ul className="flex flex-col">
           {files.map((f) => (
             <li key={f.path} className="flex justify-between gap-3 font-mono text-sm text-text-body">
@@ -49,8 +49,8 @@ export default function SkillContents({ hasScripts, files, skipped = [], manifes
       </section>
       {skipped.length > 0 && (
         <section className="flex flex-col gap-1">
-          <h3 className={labelClass}>Not installed</h3>
-          <p className="text-text-body">These files are skipped: they are not text, or too large.</p>
+          <h3 className={labelClass}>{t("skills.contents.notInstalled")}</h3>
+          <p className="text-text-body">{t("skills.contents.skipped")}</p>
           <ul className="flex flex-col">
             {skipped.map((s) => (
               <li key={s} className="font-mono text-sm break-all text-text-body">
@@ -61,6 +61,7 @@ export default function SkillContents({ hasScripts, files, skipped = [], manifes
         </section>
       )}
       <section className="flex flex-col gap-1">
+        {/* i18n-ignore: a file's name */}
         <h3 className={labelClass}>SKILL.md</h3>
         <div className="max-h-72 overflow-y-auto rounded-[10px] border border-line p-3 text-sm text-text-body">
           <ReactMarkdown remarkPlugins={remarkPlugins} skipHtml components={components}>

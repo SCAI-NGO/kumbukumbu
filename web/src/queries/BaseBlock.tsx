@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { TFunction } from "i18next";
 import { ChartColumn, Code, Ellipsis, SlidersHorizontal, FilePlus, Grid3x3, LoaderCircle, RefreshCw, Sheet, Table, Terminal } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { titleOf } from "../api/paths";
 import type { ChartSettings } from "../note/blocks/chartSettings";
 import ChartView from "../note/blocks/ChartView";
 import { Menu, type MenuItem } from "../components/Menu";
+import { formatLocale } from "../i18n/i18n";
 import { useCopied } from "../shell/useCopied";
 import { useInWindow } from "../windows/context";
 import { usePathHref } from "./cells";
@@ -16,6 +19,7 @@ import ResultTable from "./ResultTable";
 import { useBlockCellEditing } from "./edit/useCellEditing";
 import { useRunner } from "./fakeRunner";
 import { chartOf, chartTable, viewChart } from "./resultChart";
+import { NOT_KEPT_OFFLINE } from "./runner";
 import type { Blocked } from "./useQueryArgs";
 
 /** Rows a block works out and shows before "Show all N" (F5). */
@@ -24,8 +28,6 @@ export const BLOCK_ROWS = 50;
 const SLOW_MS = 300;
 /** From this many views on, a select instead of tabs (F1). */
 const SELECT_FROM = 4;
-
-const TOO_LARGE = "This query does more work than Kumbu² allows. Narrow its filters. A limit doesn't help: every note is still checked and sorted first.";
 
 interface RunState {
   result: QueryRun | null;
@@ -80,7 +82,10 @@ function clock(iso: string): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+/** A failure's message, the router's own one in the interface's language; the engine's and the server's stay as they are. */
+const failureText = (failure: RunFailure, t: TFunction) => (failure.message === NOT_KEPT_OFFLINE ? t("queries.block.notKeptOffline") : failure.message);
+
+const codeClass = "rounded-[4px] bg-surface-2 px-1.5 py-0.5 font-mono text-[0.8125rem] text-text";
 
 export interface BaseBlockProps {
   /** The query and its arguments; `view` the one shown first, else the query's first. */
@@ -118,6 +123,7 @@ export interface BaseBlockProps {
  * settings' overview. A slim header (views, count, warnings, ⋯), the cells by type, and the states of a run.
  */
 export default function BaseBlock(props: BaseBlockProps) {
+  const { t } = useTranslation();
   const [view, setView] = useState(props.request.view);
   useEffect(() => setView(props.request.view), [props.request.view]);
   // Show all is for this screen only (F9), until the query, its view or its arguments change.
@@ -156,18 +162,30 @@ export default function BaseBlock(props: BaseBlockProps) {
   const cut = shownAll ?? Math.min(result?.limit ?? Infinity, BLOCK_ROWS);
   const rows = result ? result.rows.slice(0, cut) : [];
   const count = result && countText(result, rows.length);
-  const announce = blocked ? `${blocked.verb} ${blocked.param} to see results.` : run.slow && run.running ? "Running…" : run.failure ? `Couldn't run this query: ${run.failure.message}` : run.stopped ? "Stopped" : result ? (result.total === 0 ? "No rows match" : count) : "";
+  const announce = blocked
+    ? t(blocked.verb === "Fill in" ? "queries.block.announceFillIn" : "queries.block.announceFix", { param: blocked.param })
+    : run.slow && run.running
+      ? t("queries.block.running")
+      : run.failure
+        ? t("queries.block.couldntRun", { message: failureText(run.failure, t) })
+        : run.stopped
+          ? t("queries.block.stopped")
+          : result
+            ? result.total === 0
+              ? t("queries.block.noRows")
+              : count
+            : "";
 
   const menu: MenuItem[] = [
-    { label: "Refresh", icon: RefreshCw, onSelect: () => setRefresh((n) => n + 1) },
-    ...(props.onEditQuery ? [{ label: "Edit query…", icon: SlidersHorizontal, onSelect: props.onEditQuery }] : []),
-    ...(props.onShowCode ? [{ label: "Show code", icon: Code, onSelect: () => props.onShowCode!(null) }] : []),
-    ...(props.onMakeIntoQuery ? [{ label: "Make into query", icon: FilePlus, onSelect: props.onMakeIntoQuery }] : []),
-    ...(props.command ? [{ label: "Copy as command", icon: Terminal, onSelect: () => copied.copy(props.command!) }] : []),
+    { label: t("queries.block.refresh"), icon: RefreshCw, onSelect: () => setRefresh((n) => n + 1) },
+    ...(props.onEditQuery ? [{ label: t("queries.block.editQuery"), icon: SlidersHorizontal, onSelect: props.onEditQuery }] : []),
+    ...(props.onShowCode ? [{ label: t("queries.block.showCode"), icon: Code, onSelect: () => props.onShowCode!(null) }] : []),
+    ...(props.onMakeIntoQuery ? [{ label: t("queries.block.makeIntoQuery"), icon: FilePlus, onSelect: props.onMakeIntoQuery }] : []),
+    ...(props.command ? [{ label: t("queries.block.copyCommand"), icon: Terminal, onSelect: () => copied.copy(props.command!) }] : []),
     ...(result
       ? [
-          { label: "Copy as Markdown table", icon: Table, onSelect: () => copied.copy(toMarkdown({ ...result, rows })) },
-          { label: "Copy as CSV", icon: Sheet, onSelect: () => copied.copy(toCsv({ ...result, rows })) },
+          { label: t("queries.block.copyMarkdown"), icon: Table, onSelect: () => copied.copy(toMarkdown({ ...result, rows })) },
+          { label: t("queries.block.copyCsv"), icon: Sheet, onSelect: () => copied.copy(toCsv({ ...result, rows })) },
         ]
       : []),
   ];
@@ -177,7 +195,7 @@ export default function BaseBlock(props: BaseBlockProps) {
 
   return (
     <section
-      aria-label={shownView ? `Query: ${shownView}` : "Query"}
+      aria-label={shownView ? t("queries.block.label", { view: shownView }) : t("queries.block.labelBare")}
       className={`k-base relative text-sm ${props.bare ? "" : "my-3 rounded-[10px] border border-line bg-surface"}`}
     >
       <header className="flex flex-wrap items-center gap-1.5 border-b border-line px-2 py-1.5">
@@ -190,14 +208,14 @@ export default function BaseBlock(props: BaseBlockProps) {
         )}
         <div className="flex-1" />
         {result && result.total > 0 && !run.failure && (
-          <div role="group" aria-label="Show as" className="flex gap-0.5">
+          <div role="group" aria-label={t("queries.block.showAs")} className="flex gap-0.5">
             {(["table", "chart"] as const).map((v) => {
               const Icon = v === "table" ? Grid3x3 : ChartColumn;
               const on = (v === "chart") === asChart;
               return (
                 <button key={v} type="button" aria-pressed={on} onClick={() => setShownAs(v)} className={`inline-flex min-h-8 items-center gap-1.5 rounded-[6px] px-2 focus-visible:outline-2 focus-visible:outline-accent ${on ? "bg-surface-2 font-medium text-text" : "text-muted hover:text-text"}`}>
                   <Icon size={14} aria-hidden />
-                  {v === "table" ? "Table" : "Chart"}
+                  {v === "table" ? t("queries.block.table") : t("queries.block.chart")}
                 </button>
               );
             })}
@@ -207,10 +225,10 @@ export default function BaseBlock(props: BaseBlockProps) {
           <>
             <span className="inline-flex items-center gap-1.5 text-muted">
               <LoaderCircle size={14} aria-hidden className="animate-spin text-accent" />
-              Running…
+              {t("queries.block.running")}
             </span>
             <button type="button" onClick={run.stop} className="min-h-8 rounded-[6px] border border-line bg-surface-2 px-2.5 font-medium text-text focus-visible:outline-2 focus-visible:outline-accent">
-              Stop
+              {t("queries.block.stop")}
             </button>
           </>
         )}
@@ -221,12 +239,12 @@ export default function BaseBlock(props: BaseBlockProps) {
             onClick={() => setAll({ base, rows: props.growBy ? Math.min(result.total, rows.length + props.growBy) : result.total })}
             className="min-h-8 rounded-[6px] px-1.5 text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
           >
-            {props.growBy ? `Show ${Math.min(props.growBy, result.total - rows.length)} more` : `Show all ${result.total}`}
+            {props.growBy ? t("queries.block.showMore", { n: Math.min(props.growBy, result.total - rows.length).toLocaleString(formatLocale()) }) : t("queries.block.showAll", { n: result.total.toLocaleString(formatLocale()) })}
           </button>
         )}
-        {result?.asOf && <span title="This device's copy is behind the latest sync" className="px-1 text-muted">· as of {clock(result.asOf)}</span>}
+        {result?.asOf && <span title={t("queries.block.behind")} className="px-1 text-muted">{t("queries.block.asOf", { time: clock(result.asOf) })}</span>}
         {result && result.warnings.length > 0 && <Warnings warnings={result.warnings} onGoTo={props.onGoTo} />}
-        <Menu label="Block menu" items={menu} placement="below" className="inline-flex size-8 items-center justify-center rounded-[6px] text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent">
+        <Menu label={t("queries.block.menu")} items={menu} placement="below" className="inline-flex size-8 items-center justify-center rounded-[6px] text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent">
           <Ellipsis size={18} aria-hidden />
         </Menu>
       </header>
@@ -235,16 +253,20 @@ export default function BaseBlock(props: BaseBlockProps) {
         {announce}
       </div>
 
-      {run.stopped && <p className="border-b border-line px-3 py-2 text-[13px] text-muted">Stopped. Showing the previous result.</p>}
+      {run.stopped && <p className="border-b border-line px-3 py-2 text-[0.8125rem] text-muted">{t("queries.block.stoppedPrevious")}</p>}
 
       {sort && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-1.5 text-[13px]">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-1.5 text-[0.8125rem]">
           <span className="text-text-body">
-            Sorted by <code className="font-mono text-text">{sort.column}</code> {sort.direction === "ASC" ? "↑" : "↓"} <span className="text-muted">· this device only</span>
+            <Trans
+              i18nKey="queries.block.sortedBy"
+              values={{ column: sort.column, arrow: sort.direction === "ASC" ? "↑" : "↓" }}
+              components={{ code: <code className="font-mono text-text" />, muted: <span className="text-muted" /> }}
+            />
           </span>
           <div className="flex-1" />
           <button type="button" onClick={() => setSort(null)} className="min-h-8 px-1.5 text-text-body focus-visible:outline-2 focus-visible:outline-accent">
-            Reset
+            {t("queries.block.reset")}
           </button>
           {props.onSaveSort && (
             <button
@@ -255,35 +277,35 @@ export default function BaseBlock(props: BaseBlockProps) {
               }}
               className="min-h-8 px-1.5 font-medium text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
             >
-              {props.saveLabel ?? "Save to query"}
+              {props.saveLabel ?? t("queries.block.saveToQuery")}
             </button>
           )}
         </div>
       )}
       {blocked && (
         <p className="px-3.5 py-5 text-muted">
-          {blocked.verb} <code className="rounded-[4px] bg-surface-2 px-1.5 py-0.5 font-mono text-[13px] text-text">{blocked.param}</code> to see results.
+          <Trans i18nKey={blocked.verb === "Fill in" ? "queries.block.fillIn" : "queries.block.fix"} values={{ param: blocked.param }} components={{ code: <code className={codeClass} /> }} />
         </p>
       )}
       {blocked?.verb === "Fill in" ? null : run.failure ? (
         <Failure failure={run.failure} onShowCode={props.onShowCode} />
       ) : result && result.total === 0 ? (
-        <p className="px-3.5 py-5 text-muted">No rows match.</p>
+        <p className="px-3.5 py-5 text-muted">{t("queries.block.noRowsSentence")}</p>
       ) : result && asChart ? (
         <>
           {changed && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-1.5 text-[13px]">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-1.5 text-[0.8125rem]">
               <span className="text-text-body">
-                {written && props.onSaveChart ? "The chart isn’t saved to the query yet." : "This chart stays on this screen; it isn’t saved."}
+                {written && props.onSaveChart ? t("queries.block.chartNotSaved") : t("queries.block.chartOnScreen")}
                 {saving?.error && <span className="ml-2 text-warning">{saving.error}</span>}
               </span>
               <div className="flex-1" />
               <button type="button" onClick={() => setDraft(null)} className="min-h-8 px-1.5 text-text-body focus-visible:outline-2 focus-visible:outline-accent">
-                Reset
+                {t("queries.block.reset")}
               </button>
               {written && props.onSaveChart && (
                 <button type="button" disabled={saving?.busy} onClick={() => void saveChart()} className="min-h-8 px-1.5 font-medium text-accent-text focus-visible:outline-2 focus-visible:outline-accent">
-                  Save to query
+                  {t("queries.block.saveToQuery")}
                 </button>
               )}
             </div>
@@ -317,6 +339,7 @@ export default function BaseBlock(props: BaseBlockProps) {
 
 /** The views as tabs, the arrows moving between them (F1, §0a). */
 function ViewTabs({ views, value, onChange }: { views: readonly string[]; value: string; onChange(view: string): void }) {
+  const { t } = useTranslation();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const onKey = (e: KeyboardEvent, i: number) => {
     const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
@@ -327,7 +350,7 @@ function ViewTabs({ views, value, onChange }: { views: readonly string[]; value:
     onChange(views[to]);
   };
   return (
-    <div role="tablist" aria-label="Views" className="flex gap-0.5">
+    <div role="tablist" aria-label={t("queries.block.views")} className="flex gap-0.5">
       {views.map((v, i) => (
         <button
           key={v}
@@ -350,8 +373,9 @@ function ViewTabs({ views, value, onChange }: { views: readonly string[]; value:
 }
 
 function ViewSelect({ views, value, onChange }: { views: readonly string[]; value: string; onChange(view: string): void }) {
+  const { t } = useTranslation();
   return (
-    <select aria-label="View" value={value} onChange={(e) => onChange(e.target.value)} className="min-h-8 rounded-[6px] border border-line bg-surface-2 px-2 font-medium text-text focus-visible:outline-2 focus-visible:outline-accent">
+    <select aria-label={t("queries.block.view")} value={value} onChange={(e) => onChange(e.target.value)} className="min-h-8 rounded-[6px] border border-line bg-surface-2 px-2 font-medium text-text focus-visible:outline-2 focus-visible:outline-accent">
       {views.map((v) => (
         <option key={v}>{v}</option>
       ))}
@@ -361,6 +385,7 @@ function ViewSelect({ views, value, onChange }: { views: readonly string[]; valu
 
 /** The warnings badge, expanding the list in place (F1); a type mismatch names its notes (T1). */
 function Warnings({ warnings, onGoTo }: { warnings: readonly RunWarning[]; onGoTo?(position: number): void }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const id = useId();
   const href = usePathHref();
@@ -372,12 +397,12 @@ function Warnings({ warnings, onGoTo }: { warnings: readonly RunWarning[]; onGoT
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((o) => !o)}
-        className="min-h-8 rounded-full border border-accent/40 bg-accent/10 px-2.5 text-[13px] font-medium text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
+        className="min-h-8 rounded-full border border-accent/40 bg-accent/10 px-2.5 text-[0.8125rem] font-medium text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
       >
-        {plural(warnings.length, "warning")}
+        {t("queries.block.warnings", { count: warnings.length, n: warnings.length.toLocaleString(formatLocale()) })}
       </button>
       {open && (
-        <ul id={id} className="order-last w-full border-t border-line text-[13px]">
+        <ul id={id} className="order-last w-full border-t border-line text-[0.8125rem]">
           {warnings.map((w, i) => (
             <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 py-2">
               <code className="font-mono text-accent-text">{w.code}</code>
@@ -390,10 +415,10 @@ function Warnings({ warnings, onGoTo }: { warnings: readonly RunWarning[]; onGoT
                   <span className="text-muted">‘{n.value}’</span>
                 </span>
               ))}
-              {w.noteCount !== null && w.notes && w.noteCount > w.notes.length && <span className="text-muted">and {w.noteCount - w.notes.length} more</span>}
+              {w.noteCount !== null && w.notes && w.noteCount > w.notes.length && <span className="text-muted">{t("queries.block.moreNotes", { n: (w.noteCount - w.notes.length).toLocaleString(formatLocale()) })}</span>}
               {w.position !== null && onGoTo && (
                 <button type="button" onClick={() => onGoTo(w.position!)} className="min-h-8 text-accent-text focus-visible:outline-2 focus-visible:outline-accent">
-                  Go to the code
+                  {t("queries.block.goToCode")}
                 </button>
               )}
             </li>
@@ -406,18 +431,19 @@ function Warnings({ warnings, onGoTo }: { warnings: readonly RunWarning[]; onGoT
 
 /** A whole-call failure, in place of the table (F6). */
 function Failure({ failure, onShowCode }: { failure: RunFailure; onShowCode?(position: number | null): void }) {
-  const title = failure.code === "meaning-offline" || failure.code === "offline" ? "Needs a connection" : failure.code === "too-large" ? "Too much work" : "Couldn't run this query";
-  const text = failure.code === "meaning-offline" ? "Ranking by meaning needs the server." : failure.code === "too-large" ? TOO_LARGE : failure.message;
+  const { t } = useTranslation();
+  const title = failure.code === "meaning-offline" || failure.code === "offline" ? t("queries.block.needsConnection") : failure.code === "too-large" ? t("queries.block.tooMuchWork") : t("queries.block.couldntRunTitle");
+  const text = failure.code === "meaning-offline" ? t("queries.block.meaningOffline") : failure.code === "too-large" ? t("queries.block.tooLarge") : failureText(failure, t);
   return (
     <div className="flex flex-col gap-2 px-3.5 py-4">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-semibold text-text">{title}</span>
-        <code className="rounded-[4px] bg-surface-2 px-1.5 py-0.5 font-mono text-[12px] text-muted">{failure.code}</code>
+        <code className="rounded-[4px] bg-surface-2 px-1.5 py-0.5 font-mono text-[0.75rem] text-muted">{failure.code}</code>
       </div>
       <p className="text-text-body">{text}</p>
       {failure.code === "syntax" && onShowCode && (
         <button type="button" onClick={() => onShowCode(failure.position)} className="min-h-9 self-start rounded-[6px] border border-line bg-surface-2 px-3 font-medium text-text focus-visible:outline-2 focus-visible:outline-accent">
-          Show code
+          {t("queries.block.showCode")}
         </button>
       )}
     </div>

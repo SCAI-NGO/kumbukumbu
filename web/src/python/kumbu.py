@@ -8,11 +8,13 @@ relative path is relative to the note's folder. ``kumbu.show(df)`` shows a DataF
 import datetime as _dt
 import io as _io
 import json as _json
+import keyword as _keyword
 import linecache as _linecache
 import math as _math
 import numbers as _numbers
 import sys as _sys
 import traceback as _traceback
+import types as _pytypes
 
 import _kumbu_host
 import pandas as _pd
@@ -20,7 +22,7 @@ from pandas.api import types as _types
 from pyodide.code import eval_code_async as _eval
 from pyodide.ffi import to_js as _to_js
 
-__all__ = ["note_path", "frontmatter", "table", "tables", "note", "query", "csv", "file", "show",
+__all__ = ["note_path", "frontmatter", "table", "tables", "note", "query", "csv", "file", "use", "show",
            "NotFound", "NotAllowed", "TooLarge", "QueryFailed"]
 
 note_path = ""
@@ -155,6 +157,34 @@ async def file(path):
 async def csv(path, **options):
     """A CSV file of the vault read with ``pandas.read_csv``, its options passed on (``sep=";"``, ``decimal=","``)."""
     return _pd.read_csv(_io.BytesIO(await file(path)), **options)
+
+
+# The modules use() made, by name: only these may it replace (Python read mode spec §5).
+_used = set()
+
+
+async def use(path, name=None):
+    """A ``.py`` file of the vault as a module: ``helpers = await kumbu.use("lib/helpers.py")``, after which
+    ``import helpers`` works too. Its name is the file's (or ``name``); a later use reads the file again, so a change
+    to it counts. It runs as a block does, reading what you may read and nothing else."""
+    if not isinstance(path, str) or not path.lower().endswith(".py"):
+        raise ValueError(f"kumbu.use takes a .py file, not {path!r}")
+    if name is None:
+        name = path.rsplit("/", 1)[-1][:-3]
+    if not isinstance(name, str) or not name.isidentifier() or _keyword.iskeyword(name):
+        raise ValueError(f"{name!r} can't be a module's name: name it with name=")
+    if name in _sys.modules and name not in _used:
+        raise ValueError(f"A module named {name} is already loaded: name the file's module another way with name=")
+    source = (await file(path)).decode("utf-8")
+    filename = f"<vault {path}>"
+    _linecache.cache[filename] = (len(source), None, source.splitlines(True), filename)
+    module = _pytypes.ModuleType(name)
+    module.__file__ = filename
+    module.__dict__["kumbu"] = _sys.modules[__name__]
+    exec(compile(source, filename, "exec"), module.__dict__)
+    _sys.modules[name] = module
+    _used.add(name)
+    return module
 
 
 # What the block shows (spec §5.2).

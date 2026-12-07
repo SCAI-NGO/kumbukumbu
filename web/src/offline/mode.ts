@@ -9,13 +9,17 @@ import { SharedMode, type ModeChannel, type ModePorts } from "eidolon-core/mode/
 import { IdleLock } from "eidolon-core/store/idle";
 import { IDLE_MS, MirrorCopies, REMEMBERED_IDLE_MS, type SealedMirror } from "eidolon-core/store/mirror";
 import { create } from "zustand";
+import { i18n } from "../i18n/i18n";
 import { forgetLastNoteOf } from "../shell/lastNote";
 import { onSessionEnd, useSession } from "../state/session";
 import { useOfflineCopy } from "./copy";
 import { browserPorts, keepThroughCleanUps, locks } from "./ports";
 
-/** The sign-in page's sentence after a wipe (§3a "Purges and discreet vaults"). */
-export const WIPED = "The offline copy on this device was removed.";
+/**
+ * The sign-in page's sentence after a wipe (§3a "Purges and discreet vaults"). It and NEEDS_CONNECTION are read where
+ * they are shown, so each follows the interface's language: a live binding, set again when the language changes.
+ */
+export let WIPED = i18n.t("offline.wiped");
 
 interface OfflineModeState extends ModeState {
   /** Vaults' copies were removed (SealedMirror.listenRemoved): how many changes went with them. The notice names no vault (§3a). */
@@ -125,7 +129,12 @@ export const useOfflineMode = create<OfflineModeState>()((set) => ({
 export const useOffline = () => useOfflineMode((s) => s.offline);
 
 /** The reason beside what doesn't work offline: a control's title, a menu item's second line (§3a). */
-export const NEEDS_CONNECTION = "Needs a connection";
+export let NEEDS_CONNECTION = i18n.t("offline.needsConnection");
+
+i18n.on("languageChanged", () => {
+  WIPED = i18n.t("offline.wiped");
+  NEEDS_CONNECTION = i18n.t("offline.needsConnection");
+});
 
 if (typeof window !== "undefined") {
   // A hint only: the browser knows it has no network at all; it never says the server is reachable.

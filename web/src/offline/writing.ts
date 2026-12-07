@@ -10,6 +10,7 @@
 import { EditorDrafts, NotHereError, NoteWriter, ReadOnlyError, type OpenEditor, type SaveAnswer } from "eidolon-core/store/writing";
 import type { VaultMirror } from "eidolon-core/store/vault";
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { i18n } from "../i18n/i18n";
 import { HttpError } from "../api/client";
 import { folderOf, isAttachment, untitledName, vaultOf } from "../api/paths";
 import { textOrder } from "../api/textOrder";
@@ -70,7 +71,7 @@ async function asServer<T>(path: string, fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (e) {
-    if (e instanceof ReadOnlyError) throw new HttpError(403, `You can only read ${vaultOf(path)}.`, undefined, "read-only");
+    if (e instanceof ReadOnlyError) throw new HttpError(403, i18n.t("offline.readOnly", { vault: vaultOf(path) }), undefined, "read-only");
     if (e instanceof NotHereError) throw new HttpError(503, e.message);
     throw e;
   }
@@ -88,7 +89,7 @@ export function saveOffline(path: string, content: string, version: string): Pro
 export function createOffline(path: string, content: string): Promise<string> {
   return asServer(path, async () => {
     const { writer, inVault } = writerFor(path);
-    if ((await writer.create(inVault, content)) === null) throw new HttpError(409, `${path.slice(path.lastIndexOf("/") + 1)} is there already.`);
+    if ((await writer.create(inVault, content)) === null) throw new HttpError(409, i18n.t("offline.exists", { name: path.slice(path.lastIndexOf("/") + 1) }));
     return path;
   });
 }
@@ -99,7 +100,7 @@ export function createUntitledOffline(folder: string): Promise<string> {
     const { writer, mirror, inVault: within } = writerFor(folder);
     const names = notesIn(mirror, within);
     // A note made in the board's folder is a card, and the board needs a connection.
-    if (within === "Board" && names.includes("Board.md")) throw new HttpError(503, "The board needs a connection. It's back when you are.");
+    if (within === "Board" && names.includes("Board.md")) throw new HttpError(503, i18n.t("offline.board"));
     for (;;) {
       const name = untitledName(names);
       if ((await writer.create(within === "" ? name : `${within}/${name}`, "# ")) !== null) return `${folder}/${name}`;

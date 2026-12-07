@@ -10,7 +10,7 @@ import { fakeApi, json, renderApp, user } from "../test/app";
 import { tryReload } from "../update/apply";
 import { useUpdate } from "../update/store";
 import { shrinkImage, ShrinkError } from "./shrinkImage";
-import { SHRINK_QUESTION, summaryText } from "./UploadSheet";
+import { summaryText } from "./UploadSheet";
 
 // The browser's canvas isn't in jsdom: shrinking is shrinkImage.test.ts's; here it hands back a small WebP.
 vi.mock("./shrinkImage", async (original) => ({
@@ -505,8 +505,7 @@ describe("images and PDFs", () => {
     const sheet = await openFromDock();
     await pickFiles(sheet, [sized("huge.png", MAX_ATTACHMENT_BYTES + 1), sized("photo.webp", MAX_ATTACHMENT_BYTES + 1), sized("scan.pdf", MAX_ATTACHMENT_BYTES + 1)]);
 
-    expect(await within(sheet).findByText(SHRINK_QUESTION)).toBeInTheDocument();
-    expect(SHRINK_QUESTION).toBe("Larger than 15 MB: Kumbu² keeps it as it is, but doesn't read it, so an AI can't look at it. Shrink it?");
+    expect(await within(sheet).findByText("Larger than 15 MB: Kumbu² keeps it as it is, but doesn't read it, so an AI can't look at it. Shrink it?")).toBeInTheDocument();
     const images = within(sheet).getByRole("list", { name: "Images over 15 MB" });
     expect(within(images).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["huge.pngIt is uploaded as huge.webp.", "photo.webp"]);
     await userEvent.click(within(sheet).getByRole("button", { name: "Shrink" }));

@@ -4,7 +4,9 @@
 // (V6). Inline here; the phone's sheet (V5) is the table's to open.
 import { useQueryClient } from "@tanstack/react-query";
 import type { PropertyType } from "eidolon-core/query/propertyTypes";
+import type { TFunction } from "i18next";
 import { useEffect, useId, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { errorText } from "../../api/error-text";
 import { readNote, useSaveNote, type NoteView } from "../../api/notes";
 import { titleOf, vaultOf } from "../../api/paths";
@@ -23,17 +25,17 @@ const choiceClass = "min-h-8 px-1.5 font-medium text-accent-text underline-offse
 const inputType: Record<Exclude<EditorKind, "checkbox">, string> = { text: "text", list: "text", number: "text", date: "date", datetime: "datetime-local" };
 
 /** The change in words, for the conflict prompt: "ticked done", "set status to 'waiting'", "cleared owner". */
-function changeWords(property: string, value: YamlValue): string {
-  if (typeof value === "boolean") return `${value ? "ticked" : "unticked"} ${property}`;
-  if (value === null || (Array.isArray(value) && value.length === 0)) return `cleared ${property}`;
-  return `set ${property} to '${Array.isArray(value) ? value.join(", ") : String(value)}'`;
+function changeWords(t: TFunction, property: string, value: YamlValue): string {
+  if (typeof value === "boolean") return t(value ? "queries.cell.ticked" : "queries.cell.unticked", { property });
+  if (value === null || (Array.isArray(value) && value.length === 0)) return t("queries.cell.cleared", { property });
+  return t("queries.cell.set", { property, value: Array.isArray(value) ? value.join(", ") : String(value) });
 }
 
 /** Their change in the same words: "ticked done", "set its status to 'waiting'", "cleared its owner". */
-function theirWords(property: string, now: Cell): string {
-  if (now.t === "checkbox") return `${now.v ? "ticked" : "unticked"} ${property}`;
+function theirWords(t: TFunction, property: string, now: Cell): string {
+  if (now.t === "checkbox") return t(now.v ? "queries.cell.ticked" : "queries.cell.unticked", { property });
   const text = cellText(now);
-  return text === "" ? `cleared its ${property}` : `set its ${property} to '${text}'`;
+  return text === "" ? t("queries.cell.theirsCleared", { property }) : t("queries.cell.theirsSet", { property, value: text });
 }
 
 const hasLink = (cell: Cell): boolean => cell.t === "link" || (cell.t === "list" && cell.v.some(hasLink));
@@ -42,6 +44,7 @@ type Conflict = { now: Cell; value: YamlValue; content: string; version: string 
 
 export default function EditableCell(props: { path: string; property: string; cell: Cell; declared: PropertyType | null; types: ReadonlyMap<string, PropertyType> }) {
   const { path, property, types } = props;
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const save = useSaveNote(path);
   const id = useId();
@@ -92,7 +95,7 @@ export default function EditableCell(props: { path: string; property: string; ce
       next = withValue(content, property, value);
     } catch (err) {
       if (!(err instanceof BaseYamlError)) throw err;
-      setSaid(`Can't change ${property} here. ${err.message}`);
+      setSaid(t("queries.cell.cantChange", { property, reason: err.message }));
       return;
     }
     const result = await save.mutateAsync({ content: next, version });
@@ -134,15 +137,13 @@ export default function EditableCell(props: { path: string; property: string; ce
 
   const prompt = conflict && (
     <div role="alert" className="mt-1 rounded-[8px] border border-accent bg-surface-2 px-2 py-1 text-sm whitespace-normal text-text">
-      {`${titleOf(path)} changed since this table ran: `}
-      {`someone ${theirWords(property, conflict.now)}.`}
-      {` Your change: ${changeWords(property, conflict.value)}.`}
+      {t("queries.cell.conflict", { title: titleOf(path), theirs: theirWords(t, property, conflict.now), mine: changeWords(t, property, conflict.value) })}
       <span className="ml-1 inline-flex">
         <button ref={keepMine} type="button" disabled={busy} className={choiceClass} onClick={() => void write(conflict.value, conflict.content, conflict.version).catch((err: unknown) => setSaid(errorText(err)))}>
-          Keep mine
+          {t("queries.cell.keepMine")}
         </button>
         <button type="button" className={choiceClass} onClick={() => done(conflict.now)}>
-          Take theirs
+          {t("queries.cell.takeTheirs")}
         </button>
       </span>
     </div>
@@ -179,7 +180,7 @@ export default function EditableCell(props: { path: string; property: string; ce
         <button
           ref={opener}
           type="button"
-          aria-label={`Edit ${property}: ${text === "" ? "empty" : text}`}
+          aria-label={t("queries.cell.edit", { property, value: text === "" ? t("queries.cell.empty") : text })}
           className={frameClass}
           onClick={() => {
             setSaid(null);
