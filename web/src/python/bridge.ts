@@ -115,7 +115,7 @@ export function createBridge(deps: BridgeDeps): { answer(call: unknown): Promise
     if (response.status === 404) throw refusalOf({ status: 404 }, path);
     if (response.status === 401 || response.status === 403) throw refusalOf({ status: response.status }, path);
     if (!response.ok) throw refusalOf(null, path);
-    const tooLarge = new Refusal("TooLarge", `${path} is over 50 MB, the preview's bound`);
+    const tooLarge = new Refusal("TooLarge", `${path} is over 50 MB, the bound for Python`);
     const length = Number(response.headers.get("Content-Length"));
     if (response.headers.get("Content-Length") !== null && length > MAX_FILE_BYTES) {
       void response.body?.cancel().catch(() => {});
@@ -183,7 +183,7 @@ export function createBridge(deps: BridgeDeps): { answer(call: unknown): Promise
           else throw bad("Query args must be an object of texts or lists of texts, up to 1,024 characters each");
         }
         if (ctl.signal.aborted) throw bad("Cancelled");
-        // Search by meaning isn't in the preview (spec §1): its text would go to the vault's embedding provider.
+        // Search by meaning isn't open to Python blocks (spec §1): its text would go to the vault's embedding provider.
         const run = deps.run({ path, ...(args.view === undefined ? {} : { view: args.view }), args: params, rows: MAX_ROWS, meaning: false });
         const stop = () => run.stop();
         stops.add(stop);
@@ -194,7 +194,7 @@ export function createBridge(deps: BridgeDeps): { answer(call: unknown): Promise
             throw new Refusal("QueryFailed", position === null ? message : `${message} (at position ${position})`);
           }
           if ("stopped" in outcome) throw bad("Cancelled");
-          if (outcome.run.total > MAX_ROWS) throw new Refusal("TooLarge", `The query has ${outcome.run.total} rows; the preview takes at most 100,000`);
+          if (outcome.run.total > MAX_ROWS) throw new Refusal("TooLarge", `The query has ${outcome.run.total} rows; Python takes at most 100,000`);
           return frameOfRun(outcome.run);
         } finally {
           stops.delete(stop);

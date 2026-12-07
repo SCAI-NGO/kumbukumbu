@@ -40,7 +40,7 @@ describe("a query result as a chart (ADR 0063)", () => {
     const data = screen.getByRole("table", { name: "Chart data" });
     expect(within(data).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["file.name", "daysLeft"]);
     expect(within(data).getByRole("rowheader", { name: "Garden shed rebuild" })).toBeInTheDocument();
-    expect(screen.getByText(/Charts are a sketch/)).toBeInTheDocument();
+    expect(screen.queryByText(/Charts are a sketch|Preview/)).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Table" }));
     expect(screen.getByRole("table", { name: "Due · 3 rows" })).toBeInTheDocument();

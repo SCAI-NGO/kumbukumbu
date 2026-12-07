@@ -20,7 +20,6 @@ export default {
     stop: "停止",
     run: "実行",
     restart: "再起動",
-    preview: "<strong>プレビュー版。</strong>Python はブラウザー内で実行されます。<feedback>ご要望をお聞かせください</feedback>",
     waitingBefore: "前のブロックを待っています…",
     loadingOnce: "Python を読み込み中（30 MB、初回のみ）…",
     runningFor: "実行中… {{seconds}} 秒",
