@@ -66,7 +66,7 @@ export default function ChartEmbed({ path, block, settings, own }: { path: strin
         <span className="truncate">{title}</span>
         <span className="sr-only">{t("note.view.chart.open")}</span>
       </Link>
-      {note.isPending && <p className="text-sm text-muted">{t("note.view.loading")}</p>}
+      {note.isPending && <p data-print-pending="" className="text-sm text-muted">{t("note.view.loading")}</p>}
       {note.isError && <p className="text-sm text-muted">{errorFor(note.error)}</p>}
       {shown && block === null && <p className="text-sm text-muted">{t("note.view.chart.noId", { note: titleOf(path) })}</p>}
       {found?.kind === "noTable" && <p className="text-sm text-muted">{t("note.view.chart.noTable", { note: titleOf(path), block: block ?? "" })}</p>}

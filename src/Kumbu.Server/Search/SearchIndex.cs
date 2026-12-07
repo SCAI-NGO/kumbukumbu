@@ -38,6 +38,8 @@ public sealed class SearchIndex : BackgroundService
     // made with the index, a key's when its first vault is queued; each runs from ExecuteAsync on, serving owners in turn.
     private readonly ConcurrentDictionary<string, OwnerQueue> _queues = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(string Route, string Vault, VaultPath Path), byte> _queued = new();
+    // How many of _queued are each vault's on each route: counted, not looked for, as the vault list asks it often.
+    private readonly ConcurrentDictionary<(string Route, string Vault), int> _queuedPerVault = new();
     private readonly ConcurrentDictionary<string, EmbeddingProvider> _routes = new(StringComparer.Ordinal);
     private readonly List<Task> _runs = [];
     private CancellationToken? _running;
@@ -70,6 +72,11 @@ public sealed class SearchIndex : BackgroundService
     /// <summary>How many notes and PDFs wait to be indexed or are being indexed, in all vaults.</summary>
     public int Queued => _queued.Count + Volatile.Read(ref _busy);
 
+    /// <summary>How many of the vault's notes and PDFs wait to be indexed by its provider now: while it is embedded
+    /// anew, after a switch of model, the count of what is left (the one being indexed not counted).</summary>
+    public int QueuedIn(UnlockedVault vault) =>
+        _queuedPerVault.TryGetValue((_providers.RouteOf(vault), vault.Id), out var n) ? n : 0;
+
     /// <summary>Queues notes to be indexed by the vault's provider. While it is off, its queue just waits; it holds
     /// each note once, however often it is written. A vault whose provider isn't configured isn't indexed.</summary>
     public void Enqueue(UnlockedVault vault, IEnumerable<VaultPath> paths)
@@ -78,7 +85,9 @@ public sealed class SearchIndex : BackgroundService
         var queue = Queue(provider);
         foreach (var path in paths)
         {
-            if (_queued.TryAdd((provider.Name, vault.Id, path), 0)) queue.Add(vault, path);
+            if (!_queued.TryAdd((provider.Name, vault.Id, path), 0)) continue;
+            _queuedPerVault.AddOrUpdate((provider.Name, vault.Id), 1, (_, n) => n + 1);
+            queue.Add(vault, path);
         }
     }
 
@@ -256,7 +265,7 @@ public sealed class SearchIndex : BackgroundService
             var (vault, path) = await queue.TakeAsync(stoppingToken);
             // Off the queue before indexing: a write meanwhile queues the note again, so it isn't missed.
             Interlocked.Increment(ref _busy);
-            _queued.TryRemove((provider.Name, vault.Id, path), out _);
+            if (_queued.TryRemove((provider.Name, vault.Id, path), out _)) _queuedPerVault.AddOrUpdate((provider.Name, vault.Id), 0, (_, n) => n - 1);
             try
             {
                 // The owner switched the vault to another provider or key since: that one's queue has the note.

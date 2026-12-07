@@ -131,6 +131,7 @@ describe("the note's actions", () => {
       "Note history…",
       "Who wrote what",
       "Start presentation…F5",
+      "Print or save as PDF…",
       "Open graph…",
       "Copy wiki link",
       "Copy markdown link",

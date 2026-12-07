@@ -36,7 +36,7 @@ import { canChangeModel, modelLabel, VaultModelDialog } from "../shell/Embedding
 import { LeaveVaultDialog } from "../shell/MemberPanel";
 import { useOpenVault, vaultPageUrl, type VaultTab } from "./open";
 import RekeyVaultDialog from "./RekeyVaultDialog";
-import { peopleText, useOnDevice, useVaultBytes } from "./VaultsList";
+import { peopleText, queuedOf, useOnDevice, useVaultBytes } from "./VaultsList";
 
 const notesText = (n: number) => i18n.t("vaults.page.notes", { count: n, n: n.toLocaleString(formatLocale()) });
 /** The page's accent action at its own width. */
@@ -235,12 +235,18 @@ function SearchTab({ vault }: { vault: VaultView }) {
   const [changing, setChanging] = useState(false);
   if (!vault.embeddings) return <p className="text-text-body">{t("vaults.page.searchOff", { vault: vault.name })}</p>;
   const changeable = canChangeModel(vault, providers.data);
+  const queued = queuedOf(vault);
   return (
     <>
       <div className="flex flex-wrap items-center gap-3 rounded-[12px] border border-line p-4">
         <div className="min-w-0 flex-1 basis-48">
           <h3 className="font-medium text-text">{t("vaults.page.model")}</h3>
           <p className="text-[0.875rem] text-text-body">{modelLabel(vault.embeddings, providers.data)}</p>
+          {queued > 0 && (
+            <p role="status" className="text-[0.875rem] text-muted">
+              {t("vaults.page.embedding", { count: queued, n: queued.toLocaleString(formatLocale()) })}
+            </p>
+          )}
         </div>
         {changeable && (
           <button type="button" onClick={() => setChanging(true)} className={secondaryButtonClass}>

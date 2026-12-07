@@ -196,6 +196,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["GET /api/account/fetch-sites"] = Reading,
         ["GET /api/account/fetch-sources"] = Reading,
         ["GET /api/account/fetch-sources/list"] = Reading,
+        ["GET /api/account/filters"] = Reading,
         ["POST /api/account/fetch-sources/fetch"] = "a table's Update from source: only from sites she allowed and sources she confirmed, both behind the window; it widens no access",
         ["GET /api/account/fetches"] = Reading,
         ["DELETE /api/account/fetch-sites/{id}"] = "removing a site only narrows where agents may fetch",

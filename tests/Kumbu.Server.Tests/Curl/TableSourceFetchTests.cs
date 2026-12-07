@@ -297,4 +297,59 @@ public sealed class TableSourceFetchTests(KumbuAppFactory app) : IAsyncDisposabl
         Assert.Contains("filters are switched off on this server", await response.Content.ReadAsStringAsync(Ct));
         Assert.Empty(fetcher.Asked);
     }
+
+    [Fact]
+    public async Task The_picker_lists_a_sources_filter()
+    {
+        var user = await RestClient.NewAsync(Api(fetcher: new FakeFetcher()));
+        await user.CreateAsync("Sources/temps.md", Filtered);
+
+        using var response = await user.GetAsync($"/api/account/fetch-sources/list?vault={user.Vault}");
+
+        var listed = Assert.Single((await RestClient.JsonAsync(response)).AsArray());
+        Assert.Equal("deadband", listed!["filter"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task The_filters_a_source_may_name_are_the_builtins_then_the_vaults_own()
+    {
+        var user = await RestClient.NewAsync(Api(fetcher: new FakeFetcher(), filters: new FakeRunner()));
+        await user.CreateFileAsync("Filters/hot.py", Encoding.UTF8.GetBytes(""""
+            """
+            ---
+            type: filter
+            description: Keeps the hot rows.
+            params:
+              above: { type: number, default: 600, description: "How hot" }
+            ---
+            """
+            print("x")
+            """"));
+
+        using var response = await user.GetAsync($"/api/account/filters?vault={user.Vault}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var listed = (await RestClient.JsonAsync(response)).AsArray();
+        var deadband = listed.Single(f => f!["name"]!.GetValue<string>() == "deadband")!;
+        Assert.True(deadband["builtin"]!.GetValue<bool>());
+        Assert.Contains(deadband["params"]!.AsArray(), p => p!["name"]!.GetValue<string>() == "column" && p["required"]!.GetValue<bool>());
+        var own = listed[^1]!;
+        Assert.Equal("/Arbeit/Filters/hot.py", own["name"]!.GetValue<string>());
+        Assert.False(own["builtin"]!.GetValue<bool>());
+        Assert.Equal("Keeps the hot rows.", own["description"]!.GetValue<string>());
+        var above = Assert.Single(own["params"]!.AsArray())!;
+        Assert.Equal("number", above["type"]!.GetValue<string>());
+        Assert.Equal("600", above["default"]!.GetValue<string>());
+        Assert.Equal("How hot", above["description"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Without_filters_on_the_server_none_are_offered()
+    {
+        var user = await RestClient.NewAsync(Api(fetcher: new FakeFetcher()));
+
+        using var response = await user.GetAsync($"/api/account/filters?vault={user.Vault}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
 }

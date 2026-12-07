@@ -22,6 +22,10 @@ describe("fillPlaceholders", () => {
     expect(fillPlaceholders("{{date:ddd}}", { ...at, now: late, zone: "Pacific/Kiritimati" })).toBe("Fri");
   });
 
+  it("names the day in the language it is given", () => {
+    expect(fillPlaceholders("{{date:dddd, D. MMMM YYYY}}", { ...at, language: "de" })).toBe("Donnerstag, 19. November 2026");
+  });
+
   it("falls back to the browser's zone for one it doesn't know", () => {
     const browser = fillPlaceholders("{{date}} {{time}}", { ...at, zone: Intl.DateTimeFormat().resolvedOptions().timeZone });
     expect(fillPlaceholders("{{date}} {{time}}", { ...at, zone: "Nowhere/Atlantis" })).toBe(browser);
@@ -99,9 +103,43 @@ describe("formatMoment", () => {
     expect(out).toBe(format === "hh:mm A" ? "hh:04 A" : format);
   });
 
-  it("names days and months in English whatever the browser's language", () => {
+  it("names days and months in English while the interface speaks English", () => {
     expect(formatMoment(new Date("2026-09-01T10:00:00Z"), "Europe/Vienna", "ddd dddd MMM MMMM")).toBe("Tue Tuesday Sep September");
   });
+
+  // As Obsidian's Moment writes them with its language set to the same.
+  it.each([
+    ["de", "Samstag, März 7. 2026 | Sa. März | 1. Di. Dez."],
+    ["fr", "samedi, mars 7 2026 | sam. mars | 1er mar. déc."],
+    ["es", "sábado, marzo 7º 2026 | sáb. mar. | 1º mar. dic."],
+    ["it", "sabato, marzo 7º 2026 | sab mar | 1º mar dic"],
+    ["uk", "субота, березень 7-го 2026 | сб бер | 1-го вт груд"],
+    ["bg", "събота, март 7-ми 2026 | съб мар | 1-ви вто дек"],
+    ["ja", "土曜日, 3月 7日 2026 | 土 3月 | 1日 火 12月"],
+    ["de-AT", "Samstag, März 7. 2026 | Sa. März | 1. Di. Dez."],
+    ["pt", "Saturday, March 7th 2026 | Sat Mar | 1st Tue Dec"],
+  ])("names days and months in %s as Moment does", (language, expected) => {
+    const december = new Date("2026-12-01T10:00:00Z");
+    const out = [
+      formatMoment(saturday, "Europe/Vienna", "dddd, MMMM Do YYYY", language),
+      formatMoment(saturday, "Europe/Vienna", "ddd MMM", language),
+      formatMoment(december, "Europe/Vienna", "Do ddd MMM", language),
+    ].join(" | ");
+    expect(out).toBe(expected);
+  });
+
+  it("declines the Ukrainian month in a format with a day before it, as Moment does", () => {
+    expect(formatMoment(saturday, "Europe/Vienna", "D MMMM", "uk")).toBe("7 березня");
+    expect(formatMoment(saturday, "Europe/Vienna", "MMMM YYYY", "uk")).toBe("березень 2026");
+  });
+
+  it.each([[1, "1-ви"], [2, "2-ри"], [7, "7-ми"], [8, "8-ми"], [11, "11-ти"], [12, "12-ти"], [20, "20-ти"], [21, "21-ви"], [22, "22-ри"], [27, "27-ми"], [31, "31-ви"]])(
+    "Do gives the Bulgarian day %i as %s",
+    (day, expected) => {
+      const month = day > 28 ? "01" : "03";
+      expect(formatMoment(new Date(`2026-${month}-${String(day).padStart(2, "0")}T10:00:00Z`), "Europe/Vienna", "Do", "bg")).toBe(expected);
+    },
+  );
 });
 
 /** The note's text after the edit, and where the caret is. */
