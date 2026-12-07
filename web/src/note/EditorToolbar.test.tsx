@@ -17,6 +17,7 @@ function Harness({
   here = { table: false, formula: false, python: false },
   onBlock = () => {},
   onTableFromWeb = null,
+  dictation = null,
 }: {
   initial: string;
   onAttach?: (() => void) | null;
@@ -24,6 +25,7 @@ function Harness({
   here?: Record<"table" | "formula" | "python", boolean>;
   onBlock?: (kind: "table" | "formula") => void;
   onTableFromWeb?: (() => void) | null;
+  dictation?: { on: boolean; toggle(): void } | null;
 }) {
   const [value, setValue] = useState(initial);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -31,7 +33,7 @@ function Harness({
   const onKeys = useCallback((h: (e: KeyboardEvent) => void) => void (keys.current = h), []);
   return (
     <>
-      <EditorToolbar textarea={ref} onChange={setValue} onAttach={onAttach} focus={{ on: false, toggle: onFocus }} onRead={() => {}} onKeys={onKeys} here={here} onBlock={onBlock} onTableFromWeb={onTableFromWeb} />
+      <EditorToolbar textarea={ref} onChange={setValue} onAttach={onAttach} focus={{ on: false, toggle: onFocus }} onRead={() => {}} onKeys={onKeys} here={here} onBlock={onBlock} onTableFromWeb={onTableFromWeb} dictation={dictation} />
       <textarea aria-label="Markdown source" ref={ref} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => keys.current?.(e.nativeEvent)} />
     </>
   );
@@ -99,8 +101,32 @@ describe("the editor toolbar", () => {
     expect(onBlock).toHaveBeenCalledWith("python");
   });
 
+  it("has no microphone where voice isn't offered", () => {
+    editor("", 0);
+    expect(screen.queryByRole("button", { name: "Dictate" })).toBeNull();
+  });
+
+  it("starts and stops dictation from the microphone and by Ctrl+Alt+., pressed and pulsing while it runs", async () => {
+    const toggle = vi.fn();
+    const { rerender } = render(<Harness initial="" dictation={{ on: false, toggle }} />);
+    const area = screen.getByRole("textbox", { name: "Markdown source" });
+    const mic = screen.getByRole("button", { name: "Dictate" });
+    expect(mic).toHaveAttribute("aria-pressed", "false");
+    expect(mic).toHaveAttribute("aria-keyshortcuts", "Control+Alt+.");
+    await userEvent.click(mic);
+    expect(toggle).toHaveBeenCalledOnce();
+    fireEvent.keyDown(area, { key: "≥", code: "Period", ctrlKey: true, altKey: true });
+    expect(toggle).toHaveBeenCalledTimes(2);
+    rerender(<Harness initial="" dictation={{ on: true, toggle }} />);
+    expect(mic).toHaveAttribute("aria-pressed", "true");
+    expect(mic).toHaveClass("animate-pulse", "motion-reduce:animate-none");
+    // Ctrl+. stays the emoji picker's, Ctrl+Shift+. Quote's.
+    fireEvent.keyDown(area, { key: ">", code: "Period", ctrlKey: true, shiftKey: true });
+    expect(toggle).toHaveBeenCalledTimes(2);
+  });
+
   it("lists every button's shortcut in the app's list of shortcuts", () => {
-    editor("", 0, 0, { onAttach: () => {} });
+    editor("", 0, 0, { onAttach: () => {}, dictation: { on: false, toggle: () => {} } });
     const listed = new Set(shortcuts.map((s) => s.keys.join("+").replace("Mod", "Control")));
     const headings = [...listed].find((k) => k.includes("0 … 6"));
     for (const button of within(screen.getByRole("toolbar")).getAllByRole("button")) {

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
 import { fakeApi, json, renderApp, user } from "../test/app";
+import { dictationSockets, fakeMicrophone, voiceReady } from "../test/microphone";
 
 vi.mock("mathlive", () => import("./blocks/mathliveFake"));
 
@@ -49,6 +50,8 @@ function editorApi(text = source) {
   const puts: Put[] = [];
   let current = noteView(PLAN, text, "v1");
   fakeApi({
+    "GET /api/voice": () => json(200, voiceReady),
+    "POST /api/voice/token": () => json(200, { token: "t1", seconds: 120 }),
     "GET /api/session": () => json(200, { user, previousSignInAt: null }),
     "GET /api/vaults": () => json(200, [{ name: "Work", notes: 2 }]),
     "GET /api/vaults/Work/tree": () => json(200, tree),
@@ -197,5 +200,31 @@ describe("Write mode on CodeMirror", () => {
     await u.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => expect(puts).toEqual([{ content: `${source}!`, version: "v1" }]));
     await waitFor(() => expect(screen.queryByRole("textbox", { name: "Markdown source" })).toBeNull());
+  });
+});
+
+describe("Dictation on CodeMirror", () => {
+  it("types each committed passage at the caret, spaced, and undo takes back one passage at a time", async () => {
+    desktop();
+    fakeMicrophone();
+    const { u } = await openInWrite();
+    caretAt(6);
+    fireEvent.keyDown(box(), { key: "≥", code: "Period", ctrlKey: true, altKey: true });
+    await waitFor(() => expect(dictationSockets()).toHaveLength(1));
+    const socket = dictationSockets()[0];
+    socket.open();
+    socket.frame({ message_type: "session_started" });
+    expect(screen.getByRole("button", { name: /^Dictate/ })).toHaveAttribute("aria-pressed", "true");
+    socket.frame({ message_type: "partial_transcript", text: "and the" });
+    expect(text()).toBe(source);
+    socket.frame({ message_type: "committed_transcript", text: "and the budget." });
+    await wait(1000);
+    socket.frame({ message_type: "committed_transcript", text: "Soon." });
+    expect(text()).toBe("# Plan and the budget. Soon.\n\n- [ ] write the roadmap");
+    expect(selection()).toEqual([28, 28]);
+    await u.click(screen.getByRole("button", { name: /^Undo/ }));
+    expect(text()).toBe("# Plan and the budget.\n\n- [ ] write the roadmap");
+    fireEvent.keyDown(box(), { key: "≥", code: "Period", ctrlKey: true, altKey: true });
+    expect(socket.closed).toBe(true);
   });
 });

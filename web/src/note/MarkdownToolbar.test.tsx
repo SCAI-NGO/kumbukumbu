@@ -13,8 +13,10 @@ function Harness({
   onBlock = () => {},
   here = { table: false, formula: false },
   tools = true,
+  dictation = null,
 }: {
   initial: string;
+  dictation?: { on: boolean; toggle(): void } | null;
   tools?: boolean;
   onDone?: () => void;
   onBlock?: (kind: "table" | "formula") => void;
@@ -25,7 +27,7 @@ function Harness({
   return (
     <>
       <textarea aria-label="Markdown source" ref={ref} value={value} onChange={(e) => setValue(e.target.value)} />
-      <MarkdownToolbar textarea={ref} onChange={setValue} onDone={onDone} onTemplates={() => {}} templatesOpen={false} here={{ python: false, ...here }} onBlock={onBlock} tools={tools} />
+      <MarkdownToolbar textarea={ref} onChange={setValue} onDone={onDone} onTemplates={() => {}} templatesOpen={false} here={{ python: false, ...here }} onBlock={onBlock} tools={tools} dictation={dictation} />
     </>
   );
 }
@@ -42,6 +44,28 @@ function editor(text: string, start: number, end = start) {
 const selection = (area: HTMLTextAreaElement) => area.value.slice(area.selectionStart, area.selectionEnd);
 
 describe("the Markdown toolbar", () => {
+  it("has the microphone with its tools where voice is offered, and keeps the focus in the text", async () => {
+    const toggle = vi.fn();
+    const { rerender } = render(<Harness initial="" dictation={{ on: false, toggle }} />);
+    const area = screen.getByRole("textbox", { name: "Markdown source" });
+    area.focus();
+    const mic = screen.getByRole("button", { name: "Dictate" });
+    expect(mic).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(mic);
+    expect(toggle).toHaveBeenCalledOnce();
+    expect(area).toHaveFocus();
+    rerender(<Harness initial="" dictation={{ on: true, toggle }} />);
+    expect(mic).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("has no microphone where voice isn't offered, nor on a desktop, where the editor toolbar has it", () => {
+    render(<Harness initial="" />);
+    expect(screen.queryByRole("button", { name: "Dictate" })).toBeNull();
+    cleanup();
+    render(<Harness initial="" tools={false} dictation={{ on: false, toggle: () => {} }} />);
+    expect(screen.queryByRole("button", { name: "Dictate" })).toBeNull();
+  });
+
   it.each([
     ["Wiki link", "see plan now", 4, 8, "see [[plan]] now"],
     ["Bold", "see plan now", 4, 8, "see **plan** now"],

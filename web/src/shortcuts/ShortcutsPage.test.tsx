@@ -8,8 +8,9 @@ import { i18n } from "../i18n/i18n";
 import { fakeApi, json, renderApp, user } from "../test/app";
 import { keysOf, shortcuts } from "./registry";
 
-function api() {
+function api(more: Parameters<typeof fakeApi>[0] = {}) {
   return fakeApi({
+    ...more,
     "GET /api/session": () => json(200, { user, previousSignInAt: null }),
     "GET /api/vaults": () => json(200, [{ name: "Work", notes: 1, embeddings: "internal" }]),
     "GET /api/vaults/Work/tree": () => json(200, { damaged: 0, root: { name: "Work", path: "/Work", folders: [], notes: [{ name: "a.md", path: "/Work/a.md", size: 1 }] } }),
@@ -79,9 +80,20 @@ describe("the shortcuts window", () => {
     const dialog = await window();
     const groups = within(dialog).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
     expect(groups).toEqual([...new Set(shortcuts.map((s) => i18n.t(`shortcuts.groups.${s.group}`)))]);
-    expect(within(dialog).getAllByRole("row")).toHaveLength(shortcuts.length);
+    // Dictation only where voice is offered, which this server doesn't.
+    expect(within(dialog).getAllByRole("row")).toHaveLength(shortcuts.filter((s) => !s.voice).length);
+    expect(within(dialog).queryByRole("row", { name: /dictating/ })).toBeNull();
     const palette = within(dialog).getByRole("row", { name: /Open the command palette/ });
     expect(within(palette).getAllByText(/./, { selector: "kbd" }).map((k) => k.textContent)).toEqual(["Ctrl", "P"]);
+  });
+
+  it("lists dictation where voice is offered", async () => {
+    platform("Linux x86_64");
+    const voice = { host: "api.elevenlabs.io", ttsModel: "eleven_v4_turbo", sttModel: "scribe_v3_live", defaultVoice: null, byok: false, ready: true, last4: null, zeroRetention: false, region: "default", usage: null };
+    api({ "GET /api/voice": () => json(200, voice) });
+    renderApp("/shortcuts");
+    const row = await within(await window()).findByRole("row", { name: /Start or stop dictating/ });
+    expect(within(row).getAllByText(/./, { selector: "kbd" }).map((k) => k.textContent)).toEqual(["Ctrl", "Alt", "."]);
   });
 
   it("opens with ? over the notes, and closes on Escape", async () => {

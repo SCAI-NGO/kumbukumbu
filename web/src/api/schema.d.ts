@@ -14995,8 +14995,8 @@ export interface components {
             key: string;
         };
         SetVoiceQuotaRequest: {
-            characters: components["schemas"]["JsonElement"];
-            minutes: components["schemas"]["JsonElement"];
+            characters?: unknown;
+            minutes?: unknown;
         };
         SpeechRequest: {
             text: string;

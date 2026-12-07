@@ -22,7 +22,7 @@ export default {
   currentPassword: "Password attuale",
   account: { signIn: "Accesso", keys: "Chiavi", privacy: "Privacy", data: "Dati" },
   admin: { users: "Utenti", invitations: "Inviti", server: "Server" },
-  external: { semanticSearch: "Ricerca semantica", webFetching: "Recupero dal web", none: "Questo server non offre servizi esterni." },
+  external: { semanticSearch: "Ricerca semantica", webFetching: "Recupero dal web", voice: "Voce", none: "Questo server non offre servizi esterni." },
   editor: {
     title: "Modifiche fatte altrove",
     refresh: "Aggiorna automaticamente la modalità lettura",

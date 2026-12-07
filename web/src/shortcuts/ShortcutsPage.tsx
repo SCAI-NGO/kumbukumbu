@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useTranslation } from "react-i18next";
+import { useVoiceReady } from "../voice/api";
 import WindowFrame from "../windows/WindowFrame";
 import { keysOf, shortcuts } from "./registry";
 
@@ -8,6 +9,7 @@ const groups = [...new Set(shortcuts.map((s) => s.group))];
 /** `/shortcuts`: every keyboard shortcut, by where it works, the keys as this device writes them. A manual comes later. */
 export default function ShortcutsPage() {
   const { t } = useTranslation();
+  const voice = !!useVoiceReady();
   return (
     <WindowFrame kind="light" title={t("shortcuts.title")}>
       <div className="mx-auto flex max-w-2xl flex-col gap-5 px-3 py-3 lg:px-4">
@@ -19,7 +21,7 @@ export default function ShortcutsPage() {
             <table className="w-full text-sm">
               <tbody>
                 {shortcuts
-                  .filter((s) => s.group === group)
+                  .filter((s) => s.group === group && (!s.voice || voice))
                   .map((s) => (
                     <tr key={s.id} className="border-b border-line last:border-b-0">
                       <td className="py-2 pr-3 text-text-body">{t(`shortcuts.does.${s.id}`)}</td>

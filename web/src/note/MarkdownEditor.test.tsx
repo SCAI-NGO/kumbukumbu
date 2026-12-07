@@ -18,6 +18,7 @@ import { useSession } from "../state/session";
 import { presenceKey, useSyncStatus } from "../state/sync";
 import { resetRenames } from "./nameFromHeading";
 import { fakeApi, json, navigateAway, noContent, renderApp, user } from "../test/app";
+import { dictationSockets, fakeMicrophone, voiceReady } from "../test/microphone";
 
 // The formula editor's field, which jsdom can't lay out.
 vi.mock("mathlive", () => import("./blocks/mathliveFake"));
@@ -2005,5 +2006,84 @@ describe("Pasting a table", () => {
     fireEvent.paste(editorBox(), clipboard({ "text/plain": sheet, "text/html": "<table></table>" }));
     await u.keyboard("x");
     expect(screen.queryByRole("button", { name: "paste as text" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Dictation", () => {
+  const voiceApi = (voice: unknown = voiceReady) =>
+    editorApi([ok], undefined, {
+      "GET /api/voice": () => (voice ? json(200, voice) : json(404, { error: "This server doesn't offer voice." })),
+      "POST /api/voice/token": () => json(200, { token: "t1", seconds: 120 }),
+    });
+
+  it("offers no microphone where voice isn't offered", async () => {
+    voiceApi(null);
+    await openInWrite();
+    expect(screen.queryByRole("button", { name: "Dictate" })).toBeNull();
+  });
+
+  it("shows what is said greyed above the text, and types each committed passage at the caret, spaced", async () => {
+    voiceApi();
+    const { track } = fakeMicrophone();
+    const { u } = await openInWrite();
+    const area = editorBox();
+    area.setSelectionRange(6, 6);
+    await u.click(await screen.findByRole("button", { name: "Dictate" }));
+    await waitFor(() => expect(dictationSockets()).toHaveLength(1));
+    const socket = dictationSockets()[0];
+    expect(new URL(socket.url).searchParams.get("language_code")).toBe("en");
+    expect(screen.getByText("Starting the microphone…")).toHaveAttribute("role", "status");
+    socket.open();
+    socket.frame({ message_type: "session_started" });
+    expect(screen.getByText("Listening…")).toBeInTheDocument();
+    expect(barButton("Dictate")).toHaveAttribute("aria-pressed", "true");
+    socket.frame({ message_type: "partial_transcript", text: "and the" });
+    expect(screen.getByText("and the")).toBeInTheDocument();
+    expect(area).toHaveValue(source);
+    socket.frame({ message_type: "committed_transcript", text: "and the budget." });
+    expect(area).toHaveValue("# Plan and the budget.\n\n- [ ] write the roadmap");
+    expect(area.selectionStart).toBe(22);
+    expect(screen.queryByText("and the")).toBeNull();
+    await u.click(barButton("Dictate")!);
+    expect(socket.closed).toBe(true);
+    expect(track.stop).toHaveBeenCalled();
+    expect(screen.queryByText("Listening…")).toBeNull();
+  });
+
+  it("takes the note's language from its properties", async () => {
+    editorApi([ok], () => json(200, noteView(PLAN, "---\nlang: de\n---\nText", "v1")), {
+      "GET /api/voice": () => json(200, voiceReady),
+      "POST /api/voice/token": () => json(200, { token: "t1", seconds: 120 }),
+    });
+    fakeMicrophone();
+    const { u } = await openInWrite();
+    await u.click(await screen.findByRole("button", { name: "Dictate" }));
+    await waitFor(() => expect(dictationSockets()).toHaveLength(1));
+    expect(new URL(dictationSockets()[0].url).searchParams.get("language_code")).toBe("de");
+  });
+
+  it("stops as Write mode ends", async () => {
+    voiceApi();
+    const { track } = fakeMicrophone();
+    const { u } = await openInWrite();
+    await u.click(await screen.findByRole("button", { name: "Dictate" }));
+    await waitFor(() => expect(dictationSockets()).toHaveLength(1));
+    await u.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Markdown source" })).toBeNull());
+    expect(dictationSockets()[0].closed).toBe(true);
+    expect(track.stop).toHaveBeenCalled();
+  });
+
+  it("says why it stopped, until closed", async () => {
+    voiceApi();
+    const { getUserMedia } = fakeMicrophone();
+    getUserMedia.mockRejectedValueOnce(new DOMException("denied", "NotAllowedError"));
+    const { u } = await openInWrite();
+    await u.click(await screen.findByRole("button", { name: "Dictate" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The browser may not use the microphone.");
+    expect(barButton("Dictate")).toHaveAttribute("aria-pressed", "false");
+    await u.click(within(alert).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

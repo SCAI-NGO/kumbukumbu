@@ -22,7 +22,7 @@ export default {
   currentPassword: "Текуща парола",
   account: { signIn: "Вход", keys: "Ключове", privacy: "Поверителност", data: "Данни" },
   admin: { users: "Потребители", invitations: "Покани", server: "Сървър" },
-  external: { semanticSearch: "Семантично търсене", webFetching: "Извличане от уеб", none: "Този сървър не предлага външни услуги." },
+  external: { semanticSearch: "Семантично търсене", webFetching: "Извличане от уеб", voice: "Глас", none: "Този сървър не предлага външни услуги." },
   editor: {
     title: "Промени, направени другаде",
     refresh: "Автоматично опресняване в режим на четене",

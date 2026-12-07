@@ -44,7 +44,7 @@ public sealed record VoicesView(IReadOnlyList<VoiceView> Voices, int Hidden);
 
 /// <summary>A person's own voice allowances, each <c>"default"</c>, <c>"unlimited"</c> or a number, 0 or more:
 /// <c>characters</c> of reading a month, <c>minutes</c> of dictation a month.</summary>
-public sealed record SetVoiceQuotaRequest(JsonElement Characters, JsonElement Minutes);
+public sealed record SetVoiceQuotaRequest(JsonElement? Characters = null, JsonElement? Minutes = null);
 
 /// <summary>A user's voice allowances as Admin › Users shows them: <c>characters</c> and <c>minutes</c> as set
 /// (<c>"default"</c>, <c>"unlimited"</c> or a number), what applies, and this month's use.</summary>
@@ -271,11 +271,11 @@ public static class VoiceApi
         return TypedResults.NoContent();
     }
 
-    private static long? AllowanceOf(JsonElement value, string name) => value switch
+    private static long? AllowanceOf(JsonElement? given, string name) => given switch
     {
-        { ValueKind: JsonValueKind.String } when value.GetString() == "default" => null,
-        { ValueKind: JsonValueKind.String } when value.GetString() == "unlimited" => VoiceUsage.Unlimited,
-        { ValueKind: JsonValueKind.Number } when value.TryGetInt64(out var n) && n >= 0 => n,
+        { ValueKind: JsonValueKind.String } value when value.GetString() == "default" => null,
+        { ValueKind: JsonValueKind.String } value when value.GetString() == "unlimited" => VoiceUsage.Unlimited,
+        { ValueKind: JsonValueKind.Number } value when value.TryGetInt64(out var n) && n >= 0 => n,
         _ => throw ApiErrors.BadRequest($"'{name}' is \"default\", \"unlimited\" or a number, 0 or more."),
     };
 

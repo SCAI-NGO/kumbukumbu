@@ -70,6 +70,7 @@ import { noteFailed } from "../shell/lastNote";
 import { useSession } from "../state/session";
 import { PaneSide, useOpenNote } from "../shell/openInPane";
 import { useNotePython } from "../python/useNotePython";
+import ReadAloud from "../voice/ReadAloud";
 import { sourceScroller } from "./sourceArea";
 import { readingLine } from "./readingLine";
 
@@ -163,7 +164,20 @@ function keepCentred(article: HTMLElement, target: HTMLElement): () => void {
  * note's text starts Write mode here, the caret where it was clicked (workspace spec §3). Beside the editor's pane on
  * the same note, it is that note's live preview: the editor's text as it stands, the caret's block kept in view.
  */
-export default function NoteView({ path, panel = false, dim = false, clickToWrite = false }: { path: string; panel?: boolean; dim?: boolean; clickToWrite?: boolean }) {
+export default function NoteView({
+  path,
+  panel = false,
+  dim = false,
+  clickToWrite = false,
+  readAloud = null,
+}: {
+  path: string;
+  panel?: boolean;
+  dim?: boolean;
+  clickToWrite?: boolean;
+  /** While the note is read aloud (voice spec, decision 8): `onEnd` once that is over. */
+  readAloud?: { onEnd(): void } | null;
+}) {
   const { t } = useTranslation();
   const note = useNote(path);
   // The note's Python lives as long as the note is open here, in any mode (python preview spec §5.1).
@@ -267,6 +281,8 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
   // A search result names a section: scroll to the last heading at or above its first line, once the note is shown.
   const scrollTarget = useEditor((s) => s.scrollTarget);
   const article = useRef<HTMLElement>(null);
+  // The block clicked last in Read mode, where reading aloud starts.
+  const clickedLine = useRef<number | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const keepScroll = useRef<number | null>(null);
   const refreshing = useRef(false);
@@ -564,6 +580,8 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
   const [formula, setFormula] = useState<{ latex: string; offset: number | null; at: MenuPoint; element: Element } | null>(null);
   const formulaClick = (e: MouseEvent) => {
     if (mode !== "read" || e.button !== 0 || !(e.target instanceof Element) || !article.current) return;
+    const clicked = e.target.closest<HTMLElement>("[data-line]");
+    if (clicked && !clicked.closest(".k-embed")) clickedLine.current = Number(clicked.dataset.line);
     const katex = e.target.closest(".katex");
     const block = katex?.closest<HTMLElement>("[data-line]");
     if (!katex || !block || katex.closest(".k-embed") || !article.current.contains(block)) return;
@@ -980,6 +998,7 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
         )}
         {note.data && !panel && <BacklinksList path={path} />}
       </div>
+      {readAloud && note.data && <ReadAloud content={content} article={article} clicked={clickedLine} onEnd={readAloud.onEnd} />}
       {formula && (
         <PointMenu
           label={t("note.view.formula")}
