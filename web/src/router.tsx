@@ -126,7 +126,7 @@ function ConsentRoute() {
   return (
     <Suspense fallback={<Opening />}>
       {error !== null ? (
-        <ConsentError code={error} />
+        <ConsentError code={error} reason={params.get("reason")} />
       ) : (
         <RequireSession>
           <Consent />
