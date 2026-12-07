@@ -6,7 +6,8 @@ import { forgetEntries } from "./entries";
 /** A piece of a command's answer, as the scrollback shows it. */
 export type Output =
   | { kind: "text"; text: string; error?: boolean }
-  | { kind: "image"; src: string; alt: string }
+  /** `sent` is the command the image answered, for its accessible name. */
+  | { kind: "image"; src: string; sent: string }
   /** A note `p` shows, read as the note view reads it; `at` is a section's heading or a block's `^id`. */
   | { kind: "note"; path: string; at: string | null };
 

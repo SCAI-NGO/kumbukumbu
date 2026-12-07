@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { EyeOff } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useBoardAction } from "../api/board";
+import { useFavourites } from "../api/favourites";
 import { atLeast, findFolder, useEmbeddingProviders, useLevel, useTree, useVaults } from "../api/notes";
 import { agentAccess, boardUrl, galleryUrl, historyUrl } from "../api/paths";
 import { entry } from "../commands/registry";
@@ -35,6 +37,7 @@ export function useVaultMenu(
   vault: string | null,
   { say, photo }: { say(text: string): void; photo?: (root: string) => void },
 ): { items: MenuItem[]; dialogs: ReactNode; error: unknown; openMember(): void } {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const vaults = useVaults();
   const active = vaults.data?.find((v) => v.name === vault);
@@ -45,6 +48,7 @@ export function useVaultMenu(
   const createBoard = useBoardAction(vault ?? "");
   const markDiscreet = useMarkDiscreet();
   const revealed = useRevealed();
+  const favourites = useFavourites();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   // A dialog about a vault hidden again goes with it: the docked sidebar and the shell stay mounted.
   useEffect(() => useDiscreet.subscribe((s) => setDialog((d) => (d && goneVault(s, d.vault) ? null : d))), []);
@@ -72,7 +76,7 @@ export function useVaultMenu(
         ...(active && canChangeModel(active, providers.data) ? [entry("vault.semantic-search", () => setDialog({ kind: "embeddings", vault }), { needsConnection: true })] : []),
         // The History hub at its Trash tab (spec §4); its other tabs open from the toolbar's clock.
         entry("vault.trash", () => leave(historyUrl(vault, "trash")), { needsConnection: true }),
-        // The board itself is a view of the toolbar's.
+        // The board itself is an entry above the tree.
         ...(!hasBoard && atLeast(level, "maintain")
           ? [entry("vault.create-board", () => createBoard.mutate({ kind: "create" }, { onSuccess: () => leave(boardUrl(vault)) }), { needsConnection: true })]
           : []),
@@ -87,7 +91,7 @@ export function useVaultMenu(
         ...(revealed && active && active.kind !== "skills"
           ? [
               {
-                label: "Discreet",
+                label: t("shell.vaultMenu.discreet"),
                 icon: EyeOff,
                 group: "share",
                 checked: !!active.discreet,
@@ -95,10 +99,14 @@ export function useVaultMenu(
                 needsConnection: true,
                 onSelect: () => {
                   const next = !active.discreet;
-                  markDiscreet.mutate({ vault: active.name, discreet: next }, { onSuccess: () => say(next ? "Marked as discreet" : "No longer discreet") });
+                  markDiscreet.mutate({ vault: active.name, discreet: next }, { onSuccess: () => say(t(next ? "shell.vaultMenu.markedDiscreet" : "shell.vaultMenu.notDiscreet")) });
                 },
               },
             ]
+          : []),
+        // Once the list is read: a change before would replace it. The switcher and Your vaults list favourites first.
+        ...(favourites.ready
+          ? [entry(favourites.has({ kind: "vault", vault }) ? "vault.unfavourite" : "vault.favourite", () => favourites.toggle({ kind: "vault", vault }), { needsConnection: true })]
           : []),
         entry("vault.export", () => setDialog({ kind: "export", vault }), { needsConnection: true }),
         ...(owner ? [entry("vault.rename", () => setDialog({ kind: "rename", vault }), { needsConnection: true })] : []),
@@ -116,7 +124,7 @@ export function useVaultMenu(
       {dialog.kind === "share" && <AccessList vault={dialog.vault} onClose={close} />}
       {dialog.kind === "member" && <MemberPanel vault={dialog.vault} onClose={close} />}
       {dialog.kind === "connect" && <ConnectObsidianDialog vault={dialog.vault} onClose={close} />}
-      {dialog.kind === "export" && <ExportConfirm title={`Export ${dialog.vault}?`} href={exportUrl([dialog.vault])} onClose={close} />}
+      {dialog.kind === "export" && <ExportConfirm title={t("shell.vaultMenu.exportTitle", { vault: dialog.vault })} href={exportUrl([dialog.vault])} onClose={close} />}
       {dialog.kind === "rename" && <RenameVaultDialog vault={dialog.vault} onClose={close} />}
       {dialog.kind === "delete" && <DeleteVaultDialog vault={dialog.vault} onClose={close} />}
       {dialog.kind === "leave" && <LeaveVaultDialog vault={dialog.vault} membership={dialog.membership} onClose={close} />}
@@ -126,7 +134,8 @@ export function useVaultMenu(
   return {
     items,
     dialogs,
-    error: createBoard.error ?? markDiscreet.error,
+    // The favourites' error is a sentence already.
+    error: createBoard.error ?? markDiscreet.error ?? favourites.error,
     openMember: () => vault && setDialog({ kind: "member", vault }),
   };
 }

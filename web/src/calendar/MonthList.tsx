@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useId } from "react";
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { calendarUrl } from "../api/paths";
 import type { WeekView } from "./api";
@@ -19,6 +20,7 @@ export const weekAnchor = (week: { year: number; week: number }) => `week-${week
  * then only the days with something on; an empty week says "nothing yet". The same on a phone and a desktop.
  */
 export default function MonthList({ vault, weeks, actions, tag }: { vault: string; weeks: WeekView[]; actions?: EntryActions; tag?: string }) {
+  const { t } = useTranslation();
   const id = useId();
   const levels = useDays();
   return (
@@ -28,17 +30,17 @@ export default function MonthList({ vault, weeks, actions, tag }: { vault: strin
         const days = w.days.filter((d) => d.entries.length > 0);
         return (
           <section key={w.monday} id={weekAnchor(w)} aria-labelledby={heading} className="flex flex-col gap-2">
-            <h2 id={heading} tabIndex={-1} className="flex flex-wrap items-baseline gap-x-3 text-[15px] font-bold text-text focus-visible:outline-2 focus-visible:outline-accent">
+            <h2 id={heading} tabIndex={-1} className="flex flex-wrap items-baseline gap-x-3 text-[0.9375rem] font-bold text-text focus-visible:outline-2 focus-visible:outline-accent">
               <Link
                 to={withTag(calendarUrl(vault, weekId(w)), tag)}
                 className="flex min-h-12 items-center underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-accent"
               >
                 {shortWeekTitle(w)}
               </Link>
-              {w.current && <span className="text-sm font-medium text-accent-text">this week</span>}
+              {w.current && <span className="text-sm font-medium text-accent-text">{t("calendar.monthList.thisWeek")}</span>}
             </h2>
             {w.spanning.length > 0 && (
-              <ul aria-label="More than a day" className="flex flex-col gap-1">
+              <ul aria-label={t("calendar.moreThanADay")} className="flex flex-col gap-1">
                 {w.spanning.map((e) => (
                   <EntryItem key={e.path} entry={e} actions={actions} range={rangeOf(e)} />
                 ))}
@@ -63,7 +65,7 @@ export default function MonthList({ vault, weeks, actions, tag }: { vault: strin
                     {shortDay(d.day)}
                   </h3>
                   <div className="flex min-w-0 flex-col gap-1">
-                    {dayWord[level] && <span className="sr-only">{dayWord[level]}</span>}
+                    {dayWord(level) && <span className="sr-only">{dayWord(level)}</span>}
                     <ul aria-label={dayHeading(d.day)} className="flex flex-col gap-1">
                       {d.entries.map((e) => (
                         <EntryItem key={e.path} entry={e} actions={actions} />
@@ -74,7 +76,7 @@ export default function MonthList({ vault, weeks, actions, tag }: { vault: strin
                 </section>
               );
             })}
-            {emptyWeek(w) && <p className="pl-1 text-sm text-muted">nothing yet</p>}
+            {emptyWeek(w) && <p className="pl-1 text-sm text-muted">{t("calendar.monthList.nothingYet")}</p>}
           </section>
         );
       })}

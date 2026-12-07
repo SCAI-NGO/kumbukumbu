@@ -59,8 +59,18 @@ function tableText({ frame }: Table): string {
   ].join("\n");
 }
 
-/** Ends what a keep wrote, so a later keep knows where it stops: a comment, hidden in Read mode and in Obsidian. */
-const MARKER = "<!-- end of output -->";
+/**
+ * Ends what a keep wrote, so a later keep knows where it stops: a comment, hidden in Obsidian, and in Read mode, where
+ * the output it ends is shown as the block's (remarkPythonOutput). It names the run's time, in UTC to the second, so
+ * Read mode can say when the output was made; a marker from before 1.0 names none.
+ */
+const marker = (ran?: Date) => (ran ? `<!-- end of output, ran ${ran.toISOString().replace(/\.\d+Z$/, "Z")} -->` : "<!-- end of output -->");
+
+/** The marker on `line` (alone on it, blanks aside), with the run's time it names; null for any other line. */
+export function endMarker(line: string): { ran: string | null } | null {
+  const m = /^\s*<!-- end of output(?:, ran (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ))? -->\s*$/.exec(line);
+  return m ? { ran: m[1] ?? null } : null;
+}
 
 /** A file name as a link target: `#`, `?`, parentheses and spaces can't end or split the link. */
 const linkTo = (name: string) => encodeURIComponent(name).replace(/[()]/g, (c) => (c === "(" ? "%28" : "%29"));
@@ -70,7 +80,7 @@ const linkTo = (name: string) => encodeURIComponent(name).replace(/[()]/g, (c) =
  * its figures as links to `figureNames` (in the order of the figures), ended by a comment line. Empty for no output.
  * The fence is written even without text: it is what a second keep finds to replace.
  */
-export function keptText(items: OutputItem[], figureNames: string[]): string {
+export function keptText(items: OutputItem[], figureNames: string[], ran?: Date): string {
   if (items.length === 0) return "";
   const body = items
     .flatMap((i) => (i.kind === "text" ? [i.text] : i.kind === "error" ? [i.traceback] : []))
@@ -87,7 +97,7 @@ export function keptText(items: OutputItem[], figureNames: string[]): string {
   for (const item of items) if (item.kind === "table") parts.push(tableText(item));
   const links = items.filter((i): i is Figure => i.kind === "figure").map((f, n) => `![${inert(f.alt)}](${linkTo(figureNames[n] ?? "")})`);
   if (links.length > 0) parts.push(links.join("\n"));
-  parts.push(MARKER);
+  parts.push(marker(ran));
   return parts.filter((p) => p !== "").join("\n\n");
 }
 
@@ -154,7 +164,7 @@ export function replaceOutput(note: string, blockEnd: number, kept: string): str
       // Only what a keep writes may lie between the fence and the marker; the marker makes it all one output.
       let k = next(j + 1);
       for (;;) {
-        if (lines[k]?.text?.trim() === MARKER) {
+        if (lines[k]?.text != null && endMarker(lines[k]!.text!)) {
           end = lines[k]!.to;
           break;
         }
@@ -179,8 +189,8 @@ type Saved = { saved: { content: string; version: string } } | { conflict: { con
 export type Kept = { kind: "empty" } | { kind: "kept" } | { kind: "conflict" };
 
 /**
- * Keeps `items` as block `block`'s output in `note` (the note as read, `end` the block's end in its content): the
- * figures' PNGs first, next to the note (an existing file is replaced at its version), then one write of the note at
+ * Keeps `items` as block `block`'s output in `note` (the note as read, `end` the block's end in its content), made by
+ * the run that ended at `ran`: the figures' PNGs first, next to the note (an existing file is replaced at its version), then one write of the note at
  * its version. A figure that can't be saved throws, before the note is touched.
  */
 export async function keepOutput(
@@ -189,6 +199,7 @@ export async function keepOutput(
     path: string;
     block: number;
     end: number;
+    ran?: Date;
     note: { content: string; version: string };
     putFile(vault: string, path: string, body: Uint8Array, version?: string): Promise<PutResult>;
     save(content: string, version: string): Promise<Saved>;
@@ -207,7 +218,7 @@ export async function keepOutput(
     if (put.kind === "conflict" && (await o.putFile(vaultOf(o.path), file, bytes, put.current.version)).kind === "conflict") return { kind: "conflict" };
     names.push(name);
   }
-  const content = replaceOutput(o.note.content, o.end, keptText(items, names));
+  const content = replaceOutput(o.note.content, o.end, keptText(items, names, o.ran));
   const result = await o.save(content, o.note.version);
   return "conflict" in result ? { kind: "conflict" } : { kind: "kept" };
 }

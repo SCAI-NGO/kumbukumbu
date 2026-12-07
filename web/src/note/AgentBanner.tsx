@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { TriangleAlert } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { deviceOf } from "../api/activity";
 import { useChanges, useHistory, useNoteVersion, type HistoryEntry } from "../api/notes";
 import type { components } from "../api/schema";
+import { formatLocale, i18n } from "../i18n/i18n";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
 import { changedLines } from "./lineDiff";
@@ -19,13 +21,11 @@ const fineUnits: [Intl.RelativeTimeFormatUnit, number][] = [
 ];
 // `fine` where a countdown matters to the day: the trash's "in 28 days", not "in 4 weeks".
 const units: [Intl.RelativeTimeFormatUnit, number][] = [["year", 365 * 86_400], ["month", 30 * 86_400], ["week", 7 * 86_400], ...fineUnits];
-const relative = new Intl.RelativeTimeFormat("en-GB", { numeric: "auto" });
-
-/** "3 minutes ago", "yesterday", "3 weeks ago", "last year", "just now"; `fine`, days at most. */
+/** "3 minutes ago", "yesterday", "3 weeks ago", "last year", "just now"; `fine`, days at most. In the interface's language. */
 export function ago(iso: string, now = Date.now(), fine = false) {
   const seconds = (Date.parse(iso) - now) / 1000;
   const [unit, size] = (fine ? fineUnits : units).find(([, s]) => Math.abs(seconds) >= s) ?? [];
-  return unit ? relative.format(Math.round(seconds / size!), unit) : "just now";
+  return unit ? new Intl.RelativeTimeFormat(formatLocale(), { numeric: "auto" }).format(Math.round(seconds / size!), unit) : i18n.t("note.ago.justNow");
 }
 
 /**
@@ -87,8 +87,9 @@ export function useAgentHighlight(path: string, change: Change | undefined, cont
 /** How long a device wrote nothing, roughly: "16 days", "3 weeks", "2 months", "1 year". Always more than 14 days. */
 export function pauseText(from: string, to: string): string {
   const days = Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
-  const [n, unit] = days < 21 ? [days, "day"] : days < 61 ? [Math.round(days / 7), "week"] : days < 365 ? [Math.round(days / 30), "month"] : [Math.round(days / 365), "year"];
-  return `${n} ${unit}${n === 1 ? "" : "s"}`;
+  const [n, unit] =
+    days < 21 ? [days, "day" as const] : days < 61 ? [Math.round(days / 7), "week" as const] : days < 365 ? [Math.round(days / 30), "month" as const] : [Math.round(days / 365), "year" as const];
+  return i18n.t(`note.agentBanner.pause.${unit}`, { count: n });
 }
 
 /**
@@ -99,6 +100,7 @@ export function pauseText(from: string, to: string): string {
  * stands out, names the device, and leads to Access, where it is revoked.
  */
 export default function AgentBanner({ change, actions, children }: { change: Change | undefined; actions?: ReactNode; children?: ReactNode }) {
+  const { t } = useTranslation();
   const show = useEditor((s) => s.showAgentHighlights);
   const setShow = useEditor((s) => s.setShowAgentHighlights);
   if (!change) return null;
@@ -106,24 +108,19 @@ export default function AgentBanner({ change, actions, children }: { change: Cha
 
   return (
     <section
-      aria-label={resumed ? "Device changes" : "Agent changes"}
-      className={`flex min-h-11 flex-none items-center gap-2.5 border-b border-line pr-1.5 pl-4 text-[13px] ${resumed ? "border-l-4 border-l-accent bg-surface-2 text-text" : "bg-surface text-muted"}`}
+      aria-label={t(resumed ? "note.agentBanner.deviceLabel" : "note.agentBanner.agentLabel")}
+      className={`flex min-h-11 flex-none items-center gap-2.5 border-b border-line pr-1.5 pl-4 text-[0.8125rem] ${resumed ? "border-l-4 border-l-accent bg-surface-2 text-text" : "bg-surface text-muted"}`}
     >
       {resumed ? <TriangleAlert aria-hidden className="size-4 flex-none text-accent-text" /> : <span aria-hidden className="size-2 flex-none rounded-full bg-accent" />}
       <span className="min-w-0 flex-1 py-2">
         {resumed ? (
-          <>
-            Obsidian on <strong className="font-semibold">{deviceOf(change.writer)}</strong> wrote here {ago(change.lastWriteAt)}, for the first time in{" "}
-            {pauseText(resumed.from, resumed.to)}. If that wasn't you, revoke the device in{" "}
-            <Link to="/settings/access/keys" className="font-medium text-accent-text underline underline-offset-2">
-              Access
-            </Link>
-            .
-          </>
+          <Trans
+            i18nKey="note.agentBanner.resumed"
+            values={{ device: deviceOf(change.writer), when: ago(change.lastWriteAt), pause: pauseText(resumed.from, resumed.to) }}
+            components={{ strong: <strong className="font-semibold" />, access: <Link to="/settings/access/keys" className="font-medium text-accent-text underline underline-offset-2" /> }}
+          />
         ) : (
-          <>
-            Agent key <code className="font-mono text-text">{change.writer}</code> edited {ago(change.lastWriteAt)}
-          </>
+          <Trans i18nKey="note.agentBanner.edited" values={{ writer: change.writer, when: ago(change.lastWriteAt) }} components={{ code: <code className="font-mono text-text" /> }} />
         )}
         {children}
       </span>
@@ -134,7 +131,7 @@ export default function AgentBanner({ change, actions, children }: { change: Cha
         onClick={() => setShow(!show)}
         className="h-11 flex-none rounded-[8px] px-2.5 font-medium text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
       >
-        {show ? "Hide" : "Show"}
+        {show ? t("note.agentBanner.hide") : t("note.agentBanner.show")}
       </button>
     </section>
   );

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useRef, type JSX, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Navigate, Outlet, useLocation, useMatches, useNavigate, useSearchParams, type RouteObject } from "react-router-dom";
 import { api, call } from "./api/client";
 import { useZonePreset } from "./calendar/preferences";
@@ -60,6 +61,7 @@ function Root() {
 
 /** The signed-in part of the app. */
 function RequireSession({ children }: { children?: ReactNode }) {
+  const { t } = useTranslation();
   const session = useQuery({ queryKey: ["session"], queryFn: () => call(api.GET("/api/session")) });
   const signedIn = useSession((s) => s.signedIn);
   const queryClient = useQueryClient();
@@ -104,9 +106,9 @@ function RequireSession({ children }: { children?: ReactNode }) {
   // it has still holds, and is read again (F-16). Without one, the failure is said, with a way to ask again.
   if (session.isError && !session.data) {
     return (
-      <AuthScreen title="Kumbu² didn't answer" lead={errorText(session.error)}>
+      <AuthScreen title={t("app.noAnswer")} lead={errorText(session.error)}>
         <button type="button" onClick={() => void session.refetch()} className={primaryButtonClass}>
-          Try again
+          {t("common.tryAgain")}
         </button>
       </AuthScreen>
     );
@@ -165,6 +167,9 @@ export const routes: RouteObject[] = [
             children: [
               { path: "/", element: null },
               { path: "/notes/:vault/*", element: null },
+              // A vault's views, in the editor area where a note would be (views in the editor area spec).
+              { path: "/calendar/:vault", element: null },
+              { path: "/board/:vault", element: null },
               // Across the vaults the session shows: no vault in the address, so none of a discreet one reaches it.
               { path: "/recent", handle: { window: true }, lazy: lazyPage(() => import("./recent/RecentPage")) },
               { path: "/console", handle: { window: true }, lazy: lazyPage(() => import("./console/ConsolePage")) },
@@ -249,8 +254,6 @@ export const routes: RouteObject[] = [
           },
           { path: "/n/:vaultId/*", lazy: lazyPage(() => import("./routes/DeepLink")) },
           { path: "/checkpoints/:vault/:name/*", lazy: lazyPage(() => import("./routes/Checkpoint")) },
-          { path: "/board/:vault", lazy: lazyPage(() => import("./board/BoardPage")) },
-          { path: "/calendar/:vault", lazy: lazyPage(() => import("./calendar/CalendarPage")) },
           { path: "/gallery/:vault", lazy: lazyPage(() => import("./attachments/GalleryPage")) },
         ],
       },

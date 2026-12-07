@@ -19,6 +19,7 @@ Python in notes is a preview: the user runs a ```python block in their browser, 
    | `await kumbu.query(path, view=None, **args)` | runs a named query with its parameters as keyword arguments: a DataFrame of the view's columns, with `file.path` as its index. |
    | `await kumbu.csv(path, **options)` | a CSV file of the vault, read with `pandas.read_csv(…, **options)`: `sep=";"`, `decimal=","`. |
    | `await kumbu.file(path)` | a file's bytes. |
+   | `await kumbu.use(path, name=None)` | a `.py` file of the vault as a module (`h = await kumbu.use("lib/helpers.py")`), which `import` then finds too: for helpers several notes share. |
    | `kumbu.show(df)` | shows a DataFrame or Series as a table in the output. Not a coroutine. |
 
    - Paths are vault paths (`/Work/Data/run.csv`); a relative one is relative to the note's folder.
@@ -127,7 +128,7 @@ Python in notes is a preview: the user runs a ```python block in their browser, 
 
    Don't write the user's data into the block: read it through the module, so the block still works when the data changes. Texts or numbers the experiment makes up itself, as above, belong in the block.
 4. Agents can't run it: nothing in your tools executes Python in a note; it runs in the user's browser, when they press Run on the block. So say that you wrote the block and where, and ask them to run it, and, if they want the result in the note, to press Keep output. That button is offered only in Read mode, and only to people who may write the note: in the block editor, or in a vault they can only read, the output is shown but can't be kept. Don't claim a result you haven't seen, and don't compute it yourself and present it as the block's.
-   - Keep output writes the output right after the block: the text in an ```` ```output ```` block, each table as a Markdown table, each figure as a PNG next to the note (`<note name>-output-<block number>-<figure number>.png`), linked with its alternative text, ending with the line `<!-- end of output -->`. Another keep replaces all of it, so never edit inside it, and put your own text after the marker, not before.
+   - Keep output writes the output right after the block: the text in an ```` ```output ```` block, each table as a Markdown table, each figure as a PNG next to the note (`<note name>-output-<block number>-<figure number>.png`), linked with its alternative text, ending with the line `<!-- end of output, ran <time> -->` (the run's time in UTC; older keeps wrote `<!-- end of output -->`). Another keep replaces all of it, so never edit inside it, and put your own text after the marker, not before.
    - After they have kept it, `cat` the note and read the output to go on: explain the numbers, write the next block, or put the finding in prose. Cells in a kept table have Markdown's special characters backslash-escaped, so `a_b` reads `a\_b`.
 5. If the block fails, the user sees a traceback with the block's own line numbers; ask them for it, or for the kept output, and fix the block. A block that is too slow can be stopped by the user, and Python then starts afresh with its variables gone.
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { FormError } from "../components/form";
@@ -24,6 +25,7 @@ const TYPING_MS = 250;
  * storage: a discreet vault's name must reach neither.
  */
 export default function RecentPage() {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const noteHref = useNoteHref();
@@ -66,16 +68,16 @@ export default function RecentPage() {
     if (only !== null && !view.vaults.includes(only)) setOnly(null);
   }, [view, only]);
 
-  const items = view ? changeItems(view.items, { href: noteHref, go: (to, state) => void navigate(to, { replace: true, state }), vaultChip: true }) : [];
+  const items = view ? changeItems(view.items, { href: noteHref, go: (to, state) => void navigate(to, { replace: true, state }), vaultChip: true, t }) : [];
 
   return (
-    <WindowFrame kind="light" title="Recent changes">
+    <WindowFrame kind="light" title={t("recent.title")}>
       <div className="px-3 py-3 lg:px-4">
         <div className="mx-auto flex max-w-2xl flex-col gap-3">
           {view && view.vaults.length > 0 && (
-            <div role="group" aria-label="Vaults" className="flex flex-wrap gap-2">
+            <div role="group" aria-label={t("recent.vaults")} className="flex flex-wrap gap-2">
               <button type="button" aria-pressed={only === null} onClick={() => setOnly(null)} className={filterChipClass}>
-                All vaults
+                {t("recent.allVaults")}
               </button>
               {view.vaults.map((vault) => (
                 <button key={vault} type="button" aria-pressed={only === vault} onClick={() => setOnly(only === vault ? null : vault)} className={filterChipClass}>
@@ -87,7 +89,7 @@ export default function RecentPage() {
           <FlagFilterRow flag={flag} onFlag={setFlag} />
           {recent.isError && <FormError>{errorText(recent.error)}</FormError>}
           {/* Always there, so the field keeps the focus and what is typed while the rows come. */}
-          <ListView title="Changes" things="changes" items={items} empty={view ? "Nothing changed here lately." : recent.isError ? "" : "Loading …"} search={{ value: typed, onChange: setTyped }} autoFocus />
+          <ListView title={t("recent.changes")} things={t("recent.things")} items={items} empty={view ? t("recent.empty") : recent.isError ? "" : t("recent.loading")} search={{ value: typed, onChange: setTyped }} autoFocus />
         </div>
       </div>
     </WindowFrame>

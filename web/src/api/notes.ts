@@ -2,6 +2,7 @@
 import { notifyManager, useMutation, useQuery, useQueryClient, type Query, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useDiscreet } from "../discreet/state";
+import { i18n } from "../i18n/i18n";
 import { api, call, HttpError, type RefusalCode } from "./client";
 import { background } from "./use";
 import { addToFirstColumn } from "./board";
@@ -59,13 +60,13 @@ export const mayChange = (level: Level, path: string) => atLeast(level, isStruct
 export function refusalSentence(code: RefusalCode, vault: string): string {
   switch (code) {
     case "closing":
-      return `${vault} is read-only: its owner deleted their account, and it is closing.`;
+      return i18n.t("api.refusal.closing", { vault });
     case "owner-inactive":
-      return `${vault} is read-only while its owner's account is deactivated.`;
+      return i18n.t("api.refusal.ownerInactive", { vault });
     case "read-only":
-      return `You can only read ${vault}.`;
+      return i18n.t("api.refusal.readOnly", { vault });
     case "structural":
-      return `Only those who may maintain ${vault} can change its board's columns.`;
+      return i18n.t("api.refusal.structural", { vault });
   }
 }
 
@@ -120,7 +121,7 @@ export const ownerLabel = (vault: Pick<VaultView, "owner" | "ownerUsername">) =>
 export const goneOwner = "the owner";
 
 /** The owner as a sentence begins with her: her quoted display name, or "The owner" once her account is gone. */
-export const ownerAtStart = (vault: Pick<VaultView, "owner">) => (vault.owner === goneOwner ? "The owner" : (vault.owner ?? ""));
+export const ownerAtStart = (vault: Pick<VaultView, "owner">) => (vault.owner === goneOwner ? i18n.t("api.owner.gone") : (vault.owner ?? ""));
 
 /**
  * The caller's own vaults, and those shared with her grouped by owner: by the owner's username, never by her display
@@ -298,7 +299,7 @@ export function useDuplicateNote() {
         } catch (e) {
           // Without a version the write only creates: a 409 is a note of that name.
           if (!(e instanceof HttpError && e.status === 409)) throw e;
-          if (n === 99) throw new HttpError(409, `There are already 99 copies of ${path.slice(path.lastIndexOf("/") + 1)}; rename one and try again.`);
+          if (n === 99) throw new HttpError(409, i18n.t("api.duplicate.tooMany", { name: path.slice(path.lastIndexOf("/") + 1) }));
         }
       }
     },

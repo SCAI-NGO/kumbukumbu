@@ -2,6 +2,7 @@
 import { favouriteKey, type Favourite, type FavouriteInput } from "../api/favourites";
 import { fileKindOfEntry, type TreeFolder, type TreeView, type VaultView } from "../api/notes";
 import { crumbOf, historyUrl, inVault, noteUrl, titleOf } from "../api/paths";
+import { i18n } from "../i18n/i18n";
 import { treeHas } from "../shell/lastNote";
 import { useEditor } from "../state/editor";
 import { schemes } from "../theme/schemes";
@@ -49,59 +50,71 @@ export function commandRows({
   external: boolean;
   fetching: boolean;
 }): Row[] {
+  const settings = i18n.t("palette.place.settings");
+  // A tab's place is its section under Settings, as `settingsRow` reads it back.
+  const under = (section: string) => `${settings} / ${section}`;
+  const place = {
+    settings,
+    device: under(i18n.t("palette.place.device")),
+    access: under(i18n.t("palette.place.access")),
+    skills: under(i18n.t("palette.place.skills")),
+    external: under(i18n.t("palette.place.external")),
+    account: under(i18n.t("palette.place.account")),
+    admin: under(i18n.t("palette.place.admin")),
+  };
   return [
-    go("settings.appearance", "Settings", "Appearance", "/settings/appearance"),
-    go("settings.editor", "Settings", "Editor", "/settings/editor"),
-    go("settings.vaults", "Settings", "Vaults", "/settings/vaults"),
+    go("settings.appearance", place.settings, i18n.t("palette.command.appearance"), "/settings/appearance"),
+    go("settings.editor", place.settings, i18n.t("palette.command.editor"), "/settings/editor"),
+    go("settings.vaults", place.settings, i18n.t("palette.command.vaults"), "/settings/vaults"),
     // The key stays for the Overview tab: a pinned row keeps working.
-    go("settings.device", "Settings / This device", "Overview", "/settings/this-device/overview"),
-    go("settings.device.offline", "Settings / This device", "Offline", "/settings/this-device/offline"),
-    go("settings.device.attachments", "Settings / This device", "Attachments", "/settings/this-device/attachments"),
-    go("settings.device.devices", "Settings / This device", "Devices", "/settings/this-device/devices"),
-    go("settings.device.danger", "Settings / This device", "Danger", "/settings/this-device/danger"),
-    go("settings.access.keys", "Settings / Access", "API keys", "/settings/access/keys"),
-    go("settings.access.apps", "Settings / Access", "Apps", "/settings/access/apps"),
-    go("settings.access.dav", "Settings / Access", "WebDAV", "/settings/access/dav"),
-    go("settings.skills.installed", "Settings / Skills", "Installed", "/settings/skills/installed"),
-    go("settings.skills.try", "Settings / Skills", "Try", "/settings/skills/try"),
-    ...(shared ? [go("settings.skills.shared", "Settings / Skills", "Shared", "/settings/skills/shared")] : []),
-    ...(marketplaces ? [go("settings.skills.marketplaces", "Settings / Skills", "Marketplaces", "/settings/skills/marketplaces")] : []),
-    go("settings.calendar", "Settings", "Calendar", "/settings/calendar"),
-    ...(external ? [go("settings.external", "Settings / External", "Semantic search", "/settings/external/semantic-search")] : []),
-    ...(fetching ? [go("settings.external.fetching", "Settings / External", "Web fetching", "/settings/external/web-fetching")] : []),
+    go("settings.device", place.device, i18n.t("palette.command.overview"), "/settings/this-device/overview"),
+    go("settings.device.offline", place.device, i18n.t("palette.command.offline"), "/settings/this-device/offline"),
+    go("settings.device.attachments", place.device, i18n.t("palette.command.attachments"), "/settings/this-device/attachments"),
+    go("settings.device.devices", place.device, i18n.t("palette.command.devices"), "/settings/this-device/devices"),
+    go("settings.device.danger", place.device, i18n.t("palette.command.danger"), "/settings/this-device/danger"),
+    go("settings.access.keys", place.access, i18n.t("palette.command.apiKeys"), "/settings/access/keys"),
+    go("settings.access.apps", place.access, i18n.t("palette.command.apps"), "/settings/access/apps"),
+    go("settings.access.dav", place.access, i18n.t("palette.command.webdav"), "/settings/access/dav"),
+    go("settings.skills.installed", place.skills, i18n.t("palette.command.installed"), "/settings/skills/installed"),
+    go("settings.skills.try", place.skills, i18n.t("palette.command.try"), "/settings/skills/try"),
+    ...(shared ? [go("settings.skills.shared", place.skills, i18n.t("palette.command.shared"), "/settings/skills/shared")] : []),
+    ...(marketplaces ? [go("settings.skills.marketplaces", place.skills, i18n.t("palette.command.marketplaces"), "/settings/skills/marketplaces")] : []),
+    go("settings.calendar", place.settings, i18n.t("palette.command.calendar"), "/settings/calendar"),
+    ...(external ? [go("settings.external", place.external, i18n.t("palette.command.semanticSearch"), "/settings/external/semantic-search")] : []),
+    ...(fetching ? [go("settings.external.fetching", place.external, i18n.t("palette.command.webFetching"), "/settings/external/web-fetching")] : []),
     // Security's and Your data's keys stay for the tabs they became: a pinned row keeps working.
-    go("settings.security", "Settings / Account", "Sign-in", "/settings/account/sign-in"),
-    go("settings.account.keys", "Settings / Account", "Keys", "/settings/account/keys"),
-    go("settings.account.privacy", "Settings / Account", "Privacy", "/settings/account/privacy"),
-    go("settings.data", "Settings / Account", "Data", "/settings/account/data"),
+    go("settings.security", place.account, i18n.t("palette.command.signIn"), "/settings/account/sign-in"),
+    go("settings.account.keys", place.account, i18n.t("palette.command.keys"), "/settings/account/keys"),
+    go("settings.account.privacy", place.account, i18n.t("palette.command.privacy"), "/settings/account/privacy"),
+    go("settings.data", place.account, i18n.t("palette.command.data"), "/settings/account/data"),
     // The keys stay as they were before Admin and the Me window: a pinned row keeps working.
     ...(admin
       ? [
-          go("admin.users", "Settings / Admin", "Users", "/settings/admin/users"),
-          go("admin.invitations", "Settings / Admin", "Invitations", "/settings/admin/invitations"),
-          go("admin.server", "Settings / Admin", "Server", "/settings/admin/server"),
+          go("admin.users", place.admin, i18n.t("palette.command.users"), "/settings/admin/users"),
+          go("admin.invitations", place.admin, i18n.t("palette.command.invitations"), "/settings/admin/invitations"),
+          go("admin.server", place.admin, i18n.t("palette.command.server"), "/settings/admin/server"),
         ]
       : []),
-    go("settings.about", "Settings", "About", "/settings/about"),
-    go("open.whatson", "Me", "What's on", "/me/whats-on"),
-    go("open.published", "Me", "Published", "/me/published"),
-    go("open.callouts", "Me", "Callouts", "/me/callouts"),
-    go("open.access-history", "Me", "Access history", "/me/access-history"),
-    go("open.recent", "Open", "Recent changes", "/recent"),
-    go("open.console", "Open", "Console", "/console"),
-    ...schemes.map((s) => command(`scheme.${s.id}`, "Colour scheme", s.name, { scheme: s.id })),
+    go("settings.about", place.settings, i18n.t("palette.command.about"), "/settings/about"),
+    go("open.whatson", i18n.t("palette.place.me"), i18n.t("palette.command.whatsOn"), "/me/whats-on"),
+    go("open.published", i18n.t("palette.place.me"), i18n.t("palette.command.published"), "/me/published"),
+    go("open.callouts", i18n.t("palette.place.me"), i18n.t("palette.command.callouts"), "/me/callouts"),
+    go("open.access-history", i18n.t("palette.place.me"), i18n.t("palette.command.accessHistory"), "/me/access-history"),
+    go("open.recent", i18n.t("palette.place.open"), i18n.t("palette.command.recentChanges"), "/recent"),
+    go("open.console", i18n.t("palette.place.open"), i18n.t("palette.command.console"), "/console"),
+    ...schemes.map((s) => command(`scheme.${s.id}`, i18n.t("palette.place.scheme"), s.name, { scheme: s.id })),
   ];
 }
 
 /** Split view on or off (from 1280 px on, a note open), beside its button in the left pane's note bar. */
-export const splitRow = (action: () => void): Row => command("view.split", "View", "Split view", { action });
+export const splitRow = (action: () => void): Row => command("view.split", i18n.t("palette.place.view"), i18n.t("palette.command.splitView"), { action });
 
 /**
  * The commands for the note being written, placed with its title: Insert template (workspace spec §4). Not pinnable, as
  * they act on the editor that is open.
  */
 export function writeRows(title: string): Row[] {
-  return [{ key: "write:insert-template", group: "Commands", name: "Insert template", place: title, run: { action: () => useEditor.getState().setTemplates(true) } }];
+  return [{ key: "write:insert-template", group: "Commands", name: i18n.t("palette.command.insertTemplate"), place: title, run: { action: () => useEditor.getState().setTemplates(true) } }];
 }
 
 export function vaultRows(vaults: VaultView[]): Row[] {
@@ -109,12 +122,12 @@ export function vaultRows(vaults: VaultView[]): Row[] {
     const row = (favourite: FavouriteInput, label: string, to: string, where = name): Row => ({ key: favouriteKey(favourite), group: "Vaults", name: label, place: where, favourite, run: { to } });
     const at = encodeURIComponent(name);
     return [
-      { ...row({ kind: "vault", vault: name }, name, `/notes/${at}`, "Vault"), drill: { kind: "vault", vault: name } },
-      row({ kind: "board", vault: name }, "Board", `/board/${at}`),
-      row({ kind: "calendar", vault: name }, "Calendar", `/calendar/${at}`),
-      row({ kind: "gallery", vault: name }, "Gallery", `/gallery/${at}`),
+      { ...row({ kind: "vault", vault: name }, name, `/notes/${at}`, i18n.t("palette.place.vault")), drill: { kind: "vault", vault: name } },
+      row({ kind: "board", vault: name }, i18n.t("palette.command.board"), `/board/${at}`),
+      row({ kind: "calendar", vault: name }, i18n.t("palette.command.calendar"), `/calendar/${at}`),
+      row({ kind: "gallery", vault: name }, i18n.t("palette.command.gallery"), `/gallery/${at}`),
       // Not a favourite: the server keeps no kind for it.
-      { key: `vault-history:${name}`, group: "Vaults", name: "History…", place: name, run: { to: historyUrl(name) } },
+      { key: `vault-history:${name}`, group: "Vaults", name: i18n.t("palette.command.history"), place: name, run: { to: historyUrl(name) } },
     ];
   });
 }

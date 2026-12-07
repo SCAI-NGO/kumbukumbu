@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { useInWindow } from "../windows/context";
 
@@ -35,6 +36,7 @@ export const withTag = (url: string, tag?: string) => (tag ? `${url}${url.includ
  * `useTagFilter`; set, it shows as the board's does, `#tag ×`, which takes it away again.
  */
 export default function TagFilter({ tag, choose }: { tag: string | undefined; choose(next: string | null): void }) {
+  const { t } = useTranslation();
   const [typed, setTyped] = useState("");
 
   if (tag)
@@ -45,14 +47,14 @@ export default function TagFilter({ tag, choose }: { tag: string | undefined; ch
         className="flex min-h-12 items-center gap-1 rounded-full border border-line px-3 font-mono text-sm text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
       >
         #{tag} <span aria-hidden>×</span>
-        <span className="sr-only"> (show everything)</span>
+        <span className="sr-only"> {t("calendar.tagFilter.showEverything")}</span>
       </button>
     );
 
   return (
     <form
       role="search"
-      aria-label="Tag filter"
+      aria-label={t("calendar.tagFilter.label")}
       onSubmit={(e) => {
         e.preventDefault();
         const next = typed.trim().replace(/^#+/, "");
@@ -64,8 +66,8 @@ export default function TagFilter({ tag, choose }: { tag: string | undefined; ch
     >
       <input
         type="text"
-        aria-label="Tag"
-        placeholder="#tag"
+        aria-label={t("calendar.tagFilter.tag")}
+        placeholder={t("calendar.tagFilter.placeholder")}
         autoCapitalize="none"
         autoCorrect="off"
         spellCheck={false}
@@ -74,7 +76,7 @@ export default function TagFilter({ tag, choose }: { tag: string | undefined; ch
         className="min-h-12 w-24 min-w-0 bg-transparent px-3 font-mono text-sm text-text placeholder:text-dim focus:outline-none"
       />
       <button type="submit" className="min-h-12 px-3 text-sm font-medium text-accent-text focus-visible:outline-2 focus-visible:outline-accent">
-        Filter
+        {t("calendar.tagFilter.filter")}
       </button>
     </form>
   );

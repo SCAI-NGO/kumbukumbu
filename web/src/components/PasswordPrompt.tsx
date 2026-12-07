@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api, call, HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
 import { usePasswordPrompt } from "../state/passwordPrompt";
@@ -13,6 +14,7 @@ export default function PasswordPrompt() {
 }
 
 function Prompt() {
+  const { t } = useTranslation();
   const settle = usePasswordPrompt((s) => s.settle);
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
@@ -20,9 +22,9 @@ function Prompt() {
   return (
     <ConfirmTyped
       onTop
-      title="Confirm your password"
-      text="It's a while since you last gave your password on this device. Give it again to go on."
-      action="Confirm"
+      title={t("components.passwordPrompt.title")}
+      text={t("components.passwordPrompt.text")}
+      action={t("components.passwordPrompt.confirm")}
       pending={pending}
       error={error}
       password={password}

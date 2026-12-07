@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Ref } from "react";
+import { useTranslation } from "react-i18next";
 import type { GNode } from "./model";
 import { cardPlace, PreviewBody } from "./NodePreview";
 
@@ -34,6 +35,7 @@ export default function NodeCard({
   beside: boolean;
   onOpen(node: GNode, beside: boolean): void;
 }) {
+  const { t } = useTranslation();
   return (
     <div
       ref={ref}
@@ -46,11 +48,11 @@ export default function NodeCard({
       {node.kind !== "ghost" && (
         <div className="mt-1 flex gap-2">
           <button type="button" onClick={() => onOpen(node, false)} className={button}>
-            Open
+            {t("common.open")}
           </button>
           {beside && node.kind !== "attachment" && (
             <button type="button" onClick={() => onOpen(node, true)} className={button}>
-              Open beside
+              {t("graph.card.openBeside")}
             </button>
           )}
         </div>

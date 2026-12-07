@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { CalendarDays, Eye, Ghost, List, Maximize, Paperclip, SlidersHorizontal, Sparkles, type LucideIcon } from "lucide-react";
 import { useCallback, useId, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import type { TFunction } from "i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { HttpError } from "../api/client";
 import { isVaultBusy } from "../api/error-text";
 import { useTree } from "../api/notes";
 import { vaultOf, viewUrl } from "../api/paths";
 import { useErrorTextFor } from "../discreet/errorText";
+import { formatLocale } from "../i18n/i18n";
 import { useOffline } from "../offline/mode";
 import { mediaQueryHook } from "../hooks/mediaQuery";
 import { useWide } from "../hooks/useWide";
@@ -25,32 +28,28 @@ import { useGraphPrefs, type GraphPrefs } from "./useGraphPrefs";
 /** Tailwind's `sm` (40rem): from here on the dialog's toolbar fits one row and Open beside is offered. */
 const useSmUp = mediaQueryHook("(min-width: 40rem)");
 
-const sizes: { id: SizeBy; label: string }[] = [
-  { id: "links", label: "Links" },
-  { id: "backlinks", label: "Backlinks" },
-  { id: "length", label: "Length" },
-];
+const sizes: readonly SizeBy[] = ["links", "backlinks", "length"];
 
-const toggles: { pref: "days" | "attachments" | "ghosts" | "preview" | "suggestions"; label: string; icon: LucideIcon }[] = [
-  { pref: "days", label: "Day notes", icon: CalendarDays },
-  { pref: "attachments", label: "Attachments", icon: Paperclip },
-  { pref: "ghosts", label: "Ghosts", icon: Ghost },
-  { pref: "preview", label: "Preview", icon: Eye },
-  { pref: "suggestions", label: "Suggestions", icon: Sparkles },
+const toggles: { pref: "days" | "attachments" | "ghosts" | "preview" | "suggestions"; icon: LucideIcon }[] = [
+  { pref: "days", icon: CalendarDays },
+  { pref: "attachments", icon: Paperclip },
+  { pref: "ghosts", icon: Ghost },
+  { pref: "preview", icon: Eye },
+  { pref: "suggestions", icon: Sparkles },
 ];
 
 const tool =
   "flex size-8 flex-none items-center justify-center rounded-md text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent aria-pressed:bg-surface-2 aria-pressed:text-text aria-expanded:bg-surface-2 aria-expanded:text-text";
 
 /** The foot's line on the other pane's note: how many links away, or why it can't say. */
-function otherLine(other: GraphPathsView | "other-vault" | null | undefined): string | null {
+function otherLine(t: TFunction, other: GraphPathsView | "other-vault" | null | undefined): string | null {
   if (!other) return null;
-  if (other === "other-vault") return "Other pane: in another vault";
-  if (other.why === "not_connected") return "Other pane: not connected";
-  if (other.why === "farther_than_limit") return "Other pane: more than 6 steps away";
+  if (other === "other-vault") return t("graph.other.otherVault");
+  if (other.why === "not_connected") return t("graph.other.notConnected");
+  if (other.why === "farther_than_limit") return t("graph.other.farther", { n: (6).toLocaleString(formatLocale()) });
   const steps = other.paths[0]?.length;
   if (steps === undefined) return null;
-  return steps === 1 ? "Other pane: 1 step away" : `Other pane: ${steps} steps away`;
+  return t("graph.other.steps", { count: steps, n: steps.toLocaleString(formatLocale()) });
 }
 
 type Anchored = { node: GNode; anchor: { x: number; y: number }; width: number; height: number; on: string };
@@ -62,6 +61,7 @@ type Anchored = { node: GNode; anchor: { x: number; y: number }; width: number; 
  * `onOpened`, as the list does; Escape clears the selection before it can close the dialog.
  */
 export default function GraphView({ path, otherPath, running, mode, onOpened }: { path: string; otherPath: string | null; running: boolean; mode: "column" | "dialog"; onOpened?(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const [prefs, change] = useGraphPrefs();
   // The filters alone, so the size or a layer switched never asks the server again.
@@ -95,9 +95,9 @@ export default function GraphView({ path, otherPath, running, mode, onOpened }: 
     const listed = new Set(queries?.map((q) => q.path));
     return { ...model, nodes: model.nodes.map((n) => (n.path && (listed.has(n.path) || isBaseFile(n.path)) ? { ...n, query: true } : n)) };
   }, [local.data, stale, offline, tree.data, queries]);
-  // Each edge with its similarity, and the foot's line on it: how many distinct links between two notes are measured.
-  const { model, similarityText } = useMemo(() => {
-    if (!plain) return { model: null, similarityText: null };
+  // Each edge with its similarity, and what the foot's line on it says: how many distinct links between two notes are measured.
+  const { model, measuredOf } = useMemo(() => {
+    if (!plain) return { model: null, measuredOf: null };
     const byId = new Map(plain.nodes.map((n) => [n.id, n]));
     const ends = plain.edges.map((e) => [byId.get(e.source)!.key, byId.get(e.target)!.key] as const);
     const scores = edgeSimilarities(ends, similar.data);
@@ -111,9 +111,11 @@ export default function GraphView({ path, otherPath, running, mode, onOpened }: 
     const measured = [...links.values()].filter(Boolean).length;
     return {
       model: { nodes: plain.nodes, edges: plain.edges.map((e, i) => ({ ...e, s: scores[i].score })) },
-      similarityText: similarityLine(links.size, measured, answer, isVaultBusy(similar.error)),
+      measuredOf: { links: links.size, measured, answer },
     };
-  }, [plain, similar.data, similar.isPlaceholderData, similar.error]);
+  }, [plain, similar.data, similar.isPlaceholderData]);
+  // Outside the memo, so the line follows the language too.
+  const similarityText = measuredOf && similarityLine(measuredOf.links, measuredOf.measured, measuredOf.answer, isVaultBusy(similar.error));
   const neighbours = useMemo(
     () => (model?.nodes ?? []).filter((n) => n.depth > 0).sort((a, b) => a.depth - b.depth || a.title.localeCompare(b.title)),
     [model],
@@ -128,7 +130,7 @@ export default function GraphView({ path, otherPath, running, mode, onOpened }: 
   };
   const clicked = (n: GNode) => (e: MouseEvent) => open(n, e.ctrlKey || e.metaKey);
 
-  const otherText = offline ? null : otherLine(other.data);
+  const otherText = offline ? null : otherLine(t, other.data);
 
   const inGraph = useMemo(() => new Set(model?.nodes.flatMap((n) => (n.path ? [n.path] : [])) ?? []), [model]);
   const suggestions = useSuggestedLinks(path, inGraph, prefs.suggestions && !!model);
@@ -171,21 +173,21 @@ export default function GraphView({ path, otherPath, running, mode, onOpened }: 
 
   const switches = (
     <>
-      {toggles.map(({ pref, label, icon: Icon }) => (
-        <button key={pref} type="button" aria-label={label} title={label} aria-pressed={prefs[pref]} onClick={() => change({ [pref]: !prefs[pref] } as Partial<GraphPrefs>)} className={tool}>
+      {toggles.map(({ pref, icon: Icon }) => (
+        <button key={pref} type="button" aria-label={t(`graph.toggles.${pref}`)} title={t(`graph.toggles.${pref}`)} aria-pressed={prefs[pref]} onClick={() => change({ [pref]: !prefs[pref] } as Partial<GraphPrefs>)} className={tool}>
           <Icon size={16} strokeWidth={1.8} aria-hidden />
         </button>
       ))}
       <select
-        aria-label="Size by"
-        title="Size by"
+        aria-label={t("graph.sizeBy")}
+        title={t("graph.sizeBy")}
         value={prefs.sizeBy}
         onChange={(e) => change({ sizeBy: e.target.value as SizeBy })}
         className="h-8 min-w-0 flex-none rounded-md border border-line bg-surface-2 px-1.5 text-xs text-text focus-visible:outline-2 focus-visible:outline-accent"
       >
         {sizes.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.label}
+          <option key={s} value={s}>
+            {t(`graph.sizes.${s}`)}
           </option>
         ))}
       </select>
@@ -194,14 +196,14 @@ export default function GraphView({ path, otherPath, running, mode, onOpened }: 
 
   return (
     <div onKeyDown={dialog ? keyDown : undefined} className="flex min-h-0 flex-1 flex-col">
-      <div role="toolbar" aria-label="Graph options" className="flex flex-none items-center gap-1 border-b border-line px-3 py-2">
-        <div role="group" aria-label="Depth" className="flex flex-none overflow-hidden rounded-md border border-line">
+      <div role="toolbar" aria-label={t("graph.options")} className="flex flex-none items-center gap-1 border-b border-line px-3 py-2">
+        <div role="group" aria-label={t("graph.depth")} className="flex flex-none overflow-hidden rounded-md border border-line">
           {([1, 2, 3] as const).map((d) => (
             <button
               key={d}
               type="button"
-              aria-label={`Depth ${d}`}
-              title={`Depth ${d}`}
+              aria-label={t("graph.depthOf", { depth: d })}
+              title={t("graph.depthOf", { depth: d })}
               aria-pressed={depth === d}
               onClick={() => change({ depth: d })}
               className="flex h-8 w-7 items-center justify-center font-mono text-xs text-muted focus-visible:outline-2 focus-visible:outline-accent aria-pressed:bg-surface-2 aria-pressed:font-medium aria-pressed:text-text"
@@ -213,14 +215,14 @@ export default function GraphView({ path, otherPath, running, mode, onOpened }: 
         {!folded && switches}
         <span className="flex-1" />
         {folded && (
-          <button type="button" aria-label="Options" title="Options" aria-expanded={options} aria-controls={`${id}-options`} onClick={() => setOptions((o) => !o)} className={tool}>
+          <button type="button" aria-label={t("graph.more")} title={t("graph.more")} aria-expanded={options} aria-controls={`${id}-options`} onClick={() => setOptions((o) => !o)} className={tool}>
             <SlidersHorizontal size={16} strokeWidth={1.8} aria-hidden />
           </button>
         )}
-        <button type="button" aria-label="List" title="List" aria-expanded={prefs.list} aria-controls={`${id}-list`} onClick={() => change({ list: !prefs.list })} className={tool}>
+        <button type="button" aria-label={t("graph.list")} title={t("graph.list")} aria-expanded={prefs.list} aria-controls={`${id}-list`} onClick={() => change({ list: !prefs.list })} className={tool}>
           <List size={16} strokeWidth={1.8} aria-hidden />
         </button>
-        <button type="button" aria-label="Fit" title="Fit" onClick={() => setFitSignal((n) => n + 1)} className={tool}>
+        <button type="button" aria-label={t("graph.fit")} title={t("graph.fit")} onClick={() => setFitSignal((n) => n + 1)} className={tool}>
           <Maximize size={16} strokeWidth={1.8} aria-hidden />
         </button>
       </div>
@@ -232,16 +234,16 @@ export default function GraphView({ path, otherPath, running, mode, onOpened }: 
       {/* On the way down: a node keeps its press from the canvas's background, and would keep it from here too. */}
       <div ref={body} onPointerDownCapture={pointed} onPointerMove={pointed} onFocus={focused} className="relative flex min-h-0 flex-1 flex-col">
         {offline ? (
-          <p className="m-auto px-6 text-center text-sm text-muted">The graph needs a connection. It's back when you are.</p>
+          <p className="m-auto px-6 text-center text-sm text-muted">{t("graph.needsConnection")}</p>
         ) : local.isError && !model ? (
           <div className="m-auto flex flex-col items-center gap-3 px-6 text-center text-sm text-muted">
-            <p>{local.error instanceof HttpError && local.error.message ? errorFor(local.error) : "Couldn't draw the graph."}</p>
+            <p>{local.error instanceof HttpError && local.error.message ? errorFor(local.error) : t("graph.couldNotDraw")}</p>
             <button
               type="button"
               onClick={() => local.refetch()}
               className="min-h-11 rounded-[10px] border border-line bg-surface-2 px-4 text-text focus-visible:outline-2 focus-visible:outline-accent"
             >
-              Try again
+              {t("common.tryAgain")}
             </button>
           </div>
         ) : model ? (
@@ -264,7 +266,7 @@ export default function GraphView({ path, otherPath, running, mode, onOpened }: 
             onSelect={(n) => (n && n.key === selected?.node.key ? open(n, wide) : setSelection(n && anchored(n)))}
           />
         ) : (
-          <p className="m-auto text-sm text-muted">Drawing the graph…</p>
+          <p className="m-auto text-sm text-muted">{t("graph.drawing")}</p>
         )}
         {/* The selected node's card says all the hover card would. */}
         {model && prefs.preview && hover?.on === path && hover.node.key !== selected?.node.key && <NodePreview node={hover.node} anchor={hover.anchor} width={hover.width} />}
@@ -272,17 +274,16 @@ export default function GraphView({ path, otherPath, running, mode, onOpened }: 
         {model && suggestion?.on === path && <SuggestionCard from={path} suggestion={suggestion.s} onClose={closeSuggestion} />}
       </div>
       {prefs.list && model && (
-        <div id={`${id}-list`} className="max-h-[40%] flex-none overflow-y-auto border-t border-line px-[18px] py-2">
+        <div id={`${id}-list`} className="max-h-[40%] flex-none overflow-y-auto border-t border-line px-[1.125rem] py-2">
           {neighbours.length === 0 ? (
-            <p className="py-2 text-sm text-muted">No links yet</p>
+            <p className="py-2 text-sm text-muted">{t("graph.noLinks")}</p>
           ) : (
-            <ul aria-label="Neighbours">
+            <ul aria-label={t("graph.neighbours")}>
               {neighbours.map((n) => (
                 <li key={n.id} className="flex min-h-11 items-center border-b border-line text-sm">
                   {n.kind === "ghost" ? (
                     <span className="px-1 text-muted">
-                      {n.title}
-                      <span className="text-dim">, no note yet</span>
+                      <Trans i18nKey="graph.ghostInList" values={{ title: n.title }} components={{ dim: <span className="text-dim" /> }} />
                     </span>
                   ) : (
                     <button type="button" onClick={clicked(n)} className="min-h-11 w-full truncate px-1 text-left text-text focus-visible:outline-2 focus-visible:outline-accent">
@@ -296,7 +297,7 @@ export default function GraphView({ path, otherPath, running, mode, onOpened }: 
         </div>
       )}
       {(similarityText || otherText) && (
-        <p className="flex flex-none flex-wrap gap-x-3 border-t border-line px-3 py-1.5 font-mono text-[11px] text-dim">
+        <p className="flex flex-none flex-wrap gap-x-3 border-t border-line px-3 py-1.5 font-mono text-[0.6875rem] text-dim">
           {similarityText && <span>{similarityText}</span>}
           {otherText && <span>{otherText}</span>}
         </p>

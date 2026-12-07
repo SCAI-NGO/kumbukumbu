@@ -7,10 +7,10 @@ const LOADED = 60_000;
 
 const fence = (code: string) => "```python\n" + code + "\n```\n";
 
-/** Serves `/Work/<name>.md` with the python blocks `codes` (after `before`), and opens it. */
-async function open(page: Page, codes: string[], before = "") {
+/** Serves `/Work/<name>.md` with the python blocks `codes` (after `before`), and `files` beside it, and opens it. */
+async function open(page: Page, codes: string[], before = "", files: Record<string, string> = {}) {
   const path = "/Work/probe.md";
-  await page.request.post("/__notes", { data: { [path]: `# Probe\n\n${before}${codes.map(fence).join("\n")}` } });
+  await page.request.post("/__notes", { data: { ...files, [path]: `# Probe\n\n${before}${codes.map(fence).join("\n")}` } });
   await page.goto(`/notes${path}`);
   await expect(block(page, 1).getByRole("button", { name: "Run" })).toBeVisible();
 }
@@ -244,4 +244,29 @@ test("runs offline after one run", async ({ page, context }) => {
   await expect(b.getByRole("status")).toHaveText(/^Finished in/, { timeout: LOADED });
   await expect(output(b)).toHaveText("3", { useInnerText: true });
   await context.setOffline(false);
+});
+
+test("kumbu.use loads a .py file of the vault as a module, which import finds; it replaces no other module", async ({ page }) => {
+  const helpers = "import kumbu\n\ndef double(x):\n    return 2 * x\n\ndef where():\n    return kumbu.note_path\n\ndef fail():\n    return 1 / 0\n";
+  await open(
+    page,
+    [
+      'h = await kumbu.use("lib/helpers.py")\nimport helpers\nprint(h.double(21), helpers is h, h.where())',
+      "helpers.fail()",
+      'await kumbu.use("lib/json.py")',
+    ],
+    "",
+    { "/Work/lib/helpers.py": helpers, "/Work/lib/json.py": "x = 1\n" },
+  );
+  const first = block(page, 1);
+  expect(await run(first)).toMatch(/^Finished in/);
+  await expect(output(first)).toHaveText("42 True /Work/probe.md", { useInnerText: true });
+  // A failure inside the module shows its line, under the file's path.
+  const second = block(page, 2);
+  expect(await run(second)).toBe("Failed: ZeroDivisionError");
+  await expect(output(second)).toContainText('File "<vault lib/helpers.py>", line 10, in fail');
+  await expect(output(second)).toContainText("return 1 / 0");
+  const third = block(page, 3);
+  expect(await run(third)).toBe("Failed: ValueError");
+  await expect(output(third)).toContainText("A module named json is already loaded");
 });

@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+export default {
+  sections: {
+    needsYou: "Needs you",
+    discovered: "✦ Discovered for you",
+    forReference: "For reference",
+  },
+  types: {
+    conflict: "Sync conflict",
+    discovery: "Discovery",
+    question: "Question",
+    warning: "Warning",
+    answer: "Answer",
+  },
+  noTitle: "(no title)",
+  rows: {
+    conflictMeta: "{{folder}} · conflict copy {{date}}",
+    openBoth: "Open both",
+    discoveryMeta: "in {{note}} · {{folder}}",
+    new: "new",
+    open: "open",
+    askItem: "Ask an agent…",
+  },
+  ask: {
+    merge: "Merge the conflict copy {{path}} into {{original}}, then delete the copy.",
+    answer: "Answer the open question in {{path}} at line {{line}} with the answer-questions skill.",
+    title: "Ask an agent",
+    lead: "Paste this into the agent you work with. It reads and writes the note through Kumbu².",
+    request: "Request",
+  },
+  page: {
+    offline: "Callouts need a connection. They're back when you are.",
+    loading: "Loading …",
+    title: "Callouts",
+    things: "callouts",
+    empty: "Nothing waiting for you.",
+    discoveredHint: "connections your notes imply but never state",
+    openOnly: "Open only",
+    more_one: "{{n}} more not shown.",
+    more_other: "{{n}} more not shown.",
+    near: "These lines look like a callout but lack '>'",
+    notCallouts: "Not callouts",
+    nearMeta: "{{note}} · {{folder}} · line {{line}}",
+  },
+} as const;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { errorText } from "../api/error-text";
 import { findFolder, useTree } from "../api/notes";
 import { markerOf, vaultOf } from "../api/paths";
@@ -14,6 +15,7 @@ import { putFile } from "../upload/putFile";
  * is what is written. One that is there already is shown instead; the server says what a name may be.
  */
 export default function NewFolderDialog({ parent, onClose }: { parent: string; onClose(): void }) {
+  const { t } = useTranslation();
   const [name, setName] = useState("");
   /** What the dialog itself says against the name: it exists already, or a segment isn't a name. */
   const [problem, setProblem] = useState<string | null>(null);
@@ -42,11 +44,11 @@ export default function NewFolderDialog({ parent, onClose }: { parent: string; o
     // `Drafts/Later` makes both; the server would drop empty and "." segments and resolve "..", writing somewhere
     // else than asked, so those are refused here. A slash at either end is left out.
     const segments = name.trim().replace(/^\/+|\/+$/g, "").split("/").map((s) => s.trim());
-    if (segments.some((s) => s === "" || s === "." || s === "..")) return setProblem("A folder name can't be empty, “.” or “..”.");
+    if (segments.some((s) => s === "" || s === "." || s === "..")) return setProblem(t("shell.newFolder.badName"));
     const folder = segments.join("/");
     const path = `${parent}/${folder}`;
     if (tree.data && findFolder(tree.data.root, path)) {
-      setProblem(`A folder named "${folder}" exists already.`);
+      setProblem(t("shell.newFolder.exists", { name: folder }));
       useEditor.getState().revealFolder(path);
       return;
     }
@@ -64,18 +66,18 @@ export default function NewFolderDialog({ parent, onClose }: { parent: string; o
         onSubmit={submit}
         className="k-sheet flex w-full max-w-md flex-col gap-4 rounded-t-[16px] border border-line bg-surface p-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:rounded-[16px]"
       >
-        <h2 id="new-folder-title" className="text-[22px] font-bold text-text">
-          New folder
+        <h2 id="new-folder-title" className="text-[1.375rem] font-bold text-text">
+          {t("shell.newFolder.title")}
         </h2>
-        <TextField label="Name" value={name} onChange={changeName} autoComplete="off" />
+        <TextField label={t("shell.newFolder.name")} value={name} onChange={changeName} autoComplete="off" />
         {problem && <FormError>{problem}</FormError>}
         {create.isError && <FormError>{errorText(create.error)}</FormError>}
         <div className="flex gap-2">
           <button type="button" onClick={onClose} className={secondaryButtonClass}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button type="submit" disabled={create.isPending || !name.trim()} className={primaryButtonClass}>
-            Create folder
+            {t("shell.newFolder.create")}
           </button>
         </div>
       </form>

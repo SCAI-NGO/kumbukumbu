@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useByok } from "../../api/notes";
+import type { TFunction } from "i18next";
+import { useTranslation } from "react-i18next";
 import { Outlet, useLocation } from "react-router-dom";
+import { useByok } from "../../api/notes";
 import NeedsConnection from "../../offline/NeedsConnection";
 import TabbedWindow from "../../windows/TabbedWindow";
 import type { NavEntry } from "../../windows/WindowNav";
@@ -12,18 +14,18 @@ import { useCurlEnabled } from "../MayFetch";
  * stands high, Skills close by. Every setting belongs to a vault, this device or the account. Admin is configuration of
  * the whole server, so it lives here too, before About; in the warning colour, so that its territory shows at a glance.
  */
-const entries: NavEntry[] = [
-  { to: "/settings/appearance", label: "Appearance", match: "/settings/appearance" },
-  { to: "/settings/editor", label: "Editor", match: "/settings/editor" },
-  { to: "/settings/vaults", label: "Vaults", match: "/settings/vaults" },
-  { to: "/settings/this-device/overview", label: "This device", match: "/settings/this-device" },
-  { to: "/settings/access/keys", label: "Access", match: "/settings/access" },
-  { to: "/settings/skills/installed", label: "Skills", match: "/settings/skills" },
-  { to: "/settings/calendar", label: "Calendar", match: "/settings/calendar" },
-  { to: "/settings/external", label: "External", match: "/settings/external" },
-  { to: "/settings/account/sign-in", label: "Account", match: "/settings/account" },
-  { to: "/settings/admin/users", label: "Admin", match: "/settings/admin", tone: "admin" },
-  { to: "/settings/about", label: "About", match: "/settings/about" },
+const entries = (t: TFunction): NavEntry[] => [
+  { to: "/settings/appearance", label: t("settings.tabs.appearance"), match: "/settings/appearance" },
+  { to: "/settings/editor", label: t("settings.tabs.editor"), match: "/settings/editor" },
+  { to: "/settings/vaults", label: t("settings.tabs.vaults"), match: "/settings/vaults" },
+  { to: "/settings/this-device/overview", label: t("settings.tabs.thisDevice"), match: "/settings/this-device" },
+  { to: "/settings/access/keys", label: t("settings.tabs.access"), match: "/settings/access" },
+  { to: "/settings/skills/installed", label: t("settings.tabs.skills"), match: "/settings/skills" },
+  { to: "/settings/calendar", label: t("settings.tabs.calendar"), match: "/settings/calendar" },
+  { to: "/settings/external", label: t("settings.tabs.external"), match: "/settings/external" },
+  { to: "/settings/account/sign-in", label: t("settings.tabs.account"), match: "/settings/account" },
+  { to: "/settings/admin/users", label: t("settings.tabs.admin"), match: "/settings/admin", tone: "admin" },
+  { to: "/settings/about", label: t("settings.tabs.about"), match: "/settings/about" },
 ];
 
 /**
@@ -31,18 +33,19 @@ const entries: NavEntry[] = [
  * from the web; where the server offers neither, the entry goes. Admin is for admins only.
  */
 export default function SettingsWindow() {
+  const { t } = useTranslation();
   const byok = useByok().data?.offered === true;
   const fetching = useCurlEnabled();
   const admin = useIsAdmin() === true;
   const { pathname } = useLocation();
-  const shown = entries.filter((e) => (e.match !== "/settings/external" || byok || fetching) && (e.match !== "/settings/admin" || admin));
+  const shown = entries(t).filter((e) => (e.match !== "/settings/external" || byok || fetching) && (e.match !== "/settings/admin" || admin));
   return (
-    <TabbedWindow title="Settings" entries={shown}>
+    <TabbedWindow title={t("common.settings")} entries={shown}>
       {/* Offline, This device is the one page that works (offline mode design §3a). */}
       {pathname.startsWith("/settings/this-device") ? (
         <Outlet />
       ) : (
-        <NeedsConnection sentence="These settings need a connection. They're back when you are.">
+        <NeedsConnection sentence={t("settings.needsConnection")}>
           <Outlet />
         </NeedsConnection>
       )}

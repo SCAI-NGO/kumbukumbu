@@ -6,8 +6,8 @@ export function AuthScreen({ title, lead, children }: { title?: string; lead?: R
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-6 px-4 py-10">
       <header>
-        <p className="font-mono text-[11px] uppercase tracking-[0.08em] text-accent-text">Kumbu²</p>
-        {title && <h1 className="mt-2 text-[28px] leading-tight font-bold break-words text-text">{title}</h1>}
+        <p className="font-mono text-[0.6875rem] uppercase tracking-[0.08em] text-accent-text">Kumbu²</p>
+        {title && <h1 className="mt-2 text-[1.75rem] leading-tight font-bold break-words text-text">{title}</h1>}
         {lead && <p className="mt-2 text-text-body">{lead}</p>}
       </header>
       {children}
@@ -15,7 +15,7 @@ export function AuthScreen({ title, lead, children }: { title?: string; lead?: R
   );
 }
 
-export const labelClass = "font-mono text-[11px] uppercase tracking-[0.08em] text-muted";
+export const labelClass = "font-mono text-[0.6875rem] uppercase tracking-[0.08em] text-muted";
 // 16 px text so iOS doesn't zoom in; 48 px high for the thumb.
 export const inputClass =
   "h-12 w-full rounded-[10px] border border-line bg-surface px-3 text-base text-text placeholder:text-dim focus:border-accent focus:outline-none";
@@ -31,7 +31,7 @@ export const dangerButtonClass =
 
 /** A red ghost: outlined in the danger colour, for a step that a dialog still asks about. */
 export const dangerGhostButtonClass =
-  "min-h-11 flex-none rounded-[10px] border border-danger px-4 text-[15px] font-medium text-danger hover:bg-danger/10 focus-visible:outline-2 focus-visible:outline-accent";
+  "min-h-11 flex-none rounded-[10px] border border-danger px-4 text-[0.9375rem] font-medium text-danger hover:bg-danger/10 focus-visible:outline-2 focus-visible:outline-accent";
 
 export function TextField(props: {
   label: string;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { folderOf, noteUrl, titleOf } from "../api/paths";
 import { secondaryButtonClass } from "../components/form";
@@ -22,6 +23,7 @@ export default function AmbiguousLinkDialog({
   /** The router state a candidate is opened with (a link's block, `NoteAt`). */
   stateOf?: (path: string) => unknown;
 }) {
+  const { t } = useTranslation();
   const dialog = useDialog<HTMLDivElement>(onClose);
   // From a window, the note takes the window's place in the history.
   const inWindow = useInWindow();
@@ -36,7 +38,7 @@ export default function AmbiguousLinkDialog({
         className="flex max-h-full w-full max-w-sm flex-col gap-3 rounded-[14px] border border-line bg-surface-2 p-5"
       >
         <h2 id="ambiguous-link-title" className="text-lg font-bold break-words text-text">
-          Several notes match “{target}”
+          {t("note.ambiguousLink.title", { target })}
         </h2>
         <ul className="-mx-2 min-h-0 overflow-y-auto">
           {candidates.map((path) => (
@@ -49,13 +51,13 @@ export default function AmbiguousLinkDialog({
                 className="flex min-h-11 min-w-0 flex-col justify-center rounded-[8px] px-2 py-1 focus-visible:outline-2 focus-visible:outline-accent"
               >
                 <span className="truncate text-accent-text">{titleOf(path)}</span>
-                <span className="font-mono text-[12px] [overflow-wrap:anywhere] text-muted">{folderOf(path).slice(1).split("/").join(" / ")}</span>
+                <span className="font-mono text-[0.75rem] [overflow-wrap:anywhere] text-muted">{folderOf(path).slice(1).split("/").join(" / ")}</span>
               </Link>
             </li>
           ))}
         </ul>
         <button type="button" onClick={onClose} className={secondaryButtonClass}>
-          Cancel
+          {t("common.cancel")}
         </button>
       </div>
     </div>,

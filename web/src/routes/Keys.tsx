@@ -2,6 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Ban } from "lucide-react";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
 import { useVaults, type VaultView } from "../api/notes";
@@ -11,6 +12,7 @@ import { FormError } from "../components/form";
 import type { DataItem } from "../components/list/items";
 import ListView from "../components/list/ListView";
 import { endText, isOver, usedText } from "./dates";
+import { formatLocale } from "../i18n/i18n";
 import { useInstructionsMode } from "./InstructionsMode";
 import { useCurlEnabled, useLinkedRow, useMayFetch } from "./MayFetch";
 import RevokeDialog from "./RevokeDialog";
@@ -21,6 +23,7 @@ type ApiKey = components["schemas"]["ApiKeyView"];
 
 /** The user's API keys for agents: made here, shown once, revoked here. */
 export default function Keys({ onNew }: { onNew(): void }) {
+  const { t } = useTranslation();
   const keys = useQuery({ queryKey: ["keys"], queryFn: () => call(api.GET("/api/keys")) });
   const [revoking, setRevoking] = useState<ApiKey | null>(null);
   const [order, setOrder] = useState<UsageOrder>("newest");
@@ -32,12 +35,12 @@ export default function Keys({ onNew }: { onNew(): void }) {
 
   const toolbar = (
     <AccessToolbar
-      hint="For agents that run on a machine: Claude Code, scripts."
-      things="API keys"
+      hint={t("routes.keys.hint")}
+      things={t("routes.keys.things")}
       order={order}
       onOrder={setOrder}
       sortable={(keys.data?.length ?? 0) > 1}
-      create={{ label: "New key", onClick: onNew }}
+      create={{ label: t("routes.keys.new"), onClick: onNew }}
     />
   );
   const actionsOf = (key: ApiKey): MenuItem[] | undefined => {
@@ -48,7 +51,7 @@ export default function Keys({ onNew }: { onNew(): void }) {
     return [
       ...(agent ? [instructions.item(key.id, key.instructions)] : []),
       ...(agent && curl ? [fetching.item(key.id, key.mayFetch)] : []),
-      { label: "Revoke…", icon: Ban, group: "danger", danger: true, onSelect: () => setRevoking(key) },
+      { label: t("routes.keys.revoke"), icon: Ban, group: "danger", danger: true, onSelect: () => setRevoking(key) },
     ];
   };
   const error = keys.error ?? instructions.error ?? fetching.error;
@@ -58,12 +61,12 @@ export default function Keys({ onNew }: { onNew(): void }) {
       {error && <FormError>{errorText(error)}</FormError>}
       {/* Always there, so the toolbar stays put as the list comes. */}
       <ListView
-        title="API keys"
-        things="API keys"
-        items={inUsageOrder(keys.data ?? [], order).map((key) => itemOf(key, vaults.data, actionsOf(key)))}
+        title={t("routes.keys.title")}
+        things={t("routes.keys.things")}
+        items={inUsageOrder(keys.data ?? [], order).map((key) => itemOf(key, vaults.data, actionsOf(key), t("routes.keys.device")))}
         toolbar={toolbar}
-        empty={keys.data ? "The API keys you make appear here." : ""}
-        history={(over) => `${over.length} revoked or expired`}
+        empty={keys.data ? t("routes.keys.empty") : ""}
+        history={(over) => t("routes.keys.history", { count: over.length, n: over.length.toLocaleString(formatLocale()) })}
       />
 
       {revoking && <RevokeDialog apiKey={revoking} onClose={() => setRevoking(null)} />}
@@ -71,7 +74,7 @@ export default function Keys({ onNew }: { onNew(): void }) {
   );
 }
 
-function itemOf(key: ApiKey, vaults: VaultView[] | undefined, actions: MenuItem[] | undefined): DataItem {
+function itemOf(key: ApiKey, vaults: VaultView[] | undefined, actions: MenuItem[] | undefined, deviceBadge: string): DataItem {
   const over = isOver(key);
   const summary = vaultSummary(key.vaults, key.publish, vaults);
   return {
@@ -81,8 +84,8 @@ function itemOf(key: ApiKey, vaults: VaultView[] | undefined, actions: MenuItem[
     title: key.name,
     badge: (
       <>
-        {key.kind === "device" && <span className={kindBadgeClass}>Obsidian device</span>}
-        <span className="flex-none font-mono text-[13px] text-muted">{key.prefix}…</span>
+        {key.kind === "device" && <span className={kindBadgeClass}>{deviceBadge}</span>}
+        <span className="flex-none font-mono text-[0.8125rem] text-muted">{key.prefix}…</span>
       </>
     ),
     detail: <VaultDetail summary={summary} mixed={over ? null : mixedVault(vaults, Object.keys(key.vaults))} />,

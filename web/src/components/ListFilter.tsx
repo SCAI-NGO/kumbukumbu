@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { inputClass, labelClass, secondaryButtonClass } from "./form";
 
 export type Status = { value: string; label: string };
@@ -21,6 +22,7 @@ export function useListFilter<T>(
   },
 ): { visible: T[]; bar: ReactNode } {
   const { name, status, statuses, searchLabel, noun } = options;
+  const { t } = useTranslation();
   const [text, setText] = useState("");
   const [chosen, setChosen] = useState(ALL);
   const groupName = useId();
@@ -43,7 +45,7 @@ export function useListFilter<T>(
 
   if (items.length === 0) return { visible: [], bar: null };
 
-  const choices = [{ value: ALL, label: "All", count: matching.length }, ...statuses.map((s) => ({ ...s, count: counts.get(s.value) ?? 0 }))];
+  const choices = [{ value: ALL, label: t("components.listFilter.all"), count: matching.length }, ...statuses.map((s) => ({ ...s, count: counts.get(s.value) ?? 0 }))];
   const hidden = visible.length < items.length;
 
   const bar = (
@@ -58,7 +60,7 @@ export function useListFilter<T>(
         className={inputClass}
       />
       <fieldset className="m-0 min-w-0 border-0 p-0">
-        <legend className={`${labelClass} mb-1.5`}>Status</legend>
+        <legend className={`${labelClass} mb-1.5`}>{t("components.listFilter.status")}</legend>
         <div className="flex flex-wrap gap-2">
           {choices.map((c) => (
             <label
@@ -81,7 +83,7 @@ export function useListFilter<T>(
       <div role="status" className="flex flex-wrap items-center gap-3 text-sm text-text-body">
         {hidden && (
           <>
-            <span>{`Showing ${visible.length} of ${items.length}`}</span>
+            <span>{t("components.listFilter.showing", { shown: visible.length, total: items.length })}</span>
             <button
               type="button"
               className={secondaryButtonClass}
@@ -92,11 +94,11 @@ export function useListFilter<T>(
                 search.current?.focus();
               }}
             >
-              Show all
+              {t("components.listFilter.showAll")}
             </button>
           </>
         )}
-        {visible.length === 0 && <p className="basis-full text-base text-text-body">{`No ${noun} match.`}</p>}
+        {visible.length === 0 && <p className="basis-full text-base text-text-body">{t("components.listFilter.noMatch", { noun })}</p>}
       </div>
     </div>
   );

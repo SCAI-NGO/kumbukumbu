@@ -45,7 +45,7 @@ describe("CodeEditor", () => {
 
   it("writes in 16 px, as the app's text fields, so iOS doesn't zoom in", () => {
     const box = show();
-    expect(box.closest(".cm-editor")!.parentElement).toHaveClass("text-[16px]");
+    expect(box.closest(".cm-editor")!.parentElement).toHaveClass("text-[max(1rem,16px)]");
   });
 
   it("Ctrl+M makes Tab leave the editor", async () => {

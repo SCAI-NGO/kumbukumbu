@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { lazy, Suspense, useId, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { useNoteHref } from "../shell/openInPane";
@@ -9,22 +10,23 @@ const CompareCopy = lazy(() => import("./CompareCopy"));
 import { primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { CopyButton } from "../components/shownOnce";
 import { useDialog } from "../hooks/useDialog";
+import { formatLocale, i18n } from "../i18n/i18n";
 import { barButtonClass as buttonClass, barClass } from "./ChangedElsewhere";
 
-const dayAndTime = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-const timeOnly = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+const dayAndTime = () => new Intl.DateTimeFormat(formatLocale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const timeOnly = () => new Intl.DateTimeFormat(formatLocale(), { hour: "2-digit", minute: "2-digit" });
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 
 /** "16:05", or "6 Nov, 16:05" when it isn't the snapshot's day: a change's time, in the reader's own time. */
-const changedWhen = (snapshot: Date, changed: Date) => (sameDay(snapshot, changed) ? timeOnly : dayAndTime).format(changed);
+const changedWhen = (snapshot: Date, changed: Date) => (sameDay(snapshot, changed) ? timeOnly : dayAndTime)().format(changed);
 
-/** "Published 5 Nov, 14:32 · changed 16:05", in the reader's own time; the change's day only when it isn't the snapshot's. */
+/** "Published 5 Nov, 14:32 · changed 16:05", in the reader's own time; the change's day only when it isn't the snapshot's. Called while rendering. */
 function olderText(snapshotAt: string, changedAt: string | null) {
   const snapshot = new Date(snapshotAt);
   const changed = changedAt ? new Date(changedAt) : null;
-  const published = `Published ${dayAndTime.format(snapshot)}`;
-  if (!changed) return published;
-  return `${published} · changed ${changedWhen(snapshot, changed)}`;
+  const published = dayAndTime().format(snapshot);
+  if (!changed) return i18n.t("note.publication.publishedAt", { published });
+  return i18n.t("note.publication.publishedAndChanged", { published, changed: changedWhen(snapshot, changed) });
 }
 
 /**
@@ -33,6 +35,7 @@ function olderText(snapshotAt: string, changedAt: string | null) {
  * published (§3.10). Switched off, only Unpublish is left: withdrawing always works.
  */
 export default function PublicationBar({ path, owner, lastWriteAt }: { path: string; owner: boolean; lastWriteAt?: string }) {
+  const { t } = useTranslation();
   const publication = useNotePublication(path);
   const enabled = usePublishEnabled();
   const update = useUpdatePublication(path);
@@ -50,8 +53,8 @@ export default function PublicationBar({ path, owner, lastWriteAt }: { path: str
 
   if (!owner) {
     return (
-      <section aria-label="Publication" className={barClass}>
-        <span className="py-2">Published by the vault's owner</span>
+      <section aria-label={t("note.publication.label")} className={barClass}>
+        <span className="py-2">{t("note.publication.byOwner")}</span>
       </section>
     );
   }
@@ -67,20 +70,24 @@ export default function PublicationBar({ path, owner, lastWriteAt }: { path: str
   const linked = older && !!p.snapshotAt && !!lastWriteAt && new Date(lastWriteAt) <= new Date(p.snapshotAt);
   return (
     <>
-      <section aria-label="Publication" data-tone={tone} className={barClass}>
+      <section aria-label={t("note.publication.label")} data-tone={tone} className={barClass}>
         <span aria-hidden className={`size-2 flex-none rounded-full ${tone === "green" ? "bg-success" : tone === "yellow" ? "bg-warning" : "bg-dim"}`} />
         {/* A status, as the bar about a write elsewhere: a failure or a changed state is announced. */}
         <span role="status" className="min-w-0 flex-1 py-2 pl-1.5">
           {!enabled
-            ? "Published. Publishing is switched off on this server, so the link reads nothing until it is on again."
+            ? t("note.publication.switchedOff")
             : older
               ? linked
-                ? `Published copy is older: a linked note or file changed${p.changedAt ? ` ${changedWhen(new Date(p.snapshotAt!), new Date(p.changedAt))}` : ""}`
-                : `Published copy is older than this note.${p.snapshotAt ? ` ${olderText(p.snapshotAt, p.changedAt)}` : ""}`
-              : "Published, up to date"}
-          {bundle && Number(p.notes ?? 1) > 1 && ` · with ${Number(p.notes) - 1} linked ${Number(p.notes) === 2 ? "note" : "notes"}`}
+                ? p.changedAt
+                  ? t("note.publication.linkedChangedAt", { when: changedWhen(new Date(p.snapshotAt!), new Date(p.changedAt)) })
+                  : t("note.publication.linkedChanged")
+                : p.snapshotAt
+                  ? t("note.publication.olderAt", { times: olderText(p.snapshotAt, p.changedAt) })
+                  : t("note.publication.older")
+              : t("note.publication.upToDate")}
+          {bundle && Number(p.notes ?? 1) > 1 && ` · ${t("note.publication.withLinked", { count: Number(p.notes) - 1 })}`}
           {error && <span className="block text-text">{errorText(error)}</span>}
-          {copyFailed && <span className="block text-text">Copying didn't work. Try again.</span>}
+          {copyFailed && <span className="block text-text">{t("note.publication.copyFailed")}</span>}
         </span>
         {/* The answer holds the link: reset once in, so the mutation keeps none. */}
         {/* A bundle's update walks again: its list is shown first, as when it was published. */}
@@ -91,17 +98,17 @@ export default function PublicationBar({ path, owner, lastWriteAt }: { path: str
             onClick={() => (bundle ? setUpdating(true) : update.mutate(undefined, { onSuccess: () => update.reset() }))}
             className={buttonClass}
           >
-            Update copy
+            {t("note.publication.update")}
           </button>
         )}
         {older && p.copied && p.copied.length > 0 && (
           <button type="button" onClick={() => setComparing(true)} className={buttonClass}>
-            Compare
+            {t("note.publication.compare")}
           </button>
         )}
-        {enabled && p.link && <CopyButton value={p.link} label="Copy link" className={buttonClass} onResult={(ok) => setCopyFailed(!ok)} />}
+        {enabled && p.link && <CopyButton value={p.link} label={t("note.publication.copyLink")} className={buttonClass} onResult={(ok) => setCopyFailed(!ok)} />}
         <button type="button" onClick={() => setAsking(true)} className={buttonClass}>
-          Unpublish
+          {t("note.publication.unpublish")}
         </button>
       </section>
       {updating && (
@@ -130,12 +137,13 @@ const titleOf = (path: string) => path.split("/").at(-1)!.replace(/\.md$/i, "");
 /** "Published with Plan": this note went out inside the bundle of each start note named, yellow when a copy is older
  * than the note, its update at the start note; a member learns only that it is published (publish spec §3.10). */
 function BundledBar({ starts, enabled, lastWriteAt }: { starts: string[] | null; enabled: boolean; lastWriteAt?: string }) {
+  const { t } = useTranslation();
   const noteHref = useNoteHref();
   const copies = useBundleCopies(starts ?? [], enabled);
   if (!starts) {
     return (
-      <section aria-label="Publication" className={barClass}>
-        <span className="py-2">Published by the vault's owner</span>
+      <section aria-label={t("note.publication.label")} className={barClass}>
+        <span className="py-2">{t("note.publication.byOwner")}</span>
       </section>
     );
   }
@@ -147,21 +155,26 @@ function BundledBar({ starts, enabled, lastWriteAt }: { starts: string[] | null;
   const older = stale.length > 0;
   // Older, it says where the copy is updated: from its start note, which the bar names.
   const named = older ? stale.map((c) => c.start) : starts;
+  // The start notes as a list in the interface's language, each a link.
+  const names = new Intl.ListFormat(formatLocale(), { type: "conjunction" }).formatToParts(named).map((part, i) =>
+    part.type === "element" ? (
+      <Link key={i} to={noteHref(part.value)} className="font-medium text-accent-text underline underline-offset-2">
+        {titleOf(part.value)}
+      </Link>
+    ) : (
+      part.value
+    ),
+  );
   return (
-    <section aria-label="Publication" data-tone={older ? "yellow" : undefined} className={barClass}>
+    <section aria-label={t("note.publication.label")} data-tone={older ? "yellow" : undefined} className={barClass}>
       {older && <span aria-hidden className="size-2 flex-none rounded-full bg-warning" />}
       {/* A status from the start, so the yellow is announced when the start's copy answers. */}
       <span role="status" className={older ? "min-w-0 flex-1 py-2 pl-1.5" : "py-2"}>
-        {older ? `Published copy is older than this note. ${olderText(stale[0].at, lastWriteAt ?? null)}. Update ${stale.length > 1 ? "them" : "it"} from ` : "Published with "}
-        {named.map((start, i) => (
-          <span key={start}>
-            {i > 0 && (i === named.length - 1 ? " and " : ", ")}
-            <Link to={noteHref(start)} className="font-medium text-accent-text underline underline-offset-2">
-              {titleOf(start)}
-            </Link>
-          </span>
-        ))}
-        {older && "."}
+        {older ? (
+          <Trans i18nKey="note.publication.bundledOlder" count={stale.length} values={{ times: olderText(stale[0].at, lastWriteAt ?? null) }} components={{ names: <>{names}</> }} />
+        ) : (
+          <Trans i18nKey="note.publication.bundled" components={{ names: <>{names}</> }} />
+        )}
       </span>
     </section>
   );
@@ -169,6 +182,7 @@ function BundledBar({ starts, enabled, lastWriteAt }: { starts: string[] | null;
 
 /** Asks before a link is withdrawn: here and in the Published window. */
 export function ConfirmWithdraw({ busy, onKeep, onWithdraw }: { busy: boolean; onKeep(): void; onWithdraw(): void }) {
+  const { t } = useTranslation();
   const dialog = useDialog<HTMLDivElement>(onKeep);
   const id = useId();
   return (
@@ -181,14 +195,14 @@ export function ConfirmWithdraw({ busy, onKeep, onWithdraw }: { busy: boolean; o
         className="flex w-full max-w-sm flex-col gap-4 rounded-[14px] border border-line bg-surface-2 p-5"
       >
         <p id={`${id}-title`} className="text-text-body">
-          Withdraw the link? Whoever has it can't read the note any more.
+          {t("note.publication.withdraw")}
         </p>
         <div className="flex gap-3">
           <button type="button" data-autofocus onClick={onKeep} className={`${secondaryButtonClass} flex-1`}>
-            Keep
+            {t("note.publication.keep")}
           </button>
           <button type="button" disabled={busy} onClick={onWithdraw} className={`${primaryButtonClass} flex-1`}>
-            Unpublish
+            {t("note.publication.unpublish")}
           </button>
         </div>
       </div>

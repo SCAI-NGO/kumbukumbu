@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
 import { byokProvider, levelOf, useEmbeddingProviders, type EmbeddingProvider, type VaultView } from "../api/notes";
 import { FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { useDialog } from "../hooks/useDialog";
+import { formatLocale, i18n } from "../i18n/i18n";
 
 /** A text from the server or the admin as a sentence: one full stop at the end, whether it brought one or not. */
 const sentence = (text: string) => text.replace(/[.\s]+$/, "") + ".";
@@ -19,7 +21,7 @@ export const canChangeModel = (vault: VaultView, providers: EmbeddingProvider[] 
 
 /** A vault's model in a word: "Built-in", "TensorX" for her own key, else the provider's label. */
 export const modelLabel = (provider: string, providers: EmbeddingProvider[] | undefined) =>
-  provider === byokProvider ? "TensorX" : provider === "internal" ? "Built-in" : (providers?.find((p) => p.name === provider)?.label ?? provider);
+  provider === byokProvider ? "TensorX" : provider === "internal" ? i18n.t("shell.embeddings.builtIn") : (providers?.find((p) => p.name === provider)?.label ?? provider);
 
 /** The dialog for one of her vaults, from wherever its model is changed: its providers and members looked up here. */
 export function VaultModelDialog({ vault, onClose }: { vault: VaultView; onClose(): void }) {
@@ -47,13 +49,14 @@ export default function EmbeddingsDialog({
   members?: number;
   onClose(): void;
 }) {
+  const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLFormElement>(onClose);
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState(current);
   const picked = providers.find((p) => p.name === chosen);
   const before = providers.find((p) => p.name === current);
-  const sharedWith = members > 0 && `${vault} is shared with ${members === 1 ? "1 person" : `${members} people`}.`;
+  const sharedWith = members > 0 && t("shell.embeddings.sharedWith", { vault, count: members, n: members.toLocaleString(formatLocale()) });
   const save = useMutation({
     mutationFn: () => call(api.PUT("/api/vaults/{vault}/embeddings", { params: { path: { vault } }, body: { provider: chosen } })),
     onSuccess: async () => {
@@ -78,16 +81,16 @@ export default function EmbeddingsDialog({
         className="k-sheet flex max-h-full w-full max-w-md flex-col gap-4 overflow-y-auto rounded-t-[16px] border border-line bg-surface p-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:rounded-[16px]"
       >
         <div>
-          <h2 id={`${id}-title`} className="text-[22px] font-bold break-words text-text">
-            Semantic search in {vault}
+          <h2 id={`${id}-title`} className="text-[1.375rem] font-bold break-words text-text">
+            {t("shell.embeddings.title", { vault })}
           </h2>
           <p className="mt-1 text-text-body">
-            To find notes by what they mean, each section is turned into numbers by a language model. Choose where that model runs.
+            {t("shell.embeddings.lead")}
           </p>
         </div>
 
         <fieldset className="flex flex-col gap-2">
-          <legend className="sr-only">Where the model runs</legend>
+          <legend className="sr-only">{t("shell.embeddings.where")}</legend>
           {providers.map((p) => (
             <label
               key={p.name}
@@ -107,12 +110,12 @@ export default function EmbeddingsDialog({
                 <span className="font-medium text-text">
                   {p.label}
                   {(p.name === current || p.default) && (
-                    <span className="text-muted">{` (${[p.name === current && "now", p.default && "default on this server"].filter(Boolean).join(", ")})`}</span>
+                    <span className="text-muted">{` (${[p.name === current && t("shell.embeddings.now"), p.default && t("shell.embeddings.default")].filter(Boolean).join(", ")})`}</span>
                   )}
                 </span>
-                <span className="text-sm text-muted">{p.external ? p.description || "An external service." : "Nothing leaves this server."}</span>
+                <span className="text-sm text-muted">{p.external ? p.description || t("shell.embeddings.external") : t("shell.embeddings.internal")}</span>
                 {p.needsKey && p.reason && <span className="text-sm text-muted">{sentence(p.reason.charAt(0).toUpperCase() + p.reason.slice(1))}</span>}
-                {!p.needsKey && !p.available && p.reason && <span className="text-sm text-muted">Not available right now: {sentence(p.reason)}</span>}
+                {!p.needsKey && !p.available && p.reason && <span className="text-sm text-muted">{t("shell.embeddings.unavailable", { reason: sentence(p.reason) })}</span>}
               </span>
             </label>
           ))}
@@ -121,41 +124,36 @@ export default function EmbeddingsDialog({
         {picked?.external && chosen !== current && (
           <div id={`${id}-warning`} role="note" className="flex flex-col gap-2 rounded-[12px] border border-line bg-surface-2 p-3 text-text-body">
             <p>
-              <strong className="text-text">The text of every section in {vault} is sent to {picked.label}</strong>, now for the notes already there and
-              from then on for every change.
+              <Trans i18nKey="shell.embeddings.sends" values={{ vault, provider: picked.label }} components={{ strong: <strong className="text-text" /> }} />
             </p>
             <p>
-              <strong className="text-text">So is the text of every search that includes {vault}</strong>: also a search across all your vaults, whether you
-              make it or an agent with a key for {vault} does.
+              <Trans i18nKey="shell.embeddings.searches" values={{ vault }} components={{ strong: <strong className="text-text" /> }} />
             </p>
             <p>
-              {picked.encrypted
-                ? `It is sent encrypted on the way, but ${picked.label} reads it in order to answer.`
-                : `It is sent unencrypted over this server's network, and ${picked.label} reads it in order to answer.`}
+              {t(picked.encrypted ? "shell.embeddings.encrypted" : "shell.embeddings.unencrypted", { provider: picked.label })}
             </p>
             {sharedWith && (
               <p>
-                {sharedWith} Their notes, too, go to {picked.label} from now on. They will be told.
+                {sharedWith} {t("shell.embeddings.membersGo", { provider: picked.label })}
               </p>
             )}
-            {picked.description && <p>What {picked.label} promises: {sentence(picked.description)}</p>}
+            {picked.description && <p>{t("shell.embeddings.promises", { provider: picked.label, promise: sentence(picked.description) })}</p>}
             <p>
-              That promise is theirs: Kumbu² can't check or enforce what happens to your text there. The notes of your other vaults are not sent; only
-              the searches that include {vault} are.
+              {t("shell.embeddings.theirPromise", { vault })}
             </p>
           </div>
         )}
         {!picked?.external && chosen !== current && before?.external && (
           <p id={`${id}-warning`} role="note" className="rounded-[12px] border border-line bg-surface-2 p-3 text-text-body">
-            The notes are embedded on this server again, and nothing more is sent to {before.label}. What was sent before stays under their terms.
-            {sharedWith && ` ${sharedWith} Their notes, too, are embedded on this server again. They will be told.`}
+            {t("shell.embeddings.back", { provider: before.label })}
+            {sharedWith && ` ${sharedWith} ${t("shell.embeddings.membersBack")}`}
           </p>
         )}
 
         {save.isError && <FormError>{errorText(save.error)}</FormError>}
         <div className="flex gap-2">
           <button type="button" onClick={onClose} className={secondaryButtonClass}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button
             type="submit"
@@ -163,7 +161,7 @@ export default function EmbeddingsDialog({
             aria-describedby={chosen !== current && (picked?.external || before?.external) ? `${id}-warning` : undefined}
             className={primaryButtonClass}
           >
-            {picked?.external && chosen !== current ? `Send to ${picked.label}` : "Use this server"}
+            {picked?.external && chosen !== current ? t("shell.embeddings.sendTo", { provider: picked.label }) : t("shell.embeddings.useServer")}
           </button>
         </div>
       </form>

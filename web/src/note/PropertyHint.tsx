@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useIsMutating } from "@tanstack/react-query";
+import { Trans, useTranslation } from "react-i18next";
 
 /** Said by the app after a write of the note's properties that didn't happen, whatever started it. */
 export const CHANGED_ELSEWHERE = "This note changed elsewhere; try again.";
@@ -22,21 +23,20 @@ const actionClass = "min-h-12 rounded-[10px] border border-accent-text bg-surfac
  * it there.
  */
 export default function PropertyHint({ path, onMove, onWrite, said }: { path: string; onMove?: () => void; onWrite?: () => void; said: MoveSaid | null }) {
+  const { t } = useTranslation();
   const saving = useIsMutating({ mutationKey: ["save", path] }) > 0;
   const refused = !!said && !("text" in said);
   return (
     <div role="note" className="my-3 flex flex-col items-start gap-2 rounded-[10px] border border-line bg-surface-2 px-3 py-2 text-sm text-text">
-      <p>Properties go at the very top of a note.</p>
+      <p>{t("note.propertyHint.where")}</p>
       {said && (
         <p role="status">
           {"exists" in said ? (
-            <>
-              <code className="rounded-[4px] bg-surface px-[5px] py-px font-mono text-[0.85em]">{said.exists}</code> is already in the properties: change it there.
-            </>
+            <Trans i18nKey="note.propertyHint.exists" values={{ key: said.exists }} components={{ code: <code className="rounded-[4px] bg-surface px-[0.3125rem] py-px font-mono text-[0.85em]" /> }} />
           ) : "unreadable" in said ? (
-            "The properties at the top can't be read here, so nothing was moved."
+            t("note.propertyHint.unreadable")
           ) : "unwritable" in said ? (
-            "That can't be written as properties here, so nothing was moved."
+            t("note.propertyHint.unwritable")
           ) : (
             said.text
           )}
@@ -44,7 +44,7 @@ export default function PropertyHint({ path, onMove, onWrite, said }: { path: st
       )}
       {said && "exists" in said && onWrite && (
         <button type="button" onClick={onWrite} className={actionClass}>
-          Change it in Write mode
+          {t("note.propertyHint.changeInWrite")}
         </button>
       )}
       {onMove && !refused && (
@@ -54,7 +54,7 @@ export default function PropertyHint({ path, onMove, onWrite, said }: { path: st
           onClick={onMove}
           className={actionClass}
         >
-          Move to properties
+          {t("note.propertyHint.move")}
         </button>
       )}
     </div>

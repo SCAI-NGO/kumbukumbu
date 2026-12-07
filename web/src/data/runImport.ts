@@ -2,6 +2,7 @@
 import { api, call, HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
 import { shownPath } from "../api/paths";
+import { formatLocale, i18n } from "../i18n/i18n";
 import { toBatches, type Skipped, type UploadFile } from "../upload/planUpload";
 import { putFile } from "../upload/putFile";
 import { vaultKey, type ImportVault } from "./readImport";
@@ -97,21 +98,22 @@ export function planImport(vaults: ImportVault[], existing: { name: string; vers
   });
 }
 
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const count = (n: number) => ({ count: n, n: n.toLocaleString(formatLocale()) });
 
-/** "3 vaults, 412 notes imported · ✓ no conflicts", or the counts of what was replaced, kept or failed. */
+/** "3 vaults, 412 notes imported · ✓ no conflicts", or the counts of what was replaced, kept or failed. In the interface's language: called while rendering. */
 export function summaryText(s: ImportSummary): string {
-  const files = s.files > 0 ? ` and ${count(s.files, "file", "files")}` : "";
-  const head = `${count(s.vaults, "vault", "vaults")}, ${count(s.imported, "note", "notes")}${files} imported`;
+  const t = i18n.t;
+  const counts = { vaults: t("data.summary.vaults", count(s.vaults)), notes: t("data.summary.notes", count(s.imported)) };
+  const head = s.files > 0 ? t("data.summary.headFiles", { ...counts, files: t("data.summary.files", count(s.files)) }) : t("data.summary.head", counts);
   const partly = s.failed.filter((f) => f.written > 0).length;
   const failed = s.failed.length - partly;
   const parts = [
-    s.replaced > 0 && `${s.replaced} replaced`,
-    s.kept > 0 && `${s.kept} kept as ${s.kept === 1 ? "it was" : "they were"}`,
-    partly > 0 && `${count(partly, "vault", "vaults")} partly imported`,
-    failed > 0 && `${count(failed, "vault", "vaults")} failed`,
+    s.replaced > 0 && t("data.summary.replaced", count(s.replaced)),
+    s.kept > 0 && t("data.summary.kept", count(s.kept)),
+    partly > 0 && t("data.summary.partly", count(partly)),
+    failed > 0 && t("data.summary.failed", count(failed)),
   ].filter(Boolean);
-  return parts.length ? [head, ...parts].join(" · ") : `${head} · ✓ no conflicts`;
+  return [head, ...(parts.length ? parts : [t("data.summary.clean")])].join(" · ");
 }
 
 // The server's sentence for a note it kept because `skip` met it; such a note is a conflict, settled by keeping it.
@@ -119,7 +121,8 @@ const EXISTS = "a note exists at this path";
 const FILE_EXISTS = "a file exists at this path";
 const CHANGED = "changed after the comparison; kept as it is";
 const DELETED = "deleted after the comparison; not brought back";
-const SIGNED_OUT = "You were signed out; sign in and import the rest again.";
+/** Shown in the interface's language by the dialog, which knows it by this sentence. */
+export const SIGNED_OUT = "You were signed out; sign in and import the rest again.";
 
 class SignedOut extends Error {}
 

@@ -59,7 +59,7 @@ describe("Me › Activity", () => {
 
     await userEvent.click(within(screen.getByRole("group", { name: "Vaults" })).getByRole("button", { name: "Work" }));
     expect(await legend()).toBe("You1Other people4Agents1");
-    await userEvent.click(screen.getByRole("button", { name: "All vaults" }));
+    await userEvent.click(within(screen.getByRole("group", { name: "Vaults" })).getByRole("button", { name: "All vaults" }));
     expect(await legend()).toBe("You4Other people4Agents5");
   });
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useRef, type ReactNode } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import { primaryButtonClass } from "../../components/form";
 import { install, useInstallOffer } from "../../update/install";
@@ -19,13 +20,14 @@ export default function About() {
 
 /** This app's build, and the server's when it differs (an update not taken yet). */
 function AboutSection() {
+  const { t } = useTranslation();
   const app = parseVersion(appVersion);
   const server = parseVersion(useUpdate((s) => s.server));
   const differs = app && server && (app.semver !== server.semver || app.sha !== server.sha);
   return (
-    <Section title="About">
-      <p className="text-text-body">{app ? `Kumbu² ${app.semver} (${app.sha})` : "Kumbu² development build"}</p>
-      {differs && <p className="text-text-body">{`Server: ${server.semver} (${server.sha})`}</p>}
+    <Section title={t("settings.about.title")}>
+      <p className="text-text-body">{app ? t("settings.about.version", { semver: app.semver, sha: app.sha }) : t("settings.about.development")}</p>
+      {differs && <p className="text-text-body">{t("settings.about.server", { semver: server.semver, sha: server.sha })}</p>}
     </Section>
   );
 }
@@ -42,6 +44,7 @@ function platform(): "ios" | "android" | "desktop" | "mac" | null {
 }
 
 function InstallSection() {
+  const { t } = useTranslation();
   const { hash } = useLocation();
   const section = useRef<HTMLDivElement>(null);
   const offered = useInstallOffer();
@@ -52,15 +55,15 @@ function InstallSection() {
 
   return (
     <div ref={section}>
-      <Section title="Install as an app" id="install">
+      <Section title={t("settings.about.install.title")} id="install">
         {isStandalone() ? (
-          <p className="text-text-body">Kumbu² is installed as an app on this device.</p>
+          <p className="text-text-body">{t("settings.about.install.installed")}</p>
         ) : (
           <>
-            <p className="text-text-body">Kumbu² gets an icon of its own and opens in its own window. Updates still arrive by themselves.</p>
+            <p className="text-text-body">{t("settings.about.install.what")}</p>
             {offered ? (
               <button type="button" onClick={install} className={`${primaryButtonClass} sm:w-auto sm:self-start`}>
-                Install Kumbu²
+                {t("settings.about.install.button")}
               </button>
             ) : (
               <Steps />
@@ -74,33 +77,35 @@ function InstallSection() {
 
 /** Until Chrome or Edge offers its prompt (or where none comes), the browser's own way. */
 function Steps() {
+  const { t } = useTranslation();
+  const b = { b: <b /> };
   switch (platform()) {
     case "ios":
       return (
         <InstallSteps>
           <li>
-            Tap <b>Share</b>.
+            <Trans i18nKey="settings.about.install.iosShare" components={b} />
           </li>
           <li>
-            Tap <b>Add to Home Screen</b>.
+            <Trans i18nKey="settings.about.install.iosAdd" components={b} />
           </li>
         </InstallSteps>
       );
     case "android":
       return (
         <InstallSteps>
-          <li>Open the menu ⋮.</li>
+          <li>{t("settings.about.install.androidMenu")}</li>
           <li>
-            Tap <b>Install app</b> (or <b>Add to Home screen</b>).
+            <Trans i18nKey="settings.about.install.androidInstall" components={b} />
           </li>
         </InstallSteps>
       );
     case "desktop":
       return (
         <InstallSteps>
-          <li>Click the install icon at the right of the address bar,</li>
+          <li>{t("settings.about.install.desktopIcon")}</li>
           <li>
-            or open the menu and choose <b>Install Kumbu²</b>.
+            <Trans i18nKey="settings.about.install.desktopMenu" components={b} />
           </li>
         </InstallSteps>
       );
@@ -108,12 +113,12 @@ function Steps() {
       return (
         <InstallSteps>
           <li>
-            Choose <b>File</b> › <b>Add to Dock</b>.
+            <Trans i18nKey="settings.about.install.macDock" components={b} />
           </li>
         </InstallSteps>
       );
     case null:
-      return <p className="text-text-body">This browser can't install Kumbu² as an app. Chrome and Edge can, and Safari on iPhone, iPad and the Mac.</p>;
+      return <p className="text-text-body">{t("settings.about.install.cannot")}</p>;
   }
 }
 

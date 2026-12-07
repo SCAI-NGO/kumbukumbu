@@ -8,6 +8,7 @@ import { foldCase } from "eidolon-core/links/text";
 import { Properties } from "eidolon-core/query/properties";
 import type { PropertyType } from "eidolon-core/query/propertyTypes";
 import type { Value } from "eidolon-core/query/value";
+import { formatLocale, i18n } from "../../i18n/i18n";
 
 /** A type as the UI offers it: Obsidian's types, and semantic text (a text Kumbu² also embeds, ADR 0054). */
 export type UiType = PropertyType | "semantic";
@@ -39,22 +40,22 @@ export type VaultPropertiesPort = {
 };
 
 const NONE: VaultPropertiesPort = {
-  use: () => ({ properties: null, refusal: "Property types aren't available." }),
-  setType: () => Promise.reject(new Error("Property types aren't available.")),
+  use: () => ({ properties: null, refusal: i18n.t("queries.properties.unavailable") }),
+  setType: () => Promise.reject(new Error(i18n.t("queries.properties.unavailable"))),
 };
 
 export const VaultPropertiesContext = createContext<VaultPropertiesPort>(NONE);
 export const useVaultPropertiesPort = () => useContext(VaultPropertiesContext);
 
-/** The menu's types, in its order. */
-export const UI_TYPES: ReadonlyArray<{ type: UiType; label: string }> = [
-  { type: "text", label: "Text" },
-  { type: "semantic", label: "Semantic text" },
-  { type: "multitext", label: "List" },
-  { type: "number", label: "Number" },
-  { type: "checkbox", label: "Checkbox" },
-  { type: "date", label: "Date" },
-  { type: "datetime", label: "Date & time" },
+/** The menu's types, in its order; each one's label is `queries.types.label.<type>`. */
+export const UI_TYPES: ReadonlyArray<{ type: UiType }> = [
+  { type: "text" },
+  { type: "semantic" },
+  { type: "multitext" },
+  { type: "number" },
+  { type: "checkbox" },
+  { type: "date" },
+  { type: "datetime" },
 ];
 
 /** Lists in every vault, whatever is declared: their type isn't the reader's to set. */
@@ -63,55 +64,50 @@ export const isBuiltIn = (name: string) => ["TAGS", "ALIASES", "CSSCLASSES"].inc
 /** The type a property is read as in the UI's terms; null when none is declared. */
 export const uiTypeOf = (p: VaultProperty): UiType | null => (p.semantic !== null ? "semantic" : p.declared);
 
-const NAMES: Record<UiType, string> = {
-  text: "text",
-  semantic: "semantic text",
-  multitext: "list",
-  number: "number",
-  checkbox: "checkbox",
-  date: "date",
-  datetime: "date & time",
-};
+// The sentences below are in the interface's language: they are called while rendering.
 
 /** The type's name in a sentence: "a date", "semantic text". */
-export const withArticle = (type: UiType) => (type === "semantic" ? NAMES.semantic : `a ${NAMES[type]}`);
+export const withArticle = (type: UiType) => i18n.t(`queries.types.withArticle.${type}`);
 /** The type's bare name: "number" in "Set as number". */
-export const typeName = (type: UiType) => NAMES[type];
+export const typeName = (type: UiType) => i18n.t(`queries.types.name.${type}`);
 
-const notes = (n: number) => (n === 1 ? "1 note" : `${n.toLocaleString("en-GB")} notes`);
+const number = (n: number) => n.toLocaleString(formatLocale());
+const notes = (n: number) => i18n.t("queries.properties.notes", { count: n, n: number(n) });
 const misfitCount = (p: VaultProperty, type: UiType) => (type === "semantic" ? (p.misfits.text?.count ?? 0) : (p.misfits[type]?.count ?? 0));
 
 export function scopeLine(p: VaultProperty): string {
-  if (uiTypeOf(p) === null) return "Not set for this vault yet";
-  return p.notes === 1 ? `Applies to the 1 note with ${p.name} in this vault` : `Applies to all ${notes(p.notes)} with ${p.name} in this vault`;
+  if (uiTypeOf(p) === null) return i18n.t("queries.properties.notSet");
+  return p.notes === 1 ? i18n.t("queries.properties.appliesToOne", { name: p.name }) : i18n.t("queries.properties.appliesToAll", { notes: notes(p.notes), name: p.name });
 }
 
 export function usageLine(p: VaultProperty): string {
   const type = uiTypeOf(p);
   if (type === null) return notes(p.notes);
   const m = misfitCount(p, type);
-  return `${notes(p.notes)} · ${m === 0 ? "all fit" : m === 1 ? "1 doesn't fit" : `${m} don't fit`}`;
+  return i18n.t("queries.properties.usage", { notes: notes(p.notes), fit: m === 0 ? i18n.t("queries.properties.allFit") : i18n.t("queries.properties.misfits", { count: m, n: number(m) }) });
 }
 
 export function confirmQuestion(p: VaultProperty, to: UiType): string {
-  return `Read ${p.name} as ${withArticle(to)} in ${p.notes === 1 ? "its 1 note" : `all ${notes(p.notes)}`}?`;
+  return p.notes === 1
+    ? i18n.t("queries.properties.confirmOne", { name: p.name, type: withArticle(to) })
+    : i18n.t("queries.properties.confirmAll", { name: p.name, type: withArticle(to), notes: notes(p.notes) });
 }
 
 export function confirmAnswer(p: VaultProperty, to: UiType): string {
   const m = misfitCount(p, to);
-  if (to === "semantic")
-    return `It stays text for Obsidian. Kumbu² also learns what each value means, on the server, so queries and semantic search can find notes by what they mean. ${m === 0 ? "All values fit." : `${m} won't fit.`}`;
-  return `Values in notes stay as they are. ${m === 0 ? "All of them fit." : `${m} won't fit and will be marked.`}`;
+  const n = { count: m, n: number(m) };
+  if (to === "semantic") return i18n.t("queries.properties.semanticAnswer", { fit: m === 0 ? i18n.t("queries.properties.allValuesFit") : i18n.t("queries.properties.wontFit", n) });
+  return i18n.t("queries.properties.answer", { fit: m === 0 ? i18n.t("queries.properties.allOfThemFit") : i18n.t("queries.properties.wontFitMarked", n) });
 }
 
 /** How far the server has come in embedding a semantic property's values. */
 export function semanticLine(p: VaultProperty): string | null {
   if (p.semantic === null) return null;
   const { embedded, total } = p.semantic;
-  return embedded === 0 && total > 0 ? `Learning what ${total.toLocaleString("en-GB")} values mean…` : `In semantic search · ${embedded.toLocaleString("en-GB")} of ${total.toLocaleString("en-GB")} understood`;
+  return embedded === 0 && total > 0 ? i18n.t("queries.properties.learning", { total: number(total) }) : i18n.t("queries.properties.inSearch", { embedded: number(embedded), total: number(total) });
 }
 
-export const changedLine = (name: string, to: UiType) => `${name} is now read as ${withArticle(to)} in this vault`;
+export const changedLine = (name: string, to: UiType) => i18n.t("queries.properties.changed", { name, type: withArticle(to) });
 
 /** The vault's declarations, as the engine takes them. */
 export function declaredTypes(properties: ReadonlyMap<string, VaultProperty>): ReadonlyMap<string, PropertyType> {

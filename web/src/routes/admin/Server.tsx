@@ -2,6 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { CircleCheck, TriangleAlert } from "lucide-react";
 import { useId, type ReactNode } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { api, call } from "../../api/client";
 import { errorText } from "../../api/error-text";
 import { storageText } from "../../api/storage";
@@ -17,6 +18,7 @@ const deletionsHelp = "https://github.com/SCAI-NGO/kumbukumbu#privacy-requests";
  * read-only with where it is set. Editable values come with the SaaS work, as rows of the same kind.
  */
 export default function Server() {
+  const { t } = useTranslation();
   const isAdmin = useIsAdmin() === true;
   const server = useQuery({ queryKey: ["admin", "server"], queryFn: () => call(api.GET("/api/admin/server")), enabled: isAdmin });
   if (server.isError) return <FormError>{errorText(server.error)}</FormError>;
@@ -24,21 +26,18 @@ export default function Server() {
   const { deletionsListed, defaultQuota, privacyContact } = server.data;
   return (
     <>
-      <Section title="Server health">
-        <Check title="List of deleted users" ok={deletionsListed} fix={deletionsHelp}>
+      <Section title={t("admin.server.health")}>
+        <Check title={t("admin.server.deletions")} ok={deletionsListed} fix={deletionsHelp}>
           {deletionsListed ? (
-            "Kept outside the database, so a backup restore that brings a deleted user back is noticed."
+            t("admin.server.deletionsOk")
           ) : (
-            <>
-              The server keeps no list of deleted users outside the database, so a backup restore that brings one back won't be noticed. Set{" "}
-              <code className="font-mono text-[13px]">Kumbu:Deletions:Path</code>.
-            </>
+            <Trans i18nKey="admin.server.deletionsMissing" components={{ code: <code className="font-mono text-[0.8125rem]" /> }} />
           )}
         </Check>
       </Section>
-      <Section title="Configuration from .env">
-        <Setting title="Default storage limit" variable="KUMBU_QUOTA_DEFAULT" value={defaultQuota == null ? "No limit" : storageText(Number(defaultQuota))} />
-        <Setting title="Privacy contact" variable="KUMBU_PRIVACY_CONTACT" value={privacyContact ?? "Not set: the reply to a privacy request ends in a placeholder"} />
+      <Section title={t("admin.server.config")}>
+        <Setting title={t("admin.server.quota")} variable="KUMBU_QUOTA_DEFAULT" value={defaultQuota == null ? t("admin.server.noLimit") : storageText(Number(defaultQuota))} />
+        <Setting title={t("admin.server.privacy")} variable="KUMBU_PRIVACY_CONTACT" value={privacyContact ?? t("admin.server.privacyMissing")} />
       </Section>
     </>
   );
@@ -46,20 +45,21 @@ export default function Server() {
 
 /** A health check: a green tick, or a yellow warning with the way to fix it. */
 function Check({ title, ok, fix, children }: { title: string; ok: boolean; fix: string; children: ReactNode }) {
+  const { t } = useTranslation();
   const id = useId();
   const Icon = ok ? CircleCheck : TriangleAlert;
   return (
     <div role="group" aria-labelledby={id} className="flex flex-wrap items-start gap-3">
-      <Icon size={20} role="img" aria-label={ok ? "OK" : "Needs attention"} className={`mt-0.5 flex-none ${ok ? "text-success" : "text-warning"}`} />
+      <Icon size={20} role="img" aria-label={ok ? t("admin.server.ok") : t("admin.server.attention")} className={`mt-0.5 flex-none ${ok ? "text-success" : "text-warning"}`} />
       <div className="min-w-0 flex-1 basis-64">
         <h3 id={id} className="font-medium text-text">
           {title}
         </h3>
-        <p className="text-[14px] text-text-body">{children}</p>
+        <p className="text-[0.875rem] text-text-body">{children}</p>
       </div>
       {!ok && (
-        <a href={fix} target="_blank" rel="noreferrer" className="self-center text-[14px] text-accent-text underline underline-offset-[3px]">
-          How to fix
+        <a href={fix} target="_blank" rel="noreferrer" className="self-center text-[0.875rem] text-accent-text underline underline-offset-[3px]">
+          {t("admin.server.howToFix")}
         </a>
       )}
     </div>
@@ -74,11 +74,11 @@ function Setting({ title, variable, value }: { title: string; variable: string; 
       <h3 id={id} className="font-medium text-text">
         {title}
       </h3>
-      <p className="text-[14px] break-words text-text-body">
+      <p className="text-[0.875rem] break-words text-text-body">
         <span>{value}</span>
         <span className="text-muted">
-          {" · set in .env ("}
-          <code className="font-mono text-[13px]">{variable}</code>)
+          {" · "}
+          <Trans i18nKey="admin.server.setIn" values={{ variable }} components={{ code: <code className="font-mono text-[0.8125rem]" /> }} />
         </span>
       </p>
     </div>

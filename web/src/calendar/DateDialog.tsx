@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useId, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { errorText } from "../api/error-text";
 import { fileKindOf } from "../api/paths";
 import FormDialog from "../board/FormDialog";
@@ -127,9 +128,10 @@ function entryItems(...[path, known, onDate, onRemove, onTask]: Parameters<typeo
 
 /** Remove from calendar: at once, saying afterwards how it went, as the menu that offered it has closed. */
 export function useRemoveFromCalendar(say: (text: string) => void) {
+  const { t } = useTranslation();
   const action = useEntryAction();
   return (path: string) =>
-    action.mutate({ kind: "unset", path }, { onSuccess: () => say("Removed from the calendar."), onError: (err) => say(errorText(err)) });
+    action.mutate({ kind: "unset", path }, { onSuccess: () => say(t("calendar.dateDialog.removed")), onError: (err) => say(errorText(err)) });
 }
 
 /**
@@ -137,12 +139,14 @@ export function useRemoveFromCalendar(say: (text: string) => void) {
  * as they are; said afterwards, as the menu has closed.
  */
 export function useTaskSwitch(say: (text: string) => void) {
+  const { t } = useTranslation();
   const action = useEntryAction();
   return (path: string, task: boolean) =>
-    action.mutate({ kind: "set", path, task }, { onSuccess: () => say(task ? "It's a to-do now." : "Just an appointment now."), onError: (err) => say(errorText(err)) });
+    action.mutate({ kind: "set", path, task }, { onSuccess: () => say(t(task ? "calendar.dateDialog.nowToDo" : "calendar.dateDialog.nowAppointment")), onError: (err) => say(errorText(err)) });
 }
 
 function DateForm({ path, initial, editing, onClose }: { path: string; initial: DateFields; editing: boolean; onClose(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const action = useEntryAction();
   const errorTextOf = useErrorTextFor(path);
@@ -159,8 +163,8 @@ function DateForm({ path, initial, editing, onClose }: { path: string; initial: 
 
   return (
     <FormDialog
-      title={editing ? "Edit date" : "Add to calendar"}
-      submitLabel="Save"
+      title={t(editing ? "calendar.dateDialog.editTitle" : "calendar.dateDialog.addTitle")}
+      submitLabel={t("common.save")}
       ready={ready}
       onCancel={onClose}
       errorTextOf={errorTextOf}
@@ -169,46 +173,46 @@ function DateForm({ path, initial, editing, onClose }: { path: string; initial: 
         onClose();
       }}
     >
-      <div role="group" aria-label="A day or a week" className="flex self-start overflow-hidden rounded-[10px] border border-line">
+      <div role="group" aria-label={t("calendar.dateDialog.dayOrWeek")} className="flex self-start overflow-hidden rounded-[10px] border border-line">
         <button type="button" aria-pressed={!week} onClick={() => setWeek(false)} className={switchClass(!week)}>
-          Day
+          {t("calendar.day")}
         </button>
         <button type="button" aria-pressed={week} onClick={() => setWeek(true)} className={switchClass(week)}>
-          Week
+          {t("calendar.dateDialog.week")}
         </button>
       </div>
-      <Fieldset legend="When">
+      <Fieldset legend={t("calendar.dateDialog.when")}>
         {week ? (
           <WeekField id={`${id}-when-week`} value={whenWeek} onChange={setWhenWeek} autoFocus />
         ) : (
           <>
-            <Field id={`${id}-when-day`} label="Day" type="date" value={whenDay} onChange={setWhenDay} autoFocus />
-            <Field id={`${id}-when-time`} label="Time" type="time" value={whenTime} onChange={setWhenTime} />
+            <Field id={`${id}-when-day`} label={t("calendar.day")} type="date" value={whenDay} onChange={setWhenDay} autoFocus />
+            <Field id={`${id}-when-time`} label={t("calendar.time")} type="time" value={whenTime} onChange={setWhenTime} />
           </>
         )}
       </Fieldset>
-      <Fieldset legend="Until" hint="optional">
+      <Fieldset legend={t("calendar.until")} hint={t("calendar.dateDialog.optional")}>
         {week ? (
           <WeekField id={`${id}-until-week`} value={untilWeek} onChange={setUntilWeek} />
         ) : (
           <>
-            <Field id={`${id}-until-day`} label="Day" type="date" value={untilDay} onChange={setUntilDay} />
-            {whenTime && <Field id={`${id}-until-time`} label="Time" type="time" value={untilTime} onChange={setUntilTime} />}
+            <Field id={`${id}-until-day`} label={t("calendar.day")} type="date" value={untilDay} onChange={setUntilDay} />
+            {whenTime && <Field id={`${id}-until-time`} label={t("calendar.time")} type="time" value={untilTime} onChange={setUntilTime} />}
           </>
         )}
       </Fieldset>
       <div className="flex flex-col">
         <label className="flex min-h-12 items-center gap-3 text-text">
           <input type="checkbox" checked={task} onChange={(e) => setTask(e.target.checked)} aria-describedby={`${id}-task`} className="size-5 accent-accent" />
-          To do
+          {t("calendar.toDo")}
         </label>
         <span id={`${id}-task`} className="pl-8 text-sm text-muted">
-          something to get done, with a ✓
+          {t("calendar.dateDialog.toDoHint")}
         </span>
       </div>
       {task && (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-text">
-          <span id={`${id}-early`}>Show early:</span>
+          <span id={`${id}-early`}>{t("calendar.showEarly")}</span>
           {/* The number and its unit stay together on one line, the field only as wide as a few digits. */}
           <span className="flex flex-none items-center gap-2">
             <input
@@ -221,7 +225,7 @@ function DateForm({ path, initial, editing, onClose }: { path: string; initial: 
               className={narrowInputClass}
             />
             <span id={`${id}-before`} className="whitespace-nowrap">
-              days before
+              {t("calendar.daysBefore")}
             </span>
           </span>
         </div>
@@ -262,13 +266,14 @@ function Field(props: { id: string; label: string; type: "date" | "time" | "week
 
 /** A week: the browser's week input, or a day whose ISO week is taken. */
 function WeekField({ id, value, onChange, autoFocus }: { id: string; value: string; onChange(value: string): void; autoFocus?: boolean }) {
+  const { t } = useTranslation();
   // Without a week input, the day picked stays shown; its week is what is written.
   const [day, setDay] = useState("");
-  if (weekInput) return <Field id={id} label="Week" type="week" value={value} onChange={onChange} autoFocus={autoFocus} />;
+  if (weekInput) return <Field id={id} label={t("calendar.dateDialog.week")} type="week" value={value} onChange={onChange} autoFocus={autoFocus} />;
   return (
     <Field
       id={id}
-      label="A day in the week"
+      label={t("calendar.dateDialog.dayInWeek")}
       type="date"
       value={day}
       onChange={(picked) => {

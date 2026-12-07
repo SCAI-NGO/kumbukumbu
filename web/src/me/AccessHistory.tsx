@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { DoorOpen, KeyRound, Lock, LogOut, ShieldAlert, Sparkles, UserCheck, UserCog, UserMinus, UserPlus, type LucideIcon } from "lucide-react";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { errorText } from "../api/error-text";
 import { useVaultEvents } from "../api/sharing";
 import { FormError } from "../components/form";
@@ -29,6 +30,7 @@ const icons: Record<string, LucideIcon> = {
  * name on every row; without, every vault's, with a chip per vault to narrow it.
  */
 export function AccessList({ vault }: { vault?: string }) {
+  const { t } = useTranslation();
   const events = useVaultEvents();
   const [only, setOnly] = useState<string | null>(null);
   const all = events.data ?? [];
@@ -45,7 +47,7 @@ export function AccessList({ vault }: { vault?: string }) {
         icon: icons[e.kind] ?? ShieldAlert,
         title: e.text,
         // The server sends no vault once she has none: it was removed from her or she left it.
-        meta: [vault === undefined ? (e.vault ?? "No longer shared with you") : null, timeText(e.at)].filter(Boolean).join(" · "),
+        meta: [vault === undefined ? (e.vault ?? t("me.access.noLongerShared")) : null, timeText(e.at)].filter(Boolean).join(" · "),
         group: timeGroup(e.at, now),
       }),
     );
@@ -53,9 +55,9 @@ export function AccessList({ vault }: { vault?: string }) {
     <div className="flex flex-col gap-3">
       {/* A chip only where choosing it leaves something out (spec §0.12). */}
       {vault === undefined && vaults.length > 1 && (
-        <div role="group" aria-label="Vaults" className="flex flex-wrap gap-2">
+        <div role="group" aria-label={t("me.access.vaults")} className="flex flex-wrap gap-2">
           <button type="button" aria-pressed={chosen === null} onClick={() => setOnly(null)} className={filterChipClass}>
-            All vaults
+            {t("me.access.allVaults")}
           </button>
           {vaults.map((v) => (
             <button key={v} type="button" aria-pressed={chosen === v} onClick={() => setOnly(chosen === v ? null : v)} className={filterChipClass}>
@@ -66,10 +68,10 @@ export function AccessList({ vault }: { vault?: string }) {
       )}
       {events.isError && <FormError>{errorText(events.error)}</FormError>}
       <ListView
-        title={vault === undefined ? "Access history" : "Access"}
-        things="events"
+        title={vault === undefined ? t("me.access.titleAll") : t("me.access.title")}
+        things={t("me.access.things")}
         items={items}
-        empty={!events.data ? "" : `Who joins, leaves or changes role in ${vault ?? "a shared vault"} appears here.`}
+        empty={!events.data ? "" : vault === undefined ? t("me.access.emptyAll") : t("me.access.empty", { vault })}
       />
     </div>
   );
