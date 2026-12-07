@@ -196,6 +196,7 @@ export default function BaseBlock(props: BaseBlockProps) {
   return (
     <section
       aria-label={shownView ? t("queries.block.label", { view: shownView }) : t("queries.block.labelBare")}
+      data-print-pending={run.running && blocked === null ? "" : undefined}
       className={`k-base relative text-sm ${props.bare ? "" : "my-3 rounded-[10px] border border-line bg-surface"}`}
     >
       <header className="flex flex-wrap items-center gap-1.5 border-b border-line px-2 py-1.5">
@@ -360,6 +361,7 @@ function ViewTabs({ views, value, onChange }: { views: readonly string[]; value:
           type="button"
           role="tab"
           aria-selected={v === value}
+          data-print={v === value ? "keep" : undefined}
           tabIndex={v === value ? 0 : -1}
           onClick={() => onChange(v)}
           onKeyDown={(e) => onKey(e, i)}
