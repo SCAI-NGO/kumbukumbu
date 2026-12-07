@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Side } from "../state/editor";
+import { sourceScroller } from "../note/sourceArea";
 
 /**
  * How far down each note was as the panes swap, for the note view that shows it on the other side next: it mounts
@@ -12,7 +13,7 @@ export function carryScroll(panes: Record<Side, string>): void {
   carried.clear();
   for (const side of ["left", "right"] as const) {
     const box = document.querySelector(`[data-pane="${side}"]`);
-    const scroller = box?.querySelector<HTMLElement>("#markdown-source") ?? box?.querySelector<HTMLElement>("[data-note-scroller]");
+    const scroller = box && (sourceScroller(box) ?? box.querySelector<HTMLElement>("[data-note-scroller]"));
     if (scroller) carried.set(side === "left" ? "right" : "left", { path: panes[side], top: scroller.scrollTop });
   }
 }

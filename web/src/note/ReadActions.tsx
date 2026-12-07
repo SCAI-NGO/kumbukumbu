@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Read mode's quiet buttons (read view actions spec): a heading's section and link to copy, a table to copy or edit.
-import { Brackets, Check, Copy, Pencil, X, type LucideIcon } from "lucide-react";
+import { Brackets, Check, Copy, Funnel, Pencil, X, type LucideIcon } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Menu } from "../components/Menu";
@@ -58,9 +58,9 @@ const quiet =
   "opacity-0 transition-opacity group-hover/actions:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-60 [@media(hover:none)]:focus-within:opacity-100";
 const buttonClass = "flex size-8 items-center justify-center rounded-[8px] hover:bg-surface-2 hover:text-text focus-visible:outline-2 focus-visible:outline-accent";
 
-function IconButton({ label, icon: Icon, done = false, onClick }: { label: string; icon: LucideIcon; done?: boolean; onClick(): void }) {
+function IconButton({ label, icon: Icon, done = false, pressed, onClick }: { label: string; icon: LucideIcon; done?: boolean; pressed?: boolean; onClick(): void }) {
   return (
-    <button type="button" aria-label={label} title={label} onClick={onClick} className={`${buttonClass} ${done ? "text-accent-text" : "text-muted"}`}>
+    <button type="button" aria-label={label} title={label} aria-pressed={pressed} onClick={onClick} className={`${buttonClass} ${done ? "text-accent-text" : "text-muted"}`}>
       <Icon size={16} strokeWidth={1.9} aria-hidden />
     </button>
   );
@@ -93,15 +93,30 @@ export function HeadingActions({ line, name }: { line: number; name: string }) {
   );
 }
 
-/** A table's buttons, beside its top right corner: Copy (as Markdown or CSV) and Edit. */
-export function TableActions({ line }: { line: number }) {
+/** A table's filter row (ViewTable): whether it shows, whether a filter is set, and the press that shows or hides it. */
+export type TableFilter = { open: boolean; active: boolean; toggle(): void };
+
+/** A table's buttons, beside its top right corner: Filter, Copy (as Markdown or CSV) and Edit. */
+export function TableActions({ line, filter }: { line: number; filter?: TableFilter }) {
   const { t } = useTranslation();
   const actions = useReadActions()!;
   const copied = useCopyResult();
   const table = () => tableCopy(actions.content, line);
   const at = useRef<HTMLDivElement>(null);
   return (
-    <div ref={at} className={`absolute top-0 left-full ml-1 flex gap-0.5 ${quiet}`}>
+    <div ref={at} className={`absolute top-0 left-full ml-1 flex gap-0.5 ${filter?.active ? "" : quiet}`}>
+      {filter && (
+        <button
+          type="button"
+          aria-label={t("note.tableView.filterRows")}
+          title={t("note.tableView.filterRows")}
+          aria-pressed={filter.open}
+          onClick={filter.toggle}
+          className={`${buttonClass} ${filter.active || filter.open ? "text-accent-text" : "text-muted"}`}
+        >
+          <Funnel size={16} strokeWidth={1.9} aria-hidden />
+        </button>
+      )}
       <Menu
         label={t("note.readActions.copyTable")}
         title={t("note.readActions.copyTable")}
@@ -130,14 +145,14 @@ export function TableActions({ line }: { line: number }) {
 }
 
 /** The table's frame where it has its buttons: room for them at its right, kept whether they show or not, as a heading's. */
-export function TableFrame({ line, children }: { line: number | undefined; children: ReactNode }) {
+export function TableFrame({ line, filter, children }: { line: number | undefined; filter?: TableFilter; children: ReactNode }) {
   const actions = useReadActions();
   if (!actions || line === undefined) return <div className="overflow-x-auto">{children}</div>;
   return (
-    <div className="group/actions pr-[4.75rem]">
+    <div className={`group/actions ${filter ? "pr-[6.875rem]" : "pr-[4.75rem]"}`}>
       <div className="relative w-fit max-w-full">
         <div className="overflow-x-auto">{children}</div>
-        <TableActions line={line} />
+        <TableActions line={line} filter={filter} />
       </div>
     </div>
   );

@@ -37,7 +37,8 @@ import { remarkFind } from "./findInNote";
 import { maskComments, remarkMaskedComments } from "./comments";
 import { remarkHighlights } from "./highlights";
 import { section } from "./outline";
-import { HeadingActions, headingRoom, TableFrame, useReadActions } from "./ReadActions";
+import { HeadingActions, headingRoom, useReadActions } from "./ReadActions";
+import ViewTable from "./ViewTable";
 import { prepareMath, remarkRestoreDollars } from "./prepareMath";
 import { splitFrontmatter } from "./properties";
 import { embedHeading, isExternalUrl, remarkWikiLinks, subpathBlock, subpathHeading, type LinkView } from "./wikiLinks";
@@ -745,14 +746,12 @@ const components: Components = {
     );
   },
   table: ({ node, ...props }) => {
-    const { nested } = useContext(NoteContext);
+    const { path, nested } = useContext(NoteContext);
     // A table fed from a named source has its Update from source below it, in the note shown only.
     const fed = !nested && node?.properties.dataSource !== undefined && node.position?.start.offset !== undefined;
     return (
       <div {...useLines(node)} className="my-3">
-        <TableFrame line={useLine(node)}>
-          <table className="border-collapse text-[0.9375em] [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_tfoot_td]:border-t-2 [&_tfoot_td]:font-semibold" {...props} />
-        </TableFrame>
+        <ViewTable node={node} path={path} line={useLine(node)} className="border-collapse text-[0.9375em] [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_tfoot_td]:border-t-2 [&_tfoot_td]:font-semibold" {...props} />
         {fed && <TableSourceLine offset={node!.position!.start.offset!} />}
       </div>
     );

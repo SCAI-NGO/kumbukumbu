@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Write mode on CodeMirror (Settings › Editor, ADR 0085): the textarea's tests hold for the textarea; these show that
+// the editor, the toolbars, the completions, the find bar and the block editors work the same on CodeMirror.
+import { EditorSelection } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useEditor } from "../state/editor";
+import { useSession } from "../state/session";
+import { fakeApi, json, renderApp, user } from "../test/app";
+
+vi.mock("mathlive", () => import("./blocks/mathliveFake"));
+
+// jsdom lays nothing out: CodeMirror measures text ranges, which here have no boxes.
+const noRects = () => Object.assign([], { item: () => null }) as unknown as DOMRectList;
+Range.prototype.getClientRects ??= noRects;
+Range.prototype.getBoundingClientRect ??= () => new DOMRect();
+const desktop = () => vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(min-width: 64rem)", media: query, addEventListener() {}, removeEventListener() {} }));
+
+beforeEach(() => {
+  localStorage.setItem("kumbu.sourceEditor", "codemirror");
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+});
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  useSession.getState().reset();
+  useEditor.getState().reset();
+});
+
+const PLAN = "/Work/projects/plan.md";
+const source = "# Plan\n\n- [ ] write the roadmap";
+const noteView = (path: string, content: string, version: string) => ({ path, content, version, lastWriter: "ada", lastWriteAt: "2026-10-25T09:00:00Z" });
+const tree = {
+  damaged: 0,
+  root: {
+    name: "Work",
+    path: "/Work",
+    folders: [{ name: "projects", path: "/Work/projects", folders: [], notes: ["plan.md", "roadmap.md"].map((n) => ({ name: n, path: `/Work/projects/${n}`, size: 1 })) }],
+    notes: [],
+  },
+};
+
+type Put = { content: string; version: string };
+function editorApi(text = source) {
+  const puts: Put[] = [];
+  let current = noteView(PLAN, text, "v1");
+  fakeApi({
+    "GET /api/session": () => json(200, { user, previousSignInAt: null }),
+    "GET /api/vaults": () => json(200, [{ name: "Work", notes: 2 }]),
+    "GET /api/vaults/Work/tree": () => json(200, tree),
+    [`GET /api/notes${PLAN}`]: () => json(200, current),
+    [`PUT /api/notes${PLAN}`]: async (r) => {
+      const body = (await r.json()) as Put;
+      puts.push(body);
+      current = noteView(PLAN, body.content, `v${Number(body.version.slice(1)) + 1}`);
+      return json(200, current);
+    },
+    "GET /api/notes/*": (r) => json(200, noteView(decodeURIComponent(new URL(r.url).pathname.slice("/api/notes".length)), "Roadmap text.", "r1")),
+    "GET /api/links/*": () => json(200, []),
+    "GET /api/backlinks/*": () => json(200, []),
+  });
+  return puts;
+}
+
+const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+const box = () => screen.getByRole("textbox", { name: "Markdown source" });
+const view = () => EditorView.findFromDOM(box())!;
+const text = () => view().state.doc.toString();
+const selection = () => [view().state.selection.main.from, view().state.selection.main.to];
+
+/** Typing at the caret, as CodeMirror reads it from the keyboard. */
+const type = (typed: string) =>
+  act(() => {
+    const v = view();
+    const { from, to } = v.state.selection.main;
+    v.dispatch({ changes: { from, to, insert: typed }, selection: EditorSelection.cursor(from + typed.length), userEvent: "input.type" });
+  });
+const caretAt = (at: number) => act(() => view().dispatch({ selection: EditorSelection.cursor(at) }));
+
+async function openInWrite(text = source) {
+  const puts = editorApi(text);
+  const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  renderApp(`/notes${PLAN}`);
+  await u.click(await screen.findByRole("button", { name: "Write" }));
+  await screen.findByRole("textbox", { name: "Markdown source" });
+  return { u, puts };
+}
+
+describe("Write mode on CodeMirror", () => {
+  it("is the editor once chosen: the source, focused, in the write size, with the id the app finds it by", async () => {
+    await openInWrite();
+    expect(box()).toHaveAttribute("contenteditable", "true");
+    expect(box().id).toBe("markdown-source");
+    expect(text()).toBe(source);
+    expect(box()).toHaveFocus();
+    expect(box().closest(".cm-editor")!.parentElement!.className).toMatch(/\btext-\(length:--write-size\)/);
+    expect(screen.queryByRole("textbox", { name: "Markdown source", hidden: true })?.tagName).not.toBe("TEXTAREA");
+  });
+
+  it("saves what is typed 800 ms after the last keystroke", async () => {
+    const { puts } = await openInWrite();
+    caretAt(source.length);
+    await type(" now");
+    expect(puts).toHaveLength(0);
+    await wait(800);
+    await waitFor(() => expect(puts).toEqual([{ content: `${source} now`, version: "v1" }]));
+  });
+
+  it("a toolbar's format goes into the undo, one step back", async () => {
+    desktop();
+    const { u } = await openInWrite();
+    act(() => view().dispatch({ selection: EditorSelection.range(2, 6) }));
+    await u.click(screen.getByRole("button", { name: /^Bold/ }));
+    expect(text()).toBe("# **Plan**\n\n- [ ] write the roadmap");
+    await u.click(screen.getByRole("button", { name: /^Undo/ }));
+    expect(text()).toBe(source);
+  });
+
+  it("Ctrl+B is the toolbar's, not CodeMirror's", async () => {
+    desktop();
+    await openInWrite();
+    act(() => view().dispatch({ selection: EditorSelection.range(2, 6) }));
+    fireEvent.keyDown(box(), { key: "b", code: "KeyB", ctrlKey: true });
+    expect(text()).toBe("# **Plan**\n\n- [ ] write the roadmap");
+  });
+
+  it("continues a list on Enter", async () => {
+    await openInWrite();
+    caretAt(source.length);
+    fireEvent.keyDown(box(), { key: "Enter", code: "Enter" });
+    expect(text()).toBe(`${source}\n- [ ] `);
+  });
+
+  it("[[ completes a link with Enter", async () => {
+    await openInWrite();
+    caretAt(source.length);
+    await type(" [[ro");
+    const listbox = await screen.findByRole("listbox", { name: "Notes to link" });
+    expect(box()).toHaveAttribute("aria-controls", "link-completion");
+    expect(within(listbox).getByRole("option", { selected: true })).toHaveTextContent("roadmap");
+    fireEvent.keyDown(box(), { key: "Enter", code: "Enter" });
+    expect(text()).toBe(`${source} [[roadmap]]`);
+    expect(selection()).toEqual([text().length, text().length]);
+  });
+
+  it("leaves the Enter that confirms an IME's composition to the IME, not to the list", async () => {
+    await openInWrite();
+    caretAt(source.length);
+    await type(" [[ro");
+    await screen.findByRole("listbox", { name: "Notes to link" });
+    // CodeMirror itself leaves keys alone while it sees a composition, which jsdom can't make; the list must not pick.
+    fireEvent.keyDown(box(), { key: "Enter", isComposing: true });
+    expect(text()).not.toContain("[[roadmap]]");
+  });
+
+  it("Alt+Enter opens the table at the caret, and Done writes it back", async () => {
+    const withTable = "# Plan\n\n| a | b |\n|---|---|\n| 1 | 2 |\n";
+    const { u } = await openInWrite(withTable);
+    caretAt(withTable.indexOf("| 1"));
+    fireEvent.keyDown(box(), { key: "Enter", code: "Enter", altKey: true });
+    const cell = await screen.findByRole("textbox", { name: "B2" });
+    await u.type(cell, "x");
+    await u.click(within(screen.getByRole("dialog", { name: "Table" })).getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(text()).toBe(withTable.replace("| 1 | 2 |", "| 1 | 2x |")));
+  });
+
+  it("the find bar marks the matches in the editor and selects the current one", async () => {
+    const { u } = await openInWrite("one two one");
+    fireEvent.keyDown(box(), { key: "f", code: "KeyF", ctrlKey: true });
+    const find = await screen.findByRole("searchbox", { name: /Find/ }).catch(() => screen.getByRole("textbox", { name: /Find/ }));
+    await u.type(find, "one");
+    await waitFor(() => expect(document.querySelectorAll(".cm-find-match")).toHaveLength(2));
+    expect(document.querySelectorAll(".cm-find-current")).toHaveLength(1);
+    expect(selection()).toEqual([0, 3]);
+    await u.keyboard("{Escape}");
+    await waitFor(() => expect(document.querySelectorAll(".cm-find-match")).toHaveLength(0));
+  });
+
+  it("pastes a spreadsheet's cells as a table, which the hint turns back into the text", async () => {
+    const { u } = await openInWrite("Before\n");
+    caretAt(7);
+    const data = { "text/plain": "a\tb\n1\t2", "text/html": "<table><tr><td>a</td></tr></table>" } as Record<string, string>;
+    fireEvent.paste(box(), { clipboardData: { getData: (type: string) => data[type] ?? "" } });
+    expect(text()).toContain("| a | b |");
+    await u.click(screen.getByRole("button", { name: "paste as text" }));
+    expect(text()).toBe("Before\na\tb\n1\t2");
+  });
+
+  it("Done saves what is pending and shows Read mode", async () => {
+    const { u, puts } = await openInWrite();
+    caretAt(source.length);
+    await type("!");
+    await u.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(puts).toEqual([{ content: `${source}!`, version: "v1" }]));
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Markdown source" })).toBeNull());
+  });
+});

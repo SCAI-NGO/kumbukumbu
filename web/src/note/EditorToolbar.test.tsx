@@ -2,7 +2,7 @@
 import { menuText } from "../test/menu";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useCallback, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { shortcuts } from "../shortcuts/registry";
 import EditorToolbar from "./EditorToolbar";
@@ -27,11 +27,11 @@ function Harness({
   const [value, setValue] = useState(initial);
   const ref = useRef<HTMLTextAreaElement>(null);
   const keys = useRef<((e: KeyboardEvent) => void) | null>(null);
-  const onKeys = useCallback((h: (e: KeyboardEvent) => void) => (keys.current = h), []);
+  const onKeys = useCallback((h: (e: KeyboardEvent) => void) => void (keys.current = h), []);
   return (
     <>
       <EditorToolbar textarea={ref} onChange={setValue} onAttach={onAttach} focus={{ on: false, toggle: onFocus }} onRead={() => {}} onKeys={onKeys} here={here} onBlock={onBlock} onTableFromWeb={onTableFromWeb} />
-      <textarea aria-label="Markdown source" ref={ref} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => keys.current?.(e)} />
+      <textarea aria-label="Markdown source" ref={ref} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => keys.current?.(e.nativeEvent)} />
     </>
   );
 }

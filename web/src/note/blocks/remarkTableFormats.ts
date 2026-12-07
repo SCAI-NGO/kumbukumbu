@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { i18n } from "../../i18n/i18n";
 import { formatCell } from "./columnFormats";
-import { computeNote, rawOf, type NoteTable, type TableResult } from "./tableFormulas";
+import { localTime } from "eidolon-core/read/queries";
+import { computeNote, rawOf, viewSummary, type NoteTable, type TableResult } from "./tableFormulas";
 import { isClose, isOpen, readSettings, readSource } from "./tableSettings";
 
 interface MdNode {
@@ -74,7 +75,10 @@ function walk(node: MdNode, locale: string, computed: () => { tables: NoteTable[
       (row.children ?? []).forEach((cell, c) => {
         const only = cell.children?.length === 1 ? cell.children[0] : null;
         const formatted = only?.type === "text" && entries[c] ? formatCell(only.value!.trim(), entries[c], locale) : null;
-        if (formatted !== null) only!.value = formatted;
+        if (formatted === null) return;
+        // The raw value stays on the cell, which a sort and a filter go by (tableView.ts).
+        cell.data = { hProperties: { dataSort: only!.value!.trim() } };
+        only!.value = formatted;
       });
     if (settings.formulas.length === 0 && settings.summaries.length === 0) continue;
     const { tables, results } = computed();
@@ -85,7 +89,9 @@ function walk(node: MdNode, locale: string, computed: () => { tables: NoteTable[
     body.forEach((row, r) =>
       (row.children ?? []).forEach((cell, c) => {
         const v = result.cells[r]?.[c];
-        if (formulaColumns.has(c) && v) cell.children = shown(v, entries[c], locale);
+        if (!formulaColumns.has(c) || !v) return;
+        cell.children = shown(v, entries[c], locale);
+        cell.data = { hProperties: { dataSort: rawOf(v) } };
       }),
     );
     if (result.summary.some((v) => v !== null)) {
@@ -130,6 +136,29 @@ function computedOnce(source: string, now: string | undefined) {
   computedNotes.set(key, computed);
   if (computedNotes.size > 4) computedNotes.delete(computedNotes.keys().next().value!);
   return computed;
+}
+
+/** A summary cell as a filtered view shows it: its text, and an error's message. */
+export type SummaryText = { text: string; error?: string };
+
+/**
+ * The summary row of the table whose header is on line `headerLine` of `source`, over the body rows a filter lets through
+ * (table sort and filter spec, decision 7), each cell as the summary row shows it; null where the table has no summaries.
+ */
+export function filteredSummary(source: string, headerLine: number, rows: readonly number[], locale: string): (SummaryText | null)[] | null {
+  const computed = computedOnce(source, undefined);
+  const at = computed.tables.findIndex((t) => t.headerLine === headerLine);
+  if (at < 0) return null;
+  const { table } = computed.tables[at];
+  const summary = viewSummary(source, localTime(Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone), computed, at, rows);
+  if (!summary) return null;
+  return summary.map((v, c) => {
+    if (!v) return null;
+    if (v.kind === "error") return { text: "⚠", error: v.message };
+    const entry = COUNTS.has(table.columns[c]?.summary ?? "") ? "" : (table.columns[c]?.format ?? "");
+    const raw = rawOf(v);
+    return { text: (entry && formatCell(raw, entry, locale)) || raw };
+  });
 }
 
 /** A rehype plugin: the summary rows `remarkTableFormats` adds go from the table's body into its foot. */

@@ -291,6 +291,17 @@ export default {
     withdraw: "Link zurückziehen? Wer ihn hat, kann die Notiz dann nicht mehr lesen.",
     keep: "Behalten",
   },
+  tableView: {
+    filterRows: "Zeilen filtern",
+    filter: "Filter",
+    filterColumn: "„{{column}}“ filtern: Text oder ein Vergleich wie >= 690",
+    sortBy: "Nach „{{column}}“ sortieren",
+    sortedUp: "Nach „{{column}}“ aufsteigend sortiert: absteigend sortieren",
+    sortedDown: "Nach „{{column}}“ absteigend sortiert: zurück zur Reihenfolge der Notiz",
+    shown_one: "{{shown}} von {{total}} Zeile",
+    shown_other: "{{shown}} von {{total}} Zeilen",
+    clearFilters: "Filter zurücksetzen",
+  },
   readActions: {
     copySection: "Abschnitt „{{name}}“ kopieren",
     copyLink: "Link zu „{{name}}“ kopieren",

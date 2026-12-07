@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useCallback, useMemo, useState, type KeyboardEvent, type RefObject, type SyntheticEvent } from "react";
+import { useCallback, useMemo, useState, type RefObject, type SyntheticEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { calloutQuery, completeCallout, rankCallouts, recentCallouts, rememberCallout, type CalloutOption, type CalloutQuery } from "./calloutCompletion";
 import { calloutIcon, calloutName } from "./calloutIcons";
 import { apply } from "./textEdit";
+import type { SourceArea } from "./sourceArea";
 
 const keepFocus = (e: SyntheticEvent) => e.preventDefault();
 
@@ -11,7 +12,7 @@ const keepFocus = (e: SyntheticEvent) => e.preventDefault();
  * The callout types to pick after `> [!`: follows the caret, and answers the list to show (where the link list shows)
  * and the keys the textarea hands it first. The same types as Callout ▾, found by name or alias, the recently used first.
  */
-export function useCalloutCompletion(textarea: RefObject<HTMLTextAreaElement | null>, onChange: (value: string) => void) {
+export function useCalloutCompletion(textarea: RefObject<SourceArea | null>, onChange: (value: string) => void) {
   const { t } = useTranslation();
   const [at, setAt] = useState<CalloutQuery | null>(null);
   const [active, setActive] = useState(0);
@@ -39,8 +40,8 @@ export function useCalloutCompletion(textarea: RefObject<HTMLTextAreaElement | n
   };
 
   /** True when the key was the list's. */
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.nativeEvent.isComposing || e.keyCode === 229 || !open) return false;
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.isComposing || e.keyCode === 229 || !open) return false;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") setActive((i) => (i + (e.key === "ArrowDown" ? 1 : options.length - 1)) % options.length);
     else if (e.key === "Enter" || e.key === "Tab") pick(options[active]);
     else if (e.key === "Escape") setDismissed(at.start);
