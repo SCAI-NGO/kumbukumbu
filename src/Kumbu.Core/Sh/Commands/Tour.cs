@@ -71,7 +71,9 @@ public sealed class Tour : ICommand
         `write` creates or replaces one whole, `edit` appends lines. `csv` reads one as a table;
         `query` lists notes by their properties. `curl` fetches from the sites the person allowed
         into a data file, the body never passing through you; a named source keeps such a fetch,
-        with its parameters, as a note. → help csv, help query, help curl
+        with its parameters, as a note. An import filter, a Python script in the vault or built in,
+        thins data on the way in (`curl … --filter deadband`) or in a file already there (`filter
+        run`): spikes, plateaus dropped, downsampling. → help csv, help query, help curl, help filter
         A ```python block computes over these in the user's browser (pandas, matplotlib); you
         write it, you can't run it: the user runs it and may keep its output in the note.
         → skills cat write-data-science-query

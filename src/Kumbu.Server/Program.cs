@@ -131,6 +131,7 @@ builder.Services.AddSingleton<Kumbu.Server.Curl.FetchLog>();
 builder.Services.AddSingleton<Kumbu.Server.Curl.SourceConfirmations>();
 // The shell gets a fetcher only with curl on; without one, curl answers that it is switched off.
 if (builder.Configuration.GetValue("Kumbu:Curl:Enabled", false)) Kumbu.Server.Curl.FetcherServices.AddFetcher(builder.Services);
+if (builder.Configuration.GetValue("Kumbu:Filters:Enabled", false)) Kumbu.Server.Filters.FilterServices.AddFilters(builder.Services);
 builder.Services.AddSingleton<CalendarSettings>();
 builder.Services.AddSingleton<Favourites>();
 builder.Services.AddSingleton<MirrorSlots>();

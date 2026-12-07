@@ -343,6 +343,12 @@ export default {
     notMerged: "The template's properties weren't added: they couldn't be merged safely into this note's.",
   },
   view: {
+    chart: {
+      label: "Chart: {{title}}",
+      open: "(open the note of the table)",
+      noId: "A chart names its table by the table's block id, as in ![[{{note}}#^id]].",
+      noTable: "{{note}} has no table with the block id ^{{block}}.",
+    },
     embedded: "Embedded: {{title}}",
     openNote: "(open the note)",
     loading: "Loading …",

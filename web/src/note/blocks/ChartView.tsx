@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Download, FolderDown, Trash2 } from "lucide-react";
+import { ChevronDown, Copy, Download, FolderDown, Trash2 } from "lucide-react";
 import { useId, useState, type PointerEvent } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { errorText } from "../../api/error-text";
@@ -89,7 +89,7 @@ function DataTable({ plot, locale }: { plot: Plot; locale: string }) {
  * The data table folded above the chart, so the chart keeps its place: it unfolds over the chart while a mouse is on
  * it; a click (a tap) keeps it open, the next closes it.
  */
-function ChartData({ plot, locale }: { plot: Plot; locale: string }) {
+export function ChartData({ plot, locale }: { plot: Plot; locale: string }) {
   const { t } = useTranslation();
   const [clicked, setClicked] = useState(false);
   const [hovered, setHovered] = useState(false);
@@ -180,8 +180,22 @@ type Saved = { kind: "idle" } | { kind: "saving" } | { kind: "exists"; ext: "svg
  * colours beside the chart, its data below it as a table, and its export. A table without a chart shows a first guess,
  * written only once something is chosen; every choice is a step of the editor's Undo.
  */
-export default function ChartView({ table, name, path, onChange }: { table: Table; name?: string; path?: string; onChange(next: Table): void }) {
+export default function ChartView({
+  table,
+  name,
+  path,
+  onChange,
+  copyBlock,
+}: {
+  table: Table;
+  name?: string;
+  path?: string;
+  onChange(next: Table): void;
+  /** The chart as a `kumbu:chart` block to embed (ADR 0091), and the block id the table gets for it, if it had none. */
+  copyBlock?(): { text: string; added: string | null };
+}) {
   const { t } = useTranslation();
+  const [copied, setCopied] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const [saved, setSaved] = useState<Saved>({ kind: "idle" });
   const locale = navigator.language || "en";
@@ -206,6 +220,7 @@ export default function ChartView({ table, name, path, onChange }: { table: Tabl
   const bytes = async (ext: "svg" | "png") => (ext === "svg" ? new TextEncoder().encode(svg) : new Uint8Array(await (await pngOf(svg)).arrayBuffer()));
   const save = async (ext: "svg" | "png", version?: string) => {
     if (!path) return;
+    setCopied(null);
     setSaved({ kind: "saving" });
     const vault = vaultOf(path);
     const file = inVault(`${folderOf(path)}/${fileName(ext)}`);
@@ -360,8 +375,26 @@ export default function ChartView({ table, name, path, onChange }: { table: Tabl
               </button>
             </>
           )}
+          {copyBlock && (
+            <button
+              type="button"
+              onClick={() => {
+                const { text, added } = copyBlock();
+                setSaved({ kind: "idle" });
+                navigator.clipboard.writeText(text).then(
+                  () => setCopied(added ? t("blocks.chart.copiedWithId", { id: added }) : t("blocks.chart.copied")),
+                  () => setCopied(t("blocks.chart.copyFailed")),
+                );
+              }}
+              className={barButton}
+            >
+              <Copy size={14} aria-hidden />
+              {t("blocks.chart.copyBlock")}
+            </button>
+          )}
         </div>
         <p aria-live="polite" className="min-h-5 text-sm text-muted">
+          {copied}
           {saved.kind === "saved" && t("blocks.chart.savedAs", { file: saved.file })}
           {saved.kind === "error" && saved.text}
           {saved.kind === "exists" && (

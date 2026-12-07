@@ -68,6 +68,8 @@ public sealed class KumbuOptions
 
     public CurlOptions Curl { get; set; } = new();
 
+    public FiltersOptions Filters { get; set; } = new();
+
     public DavOptions Dav { get; set; } = new();
 
     public QuotaOptions Quota { get; set; } = new();
@@ -179,6 +181,28 @@ public sealed class CurlOptions
         var key = Convert.FromBase64String(text.Trim());
         return key.Length == 32 ? key : throw new FormatException("not 32 bytes");
     }
+}
+
+/// <summary>Import filters, Python run on the server (import filters spec §7): off by default, as it runs people's code.</summary>
+public sealed class FiltersOptions
+{
+    /// <summary>On (<c>KUMBU_FILTERS=true</c>), <c>curl --filter</c>, <c>filter run</c> and a source's filter run; off, they answer that they are off.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>The most a run may take, loading Python included (<c>KUMBU_FILTERS_SECONDS</c>).</summary>
+    public int Seconds { get; set; } = 60;
+
+    /// <summary>The most memory a run may hold, resident (<c>KUMBU_FILTERS_MEMORY_MB</c>).</summary>
+    public int MemoryMb { get; set; } = 1024;
+
+    /// <summary>Runs at once on the server (<c>KUMBU_FILTERS_SERVER</c>); one per person.</summary>
+    public int Server { get; set; } = 2;
+
+    /// <summary>Deno, which runs Pyodide (<c>KUMBU_FILTERS_DENO</c>); the image carries it here.</summary>
+    public string Deno { get; set; } = "/usr/local/bin/deno";
+
+    /// <summary>Pyodide's files with numpy, pandas and scipy (<c>KUMBU_FILTERS_PYODIDE</c>); the image carries them here.</summary>
+    public string Pyodide { get; set; } = "/app/pyodide";
 }
 
 /// <summary>Python blocks in notes, run in the browser (Python preview design §6.3).</summary>

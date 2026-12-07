@@ -82,6 +82,10 @@ export default {
     replace: "Ersetzen",
   },
   table: {
+    sortBy: "Zeilen nach Spalte {{column}} sortieren",
+    ascending: "Aufsteigend",
+    descending: "Absteigend",
+    sortedPrev: "Dauerhaft sortiert. Formeln mit prev lesen jetzt die Zeile darüber in der neuen Reihenfolge.",
     asValues_one: "{{n}} Formel als Wert exportiert.",
     asValues_other: "{{n}} Formeln als Werte exportiert.",
     expected: {
@@ -201,6 +205,10 @@ export default {
     downloadPng: "PNG herunterladen",
     saveSvg: "SVG neben der Notiz speichern",
     savePng: "PNG neben der Notiz speichern",
+    copyBlock: "Diagrammblock kopieren",
+    copied: "Kopiert. In eine Notiz dieses Vaults eingefügt, zeigt er dort das Diagramm.",
+    copiedWithId: "Kopiert. Die Tabelle bekommt die Block-ID ^{{id}}, sobald du Fertig drückst; dann füge den Block in eine Notiz dieses Vaults ein.",
+    copyFailed: "Kopieren ging nicht: der Browser hat es nicht erlaubt.",
     savedAs: "Gespeichert als {{file}}",
     exists: "{{file}} gibt es schon.",
     replace: "Ersetzen",

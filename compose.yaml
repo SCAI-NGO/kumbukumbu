@@ -129,6 +129,11 @@ services:
       Kumbu__Curl__Server: ${KUMBU_CURL_SERVER:-16}
       Kumbu__Curl__Key: ${KUMBU_CURL_KEY:-}
       Kumbu__Curl__KeyFile: ${KUMBU_CURL_KEY_FILE:-}
+      # Import filters: Python scripts that thin data, run on the server in a Deno sandbox per run (ADR 0087). Off by default.
+      Kumbu__Filters__Enabled: ${KUMBU_FILTERS:-false}
+      Kumbu__Filters__Seconds: ${KUMBU_FILTERS_SECONDS:-60}
+      Kumbu__Filters__MemoryMb: ${KUMBU_FILTERS_MEMORY_MB:-1024}
+      Kumbu__Filters__Server: ${KUMBU_FILTERS_SERVER:-2}
       # The embedding provider of vaults whose owner never chose one: internal, or an external provider's name.
       Kumbu__Embeddings__Default: ${KUMBU_EMBEDDINGS_DEFAULT:-internal}
       # Whether people may save their own TensorX key for their vaults' search by meaning; only with an internal default.
