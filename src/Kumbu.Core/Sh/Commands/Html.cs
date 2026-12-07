@@ -41,7 +41,7 @@ public sealed class Html(INoteReader notes, WriterMarks? marks = null) : IComman
           --count        how many elements the selector picks
           Nothing a page refers to is fetched and no script runs: html reads the file as it is.
           Parsing the page, and a selector's matching and printing, stop after {Seconds}; reading the file and the
-          outline have no time limit. Matching is linear for combinators; a few pseudo-classes (:nth-child()) cost
+          outline have no time limit. Matching is linear for combinators; a few pseudo-classes (:nth-of-type()) cost
           more and are stopped by that time limit. Inside :not() and :is() only > and + combine selectors, as a
           space or ~ there would try every ancestor or sibling of every element; inside :has() only type, class,
           id and attribute selectors, combined by > or in :not() and :is().
