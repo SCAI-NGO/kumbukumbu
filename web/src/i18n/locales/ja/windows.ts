@@ -2,4 +2,8 @@
 import type { Messages } from "../../types";
 import type en from "../en/windows";
 
-export default {} satisfies Messages<typeof en>;
+export default {
+  nav: {
+    show: "ナビゲーションを表示",
+  },
+} satisfies Messages<typeof en>;
