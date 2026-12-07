@@ -2,6 +2,7 @@
 export default {
   folder: {
     "new-note": "New note here",
+    "new-from-template": "New note from template…",
     "new-folder": "New folder…",
     upload: "Upload here…",
     photo: "Take photo",

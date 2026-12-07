@@ -86,7 +86,7 @@ describe("Take photo", () => {
   it("is offered on a touch device for a writer, after Upload here", async () => {
     pointer(true);
     api();
-    expect(await menuOf("Drafts")).toEqual(["New note here", "New folder…", "Upload here…", "Take photo", "Copy", "Copy file path", "Rename or move…", "Move to trash…1 file"]);
+    expect(await menuOf("Drafts")).toEqual(["New note here", "New note from template…", "New folder…", "Upload here…", "Take photo", "Copy", "Copy file path", "Rename or move…", "Move to trash…1 file"]);
   });
 
   it("is not offered on a desktop", async () => {

@@ -21,6 +21,7 @@ import {
   EyeOff,
   File,
   FilePlus,
+  LayoutTemplate,
   Flag,
   FolderInput,
   FolderPlus,
@@ -76,6 +77,7 @@ type Command = {
  */
 export const commands = {
   "folder.new-note": { icon: FilePlus, group: "create" },
+  "folder.new-from-template": { icon: LayoutTemplate, group: "create" },
   "folder.new-folder": { icon: FolderPlus, group: "create" },
   "folder.upload": { icon: Upload, group: "create" },
   "folder.photo": { icon: Camera, group: "create" },

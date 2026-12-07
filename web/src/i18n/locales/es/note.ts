@@ -345,6 +345,10 @@ export default {
     notRelated: "No relacionada",
     notRelatedTo: "No relacionada: {{title}}",
   },
+  newFromTemplate: {
+    title: "Nueva nota desde plantilla",
+    in: "En {{folder}}",
+  },
   templates: {
     title: "Plantillas",
     insert: "Insertar plantilla",
