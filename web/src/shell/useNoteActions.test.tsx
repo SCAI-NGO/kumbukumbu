@@ -403,7 +403,7 @@ describe("the vault's home note", () => {
     server({ vaults: [{ name: "Work", notes: 1, embeddings: "internal", level: "write", canWrite: true }] });
     const home = JSON.stringify({ version: 5, homepages: { "Main Homepage": { value: "inbox.md", kind: "File" } } });
     const fetch = globalThis.fetch as ReturnType<typeof vi.fn>;
-    const answer = fetch.getMockImplementation()!;
+    const answer = fetch.getMockImplementation() as (r: Request) => Promise<Response>;
     fetch.mockImplementation(async (r: Request) =>
       r.method === "GET" && r.url.includes("/api/files/") ? new Response(home, { status: 200, headers: { ETag: '"h1"' } }) : answer(r),
     );
