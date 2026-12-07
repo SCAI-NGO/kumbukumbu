@@ -13,9 +13,12 @@ import { timeGroup } from "./rows";
 
 // Midday on a fixed day (only Date is faked, timers run as ever): the rows, minutes apart, fall under one time header whenever the
 // tests run (shortly after midnight they split between Today and Yesterday, and change places).
-vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 4, 12, 0) });
+const noon = new Date(2026, 11, 4, 12, 0);
+vi.useFakeTimers({ toFake: ["Date"], now: noon });
 
 beforeEach(() => {
+  // Each test again: afterEach goes back to the real clock, and the rows were made at noon.
+  vi.useFakeTimers({ toFake: ["Date"], now: noon, shouldAdvanceTime: true });
   FakeSocket.all = [];
   vi.stubGlobal("WebSocket", FakeSocket);
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(min-width: 64rem)", media: query, addEventListener() {}, removeEventListener() {} }));
@@ -33,9 +36,6 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-// From noon on, so that ten minutes and three hours ago fall on the same day whenever the tests run: near midnight
-// they fell under Today and Yesterday, and the rows came in another order.
-vi.useFakeTimers({ toFake: ["Date"], now: new Date(new Date().setHours(12, 0, 0, 0)), shouldAdvanceTime: true });
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
 /** A row as the server answers it, for a path from the root (`/Work/Pump/Certificate.md`). */
