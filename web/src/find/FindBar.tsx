@@ -12,6 +12,7 @@ import { useEditor } from "../state/editor";
 import { isFindKey, isReplaceKey } from "./keys";
 import { checkReplacement, compile, findAll, replaceAll, replacementOf, type Found } from "./match";
 import MatchMarks from "./MatchMarks";
+import { isView, type SourceArea } from "../note/sourceArea";
 
 const LIMIT = 10_000;
 /** How long typing rests before the count is announced. */
@@ -75,7 +76,7 @@ export default function FindBar({
   replace,
   onClose,
 }: {
-  area: HTMLTextAreaElement;
+  area: SourceArea;
   value: string;
   onChange(value: string): void;
   replace: boolean;
@@ -122,6 +123,12 @@ export default function FindBar({
     const box = area.getBoundingClientRect();
     if (caret.top < box.top || caret.bottom > box.bottom) area.scrollTop += caret.top - box.top - area.clientHeight / 2;
   };
+
+  // CodeMirror marks the matches itself, as they change; the bar's closing takes them away.
+  useLayoutEffect(() => {
+    if (isView(area)) area.mark(found, current);
+  }, [area, found, current]);
+  useEffect(() => () => void (isView(area) && area.isConnected && area.mark([], -1)), [area]);
 
   useLayoutEffect(() => {
     field.current?.focus();
@@ -201,12 +208,12 @@ export default function FindBar({
     const onKeyDown = (e: KeyboardEvent) => {
       // Not for the other pane (in Read mode there, Ctrl+F is the browser's), nor for a key taken already.
       if (e.defaultPrevented || topDialog() || useEditor.getState().focused !== side) return;
-      if (e.key === "F3" && !e.ctrlKey && !e.metaKey && !e.altKey && (e.target === area || bar.current?.contains(e.target as Node))) {
+      if (e.key === "F3" && !e.ctrlKey && !e.metaKey && !e.altKey && (area.contains(e.target as Node) || bar.current?.contains(e.target as Node))) {
         e.preventDefault();
         step(e.shiftKey ? -1 : 1);
         return;
       }
-      if (e.key === "Escape" && e.target === area) {
+      if (e.key === "Escape" && area.contains(e.target as Node)) {
         e.preventDefault();
         close();
         return;
@@ -333,7 +340,7 @@ export default function FindBar({
         </p>
       )}
       {/* Behind the textarea, in its box: the editor holds both in one positioned frame. */}
-      {area.parentElement && createPortal(<MatchMarks area={area} text={value} found={found} current={current} />, area.parentElement)}
+      {!isView(area) && area.parentElement && createPortal(<MatchMarks area={area} text={value} found={found} current={current} />, area.parentElement)}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useCallback, useMemo, useState, type KeyboardEvent, type RefObject, type SyntheticEvent } from "react";
+import { useCallback, useMemo, useState, type RefObject, type SyntheticEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useNote, useTree } from "../api/notes";
 import { crumbOf, titleOf, vaultOf } from "../api/paths";
@@ -21,6 +21,7 @@ import {
 } from "./linkCompletion";
 import { headingLink } from "./outline";
 import { apply } from "./textEdit";
+import type { SourceArea } from "./sourceArea";
 
 const keepFocus = (e: SyntheticEvent) => e.preventDefault();
 
@@ -49,7 +50,7 @@ const listNames = {
  * and answers the list to show (between the textarea and the toolbar, so above the on-screen keyboard) and the keys
  * the textarea hands it first.
  */
-export function useLinkCompletion(path: string, textarea: RefObject<HTMLTextAreaElement | null>, onChange: (value: string) => void) {
+export function useLinkCompletion(path: string, textarea: RefObject<SourceArea | null>, onChange: (value: string) => void) {
   const { t } = useTranslation();
   const [at, setAt] = useState<LinkQuery | null>(null);
   // Asked for (or taken from the cache) only once a `[[` is typed.
@@ -108,9 +109,9 @@ export function useLinkCompletion(path: string, textarea: RefObject<HTMLTextArea
   };
 
   /** True when the key was the list's. */
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+  const onKeyDown = (e: KeyboardEvent) => {
     // While an IME composes (Japanese, Chinese, many phone keyboards), Enter and the arrows are the IME's.
-    if (e.nativeEvent.isComposing || e.keyCode === 229) return false;
+    if (e.isComposing || e.keyCode === 229) return false;
     // While the note loads, Escape takes "Loading…" away; the other keys stay the textarea's.
     if (waiting && e.key === "Escape") setDismissed(at.start);
     else if (!open) return false;

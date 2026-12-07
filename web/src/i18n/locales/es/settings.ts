@@ -26,6 +26,11 @@ export default {
     title: "Cambios hechos en otro lugar",
     refresh: "Actualizar el modo lectura automáticamente",
     what: "Cuando un agente, otra pestaña u otro dispositivo cambia la nota que estás leyendo, se muestra al instante, con lo que ha cambiado resaltado. Si está desactivado, una barra te lo indica y actualizas cuando quieras. El modo escritura nunca reemplaza tu texto por sí solo. Solo se guarda en este dispositivo.",
+    trial: {
+      title: "Modo escritura",
+      use: "Usar el nuevo editor (prueba)",
+      what: "Resalta el Markdown, continúa las listas al pulsar Enter y deshace cualquier cambio con Deshacer, también los de la barra de herramientas y los editores de bloques. Está a prueba: si algo funciona distinto que en el editor sencillo, desactívalo aquí. Se aplica la próxima vez que empieces a escribir. Solo se guarda en este dispositivo.",
+    },
   },
   about: {
     title: "Acerca de",
