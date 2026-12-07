@@ -2,4 +2,67 @@
 import type { Messages } from "../../types";
 import type en from "../en/commands";
 
-export default {} satisfies Messages<typeof en>;
+export default {
+  folder: {
+    "new-note": "Nouvelle note ici",
+    "new-folder": "Nouveau dossier…",
+    upload: "Téléverser ici…",
+    photo: "Prendre une photo",
+    trash: "Mettre à la corbeille",
+  },
+  note: {
+    "open-beside": "Ouvrir à côté",
+    graph: "Ouvrir le graphe…",
+    find: "Rechercher dans la note",
+    history: "Historique de la note…",
+    blame: "Qui a écrit quoi",
+    present: "Lancer la présentation…",
+    "copy-wiki-link": "Copier le lien wiki",
+    "copy-markdown-link": "Copier le lien Markdown",
+    "copy-published-link": "Copier le lien publié",
+    duplicate: "Dupliquer",
+    favourite: "Ajouter aux favoris",
+    unfavourite: "Retirer des favoris",
+    flag: "Drapeau",
+    date: "Ajouter au calendrier…",
+    "edit-date": "Modifier la date…",
+    "make-todo": "En faire une tâche",
+    "make-appointment": "Juste un rendez-vous",
+    "remove-date": "Retirer du calendrier",
+    "add-property": "Ajouter une propriété…",
+    publish: "Publier…",
+  },
+  file: {
+    "copy-path": "Copier le chemin du fichier",
+    rename: "Renommer ou déplacer…",
+    trash: "Mettre à la corbeille",
+  },
+  mark: {
+    "prevent-publishing": "Empêcher la publication",
+    "allow-publishing": "Autoriser la publication",
+  },
+  tree: {
+    sort: "Trier…",
+    reveal: "Afficher la note actuelle",
+    collapse: "Tout replier",
+  },
+  vault: {
+    find: "Rechercher dans ce coffre…",
+    calendar: "Calendrier",
+    board: "Tableau",
+    history: "Historique…",
+    upload: "Téléverser…",
+    gallery: "Galerie",
+    "semantic-search": "Recherche sémantique…",
+    trash: "Corbeille",
+    "create-board": "Créer un tableau",
+    share: "Partager…",
+    "shared-with-you": "Partagé avec vous…",
+    "agent-access": "Accès des agents…",
+    "connect-obsidian": "Connecter Obsidian…",
+    export: "Exporter en ZIP…",
+    rename: "Renommer le coffre…",
+    delete: "Supprimer le coffre…",
+    leave: "Quitter ce coffre…",
+  },
+} satisfies Messages<typeof en>;
