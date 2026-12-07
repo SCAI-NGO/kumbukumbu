@@ -23,6 +23,7 @@ export default {
     favourite: "Add to favourites",
     unfavourite: "Remove from favourites",
     flag: "Flag",
+    home: "Home note of the vault",
     date: "Add to calendar…",
     "edit-date": "Edit date…",
     "make-todo": "Make it a to-do",

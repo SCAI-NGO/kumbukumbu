@@ -41,6 +41,7 @@ import { useSession } from "../state/session";
 import { usePaletteShortcut } from "../palette/usePaletteShortcut";
 import { useFindVaultShortcut } from "../search/useFindVaultShortcut";
 import DeleteFileDialog from "../attachments/DeleteFileDialog";
+import { useHomeNote } from "../vaults/homeNote";
 import { forgetLastNote, keepLastNote, loadLastNote, ordinary, settleStart, startSettled, treeHas, useLastNote } from "./lastNote";
 import Dock from "./Dock";
 import VaultsList from "../vaults/VaultsList";
@@ -66,7 +67,7 @@ import { usePaneUrl } from "./usePaneUrl";
 import DateDialog from "../calendar/DateDialog";
 import HandoffDialogHost from "../handoff/HandoffDialog";
 import { useFlagging } from "../flags/FlagMenu";
-import { ShellRedirect } from "../windows/context";
+import { ShellRedirect, useShellNavigate } from "../windows/context";
 import { isKey } from "../shortcuts/keys";
 
 // Loaded on first use, which keeps the main bundle small: upload, rename and move are seldom used, and search has
@@ -274,6 +275,14 @@ export default function MobileShell() {
   }, [keptVault, keptTree.data, keptTree.isError, keptThere, userId, setActiveVault]);
   // Until the tree says, the vaults aren't shown: they would flash before the note opens.
   const keptPending = keptLoading || (!!keptVault && !keptThere && keptTree.isPending);
+  // With nothing else to show (no note, view or overview, no kept note on its way), the active vault's home note opens
+  // (ADR 0120): at the start without a kept note.
+  const idle = !path && !view && !overview && !recentPaths.length && !keptPending && !keptVault;
+  const home = useHomeNote(idle ? activeVault : null).path;
+  const shellNavigate = useShellNavigate();
+  useEffect(() => {
+    if (idle && home) shellNavigate(noteUrl(home), { replace: true });
+  }, [idle, home, shellNavigate]);
   useSyncSocket();
   useTellOpenNote();
   const [vaultDialog, setVaultDialog] = useState(false);

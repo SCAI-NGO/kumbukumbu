@@ -26,6 +26,7 @@ export default {
     favourite: "Ajouter aux favoris",
     unfavourite: "Retirer des favoris",
     flag: "Drapeau",
+    home: "Note d'accueil du coffre",
     date: "Ajouter au calendrier…",
     "edit-date": "Modifier la date…",
     "make-todo": "En faire une tâche",

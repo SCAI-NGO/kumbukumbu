@@ -26,6 +26,7 @@ export default {
     favourite: "Añadir a favoritos",
     unfavourite: "Quitar de favoritos",
     flag: "Marca",
+    home: "Nota de inicio de la bóveda",
     date: "Añadir al calendario…",
     "edit-date": "Editar fecha…",
     "make-todo": "Convertir en tarea",

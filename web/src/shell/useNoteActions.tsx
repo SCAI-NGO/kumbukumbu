@@ -2,7 +2,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
-import { mayChange, useDuplicateNote, useLevel, useNoteText, useTree, useVaults } from "../api/notes";
+import { atLeast, mayChange, useDuplicateNote, useLevel, useNoteText, useTree, useVaults } from "../api/notes";
 import { blameUrl, inVault, publishableAsNote, titleOf, vaultOf } from "../api/paths";
 import { useOpenNote } from "./openInPane";
 import { usePublication, usePublications, usePublishEnabled } from "../api/publications";
@@ -31,6 +31,8 @@ import type { MoveSubject } from "./MoveDialog";
 import { trashItem, type DeleteSubject, type OnFlag } from "./TreeDrawer";
 import { publishingItems } from "./publishingItems";
 import { useCopied } from "./useCopied";
+import { useHomeNote, useSetHomeNote } from "../vaults/homeNote";
+import { i18n } from "../i18n/i18n";
 
 const HistorySheet = lazy(() => import("../note/HistorySheet"));
 const PublishDialog = lazy(() => import("./PublishDialog"));
@@ -128,6 +130,19 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
   const removeDate = useRemoveFromCalendar(copied.say);
   const switchTask = useTaskSwitch(copied.say);
   const noteChanges = !!path && mayChange(noteLevel, path);
+  // The vault's home note (ADR 0120): the same for every member, so only those who may maintain the vault choose it.
+  const home = useHomeNote(path && /\.md$/i.test(path) && !inVault(path).startsWith("_archive/") ? vaultOf(path) : null);
+  const setHome = useSetHomeNote(path ? vaultOf(path) : "");
+  const homeItem =
+    path && home.path !== undefined
+      ? [
+          entry("note.home", () => setHome.mutate(home.path === path ? null : path), {
+            checked: home.path === path,
+            needsConnection: true,
+            ...(atLeast(noteLevel, "maintain") ? {} : { disabled: true, title: i18n.t("vaults.home.onlyMaintainers") }),
+          }),
+        ]
+      : [];
   // Offline in a vault this device doesn't keep, every change needs a connection: dimmed, with the reason.
   const notKept = useNotKeptHere(path);
   const needing = (items: MenuItem[]) => (notKept ? items.map((item) => ({ ...item, needsConnection: true })) : items);
@@ -207,6 +222,7 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
               ),
             ]
           : []),
+        ...homeItem,
         ...(noteChanges
           ? needing([
               // Not while it is being named from its heading: a name given by hand must not lose that race. No copy of
@@ -235,6 +251,11 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
       {favourites.error && (
         <p role="alert" className="mx-3 mb-2 rounded-[10px] border border-line bg-surface-2 px-3 py-2 text-sm text-text">
           {favourites.error}
+        </p>
+      )}
+      {setHome.isError && (
+        <p role="alert" className="mx-3 mb-2 rounded-[10px] border border-line bg-surface-2 px-3 py-2 text-sm text-text">
+          {errorText(setHome.error)}
         </p>
       )}
       {marking.error && (

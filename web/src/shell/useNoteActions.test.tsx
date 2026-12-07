@@ -42,7 +42,7 @@ function server({
   publish = false,
   published = null as string | null,
 } = {}) {
-  const state = { content, version: "v1", events: [] as string[], copies: [] as { path: string; body: Record<string, unknown> }[] };
+  const state = { content, version: "v1", events: [] as string[], copies: [] as { path: string; body: Record<string, unknown> }[], files: [] as { path: string; body: string }[] };
   fakeApi({
     "GET /api/session": () => json(200, { user, previousSignInAt: null, publishEnabled: publish }),
     "GET /api/vaults": () => json(200, vaults),
@@ -75,6 +75,12 @@ function server({
       return json(201, view(path, body.content as string, "c1"));
     },
     "GET /api/notes/*": (r) => json(200, view(notePath(r), "Text.", "v1")),
+    "GET /api/files/*": () => json(404, { error: "There is no such file." }),
+    "PUT /api/files/*": async (r) => {
+      const path = decodeURIComponent(new URL(r.url).pathname);
+      state.files.push({ path, body: await r.text() });
+      return json(201, { path, mediaType: "text/plain", size: 1, version: "f1", writtenAt: "2026-11-18T09:00:00Z", writtenBy: "ada" });
+    },
     "GET /api/links/*": () => json(200, []),
     "GET /api/backlinks/*": () => json(200, []),
     "GET /api/changes": () => json(200, []),
@@ -126,6 +132,9 @@ describe("the note's actions", () => {
     await screen.findByRole("heading", { name: "inbox" });
     await openMenu();
     await screen.findByRole("menuitem", { name: "Add to favourites" });
+    // A switch, between the favourites and Duplicate.
+    expect(screen.getAllByRole("menuitem", { name: "Add to favourites" })).toHaveLength(1);
+    await screen.findByRole("menuitemcheckbox", { name: "Home note of the vault" });
     expect(labels()).toEqual([
       "Find in note",
       "Note history…",
@@ -167,7 +176,7 @@ describe("the note's actions", () => {
     renderApp("/notes/Work/inbox.md", queryClient);
     await screen.findByRole("heading", { name: "inbox" });
     const actions = actionsBeside(queryClient);
-    await waitFor(() => expect(actions.result.current.items.map((i) => i.label)).toEqual(expect.arrayContaining(["Publish…", "Add to favourites"])));
+    await waitFor(() => expect(actions.result.current.items.map((i) => i.label)).toEqual(expect.arrayContaining(["Publish…", "Add to favourites", "Home note of the vault"])));
     const needing = actions.result.current.items.filter((i) => i.needsConnection).map((i) => i.label);
     // Offline design §3: history, blame, move and rename, publishing, the calendar; anything else the copy can't do
     // (duplicating, §4.9; favourites and flags, which only the server writes).
@@ -175,6 +184,7 @@ describe("the note's actions", () => {
       "Note history…",
       "Who wrote what",
       "Add to favourites",
+      "Home note of the vault",
       "Duplicate",
       "Rename or move…",
       "Flag",
@@ -372,6 +382,38 @@ describe("the note's actions", () => {
     expect(router.state.location.pathname).toBe("/notes/Work/inbox.md");
     expect(useEditor.getState().currentPath).toBe("/Work/inbox.md");
     expect(screen.getByRole("heading", { name: "inbox" })).toBeInTheDocument();
+  });
+});
+
+describe("the vault's home note", () => {
+  it("is set from the note's menu as Obsidian's Homepage plugin keeps it", async () => {
+    const state = server();
+    renderApp("/notes/Work/inbox.md");
+    await screen.findByRole("heading", { name: "inbox" });
+    await openMenu();
+    const item = await screen.findByRole("menuitemcheckbox", { name: "Home note of the vault" });
+    expect(item).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(item);
+    await waitFor(() => expect(state.files).toHaveLength(1));
+    expect(state.files[0].path).toBe("/api/files/Work/.obsidian/plugins/homepage/data.json");
+    expect(JSON.parse(state.files[0].body).homepages["Main Homepage"]).toEqual({ value: "inbox.md", kind: "File" });
+  });
+
+  it("is shown ticked on the home note, and only those who may maintain the vault change it", async () => {
+    server({ vaults: [{ name: "Work", notes: 1, embeddings: "internal", level: "write", canWrite: true }] });
+    const home = JSON.stringify({ version: 5, homepages: { "Main Homepage": { value: "inbox.md", kind: "File" } } });
+    const fetch = globalThis.fetch as ReturnType<typeof vi.fn>;
+    const answer = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (r: Request) =>
+      r.method === "GET" && r.url.includes("/api/files/") ? new Response(home, { status: 200, headers: { ETag: '"h1"' } }) : answer(r),
+    );
+    renderApp("/notes/Work/inbox.md");
+    await screen.findByRole("heading", { name: "inbox" });
+    await openMenu();
+    const item = await screen.findByRole("menuitemcheckbox", { name: "Home note of the vault" });
+    expect(item).toHaveAttribute("aria-checked", "true");
+    expect(item).toBeDisabled();
+    expect(item).toHaveAttribute("title", expect.stringContaining("Only those who may maintain the vault"));
   });
 });
 
