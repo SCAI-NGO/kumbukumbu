@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { useTranslation } from "react-i18next";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -11,7 +12,7 @@ import NeedsConnection from "../offline/NeedsConnection";
 import { topDialog } from "../hooks/useDialog";
 import { useCalendar, useCalendarAction, useCalendarViewState, useEntryAction, useSetCalendarView, type CalendarView, type EntryView } from "./api";
 import { cameFromHere, withCameFrom } from "./backLink";
-import { addDays, formatWeekTitle, monthId, monthName, monthTitle, weekId, weekOf } from "./dates";
+import { addDays, formatWeekTitle, monthId, monthName, monthTitle, weekId, weekOf, weekTitle } from "./dates";
 import { useClosing } from "./ClosedToast";
 import CouldntRead from "./CouldntRead";
 import type { EntryActions } from "./EntryItem";
@@ -21,8 +22,6 @@ import MonthList, { dayAnchor, weekAnchor } from "./MonthList";
 import NewEntryDialog from "./NewEntryDialog";
 import TagFilter, { useTagFilter, withTag } from "./TagFilter";
 import WeekList, { emptyWeek } from "./WeekList";
-
-const EMPTY_WEEK = 'Nothing this week yet. Tap a day to add something, or give any note a day from its ⋯ menu. Your AI can do it too: "put this on Friday".';
 
 const navClass =
   "flex size-12 flex-none items-center justify-center rounded-[10px] text-text-body focus-visible:outline-2 focus-visible:outline-accent";
@@ -48,6 +47,7 @@ const monthUrl = (vault: string, month: string) => `${calendarUrl(vault)}?month=
  * `?tag=` narrows it to a tag.
  */
 export default function CalendarPage({ vault }: { vault: string }) {
+  const { t } = useTranslation();
   const [params] = useSearchParams();
   const { hash } = useLocation();
   const week = params.get("week") ?? undefined;
@@ -69,11 +69,11 @@ export default function CalendarPage({ vault }: { vault: string }) {
         {/* Which calendar this is, above its week or month; the title wraps on a phone rather than losing its year. */}
         <div className="min-w-0 flex-1 px-2">
           {title !== vault && <p className="text-sm font-medium break-words text-muted">{vault}</p>}
-          <h1 className="text-[20px] leading-tight font-bold break-words text-text">{title}</h1>
+          <h1 className="text-[1.25rem] leading-tight font-bold break-words text-text">{title}</h1>
         </div>
       </header>
-      <NeedsConnection sentence="The calendar needs a connection. It's back when you are.">
-        {waiting && <p className="p-4 text-sm text-muted">Loading …</p>}
+      <NeedsConnection sentence={t("calendar.page.needsConnection")}>
+        {waiting && <p className="p-4 text-sm text-muted">{t("calendar.loading")}</p>}
         {calendar.isError && <p className="p-4 text-text">{errorText(calendar.error)}</p>}
         {view && !waiting && <Calendar vault={vault} view={view} month={month} tag={tag} chooseTag={chooseTag} grid={remembered.data?.grid ?? false} />}
       </NeedsConnection>
@@ -82,6 +82,7 @@ export default function CalendarPage({ vault }: { vault: string }) {
 }
 
 function Calendar({ vault, view, month, tag, chooseTag, grid }: { vault: string; view: CalendarView; month?: string; tag?: string; chooseTag(next: string | null): void; grid: boolean }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const openNote = useOpenNote();
   const location = useLocation();
@@ -153,8 +154,8 @@ function Calendar({ vault, view, month, tag, chooseTag, grid }: { vault: string;
     : undefined;
   const previous = month ? monthUrl(vault, shiftMonth(month, -1)) : shown && calendarUrl(vault, weekId(weekOf(addDays(shown.monday, -7))));
   const next = month ? monthUrl(vault, shiftMonth(month, 1)) : shown && calendarUrl(vault, weekId(weekOf(addDays(shown.monday, 7))));
-  const previousLabel = month ? monthName(shiftMonth(month, -1)) : shown && `Week ${weekOf(addDays(shown.monday, -7)).week}`;
-  const nextLabel = month ? monthName(shiftMonth(month, 1)) : shown && `Week ${weekOf(addDays(shown.monday, 7)).week}`;
+  const previousLabel = month ? monthName(shiftMonth(month, -1)) : shown && weekTitle(weekOf(addDays(shown.monday, -7)).week);
+  const nextLabel = month ? monthName(shiftMonth(month, 1)) : shown && weekTitle(weekOf(addDays(shown.monday, 7)).week);
   const away = month ? month !== monthId(view.today) : !!shown && !shown.current;
   const here = month ? monthUrl(vault, monthId(view.today)) : calendarUrl(vault, weekId(weekOf(view.today)));
 
@@ -177,43 +178,43 @@ function Calendar({ vault, view, month, tag, chooseTag, grid }: { vault: string;
 
   return (
     <>
-      <nav aria-label="Calendar" className="flex flex-none flex-wrap items-center gap-1 border-b border-line px-2 py-1.5 lg:px-3">
+      <nav aria-label={t("calendar.page.navigation")} className="flex flex-none flex-wrap items-center gap-1 border-b border-line px-2 py-1.5 lg:px-3">
         {previous && (
-          <Link to={withTag(previous, tag)} aria-label={month ? "Previous month" : "Previous week"} className={navClass}>
+          <Link to={withTag(previous, tag)} aria-label={t(month ? "calendar.page.previousMonth" : "calendar.page.previousWeek")} className={navClass}>
             <ChevronLeft size={20} aria-hidden />
           </Link>
         )}
         {next && (
-          <Link to={withTag(next, tag)} aria-label={month ? "Next month" : "Next week"} className={navClass}>
+          <Link to={withTag(next, tag)} aria-label={t(month ? "calendar.page.nextMonth" : "calendar.page.nextWeek")} className={navClass}>
             <ChevronRight size={20} aria-hidden />
           </Link>
         )}
         {away && (
           <Link to={withTag(here, tag)} className="flex min-h-12 items-center rounded-[10px] px-3 text-sm font-medium text-accent-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-accent">
-            {month ? "Back to this month" : "Back to this week"}
+            {t(month ? "calendar.page.backToMonth" : "calendar.page.backToWeek")}
           </Link>
         )}
         {view.canWrite && (
           <>
             <button type="button" disabled={action.isPending} onClick={() => make("today")} className={makeClass}>
-              + Today
+              {t("calendar.page.addToday")}
             </button>
             <button type="button" disabled={action.isPending} onClick={() => make("this-week")} className={makeClass}>
-              + This week
+              {t("calendar.page.addThisWeek")}
             </button>
           </>
         )}
         <div className="ml-auto flex flex-wrap items-center gap-1">
-          <div role="group" aria-label="View" className="flex overflow-hidden rounded-[10px] border border-line">
+          <div role="group" aria-label={t("calendar.page.view")} className="flex overflow-hidden rounded-[10px] border border-line">
             <button type="button" aria-pressed={!month} onClick={() => month && choose("week")} className={switchClass(!month)}>
-              Week
+              {t("calendar.page.week")}
             </button>
             <button type="button" aria-pressed={!!month} onClick={() => !month && choose("month")} className={switchClass(!!month)}>
-              Month
+              {t("calendar.page.month")}
             </button>
           </div>
           <button type="button" aria-pressed={grid} onClick={toggleGrid} className={`min-h-12 rounded-[10px] border border-line px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-accent ${grid ? "bg-surface-2 text-text" : "text-muted"}`}>
-            Show grid
+            {t("calendar.page.showGrid")}
           </button>
           <TagFilter tag={tag} choose={chooseTag} />
         </div>
@@ -234,15 +235,17 @@ function Calendar({ vault, view, month, tag, chooseTag, grid }: { vault: string;
             ))}
           </div>
         )}
-        {!month && view.weeks.every(emptyWeek) && <p className="mt-4 max-w-prose text-text-body">{view.canWrite ? EMPTY_WEEK : "Nothing this week yet."}</p>}
+        {!month && view.weeks.every(emptyWeek) && <p className="mt-4 max-w-prose text-text-body">{t(view.canWrite ? "calendar.page.emptyWeek" : "calendar.page.emptyWeekReadOnly")}</p>}
         {previous && next && (
-          <nav aria-label={month ? "Months before and after" : "Weeks before and after"} className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <nav aria-label={t(month ? "calendar.page.monthsAround" : "calendar.page.weeksAround")} className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <Link to={withTag(previous, tag)} className={pageClass}>
+              {/* i18n-ignore: an arrow, not a word */}
               <span aria-hidden>‹&nbsp;</span>
               {previousLabel}
             </Link>
             <Link to={withTag(next, tag)} className={pageClass}>
               {nextLabel}
+              {/* i18n-ignore */}
               <span aria-hidden>&nbsp;›</span>
             </Link>
           </nav>

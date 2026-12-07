@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { paneUrl, type NoteAt } from "../api/paths";
@@ -8,6 +9,7 @@ import FormDialog from "../board/FormDialog";
 import { inputClass } from "../components/form";
 import ListView, { filterChipClass } from "../components/list/ListView";
 import { useDiscreet } from "../discreet/state";
+import { formatLocale } from "../i18n/i18n";
 import { useOffline } from "../offline/mode";
 import { useNoteHref } from "../shell/openInPane";
 import { useCallouts, type CalloutItem } from "./api";
@@ -21,6 +23,7 @@ import { askFor, calloutItems, DISCOVERED, TypeLabel } from "./rows";
  * It shows and leads to the note; it never writes (U3).
  */
 export default function CalloutsPage() {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const offline = useOffline();
   const navigate = useNavigate();
@@ -56,28 +59,28 @@ export default function CalloutsPage() {
     return (
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-3">
         <p role="status" className="text-text-body">
-          Callouts need a connection. They're back when you are.
+          {t("callouts.page.offline")}
         </p>
       </div>
     );
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-3">
-      {callouts.isPending && <p className="text-sm text-muted">Loading …</p>}
+      {callouts.isPending && <p className="text-sm text-muted">{t("callouts.page.loading")}</p>}
       {callouts.isError && <p className="text-text">{errorText(callouts.error)}</p>}
       {view && (
         <>
           <ListView
-            title="Callouts"
-            things="callouts"
+            title={t("callouts.page.title")}
+            things={t("callouts.page.things")}
             items={calloutItems(view.callouts, { href: noteHref, open, ask: setAsking, seen })}
-            empty="Nothing waiting for you."
+            empty={t("callouts.page.empty")}
             tagLabel={(type) => <TypeLabel type={type} />}
             groupHeading={(group) =>
-              group === DISCOVERED ? (
+              group === t(DISCOVERED) ? (
                 <span className="flex flex-col gap-0.5">
                   {group}
-                  <span className="font-sans text-[12px] normal-case tracking-normal">connections your notes imply but never state</span>
+                  <span className="font-sans text-[0.75rem] normal-case tracking-normal">{t("callouts.page.discoveredHint")}</span>
                 </span>
               ) : (
                 group
@@ -85,21 +88,21 @@ export default function CalloutsPage() {
             }
             action={
               <button type="button" aria-pressed={openOnly} onClick={toggle} className={filterChipClass}>
-                Open only
+                {t("callouts.page.openOnly")}
               </button>
             }
           />
           {view.more > 0 && (
             <p role="status" className="text-sm text-muted">
-              {view.more} more not shown.
+              {t("callouts.page.more", { count: view.more, n: view.more.toLocaleString(formatLocale()) })}
             </p>
           )}
           {view.near.length > 0 && (
             <section aria-labelledby="callouts-near" className="flex flex-col gap-1">
-              <h2 id="callouts-near" className="text-[13px] text-muted">
-                These lines look like a callout but lack '&gt;'
+              <h2 id="callouts-near" className="text-[0.8125rem] text-muted">
+                {t("callouts.page.near")}
               </h2>
-              <ul aria-label="Not callouts" className="flex flex-col">
+              <ul aria-label={t("callouts.page.notCallouts")} className="flex flex-col">
                 {view.near.map((c) => (
                   <NearRow key={`${c.path}:${c.line}`} callout={c} />
                 ))}
@@ -115,11 +118,12 @@ export default function CalloutsPage() {
 
 /** Kumbu² has no agent of its own: the request, in words to copy into the person's agent. */
 function AskDialog({ callout, onClose }: { callout: CalloutItem; onClose(): void }) {
+  const { t } = useTranslation();
   const request = askFor(callout);
   return (
     <FormDialog
-      title="Ask an agent"
-      submitLabel="Copy"
+      title={t("callouts.ask.title")}
+      submitLabel={t("common.copy")}
       ready
       onCancel={onClose}
       onSubmit={async () => {
@@ -127,14 +131,15 @@ function AskDialog({ callout, onClose }: { callout: CalloutItem; onClose(): void
         onClose();
       }}
     >
-      <p className="text-[14px] text-text-body">Paste this into the agent you work with. It reads and writes the note through Kumbu².</p>
-      <textarea readOnly aria-label="Request" value={request} rows={3} className={inputClass} />
+      <p className="text-[0.875rem] text-text-body">{t("callouts.ask.lead")}</p>
+      <textarea readOnly aria-label={t("callouts.ask.request")} value={request} rows={3} className={inputClass} />
     </FormDialog>
   );
 }
 
 /** A line that lacks its '>': it opens the note at that line, in the window's place. */
 function NearRow({ callout }: { callout: CalloutItem }) {
+  const { t } = useTranslation();
   const noteHref = useNoteHref();
   const segments = callout.path.split("/").slice(1);
   const note = segments.at(-1)!.replace(/\.md$/, "");
@@ -147,11 +152,11 @@ function NearRow({ callout }: { callout: CalloutItem }) {
         state={{ line: callout.line } satisfies NoteAt}
         className="flex min-h-12 items-start gap-3 rounded-[10px] px-2 py-2 hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent"
       >
-        <span className="mt-0.5 flex-none rounded-full border border-line px-2 font-mono text-[12px] text-text-body">{callout.type}</span>
+        <span className="mt-0.5 flex-none rounded-full border border-line px-2 font-mono text-[0.75rem] text-text-body">{callout.type}</span>
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="min-w-0 truncate text-[15px] text-text">{callout.title || "(no title)"}</span>
-          <span className="min-w-0 truncate text-[13px] text-muted">
-            {note} · {folder} · line {callout.line}
+          <span className="min-w-0 truncate text-[0.9375rem] text-text">{callout.title || t("callouts.noTitle")}</span>
+          <span className="min-w-0 truncate text-[0.8125rem] text-muted">
+            {t("callouts.page.nearMeta", { note, folder, line: callout.line })}
             {callout.writer && ` · ${callout.writer}`}
           </span>
         </span>

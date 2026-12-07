@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
 import { atLeast, levelOf, useVaults } from "../api/notes";
@@ -34,6 +35,7 @@ function left(ms: number) {
  * The countdown runs from when the answer came, by the seconds the server gave, not by this browser's clock.
  */
 export default function ConnectObsidianDialog({ vault, onClose }: { vault: string; onClose(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLDivElement>(onClose);
   // Others reach a shared vault, and a device there needs a plugin that knows them (collab design §10.2): the server
@@ -101,70 +103,70 @@ export default function ConnectObsidianDialog({ vault, onClose }: { vault: strin
         className="k-sheet flex max-h-full w-full max-w-md flex-col gap-4 overflow-y-auto rounded-t-[16px] border border-line bg-surface p-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:rounded-[16px]"
       >
         <div>
-          <h2 id={`${id}-title`} className="text-[22px] font-bold break-words text-text">
-            Connect "{vault}" with Obsidian
+          <h2 id={`${id}-title`} className="text-[1.375rem] font-bold break-words text-text">
+            {t("shell.obsidian.title", { vault })}
           </h2>
-          <p className="mt-1 text-text-body">Works with an empty Obsidian vault or one that already has notes.</p>
+          <p className="mt-1 text-text-body">{t("shell.obsidian.lead")}</p>
         </div>
 
         <ol className="flex flex-col gap-3 text-text-body">
           <li className="flex flex-col gap-1.5">
             <p>
-              <span className="font-medium text-text">1.</span> In Obsidian, add the plugin with BRAT (Community plugins → BRAT → Add beta plugin):
+              <Trans i18nKey="shell.obsidian.step1" components={{ n: <span className="font-medium text-text" /> }} />
             </p>
             <div className="flex items-center gap-2">
               <code className="min-w-0 flex-1 truncate rounded-[10px] border border-line bg-surface-2 px-3 py-2.5 font-mono text-sm text-text">{pluginRepo}</code>
-              <CopyButton value={pluginRepo} label="Copy" name="Copy the plugin's name" className={copyClass} onResult={() => {}} />
+              <CopyButton value={pluginRepo} label={t("common.copy")} name={t("shell.obsidian.copyPlugin")} className={copyClass} onResult={() => {}} />
             </div>
           </li>
           <li className="flex flex-col gap-1.5">
             <p>
-              <span className="font-medium text-text">2.</span> In its settings (Kumbu² Sync), enter this server:
+              <Trans i18nKey="shell.obsidian.step2" components={{ n: <span className="font-medium text-text" /> }} />
             </p>
             <div className="flex items-center gap-2">
               <code className="min-w-0 flex-1 truncate rounded-[10px] border border-line bg-surface-2 px-3 py-2.5 font-mono text-sm text-text">{server}</code>
-              <CopyButton value={server} label="Copy" name="Copy the server address" className={copyClass} onResult={() => {}} />
+              <CopyButton value={server} label={t("common.copy")} name={t("shell.obsidian.copyServer")} className={copyClass} onResult={() => {}} />
             </div>
           </li>
           <li className="flex flex-col gap-1.5">
             <p>
-              <span className="font-medium text-text">3.</span> And this pairing code, then Connect:
+              <Trans i18nKey="shell.obsidian.step3" components={{ n: <span className="font-medium text-text" /> }} />
             </p>
             <div className="flex flex-col items-center gap-1 rounded-[12px] border border-line bg-surface-2 p-4">
               {shared && (
                 <p className="text-center text-sm text-text-body">
-                  {vault} is shared with others. Pairing a shared vault needs the Kumbu² plugin 0.2.0 or newer.
+                  {t("shell.obsidian.shared", { vault })}
                 </p>
               )}
               {valid ? (
                 <>
-                  <p className={labelClass}>Pairing code</p>
-                  <p className="font-mono text-[32px] font-bold tracking-[0.12em] text-text">{code.code}</p>
-                  <CopyButton value={code.code} label="Copy" name="Copy the pairing code" className={copyClass} onResult={() => {}} />
-                  <p className="text-sm text-muted">valid for {left(remaining)} · single use</p>
+                  <p className={labelClass}>{t("shell.obsidian.code")}</p>
+                  <p className="font-mono text-[2rem] font-bold tracking-[0.12em] text-text">{code.code}</p>
+                  <CopyButton value={code.code} label={t("common.copy")} name={t("shell.obsidian.copyCode")} className={copyClass} onResult={() => {}} />
+                  <p className="text-sm text-muted">{t("shell.obsidian.validFor", { left: left(remaining) })}</p>
                 </>
               ) : (
-                isPending && <p className="text-sm text-muted">Asking for a code…</p>
+                isPending && <p className="text-sm text-muted">{t("shell.obsidian.asking")}</p>
               )}
               {error !== null && !isPending && <FormError>{errorText(error)}</FormError>}
               <button type="button" onClick={() => mutate(expiresInDays)} disabled={isPending || !asking} className={`${secondaryButtonClass} mt-1`}>
-                New code
+                {t("shell.obsidian.newCode")}
               </button>
             </div>
           </li>
         </ol>
 
         <ExpiryPicker value={expiresInDays} onChange={setExpiresInDays}>
-          The device's key. A new choice makes a new code.
+          {t("shell.obsidian.expiry")}
         </ExpiryPicker>
 
         {/* A device is the person themself in Obsidian: the server pairs it as maintain. */}
         {entry && !atLeast(levelOf(entry), "maintain") ? (
           <p className="text-sm text-text-body">
-            The device acts at your role in {vault}, which is {levelOf(entry)}: what that doesn't allow stays on the device, and the plugin lists it under "Not synced".
+            {t("shell.obsidian.role", { vault, role: t(`shell.obsidian.level.${levelOf(entry)}`) })}
           </p>
         ) : (
-          <p className="text-sm text-warning">The device may read, write and maintain this vault. {maintainSentence}</p>
+          <p className="text-sm text-warning">{t("shell.obsidian.maintain")} {maintainSentence}</p>
         )}
 
         {devices.length > 0 && (
@@ -173,26 +175,28 @@ export default function ConnectObsidianDialog({ vault, onClose }: { vault: strin
               {devices.map((key) => (
                 <li key={key.id} className="flex items-center justify-between gap-3">
                   <p className="min-w-0 break-words">
-                    Already connected: <span className="font-medium text-text">{key.name}</span>,{" "}
-                    {key.lastUsedAt ? `last used ${timeText(key.lastUsedAt)}` : "never used"}.
+                    <Trans
+                      i18nKey={key.lastUsedAt ? "shell.obsidian.connectedUsed" : "shell.obsidian.connectedNever"}
+                      values={{ name: key.name, when: key.lastUsedAt ? timeText(key.lastUsedAt) : "" }}
+                      components={{ name: <span className="font-medium text-text" /> }}
+                    />
                   </p>
-                  <button type="button" onClick={() => setRevoking(key)} aria-label={`Revoke ${key.name}`} className={`${secondaryButtonClass} flex-none`}>
-                    Revoke
+                  <button type="button" onClick={() => setRevoking(key)} aria-label={t("shell.obsidian.revokeName", { name: key.name })} className={`${secondaryButtonClass} flex-none`}>
+                    {t("shell.obsidian.revoke")}
                   </button>
                 </li>
               ))}
             </ul>
-            <p>Revoke one only if that device is gone or is being replaced.</p>
+            <p>{t("shell.obsidian.revokeOnly")}</p>
           </div>
         )}
 
         <p className="text-sm text-muted">
-          Each device gets its own key, named "{vault} – Obsidian &lt;device&gt;". You can revoke it under API keys. Re-encrypting this vault disconnects
-          its Obsidian devices; connect them again afterwards.
+          {t("shell.obsidian.keys", { vault, device: `<${t("shell.obsidian.device")}>` })}
         </p>
 
         <button type="button" onClick={onClose} className={primaryButtonClass}>
-          Done
+          {t("common.done")}
         </button>
       </div>
       {revoking && <RevokeDialog apiKey={revoking} onClose={() => setRevoking(null)} />}

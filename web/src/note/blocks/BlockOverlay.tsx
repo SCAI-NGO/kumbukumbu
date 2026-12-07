@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { lazy, Suspense, useEffect, useId, useRef, useState, type ComponentType, type KeyboardEvent, type RefObject } from "react";
+import { useTranslation } from "react-i18next";
 import { LoadBoundary, page } from "../../components/AppError";
 import { LeaveDialog } from "../../components/shownOnce";
 import { primaryButtonClass, secondaryButtonClass } from "../../components/form";
@@ -38,10 +39,6 @@ export type Target = Pick<Block, "start" | "end" | "prefix"> & Partial<Pick<Bloc
 /** What a new block needs around it in the note, such as the blank lines around a table (spec §4.3). */
 export type Around = { before: string; after: string };
 
-const titles: Record<BlockKind, string> = { table: "Table", formula: "Formula", python: "Python" };
-// What the overlay's sentences call the block.
-const nouns: Record<BlockKind, string> = { table: "table", formula: "formula", python: "Python block" };
-
 /**
  * A block editor over the textarea (spec §3): the window's robust look without an address, Cancel and Done (also
  * Ctrl/⌘+Enter), and the one question before a change is thrown away. Done writes the editor's text in place of the
@@ -70,6 +67,7 @@ function BlockOverlay({
   onChange(value: string): void;
   onClose(caret: [number, number]): void;
 }) {
+  const { t } = useTranslation();
   const { start, end, prefix } = target;
   const [opened] = useState(() => ({ note: textarea.value, source: textarea.value.slice(start, end), caret: [textarea.selectionStart, textarea.selectionEnd] as [number, number] }));
   const [text] = useState(() => blockText(textarea.value, target));
@@ -95,15 +93,15 @@ function BlockOverlay({
   };
 
   return (
-    <WindowFrame kind={kind === "table" ? "navigated" : "light"} robust title={titles[kind]} onClose={cancel}>
+    <WindowFrame kind={kind === "table" ? "navigated" : "light"} robust title={t(`blocks.overlay.titles.${kind}`)} onClose={cancel}>
       <div onKeyDown={onKeyDown} className="flex h-full min-h-0 flex-col">
         {/* An editor's chunk that didn't load (one an update replaced) says so here, Cancel still there. */}
         <LoadBoundary
           fallback={
             <div role="alert" className="m-4 flex flex-wrap items-center gap-3 rounded-[12px] border border-line bg-surface-2 px-3.5 py-2 text-sm text-text">
-              <p className="min-w-0 flex-1">This didn't load. Kumbu² may have been updated meanwhile. Reloading usually helps.</p>
+              <p className="min-w-0 flex-1">{t("blocks.overlay.notLoaded")}</p>
               <button type="button" onClick={page.reload} className={`${secondaryButtonClass} w-auto`}>
-                Reload
+                {t("blocks.overlay.reload")}
               </button>
             </div>
           }
@@ -114,24 +112,24 @@ function BlockOverlay({
         </LoadBoundary>
         {changed && (
           <p role="alert" className="mx-4 mb-2 rounded-[12px] border border-line bg-surface-2 px-3.5 py-2 text-sm text-text">
-            This {nouns[kind]} changed in the note meanwhile, so it isn't written. Cancel, and open it again.
+            {t(`blocks.overlay.changed.${kind}`)}
           </p>
         )}
         <div className="flex flex-none justify-end gap-3 border-t border-line px-4 py-3">
           <button type="button" onClick={cancel} className={secondaryButtonClass}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button type="button" onClick={done} className={`${primaryButtonClass} w-auto`}>
-            Done
+            {t("common.done")}
           </button>
         </div>
       </div>
       {asking && (
         <LeaveDialog
           id={questionId}
-          title={`Discard your changes to this ${nouns[kind]}?`}
-          stayLabel="Keep editing"
-          leaveLabel="Discard"
+          title={t(`blocks.overlay.discardQuestion.${kind}`)}
+          stayLabel={t("blocks.overlay.keepEditing")}
+          leaveLabel={t("blocks.overlay.discard")}
           onStay={() => setAsking(false)}
           onLeave={() => onClose(opened.caret)}
         />

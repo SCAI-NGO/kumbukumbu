@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import type { FlagFilter } from "../shell/treeFilter";
 import { FLAGS, type FlagName } from "./api";
 import FlagIcon, { flagLabel } from "./FlagIcon";
@@ -8,7 +9,7 @@ import FlagIcon, { flagLabel } from "./FlagIcon";
 const chipTarget = "flex min-h-12 min-w-12 items-center rounded-[8px] focus-visible:outline-2 focus-visible:outline-accent";
 
 const chipClass = (pressed: boolean) =>
-  `flex h-9 items-center gap-1.5 rounded-full border px-3 text-[13px] ${pressed ? "border-accent font-semibold text-text ring-1 ring-accent" : "border-line text-text-body"}`;
+  `flex h-9 items-center gap-1.5 rounded-full border px-3 text-[0.8125rem] ${pressed ? "border-accent font-semibold text-text ring-1 ring-accent" : "border-line text-text-body"}`;
 
 /** A chip that is pressed or not. */
 export function Chip({ pressed, onClick, children }: { pressed: boolean; onClick(): void; children: ReactNode }) {
@@ -26,17 +27,18 @@ export function Chip({ pressed, onClick, children }: { pressed: boolean; onClick
  * round spec §2.1), only those flags and the one pressed, wrapping: none in use and none pressed, no chips at all.
  */
 export default function FlagChips({ flag, onFlag, shown }: { flag: FlagFilter | null; onFlag(flag: FlagFilter | null): void; shown?: readonly FlagName[] }) {
+  const { t } = useTranslation();
   const flags = shown ? FLAGS.filter((f) => shown.includes(f) || flag === f) : FLAGS;
   if (shown && flags.length === 0 && flag === null) return null;
   return (
-    <div role="group" aria-label="Find by flag" className={`flex min-w-0 gap-x-1 p-0.5 ${shown ? "flex-wrap" : "flex-nowrap overflow-x-auto [&>button]:flex-none"}`}>
+    <div role="group" aria-label={t("flags.chips.label")} className={`flex min-w-0 gap-x-1 p-0.5 ${shown ? "flex-wrap" : "flex-nowrap overflow-x-auto [&>button]:flex-none"}`}>
       <Chip pressed={flag === "any"} onClick={() => onFlag(flag === "any" ? null : "any")}>
-        Any flag
+        {t("flags.chips.any")}
       </Chip>
       {flags.map((f) => (
         <Chip key={f} pressed={flag === f} onClick={() => onFlag(flag === f ? null : f)}>
           <FlagIcon flag={f} size={14} decorative />
-          {flagLabel[f]}
+          {flagLabel(f)}
         </Chip>
       ))}
     </div>

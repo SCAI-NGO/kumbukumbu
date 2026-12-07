@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { TFunction } from "i18next";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { mediaQueryHook } from "../hooks/mediaQuery";
 import { useDarkScheme } from "../theme/dark";
 import { nearestInDirection, type Direction } from "./keyboard";
@@ -54,7 +56,8 @@ const arrows: Record<string, Direction> = { ArrowUp: "up", ArrowDown: "down", Ar
 const lineColour = "color-mix(in srgb, var(--color-line) 65%, var(--color-text))";
 
 const truncate = (title: string) => (title.length > TITLE_MAX ? `${title.slice(0, TITLE_MAX)}…` : title);
-const label = (n: GNode) => (n.kind === "ghost" ? `${n.title}, no note yet` : `${n.title}${n.query ? ", query" : ""}, ${n.in} ${n.in === 1 ? "link" : "links"} in, ${n.out} out`);
+const label = (t: TFunction, n: GNode) =>
+  n.kind === "ghost" ? t("graph.canvas.ghost", { title: n.title }) : t(n.query ? "graph.canvas.query" : "graph.canvas.node", { title: n.title, count: n.in, in: n.in, out: n.out });
 
 /** Every box given, padded, widened to the column's proportions, and never magnified past the largest zoom. */
 function fit(boxes: { x: number; y: number; r: number; below: number }[], size: { w: number; h: number }): View {
@@ -88,6 +91,7 @@ function zoomAround(v: View, width: number, factor: number, p: { x: number; y: n
  * The nodes are a roving focus group, entered at the centre; the arrow keys move between them.
  */
 export default function GraphCanvas({ nodes, edges, centreKey, otherKey, sizeBy, suggestions, showSuggestions, onOpen, onHover, onSuggestion, fitSignal, running, select = false, selectedKey, onSelect }: Props) {
+  const { t } = useTranslation();
   const reducedMotion = useReducedMotion();
   const coarse = useCoarsePointer();
   const dark = useDarkScheme();
@@ -299,7 +303,7 @@ export default function GraphCanvas({ nodes, edges, centreKey, otherKey, sizeBy,
     <svg
       ref={svg}
       role="group"
-      aria-label={`Graph of ${centre?.title ?? ""}`}
+      aria-label={t("graph.canvas.graphOf", { title: centre?.title ?? "" })}
       viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
       className="block h-full w-full touch-none select-none"
       onPointerDown={(e) => pointerDown(e, null)}
@@ -341,7 +345,7 @@ export default function GraphCanvas({ nodes, edges, centreKey, otherKey, sizeBy,
             }}
             role="button"
             tabIndex={n.id === rovingId ? 0 : -1}
-            aria-label={label(n)}
+            aria-label={label(t, n)}
             aria-disabled={inert || undefined}
             aria-pressed={select ? selected : undefined}
             transform={`translate(${p.x} ${p.y})`}
@@ -390,7 +394,7 @@ export default function GraphCanvas({ nodes, edges, centreKey, otherKey, sizeBy,
             key={s.path}
             role="button"
             tabIndex={0}
-            aria-label={`Suggested link: ${s.title}`}
+            aria-label={t("graph.canvas.suggested", { title: s.title })}
             transform={`translate(${at.x} ${at.y})`}
             className="cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
             onPointerDown={(e) => e.stopPropagation()}

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api, call, HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
 import type { components } from "../api/schema";
 import { AuthScreen, FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import Opening from "../components/Opening";
+import { formatLocale } from "../i18n/i18n";
 import { useSession } from "../state/session";
 import { forgetLastNote } from "../shell/lastNote";
 import { FetchSwitch, useCurlEnabled } from "./MayFetch";
@@ -14,29 +16,25 @@ import { ActsAs } from "./rights";
 
 type View = components["schemas"]["ConsentView"];
 
-const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 // Big targets for the thumb: the same height as the primary button.
 const bigSecondary = secondaryButtonClass.replace("min-h-11", "min-h-12");
 
 /** What the server found wrong with the request, in words for the user. The few that cannot be answered by Allow. */
-const problems: Record<string, string> = {
-  not_a_connection: "This address isn't a connection. In Kumbu², open Access → Connect an app, and use the connector URL it shows.",
-  revoked: "This connection was revoked. Make a new connection in Kumbu² and add its URL in the app.",
-  expired: "This connection expired. Make a new connection in Kumbu² and add its URL in the app.",
-};
+const problems = new Set(["not_a_connection", "revoked", "expired"]);
 
 /** Errors found before the app's redirect address was trusted: nothing is sent back to the app, so no session is needed. */
 export function ConsentError({ code }: { code: string }) {
+  const { t } = useTranslation();
   const text =
     code === "unknown_client"
-      ? "The app could not be identified, so Kumbu² can't connect it."
+      ? t("routes.consent.unknownClient")
       : code === "invalid_redirect_uri"
-        ? "The app asked to return to an address it didn't register. Nothing was connected."
+        ? t("routes.consent.invalidRedirect")
         : code === "temporarily_unavailable"
-          ? "Too many apps are being identified right now; try again in a minute. Nothing was connected."
-          : "The app's request could not be used. Nothing was connected.";
+          ? t("routes.consent.unavailable")
+          : t("routes.consent.invalidRequest");
   return (
-    <AuthScreen title="Nothing was connected">
+    <AuthScreen title={t("routes.consent.nothingConnected")}>
       <p role="alert" className="rounded-[10px] border border-line bg-surface-2 px-3 py-2 text-text">
         {text}
       </p>
@@ -50,6 +48,7 @@ export function ConsentError({ code }: { code: string }) {
  * leaves for the app as soon as it arrives.
  */
 export default function Consent() {
+  const { t } = useTranslation();
   const [params] = useSearchParams();
   const id = params.get("request") ?? "";
   const navigate = useNavigate();
@@ -108,12 +107,12 @@ export default function Consent() {
     // The server's 404 for a request that names another account's connection: signing in as its owner helps.
     const otherAccount = request.error instanceof HttpError && request.error.status === 404 && request.error.type === "other-account";
     return (
-      <AuthScreen title="Connection request">
+      <AuthScreen title={t("routes.consent.requestTitle")}>
         <FormError>{errorText(request.error)}</FormError>
-        {signOut.isError && <FormError>Signing out didn't work. Try again.</FormError>}
+        {signOut.isError && <FormError>{t("routes.consent.signOutFailed")}</FormError>}
         {otherAccount && (
           <button type="button" disabled={signOut.isPending} onClick={() => signOut.mutate()} className={primaryButtonClass}>
-            Sign out
+            {t("routes.consent.signOut")}
           </button>
         )}
       </AuthScreen>
@@ -133,11 +132,11 @@ export default function Consent() {
   if (view.problem !== null || view.connection === null) {
     const problem = view.problem ?? "";
     return (
-      <AuthScreen title="Can't connect">
-        <p className="text-text-body">{problems[problem] ?? "This request can't be completed."}</p>
+      <AuthScreen title={t("routes.consent.cantConnect")}>
+        <p className="text-text-body">{problems.has(problem) ? t(`routes.consent.problems.${problem as "revoked"}`) : t("routes.consent.cantComplete")}</p>
         {failure}
         <div className="flex flex-col gap-3">
-          {back(problem === "revoked" || problem === "expired" ? "Back" : `Back to ${host}`)}
+          {back(problem === "revoked" || problem === "expired" ? t("common.back") : t("routes.consent.backTo", { host }))}
         </div>
       </AuthScreen>
     );
@@ -145,34 +144,42 @@ export default function Consent() {
 
   const { client, connection } = view;
   return (
-    <AuthScreen title={view.renewal ? `Renew ${connection.name} for ${client.name}?` : `Connect ${client.name}?`}>
+    <AuthScreen title={view.renewal ? t("routes.consent.renewTitle", { connection: connection.name, client: client.name }) : t("routes.consent.connectTitle", { client: client.name })}>
       <p className="text-lg leading-snug break-words text-text-body">
-        <strong className="text-text">{client.name}</strong> ({client.host}) wants to use your connection <strong className="text-text">{connection.name}</strong>:
+        <Trans
+          i18nKey="routes.consent.wants"
+          values={{ client: client.name, host: client.host, connection: connection.name }}
+          components={{ strong: <strong className="text-text" /> }}
+        />
       </p>
       <ul className="flex flex-col divide-y divide-line rounded-[12px] border border-line bg-surface">
         {Object.entries(connection.vaults).map(([vault, right]) => (
           <li key={vault} className="px-4 py-3 break-words text-text">
             {vault}: <ActsAs right={right} level={connection.actsAs[vault]} vault={vault} />
-            {connection.publish.includes(vault) && " · may publish"}
+            {connection.publish.includes(vault) && ` · ${t("routes.consent.mayPublish")}`}
           </li>
         ))}
       </ul>
       {curl && <FetchSwitch checked={fetching} disabled={busy} onChange={setMayFetch} />}
-      {view.renewal && <p className="text-text-body">This renews the connection with the same vaults and rights.</p>}
-      {connection.expiresAt && <p className="text-text-body">Expires {day.format(new Date(connection.expiresAt))}</p>}
-      <p className="text-text-body">It returns to {host} afterwards.</p>
+      {view.renewal && <p className="text-text-body">{t("routes.consent.renews")}</p>}
+      {connection.expiresAt && (
+        <p className="text-text-body">
+          {t("routes.consent.expires", { date: new Intl.DateTimeFormat(formatLocale(), { day: "numeric", month: "short", year: "numeric" }).format(new Date(connection.expiresAt)) })}
+        </p>
+      )}
+      <p className="text-text-body">{t("routes.consent.returns", { host })}</p>
       {!client.verified && (
         <p role="note" className="rounded-[10px] border border-line bg-surface-2 px-3 py-2 text-text">
-          This app registered itself; Kumbu² can't confirm who made it.
+          {t("routes.consent.unverified")}
         </p>
       )}
       {failure}
       <div className="flex flex-col gap-3">
         <button type="button" disabled={busy} onClick={() => decide.mutate(true)} className={primaryButtonClass}>
-          Allow
+          {t("routes.consent.allow")}
         </button>
         <button type="button" disabled={busy} onClick={() => decide.mutate(false)} className={bigSecondary}>
-          Deny
+          {t("routes.consent.deny")}
         </button>
       </div>
     </AuthScreen>

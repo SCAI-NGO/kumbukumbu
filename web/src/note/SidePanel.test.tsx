@@ -85,14 +85,14 @@ describe("side panel", () => {
   it("takes the gap and the rule above Linked from for the note's bottom only", async () => {
     show();
     const linked = await screen.findByRole("region", { name: "Linked from" });
-    expect(linked).not.toHaveClass("mt-[30px]");
+    expect(linked).not.toHaveClass("mt-[1.875rem]");
     expect(linked).not.toHaveClass("border-t");
   });
 
   it("takes the gap and the rule above the unlinked mentions for the note's bottom only, without links to the note", async () => {
     show({}, []);
     const mentions = screen.getByRole("region", { name: "Unlinked mentions" });
-    expect(mentions).not.toHaveClass("mt-[30px]");
+    expect(mentions).not.toHaveClass("mt-[1.875rem]");
     expect(mentions).not.toHaveClass("border-t");
   });
 

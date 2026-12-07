@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from "react";
 import type { MathfieldElement } from "mathlive";
+import { useTranslation } from "react-i18next";
 import { labelClass } from "../../components/form";
 import type { BlockEditorProps, Target } from "./BlockOverlay";
 import { formulaValue, outcome, type NewFormula } from "./formulaValue";
@@ -9,7 +10,7 @@ import { loadMathLive } from "./mathLive";
 /** A target Insert formula made, rather than one found at the caret. */
 export const isNew = (target: Target): target is NewFormula => "wrap" in target;
 
-const textClass = "w-full resize-none rounded-[10px] border border-line bg-bg px-3 py-2 font-mono text-[16px] leading-[1.5] text-text-body caret-accent focus:border-accent focus:outline-none";
+const textClass = "w-full resize-none rounded-[10px] border border-line bg-bg px-3 py-2 font-mono text-[max(1rem,16px)] leading-[1.5] text-text-body caret-accent focus:border-accent focus:outline-none";
 
 /**
  * MathLive's field over the LaTeX as text (spec §5.2), the text the truth: it opens verbatim, the field is loaded from
@@ -18,6 +19,7 @@ const textClass = "w-full resize-none rounded-[10px] border border-line bg-bg px
  * field one line high, the text behind a toggle, `actions` beside it.
  */
 export function FormulaBody({ text, onChange, inline = false, actions }: BlockEditorProps & { inline?: boolean; actions?: ReactNode }) {
+  const { t } = useTranslation();
   const report = useRef(onChange);
   report.current = onChange;
   const [value] = useState(() => formulaValue(text, (next) => report.current(next)));
@@ -37,7 +39,7 @@ export function FormulaBody({ text, onChange, inline = false, actions }: BlockEd
         const mf = new Mathfield();
         made = mf;
         mf.setValue(value.text, { silenceNotifications: true });
-        mf.className = `block w-full rounded-[10px] border border-line bg-bg px-3 text-text ${inline ? "py-1.5 text-[22px]" : "py-4 text-[32px]"}`;
+        mf.className = `block w-full rounded-[10px] border border-line bg-bg px-3 text-text ${inline ? "py-1.5 text-[1.375rem]" : "py-4 text-[2rem]"}`;
         mf.addEventListener("input", () => {
           const latex = mf.getValue();
           value.fromField(latex);
@@ -87,7 +89,7 @@ export function FormulaBody({ text, onChange, inline = false, actions }: BlockEd
   return (
     <div className={`flex min-h-0 flex-col gap-2 ${inline ? "" : "flex-1 px-4 py-3"}`}>
       <div ref={host} />
-      {failed && <p className="text-sm text-muted">The visual editor couldn't load, so the formula is edited as LaTeX.</p>}
+      {failed && <p className="text-sm text-muted">{t("blocks.formula.visualFailed")}</p>}
       {inline ? (
         <>
           {showText && textInput}

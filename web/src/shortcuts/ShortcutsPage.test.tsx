@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
+import { i18n } from "../i18n/i18n";
 import { fakeApi, json, renderApp, user } from "../test/app";
 import { keysOf, shortcuts } from "./registry";
 
@@ -72,7 +73,7 @@ describe("the shortcuts window", () => {
     renderApp("/shortcuts");
     const dialog = await window();
     const groups = within(dialog).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
-    expect(groups).toEqual([...new Set(shortcuts.map((s) => s.group))]);
+    expect(groups).toEqual([...new Set(shortcuts.map((s) => i18n.t(`shortcuts.groups.${s.group}`)))]);
     expect(within(dialog).getAllByRole("row")).toHaveLength(shortcuts.length);
     const palette = within(dialog).getByRole("row", { name: /Open the command palette/ });
     expect(within(palette).getAllByText(/./, { selector: "kbd" }).map((k) => k.textContent)).toEqual(["Ctrl", "P"]);

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { i18n } from "../i18n/i18n";
 import { api, call } from "./client";
 import { inVault, vaultOf } from "./paths";
 import type { components } from "./schema";
@@ -74,13 +75,15 @@ export function deviceOf(writer: string): string {
 export function writerText({ writer, writerKind }: Pick<ActivityRow, "writer" | "writerKind">): string {
   switch (writerKind) {
     case "self":
-      return "You";
+      return i18n.t("api.writer.you");
     case "device":
-      return `You in Obsidian (${deviceOf(writer)})`;
+      return i18n.t("api.writer.device", { device: deviceOf(writer) });
     case "agent":
       // The owner's agent says so itself; the two anonymous writers read as whose agent it is.
       if (writer.endsWith("'s agent")) return writer;
-      return writer === "another user" || writer === "a former member" ? `Agent of ${writer}` : `Agent ${writer}`;
+      if (writer === "another user") return i18n.t("api.writer.agentOfAnother");
+      if (writer === "a former member") return i18n.t("api.writer.agentOfFormer");
+      return i18n.t("api.writer.agent", { writer });
     default:
       return writer;
   }
@@ -93,7 +96,10 @@ export const countsText = (files: Pick<ActivityFile, "kind" | "fileKind">[]) => 
   const folders = files.filter((f) => f.fileKind === "folder").length;
   const others = files.filter((f) => f.fileKind !== "folder");
   return [
-    ...kinds.map((kind) => `${others.filter((f) => f.kind === kind).length} ${kind}`).filter((t) => !t.startsWith("0 ")),
-    ...(folders > 0 ? [`${folders} ${folders === 1 ? "folder" : "folders"}`] : []),
+    ...kinds.flatMap((kind) => {
+      const count = others.filter((f) => f.kind === kind).length;
+      return count > 0 ? [i18n.t(`api.counts.${kind}`, { count })] : [];
+    }),
+    ...(folders > 0 ? [i18n.t("api.counts.folders", { count: folders })] : []),
   ].join(" · ");
 };

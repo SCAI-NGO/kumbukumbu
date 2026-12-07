@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A ```python block of the note shown, in Read mode (preview spec §3.1): the bar, the code, and the output of its runs.
+import { useTranslation } from "react-i18next";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { timeText } from "../components/Sheet";
@@ -34,7 +35,7 @@ function useHighlighted(code: string): ReactNode {
   return useMemo(() => (highlight ? highlight(code).map((p, i) => (p.classes ? <span key={i} className={p.classes}>{p.text}</span> : p.text)) : code), [highlight, code]);
 }
 
-const codeClass = "overflow-x-auto bg-surface px-3.5 py-3 font-mono text-[12.5px] leading-[1.6] text-text-body";
+const codeClass = "overflow-x-auto bg-surface px-3.5 py-3 font-mono text-[0.78125rem] leading-[1.6] text-text-body";
 
 /** "12 lines": the code's length, said on its folded line. */
 const linesText = (code: string) => {
@@ -67,6 +68,7 @@ export default function PythonBlock({
   /** Keeps the output of the run that ended at `ran` in the note; says in a sentence how it came out. */
   onKeep?(items: OutputItem[], ran: Date | undefined): Promise<string | void> | void;
 }) {
+  const { t } = useTranslation();
   const unavailable = useUnavailable();
   const output = useOutput();
   const nq = useNoteQuery();
@@ -104,7 +106,7 @@ export default function PythonBlock({
     try {
       said = (await onKeep?.(output.items, ran)) || "";
     } catch {
-      said = "Couldn't keep the output. Try again.";
+      said = t("python.block.keepFailed");
     }
     if (keeping.current === mine) setKept({ said, busy: false });
   };
@@ -116,7 +118,7 @@ export default function PythonBlock({
   );
   return (
     <section
-      aria-label={`Python block ${number}`}
+      aria-label={t("python.block.label", { number })}
       data-python-block={number}
       className={`overflow-hidden border border-line bg-surface ${keptBelow ? "mt-3 rounded-t-[10px]" : "my-3 rounded-[10px]"}`}
     >
@@ -130,10 +132,10 @@ export default function PythonBlock({
         aria-expanded={open}
         aria-controls={codeId}
         onClick={() => setOpen(!open)}
-        className={`flex min-h-9 w-full items-center gap-1.5 px-2.5 text-left text-[13px] text-muted hover:text-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${open ? "border-b border-line" : ""}`}
+        className={`flex min-h-9 w-full items-center gap-1.5 px-2.5 text-left text-[0.8125rem] text-muted hover:text-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${open ? "border-b border-line" : ""}`}
       >
         <ChevronRight size={15} aria-hidden className={`flex-none transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`} />
-        <span className="font-medium text-text-body">Code</span>
+        <span className="font-medium text-text-body">{t("python.block.code")}</span>
         <span>{linesText(code)}</span>
       </button>
       {pre}
@@ -149,14 +151,14 @@ export default function PythonBlock({
                   onClick={() => void keep()}
                   className="min-h-8 rounded-[6px] border border-line bg-surface-2 px-2.5 text-sm font-medium text-text focus-visible:outline-2 focus-visible:outline-accent"
                 >
-                  Keep output
+                  {t("python.block.keep")}
                 </button>
               )}
               <button type="button" onClick={clear} className="min-h-8 rounded-[6px] px-2.5 text-sm text-text-body focus-visible:outline-2 focus-visible:outline-accent">
-                Clear
+                {t("python.block.clear")}
               </button>
-              {ran && <p className="self-center px-1 text-[13px] text-muted">{`Ran ${timeText(ran.toISOString())}`}</p>}
-              {kept?.said && <p className="self-center px-1 text-[13px] text-muted">{kept.said}</p>}
+              {ran && <p className="self-center px-1 text-[0.8125rem] text-muted">{t("python.block.ran", { time: timeText(ran.toISOString()) })}</p>}
+              {kept?.said && <p className="self-center px-1 text-[0.8125rem] text-muted">{kept.said}</p>}
             </div>
           )}
         </div>

@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { inVault, titleOf } from "../api/paths";
 import { field } from "../note/blocks/csv";
+import { formatLocale, i18n } from "../i18n/i18n";
 import type { Cell, QueryRun } from "./contract";
 
-const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
-const MS_UNITS: [string, number][] = [
+type Unit = "month" | "day" | "hour" | "minute" | "second" | "millisecond";
+// The words of a run's counts and durations, in the interface's language: these are called while rendering.
+const plural = (n: number, unit: Unit | "rows" | "groups") => i18n.t(`queries.format.${unit}`, { count: n, n: n.toLocaleString(formatLocale()) });
+const MS_UNITS: [Unit, number][] = [
   ["day", 86_400_000],
   ["hour", 3_600_000],
   ["minute", 60_000],
@@ -19,7 +22,7 @@ const MS_UNITS: [string, number][] = [
 export function durationWords(d: { months: number; days: number; ms: number }): string {
   const sign = d.months < 0 || d.days < 0 || d.ms < 0 ? "−" : "";
   let rest = Math.round(Math.abs(d.ms));
-  const amounts: [string, number][] = [["month", Math.abs(d.months)], ["day", Math.abs(d.days)]];
+  const amounts: [Unit, number][] = [["month", Math.abs(d.months)], ["day", Math.abs(d.days)]];
   for (const [unit, size] of MS_UNITS) {
     const n = Math.floor(rest / size);
     rest -= n * size;
@@ -27,7 +30,7 @@ export function durationWords(d: { months: number; days: number; ms: number }): 
     else amounts.push([unit, n]);
   }
   const first = amounts.findIndex(([, n]) => n > 0);
-  if (first < 0) return "0 seconds";
+  if (first < 0) return plural(0, "second");
   const shown = amounts.slice(first, first + 2).filter(([, n]) => n > 0);
   return sign + shown.map(([unit, n]) => plural(n, unit)).join(" ");
 }
@@ -81,7 +84,7 @@ export function cellText(cell: Cell, locale?: string): string {
     case "file":
       return titleOf(cell.path);
     case "error":
-      return `Error: ${cell.message}`;
+      return i18n.t("queries.format.error", { message: cell.message });
   }
 }
 
@@ -107,8 +110,9 @@ export function rawText(cell: Cell): string {
 
 /** "12 rows", "10 of 12", "11 rows · 5 groups" (F1); `shown` where the screen cuts what the run gave. */
 export function countText(run: Pick<QueryRun, "rows" | "total" | "groups">, shown = run.rows.length): string {
-  const rows = shown < run.total ? `${shown} of ${run.total}` : plural(run.total, "row");
-  return run.groups ? `${rows} · ${plural(run.groups.length, "group")}` : rows;
+  const n = (x: number) => x.toLocaleString(formatLocale());
+  const rows = shown < run.total ? i18n.t("queries.format.shownOf", { shown: n(shown), total: n(run.total) }) : plural(run.total, "rows");
+  return run.groups ? `${rows} · ${plural(run.groups.length, "groups")}` : rows;
 }
 
 /** Copy as CSV: the columns as written, raw values, CRLF lines as RFC 4180 has them; a cell or column name a spreadsheet

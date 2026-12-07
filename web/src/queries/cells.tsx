@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { TriangleAlert } from "lucide-react";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { isAttachment, titleOf, viewUrl } from "../api/paths";
 import { useNoteHref } from "../shell/openInPane";
@@ -40,6 +41,7 @@ export const alignsEnd = (cell: Cell) => cell.t === "number" || cell.t === "dura
  * that opens its message in a row under it (F3), named by the message, so a screen reader hears it without opening.
  */
 export function CellView(props: { cell: Cell; errorOpen?: boolean; onToggleError?: () => void }) {
+  const { t } = useTranslation();
   const { cell } = props;
   switch (cell.t) {
     case "null":
@@ -50,7 +52,7 @@ export function CellView(props: { cell: Cell; errorOpen?: boolean; onToggleError
       return <code className="font-mono text-[0.9em]">{cell.v}</code>;
     case "checkbox":
       return (
-        <span role="img" aria-label={cell.v ? "Yes" : "No"} className={cell.v ? "text-success" : "text-dim"}>
+        <span role="img" aria-label={cell.v ? t("common.yes") : t("common.no")} className={cell.v ? "text-success" : "text-dim"}>
           {cell.v ? "✓" : "–"}
         </span>
       );
@@ -73,12 +75,12 @@ export function CellView(props: { cell: Cell; errorOpen?: boolean; onToggleError
         <button
           type="button"
           aria-expanded={props.errorOpen ?? false}
-          aria-label={`Error: ${cell.message}`}
+          aria-label={t("queries.format.error", { message: cell.message })}
           onClick={props.onToggleError}
           className="inline-flex min-h-8 items-center gap-1 rounded-[6px] text-warning focus-visible:outline-2 focus-visible:outline-accent"
         >
           <TriangleAlert size={14} aria-hidden />
-          Error
+          {t("queries.cells.error")}
         </button>
       );
   }
@@ -95,20 +97,21 @@ function DateCell({ v, time }: { v: string; time: boolean }) {
 }
 
 function ListCell({ items }: { items: readonly Cell[] }) {
+  const { t } = useTranslation();
   if (items.length === 0) return null;
   const shown = items.slice(0, LIST_CHIPS);
   const more = items.length - shown.length;
   return (
     <span className="inline-flex flex-wrap gap-1" title={more > 0 ? items.map((c) => cellText(c)).join(", ") : undefined}>
       {shown.map((c, i) => (
-        <span key={i} className="rounded-[4px] bg-surface-2 px-1.5 py-0.5 text-[12px] text-text-body">
+        <span key={i} className="rounded-[4px] bg-surface-2 px-1.5 py-0.5 text-[0.75rem] text-text-body">
           {c.t === "link" || c.t === "file" ? <CellView cell={c} /> : cellText(c)}
         </span>
       ))}
       {more > 0 && (
-        <span className="px-1 py-0.5 text-[12px] text-muted">
+        <span className="px-1 py-0.5 text-[0.75rem] text-muted">
           +{more}
-          <span className="sr-only"> more: {items.slice(LIST_CHIPS).map((c) => cellText(c)).join(", ")}</span>
+          <span className="sr-only">{t("queries.cells.more", { items: items.slice(LIST_CHIPS).map((c) => cellText(c)).join(", ") })}</span>
         </span>
       )}
     </span>
@@ -117,12 +120,13 @@ function ListCell({ items }: { items: readonly Cell[] }) {
 
 /** An object as `{…}`, its keys and values on a tap (F2). */
 function ObjectCell({ cell }: { cell: Extract<Cell, { t: "object" }> }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   return (
     <button
       type="button"
       aria-expanded={open}
-      aria-label={open ? undefined : `Object, ${cell.v.length} ${cell.v.length === 1 ? "key" : "keys"}`}
+      aria-label={open ? undefined : t("queries.cells.object", { count: cell.v.length, n: cell.v.length })}
       onClick={() => setOpen((o) => !o)}
       className="rounded-[4px] text-left font-mono text-[0.9em] text-text-body focus-visible:outline-2 focus-visible:outline-accent"
     >

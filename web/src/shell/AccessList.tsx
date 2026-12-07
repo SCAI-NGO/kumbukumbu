@@ -2,6 +2,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useId, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { agentAccess } from "../api/paths";
@@ -12,37 +13,38 @@ import ListView from "../components/list/ListView";
 import { PasswordField } from "../components/PasswordField";
 import { timeText } from "../components/Sheet";
 import { useDialog } from "../hooks/useDialog";
+import { formatLocale, i18n } from "../i18n/i18n";
 import { maintainSentence } from "../routes/rights";
 import { useSession } from "../state/session";
 import ShareDialog from "./ShareDialog";
 
-/** Write implies read (UX package spec §0.10). */
-const roleLabels: Record<Role, string> = { read: "Read", write: "Write", maintain: "Maintain" };
-const kindNames: Record<string, [string, string]> = { key: ["API key", "API keys"], connection: ["app", "apps"], share: ["WebDAV share", "WebDAV shares"] };
+/** Write implies read (UX package spec §0.10). Each named `shell.share.role.<role>`. */
+const roleLabel = (role: string) => ((["read", "write", "maintain"] as const).includes(role as Role) ? i18n.t(`shell.share.role.${role as Role}`) : role);
+const kinds = ["key", "connection", "share"] as const;
 
-const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
-const plural = (n: number, [one, many]: [string, string]) => `${n} ${n === 1 ? one : many}`;
+const day = (at: string) => new Intl.DateTimeFormat(formatLocale(), { day: "numeric", month: "short" }).format(new Date(at));
+const counted = (n: number, what: "people" | "key" | "connection" | "share") => i18n.t(`shell.access.count.${what}`, { count: n, n: n.toLocaleString(formatLocale()) });
 /** "2 API keys and 1 app": what a member connected to this vault, by kind. */
 function connected(member: MemberAccess): string {
   const counts = new Map<string, number>();
   for (const c of member.credentials) counts.set(c.kind, (counts.get(c.kind) ?? 0) + 1);
-  const parts = [...counts].map(([kind, n]) => plural(n, kindNames[kind] ?? [kind, kind]));
-  return parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+  const parts = [...counts].map(([kind, n]) => ((kinds as readonly string[]).includes(kind) ? counted(n, kind as (typeof kinds)[number]) : `${n} ${kind}`));
+  return new Intl.ListFormat(formatLocale(), { type: "conjunction" }).format(parts);
 }
 /** "expires in 7 days", "expires today", or that it has expired. */
 function expiry(at: string | null | undefined): string | null {
   if (!at) return null;
   const days = Math.ceil((new Date(at).getTime() - Date.now()) / 86_400_000);
-  if (days < 0) return "expired";
-  return days === 0 ? "expires today" : `expires in ${days === 1 ? "1 day" : `${days} days`}`;
+  if (days < 0) return i18n.t("shell.access.expired");
+  return days === 0 ? i18n.t("shell.access.expiresToday") : i18n.t("shell.access.expiresIn", { count: days, n: days.toLocaleString(formatLocale()) });
 }
 
 /** The concept's sentence for the offer of a re-encryption (collab concept §10.5). */
 function ReencryptWhy({ id, who }: { id: string; who: string }) {
+  const { t } = useTranslation();
   return (
     <p id={id} className="text-sm text-text-body">
-      Only needed if {who} could get hold of an old backup of this server. It doesn't help if {who} can also change this server's database. Everyone's app
-      connections and keys for this vault stop working and need to be set up again.
+      {t("shell.access.reencryptWhy", { who })}
     </p>
   );
 }
@@ -52,20 +54,21 @@ function ReencryptWhy({ id, who }: { id: string; who: string }) {
  * design §6.4), and nothing runs unless she asks for it.
  */
 function Departures({ vault, left, onDone }: { vault: string; left: Departure[]; onDone(message: string): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const [asking, setAsking] = useState(false);
   const [password, setPassword] = useState("");
   const rekey = useRekeyVault(vault, password);
-  const who = left.map((d) => d.label).join(" or ");
+  const who = new Intl.ListFormat(formatLocale(), { type: "disjunction" }).format(left.map((d) => d.label));
   return (
     <section aria-labelledby={`${id}-title`} className="flex flex-col gap-2 rounded-[12px] border border-line bg-surface-2 p-3">
       <h3 id={`${id}-title`} className="font-medium break-words text-text">
-        {left.map((d) => `${d.label} left ${vault} ${timeText(d.leftAt)}.`).join(" ")}
+        {left.map((d) => t("shell.access.left", { name: d.label, vault, when: timeText(d.leftAt) })).join(" ")}
       </h3>
       <ReencryptWhy id={`${id}-why`} who={who} />
       {!asking ? (
         <button type="button" onClick={() => setAsking(true)} aria-describedby={`${id}-why`} className={`${secondaryButtonClass} self-start`}>
-          Re-encrypt {vault}…
+          {t("shell.access.reencrypt", { vault })}
         </button>
       ) : (
         <form
@@ -76,21 +79,21 @@ function Departures({ vault, left, onDone }: { vault: string; left: Departure[];
               rekey.mutate(undefined, {
                 onSuccess: (view) => {
                   setPassword("");
-                  onDone(`${vault} is re-encrypted.${withdrawnSentence(view)}`);
+                  onDone(`${t("shell.access.reencrypted", { vault })}${withdrawnSentence(view)}`);
                 },
               });
           }}
           className="flex flex-col gap-2"
         >
-          <PasswordField label="Your password" value={password} onChange={setPassword} autoComplete="current-password" />
-          {rekey.isPending && <p className="text-muted">Re-encrypting; this can take a while for a large vault.</p>}
+          <PasswordField label={t("shell.deleteVault.password")} value={password} onChange={setPassword} autoComplete="current-password" />
+          {rekey.isPending && <p className="text-muted">{t("shell.access.reencrypting")}</p>}
           {rekey.isError && <FormError>{errorText(rekey.error)}</FormError>}
           <div className="flex gap-2">
             <button type="button" onClick={() => setAsking(false)} disabled={rekey.isPending} className={secondaryButtonClass}>
-              Cancel
+              {t("common.cancel")}
             </button>
             <button type="submit" disabled={!password || rekey.isPending} className={primaryButtonClass}>
-              Re-encrypt vault
+              {t("shell.access.reencryptVault")}
             </button>
           </div>
         </form>
@@ -101,6 +104,7 @@ function Departures({ vault, left, onDone }: { vault: string; left: Departure[];
 
 /** Raising to maintain asks for the password each time, window open or not; cancelled, the role stays as it was. */
 function MaintainDialog({ vault, member, onClose }: { vault: string; member: MemberAccess; onClose(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLFormElement>(onClose);
   // Read through the closure, not passed as the mutation's variables, which the mutation cache would keep.
@@ -121,17 +125,17 @@ function MaintainDialog({ vault, member, onClose }: { vault: string; member: Mem
         className="flex w-full max-w-sm flex-col gap-4 rounded-[14px] border border-line bg-surface-2 p-5"
       >
         <h2 id={`${id}-title`} className="text-lg font-bold break-words text-text">
-          Let {member.label} maintain {vault}?
+          {t("shell.access.maintainTitle", { name: member.label, vault })}
         </h2>
         <p className="text-warning">{maintainSentence}</p>
-        <PasswordField label="Your password" value={password} onChange={setPassword} autoComplete="current-password" />
+        <PasswordField label={t("shell.deleteVault.password")} value={password} onChange={setPassword} autoComplete="current-password" />
         {raise.isError && <FormError>{errorText(raise.error)}</FormError>}
         <div className="flex gap-3">
           <button type="button" onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button type="submit" disabled={raise.isPending || !password} className={`${primaryButtonClass} flex-1`}>
-            Raise to maintain
+            {t("shell.access.raise")}
           </button>
         </div>
       </form>
@@ -145,6 +149,7 @@ function MaintainDialog({ vault, member, onClose }: { vault: string; member: Mem
  * username, highlighted at the top of Share (UX package spec §6), with Let in and Decline.
  */
 function Waiting({ vault, member }: { vault: string; member: MemberAccess }) {
+  const { t } = useTranslation();
   const membership = useMembership(vault, member.id, true);
   const change = useMembershipChange(vault);
   const redeemer = membership.data?.redeemer;
@@ -153,15 +158,13 @@ function Waiting({ vault, member }: { vault: string; member: MemberAccess }) {
       <div className="flex flex-wrap items-center gap-2">
         <p className="min-w-0 flex-1 break-words text-text">
           {redeemer ? (
-            <>
-              <span className="font-mono">{redeemer.username}</span> ({redeemer.name}) opened your link “{member.label}”
-            </>
+            <Trans i18nKey="shell.access.opened" values={{ username: redeemer.username, name: redeemer.name, link: member.label }} components={{ user: <span className="font-mono" /> }} />
           ) : (
-            <>Someone opened your link “{member.label}”</>
+            <>{t("shell.access.someoneOpened", { link: member.label })}</>
           )}
         </p>
         <button type="button" onClick={() => change.mutate({ kind: "decline", id: member.id })} disabled={change.isPending} className={secondaryButtonClass}>
-          Decline
+          {t("shell.access.decline")}
         </button>
         <button
           type="button"
@@ -169,10 +172,10 @@ function Waiting({ vault, member }: { vault: string; member: MemberAccess }) {
           disabled={!redeemer || change.isPending}
           className={`${primaryButtonClass} w-auto`}
         >
-          Let in
+          {t("shell.access.letIn")}
         </button>
       </div>
-      <p className="text-sm text-muted">Wants {roleLabels[member.role as Role] ?? member.role} access · waiting for your OK</p>
+      <p className="text-sm text-muted">{t("shell.access.wants", { role: roleLabel(member.role) })}</p>
       {(membership.isError || change.isError) && <FormError>{errorText(membership.error ?? change.error)}</FormError>}
     </li>
   );
@@ -180,13 +183,14 @@ function Waiting({ vault, member }: { vault: string; member: MemberAccess }) {
 
 /** A member's role, applied as it is chosen; raising to maintain asks for the password first. */
 function RoleSelect({ vault, member }: { vault: string; member: MemberAccess }) {
+  const { t } = useTranslation();
   const change = useMembershipChange(vault);
   const [raising, setRaising] = useState(false);
   const role = member.role as Role;
   return (
     <>
       <select
-        aria-label={`Role of ${member.label}`}
+        aria-label={t("shell.access.roleOf", { name: member.label })}
         value={role}
         disabled={change.isPending}
         onChange={(e) => {
@@ -199,7 +203,7 @@ function RoleSelect({ vault, member }: { vault: string; member: MemberAccess }) 
       >
         {roles.map((r) => (
           <option key={r} value={r}>
-            {roleLabels[r]}
+            {roleLabel(r)}
           </option>
         ))}
       </select>
@@ -216,6 +220,7 @@ function RoleSelect({ vault, member }: { vault: string; member: MemberAccess }) 
  * apply right away, ✕ closes.
  */
 export default function AccessList({ vault, onClose }: { vault: string; onClose(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLDivElement>(onClose);
   const access = useVaultAccess(vault, true);
@@ -232,16 +237,16 @@ export default function AccessList({ vault, onClose }: { vault: string; onClose(
         className="k-sheet flex max-h-full w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-t-[16px] border border-line bg-surface p-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:rounded-[16px]"
       >
         <header className="flex items-start gap-3">
-          <h2 id={`${id}-title`} className="min-w-0 flex-1 text-[22px] font-bold break-words text-text">
-            Share {vault}
+          <h2 id={`${id}-title`} className="min-w-0 flex-1 text-[1.375rem] font-bold break-words text-text">
+            {t("shell.access.title", { vault })}
           </h2>
           {access.data && (
-            <span className="pt-2 text-[14px] text-muted">
-              {plural(people, ["person", "people"])}
-              {pending > 0 && ` · ${pending} pending`}
+            <span className="pt-2 text-[0.875rem] text-muted">
+              {counted(people, "people")}
+              {pending > 0 && ` · ${t("shell.access.pendingCount", { n: pending.toLocaleString(formatLocale()) })}`}
             </span>
           )}
-          <button type="button" aria-label="Close" onClick={onClose} className="flex size-11 flex-none items-center justify-center rounded-[8px] text-muted hover:bg-surface-2 hover:text-text focus-visible:outline-2 focus-visible:outline-accent">
+          <button type="button" aria-label={t("common.close")} onClick={onClose} className="flex size-11 flex-none items-center justify-center rounded-[8px] text-muted hover:bg-surface-2 hover:text-text focus-visible:outline-2 focus-visible:outline-accent">
             <X size={20} aria-hidden />
           </button>
         </header>
@@ -256,6 +261,7 @@ export default function AccessList({ vault, onClose }: { vault: string; onClose(
  * top, whoever waits for her OK, the people, the open links, and who left. `onLeave` runs as a link leads elsewhere.
  */
 export function SharePanel({ vault, onLeave }: { vault: string; onLeave?(): void }) {
+  const { t } = useTranslation();
   const access = useVaultAccess(vault, true);
   const queryClient = useQueryClient();
   const change = useMembershipChange(vault);
@@ -275,28 +281,25 @@ export function SharePanel({ vault, onLeave }: { vault: string; onLeave?(): void
       { kind: "revoke", id: m.id },
       {
         onSuccess: () => {
-          setDone(`${m.label}'s access is revoked.`);
+          setDone(t("shell.access.revoked", { name: m.label }));
           setRemoved((r) => [...r, { label: m.label, leftAt: new Date().toISOString() }]);
         },
       },
     );
 
   const items: DataItem[] = [
-    { id: "owner", icon: { avatar: me ?? "?" }, title: `${me ?? "You"} (you)`, meta: "Created this vault", badge: <span className="flex-none px-2 text-[14px] text-muted">Owner</span> },
+    { id: "owner", icon: { avatar: me ?? "?" }, title: t("shell.access.you", { name: me ?? t("shell.access.youName") }), meta: t("shell.access.created"), badge: <span className="flex-none px-2 text-[0.875rem] text-muted">{t("shell.member.level.owner")}</span> },
     ...members.map(
       (m): DataItem => ({
         id: m.id,
         icon: { avatar: m.label },
         title: m.label,
-        meta: [m.acceptedAt ? `Member since ${day.format(new Date(m.acceptedAt))}` : "Member", connected(m)].filter(Boolean).join(" · "),
+        meta: [m.acceptedAt ? t("shell.access.memberSince", { day: day(m.acceptedAt) }) : t("shell.access.member"), connected(m)].filter(Boolean).join(" · "),
         badge: <RoleSelect vault={vault} member={m} />,
         removal: {
-          label: `Remove ${m.label}`,
-          question: `Remove ${m.label} from ${vault}?`,
-          consequence:
-            m.credentials.length > 0
-              ? `Their access ends now, and their ${connected(m)} for this vault stop working.`
-              : "Their access ends now. Their notes stay in the vault.",
+          label: t("shell.access.remove", { name: m.label }),
+          question: t("shell.access.removeQuestion", { name: m.label, vault }),
+          consequence: m.credentials.length > 0 ? t("shell.access.removeWith", { connected: connected(m) }) : t("shell.access.removeNothing"),
           run: () => remove(m),
         },
       }),
@@ -305,14 +308,14 @@ export function SharePanel({ vault, onLeave }: { vault: string; onLeave?(): void
       (m): DataItem => ({
         id: m.id,
         icon: { avatar: m.label },
-        title: `Link “${m.label}”`,
-        meta: [roleLabels[m.role as Role] ?? m.role, "not opened yet", expiry(m.expiresAt)].filter(Boolean).join(" · "),
-        group: "Pending",
+        title: t("shell.access.linkTitle", { name: m.label }),
+        meta: [roleLabel(m.role), t("shell.access.notOpened"), expiry(m.expiresAt)].filter(Boolean).join(" · "),
+        group: t("shell.access.pending"),
         badge: (
           <button
             type="button"
-            aria-label={`Withdraw the link for ${m.label}`}
-            title="Withdraw link"
+            aria-label={t("shell.access.withdrawFor", { name: m.label })}
+            title={t("shell.access.withdraw")}
             disabled={change.isPending}
             onClick={() => change.mutate({ kind: "withdraw", id: m.id })}
             className="flex size-11 flex-none items-center justify-center rounded-[8px] text-muted hover:bg-surface-2 hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
@@ -327,12 +330,12 @@ export function SharePanel({ vault, onLeave }: { vault: string; onLeave?(): void
   return (
     <>
       <div className="flex flex-wrap items-center gap-3 border-b border-line pb-4">
-        <p className="min-w-0 flex-1 text-text-body">Invite someone with a link that expires.</p>
+        <p className="min-w-0 flex-1 text-text-body">{t("shell.access.invite")}</p>
         <button type="button" onClick={() => setInviting(true)} data-autofocus className={`${primaryButtonClass} w-auto`}>
-          Create invite link…
+          {t("shell.access.createLink")}
         </button>
       </div>
-      {access.isPending && <p className="text-muted">Looking up who has access…</p>}
+      {access.isPending && <p className="text-muted">{t("shell.access.loading")}</p>}
       {access.isError && <FormError>{errorText(access.error)}</FormError>}
       {done && (
         <p role="status" className="text-text-body">
@@ -340,19 +343,19 @@ export function SharePanel({ vault, onLeave }: { vault: string; onLeave?(): void
         </p>
       )}
       {waiting.length > 0 && (
-        <ul aria-label="Waiting for your OK" className="flex flex-col gap-2">
+        <ul aria-label={t("shell.access.waiting")} className="flex flex-col gap-2">
           {waiting.map((m) => (
             <Waiting key={m.id} vault={vault} member={m} />
           ))}
         </ul>
       )}
-      {access.data && <ListView title="People" things="people" items={items} empty="" searchFrom={9} />}
+      {access.data && <ListView title={t("shell.access.people")} things={t("shell.access.things")} items={items} empty="" searchFrom={9} />}
       {change.isError && <FormError>{errorText(change.error)}</FormError>}
       {left.length > 0 && <Departures vault={vault} left={left} onDone={(text) => (setRemoved([]), setDone(text))} />}
       <p className="border-t border-line pt-3 text-sm text-muted">
-        Changes apply right away. Agents connect via{" "}
+        {t("shell.access.changesApply")}{" "}
         <Link {...agentAccess(vault)} onClick={onLeave} className="text-accent-text underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent">
-          Agent access…
+          {t("commands.vault.agent-access")}
         </Link>
       </p>
       {inviting && (

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { useVaults } from "../api/notes";
@@ -21,6 +22,7 @@ const TYPING_MS = 250;
  * file in the lightbox, either in the window's place.
  */
 export default function ChangesTab() {
+  const { t } = useTranslation();
   const vault = useParams().vault!;
   const vaults = useVaults();
   const [typed, setTyped] = useState("");
@@ -36,13 +38,13 @@ export default function ChangesTab() {
   const navigate = useNavigate();
   const noteHref = useNoteHref();
   const rows = vaults.data ? (recent.data?.items ?? []).filter((i) => i.vault === vault) : [];
-  const items = changeItems(rows, { href: noteHref, go: (to, state) => void navigate(to, { replace: true, state }), vaultChip: false });
+  const items = changeItems(rows, { href: noteHref, go: (to, state) => void navigate(to, { replace: true, state }), vaultChip: false, t });
   return (
     <div className="flex flex-col gap-3">
       <FlagFilterRow flag={flag} onFlag={setFlag} />
       {recent.isError && <FormError>{errorText(recent.error)}</FormError>}
-      {recent.isPending && <p className="text-sm text-muted">Loading …</p>}
-      {recent.data && <ListView title="Changes" things="changes" items={items} empty="Nothing changed here lately." search={{ value: typed, onChange: setTyped }} />}
+      {recent.isPending && <p className="text-sm text-muted">{t("history.changes.loading")}</p>}
+      {recent.data && <ListView title={t("history.tabs.changes")} things={t("history.changes.things")} items={items} empty={t("history.changes.empty")} search={{ value: typed, onChange: setTyped }} />}
     </div>
   );
 }

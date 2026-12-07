@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { useTranslation } from "react-i18next";
 import { historyUrl } from "../api/paths";
 import {
   ArrowDownAZ,
@@ -26,6 +27,7 @@ import { entry } from "../commands/registry";
 import { Menu, type MenuItem } from "../components/Menu";
 import type { FlagName } from "../flags/api";
 import FlagChips from "../flags/FlagChips";
+import { i18n } from "../i18n/i18n";
 import { NEEDS_CONNECTION, useOffline } from "../offline/mode";
 import { useEditor } from "../state/editor";
 import { cut, type Tool } from "./toolbarCut";
@@ -44,9 +46,9 @@ const orderIcons: Record<TreeOrder, LucideIcon> = {
   created: CalendarArrowDown,
   "created-asc": CalendarArrowUp,
 };
-const orderLabel = (order: TreeOrder) => treeOrders.find((o) => o.order === order)!.label;
+const orderLabel = (order: TreeOrder) => i18n.t(`shell.treeOrder.${order}`);
 /** What Sort ▾ is called: the order shown. */
-export const sortLabel = (order: TreeOrder) => `Sort: ${orderLabel(order)}`;
+export const sortLabel = (order: TreeOrder) => i18n.t("shell.treeTools.sortBy", { order: orderLabel(order) });
 
 const target = "flex min-h-12 items-center rounded-[8px] focus-visible:outline-2 focus-visible:outline-accent";
 const iconTarget = `${target} relative size-12 flex-none justify-center text-muted disabled:opacity-40 aria-disabled:opacity-40`;
@@ -99,6 +101,7 @@ export default function TreeTools({
   /** The search found nothing. */
   nothing: boolean;
 }) {
+  const { t } = useTranslation();
   // Offline, the tools that need a connection stay, dimmed, with the reason as their title (offline mode design §3a).
   const offline = useOffline();
   const reach = (title: string) => (offline ? { disabled: true, title: NEEDS_CONNECTION } : { title });
@@ -158,11 +161,11 @@ export default function TreeTools({
     ];
     const { shown, inMenu } = cut(room.width, tools, room.newNote);
     const orderItems: MenuItem[] = treeOrders.map((o) => ({
-      label: `${o.label}${o.order === order ? " ✓" : ""}`,
-      icon: orderIcons[o.order],
-      onSelect: () => onOrder(o.order),
+      label: `${orderLabel(o)}${o === order ? " ✓" : ""}`,
+      icon: orderIcons[o],
+      onSelect: () => onOrder(o),
     }));
-    const revealLabel = onReveal ? "Show current note" : "Show current note (none is open here)";
+    const revealLabel = t(onReveal ? "commands.tree.reveal" : "shell.treeTools.revealNone");
     // In the toolbar's order, the tree's block, then the views' (spec §3); dividers come between the blocks.
     const moved: MenuItem[] = inMenu.flatMap((t): MenuItem[] => {
       if (t === "newFolder") return [entry("folder.new-folder", onNewFolder, { group: "tree", needsConnection: true })];
@@ -177,14 +180,14 @@ export default function TreeTools({
     const targets: Record<Tool, ReactNode> = {
       newNote: (
         <button ref={newNote} type="button" onClick={onNewNote} className={`${target} flex-none`}>
-          <span className="flex h-9 items-center gap-1 rounded-[8px] bg-accent pr-3 pl-2.5 text-[14px] font-medium whitespace-nowrap text-on-accent">
+          <span className="flex h-9 items-center gap-1 rounded-[8px] bg-accent pr-3 pl-2.5 text-[0.875rem] font-medium whitespace-nowrap text-on-accent">
             <Plus size={16} aria-hidden />
-            New note
+            {t("shell.treeTools.newNote")}
           </span>
         </button>
       ),
       newFolder: (
-        <button type="button" aria-label="New folder" {...reach("New folder")} onClick={onNewFolder} className={iconTarget}>
+        <button type="button" aria-label={t("shell.treeTools.newFolder")} {...reach(t("shell.treeTools.newFolder"))} onClick={onNewFolder} className={iconTarget}>
           <FolderPlus size={20} aria-hidden />
         </button>
       ),
@@ -194,17 +197,17 @@ export default function TreeTools({
         </Menu>
       ),
       reveal: (
-        <button type="button" aria-label="Show current note" title={revealLabel} disabled={!onReveal} onClick={() => onReveal?.()} className={iconTarget}>
+        <button type="button" aria-label={t("commands.tree.reveal")} title={revealLabel} disabled={!onReveal} onClick={() => onReveal?.()} className={iconTarget}>
           <LocateFixed size={20} aria-hidden />
         </button>
       ),
       collapse: (
-        <button type="button" aria-label="Collapse all" title="Collapse all" onClick={onCollapse} className={iconTarget}>
+        <button type="button" aria-label={t("commands.tree.collapse")} title={t("commands.tree.collapse")} onClick={onCollapse} className={iconTarget}>
           <ChevronsDownUp size={20} aria-hidden />
         </button>
       ),
       find: (
-        <button ref={opener} type="button" aria-label="Find in this vault" title="Find in this vault" onClick={findOpen} className={iconTarget}>
+        <button ref={opener} type="button" aria-label={t("shell.treeTools.find")} title={t("shell.treeTools.find")} onClick={findOpen} className={iconTarget}>
           <Search size={20} aria-hidden />
         </button>
       ),
@@ -212,8 +215,8 @@ export default function TreeTools({
       history: (
         <Link
           to={historyUrl(vault)}
-          aria-label="History"
-          title={offline ? NEEDS_CONNECTION : "History"}
+          aria-label={t("shell.treeTools.history")}
+          title={offline ? NEEDS_CONNECTION : t("shell.treeTools.history")}
           aria-disabled={offline || undefined}
           onClick={(e) => {
             // A link can't be disabled: offline it goes nowhere.
@@ -229,50 +232,50 @@ export default function TreeTools({
       ),
       menu: (
         <div className="ml-auto flex-none">
-          <Menu label={`Actions for ${vault}`} title={`Actions for ${vault}`} items={items} placement="below" className={iconTarget}>
+          <Menu label={t("shell.treeTools.actionsFor", { vault })} title={t("shell.treeTools.actionsFor", { vault })} items={items} placement="below" className={iconTarget}>
             <Ellipsis size={20} aria-hidden />
           </Menu>
         </div>
       ),
     };
     return (
-      <div ref={row} role="group" aria-label="Tools for this vault" className="flex flex-none items-center px-2 pb-2">
-        {shown.map((t) => (
-          <Fragment key={t}>{targets[t]}</Fragment>
+      <div ref={row} role="group" aria-label={t("shell.treeTools.tools")} className="flex flex-none items-center px-2 pb-2">
+        {shown.map((tool) => (
+          <Fragment key={tool}>{targets[tool]}</Fragment>
         ))}
       </div>
     );
   }
   return (
-    <div role="search" aria-label="Find in this vault" onKeyDown={onKeyDown} className="flex flex-none flex-col gap-1 px-3 pb-2">
+    <div role="search" aria-label={t("shell.treeTools.find")} onKeyDown={onKeyDown} className="flex flex-none flex-col gap-1 px-3 pb-2">
       <div className="flex items-center gap-1">
         <input
           type="search"
-          aria-label="Find by name"
+          aria-label={t("shell.treeTools.findByName")}
           autoFocus
           value={search.words}
           onChange={(e) => onSearch({ ...search, words: e.target.value })}
-          placeholder="Find by name"
+          placeholder={t("shell.treeTools.findByName")}
           autoComplete="off"
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
           enterKeyHint="search"
-          className="h-12 min-w-0 flex-1 rounded-full border border-line bg-bg px-4 text-[16px] text-text outline-none placeholder:text-muted focus:border-accent [&::-webkit-search-cancel-button]:hidden"
+          className="h-12 min-w-0 flex-1 rounded-full border border-line bg-bg px-4 text-[max(1rem,16px)] text-text outline-none placeholder:text-muted focus:border-accent [&::-webkit-search-cancel-button]:hidden"
         />
-        <button type="button" aria-label="Close the search" onClick={close} className={`${target} size-12 flex-none justify-center text-muted`}>
+        <button type="button" aria-label={t("shell.treeTools.closeSearch")} onClick={close} className={`${target} size-12 flex-none justify-center text-muted`}>
           <X size={20} aria-hidden />
         </button>
       </div>
       <FlagChips flag={search.flag} onFlag={(flag) => onSearch({ ...search, flag })} shown={flags} />
       {nothing && (
         <p role="status" className="px-2.5 pt-1 text-sm text-muted">
-          Nothing called that here.
+          {t("shell.treeTools.nothing")}
         </p>
       )}
-      <button type="button" onClick={searchContents} className={`${target} gap-2 px-2.5 text-left text-[15px] text-accent-text`}>
+      <button type="button" onClick={searchContents} className={`${target} gap-2 px-2.5 text-left text-[0.9375rem] text-accent-text`}>
         <TextSearch size={18} aria-hidden className="flex-none" />
-        Search the contents…
+        {t("shell.treeTools.searchContents")}
       </button>
     </div>
   );
@@ -282,36 +285,37 @@ export default function TreeTools({
  * Sort… in the vault menu (spec §3): the six orders open in place, the one shown ticked; a choice closes the menu.
  */
 function SortInMenu({ order, onOrder, close }: { order: TreeOrder; onOrder(order: TreeOrder): void; close(): void }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const row = "-mx-2 -my-1 flex min-h-12 w-[calc(100%+1rem)] items-center gap-2.5 rounded-[8px] px-3 text-left text-[15px] text-text hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent";
+  const row = "-mx-2 -my-1 flex min-h-12 w-[calc(100%+1rem)] items-center gap-2.5 rounded-[8px] px-3 text-left text-[0.9375rem] text-text hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent";
   const { icon: Icon, label } = entry("tree.sort", () => {});
   return (
     <>
       <button type="button" role="menuitem" aria-expanded={open} onClick={() => setOpen(!open)} className={row}>
         <Icon size={18} strokeWidth={1.8} aria-hidden className="text-muted" />
         {label}
-        <span className="ml-auto pl-4 text-[13px] text-muted">{orderLabel(order)}</span>
+        <span className="ml-auto pl-4 text-[0.8125rem] text-muted">{orderLabel(order)}</span>
         <ChevronRight size={16} aria-hidden className={`text-muted ${open ? "rotate-90" : ""}`} />
       </button>
       {open && (
-        <div role="group" aria-label="Sort" className="mt-1 flex flex-col">
+        <div role="group" aria-label={t("shell.treeTools.sort")} className="mt-1 flex flex-col">
           {treeOrders.map((o) => {
-            const OrderIcon = orderIcons[o.order];
+            const OrderIcon = orderIcons[o];
             return (
               <button
-                key={o.order}
+                key={o}
                 type="button"
                 role="menuitemradio"
-                aria-checked={o.order === order}
+                aria-checked={o === order}
                 onClick={() => {
                   close();
-                  onOrder(o.order);
+                  onOrder(o);
                 }}
                 className={`${row} pl-8`}
               >
                 <OrderIcon size={18} strokeWidth={1.8} aria-hidden className="text-muted" />
-                {o.label}
-                {o.order === order && <Check size={18} aria-hidden className="ml-auto text-accent-text" />}
+                {orderLabel(o)}
+                {o === order && <Check size={18} aria-hidden className="ml-auto text-accent-text" />}
               </button>
             );
           })}

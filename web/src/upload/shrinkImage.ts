@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { i18n } from "../i18n/i18n";
 
 /** What a shrunk image is encoded as: WebP where the browser can encode it, else JPEG. */
 export type ShrinkType = "image/webp" | "image/jpeg";
@@ -161,15 +162,15 @@ const megabytes = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
  */
 export async function shrinkImage(file: File, maxBytes: number, canvas: Canvas = browserCanvas, preferred?: ShrinkType): Promise<File> {
   const size = await headerSize(file);
-  if (!size || size[0] <= 0 || size[1] <= 0) throw new ShrinkError("can't be read as an image, so it can't be shrunk");
-  if (size[0] > MAX_SIDE || size[1] > MAX_SIDE) throw new ShrinkError("too large to shrink: at most 16,384 px on each side");
-  if (size[0] * size[1] > MAX_PIXELS) throw new ShrinkError("too large to shrink: at most 50 megapixels");
+  if (!size || size[0] <= 0 || size[1] <= 0) throw new ShrinkError(i18n.t("upload.shrink.unreadable"));
+  if (size[0] > MAX_SIDE || size[1] > MAX_SIDE) throw new ShrinkError(i18n.t("upload.shrink.tooManySides"));
+  if (size[0] * size[1] > MAX_PIXELS) throw new ShrinkError(i18n.t("upload.shrink.tooManyPixels"));
 
   let decoded: Decoded;
   try {
     decoded = await canvas.decode(file);
   } catch {
-    throw new ShrinkError("this browser can't open it to shrink it");
+    throw new ShrinkError(i18n.t("upload.shrink.cantOpen"));
   }
   try {
     const steps = [...QUALITIES.map((quality) => ({ scale: 1, quality })), ...Array.from({ length: MAX_ROUNDS }, (_, i) => ({ scale: SCALE ** (i + 1), quality: LOWEST }))];
@@ -182,11 +183,11 @@ export async function shrinkImage(file: File, maxBytes: number, canvas: Canvas =
       try {
         blob = await canvas.encode(decoded.image, width, height, type, quality);
       } catch {
-        throw new ShrinkError("this browser couldn't shrink it");
+        throw new ShrinkError(i18n.t("upload.shrink.couldntShrink"));
       }
       // A canvas that can't encode the type asked for gives PNG: JPEG, which every browser encodes, from the start.
       if (blob.type !== type) {
-        if (type === "image/jpeg") throw new ShrinkError("this browser couldn't shrink it");
+        if (type === "image/jpeg") throw new ShrinkError(i18n.t("upload.shrink.couldntShrink"));
         type = "image/jpeg";
         i = 0;
         continue;
@@ -194,7 +195,7 @@ export async function shrinkImage(file: File, maxBytes: number, canvas: Canvas =
       if (blob.size <= maxBytes) return new File([blob], shrunkName(file.name, type), { type, lastModified: file.lastModified });
       i++;
     }
-    throw new ShrinkError(`couldn't be shrunk to ${megabytes(maxBytes)}`);
+    throw new ShrinkError(i18n.t("upload.shrink.notSmallEnough", { size: megabytes(maxBytes) }));
   } finally {
     decoded.close();
   }

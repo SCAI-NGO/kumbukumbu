@@ -94,5 +94,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0077](0077-write-mode-keeps-formula-values-current.md) | Write mode keeps the table formulas' values current | Accepted |
 | [0078](0078-write-counts-sealed-under-the-vault-key.md) | Seal the write counts under the vault key, one document per vault | Accepted |
 | [0079](0079-keep-output-marker-names-the-run.md) | Keep output's end marker names the time of its run | Accepted |
+| [0082](0082-the-interface-speaks-several-languages.md) | The interface speaks several languages, English its source | Proposed |
+| [0083](0083-the-interface-zooms-by-its-root-size.md) | The interface zooms by its root's size, its sizes in rem | Proposed |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

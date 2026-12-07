@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { PDFDocumentProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { fetchFile } from "../api/notes";
 import type { FileAt } from "../api/paths";
@@ -39,6 +40,7 @@ export default function PdfPages({
   onStatus(status: PdfStatus): void;
   onSwipe(swipe: "next" | "previous"): void;
 }) {
+  const { t } = useTranslation();
   const { version, checkpoint } = at;
   const [pdf, setPdf] = useState<PDFDocumentProxy>();
   const [failure, setFailure] = useState<Failure>();
@@ -189,14 +191,14 @@ export default function PdfPages({
   if (failure) {
     return (
       <p role="alert" className="absolute inset-x-6 top-1/2 -translate-y-1/2 text-center text-[#d9d6cf]">
-        {failure === "unreadable" && notOnDevice(`/${vault}/${path}`) ? OPENS_ONLINE : failure === "unreadable" ? "This PDF can't be loaded. Check the connection and try again." : "This PDF can't be shown: it seems to be damaged."}
+        {failure === "unreadable" && notOnDevice(`/${vault}/${path}`) ? OPENS_ONLINE : t(failure === "unreadable" ? "attachments.pdf.unreadable" : "attachments.pdf.damaged")}
       </p>
     );
   }
 
   return (
     <div ref={scroller} onScroll={onScroll} data-testid="pdf-pages" className="absolute inset-0 overflow-auto overscroll-contain bg-[#1a1a1e]">
-      {!pdf && <p className="m-auto pt-32 text-center text-[#a09d96]">Loading the PDF …</p>}
+      {!pdf && <p className="m-auto pt-32 text-center text-[#a09d96]">{t("attachments.pdf.loading")}</p>}
       {pdf && (
         <div className="mx-auto flex flex-col items-center gap-3 px-3 pt-16 pb-24" style={{ width: `${zoom * 100}%`, maxWidth: `${zoom * 60}rem` }}>
           {Array.from({ length: pdf.numPages }, (_, i) => (
@@ -228,6 +230,7 @@ const PdfPage = memo(function PdfPage({
   zoom: number;
   onDestination(dest: unknown): void;
 }) {
+  const { t } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   // Near the screen (within a screen's height of it): only then does the page hold a drawn canvas.
@@ -291,7 +294,7 @@ const PdfPage = memo(function PdfPage({
 
   return (
     <div ref={box} data-page={number} className="relative w-full bg-white shadow-md" style={{ aspectRatio: `1 / ${shape}` }}>
-      <canvas ref={canvas} aria-label={`Page ${number}`} className="absolute inset-0 size-full" />
+      <canvas ref={canvas} aria-label={t("attachments.pdf.page", { n: number })} className="absolute inset-0 size-full" />
       {links.map((link, i) => {
         const style = { left: `${link.left * 100}%`, top: `${link.top * 100}%`, width: `${link.width * 100}%`, height: `${link.height * 100}%` };
         return link.url ? (
@@ -299,7 +302,7 @@ const PdfPage = memo(function PdfPage({
             <span className="sr-only">{link.url}</span>
           </a>
         ) : (
-          <button key={i} type="button" aria-label="Go to the place in this PDF" onClick={() => onDestination(link.dest)} className="absolute" style={style} />
+          <button key={i} type="button" aria-label={t("attachments.pdf.goTo")} onClick={() => onDestination(link.dest)} className="absolute" style={style} />
         );
       })}
     </div>

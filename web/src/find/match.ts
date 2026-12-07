@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Matches a find the way the server's replace does (src/Kumbu.Core/Notes/Replacer.cs), so the find bar and "replace in
 // all notes" agree: the same word rule and the same replacement syntax.
+import { i18n } from "../i18n/i18n";
 
 export type FindOptions = { regex: boolean; ignoreCase: boolean; word: boolean };
 export type Found = { start: number; end: number };
@@ -108,7 +109,7 @@ export function checkReplacement(replacement: string): string | null {
   for (let i = 0; i < replacement.length; i++) {
     if (replacement[i] !== "$") continue;
     const next = replacement[i + 1] ?? "";
-    if (next !== "" && "{`'_+".includes(next)) return `$${next} is not understood; write $<name> for a named group, $1 for a numbered one, $& for the whole match, $$ for a dollar sign`;
+    if (next !== "" && "{`'_+".includes(next)) return i18n.t("find.replacementNotUnderstood", { form: `$${next}` });
     if (next === "$") i++;
   }
   return null;

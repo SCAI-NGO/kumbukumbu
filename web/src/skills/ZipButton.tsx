@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
 import type { SkillView } from "../api/skills";
@@ -16,6 +17,7 @@ import { sourceOf } from "./TargetDialog";
  * (the server refuses it otherwise). Both are asked afresh, not from the caches; either unknown, it asks.
  */
 export default function ZipButton({ skill }: { skill: SkillView }) {
+  const { t } = useTranslation();
   const href = `/api/skills/zip?path=${encodeURIComponent(sourceOf(skill))}`;
   const queryClient = useQueryClient();
   const [asking, setAsking] = useState(false);
@@ -24,7 +26,7 @@ export default function ZipButton({ skill }: { skill: SkillView }) {
     return (
       // A plain link: the browser downloads it with the session cookie, under the name the server gives.
       <a href={href} download className={`${secondaryButtonClass} inline-flex items-center`}>
-        Download .zip
+        {t("skills.zip.button")}
       </a>
     );
   }
@@ -47,7 +49,7 @@ export default function ZipButton({ skill }: { skill: SkillView }) {
   return (
     <>
       <button type="button" disabled={asking} onClick={() => void start()} className={secondaryButtonClass}>
-        Download .zip
+        {t("skills.zip.button")}
       </button>
       {reason && <ZipDialog name={skill.name} href={href} reason={reason} onClose={() => setReason(null)} />}
     </>
@@ -55,18 +57,15 @@ export default function ZipButton({ skill }: { skill: SkillView }) {
 }
 
 function ZipDialog({ name, href, reason, onClose }: { name: string; href: string; reason: "setting" | "window"; onClose(): void }) {
+  const { t } = useTranslation();
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
     <ConfirmTyped
-      title={`Download ${name}?`}
-      text={
-        reason === "window"
-          ? "Its files come as one ZIP. It's a while since you last gave your password on this device, so it confirms the download."
-          : "Its files come as one ZIP. Your password confirms it; Settings can turn this question off."
-      }
-      action="Download"
+      title={t("skills.zip.title", { name })}
+      text={reason === "window" ? t("skills.zip.windowClosed") : t("skills.zip.setting")}
+      action={t("skills.zip.download")}
       pending={pending}
       error={error}
       password={password}

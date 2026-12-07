@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { i18n } from "../i18n/i18n";
 import { api, call, HttpError } from "./client";
 import { inVault, vaultOf } from "./paths";
 import type { components } from "./schema";
@@ -23,7 +24,7 @@ const inItsVault = (path: string) => inVault(path);
 /** The notes a publication would take changed since the list was shown (409): nothing went out; the list as it is now. */
 export class BundleChangedError extends Error {
   constructor(readonly preview: PublicationPreviewView) {
-    super("Something changed in the vault: check the list again.");
+    super(i18n.t("api.publications.changed"));
   }
 }
 

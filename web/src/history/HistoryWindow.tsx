@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { Navigate, Outlet, useParams } from "react-router-dom";
 import { useTrash } from "../api/history";
 import { historyUrl } from "../api/paths";
@@ -16,6 +17,7 @@ import type { NavEntry } from "../windows/WindowNav";
  * Its address names the vault: it goes with the vault when that is hidden again.
  */
 export default function HistoryWindow() {
+  const { t } = useTranslation();
   const vault = useParams().vault!;
   const trash = useTrash(vault);
   const curl = useCurlEnabled();
@@ -33,16 +35,16 @@ export default function HistoryWindow() {
     ...more,
   });
   const entries = [
-    entry("changes", "Changes"),
-    entry("activity", "Activity"),
-    entry("checkpoints", "Checkpoints"),
-    entry("trash", "Trash", { count: trash.data?.notes.length }),
-    entry("access", "Access"),
-    ...(curl ? [entry("fetch-log", "Fetch log", { divided: true })] : []),
+    entry("changes", t("history.tabs.changes")),
+    entry("activity", t("history.tabs.activity")),
+    entry("checkpoints", t("history.tabs.checkpoints")),
+    entry("trash", t("history.tabs.trash"), { count: trash.data?.notes.length }),
+    entry("access", t("history.tabs.access")),
+    ...(curl ? [entry("fetch-log", t("history.tabs.fetchLog"), { divided: true })] : []),
   ];
   return (
-    <TabbedWindow title={`History · ${vault}`} entries={entries}>
-      <NeedsConnection sentence="History needs a connection. It's back when you are.">
+    <TabbedWindow title={t("history.title", { vault })} entries={entries}>
+      <NeedsConnection sentence={t("history.needsConnection")}>
         <Outlet />
       </NeedsConnection>
     </TabbedWindow>

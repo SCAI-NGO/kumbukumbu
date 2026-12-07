@@ -80,7 +80,7 @@ describe("property types from the server", () => {
     const { puts } = server({ level: "maintain", member: true });
     show();
     await change("Semantic text");
-    expect(await screen.findByText(OWNER_ONLY)).toBeInTheDocument();
+    expect(await screen.findByText(OWNER_ONLY())).toBeInTheDocument();
     expect(puts).toEqual([]);
   });
 
@@ -89,7 +89,7 @@ describe("property types from the server", () => {
     show();
     await userEvent.click(await screen.findByRole("button", { name: "Type of due" }));
     expect((screen.getByRole("radio", { name: "Date" }) as HTMLInputElement).checked).toBe(true);
-    expect(await screen.findByText(TYPE_REFUSAL)).toBeInTheDocument();
+    expect(await screen.findByText(TYPE_REFUSAL())).toBeInTheDocument();
     expect((screen.getByRole("radio", { name: "Text" }) as HTMLInputElement).disabled).toBe(true);
   });
 });

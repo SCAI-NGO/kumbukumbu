@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { EyeOff } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useBoardAction } from "../api/board";
 import { useFavourites } from "../api/favourites";
@@ -36,6 +37,7 @@ export function useVaultMenu(
   vault: string | null,
   { say, photo }: { say(text: string): void; photo?: (root: string) => void },
 ): { items: MenuItem[]; dialogs: ReactNode; error: unknown; openMember(): void } {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const vaults = useVaults();
   const active = vaults.data?.find((v) => v.name === vault);
@@ -89,7 +91,7 @@ export function useVaultMenu(
         ...(revealed && active && active.kind !== "skills"
           ? [
               {
-                label: "Discreet",
+                label: t("shell.vaultMenu.discreet"),
                 icon: EyeOff,
                 group: "share",
                 checked: !!active.discreet,
@@ -97,7 +99,7 @@ export function useVaultMenu(
                 needsConnection: true,
                 onSelect: () => {
                   const next = !active.discreet;
-                  markDiscreet.mutate({ vault: active.name, discreet: next }, { onSuccess: () => say(next ? "Marked as discreet" : "No longer discreet") });
+                  markDiscreet.mutate({ vault: active.name, discreet: next }, { onSuccess: () => say(t(next ? "shell.vaultMenu.markedDiscreet" : "shell.vaultMenu.notDiscreet")) });
                 },
               },
             ]
@@ -122,7 +124,7 @@ export function useVaultMenu(
       {dialog.kind === "share" && <AccessList vault={dialog.vault} onClose={close} />}
       {dialog.kind === "member" && <MemberPanel vault={dialog.vault} onClose={close} />}
       {dialog.kind === "connect" && <ConnectObsidianDialog vault={dialog.vault} onClose={close} />}
-      {dialog.kind === "export" && <ExportConfirm title={`Export ${dialog.vault}?`} href={exportUrl([dialog.vault])} onClose={close} />}
+      {dialog.kind === "export" && <ExportConfirm title={t("shell.vaultMenu.exportTitle", { vault: dialog.vault })} href={exportUrl([dialog.vault])} onClose={close} />}
       {dialog.kind === "rename" && <RenameVaultDialog vault={dialog.vault} onClose={close} />}
       {dialog.kind === "delete" && <DeleteVaultDialog vault={dialog.vault} onClose={close} />}
       {dialog.kind === "leave" && <LeaveVaultDialog vault={dialog.vault} membership={dialog.membership} onClose={close} />}

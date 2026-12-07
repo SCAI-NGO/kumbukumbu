@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { create } from "zustand";
 import { errorText } from "../api/error-text";
 
@@ -35,6 +36,7 @@ export function Toasts() {
 const choiceClass = "min-h-12 min-w-12 px-1.5 text-center font-medium text-accent-text underline-offset-4 hover:underline disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent";
 
 function Toast({ message, actions }: Shown) {
+  const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
@@ -71,7 +73,7 @@ function Toast({ message, actions }: Shown) {
             </button>
           </span>
         ))}
-        <button type="button" aria-label="Dismiss" onClick={dismissToast} className="ml-auto flex size-12 items-center justify-center rounded-[10px] text-muted focus-visible:outline-2 focus-visible:outline-accent">
+        <button type="button" aria-label={t("components.toast.dismiss")} onClick={dismissToast} className="ml-auto flex size-12 items-center justify-center rounded-[10px] text-muted focus-visible:outline-2 focus-visible:outline-accent">
           <X size={18} aria-hidden />
         </button>
       </div>

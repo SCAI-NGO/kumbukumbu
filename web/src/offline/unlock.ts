@@ -3,6 +3,7 @@
 // sign-in form opens it offline after a reload, an offline unlock ends like a session, and a sign-out offline is
 // pending until the device is online again.
 import type { SealedMirror } from "eidolon-core/store/mirror";
+import { i18n } from "../i18n/i18n";
 import { forgetLastNoteOf } from "../shell/lastNote";
 import { useOfflineCopy } from "./copy";
 import { keep, lockEverywhere, mirrorCopies, useOfflineMode } from "./mode";
@@ -10,8 +11,11 @@ import { keep, lockEverywhere, mirrorCopies, useOfflineMode } from "./mode";
 // Where the locking was announced: it lives beside the copy's unlocking in mode.ts, which arms every copy's idle lock.
 export { lockCopy, onBeforeLock } from "./mode";
 
-/** The sign-in page's line after a sign-out offline. */
-export const PENDING_NOTICE = "Your session ends on the server when this device is back online.";
+/** The sign-in page's line after a sign-out offline; a live binding, as mode.ts's WIPED, in the interface's language. */
+export let PENDING_NOTICE = i18n.t("offline.pendingSignOut");
+i18n.on("languageChanged", () => {
+  PENDING_NOTICE = i18n.t("offline.pendingSignOut");
+});
 const PENDING = "kumbu.signOutPending";
 
 if (typeof window !== "undefined") {

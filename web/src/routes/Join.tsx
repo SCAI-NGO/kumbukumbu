@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
@@ -12,10 +13,10 @@ import { useSession } from "../state/session";
 
 type Joined = components["schemas"]["JoinedView"];
 
-const unusable: Record<string, string> = {
-  used: "This invitation was already used. Ask for a new one.",
-  expired: "This invitation has expired. Ask for a new one.",
-  revoked: "This invitation was withdrawn. Ask for a new one.",
+const unusable: Record<string, "routes.join.used" | "routes.join.expired" | "routes.join.revoked"> = {
+  used: "routes.join.used",
+  expired: "routes.join.expired",
+  revoked: "routes.join.revoked",
 };
 
 /**
@@ -23,6 +24,7 @@ const unusable: Record<string, string> = {
  * or a proxy's logs; it is read once, kept in state, sent only in request bodies, and cleared from the address bar.
  */
 export default function Join() {
+  const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
   const [code] = useState(() => {
@@ -46,18 +48,20 @@ export default function Join() {
     gcTime: 0,
   });
 
-  if (!code) return <Unusable text="This link has no invitation in it. Open the full link you were sent." />;
-  if (peek.isPending) return <AuthScreen title="Join Kumbu²" lead="Checking your invitation…" />;
+  if (!code) return <Unusable text={t("routes.join.noCode")} />;
+  if (peek.isPending) return <AuthScreen title={t("routes.auth.join")} lead={t("routes.join.checking")} />;
   if (peek.isError) return <Unusable text={errorText(peek.error)} />;
-  if (!peek.data.valid) return <Unusable text={unusable[peek.data.reason ?? ""] ?? "This invitation can't be used. Ask for a new one."} />;
+  if (!peek.data.valid) return <Unusable text={t(unusable[peek.data.reason ?? ""] ?? "routes.join.unusable")} />;
   return <JoinForm code={code} role={peek.data.role} />;
 }
 
 function Unusable({ text }: { text: string }) {
-  return <AuthScreen title="Join Kumbu²" lead={text} />;
+  const { t } = useTranslation();
+  return <AuthScreen title={t("routes.auth.join")} lead={text} />;
 }
 
 function JoinForm({ code, role }: { code: string; role: string }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const signedIn = useSession((s) => s.signedIn);
@@ -74,7 +78,7 @@ function JoinForm({ code, role }: { code: string; role: string }) {
 
   if (joined) {
     return (
-      <AuthScreen title="Your recovery key">
+      <AuthScreen title={t("routes.join.recoveryTitle")}>
         <RecoveryKeyReveal
           value={joined.recoveryKey}
           onContinue={() => {
@@ -96,15 +100,15 @@ function JoinForm({ code, role }: { code: string; role: string }) {
 
   return (
     <AuthScreen
-      title="Join Kumbu²"
-      lead={role === "user" ? "Choose a username and a password." : "You are invited as an admin. Choose a username and a password."}
+      title={t("routes.auth.join")}
+      lead={role === "user" ? t("routes.join.leadUser") : t("routes.join.leadAdmin")}
     >
       <form onSubmit={submit} className="flex flex-col gap-4">
-        <TextField label="Username" value={username} onChange={setUsername} autoComplete="username" />
-        <PasswordField label="Password" value={password} onChange={setPassword} autoComplete="new-password" policy />
+        <TextField label={t("routes.auth.username")} value={username} onChange={setUsername} autoComplete="username" />
+        <PasswordField label={t("routes.auth.password")} value={password} onChange={setPassword} autoComplete="new-password" policy />
         {join.isError && <FormError>{errorText(join.error)}</FormError>}
         <button type="submit" disabled={join.isPending} className={primaryButtonClass}>
-          Create account
+          {t("routes.join.submit")}
         </button>
       </form>
     </AuthScreen>

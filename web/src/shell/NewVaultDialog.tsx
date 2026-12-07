@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
 import { byokProvider, useByok } from "../api/notes";
@@ -28,6 +29,7 @@ export default function NewVaultDialog(props: { onClose(): void; onCreated(name:
 }
 
 function NameDialog({ onClose, onCreated, onExample }: { onClose(): void; onCreated(name: string): void; onExample(): void }) {
+  const { t } = useTranslation();
   const [name, setName] = useState("");
   const queryClient = useQueryClient();
   const dialog = useDialog<HTMLFormElement>(onClose);
@@ -58,10 +60,10 @@ function NameDialog({ onClose, onCreated, onExample }: { onClose(): void; onCrea
         onSubmit={submit}
         className="k-sheet flex w-full max-w-md flex-col gap-4 rounded-t-[16px] border border-line bg-surface p-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:rounded-[16px]"
       >
-        <h2 id="new-vault-title" className="text-[22px] font-bold text-text">
-          New vault
+        <h2 id="new-vault-title" className="text-[1.375rem] font-bold text-text">
+          {t("shell.vaultSwitcher.newVault")}
         </h2>
-        <TextField label="Name" value={name} onChange={setName} autoComplete="off" />
+        <TextField label={t("shell.newFolder.name")} value={name} onChange={setName} autoComplete="off" />
         {withKey && (
           <div className="flex min-h-11 items-start gap-3 text-text">
             <input
@@ -73,9 +75,9 @@ function NameDialog({ onClose, onCreated, onExample }: { onClose(): void; onCrea
               className="mt-1 size-4 flex-none accent-accent"
             />
             <span className="flex flex-col gap-0.5">
-              <label htmlFor="new-vault-tensorx">Semantic search with TensorX (your own key)</label>
+              <label htmlFor="new-vault-tensorx">{t("shell.newVault.tensorx")}</label>
               <span id="new-vault-tensorx-note" className="text-sm text-muted">
-                Its text and the searches that include it go to TensorX. Unticked, it stays on this server.
+                {t("shell.newVault.tensorxNote")}
               </span>
             </span>
           </div>
@@ -83,14 +85,14 @@ function NameDialog({ onClose, onCreated, onExample }: { onClose(): void; onCrea
         {create.isError && <FormError>{errorText(create.error)}</FormError>}
         <div className="flex gap-2">
           <button type="button" onClick={onClose} className={secondaryButtonClass}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button type="submit" disabled={create.isPending || !name.trim()} className={primaryButtonClass}>
-            Create vault
+            {t("shell.newVault.create")}
           </button>
         </div>
         <button type="button" onClick={onExample} className="min-h-11 self-start text-left text-accent-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent">
-          Start from the example: Campy Data Science
+          {t("shell.newVault.example", { name: "Campy Data Science" })}
         </button>
       </form>
     </div>

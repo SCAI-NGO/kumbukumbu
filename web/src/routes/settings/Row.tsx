@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { LucideIcon } from "lucide-react";
 import { useId, type FormEvent, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { StatusPill } from "../../components/list/ListRow";
 import { useDialog } from "../../hooks/useDialog";
 
@@ -20,6 +21,7 @@ export function Row(props: {
   children?: ReactNode;
   anchor?: string;
 }) {
+  const { t } = useTranslation();
   const id = useId();
   const Icon = props.icon;
   return (
@@ -37,10 +39,10 @@ export function Row(props: {
             <h2 id={`${id}-title`} className="font-medium break-words text-text">
               {props.title}
             </h2>
-            {props.later && <StatusPill label="Later" tone="neutral" />}
+            {props.later && <StatusPill label={t("settings.later")} tone="neutral" />}
           </div>
           {props.status && (
-            <p id={`${id}-status`} className="text-[14px] text-text-body">
+            <p id={`${id}-status`} className="text-[0.875rem] text-text-body">
               {props.status}
             </p>
           )}
@@ -54,7 +56,7 @@ export function Row(props: {
 
 /** A row's button: a ghost at normal width, the dialog it opens named with its ellipsis. */
 export const rowButtonClass =
-  "min-h-11 flex-none rounded-[10px] border border-line px-4 text-[15px] text-text hover:bg-surface-2 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent";
+  "min-h-11 flex-none rounded-[10px] border border-line px-4 text-[0.9375rem] text-text hover:bg-surface-2 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent";
 
 /** The frame of a row's dialog: a form, so Enter submits; Esc and Cancel close it unless `onClose` is left out. */
 export function RowDialog(props: { title: string; onSubmit(): void; onClose?(): void; busy?: boolean; alert?: boolean; children: ReactNode }) {

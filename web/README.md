@@ -27,12 +27,13 @@ From the repository root, use `pnpm -C web <script>`. See the main README for th
 - `api/`: typed client (`openapi-fetch`), generated `schema.d.ts`, error texts, note path helpers
 - `components/`: shared form parts, menu, password field, one-time secret reveal
 - `hooks/`: dialogs, edge swipe, visual viewport (keyboard)
+- `i18n/`: i18next set up, the language chosen and loaded, `formatLocale()` for dates and numbers; `locales/<language>/<folder>.ts` holds the words of each folder of `src/`, English the source
 - `note/`: note view, Markdown editor and toolbar, `[[` completion, autosave, conflict handling, backlinks, history, the changed-elsewhere bar and the agent banner, line diff; the renderer's plugins (wiki links and embeds, callouts, find in the note), front matter as properties, the outline
 - `routes/`: sign-in, join, forgot password, Access (API keys and app connections), the OAuth consent page, settings; `routes/admin/` users and invitations
 - `search/`: search sheet, mode chips, result cards
 - `shell/`: mobile shell, dock, mode toggle, tree drawer (a docked sidebar from `lg`, 1024 px), vault switcher, new vault, rename and move, trash, checkpoints, search-by-meaning provider
 - `state/`: zustand stores for session and editor
-- `theme/`: colour schemes, applying them, contrast test
+- `theme/`: colour schemes, applying them, contrast test; the text sizes (`textSize.ts`)
 - `upload/`: collecting files and folders, planning the upload, conflict choices
 - `update/`: the build version, noticing a newer server (`X-Kumbu-Version`), reloading into it on the same page, the install hint
 - `test/`: shared test setup helpers
@@ -43,7 +44,9 @@ From the repository root, use `pnpm -C web <script>`. See the main README for th
 
 ## Rules the code keeps
 
-- No secrets and no note text in browser storage. `localStorage` holds the colour scheme's name and whether Read mode refreshes automatically; `sessionStorage` a marker against reload loops.
+- Every word a person reads or hears is a key: `t("folder.component.what")`, English in `src/i18n/locales/en/`, and each other language beside it in the same change. Whole sentences with plurals (`_one`, `_other`), never pieced together; `<Trans>` for words around an element, its tags never named after a void element such as `link`. `i18n.test.ts` checks every language says every key; `untranslated.test.ts` fails on a word written straight into JSX (`// i18n-ignore` on a line that isn't words). See `docs/superpowers/specs/2026-12-06-i18n-and-text-size-design.md`.
+- Sizes of text and spacing in rem, so the interface zooms; fields at least 16 px (`text-[max(1rem,16px)]`).
+- No secrets and no note text in browser storage. `localStorage` holds the colour scheme's name, the language, the text sizes and whether Read mode refreshes automatically; `sessionStorage` a marker against reload loops.
 - Secrets (new API keys, recovery keys, invitation links) stay out of the TanStack mutation cache: those mutations use `gcTime: 0` and the reveal is cleared on close.
 - Same-origin session cookie only; the app never handles a token.
 - A `401` from the API sends the user to `/signin?next=<where they were>`; after signing out on purpose, only a `401` for the session itself does (the page being left may still hear back for a moment).

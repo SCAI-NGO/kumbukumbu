@@ -2,6 +2,7 @@
 // A python block's editor in the block overlay (preview spec §3.2): its code in the code editor, with the Read mode
 // block's bar and output, so code can be tried before Done. No Keep output: the overlay writes only the block's code.
 import { useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import CodeEditor from "../editor/CodeEditor";
 import type { BlockEditorProps } from "../note/blocks/BlockOverlay";
 import { frontmatterOf } from "./bridge";
@@ -9,6 +10,7 @@ import { PythonBar, Unavailable, useUnavailable, type BarControl } from "./Pytho
 import { PythonOutput, useOutput } from "./PythonOutput";
 
 export default function PythonEditor({ text, path, note, onChange }: BlockEditorProps) {
+  const { t } = useTranslation();
   const [code, setCode] = useState(text);
   const unavailable = useUnavailable();
   const output = useOutput();
@@ -26,7 +28,7 @@ export default function PythonEditor({ text, path, note, onChange }: BlockEditor
           unavailable && <Unavailable reason={unavailable} />
         ))}
       <div className="min-h-40 flex-1">
-        <CodeEditor value={code} onChange={change} language="python" label="Python code" onRun={() => bar.current?.run()} autoFocus />
+        <CodeEditor value={code} onChange={change} language="python" label={t("python.editor.label")} onRun={() => bar.current?.run()} autoFocus />
       </div>
       {output.items.length > 0 && (
         <div className="max-h-[40%] flex-none overflow-auto border-t border-line">

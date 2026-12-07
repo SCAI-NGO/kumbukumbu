@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ListChecks } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { api, call } from "../api/client";
 import type { MenuItem } from "../components/Menu";
 
@@ -11,6 +12,7 @@ type Mode = "list" | "hint";
  * only the hint while off. `error` is the last refusal, for the page to show.
  */
 export function useInstructionsMode(kind: "keys" | "connections") {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const save = useMutation({
     mutationFn: ({ id, next }: { id: string; next: Mode }) =>
@@ -24,11 +26,11 @@ export function useInstructionsMode(kind: "keys" | "connections") {
   const item = (id: string, mode: string | undefined): MenuItem => {
     const listed = save.isPending && save.variables.id === id ? save.variables.next === "list" : mode !== "hint";
     return {
-      label: "List skills in the instructions",
+      label: t("routes.instructions.label"),
       icon: ListChecks,
       group: "organise",
       checked: listed,
-      title: "Off: the instructions only say that skills exist.",
+      title: t("routes.instructions.title"),
       disabled: save.isPending,
       onSelect: () => save.mutate({ id, next: listed ? "hint" : "list" }),
     };
