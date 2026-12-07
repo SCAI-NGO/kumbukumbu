@@ -2,7 +2,7 @@
 // `pnpm test:python`'s server: the built app (web/dist, with Pyodide from scripts/pyodide.mjs) served as the Kumbu²
 // server serves it (Program.cs, Api/Security.cs): the same cache headers and the policy by path, the Python policy on
 // the Python worker's script and Pyodide's files. Its /api is a stand-in for one signed-in user with the vault Work,
-// whose notes a test sets through POST /__notes; every other call answers 404. GET /__seen lists what was asked since.
+// whose notes and files a test sets through POST /__notes; every other call answers 404. GET /__seen lists what was asked since.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
@@ -83,6 +83,15 @@ createServer((request, response) => {
     if (request.method !== "GET") return json(response, 404, { error: "Not here." });
     if (path === "/api/session") return json(response, 200, session);
     if (path === "/api/vaults") return json(response, 200, [vault]);
+    // A file of the vault (kumbu.file, kumbu.use): what /__notes set at its path, as bytes.
+    const file = /^\/api\/files\/Work(\/.+)$/.exec(path)?.[1];
+    const fileContent = file === undefined ? undefined : notes[`/Work${decodeURIComponent(file)}`];
+    if (fileContent !== undefined) {
+      const body = Buffer.from(fileContent, "utf8");
+      response.setHeader("Content-Type", "application/octet-stream");
+      response.setHeader("Content-Length", String(body.length));
+      return response.end(body);
+    }
     const note = /^\/api\/notes(\/Work\/.+)$/.exec(path)?.[1];
     const content = note === undefined ? undefined : notes[decodeURIComponent(note)];
     if (content !== undefined) {

@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { Link } from "react-router-dom";
 import { useBoardAction } from "../api/board";
 import { errorText } from "../api/error-text";
 import { boardUrl, calendarUrl, vaultOf } from "../api/paths";
 import { useEditor } from "../state/editor";
 import { onBoard } from "./CouldntRead";
-import { afterEntryWrite, editorSettled, UNSAVED, useEntryAction, useNoteEntry, type EntryView } from "./api";
+import { afterEntryWrite, editorSettled, useEntryAction, useNoteEntry, type EntryView } from "./api";
 import { useClosing, ReasonField } from "./ClosedToast";
 import DateDialog, { readableFields } from "./DateDialog";
-import { dayAndMonth, dayHeading, shortDay, weekId, weekOf } from "./dates";
+import { dayAndMonth, dayHeading, shortDay, weekId, weekOf, weekTitle } from "./dates";
 import LaterMenu, { useMoved, type Moved } from "./LaterMenu";
 import TaskCheckbox from "./TaskCheckbox";
 import { rangeOf } from "./WeekList";
@@ -26,16 +28,16 @@ const isWeek = (value: string) => /^\d{4}-W\d{2}$/.test(value);
 /** The date as the line shows it: a day note's full day, a week, the days of a span, or "Tue 15 Dec". */
 function dateText(entry: EntryView): string {
   if (entry.byName && !isWeek(entry.when)) return dayHeading(entry.firstDay);
-  if (isWeek(entry.when) && !entry.until) return `Week ${weekOf(entry.firstDay).week}`;
+  if (isWeek(entry.when) && !entry.until) return weekTitle(weekOf(entry.firstDay).week);
   if (entry.spans) return rangeOf(entry);
   return shortDay(entry.firstDay, true);
 }
 
 /** "This is the day note of 12 November (by its name)": honest, instead of a Remove that can't work. */
-function byNameText(entry: EntryView): string {
+function byNameText(t: TFunction, entry: EntryView): string {
   return isWeek(entry.when)
-    ? `This is the week note of Week ${weekOf(entry.firstDay).week} (by its name)`
-    : `This is the day note of ${dayAndMonth(entry.firstDay, true)} (by its name)`;
+    ? t("calendar.entryLine.weekNote", { week: weekOf(entry.firstDay).week })
+    : t("calendar.entryLine.dayNote", { date: dayAndMonth(entry.firstDay, true) });
 }
 
 /**
@@ -46,6 +48,7 @@ function byNameText(entry: EntryView): string {
  * member who may only read sees the line without its actions.
  */
 export default function EntryLine({ path, version }: { path: string; version: string }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const note = useNoteEntry(path);
   const seen = useRef(version);
@@ -94,7 +97,7 @@ export default function EntryLine({ path, version }: { path: string; version: st
   if (entry) {
     const open = entry.state !== "done" && entry.state !== "past";
     texts.push(
-      <Link key="date" to={calendarUrl(entry.vault, weekId(weekOf(entry.firstDay)))} title="Open the calendar at this week" className={linkClass}>
+      <Link key="date" to={calendarUrl(entry.vault, weekId(weekOf(entry.firstDay)))} title={t("calendar.entryLine.openWeek")} className={linkClass}>
         {dateText(entry)}
       </Link>,
     );
@@ -111,20 +114,20 @@ export default function EntryLine({ path, version }: { path: string; version: st
             className={actionClass}
             onClick={async () => {
               say(null);
-              if (!(await editorSettled(entry.path))) return setProblem(UNSAVED);
+              if (!(await editorSettled(entry.path))) return setProblem(t("calendar.entryLine.unsaved"));
               board.mutate(
                 { kind: "move", card: entry.title, column: entry.boardAction! },
                 { onSuccess: () => void afterEntryWrite(queryClient, entry.vault, entry.path), onError: (err) => setProblem(errorText(err)) },
               );
             }}
           >
-            Move to {entry.boardAction}
+            {t("calendar.entryLine.moveTo", { column: entry.boardAction! })}
           </button>,
         );
       } else if (!entry.boardAction && open) {
         controls.push(
           <Link key="board" to={boardUrl(entry.vault)} className={linkClass}>
-            Open the board
+            {t("calendar.openBoard")}
           </Link>,
         );
       }
@@ -143,9 +146,9 @@ export default function EntryLine({ path, version }: { path: string; version: st
           />,
           <LaterMenu key="later" entry={entry} onProblem={say} onMoved={onMoved} className={actionClass} />,
         );
-      } else texts.push(<span key="todo">To do</span>);
+      } else texts.push(<span key="todo">{t("calendar.toDo")}</span>);
     } else if (entry.task === "closed") {
-      const closed = entry.closed ? `Closed ${dayAndMonth(entry.closed)}` : "Closed";
+      const closed = entry.closed ? t("calendar.entryLine.closedOn", { date: dayAndMonth(entry.closed) }) : t("calendar.entryLine.closed");
       const reason = entry.reason && <span className="[overflow-wrap:anywhere]">{entry.reason}</span>;
       if (canWrite) {
         controls.push(
@@ -159,12 +162,12 @@ export default function EntryLine({ path, version }: { path: string; version: st
           // cut text would save it shortened, so such a reason is edited in the note itself.
           (entry.reason?.length ?? 0) >= LONGEST_SHOWN - 1 ? (
             <button key="why" type="button" onClick={() => useEditor.getState().setMode("write")} className={actionClass}>
-              Edit reason in the note
+              {t("calendar.entryLine.editReasonInNote")}
             </button>
           ) : (
             // While "Closed · Undo · Add a reason" is up, its own field opens: one field, in the message.
             <button key="why" type="button" onClick={() => (closing.showing === entry.path ? closing.askReason() : setReasoning(true))} className={actionClass}>
-              {entry.reason ? "Edit reason" : "Add a reason"}
+              {entry.reason ? t("calendar.entryLine.editReason") : t("calendar.addReason")}
             </button>
           ),
         );
@@ -173,27 +176,27 @@ export default function EntryLine({ path, version }: { path: string; version: st
         if (reason) texts.push(<Fragment key="reason">{reason}</Fragment>);
       }
     }
-    if (entry.byName) texts.push(<span key="name">{byNameText(entry)}</span>);
+    if (entry.byName) texts.push(<span key="name">{byNameText(t, entry)}</span>);
   } else if (view.couldntRead) {
     texts.push(<span key="plain">{view.couldntRead.plain}</span>);
     // A card's date is its board's: the board is where it is put right, not the date dialog.
     if (onBoard(path))
       controls.push(
         <Link key="board" to={boardUrl(vaultOf(path))} className={linkClass}>
-          Open the board
+          {t("calendar.openBoard")}
         </Link>,
       );
     else if (canWrite)
       controls.push(
         <button key="fix" type="button" onClick={() => setFixing(true)} className={actionClass}>
-          Fix…
+          {t("calendar.fix")}
         </button>,
       );
   }
 
   return (
     <>
-      <div role="group" aria-label="In the calendar" className="flex flex-none flex-col border-b border-line bg-surface px-4 text-sm text-text">
+      <div role="group" aria-label={t("calendar.entryLine.group")} className="flex flex-none flex-col border-b border-line bg-surface px-4 text-sm text-text">
         <div className="flex min-h-12 flex-wrap items-center gap-x-4">
           <span>
             <span aria-hidden>📅 </span>

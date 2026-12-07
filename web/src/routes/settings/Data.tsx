@@ -2,6 +2,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Archive, ArchiveRestore, UserX } from "lucide-react";
 import { useId, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { api, call } from "../../api/client";
 import { errorText } from "../../api/error-text";
 import { useVaults } from "../../api/notes";
@@ -18,15 +19,16 @@ import { Row, rowButtonClass, RowDialog } from "./Row";
 
 /** Taking one's notes out: rarely used, so it lives here and not in the menus. */
 export function ExportRow() {
+  const { t } = useTranslation();
   const [exporting, setExporting] = useState(false);
   return (
     <Row
       icon={Archive}
-      title="Export my vaults"
-      status="A ZIP with a folder for each vault, its Markdown notes, PDFs and images; each folder opens in Obsidian as a vault (no history, trash or checkpoints)."
+      title={t("settings.data.export.title")}
+      status={t("settings.data.export.status")}
       action={
         <button type="button" onClick={() => setExporting(true)} className={rowButtonClass}>
-          Export my vaults…
+          {t("settings.data.export.button")}
         </button>
       }
     >
@@ -36,15 +38,16 @@ export function ExportRow() {
 }
 
 export function ImportRow() {
+  const { t } = useTranslation();
   const [importing, setImporting] = useState(false);
   return (
     <Row
       icon={ArchiveRestore}
-      title="Import vaults"
-      status="A ZIP such as the export: each folder becomes a vault, or merges into the vault of that name."
+      title={t("settings.data.import.title")}
+      status={t("settings.data.import.status")}
       action={
         <button type="button" onClick={() => setImporting(true)} className={rowButtonClass}>
-          Import vaults…
+          {t("settings.data.import.button")}
         </button>
       }
     >
@@ -55,6 +58,7 @@ export function ImportRow() {
 
 /** The primary admin can't: the server always needs one, and nobody else can be made it. */
 export function DeleteAccountRow() {
+  const { t } = useTranslation();
   const me = useSession((s) => s.user);
   const [asking, setAsking] = useState(false);
   if (!me) return null;
@@ -62,16 +66,12 @@ export function DeleteAccountRow() {
   return (
     <Row
       icon={UserX}
-      title="Delete account"
+      title={t("settings.data.delete.title")}
       danger
-      status={
-        primary
-          ? "As the primary admin you can't delete your account: the server always needs one."
-          : "Every vault goes for good, with its notes, their history, the trash and the checkpoints, and your API keys and sessions. Nobody can bring it back."
-      }
+      status={primary ? t("settings.data.delete.primary") : t("settings.data.delete.status")}
       action={
         <button type="button" disabled={primary} onClick={() => setAsking(true)} className={dangerButtonClass}>
-          Delete account…
+          {t("settings.data.delete.button")}
         </button>
       }
     >
@@ -82,6 +82,7 @@ export function DeleteAccountRow() {
 
 /** Needs the password and the username typed out, so neither a stolen session nor a slip deletes the account. */
 function DeleteAccountDialog({ username, onClose }: { username: string; onClose(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const me = useSession((s) => s.user);
   const queryClient = useQueryClient();
@@ -98,35 +99,36 @@ function DeleteAccountDialog({ username, onClose }: { username: string; onClose(
       queryClient.clear();
       useEditor.getState().reset();
       await forgetLastNote(me?.id);
-      useSession.getState().end("Your account is deleted, with all your vaults and notes.", "wipe");
+      useSession.getState().end(t("settings.data.delete.deleted"), "wipe");
     },
   });
   const ready = !remove.isPending && !vaults.isPending && password !== "" && repeats(typed, username);
 
   return (
-    <RowDialog title="Delete your account?" alert onSubmit={() => ready && remove.mutate()} onClose={remove.isPending ? undefined : onClose} busy={remove.isPending}>
+    <RowDialog title={t("settings.data.delete.ask")} alert onSubmit={() => ready && remove.mutate()} onClose={remove.isPending ? undefined : onClose} busy={remove.isPending}>
       <p className="text-text-body">
-        Deletes your account for good: every vault with all its notes, their history, the trash and the checkpoints, your API keys and your sessions. Agents
-        using your keys stop working at once. Nobody can bring it back, not even an admin.
+        {t("settings.data.delete.explain")}
       </p>
       {shared.length > 0 && (
         <SharedVaultsChoiceField
-          legend="Your shared vaults"
+          legend={t("settings.data.delete.shared")}
           count={shared.length}
           intro={
-            <>
-              You share {shared.length === 1 ? "this vault" : "these vaults"} with others: <b className="text-text">{shared.map((v) => v.name).join(", ")}</b>.
-              What becomes of {shared.length === 1 ? "it" : "them"}?
-            </>
+            <Trans
+              i18nKey="settings.data.delete.sharedIntro"
+              count={shared.length}
+              values={{ names: shared.map((v) => v.name).join(", ") }}
+              components={{ b: <b className="text-text" /> }}
+            />
           }
           value={choice}
           onChange={setChoice}
         />
       )}
-      <PasswordField label="Current password" value={password} onChange={setPassword} autoComplete="current-password" />
+      <PasswordField label={t("settings.currentPassword")} value={password} onChange={setPassword} autoComplete="current-password" />
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-confirm`} className={labelClass}>
-          Type <span className="normal-case">{username}</span> to confirm
+          <Trans i18nKey="settings.data.delete.typeToConfirm" values={{ username }} components={{ name: <span className="normal-case" /> }} />
         </label>
         <input
           id={`${id}-confirm`}
@@ -142,10 +144,10 @@ function DeleteAccountDialog({ username, onClose }: { username: string; onClose(
       {remove.isError && <FormError>{errorText(remove.error)}</FormError>}
       <div className="flex gap-3">
         <button type="button" disabled={remove.isPending} onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
-          Cancel
+          {t("common.cancel")}
         </button>
         <button type="submit" disabled={!ready} className={`${dangerButtonClass} flex-1`}>
-          Delete my account
+          {t("settings.data.delete.confirm")}
         </button>
       </div>
     </RowDialog>

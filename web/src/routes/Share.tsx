@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api, call, HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
@@ -11,7 +13,6 @@ import { AuthScreen, FormError, inputClass, labelClass, primaryButtonClass, seco
 import { timeText } from "../components/Sheet";
 import { useEditor } from "../state/editor";
 import { useSession, type SessionView } from "../state/session";
-import { maintainSentence } from "./rights";
 
 type Peek = components["schemas"]["VaultInvitationPeekView"];
 type Accepted = components["schemas"]["AcceptedInvitationView"];
@@ -22,7 +23,8 @@ type Accepted = components["schemas"]["AcceptedInvitationView"];
  */
 export const shareSecretKey = "kumbu.shareSecret";
 
-const roleText: Record<string, string> = { read: "Read", write: "Read and write", maintain: "Maintain" };
+/** A role as this page names it, or one this app doesn't know, as it is. */
+const roleText = (role: string, t: TFunction) => (role === "read" || role === "write" || role === "maintain" ? t(`routes.share.roles.${role}`) : role);
 
 /** The secret after `#`, or "" for none or a garbled one (a cut-off escape such as `%E0`). */
 function fragmentSecret(hash: string) {
@@ -51,6 +53,7 @@ async function sessionOrNull(): Promise<SessionView | null> {
  * forgotten only once that has worked, so a refusal (a name she has already) leaves the link usable.
  */
 export default function Share() {
+  const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
   const [secret, setSecret] = useState(() => {
@@ -77,18 +80,15 @@ export default function Share() {
     if (session.data) signedIn(session.data);
   }, [session.data, signedIn]);
 
-  if (!secret) return <ShareScreen title="A shared vault" lead="This link has no invitation in it. Open the full link you were sent." />;
-  if (session.isPending) return <ShareScreen title="A shared vault" lead="Checking the invitation…" />;
-  if (session.isError) return <ShareScreen title="A shared vault" lead={errorText(session.error)} />;
+  if (!secret) return <ShareScreen title={t("routes.share.title")} lead={t("routes.share.noSecret")} />;
+  if (session.isPending) return <ShareScreen title={t("routes.share.title")} lead={t("routes.share.checking")} />;
+  if (session.isError) return <ShareScreen title={t("routes.share.title")} lead={errorText(session.error)} />;
   if (!session.data) {
     return (
-      <ShareScreen title="A shared vault" lead="Someone invited you to a vault of theirs on this Kumbu².">
-        <p className="text-text-body">
-          To accept, you need an account on this Kumbu² first. If you have none, tell the person who sent you the link that you haven't been invited yet:
-          only an admin makes accounts here. The link stays valid until it expires, so you can open it again once you have one.
-        </p>
+      <ShareScreen title={t("routes.share.title")} lead={t("routes.share.invited")}>
+        <p className="text-text-body">{t("routes.share.needAccount")}</p>
         <Link to={`/signin?next=${encodeURIComponent("/share")}`} className={`${primaryButtonClass} flex items-center justify-center`}>
-          Sign in
+          {t("routes.auth.signIn")}
         </Link>
       </ShareScreen>
     );
@@ -98,17 +98,19 @@ export default function Share() {
 
 /** The frame of this page, with a way out on each screen: the link may be expired, refused or used up. */
 function ShareScreen({ title, lead, children }: { title: string; lead?: ReactNode; children?: ReactNode }) {
+  const { t } = useTranslation();
   return (
     <AuthScreen title={title} lead={lead}>
       {children}
       <Link to="/" className="flex min-h-11 items-center self-start text-accent-text">
-        Back to Kumbu²
+        {t("routes.share.backHome")}
       </Link>
     </AuthScreen>
   );
 }
 
 function Invitation({ secret }: { secret: string }) {
+  const { t } = useTranslation();
   const id = useId();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -149,7 +151,7 @@ function Invitation({ secret }: { secret: string }) {
         // A conflict may be the name, or something else (a membership she has already): peek tells which.
         if (e instanceof HttpError && e.status === 409) {
           const again = await call(api.POST("/api/vault-invitations/peek", { body: { secret, alias: name } }));
-          if (!again.aliasFree) setTaken((t) => [...t, name.toLowerCase()]);
+          if (!again.aliasFree) setTaken((names) => [...names, name.toLowerCase()]);
         }
         throw e;
       }
@@ -169,22 +171,22 @@ function Invitation({ secret }: { secret: string }) {
       navigate("/", { replace: true });
     };
     return accepted.status === "active" ? (
-      <ShareScreen title={`${accepted.vault} is shared with you`} lead={`You can open it now, as ${roleText[accepted.role] ?? accepted.role}.`}>
+      <ShareScreen title={t("routes.share.sharedTitle", { vault: accepted.vault })} lead={t("routes.share.sharedLead", { role: roleText(accepted.role, t) })}>
         <button type="button" onClick={open} className={primaryButtonClass}>
-          Open {accepted.vault}
+          {t("routes.share.open", { vault: accepted.vault })}
         </button>
       </ShareScreen>
     ) : (
-      <ShareScreen title="Accepted" lead={`The owner confirms your access first. ${accepted.vault} shows among your vaults once they have.`}>
+      <ShareScreen title={t("routes.share.accepted")} lead={t("routes.share.acceptedLead", { vault: accepted.vault })}>
         <button type="button" onClick={() => navigate("/", { replace: true })} className={secondaryButtonClass}>
-          To your vaults
+          {t("routes.share.toVaults")}
         </button>
       </ShareScreen>
     );
   }
 
-  if (peek.isPending) return <ShareScreen title="A shared vault" lead="Checking the invitation…" />;
-  if (peek.isError) return <ShareScreen title="A shared vault" lead={errorText(peek.error)} />;
+  if (peek.isPending) return <ShareScreen title={t("routes.share.title")} lead={t("routes.share.checking")} />;
+  if (peek.isError) return <ShareScreen title={t("routes.share.title")} lead={errorText(peek.error)} />;
 
   const p: Peek = peek.data;
   const provider = providers.data?.find((x) => x.name === p.embeddingProvider);
@@ -194,47 +196,47 @@ function Invitation({ secret }: { secret: string }) {
   };
   const row = "flex flex-col gap-0.5";
   return (
-    <ShareScreen title={`Join ${p.vault}`} lead="Someone shares a vault with you. Check whose it is before you accept.">
+    <ShareScreen title={t("routes.share.joinTitle", { vault: p.vault })} lead={t("routes.share.joinLead")}>
       <dl className="flex flex-col gap-3 rounded-[12px] border border-line bg-surface p-4">
         <div className={row}>
-          <dt className={labelClass}>Vault</dt>
+          <dt className={labelClass}>{t("routes.share.vault")}</dt>
           <dd className="break-words text-text">{p.vault}</dd>
         </div>
         <div className={row}>
-          <dt className={labelClass}>Owner</dt>
+          <dt className={labelClass}>{t("routes.share.owner")}</dt>
           <dd className="break-words text-text">{p.owner}</dd>
         </div>
         {/* Her own field: a display name is free text anyone could type; the username is hers alone. */}
         <div className={row}>
-          <dt className={labelClass}>Owner's username</dt>
+          <dt className={labelClass}>{t("routes.share.ownerUsername")}</dt>
           <dd className="font-mono break-words text-text">{p.ownerUsername}</dd>
         </div>
         <div className={row}>
-          <dt className={labelClass}>Your role</dt>
+          <dt className={labelClass}>{t("routes.share.role")}</dt>
           <dd className={p.role === "maintain" ? "text-warning" : "text-text"}>
-            {roleText[p.role] ?? p.role}
-            {p.role === "maintain" && <span className="block text-sm">{maintainSentence}</span>}
+            {roleText(p.role, t)}
+            {p.role === "maintain" && <span className="block text-sm">{t("routes.rights.maintainSentence")}</span>}
           </dd>
         </div>
         <div className={row}>
-          <dt className={labelClass}>Semantic search</dt>
+          <dt className={labelClass}>{t("routes.share.search")}</dt>
           <dd className="text-text">
             {provider?.label ?? p.embeddingProvider}
             {provider?.external && (
-              <span className="block text-sm text-text-body">The vault's notes go to {provider.label}, and so do your searches that include it.</span>
+              <span className="block text-sm text-text-body">{t("routes.share.external", { provider: provider.label })}</span>
             )}
           </dd>
         </div>
         <div className={row}>
-          <dt className={labelClass}>The link works until</dt>
+          <dt className={labelClass}>{t("routes.share.until")}</dt>
           <dd className="text-text">{timeText(p.expiresAt)}</dd>
         </div>
       </dl>
-      {p.confirm && <p className="text-text-body">The owner confirms your access after you accept.</p>}
+      {p.confirm && <p className="text-text-body">{t("routes.share.confirm")}</p>}
       <form onSubmit={submit} className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-alias`} className={labelClass}>
-            Your name for this vault
+            {t("routes.share.alias")}
           </label>
           <input
             id={`${id}-alias`}
@@ -250,12 +252,12 @@ function Invitation({ secret }: { secret: string }) {
             className={inputClass}
           />
           <p id={`${id}-alias-hint`} className={`text-sm ${isTaken ? "text-text" : "text-muted"}`}>
-            {isTaken ? `You have a vault named ${name} already. Choose another name for this one.` : "Only you see it; the owner and others don't."}
+            {isTaken ? t("routes.share.taken", { name }) : t("routes.share.aliasHint")}
           </p>
         </div>
         {accept.isError && !isTaken && <FormError>{errorText(accept.error)}</FormError>}
         <button type="submit" disabled={!name || isTaken || accept.isPending} className={primaryButtonClass}>
-          Accept
+          {t("routes.share.accept")}
         </button>
       </form>
     </ShareScreen>

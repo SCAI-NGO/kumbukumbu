@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { create } from "zustand";
 import type { components } from "../api/schema";
+import { i18n } from "../i18n/i18n";
 
 export type SessionView = components["schemas"]["SessionView"];
 export type User = components["schemas"]["UserView"];
@@ -54,7 +55,7 @@ export const useSession = create<SessionState>()((set, get) => ({
     set({
       ...initial,
       ended: true,
-      notice: notice ?? (get().user ? "Your session has ended. Please sign in again." : get().notice),
+      notice: notice ?? (get().user ? i18n.t("state.session.ended") : get().notice),
       previousUser: get().user?.username ?? get().previousUser,
     });
   },

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import type { components } from "../api/schema";
 import { errorText } from "../api/error-text";
 import { useRestoreNote } from "../api/history";
@@ -24,6 +25,7 @@ export const isPublished = (list: Publications | undefined, path: string) => !!l
  * server's. `shown` tells whether a note is open in a pane.
  */
 export function useMoveToTrash(ask: (subject: DeleteSubject) => void, shown: (path: string) => boolean) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { trash } = useTrashNote();
   const removeFile = useDeleteFile();
@@ -39,7 +41,7 @@ export function useMoveToTrash(ask: (subject: DeleteSubject) => void, shown: (pa
     const offline = offlineWrites();
     try {
       if (subject.kind === "note") {
-        if ((await trash(path, open)) === "unsaved") return showToast(`The other pane's text couldn't be saved, so “${titleOf(path)}” wasn't moved to trash.`);
+        if ((await trash(path, open)) === "unsaved") return showToast(t("shell.moveToTrash.unsaved", { title: titleOf(path) }));
       } else {
         await removeFile.mutateAsync({ path, version: subject.version });
       }
@@ -50,6 +52,6 @@ export function useMoveToTrash(ask: (subject: DeleteSubject) => void, shown: (pa
       await restore.mutateAsync({ path });
       if (open) openNote(path);
     };
-    showToast(`“${titleOf(path)}” moved to trash`, offline ? [] : [{ label: "Undo", run: undo }]);
+    showToast(t("shell.moveToTrash.moved", { title: titleOf(path) }), offline ? [] : [{ label: t("common.undo"), run: undo }]);
   };
 }

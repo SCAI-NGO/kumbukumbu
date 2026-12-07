@@ -69,16 +69,20 @@ describe("offline, a page that needs a connection says so in its pane", () => {
     await dropsAndComesBack("/me/whats-on", "What's on needs a connection. It's back when you are.");
   });
 
-  it("the board, under its header with the way back", async () => {
+  it("the board, in the shell, whose tree is the way on", async () => {
     await dropsAndComesBack("/board/Work", "The board needs a connection. It's back when you are.");
     act(() => useOfflineMode.setState({ offline: true }));
-    expect(await screen.findByRole("link", { name: "Back to the notes" })).toBeInTheDocument();
+    expect(await screen.findByText("The board needs a connection. It's back when you are.")).toBeInTheDocument();
+    expect(screen.getByTestId("shell")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /file tree/ })[0]).toBeEnabled();
   });
 
-  it("the calendar, under its header with the way back", async () => {
+  it("the calendar, in the shell, whose tree is the way on", async () => {
     await dropsAndComesBack("/calendar/Work", "The calendar needs a connection. It's back when you are.");
     act(() => useOfflineMode.setState({ offline: true }));
-    expect(await screen.findByRole("link", { name: "Back to the notes" })).toBeInTheDocument();
+    expect(await screen.findByText("The calendar needs a connection. It's back when you are.")).toBeInTheDocument();
+    expect(screen.getByTestId("shell")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /file tree/ })[0]).toBeEnabled();
   });
 
   it("a Settings page, with the entries still there to reach This device", async () => {

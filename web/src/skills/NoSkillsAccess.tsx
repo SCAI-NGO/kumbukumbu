@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { api, call } from "../api/client";
 import { useVaults } from "../api/notes";
@@ -21,6 +22,7 @@ const giveClass = "min-h-11 self-start rounded-[10px] bg-accent px-4 font-medium
  * is a name to look up.
  */
 export default function NoSkillsAccess({ names }: { names: readonly string[] }) {
+  const { t } = useTranslation();
   const connections = useQuery({ queryKey: ["connections"], queryFn: () => call(api.GET("/api/connections")), enabled: names.length > 0 });
   const vaults = useVaults();
   const [giving, setGiving] = useState<Connection | null>(null);
@@ -36,17 +38,17 @@ export default function NoSkillsAccess({ names }: { names: readonly string[] }) 
         return (
           <div key={name} role="note" className={calloutClass}>
             <p>
-              {name} can't see your skills: it has no access to the vault {skills}.
-              {!connection && connections.data && " An API key's vaults are set when it is made. Make a new one with Skills."}
+              {t("skills.noAccess.cantSee", { name, vault: skills })}
+              {!connection && connections.data && ` ${t("skills.noAccess.keyVaults")}`}
             </p>
             {connection ? (
               <button type="button" onClick={() => setGiving(connection)} className={giveClass}>
-                Give it read access…
+                {t("skills.noAccess.giveRead")}
               </button>
             ) : (
               connections.data && (
                 <Link to="/settings/access/keys" replace className="self-start text-accent-text underline underline-offset-[3px]">
-                  Open API keys
+                  {t("skills.noAccess.openKeys")}
                 </Link>
               )
             )}

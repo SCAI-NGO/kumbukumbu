@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Component, useEffect, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { useRouteError } from "react-router-dom";
 import { keepUseAcrossReload } from "../api/use";
 import { forgetLastNote } from "../shell/lastNote";
@@ -43,6 +44,7 @@ function reloadOnce() {
 
 /** The route error page: a part of the app that failed to load (an old chunk after an update) or to render. */
 export function RouteError() {
+  const { t } = useTranslation();
   const error = useRouteError();
 
   useEffect(() => {
@@ -60,14 +62,14 @@ export function RouteError() {
   };
 
   return (
-    <AuthScreen title="This page didn't load" lead="Kumbu² may have been updated meanwhile. Reloading usually helps.">
+    <AuthScreen title={t("components.appError.pageTitle")} lead={t("components.appError.updated")}>
       <div className="flex flex-col gap-2.5">
         <button type="button" onClick={page.reload} className={primaryButtonClass}>
-          Reload
+          {t("components.appError.reload")}
         </button>
         {userId && !isChunkMissing(error) && (
           <button type="button" onClick={() => void openVaults()} className={secondaryButtonClass}>
-            Open the vaults
+            {t("components.appError.openVaults")}
           </button>
         )}
       </div>
@@ -119,28 +121,30 @@ export class RenderBoundary extends Component<
 
 /** In a block's place when it failed to render. */
 export function BlockFailed() {
+  const { t } = useTranslation();
   return (
-    <p role="note" className="my-3 rounded-[10px] border border-line bg-surface px-3.5 py-3 text-[14px] text-muted">
-      This block couldn't be shown. The rest of the note is fine, and Write mode shows the block's text.
+    <p role="note" className="my-3 rounded-[10px] border border-line bg-surface px-3.5 py-3 text-[0.875rem] text-muted">
+      {t("components.appError.blockFailed")}
     </p>
   );
 }
 
 /** A sheet that failed to load, with the text open in the editor underneath kept: reloading is the user's call. */
 export function LoadFailedSheet({ onClose }: { onClose(): void }) {
+  const { t } = useTranslation();
   return (
     <div className="absolute inset-0 z-30 flex items-end justify-center bg-black/55 p-3 sm:items-center">
-      <div role="alertdialog" aria-labelledby="load-failed-title" className="k-sheet flex w-full max-w-md flex-col gap-3 rounded-[16px] border border-line bg-surface p-[18px]">
-        <h2 id="load-failed-title" className="text-[20px] font-bold text-text">
-          This didn't load
+      <div role="alertdialog" aria-labelledby="load-failed-title" className="k-sheet flex w-full max-w-md flex-col gap-3 rounded-[16px] border border-line bg-surface p-[1.125rem]">
+        <h2 id="load-failed-title" className="text-[1.25rem] font-bold text-text">
+          {t("components.appError.loadTitle")}
         </h2>
-        <p className="text-text-body">Kumbu² may have been updated meanwhile. Reloading usually helps.</p>
+        <p className="text-text-body">{t("components.appError.updated")}</p>
         <div className="mt-1 flex gap-2.5">
           <button type="button" onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
-            Close
+            {t("common.close")}
           </button>
           <button type="button" onClick={page.reload} className={`${primaryButtonClass} flex-1`}>
-            Reload
+            {t("components.appError.reload")}
           </button>
         </div>
       </div>

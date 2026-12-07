@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
 import { useFindSkills, useSkills, type SkillView } from "../api/skills";
 import { FormError, inputClass, labelClass } from "../components/form";
 import { StatusPill } from "../components/list/ListRow";
 import { filterChipClass } from "../components/list/ListView";
+import { formatLocale } from "../i18n/i18n";
 import { isOver as connectionIsOver } from "../routes/Connections";
 import { isOver } from "../routes/dates";
 import { firstSentence } from "./Installed";
 import NoSkillsAccess from "./NoSkillsAccess";
 
 /** Requests to start from: one for each kind of system skill people ask for most. */
-const examples = ["answer my open questions", "make notes of this PDF", "plot my runs per month", "save this screenshot in my notes"];
+const examples = ["questions", "pdf", "plot", "screenshot"] as const;
 
 // The server's stop words (`Bm25.StopWords`), so "matched" names only the words that can tell skills apart.
 const stopWords = new Set(
@@ -38,11 +40,12 @@ export function matchedTerms(request: string, skill: SkillView): string[] {
 
 /** "Test as": a key of an agent or a connection that still opens something, as the server would answer it. */
 function useCredentials() {
+  const { t } = useTranslation();
   const keys = useQuery({ queryKey: ["keys"], queryFn: () => call(api.GET("/api/keys")) });
   const connections = useQuery({ queryKey: ["connections"], queryFn: () => call(api.GET("/api/connections")) });
   return [
-    ...(keys.data ?? []).filter((k) => k.kind === "agent" && !isOver(k)).map((k) => ({ id: k.id, name: k.name, label: `${k.name} (API key)` })),
-    ...(connections.data ?? []).filter((c) => !connectionIsOver(c)).map((c) => ({ id: c.id, name: c.name, label: `${c.name} (app)` })),
+    ...(keys.data ?? []).filter((k) => k.kind === "agent" && !isOver(k)).map((k) => ({ id: k.id, name: k.name, label: t("skills.try.asKey", { name: k.name }) })),
+    ...(connections.data ?? []).filter((c) => !connectionIsOver(c)).map((c) => ({ id: c.id, name: c.name, label: t("skills.try.asApp", { name: c.name }) })),
   ];
 }
 
@@ -51,6 +54,7 @@ function useCredentials() {
  * while typing, optionally as one of her agent keys or connections would see it.
  */
 export default function Try() {
+  const { t } = useTranslation();
   const id = useId();
   const [text, setText] = useState("");
   const [as, setAs] = useState("");
@@ -70,27 +74,27 @@ export default function Try() {
 
   return (
     <>
-      <p className="text-text-body">Type a request the way you'd ask an agent. See which skill it would pick, and why.</p>
+      <p className="text-text-body">{t("skills.try.lead")}</p>
       <form onSubmit={(e) => e.preventDefault()} className="flex flex-col gap-3">
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-q`} className={labelClass}>
-            Request
+            {t("skills.try.request")}
           </label>
           <input id={`${id}-q`} value={text} onChange={(e) => setText(e.target.value)} className={inputClass} />
-          <div role="group" aria-label="Examples" className="flex flex-wrap gap-2">
+          <div role="group" aria-label={t("skills.try.examples")} className="flex flex-wrap gap-2">
             {examples.map((example) => (
-              <button key={example} type="button" onClick={() => setText(example)} className={filterChipClass}>
-                {example}
+              <button key={example} type="button" onClick={() => setText(t(`skills.try.example.${example}`))} className={filterChipClass}>
+                {t(`skills.try.example.${example}`)}
               </button>
             ))}
           </div>
         </div>
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-as`} className={labelClass}>
-            Test as
+            {t("skills.try.testAs")}
           </label>
           <select id={`${id}-as`} value={as} onChange={(e) => setAs(e.target.value)} className={inputClass}>
-            <option value="">Any agent with all my vaults</option>
+            <option value="">{t("skills.try.anyAgent")}</option>
             {credentials.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.label}
@@ -101,9 +105,9 @@ export default function Try() {
       </form>
       <NoSkillsAccess names={blind} />
       {hits.isError && <FormError>{errorText(hits.error)}</FormError>}
-      {asked.q !== "" && hits.data?.length === 0 && <p className="text-text-body">No skill fits this request. The agent would work without one.</p>}
+      {asked.q !== "" && hits.data?.length === 0 && <p className="text-text-body">{t("skills.try.noneFits")}</p>}
       {top.length > 0 && (
-        <ol aria-label="Skills that fit" className="m-0 flex list-none flex-col gap-2 p-0">
+        <ol aria-label={t("skills.try.fitting")} className="m-0 flex list-none flex-col gap-2 p-0">
           {top.map((h, i) => {
             const matched = matchedTerms(asked.q, h.skill);
             const share = best > 0 ? Math.round((Number(h.score) / best) * 100) : 0;
@@ -113,22 +117,22 @@ export default function Try() {
                 className={`flex min-w-0 flex-col gap-1.5 rounded-[12px] border p-3 ${i === 0 ? "border-text-body bg-raised" : "border-line"}`}
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate font-mono text-[15px] text-text">{h.skill.name}</span>
-                  {i === 0 && <StatusPill label="Would pick" tone="ok" />}
+                  <span className="min-w-0 flex-1 truncate font-mono text-[0.9375rem] text-text">{h.skill.name}</span>
+                  {i === 0 && <StatusPill label={t("skills.try.wouldPick")} tone="ok" />}
                 </div>
-                <p className="text-[13px] break-words text-text-body">{firstSentence(h.skill.description)}</p>
+                <p className="text-[0.8125rem] break-words text-text-body">{firstSentence(h.skill.description)}</p>
                 <div
                   role="meter"
-                  aria-label="Score"
+                  aria-label={t("skills.try.score")}
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={share}
-                  title={`score ${Number(h.score).toFixed(4)}`}
+                  title={t("skills.try.scoreTitle", { score: Number(h.score).toLocaleString(formatLocale(), { minimumFractionDigits: 4, maximumFractionDigits: 4 }) })}
                   className="h-1.5 overflow-hidden rounded-full bg-surface-2"
                 >
                   <div className={`h-full rounded-full ${i === 0 ? "bg-accent" : "bg-muted"}`} style={{ width: `${share}%` }} />
                 </div>
-                <p className="text-[13px] text-muted">{matched.length > 0 ? `matched: ${matched.join(", ")}` : "matched by its SKILL.md or by meaning"}</p>
+                <p className="text-[0.8125rem] text-muted">{matched.length > 0 ? t("skills.try.matched", { terms: matched.join(", ") }) : t("skills.try.matchedOtherwise")}</p>
               </li>
             );
           })}

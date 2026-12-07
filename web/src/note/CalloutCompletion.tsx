@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useCallback, useMemo, useState, type KeyboardEvent, type RefObject, type SyntheticEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { calloutQuery, completeCallout, rankCallouts, recentCallouts, rememberCallout, type CalloutOption, type CalloutQuery } from "./calloutCompletion";
 import { calloutIcon, calloutName } from "./calloutIcons";
 import { apply } from "./textEdit";
@@ -11,6 +12,7 @@ const keepFocus = (e: SyntheticEvent) => e.preventDefault();
  * and the keys the textarea hands it first. The same types as Callout ▾, found by name or alias, the recently used first.
  */
 export function useCalloutCompletion(textarea: RefObject<HTMLTextAreaElement | null>, onChange: (value: string) => void) {
+  const { t } = useTranslation();
   const [at, setAt] = useState<CalloutQuery | null>(null);
   const [active, setActive] = useState(0);
   // Escape closes the list for this `[!`; a new one opens it again.
@@ -48,7 +50,7 @@ export function useCalloutCompletion(textarea: RefObject<HTMLTextAreaElement | n
   };
 
   const list = open && (
-    <ul id="callout-completion" role="listbox" aria-label="Callout types" className="mx-2 mb-1.5 max-h-[40vh] flex-none overflow-y-auto rounded-[12px] border border-line bg-surface-2 p-1 shadow-lg">
+    <ul id="callout-completion" role="listbox" aria-label={t("note.calloutCompletion.label")} className="mx-2 mb-1.5 max-h-[40vh] flex-none overflow-y-auto rounded-[12px] border border-line bg-surface-2 p-1 shadow-lg">
       {options.map((option, i) => {
         const Icon = calloutIcon(option.type);
         return (
@@ -64,8 +66,8 @@ export function useCalloutCompletion(textarea: RefObject<HTMLTextAreaElement | n
           >
             <Icon size={18} aria-hidden className="flex-none text-muted" />
             <span className="flex min-w-0 flex-col">
-              <span className="truncate text-[15px] text-text">{calloutName(option.type)}</span>
-              {option.aliases.length > 0 && <span className="truncate font-mono text-[11px] text-dim">{option.aliases.join(", ")}</span>}
+              <span className="truncate text-[0.9375rem] text-text">{calloutName(option.type)}</span>
+              {option.aliases.length > 0 && <span className="truncate font-mono text-[0.6875rem] text-dim">{option.aliases.join(", ")}</span>}
             </span>
           </li>
         );

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Eye, EyeOff } from "lucide-react";
 import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useSession } from "../state/session";
 import { inputClass, labelClass } from "./form";
 
@@ -15,6 +16,7 @@ export function PasswordField(props: {
   autoComplete: "current-password" | "new-password";
   policy?: boolean;
 }) {
+  const { t } = useTranslation();
   const id = useId();
   const [shown, setShown] = useState(false);
   const username = useSession((s) => s.user?.username);
@@ -43,7 +45,7 @@ export function PasswordField(props: {
         <button
           type="button"
           onClick={() => setShown((s) => !s)}
-          aria-label={shown ? "Hide password" : "Show password"}
+          aria-label={shown ? t("components.passwordField.hide") : t("components.passwordField.show")}
           className="absolute top-0 right-0 flex size-12 items-center justify-center text-muted hover:text-text"
         >
           {shown ? <EyeOff size={18} aria-hidden /> : <Eye size={18} aria-hidden />}
@@ -51,8 +53,8 @@ export function PasswordField(props: {
       </div>
       {props.policy && (
         <div id={`${id}-hint`} className="flex flex-col gap-1 text-sm">
-          <p className="text-muted">At least 12 characters, and not one of the most common passwords.</p>
-          <p className="text-muted">Username and password are less safe than GitHub with a passkey; those come later.</p>
+          <p className="text-muted">{t("components.passwordField.policy")}</p>
+          <p className="text-muted">{t("components.passwordField.weakest")}</p>
         </div>
       )}
     </div>

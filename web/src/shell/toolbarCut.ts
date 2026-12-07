@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /** The toolbar's targets, in the row's order (UX package spec §3): the tree's tools, then the vault's views. */
-export type Tool = "newNote" | "newFolder" | "sort" | "reveal" | "collapse" | "find" | "calendar" | "board" | "history" | "menu";
+export type Tool = "newNote" | "newFolder" | "sort" | "reveal" | "collapse" | "find" | "history" | "menu";
 
 /** Each icon's target; they sit without a gap, as each is 48 px already. */
 const icon = 48;
@@ -10,8 +10,6 @@ const icon = 48;
 const priority: Record<Exclude<Tool, "newNote" | "menu">, number> = {
   newFolder: 3,
   find: 2,
-  calendar: 2,
-  board: 2,
   history: 2,
   sort: 1,
   reveal: 1,

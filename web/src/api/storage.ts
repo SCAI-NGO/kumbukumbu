@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQuery } from "@tanstack/react-query";
+import { formatLocale, i18n } from "../i18n/i18n";
 import { useSession } from "../state/session";
 import { api, call } from "./client";
 import { sessionQuery } from "./publications";
@@ -14,7 +15,7 @@ export type AccountStorage = components["schemas"]["AccountStorageView"];
 export function storageText(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   const [value, unit] = bytes < 1024 ** 2 ? [bytes / 1024, "KB"] : bytes < 1024 ** 3 ? [bytes / 1024 ** 2, "MB"] : [bytes / 1024 ** 3, "GB"];
-  return `${value.toFixed(1).replace(/\.0$/, "")} ${unit}`;
+  return `${value.toLocaleString(formatLocale(), { maximumFractionDigits: 1, useGrouping: false })} ${unit}`;
 }
 
 /** How full the storage is, in whole percent, rounded down (so 90 % is reached, not approached); null without a limit. */
@@ -28,7 +29,7 @@ export function percentUsed(storage: AccountStorage): number | null {
 export const archiveNoticeable = (storage: AccountStorage) => Number(storage.archive ?? 0) > 0 && Number(storage.archive) * 10 >= Number(storage.used);
 
 /** "Empty the trash or ask your admin for more.", naming the archive too when it holds a noticeable share. */
-export const freeSentence = (archive: boolean) => `Empty the trash${archive ? " or the archive," : ""} or ask your admin for more.`;
+export const freeSentence = (archive: boolean) => i18n.t(archive ? "api.storage.freeWithArchive" : "api.storage.free");
 
 // The signed-in user's limit as last asked, for the quota refusal's sentence (errorText can't wait for a request).
 let known: { user: string; limit: number | null; archive: boolean } | null = null;
@@ -40,7 +41,7 @@ export function rememberStorage(user: string, storage: AccountStorage) {
 
 /** What the owner is told of her full storage (WebDAV design §3.10), with her limit when it is known. */
 export const fullSentence = (limit: number | null, archive = false) =>
-  `Your storage is full${limit != null ? ` (${storageText(limit)})` : ""}. ${freeSentence(archive)}`;
+  i18n.t(limit != null ? "api.storage.fullOf" : "api.storage.full", { limit: limit != null ? storageText(limit) : "", free: freeSentence(archive) });
 
 /** The owner's sentence for a write refused for her full storage, with the limit last asked for the signed-in user. */
 export const quotaSentence = () => {

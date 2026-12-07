@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router-dom";
 import { useDesktop } from "../hooks/useDesktop";
 import { useWindows } from "./store";
@@ -24,6 +25,7 @@ export type NavEntry = {
  * dimmed, under the reason.
  */
 export default function WindowNav({ label, entries }: { label: string; entries: NavEntry[] }) {
+  const { t } = useTranslation();
   const desktop = useDesktop();
   const lock = useWindows((s) => s.lock);
   const { pathname } = useLocation();
@@ -59,7 +61,7 @@ export default function WindowNav({ label, entries }: { label: string; entries: 
   }, [shown]);
 
   const list = (
-    <nav aria-label={label} className={desktop ? "flex h-full w-[220px] flex-none flex-col overflow-y-auto border-r border-line bg-surface-2 p-2" : "flex h-full w-full flex-col overflow-y-auto border-r border-line bg-surface-2 p-2"}>
+    <nav aria-label={label} className={desktop ? "flex h-full w-[13.75rem] flex-none flex-col overflow-y-auto border-r border-line bg-surface-2 p-2" : "flex h-full w-full flex-col overflow-y-auto border-r border-line bg-surface-2 p-2"}>
       {lock !== null && <p className="px-3 py-2 text-sm text-muted">{lock}</p>}
       {/* Link, not NavLink: NavLink would set aria-current by `to` alone, and an entry is current on every page under `match`. */}
       {entries.map((e) => {
@@ -103,12 +105,12 @@ export default function WindowNav({ label, entries }: { label: string; entries: 
       <button
         ref={tab}
         type="button"
-        aria-label="Show navigation"
+        aria-label={t("windows.nav.show")}
         aria-expanded={open}
         data-autofocus={open ? undefined : ""}
         disabled={lock !== null}
         onClick={() => setOpen(!open)}
-        className={`absolute top-1/2 z-30 flex h-[72px] w-12 -translate-y-1/2 items-center justify-center rounded-r-lg border border-l-0 border-line bg-surface-2 text-text focus-visible:outline-2 focus-visible:outline-accent disabled:text-muted disabled:opacity-50 ${open ? "left-[75%]" : "left-0"}`}
+        className={`absolute top-1/2 z-30 flex h-[4.5rem] w-12 -translate-y-1/2 items-center justify-center rounded-r-lg border border-l-0 border-line bg-surface-2 text-text focus-visible:outline-2 focus-visible:outline-accent disabled:text-muted disabled:opacity-50 ${open ? "left-[75%]" : "left-0"}`}
       >
         <Chevron size={20} aria-hidden />
       </button>

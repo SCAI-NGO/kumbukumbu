@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { levelOf, mayChange, useVaults } from "../api/notes";
@@ -9,11 +10,12 @@ import type { DataItem } from "../components/list/items";
 import { StatusPill } from "../components/list/ListRow";
 import ListView from "../components/list/ListView";
 import { useDiscreet } from "../discreet/state";
+import { formatLocale } from "../i18n/i18n";
 import NeedsConnection from "../offline/NeedsConnection";
 import { useNoteHref } from "../shell/openInPane";
 import { useEditor } from "../state/editor";
 import { useInWindow } from "../windows/context";
-import { agendaGroup, agendaMeta, AGENDA, timeLabel, vaultBar } from "./agenda";
+import { agendaGroup, agendaHeading, agendaMeta, AGENDA, timeLabel, vaultBar } from "./agenda";
 import { useWhatsOn, type EntryView, type WhatsOnView } from "./api";
 import { cameFromHere, withCameFrom } from "./backLink";
 import { useClosing } from "./ClosedToast";
@@ -31,12 +33,13 @@ import TaskCheckbox from "./TaskCheckbox";
  * bottom, the dates that couldn't be read, if any.
  */
 export default function WhatsOnPage() {
+  const { t } = useTranslation();
   const shown = useDiscreet((s) => s.revealed);
   const whatsOn = useWhatsOn();
   // Afresh as the reveal starts or ends: the chips chosen and words typed may name what is hidden now.
   return (
-    <NeedsConnection sentence="What's on needs a connection. It's back when you are.">
-      {whatsOn.isPending && <p className="text-sm text-muted">Loading …</p>}
+    <NeedsConnection sentence={t("calendar.whatsOn.needsConnection")}>
+      {whatsOn.isPending && <p className="text-sm text-muted">{t("calendar.loading")}</p>}
       {whatsOn.isError && <p className="text-text">{errorText(whatsOn.error)}</p>}
       {whatsOn.data && <WhatsOn key={shown ? "shown" : "hidden"} view={whatsOn.data} />}
     </NeedsConnection>
@@ -44,6 +47,7 @@ export default function WhatsOnPage() {
 }
 
 function WhatsOn({ view }: { view: WhatsOnView }) {
+  const { t } = useTranslation();
   const closing = useClosing();
   const moving = useMoved();
   const [problem, setProblem] = useState<string | null>(null);
@@ -82,7 +86,7 @@ function WhatsOn({ view }: { view: WhatsOnView }) {
         lead: (
           <>
             {may && closable(entry) && <TaskCheckbox closed={false} title={entry.title} onChange={() => done(entry)} />}
-            <span className="w-24 flex-none font-mono text-[13px] text-text-body">{timeLabel(entry, view.today)}</span>
+            <span className="w-24 flex-none font-mono text-[0.8125rem] text-text-body">{timeLabel(entry, view.today)}</span>
             <span aria-hidden data-vault-bar className={`h-8 w-1 flex-none rounded-full ${vaultBar(entry.vault)}`} />
           </>
         ),
@@ -90,20 +94,26 @@ function WhatsOn({ view }: { view: WhatsOnView }) {
         meta: agendaMeta(entry),
         tags: entry.tags,
         searchText: entry.vault,
-        group: agendaGroup(entry, view.today),
+        group: agendaHeading(agendaGroup(entry, view.today)),
         badge:
           entry.kind === "task" || (may && movable(entry)) ? (
             <span className="flex flex-none items-center gap-1">
-              {entry.kind === "task" && <StatusPill label="task" tone="neutral" />}
+              {entry.kind === "task" && <StatusPill label={t("calendar.whatsOn.task")} tone="neutral" />}
               {may && movable(entry) && <LaterMenu entry={entry} onProblem={say} onMoved={onMoved} />}
             </span>
           ) : undefined,
       };
     });
 
-  const tomorrow = dayWord[dayLevelOf(days, addDays(view.today, 1))];
+  const tomorrow = dayWord(dayLevelOf(days, addDays(view.today, 1)));
   const groupHeading = (group: string) =>
-    group === "Overdue" ? <span className="text-danger">{group}</span> : group === "Tomorrow" && tomorrow ? `${group} · ${tomorrow}` : group;
+    group === agendaHeading("Overdue") ? (
+      <span className="text-danger">{group}</span>
+    ) : group === agendaHeading("Tomorrow") && tomorrow ? (
+      t("calendar.whatsOn.withLevel", { group, level: tomorrow })
+    ) : (
+      group
+    );
   const calendarVault = activeVault ?? vaults.data?.[0]?.name ?? view.items[0]?.vault;
   const unread = view.couldntReadVaults[0];
   // `w-full`: under the window's flex column with auto margins a list without a width shrinks to nothing, a title one
@@ -112,17 +122,17 @@ function WhatsOn({ view }: { view: WhatsOnView }) {
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
       {(problem ?? closing.problem) && <FormError>{problem ?? closing.problem}</FormError>}
       <ListView
-        title="What's on"
-        things="entries"
+        title={t("calendar.whatsOn.title")}
+        things={t("calendar.whatsOn.things")}
         items={items}
-        empty="Nothing on. Enjoy it."
+        empty={t("calendar.whatsOn.empty")}
         groupHeading={groupHeading}
         action={
-          <span className="flex flex-wrap items-center gap-3 text-[14px]">
+          <span className="flex flex-wrap items-center gap-3 text-[0.875rem]">
             <span className="text-text-body">{dayHeading(view.today)}</span>
             {calendarVault && (
               <Link to={calendarUrl(calendarVault)} replace className="inline-flex min-h-11 items-center rounded-[8px] border border-line px-3 font-medium text-text hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent">
-                Open calendar
+                {t("calendar.whatsOn.openCalendar")}
               </Link>
             )}
           </span>
@@ -131,7 +141,7 @@ function WhatsOn({ view }: { view: WhatsOnView }) {
       {view.couldntRead > 0 && unread && (
         <p className="text-sm">
           <Link to={`${calendarUrl(unread)}#couldnt-read`} replace className="inline-flex min-h-12 items-center font-medium text-accent-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-accent">
-            {view.couldntRead === 1 ? "1 date I couldn't read" : `${view.couldntRead} dates I couldn't read`}
+            {t("calendar.whatsOn.couldntRead", { count: view.couldntRead, n: view.couldntRead.toLocaleString(formatLocale()) })}
           </Link>
         </p>
       )}

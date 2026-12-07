@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { configure, getConfig } from "@testing-library/react";
 import * as React from "react";
 import { afterEach } from "vitest";
+import "./i18n/i18n";
 import { resetOfflineMode } from "./offline/mode";
 import { startOver } from "./shell/lastNote";
 

@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+export default {
+  thisDevice: "Applies at once. Kept on this device only.",
+  language: {
+    title: "Language",
+    label: "Language of Kumbu²",
+    browser: "Browser’s language ({{language}})",
+    notes: "Your notes stay as you wrote them. Messages from the server, such as errors, are in English.",
+  },
+  theme: {
+    title: "Theme",
+    mode: "Mode",
+    followSystem: "Follow system",
+    dark: "Dark",
+    light: "Light",
+    whichSlot: "Which theme to choose",
+    atNight: "At night",
+    byDay: "By day",
+    atNightGrid: "Theme at night",
+    byDayGrid: "Theme by day",
+    darkGrid: "Dark themes",
+    lightGrid: "Light themes",
+  },
+  textSize: {
+    title: "Text size",
+    zoom: "Interface",
+    reader: "Read mode",
+    write: "Write mode",
+    percent: "{{value}} %",
+    pixels: "{{value}} px",
+    readerSample: "The quick brown fox reads at the size you choose here.",
+    writeSample: "## Write mode, in **Markdown**",
+    reset: "Back to the defaults",
+  },
+} as const;

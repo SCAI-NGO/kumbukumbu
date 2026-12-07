@@ -170,17 +170,17 @@ async function onTheLaptop(page: Page, api: Api) {
     await page.goto("/");
     const sidebar = await treePanel(page, test.info());
     await switchVault(page, sidebar, "Work");
-    await sidebar.getByRole("button", { name: "Calendar, open the calendar", exact: true }).click();
+    await sidebar.getByRole("button", { name: "Calendar", exact: true }).click();
     await expect(page).toHaveURL(/\/calendar\/Work(\?.*)?$/);
     await expect(page.getByRole("banner").getByText("Work", { exact: true })).toBeVisible();
 
-    // The calendar has the page to itself; back in the notes, the chevron opens the folder and nothing else.
+    // The calendar is in the editor area; back in the notes, the Calendar folder is a folder, and opens and nothing else.
     await page.goBack();
     await expect(sidebar).toBeVisible();
-    const chevron = sidebar.getByRole("button", { name: "Show the folder Calendar", exact: true });
-    await expect(chevron).toHaveAttribute("aria-expanded", "false");
-    await chevron.click();
-    await expect(sidebar.getByRole("button", { name: "Hide the folder Calendar", exact: true })).toHaveAttribute("aria-expanded", "true");
+    const folderRow = sidebar.getByRole("button", { name: /^Calendar\d/ });
+    await expect(folderRow).toHaveAttribute("aria-expanded", "false");
+    await folderRow.click();
+    await expect(folderRow).toHaveAttribute("aria-expanded", "true");
     await expect(sidebar.getByRole("button", { name: new RegExp(`^${day}\\b`) })).toBeVisible();
     await expect(page).not.toHaveURL(/\/calendar\//);
   } finally {

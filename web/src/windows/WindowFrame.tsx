@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { X } from "lucide-react";
 import { useId, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { useDesktop } from "../hooks/useDesktop";
 import { useDialog } from "../hooks/useDialog";
 import { useCloseWindow } from "./context";
@@ -47,6 +48,7 @@ export default function WindowFrame({
   actions?: ReactNode;
   children: ReactNode;
 }) {
+  const { t } = useTranslation();
   const back = useCloseWindow();
   const close = onClose ?? back;
   // Closed with nothing that opened it left (a deep link, a menu gone), the focus goes to the shell's top bar, not the page.
@@ -78,7 +80,7 @@ export default function WindowFrame({
           </div>
           {actions && <div className="mr-2 flex flex-none items-center">{actions}</div>}
           {/* The ring drawn inside the target, rounded: the window's corner would clip one outside it. */}
-          <button type="button" aria-label="Close" onClick={close} className="flex size-12 flex-none items-center justify-center rounded-[10px] text-muted focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-accent">
+          <button type="button" aria-label={t("common.close")} onClick={close} className="flex size-12 flex-none items-center justify-center rounded-[10px] text-muted focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-accent">
             <X size={20} aria-hidden />
           </button>
         </div>

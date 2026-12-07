@@ -2,7 +2,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useDiscreet } from "../discreet/state";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
@@ -11,11 +11,12 @@ import { FakeSocket } from "../test/socket";
 import type { RecentItem, RecentView } from "./api";
 import { timeGroup } from "./rows";
 
-// The rows are written minutes ago and grouped by day: at midday they never straddle midnight, whenever the tests run.
-vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 4, 12, 0), shouldAdvanceTime: true });
-afterAll(() => vi.useRealTimers());
+// Midday on a fixed day (only Date is faked, timers run as ever): the rows, minutes apart, fall under one time header whenever the
+// tests run (shortly after midnight they split between Today and Yesterday, and change places).
+vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 4, 12, 0) });
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: noon, toFake: ["Date"] });
   FakeSocket.all = [];
   vi.stubGlobal("WebSocket", FakeSocket);
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(min-width: 64rem)", media: query, addEventListener() {}, removeEventListener() {} }));
@@ -23,6 +24,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   useSession.getState().reset();
@@ -32,7 +34,10 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+// Every test at noon: run in the hours after midnight, a row of three hours ago would be yesterday's, under a header of
+// its own, and the rows in another order.
+const noon = new Date(2026, 11, 4, 12, 0).getTime();
+const minutesAgo = (minutes: number) => new Date(noon - minutes * 60_000).toISOString();
 
 /** A row as the server answers it, for a path from the root (`/Work/Pump/Certificate.md`). */
 function item(path: string, extra: Partial<RecentItem> = {}): RecentItem {

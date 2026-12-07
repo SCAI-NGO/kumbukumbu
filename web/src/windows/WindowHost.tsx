@@ -26,7 +26,7 @@ export default function WindowHost() {
     else if (!useWindows.getState().behind) useWindows.setState({ open, behind: ROOT, inApp: false });
     else useWindows.setState({ open });
   }, [open, location]);
-  // Another page (the board, sign-in) leaves the shell: a window opened after it has nothing behind it in the shell.
+  // Another page (a checkpoint, sign-in) leaves the shell: a window opened after it has nothing behind it in the shell.
   useEffect(() => () => useWindows.setState({ open: false, behind: null, inApp: false }), []);
 
   // A discreet vault hidden again under a window: the window's address names no vault, so hiding doesn't navigate.

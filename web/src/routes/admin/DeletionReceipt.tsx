@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { components } from "../../api/schema";
 import { primaryButtonClass, secondaryButtonClass } from "../../components/form";
 import { CopyButton } from "../../components/shownOnce";
@@ -74,6 +75,7 @@ ${r.privacyContact ?? "[your privacy contact]"}
 
 /** Shown once the user is gone: the receipt to download and keep, and the reply to copy into an email. */
 export default function DeletionReceipt({ receipt, onClose }: { receipt: Receipt; onClose(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLDivElement>(onClose);
   const [copyFailed, setCopyFailed] = useState(false);
@@ -99,31 +101,30 @@ export default function DeletionReceipt({ receipt, onClose }: { receipt: Receipt
         className="flex max-h-full w-full max-w-md flex-col gap-4 overflow-y-auto rounded-[14px] border border-line bg-surface-2 p-5"
       >
         <h2 id={`${id}-title`} className="text-lg font-bold text-text">
-          Deleted for a privacy request
+          {t("admin.receipt.title")}
         </h2>
-        <p className="text-text-body">Keep the receipt as your record. Send the reply from your privacy contact.</p>
+        <p className="text-text-body">{t("admin.receipt.lead")}</p>
         <pre className="rounded-[12px] border border-line bg-surface p-4 font-mono text-sm break-words whitespace-pre-wrap text-text">
           {text.split("\n").slice(2).join("\n").trimEnd()}
         </pre>
         <div className="flex flex-wrap gap-3">
           <button type="button" onClick={download} className={`${secondaryButtonClass} flex-1`}>
-            Download receipt
+            {t("admin.receipt.download")}
           </button>
-          <CopyButton value={replyText(receipt)} label="Copy reply" className={`${secondaryButtonClass} flex-1`} onResult={(ok) => setCopyFailed(!ok)} />
+          <CopyButton value={replyText(receipt)} label={t("admin.receipt.copyReply")} className={`${secondaryButtonClass} flex-1`} onResult={(ok) => setCopyFailed(!ok)} />
         </div>
         {!receipt.listed && (
           <p className="text-sm text-text">
-            This deletion isn't on the deletion list, so a restore that brings the account back won't be noticed. The reply leaves out the promise to
-            delete it again; keep the user id and check for it after any restore.
+            {t("admin.receipt.notListed")}
           </p>
         )}
         {copyFailed && (
           <p aria-live="polite" className="text-sm text-text">
-            Copying didn't work. Download the receipt and write the reply by hand.
+            {t("admin.receipt.copyFailed")}
           </p>
         )}
         <button type="button" onClick={onClose} className={primaryButtonClass}>
-          Close
+          {t("common.close")}
         </button>
       </div>
     </div>

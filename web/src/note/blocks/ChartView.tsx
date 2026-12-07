@@ -2,19 +2,18 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Download, FolderDown, Trash2 } from "lucide-react";
 import { useId, useState, type PointerEvent } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { errorText } from "../../api/error-text";
 import { folderOf, inVault, vaultOf } from "../../api/paths";
 import { putFile } from "../../upload/putFile";
 import { guessChart, PALETTE, plotOf, type Plot } from "./chartData";
-import { CHART_TYPES, rangeOf, type ChartType, type YRange } from "./chartSettings";
+import { CHART_TYPES, rangeOf, type YRange } from "./chartSettings";
 import { describePlot, renderChart, show as showValue } from "./chartSvg";
 import { setChart, setColumnChart, type Table } from "./tableModel";
 
 /** The chart's size in the editor and in an export; a PNG is drawn at twice it. */
 const WIDTH = 720;
 const HEIGHT = 420;
-
-const typeLabel: Record<ChartType, string> = { bar: "Bar", line: "Line", xy: "XY", pie: "Pie" };
 
 const barButton = "flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-sm text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent";
 
@@ -48,6 +47,7 @@ async function pngOf(svg: string): Promise<Blob> {
 
 /** The chart's data as a table, the text alternative to its picture (spec §6). */
 function DataTable({ plot, locale }: { plot: Plot; locale: string }) {
+  const { t } = useTranslation();
   const show = (v: number | null, format: string) => (v === null ? "" : showValue(v, format, locale));
   const head = (cells: string[]) => (
     <tr>
@@ -70,7 +70,7 @@ function DataTable({ plot, locale }: { plot: Plot; locale: string }) {
     header = [plot.x.name, plot.series?.name ?? ""];
     rows = plot.slices.map((s) => [s.label, show(s.value, plot.series?.format ?? "")]);
   } else if (plot.type === "xy") {
-    header = ["Series", plot.x.name, "Value"];
+    header = [t("blocks.chart.series"), plot.x.name, t("blocks.chart.value")];
     rows = plot.series.flatMap((s) => s.points.map(([x, y]) => [s.name, show(x, plot.x.format), show(y, s.format)]));
   } else {
     header = [plot.x.name, ...plot.series.map((s) => s.name)];
@@ -78,7 +78,7 @@ function DataTable({ plot, locale }: { plot: Plot; locale: string }) {
   }
   return (
     <table className="text-sm text-text-body">
-      <caption className="sr-only">Chart data</caption>
+      <caption className="sr-only">{t("blocks.chart.data")}</caption>
       <thead>{head(header)}</thead>
       <tbody>{body(rows)}</tbody>
     </table>
@@ -90,6 +90,7 @@ function DataTable({ plot, locale }: { plot: Plot; locale: string }) {
  * it; a click (a tap) keeps it open, the next closes it.
  */
 function ChartData({ plot, locale }: { plot: Plot; locale: string }) {
+  const { t } = useTranslation();
   const [clicked, setClicked] = useState(false);
   const [hovered, setHovered] = useState(false);
   const open = clicked || hovered;
@@ -101,7 +102,7 @@ function ChartData({ plot, locale }: { plot: Plot; locale: string }) {
     setHovered(false);
   };
   return (
-    <div className="relative mb-2 w-full max-w-[720px]" onPointerEnter={hover(true)} onPointerLeave={hover(false)}>
+    <div className="relative mb-2 w-full max-w-[45rem]" onPointerEnter={hover(true)} onPointerLeave={hover(false)}>
       <button
         type="button"
         aria-expanded={open}
@@ -115,7 +116,7 @@ function ChartData({ plot, locale }: { plot: Plot; locale: string }) {
         className="flex h-7 items-center gap-1 rounded-[8px] px-1.5 text-xs font-semibold uppercase tracking-wide text-dim hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
       >
         <ChevronDown size={14} aria-hidden className={`transition-transform ${open ? "" : "-rotate-90"}`} />
-        Chart data
+        {t("blocks.chart.data")}
       </button>
       {open && (
         <div id={id} className="absolute top-full left-0 z-10 max-h-80 max-w-full overflow-auto rounded-[8px] border border-line bg-surface p-2 shadow-lg">
@@ -133,6 +134,7 @@ const bound = /^-?\d+([.,]\d+)?$/;
  * point or comma; an end that would turn the axis around says so, and the chart leaves both to the data.
  */
 function YAxis({ range, onChange }: { range: YRange | undefined; onChange(next: YRange | undefined): void }) {
+  const { t } = useTranslation();
   const [typed, setTyped] = useState<{ min: string; max: string } | null>(null);
   const text = typed ?? { min: range?.min?.toString() ?? "", max: range?.max?.toString() ?? "" };
   const change = (end: "min" | "max", value: string) => {
@@ -149,7 +151,7 @@ function YAxis({ range, onChange }: { range: YRange | undefined; onChange(next: 
       <input
         value={text[end]}
         inputMode="decimal"
-        placeholder="auto"
+        placeholder={t("blocks.chart.auto")}
         aria-invalid={wrong(end) || turned}
         onChange={(e) => change(end, e.target.value)}
         onBlur={() => setTyped(null)}
@@ -159,13 +161,13 @@ function YAxis({ range, onChange }: { range: YRange | undefined; onChange(next: 
   );
   return (
     <fieldset className="flex flex-col gap-1">
-      <legend className="mb-1 text-sm text-muted">Y axis</legend>
+      <legend className="mb-1 text-sm text-muted">{t("blocks.chart.yAxis")}</legend>
       <div className="flex gap-2">
-        {field("min", "Min")}
-        {field("max", "Max")}
+        {field("min", t("blocks.chart.min"))}
+        {field("max", t("blocks.chart.max"))}
       </div>
       <p aria-live="polite" className="text-xs text-muted">
-        {wrong("min") || wrong("max") ? "Write a number, such as 0 or 2.5, or leave it empty for auto." : turned ? "Min is above Max, so both are auto." : ""}
+        {wrong("min") || wrong("max") ? t("blocks.chart.wrongBound") : turned ? t("blocks.chart.turned") : ""}
       </p>
     </fieldset>
   );
@@ -179,6 +181,7 @@ type Saved = { kind: "idle" } | { kind: "saving" } | { kind: "exists"; ext: "svg
  * written only once something is chosen; every choice is a step of the editor's Undo.
  */
 export default function ChartView({ table, name, path, onChange }: { table: Table; name?: string; path?: string; onChange(next: Table): void }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [saved, setSaved] = useState<Saved>({ kind: "idle" });
   const locale = navigator.language || "en";
@@ -213,13 +216,15 @@ export default function ChartView({ table, name, path, onChange }: { table: Tabl
     <div className="flex min-h-0 flex-1 flex-col overflow-auto md:flex-row">
       <div className="flex flex-none flex-col gap-3 border-b border-line px-4 py-3 md:w-64 md:border-r md:border-b-0">
         <p className="rounded-[8px] bg-accent/10 px-2.5 py-1.5 text-xs text-text-body">
-          <span className="font-semibold">Preview.</span> Charts are a sketch of what we have in mind.{" "}
-          <a href="https://github.com/SCAI-NGO/kumbukumbu/issues" target="_blank" rel="noreferrer" className="text-accent-text underline underline-offset-[3px]">
-            Tell us what you need
-          </a>
-          .
+          <Trans
+            i18nKey="blocks.chart.preview"
+            components={{
+              strong: <span className="font-semibold" />,
+              feedback: <a href="https://github.com/SCAI-NGO/kumbukumbu/issues" target="_blank" rel="noreferrer" className="text-accent-text underline underline-offset-[3px]" />,
+            }}
+          />
         </p>
-        <div role="radiogroup" aria-label="Chart type" className="flex gap-1">
+        <div role="radiogroup" aria-label={t("blocks.chart.type")} className="flex gap-1">
           {CHART_TYPES.map((type) => (
             <button
               key={type}
@@ -229,12 +234,12 @@ export default function ChartView({ table, name, path, onChange }: { table: Tabl
               onClick={() => onChange(setChart(shown, { ...chart, type }))}
               className={`flex h-8 flex-1 items-center justify-center rounded-[8px] text-sm focus-visible:outline-2 focus-visible:outline-accent ${chart.type === type ? "bg-accent/15 text-text" : "text-muted hover:text-text"}`}
             >
-              {typeLabel[type]}
+              {t(`blocks.chart.types.${type}`)}
             </button>
           ))}
         </div>
         <label className="flex flex-col gap-1 text-sm text-muted">
-          Title
+          {t("blocks.chart.title")}
           <input
             value={chart.title}
             onChange={(e) => onChange(setChart(shown, { ...chart, title: e.target.value }))}
@@ -242,13 +247,13 @@ export default function ChartView({ table, name, path, onChange }: { table: Tabl
           />
         </label>
         <label className="flex flex-col gap-1 text-sm text-muted">
-          X axis
+          {t("blocks.chart.xAxis")}
           <select
             value={xAt < 0 ? "" : String(xAt)}
             onChange={(e) => (e.target.value === "" ? onChange(setColumnChart(shown, xAt, undefined)) : onChange(setColumnChart(shown, Number(e.target.value), "x")))}
             className="h-8 rounded-[8px] border border-line bg-surface-2 px-1.5 text-text focus-visible:outline-2 focus-visible:outline-accent"
           >
-            <option value="">Row number</option>
+            <option value="">{t("blocks.chart.rowNumber")}</option>
             {usable.map((c) => (
               <option key={c} value={String(c)}>
                 {names[c]}
@@ -257,7 +262,7 @@ export default function ChartView({ table, name, path, onChange }: { table: Tabl
           </select>
         </label>
         <fieldset className="flex flex-col gap-1.5">
-          <legend className="mb-1 text-sm text-muted">{chart.type === "pie" ? "Series (the first is drawn)" : "Series"}</legend>
+          <legend className="mb-1 text-sm text-muted">{chart.type === "pie" ? t("blocks.chart.seriesPie") : t("blocks.chart.series")}</legend>
           {usable
             .filter((c) => c !== xAt)
             .map((c) => {
@@ -272,7 +277,7 @@ export default function ChartView({ table, name, path, onChange }: { table: Tabl
                     {names[c]}
                   </label>
                   {on && chart.type !== "pie" && (
-                    <input type="color" aria-label={`Colour of ${names[c]}`} value={colour} onChange={(e) => onChange(setColumnChart(shown, c, e.target.value))} className="h-6 w-8 cursor-pointer rounded border border-line bg-transparent" />
+                    <input type="color" aria-label={t("blocks.chart.colourOf", { name: names[c] })} value={colour} onChange={(e) => onChange(setColumnChart(shown, c, e.target.value))} className="h-6 w-8 cursor-pointer rounded border border-line bg-transparent" />
                   )}
                 </div>
               );
@@ -282,44 +287,44 @@ export default function ChartView({ table, name, path, onChange }: { table: Tabl
         {table.chart && (
           <button type="button" onClick={() => onChange(setChart(table, null))} className={`${barButton} self-start`}>
             <Trash2 size={14} aria-hidden />
-            Remove chart
+            {t("blocks.chart.remove")}
           </button>
         )}
       </div>
       <div className="min-w-0 flex-1 px-4 py-3">
         <ChartData plot={plot} locale={locale} />
         {/* The SVG is our own text, every text in it escaped (chartSvg); the wrapper is the picture for a screen reader. */}
-        <div role="img" aria-label={chart.title || `${typeLabel[chart.type]} chart`} aria-description={describePlot(plot)} className="w-full max-w-[720px] overflow-hidden rounded-[8px] border border-line [&>svg]:h-auto [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: svg.replace(' role="img"', ' aria-hidden="true"') }} />
+        <div role="img" aria-label={chart.title || t(`blocks.chart.typeNames.${chart.type}`)} aria-description={describePlot(plot)} className="w-full max-w-[45rem] overflow-hidden rounded-[8px] border border-line [&>svg]:h-auto [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: svg.replace(' role="img"', ' aria-hidden="true"') }} />
         <div className="mt-2 flex flex-wrap items-center gap-1">
           <button type="button" onClick={() => download(new Blob([svg], { type: "image/svg+xml" }), fileName("svg"))} className={barButton}>
             <Download size={14} aria-hidden />
-            Download SVG
+            {t("blocks.chart.downloadSvg")}
           </button>
           <button type="button" onClick={() => void pngOf(svg).then((b) => download(b, fileName("png")))} className={barButton}>
             <Download size={14} aria-hidden />
-            Download PNG
+            {t("blocks.chart.downloadPng")}
           </button>
           {path && (
             <>
               <button type="button" disabled={saved.kind === "saving"} onClick={() => void save("svg")} className={barButton}>
                 <FolderDown size={14} aria-hidden />
-                Save SVG next to note
+                {t("blocks.chart.saveSvg")}
               </button>
               <button type="button" disabled={saved.kind === "saving"} onClick={() => void save("png")} className={barButton}>
                 <FolderDown size={14} aria-hidden />
-                Save PNG next to note
+                {t("blocks.chart.savePng")}
               </button>
             </>
           )}
         </div>
         <p aria-live="polite" className="min-h-5 text-sm text-muted">
-          {saved.kind === "saved" && `Saved as ${saved.file}`}
+          {saved.kind === "saved" && t("blocks.chart.savedAs", { file: saved.file })}
           {saved.kind === "error" && saved.text}
           {saved.kind === "exists" && (
             <>
-              {fileName(saved.ext)} is there already.{" "}
+              {t("blocks.chart.exists", { file: fileName(saved.ext) })}{" "}
               <button type="button" onClick={() => void save(saved.ext, saved.version)} className="text-accent-text underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent">
-                Replace
+                {t("blocks.chart.replace")}
               </button>
             </>
           )}

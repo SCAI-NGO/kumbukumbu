@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, call } from "../api/client";
 import { fileUrl, inVault, vaultOf } from "../api/paths";
 import { browserZone, download } from "../data/exportUrl";
+import { i18n } from "../i18n/i18n";
 
 /** The server takes at most this many files in one ZIP. */
 export const maxZipFiles = 100;
@@ -53,10 +54,10 @@ export function zipFrameError(frame: HTMLIFrameElement): string | null {
   let text: string;
   try {
     const document = frame.contentDocument;
-    if (!document) return "The download didn't start. Try again.";
+    if (!document) return i18n.t("attachments.gallery.zipFailed");
     text = document.body?.textContent?.trim() ?? "";
   } catch {
-    return "The download didn't start. Try again.";
+    return i18n.t("attachments.gallery.zipFailed");
   }
   if (!text) return null;
   try {
@@ -65,7 +66,7 @@ export function zipFrameError(frame: HTMLIFrameElement): string | null {
   } catch {
     // Not the API's JSON (a proxy's page, say).
   }
-  return "The download didn't start. Try again.";
+  return i18n.t("attachments.gallery.zipFailed");
 }
 
 /** The account's preferences (`GET /api/account/preferences`): whether several files need the password. */

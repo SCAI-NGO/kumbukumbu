@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ChevronDown, ChevronRight, Link, Sparkles, X } from "lucide-react";
 import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { errorText, isVaultBusy } from "../api/error-text";
 import { useMayChange } from "../api/notes";
 import { crumbOf, titleOf, type NoteAt } from "../api/paths";
-import { useAddLink, useNotRelated, useSimilarNotes, type SimilarNote, type SimilarNotesView } from "../api/similar";
+import { useAddLink, useNotRelated, useSimilarNotes, type SimilarNote } from "../api/similar";
 import { useOfflineMode } from "../offline/mode";
 import { useOpenNote } from "../shell/openInPane";
 
-const said: Record<Exclude<SimilarNotesView["state"], "ready">, string> = {
-  off: "Similar notes need semantic search, which is off for this vault.",
-  preparing: "Semantic search is getting ready. Try again in a moment.",
-  unindexed: "This note isn't indexed for semantic search yet. Try again in a moment.",
-};
 
 const icon = "flex size-11 flex-none items-center justify-center rounded-[10px] text-dim hover:text-text focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";
 
@@ -24,6 +20,7 @@ const icon = "flex size-11 flex-none items-center justify-center rounded-[10px] 
  * and asks nothing, as the graph does: the embeddings stay on the server.
  */
 export default function SimilarNotes({ path }: { path: string }) {
+  const { t } = useTranslation();
   const [openFor, setOpenFor] = useState<string | null>(null);
   const open = openFor === path;
   const offline = useOfflineMode((s) => s.offline);
@@ -62,8 +59,8 @@ export default function SimilarNotes({ path }: { path: string }) {
   };
 
   return (
-    <section aria-label="Similar notes" className="mt-2">
-      <h2 className="font-mono text-[11px] font-medium tracking-[0.08em] text-dim uppercase">
+    <section aria-label={t("note.similar.title")} className="mt-2">
+      <h2 className="font-mono text-[0.6875rem] font-medium tracking-[0.08em] text-dim uppercase">
         <button
           type="button"
           aria-expanded={open}
@@ -72,33 +69,33 @@ export default function SimilarNotes({ path }: { path: string }) {
           className="flex min-h-12 w-full items-center gap-1.5 text-left uppercase focus-visible:outline-2 focus-visible:outline-accent"
         >
           <Chevron size={14} strokeWidth={1.8} aria-hidden className="flex-none" />
-          Similar notes
+          {t("note.similar.title")}
         </button>
       </h2>
       <div id={id} hidden={!open}>
-        {open && offline && <p className="py-3 text-dim">Similar notes need a connection. They're back when you are.</p>}
-        {asking && similar.isPending && <p className="py-3 text-dim">Looking for similar notes …</p>}
+        {open && offline && <p className="py-3 text-dim">{t("note.similar.offline")}</p>}
+        {asking && similar.isPending && <p className="py-3 text-dim">{t("note.similar.looking")}</p>}
         {asking && similar.isError && (
           <p className="flex items-center gap-3 py-3 text-dim">
-            {isVaultBusy(similar.error) ? errorText(similar.error) : "Couldn't look for similar notes."}
+            {isVaultBusy(similar.error) ? errorText(similar.error) : t("note.similar.failed")}
             <button type="button" onClick={() => void similar.refetch()} className="min-h-12 px-2 text-accent-text underline focus-visible:outline-2 focus-visible:outline-accent">
-              Try again
+              {t("common.tryAgain")}
             </button>
           </p>
         )}
         {asking && similar.data && similar.data.state !== "ready" && (
           <p className="flex items-center gap-3 py-3 text-dim">
-            {said[similar.data.state]}
+            {t(`note.similar.${similar.data.state}`)}
             {similar.data.state !== "off" && (
               <button type="button" onClick={() => void similar.refetch()} className="min-h-12 px-2 text-accent-text underline focus-visible:outline-2 focus-visible:outline-accent">
-                Try again
+                {t("common.tryAgain")}
               </button>
             )}
           </p>
         )}
-        {asking && similar.data?.state === "ready" && shown.length === 0 && <p className="py-3 text-dim">No similar notes that aren't linked.</p>}
+        {asking && similar.data?.state === "ready" && shown.length === 0 && <p className="py-3 text-dim">{t("note.similar.none")}</p>}
         {open && problem && (
-          <p role="alert" className="py-2 text-[13px] text-text">
+          <p role="alert" className="py-2 text-[0.8125rem] text-text">
             {problem}
           </p>
         )}
@@ -111,7 +108,7 @@ export default function SimilarNotes({ path }: { path: string }) {
                 <li key={n.path} className="flex items-center gap-1 border-b border-line">
                   {isHidden ? (
                     <p className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 px-1 text-dim">
-                      <span className="truncate">Hidden · {title}</span>
+                      <span className="truncate">{t("note.similar.hidden", { title })}</span>
                     </p>
                   ) : (
                     <button
@@ -124,22 +121,22 @@ export default function SimilarNotes({ path }: { path: string }) {
                           widen it), up to the row's width less the icon and a gap; the folder takes what is left. */}
                       <span className="flex max-w-[calc(100%-38px)] min-w-0 flex-[1_0_auto] flex-col py-1.5">
                         <span className="truncate">{title}</span>
-                        <span className="w-0 min-w-full truncate text-[13px] text-dim">{n.text}</span>
+                        <span className="w-0 min-w-full truncate text-[0.8125rem] text-dim">{n.text}</span>
                       </span>
-                      <span className="max-w-[30%] min-w-0 truncate font-mono text-[11px] text-dim">{crumbOf(n.path)}</span>
+                      <span className="max-w-[30%] min-w-0 truncate font-mono text-[0.6875rem] text-dim">{crumbOf(n.path)}</span>
                     </button>
                   )}
                   {mayChange && isHidden && (
                     <button type="button" disabled={busy} onClick={() => answer(n, "undo")} className="min-h-11 flex-none px-2 text-accent-text underline focus-visible:outline-2 focus-visible:outline-accent">
-                      Undo
+                      {t("common.undo")}
                     </button>
                   )}
                   {mayChange && !isHidden && (
                     <>
-                      <button type="button" disabled={busy} aria-label={`Add link to ${title}`} title="Add link" onClick={() => answer(n, "link")} className={icon}>
+                      <button type="button" disabled={busy} aria-label={t("note.similar.addLinkTo", { title })} title={t("note.similar.addLink")} onClick={() => answer(n, "link")} className={icon}>
                         <Link size={18} strokeWidth={1.8} aria-hidden />
                       </button>
-                      <button type="button" disabled={busy} aria-label={`Not related: ${title}`} title="Not related" onClick={() => answer(n, "hide")} className={icon}>
+                      <button type="button" disabled={busy} aria-label={t("note.similar.notRelatedTo", { title })} title={t("note.similar.notRelated")} onClick={() => answer(n, "hide")} className={icon}>
                         <X size={18} strokeWidth={1.8} aria-hidden />
                       </button>
                     </>

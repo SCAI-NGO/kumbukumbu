@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { fileKindOfEntry, findFolder, type TreeFolder } from "../api/notes";
 import { folderOf, titleOf } from "../api/paths";
+import { i18n } from "../i18n/i18n";
 import { wordMatch } from "../palette/filter";
 import { frontmatterEnd, mergeProperties, yamlValue, type Merged } from "./frontmatterText";
 import { parseProperties } from "./properties";
@@ -85,9 +86,6 @@ export function fillPlaceholders(text: string, at: Context): string {
   });
 }
 
-export const noteUnreadable = "The template's properties weren't added: this note's properties can't be read.";
-export const templateUnreadable = "The template's properties weren't added: the template's properties can't be read.";
-export const notMerged = "The template's properties weren't added: they couldn't be merged safely into this note's.";
 
 /**
  * A filled value that is a date, a time or a number, which YAML (and Obsidian) read as such where written plain; a
@@ -136,11 +134,11 @@ function readTemplate(template: string, at: Context): { props: Merged[] | null; 
 export function templateEdit(value: string, start: number, end: number, template: string, at: Context): { edit: Edit; hint: string | null } {
   const { props, body: filled } = readTemplate(template, at);
   let merged = value;
-  let hint = props ? null : templateUnreadable;
+  let hint: string | null = props ? null : i18n.t("note.templates.templateUnreadable");
   if (props?.length) {
     const result = mergeProperties(value, props);
     if ("content" in result) merged = result.content;
-    else hint = result.refused === "unreadable" ? noteUnreadable : notMerged;
+    else hint = i18n.t(result.refused === "unreadable" ? "note.templates.noteUnreadable" : "note.templates.notMerged");
   }
   // Where the note's body starts: past its frontmatter's closing line (and its BOM).
   const bom = value.startsWith("\uFEFF") ? 1 : 0;

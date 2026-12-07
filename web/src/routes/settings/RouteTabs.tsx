@@ -23,7 +23,8 @@ export default function RouteTabs({ label, base, tabs }: { label: string; base: 
   const index = tabs.findIndex((t) => t.id === tab);
   if (index < 0) return <Navigate to={`${base}/${tabs[0].id}${search}${hash}`} replace />;
   const current = tabs[index];
-  const prefix = label.toLowerCase().replace(/\W+/g, "-");
+  // From the path, not the label: a label in Japanese has no \w characters to make an id of.
+  const prefix = base.replace(/\W+/g, "-").replace(/^-|-$/g, "");
 
   const onKeyDown = (e: KeyboardEvent) => {
     const to = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1 }[e.key];

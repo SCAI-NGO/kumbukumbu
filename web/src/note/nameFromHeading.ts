@@ -4,6 +4,7 @@ import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
 import { findFolder, levelOf, mayChange, moveNote, type TreeFolder, type VaultView } from "../api/notes";
 import { folderOf, inVault, vaultOf } from "../api/paths";
+import { i18n } from "../i18n/i18n";
 import { offlineWrites } from "../offline/writing";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
@@ -190,7 +191,7 @@ async function renameNow(queryClient: QueryClient, path: string, saved: string) 
     useEditor.getState().moved(path, to);
     useEditor.getState().follow?.(path, to);
   } catch (e) {
-    const why = e instanceof TimedOut ? "The server didn't answer in time." : errorText(e);
-    useEditor.getState().setRenameProblem({ path, text: `Couldn't name the note from its heading: ${why}` });
+    const why = e instanceof TimedOut ? i18n.t("note.rename.timedOut") : errorText(e);
+    useEditor.getState().setRenameProblem({ path, text: i18n.t("note.rename.failed", { why }) });
   }
 }

@@ -30,7 +30,7 @@ function shown(view: ConsoleView, sent: string): Output[] {
     if (part.type !== "image") return { kind: "text", text: part.text ?? "", error: view.isError };
     // Only raster types go into the data: URL: an SVG is a document, and anything else no image to show.
     if (!raster.has(part.mediaType ?? "")) return error("(an image the console can't show)");
-    return { kind: "image", src: `data:${part.mediaType};base64,${part.data ?? ""}`, alt: `Image from ${sent}` };
+    return { kind: "image", src: `data:${part.mediaType};base64,${part.data ?? ""}`, sent };
   });
   if (view.version) output.push(text(`version of ${view.version.path}: ${view.version.token}`));
   return output;

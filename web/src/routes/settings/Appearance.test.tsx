@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { act, cleanup, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { applyLanguage, i18n } from "../../i18n/i18n";
 import { useEditor } from "../../state/editor";
 import { useSession } from "../../state/session";
 import { applyScheme } from "../../theme/apply";
@@ -133,10 +134,69 @@ describe("Settings: Appearance", () => {
     expect(screen.queryByRole("region", { name: "Install as an app" })).not.toBeInTheDocument();
   });
 
-  it("holds the theme only: changes made elsewhere are Editor's, downloads Account's", async () => {
+  it("holds language, theme and text size only: changes made elsewhere are Editor's, downloads Account's", async () => {
     api();
     renderApp("/settings/appearance");
     await screen.findByRole("region", { name: "Theme" });
-    expect(within(screen.getByRole("dialog", { name: "Settings" })).getAllByRole("region").map((r) => document.getElementById(r.getAttribute("aria-labelledby")!)?.textContent)).toEqual(["Theme"]);
+    expect(within(screen.getByRole("dialog", { name: "Settings" })).getAllByRole("region").map((r) => document.getElementById(r.getAttribute("aria-labelledby")!)?.textContent)).toEqual([
+      "Language",
+      "Theme",
+      "Text size",
+    ]);
+  });
+});
+
+describe("Settings: Appearance › Language", () => {
+  afterEach(async () => {
+    await applyLanguage("system");
+    await i18n.changeLanguage("en");
+  });
+
+  it("follows the browser by default and names its language", async () => {
+    api();
+    renderApp("/settings/appearance");
+    const select = await screen.findByRole("combobox", { name: "Language of Kumbu²" });
+    expect(select).toHaveValue("system");
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["Browser’s language (English)", "English", "Deutsch", "Français", "日本語"]);
+  });
+
+  it("speaks German at once when chosen, and keeps the choice", async () => {
+    api();
+    renderApp("/settings/appearance");
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Language of Kumbu²" }), "de");
+    expect(await screen.findByRole("region", { name: "Design" })).toHaveTextContent("Gilt sofort. Nur auf diesem Gerät gespeichert.");
+    expect(localStorage.getItem("kumbu.language")).toBe("de");
+    expect(document.documentElement.lang).toBe("de");
+  });
+});
+
+describe("Settings: Appearance › Text size", () => {
+  afterEach(() => document.documentElement.removeAttribute("style"));
+
+  it("starts at 100 % and 16 px, the reset not yet needed", async () => {
+    api();
+    renderApp("/settings/appearance");
+    const size = await screen.findByRole("region", { name: "Text size" });
+    expect(within(size).getByRole("slider", { name: "Interface" })).toHaveAttribute("aria-valuetext", "100 %");
+    expect(within(size).getByRole("slider", { name: "Read mode" })).toHaveAttribute("aria-valuetext", "16 px");
+    expect(within(size).getByRole("slider", { name: "Write mode" })).toHaveAttribute("aria-valuetext", "16 px");
+    expect(within(size).getByRole("button", { name: "Back to the defaults" })).toBeDisabled();
+  });
+
+  it("applies a change at once, keeps it on the device, and goes back to the defaults", async () => {
+    api();
+    renderApp("/settings/appearance");
+    const size = await screen.findByRole("region", { name: "Text size" });
+    fireEvent.change(within(size).getByRole("slider", { name: "Interface" }), { target: { value: "4" } });
+    fireEvent.change(within(size).getByRole("slider", { name: "Read mode" }), { target: { value: "20" } });
+    fireEvent.change(within(size).getByRole("slider", { name: "Write mode" }), { target: { value: "14" } });
+    expect(within(size).getByRole("slider", { name: "Interface" })).toHaveAttribute("aria-valuetext", "125 %");
+    const style = document.documentElement.style;
+    expect([style.getPropertyValue("--ui-zoom"), style.getPropertyValue("--reader-size"), style.getPropertyValue("--write-size")]).toEqual(["1.25", "1.25rem", "0.875rem"]);
+    expect(JSON.parse(localStorage.getItem("kumbu.textSize")!)).toEqual({ zoom: 1.25, reader: 20, write: 14 });
+
+    await userEvent.click(within(size).getByRole("button", { name: "Back to the defaults" }));
+    expect(style.getPropertyValue("--ui-zoom")).toBe("1");
+    expect(within(size).getByRole("slider", { name: "Read mode" })).toHaveAttribute("aria-valuetext", "16 px");
   });
 });

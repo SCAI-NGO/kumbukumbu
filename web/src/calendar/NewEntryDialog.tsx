@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 import FormDialog from "../board/FormDialog";
 import { narrowInputClass, inputClass, labelClass, FormError } from "../components/form";
 import type { NewEntryRequest } from "./api";
@@ -20,6 +21,7 @@ export function newEntryOf(day: string, title: string, time: string, until: stri
 
 /** A day's +: a title and an optional time (with an optional Until), ☐ To do, and for a to-do how early to show it. Nothing more. */
 export default function NewEntryDialog({ day, onCancel, onAdd }: { day: string; onCancel(): void; onAdd(entry: NewEntryRequest): Promise<unknown> }) {
+  const { t } = useTranslation();
   const id = useId();
   const [title, setTitle] = useState("");
   const [time, setTime] = useState("");
@@ -30,21 +32,21 @@ export default function NewEntryDialog({ day, onCancel, onAdd }: { day: string; 
   const untilBeforeTime = time !== "" && until !== "" && until <= time;
   return (
     <FormDialog
-      title={`Add something on ${dayHeading(day)}`}
-      submitLabel="Add"
+      title={t("calendar.newEntry.title", { day: dayHeading(day) })}
+      submitLabel={t("common.add")}
       ready={title.trim() !== "" && !untilBeforeTime}
       onCancel={onCancel}
       onSubmit={() => onAdd(newEntryOf(day, title, time, until, task, early))}
     >
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-title`} className={labelClass}>
-          Title
+          {t("calendar.newEntry.titleLabel")}
         </label>
         <input id={`${id}-title`} data-autofocus value={title} onChange={(e) => setTitle(e.target.value)} autoComplete="off" className={inputClass} />
       </div>
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-time`} className={labelClass}>
-          Time
+          {t("calendar.time")}
         </label>
         <input id={`${id}-time`} type="time" value={time} onChange={(e) => setTime(e.target.value)} className={inputClass} />
       </div>
@@ -52,21 +54,21 @@ export default function NewEntryDialog({ day, onCancel, onAdd }: { day: string; 
         <div className="flex flex-col gap-1.5">
           <div className="flex items-baseline gap-1.5">
             <label htmlFor={`${id}-until`} className={labelClass}>
-              Until
+              {t("calendar.until")}
             </label>
-            <span className="text-sm text-muted">(optional)</span>
+            <span className="text-sm text-muted">{t("calendar.newEntry.optional")}</span>
           </div>
           <input id={`${id}-until`} type="time" value={until} onChange={(e) => setUntil(e.target.value)} className={inputClass} />
-          {untilBeforeTime && <FormError>Until is before the time</FormError>}
+          {untilBeforeTime && <FormError>{t("calendar.newEntry.untilBeforeTime")}</FormError>}
         </div>
       )}
       <label className="flex min-h-12 items-center gap-3 text-text">
         <input type="checkbox" checked={task} onChange={(e) => setTask(e.target.checked)} className="size-5 accent-accent" />
-        To do
+        {t("calendar.toDo")}
       </label>
       {task && (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-text">
-          <span id={`${id}-early`}>Show early:</span>
+          <span id={`${id}-early`}>{t("calendar.showEarly")}</span>
           {/* The number and its unit stay together on one line, the field only as wide as a few digits. */}
           <span className="flex flex-none items-center gap-2">
             <input
@@ -79,7 +81,7 @@ export default function NewEntryDialog({ day, onCancel, onAdd }: { day: string; 
               className={narrowInputClass}
             />
             <span id={`${id}-before`} className="whitespace-nowrap">
-              days before
+              {t("calendar.daysBefore")}
             </span>
           </span>
         </div>

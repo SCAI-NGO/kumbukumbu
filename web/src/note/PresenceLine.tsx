@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { inVault, vaultOf } from "../api/paths";
+import { formatLocale, i18n } from "../i18n/i18n";
 import { presenceKey, useSyncStatus } from "../state/sync";
 
 /** How often an open editor says again that it is one: the server forgets an editor after 60 s without. */
@@ -13,18 +15,27 @@ export const EDITING_REFRESH = 30_000;
  */
 export function presenceText(editors: string[]): string | null {
   if (editors.length === 0) return null;
-  const names = editors.length === 1 ? editors[0] : `${editors.slice(0, -1).join(", ")} and ${editors.at(-1)}`;
-  const many = editors.length > 1 || editors[0] === "You" || /^\d+ other users$/.test(editors[0]);
-  return `${names.charAt(0).toUpperCase()}${names.slice(1)} ${many ? "are" : "is"} editing this note${editors.length === 1 && editors[0] === "You" ? " in another tab" : ""}`;
+  if (editors.length === 1 && editors[0] === "You") return i18n.t("note.presence.youElsewhere");
+  // The server's English labels for those it doesn't name, said in the interface's language.
+  const named = editors.map((e) => {
+    if (e === "You") return i18n.t("note.presence.you");
+    if (e === "another user") return i18n.t("note.presence.anotherUser");
+    const others = /^(\d+) other users$/.exec(e);
+    return others ? i18n.t("note.presence.otherUsers", { count: Number(others[1]) }) : e;
+  });
+  const names = new Intl.ListFormat(formatLocale(), { type: "conjunction" }).format(named);
+  const many = editors.length > 1 || /^\d+ other users$/.test(editors[0]);
+  return i18n.t(many ? "note.presence.many" : "note.presence.one", { names: `${names.charAt(0).toUpperCase()}${names.slice(1)}` });
 }
 
 /** Above the note in Write mode: who else is editing it now, if anyone. */
 export default function PresenceLine({ path }: { path: string }) {
+  const { t } = useTranslation();
   const editors = useSyncStatus((s) => s.editors[presenceKey(vaultOf(path), inVault(path))]);
   const text = presenceText(editors ?? []);
   if (!text) return null;
   return (
-    <p role="status" aria-label="Editing now" className="flex min-h-9 flex-none items-center gap-2 border-b border-line bg-surface px-4 text-[13px] text-muted">
+    <p role="status" aria-label={t("note.presence.label")} className="flex min-h-9 flex-none items-center gap-2 border-b border-line bg-surface px-4 text-[0.8125rem] text-muted">
       <span aria-hidden className="size-2 flex-none rounded-full bg-accent" />
       <span className="min-w-0 truncate">{text}</span>
     </p>

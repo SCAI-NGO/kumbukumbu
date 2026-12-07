@@ -4,6 +4,7 @@
 // rewritten (C1). Writing goes item by item through the surgical YAML (C8), so an unchanged filter keeps its bytes.
 import { ExpressionParser } from "eidolon-core/query/parser";
 import type { Expr } from "eidolon-core/query/expr";
+import { i18n } from "../../i18n/i18n";
 import { BaseYamlError, getIn, removeIn, renameIn, setIn } from "./baseYaml";
 import { isMap, isPair, isScalar, isSeq, parseDocument } from "yaml";
 
@@ -27,6 +28,19 @@ export type Filters = {
   items: FilterItem[];
 };
 
+/** Each operator's words, by its key under `queries.editor.ops`. */
+export const OP_KEYS = {
+  is: "is",
+  "is not": "isNot",
+  "is empty": "isEmpty",
+  "is in month": "isInMonth",
+  "is before": "isBefore",
+  "is after": "isAfter",
+  contains: "contains",
+  "is checked": "isChecked",
+  "is not checked": "isNotChecked",
+} as const satisfies Record<Op, string>;
+
 /** Operators that need no operand. */
 export const NO_OPERAND: readonly Op[] = ["is empty", "is checked", "is not checked"];
 
@@ -44,15 +58,15 @@ const literal = (text: string) =>
 const propertyText = (name: string) => (bareName(name) ? name : `note[${literal(name)}]`);
 
 function operandText(operand: Operand | null, op: Op): string {
-  if (operand === null) throw new Error(`"${op}" needs a value.`);
+  if (operand === null) throw new Error(i18n.t("queries.filters.needsValue", { op: i18n.t(`queries.editor.ops.${OP_KEYS[op]}`) }));
   if ("ask" in operand) return `this.${operand.ask}`;
   if ("link" in operand) return `link(${literal(operand.link)})`;
   if ("number" in operand) {
-    if (!Number.isFinite(operand.number)) throw new Error("A number must be finite.");
+    if (!Number.isFinite(operand.number)) throw new Error(i18n.t("queries.filters.finite"));
     return String(operand.number);
   }
   if (op === "is in month") {
-    if (!/^(1[0-2]|[1-9])$/.test(operand.value)) throw new Error("A month is a number from 1 to 12.");
+    if (!/^(1[0-2]|[1-9])$/.test(operand.value)) throw new Error(i18n.t("queries.filters.month"));
     return operand.value;
   }
   return op === "is before" || op === "is after" ? `date(${literal(operand.value)})` : literal(operand.value);
@@ -144,7 +158,7 @@ type Raw = { key: "and" | "or" | null; texts: Array<string | null> };
 
 function rawOf(text: string): Raw | { unreadable: string } | null {
   const doc = parseDocument(text, { schema: "failsafe" });
-  if (doc.errors.length > 0) return { unreadable: "The base isn't valid YAML; edit it in Write." };
+  if (doc.errors.length > 0) return { unreadable: i18n.t("queries.filters.notYaml") };
   const node: unknown = isMap(doc.contents) ? doc.contents.get("filters", true) : undefined;
   if (node === undefined || node === null || (isScalar(node) && node.range![0] === node.range![1])) return null;
   if (isScalar(node)) return { key: null, texts: [String(node.value)] };
@@ -153,9 +167,9 @@ function rawOf(text: string): Raw | { unreadable: string } | null {
     const key = String(only.key.value);
     const list = only.value;
     if ((key === "and" || key === "or") && isSeq(list)) return { key, texts: list.items.map((i) => (isScalar(i) ? String(i.value) : null)) };
-    if (key === "not") return { unreadable: "The filters are a not group; edit them in Write." };
+    if (key === "not") return { unreadable: i18n.t("queries.filters.notGroup") };
   }
-  return { unreadable: "The filters aren't a list the editor can show; edit them in Write." };
+  return { unreadable: i18n.t("queries.filters.notList") };
 }
 
 // A node's text as written, its lines moved left to its own column.

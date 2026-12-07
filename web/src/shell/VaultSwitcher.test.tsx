@@ -60,6 +60,20 @@ describe("VaultSwitcher", () => {
     expect(screen.queryByRole("button", { name: "Gartenarbeit" })).not.toBeInTheDocument();
   });
 
+  it("is the drawer's title: a heading with the vault's name, and the owner of a shared one above it", async () => {
+    useEditor.setState({ activeVault: "garten" });
+    fakeApi({ "GET /api/vaults": () => json(200, []) });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RouterProvider router={createMemoryRouter([{ path: "*", element: <VaultSwitcher sharedBy='"Alice" (alice)' onNewVault={vi.fn()} onMoreVaults={vi.fn()} /> }])} />
+      </QueryClientProvider>,
+    );
+    const heading = screen.getByRole("heading", { level: 2, name: "garten" });
+    const button = within(heading).getByRole("button", { name: "Switch vault: garten" });
+    expect(button).toHaveTextContent('Shared by "Alice" (alice)garten');
+    expect(button).toHaveAccessibleDescription('Shared by "Alice" (alice)');
+  });
+
   it("its popout lists your vaults, then those shared with you by owner, and New vault", async () => {
     useEditor.setState({ activeVault: "Work" });
     const { onNewVault } = renderSwitcher();
@@ -132,6 +146,35 @@ describe("VaultSwitcher", () => {
     const { router } = renderSwitcher();
     await userEvent.click(await screen.findByRole("button", { name: "Switch vault: Work" }));
     await userEvent.click(within(popout()).getByRole("button", { name: "All vaults" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    expect(router.state.location.state).toEqual({ overview: true });
+    expect(useEditor.getState().overlay).toBe("none");
+  });
+
+  it("puts her favourite vaults first, in a group of their own, and not again below", async () => {
+    useEditor.setState({ activeVault: "Work" });
+    fakeApi({
+      "GET /api/vaults": () => json(200, [own("Work"), own("Gartenarbeit"), shared("garten", '"Alice"', "alice")]),
+      "GET /api/account/favourites": () =>
+        json(200, { favourites: [{ kind: "vault", vault: "garten", added: "2026-12-01T10:00:00Z" }, { kind: "vault", vault: "Work", added: "2026-12-02T10:00:00Z" }], version: "v1" }),
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={createMemoryRouter([{ path: "*", element: <VaultSwitcher onNewVault={vi.fn()} onMoreVaults={vi.fn()} /> }])} />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Switch vault: Work" }));
+    const dialog = popout();
+    await waitFor(() => expect(labels(within(dialog).getByRole("list", { name: "Favourites" }))).toEqual(["garten", "Work"]));
+    expect(labels(within(dialog).getByRole("list", { name: "Your vaults" }))).toEqual(["Gartenarbeit"]);
+    expect(within(dialog).queryByRole("heading", { name: "Shared with me" })).toBeNull();
+  });
+
+  it("has All vaults beside it too, one tap to the overview", async () => {
+    useEditor.setState({ activeVault: "Work", overlay: "tree" });
+    const { router } = renderSwitcher();
+    await userEvent.click(await screen.findByRole("button", { name: "All vaults" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
     expect(router.state.location.state).toEqual({ overview: true });
     expect(useEditor.getState().overlay).toBe("none");

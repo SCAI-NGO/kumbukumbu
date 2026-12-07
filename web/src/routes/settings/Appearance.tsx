@@ -1,48 +1,90 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Monitor, Moon, Sun, type LucideIcon } from "lucide-react";
 import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { inputClass, secondaryButtonClass } from "../../components/form";
+import { applyLanguage, browserLanguage, languages, useStoredLanguage, type LanguageChoice } from "../../i18n/i18n";
 import { applyTheme, useStoredTheme, type Mode } from "../../theme/apply";
 import { schemes, type Scheme } from "../../theme/schemes";
+import { applyTextSize, defaultTextSize, readerSizes, useStoredTextSize, writeSizes, zooms } from "../../theme/textSize";
 import { segmentClass } from "../accessForm";
 import { Section } from "./Section";
 
-/** The theme only (UX package spec §11.2): changes made elsewhere are Editor's, downloads Account › Privacy's. */
+/**
+ * How Kumbu² looks on this device (UX package spec §11.2, i18n and text size design §3): its language, theme and text
+ * size. Changes made elsewhere are Editor's, downloads Account › Privacy's.
+ */
 export default function Appearance() {
-  return <ThemeSection />;
+  return (
+    <>
+      <LanguageSection />
+      <ThemeSection />
+      <TextSizeSection />
+    </>
+  );
 }
 
-const modes: readonly { mode: Mode; label: string; icon: LucideIcon }[] = [
-  { mode: "system", label: "Follow system", icon: Monitor },
-  { mode: "dark", label: "Dark", icon: Moon },
-  { mode: "light", label: "Light", icon: Sun },
+/** Kept in this browser, as the theme: the language of the browser is the default (design §2). */
+function LanguageSection() {
+  const { t } = useTranslation();
+  const id = useId();
+  const choice = useStoredLanguage();
+  const following = languages.find((l) => l.code === browserLanguage())!.name;
+  return (
+    <Section title={t("appearance.language.title")}>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={id} className="text-text">
+          {t("appearance.language.label")}
+        </label>
+        <select id={id} value={choice} onChange={(e) => void applyLanguage(e.target.value as LanguageChoice)} className={inputClass}>
+          <option value="system">{t("appearance.language.browser", { language: following })}</option>
+          {languages.map((l) => (
+            <option key={l.code} value={l.code} lang={l.code}>
+              {l.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <p className="text-sm text-muted">{t("appearance.language.notes")}</p>
+    </Section>
+  );
+}
+
+const modes: readonly { mode: Mode; label: "followSystem" | "dark" | "light"; icon: LucideIcon }[] = [
+  { mode: "system", label: "followSystem", icon: Monitor },
+  { mode: "dark", label: "dark", icon: Moon },
+  { mode: "light", label: "light", icon: Sun },
 ];
 
 /** Kept in this browser only (spec §11.2: a phone and a desktop often want different ones); there is no account setting for it. */
 function ThemeSection() {
+  const { t } = useTranslation();
   const id = useId();
   // Read from the store, not kept here: the palette may choose one while this window is open.
   const theme = useStoredTheme();
   // Which slot the grid edits while following the system; Dark and Light edit their own.
   const [slot, setSlot] = useState<"night" | "day">("night");
   const editing = theme.mode === "system" ? slot : theme.mode === "dark" ? "night" : "day";
-  const gridLabel = theme.mode === "system" ? (slot === "night" ? "Theme at night" : "Theme by day") : theme.mode === "dark" ? "Dark themes" : "Light themes";
+  const gridLabel = t(
+    theme.mode === "system" ? (slot === "night" ? "appearance.theme.atNightGrid" : "appearance.theme.byDayGrid") : theme.mode === "dark" ? "appearance.theme.darkGrid" : "appearance.theme.lightGrid",
+  );
 
   return (
-    <Section title="Theme">
-      <p className="-mt-2 text-sm text-muted">Applies at once. Kept on this device only.</p>
-      <div role="radiogroup" aria-label="Mode" className="flex rounded-[10px] border border-line bg-surface-2 p-0.5">
+    <Section title={t("appearance.theme.title")}>
+      <p className="-mt-2 text-sm text-muted">{t("appearance.thisDevice")}</p>
+      <div role="radiogroup" aria-label={t("appearance.theme.mode")} className="flex rounded-[10px] border border-line bg-surface-2 p-0.5">
         {modes.map(({ mode, label, icon: Icon }) => (
           <label key={mode} className={`${segmentClass} gap-2`}>
             <input type="radio" name={`${id}-mode`} checked={theme.mode === mode} onChange={() => applyTheme({ ...theme, mode })} className="sr-only" />
             <Icon aria-hidden className="size-4 shrink-0" />
-            {label}
+            {t(`appearance.theme.${label}`)}
           </label>
         ))}
       </div>
       {theme.mode === "system" && (
-        <div role="radiogroup" aria-label="Which theme to choose" className="grid grid-cols-2 gap-3">
-          <Slot name={`${id}-slot`} title="At night" scheme={theme.night} chosen={slot === "night"} onChoose={() => setSlot("night")} />
-          <Slot name={`${id}-slot`} title="By day" scheme={theme.day} chosen={slot === "day"} onChoose={() => setSlot("day")} />
+        <div role="radiogroup" aria-label={t("appearance.theme.whichSlot")} className="grid grid-cols-2 gap-3">
+          <Slot name={`${id}-slot`} title={t("appearance.theme.atNight")} scheme={theme.night} chosen={slot === "night"} onChoose={() => setSlot("night")} />
+          <Slot name={`${id}-slot`} title={t("appearance.theme.byDay")} scheme={theme.day} chosen={slot === "day"} onChoose={() => setSlot("day")} />
         </div>
       )}
       <div role="radiogroup" aria-label={gridLabel} className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -101,5 +143,87 @@ function ThemeCard({ name, scheme, chosen, onChoose }: { name: string; scheme: S
       </span>
       {scheme.name}
     </label>
+  );
+}
+
+const percent = (zoom: number) => Math.round(zoom * 100);
+
+/** The interface's zoom and the text of Read and Write mode, each shown as it changes (design §4). */
+function TextSizeSection() {
+  const { t } = useTranslation();
+  const id = useId();
+  const size = useStoredTextSize();
+  const changed = size.zoom !== defaultTextSize.zoom || size.reader !== defaultTextSize.reader || size.write !== defaultTextSize.write;
+  return (
+    <Section title={t("appearance.textSize.title")}>
+      <p className="-mt-2 text-sm text-muted">{t("appearance.thisDevice")}</p>
+      <Slider
+        id={`${id}-zoom`}
+        label={t("appearance.textSize.zoom")}
+        value={zooms.indexOf(size.zoom as (typeof zooms)[number])}
+        min={0}
+        max={zooms.length - 1}
+        shown={t("appearance.textSize.percent", { value: percent(size.zoom) })}
+        onChange={(i) => applyTextSize({ ...size, zoom: zooms[i] })}
+      />
+      <Slider
+        id={`${id}-reader`}
+        label={t("appearance.textSize.reader")}
+        value={size.reader}
+        {...readerSizes}
+        shown={t("appearance.textSize.pixels", { value: size.reader })}
+        onChange={(reader) => applyTextSize({ ...size, reader })}
+      >
+        <p className="rounded-[10px] border border-line bg-bg px-3.5 py-2.5 text-(length:--reader-size) leading-[1.6] text-text-body">{t("appearance.textSize.readerSample")}</p>
+      </Slider>
+      <Slider
+        id={`${id}-write`}
+        label={t("appearance.textSize.write")}
+        value={size.write}
+        {...writeSizes}
+        shown={t("appearance.textSize.pixels", { value: size.write })}
+        onChange={(write) => applyTextSize({ ...size, write })}
+      >
+        <p className="rounded-[10px] border border-line bg-bg px-3.5 py-2.5 font-mono text-(length:--write-size) leading-[1.65] text-text-body">{t("appearance.textSize.writeSample")}</p>
+      </Slider>
+      <button type="button" disabled={!changed} onClick={() => applyTextSize(defaultTextSize)} className={`${secondaryButtonClass} self-start`}>
+        {t("appearance.textSize.reset")}
+      </button>
+    </Section>
+  );
+}
+
+function Slider({
+  id,
+  label,
+  value,
+  min,
+  max,
+  shown,
+  onChange,
+  children,
+}: {
+  id: string;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  shown: string;
+  onChange: (value: number) => void;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-baseline justify-between gap-3">
+        <label htmlFor={id} className="text-text">
+          {label}
+        </label>
+        <output htmlFor={id} className="font-mono text-sm text-muted tabular-nums">
+          {shown}
+        </output>
+      </div>
+      <input id={id} type="range" min={min} max={max} step={1} value={value} aria-valuetext={shown} onChange={(e) => onChange(Number(e.target.value))} className="h-11 w-full accent-accent" />
+      {children}
+    </div>
   );
 }

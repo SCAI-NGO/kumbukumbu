@@ -99,6 +99,34 @@ describe("Settings › Vaults: the Vaults list (UX package spec §11.4)", () => 
     expect(screen.getByRole("dialog", { name: "New vault" })).toBeInTheDocument();
   });
 
+  it("lists her favourite vaults first, starred, in the order she added them", async () => {
+    api({
+      "GET /api/account/favourites": () =>
+        json(200, {
+          favourites: [
+            { kind: "vault", vault: "Garden", added: "2026-12-01T10:00:00Z" },
+            { kind: "note", vault: "Work", path: "a.md", added: "2026-12-02T10:00:00Z" },
+            { kind: "vault", vault: "Diary", added: "2026-12-03T10:00:00Z" },
+          ],
+          version: "v1",
+        }),
+    });
+    renderApp("/settings/vaults");
+    await row("Work");
+    const region = await list();
+    await waitFor(() => expect(within(region).getAllByRole("row").slice(1).map((r) => r.getAttribute("aria-label"))).toEqual(["Garden", "Diary", "Work"]));
+    expect(within(await row("Garden")).getByText("Favourite:")).toHaveClass("sr-only");
+    expect(within(await row("Work")).queryByText("Favourite:")).toBeNull();
+  });
+
+  it("has More vaults… beside New vault…, which asks for the PIN", async () => {
+    api();
+    renderApp("/settings/vaults");
+    const region = await list();
+    await userEvent.click(within(region).getByRole("button", { name: "More vaults…" }));
+    expect(screen.getByRole("dialog", { name: "More vaults" })).toBeInTheDocument();
+  });
+
   it("says no limit where there is none, and has a search", async () => {
     api({ "GET /api/account/storage": () => json(200, { used: 190_000_000, limit: null, vaults: {} }) });
     renderApp("/settings/vaults");

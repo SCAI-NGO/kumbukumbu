@@ -1,29 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Check } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { errorText } from "../api/error-text";
 import { FormError, inputClass, labelClass } from "../components/form";
 import { Section } from "../routes/settings/Section";
+import { weekdayName } from "./dates";
 import { dayShade } from "./dayLevels";
 import { browserZone, defaultDays, knownZones, useCalendarPreferences, useSetDays, useSetZone, utcOffset, type DayLevel } from "./preferences";
 
 const shown = 8;
 
-const WEEKDAYS: [string, string][] = [
-  ["Monday", "Mon"],
-  ["Tuesday", "Tue"],
-  ["Wednesday", "Wed"],
-  ["Thursday", "Thu"],
-  ["Friday", "Fri"],
-  ["Saturday", "Sat"],
-  ["Sunday", "Sun"],
-];
-const LEVELS: [DayLevel, string][] = [
-  ["workday", "Workday"],
-  ["lighter", "Lighter day"],
-  ["off", "Day off"],
-];
-const word = Object.fromEntries(LEVELS) as Record<DayLevel, string>;
+/** Monday first, ISO's 1 to 7. */
+const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7];
+const LEVELS: DayLevel[] = ["workday", "lighter", "off"];
 /** A click moves a day on: Workday → Lighter day → Day off → Workday. */
 const next: Record<DayLevel, DayLevel> = { workday: "lighter", lighter: "off", off: "workday" };
 /**
@@ -33,10 +23,11 @@ const next: Record<DayLevel, DayLevel> = { workday: "lighter", lighter: "off", o
 const tileShade: Record<DayLevel, string> = { ...dayShade, workday: "bg-bg" };
 
 const w: DayLevel = "workday";
-const PRESETS: [string, DayLevel[]][] = [
-  ["Mon–Fri", [w, w, w, w, w, "off", "off"]],
-  ["Mon–Sat", [w, w, w, w, w, w, "off"]],
-  ["Short Friday", [w, w, w, w, "lighter", "off", "off"]],
+/** Named by their weekdays, Monday to the last, or by a key. */
+const PRESETS: [number | "shortFriday", DayLevel[]][] = [
+  [5, [w, w, w, w, w, "off", "off"]],
+  [6, [w, w, w, w, w, w, "off"]],
+  ["shortFriday", [w, w, w, w, "lighter", "off", "off"]],
 ];
 
 // Chosen is raised and neutral (UX package spec §0.9).
@@ -54,15 +45,16 @@ const plain = (text: string) => text.toLowerCase().replace(/_/g, " ");
  * where it has one, and the person's week. Every choice is saved as it is made; the tick in the title's line says so.
  */
 export default function CalendarSection() {
+  const { t } = useTranslation();
   const [saved, setSaved] = useState(false);
   return (
     <Section
-      title="Calendar"
+      title={t("calendar.settings.title")}
       aside={
         saved && (
           <p role="status" className="ml-auto flex items-center gap-1 text-sm text-muted">
             <Check aria-hidden="true" className="size-4 text-success" />
-            Saved
+            {t("common.saved")}
           </p>
         )
       }
@@ -83,6 +75,7 @@ type Saving = { onChange(): void; onSaved(): void };
  * a plain field saved on Enter or on leaving it.
  */
 function ZoneField({ onChange, onSaved }: Saving) {
+  const { t } = useTranslation();
   const id = useId();
   const preferences = useCalendarPreferences();
   const set = useSetZone();
@@ -139,7 +132,7 @@ function ZoneField({ onChange, onSaved }: Saving) {
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={`${id}-zone`} className={labelClass}>
-        Your time zone
+        {t("calendar.settings.zone")}
       </label>
       <div className="relative">
         <input
@@ -175,7 +168,7 @@ function ZoneField({ onChange, onSaved }: Saving) {
           <ul
             id={listId}
             role="listbox"
-            aria-label="Time zones"
+            aria-label={t("calendar.settings.zones")}
             hidden={!expanded}
             className="absolute inset-x-0 top-full z-10 mt-1 flex flex-col overflow-hidden rounded-[10px] border border-line bg-surface-2 py-1 shadow-lg"
           >
@@ -199,10 +192,10 @@ function ZoneField({ onChange, onSaved }: Saving) {
       </div>
       {offset && (
         <div className="flex flex-wrap items-center gap-x-2 text-sm text-muted">
-          <p id={hintId}>{stored === device ? `${offset} · matches this device` : `${offset} · This device is on ${device}.`}</p>
+          <p id={hintId}>{stored === device ? t("calendar.settings.matches", { offset }) : t("calendar.settings.elsewhere", { offset, zone: device })}</p>
           {stored !== device && device && (
             <button type="button" onClick={() => choose(device)} disabled={set.isPending} className={linkButtonClass}>
-              Use it
+              {t("calendar.settings.useIt")}
             </button>
           )}
         </div>
@@ -218,6 +211,7 @@ function ZoneField({ onChange, onSaved }: Saving) {
  * Until the first click, the browser's weekend is shown and nothing stored.
  */
 function YourWeek({ onChange, onSaved }: Saving) {
+  const { t } = useTranslation();
   const id = useId();
   const preferences = useCalendarPreferences();
   const set = useSetDays();
@@ -233,45 +227,45 @@ function YourWeek({ onChange, onSaved }: Saving) {
   return (
     <div role="group" aria-labelledby={`${id}-week`} className="flex flex-col gap-3">
       <h3 id={`${id}-week`} className={labelClass}>
-        Your week
+        {t("calendar.settings.week")}
       </h3>
-      <p className="text-text-body">Click a day to change it. Days off are shaded in your calendar, lighter days lightly.</p>
+      <p className="text-text-body">{t("calendar.settings.weekHelp")}</p>
       <div className="grid grid-cols-7 gap-1">
-        {WEEKDAYS.map(([name, short], i) => (
+        {WEEKDAYS.map((day, i) => (
           <button
-            key={name}
+            key={day}
             type="button"
-            aria-label={`${name}: ${word[week[i]]}. Click to change.`}
+            aria-label={t("calendar.settings.dayButton", { day: weekdayName(day), level: t(`calendar.levels.${week[i]}`) })}
             disabled={!preferences.data}
             onClick={() => send(week.map((l, j) => (j === i ? next[l] : l)))}
             className={`flex min-h-16 min-w-0 flex-col items-center justify-center gap-0.5 rounded-[10px] border border-line px-1 text-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent ${tileShade[week[i]]}`}
           >
-            <span className="text-sm font-medium">{short}</span>
-            <span aria-hidden="true" className="hidden text-[11px] text-muted sm:block">
-              {word[week[i]]}
+            <span className="text-sm font-medium">{weekdayName(day, "short")}</span>
+            <span aria-hidden="true" className="hidden text-[0.6875rem] text-muted sm:block">
+              {t(`calendar.levels.${week[i]}`)}
             </span>
           </button>
         ))}
       </div>
-      <ul aria-label="Legend" className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-text-body">
-        {LEVELS.map(([level, label]) => (
+      <ul aria-label={t("calendar.settings.legend")} className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-text-body">
+        {LEVELS.map((level) => (
           <li key={level} className="flex items-center gap-1.5">
             <span aria-hidden="true" className={`size-4 rounded-[4px] border border-line ${tileShade[level]}`} />
-            {label}
+            {t(`calendar.levels.${level}`)}
           </li>
         ))}
       </ul>
-      <div role="group" aria-label="Presets" className="flex flex-wrap gap-2">
-        {PRESETS.map(([label, days]) => (
-          <button key={label} type="button" aria-pressed={same(days)} disabled={!preferences.data} onClick={() => send(days)} className={chipClass(same(days))}>
-            {label}
+      <div role="group" aria-label={t("calendar.settings.presets")} className="flex flex-wrap gap-2">
+        {PRESETS.map(([name, days]) => (
+          <button key={name} type="button" aria-pressed={same(days)} disabled={!preferences.data} onClick={() => send(days)} className={chipClass(same(days))}>
+            {name === "shortFriday" ? t("calendar.settings.shortFriday") : t("calendar.settings.presetDays", { from: weekdayName(1, "short"), to: weekdayName(name, "short") })}
           </button>
         ))}
       </div>
       {stored && (
         <div>
           <button type="button" onClick={() => send(null)} disabled={set.isPending} className={linkButtonClass}>
-            Use my browser's weekend
+            {t("calendar.settings.browserWeekend")}
           </button>
         </div>
       )}

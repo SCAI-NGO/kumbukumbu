@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useId, useRef, useState, type FormEvent } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { useDialog } from "../hooks/useDialog";
 import { segmentClass } from "../routes/accessForm";
 import { useReveal } from "./api";
-import { minutesOf, readTimeout, timeouts, writeTimeout, type DiscreetTimeout } from "./timeout";
-
-const timeoutLabel = (t: DiscreetTimeout) => (t === "never" ? "Never" : `${t} min`);
+import { minutesOf, readTimeout, timeouts, writeTimeout } from "./timeout";
 
 /**
  * "More vaults": the PIN, and how long the discreet vaults stay shown, preselected with this device's last choice. It
@@ -17,6 +16,7 @@ const timeoutLabel = (t: DiscreetTimeout) => (t === "never" ? "Never" : `${t} mi
  * set; following that link calls `onSettings` if given, else `onClose`.
  */
 export default function PinDialog({ onClose, onSettings }: { onClose(): void; onSettings?(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLDivElement>(onClose);
   const [pin, setPin] = useState("");
@@ -47,13 +47,13 @@ export default function PinDialog({ onClose, onSettings }: { onClose(): void; on
         aria-labelledby={`${id}-title`}
         className="k-sheet flex max-h-dvh w-full max-w-md flex-col gap-4 overflow-y-auto rounded-t-[16px] border border-line bg-surface p-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:rounded-[16px]"
       >
-        <h2 id={`${id}-title`} className="text-[22px] font-bold text-text">
-          More vaults
+        <h2 id={`${id}-title`} className="text-[1.375rem] font-bold text-text">
+          {t("discreet.pinDialog.title")}
         </h2>
         <form onSubmit={submit} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <label htmlFor={`${id}-pin`} className={labelClass}>
-              PIN
+              {t("discreet.pinDialog.pin")}
             </label>
             {/* A text field masked by k-pin, not a password field, which a browser would offer to save as the account's password; the data-* attributes tell password managers to leave it alone. */}
             <input
@@ -78,35 +78,34 @@ export default function PinDialog({ onClose, onSettings }: { onClose(): void; on
               className={`${inputClass} k-pin font-mono tracking-[0.3em]`}
             />
             <p id={`${id}-hint`} className="text-sm text-muted">
-              4 to 6 digits
+              {t("discreet.pinHint")}
             </p>
             {/* For everyone, before and after a wrong PIN: it says nothing about whether one is set. */}
             <p className="text-sm text-muted">
-              The PIN is set in{" "}
-              <Link to="/settings/account/privacy#discreet-vaults" onClick={onSettings ?? onClose} className="font-medium text-accent-text underline underline-offset-2">
-                Settings → Account → Privacy
-              </Link>
-              .
+              <Trans
+                i18nKey="discreet.pinDialog.setIn"
+                components={{ settings: <Link to="/settings/account/privacy#discreet-vaults" onClick={onSettings ?? onClose} className="font-medium text-accent-text underline underline-offset-2" /> }}
+              />
             </p>
             {reveal.isError && <FormError>{errorText(reveal.error)}</FormError>}
           </div>
           <fieldset className="flex min-w-0 flex-col gap-1">
-            <legend className={`${labelClass} mb-1`}>Hide again after</legend>
+            <legend className={`${labelClass} mb-1`}>{t("discreet.pinDialog.hideAfter")}</legend>
             <div className="flex rounded-[10px] border border-line bg-surface-2 p-0.5">
-              {timeouts.map((t) => (
-                <label key={t} className={segmentClass}>
-                  <input type="radio" name={`${id}-timeout`} value={t} checked={choice === t} onChange={() => setChoice(t)} className="sr-only" />
-                  {timeoutLabel(t)}
+              {timeouts.map((timeout) => (
+                <label key={timeout} className={segmentClass}>
+                  <input type="radio" name={`${id}-timeout`} value={timeout} checked={choice === timeout} onChange={() => setChoice(timeout)} className="sr-only" />
+                  {timeout === "never" ? t("discreet.pinDialog.never") : t("discreet.minutes", { count: Number(timeout) })}
                 </label>
               ))}
             </div>
           </fieldset>
           <div className="flex gap-3">
             <button type="button" onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
-              Cancel
+              {t("common.cancel")}
             </button>
             <button type="submit" disabled={!complete || reveal.isPending} className={`${primaryButtonClass} flex-1`}>
-              Open
+              {t("common.open")}
             </button>
           </div>
         </form>
