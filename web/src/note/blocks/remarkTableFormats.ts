@@ -72,7 +72,10 @@ function walk(node: MdNode, locale: string, computed: () => { tables: NoteTable[
       (row.children ?? []).forEach((cell, c) => {
         const only = cell.children?.length === 1 ? cell.children[0] : null;
         const formatted = only?.type === "text" && entries[c] ? formatCell(only.value!.trim(), entries[c], locale) : null;
-        if (formatted !== null) only!.value = formatted;
+        if (formatted === null) return;
+        // The raw value stays on the cell, which a sort and a filter go by (tableView.ts).
+        cell.data = { hProperties: { dataSort: only!.value!.trim() } };
+        only!.value = formatted;
       });
     if (settings.formulas.length === 0 && settings.summaries.length === 0) continue;
     const { tables, results } = computed();
@@ -83,7 +86,9 @@ function walk(node: MdNode, locale: string, computed: () => { tables: NoteTable[
     body.forEach((row, r) =>
       (row.children ?? []).forEach((cell, c) => {
         const v = result.cells[r]?.[c];
-        if (formulaColumns.has(c) && v) cell.children = shown(v, entries[c], locale);
+        if (!formulaColumns.has(c) || !v) return;
+        cell.children = shown(v, entries[c], locale);
+        cell.data = { hProperties: { dataSort: rawOf(v) } };
       }),
     );
     if (result.summary.some((v) => v !== null)) {
