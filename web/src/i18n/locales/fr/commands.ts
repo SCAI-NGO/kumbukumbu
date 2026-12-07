@@ -9,6 +9,7 @@ export default {
     upload: "Téléverser ici…",
     photo: "Prendre une photo",
     trash: "Mettre à la corbeille",
+    paste: "Coller ici",
   },
   note: {
     "open-beside": "Ouvrir à côté",
@@ -37,6 +38,7 @@ export default {
     publish: "Publier…",
   },
   file: {
+    copy: "Copier",
     "copy-path": "Copier le chemin du fichier",
     rename: "Renommer ou déplacer…",
     trash: "Mettre à la corbeille",

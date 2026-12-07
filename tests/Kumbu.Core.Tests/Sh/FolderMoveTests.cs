@@ -116,7 +116,6 @@ public class FolderMoveTests
     [Theory]
     [InlineData("mv /Demo/projects/ /Demo/projects/deep/x/", "mv: /Demo/projects/deep/x/ is inside /Demo/projects/; a folder can't move into itself")]
     [InlineData("mv /Demo/ /Demo2/", "mv: /Demo/ is a vault; a vault can't be moved")]
-    [InlineData("mv /Demo/projects/ /Ideas/projects/", "mv: notes can't move between vaults (Demo → Ideas); a vault is its own space")]
     [InlineData("mv /Demo/nope/ /Demo/x/", "mv: /Demo/nope/: No such file or directory")]
     [InlineData("mv /Demo/welcome.md/ /Demo/x/", "mv: /Demo/welcome.md/: Not a directory (to move the note, leave out the '/')")]
     [InlineData("mv /Demo/projects/ /Demo/welcome.md", "mv: /Demo/welcome.md is a note, not a folder; nothing can be kept below it")]
@@ -239,7 +238,7 @@ public class FolderMoveTests
     }
 
     [Fact]
-    public async Task A_target_in_another_vault_is_not_probed_for_collisions()
+    public async Task Folders_move_into_another_vault_each_on_its_own()
     {
         _store.AddVault("W");
         _store.AddVault("Other");
@@ -251,7 +250,8 @@ public class FolderMoveTests
 
         Assert.True(result.IsError);
         var lines = result.Output.Split('\n');
-        Assert.Equal("mv: notes can't move between vaults (W → Other); a vault is its own space", lines[0]);
-        Assert.DoesNotContain("already exists", result.Output);
+        Assert.Equal("mv: /Other/A already exists", lines[0]);
+        Assert.Equal("moved /W/B to /Other/B; the original, with its history, is in W's trash", lines[1]);
+        Assert.Equal("b\n", await _store.ReadAsync(VaultPath.TryParse("/Other/B/b.md", out var b) ? b : null!, CancellationToken.None));
     }
 }
