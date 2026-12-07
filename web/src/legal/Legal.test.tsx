@@ -47,6 +47,8 @@ describe("Imprint and privacy", () => {
     await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
     await screen.findByRole("button", { name: "Sign in" });
     expect(screen.queryByRole("navigation", { name: "Legal" })).toBeNull();
+    // True of every instance, so said on every one.
+    expect(screen.getByText("No cookie banner: Kumbu² keeps only what it needs to work, with no analytics and no tracking.")).toBeInTheDocument();
   });
 
   it("links only the privacy statement without an imprint", async () => {

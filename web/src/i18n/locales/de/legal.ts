@@ -9,4 +9,5 @@ export default {
   title: "Impressum und Datenschutz",
   none: "Dieser Server zeigt kein Impressum und keine Datenschutzerklärung.",
   back: "Zurück zu Kumbu²",
+  noBanner: "Kein Cookie-Banner: Kumbu² speichert nur, was es zum Funktionieren braucht, ohne Analyse und ohne Tracking.",
 } satisfies Messages<typeof en>;

@@ -603,7 +603,7 @@ legal/
 
 A file for the reader's language comes before the plain one; the files are read at each request, so an edit shows without a restart. Without `privacy.md`, Kumbu² shows its own privacy statement in the reader's language: what Kumbu² stores and why, how long, when data leaves the server, and the reader's rights, with the sections of features you switched off left out and `KUMBU_PRIVACY_CONTACT` as the contact (without it, the statement points to the imprint). It names you as the controller through your imprint, so write one. Kumbu² keeps no access log; if your reverse proxy keeps one, or you have a hosting provider who processes the data, add that in your own `privacy.md`. There is no cookie banner, and none is needed: Kumbu² sets only strictly necessary cookies, has no analytics and loads nothing from other servers.
 
-The sign-in and join pages link both (`/legal`, in a new tab); signed in, they are in Settings, **Imprint & privacy**, and the drawer's bottom row has a ⚖ icon that leads there, so they are two taps from any screen. `GET /api/legal?lang=de` answers them without signing in (`{ imprint, privacy, ownPrivacy }`; 404 while off).
+The sign-in and join pages say, on every instance, that there is no cookie banner because Kumbu² keeps only what it needs to work, and link both (`/legal`, in a new tab); signed in, they are in Settings, **Imprint & privacy**, and the drawer's bottom row has a ⚖ icon that leads there, so they are two taps from any screen. `GET /api/legal?lang=de` answers them without signing in (`{ imprint, privacy, ownPrivacy }`; 404 while off).
 
 ### Privacy requests
 
