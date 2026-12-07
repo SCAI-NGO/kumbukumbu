@@ -1,4 +1,4 @@
-# 0085. Sorting and filtering a table in Read mode is a view, kept on the device
+# 0089. Sorting and filtering a table in Read mode is a view, kept on the device
 
 - **Date:** 2026-12-07
 - **Status:** Accepted

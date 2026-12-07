@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A table in Read mode, sorted and filtered as a view (table sort and filter spec, ADR 0085): the note stays as it is.
+// A table in Read mode, sorted and filtered as a view (table sort and filter spec, ADR 0089): the note stays as it is.
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { Children, cloneElement, isValidElement, useState, type ComponentPropsWithoutRef, type ReactElement, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";

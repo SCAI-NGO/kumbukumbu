@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /**
- * A table's sort and filter as a view (table sort and filter spec, ADR 0085): which of its body rows show, in which order.
+ * A table's sort and filter as a view (table sort and filter spec, ADR 0089): which of its body rows show, in which order.
  * Never a change to the note. No React; Read mode and the table editor share it.
  */
 
