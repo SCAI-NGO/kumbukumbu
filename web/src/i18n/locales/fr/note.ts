@@ -309,6 +309,7 @@ export default {
   },
   sidePanel: {
     label: "Panneau latéral",
+    resize: "Redimensionner le panneau latéral",
     links: "Liens",
     outline: "Plan",
   },

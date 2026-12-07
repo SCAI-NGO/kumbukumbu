@@ -305,6 +305,7 @@ export default {
   },
   sidePanel: {
     label: "Seitenleiste",
+    resize: "Größe der Seitenleiste ändern",
     links: "Links",
     outline: "Gliederung",
   },

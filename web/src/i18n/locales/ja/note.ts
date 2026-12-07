@@ -301,6 +301,7 @@ export default {
   },
   sidePanel: {
     label: "サイドパネル",
+    resize: "サイドパネルのサイズを変更",
     links: "リンク",
     outline: "アウトライン",
   },

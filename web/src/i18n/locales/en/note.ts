@@ -298,6 +298,7 @@ export default {
   },
   sidePanel: {
     label: "Side panel",
+    resize: "Resize the side panel",
     links: "Links",
     outline: "Outline",
   },
