@@ -11,6 +11,7 @@ import type { Target } from "./BlockOverlay";
 import { FormulaBody, isNew } from "./FormulaEditor";
 import { outcome } from "./formulaValue";
 import { loadMathLive } from "./mathLive";
+import type { SourceArea } from "../sourceArea";
 
 const useWide = mediaQueryHook("(min-width: 40rem)");
 
@@ -30,7 +31,7 @@ export default function FormulaPopover({
   onChange,
   onClose,
 }: {
-  textarea: HTMLTextAreaElement;
+  textarea: SourceArea;
   target: Target;
   onChange(value: string): void;
   onClose(caret: [number, number]): void;

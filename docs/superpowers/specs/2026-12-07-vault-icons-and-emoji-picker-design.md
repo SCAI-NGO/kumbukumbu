@@ -29,8 +29,8 @@ recommended, to be checked on staging.
    account: nothing about it needs sealing, and nothing is sent. It names no vault, so it is kept for a discreet vault's
    choices too. The skin tone chosen is kept beside it.
 6. **In Write mode, Mod+. opens the picker at the caret,** as Emoji in the toolbar's Insert does, and the emoji chosen
-   is typed there. Ctrl+. on Windows and Linux, ⌘. on macOS, matched by its key or its character, so a layout with the
-   full stop on Shift has it too. Free among the app's keys, and close to the systems' own emoji keys (Win+.). No
+   is typed there. Ctrl+. on Windows and Linux, ⌘. on macOS, matched by its place or its character, as every
+   shortcut is (`isKey`, #538). Free among the app's keys, and close to the systems' own emoji keys (Win+.). No
    `:shortcode` completion: that would be a second way to the same thing.
 7. **The emoji data is the app's own:** served from `/assets`, kept by the app shell for offline use, never fetched from
    a CDN, and in the interface's language (English, German, French, Japanese), so the search finds "Katze" in German.

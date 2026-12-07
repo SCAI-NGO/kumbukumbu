@@ -41,6 +41,7 @@ import { Menu, type MenuItem, type MenuSection } from "../components/Menu";
 import EmojiPicker, { type Anchor } from "../emoji/EmojiPicker";
 import { i18n } from "../i18n/i18n";
 import { isMac } from "../palette/usePaletteShortcut";
+import { isKey } from "../shortcuts/keys";
 import type { BlockKind } from "./blocks/BlockOverlay";
 import { calloutIcon, calloutName } from "./calloutIcons";
 import { caretOf } from "./caretOf";
@@ -48,15 +49,20 @@ import { calloutTypes } from "./callouts";
 import { addFrontmatter, clearFormatting, formatState, setHeading, toggleBlock, toggleCallout, toggleCodeBlock, toggleInline, toggleLink, type Block, type Inline } from "./format";
 import { apply, type Edit } from "./textEdit";
 import { fold, shownIn, type Group } from "./toolbarGroups";
+import { isView, type SourceArea } from "./sourceArea";
 
-/** A shortcut: Ctrl (⌘ on a Mac), with Shift or Alt (⌥) or neither, and the key by its place (`code`), so that it holds on every layout. */
+/**
+ * A shortcut: Ctrl (⌘ on a Mac), with Shift or Alt (⌥) or neither, and the key: a letter by the letter typed, any other
+ * key by its place (`code`) or its character (`isKey`), so that it holds on every layout. Only keys that every common
+ * Western layout types without AltGr: letters, digits, Space, Enter, and `.`.
+ */
 type Keys = { shift?: boolean; alt?: boolean; code: string; key: string };
 
 const keysText = (k: Keys) =>
   isMac() ? `⌘${k.alt ? "⌥" : ""}${k.shift ? "⇧" : ""}${k.key}` : `Ctrl+${k.alt ? "Alt+" : ""}${k.shift ? "Shift+" : ""}${k.key}`;
 const keysAria = (k: Keys) => `${isMac() ? "Meta" : "Control"}+${k.alt ? "Alt+" : ""}${k.shift ? "Shift+" : ""}${k.key}`;
 const pressed = (e: KeyboardEvent | ReactKeyboardEvent, k: Keys) =>
-  (isMac() ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && e.altKey === !!k.alt && e.shiftKey === !!k.shift && e.code === k.code;
+  (isMac() ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && e.altKey === !!k.alt && e.shiftKey === !!k.shift && isKey(e, k.key, k.code);
 
 type Change = (value: string, start: number, end: number) => Edit;
 
@@ -66,7 +72,7 @@ const inlines: { kind: Inline; icon: LucideIcon; keys: Keys }[] = [
   { kind: "italic", icon: Italic, keys: { code: "KeyI", key: "I" } },
   { kind: "strike", icon: Strikethrough, keys: { shift: true, code: "KeyX", key: "X" } },
   { kind: "highlight", icon: Highlighter, keys: { shift: true, code: "KeyH", key: "H" } },
-  // Ctrl+E is Read and Write (as in Obsidian), Ctrl+` the console: inline code takes Ctrl+Shift+C.
+  // Ctrl+E is Read and Write (as in Obsidian): inline code takes Ctrl+Shift+C.
   { kind: "code", icon: Code, keys: { shift: true, code: "KeyC", key: "C" } },
 ];
 const linkKeys: Keys = { code: "KeyK", key: "K" };
@@ -88,12 +94,10 @@ const headingKeys = (level: number): Keys => ({ code: `Digit${level}`, key: Stri
 
 const attachKeys: Keys = { shift: true, code: "KeyA", key: "A" };
 const codeBlockKeys: Keys = { alt: true, code: "KeyC", key: "C" };
-// As Obsidian's "Add file property".
-const propertiesKeys: Keys = { code: "Semicolon", key: ";" };
-// Close to the systems' own emoji keys (Win+.); by its place, or by its character where a layout has the full stop
-// elsewhere (vault icons design §2.6). Ctrl+Shift+. is Quote.
+// M for metadata: Obsidian's Ctrl+; needs Shift on German and other layouts.
+const propertiesKeys: Keys = { shift: true, code: "KeyM", key: "M" };
+// Close to the systems' own emoji keys (Win+.), by its place or its character (vault icons design §2.6).
 const emojiKeys: Keys = { code: "Period", key: "." };
-const emojiPressed = (e: ReactKeyboardEvent) => pressed(e, emojiKeys) || ((isMac() ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey && e.key === ".");
 const clearKeys: Keys = { shift: true, code: "Space", key: "Space" };
 const focusKeys: Keys = { shift: true, code: "Enter", key: "Enter" };
 const readKeys: Keys = { code: "KeyE", key: "E" };
@@ -173,7 +177,7 @@ export default function EditorToolbar({
   here,
   onBlock,
 }: {
-  textarea: RefObject<HTMLTextAreaElement | null>;
+  textarea: RefObject<SourceArea | null>;
   onChange(value: string): void;
   /** Picks files to upload beside the note and puts their embeds at the caret; null where nothing may be uploaded. */
   onAttach: (() => void) | null;
@@ -181,7 +185,7 @@ export default function EditorToolbar({
   /** Ends Write mode, as Done does; its shortcut (Ctrl+E) is the editor's, which toggles. */
   onRead(): void;
   /** Hands the editor the toolbar's shortcuts, for the textarea's keydown. */
-  onKeys(handler: (e: ReactKeyboardEvent) => void): void;
+  onKeys(handler: (e: KeyboardEvent) => void): void;
   /** Whether the caret is in a table, a formula or a Python block, and opening its editor (or a new table's or formula's). */
   here: Record<BlockKind, boolean>;
   onBlock(kind: BlockKind): void;
@@ -230,16 +234,19 @@ export default function EditorToolbar({
   const history = (command: "undo" | "redo") => {
     const a = textarea.current;
     if (!a) return;
-    if (document.activeElement !== a) a.focus({ preventScroll: true });
-    // As Ctrl+Z does: the browser's own undo stack, which the toolbar's edits go into by `insertText`.
-    document.execCommand(command);
+    if (isView(a)) a[command]();
+    else {
+      if (document.activeElement !== a) a.focus({ preventScroll: true });
+      // As Ctrl+Z does: the browser's own undo stack, which the toolbar's edits go into by `insertText`.
+      document.execCommand(command);
+    }
     refresh();
   };
 
   const level = state?.heading ?? 0;
   // Properties are added only to a note that has none yet; with them, the button gives way.
   const bare = state?.frontmatter === false;
-  const run: { keys: Keys; go(): void; match?(e: ReactKeyboardEvent): boolean }[] = [
+  const run: { keys: Keys; go(): void }[] = [
     ...[0, 1, 2, 3, 4, 5, 6].map((l) => ({ keys: headingKeys(l), go: () => change((v, s, e) => setHeading(v, s, e, l)) })),
     ...inlines.map((i) => ({ keys: i.keys, go: () => change((v, s, e) => toggleInline(v, s, e, i.kind)) })),
     { keys: linkKeys, go: () => change(toggleLink) },
@@ -248,13 +255,13 @@ export default function EditorToolbar({
     ...(onAttach ? [{ keys: attachKeys, go: onAttach }] : []),
     { keys: codeBlockKeys, go: () => change(toggleCodeBlock) },
     { keys: propertiesKeys, go: () => { if (bare) change(addFrontmatter); } },
-    { keys: emojiKeys, go: openEmoji, match: emojiPressed },
+    { keys: emojiKeys, go: openEmoji },
     { keys: clearKeys, go: () => change(clearFormatting) },
     { keys: focusKeys, go: focus.toggle },
   ];
-  const onKeyDown = (e: ReactKeyboardEvent) => {
+  const onKeyDown = (e: KeyboardEvent) => {
     if (e.defaultPrevented) return;
-    const hit = run.find((r) => (r.match ? r.match(e) : pressed(e, r.keys)));
+    const hit = run.find((r) => pressed(e, r.keys));
     if (!hit) return;
     e.preventDefault();
     hit.go();

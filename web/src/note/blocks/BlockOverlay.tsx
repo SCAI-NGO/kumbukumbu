@@ -10,6 +10,7 @@ import { blockText, withPrefix, type Block } from "./blockAt";
 import { formulaEditor } from "./FormulaEditor";
 import FormulaPopover from "./FormulaPopover";
 import TableEditor from "./TableEditor";
+import type { SourceArea } from "../sourceArea";
 
 // CodeMirror comes with the python block editor, when one is opened: Write mode loads without it.
 const PythonEditor = lazy(() => import("../../python/PythonEditor"));
@@ -57,7 +58,7 @@ function BlockOverlay({
   onChange,
   onClose,
 }: {
-  textarea: HTMLTextAreaElement;
+  textarea: SourceArea;
   kind: BlockKind;
   target: Target;
   around?: Around;
@@ -143,7 +144,7 @@ function BlockOverlay({
  * focus is back in the textarea, the caret where the overlay said: after the dialog's own focus return, which goes to
  * whatever opened it.
  */
-export function useBlockEditor(textarea: RefObject<HTMLTextAreaElement | null>, onChange: (value: string) => void, name?: string, path?: string) {
+export function useBlockEditor(textarea: RefObject<SourceArea | null>, onChange: (value: string) => void, name?: string, path?: string) {
   const [open, setOpen] = useState<{ kind: BlockKind; target: Target; editor: ComponentType<BlockEditorProps>; around?: Around; then?: () => void } | null>(null);
   const back = useRef<[number, number] | null>(null);
   useEffect(() => {
