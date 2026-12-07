@@ -6,13 +6,13 @@ import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
 import { fakeApi, json, renderApp, user } from "../test/app";
 
-const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
 
+// "Today" is now, not some minutes ago, which in the first minutes after midnight is yesterday.
 const events = [
   { kind: "role-changed", at: daysAgo(3), text: "“Alice” changed your role to write.", role: "write", vault: "Garten" },
   { kind: "membership-removed", at: daysAgo(40), text: "“Alice” removed you from a vault shared with you.", role: null, vault: null },
-  { kind: "invitation-accepted", at: hoursAgo(0.1), text: "Bob accepted the invitation.", role: null, vault: "Work" },
+  { kind: "invitation-accepted", at: new Date().toISOString(), text: "Bob accepted the invitation.", role: null, vault: "Work" },
   { kind: "membership-left", at: daysAgo(10), text: "Carol left Work.", role: null, vault: "Work" },
 ];
 
