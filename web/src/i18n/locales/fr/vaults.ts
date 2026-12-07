@@ -61,7 +61,7 @@ export default {
       properties: "Propriétés",
       search: "Recherche",
       "on-this-device": "Sur cet appareil",
-      danger: "Zone sensible",
+      danger: "Zone de danger",
     },
     tabsLabel: "Coffre",
     back: "Coffres",
