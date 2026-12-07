@@ -184,7 +184,7 @@ export default {
     offline: "Hors ligne",
     attachments: "Pièces jointes",
     devices: "Appareils",
-    danger: "Zone sensible",
+    danger: "Zone de danger",
     glance: "Cet appareil en un coup d’œil",
     used: "Utilisé",
     allowed: "Autorisé",
