@@ -15,8 +15,12 @@ namespace Kumbu.Server.Publishing;
 /// <summary><c>password</c>: the owner's, as for an invitation; without it the password window must be open.
 /// <c>depth</c> (0 to 5), <c>without</c> (notes of the walk left out, paths in the vault) and <c>expected</c> (the notes
 /// the preview showed, paths in the vault): Publish 2.0. Past depth 0 <c>expected</c> is required (400 without it), and a
-/// walk that takes other notes publishes nothing (409).</summary>
-public sealed record PublishRequest(string? Password = null, int Depth = 0, string[]? Without = null, string[]? Expected = null);
+/// walk that takes other notes publishes nothing (409).
+/// <c>auto</c>: the copy follows its notes from the start (ADR 0101).</summary>
+public sealed record PublishRequest(string? Password = null, int Depth = 0, string[]? Without = null, string[]? Expected = null, bool Auto = false);
+
+/// <summary>Whether the copy follows its notes: updated by the server two minutes after they were last written (ADR 0101).</summary>
+public sealed record FollowRequest(bool Auto);
 
 /// <summary>An update's walk: a depth or notes left out other than the publication's own, and the notes the preview
 /// showed, required when the publication or the new depth goes past depth 0.</summary>
@@ -47,10 +51,11 @@ public sealed record PublishedView(string Link, DateTime SnapshotAt, string[] Pl
 public sealed record CopiedNoteView(string Path, string Version);
 
 /// <summary>A published note. For a member only <c>path</c>, the rest null (publish spec §3.10); <c>link</c> only on
-/// the owner's read of the one note.</summary>
+/// the owner's read of the one note;
+/// <c>auto</c>: whether the copy follows its notes (ADR 0101).</summary>
 public sealed record PublicationView(
     string Path, DateTime? SnapshotAt, bool? Older, DateTime? ChangedAt, string? PublishedBy, string? Link, int? Notes = null, int? Depth = null, string[]? Without = null,
-    CopiedNoteView[]? Copied = null);
+    CopiedNoteView[]? Copied = null, bool? Auto = null);
 
 /// <summary>A vault's publications and, for its owner, its unpublishable notes and folders.</summary>
 public sealed record VaultPublicationsView(PublicationView[] Publications, string[] Unpublishable, BundledView[]? Bundled = null);
@@ -59,7 +64,7 @@ public sealed record VaultPublicationsView(PublicationView[] Publications, strin
 /// <c>depth</c>, <c>without</c>) as on the note's own read, so that Update copy can show a bundle's list from there.</summary>
 public sealed record PublicationOverviewView(
     string Path, DateTime SnapshotAt, bool Older, DateTime? ChangedAt, string PublishedBy, int? Notes = null, int? Depth = null, string[]? Without = null,
-    CopiedNoteView[]? Copied = null);
+    CopiedNoteView[]? Copied = null, bool Auto = false);
 
 /// <summary>
 /// The owner's publications in the REST API (publish spec §3.5, §3.11): sessions only, over <see cref="Publications"/>,
@@ -79,6 +84,7 @@ public static class PublicationApi
         api.MapPost("/publications/{vault}/{**path}", PublishAsync).Errors(400, 401, 403, 404, 409, 429, 503);
         api.MapPut("/publications/{vault}/{**path}", UpdateAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403, 404, 409, 503);
         api.MapDelete("/publications/{vault}/{**path}", WithdrawAsync).Errors(400, 401, 403, 404, 409, 503);
+        api.MapPatch("/publications/{vault}/{**path}", FollowAsync).Errors(400, 401, 403, 404, 409, 503);
         api.MapPut("/unpublishable/{vault}/{**path}", MarkAsync).Errors(400, 401, 403, 404, 409, 503);
         api.MapDelete("/unpublishable/{vault}/{**path}", UnmarkAsync).Errors(400, 401, 403, 404, 409, 503);
     }
@@ -90,7 +96,8 @@ public static class PublicationApi
         {
             views.AddRange((await publications.ListAsync(access, store, VaultPath.Root.Child(access.Name), null, ct))
                 .Select(s => new PublicationOverviewView(
-                    s.Note.Value, s.SnapshotAt!.Value, s.Older!.Value, s.ChangedAt, s.PublishedBy!, s.Notes, s.Depth, s.Without is null ? null : [.. s.Without.Select(w => w.Value)], Copied(s))));
+                    s.Note.Value, s.SnapshotAt!.Value, s.Older!.Value, s.ChangedAt, s.PublishedBy!, s.Notes, s.Depth, s.Without is null ? null : [.. s.Without.Select(w => w.Value)], Copied(s),
+                    s.Auto == true)));
         }
 
         return TypedResults.Ok(views.OrderBy(v => v.Path, StringComparer.Ordinal).ToArray());
@@ -153,7 +160,7 @@ public static class PublicationApi
         try
         {
             published = await publications.PublishAsync(
-                access, store, note, caller.User!.Id, by, byRef, Publications.BaseUrl(http, options.Value), ct, body.Depth, without, Expected(vault, body.Expected));
+                access, store, note, caller.User!.Id, by, byRef, Publications.BaseUrl(http, options.Value), ct, body.Depth, without, Expected(vault, body.Expected), body.Auto);
         }
         catch (BundleChangedException e)
         {
@@ -237,6 +244,18 @@ public static class PublicationApi
         [.. p.LeftOut.Select(l => new PreviewLeftOutView(l.Path.Value, l.Reason))],
         [.. p.Plain], p.Bytes, p.TooMany, p.TooLarge);
 
+    /// <summary>Turning following on is a standing permission to update, so it takes the password window, as Update copy
+    /// does; turning it off, like Unpublish, takes nothing and works while publishing is switched off.</summary>
+    private static async Task<NoContent> FollowAsync(
+        string vault, string? path, FollowRequest body, HttpContext http, RequestCaller caller, Publications publications, EncryptedNoteStore store,
+        IOptions<KumbuOptions> options, CancellationToken ct)
+    {
+        var (access, note) = await NoteAsync(store, vault, path, ct);
+        if (body.Auto) Security.RequirePasswordWindow(caller);
+        await publications.SetAutoAsync(access, store, note, body.Auto, Publications.BaseUrl(http, options.Value), ct);
+        return TypedResults.NoContent();
+    }
+
     private static async Task<NoContent> WithdrawAsync(
         string vault, string? path, RequestCaller caller, Publications publications, EncryptedNoteStore store, CancellationToken ct)
     {
@@ -287,7 +306,7 @@ public static class PublicationApi
         access.Membership is null ? (caller.WriterIn(access.Name), caller.ReferenceIn(access.Name)) : ("", caller.Reference);
 
     private static PublicationView View(PublicationState s) =>
-        new(s.Note.Value, s.SnapshotAt, s.Older, s.ChangedAt, s.PublishedBy, s.Link, s.Notes, s.Depth, s.Without is null ? null : [.. s.Without.Select(w => w.Value)], Copied(s));
+        new(s.Note.Value, s.SnapshotAt, s.Older, s.ChangedAt, s.PublishedBy, s.Link, s.Notes, s.Depth, s.Without is null ? null : [.. s.Without.Select(w => w.Value)], Copied(s), s.Auto);
 
     private static CopiedNoteView[]? Copied(PublicationState s) => s.Copied is null ? null : [.. s.Copied.Select(c => new CopiedNoteView(c.Note.Value, c.Version))];
 

@@ -115,5 +115,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0098](0098-webdav-reports-checksums-for-rclone.md) | WebDAV reports SHA-1 and MD5 checksums the ownCloud way | Accepted |
 | [0099](0099-voice-reaches-elevenlabs-without-a-key-in-the-browser.md) | Voice reaches ElevenLabs without a key in the browser, and under quotas | Proposed |
 | [0100](0100-a-note-is-handed-to-the-agent-in-its-frontmatter.md) | A note is handed to the agent in its frontmatter | Accepted |
+| [0101](0101-a-published-copy-may-follow-its-notes.md) | A published copy may follow its notes | Accepted |
+| [0102](0102-a-written-note-settles-before-it-is-embedded.md) | A written note settles before it is embedded | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

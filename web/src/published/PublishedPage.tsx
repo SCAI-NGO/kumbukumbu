@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, FileText, GitCompare, Globe, Link2Off } from "lucide-react";
+import { ExternalLink, FileText, GitCompare, Globe, Link2Off, RefreshCw, RefreshCwOff } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -9,6 +9,7 @@ import { crumbOf, titleOf, vaultOf } from "../api/paths";
 import {
   fetchLink,
   useAllPublications,
+  useFollow,
   usePublishEnabled,
   useUpdateCopy,
   useWithdrawAny,
@@ -68,6 +69,7 @@ export default function PublishedPage() {
   const noteHref = useNoteHref();
   const update = useUpdateCopy();
   const withdraw = useWithdrawAny();
+  const follow = useFollow();
   const [acting, setActing] = useState<Acting | null>(null);
   const [copyFailed, setCopyFailed] = useState(false);
   const list = publications.data;
@@ -82,6 +84,7 @@ export default function PublishedPage() {
       t("published.snapshot", { when: snapshotTime().format(new Date(p.snapshotAt)) }),
       ...(depth > 0 && notes > 1 ? [t("published.linked", { count: notes - 1, n: (notes - 1).toLocaleString(formatLocale()) })] : []),
       ...(p.publishedBy !== username ? [t("published.by", { name: p.publishedBy })] : []),
+      ...(p.auto ? [t("published.autoOn")] : []),
     ].filter(Boolean);
     const actions: MenuItem[] = [
       { label: t("published.openNote"), icon: FileText, group: "open", onSelect: () => navigate(noteHref(p.path), { replace: inWindow }) },
@@ -102,6 +105,12 @@ export default function PublishedPage() {
           ]
         : []),
       ...(p.older && p.copied && p.copied.length > 0 ? [{ label: t("published.compare"), icon: GitCompare, group: "open", onSelect: () => setActing({ kind: "compare", publication: p }) }] : []),
+      // Off works while publishing is switched off, as Unpublish does; on only while it is on.
+      ...(p.auto
+        ? [{ label: t("published.autoOff"), icon: RefreshCwOff, group: "edit", onSelect: () => follow.mutate({ path: p.path, auto: false }) }]
+        : enabled
+          ? [{ label: t("published.autoTurnOn"), icon: RefreshCw, group: "edit", onSelect: () => follow.mutate({ path: p.path, auto: true }) }]
+          : []),
       { label: t("published.unpublish"), icon: Link2Off, group: "danger", danger: true, onSelect: () => setActing({ kind: "withdraw", publication: p }) },
     ];
     return {
@@ -134,7 +143,7 @@ export default function PublishedPage() {
     };
   };
 
-  const error = update.error ?? withdraw.error;
+  const error = update.error ?? withdraw.error ?? follow.error;
   const p = acting?.publication;
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-3">

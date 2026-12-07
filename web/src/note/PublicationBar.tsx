@@ -4,7 +4,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { useNoteHref } from "../shell/openInPane";
-import { useBundleCopies, useBundledIn, useNotePublication, usePublishEnabled, useUpdatePublication, useWithdraw } from "../api/publications";
+import { useBundleCopies, useBundledIn, useFollow, useNotePublication, usePublishEnabled, useUpdatePublication, useWithdraw } from "../api/publications";
 const PublishDialog = lazy(() => import("../shell/PublishDialog"));
 const CompareCopy = lazy(() => import("./CompareCopy"));
 import { primaryButtonClass, secondaryButtonClass } from "../components/form";
@@ -40,6 +40,7 @@ export default function PublicationBar({ path, owner, lastWriteAt }: { path: str
   const enabled = usePublishEnabled();
   const update = useUpdatePublication(path);
   const withdraw = useWithdraw(path);
+  const follow = useFollow();
   const [asking, setAsking] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [comparing, setComparing] = useState(false);
@@ -63,7 +64,8 @@ export default function PublicationBar({ path, owner, lastWriteAt }: { path: str
 
   const older = p.older === true && enabled;
   const tone = !enabled ? undefined : older ? "yellow" : "green";
-  const error = update.error ?? withdraw.error;
+  const error = update.error ?? withdraw.error ?? follow.error;
+  const auto = p.auto === true;
   const depth = Number(p.depth ?? 0);
   const bundle = depth > 0;
   // This note's own text is not after the copy: what made the copy older is a linked note or an embedded file.
@@ -86,6 +88,7 @@ export default function PublicationBar({ path, owner, lastWriteAt }: { path: str
                   : t("note.publication.older")
               : t("note.publication.upToDate")}
           {bundle && Number(p.notes ?? 1) > 1 && ` · ${t("note.publication.withLinked", { count: Number(p.notes) - 1 })}`}
+          {enabled && auto && ` · ${t("note.publication.autoOn")}`}
           {error && <span className="block text-text">{errorText(error)}</span>}
           {copyFailed && <span className="block text-text">{t("note.publication.copyFailed")}</span>}
         </span>
@@ -107,6 +110,17 @@ export default function PublicationBar({ path, owner, lastWriteAt }: { path: str
           </button>
         )}
         {enabled && p.link && <CopyButton value={p.link} label={t("note.publication.copyLink")} className={buttonClass} onResult={(ok) => setCopyFailed(!ok)} />}
+        {/* Off works while publishing is switched off, as Unpublish does; on is offered disabled, with the reason. */}
+        <label className={`${buttonClass} flex items-center gap-1.5`} title={!enabled && !auto ? t("note.publication.switchedOff") : t("note.publication.autoHint")}>
+          <input
+            type="checkbox"
+            checked={auto}
+            disabled={follow.isPending || (!enabled && !auto)}
+            onChange={(e) => follow.mutate({ path, auto: e.target.checked })}
+            className="size-4 accent-accent"
+          />
+          {t("note.publication.auto")}
+        </label>
         <button type="button" onClick={() => setAsking(true)} className={buttonClass}>
           {t("note.publication.unpublish")}
         </button>

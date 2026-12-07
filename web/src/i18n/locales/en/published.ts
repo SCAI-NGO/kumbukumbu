@@ -17,4 +17,7 @@ export default {
   changed: "Changed",
   updateCopy: "Update copy",
   copyLink: "Copy link",
+  autoOn: "updates automatically",
+  autoTurnOn: "Update automatically",
+  autoOff: "Stop updating automatically",
 } as const;
