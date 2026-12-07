@@ -18,7 +18,6 @@ public sealed class Shell
         ["grep"] = "use rg (try 'help rg')",
         ["egrep"] = "use rg (try 'help rg')",
         ["find"] = "use rg --files, e.g. rg --files /Work | rg -i plan",
-        ["cp"] = "cat the note, then create the copy with the write tool",
         ["cd"] = "there is no working directory; use absolute paths",
         ["pwd"] = "there is no working directory; use absolute paths",
         ["tree"] = "use ls, or rg --files /Vault for every note below it",
@@ -47,6 +46,7 @@ public sealed class Shell
         _checkpoints = checkpoints ?? new Checkpoints(notes, writer, new Plans(), labels: labels);
         var files = writer.ForAttachments();
         var marks = new WriterMarks(notes, labels ?? PlainWriterLabels.Instance);
+        var trees = new TreeWriter(notes, mover.Time, writer.Caller);
         ICommand[] commands =
         [
             .. ReadingCommands(notes, _now, _zone, pixels, marks: marks),
@@ -59,7 +59,7 @@ public sealed class Shell
             new HandoffCommand(notes, labels ?? PlainWriterLabels.Instance, new Handoffs.HandoffService(notes, writer, _now, _zone)),
             new History(notes, () => writer.Now, labels, writer.Caller, cursors), new Blame(notes, labels), new DiffCommand(notes, _checkpoints, labels, marks), new Restore(writer, _checkpoints, files),
             new CurlCommand(notes, _now, files, fetcher, fetchLog, marks, filters), new FilterCommand(notes, files, filters, marks),
-            new Mv(mover), new ArchiveCommand(notes, mover, mover.Time), .. files is null ? Array.Empty<ICommand>() : [new Mkdir(files)], new Rm(writer, files), new Trash(notes, labels),
+            new Mv(mover, notes, trees), new Cp(notes, trees), new ArchiveCommand(notes, mover, mover.Time), .. files is null ? Array.Empty<ICommand>() : [new Mkdir(files)], new Rm(writer, files), new Trash(notes, labels),
             new Df(notes, figures ?? NoStorageFigures.Instance), new Du(notes),
             new Mkcp(_checkpoints), new Lscp(_checkpoints), new Rmcp(_checkpoints),
             new SkillsCommand(new Skills.SkillDirectory(notes, labels ?? PlainWriterLabels.Instance), notes, writer, search ?? new Search.NoSearchIndex(), updates ?? Skills.NoSkillUpdates.Instance, marks),

@@ -5,7 +5,7 @@ using Kumbu.Core.Sections;
 
 namespace Kumbu.Core.Sh.Commands;
 
-public sealed class Mv(NoteMover mover) : ICommand
+public sealed class Mv(NoteMover mover, INoteStore? notes = null, TreeWriter? trees = null) : ICommand
 {
     private static readonly Option[] Spec = [new(null, "keep-links")];
 
@@ -48,6 +48,12 @@ public sealed class Mv(NoteMover mover) : ICommand
           mv /Demo/Screens/shot.png /Demo/archive/
           mv /Demo/projects/ /Demo/archive/2026/
           mv /Demo/a.md /Demo/b.md /Demo/archive/
+        mv <path>… /<other vault>/…
+          Move into another vault (you need write access there): the copy cp makes there (see 'help cp'),
+          then the original to its vault's trash, with its history, which stays in its vault. Links in
+          the old vault to what moved lead nowhere now; --keep-links has nothing to do there.
+
+          mv /Demo/plan.md /Private/
         """;
 
     public bool ReadsInput => false;
@@ -92,6 +98,13 @@ public sealed class Mv(NoteMover mover) : ICommand
 
     private async Task<ShellResult> MoveOneAsync(VaultPath source, bool sourceIsFolder, VaultPath target, bool targetIsFolder, bool several, bool rewriteLinks, CancellationToken ct)
     {
+        if (target.Vault != source.Vault && notes is not null && trees is not null && source.Segments.Count >= 2)
+        {
+            if (await Cp.SourceProblemAsync(notes, Name, source, sourceIsFolder, ct) is { } problem) return problem;
+            var to = await CopyTarget.ResolveAsync(notes, source, sourceIsFolder, target, targetIsFolder, freeName: false, ct);
+            return (await trees.MoveAcrossAsync(source, to, ct)).Result;
+        }
+
         // The trailing '/' says "the folder": a mistyped note name never moves a folder.
         // With several sources each lands in the folder under its own name, whether or not that folder exists yet.
         if (sourceIsFolder)

@@ -242,6 +242,11 @@ export default {
     notices: "Avvisi",
     dismissThis: "Ignora: {{text}}",
   },
+  paste: {
+    copied: "«{{name}}» copiato. Incollalo dal menu ⋯ di una cartella o di un vault.",
+    here: "Incolla «{{name}}» qui",
+    pasted: "Incollato come «{{name}}».",
+  },
   move: {
     topLevel: "{{vault}} (livello principale)",
     badName: "Un nome non può essere vuoto né contenere “/”.",
@@ -265,6 +270,8 @@ export default {
       file: "I link a questo file nelle note vengono aggiornati alla nuova posizione, così continuano a funzionare. Resta in questo vault.",
       image: "I link a questa immagine nelle note vengono aggiornati alla nuova posizione, così continuano a funzionare. Resta in questo vault.",
     },
+    vault: "Vault",
+    across: "In un altro vault, i link da {{vault}} non possono seguirlo e non portano più da nessuna parte. Immagini e file incorporati vengono copiati con esso; l’originale, con la sua cronologia, va nel cestino di {{vault}}.",
     submit: "Sposta",
   },
   member: {

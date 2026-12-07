@@ -117,6 +117,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0100](0100-a-note-is-handed-to-the-agent-in-its-frontmatter.md) | A note is handed to the agent in its frontmatter | Accepted |
 | [0101](0101-a-published-copy-may-follow-its-notes.md) | A published copy may follow its notes | Accepted |
 | [0102](0102-a-written-note-settles-before-it-is-embedded.md) | A written note settles before it is embedded | Accepted |
+| [0103](0103-a-copy-into-another-vault-stands-on-its-own.md) | A copy or move into another vault stands on its own there | Accepted |
 | [0128](0128-a-published-link-may-expire-and-ask-for-a-password.md) | A published link may expire and ask for a reader password | Accepted |
 | [0129](0129-history-since-last-keeps-a-cursor-per-credential.md) | `history --since last` keeps a cursor per credential | Accepted |
 | [0130](0130-oauth-clients-may-sign-in-with-private-key-jwt.md) | OAuth clients by metadata document may sign in with private_key_jwt | Accepted |
