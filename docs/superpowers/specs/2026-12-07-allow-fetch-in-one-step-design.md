@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-07
 - **Decided by:** Chris (backlog "Allowing a fetch in a single step, in its own window", 2026-12-02, after step 17 of the 0.8.0 curl hand test; picked for 1.0.0 on 2026-12-07), with Claude
-- **ADR:** [0095](../../adr/0095-an-apps-first-fetch-is-allowed-in-one-window.md)
+- **ADR:** [0097](../../adr/0097-an-apps-first-fetch-is-allowed-in-one-window.md)
 - **Builds on:** [Named sources and `sh curl`](2026-11-30-named-sources-and-curl-design.md) §3.4, §6.2; [Fetch keys unreadable at rest](2026-12-02-fetch-keys-at-rest-design.md)
 
 ## 1. Problem

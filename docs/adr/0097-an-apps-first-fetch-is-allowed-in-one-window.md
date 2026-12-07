@@ -1,4 +1,4 @@
-# 0095. An app's first fetch is allowed in one window
+# 0097. An app's first fetch is allowed in one window
 
 - **Date:** 2026-12-07
 - **Status:** Accepted
