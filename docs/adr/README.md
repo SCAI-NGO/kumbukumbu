@@ -100,5 +100,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0083](0083-the-interface-zooms-by-its-root-size.md) | The interface zooms by its root's size, its sizes in rem | Proposed |
 | [0084](0084-the-lightbox-shows-text-formats-as-text.md) | The lightbox shows common text formats as their text | Accepted |
 | [0085](0085-write-mode-may-run-on-codemirror.md) | Write mode may run on CodeMirror, on trial beside the textarea | Proposed |
+| [0089](0089-sorting-and-filtering-a-table-is-a-view.md) | Sorting and filtering a table in Read mode is a view, kept on the device | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

@@ -291,11 +291,18 @@ function computeTable(
     }
   });
 
+  const summary = summaryRow(t, cells, evaluator, self, now, tablesValue, run.stopped);
+  return { cells, summary };
+}
+
+/** A table's summary row over `cells` (its rows, or the rows a view shows), null where a column has none; with `stopped`,
+ * the budget's message in each. */
+function summaryRow(t: TableSource, cells: readonly Value[][], evaluator: Evaluator, self: QueryNote, now: string, tablesValue: Value, stopped: string | null): (Value | null)[] {
   const summaries = new Map(t.summaries);
-  const summary = t.header.map((h, c): Value | null => {
+  return t.header.map((h, c): Value | null => {
     const s = summaries.get(h);
     if (s === undefined || s === "") return null;
-    if (run.stopped !== null) return errorValue(run.stopped);
+    if (stopped !== null) return errorValue(stopped);
     const column = cells.map((row) => row[c]);
     const builtIn = SUMMARIES.get(s) ?? DATES.get(s);
     if (builtIn) return builtIn.gives(column);
@@ -314,7 +321,6 @@ function computeTable(
       return errorValue(e.message);
     }
   });
-  return { cells, summary };
 }
 
 /** A name as a formula writes it: bare where the language reads it as the column, else through `row`. */
@@ -416,6 +422,23 @@ export function computeNote(source: string, now = localTime(Date.now(), Intl.Dat
   if (!tables.some((t) => t.table.columns.some((c) => c.formula || c.summary))) return { tables, results: null };
   const results = computeTables(tables.map((t) => tableSource(t.table, t.id)), { content: source, now, until: performance.now() + READ_MS });
   return { tables, results };
+}
+
+/**
+ * The summary row of table `at` of a computed note over the body rows a view shows (table sort and filter spec, decision 7):
+ * as a spreadsheet's total row under a filter. The cells keep the values the whole table computed; a fresh evaluator, so
+ * the note's budget, spent or not, is no part of it.
+ */
+export function viewSummary(source: string, now: string, computed: { tables: NoteTable[]; results: TableResult[] | null }, at: number, rows: readonly number[]): (Value | null)[] | null {
+  const result = computed.results?.[at];
+  if (!result) return null;
+  const sources = computed.tables.map((t) => tableSource(t.table, t.id));
+  const done = new Map<string, Value>();
+  sources.forEach((t, i) => {
+    if (t.id !== null && !done.has(t.id) && computed.results![i]) done.set(t.id, tableValue(t, computed.results![i]));
+  });
+  const self = new QueryNote("note.md", source, Properties.read(source));
+  return summaryRow(sources[at], rows.map((r) => result.cells[r]), new Evaluator(), self, now, objectValue(done), null);
 }
 
 /** The table with its formula columns' cells holding their computed values as raw values, an error as an empty cell (spec
