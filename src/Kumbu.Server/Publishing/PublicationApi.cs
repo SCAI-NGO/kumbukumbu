@@ -277,11 +277,7 @@ public static class PublicationApi
         string vault, string? path, ExpiryRequest body, RequestCaller caller, Publications publications, EncryptedNoteStore store, CancellationToken ct)
     {
         var (access, note) = await NoteAsync(store, vault, path, ct);
-        var state = await publications.StateAsync(access, store, note, null, ct);
-        var at = body.ExpiresAt?.ToUniversalTime();
-        var narrows = at is not null && state is not null && (state.ExpiresAt is null || (state.Expired != true && at < state.ExpiresAt));
-        if (!narrows) Security.RequirePasswordWindow(caller);
-        await publications.SetExpiryAsync(access, store, note, at, ct);
+        await publications.SetExpiryAsync(access, store, note, body.ExpiresAt?.ToUniversalTime(), () => Security.RequirePasswordWindow(caller), ct);
         return TypedResults.NoContent();
     }
 
@@ -292,6 +288,8 @@ public static class PublicationApi
     {
         var (access, note) = await NoteAsync(store, vault, path, ct);
         CheckReaderPassword(body.ReaderPassword);
+        // Argon2 is dear: only for the owner, and the window asked for early where the record already says it will be.
+        if (!Owned(access)) throw new PublishRefusedException($"only the owner of {access.Name} can publish its notes", ShellErrorKind.Refused, Refusals.NotOwner);
         var state = await publications.StateAsync(access, store, note, null, ct);
         if (state?.Locked == true) Security.RequirePasswordWindow(caller);
         ReaderLock? readerLock = null;
@@ -301,7 +299,7 @@ public static class PublicationApi
             readerLock = await ReaderPasswords.LockAsync(kdf, readerPassword, ct);
         }
 
-        await publications.SetLockAsync(access, store, note, readerLock, ct);
+        await publications.SetLockAsync(access, store, note, readerLock, () => Security.RequirePasswordWindow(caller), ct);
         return TypedResults.NoContent();
     }
 

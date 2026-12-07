@@ -80,7 +80,7 @@ internal sealed class ShellPublisher(
     public async Task SetExpiryAsync(VaultPath note, DateTime? expiresAt, CancellationToken ct)
     {
         var access = await AccessAsync(note, ct);
-        await publications.SetExpiryAsync(access, store, note, expiresAt, ct);
+        await publications.SetExpiryAsync(access, store, note, expiresAt, requireWindow: null, ct);
     }
 
     /// <summary>Who the record names. A member is refused before anything is written, so she gets

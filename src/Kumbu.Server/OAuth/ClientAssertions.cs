@@ -24,17 +24,30 @@ public sealed class ClientAssertions(IHttpClientFactory http, TimeProvider time,
     private const int MaxJwksBytes = 64 * 1024;
     private const int MaxJtiLength = 256;
     private const int MaxSeen = 100_000;
+
+    /// <summary>Live <c>jti</c>s one client may hold: a client that sends more is refused alone, never the others.</summary>
+    private const int MaxSeenPerClient = 1_000;
+
+    /// <summary>JWKS documents kept; the oldest goes beyond.</summary>
+    private const int MaxKeySets = 1_000;
     private static readonly TimeSpan Skew = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan MaxLifetime = TimeSpan.FromHours(1);
     private static readonly TimeSpan KeysAge = TimeSpan.FromHours(1);
     private static readonly TimeSpan RefetchAfter = TimeSpan.FromMinutes(1);
 
-    private sealed record Keys(IReadOnlyList<JsonElement> List, DateTimeOffset Fetched);
+    /// <summary>A JWKS as fetched, or a failed fetch (<paramref name="Failed"/>), kept a minute so a dead host isn't asked again at once.</summary>
+    private sealed record Keys(IReadOnlyList<JsonElement> List, DateTimeOffset Fetched, bool Failed = false);
 
     private readonly ConcurrentDictionary<string, Keys> _keys = new(StringComparer.Ordinal);
 
+    /// <summary>JWKS fetches at once, as the metadata documents' (<see cref="ClientMetadataFetcher"/>).</summary>
+    private readonly SemaphoreSlim _fetches = new(8, 8);
+
     /// <summary>The <c>jti</c>s seen, by client, until their assertion expires.</summary>
-    private readonly ConcurrentDictionary<string, DateTimeOffset> _seen = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, DateTimeOffset>> _seen = new(StringComparer.Ordinal);
+
+    private int _seenCount;
+    private long _sweptAt;
 
     /// <summary>Null if the assertion authenticates <paramref name="client"/> for <paramref name="audiences"/>; else why not,
     /// in words for the <c>invalid_client</c> answer.</summary>
@@ -89,19 +102,36 @@ public sealed class ClientAssertions(IHttpClientFactory http, TimeProvider time,
         }
     }
 
+    /// <summary>Remembers the <c>jti</c> until <paramref name="until"/>; false if it is live already, or the client (or, as a
+    /// backstop, the server) holds as many live ones as it may: refused rather than forgetting one that might come back.</summary>
     private bool Remember(string clientId, string jti, DateTimeOffset until, DateTimeOffset now)
     {
-        if (_seen.Count > MaxSeen / 2)
+        Sweep(now);
+        var mine = _seen.GetOrAdd(clientId, _ => new ConcurrentDictionary<string, DateTimeOffset>(StringComparer.Ordinal));
+        if (mine.TryGetValue(jti, out var held)) return held <= now && mine.TryUpdate(jti, until, held);
+        if (mine.Count >= MaxSeenPerClient)
         {
-            foreach (var (seen, expires) in _seen)
-                if (expires <= now) _seen.TryRemove(seen, out _);
+            foreach (var (seen, expires) in mine)
+                if (expires <= now && mine.TryRemove(seen, out _)) Interlocked.Decrement(ref _seenCount);
+            if (mine.Count >= MaxSeenPerClient) return false;
         }
 
-        // Full of live assertions: refuse rather than forget one that might come back.
-        if (_seen.Count >= MaxSeen) return false;
-        var key = clientId + "\n" + jti;
-        if (_seen.TryGetValue(key, out var held)) return held <= now && _seen.TryUpdate(key, until, held);
-        return _seen.TryAdd(key, until);
+        if (Volatile.Read(ref _seenCount) >= MaxSeen || !mine.TryAdd(jti, until)) return false;
+        Interlocked.Increment(ref _seenCount);
+        return true;
+    }
+
+    /// <summary>Drops expired <c>jti</c>s and empty clients, at most once a minute.</summary>
+    private void Sweep(DateTimeOffset now)
+    {
+        var last = Interlocked.Read(ref _sweptAt);
+        if (now.UtcTicks - last < TimeSpan.TicksPerMinute || Interlocked.CompareExchange(ref _sweptAt, now.UtcTicks, last) != last) return;
+        foreach (var (client, seen) in _seen)
+        {
+            foreach (var (jti, expires) in seen)
+                if (expires <= now && seen.TryRemove(jti, out _)) Interlocked.Decrement(ref _seenCount);
+            if (seen.IsEmpty) _seen.TryRemove(new KeyValuePair<string, ConcurrentDictionary<string, DateTimeOffset>>(client, seen));
+        }
     }
 
     private static bool Audience(JsonElement claims, IReadOnlyList<string> audiences)
@@ -114,11 +144,27 @@ public sealed class ClientAssertions(IHttpClientFactory http, TimeProvider time,
     private async Task<IReadOnlyList<JsonElement>> KeysAsync(string uri, string? kid, bool refetch, CancellationToken ct)
     {
         var now = time.GetUtcNow();
-        if (_keys.TryGetValue(uri, out var cached) && (refetch ? now - cached.Fetched < RefetchAfter : now - cached.Fetched < KeysAge)) return cached.List;
-        var list = await FetchAsync(uri, ct);
-        if (list is null) return cached?.List ?? [];
-        _keys[uri] = new Keys(list, now);
-        return list;
+        if (_keys.TryGetValue(uri, out var cached)
+            && (refetch || cached.Failed ? now - cached.Fetched < RefetchAfter : now - cached.Fetched < KeysAge)) return cached.List;
+        await _fetches.WaitAsync(ct);
+        IReadOnlyList<JsonElement>? list;
+        try
+        {
+            list = await FetchAsync(uri, ct);
+        }
+        finally
+        {
+            _fetches.Release();
+        }
+
+        if (_keys.Count >= MaxKeySets && !_keys.ContainsKey(uri))
+        {
+            foreach (var oldest in _keys.OrderBy(e => e.Value.Fetched).Take(_keys.Count - MaxKeySets + 1).ToList()) _keys.TryRemove(oldest.Key, out _);
+        }
+
+        // A failed fetch keeps the keys known, marked, so the next request waits a minute before asking again.
+        _keys[uri] = list is null ? new Keys(cached?.List ?? [], now, Failed: true) : new Keys(list, now);
+        return list ?? cached?.List ?? [];
     }
 
     private async Task<IReadOnlyList<JsonElement>?> FetchAsync(string uri, CancellationToken ct)

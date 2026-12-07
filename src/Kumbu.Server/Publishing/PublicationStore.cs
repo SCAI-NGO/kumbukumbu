@@ -209,8 +209,8 @@ internal sealed class PublicationStore(VaultCatalog catalog)
             cancellationToken: ct);
 
     /// <summary>Seals the reader slot again with <paramref name="readerLock"/> (null: no password), the key and the owner
-    /// as they were (ADR 0128); only if the slot holds <paramref name="key"/>.</summary>
-    public async Task SetLockAsync(IClientSessionHandle session, string code, byte[] key, ReaderLock? readerLock, CancellationToken ct)
+    /// as they were (ADR 0128); only if the slot holds <paramref name="key"/>. Returns the copy's id.</summary>
+    public async Task<ObjectId> SetLockAsync(IClientSessionHandle session, string code, byte[] key, ReaderLock? readerLock, CancellationToken ct)
     {
         var lookup = ShareCode.Lookup(code);
         var l = Convert.ToHexStringLower(lookup);
@@ -220,6 +220,7 @@ internal sealed class PublicationStore(VaultCatalog catalog)
             session, P.Eq(d => d.Id, doc.Id) & P.Eq(d => d.Reader, doc.Reader),
             Builders<PublicationDocument>.Update.Set(d => d.Reader, SealSlot(code, l, slot with { Lock = readerLock })), cancellationToken: ct);
         if (updated.MatchedCount == 0) throw new PublishingConflictException();
+        return doc.Id;
     }
 
     /// <summary>The document's reader slot, if it opens with the code and holds <paramref name="key"/>; else

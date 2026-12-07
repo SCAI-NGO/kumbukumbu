@@ -145,6 +145,23 @@ public sealed class PublishExpiryPasswordTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task A_password_change_takes_the_copys_AI_links_with_it()
+    {
+        var alice = await AliceAsync(Api);
+        var code = await PublishAsync(alice, readerPassword: Secret);
+        var catalog = Api.Services.GetRequiredService<VaultCatalog>();
+        var copy = await catalog.Publications.Find(Builders<PublicationDocument>.Filter.Eq(d => d.Lookup, ShareCode.Lookup(code))).FirstAsync(Ct);
+        // Made by a reader who gave the old password; it must not outlive it.
+        await catalog.AiLinks.InsertOneAsync(
+            new AiLinkDocument { Vault = copy.Vault, Publication = copy.Id, Lookup = [1, 2, 3], ExpiresAt = DateTime.UtcNow.AddHours(1) },
+            cancellationToken: Ct);
+
+        using (var changed = await alice.SendAsync(HttpMethod.Put, Password, new { readerPassword = "another long one" })) Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
+
+        Assert.Equal(0, await catalog.AiLinks.CountDocumentsAsync(Builders<AiLinkDocument>.Filter.Eq(d => d.Publication, copy.Id), cancellationToken: Ct));
+    }
+
+    [Fact]
     public async Task An_update_keeps_the_password_and_the_expiry()
     {
         var alice = await AliceAsync(Api);
