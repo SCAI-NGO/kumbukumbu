@@ -23,6 +23,11 @@ export default {
     wrong: "Dieser Code öffnet keine veröffentlichte Notiz.",
     read: "Lesen",
   },
+  password: {
+    label: "Passwort für diese Notiz",
+    enter: "Diese Notiz fragt nach einem Passwort. Gib das ein, das du bekommen hast.",
+    wrong: "Dieses Passwort öffnet die Notiz nicht.",
+  },
   diagram: {
     tooLarge: "Dieses Diagramm ist zu groß, um es hier zu zeichnen.",
     draw: "Diagramm zeichnen",

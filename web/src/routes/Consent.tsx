@@ -45,7 +45,7 @@ export function ConsentError({ code, reason }: { code: string; reason?: string |
   const text =
     code === "unknown_client"
       ? documentKey
-        ? t(`routes.consent.${documentKey}`, { reason })
+        ? t(`routes.consent.${documentKey}`, { reason: reason ?? "" })
         : t("routes.consent.unknownClient")
       : code === "invalid_redirect_uri"
         ? t("routes.consent.invalidRedirect")
