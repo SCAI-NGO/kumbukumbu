@@ -38,11 +38,13 @@ namespace Kumbu.Server.Api;
 /// read-only, may be exported, and is deleted at this time. <c>ownerUsername</c>: on a vault shared with her, the
 /// owner's username beside <c>owner</c>, which is free text: two owners of one display name stay two. <c>kind</c>: on her
 /// own vault, what it is marked as (<c>skills</c>); absent for an ordinary vault and for one shared with her.
-/// <c>discreet</c>: the vault is one of her discreet vaults, so only ever true while her session shows them.</summary>
+/// <c>discreet</c>: the vault is one of her discreet vaults, so only ever true while her session shows them.
+/// <c>queued</c>: how many of its notes and PDFs wait to be embedded by its model, as while it is embedded anew after a
+/// switch; 0 once they all are, and while the vault has no search by meaning.</summary>
 public sealed record VaultView(
     string Id, string Name, int Notes, string Embeddings, bool Pending, bool CanWrite, string Level = "owner", string? Owner = null, bool Shared = false,
     int? Members = null, string? Membership = null, bool ProviderChanged = false, bool OwnerInactive = false, DateTime? ClosingAt = null,
-    string? OwnerUsername = null, string? Kind = null, bool Discreet = false);
+    string? OwnerUsername = null, string? Kind = null, bool Discreet = false, int Queued = 0);
 
 /// <summary>Who has access to the owner's vault. <c>apiKeys</c>, <c>connections</c> and <c>shares</c>: what would lose
 /// access if the vault were re-encrypted, the names of her API keys with access to it, of her connected apps that list
@@ -291,7 +293,7 @@ public static class NoteApi
         api.MapGet("/changes", ChangesAsync).WithMetadata(SessionOnlyMetadata.Instance).Errors(400, 401, 403, 503);
     }
 
-    private static async Task<Ok<VaultView[]>> ListVaultsAsync(EncryptedNoteStore store, VaultCatalog catalog, RequestCaller caller, CancellationToken ct)
+    private static async Task<Ok<VaultView[]>> ListVaultsAsync(EncryptedNoteStore store, VaultCatalog catalog, SearchIndex index, RequestCaller caller, CancellationToken ct)
     {
         var vaults = (await store.UnlockedVaultsAsync(ct)).ToDictionary(v => v.Name, StringComparer.Ordinal);
         var views = new List<VaultView>();
@@ -299,7 +301,7 @@ public static class NoteApi
         {
             // A vault being re-encrypted has no notes to count yet; it is listed all the same.
             var notes = vaults[name].Vault.Pending ? 0 : (await store.ListNotesUnderAsync(VaultPath.Root.Child(name), ct)).Count;
-            views.Add(await ViewAsync(store, catalog, notes, vaults[name], caller, ct));
+            views.Add(await ViewAsync(store, catalog, index, notes, vaults[name], caller, ct));
         }
 
         return TypedResults.Ok(views.ToArray());
@@ -360,7 +362,7 @@ public static class NoteApi
             }
         }
 
-        return TypedResults.Ok(await ViewAsync(store, catalog, unlocked.Notes.Count, access, caller, ct));
+        return TypedResults.Ok(await ViewAsync(store, catalog, index, unlocked.Notes.Count, access, caller, ct));
     }
 
     /// <summary>The owner renames her vault (rename spec §1.4): no password, since it is undone by renaming again and
@@ -424,7 +426,8 @@ public static class NoteApi
     /// <summary>A vault as the caller sees it: the level from <see cref="EncryptedNoteStore.VaultInfoAsync"/>, the one her
     /// requests act at, and <c>canWrite</c> derived from it; the owner's member count, a member's own membership and
     /// whether she still has to OK its embedding provider (collab design §8.5).</summary>
-    private static async Task<VaultView> ViewAsync(EncryptedNoteStore store, VaultCatalog catalog, int notes, VaultAccess access, RequestCaller caller, CancellationToken ct)
+    private static async Task<VaultView> ViewAsync(
+        EncryptedNoteStore store, VaultCatalog catalog, SearchIndex index, int notes, VaultAccess access, RequestCaller caller, CancellationToken ct)
     {
         var (name, vault) = (access.Name, access.Vault);
         var info = await store.VaultInfoAsync(name, ct);
@@ -436,7 +439,8 @@ public static class NoteApi
             access.ReadOnlyCode == Refusals.Closing ? access.Membership?.ClosingAt : null,
             access.Membership is { } membership ? await catalog.UsernameAsync(membership.Owner, ct) : null,
             access.Membership is null && access.IsOwner ? vault.Kind : null,
-            caller.Session?.IsDiscreet(access.Id) ?? false);
+            caller.Session?.IsDiscreet(access.Id) ?? false,
+            vault.Pending ? 0 : index.QueuedIn(vault));
     }
 
     /// <summary>

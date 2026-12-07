@@ -108,5 +108,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0091](0091-a-chart-embeds-a-table-by-its-block-id.md) | A chart is a `kumbu:chart` comment above an embed of its table | Accepted |
 | [0092](0092-the-operator-shows-an-imprint-and-a-privacy-statement.md) | The operator shows an imprint and a privacy statement, without a cookie banner | Accepted |
 | [0095](0095-an-embedded-svg-is-rebuilt-from-an-allowlist.md) | An embedded SVG is drawn inline, rebuilt from an allowlist | Accepted |
+| [0096](0096-template-dates-are-named-in-the-interfaces-language.md) | A template's days and months are named in the interface's language, as Moment names them | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

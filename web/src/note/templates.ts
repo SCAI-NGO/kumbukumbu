@@ -2,25 +2,28 @@
 import { fileKindOfEntry, findFolder, type TreeFolder } from "../api/notes";
 import { folderOf, titleOf } from "../api/paths";
 import { i18n } from "../i18n/i18n";
+import { namesOf, type Names } from "./momentNames";
 import { wordMatch } from "../palette/filter";
 import { frontmatterEnd, mergeProperties, yamlValue, type Merged } from "./frontmatterText";
 import { parseProperties } from "./properties";
 import type { Edit } from "./textEdit";
 
-/** What a template's placeholders are filled with: the note's name without `.md`, the moment, and the user's zone. */
-export type Context = { title: string; now: Date; zone: string };
+/**
+ * What a template's placeholders are filled with: the note's name without `.md`, the moment, the user's zone, and the
+ * language days and months are named in: the interface's, as Obsidian names them in its own.
+ */
+export type Context = { title: string; now: Date; zone: string; language?: string };
 
-type Parts = Record<"year" | "month" | "day" | "hour" | "minute" | "second" | "weekday" | "monthName", string>;
+type Parts = Record<"year" | "month" | "day" | "hour" | "minute" | "second", string> & { weekday: number; names: Names };
 
-/** The moment's parts in `zone`, in English; the browser's zone for one `Intl` doesn't know. */
-function partsOf(now: Date, zone: string): Parts {
+/** The moment's parts in `zone`, with the names of `language`; the browser's zone for one `Intl` doesn't know. */
+function partsOf(now: Date, zone: string, language: string): Parts {
   const read = (timeZone: string | undefined) => {
-    const get = (options: Intl.DateTimeFormatOptions) =>
-      Object.fromEntries(new Intl.DateTimeFormat("en-US", { ...options, timeZone }).formatToParts(now).map((p) => [p.type, p.value]));
     // h23: midnight is 00, where some engines' hour12: false says 24.
-    const numeric = get({ year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric", hourCycle: "h23" });
-    const names = get({ weekday: "long", month: "long" });
-    return { ...numeric, weekday: names.weekday, monthName: names.month } as Parts;
+    const options: Intl.DateTimeFormatOptions = { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric", hourCycle: "h23", timeZone };
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", options).formatToParts(now).map((x) => [x.type, x.value]));
+    const weekday = new Date(Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day))).getUTCDay();
+    return { ...p, weekday, names: namesOf(language) } as Parts;
   };
   try {
     return read(zone);
@@ -31,25 +34,21 @@ function partsOf(now: Date, zone: string): Parts {
 
 const pad = (n: string) => n.padStart(2, "0");
 
-/** The day of the month with its English ordinal suffix: 1st, 2nd, 3rd, 4th, 11th, 21st. */
-const ordinal = (day: string) => {
-  const n = Number(day);
-  const suffix = n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
-  return `${n}${suffix}`;
-};
+// Moment's format context for the month (its uk locale): a day before it, `D MMMM`, takes the genitive.
+const dayBefore = /D[oD]?(\[[^[\]]*\]|\s)+MMMM?/;
 
-const tokens: Record<string, (p: Parts) => string> = {
+const tokens: Record<string, (p: Parts, format: string) => string> = {
   YYYY: (p) => p.year,
   YY: (p) => p.year.slice(-2),
-  MMMM: (p) => p.monthName,
-  MMM: (p) => p.monthName.slice(0, 3),
+  MMMM: (p, format) => (dayBefore.test(format) ? (p.names.monthsOfDay ?? p.names.months) : p.names.months)[Number(p.month) - 1],
+  MMM: (p) => p.names.monthsShort[Number(p.month) - 1],
   MM: (p) => pad(p.month),
   M: (p) => String(Number(p.month)),
   DD: (p) => pad(p.day),
   D: (p) => String(Number(p.day)),
-  Do: (p) => ordinal(p.day),
-  dddd: (p) => p.weekday,
-  ddd: (p) => p.weekday.slice(0, 3),
+  Do: (p) => p.names.ordinal(Number(p.day)),
+  dddd: (p) => p.names.weekdays[p.weekday],
+  ddd: (p) => p.names.weekdaysShort[p.weekday],
   HH: (p) => pad(p.hour),
   H: (p) => String(Number(p.hour)),
   mm: (p) => pad(p.minute),
@@ -61,12 +60,12 @@ const tokens: Record<string, (p: Parts) => string> = {
 const token = /\[([^\]]*)\]|Mo|M{1,4}|Do|DDDo|D{1,4}|d{2,4}|do?|w[ow]?|W[oW]?|Qo?|N{1,5}|Y{5,6}|YYYY|YY|y{2,4}|yo?|gg(?:ggg?)?|GG(?:GGG?)?|[eEaAxX]|hh?|HH?|kk?|mm?|ss?|S{1,9}|zz?|ZZ?/g;
 
 /** The moment in `zone` as a Moment format (`dddd, MMMM Do YYYY`) of the tokens above; any other text, and any other token, stays as written. */
-export function formatMoment(now: Date, zone: string, format: string): string {
-  return formatParts(partsOf(now, zone), format);
+export function formatMoment(now: Date, zone: string, format: string, language = i18n.language): string {
+  return formatParts(partsOf(now, zone, language), format);
 }
 
 const formatParts = (parts: Parts, format: string) =>
-  format.replace(token, (match, literal: string | undefined) => literal ?? tokens[match]?.(parts) ?? match);
+  format.replace(token, (match, literal: string | undefined) => literal ?? tokens[match]?.(parts, format) ?? match);
 
 /**
  * The text with `{{title}}`, `{{date}}`, `{{time}}`, `{{date:FORMAT}}` and `{{time:FORMAT}}` filled in, as Obsidian's
@@ -81,7 +80,7 @@ export function fillPlaceholders(text: string, at: Context): string {
   return text.replace(/\{\{(title|date|time)(?::([^}\n]{0,100}))?\}\}/g, (match, name: string, format: string | undefined) => {
     if (name === "title") return format === undefined ? at.title : match;
     let parts = partsFor.get(at);
-    if (!parts) partsFor.set(at, (parts = partsOf(at.now, at.zone)));
+    if (!parts) partsFor.set(at, (parts = partsOf(at.now, at.zone, at.language ?? i18n.language)));
     return formatParts(parts, format || (name === "date" ? "YYYY-MM-DD" : "HH:mm"));
   });
 }
