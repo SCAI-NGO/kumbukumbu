@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Messages } from "../../types";
+import type en from "../en/graph";
+
+export default {
+  title: "Граф",
+  close: "Закрити граф",
+  options: "Параметри графа",
+  depth: "Глибина",
+  depthOf: "Глибина {{depth}}",
+  more: "Параметри",
+  list: "Список",
+  fit: "Умістити",
+  sizeBy: "Розмір за",
+  sizes: { links: "Посиланнями", backlinks: "Зворотними посиланнями", length: "Довжиною" },
+  toggles: { days: "Щоденні нотатки", attachments: "Вкладення", ghosts: "Привиди", preview: "Попередній перегляд", suggestions: "Пропозиції" },
+  needsConnection: "Для графа потрібне з’єднання. Він повернеться разом із ним.",
+  couldNotDraw: "Не вдалося намалювати граф.",
+  drawing: "Малювання графа…",
+  noLinks: "Посилань ще немає",
+  neighbours: "Сусіди",
+  ghostInList: "{{title}}<dim>, нотатки ще немає</dim>",
+  other: {
+    otherVault: "Інша панель: в іншому сховищі",
+    notConnected: "Інша панель: не пов’язана",
+    farther: "Інша панель: далі ніж за {{n}} кроків",
+    steps_one: "Інша панель: за {{n}} крок",
+    steps_few: "Інша панель: за {{n}} кроки",
+    steps_many: "Інша панель: за {{n}} кроків",
+    steps_other: "Інша панель: за {{n}} кроку",
+  },
+  similarity: {
+    busy: "Схожість не виміряно: сервер зайнятий. Спробуйте за мить.",
+    preparing: "Схожість ще не виміряно: семантичний пошук готується",
+    notMeasured: "Схожість не виміряно",
+    notMeasuredBecause: "Схожість не виміряно: {{reason}}",
+    measured_one: "Схожість виміряно для {{measured}} з {{links}} посилання",
+    measured_few: "Схожість виміряно для {{measured}} з {{links}} посилань",
+    measured_many: "Схожість виміряно для {{measured}} з {{links}} посилань",
+    measured_other: "Схожість виміряно для {{measured}} з {{links}} посилання",
+  },
+  canvas: {
+    graphOf: "Граф «{{title}}»",
+    ghost: "{{title}}, нотатки ще немає",
+    node_one: "{{title}}, вхідних посилань: {{in}}, вихідних: {{out}}",
+    node_few: "{{title}}, вхідних посилань: {{in}}, вихідних: {{out}}",
+    node_many: "{{title}}, вхідних посилань: {{in}}, вихідних: {{out}}",
+    node_other: "{{title}}, вхідних посилань: {{in}}, вихідних: {{out}}",
+    query_one: "{{title}}, запит, вхідних посилань: {{in}}, вихідних: {{out}}",
+    query_few: "{{title}}, запит, вхідних посилань: {{in}}, вихідних: {{out}}",
+    query_many: "{{title}}, запит, вхідних посилань: {{in}}, вихідних: {{out}}",
+    query_other: "{{title}}, запит, вхідних посилань: {{in}}, вихідних: {{out}}",
+    suggested: "Запропоноване посилання: {{title}}",
+  },
+  preview: {
+    noNote: "Нотатки ще немає",
+    changed: "змінено {{ago}}",
+  },
+  card: {
+    openBeside: "Відкрити поруч",
+  },
+  suggestion: {
+    hidden: "Приховано: більше не пропонуватиметься",
+    similar: "Схожі за змістом, не пов’язані",
+    addLink: "Додати посилання",
+    notRelated: "Не пов’язані",
+  },
+} satisfies Messages<typeof en>;

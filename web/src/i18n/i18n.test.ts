@@ -4,9 +4,13 @@ import { applyLanguage, browserLanguage, formatLocale, i18n, languages, storedLa
 import en from "./locales/en";
 import de from "./locales/de";
 import fr from "./locales/fr";
+import es from "./locales/es";
+import it_ from "./locales/it";
+import uk from "./locales/uk";
+import bg from "./locales/bg";
 import ja from "./locales/ja";
 
-const translations = { de, fr, ja } as const;
+const translations = { de, fr, es, it: it_, uk, bg, ja } as const;
 
 function flatten(tree: object, prefix = ""): Map<string, string> {
   const out = new Map<string, string>();
@@ -57,12 +61,14 @@ describe.each(Object.entries(translations))("%s", (code, messages) => {
 
 describe("browserLanguage", () => {
   it("takes the first language spoken, by its main tag", () => {
-    expect(browserLanguage(["it-IT", "de-AT", "en-GB"])).toBe("de");
+    expect(browserLanguage(["pt-PT", "de-AT", "en-GB"])).toBe("de");
+    expect(browserLanguage(["uk-UA", "ru-RU"])).toBe("uk");
+    expect(browserLanguage(["es-MX"])).toBe("es");
     expect(browserLanguage(["ja"])).toBe("ja");
   });
 
   it("falls back to English", () => {
-    expect(browserLanguage(["it", "pt-BR"])).toBe("en");
+    expect(browserLanguage(["nl", "pt-BR"])).toBe("en");
     expect(browserLanguage([])).toBe("en");
     expect(browserLanguage([undefined])).toBe("en");
   });
