@@ -9,6 +9,10 @@ export const languages = [
   { code: "en", name: "English", locale: "en-GB" },
   { code: "de", name: "Deutsch", locale: "de-DE" },
   { code: "fr", name: "Français", locale: "fr-FR" },
+  { code: "es", name: "Español", locale: "es-ES" },
+  { code: "it", name: "Italiano", locale: "it-IT" },
+  { code: "uk", name: "Українська", locale: "uk-UA" },
+  { code: "bg", name: "Български", locale: "bg-BG" },
   { code: "ja", name: "日本語", locale: "ja-JP" },
 ] as const;
 
@@ -19,10 +23,14 @@ export type LanguageChoice = "system" | Language;
 const storageKey = "kumbu.language";
 const isLanguage = (code: unknown): code is Language => languages.some((l) => l.code === code);
 
-// English is in the bundle; the others load when chosen, so nobody downloads three languages they never read.
+// English is in the bundle; the others load when chosen, so nobody downloads seven languages they never read.
 const loaders: Record<Exclude<Language, "en">, () => Promise<{ default: object }>> = {
   de: () => import("./locales/de"),
   fr: () => import("./locales/fr"),
+  es: () => import("./locales/es"),
+  it: () => import("./locales/it"),
+  uk: () => import("./locales/uk"),
+  bg: () => import("./locales/bg"),
   ja: () => import("./locales/ja"),
 };
 
