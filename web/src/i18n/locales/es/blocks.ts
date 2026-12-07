@@ -156,6 +156,7 @@ export default {
     custom: "Personalizado…",
     formulaHint: "Fórmula de la columna {{column}}, para cada fila",
     formulaHintError: "Fórmula de la columna {{column}}, para cada fila. {{error}}",
+    whereKept: "Los valores se guardan en las celdas; las fórmulas y los resúmenes, en el comentario de ajustes encima de la tabla (<!-- kumbu:table -->).",
     savedAs: "Guardado como {{file}}.",
     savedAsWith: "Guardado como {{file}}. {{values}}",
     extras_one: "{{n}} celda más allá del encabezado se elimina de las filas que cambies.",

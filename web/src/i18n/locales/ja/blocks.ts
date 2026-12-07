@@ -153,6 +153,7 @@ export default {
     custom: "カスタム…",
     formulaHint: "列 {{column}} の数式（すべての行に適用）",
     formulaHintError: "列 {{column}} の数式（すべての行に適用）。{{error}}",
+    whereKept: "値はセルに、数式と集計は表の上の設定コメント（<!-- kumbu:table -->）に保存されます。",
     savedAs: "{{file}} として保存しました。",
     savedAsWith: "{{file}} として保存しました。{{values}}",
     extras_one: "見出しより後ろにある {{n}} 個のセルは、変更した行から削除されます。",
