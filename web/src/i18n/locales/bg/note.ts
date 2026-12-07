@@ -343,6 +343,10 @@ export default {
     notRelated: "Не е свързано",
     notRelatedTo: "Не е свързано: {{title}}",
   },
+  newFromTemplate: {
+    title: "Нова бележка от шаблон",
+    in: "В {{folder}}",
+  },
   templates: {
     title: "Шаблони",
     insert: "Вмъкване на шаблон",

@@ -211,7 +211,7 @@ describe("the empty palette", () => {
     expect(inGroup("Open notes")).toEqual(["inbox, Work"]);
     expect(inGroup("Recent")).toEqual(["e, Work", "d, Work", "c, Work", "b, Work"]);
     expect(inGroup("Vaults")).toEqual(["Work, Vault"]);
-    expect(inGroup("Create")).toEqual(["New note, Create", "New vault…, Create"]);
+    expect(inGroup("Create")).toEqual(["New note, Create", "New note from template…, Create", "Today's note, Create", "This week's note, Create", "New vault…, Create"]);
     expect(inGroup("Go to")).toEqual(["What's on, Me", "Recent changes, Open", "Settings"]);
     expect(within(palette()).queryByText("Star anything here to keep it on top.")).not.toBeInTheDocument();
   });

@@ -361,6 +361,10 @@ export default {
     notRelated: "Не пов’язано",
     notRelatedTo: "Не пов’язано: {{title}}",
   },
+  newFromTemplate: {
+    title: "Нова нотатка із шаблону",
+    in: "У {{folder}}",
+  },
   templates: {
     title: "Шаблони",
     insert: "Вставити шаблон",
