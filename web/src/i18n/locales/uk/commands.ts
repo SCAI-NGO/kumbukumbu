@@ -8,6 +8,7 @@ export default {
     "new-folder": "Нова папка…",
     upload: "Вивантажити сюди…",
     photo: "Зробити фото",
+    manuscript: "Зібрати як рукопис…",
     trash: "Перемістити в кошик",
   },
   note: {

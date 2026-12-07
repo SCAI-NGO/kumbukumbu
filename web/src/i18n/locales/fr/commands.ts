@@ -8,6 +8,7 @@ export default {
     "new-folder": "Nouveau dossier…",
     upload: "Téléverser ici…",
     photo: "Prendre une photo",
+    manuscript: "Compiler en manuscrit…",
     trash: "Mettre à la corbeille",
   },
   note: {

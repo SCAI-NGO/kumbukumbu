@@ -8,6 +8,7 @@ export default {
     "new-folder": "新規フォルダー…",
     upload: "ここにアップロード…",
     photo: "写真を撮る",
+    manuscript: "原稿としてまとめる…",
     trash: "ゴミ箱に移動",
   },
   note: {

@@ -1025,7 +1025,7 @@ describe("vaults shared with the user", () => {
     // Reading, the gallery, the trash, activity, checkpoints, her side of the sharing, agent access, pairing her own device, the export and leaving stay; nothing that writes, nor the owner's choices.
     expect(await menuItems("Actions for Rezepte")).toEqual(["Gallery", "Trash", "Shared with you…", "Agent access…", "Connect Obsidian…", "Icon…", "Export as ZIP…", "Leave this vault…"]);
     // A folder's path is a reader's to copy, and nothing else.
-    expect(await menuItems("Actions for Sweets")).toEqual(["Copy file path"]);
+    expect(await menuItems("Actions for Sweets")).toEqual(["Compile as manuscript…", "Copy file path"]);
     expect(await menuItems("Actions for soup")).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path"]);
   });
 
@@ -1049,7 +1049,7 @@ describe("vaults shared with the user", () => {
     // A note beside it can be changed; the board's definition and its folder can't, and the definition is only copied.
     expect(await menuItems("Actions for plan")).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path", "Rename or move…", "Add to calendar…", "Hand to agent…", "Move to trash"]);
     expect(within(drawer()).getAllByRole("button", { name: "Actions for Board" })).toHaveLength(2);
-    expect(await menuItems("Actions for Board")).toEqual(["New note here", "New folder…", "Upload here…", "Copy file path"]);
+    expect(await menuItems("Actions for Board")).toEqual(["New note here", "New folder…", "Upload here…", "Compile as manuscript…", "Copy file path"]);
     expect(await menuItems("Actions for Board", 1)).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path"]);
     expect(await menuItems("Actions for garten")).toEqual(
       expect.arrayContaining(["Upload…", "Gallery", "Trash", "Export as ZIP…"]),
