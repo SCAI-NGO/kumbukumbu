@@ -60,6 +60,20 @@ describe("VaultSwitcher", () => {
     expect(screen.queryByRole("button", { name: "Gartenarbeit" })).not.toBeInTheDocument();
   });
 
+  it("is the drawer's title: a heading with the vault's name, and the owner of a shared one above it", async () => {
+    useEditor.setState({ activeVault: "garten" });
+    fakeApi({ "GET /api/vaults": () => json(200, []) });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RouterProvider router={createMemoryRouter([{ path: "*", element: <VaultSwitcher sharedBy='"Alice" (alice)' onNewVault={vi.fn()} onMoreVaults={vi.fn()} /> }])} />
+      </QueryClientProvider>,
+    );
+    const heading = screen.getByRole("heading", { level: 2, name: "garten" });
+    const button = within(heading).getByRole("button", { name: "Switch vault: garten" });
+    expect(button).toHaveTextContent('Shared by "Alice" (alice)garten');
+    expect(button).toHaveAccessibleDescription('Shared by "Alice" (alice)');
+  });
+
   it("its popout lists your vaults, then those shared with you by owner, and New vault", async () => {
     useEditor.setState({ activeVault: "Work" });
     const { onNewVault } = renderSwitcher();

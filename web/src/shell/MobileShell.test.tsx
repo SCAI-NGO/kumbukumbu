@@ -461,15 +461,16 @@ describe("the shell", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Work/zeta/Untitled.md"));
   });
 
-  it("puts the vault switcher and the account row at the bottom of the drawer, and switches vaults", async () => {
+  it("puts the vault switcher at the top of the drawer as its title, the account row at the bottom, and switches vaults", async () => {
     signedInApi();
     renderApp("/notes/Work/inbox.md");
     await openDrawer();
     const tree = await within(drawer()).findByRole("list");
     const switcher = within(drawer()).getByRole("button", { name: "Switch vault: Work" });
     const account = within(drawer()).getByRole("navigation", { name: "Account" });
-    expect(tree.compareDocumentPosition(switcher) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(switcher.compareDocumentPosition(account) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(drawer()).getByRole("heading", { level: 2, name: "Work" })).toContainElement(switcher);
+    expect(switcher.compareDocumentPosition(tree) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(tree.compareDocumentPosition(account) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     // The popout opens inside the drawer, which stays open behind it and after a vault is chosen.
     await userEvent.click(switcher);
@@ -695,7 +696,8 @@ describe("the shell", () => {
     renderApp("/notes/Work/inbox.md");
     const opener = await screen.findByRole("button", { name: "Open file tree" });
     await userEvent.click(opener);
-    expect(within(drawer()).getByRole("heading", { name: "Work" })).toHaveFocus();
+    // On the title, which is the vault switcher.
+    expect(within(drawer()).getByRole("button", { name: "Switch vault: Work" })).toHaveFocus();
     await within(drawer()).findByRole("button", { name: "inbox" });
 
     // The resize handle is the last stop in the drawer, after the account row.
@@ -705,8 +707,8 @@ describe("the shell", () => {
     expect(within(drawer()).getByRole("button", { name: "Sign out" })).toHaveFocus();
     await userEvent.tab();
     await userEvent.tab();
-    // Round to the first stop: the toolbar's first, above the folders.
-    expect(within(drawer()).getByRole("button", { name: "New note" })).toHaveFocus();
+    // Round to the first stop: the switcher, above the toolbar.
+    expect(within(drawer()).getByRole("button", { name: "Switch vault: Work" })).toHaveFocus();
 
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "File tree" })).not.toBeInTheDocument();
@@ -963,7 +965,7 @@ describe("vaults shared with the user", () => {
     expect(within(switcher).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home", "Work", "garten", "Beete", "Rezepte", "Your name for this vault…", "New vault", "All vaults", "More vaults…"]);
     expect(within(switcher).getByRole("list", { name: 'Shared by "Alice"' })).toHaveTextContent("garten");
     await userEvent.keyboard("{Escape}");
-    expect(within(drawer()).getByText('Shared by "Alice"', { selector: "p" })).toBeInTheDocument();
+    expect(within(drawer()).getByText('Shared by "Alice"')).toBeInTheDocument();
   });
 
   it("keeps two owners of one display name apart by their usernames", async () => {
@@ -986,7 +988,7 @@ describe("vaults shared with the user", () => {
     expect(within(switcher).getByRole("list", { name: 'Shared by "Alice" (alice)' })).toHaveTextContent("garten");
     expect(within(switcher).getByRole("list", { name: 'Shared by "Alice" (mallory)' })).toHaveTextContent("Beete");
     await userEvent.keyboard("{Escape}");
-    expect(within(drawer()).getByText('Shared by "Alice" (alice)', { selector: "p" })).toBeInTheDocument();
+    expect(within(drawer()).getByText('Shared by "Alice" (alice)')).toBeInTheDocument();
   });
 
   it("opens a read-only shared vault without write actions", async () => {

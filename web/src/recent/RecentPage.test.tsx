@@ -19,6 +19,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   useSession.getState().reset();
@@ -219,8 +220,12 @@ describe("Recent changes", () => {
   });
 
   it("an image opens in the lightbox, which pages through the attachments listed", async () => {
+    // At noon, so that every row is of today: run in the hours after midnight, Garden (three hours ago) would be
+    // yesterday's, under a header of its own, and the rows in another order.
+    vi.useFakeTimers({ now: new Date(2026, 11, 4, 12, 0), toFake: ["Date"] });
+    const at = (row: RecentItem, minutes: number) => ({ ...row, writtenAt: minutesAgo(minutes) });
     const manual = item("/Home/manual.pdf", { kind: "pdf", title: "manual.pdf" });
-    api(() => view([certificate, sketch, garden, manual]));
+    api(() => view([at(certificate, 10), at(sketch, 30), at(garden, 180), manual]));
     const router = renderApp("/recent");
     await page();
     await waitFor(() => expect(rows()).toHaveLength(4));

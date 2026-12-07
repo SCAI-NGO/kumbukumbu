@@ -8,7 +8,7 @@ For each step, tick it or note what differed. Note also every moment you hesitat
 
 - The instance runs `0.3.0-pre.2` or newer, with test data only.
 - Three browser profiles or private windows, signed in separately. Private windows of a Firefox-based browser share one session, so there use separate profiles, or different browsers. **Alice** is an existing account with admin rights. **Bob** and **Carol** are made in part A.
-- The sidebar's vault menu is the vault's ⋯ menu in the drawer. Vaults are switched in the popout at the bottom of the sidebar (`Switch vault: <name>`).
+- The sidebar's vault menu is the vault's ⋯ menu in the drawer. Vaults are switched in the popout of the switcher at the top of the sidebar, which is its title too (`Switch vault: <name>`).
 
 Already known, so no need to note them (overnighter report, section 8):
 
