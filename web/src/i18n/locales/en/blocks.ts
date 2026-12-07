@@ -79,6 +79,10 @@ export default {
     replace: "Replace",
   },
   table: {
+    sortBy: "Sort rows by column {{column}}",
+    ascending: "Ascending",
+    descending: "Descending",
+    sortedPrev: "Sorted for good. Formulas that read prev now read the row above in the new order.",
     asValues_one: "{{n}} formula exported as its value.",
     asValues_other: "{{n}} formulas exported as values.",
     expected: {
@@ -197,6 +201,10 @@ export default {
     downloadPng: "Download PNG",
     saveSvg: "Save SVG next to note",
     savePng: "Save PNG next to note",
+    copyBlock: "Copy chart block",
+    copied: "Copied. Paste it into any note of this vault to show the chart there.",
+    copiedWithId: "Copied. The table gets the block id ^{{id}} when you press Done; then paste the block into any note of this vault.",
+    copyFailed: "Couldn't copy: the browser didn't allow it.",
     savedAs: "Saved as {{file}}",
     exists: "{{file}} is there already.",
     replace: "Replace",

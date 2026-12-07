@@ -82,6 +82,10 @@ export default {
     replace: "置き換え",
   },
   table: {
+    sortBy: "列 {{column}} で行を並べ替え",
+    ascending: "昇順",
+    descending: "降順",
+    sortedPrev: "並べ替えを保存しました。prev を読む数式は、新しい順序で一つ上の行を読みます。",
     asValues_one: "{{n}} 個の数式を値としてエクスポートしました。",
     asValues_other: "{{n}} 個の数式を値としてエクスポートしました。",
     expected: {
@@ -200,6 +204,10 @@ export default {
     downloadPng: "PNG をダウンロード",
     saveSvg: "SVG をノートの隣に保存",
     savePng: "PNG をノートの隣に保存",
+    copyBlock: "グラフブロックをコピー",
+    copied: "コピーしました。この保管庫のノートに貼り付けると、そこにグラフが表示されます。",
+    copiedWithId: "コピーしました。「完了」を押すと表にブロック ID ^{{id}} が付きます。そのあと、この保管庫のノートにブロックを貼り付けてください。",
+    copyFailed: "コピーできませんでした: ブラウザーが許可しませんでした。",
     savedAs: "{{file}} として保存しました",
     exists: "{{file}} は既にあります。",
     replace: "置き換え",
