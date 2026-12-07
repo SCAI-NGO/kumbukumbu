@@ -8,7 +8,7 @@ export default {
     editor: "Editor",
     vaults: "Vaults",
     thisDevice: "Dieses Gerät",
-    access: "Zugang",
+    access: "Zugriff",
     skills: "Skills",
     calendar: "Kalender",
     external: "Extern",
@@ -19,7 +19,7 @@ export default {
   needsConnection: "Diese Einstellungen brauchen eine Verbindung. Sie sind wieder da, sobald du es bist.",
   later: "Später",
   currentPassword: "Aktuelles Passwort",
-  account: { signIn: "Anmeldung", keys: "Schlüssel", privacy: "Privatsphäre", data: "Daten" },
+  account: { signIn: "Anmeldung", keys: "Schlüssel", privacy: "Datenschutz", data: "Daten" },
   admin: { users: "Benutzer", invitations: "Einladungen", server: "Server" },
   external: { semanticSearch: "Semantische Suche", webFetching: "Abruf aus dem Web", none: "Dieser Server bietet keine externen Dienste an." },
   editor: {

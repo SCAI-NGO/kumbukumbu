@@ -48,7 +48,7 @@ export default {
   },
   access: {
     lead: "Alles, was deine Vaults öffnet, ohne dass du dich anmeldest: Agenten, Apps und Laufwerke.",
-    label: "Zugang",
+    label: "Zugriff",
     tabs: { keys: "API-Schlüssel", apps: "Apps", dav: "WebDAV" },
   },
   rights: {
@@ -234,7 +234,7 @@ export default {
   },
   consent: {
     problems: {
-      not_a_connection: "Diese Adresse ist keine Verbindung. Öffne in Kumbu² Zugang → App verbinden und nimm die Connector-URL, die dort steht.",
+      not_a_connection: "Diese Adresse ist keine Verbindung. Öffne in Kumbu² Zugriff → App verbinden und nimm die Connector-URL, die dort steht.",
       revoked: "Diese Verbindung wurde widerrufen. Erstelle in Kumbu² eine neue Verbindung und trage ihre URL in der App ein.",
       expired: "Diese Verbindung ist abgelaufen. Erstelle in Kumbu² eine neue Verbindung und trage ihre URL in der App ein.",
     },
