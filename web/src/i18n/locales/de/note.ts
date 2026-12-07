@@ -375,4 +375,8 @@ export default {
     formula: "Formel",
     copyLatex: "LaTeX kopieren",
   },
+  inlineImage: {
+    loading: "Wird geladen …",
+    broken: "Dieses Bild kann nicht angezeigt werden. Öffne es, um es noch einmal zu versuchen.",
+  },
 } satisfies Messages<typeof en>;

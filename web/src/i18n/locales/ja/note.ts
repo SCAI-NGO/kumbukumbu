@@ -371,4 +371,8 @@ export default {
     formula: "数式",
     copyLatex: "LaTeX をコピー",
   },
+  inlineImage: {
+    loading: "読み込み中…",
+    broken: "この画像を表示できません。開いてもう一度お試しください。",
+  },
 } satisfies Messages<typeof en>;

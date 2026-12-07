@@ -339,8 +339,9 @@ function ImageEmbed({ note, path, chip }: { note: string; path: string; chip: Re
 function InlineImage({ path, name }: { path: string; name: string }) {
   const url = useAttachmentUrl(vaultOf(path), inVault(path));
   const [broken, setBroken] = useState(false);
-  if (url === undefined) return <span className="text-sm text-muted">Loading …</span>;
-  if (url === null || broken) return <span className="text-sm text-muted">This image can't be shown. Open it to try again.</span>;
+  const { t } = useTranslation();
+  if (url === undefined) return <span className="text-sm text-muted">{t("note.inlineImage.loading")}</span>;
+  if (url === null || broken) return <span className="text-sm text-muted">{t("note.inlineImage.broken")}</span>;
   return <img src={url} alt={name} decoding="async" onError={() => setBroken(true)} className="block h-auto max-h-[70vh] max-w-full rounded-[6px] border border-line" />;
 }
 

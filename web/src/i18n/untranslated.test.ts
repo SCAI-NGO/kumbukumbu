@@ -13,7 +13,7 @@ const src = join(import.meta.dirname, "..");
 const read = new Set(["aria-label", "title", "placeholder", "alt", "aria-valuetext", "aria-description", "label"]);
 // Letters that make a word: two in a row, so that "×", "⌘K", "A–Z" or "px" alone are not.
 const word = /\p{L}{2}/u;
-const notWords = new Set(["Kumbu²", "Kumbu", "Markdown", "Python", "CSV", "SVG", "PNG", "PDF", "ZIP", "JSON", "YAML", "OK", "Ctrl", "Alt", "Shift", "Enter", "Esc", "Tab", "px", "KaTeX", "Mermaid", "Obsidian", "WebDAV", "MCP", "XY"]);
+const notWords = new Set(["Kumbu²", "Kumbu", "Markdown", "Python", "CSV", "SVG", "PNG", "PDF", "ZIP", "JSON", "YAML", "OK", "Ctrl", "Alt", "Shift", "Enter", "Esc", "Tab", "px", "KaTeX", "Mermaid", "Obsidian", "WebDAV", "MCP", "XY", "LaTeX", "stderr"]);
 
 function files(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {

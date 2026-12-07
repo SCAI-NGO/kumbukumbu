@@ -380,4 +380,8 @@ export default {
     formula: "Formule",
     copyLatex: "Copier le LaTeX",
   },
+  inlineImage: {
+    loading: "Chargement…",
+    broken: "Impossible d’afficher cette image. Ouvrez-la pour réessayer.",
+  },
 } satisfies Messages<typeof en>;

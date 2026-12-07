@@ -368,4 +368,8 @@ export default {
     formula: "Formula",
     copyLatex: "Copy LaTeX",
   },
+  inlineImage: {
+    loading: "Loading …",
+    broken: "This image can't be shown. Open it to try again.",
+  },
 } as const;
