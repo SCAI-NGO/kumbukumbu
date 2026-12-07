@@ -8,6 +8,7 @@ import MarkdownView from "./MarkdownView";
 import { ReadActionsContext } from "./ReadActions";
 
 const table = ["| Engine | Temp |", "| - | - |", "| b | 690 |", "| a | 1200 |", "| c | 550 |"].join("\n");
+const summed = ["<!-- kumbu:table", "summaries:", "  Temp: Sum", "-->", "| Engine | Temp |", "| - | - |", "| b | 690 |", "| a | 1200 |", "| c | 550 |"].join("\n");
 const formulas = ["<!-- kumbu:table", "formulas:", "  Double: Temp * 2", "-->", "| Temp | Double |", "| - | - |", "| 9 | |", "| 10 | |", "| 1 | |"].join("\n");
 
 afterEach(() => {
@@ -64,6 +65,18 @@ describe("A table sorted and filtered in Read mode", () => {
     show(formulas);
     await user.click(screen.getByRole("button", { name: "Sort by ‘Double’" }));
     expect(column(1)).toEqual(["2", "18", "20"]);
+  });
+
+  it("sums up only the rows a filter lets through, as a spreadsheet's total row", async () => {
+    const user = userEvent.setup();
+    show(summed);
+    const foot = () => screen.getByRole("table").querySelector("tfoot")!.textContent;
+    expect(foot()).toContain("2440");
+    await user.click(screen.getByRole("button", { name: "Filter rows" }));
+    await user.type(screen.getByRole("searchbox", { name: /Filter ‘Temp’/ }), ">600");
+    expect(foot()).toContain("1890");
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(foot()).toContain("2440");
   });
 
   it("shows the table as written where it has no Read mode buttons", () => {

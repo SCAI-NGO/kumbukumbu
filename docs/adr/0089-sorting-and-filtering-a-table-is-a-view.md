@@ -11,7 +11,7 @@ Tables in notes grow: measurements, hours, lists of things. Readers want them so
 
 ## Decision
 
-Read mode sorts and filters a table as a view: the note is never written. The sort and the filters are kept in the browser per note and table, the table known by its header names, as other Read mode choices are (`useDeviceState`). Formulas and the summary row compute on the table as written; values sort and compare by the raw value a formatted cell holds. The table editor sorts only by an explicit action that writes the note.
+Read mode sorts and filters a table as a view: the note is never written. The sort and the filters are kept in the browser per note and table, the table known by its header names, as other Read mode choices are (`useDeviceState`). Formulas compute on the table as written, and under a filter the summary row sums up the rows that show, as a spreadsheet's total row; values sort and compare by the raw value a formatted cell holds. The table editor sorts only by an explicit action that writes the note.
 
 ## Why
 
@@ -19,4 +19,4 @@ A sort is a question a reader asks, not an edit: writing it would put every read
 
 ## Consequences
 
-A view can hide rows, so it says so (a count and Clear filters below the table). Two tables of one note with the same header share one view. A filtered summary would be a new decision. The editor's permanent sort changes what `prev` reads in formulas.
+A view can hide rows, so it says so (a count and Clear filters below the table). Two tables of one note with the same header share one view. The editor's permanent sort changes what `prev` reads in formulas.

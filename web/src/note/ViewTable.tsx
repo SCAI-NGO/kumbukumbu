@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { Children, cloneElement, isValidElement, useState, type ComponentPropsWithoutRef, type ReactElement, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useDeviceState } from "../queries/deviceState";
+import { filteredSummary } from "./blocks/remarkTableFormats";
 import { NO_VIEW, nextSort, visibleRows, type Cell, type TableView } from "./blocks/tableView";
 import { TableFrame, useReadActions } from "./ReadActions";
 
@@ -109,10 +110,30 @@ export default function ViewTable({ node, path, line, children, ...props }: { no
     return cloneElement(tbody, {}, order.map((r) => trs[r]));
   };
 
+  // Under a filter the summary row sums up the rows that show, as a spreadsheet's total row does (spec, decision 7).
+  const foot = (tfoot: Element) => {
+    const texts = filtered ? filteredSummary(actions.content, line, [...order].sort((a, b) => a - b), locale) : null;
+    if (!texts) return tfoot;
+    return cloneElement(
+      tfoot,
+      {},
+      childElements(tfoot.props.children).map((tr) =>
+        cloneElement(
+          tr,
+          {},
+          childElements(tr.props.children).map((td, c) => {
+            const v = texts[c];
+            return cloneElement(td, { key: td.key ?? c }, v?.error ? <span title={v.error} role="img" aria-label={t("blocks.formulas.error", { message: v.error })} className="text-warning">{v.text}</span> : (v?.text ?? null));
+          }),
+        ),
+      ),
+    );
+  };
+
   return (
     <>
       <TableFrame line={line} filter={{ open: filtering, active: filtered, toggle: () => setFiltering(!filtering) }}>
-        <table {...props}>{childElements(children).map((child) => (child.type === "thead" ? head(child) : child.type === "tbody" ? body(child) : child))}</table>
+        <table {...props}>{childElements(children).map((child) => (child.type === "thead" ? head(child) : child.type === "tbody" ? body(child) : child.type === "tfoot" ? foot(child) : child))}</table>
       </TableFrame>
       {filtered && (
         <p role="status" className="mt-1 flex items-center gap-2 text-[0.8125em] text-muted">

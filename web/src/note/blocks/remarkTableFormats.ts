@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { i18n } from "../../i18n/i18n";
 import { formatCell } from "./columnFormats";
-import { computeNote, rawOf, type NoteTable, type TableResult } from "./tableFormulas";
+import { localTime } from "eidolon-core/read/queries";
+import { computeNote, rawOf, viewSummary, type NoteTable, type TableResult } from "./tableFormulas";
 import { isClose, isOpen, readSettings } from "./tableSettings";
 
 interface MdNode {
@@ -133,6 +134,29 @@ function computedOnce(source: string, now: string | undefined) {
   computedNotes.set(key, computed);
   if (computedNotes.size > 4) computedNotes.delete(computedNotes.keys().next().value!);
   return computed;
+}
+
+/** A summary cell as a filtered view shows it: its text, and an error's message. */
+export type SummaryText = { text: string; error?: string };
+
+/**
+ * The summary row of the table whose header is on line `headerLine` of `source`, over the body rows a filter lets through
+ * (table sort and filter spec, decision 7), each cell as the summary row shows it; null where the table has no summaries.
+ */
+export function filteredSummary(source: string, headerLine: number, rows: readonly number[], locale: string): (SummaryText | null)[] | null {
+  const computed = computedOnce(source, undefined);
+  const at = computed.tables.findIndex((t) => t.headerLine === headerLine);
+  if (at < 0) return null;
+  const { table } = computed.tables[at];
+  const summary = viewSummary(source, localTime(Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone), computed, at, rows);
+  if (!summary) return null;
+  return summary.map((v, c) => {
+    if (!v) return null;
+    if (v.kind === "error") return { text: "⚠", error: v.message };
+    const entry = COUNTS.has(table.columns[c]?.summary ?? "") ? "" : (table.columns[c]?.format ?? "");
+    const raw = rawOf(v);
+    return { text: (entry && formatCell(raw, entry, locale)) || raw };
+  });
 }
 
 /** A rehype plugin: the summary rows `remarkTableFormats` adds go from the table's body into its foot. */
