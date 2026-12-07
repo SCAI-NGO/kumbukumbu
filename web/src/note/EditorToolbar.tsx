@@ -37,6 +37,7 @@ import {
 import { Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Menu, type MenuItem, type MenuSection } from "../components/Menu";
 import { isMac } from "../palette/usePaletteShortcut";
+import { isKey } from "../shortcuts/keys";
 import type { BlockKind } from "./blocks/BlockOverlay";
 import { calloutIcon, calloutName } from "./calloutIcons";
 import { calloutTypes } from "./callouts";
@@ -44,14 +45,18 @@ import { addFrontmatter, clearFormatting, formatState, setHeading, toggleBlock, 
 import { apply, type Edit } from "./textEdit";
 import { fold, shownIn, type Group } from "./toolbarGroups";
 
-/** A shortcut: Ctrl (⌘ on a Mac), with Shift or Alt (⌥) or neither, and the key by its place (`code`), so that it holds on every layout. */
+/**
+ * A shortcut: Ctrl (⌘ on a Mac), with Shift or Alt (⌥) or neither, and the key: a letter by the letter typed, any other
+ * key by its place (`code`) or its character (`isKey`), so that it holds on every layout. Only keys that every common
+ * Western layout types without AltGr: letters, digits, Space, Enter, and `.`.
+ */
 type Keys = { shift?: boolean; alt?: boolean; code: string; key: string };
 
 const keysText = (k: Keys) =>
   isMac() ? `⌘${k.alt ? "⌥" : ""}${k.shift ? "⇧" : ""}${k.key}` : `Ctrl+${k.alt ? "Alt+" : ""}${k.shift ? "Shift+" : ""}${k.key}`;
 const keysAria = (k: Keys) => `${isMac() ? "Meta" : "Control"}+${k.alt ? "Alt+" : ""}${k.shift ? "Shift+" : ""}${k.key}`;
 const pressed = (e: KeyboardEvent | ReactKeyboardEvent, k: Keys) =>
-  (isMac() ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && e.altKey === !!k.alt && e.shiftKey === !!k.shift && e.code === k.code;
+  (isMac() ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && e.altKey === !!k.alt && e.shiftKey === !!k.shift && isKey(e, k.key, k.code);
 
 type Change = (value: string, start: number, end: number) => Edit;
 
@@ -60,7 +65,7 @@ const inlines: { kind: Inline; name: string; icon: LucideIcon; keys: Keys }[] = 
   { kind: "italic", name: "Italic", icon: Italic, keys: { code: "KeyI", key: "I" } },
   { kind: "strike", name: "Strikethrough", icon: Strikethrough, keys: { shift: true, code: "KeyX", key: "X" } },
   { kind: "highlight", name: "Highlight", icon: Highlighter, keys: { shift: true, code: "KeyH", key: "H" } },
-  // Ctrl+E is Read and Write (as in Obsidian), Ctrl+` the console: inline code takes Ctrl+Shift+C.
+  // Ctrl+E is Read and Write (as in Obsidian): inline code takes Ctrl+Shift+C.
   { kind: "code", name: "Inline code", icon: Code, keys: { shift: true, code: "KeyC", key: "C" } },
 ];
 const linkKeys: Keys = { code: "KeyK", key: "K" };
@@ -80,8 +85,8 @@ const headingKeys = (level: number): Keys => ({ code: `Digit${level}`, key: Stri
 
 const attachKeys: Keys = { shift: true, code: "KeyA", key: "A" };
 const codeBlockKeys: Keys = { alt: true, code: "KeyC", key: "C" };
-// As Obsidian's "Add file property".
-const propertiesKeys: Keys = { code: "Semicolon", key: ";" };
+// M for metadata: Obsidian's Ctrl+; needs Shift on German and other layouts.
+const propertiesKeys: Keys = { shift: true, code: "KeyM", key: "M" };
 const clearKeys: Keys = { shift: true, code: "Space", key: "Space" };
 const focusKeys: Keys = { shift: true, code: "Enter", key: "Enter" };
 const readKeys: Keys = { code: "KeyE", key: "E" };

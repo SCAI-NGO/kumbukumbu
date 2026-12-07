@@ -3,6 +3,7 @@ import { Banknote, CalendarDays, ChartColumn, Grid3x3, Download, FileUp, FolderD
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { folderOf, inVault, vaultOf } from "../../api/paths";
 import { isMac } from "../../palette/usePaletteShortcut";
+import { isKey } from "../../shortcuts/keys";
 import type { BlockEditorProps } from "./BlockOverlay";
 import { isRawValue, parseFormat, type Format } from "./columnFormats";
 import ChartView, { download } from "./ChartView";
@@ -241,7 +242,7 @@ export default function TableEditor({ text, name, path, note, start, onChange }:
 
   // Ctrl/⌘+Z and Ctrl/⌘+Shift+Z are the editor's outside a cell; in one they are the cell's own.
   const onKeyDown = (e: KeyboardEvent) => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== "z") return;
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || !isKey(e, "Z", "KeyZ")) return;
     if (importing || saving || formatting !== null || (e.target as HTMLElement).dataset.cell !== undefined) return;
     e.preventDefault();
     if (e.shiftKey) redo();

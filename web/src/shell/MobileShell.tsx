@@ -65,6 +65,7 @@ import { usePaneUrl } from "./usePaneUrl";
 import DateDialog from "../calendar/DateDialog";
 import { useFlagging } from "../flags/FlagMenu";
 import { ShellRedirect } from "../windows/context";
+import { isKey } from "../shortcuts/keys";
 
 // Loaded on first use, which keeps the main bundle small: upload, rename and move are seldom used, and search has
 // its own sheet over the note.
@@ -326,13 +327,13 @@ export default function MobileShell() {
     (sidebar?.querySelector<HTMLElement>('[aria-current="page"]') ?? sidebar?.querySelector<HTMLElement>("[data-tree-row]"))?.focus();
   }, [revealed]);
 
-  // Ctrl+\ (Cmd+\ on a Mac), as in other editors with a sidebar; the note's editor has no shortcut of its own for it.
-  // `code` too, for layouts where `\` needs AltGr. Not while a dialog is open: the sidebar is behind it.
+  // Ctrl+Shift+E (Cmd+Shift+E on a Mac), E for Explorer as in VS Code: Ctrl+\ of other editors needs AltGr on German
+  // and other layouts. Not while a dialog is open: the sidebar is behind it.
   useEffect(() => {
     if (!docked) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.defaultPrevented) return;
-      if (e.key !== "\\" && e.code !== "Backslash") return;
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || !e.shiftKey || e.defaultPrevented) return;
+      if (!isKey(e, "E", "KeyE")) return;
       if (topDialog()) return;
       e.preventDefault();
       toggleSidebar();
@@ -351,13 +352,12 @@ export default function MobileShell() {
     setPanelCollapsed(!panelCollapsed);
   }, [panelCollapsed, setPanelCollapsed]);
 
-  // Ctrl+Shift+\ (Cmd+Shift+\ on a Mac), the tree's shortcut mirrored. Shift+\ types `|` on many layouts, and `code`
-  // goes for layouts where `\` needs AltGr. Not while a dialog is open: the panel is behind it.
+  // Ctrl+Shift+O (Cmd+Shift+O on a Mac), O for the outline it holds. Not while a dialog is open: the panel is behind it.
   useEffect(() => {
     if (!sidePanel) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || !e.shiftKey || e.defaultPrevented) return;
-      if (e.key !== "\\" && e.key !== "|" && e.code !== "Backslash") return;
+      if (!isKey(e, "O", "KeyO")) return;
       if (topDialog()) return;
       e.preventDefault();
       toggleSidePanel();
@@ -400,13 +400,13 @@ export default function MobileShell() {
     [graphColumn, shownNote, setGraphCollapsed, docked],
   );
 
-  // Ctrl+Shift+G (Cmd+Shift+G on a Mac); `code` too, for layouts where G is elsewhere. Not while a dialog is open, the
+  // Ctrl+Shift+G (Cmd+Shift+G on a Mac). Not while a dialog is open, the
   // graph's own included: Escape closes that.
   useEffect(() => {
     if (!graphColumn && !graphDialogAllowed) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || !e.shiftKey || e.defaultPrevented) return;
-      if (e.key !== "G" && e.key !== "g" && e.code !== "KeyG") return;
+      if (!isKey(e, "G", "KeyG")) return;
       if (topDialog()) return;
       e.preventDefault();
       if (graphColumn) toggleGraph();

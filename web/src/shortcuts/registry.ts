@@ -5,18 +5,20 @@ import { isMac } from "../palette/usePaletteShortcut";
  * Every keyboard shortcut of the app, in one place: the shortcuts window lists these, and a shortcut added to the app
  * gets its line here in the same change. `Mod` is Ctrl, and ⌘ on a Mac; a shortcut that keeps Ctrl on a Mac too (where
  * ⌘ with that key is the browser's or the system's) writes `Ctrl`. A shortcut whose keys differ on a Mac, like replace
- * (⌘H hides the app there), gives them as `mac`.
+ * (⌘H hides the app there), gives them as `mac`. Only keys that the common Western layouts (US, UK, German, French,
+ * Spanish, Italian, Nordic) type without AltGr: letters, digits, F keys, arrows, and `.` (by its place: AZERTY's `:` key); not `` ` ``, `\`, `;` or
+ * brackets, which need AltGr or Shift on some of them.
  */
 export type Shortcut = { id: string; group: string; keys: string[]; mac?: string[]; does: string };
 
 export const shortcuts: Shortcut[] = [
   { id: "palette", group: "Everywhere", keys: ["Mod", "P"], does: "Open the command palette" },
-  { id: "console", group: "Everywhere", keys: ["Ctrl", "`"], does: "Open the console" },
+  { id: "console", group: "Everywhere", keys: ["Mod", "J"], does: "Open the console" },
   { id: "find-vault", group: "Everywhere", keys: ["Mod", "Shift", "F"], does: "Find and replace across a vault" },
   { id: "shortcuts", group: "Everywhere", keys: ["?"], does: "Show these shortcuts" },
   { id: "close", group: "Everywhere", keys: ["Esc"], does: "Close a window, dialog or menu" },
-  { id: "tree", group: "Layout", keys: ["Mod", "\\"], does: "Show or hide the file tree" },
-  { id: "side-panel", group: "Layout", keys: ["Mod", "Shift", "\\"], does: "Show or hide the side panel" },
+  { id: "tree", group: "Layout", keys: ["Mod", "Shift", "E"], does: "Show or hide the file tree" },
+  { id: "side-panel", group: "Layout", keys: ["Mod", "Shift", "O"], does: "Show or hide the side panel" },
   { id: "graph", group: "Layout", keys: ["Mod", "Shift", "G"], does: "Show or hide the graph" },
   { id: "pane", group: "Layout", keys: ["Ctrl", "Alt", "← / →"], does: "Go to the left or right pane (split view)" },
   { id: "note-menu", group: "Notes", keys: ["Shift", "F10"], does: "Open the note's menu (or the menu key)" },
@@ -46,7 +48,7 @@ export const shortcuts: Shortcut[] = [
   { id: "callout", group: "Write mode", keys: ["Mod", "Shift", "L"], does: "Choose a callout" },
   { id: "attachment", group: "Write mode", keys: ["Mod", "Shift", "A"], does: "Attach a file" },
   { id: "code-block", group: "Write mode", keys: ["Mod", "Alt", "C"], does: "Code block" },
-  { id: "properties", group: "Write mode", keys: ["Mod", ";"], does: "Add properties to a note without them" },
+  { id: "properties", group: "Write mode", keys: ["Mod", "Shift", "M"], does: "Add properties to a note without them" },
   { id: "clear", group: "Write mode", keys: ["Mod", "Shift", "Space"], does: "Clear formatting" },
   { id: "focus", group: "Write mode", keys: ["Mod", "Shift", "Enter"], does: "Focus mode" },
   { id: "find", group: "Write mode", keys: ["Mod", "F"], does: "Find in the note" },

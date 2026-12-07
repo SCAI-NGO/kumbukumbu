@@ -15,6 +15,7 @@ import { usePublications } from "../api/publications";
 import { LoadBoundary, LoadFailedSheet, RenderBoundary } from "../components/AppError";
 import { dangerButtonClass, secondaryButtonClass } from "../components/form";
 import { topDialog, useDialog } from "../hooks/useDialog";
+import { isKey } from "../shortcuts/keys";
 import { isReplaceKey } from "../find/keys";
 import { useErrorTextFor, useUnnamedVault } from "../discreet/errorText";
 import { previewSide, useEditor, writingSide, type Live, type Side } from "../state/editor";
@@ -581,7 +582,7 @@ export default function NoteView({ path, panel = false, dim = false, clickToWrit
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || topDialog()) return;
       const replace = isReplaceKey(e);
-      if (!replace && (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key.toLowerCase() !== "e" && e.code !== "KeyE"))) return;
+      if (!replace && (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || !isKey(e, "E", "KeyE"))) return;
       e.preventDefault();
       const box = scroller.current?.getBoundingClientRect();
       const first = box && [...(article.current?.querySelectorAll<HTMLElement>("[data-line]") ?? [])].find((b) => !b.closest(".k-embed") && b.getBoundingClientRect().bottom > box.top);
