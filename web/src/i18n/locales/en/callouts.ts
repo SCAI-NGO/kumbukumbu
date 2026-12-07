@@ -11,6 +11,7 @@ export default {
     question: "Question",
     warning: "Warning",
     answer: "Answer",
+    comment: "Comment",
   },
   noTitle: "(no title)",
   rows: {
@@ -20,6 +21,7 @@ export default {
     new: "new",
     open: "open",
     askItem: "Ask an agent…",
+    mentionsYou: "Mentions you",
   },
   ask: {
     merge: "Merge the conflict copy {{path}} into {{original}}, then delete the copy.",

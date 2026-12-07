@@ -14,6 +14,7 @@ export default {
     question: "Запитання",
     warning: "Попередження",
     answer: "Відповідь",
+    comment: "Коментар",
   },
   noTitle: "(без назви)",
   rows: {
@@ -23,6 +24,7 @@ export default {
     new: "нове",
     open: "відкрите",
     askItem: "Попросити агента…",
+    mentionsYou: "Згадує тебе",
   },
   ask: {
     merge: "Об’єднай конфліктну копію {{path}} з {{original}}, а потім видали копію.",

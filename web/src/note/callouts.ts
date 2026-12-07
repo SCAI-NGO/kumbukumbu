@@ -40,11 +40,13 @@ const kinds: Record<string, CalloutKind> = {
   bug: "danger",
   quote: "quote",
   cite: "quote",
+  // Kumbu²'s comments (teamwork design §1.1); Obsidian shows a type it doesn't know as a note too.
+  comment: "note",
 };
 
 /**
  * Obsidian's callout types, in its order, each with its aliases: what the editor toolbar's Callout ▾ offers (and the
- * completion after `> [!`). `question` is the one the skill answer-questions looks for.
+ * completion after `> [!`), then Kumbu²'s `comment`. `question` is the one the skill answer-questions looks for.
  */
 export const calloutTypes: readonly { type: string; aliases: readonly string[] }[] = [
   { type: "note", aliases: [] },
@@ -60,6 +62,7 @@ export const calloutTypes: readonly { type: string; aliases: readonly string[] }
   { type: "bug", aliases: [] },
   { type: "example", aliases: [] },
   { type: "quote", aliases: ["cite"] },
+  { type: "comment", aliases: [] },
 ];
 
 export const calloutKind = (type: string): CalloutKind => kinds[type.toLowerCase()] ?? "note";
@@ -116,7 +119,14 @@ export function remarkCallouts() {
       };
       const titleNode: MdNode = {
         type: "calloutTitle",
-        data: { hName: foldable ? "summary" : "p", hProperties: { dataCalloutTitle: calloutKind(type) } },
+        data: {
+          hName: foldable ? "summary" : "p",
+          hProperties: {
+            dataCalloutTitle: calloutKind(type),
+            // A comment's title row resolves it on its first line: `[!comment]-` is resolved (teamwork design §1.2).
+            ...(type.toLowerCase() === "comment" ? { dataComment: fold === "-" ? "resolved" : "open", dataCommentLine: node.position?.start.line } : {}),
+          },
+        },
         children: named ? title : [{ type: "text", value: type[0].toUpperCase() + type.slice(1).toLowerCase() }],
       };
       node.children = [titleNode, ...(rest.length ? [{ ...first, children: rest }] : []), ...node.children!.slice(1)];

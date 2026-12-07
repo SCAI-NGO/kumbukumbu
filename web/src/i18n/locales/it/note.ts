@@ -54,6 +54,16 @@ export default {
     copyFailed: "Copia non riuscita. Seleziona il testo e copialo a mano.",
     loading: "Caricamento…",
   },
+  comment: {
+    action: "Commenta…",
+    title: "Commento",
+    text: "Il tuo commento",
+    mention: "Menziona",
+    submit: "Commenta",
+    changed: "La nota è cambiata da quando hai selezionato il testo; non è stato scritto nulla. Annulla e selezionalo di nuovo.",
+    resolve: "Risolvi",
+    reopen: "Riapri",
+  },
   compareCopy: {
     title: "Confronta {{title}}",
     intro: "La nota com’era quando ne è stata fatta la copia pubblicata, accanto alla nota di adesso. Aggiorna la copia pubblica il lato destro.",

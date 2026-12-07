@@ -32,7 +32,7 @@ const mdLink = (line: number, raw: string, kind: string, target: string, path: s
 function show(
   source: string,
   links: LinkView[] = [],
-  handlers: Partial<{ onToggleTask(line: number): void; onCreateMissing(target: string): void }> = {},
+  handlers: Partial<{ onToggleTask(line: number): void; onCreateMissing(target: string): void; onResolveComment(line: number): void }> = {},
   highlight: { lines: Set<number> | "all"; writer: string } | null = null,
   find: { query: string; current: number } | null = null,
 ) {
@@ -44,6 +44,7 @@ function show(
         tasksDisabled={false}
         onToggleTask={handlers.onToggleTask ?? vi.fn()}
         onCreateMissing={handlers.onCreateMissing ?? vi.fn()}
+        onResolveComment={handlers.onResolveComment}
         highlight={highlight}
         find={find}
       />
@@ -394,6 +395,28 @@ describe("Callouts", () => {
     show("> [!info] See [[plan]]\n> and [[roadmap]]", [link(1, "[[plan]]", "note", "/W/plan.md"), link(2, "[[roadmap]]", "note", "/W/roadmap.md")]);
     expect(screen.getByRole("link", { name: "plan" })).toHaveAttribute("href", "/notes/W/plan.md");
     expect(screen.getByRole("link", { name: "roadmap" })).toHaveAttribute("href", "/notes/W/roadmap.md");
+  });
+
+  it("offers Resolve on an open comment's title row and Reopen on a resolved one, each on its first line", async () => {
+    const onResolveComment = vi.fn();
+    show('Text.\n\n> [!comment] "Text."\n> @bob, look?\n\n> [!comment]- Done\n> ok', [], { onResolveComment });
+    const [open, resolved] = callouts();
+    expect(open.querySelector("[data-callout-title]")).toHaveTextContent('"Text."');
+    await userEvent.click(within(open).getByRole("button", { name: "Resolve" }));
+    expect(onResolveComment).toHaveBeenCalledWith(3);
+    await userEvent.click(within(resolved).getByRole("button", { name: "Reopen" }));
+    expect(onResolveComment).toHaveBeenLastCalledWith(6);
+    // The tap resolves; it doesn't unfold the comment.
+    expect(resolved).not.toHaveAttribute("open");
+  });
+
+  it("offers no Resolve where the note can't be written, nor on other callouts", () => {
+    show("> [!comment]\n> Hm");
+    expect(callouts()[0].querySelector("[data-callout-title]")).toHaveTextContent(/^Comment$/);
+    expect(screen.queryByRole("button", { name: "Resolve" })).toBeNull();
+    cleanup();
+    show("> [!note] A note", [], { onResolveComment: vi.fn() });
+    expect(screen.queryByRole("button", { name: "Resolve" })).toBeNull();
   });
 });
 

@@ -54,6 +54,16 @@ export default {
     copyFailed: "No se ha podido copiar. Selecciona el texto y cópialo a mano.",
     loading: "Cargando…",
   },
+  comment: {
+    action: "Comentar…",
+    title: "Comentario",
+    text: "Tu comentario",
+    mention: "Mencionar",
+    submit: "Comentar",
+    changed: "La nota cambió desde que seleccionaste el texto; no se escribió nada. Cancela y vuelve a seleccionarlo.",
+    resolve: "Resolver",
+    reopen: "Reabrir",
+  },
   compareCopy: {
     title: "Comparar {{title}}",
     intro: "La nota tal como era al hacer la copia publicada, junto a la nota actual. «Actualizar copia» publica el lado derecho.",

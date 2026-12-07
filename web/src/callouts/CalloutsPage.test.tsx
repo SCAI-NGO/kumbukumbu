@@ -39,6 +39,7 @@ const callout = (path: string, line: number, type: string, title: string, extra:
   title,
   writer: null,
   heading: null,
+  mentionsYou: false,
   ...extra,
 });
 
@@ -234,6 +235,31 @@ describe("Callouts", () => {
     await waitFor(() => expect(rows()).toHaveLength(4));
     expect(within(row("Fish oil may help Raynaud's")).queryByText("new")).not.toBeInTheDocument();
     expect(within(screen.getByRole("navigation", { name: "Me" })).getByRole("link", { name: /^Callouts/ })).toHaveTextContent(/^Callouts 2$/);
+  });
+
+  it("a comment that mentions you needs you until it is resolved; every other comment is for reference", async () => {
+    const forYou = callout("/Work/Pump.md", 5, "comment", '"ran at 690 °C"', { mentionsYou: true, writer: "Alice" });
+    const resolved = callout("/Work/Pump.md", 9, "comment", '"six hours"', { mentionsYou: true, fold: "-" });
+    const other = callout("/Work/Pump.md", 12, "comment", "", {});
+    api([forYou, resolved, other, tip]);
+    const router = renderApp("/me/callouts");
+    const nav = within(await page()).getByRole("navigation", { name: "Me" });
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    expect(within(within(list()).getByRole("group", { name: "Needs you" })).getAllByRole("listitem").map((r) => r.getAttribute("aria-label"))).toEqual(['"ran at 690 °C"']);
+    expect(within(within(list()).getByRole("group", { name: "For reference" })).getAllByRole("listitem").map((r) => r.getAttribute("aria-label"))).toEqual([
+      '"six hours"',
+      "Comment",
+      "Water in the morning",
+    ]);
+    const mention = row('"ran at 690 °C"');
+    expect(within(mention).getByText("Mentions you")).toBeInTheDocument();
+    expect(mention).toHaveTextContent("Pump · Work · Alice");
+    expect(chip("Comment 3")).toBeInTheDocument();
+    await waitFor(() => expect(within(nav).getByRole("link", { name: /^Callouts/ })).toHaveTextContent(/^Callouts 1$/));
+
+    await userEvent.click(within(mention).getByRole("button", { name: "Open" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Work/Pump.md"));
+    expect(router.state.location.state).toEqual({ line: 5 });
   });
 
   it("with nothing waiting, says so", async () => {

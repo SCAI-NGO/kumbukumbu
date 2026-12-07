@@ -696,7 +696,7 @@ describe("> [! completion", () => {
     editorApi();
     const { u } = await openInWrite();
     await u.type(editorBox(), "{Control>}{End}{/Control}{Enter}> [[!");
-    expect(options()).toHaveLength(13);
+    expect(options()).toHaveLength(14);
     await u.type(editorBox(), "faq");
     expect(options()).toEqual(["Questionhelp, faq"]);
     await u.keyboard("{Enter}");

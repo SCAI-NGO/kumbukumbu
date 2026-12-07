@@ -52,6 +52,16 @@ export default {
     copyFailed: "Kopieren nicht möglich. Markiere den Text und kopiere ihn von Hand.",
     loading: "Wird geladen …",
   },
+  comment: {
+    action: "Kommentieren…",
+    title: "Kommentar",
+    text: "Dein Kommentar",
+    mention: "Erwähnen",
+    submit: "Kommentieren",
+    changed: "Die Notiz hat sich geändert, seit du den Text markiert hast; nichts wurde geschrieben. Brich ab und markiere ihn noch einmal.",
+    resolve: "Erledigen",
+    reopen: "Wieder öffnen",
+  },
   compareCopy: {
     title: "{{title}} vergleichen",
     intro: "Die Notiz, wie die veröffentlichte Kopie aus ihr erstellt wurde, neben der Notiz jetzt. „Kopie aktualisieren“ veröffentlicht die rechte Seite.",
