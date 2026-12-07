@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using Kumbu.Core.Curl;
+using Kumbu.Core.Filters;
 using Kumbu.Server.Sharing;
 using Kumbu.Server.Tests.Api;
 using Kumbu.Server.Tests.Sharing;
@@ -38,13 +39,14 @@ public sealed class TableSourceFetchTests(KumbuAppFactory app) : IAsyncDisposabl
 
     private readonly List<WebApplicationFactory<Program>> _apis = [];
 
-    private WebApplicationFactory<Program> Api(bool curl = true, IFetcher? fetcher = null)
+    private WebApplicationFactory<Program> Api(bool curl = true, IFetcher? fetcher = null, IFilterRunner? filters = null)
     {
         var api = app.PublicApi.WithWebHostBuilder(b =>
         {
             b.UseSetting("Kumbu:Curl:Enabled", curl ? "true" : "false");
             b.UseSetting("Kumbu:Curl:Key", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
             if (fetcher is not null) b.ConfigureTestServices(s => s.AddScoped(_ => fetcher));
+            if (filters is not null) b.ConfigureTestServices(s => s.AddScoped(_ => filters));
         });
         _apis.Add(api);
         return api;
@@ -238,5 +240,61 @@ public sealed class TableSourceFetchTests(KumbuAppFactory app) : IAsyncDisposabl
         using var response = await _apis[0].CreateClient().SendAsync(request, Ct);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    private const string Filtered = """
+        ---
+        type: source
+        url: https://localhost/api/temps.csv
+        filter: deadband
+        filter_args: { column: temp, band: 5 }
+        ---
+        The machine's temperatures, thinned.
+        """;
+
+    /// <summary>Answers every run with the input's first line, and keeps what it was asked.</summary>
+    private sealed class FakeRunner : IFilterRunner
+    {
+        public List<FilterJob> Jobs { get; } = [];
+
+        public Task<FilterResult> RunAsync(FilterJob job, CancellationToken ct)
+        {
+            Jobs.Add(job);
+            return Task.FromResult(FilterResult.Done(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(job.Input.Span).Split('\n')[0] + "\n"), TimeSpan.FromSeconds(1)));
+        }
+    }
+
+    [Fact]
+    public async Task A_sources_filter_runs_on_the_body_and_its_output_is_answered_as_csv()
+    {
+        var fetcher = new FakeFetcher { Answer = FetchResult.Answer(200, "OK", Encoding.UTF8.GetBytes("time,temp\n1,690\n2,550\n"), "application/octet-stream") };
+        var runner = new FakeRunner();
+        var user = await RestClient.NewAsync(Api(fetcher: fetcher, filters: runner));
+        await user.CreateAsync("Sources/temps.md", Filtered);
+        var shown = await ShownAsync(user, "/Arbeit/Sources/temps.md");
+
+        using var response = await FetchAsync(user, "/Arbeit/Sources/temps.md", shown["version"]!.GetValue<string>());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("time,temp\n", await response.Content.ReadAsStringAsync(Ct));
+        Assert.Equal("text/csv", response.Headers.GetValues("Kumbu-Content-Type").Single());
+        var job = Assert.Single(runner.Jobs);
+        Assert.Equal("deadband", job.Name);
+        Assert.Equal(new Kumbu.Core.Queries.NumberValue(5), job.Params["band"]);
+    }
+
+    [Fact]
+    public async Task A_sources_filter_with_filters_switched_off_is_refused_before_the_fetch()
+    {
+        var fetcher = new FakeFetcher();
+        var user = await RestClient.NewAsync(Api(fetcher: fetcher));
+        await user.CreateAsync("Sources/temps.md", Filtered);
+        var shown = await ShownAsync(user, "/Arbeit/Sources/temps.md");
+
+        using var response = await FetchAsync(user, "/Arbeit/Sources/temps.md", shown["version"]!.GetValue<string>());
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("filters are switched off on this server", await response.Content.ReadAsStringAsync(Ct));
+        Assert.Empty(fetcher.Asked);
     }
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Kumbu.Core.Curl;
+using Kumbu.Core.Filters;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
 using Kumbu.Core.Sh;
@@ -154,14 +155,16 @@ public static class FetchSitesApi
     /// <summary>
     /// A source's body for a table (update tables from source design §4): the version she saw, confirmed where another
     /// user last wrote it (D5, now for her session too), its parameters bound, then fetched as <c>curl</c> fetches it, logged
-    /// in the source's vault with no target. The bytes go to her browser untouched; an import filter will run here, between
-    /// the fetch and the answer.
+    /// in the source's vault with no target. The source's import filter, if it names one, runs on the bytes before they go to
+    /// her browser (import filters spec §5.3); otherwise they go untouched.
     /// </summary>
     private static async Task<IResult> FetchSourceAsync(
         SourceFetchRequest body, INoteStore notes, IWriterLabels labels, [Microsoft.AspNetCore.Mvc.FromServices] IFetcher? fetcher, RequestCaller caller,
         SourceConfirmations confirmations, HttpContext http, CancellationToken ct)
     {
         var (source, _) = await FindAsync(body.Path, notes, ct);
+        // Registered only where the operator switched filters on (KUMBU_FILTERS).
+        var filterRunner = http.RequestServices.GetService<IFilterRunner>();
         if (source.Digest != body.Version) throw new ApiException(StatusCodes.Status409Conflict, "This source changed since you looked at it; look at it again.");
         var byOther = (await new WriterMarks(notes, labels).ByOthersAsync([source.Path], ct)).Count > 0;
         if (byOther && !await confirmations.IsConfirmedAsync(caller.User!.Id, source.Digest, ct))
@@ -173,6 +176,25 @@ public static class FetchSitesApi
         var (url, problem) = Bind(source, body.Params ?? []);
         if (url is null) throw ApiErrors.BadRequest(problem!);
         if (url.OriginalString.Length > FetchRequest.MaxUrl) throw ApiErrors.BadRequest($"A URL is at most {FetchRequest.MaxUrl} characters long.");
+
+        // The source's import filter (import filters spec §5.3), found and its arguments checked before anything is fetched.
+        ListedFilter? filter = null;
+        if (source.Source.Filter is { } filterName && filterName != "none")
+        {
+            if (filterRunner is null) throw ApiErrors.BadRequest($"{source.Path.Value} names the filter {filterName}, and filters are switched off on this server.");
+            var (found, error) = await new Kumbu.Core.Filters.Filters(notes, "filter").FindAsync(filterName, ct);
+            if (found is null) throw ApiErrors.BadRequest(Sentence(error!.Output));
+            try
+            {
+                found.Script.Bind(source.Source.FilterArgs);
+            }
+            catch (Kumbu.Core.Queries.QueryError e)
+            {
+                throw ApiErrors.BadRequest($"{source.Path.Value}: its filter {found.Name} can't run: {e.Message}");
+            }
+
+            filter = found;
+        }
 
         // Without curl on the server there is no fetcher, and the switch's filter has answered 404 before this runs.
         var fetched = await fetcher!.FetchAsync(new FetchRequest(url, source.Path, null, byOther ? source.Digest : null), ct);
@@ -189,15 +211,38 @@ public static class FetchSitesApi
 
         // Never the body: a key an API echoes back in its error stays out of the page.
         if (!fetched.IsSuccess) throw new ApiException(StatusCodes.Status502BadGateway, $"{url.Host} answered {fetched.Status}{(fetched.Reason is { Length: > 0 } r ? " " + r : "")}.");
-        // The seam for import filters: the source's filter runs on the body here, before it is answered.
+        if (filter is not null)
+        {
+            // The page sees the data anyway, so a failure may quote it; only its first line, the sentence.
+            var (output, failure) = await FilterRun.RunAsync("filter", filterRunner!, filter, source.Source.FilterArgs, fetched.Body, quote: true, ct);
+            if (failure is not null)
+            {
+                var sentence = Sentence(failure.Output.Split('\n')[0]);
+                throw failure.Kind == ShellErrorKind.Unavailable ? new ApiException(StatusCodes.Status503ServiceUnavailable, sentence) : new ApiException(StatusCodes.Status422UnprocessableEntity, sentence);
+            }
+
+            // The filter's output hint says what it made; without one, the site's type stays.
+            var made = filter.Script.Output?.Trim().ToLowerInvariant() switch
+            {
+                "csv" => "text/csv",
+                "tsv" => "text/tab-separated-values",
+                "json" => "application/json",
+                "text" => "text/plain",
+                _ => fetched.ContentType,
+            };
+            if (made is not null && IsPrintable(made)) http.Response.Headers[ContentTypeHeader] = made;
+            return TypedResults.Bytes(output!, "application/octet-stream");
+        }
+
         if (fetched.ContentType is { } type && IsPrintable(type)) http.Response.Headers[ContentTypeHeader] = type;
         return TypedResults.Bytes(fetched.Body.ToArray(), "application/octet-stream");
     }
 
-    /// <summary>The fetcher's sentence for the page: without <c>curl:</c>, which names the command an agent typed.</summary>
+    /// <summary>The fetcher's or a filter's sentence for the page: without <c>curl:</c> or <c>filter:</c>, which name the command an agent typed.</summary>
     private static string Sentence(string message)
     {
-        var text = message.StartsWith("curl: ", StringComparison.Ordinal) ? message["curl: ".Length..] : message;
+        var text = message.StartsWith("curl: ", StringComparison.Ordinal) ? message["curl: ".Length..]
+            : message.StartsWith("filter: ", StringComparison.Ordinal) ? message["filter: ".Length..] : message;
         return text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
     }
 
