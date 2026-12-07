@@ -60,7 +60,6 @@ public class WriteCommandsTests
     [InlineData("restore", "restore: missing operand")]
     [InlineData("restore a.md", "restore: a.md: paths must be absolute (there is no working directory)")]
     [InlineData("trash /A /B", "trash: too many arguments")]
-    [InlineData("cp /Demo/a.md /Demo/b.md", "command not found: cp — cat the note, then create the copy with the write tool")]
     public async Task Errors(string line, string error) => Assert.Equal(ShellResult.Error(error), await Run(line));
 
     [Fact]

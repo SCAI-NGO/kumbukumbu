@@ -3,7 +3,7 @@ import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
-import { findFolder, useMove, useTree, type TreeFolder } from "../api/notes";
+import { findFolder, useMove, useTree, useVaults, type TreeFolder } from "../api/notes";
 import { fileKindOf, folderOf, titleOf, vaultOf } from "../api/paths";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { useDialog } from "../hooks/useDialog";
@@ -30,12 +30,20 @@ function linksSentence(message: string) {
  * rewrites every link the move would break, in the same batch, so links keep leading to it; the dialog says so
  * before, and names the notes it changed after. An attachment keeps its extension, which says what it holds: the
  * name is edited without it. `onMoved` hears the new path.
+ *
+ * The vault, its own by default, can be another the user may write (ADR 0103): links can't follow it there, its
+ * embedded files come along as copies, and the original goes to its vault's trash with its history. The dialog says so
+ * before, in place of the sentence about links.
  */
 export default function MoveDialog({ subject, onClose, onMoved }: { subject: MoveSubject; onClose(): void; onMoved?(path: string): void }) {
   const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLFormElement>(onClose);
-  const tree = useTree(vaultOf(subject.path));
+  const from = vaultOf(subject.path);
+  const [vault, setVault] = useState(from);
+  const vaults = (useVaults().data ?? []).filter((v) => v.name === from || (v.canWrite && !v.pending));
+  const across = vault !== from;
+  const tree = useTree(vault);
   const move = useMove();
   const navigate = useNavigate();
   const isNote = subject.kind === "note";
@@ -47,8 +55,8 @@ export default function MoveDialog({ subject, onClose, onMoved }: { subject: Mov
   const [problem, setProblem] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
-  // A folder can't go into itself or below itself.
-  const folders = tree.data ? allFolders(tree.data.root).filter((f) => isFile || (f.path !== subject.path && !f.path.startsWith(`${subject.path}/`))) : [];
+  // A folder can't go into itself or below itself. The tree of a vault just chosen may still be the last one's.
+  const folders = tree.data && vaultOf(tree.data.root.path) === vault ? allFolders(tree.data.root).filter((f) => isFile || (f.path !== subject.path && !f.path.startsWith(`${subject.path}/`))) : [];
   // An attachment's extension typed in as well is taken as the one it keeps, not doubled.
   const stem = extension && name.trim().toLowerCase().endsWith(extension.toLowerCase()) ? name.trim().slice(0, -extension.length) : name.trim();
   const fileName = isNote && !/\.md$/i.test(name.trim()) ? `${name.trim()}.md` : stem + extension;
@@ -71,17 +79,19 @@ export default function MoveDialog({ subject, onClose, onMoved }: { subject: Mov
     const save = useEditor.getState().beforeRead;
     if (save && !(await save())) return setProblem(t("shell.renameVault.unsaved"));
 
-    const from = isFile ? subject.path : `${subject.path}/`;
+    const source = isFile ? subject.path : `${subject.path}/`;
     move.mutate(
-      { from, to: target },
+      // Into another vault the path is the one chosen, never a folder found there by the time it arrives.
+      { from: source, to: target, exact: across },
       {
         onSuccess: (result) => {
           // Either pane's note may have moved; the URL follows both.
-          const url = movedPanesUrl(panesNow(useEditor.getState()), from, target);
-          useEditor.getState().moved(from, target);
+          const url = movedPanesUrl(panesNow(useEditor.getState()), source, target);
+          useEditor.getState().moved(source, target);
           if (url) navigate(url, { replace: true });
           onMoved?.(target);
-          setDone(linksSentence(result.message) ?? t("shell.move.moved"));
+          // The server's sentence about links is about the vault it stayed in.
+          setDone((!across && linksSentence(result.message)) || t("shell.move.moved"));
         },
       },
     );
@@ -129,6 +139,28 @@ export default function MoveDialog({ subject, onClose, onMoved }: { subject: Mov
                 {extension && <span className="flex-none font-mono text-text-body">{extension}</span>}
               </div>
             </div>
+            {vaults.length > 1 && (
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor={`${id}-vault`} className={labelClass}>
+                  {t("shell.move.vault")}
+                </label>
+                <select
+                  id={`${id}-vault`}
+                  value={vault}
+                  onChange={(e) => {
+                    setVault(e.target.value);
+                    setParent(e.target.value === from ? folderOf(subject.path) : `/${e.target.value}`);
+                  }}
+                  className={inputClass}
+                >
+                  {vaults.map((v) => (
+                    <option key={v.name} value={v.name}>
+                      {v.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="flex flex-col gap-1.5">
               <label htmlFor={`${id}-folder`} className={labelClass}>
                 {t("shell.move.folder")}
@@ -142,7 +174,7 @@ export default function MoveDialog({ subject, onClose, onMoved }: { subject: Mov
               </select>
             </div>
             <p className="text-sm text-muted">
-              {t(`shell.move.links.${what}`)}
+              {across ? t("shell.move.across", { vault: from }) : t(`shell.move.links.${what}`)}
             </p>
             {problem && <FormError>{problem}</FormError>}
             {move.isError && <FormError>{errorText(move.error)}</FormError>}
