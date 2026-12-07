@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Skills/System/**/*" LogicalName="Kumbu.Core.Skills.System/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Filters/Builtin/*.py" LogicalName="Kumbu.Core.Filters.Builtin/%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

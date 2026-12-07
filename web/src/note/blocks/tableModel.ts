@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Block } from "./blockAt";
 import { parseFormat } from "./columnFormats";
-import { readChart, writeChart, type ChartType, type YRange } from "./chartSettings";
+import { readChart, writeChart, type ChartSettings, type ChartType, type YRange } from "./chartSettings";
 import { CLOSE, isClose, isOpen, OPEN, readSettings, readSource, sourceLines, writeSettings, type ColumnSection, type Settings, type SourceRef } from "./tableSettings";
 
 /**
@@ -144,25 +144,15 @@ export function parseTable(text: string): Table {
   const entryOf = (section: ColumnSection, i: number) => read?.[section].find(([name]) => name === rows[0].cells[i].trim())?.[1];
   const formatOf = (i: number) => entryOf("formats", i) ?? "";
   const chartLines = read?.sections.find((s) => s.key === "chart")?.lines;
-  const chart = chartLines ? readChart(chartLines) : null;
-  const names = rows[0].cells.map((c) => c.trim());
-  const chartOf = (i: number) => {
-    // A part is a column's whose name is its own: the first with the name.
-    if (!chart || names[i] === "" || names.indexOf(names[i]) !== i) return undefined;
-    return chart.x === names[i] ? "x" : chart.series.find(([n]) => n === names[i])?.[1];
-  };
-  const columns: Column[] = aligns.map((align, origin) => {
+  const unmarked: Column[] = aligns.map((align, origin) => {
     const column: Column = { origin, align, format: formatOf(origin) };
-    const part = chartOf(origin);
-    if (part !== undefined) column.chart = part;
-    if (part !== undefined && part !== "x" && chart!.right?.includes(names[origin])) column.axis = "right";
     const formula = entryOf("formulas", origin);
     if (formula !== undefined) column.formula = formula;
     const summary = entryOf("summaries", origin);
     if (summary !== undefined) column.summary = summary;
     return column;
   });
-  const own = chart ? { type: chart.type, title: chart.title, ...(chart.y ? { y: chart.y } : {}), ...(chart.y2 ? { y2: chart.y2 } : {}), ...(chart.rotation ? { rotation: chart.rotation } : {}) } : null;
+  const { chart: own, columns } = withChart({ rows, columns: unmarked }, chartLines ? readChart(chartLines) : null);
   const source = readSource(read);
   return {
     settings: read ? { lines: settingsLines, read, opened: namedAll({ rows, columns }), openedChart: chartWritten({ rows, columns, chart: own }), openedSource: sourceLines(source) } : null,
@@ -175,6 +165,22 @@ export function parseTable(text: string): Table {
     trail: header.trail,
     cr: tableCr,
   };
+}
+
+/**
+ * The table drawn as `chart` says (null: no chart), every column's part as it names them: a part is a column's whose name
+ * is its own, the first with the name. What the columns had of another chart goes.
+ */
+export function withChart<T extends Pick<Table, "rows" | "columns">>(t: T, chart: ChartSettings | null): T & Pick<Table, "chart"> {
+  const names = t.rows[0].cells.map((c) => c.trim());
+  const columns = t.columns.map(({ chart: _, axis: __, ...column }, i): Column => {
+    if (!chart || names[i] === "" || names.indexOf(names[i]) !== i) return column;
+    const part = chart.x === names[i] ? "x" : chart.series.find(([n]) => n === names[i])?.[1];
+    if (part === undefined) return column;
+    return part !== "x" && chart.right?.includes(names[i]) ? { ...column, chart: part, axis: "right" } : { ...column, chart: part };
+  });
+  const own = chart ? { type: chart.type, title: chart.title, ...(chart.y ? { y: chart.y } : {}), ...(chart.y2 ? { y2: chart.y2 } : {}), ...(chart.rotation ? { rotation: chart.rotation } : {}) } : null;
+  return { ...t, columns, chart: own };
 }
 
 /** Insert table's start (spec §4.3): a header of three empty columns and two empty rows, no alignment. */
@@ -218,7 +224,7 @@ const sameNamed = (a: ReturnType<typeof namedAll>, b: ReturnType<typeof namedAll
   samePairs(a.formats, b.formats) && samePairs(a.formulas, b.formulas) && samePairs(a.summaries, b.summaries);
 
 /** The chart's section as written now: its columns by name, a name once; null without a chart. */
-function chartWritten(t: Pick<Table, "rows" | "columns" | "chart">): string[] | null {
+export function chartWritten(t: Pick<Table, "rows" | "columns" | "chart">): string[] | null {
   if (!t.chart) return null;
   const seen = new Set<string>();
   let x: string | null = null;
@@ -368,6 +374,9 @@ export const deleteRow = (t: Table, r: number): Table => (r < 1 ? t : { ...t, ro
 
 /** Row `from` moved to index `to`; the header stays first. */
 export const moveRow = (t: Table, from: number, to: number): Table => (from < 1 || to < 1 ? t : { ...t, rows: moved(t.rows, from, to) });
+
+/** The body rows in `order`, indices into the body (table sort and filter spec, Editor); each keeps its line. */
+export const orderRows = (t: Table, order: readonly number[]): Table => ({ ...t, rows: [t.rows[0], ...order.map((r) => t.rows[r + 1])] });
 
 /** The cells beyond the header, and the columns it would take to hold them (spec §4.1). */
 export function extraCells(t: Table) {

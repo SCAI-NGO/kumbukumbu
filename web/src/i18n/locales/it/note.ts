@@ -356,6 +356,12 @@ export default {
     notMerged: "Le proprietà del modello non sono state aggiunte: non è stato possibile unirle in sicurezza a quelle di questa nota.",
   },
   view: {
+    chart: {
+      label: "Grafico: {{title}}",
+      open: "(apri la nota della tabella)",
+      noId: "Un grafico indica la sua tabella con l’id di blocco della tabella, come in ![[{{note}}#^id]].",
+      noTable: "{{note}} non ha nessuna tabella con l’id di blocco ^{{block}}.",
+    },
     embedded: "Incorporata: {{title}}",
     openNote: "(apri la nota)",
     loading: "Caricamento…",
