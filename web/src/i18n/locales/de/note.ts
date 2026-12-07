@@ -354,6 +354,10 @@ export default {
     notRelated: "Kein Bezug",
     notRelatedTo: "Kein Bezug: {{title}}",
   },
+  newFromTemplate: {
+    title: "Neue Notiz aus Vorlage",
+    in: "In {{folder}}",
+  },
   templates: {
     title: "Vorlagen",
     insert: "Vorlage einfügen",

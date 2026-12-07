@@ -347,6 +347,10 @@ export default {
     notRelated: "Not related",
     notRelatedTo: "Not related: {{title}}",
   },
+  newFromTemplate: {
+    title: "New note from template",
+    in: "In {{folder}}",
+  },
   templates: {
     title: "Templates",
     insert: "Insert template",

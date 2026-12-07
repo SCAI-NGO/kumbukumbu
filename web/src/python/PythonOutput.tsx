@@ -96,9 +96,10 @@ export type TableActions = { notePath: string; onInsert?(table: NoteTable): Prom
 
 /**
  * A DataFrame shown by a block (ADR 0113): sorted and filtered as a table's Read view (ADR 0089), not kept (the output is
- * the run's), in pages of 100 rows; Insert as table writes the rows as shown into the note, Chart… draws them.
+ * the run's), in pages of 100 rows; Insert as table writes the rows as shown into the note, Chart… draws them. With a
+ * `caption` of its own: the variables panel's first rows of a frame.
  */
-function Table({ item, n, actions }: { item: Extract<OutputItem, { kind: "table" }>; n: number; actions?: TableActions }) {
+export function Table({ item, n = 0, actions, caption }: { item: Extract<OutputItem, { kind: "table" }>; n?: number; actions?: TableActions; caption?: string }) {
   const { t } = useTranslation();
   const locale = formatLocale();
   const count = new Intl.NumberFormat(locale);
@@ -135,7 +136,7 @@ function Table({ item, n, actions }: { item: Extract<OutputItem, { kind: "table"
     <div className="my-2">
       <div className="overflow-x-auto">
         <table className="border-collapse font-mono text-[0.78125rem] [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-0.5 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-0.5 [&_th]:text-left">
-          <caption className="pb-1 text-left font-sans text-[0.8125rem] text-muted">{t("python.output.caption", { number: n, count: item.total, n: count.format(item.total) })}</caption>
+          <caption className="pb-1 text-left font-sans text-[0.8125rem] text-muted">{caption ?? t("python.output.caption", { number: n, count: item.total, n: count.format(item.total) })}</caption>
           <thead>
             <tr>
               {columns.map((c, i) => {

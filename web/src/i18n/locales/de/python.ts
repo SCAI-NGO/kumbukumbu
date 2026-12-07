@@ -22,6 +22,8 @@ export default {
     restart: "Neu starten",
     waitingBefore: "Wartet auf den Block davor …",
     loadingOnce: "Python wird geladen (30 MB, einmalig) …",
+    loadingPackage: "{{name}} wird geladen …",
+    loadingPackageOnce: "{{name}} wird geladen (14 MB, einmalig) …",
     runningFor: "Läuft … {{seconds}} s",
     took: "{{seconds}} s",
   },
@@ -57,5 +59,17 @@ export default {
   },
   editor: {
     label: "Python-Code",
+  },
+  variables: {
+    label: "Variablen",
+    close: "Variablen schließen",
+    notStarted: "Python läuft für diese Notiz noch nicht. Führe einen Block aus, dann erscheinen seine Variablen hier.",
+    none: "Noch keine Variablen.",
+    caption: "Variablen des Python dieser Notiz",
+    name: "Name",
+    type: "Typ",
+    shape: "Form",
+    size: "Größe",
+    head: "Erste Zeilen von {{name}}",
   },
 } satisfies Messages<typeof en>;

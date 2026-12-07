@@ -359,6 +359,10 @@ export default {
     notRelated: "Sans rapport",
     notRelatedTo: "Sans rapport : {{title}}",
   },
+  newFromTemplate: {
+    title: "Nouvelle note depuis un modèle",
+    in: "Dans {{folder}}",
+  },
   templates: {
     title: "Modèles",
     insert: "Insérer un modèle",
