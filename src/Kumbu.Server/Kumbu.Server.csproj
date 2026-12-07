@@ -18,6 +18,8 @@
   <ItemGroup>
     <EmbeddedResource Include="Accounts/common-passwords.txt" LogicalName="Kumbu.Server.Accounts.common-passwords.txt" />
     <EmbeddedResource Include="Welcome/Notes/*.md" LogicalName="Kumbu.Server.Welcome.Notes.%(Filename)%(Extension)" />
+    <!-- The import filters' runner, a file Deno starts (DenoFilterRunner.cs). -->
+    <None Include="Filters/runner.mjs" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
