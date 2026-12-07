@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router-dom";
 import { useDesktop } from "../hooks/useDesktop";
 import { useWindows } from "./store";
@@ -24,6 +25,7 @@ export type NavEntry = {
  * dimmed, under the reason.
  */
 export default function WindowNav({ label, entries }: { label: string; entries: NavEntry[] }) {
+  const { t } = useTranslation();
   const desktop = useDesktop();
   const lock = useWindows((s) => s.lock);
   const { pathname } = useLocation();
@@ -103,7 +105,7 @@ export default function WindowNav({ label, entries }: { label: string; entries: 
       <button
         ref={tab}
         type="button"
-        aria-label="Show navigation"
+        aria-label={t("windows.nav.show")}
         aria-expanded={open}
         data-autofocus={open ? undefined : ""}
         disabled={lock !== null}

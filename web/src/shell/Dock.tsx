@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { CalendarClock, Ellipsis, FilePlus, Folder, FolderPlus, Plus, Search, Upload } from "lucide-react";
 import { useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import Badge from "../calendar/Badge";
 import { useBadge } from "../calendar/useBadge";
@@ -17,6 +18,7 @@ const badgeId = "dock-calendar-badge";
  */
 export default function Dock(props: { phone: boolean; newNote: (() => void) | null; newFolder: (() => void) | null; upload: (() => void) | null; noteActions: MenuItem[] | null }) {
   const { phone, newNote, newFolder, upload, noteActions } = props;
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const badge = useBadge();
   const searchMode = useEditor((s) => s.searchMode);
@@ -24,17 +26,17 @@ export default function Dock(props: { phone: boolean; newNote: (() => void) | nu
   const offline = useOffline();
   const standIn = useRef<HTMLInputElement>(null);
   const items: MenuItem[] = [
-    { label: "New note", icon: FilePlus, onSelect: () => newNote?.(), disabled: !newNote },
+    { label: t("shell.treeTools.newNote"), icon: FilePlus, onSelect: () => newNote?.(), disabled: !newNote },
     // Offline, the copy makes notes only (offline mode design §3).
-    { label: "New folder…", icon: FolderPlus, onSelect: () => newFolder?.(), disabled: !newFolder, needsConnection: true },
-    { label: "Upload", icon: Upload, onSelect: () => upload?.(), disabled: !upload, needsConnection: true },
+    { label: t("commands.folder.new-folder"), icon: FolderPlus, onSelect: () => newFolder?.(), disabled: !newFolder, needsConnection: true },
+    { label: t("shell.dock.upload"), icon: Upload, onSelect: () => upload?.(), disabled: !upload, needsConnection: true },
   ];
 
   return (
-    <nav aria-label="Vault actions" className="relative flex flex-none items-center gap-2.5 border-t border-line bg-bg px-3 pt-2.5 pb-[max(20px,env(safe-area-inset-bottom))]">
+    <nav aria-label={t("shell.dock.label")} className="relative flex flex-none items-center gap-2.5 border-t border-line bg-bg px-3 pt-2.5 pb-[max(20px,env(safe-area-inset-bottom))]">
       <button
         type="button"
-        aria-label="Files"
+        aria-label={t("shell.dock.files")}
         onClick={() => setOverlay("tree")}
         className="flex size-12 flex-none items-center justify-center rounded-[14px] border border-line bg-surface text-text-body focus-visible:outline-2 focus-visible:outline-accent"
       >
@@ -45,9 +47,9 @@ export default function Dock(props: { phone: boolean; newNote: (() => void) | nu
         // its edge into the dock's 10 px gap, so it covers none of its neighbours.
         <button
           type="button"
-          aria-label="Calendar"
+          aria-label={t("commands.vault.calendar")}
           // Offline it stays, dimmed, with the reason (offline mode design §3a).
-          title={offline ? NEEDS_CONNECTION : "What's on"}
+          title={offline ? NEEDS_CONNECTION : t("shell.account.whatsOn")}
           disabled={offline}
           aria-describedby={badge.count > 0 ? badgeId : undefined}
           onClick={() => {
@@ -64,7 +66,7 @@ export default function Dock(props: { phone: boolean; newNote: (() => void) | nu
           this field takes the focus at once, keeping the keyboard up until the sheet's input takes it over. */}
       <input
         ref={standIn}
-        aria-label="Search, opening"
+        aria-label={t("shell.dock.searchOpening")}
         tabIndex={-1}
         data-stand-in
         data-focus-return="dock-search"
@@ -80,13 +82,13 @@ export default function Dock(props: { phone: boolean; newNote: (() => void) | nu
         className="@container flex h-12 min-w-0 flex-1 items-center gap-2.5 rounded-full border border-line bg-surface pr-2 pl-4 text-left text-muted focus-visible:outline-2 focus-visible:outline-accent"
       >
         <Search size={20} strokeWidth={1.9} aria-hidden />
-        <span className="min-w-0 flex-1 truncate text-[0.9375rem]">Search</span>
+        <span className="min-w-0 flex-1 truncate text-[0.9375rem]">{t("common.search")}</span>
         {/* Where the field is too narrow for both (about 170 px), the mode gives way and the word stays. */}
         <span className="flex-none rounded-full bg-surface-2 px-2.5 py-1 font-mono text-[0.6875rem] text-accent-text @max-[11rem]:hidden">{searchMode}</span>
       </button>
       {noteActions && (
         <Menu
-          label="Note actions"
+          label={t("shell.dock.noteActions")}
           items={noteActions}
           placement="above"
           className="flex size-12 items-center justify-center rounded-[14px] border border-line bg-surface text-text-body focus-visible:outline-2 focus-visible:outline-accent"
@@ -95,7 +97,7 @@ export default function Dock(props: { phone: boolean; newNote: (() => void) | nu
         </Menu>
       )}
       <Menu
-        label="New"
+        label={t("shell.dock.new")}
         items={items}
         placement="above"
         className="flex size-12 items-center justify-center rounded-[14px] bg-accent text-on-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"

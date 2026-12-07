@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ArrowLeftRight, Columns2, FolderInput, Glasses, Trash2, X } from "lucide-react";
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { NEEDS_CONNECTION } from "../offline/mode";
 
 const buttonClass =
@@ -41,31 +42,32 @@ export default function NoteBar({
   renameNeedsConnection?: boolean;
   query?: ReactNode;
 }) {
+  const { t } = useTranslation();
   const renameDimmed = needsConnection || renameNeedsConnection;
   return (
-    <div role="group" aria-label="This note" className="flex min-h-11 flex-none items-center justify-end gap-1 border-b border-line bg-bg px-1.5">
+    <div role="group" aria-label={t("shell.noteBar.label")} className="flex min-h-11 flex-none items-center justify-end gap-1 border-b border-line bg-bg px-1.5">
       {query && <div className={title === null ? "mr-auto pl-1.5" : "flex-none pl-1.5"}>{query}</div>}
       {preview && title !== null && (
-        <span role="img" aria-label={`Live preview of ${title}`} title={`Live preview of ${title}`} className="flex flex-none items-center pl-2 text-accent-text">
+        <span role="img" aria-label={t("shell.noteBar.preview", { title })} title={t("shell.noteBar.preview", { title })} className="flex flex-none items-center pl-2 text-accent-text">
           <Glasses size={19} strokeWidth={1.8} aria-hidden />
         </span>
       )}
       {title !== null && <span className={`min-w-0 flex-1 truncate px-2 text-sm font-medium ${dim ? "text-dim" : "text-text"}`}>{title}</span>}
       {onRename && (
-        <button type="button" aria-label="Rename or move" title={renameDimmed ? NEEDS_CONNECTION : "Rename or move"} disabled={renameDimmed} onClick={onRename} className={buttonClass}>
+        <button type="button" aria-label={t("shell.noteBar.rename")} title={renameDimmed ? NEEDS_CONNECTION : t("shell.noteBar.rename")} disabled={renameDimmed} onClick={onRename} className={buttonClass}>
           <FolderInput size={19} strokeWidth={1.8} aria-hidden />
         </button>
       )}
       {onDelete && (
-        <button type="button" aria-label="Move to trash" title={needsConnection ? NEEDS_CONNECTION : "Move to trash"} disabled={needsConnection} onClick={onDelete} className={buttonClass}>
+        <button type="button" aria-label={t("commands.file.trash")} title={needsConnection ? NEEDS_CONNECTION : t("commands.file.trash")} disabled={needsConnection} onClick={onDelete} className={buttonClass}>
           <Trash2 size={19} strokeWidth={1.8} aria-hidden />
         </button>
       )}
       {split && (
         <button
           type="button"
-          aria-label="Split view"
-          title="Split view"
+          aria-label={t("shell.noteBar.split")}
+          title={t("shell.noteBar.split")}
           aria-pressed={split.on}
           onClick={split.toggle}
           className={`${buttonClass} ${split.on ? "text-accent-text" : ""}`}
@@ -74,12 +76,12 @@ export default function NoteBar({
         </button>
       )}
       {onSwap && (
-        <button type="button" aria-label="Swap panes" title="Swap panes" data-keeps-pane-focus onClick={onSwap} className={buttonClass}>
+        <button type="button" aria-label={t("shell.noteBar.swap")} title={t("shell.noteBar.swap")} data-keeps-pane-focus onClick={onSwap} className={buttonClass}>
           <ArrowLeftRight size={19} strokeWidth={1.8} aria-hidden />
         </button>
       )}
       {onClose && (
-        <button type="button" aria-label="Close this pane" title="Close this pane" onClick={onClose} className={buttonClass}>
+        <button type="button" aria-label={t("shell.noteBar.closePane")} title={t("shell.noteBar.closePane")} onClick={onClose} className={buttonClass}>
           <X size={19} strokeWidth={1.8} aria-hidden />
         </button>
       )}

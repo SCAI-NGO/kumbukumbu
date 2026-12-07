@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Lock } from "lucide-react";
 import { entry } from "../commands/registry";
+import { i18n } from "../i18n/i18n";
 import { covered } from "../api/publications";
 import type { MenuItem } from "../components/Menu";
 
@@ -35,7 +36,7 @@ export function publishingItems({
     ...(note && mayPublish && marks
       ? [
           blocked
-            ? entry("note.publish", () => {}, { disabled: true, title: "This note is marked as unpublishable", after: <Lock size={14} aria-label="Unpublishable" className="text-dim" /> })
+            ? entry("note.publish", () => {}, { disabled: true, title: i18n.t("shell.publishing.marked"), after: <Lock size={14} aria-label={i18n.t("shell.publishing.unpublishable")} className="text-dim" /> })
             : entry("note.publish", onPublish),
         ]
       : []),

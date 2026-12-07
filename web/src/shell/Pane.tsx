@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, type MouseEvent, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { mayChange, refusalSentence, useLevel, useVaults } from "../api/notes";
 import { titleOf, vaultOf, type NoteAt } from "../api/paths";
 import { NO_SUCH_NOTE } from "../discreet/errorText";
@@ -77,6 +78,7 @@ export default function Pane({
   onSwap?: (() => void) | null;
   children?: ReactNode;
 }) {
+  const { t } = useTranslation();
   const gone = useGoneWithVaults(path);
   const hiding = useDiscreet((s) => s.hiding);
   const focused = useEditor((s) => s.focused === side);
@@ -141,12 +143,12 @@ export default function Pane({
 
   // The same element split or not, only its attributes change: the editor in it stays mounted as the split starts or
   // ends (MobileShell). Alone, it lays out as if it weren't there; hidden, it is the other pane below 1280 px.
-  const name = side === "left" ? "Left pane" : "Right pane";
+  const name = t(side === "left" ? "shell.pane.left" : "shell.pane.right");
   return (
     <PaneSide.Provider value={side}>
       <div
         role={split ? "region" : undefined}
-        aria-label={split ? (focused ? `${name}, focused` : name) : undefined}
+        aria-label={split ? (focused ? t("shell.pane.focused", { name }) : name) : undefined}
         aria-current={split && focused ? "true" : undefined}
         aria-keyshortcuts={split ? (side === "left" ? "Control+Alt+ArrowLeft" : "Control+Alt+ArrowRight") : undefined}
         data-pane={split ? side : undefined}

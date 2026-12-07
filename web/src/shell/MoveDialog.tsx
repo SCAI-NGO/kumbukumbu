@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useId, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { findFolder, useMove, useTree, type TreeFolder } from "../api/notes";
 import { fileKindOf, folderOf, titleOf, vaultOf } from "../api/paths";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { useDialog } from "../hooks/useDialog";
+import { i18n } from "../i18n/i18n";
 import { useEditor } from "../state/editor";
 import { movedPanesUrl, panesNow } from "./openInPane";
 
@@ -15,7 +17,7 @@ export type MoveSubject = { kind: "note" | "attachment" | "folder"; path: string
 const allFolders = (f: TreeFolder): TreeFolder[] => [f, ...f.folders.flatMap(allFolders)];
 
 /** `/Work/projects/deep` → `Work / projects / deep`, the vault's root as `Work (top level)`. */
-const folderLabel = (path: string) => (path.split("/").length === 2 ? `${path.slice(1)} (top level)` : path.slice(1).split("/").join(" / "));
+const folderLabel = (path: string) => (path.split("/").length === 2 ? i18n.t("shell.move.topLevel", { vault: path.slice(1) }) : path.slice(1).split("/").join(" / "));
 
 /** The server's sentence after its first `; `: what happened to the links (`rewrote 2 links in …`). */
 function linksSentence(message: string) {
@@ -30,6 +32,7 @@ function linksSentence(message: string) {
  * name is edited without it. `onMoved` hears the new path.
  */
 export default function MoveDialog({ subject, onClose, onMoved }: { subject: MoveSubject; onClose(): void; onMoved?(path: string): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLFormElement>(onClose);
   const tree = useTree(vaultOf(subject.path));
@@ -55,18 +58,18 @@ export default function MoveDialog({ subject, onClose, onMoved }: { subject: Mov
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setProblem(null);
-    if (!name.trim() || name.includes("/")) return setProblem("A name can't be empty or contain “/”.");
+    if (!name.trim() || name.includes("/")) return setProblem(t("shell.move.badName"));
     const there = tree.data && findFolder(tree.data.root, parent);
     // Moving onto a folder would put it inside that folder: the server's `mv`, not what this dialog says. The folder
     // itself is no such folder (a rename that changes only case).
-    if (there?.folders.some((f) => f.path.toLowerCase() === target.toLowerCase() && f.path !== subject.path)) return setProblem(`There is a folder named “${fileName}” there already.`);
+    if (there?.folders.some((f) => f.path.toLowerCase() === target.toLowerCase() && f.path !== subject.path)) return setProblem(t("shell.move.folderExists", { name: fileName }));
     if (there?.notes.some((n) => n.path.toLowerCase() === target.toLowerCase() && n.path !== subject.path)) {
-      return setProblem(`There is ${isNote ? "a note" : "a file"} named “${fileName}” there already.`);
+      return setProblem(t(isNote ? "shell.move.noteExists" : "shell.move.fileExists", { name: fileName }));
     }
 
     // The open note's pending text is saved first: once moved, a save to the old path would make a new note there.
     const save = useEditor.getState().beforeRead;
-    if (save && !(await save())) return setProblem("The open note has changes that can't be saved yet. Resolve them first.");
+    if (save && !(await save())) return setProblem(t("shell.renameVault.unsaved"));
 
     const from = isFile ? subject.path : `${subject.path}/`;
     move.mutate(
@@ -78,13 +81,13 @@ export default function MoveDialog({ subject, onClose, onMoved }: { subject: Mov
           useEditor.getState().moved(from, target);
           if (url) navigate(url, { replace: true });
           onMoved?.(target);
-          setDone(linksSentence(result.message) ?? "Moved.");
+          setDone(linksSentence(result.message) ?? t("shell.move.moved"));
         },
       },
     );
   };
 
-  const what = isNote ? "note" : !isFile ? "folder" : ({ pdf: "PDF", text: "file", file: "file" } as Record<string, string>)[fileKindOf(subject.path)] ?? "image";
+  const what = isNote ? "note" : !isFile ? "folder" : (({ pdf: "pdf", text: "file", file: "file" } as const)[fileKindOf(subject.path) as string] ?? "image");
   return (
     <div className="absolute inset-0 z-40 flex items-end justify-center bg-black/55 p-3 sm:items-center">
       <form
@@ -96,20 +99,20 @@ export default function MoveDialog({ subject, onClose, onMoved }: { subject: Mov
         className="k-sheet flex w-full max-w-md flex-col gap-4 rounded-[16px] border border-line bg-surface p-[1.125rem] pb-[max(18px,env(safe-area-inset-bottom))]"
       >
         <h2 id={`${id}-title`} className="text-[1.25rem] font-bold break-words text-text">
-          {done ? `${what[0].toUpperCase()}${what.slice(1)} moved` : `Rename or move ${isFile ? titleOf(subject.path) : name}`}
+          {done ? t(`shell.move.done.${what}`) : t("shell.move.title", { name: isFile ? titleOf(subject.path) : name })}
         </h2>
         {done ? (
           <>
             <p role="status" className="text-text-body">{done}</p>
             <button type="button" data-autofocus onClick={onClose} className={primaryButtonClass}>
-              Done
+              {t("common.done")}
             </button>
           </>
         ) : (
           <>
             <div className="flex flex-col gap-1.5">
               <label htmlFor={`${id}-name`} className={labelClass}>
-                Name
+                {t("shell.newFolder.name")}
               </label>
               <div className="flex items-center gap-2">
                 <input
@@ -128,7 +131,7 @@ export default function MoveDialog({ subject, onClose, onMoved }: { subject: Mov
             </div>
             <div className="flex flex-col gap-1.5">
               <label htmlFor={`${id}-folder`} className={labelClass}>
-                Folder
+                {t("shell.move.folder")}
               </label>
               <select id={`${id}-folder`} value={parent} onChange={(e) => setParent(e.target.value)} className={inputClass}>
                 {(folders.length ? folders.map((f) => f.path) : [parent]).map((p) => (
@@ -139,16 +142,16 @@ export default function MoveDialog({ subject, onClose, onMoved }: { subject: Mov
               </select>
             </div>
             <p className="text-sm text-muted">
-              Links to this {what} in {isNote ? "other " : ""}notes{isFile ? "" : " and to the notes in it"} are updated to the new place, so they keep working. It stays in this vault.
+              {t(`shell.move.links.${what}`)}
             </p>
             {problem && <FormError>{problem}</FormError>}
             {move.isError && <FormError>{errorText(move.error)}</FormError>}
             <div className="flex gap-2.5">
               <button type="button" onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
-                Cancel
+                {t("common.cancel")}
               </button>
               <button type="submit" disabled={move.isPending || unchanged || !name.trim()} className={`${primaryButtonClass} flex-1`}>
-                Move
+                {t("shell.move.submit")}
               </button>
             </div>
           </>

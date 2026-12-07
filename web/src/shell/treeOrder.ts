@@ -9,14 +9,8 @@ import { keepsChoices } from "../state/deviceChoices";
  */
 export type TreeOrder = "name" | "name-desc" | "changed" | "changed-asc" | "created" | "created-asc";
 
-export const treeOrders: readonly { order: TreeOrder; label: string }[] = [
-  { order: "name", label: "Name, A to Z" },
-  { order: "name-desc", label: "Name, Z to A" },
-  { order: "changed", label: "Modified, newest first" },
-  { order: "changed-asc", label: "Modified, oldest first" },
-  { order: "created", label: "Created, newest first" },
-  { order: "created-asc", label: "Created, oldest first" },
-];
+/** The orders as the Sort menu lists them, each named by `shell.treeOrder.<order>`. */
+export const treeOrders: readonly TreeOrder[] = ["name", "name-desc", "changed", "changed-asc", "created", "created-asc"];
 
 type Timed = { writtenAt?: string | null; createdAt?: string | null };
 
@@ -50,7 +44,7 @@ export function orderTree(root: TreeFolder, order: TreeOrder): TreeFolder {
 /** Before orders were per vault, one for the whole device: a vault without its own still takes that one. */
 const deviceKey = "kumbu.treeOrder";
 const keyOf = (vault: string | null) => (vault ? `${deviceKey}.${vault}` : deviceKey);
-const orders = new Set<string>(treeOrders.map((o) => o.order));
+const orders = new Set<string>(treeOrders);
 
 /** The order this device chose last for `vault`; storage may be blocked, so every access is guarded. */
 function storedOrder(vault: string | null): TreeOrder {
