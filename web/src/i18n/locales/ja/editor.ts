@@ -2,4 +2,8 @@
 import type { Messages } from "../../types";
 import type en from "../en/editor";
 
-export default {} satisfies Messages<typeof en>;
+export default {
+  code: {
+    label: "{{label}}（Ctrl+M で Tab キーがフォーカス移動になります）",
+  },
+} satisfies Messages<typeof en>;

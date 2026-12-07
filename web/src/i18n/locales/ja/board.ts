@@ -2,4 +2,81 @@
 import type { Messages } from "../../types";
 import type en from "../en/board";
 
-export default {} satisfies Messages<typeof en>;
+export default {
+  addCard: {
+    open: "{{column}} にカードを追加",
+    button: "+ カード",
+    form: "{{column}} の新しいカード",
+    title: "タイトル",
+    text: "本文（任意）",
+    more: "詳細",
+    due: "期日（任意）",
+    tags: "タグ（任意）",
+  },
+  line: {
+    label: "ボード上",
+    since: "{{day}} から {{column}} にあります",
+    in: "{{column}} にあります",
+  },
+  page: {
+    checkpoint: "チェックポイント",
+    checkpointBanner: "チェックポイント {{name}} · ボード · 読み取り専用",
+    backToCheckpoint: "チェックポイントに戻る",
+    backToNotes: "ノートに戻る",
+    needsConnection: "ボードには接続が必要です。オンラインに戻ると表示されます。",
+    loading: "読み込み中…",
+    unreadable: "現在ボードを読み込めません：{{error}}",
+    intro: "ボードは、1 枚に 1 ノートのカードを列に並べて管理します。この保管庫の Board フォルダーに、変更可能なテンプレートから作成されます。",
+    create: "ボードを作成",
+    problems: "問題",
+    unplaced_one: "Board 内の {{n}} 件のノートを配置できません：",
+    unplaced_other: "Board 内の {{n}} 件のノートを配置できません：",
+    putInColumn: "列に配置",
+    showAll: "（すべてのカードを表示）",
+    columns: "列",
+  },
+  card: {
+    overdue: "期限切れ",
+    actions: "{{title}} の操作",
+    moveTo: "移動…",
+    up: "上へ",
+    down: "下へ",
+    dueAndTags: "期日とタグ…",
+  },
+  dueTags: {
+    title: "{{title}} の期日とタグ",
+    due: "期日",
+    tags: "タグ",
+    hint: "空欄にすると期日やタグが削除されます。タグはカンマかスペースで区切ります。",
+  },
+  lane: {
+    show_one: "{{column}} を表示（{{n}} 枚のカード）",
+    show_other: "{{column}} を表示（{{n}} 枚のカード）",
+    cards_one: " 枚のカード",
+    cards_other: " 枚のカード",
+    hide: "{{column}} を非表示",
+    actions: "{{column}} の列の操作",
+    rename: "名前を変更…",
+    needsReason: "この列にカードを移動するには理由が必要です。",
+  },
+  moveTo: {
+    title: "{{card}} を移動",
+    columns: "列",
+    here: "現在の列",
+    allColumns: "すべての列",
+    where: "{{column}} のどこに移動しますか？",
+    top: "先頭へ",
+    bottom: "末尾へ",
+  },
+  reason: {
+    title: "{{card}} を {{column}} に移動する理由は？",
+    move: "移動",
+    label: "理由",
+    hint: "カードが {{column}} にある間、理由が保持されます。",
+  },
+  renameColumn: {
+    title: "{{column}} の名前を変更",
+    label: "新しい名前",
+    hint: "列内のカードも新しい名前の列に移ります。",
+  },
+} satisfies Messages<typeof en>;
