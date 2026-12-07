@@ -336,6 +336,10 @@ export default {
     notRelated: "関連なし",
     notRelatedTo: "関連なし：{{title}}",
   },
+  newFromTemplate: {
+    title: "テンプレートから新規ノート",
+    in: "{{folder}} に作成",
+  },
   templates: {
     title: "テンプレート",
     insert: "テンプレートを挿入",

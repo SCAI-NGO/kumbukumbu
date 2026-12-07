@@ -5,6 +5,7 @@ import type en from "../en/commands";
 export default {
   folder: {
     "new-note": "Нова бележка тук",
+    "new-from-template": "Нова бележка от шаблон…",
     "new-folder": "Нова папка…",
     upload: "Качване тук…",
     photo: "Снимане",

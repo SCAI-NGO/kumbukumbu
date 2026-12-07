@@ -10,6 +10,8 @@ import { isNotFound, isVaultBusy } from "./error-text";
 import { folderOf, inVault, isAttachment, untitledName, vaultOf, type FileAt, type FileKind } from "./paths";
 import { textOrder } from "./textOrder";
 import { copyName, copyText } from "../note/duplicate";
+import { folderTemplateOf, newNoteText } from "../note/newFromTemplate";
+import { callerZone } from "../calendar/preferences";
 import { createOffline, createUntitledOffline, offlineWrites, saveOffline, trashOffline, useKeptWritable } from "../offline/writing";
 import type { FlagName } from "../flags/api";
 import type { components } from "./schema";
@@ -244,11 +246,19 @@ async function createEmpty(path: string) {
   return path;
 }
 
-/** Creates the first free `Untitled` note in a folder (`/Work/projects`) and answers its path. */
+/** Where a new note goes (`/Work/projects`), and the template it starts from (ADR 0122) other than the folder's own. */
+export type NewNote = string | { folder: string; template: string };
+
+/**
+ * Creates the first free `Untitled` note in a folder (`/Work/projects`) and answers its path: started from the
+ * template chosen, else from the folder's default template (`_template.md` in it), else as a heading alone. Offline,
+ * as a heading alone: the template may not be on this device.
+ */
 export function useCreateUntitled() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (folder: string) => {
+    mutationFn: async (target: NewNote) => {
+      const folder = typeof target === "string" ? target : target.folder;
       if (offlineWrites()) return createUntitledOffline(folder);
       const [vault, ...rest] = folder.split("/").slice(1);
       const tree = await queryClient.ensureQueryData({
@@ -260,12 +270,14 @@ export function useCreateUntitled() {
       // In the board's folder a note is a card: one made as a plain note would only be a problem on the board.
       if (folder === `/${vault}/Board` && at?.notes.some((n) => n.name === "Board.md")) return addToFirstColumn(queryClient, vault, name.slice(0, -".md".length));
       const path = [...rest, name].join("/");
+      const template = typeof target === "string" ? folderTemplateOf(tree.root, folder) : target.template;
       // Typing the title comes first; the heading then names the note (note/nameFromHeading.ts).
-      const note = await call(api.PUT("/api/notes/{vault}/{path}", { params: { path: { vault, path } }, body: { content: "# " } }));
+      const content = template ? newNoteText((await readNote(template)).content, { now: new Date(), zone: await callerZone(queryClient), language: i18n.language }) : "# ";
+      const note = await call(api.PUT("/api/notes/{vault}/{path}", { params: { path: { vault, path } }, body: { content } }));
       return note.path;
     },
-    onSettled: (_, __, folder) => {
-      void queryClient.invalidateQueries({ queryKey: ["tree", folder.split("/")[1]] });
+    onSettled: (_, __, target) => {
+      void queryClient.invalidateQueries({ queryKey: ["tree", (typeof target === "string" ? target : target.folder).split("/")[1]] });
       void queryClient.invalidateQueries({ queryKey: ["vaults"] });
     },
   });

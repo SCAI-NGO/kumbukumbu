@@ -5,6 +5,7 @@ import type en from "../en/commands";
 export default {
   folder: {
     "new-note": "ここに新規ノート",
+    "new-from-template": "テンプレートから新規ノート…",
     "new-folder": "新規フォルダー…",
     upload: "ここにアップロード…",
     photo: "写真を撮る",

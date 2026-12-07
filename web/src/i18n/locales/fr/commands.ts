@@ -5,6 +5,7 @@ import type en from "../en/commands";
 export default {
   folder: {
     "new-note": "Nouvelle note ici",
+    "new-from-template": "Nouvelle note depuis un modèle…",
     "new-folder": "Nouveau dossier…",
     upload: "Téléverser ici…",
     photo: "Prendre une photo",

@@ -10,7 +10,7 @@ import { FormError, secondaryButtonClass } from "../components/form";
 import { useDesktop } from "../hooks/useDesktop";
 import NeedsConnection from "../offline/NeedsConnection";
 import { topDialog } from "../hooks/useDialog";
-import { useCalendar, useCalendarAction, useCalendarViewState, useEntryAction, useSetCalendarView, type CalendarView, type EntryView } from "./api";
+import { useCalendar, useCalendarAction, useCalendarViewState, useEntryAction, usePeriodNote, useSetCalendarView, type CalendarView, type EntryView } from "./api";
 import { cameFromHere, withCameFrom } from "./backLink";
 import { addDays, formatWeekTitle, monthId, monthName, monthTitle, weekId, weekOf, weekTitle } from "./dates";
 import { useClosing } from "./ClosedToast";
@@ -89,6 +89,7 @@ function Calendar({ vault, view, month, tag, chooseTag, grid }: { vault: string;
   const { hash } = location;
   const desktop = useDesktop();
   const action = useCalendarAction(vault);
+  const periodNote = usePeriodNote(vault);
   const setView = useSetCalendarView(vault);
   const [adding, setAdding] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -99,9 +100,9 @@ function Calendar({ vault, view, month, tag, chooseTag, grid }: { vault: string;
   const open = (path: string) => {
     openNote(path, { mode: "write", state: withCameFrom(undefined, cameFromHere(location)) });
   };
-  const make = (kind: "today" | "this-week") => {
+  const make = (period: "today" | "this-week") => {
     setProblem(null);
-    action.mutate({ kind }, { onSuccess: (written) => open(written.path), onError: (err) => setProblem(errorText(err)) });
+    periodNote.mutate(period, { onSuccess: (written) => open(written.path), onError: (err) => setProblem(errorText(err)) });
   };
   const choose = (next: "week" | "month") => {
     setView.mutate({ view: next, grid });
@@ -196,10 +197,10 @@ function Calendar({ vault, view, month, tag, chooseTag, grid }: { vault: string;
         )}
         {view.canWrite && (
           <>
-            <button type="button" disabled={action.isPending} onClick={() => make("today")} className={makeClass}>
+            <button type="button" disabled={action.isPending || periodNote.isPending} onClick={() => make("today")} className={makeClass}>
               {t("calendar.page.addToday")}
             </button>
-            <button type="button" disabled={action.isPending} onClick={() => make("this-week")} className={makeClass}>
+            <button type="button" disabled={action.isPending || periodNote.isPending} onClick={() => make("this-week")} className={makeClass}>
               {t("calendar.page.addThisWeek")}
             </button>
           </>
