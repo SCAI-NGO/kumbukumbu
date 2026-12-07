@@ -397,6 +397,39 @@ describe("the table editor's chart view (chart preview spec §2)", () => {
   });
 });
 
+describe("Copy chart block (ADR 0091)", () => {
+  async function chartOf(text: string, note: string) {
+    const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+    const onChange = vi.fn();
+    const writeText = vi.fn((_text: string) => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <TableEditor text={text} note={note} start={0} path="/Work/Reports/Sales.md" name="Sales" onChange={onChange} />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Chart" }));
+    await userEvent.click(screen.getByRole("button", { name: "Copy chart block" }));
+    return { onChange, writeText };
+  }
+
+  it("copies the chart as shown with the embed of a table that has an id, and changes nothing", async () => {
+    const table = "| k | v |\n|---|---|\n| a | 1 |";
+    const { onChange, writeText } = await chartOf(table, `${table}\n\n^q3\n`);
+    expect(writeText).toHaveBeenCalledWith(["<!-- kumbu:chart", "type: bar", "x: k", "series:", '  v: "#257de0"', "-->", "![[Reports/Sales#^q3]]"].join("\n"));
+    expect(await screen.findByText("Copied. Paste it into any note of this vault to show the chart there.")).toBeInTheDocument();
+    expect(onChange.mock.lastCall?.[0]).toBeNull();
+  });
+
+  it("gives a table without an id one, written below it with Done", async () => {
+    const table = "| k | v |\n|---|---|\n| a | 1 |";
+    const { onChange, writeText } = await chartOf(table, `${table}\n`);
+    const id = /#\^([a-z0-9]{6})\]\]$/.exec(writeText.mock.lastCall![0])![1];
+    expect(onChange.mock.lastCall?.[0]).toBe(`${table}\n\n^${id}`);
+    expect(await screen.findByText(`Copied. The table gets the block id ^${id} when you press Done; then paste the block into any note of this vault.`)).toBeInTheDocument();
+  });
+});
+
 describe("formulas in the table editor (table formulas spec §6, §7)", () => {
   const sheet = ["<!-- kumbu:table", "formulas:", '  C: "A * B"', "-->", "| A | B | C |", "|---|---|---|", "| 1 | 2 | |", "| 3 | 4 | |"].join("\n");
 

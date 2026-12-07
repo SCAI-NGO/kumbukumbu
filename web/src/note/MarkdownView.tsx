@@ -13,6 +13,8 @@ import { fileKindIcon } from "../components/fileKindIcon";
 import { download } from "../data/exportUrl";
 import { useErrorTextFor } from "../discreet/errorText";
 import { i18n } from "../i18n/i18n";
+import ChartEmbed from "./blocks/ChartEmbed";
+import { remarkChartComments, remarkChartEmbeds } from "./blocks/chartBlock";
 import { rehypeTableFoot, remarkTableFormats } from "./blocks/remarkTableFormats";
 import { remarkHideBlockIds } from "../reader/blockIds";
 import { drawing } from "../reader/diagramSize";
@@ -355,7 +357,7 @@ function noteAt(raw: string): NoteAt | undefined {
   return heading ? { heading } : undefined;
 }
 
-function WikiLink({ index, embed, children }: { index: number; embed: unknown; children: ReactNode }) {
+function WikiLink({ index, embed, chart, children }: { index: number; embed: unknown; chart?: unknown; children: ReactNode }) {
   const { t } = useTranslation();
   const { links, onCreateMissing, path, checkpointLink } = useContext(NoteContext);
   const link = links?.[index];
@@ -364,6 +366,14 @@ function WikiLink({ index, embed, children }: { index: number; embed: unknown; c
   const inWindow = useInWindow();
   // Into the pane the link is in (workspace spec §3), which Ctrl+Alt+click turns to the right one (`data-note-path`).
   const noteHref = useNoteHref();
+  // A chart of a table (ADR 0091), of this note's too: it draws a table, never another embed, so there is no cycle.
+  if (!checkpointLink && embed === "block" && typeof chart === "string" && link?.kind === "note" && path && link.path) {
+    return (
+      <RenderBoundary fallback={<BlockFailed />} retry={link.raw}>
+        <ChartEmbed path={link.path} block={subpathBlock(link.raw)} settings={chart} own={link.path === path} />
+      </RenderBoundary>
+    );
+  }
   // Only a note, never this one, and only from the note shown (not from inside an embedded one).
   if (!checkpointLink && embed === "block" && link?.kind === "note" && path && link.path && link.path !== path) {
     return (
@@ -785,7 +795,7 @@ const components: Components = {
     const tag = node?.properties.dataTag;
     if (typeof tag === "string") return <InlineTag tag={tag} />;
     return typeof index === "number" ? (
-      <WikiLink index={index} embed={node?.properties.dataEmbed}>
+      <WikiLink index={index} embed={node?.properties.dataEmbed} chart={node?.properties.dataChart}>
         {children}
       </WikiLink>
     ) : (
@@ -831,6 +841,7 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
         // Before the wiki links, which show raw HTML as text: a table's settings comment shows nothing, and its formulas
         // show their values.
         remarkTableFormats,
+        remarkChartComments,
         // The prepared source keeps the original's offsets and lines, so positions, links and tags hold.
         ...(math ? [math.remarkMath, [remarkRestoreDollars, { original: source }]] : []),
         // Before the tags, which would take the mask for a tag's character.
@@ -840,6 +851,7 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
         remarkCallouts,
         remarkTags,
         [remarkWikiLinks, { links: links ?? [] }],
+        remarkChartEmbeds,
         remarkHideBlockIds,
         remarkHighlights,
         [remarkFind, { query, current }],

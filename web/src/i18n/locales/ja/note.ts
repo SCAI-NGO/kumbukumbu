@@ -335,6 +335,12 @@ export default {
     notMerged: "テンプレートのプロパティを追加できませんでした：このノートのプロパティと安全にマージできませんでした。",
   },
   view: {
+    chart: {
+      label: "グラフ: {{title}}",
+      open: "（表のノートを開く）",
+      noId: "グラフは表をそのブロック ID で指定します（例: ![[{{note}}#^id]]）。",
+      noTable: "{{note}} にはブロック ID ^{{block}} の表がありません。",
+    },
     embedded: "埋め込み：{{title}}",
     openNote: "（ノートを開く）",
     loading: "読み込み中…",

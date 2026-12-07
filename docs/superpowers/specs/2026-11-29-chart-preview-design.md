@@ -157,3 +157,7 @@ The base block in Read mode draws a query's result with the same view (ADR 0063)
 - **The data:** the rows the block has worked out (50, or all after Show all), each cell's raw value. A column whose cells are all dates is a date column: an XY chart places it in time, a date with a time included, and the first guess is an XY chart over it.
 - **Embeds** show the charts of the query note's first base block, and save none.
 - **Accessibility:** as §6: the picture's name and description, and the chart's data as a table below it.
+
+## 10. Embedded charts (added 2026-12-07)
+
+Charts drawn in Read mode and several charts per table came for 1.0.0 as embedded charts: a `kumbu:chart` comment above an embed of the table by its block id ([spec](2026-12-07-embeddable-charts-design.md), ADR 0091).
