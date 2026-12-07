@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api, call } from "../../api/client";
 import { errorText } from "../../api/error-text";
 import { dangerButtonClass, FormError, primaryButtonClass, secondaryButtonClass } from "../../components/form";
@@ -8,7 +9,7 @@ import { PasswordField } from "../../components/PasswordField";
 import { RecoveryKeyReveal } from "../../components/RecoveryKeyReveal";
 import { markPasswordChanged } from "../../offline/PasswordChangedCopies";
 import { useSession } from "../../state/session";
-import { goneThroughText, mayHaveGoneThrough, useReencrypt } from "./reencrypt";
+import { mayHaveGoneThrough, useReencrypt } from "./reencrypt";
 import { RowDialog } from "./Row";
 
 type Why = "routine" | "leaked";
@@ -23,6 +24,7 @@ const MIN_LENGTH = 12;
  * and the new recovery key shown; only then is the password changed, which ends this session too.
  */
 export default function ChangePasswordDialog({ onClose }: { onClose(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const [why, setWhy] = useState<Why>("routine");
   const [revoke, setRevoke] = useState(false);
@@ -42,7 +44,7 @@ export default function ChangePasswordDialog({ onClose }: { onClose(): void }) {
       // Copies on other devices still open with the old password: the next visit lists them.
       markPasswordChanged();
       // The server ends every session, this one too: off to sign-in, the way back included.
-      if (signedOut) useSession.getState().end("Your password is changed and every session has ended. Sign in with the new one.");
+      if (signedOut) useSession.getState().end(t("settings.changePassword.ended"));
     },
   });
   const choose = (to: Why) => {
@@ -63,7 +65,7 @@ export default function ChangePasswordDialog({ onClose }: { onClose(): void }) {
   if (recoveryKey)
     return (
       // The new key is shown once: neither Esc nor Cancel closes the dialog before it is stored.
-      <RowDialog title="Your vaults have new keys" onSubmit={() => {}}>
+      <RowDialog title={t("settings.reencrypt.newKeys")} onSubmit={() => {}}>
         <RecoveryKeyReveal
           value={recoveryKey}
           onContinue={() => {
@@ -77,13 +79,13 @@ export default function ChangePasswordDialog({ onClose }: { onClose(): void }) {
     );
 
   return (
-    <RowDialog title="Change password" onSubmit={submit} onClose={busy ? undefined : onClose} busy={busy}>
+    <RowDialog title={t("settings.changePassword.title")} onSubmit={submit} onClose={busy ? undefined : onClose} busy={busy}>
       <fieldset className="flex flex-col gap-1">
-        <legend className="mb-1 font-medium text-text">Why?</legend>
+        <legend className="mb-1 font-medium text-text">{t("settings.changePassword.why")}</legend>
         {(
           [
-            ["routine", "Routine change"],
-            ["leaked", "I think it leaked"],
+            ["routine", t("settings.changePassword.routine")],
+            ["leaked", t("settings.changePassword.leaked")],
           ] as const
         ).map(([value, label]) => (
           <label key={value} className="flex min-h-11 items-center gap-3 text-text">
@@ -95,7 +97,7 @@ export default function ChangePasswordDialog({ onClose }: { onClose(): void }) {
       <div className="flex flex-col gap-1">
         <label className="flex min-h-11 items-center gap-3 text-text">
           <input type="checkbox" checked={revoke} onChange={(e) => setRevoke(e.target.checked)} className="size-5 shrink-0 accent-accent" />
-          Revoke all API keys and WebDAV shares, disconnect apps
+          {t("settings.changePassword.revoke")}
         </label>
         <label className="flex min-h-11 items-center gap-3 text-text">
           <input
@@ -106,31 +108,30 @@ export default function ChangePasswordDialog({ onClose }: { onClose(): void }) {
             aria-describedby={`${id}-rekey`}
             className="size-5 shrink-0 accent-accent"
           />
-          Re-encrypt all my vaults
+          {t("settings.reencrypt.title")}
         </label>
         <p id={`${id}-rekey`} className="pl-8 text-sm text-text-body">
-          {rekeyed ? "Done: your vaults have new keys, and your new recovery key is in place." : "New keys for every vault, and a new recovery key, shown once."}
+          {rekeyed ? t("settings.changePassword.rekeyed") : t("settings.changePassword.rekeyWhat")}
         </p>
       </div>
-      <PasswordField label="Current password" value={current} onChange={setCurrent} autoComplete="current-password" />
-      <PasswordField label="New password" value={next} onChange={setNext} autoComplete="new-password" policy />
+      <PasswordField label={t("settings.currentPassword")} value={current} onChange={setCurrent} autoComplete="current-password" />
+      <PasswordField label={t("settings.changePassword.newPassword")} value={next} onChange={setNext} autoComplete="new-password" policy />
       <p className="text-text-body">
-        Every session ends, this one too; an offline copy on another device opens with the old password until that device signs in again, and then you can
-        remove it.
+        {t("settings.changePassword.sessionsEnd")}
       </p>
       {reencrypt.isError && (
         <FormError>
           {errorText(reencrypt.error)}
-          {mayHaveGoneThrough(reencrypt.error) && goneThroughText}
+          {mayHaveGoneThrough(reencrypt.error) && ` ${t("settings.reencrypt.goneThrough")}`}
         </FormError>
       )}
       {change.isError && <FormError>{errorText(change.error)}</FormError>}
       <div className="flex gap-3">
         <button type="button" disabled={busy} onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
-          Cancel
+          {t("common.cancel")}
         </button>
         <button type="submit" disabled={busy || !ready} className={`${cutting ? dangerButtonClass : primaryButtonClass} flex-1`}>
-          {cutting ? "Change password and cut off access" : "Change password"}
+          {cutting ? t("settings.changePassword.cutOff") : t("settings.changePassword.title")}
         </button>
       </div>
     </RowDialog>

@@ -4,29 +4,33 @@
 // elsewhere still opens with the old password.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { OfflineError, RejectedError } from "eidolon-core/engine/ports";
+import type { TFunction } from "i18next";
 import { MonitorSmartphone, Pencil, Trash2 } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { errorText } from "../../api/error-text";
 import type { DataItem } from "../../components/list/items";
 import ListView from "../../components/list/ListView";
 import { PasswordField } from "../../components/PasswordField";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../../components/form";
 import { useDialog } from "../../hooks/useDialog";
+import { formatLocale, i18n } from "../../i18n/i18n";
 import { ago } from "../../note/AgentBanner";
 import { listDeviceCopies, needsPassword, removeDeviceCopy, renameDeviceCopy, type DeviceCopy } from "../../offline/slots";
 
 /** The store's and the slots' errors are the core's, not HttpError: their sentences are shown as errorText shows the API's. */
 export function failureText(e: unknown): string {
   if (e instanceof RejectedError) return e.message;
-  if (e instanceof OfflineError) return "The server can't be reached right now. Try again in a moment.";
+  if (e instanceof OfflineError) return i18n.t("settings.deviceCopies.unreachable");
   return errorText(e);
 }
 
-export const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
-export const changes = (n: number) => plural(n, "change", "changes");
+/** "3 changes", for a sentence of its own; called while a component renders. */
+export const changes = (n: number) => i18n.t("settings.deviceCopies.changes", { count: n, n: n.toLocaleString(formatLocale()) });
 
 /** The list, and its dialogs; `othersOnly` leaves this browser's own copy out. */
 export function DeviceCopies(props: { othersOnly?: boolean }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const devices = useQuery({ queryKey: ["offline-devices"], queryFn: listDeviceCopies });
   const [removing, setRemoving] = useState<DeviceCopy | null>(null);
@@ -51,23 +55,23 @@ export function DeviceCopies(props: { othersOnly?: boolean }) {
       id: d.id,
       icon: MonitorSmartphone,
       title: d.label,
-      meta: deviceDetail(d),
+      meta: deviceDetail(t, d),
       actions: [
-        { label: "Rename…", icon: Pencil, group: "organise", onSelect: () => setRenaming(d) },
+        { label: t("settings.deviceCopies.rename"), icon: Pencil, group: "organise", onSelect: () => setRenaming(d) },
         // This browser's own copy goes under "Remove the copy from this device", which counts what it hasn't uploaded.
-        ...(d.current ? [] : [{ label: "Remove offline copy…", icon: Trash2, group: "danger", danger: true, onSelect: () => setRemoving(d) }]),
+        ...(d.current ? [] : [{ label: t("settings.deviceCopies.removeCopy"), icon: Trash2, group: "danger", danger: true, onSelect: () => setRemoving(d) }]),
       ],
     }),
   );
   return (
     <>
-      {devices.isError && <p className="text-muted">The list needs a connection.</p>}
+      {devices.isError && <p className="text-muted">{t("settings.deviceCopies.needsConnection")}</p>}
       <ListView
-        title="Devices with a copy"
-        things="devices"
+        title={t("settings.deviceCopies.title")}
+        things={t("settings.deviceCopies.things")}
         items={items}
         searchFrom={8}
-        empty={!devices.data ? "" : props.othersOnly ? "No other device keeps a copy of your notes." : "No device keeps a copy of your notes."}
+        empty={!devices.data ? "" : props.othersOnly ? t("settings.deviceCopies.emptyOthers") : t("settings.deviceCopies.empty")}
       />
       {renaming && (
         <RenameDialog
@@ -78,15 +82,15 @@ export function DeviceCopies(props: { othersOnly?: boolean }) {
       )}
       {removing && (
         <Confirm
-          title={`Remove the copy on ${removing.label}?`}
-          text={removalText(removing)}
-          action="Remove"
+          title={t("settings.deviceCopies.removeTitle", { device: removing.label })}
+          text={removalText(t, removing)}
+          action={t("common.remove")}
           busy={remove.isPending || (withPassword && password === "")}
           error={remove.isError ? failureText(remove.error) : null}
           onConfirm={() => remove.mutate({ id: removing.id, ...(withPassword ? { password } : {}) })}
           onClose={close}
         >
-          {withPassword && <PasswordField label="Your password" value={password} onChange={setPassword} autoComplete="current-password" />}
+          {withPassword && <PasswordField label={t("settings.deviceCopies.yourPassword")} value={password} onChange={setPassword} autoComplete="current-password" />}
         </Confirm>
       )}
     </>
@@ -95,6 +99,7 @@ export function DeviceCopies(props: { othersOnly?: boolean }) {
 
 /** A device's name in the list, as the board renames a column; the copy on that device stays as it is. */
 function RenameDialog({ device, onClose, onRenamed }: { device: DeviceCopy; onClose(): void; onRenamed(): Promise<unknown> }) {
+  const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLFormElement>(onClose);
   const [name, setName] = useState(device.label);
@@ -121,11 +126,11 @@ function RenameDialog({ device, onClose, onRenamed }: { device: DeviceCopy; onCl
         className="flex w-full max-w-sm flex-col gap-4 rounded-[14px] border border-line bg-surface-2 p-5"
       >
         <h2 id={`${id}-title`} className="text-lg font-bold break-words text-text">
-          Rename {device.label}
+          {t("settings.deviceCopies.renameTitle", { device: device.label })}
         </h2>
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-name`} className={labelClass}>
-            New name
+            {t("settings.deviceCopies.newName")}
           </label>
           <input
             id={`${id}-name`}
@@ -143,10 +148,10 @@ function RenameDialog({ device, onClose, onRenamed }: { device: DeviceCopy; onCl
         {rename.isError && <FormError>{failureText(rename.error)}</FormError>}
         <div className="flex gap-3">
           <button type="button" onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button type="submit" disabled={!ready || rename.isPending} className={`${primaryButtonClass} flex-1`}>
-            Rename
+            {t("common.rename")}
           </button>
         </div>
       </form>
@@ -154,25 +159,33 @@ function RenameDialog({ device, onClose, onRenamed }: { device: DeviceCopy; onCl
   );
 }
 
-function removalText(d: DeviceCopy): string {
+function removalText(t: TFunction, d: DeviceCopy): string {
   const lost = d.waiting !== null && d.waiting > 0
-    ? `${changes(d.waiting)} on that device haven't uploaded and will be lost. `
+    ? t("settings.deviceCopies.lost", { count: d.waiting, n: d.waiting.toLocaleString(formatLocale()) })
     : d.waiting === null || d.contactAt === null
-      ? "That device hasn't said yet whether it has changes waiting; any it has will be lost. "
-      : "Nothing was waiting at its last contact; any changes it has made since will be lost. ";
-  return `${lost}The copy goes when that device next comes online.${needsPassword(d) ? " Enter your password to remove it." : ""}`;
+      ? t("settings.deviceCopies.lostUnknown")
+      : t("settings.deviceCopies.lostNothing");
+  return [lost, t("settings.deviceCopies.goes"), ...(needsPassword(d) ? [t("settings.deviceCopies.enterPassword")] : [])].join(" ");
 }
 
 /** "This device", or "last online 3 days ago · had 2 changes waiting". */
-function deviceDetail(d: DeviceCopy): string {
-  const parts = [d.current ? "This device" : d.contactAt ? `last online ${ago(d.contactAt)}` : `set up ${ago(d.createdAt)}`];
-  if (!d.current && d.waiting !== null && d.waiting > 0) parts.push(`had ${changes(d.waiting)} waiting`);
+function deviceDetail(t: TFunction, d: DeviceCopy): string {
+  const parts: string[] = [
+    d.current
+      ? t("settings.deviceCopies.thisDevice")
+      : d.contactAt
+        ? t("settings.deviceCopies.lastOnline", { ago: ago(d.contactAt) })
+        : t("settings.deviceCopies.setUp", { ago: ago(d.createdAt) }),
+  ];
+  if (!d.current && d.waiting !== null && d.waiting > 0)
+    parts.push(t("settings.deviceCopies.hadWaiting", { count: d.waiting, n: d.waiting.toLocaleString(formatLocale()) }));
   return parts.join(" · ");
 }
 
 export function Confirm(props: {
   title: string; text: ReactNode; action: string; busy: boolean; error: string | null; onConfirm(): void; onClose(): void; children?: ReactNode;
 }) {
+  const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLDivElement>(props.onClose);
   return (
@@ -192,7 +205,7 @@ export function Confirm(props: {
         {props.error && <FormError>{props.error}</FormError>}
         <div className="flex gap-3">
           <button type="button" data-autofocus onClick={props.onClose} className={`${secondaryButtonClass} flex-1`}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button type="button" disabled={props.busy} onClick={props.onConfirm} className={`${primaryButtonClass} flex-1`}>
             {props.action}

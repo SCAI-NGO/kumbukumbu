@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { LucideIcon } from "lucide-react";
 import { useId, type FormEvent, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { StatusPill } from "../../components/list/ListRow";
 import { useDialog } from "../../hooks/useDialog";
 
@@ -20,6 +21,7 @@ export function Row(props: {
   children?: ReactNode;
   anchor?: string;
 }) {
+  const { t } = useTranslation();
   const id = useId();
   const Icon = props.icon;
   return (
@@ -37,7 +39,7 @@ export function Row(props: {
             <h2 id={`${id}-title`} className="font-medium break-words text-text">
               {props.title}
             </h2>
-            {props.later && <StatusPill label="Later" tone="neutral" />}
+            {props.later && <StatusPill label={t("settings.later")} tone="neutral" />}
           </div>
           {props.status && (
             <p id={`${id}-status`} className="text-[0.875rem] text-text-body">

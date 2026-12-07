@@ -7,11 +7,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { attachmentsUsed, BUDGETS } from "eidolon-core/store/choice";
 import type { SealedMirror } from "eidolon-core/store/mirror";
 import { useEffect, useId, useReducer, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { errorText } from "../../api/error-text";
 import { useVaults } from "../../api/notes";
 import { storageText } from "../../api/storage";
 import ConfirmTyped from "../../components/ConfirmTyped";
+import { formatLocale } from "../../i18n/i18n";
 import { FormError, inputClass, secondaryButtonClass } from "../../components/form";
 import { useOfflineCopy } from "../../offline/copy";
 import { chooseOffline } from "../../offline/engines";
@@ -22,7 +24,7 @@ import { NEEDS_CONNECTION, openCopy, switchCutShort, useOffline } from "../../of
 import { turnOff, turnOn } from "../../offline/turnOn";
 import { useSession } from "../../state/session";
 import { isStandalone } from "../../update/InstallHint";
-import { changes, Confirm, DeviceCopies, failureText, plural } from "./DeviceCopies";
+import { Confirm, DeviceCopies, failureText } from "./DeviceCopies";
 import RouteTabs, { type RouteTab } from "./RouteTabs";
 import { Section } from "./Section";
 
@@ -43,6 +45,7 @@ function useChoose(mirror: SealedMirror) {
 }
 
 export default function Offline() {
+  const { t } = useTranslation();
   const user = useSession((s) => s.user);
   const header = useOfflineCopy((s) => s.header);
   const mirror = useOfflineCopy((s) => s.mirror);
@@ -55,11 +58,11 @@ export default function Offline() {
   // A tab each (fixes after 0.9.0-pre.1), as the vault page: one page was too long to find a setting in. They need no
   // connection, as the page didn't: offline, this is the one settings page that works.
   const tabs: RouteTab[] = [
-    { id: "overview", label: "Overview", panel: () => <OverviewTab mirror={open} /> },
-    { id: "offline", label: "Offline", panel: () => <KeepSection mirror={open} /> },
+    { id: "overview", label: t("settings.thisDevice.overview"), panel: () => <OverviewTab mirror={open} /> },
+    { id: "offline", label: t("settings.thisDevice.offline"), panel: () => <KeepSection mirror={open} /> },
     {
       id: "attachments",
-      label: "Attachments",
+      label: t("settings.thisDevice.attachments"),
       panel: () => (
         <>
           <AttachmentsSection mirror={open} />
@@ -68,10 +71,10 @@ export default function Offline() {
       ),
     },
     // "Devices", not "Other devices": the list has this device's own row too.
-    { id: "devices", label: "Devices", panel: () => <DevicesSection /> },
-    { id: "danger", label: "Danger", danger: true, panel: () => <RemoveSection mirror={open} /> },
+    { id: "devices", label: t("settings.thisDevice.devices"), panel: () => <DevicesSection /> },
+    { id: "danger", label: t("settings.thisDevice.danger"), danger: true, panel: () => <RemoveSection mirror={open} /> },
   ];
-  return <RouteTabs label="This device" base="/settings/this-device" tabs={tabs} />;
+  return <RouteTabs label={t("settings.tabs.thisDevice")} base="/settings/this-device" tabs={tabs} />;
 }
 
 /**
@@ -79,40 +82,47 @@ export default function Offline() {
  * line on each other tab with its state.
  */
 function OverviewTab({ mirror }: { mirror: SealedMirror | null }) {
+  const { t } = useTranslation();
   const header = useOfflineCopy((s) => s.header);
   const use = useQuery({ queryKey: ["offline-storage"], queryFn: storageUse, refetchInterval: 5000 });
   const devices = useQuery({ queryKey: ["offline-devices"], queryFn: listDeviceCopies });
   const tiles: [string, string][] = [
-    ["Used", use.data?.usage != null ? storageText(use.data.usage) : "…"],
-    ["Allowed", use.data?.quota != null ? `about ${storageText(use.data.quota)}` : "…"],
+    [t("settings.thisDevice.used"), use.data?.usage != null ? storageText(use.data.usage) : "…"],
+    [t("settings.thisDevice.allowed"), use.data?.quota != null ? t("settings.thisDevice.about", { size: storageText(use.data.quota) }) : "…"],
     // Only a copy is kept or removed.
-    ...(header && use.data ? [["When space runs short", use.data.persisted ? "Kept" : "May be removed"] as [string, string]] : []),
+    ...(header && use.data
+      ? [[t("settings.thisDevice.spaceShort"), use.data.persisted ? t("settings.thisDevice.kept") : t("settings.thisDevice.mayBeRemoved")] as [string, string]]
+      : []),
   ];
   const lines: [string, string, string][] = [
     [
       "offline",
-      "Offline",
-      !header ? "Off: your notes open only while you're online." : mirror ? "On: your notes open here offline too." : "On: the copy opens when you sign in.",
+      t("settings.thisDevice.offline"),
+      !header ? t("settings.thisDevice.offlineOff") : mirror ? t("settings.thisDevice.offlineOn") : t("settings.thisDevice.offlineLocked"),
     ],
     [
       "attachments",
-      "Attachments",
+      t("settings.thisDevice.attachments"),
       mirror
-        ? `${storageText(mirror.choice.budget)} for opened ones; ${storageText(attachmentsUsed(mirror.held()))} here.`
+        ? t("settings.thisDevice.attachmentsBudget", { budget: storageText(mirror.choice.budget), used: storageText(attachmentsUsed(mirror.held())) })
         : header
-          ? "Kept with the copy, which opens when you sign in."
-          : "Kept with the copy on this device, once it is on.",
+          ? t("settings.thisDevice.attachmentsLocked")
+          : t("settings.thisDevice.attachmentsOff"),
     ],
     [
       "devices",
-      "Devices",
-      devices.data ? `${plural(devices.data.length, "device keeps", "devices keep")} a copy of your notes.` : devices.isError ? "The list needs a connection." : "…",
+      t("settings.thisDevice.devices"),
+      devices.data
+        ? t("settings.thisDevice.devicesKeep", { count: devices.data.length, n: devices.data.length.toLocaleString(formatLocale()) })
+        : devices.isError
+          ? t("settings.deviceCopies.needsConnection")
+          : "…",
     ],
-    ["danger", "Danger", "Remove the copy from this device."],
+    ["danger", t("settings.thisDevice.danger"), t("settings.thisDevice.dangerLine")],
   ];
   return (
     <>
-      <ul aria-label="This device at a glance" className={`grid grid-cols-1 gap-3 ${tiles.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+      <ul aria-label={t("settings.thisDevice.glance")} className={`grid grid-cols-1 gap-3 ${tiles.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
         {tiles.map(([label, value]) => (
           <li key={label} className="flex flex-col gap-1 rounded-[12px] border border-line bg-surface p-4">
             <span className="font-mono text-[0.6875rem] tracking-[0.08em] text-muted uppercase">{label}</span>
@@ -122,8 +132,7 @@ function OverviewTab({ mirror }: { mirror: SealedMirror | null }) {
       </ul>
       {header && isSafari() && !isStandalone() && (
         <p className="text-text-body">
-          Safari removes the copy after 7 days without a visit. <Link to="/settings/about#install" className="text-accent underline">Add Kumbu² to your Home Screen</Link> to
-          keep it.
+          <Trans i18nKey="settings.thisDevice.safari" components={{ install: <Link to="/settings/about#install" className="text-accent underline" /> }} />
         </p>
       )}
       <ul className="flex flex-col gap-2">
@@ -141,6 +150,7 @@ function OverviewTab({ mirror }: { mirror: SealedMirror | null }) {
 }
 
 function KeepSection({ mirror }: { mirror: SealedMirror | null }) {
+  const { t } = useTranslation();
   const user = useSession((s) => s.user);
   const header = useOfflineCopy((s) => s.header);
   const [asking, setAsking] = useState<"on" | "off" | null>(null);
@@ -155,9 +165,9 @@ function KeepSection({ mirror }: { mirror: SealedMirror | null }) {
     };
   }, [user, on]);
   return (
-    <Section title="Offline">
+    <Section title={t("settings.thisDevice.offline")}>
       <label className="flex min-h-11 items-center gap-3 text-text">
-        <span className="min-w-0 flex-1">Keep my notes on this device</span>
+        <span className="min-w-0 flex-1">{t("settings.thisDevice.keep.switch")}</span>
         <input
           type="checkbox"
           role="switch"
@@ -168,42 +178,40 @@ function KeepSection({ mirror }: { mirror: SealedMirror | null }) {
         />
       </label>
       <p className="text-text-body">
-        Your notes stay readable and writable here when you're offline. The copy is sealed with your password: someone who finds the device can only try to guess
-        it.
+        {t("settings.thisDevice.keep.explain")}
       </p>
       {mirror && <NewVaults mirror={mirror} />}
-      {header && !mirror && <p className="text-muted">The copy on this device opens when you sign in.</p>}
-      {cutShort && <p className="text-muted">Keeping your notes on this device didn't finish. Turn it on again.</p>}
+      {header && !mirror && <p className="text-muted">{t("settings.thisDevice.keep.opensAtSignIn")}</p>}
+      {cutShort && <p className="text-muted">{t("settings.thisDevice.keep.cutShort")}</p>}
       {asking === "on" && user && <TurnOnDialog user={user} onClose={() => setAsking(null)} />}
       {asking === "off" && header && <RemoveCopyDialog waiting={mirror?.waiting() ?? null} onClose={() => setAsking(null)} />}
     </Section>
   );
 }
 
-const UNCOUNTED = "Changes that haven't uploaded go with the copy.";
-
 function RemoveSection({ mirror }: { mirror: SealedMirror | null }) {
+  const { t } = useTranslation();
   const header = useOfflineCopy((s) => s.header);
   const [asking, setAsking] = useState(false);
   if (!header)
     return (
-      <Section title="Remove the copy from this device">
-        <p className="text-text-body">This device keeps no copy of your notes.</p>
+      <Section title={t("settings.thisDevice.remove.title")}>
+        <p className="text-text-body">{t("settings.thisDevice.remove.none")}</p>
       </Section>
     );
   // Locked, the copy's count can't be read: it may hold changes, and says so rather than none.
   const waiting = mirror?.waiting() ?? null;
   return (
-    <Section title="Remove the copy from this device">
+    <Section title={t("settings.thisDevice.remove.title")}>
       <p className="text-text-body">
         {waiting === null
-          ? UNCOUNTED
+          ? t("settings.thisDevice.remove.uncounted")
           : waiting > 0
-            ? `${changes(waiting)} haven't uploaded yet: they go with the copy.`
-            : "Everything on this device is uploaded."}
+            ? t("settings.thisDevice.remove.waiting", { count: waiting, n: waiting.toLocaleString(formatLocale()) })
+            : t("settings.thisDevice.remove.uploaded")}
       </p>
       <button type="button" onClick={() => setAsking(true)} className={`${secondaryButtonClass} self-start`}>
-        Remove the copy
+        {t("settings.thisDevice.remove.button")}
       </button>
       {asking && <RemoveCopyDialog waiting={mirror?.waiting() ?? null} onClose={() => setAsking(false)} />}
     </Section>
@@ -211,6 +219,7 @@ function RemoveSection({ mirror }: { mirror: SealedMirror | null }) {
 }
 
 function TurnOnDialog({ user, onClose }: { user: { id: string; username: string }; onClose(): void }) {
+  const { t } = useTranslation();
   const [password, setPassword] = useState("");
   const queryClient = useQueryClient();
   const on = useMutation({
@@ -223,9 +232,9 @@ function TurnOnDialog({ user, onClose }: { user: { id: string; username: string 
   });
   return (
     <ConfirmTyped
-      title="Keep your notes on this device"
-      text="Your password seals the copy, and opens it when you're offline."
-      action="Keep them here"
+      title={t("settings.thisDevice.turnOn.title")}
+      text={t("settings.thisDevice.turnOn.text")}
+      action={t("settings.thisDevice.turnOn.action")}
       pending={on.isPending}
       error={on.isError ? failureText(on.error) : null}
       password={password}
@@ -237,14 +246,20 @@ function TurnOnDialog({ user, onClose }: { user: { id: string; username: string 
 }
 
 function RemoveCopyDialog({ waiting, onClose }: { waiting: number | null; onClose(): void }) {
+  const { t } = useTranslation();
   const header = useOfflineCopy((s) => s.header);
   const off = useMutation({ mutationFn: () => turnOff(header!), onSuccess: onClose });
-  const lost = waiting === null ? "The locked copy's changes can't be counted; any that haven't uploaded will be lost. " : waiting > 0 ? `${changes(waiting)} haven't uploaded yet and will be lost. ` : "";
+  const lost =
+    waiting === null
+      ? [t("settings.thisDevice.remove.lockedLost")]
+      : waiting > 0
+        ? [t("settings.thisDevice.remove.lost", { count: waiting, n: waiting.toLocaleString(formatLocale()) })]
+        : [];
   return (
     <Confirm
-      title="Remove the copy from this device?"
-      text={`${lost}Your notes stay in Kumbu²; this device no longer has them offline.`}
-      action="Remove"
+      title={t("settings.thisDevice.remove.ask")}
+      text={[...lost, t("settings.thisDevice.remove.stay")].join(" ")}
+      action={t("common.remove")}
       busy={off.isPending}
       error={off.isError ? failureText(off.error) : null}
       onConfirm={() => off.mutate()}
@@ -258,6 +273,7 @@ function RemoveCopyDialog({ waiting, onClose }: { waiting: number | null; onClos
  * their place either way, each chosen on its page's On this device.
  */
 function NewVaults({ mirror }: { mirror: SealedMirror }) {
+  const { t } = useTranslation();
   const vaults = useVaults();
   const chosen = useChoose(mirror);
   const [error, setError] = useState<string | null>(null);
@@ -268,7 +284,7 @@ function NewVaults({ mirror }: { mirror: SealedMirror }) {
   return (
     <>
       <label className="flex min-h-11 items-center gap-3 text-text">
-        <span className="min-w-0 flex-1">Keep new vaults on this device</span>
+        <span className="min-w-0 flex-1">{t("settings.thisDevice.newVaults.switch")}</span>
         <input
           type="checkbox"
           role="switch"
@@ -285,11 +301,10 @@ function NewVaults({ mirror }: { mirror: SealedMirror }) {
       </label>
       {offline && <p className="text-sm text-muted">{NEEDS_CONNECTION}</p>}
       <p className="text-text-body">
-        New vaults, and vaults shared with you later, come here too. Each vault's page says whether it is kept here: open it under{" "}
-        <Link to="/settings/vaults" className="text-accent-text underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent">
-          Vaults
-        </Link>
-        .
+        <Trans
+          i18nKey="settings.thisDevice.newVaults.explain"
+          components={{ vaults: <Link to="/settings/vaults" className="text-accent-text underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent" /> }}
+        />
       </p>
       {/* Offline, and while coming back, the bar is the one word on the connection: the list's read failing then is no news. */}
       {vaults.isError && !offline && <FormError>{errorText(vaults.error)}</FormError>}
@@ -300,18 +315,16 @@ function NewVaults({ mirror }: { mirror: SealedMirror }) {
 
 /** The attachments' explanation, and without an open copy what it waits for: they are kept with the copy. */
 function AttachmentsSection({ mirror }: { mirror: SealedMirror | null }) {
+  const { t } = useTranslation();
   const header = useOfflineCopy((s) => s.header);
   return (
-    <Section title="Attachments">
-      <p className="text-text-body">
-        Images and PDFs up to 1 MB come with the notes. Larger ones are kept once you open them online, up to the space below; the ones opened longest ago make
-        room first.
-      </p>
+    <Section title={t("settings.thisDevice.attachments")}>
+      <p className="text-text-body">{t("settings.thisDevice.attachmentsSection.explain")}</p>
       {mirror ? (
         <AttachmentSpace mirror={mirror} />
       ) : (
         <p className="text-muted">
-          {header ? "The copy on this device opens when you sign in." : "They are kept with the copy on this device: turn it on under Offline."}
+          {header ? t("settings.thisDevice.keep.opensAtSignIn") : t("settings.thisDevice.attachmentsSection.off")}
         </p>
       )}
     </Section>
@@ -319,16 +332,17 @@ function AttachmentsSection({ mirror }: { mirror: SealedMirror | null }) {
 }
 
 function AttachmentSpace({ mirror }: { mirror: SealedMirror }) {
+  const { t } = useTranslation();
   const id = useId();
   const choice = mirror.choice;
   const choose = useChoose(mirror);
   const offline = useOffline();
   return (
     <>
-      <p className="text-text">Attachments here: {storageText(attachmentsUsed(mirror.held()))}</p>
+      <p className="text-text">{t("settings.thisDevice.attachmentsSection.here", { size: storageText(attachmentsUsed(mirror.held())) })}</p>
       <div className="flex flex-col gap-1.5">
         <label htmlFor={id} className="text-text">
-          Space for opened attachments
+          {t("settings.thisDevice.attachmentsSection.space")}
         </label>
         <select
           id={id}
@@ -355,6 +369,7 @@ function AttachmentSpace({ mirror }: { mirror: SealedMirror }) {
 }
 
 function KeptSection({ mirror }: { mirror: SealedMirror }) {
+  const { t } = useTranslation();
   const vaults = useVaults();
   const choose = useChoose(mirror);
   // Only the vaults the session lists: no line hints at one it doesn't show.
@@ -364,11 +379,11 @@ function KeptSection({ mirror }: { mirror: SealedMirror }) {
     .flatMap(([vault, folders]) => folders.map((folder) => ({ vault, folder })));
   const name = (id: string) => names.get(id)!;
   return (
-    <Section title="Kept offline">
-      <p className="text-text-body">Every attachment in these folders stays on this device, whatever its size. Choose Keep offline in a folder's or vault's menu.</p>
-      {kept.length === 0 && <p className="text-muted">Nothing is kept offline whole.</p>}
+    <Section title={t("settings.thisDevice.keptSection.title")}>
+      <p className="text-text-body">{t("settings.thisDevice.keptSection.explain")}</p>
+      {kept.length === 0 && <p className="text-muted">{t("settings.thisDevice.keptSection.none")}</p>}
       {kept.length > 0 && (
-        <ul aria-label="Kept offline" className="flex flex-col gap-1">
+        <ul aria-label={t("settings.thisDevice.keptSection.title")} className="flex flex-col gap-1">
           {kept.map(({ vault, folder }) => (
             <li key={`${vault}/${folder}`} className="flex min-h-11 items-center gap-3 text-text">
               <span className="min-w-0 flex-1 break-words">{folder === "" ? name(vault) : `${name(vault)} / ${folder}`}</span>
@@ -379,7 +394,7 @@ function KeptSection({ mirror }: { mirror: SealedMirror }) {
                 }
                 className={secondaryButtonClass}
               >
-                Remove
+                {t("common.remove")}
               </button>
             </li>
           ))}

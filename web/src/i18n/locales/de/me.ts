@@ -2,4 +2,16 @@
 import type { Messages } from "../../types";
 import type en from "../en/me";
 
-export default {} satisfies Messages<typeof en>;
+export default {
+  window: { title: "Ich", whatsOn: "Was ansteht", published: "Veröffentlicht", callouts: "Callouts", accessHistory: "Zugriffsverlauf", activity: "Aktivität" },
+  access: {
+    noLongerShared: "Nicht mehr mit dir geteilt",
+    vaults: "Vaults",
+    allVaults: "Alle Vaults",
+    titleAll: "Zugriffsverlauf",
+    title: "Zugriff",
+    things: "Ereignisse",
+    empty: "Wer {{vault}} beitritt, ihn verlässt oder die Rolle wechselt, erscheint hier.",
+    emptyAll: "Wer einem geteilten Vault beitritt, ihn verlässt oder die Rolle wechselt, erscheint hier.",
+  },
+} satisfies Messages<typeof en>;

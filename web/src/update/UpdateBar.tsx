@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { useTranslation } from "react-i18next";
 import { BarButton, useTimeout } from "../note/ChangedElsewhere";
 import { useEditor } from "../state/editor";
 import { tryReload } from "./apply";
@@ -13,6 +14,7 @@ const Dot = () => <span aria-hidden className="size-2 flex-none rounded-full bg-
  * holds the reload back, the sentence when a reload didn't bring the new version, a short notice after one did.
  */
 export default function UpdateBar() {
+  const { t } = useTranslation();
   const available = useUpdate((s) => s.available);
   const failed = useUpdate((s) => s.failed);
   const updated = useUpdate((s) => s.updated);
@@ -24,25 +26,25 @@ export default function UpdateBar() {
     return (
       <div role="alert" className={barClass}>
         <Dot />
-        <span className="min-w-0 flex-1 py-2 pl-1.5">{`Kumbu² couldn't load version ${failed.semver}. Reload the page, or ask your admin.`}</span>
-        <BarButton onClick={() => useUpdate.getState().dismissFailed()}>Dismiss</BarButton>
+        <span className="min-w-0 flex-1 py-2 pl-1.5">{t("update.bar.failed", { version: failed.semver })}</span>
+        <BarButton onClick={() => useUpdate.getState().dismissFailed()}>{t("update.bar.dismiss")}</BarButton>
       </div>
     );
   }
   if (available && editing) {
     return (
-      <section aria-label="Update" className={barClass}>
+      <section aria-label={t("update.bar.label")} className={barClass}>
         <Dot />
-        <span className="min-w-0 flex-1 py-2 pl-1.5">{`Kumbu² ${available.semver} is available`}</span>
-        <BarButton onClick={() => void tryReload("button")}>Update</BarButton>
+        <span className="min-w-0 flex-1 py-2 pl-1.5">{t("update.bar.available", { version: available.semver })}</span>
+        <BarButton onClick={() => void tryReload("button")}>{t("update.bar.update")}</BarButton>
       </section>
     );
   }
   if (updated) {
     return (
-      <p role="status" aria-label="Updated" className={`${barClass} py-2`}>
+      <p role="status" aria-label={t("update.bar.updatedLabel")} className={`${barClass} py-2`}>
         <Dot />
-        <span className="pl-1.5">{`Updated to ${updated}`}</span>
+        <span className="pl-1.5">{t("update.bar.updated", { version: updated })}</span>
       </p>
     );
   }

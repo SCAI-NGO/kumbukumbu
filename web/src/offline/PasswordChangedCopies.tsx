@@ -4,6 +4,7 @@
 // copies stay unless removed: removing them would lose changes on the person's own devices that haven't uploaded.
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { DeviceCopies } from "../routes/settings/DeviceCopies";
 import { useSession } from "../state/session";
 import { listDeviceCopies } from "./slots";
@@ -36,6 +37,7 @@ function forget(): void {
 }
 
 export default function PasswordChangedCopies() {
+  const { t } = useTranslation();
   const user = useSession((s) => s.user);
   const [open, setOpen] = useState(() => changed());
   const devices = useQuery({ queryKey: ["offline-devices"], queryFn: listDeviceCopies, enabled: open && user !== null });
@@ -49,11 +51,8 @@ export default function PasswordChangedCopies() {
   }, [others]);
   if (!open || user === null || !others) return null;
   return (
-    <section aria-label="Offline copies after your password change" className="flex flex-none flex-col gap-2 border-b border-line bg-surface px-4 py-3 text-sm">
-      <p className="text-text">
-        Your password is changed. These devices keep an offline copy that still opens with your old password until they next
-        sign in. Remove a copy you don't trust; one you keep loses nothing it hasn't uploaded.
-      </p>
+    <section aria-label={t("offline.passwordChanged.label")} className="flex flex-none flex-col gap-2 border-b border-line bg-surface px-4 py-3 text-sm">
+      <p className="text-text">{t("offline.passwordChanged.text")}</p>
       <DeviceCopies othersOnly />
       <button
         type="button"
@@ -63,7 +62,7 @@ export default function PasswordChangedCopies() {
         }}
         className="min-h-11 self-start text-accent underline"
       >
-        Done
+        {t("common.done")}
       </button>
     </section>
   );

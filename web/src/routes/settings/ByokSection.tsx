@@ -2,6 +2,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Info, KeyRound, Library } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { api, call } from "../../api/client";
 import { errorText } from "../../api/error-text";
 import { byokProvider, useByok, useEmbeddingProviders, useVaults } from "../../api/notes";
@@ -9,10 +10,11 @@ import { dangerButtonClass, FormError, inputClass, labelClass, primaryButtonClas
 import type { DataItem } from "../../components/list/items";
 import ListView from "../../components/list/ListView";
 import { useDialog } from "../../hooks/useDialog";
+import { formatLocale } from "../../i18n/i18n";
 import { canChangeModel, modelLabel, VaultModelDialog } from "../../shell/EmbeddingsDialog";
 import { Section } from "./Section";
 
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+const when = (iso: string) => new Date(iso).toLocaleString(formatLocale(), { dateStyle: "medium", timeStyle: "short" });
 
 /** The page's primary action at its own width (spec §10.3), not the forms' full-width button. */
 const accentButtonClass = `${primaryButtonClass.replace("w-full ", "").replace("min-h-12", "min-h-11")} flex-none`;
@@ -30,6 +32,7 @@ const dialogClass = "flex max-h-full w-full max-w-sm flex-col gap-4 overflow-y-a
  * leaves the server.
  */
 export default function ByokSection() {
+  const { t } = useTranslation();
   const id = useId();
   const byok = useByok();
   const vaults = useVaults();
@@ -52,53 +55,50 @@ export default function ByokSection() {
   const changed = own.find((v) => v.name === changing);
 
   return (
-    <Section title="Semantic search">
-      <p className="text-text-body">
-        Semantic search runs on this server with its built-in model. With a TensorX key of your own, the vaults you choose use TensorX's model instead, which ranks
-        better.
-      </p>
+    <Section title={t("settings.byok.title")}>
+      <p className="text-text-body">{t("settings.byok.intro")}</p>
       <p role="note" className="flex gap-2 rounded-[12px] border border-flag-blue/40 bg-flag-blue/10 p-3 text-sm text-text">
         <Info aria-hidden="true" className="mt-0.5 size-4 flex-none text-flag-blue" />
-        For those vaults, note text and searches go to TensorX, under your own contract with them.
+        {t("settings.byok.note")}
       </p>
       <div role="group" aria-labelledby={`${id}-key`} className="flex flex-wrap items-center gap-3 rounded-[12px] border border-line p-4">
         <KeyRound aria-hidden="true" className="size-5 flex-none text-muted" />
         <div className="min-w-0 flex-1 basis-48">
           <h3 id={`${id}-key`} className="font-medium text-text">
-            TensorX key
+            {t("settings.byok.key")}
           </h3>
-          <p className="text-[0.875rem] text-text-body">{view.keySaved ? `Saved · ends in …${view.last4}` : "Not saved"}</p>
+          <p className="text-[0.875rem] text-text-body">{view.keySaved ? t("settings.byok.saved", { last4: view.last4 ?? "" }) : t("settings.byok.notSaved")}</p>
           {view.keySaved && view.refusedAt && (
-            <p className="text-[0.875rem] text-warning">TensorX refused the key on {when(view.refusedAt)}; its vaults are found by words until you replace it.</p>
+            <p className="text-[0.875rem] text-warning">{t("settings.byok.refused", { when: when(view.refusedAt) })}</p>
           )}
         </div>
         {view.keySaved ? (
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setAsking("key")} className={secondaryButtonClass}>
-              Replace…
+              {t("settings.byok.replace")}
             </button>
             <button type="button" onClick={() => setAsking("remove")} className={dangerGhostClass}>
-              Remove…
+              {t("settings.byok.remove")}
             </button>
           </div>
         ) : (
           <button type="button" onClick={() => setAsking("key")} className={accentButtonClass}>
-            Add a key…
+            {t("settings.byok.add")}
           </button>
         )}
       </div>
       {listed && (
         <ListView
-          title="Which model each vault uses"
-          things="vaults"
-          empty="Your vaults appear here."
+          title={t("settings.byok.listTitle")}
+          things={t("settings.byok.things")}
+          empty={t("settings.byok.empty")}
           items={own.map(
             (v): DataItem => ({
               id: v.name,
               icon: Library,
               title: v.name,
               status: { label: modelLabel(v.embeddings ?? "internal", providers.data), tone: "neutral" },
-              ...(canChangeModel(v, providers.data) ? { primaryAction: { label: "Change…", onSelect: () => setChanging(v.name) } } : {}),
+              ...(canChangeModel(v, providers.data) ? { primaryAction: { label: t("settings.byok.change"), onSelect: () => setChanging(v.name) } } : {}),
             }),
           )}
         />
@@ -122,6 +122,7 @@ export default function ByokSection() {
 
 /** The key, typed once: checked with TensorX on saving, then kept encrypted and never shown again. */
 function KeyDialog({ replacing, onSaved, onClose }: { replacing: boolean; onSaved(first: boolean): void; onClose(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   // As it was when the dialog opened: saving changes `replacing` before the dialog closes.
   const [first] = useState(!replacing);
@@ -140,7 +141,7 @@ function KeyDialog({ replacing, onSaved, onClose }: { replacing: boolean; onSave
     e.preventDefault();
     if (key.trim()) save.mutate();
   };
-  const title = first ? "Add a TensorX key" : "Replace the TensorX key";
+  const title = first ? t("settings.byok.addTitle") : t("settings.byok.replaceTitle");
 
   return (
     <div className={dialogFrame}>
@@ -150,7 +151,7 @@ function KeyDialog({ replacing, onSaved, onClose }: { replacing: boolean; onSave
         </h2>
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-key`} className={labelClass}>
-            TensorX key
+            {t("settings.byok.key")}
           </label>
           <input
             id={`${id}-key`}
@@ -168,16 +169,16 @@ function KeyDialog({ replacing, onSaved, onClose }: { replacing: boolean; onSave
             className={`${inputClass} font-mono`}
           />
           <p id={`${id}-hint`} className="text-sm text-muted">
-            It is checked with TensorX once, then kept encrypted; it is never shown again.
+            {t("settings.byok.keyHint")}
           </p>
         </div>
         {save.isError && <FormError>{errorText(save.error)}</FormError>}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className={secondaryButtonClass}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button type="submit" disabled={save.isPending || !key.trim()} className={accentButtonClass}>
-            Save key
+            {t("settings.byok.saveKey")}
           </button>
         </div>
       </form>
@@ -187,6 +188,7 @@ function KeyDialog({ replacing, onSaved, onClose }: { replacing: boolean; onSave
 
 /** Removing the key moves its vaults back to the built-in model: said before it happens. */
 function RemoveDialog({ onClose }: { onClose(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLDivElement>(onClose);
   const queryClient = useQueryClient();
@@ -202,18 +204,18 @@ function RemoveDialog({ onClose }: { onClose(): void }) {
     <div className={dialogFrame}>
       <div ref={dialog} role="alertdialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={`${id}-text`} className={dialogClass}>
         <h2 id={`${id}-title`} className="text-lg font-bold text-text">
-          Remove the TensorX key?
+          {t("settings.byok.removeTitle")}
         </h2>
         <p id={`${id}-text`} className="text-text-body">
-          Vaults using TensorX fall back to the built-in model and are re-indexed. Nothing more is sent to TensorX.
+          {t("settings.byok.removeText")}
         </p>
         {remove.isError && <FormError>{errorText(remove.error)}</FormError>}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className={secondaryButtonClass}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button type="button" disabled={remove.isPending} onClick={() => remove.mutate()} className={dangerButtonClass.replace("min-h-12", "min-h-11")}>
-            Remove key
+            {t("settings.byok.removeKey")}
           </button>
         </div>
       </div>
@@ -223,6 +225,7 @@ function RemoveDialog({ onClose }: { onClose(): void }) {
 
 /** "Move these N vaults to TensorX too?": each of her own vaults, all ticked; Not now moves none. */
 function MoveDialog({ vaults, onClose }: { vaults: string[]; onClose(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLFormElement>(onClose);
   const queryClient = useQueryClient();
@@ -251,14 +254,13 @@ function MoveDialog({ vaults, onClose }: { vaults: string[]; onClose(): void }) 
         className={dialogClass}
       >
         <h2 id={`${id}-title`} className="text-lg font-bold break-words text-text">
-          Move {vaults.length === 1 ? "this vault" : `these ${vaults.length} vaults`} to TensorX too?
+          {t("settings.byok.moveTitle", { count: vaults.length, n: vaults.length.toLocaleString(formatLocale()) })}
         </h2>
         <p className="text-text-body">
-          The text of every section in the vaults you tick is sent to TensorX, now and for every change, and so is every search that includes them.
-          They are embedded again in the background and found by words until then.
+          {t("settings.byok.moveText")}
         </p>
         <fieldset className="flex flex-col gap-2">
-          <legend className="sr-only">Vaults to move</legend>
+          <legend className="sr-only">{t("settings.byok.moveLegend")}</legend>
           {vaults.map((vault) => (
             <label key={vault} className="flex min-h-11 items-center gap-3 text-text">
               <input
@@ -282,10 +284,10 @@ function MoveDialog({ vaults, onClose }: { vaults: string[]; onClose(): void }) 
         {move.isError && <FormError>{errorText(move.error)}</FormError>}
         <div className="flex gap-3">
           <button type="button" onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
-            Not now
+            {t("settings.byok.notNow")}
           </button>
           <button type="submit" disabled={move.isPending || chosen.size === 0} className={`${primaryButtonClass} flex-1`}>
-            Move
+            {t("settings.byok.move")}
           </button>
         </div>
       </form>
