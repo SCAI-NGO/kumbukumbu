@@ -2005,6 +2005,23 @@ describe("Pasting a table", () => {
     expect(within(screen.getByRole("status", { name: "Paste" })).queryByRole("button")).not.toBeInTheDocument();
   });
 
+  it("makes selected text a link when a URL is pasted onto it, one step of Undo, and Ctrl+Shift+V pastes the URL as it is", async () => {
+    editorApi();
+    const { u } = await openInWrite();
+    const at = source.indexOf("the roadmap");
+    editorBox().setSelectionRange(at, at + "the roadmap".length);
+    fireEvent.paste(editorBox().el, clipboard({ "text/plain": "https://example.org/roadmap" }));
+    expect(editorBox().value).toBe(source.replace("the roadmap", "[the roadmap](https://example.org/roadmap)"));
+    expect(editorBox().selectionStart).toBe(editorBox().value.length);
+    await u.keyboard("{Control>}z{/Control}");
+    expect(editorBox().value).toBe(source);
+
+    editorBox().setSelectionRange(at, at + "the roadmap".length);
+    fireEvent.keyDown(editorBox().el, { key: "V", ctrlKey: true, shiftKey: true });
+    fireEvent.paste(editorBox().el, clipboard({ "text/plain": "https://example.org/roadmap" }));
+    expect(editorBox().value).toBe(source.replace("the roadmap", "https://example.org/roadmap"));
+  });
+
   it("drops the hint at the next key", async () => {
     editorApi();
     const { u } = await openInWrite();

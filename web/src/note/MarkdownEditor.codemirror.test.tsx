@@ -120,6 +120,19 @@ describe("Write mode on CodeMirror", () => {
     expect(text()).toBe("# **Plan**\n\n- [ ] write the roadmap");
   });
 
+  it("Alt+↑ and Alt+↓ move a list item with its children, one step of Undo each", async () => {
+    const list = "- a\n  - a1\n- b";
+    await openInWrite(list);
+    caretAt(1);
+    fireEvent.keyDown(box(), { key: "ArrowDown", code: "ArrowDown", altKey: true });
+    expect(text()).toBe("- b\n- a\n  - a1");
+    expect(selection()).toEqual([5, 5]);
+    fireEvent.keyDown(box(), { key: "z", code: "KeyZ", ctrlKey: true });
+    expect(text()).toBe(list);
+    fireEvent.keyDown(box(), { key: "ArrowUp", code: "ArrowUp", altKey: true });
+    expect(text()).toBe(list);
+  });
+
   it("continues a list on Enter", async () => {
     await openInWrite();
     caretAt(source.length);

@@ -65,12 +65,14 @@ export function SourceField({
   onChange,
   on = {},
   attributes = {},
+  typewriter = false,
 }: {
   area: RefObject<SourceArea | null>;
   value: string;
   onChange(value: string): void;
   on?: Partial<Omit<SourceEvents, "change">>;
   attributes?: Record<string, string | undefined>;
+  typewriter?: boolean;
 }) {
   return (
     <CodeMirrorSource
@@ -79,6 +81,7 @@ export function SourceField({
       label="Markdown source"
       attributes={attributes}
       className=""
+      typewriter={typewriter}
       on={{ select: quiet, keyDown: quiet, paste: quiet, scroll: quiet, blur: quiet, ...on, change: onChange }}
     />
   );

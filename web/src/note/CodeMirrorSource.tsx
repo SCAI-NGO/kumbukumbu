@@ -10,6 +10,7 @@ import { tags } from "@lezer/highlight";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import type { Found } from "../find/match";
 import type { Caret, SourceArea } from "./sourceArea";
+import { moveLines } from "./moveLines";
 import type { Edit } from "./textEdit";
 
 // Keys the app has already: Ctrl/⌘+I is italic (the toolbar), not CodeMirror's "select the syntax around".
@@ -43,6 +44,8 @@ const theme = EditorView.theme({
   ".cm-line": { padding: "0" },
   ".cm-cursor": { borderLeftColor: "var(--accent)" },
   ".cm-find-match": { backgroundColor: "var(--highlight)", borderRadius: "2px" },
+  // Typewriter scrolling: room below the last line, so it too can stand in the middle.
+  "&.cm-typewriter .cm-content": { paddingBottom: "50vh" },
   ".cm-find-current": { backgroundColor: "color-mix(in srgb, var(--accent) 35%, transparent)", outline: "1px solid var(--accent)" },
 });
 
@@ -57,6 +60,35 @@ const markdownStyle = HighlightStyle.define([
   { tag: [tags.processingInstruction, tags.contentSeparator, tags.meta], color: "var(--muted)" },
   { tag: tags.quote, fontStyle: "italic" },
 ]);
+
+/**
+ * Focus mode's typewriter scrolling (gap report W9): CodeMirror keeps the caret this far from the top and the bottom
+ * whenever it scrolls it into view, so the caret's line stays near the middle as one types or moves.
+ */
+const typewriter = [
+  EditorView.scrollMargins.of((view) => {
+    const margin = Math.max(0, view.scrollDOM.clientHeight / 2 - view.defaultLineHeight);
+    return { top: margin, bottom: margin };
+  }),
+  EditorView.editorAttributes.of({ class: "cm-typewriter" }),
+];
+
+/** Alt+↑ and Alt+↓: the lines, or the list item with its children, moved as one step of the undo (`moveLines`). */
+function moveBy(by: -1 | 1) {
+  return (view: EditorView) => {
+    const { from, to, anchor, head } = view.state.selection.main;
+    const edit = moveLines(view.state.doc.toString(), from, to, by);
+    if (!edit) return true;
+    const backward = head < anchor;
+    view.dispatch({
+      changes: { from: edit.start, to: edit.end, insert: edit.text },
+      selection: backward ? EditorSelection.single(edit.selEnd, edit.selStart) : EditorSelection.single(edit.selStart, edit.selEnd),
+      scrollIntoView: true,
+      userEvent: "move.line",
+    });
+    return true;
+  };
+}
 
 /** CodeMirror's view through the surface the code around the editor uses (`SourceArea`). */
 class CodeMirrorArea implements SourceArea {
@@ -164,6 +196,7 @@ export default function CodeMirrorSource({
   label,
   attributes,
   className,
+  typewriter: centred = false,
   on,
 }: {
   area: RefObject<SourceArea | null>;
@@ -171,6 +204,8 @@ export default function CodeMirrorSource({
   label: string;
   attributes: Record<string, string | undefined>;
   className: string;
+  /** Focus mode: the caret's line kept near the middle. */
+  typewriter?: boolean;
   on: SourceEvents;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -178,6 +213,9 @@ export default function CodeMirrorSource({
   const handlers = useRef(on);
   handlers.current = on;
   const aria = useRef(new Compartment());
+  const scrolling = useRef(new Compartment());
+  const latestCentred = useRef(centred);
+  latestCentred.current = centred;
   // The texts this editor reported that `value` hasn't come back with yet: React may bring them later, and more than
   // the latest one (a completion picked right after typing), so each is known as the editor's own.
   const reported = useRef<string[]>([]);
@@ -201,7 +239,13 @@ export default function CodeMirrorSource({
           blur: () => void handlers.current.blur(),
         }),
       ),
-      keymap.of([...markdownKeymap, ...historyKeymap, ...defaultKeymap.filter((binding) => !binding.key || !appKeys.has(binding.key))]),
+      keymap.of([
+        { key: "Alt-ArrowUp", run: moveBy(-1) },
+        { key: "Alt-ArrowDown", run: moveBy(1) },
+        ...markdownKeymap,
+        ...historyKeymap,
+        ...defaultKeymap.filter((binding) => !binding.key || !appKeys.has(binding.key)),
+      ]),
       // As the textarea: its id and label, the phone's autocorrect and capitals, no spelling marks on Markdown.
       EditorView.contentAttributes.of({ id: "markdown-source", "aria-label": label, spellcheck: "false", autocorrect: "on", autocapitalize: "sentences" }),
       marks,
@@ -221,7 +265,11 @@ export default function CodeMirrorSource({
       }),
       theme,
     ];
-    const extensions = () => [...base, aria.current.of(EditorView.contentAttributes.of(latestAttributes.current as Record<string, string>))];
+    const extensions = () => [
+      ...base,
+      aria.current.of(EditorView.contentAttributes.of(latestAttributes.current as Record<string, string>)),
+      scrolling.current.of(latestCentred.current ? typewriter : []),
+    ];
     // A text from outside (the note reloaded, a version kept) starts afresh, as a textarea's undo does: undoing into the
     // text it replaced would bring back what the user chose to leave.
     restart.current = (text, at) => {
@@ -254,6 +302,14 @@ export default function CodeMirrorSource({
     if (source.value === value) return;
     restart.current(value, source.view.state.selection.main.head);
   }, [value]);
+
+  useEffect(() => {
+    const view = made.current?.view;
+    if (!view || (scrolling.current.get(view.state) === typewriter) === centred) return;
+    view.dispatch({
+      effects: [scrolling.current.reconfigure(centred ? typewriter : []), ...(centred ? [EditorView.scrollIntoView(view.state.selection.main.head, { y: "center" })] : [])],
+    });
+  }, [centred]);
 
   const ariaKey = JSON.stringify(attributes);
   useEffect(() => {

@@ -63,6 +63,7 @@ export default {
     replace: "Trova e sostituisci nella nota",
     "find-next": "La corrispondenza successiva (nella barra di ricerca)",
     "find-previous": "La corrispondenza precedente",
+    "move-lines": "Sposta la riga, o la voce dell’elenco con le sue sottovoci, su o giù",
     "python-run": "Esegui il blocco",
     "python-tab": "Fai spostare il focus a Tab invece di indentare, o torna a indentare",
     "palette-beside": "Apri la nota nel riquadro destro (vista divisa)",

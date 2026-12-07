@@ -29,6 +29,7 @@ import { cellAt, recalculation } from "./blocks/recalculate";
 import { tableInsertion } from "./blocks/tableModel";
 import { newFormula } from "./blocks/formulaValue";
 import { caretOf, headOf } from "./caretOf";
+import { linkPaste } from "./linkPaste";
 import { lineStart } from "./clickToSource";
 import { BarButton, ChangeText, ElsewhereBar, GoneText, type useChangedElsewhere } from "./ChangedElsewhere";
 import ConflictToast, { ConflictDiff } from "./ConflictToast";
@@ -282,6 +283,11 @@ export default function MarkdownEditor({
     setPasted(null);
     const plain = e.clipboardData?.getData("text/plain") ?? "";
     if (plainOnly || plain === "") return;
+    const link = linkPaste(area.value, area.selectionStart, area.selectionEnd, plain);
+    if (link) {
+      e.preventDefault();
+      return area.edit(link);
+    }
     // A spreadsheet (Excel, Sheets, LibreOffice, Numbers) puts its cells on the clipboard as an HTML table too.
     const fromSheet = /<table[\s>]/i.test(e.clipboardData?.getData("text/html") ?? "");
     const rows = pastedRows(plain, fromSheet ? "\t" : undefined);
@@ -652,7 +658,8 @@ export default function MarkdownEditor({
             scroll: placeEdit,
             blur: () => saveNow(),
           }}
-          className="relative z-[1] min-h-0 w-full flex-1 font-mono text-(length:--write-size) pointer-coarse:text-[max(var(--write-size),16px)]"
+          typewriter={focusMode}
+        className="relative z-[1] min-h-0 w-full flex-1 font-mono text-(length:--write-size) pointer-coarse:text-[max(var(--write-size),16px)]"
         />
         {editHere && editTop !== null && !blockEditor.editing && (
           <button

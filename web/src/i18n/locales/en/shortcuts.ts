@@ -60,6 +60,7 @@ export default {
     replace: "Find and replace in the note",
     "find-next": "The next match (in the find bar)",
     "find-previous": "The match before",
+    "move-lines": "Move the line, or the list item with its children, up or down",
     "python-run": "Run the block",
     "python-tab": "Let Tab move the focus instead of indenting, or indent again",
     "palette-beside": "Open the note in the right pane (split view)",

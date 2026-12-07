@@ -59,6 +59,7 @@ export const shortcuts: Shortcut[] = [
   { id: "replace", group: "writeMode", keys: ["Ctrl", "H"], mac: ["⌥", "⌘", "F"] },
   { id: "find-next", group: "writeMode", keys: ["Enter / F3"] },
   { id: "find-previous", group: "writeMode", keys: ["Shift", "Enter / F3"] },
+  { id: "move-lines", group: "writeMode", keys: ["Alt", "↑ / ↓"] },
   { id: "python-run", group: "pythonEditor", keys: ["Shift", "Enter"] },
   { id: "python-tab", group: "pythonEditor", keys: ["Ctrl", "M"] },
   { id: "palette-beside", group: "commandPalette", keys: ["Mod", "Enter"] },

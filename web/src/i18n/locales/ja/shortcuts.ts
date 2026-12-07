@@ -63,6 +63,7 @@ export default {
     replace: "ノート内で検索と置換",
     "find-next": "次の一致（検索バーで）",
     "find-previous": "前の一致",
+    "move-lines": "行、または子項目ごとのリスト項目を上下に移動",
     "python-run": "ブロックを実行",
     "python-tab": "Tab でインデントせずにフォーカスを移動、またはインデントに戻す",
     "palette-beside": "ノートを右のペインで開く（分割表示）",
