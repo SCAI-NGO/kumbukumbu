@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A query result as a chart (ADR 0063): the view's `chart` key, which names columns as the view's `order` does, read and
 // written through the surgical YAML; and the result's rows as the table the chart preview draws (ADR 0056).
-import { CHART_TYPES, colourOf, rangeOf, rotationOf, type ChartSettings } from "../note/blocks/chartSettings";
+import { blockIdOf, CHART_TYPES, colourOf, limitOf, markOf, marksOf, rangeOf, rotationOf, type ChartSettings, type Limit, type Mark } from "../note/blocks/chartSettings";
 import type { Table } from "../note/blocks/tableModel";
 import type { QueryRun, RunRow } from "./contract";
 import { getIn, quoted, removeIn, setIn, type YamlValue } from "./edit/baseYaml";
@@ -35,6 +35,9 @@ function readChart(yaml: string, view: string): { index: number; chart: ChartSet
   const [y, y2] = [range(raw.y), range(raw.y2)];
   const rotation = rotationOf(raw.rotation);
   const right = Object.entries(record(raw.axis) ?? {}).flatMap(([name, side]) => (side === "right" ? [name] : []));
+  const lines = Object.entries(record(raw.lines) ?? {}).map(([label, v]) => limitOf(label, v)).filter((l): l is Limit => l !== null);
+  const events = Object.entries(record(raw.events) ?? {}).map(([label, v]) => markOf(label, v)).filter((m): m is Mark => m !== null);
+  const eventsFrom = blockIdOf(raw["events from"]);
   return {
     index,
     chart: {
@@ -46,6 +49,7 @@ function readChart(yaml: string, view: string): { index: number; chart: ChartSet
       ...(right.length ? { right } : {}),
       ...(y2 ? { y2 } : {}),
       ...(rotation ? { rotation } : {}),
+      ...marksOf({ lines, events, eventsFrom }),
     },
   };
 }
@@ -62,6 +66,9 @@ export function withViewChart(yaml: string, index: number, chart: ChartSettings 
   if (chart.right?.length) value.axis = Object.fromEntries(chart.right.map((name) => [name, "right"]));
   if (chart.y2) value.y2 = { ...chart.y2 };
   if (chart.rotation) value.rotation = chart.rotation;
+  if (chart.lines?.length) value.lines = Object.fromEntries(chart.lines.map((l) => [l.label, l.right ? `${l.value} right` : l.value]));
+  if (chart.events?.length) value.events = Object.fromEntries(chart.events.map((m) => [m.label, m.until !== undefined ? `${m.at}..${m.until}` : m.at]));
+  if (chart.eventsFrom) value["events from"] = `^${chart.eventsFrom}`;
   return setIn(yaml, at, value);
 }
 
@@ -77,7 +84,7 @@ export function chartTable(run: Pick<QueryRun, "columns">, rows: readonly RunRow
   };
   return {
     settings: null,
-    chart: chart ? { type: chart.type, title: chart.title, ...(chart.y ? { y: chart.y } : {}), ...(chart.y2 ? { y2: chart.y2 } : {}), ...(chart.rotation ? { rotation: chart.rotation } : {}) } : null,
+    chart: chart ? { type: chart.type, title: chart.title, ...(chart.y ? { y: chart.y } : {}), ...(chart.y2 ? { y2: chart.y2 } : {}), ...(chart.rotation ? { rotation: chart.rotation } : {}), ...marksOf(chart) } : null,
     rows: [line([...run.columns]), ...rows.map((r) => line(run.columns.map((_, c) => (r.cells[c] ? rawText(r.cells[c]!) : ""))))],
     columns: run.columns.map((name, c) => {
       const part = !chart ? undefined : chart.x === name ? "x" : chart.series.find(([n]) => n === name)?.[1];
@@ -107,5 +114,6 @@ export function chartOf(t: Table): ChartSettings | null {
     ...(right.length ? { right } : {}),
     ...(t.chart.y2 ? { y2: t.chart.y2 } : {}),
     ...(t.chart.rotation ? { rotation: t.chart.rotation } : {}),
+    ...marksOf(t.chart),
   };
 }

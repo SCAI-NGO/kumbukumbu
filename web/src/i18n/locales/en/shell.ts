@@ -225,6 +225,11 @@ export default {
     notices: "Notices",
     dismissThis: "Dismiss: {{text}}",
   },
+  paste: {
+    copied: "“{{name}}” copied. Paste it from the ⋯ menu of a folder or of a vault.",
+    here: "Paste “{{name}}” here",
+    pasted: "Pasted as “{{name}}”.",
+  },
   move: {
     topLevel: "{{vault}} (top level)",
     badName: "A name can't be empty or contain “/”.",
@@ -248,6 +253,8 @@ export default {
       file: "Links to this file in notes are updated to the new place, so they keep working. It stays in this vault.",
       image: "Links to this image in notes are updated to the new place, so they keep working. It stays in this vault.",
     },
+    vault: "Vault",
+    across: "In another vault, links from {{vault}} can't follow it and lead nowhere. Images and files it embeds come along as copies; the original, with its history, goes to {{vault}}'s trash.",
     submit: "Move",
   },
   member: {

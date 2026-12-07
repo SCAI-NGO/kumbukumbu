@@ -493,7 +493,22 @@ function dropWhenUnwatched(queryClient: QueryClient, which: (q: Query) => boolea
 
 export function useMove() {
   const queryClient = useQueryClient();
-  return useMutation({ mutationFn: ({ from, to }: { from: string; to: string }) => moveNote(queryClient, from, to) });
+  return useMutation({ mutationFn: ({ from, to, exact }: { from: string; to: string; exact?: boolean }) => moveNote(queryClient, from, to, { exact }) });
+}
+
+/**
+ * Pastes a copy of a note, file or folder (`from`, a folder ending in "/") into `folder`, in its vault or another
+ * (ADR 0103): under its own name, or "Copy of …" where that is taken. Into another vault the server brings the files
+ * its notes embed along. Answers the copy's path.
+ */
+export function usePaste() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ from, folder }: { from: string; folder: string }) => (await call(api.POST("/api/copy", { body: { from, to: `${folder}/`, freeName: true } }))).path!,
+    onSettled: () => {
+      for (const key of ["tree", "vaults", "links", "backlinks", "changes"]) void queryClient.invalidateQueries({ queryKey: [key] });
+    },
+  });
 }
 
 /**
