@@ -19,6 +19,7 @@ Python in notes is a preview: the user runs a ```python block in their browser, 
    | `await kumbu.query(path, view=None, **args)` | runs a named query with its parameters as keyword arguments: a DataFrame of the view's columns, with `file.path` as its index. |
    | `await kumbu.csv(path, **options)` | a CSV file of the vault, read with `pandas.read_csv(…, **options)`: `sep=";"`, `decimal=","`. |
    | `await kumbu.file(path)` | a file's bytes. |
+   | `await kumbu.use(path, name=None)` | a `.py` file of the vault as a module (`h = await kumbu.use("lib/helpers.py")`), which `import` then finds too: for helpers several notes share. |
    | `kumbu.show(df)` | shows a DataFrame or Series as a table in the output. Not a coroutine. |
 
    - Paths are vault paths (`/Work/Data/run.csv`); a relative one is relative to the note's folder.

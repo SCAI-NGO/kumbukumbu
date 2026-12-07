@@ -4,7 +4,7 @@ Part of taking Python in notes from preview to 1.0.0 (preview spec: `2026-11-30-
 
 ## 1. Scope
 
-- **In:** the code folded in Read mode, open or folded remembered per block (§2); a kept output framed under its block, with the time of the run that made it (§3); Run all Python blocks in the note's bar and menu (§4).
+- **In:** the code folded in Read mode, open or folded remembered per block (§2); a kept output framed under its block, with the time of the run that made it (§3); Run all Python blocks in the note's bar and menu (§4); `kumbu.use`, a `.py` file of the vault as a module (§5).
 - **Out:** Write mode and the block editor (unchanged); folding the output; a Run all that goes on past a failing block.
 
 ## 2. Folded code
@@ -37,6 +37,17 @@ What Keep output wrote, from its ` ```output ` fence through `<!-- end of output
 | Through each block's bar, not a run of its own. | The output, the live region, Keep output and the time stay each block's; nothing new to keep in step. |
 | Read mode only. | The blocks register where they show their bar; in Write mode the block editor runs one block. |
 
-## 5. Tests
+## 5. `kumbu.use`: a .py file of the vault as a module
 
-Vitest: the marker's time written and read, old and new markers replaced (`keepOutput.test.ts`); the framing, the marker hidden, a fence alone, the person's paragraph left (`remarkPythonOutput.test.ts`, `MarkdownView.python.test.tsx`); folding and its device state, Run all through the bar, the run's time (`PythonBlock.test.tsx`); order, stop on failure, once at a time, two panes (`runAll.test.ts`).
+`helpers = await kumbu.use("lib/helpers.py")` reads a `.py` file of the vault (a relative path from the note's folder, as everywhere in `kumbu`), runs it as a module named after the file (or `name=`), puts it in `sys.modules` and returns it; `import helpers` then finds it in this block and the note's later ones. A later `use` reads the file again, so a change to it counts. The module gets `kumbu` as a global; a failure inside it shows its lines under `<vault lib/helpers.py>`.
+
+| Decision | Why |
+| --- | --- |
+| An explicit `await kumbu.use(...)`, no import hook. | `import` is synchronous and every read through the bridge is a coroutine; a hook would need the file before the import asks for it. One line per helper file is honest about the read. |
+| Through `kumbu.file`, no new bridge call. | The same rights, the same 50 MB bound, nothing new for the page to validate: the security model of §7 of the preview spec is unchanged. |
+| It replaces only modules it made: a file named `json.py` or `pandas.py` needs `name=`. | Replacing a module already loaded would change what every block's `import` gives, quietly. |
+| Not cached. | The file is a note's neighbour that the person edits; reading it again on each `use` is what they expect, and it is small. |
+
+## 6. Tests
+
+Vitest: the marker's time written and read, old and new markers replaced (`keepOutput.test.ts`); the framing, the marker hidden, a fence alone, the person's paragraph left (`remarkPythonOutput.test.ts`, `MarkdownView.python.test.tsx`); folding and its device state, Run all through the bar, the run's time (`PythonBlock.test.tsx`); order, stop on failure, once at a time, two panes (`runAll.test.ts`). Playwright (`pnpm test:python`): `kumbu.use` loads a module that `import` finds, shows a failure's line in the file, and refuses to replace `json`.
