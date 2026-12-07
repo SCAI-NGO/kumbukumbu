@@ -332,6 +332,15 @@ export default {
       confirmed: "Confirmada. Tus agentes pueden ejecutar esta versión.",
       confirm: "Confirmar",
     },
+    allowApp: {
+      title: "Permitir que {{app}} obtenga datos de {{host}}",
+      also: "{{app}} aún no puede obtener datos de la web. «Permitir» deja que su agente obtenga datos, con curl, de todos los sitios que permites a tus agentes, no solo de este.",
+      knownWithKey: "{{site}} ya está entre tus sitios; su clave se envía con la petición.",
+      knownNoKey: "{{site}} ya está entre tus sitios, sin clave.",
+      anyHost: "Permites a tus agentes obtener datos de cualquier sitio público, así que {{host}} no necesita un sitio propio.",
+      already: "{{app}} ya puede obtener datos de {{host}}.",
+      allow: "Permitir",
+    },
     modes: { bearer: "Token Bearer", custom: "Cabecera personalizada", basic: "Autenticación básica" },
     dialog: {
       addTitle: "Añadir un sitio",

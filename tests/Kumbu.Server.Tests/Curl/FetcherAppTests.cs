@@ -68,7 +68,7 @@ public sealed class FetcherAppTests(KumbuAppFactory app) : IAsyncDisposable
         var result = await ShAsync(api, "mcp", key, "curl https://grafana.example.com/api/health");
 
         Assert.True(result.IsError);
-        Assert.Equal($"This app may not fetch from the web. Allow it: https://kumbu.test/settings/access/keys#key-{id}", Text(result));
+        Assert.Equal($"This app may not fetch from the web. Allow it to fetch from grafana.example.com: https://kumbu.test/settings/fetching?app=key-{id}&add=grafana.example.com&path=%2Fapi%2F", Text(result));
     }
 
     [Fact]
@@ -87,7 +87,7 @@ public sealed class FetcherAppTests(KumbuAppFactory app) : IAsyncDisposable
         var result = await ShAsync(api, $"mcp/c/{id}", access, "curl https://grafana.example.com/api/health");
 
         Assert.True(result.IsError);
-        Assert.Equal($"This app may not fetch from the web. Allow it: https://kumbu.test/settings/access/apps#app-{id}", Text(result));
+        Assert.Equal($"This app may not fetch from the web. Allow it to fetch from grafana.example.com: https://kumbu.test/settings/fetching?app=app-{id}&add=grafana.example.com&path=%2Fapi%2F", Text(result));
     }
 
     [Fact]

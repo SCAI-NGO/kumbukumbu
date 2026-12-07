@@ -319,6 +319,15 @@ export default {
       confirmed: "Confirmed. Your agents can run this version of it.",
       confirm: "Confirm",
     },
+    allowApp: {
+      title: "Let {{app}} fetch from {{host}}",
+      also: "{{app}} may not fetch from the web yet. Allow lets its agent fetch, with curl, from every site you let your agents fetch from, not only this one.",
+      knownWithKey: "{{site}} is already among your sites; its key goes along.",
+      knownNoKey: "{{site}} is already among your sites, without a key.",
+      anyHost: "You let your agents fetch from any public site, so {{host}} needs no site of its own.",
+      already: "{{app}} may already fetch from {{host}}.",
+      allow: "Allow",
+    },
     modes: { bearer: "Bearer token", custom: "Custom header", basic: "Basic auth" },
     dialog: {
       addTitle: "Add a site",

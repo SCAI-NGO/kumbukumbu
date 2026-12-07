@@ -111,9 +111,13 @@ public static class ApiErrors
         {
             return TypedResults.Json(new ApiError(e.Message, Code: e.Code), statusCode: StatusCodes.Status409Conflict);
         }
-        catch (Exception e) when (e is InvitationUnusableException or Curl.InvalidSiteException)
+        catch (InvitationUnusableException e)
         {
             return Result(StatusCodes.Status400BadRequest, e.Message);
+        }
+        catch (Curl.InvalidSiteException e)
+        {
+            return TypedResults.Json(new ApiError(e.Message, Code: e.Code), statusCode: StatusCodes.Status400BadRequest);
         }
         catch (Kumbu.Server.Vaults.VaultReadOnlyException e)
         {

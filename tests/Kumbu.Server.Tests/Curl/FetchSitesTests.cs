@@ -489,6 +489,7 @@ public sealed class FetchSitesTests(MongoFixture fixture)
             new HeaderInput(site.Headers[0].Id, "Authorization", "Bearer", null), new HeaderInput(site.Headers[1].Id, "X-Org-Id", "", null)), Ct));
 
         Assert.Equal("Enter the values of Authorization and X-Org-Id again to send them to a new host.", asked.Message);
+        Assert.Equal(InvalidSiteException.ValuesAgain, asked.Code);
     }
 
     [Fact]
