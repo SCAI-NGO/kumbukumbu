@@ -167,6 +167,7 @@ export default {
     calloutType: "Виноска: {{name}}",
     attachment: "Вкладення",
     codeBlock: "Блок коду",
+    emoji: "Емодзі",
     addProperties: "Додати властивості",
     edit: {
       table: "Редагувати таблицю",

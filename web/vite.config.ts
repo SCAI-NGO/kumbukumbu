@@ -61,7 +61,7 @@ const mathliveFolder = `/assets/mathlive-${mathliveHash.digest("hex").slice(0, 1
 
 // The emoji picker's data (vault icons design §4), one file per language of the interface, from the app's own origin
 // (no CDN, the CSP as it is), under /assets so the app shell keeps them for offline use, in a folder named by their content.
-const emojiLocales = ["en", "de", "fr", "ja"];
+const emojiLocales = ["en", "de", "fr", "ja", "es", "it", "uk"];
 const emojiFiles = emojiLocales.map((locale) => ({ name: `${locale}.json`, source: emojiData(import.meta.dirname, locale) }));
 const emojiHash = createHash("sha256");
 for (const f of emojiFiles) emojiHash.update(f.name).update(f.source);

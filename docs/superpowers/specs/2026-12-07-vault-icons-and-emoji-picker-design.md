@@ -33,7 +33,8 @@ recommended, to be checked on staging.
    shortcut is (`isKey`, #538). Free among the app's keys, and close to the systems' own emoji keys (Win+.). No
    `:shortcode` completion: that would be a second way to the same thing.
 7. **The emoji data is the app's own:** served from `/assets`, kept by the app shell for offline use, never fetched from
-   a CDN, and in the interface's language (English, German, French, Japanese), so the search finds "Katze" in German.
+   a CDN, and in the interface's language (English, German, French, Japanese, Spanish, Italian, Ukrainian; Bulgarian, which
+   emojibase lacks, searches in English), so the search finds "Katze" in German.
 
 ## 3. Storage
 

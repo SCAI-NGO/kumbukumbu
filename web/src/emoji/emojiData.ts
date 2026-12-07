@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { EmojiData } from "frimousse";
 
-/** The languages the build has emoji data for (vite.config.ts): the interface's. */
-const locales = ["en", "de", "fr", "ja"];
+/** The languages the build has emoji data for (vite.config.ts): the interface's but Bulgarian, which emojibase lacks. */
+const locales = ["en", "de", "fr", "ja", "es", "it", "uk"];
 
 const loaded = new Map<string, Promise<EmojiData>>();
 
