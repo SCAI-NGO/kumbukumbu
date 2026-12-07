@@ -29,6 +29,7 @@ export default {
     "make-appointment": "Just an appointment",
     "remove-date": "Remove from calendar",
     "add-property": "Add property…",
+    handoff: "Hand to agent…",
     publish: "Publish…",
   },
   file: {

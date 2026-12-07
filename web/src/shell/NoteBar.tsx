@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { ArrowLeftRight, Columns2, FastForward, FolderInput, Glasses, LoaderCircle, Trash2, X } from "lucide-react";
+import { ArrowLeftRight, BotMessageSquare, Columns2, FastForward, FolderInput, Glasses, LoaderCircle, Trash2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import type { HandoffState } from "../handoff/store";
 import { NEEDS_CONNECTION } from "../offline/mode";
 
 const buttonClass =
@@ -17,7 +18,8 @@ const buttonClass =
  * Rename and Delete stay, dimmed, with the reason as their title; with `renameNeedsConnection` (offline, where the copy
  * can trash but not move) Rename alone. `query`: a query note's indicator (queries spec G1), first in the row.
  * `runAll`: Run all Python blocks, while the note shows blocks that can run (Python read mode spec §4), first of the
- * note's actions; dimmed while it goes.
+ * note's actions; dimmed while it goes. `handoff`: Hand to agent (ADR 0100), where the note may be changed, in the accent
+ * colour while the note waits for the agent or the agent is done with it.
  */
 export default function NoteBar({
   onRename,
@@ -32,6 +34,7 @@ export default function NoteBar({
   renameNeedsConnection = false,
   query = null,
   runAll = null,
+  handoff = null,
 }: {
   onRename: (() => void) | null;
   onDelete: (() => void) | null;
@@ -45,9 +48,11 @@ export default function NoteBar({
   renameNeedsConnection?: boolean;
   query?: ReactNode;
   runAll?: { going: boolean; run(): void } | null;
+  handoff?: { state: HandoffState; open(): void } | null;
 }) {
   const { t } = useTranslation();
   const renameDimmed = needsConnection || renameNeedsConnection;
+  const handoffLabel = t(handoff?.state === "open" ? "shell.noteBar.handoffOpen" : handoff?.state === "done" ? "shell.noteBar.handoffDone" : "commands.note.handoff");
   return (
     <div role="group" aria-label={t("shell.noteBar.label")} className="flex min-h-11 flex-none items-center justify-end gap-1 border-b border-line bg-bg px-1.5">
       {query && <div className={title === null ? "mr-auto pl-1.5" : "flex-none pl-1.5"}>{query}</div>}
@@ -67,6 +72,18 @@ export default function NoteBar({
           className={buttonClass}
         >
           {runAll.going ? <LoaderCircle size={19} strokeWidth={1.8} aria-hidden className="animate-spin" /> : <FastForward size={19} strokeWidth={1.8} aria-hidden />}
+        </button>
+      )}
+      {handoff && (
+        <button
+          type="button"
+          aria-label={handoffLabel}
+          title={needsConnection ? NEEDS_CONNECTION : handoffLabel}
+          disabled={needsConnection}
+          onClick={handoff.open}
+          className={`${buttonClass} ${handoff.state === "none" ? "" : "text-accent-text"}`}
+        >
+          <BotMessageSquare size={19} strokeWidth={1.8} aria-hidden />
         </button>
       )}
       {onRename && (

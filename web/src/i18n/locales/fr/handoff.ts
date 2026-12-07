@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+export default {
+  title: "Confier à l’agent",
+  titleOpen: "Confiée à l’agent",
+  titleDone: "Terminée par l’agent",
+  task: "Que doit faire l’agent ?",
+  hint: "Votre agent trouve cette note et sa tâche quand vous lui demandez de traiter ce que vous lui avez confié.",
+  readOnly: "Vous pouvez lire cette note, mais pas la confier.",
+  withdraw: "Retirer",
+  clear: "Effacer",
+  hand: "Confier à l’agent",
+  save: "Enregistrer la tâche",
+  again: "Confier à nouveau",
+  askedBy: "{{who}} l’a confiée à l’agent {{when}}.",
+  askedByYou: "Vous l’avez confiée à l’agent {{when}}.",
+  askedByUnknown: "Elle a été confiée avant que Kumbu² ne garde qui a écrit quoi.",
+  waiting: "En attente de l’agent.",
+  doneBy: "{{who}} l’a marquée terminée le {{day}}.",
+  doneByYou: "Vous l’avez marquée terminée le {{day}}.",
+  done: "Marquée terminée le {{day}}.",
+  voiceSuggestion: "Nettoie cette transcription dictée : ponctuation, paragraphes et titres ; garde ma formulation.",
+};

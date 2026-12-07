@@ -32,6 +32,7 @@ export default {
     "make-appointment": "Juste un rendez-vous",
     "remove-date": "Retirer du calendrier",
     "add-property": "Ajouter une propriété…",
+    handoff: "Confier à l’agent…",
     publish: "Publier…",
   },
   file: {

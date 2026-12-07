@@ -157,6 +157,8 @@ export default {
     split: "Vue partagée",
     swap: "Échanger les volets",
     closePane: "Fermer ce volet",
+    handoffOpen: "Confiée à l’agent : en attente",
+    handoffDone: "L’agent en a terminé",
   },
   pane: {
     left: "Volet de gauche",

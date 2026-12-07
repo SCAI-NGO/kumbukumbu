@@ -32,6 +32,7 @@ export default {
     "make-appointment": "Solo un appuntamento",
     "remove-date": "Rimuovi dal calendario",
     "add-property": "Aggiungi proprietà…",
+    handoff: "Affida all’agente…",
     publish: "Pubblica…",
   },
   file: {

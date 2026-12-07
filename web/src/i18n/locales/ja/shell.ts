@@ -149,6 +149,8 @@ export default {
     split: "分割表示",
     swap: "ペインを入れ替え",
     closePane: "このペインを閉じる",
+    handoffOpen: "エージェントに渡しました：待機中",
+    handoffDone: "エージェントが完了しました",
   },
   pane: {
     left: "左のペイン",

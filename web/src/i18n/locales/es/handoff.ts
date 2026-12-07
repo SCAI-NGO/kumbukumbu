@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+export default {
+  title: "Pasar al agente",
+  titleOpen: "Pasada al agente",
+  titleDone: "Hecha por el agente",
+  task: "¿Qué debe hacer el agente?",
+  hint: "Tu agente encuentra esta nota con su tarea cuando le pides que se ocupe de lo que le has pasado.",
+  readOnly: "Puedes leer esta nota, pero no pasarla al agente.",
+  withdraw: "Retirar",
+  clear: "Quitar",
+  hand: "Pasar al agente",
+  save: "Guardar tarea",
+  again: "Volver a pasar",
+  askedBy: "{{who}} la pasó al agente {{when}}.",
+  askedByYou: "La pasaste al agente {{when}}.",
+  askedByUnknown: "Se pasó antes de que Kumbu² guardara quién escribió qué.",
+  waiting: "Esperando al agente.",
+  doneBy: "{{who}} la marcó como hecha el {{day}}.",
+  doneByYou: "La marcaste como hecha el {{day}}.",
+  done: "Marcada como hecha el {{day}}.",
+  voiceSuggestion: "Limpia esta transcripción dictada: puntuación, párrafos y títulos; conserva mis palabras.",
+};

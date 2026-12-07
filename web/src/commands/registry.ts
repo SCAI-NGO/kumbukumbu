@@ -2,6 +2,7 @@
 import {
   ArrowDownUp,
   Bot,
+  BotMessageSquare,
   Brackets,
   CalendarCheck,
   CalendarClock,
@@ -102,6 +103,8 @@ export const commands = {
   "note.make-appointment": { icon: CalendarCheck, group: "organise" },
   "note.remove-date": { icon: CalendarX, group: "organise" },
   "note.add-property": { icon: ListPlus, group: "organise" },
+  // The note and a task for the agent (ADR 0100); the dialog shows where a hand-off stands.
+  "note.handoff": { icon: BotMessageSquare, group: "organise" },
   "note.publish": { icon: Share2, group: "publish" },
   "mark.prevent-publishing": { icon: EyeOff, group: "publish" },
   "mark.allow-publishing": { icon: Eye, group: "publish" },

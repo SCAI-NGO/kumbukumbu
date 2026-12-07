@@ -48,6 +48,7 @@ import TreeTools, { type TreeSearch } from "./TreeTools";
 import { useCopied } from "./useCopied";
 import { useNoteEntry } from "../calendar/api";
 import { calendarItems, useRemoveFromCalendar, useTaskSwitch } from "../calendar/DateDialog";
+import { handoffable, openHandoff } from "../handoff/store";
 import Badge from "../calendar/Badge";
 import { useBadge } from "../calendar/useBadge";
 import type { FlagName } from "../flags/api";
@@ -301,6 +302,7 @@ function FileMenu({
     ...(changes && !renaming ? [entry("file.rename", () => onMove({ kind: note ? "note" : "attachment", path }), { in: "tree", needsConnection: true })] : []),
     ...(changes && note && onFlag && flaggable(path) ? [flagItem(row.flag, (flag) => onFlag(path, flag), () => onFlag(path))] : []),
     ...(changes && note && onDate ? calendarItems(path, dated, onDate, onRemoveDate, onTask) : []),
+    ...(changes && note && handoffable(path) ? [entry("note.handoff", () => openHandoff(path), { needsConnection: true })] : []),
     // An attachment can be marked too: a copy that holds it is then withdrawn (publish spec §3.6).
     ...entriesOf(publishing, path, note),
     ...(!changes
