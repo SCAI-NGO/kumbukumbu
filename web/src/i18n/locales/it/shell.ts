@@ -157,6 +157,8 @@ export default {
     split: "Vista divisa",
     swap: "Scambia i riquadri",
     closePane: "Chiudi questo riquadro",
+    handoffOpen: "Affidata all’agente: in attesa",
+    handoffDone: "L’agente ha finito",
   },
   pane: {
     left: "Riquadro sinistro",

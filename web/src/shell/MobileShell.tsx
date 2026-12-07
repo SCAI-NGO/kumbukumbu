@@ -64,6 +64,7 @@ import { useOpenNote } from "./openInPane";
 import Pane, { useNoteAccess } from "./Pane";
 import { usePaneUrl } from "./usePaneUrl";
 import DateDialog from "../calendar/DateDialog";
+import HandoffDialogHost from "../handoff/HandoffDialog";
 import { useFlagging } from "../flags/FlagMenu";
 import { ShellRedirect } from "../windows/context";
 import { isKey } from "../shortcuts/keys";
@@ -725,6 +726,7 @@ export default function MobileShell() {
         <DeleteFileDialog path={deleting.path} version={deleting.version} onDeleted={() => setDeleting(null)} onClose={() => setDeleting(null)} />
       )}
       {dating && <DateDialog path={dating} onClose={() => setDating(null)} />}
+      <HandoffDialogHost />
       {flagging.element}
       {folderDialog && <NewFolderDialog parent={folderDialog} onClose={() => setFolderDialog(null)} />}
       {vaultDialog && (

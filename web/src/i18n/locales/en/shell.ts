@@ -146,6 +146,8 @@ export default {
     split: "Split view",
     swap: "Swap panes",
     closePane: "Close this pane",
+    handoffOpen: "Handed to agent: waiting",
+    handoffDone: "The agent is done with it",
   },
   pane: {
     left: "Left pane",

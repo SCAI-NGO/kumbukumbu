@@ -805,7 +805,7 @@ describe("the shell", () => {
     renderApp("/notes/Home/garden.md");
     await screen.findByRole("heading", { name: "garden" });
     const bar = () => screen.getByRole("group", { name: "This note" });
-    expect(within(bar()).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Rename or move", "Move to trash"]);
+    expect(within(bar()).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Hand to agent…", "Rename or move", "Move to trash"]);
 
     await userEvent.click(within(bar()).getByRole("button", { name: "Rename or move" }));
     expect(await screen.findByRole("dialog", { name: /Rename or move garden/ })).toBeInTheDocument();
@@ -1046,7 +1046,7 @@ describe("vaults shared with the user", () => {
     expect(await within(drawer()).findAllByRole("button", { name: "Board" })).toHaveLength(2);
     expect(within(drawer()).getAllByRole("button", { name: "Board" })[0].closest("ul")).toBeNull();
     // A note beside it can be changed; the board's definition and its folder can't, and the definition is only copied.
-    expect(await menuItems("Actions for plan")).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path", "Rename or move…", "Add to calendar…", "Move to trash"]);
+    expect(await menuItems("Actions for plan")).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path", "Rename or move…", "Add to calendar…", "Hand to agent…", "Move to trash"]);
     expect(within(drawer()).getAllByRole("button", { name: "Actions for Board" })).toHaveLength(2);
     expect(await menuItems("Actions for Board")).toEqual(["New note here", "New folder…", "Upload here…", "Copy file path"]);
     expect(await menuItems("Actions for Board", 1)).toEqual(["Open graph…", "Copy wiki link", "Copy markdown link", "Copy file path"]);

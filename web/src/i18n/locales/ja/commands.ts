@@ -32,6 +32,7 @@ export default {
     "make-appointment": "ただの予定にする",
     "remove-date": "カレンダーから削除",
     "add-property": "プロパティを追加…",
+    handoff: "エージェントに渡す…",
     publish: "公開…",
   },
   file: {
