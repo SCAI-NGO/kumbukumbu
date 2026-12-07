@@ -467,9 +467,9 @@ describe("tags in the search sheet", () => {
     tagApi();
     await openSheet();
     const tags = await within(sheet()).findByRole("region", { name: "Tags" });
-    expect(within(tags).getAllByRole("button").map((b) => b.textContent)).toEqual(["#research2", "#project/kumbu1"]);
+    expect(within(tags).getAllByRole("button", { name: /^#/ }).map((b) => b.textContent)).toEqual(["#research2", "#project/kumbu1"]);
 
-    await userEvent.click(within(tags).getByRole("button", { name: /#research/ }));
+    await userEvent.click(within(tags).getByRole("button", { name: /^#research/ }));
     expect(useEditor.getState().searchTag).toBe("research");
     expect(await within(sheet()).findByRole("heading", { name: "2 notes tagged #research" })).toBeInTheDocument();
     const notes = within(sheet()).getByRole("list", { name: "Notes tagged #research" });
@@ -503,7 +503,7 @@ describe("tags in the search sheet", () => {
     await openSheet();
     await userEvent.type(input(), "#proj");
     const tags = await within(sheet()).findByRole("region", { name: "Tags" });
-    expect(within(tags).getAllByRole("button").map((b) => b.textContent)).toEqual(["#project/kumbu1"]);
+    expect(within(tags).getAllByRole("button", { name: /^#/ }).map((b) => b.textContent)).toEqual(["#project/kumbu1"]);
     expect(within(sheet()).getByRole("heading", { level: 2 })).toHaveTextContent("Tags");
   });
 
