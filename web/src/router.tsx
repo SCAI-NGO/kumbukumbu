@@ -153,6 +153,8 @@ export const routes: RouteObject[] = [
       { path: "/skills/add", lazy: lazyPage(() => import("./skills/AddSkill")) },
       { path: "/signin", element: <SignIn /> },
       { path: "/forgot", element: <ForgotPassword /> },
+      // Signed in or not (ADR 0092): the sign-in and join pages link here.
+      { path: "/legal", lazy: lazyPage(() => import("./legal/LegalPage")) },
       { path: "/consent", element: <ConsentRoute /> },
       // A discreet view's address: one this tab no longer remembers (a reload, a hide) shows the vault list.
       { path: NEUTRAL, element: <Navigate to="/" replace /> },
@@ -227,6 +229,7 @@ export const routes: RouteObject[] = [
                   { path: "/settings/admin/:tab", lazy: lazyPage(() => import("./routes/settings/Admin")) },
                   { path: "/settings/admin", element: <Navigate to="/settings/admin/users" replace /> },
                   { path: "/settings/about", lazy: lazyPage(() => import("./routes/settings/About")) },
+                  { path: "/settings/legal", lazy: async () => ({ Component: (await import("./legal/LegalPage")).LegalSettings }) },
                 ],
               },
               // The addresses before the settings were a window, in bookmarks and older links: windows too, so that

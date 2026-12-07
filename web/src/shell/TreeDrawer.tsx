@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useTranslation } from "react-i18next";
-import { Archive, CalendarClock, CalendarDays, ChevronRight, CircleHelp, Clock, CircleUserRound, Ellipsis, EyeOff, Folder, LogOut, Plus, Settings, SquareKanban, SquareTerminal, Table2 } from "lucide-react";
+import { Archive, CalendarClock, CalendarDays, ChevronRight, CircleHelp, Clock, CircleUserRound, Ellipsis, EyeOff, Folder, LogOut, Plus, Scale, Settings, SquareKanban, SquareTerminal, Table2 } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { Link, useMatch, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
@@ -14,6 +14,7 @@ import { storageText } from "../api/storage";
 import { entry, type Place } from "../commands/registry";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
 import { formatLocale, i18n } from "../i18n/i18n";
+import { useLegal } from "../legal/legal";
 import { isBaseFile, useQueryList } from "../queries/queryList";
 import { fileIcon } from "../components/fileKindIcon";
 import { FormError } from "../components/form";
@@ -398,6 +399,7 @@ function AccountRow() {
   const [asking, setAsking] = useState(false);
   const [failed, setFailed] = useState(false);
   const badge = useBadge();
+  const legal = useLegal() != null;
   const offline = useOffline();
 
   const [waitingAsk, setWaitingAsk] = useState<number | null>(null);
@@ -480,6 +482,12 @@ function AccountRow() {
           <SquareTerminal size={16} aria-hidden className="text-muted" />
           {t("shell.account.console")}
         </Link>
+        {/* The imprint and the privacy statement, always two taps away (ADR 0092): an icon in this row, no line of its own. */}
+        {legal && (
+          <Link to="/settings/legal" {...reach} aria-label={t("legal.title")} title={t("legal.title")} className={link}>
+            <Scale size={16} aria-hidden className="text-muted" />
+          </Link>
+        )}
         <button type="button" onClick={() => void signOut()} className={`${link} ml-auto`}>
           <LogOut size={16} aria-hidden className="text-muted" />
           {t("shell.account.signOut")}
