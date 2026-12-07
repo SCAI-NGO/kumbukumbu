@@ -67,5 +67,6 @@ export default {
     leave: "Abandonar esta bóveda…",
     favourite: "Añadir a favoritos",
     unfavourite: "Quitar de favoritos",
+    icon: "Icono…",
   },
 } satisfies Messages<typeof en>;

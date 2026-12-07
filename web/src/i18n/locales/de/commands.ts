@@ -67,5 +67,6 @@ export default {
     leave: "Diesen Vault verlassen…",
     favourite: "Zu Favoriten hinzufügen",
     unfavourite: "Aus Favoriten entfernen",
+    icon: "Symbol…",
   },
 } satisfies Messages<typeof en>;

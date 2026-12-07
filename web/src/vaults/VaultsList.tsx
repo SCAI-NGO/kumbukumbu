@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { useFavourites } from "../api/favourites";
+import { useVaultIcons } from "../api/vaultIcons";
 import { ownerLabel, useVaults, type VaultView } from "../api/notes";
 import { storageText, useAccountStorage } from "../api/storage";
 import { FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
@@ -72,6 +73,7 @@ export default function VaultsList({ level = 2 }: { level?: 1 | 2 }) {
   // Her favourites first, in the order she added them; then her own, then those shared with her, each kind in the
   // server's order.
   const favourites = useFavourites();
+  const icons = useVaultIcons();
   const starred = favourites.list.flatMap((f) => (f.kind === "vault" ? listed.filter((v) => v.name === f.vault) : []));
   const rest = listed.filter((v) => !starred.includes(v));
   const ordered = [...starred, ...rest.filter((v) => v.owner == null), ...rest.filter((v) => v.owner != null)];
@@ -105,6 +107,11 @@ export default function VaultsList({ level = 2 }: { level?: 1 | 2 }) {
                   <Star size={14} strokeWidth={1.8} aria-hidden fill="currentColor" className="flex-none text-accent-text" />
                   <span className="sr-only">{t("vaults.list.favourite")}</span>
                 </>
+              )}
+              {icons[r.title] && (
+                <span aria-hidden data-vault-icon className="flex-none text-[1.125rem] leading-none">
+                  {icons[r.title]}
+                </span>
               )}
               <span className="truncate text-text">{r.title}</span>
               {r.title === active && <span className="flex-none rounded-full bg-raised px-2 py-0.5 text-[0.75rem] text-text-body">{t("vaults.list.openNow")}</span>}

@@ -16,6 +16,7 @@ import { i18n } from "../i18n/i18n";
 import ChartEmbed from "./blocks/ChartEmbed";
 import { remarkChartComments, remarkChartEmbeds } from "./blocks/chartBlock";
 import { rehypeTableFoot, remarkTableFormats } from "./blocks/remarkTableFormats";
+import TableSourceLine from "./blocks/TableSourceLine";
 import { remarkHideBlockIds } from "../reader/blockIds";
 import { drawing } from "../reader/diagramSize";
 import MermaidDiagram from "../reader/MermaidDiagram";
@@ -755,10 +756,13 @@ const components: Components = {
     );
   },
   table: ({ node, ...props }) => {
-    const { path } = useContext(NoteContext);
+    const { path, nested } = useContext(NoteContext);
+    // A table fed from a named source has its Update from source below it, in the note shown only.
+    const fed = !nested && node?.properties.dataSource !== undefined && node.position?.start.offset !== undefined;
     return (
       <div {...useLines(node)} className="my-3">
         <ViewTable node={node} path={path} line={useLine(node)} className="border-collapse text-[0.9375em] [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_tfoot_td]:border-t-2 [&_tfoot_td]:font-semibold" {...props} />
+        {fed && <TableSourceLine offset={node!.position!.start.offset!} />}
       </div>
     );
   },

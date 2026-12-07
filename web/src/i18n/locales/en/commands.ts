@@ -64,5 +64,6 @@ export default {
     leave: "Leave this vault…",
     favourite: "Add to favourites",
     unfavourite: "Remove from favourites",
+    icon: "Icon…",
   },
 } as const;

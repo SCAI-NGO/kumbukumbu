@@ -67,5 +67,6 @@ export default {
     leave: "Залишити це сховище…",
     favourite: "Додати до обраного",
     unfavourite: "Прибрати з обраного",
+    icon: "Значок…",
   },
 } satisfies Messages<typeof en>;

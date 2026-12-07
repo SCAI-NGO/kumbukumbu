@@ -56,6 +56,7 @@ export default {
     attachment: "ファイルを添付",
     "code-block": "コードブロック",
     properties: "プロパティのないノートにプロパティを追加",
+    emoji: "カーソル位置に絵文字を挿入",
     clear: "書式をクリア",
     focus: "集中モード",
     find: "ノート内を検索",

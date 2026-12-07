@@ -8,6 +8,8 @@ declare const __PDF_DECODERS__: string;
 
 /** Where MathLive finds its fonts, `/assets/mathlive-<hash>/` (vite.config.ts). */
 declare const __MATHLIVE_FONTS__: string;
+/** The emoji picker's data, one file per language: `/assets/emoji-<hash>/`. */
+declare const __EMOJI_DATA__: string;
 
 /** Where the Python preview finds Pyodide and its packages, `/assets/pyodide-<version>/` (vite.config.ts). */
 declare const __PYODIDE__: string;

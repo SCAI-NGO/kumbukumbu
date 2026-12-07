@@ -75,6 +75,11 @@ describe("commandRows", () => {
 });
 
 describe("vaultRows", () => {
+  it("gives the vault's own row her icon, and none to its views or to a vault without one", () => {
+    const rows = vaultRows([{ name: "Work" } as VaultView, { name: "Diary" } as VaultView], { Work: "💼" });
+    expect(rows.filter((r) => r.emoji).map((r) => [r.key, r.emoji])).toEqual([["vault:Work", "💼"]]);
+  });
+
   it("lists the vault, its board, calendar, gallery and History hub", () => {
     const rows = vaultRows([{ name: "Work" } as VaultView]);
     expect(rows.map((r) => r.key)).toEqual(["vault:Work", "board:Work", "calendar:Work", "gallery:Work", "vault-history:Work"]);

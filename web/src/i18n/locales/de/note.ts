@@ -159,7 +159,9 @@ export default {
     calloutType: "Callout: {{name}}",
     attachment: "Anhang",
     codeBlock: "Codeblock",
+    emoji: "Emoji",
     addProperties: "Eigenschaften hinzufügen",
+    tableFromWeb: "Tabelle aus dem Web",
     edit: {
       table: "Tabelle bearbeiten",
       formula: "Formel bearbeiten",

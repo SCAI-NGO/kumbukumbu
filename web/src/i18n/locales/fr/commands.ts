@@ -67,5 +67,6 @@ export default {
     leave: "Quitter ce coffre…",
     favourite: "Ajouter aux favoris",
     unfavourite: "Retirer des favoris",
+    icon: "Icône…",
   },
 } satisfies Messages<typeof en>;

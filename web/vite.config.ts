@@ -8,6 +8,7 @@ import { zipSync } from "fflate";
 import tailwindcss from "@tailwindcss/vite";
 import type { Plugin } from "vite";
 import { configDefaults, defineConfig } from "vitest/config";
+import { emojiData } from "./scripts/emojiData.mjs";
 import { listing, pyodidePackage } from "./scripts/pyodide.mjs";
 import { contentType, precache } from "./sw/shell.ts";
 
@@ -57,6 +58,31 @@ const mathliveFonts = readdirSync(mathliveFontSources)
 const mathliveHash = createHash("sha256");
 for (const f of mathliveFonts) mathliveHash.update(f.name).update(f.source);
 const mathliveFolder = `/assets/mathlive-${mathliveHash.digest("hex").slice(0, 10)}/`;
+
+// The emoji picker's data (vault icons design §4), one file per language of the interface, from the app's own origin
+// (no CDN, the CSP as it is), under /assets so the app shell keeps them for offline use, in a folder named by their content.
+const emojiLocales = ["en", "de", "fr", "ja", "es", "it", "uk"];
+const emojiFiles = emojiLocales.map((locale) => ({ name: `${locale}.json`, source: emojiData(import.meta.dirname, locale) }));
+const emojiHash = createHash("sha256");
+for (const f of emojiFiles) emojiHash.update(f.name).update(f.source);
+const emojiFolder = `/assets/emoji-${emojiHash.digest("hex").slice(0, 10)}/`;
+
+function emojiDataFiles(): Plugin {
+  return {
+    name: "kumbu-emoji-data",
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const file = request.url?.startsWith(emojiFolder) && emojiFiles.find((f) => request.url === emojiFolder + f.name);
+        if (!file) return next();
+        response.setHeader("Content-Type", "application/json");
+        response.end(file.source);
+      });
+    },
+    generateBundle() {
+      for (const f of emojiFiles) this.emitFile({ type: "asset", fileName: emojiFolder.slice(1) + f.name, source: f.source });
+    },
+  };
+}
 
 // Pyodide, for the Python preview: put into dist/assets/pyodide-<version>/ by scripts/pyodide.mjs after the build, and
 // imported by the Python worker at run time from there, never bundled.
@@ -165,9 +191,9 @@ function appShell(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), pdfDecoders(), mathliveFontFiles(), exampleVault(), appShell()],
+  plugins: [react(), tailwindcss(), pdfDecoders(), mathliveFontFiles(), emojiDataFiles(), exampleVault(), appShell()],
   // At the top level, so the tests have them too.
-  define: { __KUMBU_VERSION__: JSON.stringify(version), __EXAMPLE_VAULT__: JSON.stringify(`/${exampleZip}`), __PDF_DECODERS__: JSON.stringify(decoderFolder), __MATHLIVE_FONTS__: JSON.stringify(mathliveFolder), __PYODIDE__: JSON.stringify(pyodideFolder), __PYODIDE_FILES__: JSON.stringify(pyodideFiles) },
+  define: { __KUMBU_VERSION__: JSON.stringify(version), __EXAMPLE_VAULT__: JSON.stringify(`/${exampleZip}`), __PDF_DECODERS__: JSON.stringify(decoderFolder), __MATHLIVE_FONTS__: JSON.stringify(mathliveFolder), __EMOJI_DATA__: JSON.stringify(emojiFolder), __PYODIDE__: JSON.stringify(pyodideFolder), __PYODIDE_FILES__: JSON.stringify(pyodideFiles) },
   server: { proxy: { "/api": server, "/mcp": server } },
   build: {
     // pdf.js (540 kB, loaded only to show a PDF) is the one chunk over Vite's 500 kB default; the app's stay far below.
