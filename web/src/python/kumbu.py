@@ -2,7 +2,8 @@
 """Kumbu² for Python blocks: read the vault, read-only.
 
 Every read is a coroutine: ``df = await kumbu.table("^sales")``. Paths are vault paths (``/Work/Data/run.csv``); a
-relative path is relative to the note's folder. ``kumbu.show(df)`` shows a DataFrame as a table in the output.
+relative path is relative to the note's folder. ``kumbu.show(df)`` shows a DataFrame as a table in the output;
+``kumbu.chart(df, x="time", y=["T_hot"])`` draws it as Kumbu²'s own chart.
 """
 
 import datetime as _dt
@@ -22,7 +23,7 @@ from pandas.api import types as _types
 from pyodide.code import eval_code_async as _eval
 from pyodide.ffi import to_js as _to_js
 
-__all__ = ["note_path", "frontmatter", "table", "tables", "note", "query", "csv", "file", "use", "show",
+__all__ = ["note_path", "frontmatter", "table", "tables", "note", "query", "csv", "file", "use", "show", "chart",
            "NotFound", "NotAllowed", "TooLarge", "QueryFailed"]
 
 note_path = ""
@@ -241,6 +242,126 @@ def show(obj):
         raise TypeError("kumbu.show takes a DataFrame or a Series")
     frame, total, columns = _shown(obj)
     _kumbu_host.table(_json.dumps(frame, allow_nan=False), total, columns)
+
+
+# What a chart draws at most (ADR 0113): its line is thinned on the page, its table shows the first 1,000.
+CHART_ROWS = 100_000
+_KINDS = ("line", "xy", "bar", "pie")
+
+
+def _frames(data):
+    if isinstance(data, (_pd.DataFrame, _pd.Series)):
+        frames = [("", data)]
+    elif isinstance(data, dict):
+        frames = [(str(k), v) for k, v in data.items()]
+    elif isinstance(data, (list, tuple)):
+        frames = [(f"run {i}", v) for i, v in enumerate(data, start=1)]
+    else:
+        raise TypeError("kumbu.chart takes a DataFrame, or several as a dict or a list")
+    if not frames:
+        raise ValueError("kumbu.chart has no DataFrame to draw")
+    out = []
+    for label, df in frames:
+        if isinstance(df, _pd.Series):
+            df = df.to_frame()
+        if not isinstance(df, _pd.DataFrame):
+            raise TypeError(f"kumbu.chart takes DataFrames, not {type(df).__name__}")
+        out.append((label, df))
+    return out
+
+
+def _names(value, what):
+    if value is None:
+        return None
+    names = [value] if isinstance(value, str) else list(value)
+    if not all(isinstance(n, str) for n in names):
+        raise TypeError(f"kumbu.chart's {what} names columns by their names, as strings")
+    return names
+
+
+def _marks(value, what):
+    if value is None:
+        return []
+    if not isinstance(value, dict):
+        raise TypeError(f"kumbu.chart's {what} is a dict of labels and values")
+    return list(value.items())
+
+
+def _mark_value(v):
+    if isinstance(v, (_dt.date, _dt.datetime, _pd.Timestamp)):
+        return v.isoformat()
+    if isinstance(v, bool) or not isinstance(v, (_numbers.Real, str)):
+        raise TypeError(f"A chart's mark is at a number, a date or a category, not {v!r}")
+    return v if isinstance(v, str) else float(v)
+
+
+def chart(data, x=None, y=None, kind="line", title="", right=None, align=None, lines=None, events=None, y_min=None, y_max=None):
+    """Draws DataFrames as Kumbu²'s own chart: ``kumbu.chart(df, x="time", y=["T_hot", "T_cold"])``.
+
+    ``data`` is a DataFrame, or several as a dict (named by key) or a list; ``x`` a column (default the index), ``y``
+    one or more (default every numeric column); ``kind`` line, xy, bar or pie; ``right`` series on a second axis;
+    ``align="start"`` shifts every frame's x to start at 0, to overlay runs; ``lines={"target": 690}`` draws limit
+    lines, ``events={"burner off": 120, "swap": (300, 420)}`` marks and spans. Keep output keeps it as a table and a
+    chart block, so it stays live in the note."""
+    if kind not in _KINDS:
+        raise ValueError(f"kumbu.chart's kind is one of {', '.join(_KINDS)}, not {kind!r}")
+    if align not in (None, "start"):
+        raise ValueError('kumbu.chart\'s align is "start" or None')
+    frames = _frames(data)
+    ys, rights = _names(y, "y"), _names(right, "right") or []
+    several = len(frames) > 1
+    parts, series, on_right, numeric_x = [], [], [], True
+    x_name = None
+    for label, df in frames:
+        if x is None:
+            xs = df.index.to_series()
+            name = str(df.index.name) if df.index.name is not None else "index"
+        else:
+            if x not in df.columns:
+                raise KeyError(f"kumbu.chart: no column {x!r}")
+            xs, name = df[x], str(x)
+        xs = xs.reset_index(drop=True)
+        if align == "start" and len(xs):
+            if _types.is_datetime64_any_dtype(xs):
+                xs = (xs - xs.iloc[0]).dt.total_seconds()
+                name = f"{name} [s]"
+            elif _types.is_numeric_dtype(xs):
+                xs = xs - xs.iloc[0]
+            else:
+                raise TypeError('kumbu.chart can align="start" only an x of numbers or dates')
+        numeric_x = numeric_x and (_types.is_numeric_dtype(xs) or _types.is_datetime64_any_dtype(xs)) and not _types.is_bool_dtype(xs)
+        x_name = x_name or name
+        columns = ys if ys is not None else [c for c in df.columns if c != x and _types.is_numeric_dtype(df[c]) and not _types.is_bool_dtype(df[c])]
+        part = {x_name: xs}
+        for c in columns:
+            if c not in df.columns:
+                raise KeyError(f"kumbu.chart: no column {c!r}")
+            shown = f"{c} ({label})" if several else str(c)
+            part[shown] = df[c].reset_index(drop=True)
+            series.append(shown)
+            if c in rights:
+                on_right.append(shown)
+        parts.append(_pd.DataFrame(part))
+    if not series:
+        raise ValueError("kumbu.chart has no column of numbers to draw: name them with y=")
+    combined = _pd.concat(parts, ignore_index=True)
+    total = len(combined)
+    combined = combined.iloc[:CHART_ROWS, :COLUMNS]
+    frame = {"columns": [_column(str(n), combined.iloc[:, i]) for i, n in enumerate(combined.columns)]}
+    spec = {
+        "type": ("xy" if numeric_x else "line") if kind == "line" else kind,
+        "title": str(title or ""),
+        "x": x_name,
+        "series": series,
+        "right": on_right,
+        "y": {k: float(v) for k, v in (("min", y_min), ("max", y_max)) if v is not None},
+        "lines": [[str(k), float(v)] for k, v in _marks(lines, "lines")],
+        "events": [
+            [str(k), _mark_value(v[0]), _mark_value(v[1])] if isinstance(v, (tuple, list)) else [str(k), _mark_value(v), None]
+            for k, v in _marks(events, "events")
+        ],
+    }
+    _kumbu_host.chart(_json.dumps(frame, allow_nan=False), total, _json.dumps(spec, allow_nan=False))
 
 
 def _alt(n, fig):

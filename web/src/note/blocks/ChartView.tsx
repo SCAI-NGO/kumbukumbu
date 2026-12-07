@@ -261,7 +261,6 @@ function MarksFields({ marks, onChange }: { marks: Marks; onChange(next: Marks):
         {t("blocks.chart.marks.from")}
         <input
           value={from ?? (marks.eventsFrom ? `^${marks.eventsFrom}` : "")}
-          placeholder="^runlog"
           onChange={(e) => {
             setFrom(e.target.value);
             const v = e.target.value.trim();
