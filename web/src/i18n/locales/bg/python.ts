@@ -20,7 +20,6 @@ export default {
     stop: "Спиране",
     run: "Изпълнение",
     restart: "Рестартиране",
-    preview: "<strong>Предварителна версия.</strong> Python работи в браузъра Ви. <feedback>Кажете ни от какво имате нужда</feedback>",
     waitingBefore: "Изчаква се предишният блок…",
     loadingOnce: "Python се зарежда (30 MB, еднократно)…",
     runningFor: "Изпълнява се… {{seconds}} s",

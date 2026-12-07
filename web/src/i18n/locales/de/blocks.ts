@@ -194,7 +194,6 @@ export default {
     max: "Max",
     wrongBound: "Schreib eine Zahl wie 0 oder 2.5, oder lass das Feld für auto leer.",
     turned: "Min liegt über Max, deshalb sind beide auto.",
-    preview: "<strong>Vorschau.</strong> Diagramme sind eine Skizze dessen, was uns vorschwebt. <feedback>Sag uns, was du brauchst</feedback>.",
     type: "Diagrammtyp",
     title: "Titel",
     xAxis: "X-Achse",

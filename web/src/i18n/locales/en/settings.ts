@@ -12,6 +12,7 @@ export default {
     account: "Account",
     admin: "Admin",
     about: "About",
+    legal: "Imprint & privacy",
   },
   needsConnection: "These settings need a connection. They're back when you are.",
   later: "Later",

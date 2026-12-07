@@ -194,7 +194,6 @@ export default {
     max: "最大",
     wrongBound: "0 や 2.5 のような数値を入力するか、空欄にして自動にしてください。",
     turned: "最小が最大より大きいため、両方とも自動になります。",
-    preview: "<strong>プレビュー版。</strong>グラフは構想中の機能の試作です。<feedback>ご要望をお聞かせください</feedback>。",
     type: "グラフの種類",
     title: "タイトル",
     xAxis: "X 軸",

@@ -17,7 +17,6 @@ export default {
     stop: "Stop",
     run: "Run",
     restart: "Restart",
-    preview: "<strong>Preview.</strong> Python runs in your browser. <feedback>Tell us what you need</feedback>",
     waitingBefore: "Waiting for the block before…",
     loadingOnce: "Loading Python (30 MB, once)…",
     runningFor: "Running… {{seconds}} s",

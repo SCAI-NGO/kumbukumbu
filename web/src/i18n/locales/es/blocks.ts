@@ -200,7 +200,6 @@ export default {
     max: "Máx.",
     wrongBound: "Escribe un número, como 0 o 2.5, o déjalo vacío para auto.",
     turned: "Mín. es mayor que Máx., así que ambos son auto.",
-    preview: "<strong>Versión preliminar.</strong> Los gráficos son un esbozo de lo que tenemos en mente. <feedback>Cuéntanos qué necesitas</feedback>.",
     type: "Tipo de gráfico",
     title: "Título",
     xAxis: "Eje X",

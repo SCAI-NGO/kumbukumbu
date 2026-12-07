@@ -2,7 +2,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Copy, Download, FolderDown, Trash2 } from "lucide-react";
 import { useId, useState, type PointerEvent } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { errorText } from "../../api/error-text";
 import { folderOf, inVault, vaultOf } from "../../api/paths";
 import { putFile } from "../../upload/putFile";
@@ -237,15 +237,6 @@ export default function ChartView({
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto md:flex-row">
       <div className="flex flex-none flex-col gap-3 border-b border-line px-4 py-3 md:w-64 md:border-r md:border-b-0">
-        <p className="rounded-[8px] bg-accent/10 px-2.5 py-1.5 text-xs text-text-body">
-          <Trans
-            i18nKey="blocks.chart.preview"
-            components={{
-              strong: <span className="font-semibold" />,
-              feedback: <a href="https://github.com/SCAI-NGO/kumbukumbu/issues" target="_blank" rel="noreferrer" className="text-accent-text underline underline-offset-[3px]" />,
-            }}
-          />
-        </p>
         <div role="radiogroup" aria-label={t("blocks.chart.type")} className="flex gap-1">
           {CHART_TYPES.map((type) => (
             <button
