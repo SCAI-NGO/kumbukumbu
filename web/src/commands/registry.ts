@@ -124,6 +124,8 @@ export const commands = {
   // Settings › Access with the new-access dialog, this vault pinned (spec §8).
   "vault.agent-access": { label: "Agent access…", icon: Bot, group: "share" },
   "vault.connect-obsidian": { label: "Connect Obsidian…", icon: Link2, group: "share" },
+  "vault.favourite": { label: "Add to favourites", icon: Star, group: "organise" },
+  "vault.unfavourite": { label: "Remove from favourites", icon: Star, group: "organise" },
   "vault.export": { label: "Export as ZIP…", icon: Download, group: "organise" },
   "vault.rename": { label: "Rename vault…", icon: Pencil, group: "organise" },
   "vault.delete": { label: "Delete vault…", icon: TriangleAlert, group: "danger", danger: true },

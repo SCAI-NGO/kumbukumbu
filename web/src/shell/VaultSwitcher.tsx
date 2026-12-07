@@ -2,6 +2,7 @@
 import { ChevronsUpDown, Ellipsis, LayoutList, PenLine, Plus } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
+import { useFavourites } from "../api/favourites";
 import { groupVaults, useShownVaults, type ShownVault, type VaultView } from "../api/notes";
 import Badge from "../calendar/Badge";
 import { useBadge, type Share } from "../calendar/useBadge";
@@ -63,7 +64,7 @@ function Action({ icon, onSelect, children }: { icon: ReactNode; onSelect(): voi
 }
 
 /**
- * The vaults' popout: the user's own first, then those shared with her, each owner's together under the owner's name;
+ * The vaults' popout: her favourites first, then her own, then those shared with her, each owner's together under the owner's name;
  * then a new vault, the overview of all of them, and More vaults… last, always (discreet spec §3.6): whether or not
  * she has a PIN or discreet vaults, so its presence tells nothing. A sheet from the bottom on a phone; from `md` on, a
  * panel below the switcher, wider than a narrow sidebar so that names fit. A modal dialog either way: Escape or a tap
@@ -76,8 +77,12 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
   const toOverview = useToOverview();
   const vaults = useShownVaults();
   const active = useEditor((s) => s.activeVault);
-  const { own, shared } = groupVaults(vaults.data?.filter((v): v is VaultView => !v.fromCopy) ?? []);
-  const kept = vaults.data?.filter((v) => v.fromCopy) ?? [];
+  // Her favourite vaults first, in a group of their own, in the order she added them; not again below.
+  const favourites = useFavourites();
+  const starred = favourites.list.flatMap((f) => (f.kind === "vault" ? (vaults.data?.filter((v) => v.name === f.vault) ?? []) : []));
+  const rest = vaults.data?.filter((v) => !starred.includes(v)) ?? [];
+  const { own, shared } = groupVaults(rest.filter((v): v is VaultView => !v.fromCopy));
+  const kept = rest.filter((v) => v.fromCopy);
   const current = vaults.data?.find((v) => v.name === active);
   // Each vault's share of What's on; a vault the session doesn't show has none in the answer.
   const shares = useBadge().vaults;
@@ -113,10 +118,24 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
         <h2 id={`${id}-title`} className="px-3 pt-2 pb-1 text-[20px] font-bold text-text md:sr-only">
           Vaults
         </h2>
-        <h3 id={`${id}-own`} className={groupTitle}>
-          {kept.length > 0 ? "On this device" : "Your vaults"}
-        </h3>
-        <ul aria-labelledby={`${id}-own`}>{[...own, ...kept].map(entry)}</ul>
+        {starred.length > 0 && (
+          <>
+            <h3 id={`${id}-favourites`} className={groupTitle}>
+              Favourites
+            </h3>
+            <ul aria-labelledby={`${id}-favourites`} className="mb-2 border-b border-line pb-2">
+              {starred.map(entry)}
+            </ul>
+          </>
+        )}
+        {own.length + kept.length > 0 && (
+          <>
+            <h3 id={`${id}-own`} className={groupTitle}>
+              {kept.length > 0 ? "On this device" : "Your vaults"}
+            </h3>
+            <ul aria-labelledby={`${id}-own`}>{[...own, ...kept].map(entry)}</ul>
+          </>
+        )}
         {shared.length > 0 && (
           <>
             <h3 className={`${groupTitle} mt-2 border-t border-line pt-3`}>Shared with me</h3>

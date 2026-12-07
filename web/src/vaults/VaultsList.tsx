@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { Star } from "lucide-react";
 import { useEffect, useId, useReducer, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
+import { useFavourites } from "../api/favourites";
 import { ownerLabel, useVaults, type VaultView } from "../api/notes";
 import { storageText, useAccountStorage } from "../api/storage";
 import { FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
@@ -51,8 +53,8 @@ const newButtonClass = primaryButtonClass.replace("min-h-12 w-full", "min-h-11 f
 
 /**
  * Your vaults (UX package spec §11.4): one view, two doors, the app's overview of all vaults and Settings › Vaults. A
- * table to compare them by notes and size; a click on a row opens the vault's page, its Open the vault itself. Her own
- * vaults first, then those shared with her, each naming its owner. More vaults… asks for the PIN here too, as in the
+ * table to compare them by notes and size; a click on a row opens the vault's page, its Open the vault itself. Her
+ * favourites first, starred, then her own vaults, then those shared with her, each naming its owner. More vaults… asks for the PIN here too, as in the
  * switcher, always there whether or not she has discreet vaults (discreet spec §3.6).
  */
 export default function VaultsList({ level = 2 }: { level?: 1 | 2 }) {
@@ -67,8 +69,12 @@ export default function VaultsList({ level = 2 }: { level?: 1 | 2 }) {
   const offline = useOffline();
   const listed = vaults.data ?? [];
   const deviceOf = useOnDevice(listed);
-  // Her own first, then those shared with her, each kind in the server's order.
-  const ordered = [...listed.filter((v) => v.owner == null), ...listed.filter((v) => v.owner != null)];
+  // Her favourites first, in the order she added them; then her own, then those shared with her, each kind in the
+  // server's order.
+  const favourites = useFavourites();
+  const starred = favourites.list.flatMap((f) => (f.kind === "vault" ? listed.filter((v) => v.name === f.vault) : []));
+  const rest = listed.filter((v) => !starred.includes(v));
+  const ordered = [...starred, ...rest.filter((v) => v.owner == null), ...rest.filter((v) => v.owner != null)];
   const largest = Math.max(1, ...ordered.map((v) => bytesOf(v) ?? 0));
 
   const rows: Row[] = ordered.map((v) => {
@@ -94,6 +100,12 @@ export default function VaultsList({ level = 2 }: { level?: 1 | 2 }) {
         return (
           <span className="flex min-w-0 flex-col">
             <span className="flex min-w-0 items-center gap-2">
+              {starred.includes(r.vault) && (
+                <>
+                  <Star size={14} strokeWidth={1.8} aria-hidden fill="currentColor" className="flex-none text-accent-text" />
+                  <span className="sr-only">Favourite:</span>
+                </>
+              )}
               <span className="truncate text-text">{r.title}</span>
               {r.title === active && <span className="flex-none rounded-full bg-raised px-2 py-0.5 text-[12px] text-text-body">open now</span>}
             </span>

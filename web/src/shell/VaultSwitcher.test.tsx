@@ -151,6 +151,26 @@ describe("VaultSwitcher", () => {
     expect(useEditor.getState().overlay).toBe("none");
   });
 
+  it("puts her favourite vaults first, in a group of their own, and not again below", async () => {
+    useEditor.setState({ activeVault: "Work" });
+    fakeApi({
+      "GET /api/vaults": () => json(200, [own("Work"), own("Gartenarbeit"), shared("garten", '"Alice"', "alice")]),
+      "GET /api/account/favourites": () =>
+        json(200, { favourites: [{ kind: "vault", vault: "garten", added: "2026-12-01T10:00:00Z" }, { kind: "vault", vault: "Work", added: "2026-12-02T10:00:00Z" }], version: "v1" }),
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={createMemoryRouter([{ path: "*", element: <VaultSwitcher onNewVault={vi.fn()} onMoreVaults={vi.fn()} /> }])} />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Switch vault: Work" }));
+    const dialog = popout();
+    await waitFor(() => expect(labels(within(dialog).getByRole("list", { name: "Favourites" }))).toEqual(["garten", "Work"]));
+    expect(labels(within(dialog).getByRole("list", { name: "Your vaults" }))).toEqual(["Gartenarbeit"]);
+    expect(within(dialog).queryByRole("heading", { name: "Shared with me" })).toBeNull();
+  });
+
   it("has All vaults beside it too, one tap to the overview", async () => {
     useEditor.setState({ activeVault: "Work", overlay: "tree" });
     const { router } = renderSwitcher();
