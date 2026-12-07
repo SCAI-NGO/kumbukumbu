@@ -528,6 +528,22 @@ describe("the vault's views above the tree", () => {
     expect(router.state.location.pathname).toBe("/notes/Work/inbox.md");
   });
 
+  it("the app's own folders, Calendar, Board and Templates at the top, are in the accent's text colour", async () => {
+    viewsApi();
+    root.folders.push(folder("/Work/Templates", [], [note("/Work/Templates/Meeting.md")]), folder("/Work/Notes", [folder("/Work/Notes/Calendar")]));
+    await openDrawer();
+    for (const name of ["Calendar", "Board", "Templates"]) expect(folderRow(name)).toHaveClass("text-accent-text");
+    expect(folderRow("Drafts")).not.toHaveClass("text-accent-text");
+    await userEvent.click(folderRow("Notes"));
+    expect(within(drawer()).getAllByRole("button", { name: /^Calendar\d/ })[1]).not.toHaveClass("text-accent-text");
+  });
+
+  it("a Board folder without a board is an ordinary one", async () => {
+    viewsApi(false);
+    await openDrawer();
+    expect(folderRow("Board")).not.toHaveClass("text-accent-text");
+  });
+
   it("offline, they stay, dimmed, with the reason as their title", async () => {
     viewsApi();
     await openDrawer();

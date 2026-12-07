@@ -55,6 +55,7 @@ import VaultSwitcher from "./VaultSwitcher";
 import { forgetLastNote } from "./lastNote";
 import { useKeepOffline } from "../offline/keepOffline";
 import { useVaultMenu, type VaultSheet } from "./vaultMenu";
+import { templatesFolder } from "../note/templates";
 
 const PublishDialog = lazy(() => import("./PublishDialog"));
 
@@ -169,6 +170,8 @@ function FolderMenu({ folder, ...actions }: FolderActions & { folder: TreeFolder
 /**
  * A folder's entry; the selected one (just made, or found by its name) is marked, and the first time it is shown
  * after that, scrolled to and focused: once only, not again each time it is shown anew (its parent opened again).
+ * A `special` one (a folder the app itself uses: the vault's Calendar, Board, Templates) has its icon and name in the
+ * accent's text colour, without the background that marks the selected one.
  */
 function FolderButton({
   folder,
@@ -176,6 +179,7 @@ function FolderButton({
   open,
   selected,
   unpublishable,
+  special = false,
   onToggle,
 }: {
   folder: TreeFolder;
@@ -183,6 +187,7 @@ function FolderButton({
   open: boolean;
   selected: boolean;
   unpublishable: boolean;
+  special?: boolean;
   onToggle(): void;
 }) {
   const { ref, ...truncated } = useTruncated<HTMLSpanElement>(folder.name);
@@ -205,7 +210,8 @@ function FolderButton({
       aria-current={selected ? "true" : undefined}
       onClick={onToggle}
       {...truncated}
-      className={`${rowClass} pl-1.5 font-medium ${selected ? "bg-accent/15 text-accent-text" : "text-text-body"}`}
+      data-special={special || undefined}
+      className={`${rowClass} pl-1.5 font-medium ${selected ? "bg-accent/15 text-accent-text" : special ? "text-accent-text" : "text-text-body"}`}
     >
       {chevron}
       <Folder size={18} strokeWidth={1.8} aria-hidden className="flex-none" />
@@ -698,6 +704,8 @@ export default function TreeDrawer(props: {
     keepOffline,
   };
   const hasBoard = !!(activeVault && tree.data && findFolder(tree.data.root, `/${activeVault}/Board`)?.notes.some((n) => n.name === "Board.md"));
+  // The folders the app itself uses, at the vault's top: they stand out a little from the person's own.
+  const special = new Set(activeVault ? [`/${activeVault}/Calendar`, templatesFolder(activeVault), ...(hasBoard ? [`/${activeVault}/Board`] : [])] : []);
   // The views open in the editor area, as a note does: the drawer closes over them on a phone.
   const openView = (to: string) => {
     if (!docked) setOverlay("none");
@@ -837,6 +845,7 @@ export default function TreeDrawer(props: {
                       open={row.open}
                       selected={row.folder.path === selectedFolder}
                       unpublishable={!!marks?.includes(row.folder.path)}
+                      special={special.has(row.folder.path)}
                       onToggle={() => toggle(row.folder.path)}
                     />
                     <FolderMenu folder={row.folder} {...folderActions} />
