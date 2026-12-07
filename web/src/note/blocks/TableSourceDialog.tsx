@@ -7,10 +7,13 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { api, call, HttpError } from "../../api/client";
 import { errorText } from "../../api/error-text";
-import { fetchSourceBody, useVaultSources } from "../../api/fetchSites";
+import { fetchSourceBody, useVaultFilters, useVaultSources } from "../../api/fetchSites";
 import { primaryButtonClass, secondaryButtonClass } from "../../components/form";
 import { useDialog } from "../../hooks/useDialog";
 import { formatLocale } from "../../i18n/i18n";
+import { useFiltersEnabled } from "../../routes/MayFetch";
+import SourceFilterFields from "./SourceFilterFields";
+import { argsOf, type FilterChoice } from "./sourceFilter";
 import { rowsFromBody } from "./tableSource";
 import type { SourceRef } from "./tableSettings";
 import { allowLink, confirmLink, paramsOf, sourcePath } from "./TableSourceLine";
@@ -46,8 +49,21 @@ export async function fetchRows(t: TFunction, vault: string, ref: SourceRef): Pr
   }
 }
 
-/** A source note's text for a URL: what `curl` needs, and a line on where it came from. */
-export const sourceNote = (url: string) => `---\ntype: source\nurl: ${JSON.stringify(url)}\n---\nA source for tables, made from its URL.\n`;
+/**
+ * A source note's text for a URL: what `curl` needs, the filter it runs with the arguments given (import filters spec
+ * §5.4, U1), and a line on where it came from. JSON is YAML, so names, paths and values go in quoted as they are.
+ */
+export function sourceNote(url: string, filter?: FilterChoice) {
+  const lines = ["---", "type: source", `url: ${JSON.stringify(url)}`];
+  if (filter) {
+    lines.push(`filter: ${JSON.stringify(filter.name)}`);
+    if (Object.keys(filter.args).length > 0) lines.push(`filter_args: ${JSON.stringify(filter.args)}`);
+  }
+  return `${lines.join("\n")}\n---\nA source for tables, made from its URL.\n`;
+}
+
+/** A filter as the list shows it beside a source's host: a built-in's name, a vault filter's file name. */
+const filterLabel = (name: string) => (name.startsWith("/") ? name.slice(name.lastIndexOf("/") + 1).replace(/\.py$/i, "") : name);
 
 /** A name for a note: no slash, no backslash, not a dot alone. */
 const okName = (name: string) => name !== "" && !/[/\\]/.test(name) && name !== "." && name !== "..";
@@ -78,6 +94,10 @@ export default function TableSourceDialog({
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Exclude<Fetched, { rows: string[][] }> | null>(null);
+  const filtersOn = useFiltersEnabled();
+  const filters = useVaultFilters(vault, filtersOn);
+  const [chosen, setChosen] = useState("");
+  const [args, setArgs] = useState<Record<string, string>>({});
 
   const inVault = (path: string) => path.slice(vault.length + 1);
   const all = useMemo(() => {
@@ -108,12 +128,20 @@ export default function TableSourceDialog({
       return setOutcome({ text: t("blocks.sourcePicker.badUrl") });
     }
     if (parsed.protocol !== "https:") return setOutcome({ text: t("blocks.sourcePicker.badUrl") });
+    let filter: FilterChoice | undefined;
+    const picked = filters.data?.find((f) => f.name === chosen);
+    if (picked) {
+      const checked = argsOf(picked.params, args);
+      if ("missing" in checked) return setOutcome({ text: t("blocks.sourcePicker.argMissing", { name: checked.missing }) });
+      if ("notNumber" in checked) return setOutcome({ text: t("blocks.sourcePicker.argNotNumber", { name: checked.notNumber }) });
+      filter = { name: picked.name, args: checked.args };
+    }
     const note = `${SOURCES_FOLDER}/${given}.md`;
     setBusy(true);
     setOutcome(null);
     try {
       // Without a version the write only creates: a 409 is a note of that name.
-      await call(api.PUT("/api/notes/{vault}/{path}", { params: { path: { vault, path: note.slice(1) } }, body: { content: sourceNote(url.trim()) } }));
+      await call(api.PUT("/api/notes/{vault}/{path}", { params: { path: { vault, path: note.slice(1) } }, body: { content: sourceNote(url.trim(), filter) } }));
       void queryClient.invalidateQueries({ queryKey: ["tree", vault] });
       void queryClient.invalidateQueries({ queryKey: ["fetch-sources", vault] });
     } catch (err) {
@@ -167,6 +195,9 @@ export default function TableSourceDialog({
                     >
                       <span className="min-w-0 truncate">{inVault(s.path)}</span>
                       <span className="ml-auto flex-none text-muted">{s.problems.length ? t("blocks.sourcePicker.cantRun") : (s.host ?? "")}</span>
+                      {s.filter && !s.problems.length && (
+                        <span className="flex-none text-muted">{t("blocks.sourcePicker.filtered", { filter: filterLabel(s.filter) })}</span>
+                      )}
                     </button>
                   </li>
                 ))}
@@ -196,6 +227,20 @@ export default function TableSourceDialog({
             />
           </label>
           <p className="text-sm text-muted">{t("blocks.sourcePicker.urlHint", { folder: SOURCES_FOLDER })}</p>
+          {filters.data && (
+            <SourceFilterFields
+              vault={vault}
+              filters={filters.data}
+              chosen={chosen}
+              values={args}
+              field={field}
+              onChoose={(name) => {
+                setChosen(name);
+                setArgs({});
+              }}
+              onValue={(name, value) => setArgs((a) => ({ ...a, [name]: value }))}
+            />
+          )}
           <div>
             <button type="submit" disabled={busy || name.trim() === "" || url.trim() === ""} className={`${primaryButtonClass} w-auto`}>
               {t("blocks.sourcePicker.create")}

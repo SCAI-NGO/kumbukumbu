@@ -23,11 +23,27 @@ const view = (path: string, over: Record<string, unknown> = {}) => ({
 
 let created: { path: string; content: string } | null;
 
-function api(over: Record<string, unknown> = {}) {
+const filters = [
+  {
+    name: "deadband",
+    builtin: true,
+    description: "Keeps a row when its value moved more than a band.",
+    params: [
+      { name: "column", type: "text", required: true, default: null, description: "The column of values", options: [], min: null, max: null },
+      { name: "band", type: "number", required: false, default: "1", description: null, options: [], min: null, max: null },
+    ],
+    problems: [],
+  },
+  { name: "/Work/Filters/broken.py", builtin: false, description: null, params: [], problems: ["No header."] },
+];
+
+function api(over: Record<string, unknown> = {}, { filtersOn = false, filter = null as string | null } = {}) {
   fakeApi({
+    "GET /api/session": () => json(200, { filtersEnabled: filtersOn }),
+    "GET /api/account/filters": () => json(200, filters),
     "GET /api/account/fetch-sources/list": () =>
       json(200, [
-        { path: "/Work/Sources/fx.md", host: "fx.example.com", format: null, problems: [] },
+        { path: "/Work/Sources/fx.md", host: "fx.example.com", format: null, problems: [], filter },
         { path: "/Work/Plans/Sources/rates.md", host: "rates.example.com", format: "json", problems: [] },
       ]),
     "GET /api/account/fetch-sources": (r) => json(200, view(new URL(r.url).searchParams.get("path")!, over)),
@@ -113,6 +129,50 @@ describe("a table from a source in the table editor", () => {
     expect(within(dialog).getByText("This table is updated from /Sources/fx.md.")).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Stop updating from it" }));
     expect(last()).toBe(["<!-- kumbu:table", "formats:", "  Rate: number:2", "-->", "| Day | Rate |", "| --- | --- |", "| 2026-12-01 | 1.5 |"].join("\n"));
+  });
+
+  it("offers a filter for a new source, says what it does and writes it with the values given", async () => {
+    api({}, { filtersOn: true });
+    open("", { fromSource: true });
+    const dialog = await screen.findByRole("dialog", { name: "From a source" });
+    const select = await within(dialog).findByRole("combobox", { name: "Filter" });
+    expect(within(select).getByRole("option", { name: "/Filters/broken.py (can't run)" })).toBeDisabled();
+    await userEvent.selectOptions(select, "deadband");
+    expect(select).toHaveAccessibleDescription("Keeps a row when its value moved more than a band.");
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "column (required)" }), "temp");
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "band" }), "5");
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "Name" }), "Rates");
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "URL" }), "https://rates.example.com/rates.json");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Create and fetch" }));
+    await screen.findByText("Updated: 1 row.");
+    expect(created?.content).toBe(
+      '---\ntype: source\nurl: "https://rates.example.com/rates.json"\nfilter: "deadband"\nfilter_args: {"column":"temp","band":5}\n---\nA source for tables, made from its URL.\n',
+    );
+  });
+
+  it("writes nothing while a filter's required value is missing or a number isn't one", async () => {
+    api({}, { filtersOn: true });
+    open("", { fromSource: true });
+    const dialog = await screen.findByRole("dialog", { name: "From a source" });
+    await userEvent.selectOptions(await within(dialog).findByRole("combobox", { name: "Filter" }), "deadband");
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "Name" }), "Rates");
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "URL" }), "https://rates.example.com/rates.json");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Create and fetch" }));
+    expect(within(dialog).getByText(/Give a value for column\./)).toBeInTheDocument();
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "column (required)" }), "temp");
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "band" }), "five");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Create and fetch" }));
+    expect(within(dialog).getByText(/band takes a number\./)).toBeInTheDocument();
+    expect(created).toBeNull();
+  });
+
+  it("shows a source's filter in the list, and offers none where the server runs no filters", async () => {
+    api({}, { filter: "/Work/Filters/hot.py" });
+    open("", { fromSource: true });
+    const dialog = await screen.findByRole("dialog", { name: "From a source" });
+    const list = await within(dialog).findByRole("list", { name: "Named sources in Work" });
+    expect(within(list).getByText("filter: hot")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("combobox", { name: "Filter" })).not.toBeInTheDocument();
   });
 
   it("offers no source where the server doesn't fetch", () => {
