@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Plus } from "lucide-react";
 import { useId } from "react";
+import { useTranslation } from "react-i18next";
+import { formatLocale } from "../i18n/i18n";
 import type { EntryView, WeekView } from "./api";
-import { dayHeading, dayLabel, partsOf, shortDay } from "./dates";
+import { dayHeading, dayLabel, partsOf, shortDay, weekTitle } from "./dates";
 import { dayLevelOf, dayShade, dayWord } from "./dayLevels";
 import EntryItem, { type EntryActions } from "./EntryItem";
 import { useDays } from "./preferences";
@@ -10,7 +12,7 @@ import { useDays } from "./preferences";
 /** The days an entry over more than one day covers: "Tue 3 – Sat 14", a week entry as "Week 47". */
 export function rangeOf(entry: EntryView): string {
   const week = /^\d{4}-W(\d{2})$/.exec(entry.when);
-  if (week && !entry.until) return `Week ${Number(week[1])}`;
+  if (week && !entry.until) return weekTitle(Number(week[1]));
   const months = partsOf(entry.firstDay).month !== partsOf(entry.lastDay).month;
   return `${shortDay(entry.firstDay, months)} – ${shortDay(entry.lastDay, months)}`;
 }
@@ -20,11 +22,12 @@ export function rangeOf(entry: EntryView): string {
  * own count, left out when there are none.
  */
 export function AlsoOngoing({ entries, actions }: { entries: EntryView[]; actions?: EntryActions }) {
+  const { t } = useTranslation();
   if (entries.length === 0) return null;
   return (
     <details>
       <summary className="flex min-h-12 cursor-pointer items-center rounded-[10px] px-1 text-sm text-text-body focus-visible:outline-2 focus-visible:outline-accent">
-        Also ongoing ({entries.length})
+        {t("calendar.weekList.alsoOngoing", { n: entries.length.toLocaleString(formatLocale()) })}
       </summary>
       <ul className="flex flex-col gap-1">
         {entries.map((e) => (
@@ -45,12 +48,13 @@ export const emptyWeek = (week: WeekView) => week.spanning.length === 0 && week.
  */
 export default function WeekList(props: { week: WeekView; today: string; actions?: EntryActions; onAdd?: (day: string) => void }) {
   const { week, today, actions, onAdd } = props;
+  const { t } = useTranslation();
   const id = useId();
   const days = useDays();
   return (
-    <section aria-label={`Week ${week.week}`} className="flex flex-col gap-3">
+    <section aria-label={weekTitle(week.week)} className="flex flex-col gap-3">
       {week.spanning.length > 0 && (
-        <ul aria-label="More than a day" className="flex flex-col gap-1">
+        <ul aria-label={t("calendar.moreThanADay")} className="flex flex-col gap-1">
           {week.spanning.map((e) => (
             <EntryItem key={e.path} entry={e} actions={actions} range={rangeOf(e)} />
           ))}
@@ -79,7 +83,7 @@ export default function WeekList(props: { week: WeekView; today: string; actions
                 {onAdd && (
                   <button
                     type="button"
-                    aria-label={`Add something on ${heading}`}
+                    aria-label={t("calendar.addOn", { day: heading })}
                     onClick={() => onAdd(d.day)}
                     className="flex size-12 flex-none items-center justify-center rounded-[10px] text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
                   >
@@ -87,7 +91,7 @@ export default function WeekList(props: { week: WeekView; today: string; actions
                   </button>
                 )}
               </div>
-              {dayWord[level] && <span className="sr-only">{dayWord[level]}</span>}
+              {dayWord(level) && <span className="sr-only">{dayWord(level)}</span>}
               <ul aria-label={heading} className="flex flex-col gap-1">
                 {d.entries.map((e) => (
                   <EntryItem key={e.path} entry={e} actions={actions} />

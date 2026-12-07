@@ -2,6 +2,7 @@
 import { ArrowLeft, Check, Download, Folder, FolderInput, Image as ImageIcon, ListChecks, Trash2, Upload, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { lazy, memo, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
@@ -13,6 +14,7 @@ import ConfirmTyped from "../components/ConfirmTyped";
 import { FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { sizeText } from "../components/Sheet";
 import { topDialog, useDialog } from "../hooks/useDialog";
+import { formatLocale, i18n } from "../i18n/i18n";
 import MoveDialog from "../shell/MoveDialog";
 import DeleteFileDialog from "./DeleteFileDialog";
 import { downloadFile, downloadZip, maxZipFiles, preferencesQuery, zipFrameError } from "./downloadFiles";
@@ -24,11 +26,7 @@ const UploadSheet = lazy(() => import("../upload/UploadSheet"));
 
 export type GalleryOrder = "date" | "folder" | "name";
 
-const orders: { id: GalleryOrder; label: string }[] = [
-  { id: "date", label: "Date" },
-  { id: "folder", label: "Folder" },
-  { id: "name", label: "Name" },
-];
+const orders: GalleryOrder[] = ["date", "folder", "name"];
 
 const orderKey = "kumbu.galleryOrder";
 
@@ -36,7 +34,7 @@ const orderKey = "kumbu.galleryOrder";
 function storedOrder(): GalleryOrder {
   try {
     const stored = localStorage.getItem(orderKey);
-    return orders.some((o) => o.id === stored) ? (stored as GalleryOrder) : "date";
+    return orders.some((o) => o === stored) ? (stored as GalleryOrder) : "date";
   } catch {
     return "date";
   }
@@ -79,10 +77,10 @@ export interface GalleryGroup {
 const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 
 function dayLabel(d: Date, now: Date) {
-  if (dayKey(d) === dayKey(now)) return "Today";
+  if (dayKey(d) === dayKey(now)) return i18n.t("attachments.gallery.today");
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-  if (dayKey(d) === dayKey(yesterday)) return "Yesterday";
-  return d.toLocaleDateString("en-GB", { dateStyle: "medium" });
+  if (dayKey(d) === dayKey(yesterday)) return i18n.t("attachments.gallery.yesterday");
+  return d.toLocaleDateString(formatLocale(), { dateStyle: "medium" });
 }
 
 /** `/Work/Projects/Teaser` → `/Projects/Teaser`, the vault's top level as `/`. */
@@ -104,7 +102,7 @@ export function arrange(files: GalleryFile[], order: GalleryOrder, now = new Dat
   const time = (f: GalleryFile) => (f.writtenAt ? Date.parse(f.writtenAt) : 0);
   const groups: GalleryGroup[] = [];
   for (const file of [...files].sort((a, b) => time(b) - time(a) || byName(a, b))) {
-    const label = file.writtenAt ? dayLabel(new Date(file.writtenAt), now) : "Earlier";
+    const label = file.writtenAt ? dayLabel(new Date(file.writtenAt), now) : i18n.t("attachments.gallery.earlier");
     if (groups.at(-1)?.label === label) groups.at(-1)!.files.push(file);
     else groups.push({ label, files: [file] });
   }
@@ -117,6 +115,10 @@ export function arrange(files: GalleryFile[], order: GalleryOrder, now = new Dat
  * press (or "Select", or Ctrl-click) selects, and a bar offers download, move and delete for what is selected.
  */
 export default function GalleryPage() {
+  const {
+    t,
+    i18n: { language },
+  } = useTranslation();
   const { vault = "" } = useParams();
   const navigate = useNavigate();
   const tree = useTree(vault);
@@ -134,7 +136,8 @@ export default function GalleryPage() {
   const queryClient = useQueryClient();
 
   const files = useMemo(() => (tree.data ? filesOf(tree.data.root) : []), [tree.data]);
-  const groups = useMemo(() => arrange(files, order), [files, order]);
+  // The day sections are named in the interface's language: named again when it changes.
+  const groups = useMemo(() => arrange(files, order), [files, order, language]);
   const paths = useMemo(() => groups.flatMap((g) => g.files.map((f) => f.path)), [groups]);
   const byPath = useMemo(() => new Map(files.map((f) => [f.path, f])), [files]);
   const chosen = selected.flatMap((p) => byPath.get(p) ?? []);
@@ -201,49 +204,49 @@ export default function GalleryPage() {
   return (
     <div className="relative flex h-dvh flex-col bg-bg">
       <header className="flex flex-none items-center gap-1 border-b border-line px-2 py-1.5 lg:px-3">
-        <Link to="/" aria-label="Back to the notes" className={iconButtonClass}>
+        <Link to="/" aria-label={t("attachments.gallery.backToNotes")} className={iconButtonClass}>
           <ArrowLeft size={20} aria-hidden />
         </Link>
-        <h1 className="min-w-0 flex-1 truncate px-2 text-[1.25rem] font-bold text-text">Gallery · {vault}</h1>
+        <h1 className="min-w-0 flex-1 truncate px-2 text-[1.25rem] font-bold text-text">{t("attachments.gallery.title", { vault })}</h1>
         {files.length > 0 && (
           <button type="button" aria-pressed={selecting} onClick={() => (selecting ? clear() : selection.start())} className={`${iconButtonClass} gap-1.5 px-3 text-sm`}>
             <ListChecks size={18} aria-hidden />
-            {selecting ? "Done" : "Select"}
+            {selecting ? t("common.done") : t("attachments.gallery.select")}
           </button>
         )}
         {writes && (
-          <button type="button" aria-label="Upload" onClick={upload} className={iconButtonClass}>
+          <button type="button" aria-label={t("attachments.gallery.upload")} onClick={upload} className={iconButtonClass}>
             <Upload size={20} aria-hidden />
           </button>
         )}
       </header>
 
-      <div role="radiogroup" aria-label="Order" className="mx-3 mt-2.5 mb-1 flex flex-none rounded-[9px] border border-line bg-surface p-0.5 sm:max-w-sm">
+      <div role="radiogroup" aria-label={t("attachments.gallery.order")} className="mx-3 mt-2.5 mb-1 flex flex-none rounded-[9px] border border-line bg-surface p-0.5 sm:max-w-sm">
         {orders.map((o) => (
           <label
-            key={o.id}
+            key={o}
             className={`flex min-h-9 flex-1 cursor-pointer items-center justify-center rounded-[7px] text-[0.8125rem] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${
-              order === o.id ? "bg-accent font-semibold text-on-accent" : "text-text-body"
+              order === o ? "bg-accent font-semibold text-on-accent" : "text-text-body"
             }`}
           >
-            <input type="radio" name="gallery-order" value={o.id} checked={order === o.id} onChange={() => choose(o.id)} className="sr-only" />
-            {o.label}
+            <input type="radio" name="gallery-order" value={o} checked={order === o} onChange={() => choose(o)} className="sr-only" />
+            {t(`attachments.gallery.${o}`)}
           </label>
         ))}
       </div>
 
       <div ref={setScroller} data-testid="gallery" className={`min-h-0 flex-1 overflow-y-auto px-3 pt-1 ${selecting ? "pb-28" : "pb-6"}`}>
-        {tree.isPending && <p className="py-3 text-sm text-muted">Loading …</p>}
+        {tree.isPending && <p className="py-3 text-sm text-muted">{t("attachments.loading")}</p>}
         {tree.isError && <p className="py-3 text-text">{errorText(tree.error)}</p>}
         {tree.data && files.length === 0 && (
           <div className="mx-auto flex max-w-sm flex-col items-center gap-3 py-16 text-center">
             <ImageIcon size={36} aria-hidden className="text-dim" />
-            <p className="text-lg font-bold text-text">No images or PDFs in {vault} yet.</p>
+            <p className="text-lg font-bold text-text">{t("attachments.gallery.empty", { vault })}</p>
             {writes && (
               <>
-                <p className="text-text-body">Upload screenshots, photos or PDFs, and they show here.</p>
+                <p className="text-text-body">{t("attachments.gallery.emptyHint")}</p>
                 <button type="button" onClick={upload} className={primaryButtonClass}>
-                  Upload files
+                  {t("attachments.gallery.uploadFiles")}
                 </button>
               </>
             )}
@@ -275,25 +278,25 @@ export default function GalleryPage() {
 
       {selecting && (
         <section
-          aria-label="Selection"
+          aria-label={t("attachments.gallery.selection")}
           className="absolute inset-x-0 bottom-0 z-20 flex flex-col gap-1.5 border-t border-line bg-surface px-3 pt-2 pb-[max(10px,env(safe-area-inset-bottom))]"
         >
           {problem && <FormError>{problem}</FormError>}
-          {chosen.length > maxZipFiles && <p className="text-sm text-muted">A download takes at most {maxZipFiles} files at once.</p>}
+          {chosen.length > maxZipFiles && <p className="text-sm text-muted">{t("attachments.gallery.atMost", { max: maxZipFiles })}</p>}
           <div className="flex items-center gap-1.5">
-            <button type="button" aria-label="Clear selection" onClick={clear} className={iconButtonClass}>
+            <button type="button" aria-label={t("attachments.gallery.clear")} onClick={clear} className={iconButtonClass}>
               <X size={20} aria-hidden />
             </button>
-            <p className="min-w-0 flex-1 truncate text-sm text-text">{chosen.length === 0 ? "Tap files to select them" : `${chosen.length} selected · ${sizeText(total)}`}</p>
-            <BarButton label="Download" disabled={asking || chosen.length === 0 || chosen.length > maxZipFiles} onClick={() => void download()}>
+            <p className="min-w-0 flex-1 truncate text-sm text-text">{chosen.length === 0 ? t("attachments.gallery.tapToSelect") : t("attachments.gallery.selected", { n: chosen.length.toLocaleString(formatLocale()), size: sizeText(total) })}</p>
+            <BarButton label={t("attachments.download")} disabled={asking || chosen.length === 0 || chosen.length > maxZipFiles} onClick={() => void download()}>
               <Download size={20} aria-hidden />
             </BarButton>
             {writes && (
               <>
-                <BarButton label="Move" disabled={chosen.length === 0} onClick={() => setDialog({ kind: "move", files: chosen })}>
+                <BarButton label={t("attachments.move")} disabled={chosen.length === 0} onClick={() => setDialog({ kind: "move", files: chosen })}>
                   <FolderInput size={20} aria-hidden />
                 </BarButton>
-                <BarButton label="Delete" disabled={chosen.length === 0 || !versioned} onClick={() => setDialog({ kind: "delete", files: chosen })}>
+                <BarButton label={t("common.delete")} disabled={chosen.length === 0 || !versioned} onClick={() => setDialog({ kind: "delete", files: chosen })}>
                   <Trash2 size={20} aria-hidden />
                 </BarButton>
               </>
@@ -442,10 +445,11 @@ const zipFrame = "kumbu-zip";
  * emptied again.
  */
 function ZipFrame({ onError }: { onError(message: string): void }) {
+  const { t } = useTranslation();
   return (
     <iframe
       name={zipFrame}
-      title="Downloads"
+      title={t("attachments.gallery.downloads")}
       hidden
       tabIndex={-1}
       onLoad={(e) => {
@@ -464,18 +468,17 @@ type ZipReason = "setting" | "window";
 
 /** Several files as one ZIP after the password (unless the user turned that off in Settings). */
 function ZipDialog({ vault, paths, reason, onClose }: { vault: string; paths: string[]; reason: ZipReason; onClose(): void }) {
+  const { t } = useTranslation();
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
     <ConfirmTyped
-      title={`Download ${paths.length} files?`}
+      title={t("attachments.gallery.zipTitle", { n: paths.length.toLocaleString(formatLocale()) })}
       text={
-        reason === "window"
-          ? "They come as one ZIP. It's a while since you last gave your password on this device, so it confirms the download."
-          : "They come as one ZIP. Your password confirms it; Settings can turn this question off."
+        reason === "window" ? t("attachments.gallery.zipWindow") : t("attachments.gallery.zipSetting")
       }
-      action="Download"
+      action={t("attachments.download")}
       pending={pending}
       error={error}
       password={password}
@@ -502,6 +505,7 @@ function ZipDialog({ vault, paths, reason, onClose }: { vault: string; paths: st
  * changed meanwhile stays, and says so). A refusal on the way stops there; what went is out of the selection.
  */
 function DeleteFilesDialog({ files, onDeleted, onClose }: { files: GalleryFile[]; onDeleted(): void; onClose(): void }) {
+  const { t } = useTranslation();
   const id = useId();
   const [pending, setPending] = useState(false);
   // Not closed while files are going: what went and what didn't would be lost.
@@ -522,7 +526,11 @@ function DeleteFilesDialog({ files, onDeleted, onClose }: { files: GalleryFile[]
       }
       onDeleted();
     } catch (e) {
-      setProblem(`${gone > 0 ? `${gone} of ${list.length} went to the trash. ` : ""}${titleOf(list[gone].path)}: ${errorText(e)}`);
+      setProblem(
+        gone > 0
+          ? t("attachments.gallery.failedAfter", { gone, total: list.length, name: titleOf(list[gone].path), error: errorText(e) })
+          : t("attachments.gallery.failed", { name: titleOf(list[gone].path), error: errorText(e) }),
+      );
       setList(list.slice(gone));
     } finally {
       setPending(false);
@@ -533,16 +541,16 @@ function DeleteFilesDialog({ files, onDeleted, onClose }: { files: GalleryFile[]
     <div className="absolute inset-0 z-30 flex items-end justify-center bg-black/55 p-3 sm:items-center">
       <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} className="k-sheet flex w-full max-w-md flex-col gap-3 rounded-[16px] border border-line bg-surface p-[1.125rem]">
         <h2 id={`${id}-title`} className="text-[1.25rem] font-bold text-text">
-          Delete {list.length === 1 ? titleOf(list[0].path) : `${list.length} files`}?
+          {list.length === 1 ? t("attachments.deleteName", { name: titleOf(list[0].path) }) : t("attachments.gallery.deleteMany", { n: list.length.toLocaleString(formatLocale()) })}
         </h2>
-        <p className="text-text-body">They go to the vault's trash. Links to them in notes lead nowhere until they are restored.</p>
+        <p className="text-text-body">{t("attachments.gallery.deleteText")}</p>
         {problem && <FormError>{problem}</FormError>}
         <div className="mt-1 flex gap-2.5">
           <button type="button" data-autofocus disabled={pending} onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button type="button" disabled={pending} onClick={() => void confirm()} className={`${primaryButtonClass} flex-1`}>
-            Delete
+            {t("common.delete")}
           </button>
         </div>
       </div>
