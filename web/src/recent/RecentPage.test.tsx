@@ -28,6 +28,9 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
+// From noon on, so that ten minutes and three hours ago fall on the same day whenever the tests run: near midnight
+// they fell under Today and Yesterday, and the rows came in another order.
+vi.useFakeTimers({ toFake: ["Date"], now: new Date(new Date().setHours(12, 0, 0, 0)), shouldAdvanceTime: true });
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
 /** A row as the server answers it, for a path from the root (`/Work/Pump/Certificate.md`). */

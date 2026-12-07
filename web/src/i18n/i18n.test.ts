@@ -64,6 +64,7 @@ describe("browserLanguage", () => {
   it("falls back to English", () => {
     expect(browserLanguage(["it", "pt-BR"])).toBe("en");
     expect(browserLanguage([])).toBe("en");
+    expect(browserLanguage([undefined])).toBe("en");
   });
 });
 

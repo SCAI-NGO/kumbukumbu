@@ -50,8 +50,10 @@ export function storedLanguage(): LanguageChoice {
 }
 
 /** The first of the browser's languages that the interface speaks, by its main tag (de-AT is German); else English. */
-export function browserLanguage(languageList: readonly string[] = navigator.languages ?? [navigator.language]): Language {
+export function browserLanguage(languageList: readonly (string | undefined)[] = navigator.languages?.length ? navigator.languages : [navigator.language]): Language {
   for (const tag of languageList) {
+    // A browser (or a test's stand-in) may say none.
+    if (typeof tag !== "string") continue;
     const main = tag.toLowerCase().split("-")[0];
     if (isLanguage(main)) return main;
   }
