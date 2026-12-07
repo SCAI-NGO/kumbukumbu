@@ -143,22 +143,7 @@ export default function Fetching() {
   };
 
   return (
-    <Section
-      title={t("settings.fetching.title")}
-      aside={
-        <>
-          <span className="rounded-full bg-raised px-2.5 py-0.5 text-[0.75rem] font-medium text-text-body">{t("settings.fetching.preview")}</span>
-          <a
-            href="https://github.com/SCAI-NGO/kumbukumbu/issues"
-            target="_blank"
-            rel="noreferrer"
-            className="ml-auto text-sm text-accent-text underline underline-offset-[3px]"
-          >
-            {t("settings.fetching.tellUs")}
-          </a>
-        </>
-      }
-    >
+    <Section title={t("settings.fetching.title")}>
       <p className="text-text-body">
         <Trans i18nKey="settings.fetching.intro" components={{ log: <Link to={myFetchesUrl} className="text-accent underline" /> }} />
       </p>
