@@ -2,13 +2,33 @@
 // The variables of a note's Python (Python session tools spec §4): name, type, shape and size, a frame's first rows on
 // click. Asked of the session when it is idle, again after each run; gone with Restart, as the session's variables are.
 import { X } from "lucide-react";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { storageText } from "../api/storage";
 import { formatLocale } from "../i18n/i18n";
 import { useNoteSession, useSessionChanges } from "./PythonBar";
 import { Table } from "./PythonOutput";
 import type { Head, PythonSession, Variable } from "./session";
+
+// The notes whose panel is open, by path: the note's bar, its menu and the palette open and close the same one.
+const opened = new Set<string>();
+const listeners = new Set<() => void>();
+
+/** Opens the note's variables panel, or closes it. */
+export function toggleVariables(path: string) {
+  if (!opened.delete(path)) opened.add(path);
+  for (const l of [...listeners]) l();
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+
+/** Whether the note's variables panel is open. */
+export function useVariablesOpen(path: string | null): boolean {
+  return useSyncExternalStore(subscribe, () => path !== null && opened.has(path));
+}
 
 /** The note's variables under its bar, for as long as it is open. */
 export default function VariablesPanel({ path, onClose }: { path: string; onClose(): void }) {

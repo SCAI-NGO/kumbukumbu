@@ -17,6 +17,7 @@ export default {
     history: "Verlauf der Notiz…",
     blame: "Wer schrieb was",
     "run-python": "Alle Python-Blöcke ausführen",
+    "python-variables": "Python-Variablen",
     present: "Präsentation starten…",
     print: "Drucken oder als PDF speichern…",
     "copy-wiki-link": "Wiki-Link kopieren",

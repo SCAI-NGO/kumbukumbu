@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, renderHook, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PythonSession, Variable } from "./session";
-import { Variables } from "./VariablesPanel";
+import { toggleVariables, Variables, useVariablesOpen } from "./VariablesPanel";
 
 afterEach(cleanup);
 
@@ -69,5 +69,16 @@ describe("the variables panel", () => {
     expect(await screen.findByText("No variables yet.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Close variables" }));
     expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
+describe("whether a note's variables panel is open", () => {
+  it("is shared by the note bar, the menu and the palette, per note", () => {
+    const { result } = renderHook(() => [useVariablesOpen("/Work/a.md"), useVariablesOpen("/Work/b.md")]);
+    expect(result.current).toEqual([false, false]);
+    act(() => toggleVariables("/Work/a.md"));
+    expect(result.current).toEqual([true, false]);
+    act(() => toggleVariables("/Work/a.md"));
+    expect(result.current).toEqual([false, false]);
   });
 });
