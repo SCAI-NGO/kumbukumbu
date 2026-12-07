@@ -27,16 +27,22 @@ const byTime = (key: keyof Timed, newest: boolean) => (a: Timed, b: Timed) => {
  * The tree in the order chosen. By last change a folder is as new as the newest write anywhere below it (the server's
  * `writtenAt` of the folder), by creation as old as the oldest file below it (its `createdAt`); an empty one without a
  * marker has no time and goes last; ties keep the name's order (a stable sort of the server's). The folders of a level
- * stay above its files: `rows` puts them first in any order.
+ * stay above its files: `rows` puts them first in any order. The `pinned` folders, the ones the app itself uses, come
+ * first of their level in every order, in the order given, so they are always found in the same place.
  */
-export function orderTree(root: TreeFolder, order: TreeOrder): TreeFolder {
-  if (order === "name") return root;
+export function orderTree(root: TreeFolder, order: TreeOrder, pinned: readonly string[] = []): TreeFolder {
   const compare =
-    order === "name-desc" ? null : byTime(order.startsWith("created") ? "createdAt" : "writtenAt", !order.endsWith("-asc"));
+    order === "name" ? null : order === "name-desc" ? "reverse" : byTime(order.startsWith("created") ? "createdAt" : "writtenAt", !order.endsWith("-asc"));
+  if (!compare && !pinned.length) return root;
+  const arrange = <T extends Timed>(items: T[]) => (compare === "reverse" ? [...items].reverse() : compare ? [...items].sort(compare) : items);
+  const rank = (f: TreeFolder) => {
+    const i = pinned.indexOf(f.path);
+    return i < 0 ? pinned.length : i;
+  };
   const sorted = (folder: TreeFolder): TreeFolder => ({
     ...folder,
-    folders: compare ? folder.folders.map(sorted).sort(compare) : folder.folders.map(sorted).reverse(),
-    notes: compare ? [...folder.notes].sort(compare) : [...folder.notes].reverse(),
+    folders: arrange(folder.folders.map(sorted)).sort((a, b) => rank(a) - rank(b)),
+    notes: arrange(folder.notes),
   });
   return sorted(root);
 }
