@@ -118,6 +118,10 @@ Records are public. A security decision says what we do and why, never which con
 | [0101](0101-a-published-copy-may-follow-its-notes.md) | A published copy may follow its notes | Accepted |
 | [0102](0102-a-written-note-settles-before-it-is-embedded.md) | A written note settles before it is embedded | Accepted |
 | [0103](0103-a-copy-into-another-vault-stands-on-its-own.md) | A copy or move into another vault stands on its own there | Accepted |
+| [0110](0110-a-column-header-names-its-unit-in-square-brackets.md) | A column header names its unit in square brackets | Accepted |
+| [0111](0111-limit-lines-and-events-are-chart-keys.md) | Limit lines and events are keys of a chart's section | Accepted |
+| [0112](0112-a-chart-draws-a-csv-file-thinned-with-lttb.md) | A chart draws a CSV file, thinned with LTTB | Accepted |
+| [0113](0113-dataframes-become-tables-and-live-charts.md) | DataFrames become tables and live charts of the note | Accepted |
 | [0128](0128-a-published-link-may-expire-and-ask-for-a-password.md) | A published link may expire and ask for a reader password | Accepted |
 | [0129](0129-history-since-last-keeps-a-cursor-per-credential.md) | `history --since last` keeps a cursor per credential | Accepted |
 | [0130](0130-oauth-clients-may-sign-in-with-private-key-jwt.md) | OAuth clients by metadata document may sign in with private_key_jwt | Accepted |

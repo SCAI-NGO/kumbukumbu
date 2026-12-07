@@ -9,7 +9,7 @@ import { isMac } from "../../palette/usePaletteShortcut";
 import { isKey } from "../../shortcuts/keys";
 import type { BlockEditorProps } from "./BlockOverlay";
 import { isRawValue, parseFormat, type Format } from "./columnFormats";
-import { chartBlock, embedTarget, newBlockId } from "./chartBlock";
+import { chartBlock, embedTarget, eventRowsOf, newBlockId } from "./chartBlock";
 import ChartView, { download } from "./ChartView";
 import CsvImport from "./CsvImport";
 import TableSourceDialog, { fetchRows } from "./TableSourceDialog";
@@ -472,7 +472,7 @@ export default function TableEditor({ text, name, path, note, start, fromSource,
           </>
         )}
       </div>
-      {view === "chart" && <ChartView table={table} name={name} path={path} onChange={(next) => commit(next)} copyBlock={path ? copyBlock : undefined} />}
+      {view === "chart" && <ChartView table={table} name={name} path={path} onChange={(next) => commit(next)} copyBlock={path ? copyBlock : undefined} eventRows={eventRowsOf(note ?? "", (table.chart ?? null)?.eventsFrom)} />}
       <div hidden={view !== "table"} className="min-h-0 flex-1 overflow-auto px-4 py-3">
         <div ref={grid} className="group/grid relative inline-grid min-w-max gap-px border border-line bg-line" style={{ gridTemplateColumns: `auto repeat(${columns}, auto)` }}>
           <div className="bg-surface-2" />
