@@ -157,6 +157,8 @@ export default {
     split: "Vista dividida",
     swap: "Intercambiar paneles",
     closePane: "Cerrar este panel",
+    handoffOpen: "Pasada al agente: en espera",
+    handoffDone: "El agente ha terminado con ella",
   },
   pane: {
     left: "Panel izquierdo",

@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+export default {
+  title: "エージェントに渡す",
+  titleOpen: "エージェントに渡しました",
+  titleDone: "エージェントが完了",
+  task: "エージェントに何をしてもらいますか？",
+  hint: "渡したものを処理するよう頼むと、エージェントはこのノートとそのタスクを見つけます。",
+  readOnly: "このノートは閲覧できますが、渡すことはできません。",
+  withdraw: "取り下げる",
+  clear: "消去",
+  hand: "エージェントに渡す",
+  save: "タスクを保存",
+  again: "もう一度渡す",
+  askedBy: "{{who}}が{{when}}エージェントに渡しました。",
+  askedByYou: "{{when}}エージェントに渡しました。",
+  askedByUnknown: "Kumbu²が誰が何を書いたかを記録する前に渡されました。",
+  waiting: "エージェントを待っています。",
+  doneBy: "{{who}}が{{day}}に完了にしました。",
+  doneByYou: "{{day}}に完了にしました。",
+  done: "{{day}}に完了。",
+  voiceSuggestion: "この口述の書き起こしを整えてください：句読点、段落、見出し。言い回しはそのままに。",
+};

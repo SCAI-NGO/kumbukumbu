@@ -149,6 +149,8 @@ export default {
     split: "Geteilte Ansicht",
     swap: "Bereiche tauschen",
     closePane: "Diesen Bereich schließen",
+    handoffOpen: "An den Agenten übergeben: wartet",
+    handoffDone: "Der Agent ist damit fertig",
   },
   pane: {
     left: "Linker Bereich",

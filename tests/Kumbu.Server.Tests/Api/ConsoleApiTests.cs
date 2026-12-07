@@ -267,6 +267,21 @@ public sealed class ConsoleApiTests(KumbuAppFactory app)
     }
 
     [Theory]
+    [InlineData("handoff done /Work/plan.md")]
+    [InlineData("handoff done /Work/plan.md --reply tidied")]
+    [InlineData("ls /Work | handoff done /Work/plan.md")]
+    public async Task The_console_refuses_marking_a_handoff_done(string line)
+    {
+        var user = await WorkAsync();
+
+        var view = await ConsoleAsync(user, line);
+
+        Assert.True(IsError(view));
+        Assert.Equal("handoff done: not in this console, which only reads", Text(view));
+        Assert.Equal("No hand-offs waiting.", Text(await ConsoleAsync(user, "handoff ls")));
+    }
+
+    [Theory]
     [InlineData("calendar close /Work/plan.md", "calendar close")]
     [InlineData("calendar set /Work/plan.md --when 2026-11-20", "calendar set")]
     [InlineData("ls /Work | calendar unset /Work/plan.md", "calendar unset")]

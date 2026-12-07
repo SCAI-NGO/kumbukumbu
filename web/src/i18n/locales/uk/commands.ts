@@ -32,6 +32,7 @@ export default {
     "make-appointment": "Лише зустріч",
     "remove-date": "Прибрати з календаря",
     "add-property": "Додати властивість…",
+    handoff: "Передати агенту…",
     publish: "Опублікувати…",
   },
   file: {

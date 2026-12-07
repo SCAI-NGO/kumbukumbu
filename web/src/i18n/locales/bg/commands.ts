@@ -32,6 +32,7 @@ export default {
     "make-appointment": "Само среща",
     "remove-date": "Премахване от календара",
     "add-property": "Добавяне на свойство…",
+    handoff: "Предаване на агента…",
     publish: "Публикуване…",
   },
   file: {

@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+export default {
+  title: "Hand to agent",
+  titleOpen: "Handed to agent",
+  titleDone: "Done by the agent",
+  task: "What should the agent do?",
+  hint: "Your agent finds this note with its task when you ask it to work through your hand-offs.",
+  readOnly: "You can read this note but not hand it off.",
+  withdraw: "Withdraw",
+  clear: "Clear",
+  hand: "Hand to agent",
+  save: "Save task",
+  again: "Hand off again",
+  askedBy: "{{who}} handed it to the agent {{when}}.",
+  askedByYou: "You handed it to the agent {{when}}.",
+  askedByUnknown: "It was handed to the agent before Kumbu² kept who wrote what.",
+  waiting: "Waiting for the agent.",
+  doneBy: "{{who}} marked it done on {{day}}.",
+  doneByYou: "You marked it done on {{day}}.",
+  done: "Marked done on {{day}}.",
+  voiceSuggestion: "Clean up this dictated transcript: punctuation, paragraphs and headings; keep my wording.",
+};

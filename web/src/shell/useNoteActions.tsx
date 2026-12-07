@@ -23,6 +23,7 @@ import { useNotKeptHere } from "../offline/writing";
 import { staleNotes } from "../palette/rows";
 import { previewSide, useEditor } from "../state/editor";
 import { printNote } from "../print/printing";
+import { handoffable, openHandoff } from "../handoff/store";
 import { runAll, useRunAll } from "../python/runAll";
 import { useMarking } from "./ConfirmMark";
 import { copyItems, noteNames } from "./copyItems";
@@ -218,6 +219,8 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
                 : [
                     ...(flaggable(path) ? [flagItem(flag, (chosen) => shell.onFlag(path, chosen), () => shell.onFlag(path))] : []),
                     ...calendarItems(path, dated, shell.onDate, removeDate, switchTask),
+                    // The hand-off is written by the server, as the calendar's keys are.
+                    ...(handoffable(path) ? [entry("note.handoff", () => openHandoff(path), { needsConnection: true })] : []),
                   ]),
               ...(boxless && mode === "read" && !preview ? [entry("note.add-property", () => useEditor.getState().setNoteTool("addProperty"))] : []),
             ])
