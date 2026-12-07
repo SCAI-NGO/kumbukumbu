@@ -131,6 +131,7 @@ builder.Services.AddSingleton<Kumbu.Server.Curl.SourceConfirmations>();
 if (builder.Configuration.GetValue("Kumbu:Curl:Enabled", false)) Kumbu.Server.Curl.FetcherServices.AddFetcher(builder.Services);
 builder.Services.AddSingleton<CalendarSettings>();
 builder.Services.AddSingleton<Favourites>();
+builder.Services.AddSingleton<VaultIcons>();
 builder.Services.AddSingleton<MirrorSlots>();
 // The server's zone for a caller without one of her own; tests replace it.
 builder.Services.AddSingleton(ServerZone.Instance);
@@ -396,6 +397,7 @@ app.MapEmbeddingsKeyApi();
 app.MapFetchSitesApi();
 app.MapFetchLogApi();
 app.MapFavouritesApi();
+app.MapVaultIconsApi();
 app.MapMirrorSlotsApi();
 app.MapFlagApi();
 app.MapSimilarApi();
