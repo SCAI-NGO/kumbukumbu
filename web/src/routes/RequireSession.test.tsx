@@ -11,6 +11,7 @@ import { useSession } from "../state/session";
 import { fakeApi, json, renderApp, user } from "../test/app";
 
 const unreachable = "The server can't be reached right now. Try again in a moment.";
+const fault = "Something went wrong on the server. Try again in a moment.";
 
 afterEach(() => {
   cleanup();
@@ -75,7 +76,7 @@ describe("RequireSession", () => {
     let up = false;
     shellApi(() => (up ? json(200, { user, previousSignInAt: null }) : json(500, {})));
     renderApp("/");
-    await screen.findByText(unreachable);
+    await screen.findByText(fault);
 
     up = true;
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));

@@ -10,7 +10,8 @@ namespace Kumbu.Server.Api;
 /// answers by itself: <c>password-required</c> (<see cref="ApiErrors.PasswordRequired"/>), <c>other-account</c>
 /// (<see cref="ApiErrors.OtherAccount"/>). <c>code</c>, only on a
 /// refused write: why it was refused (<see cref="Kumbu.Core.Notes.Refusals"/>: <c>read-only</c>, <c>structural</c>, …); on a refused
-/// fetch of a source for a table: the fetch log's reason (<see cref="Kumbu.Core.Curl.FetchRefusals"/>), or <c>unconfirmed</c>.</summary>
+/// fetch of a source for a table: the fetch log's reason (<see cref="Kumbu.Core.Curl.FetchRefusals"/>), or <c>unconfirmed</c>; on a
+/// fault (500): its number, which the server's log line names too (<see cref="ApiErrors.FaultsAsync"/>).</summary>
 public sealed record ApiError(
     string Error,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Type = null,
@@ -238,6 +239,33 @@ public static class ApiErrors
                     _ => "The request body is missing, not JSON, or lacks a required field.",
                 }));
             }
+        }
+    }
+
+    /// <summary>
+    /// A fault in an <c>/api</c> request, anything no filter or middleware made a refusal of: a 500 in the API's own
+    /// shape, with a fault number that the log line with the exception carries too. Kestrel's own 500 has no body, which
+    /// the web app could only show as "can't be reached", and no number to find the log line by. Logged with the
+    /// endpoint's route, not the request's path, which may name a note. A request the client gave up, or one whose
+    /// answer has begun, stays the host's.
+    /// </summary>
+    public static async Task FaultsAsync(HttpContext context, RequestDelegate next)
+    {
+        try
+        {
+            await next(context);
+        }
+        catch (Exception e) when (!context.Response.HasStarted && !context.RequestAborted.IsCancellationRequested
+            && context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
+        {
+            var fault = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(4));
+            context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(ApiErrors).FullName!)
+                .LogError(e, "Fault {Fault} in {Endpoint}", fault, context.GetEndpoint()?.DisplayName ?? context.Request.Method);
+            context.Response.Clear();
+            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            await context.Response.WriteAsJsonAsync(new ApiError(
+                $"Something went wrong on the server (fault {fault}). Try again; if it keeps happening, tell your admin this fault number.",
+                Code: fault));
         }
     }
 

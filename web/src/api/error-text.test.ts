@@ -16,6 +16,14 @@ describe("errorText", () => {
     expect(errorText(new TypeError("Failed to fetch"))).toBe(unreachable);
   });
 
+  it("says a fault is the server's, with its number when the server gave one", () => {
+    expect(errorText(new HttpError(500, "Something went wrong on the server (fault a1b2c3d4).", undefined, "a1b2c3d4"))).toBe(
+      "Something went wrong on the server (fault a1b2c3d4). Try again; if it keeps happening, tell your admin this fault number.",
+    );
+    // Without one (a 500 of a proxy, or of a server before fault numbers): not "can't be reached", which it was.
+    expect(errorText(new HttpError(500, ""))).toBe("Something went wrong on the server. Try again in a moment.");
+  });
+
   it("passes on the sentence of a vault being re-encrypted, and not of any other 503", () => {
     expect(errorText(new HttpError(503, "This vault is being re-encrypted; try again in a moment."))).toBe(
       "This vault is being re-encrypted; try again in a moment.",

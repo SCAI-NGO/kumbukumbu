@@ -4,6 +4,8 @@ export default {
     passwordRequired: "This needs your password, so nothing was done.",
     unreachable: "The server can't be reached right now. Try again in a moment.",
     unexpected: "Something went wrong. Try again.",
+    server: "Something went wrong on the server. Try again in a moment.",
+    fault: "Something went wrong on the server (fault {{fault}}). Try again; if it keeps happening, tell your admin this fault number.",
   },
   storage: {
     free: "Empty the trash or ask your admin for more.",

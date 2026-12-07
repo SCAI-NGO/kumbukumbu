@@ -7,6 +7,8 @@ export default {
     passwordRequired: "Dafür ist dein Passwort nötig, deshalb wurde nichts getan.",
     unreachable: "Der Server ist gerade nicht erreichbar. Versuch es gleich noch einmal.",
     unexpected: "Etwas ist schiefgelaufen. Versuch es noch einmal.",
+    server: "Auf dem Server ist etwas schiefgegangen. Versuch es gleich noch einmal.",
+    fault: "Auf dem Server ist etwas schiefgegangen (Fehler {{fault}}). Versuch es noch einmal; passiert es wieder, nenn deinem Admin diese Fehlernummer.",
   },
   storage: {
     free: "Leere den Papierkorb oder bitte deinen Admin um mehr.",

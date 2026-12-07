@@ -7,6 +7,8 @@ export default {
     passwordRequired: "Esto necesita tu contraseña, así que no se ha hecho nada.",
     unreachable: "No se puede contactar con el servidor ahora mismo. Inténtalo de nuevo en un momento.",
     unexpected: "Algo ha ido mal. Inténtalo de nuevo.",
+    server: "Algo ha fallado en el servidor. Inténtalo de nuevo en un momento.",
+    fault: "Algo ha fallado en el servidor (fallo {{fault}}). Inténtalo de nuevo; si vuelve a pasar, da este número de fallo a tu administrador.",
   },
   storage: {
     free: "Vacía la papelera o pide más espacio a tu administrador.",

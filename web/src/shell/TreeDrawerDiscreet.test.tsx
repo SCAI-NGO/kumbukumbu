@@ -142,7 +142,7 @@ describe("Discreet in the vault's menu", () => {
     api(true, own, { "PUT /api/account/discreet/vaults/Work": () => json(500, { error: "later" }) });
     await openMenu(true);
     await userEvent.click(discreet());
-    expect(await within(drawer()).findByText("The server can't be reached right now. Try again in a moment.")).toBeInTheDocument();
+    expect(await within(drawer()).findByText("Something went wrong on the server. Try again in a moment.")).toBeInTheDocument();
     expect(drawer().querySelector("[aria-live='polite']")).not.toHaveTextContent("Marked as discreet");
   });
 

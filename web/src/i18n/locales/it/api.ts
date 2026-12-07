@@ -7,6 +7,8 @@ export default {
     passwordRequired: "Serve la tua password, quindi non è stato fatto nulla.",
     unreachable: "Al momento il server non è raggiungibile. Riprova tra poco.",
     unexpected: "Qualcosa è andato storto. Riprova.",
+    server: "Qualcosa è andato storto sul server. Riprova tra un momento.",
+    fault: "Qualcosa è andato storto sul server (errore {{fault}}). Riprova; se succede ancora, comunica questo numero di errore al tuo amministratore.",
   },
   storage: {
     free: "Svuota il cestino o chiedi più spazio al tuo amministratore.",
