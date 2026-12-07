@@ -9,7 +9,10 @@ namespace Kumbu.Core.Attachments;
 /// <param name="Version"><see cref="VersionToken.Of(ReadOnlySpan{byte})"/> of the bytes.</param>
 /// <param name="BlobId">The store's id for the bytes (<see cref="IAttachmentStore.PutBlobAsync"/>); identical bytes in a
 /// vault share one.</param>
-public sealed record AttachmentState(string MediaType, long Size, int? Width, int? Height, string Version, string BlobId);
+/// <param name="Sha1">SHA-1 of the bytes, lower-case hex, for WebDAV clients (ADR 0098); null for a version written
+/// before they were kept. Nothing in Kumbu² decides anything by it.</param>
+/// <param name="Md5">MD5 of the bytes, as <paramref name="Sha1"/>.</param>
+public sealed record AttachmentState(string MediaType, long Size, int? Width, int? Height, string Version, string BlobId, string? Sha1 = null, string? Md5 = null);
 
 /// <summary>An earlier state of an attachment, who wrote it when, and in which changeset.</summary>
 public sealed record AttachmentVersion(AttachmentState State, string WrittenBy, DateTime WrittenAt, Changeset? Changeset, WriterRef? Ref = null);
