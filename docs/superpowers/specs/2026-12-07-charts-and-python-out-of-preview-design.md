@@ -12,6 +12,7 @@ Charts (0.8.0) and Python blocks (0.8.0) shipped as previews: a line in the tabl
 - **The wording**: "preview" goes from the README, the skill (its "the API may change" with it), the `kumbu` module's docstrings, the bridge's TooLarge messages, the refusal of a query that searches by meaning, and the security architecture. The README's "the `kumbu` module and the output format may change until 1.0.0" goes: from 1.0.0 they are kept stable as any other interface.
 - **What stays**: `KUMBU_PYTHON` (default on) is the operator's switch, not the preview's, so it stays. The specs and ADRs keep their names; code comments that cite "preview spec §…" cite those documents. The CM6 editor in Settings › Editor stays a trial (ADR 0085). The 0.8.0 curl preview stays named where it is history.
 - **Left over from curl**: the "preview" in `compose.yaml`, `.env.example` and the security architecture's fetcher paragraph goes too.
+- **Left over in the README**: slides were still "a preview" there, with no label in the app; the word goes.
 
 ## Tests
 
