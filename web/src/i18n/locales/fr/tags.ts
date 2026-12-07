@@ -2,4 +2,8 @@
 import type { Messages } from "../../types";
 import type en from "../en/tags";
 
-export default {} satisfies Messages<typeof en>;
+export default {
+  chip: {
+    notesTagged: "Notes avec le tag #{{tag}}",
+  },
+} satisfies Messages<typeof en>;
