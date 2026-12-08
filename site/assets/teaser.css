@@ -218,3 +218,21 @@ html.sheet-open { overflow: hidden; }
   .stop:hover { transform: none; }
   .roadmap.grown .stop .sway { animation: none; }
 }
+
+/* ---- The privacy page: the cards hold reading text, so they open at once and keep a reading width ---- */
+.legal-page .back { margin: 0 0 18px; font: 700 24px Caveat, cursive; }
+.legal-page .back a, .legal-page .lang-switch a { color: var(--ink); text-decoration: none; padding: 0 4px;
+  background: linear-gradient(transparent 62%, var(--c) 62%, var(--c) 90%, transparent 90%); }
+.legal-page h1 { font-size: clamp(44px, 8vw, 68px); }
+.legal-page .lang-switch { margin: 12px 0 0; font: 700 24px Caveat, cursive; opacity: 0; animation: rise 1s .5s ease-out forwards; }
+.legal-page main { margin-top: 36px; }
+.legal-page .section-card { max-width: 760px; margin-bottom: 28px; scroll-margin-top: 16px; }
+.legal-page .section-card:nth-child(2) { border-radius: 18px 255px 18px 225px / 225px 18px 255px 18px; }
+.legal-page .short { margin: 0 0 8px; padding-left: 1.1em; }
+.legal-page .short li { margin: 4px 0; }
+.legal-page .short li::marker { color: var(--c-deep); }
+.legal-page h3 { font: 600 22px/1.3 Fraunces, Georgia, serif; margin: 26px 0 6px; }
+.legal-page .section-card p { margin: 0 0 12px; }
+.legal-page .section-card a { color: var(--ink); text-decoration-color: var(--c-deep); text-underline-offset: 3px; }
+.legal-page .section-card .changed { margin-top: 24px; font-size: 16px; color: var(--graphite); }
+.legal-page .links { margin-top: 32px; animation-delay: .6s; }
