@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Flags (the flags report's hand-test checklist, steps 1-9; spec 2026-11-14-flags-explorer-photo-design.md §2).
+// Flags (the flags report's hand-test checklist, steps 1-9; spec 2026-11-14-flags-explorer-photo-design.md §2), set from
+// the note menu's swatch row since the UX package (2026-12-04-ux-package-design.md §1); the Flag sheet stays, opened by
+// the header's flag and where a swatch can't simply set it.
 import type { Locator, Page, Request, TestInfo } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -28,15 +30,17 @@ async function noteMenu(page: Page) {
   return menu;
 }
 
-/** ⋯ → Flag: the flag menu (a sheet titled Flag). */
+/** ⋯ → its swatch row: one click sets a flag and closes the menu. */
 async function openFlagMenu(page: Page) {
-  await (await noteMenu(page)).getByRole("menuitem", { name: "Flag" }).click();
-  const sheet = page.getByRole("dialog", { name: "Flag" });
-  await expect(sheet).toBeVisible();
-  return sheet;
+  const row = (await noteMenu(page)).getByRole("group", { name: "Flag" });
+  await expect(row).toBeVisible();
+  return row;
 }
 
-/** The flag's own buttons in the menu, not its Close. */
+/** A swatch of the row, by the flag's name: "Red" is the "Red flag" swatch, "Done" and "Important" are marks. */
+const swatch = (row: Locator, name: string) => row.getByRole("button", { name: /^(Done|Important|No flag)$/.test(name) ? name : `${name} flag`, exact: true });
+
+/** The Flag sheet's own buttons, not its Close. */
 const choices = (sheet: Locator) => sheet.getByRole("button", { name: /^(?!Close)/ });
 
 /** The note's header flag. */
@@ -78,27 +82,27 @@ async function seedCertificate(seedAs: (from: string, to: string) => Promise<str
   return path;
 }
 
-test("flags #1: the flag menu offers eight flags and No flag, the white one outlined @flags @phone", async ({ page, seedAs, folder }, testInfo) => {
+test("flags #1: the menu's swatch row offers eight flags and No flag, the white one outlined @flags @phone", async ({ page, seedAs, folder }, testInfo) => {
   const path = await seedCertificate(seedAs, folder);
   await openNote(page, path);
-  const sheet = await openFlagMenu(page);
+  const row = await openFlagMenu(page);
 
   const names = ["Red", "Green", "Blue", "Purple", "Yellow", "White", "Done", "Important", "No flag"];
-  await expect(choices(sheet)).toHaveText(names);
-  // Each with its icon, drawn: a flag filled in its colour, the white one outlined; Done and Important are marks.
-  for (const name of names) await expect(choices(sheet).filter({ hasText: new RegExp(`^${name}$`) }).locator("svg")).toHaveCount(1);
+  expect(await row.getByRole("button").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label")))).toEqual(names.map((n) => (/^(Done|Important|No flag)$/.test(n) ? n : `${n} flag`)));
+  await expect(swatch(row, "No flag"), "no flag yet").toHaveAttribute("aria-pressed", "true");
+  // The colours are dots, the white one a ring (a white dot would vanish on a light scheme); Done and Important are marks.
+  for (const name of ["Done", "Important", "No flag"]) await expect(swatch(row, name).locator("svg")).toHaveCount(1);
   const paint = (name: string) =>
-    choices(sheet)
-      .filter({ hasText: new RegExp(`^${name}$`) })
-      .locator("svg")
-      .evaluate((svg) => {
-        const style = getComputedStyle(svg);
-        return { fill: style.fill, stroke: style.stroke };
+    swatch(row, name)
+      .locator("span")
+      .evaluate((dot) => {
+        const style = getComputedStyle(dot);
+        return { background: style.backgroundColor, border: style.borderTopWidth };
       });
   const white = await paint("White");
-  expect(white.fill, "the white flag has no fill").toBe("none");
-  expect(white.stroke, "the white flag is drawn by its stroke").not.toBe("none");
-  for (const name of ["Red", "Green", "Blue", "Purple", "Yellow"]) expect((await paint(name)).fill, `${name} is filled`).not.toBe("none");
+  expect(white.background, "the white dot has no fill").toBe("rgba(0, 0, 0, 0)");
+  expect(white.border, "the white dot is a ring").toBe("2px");
+  for (const name of ["Red", "Green", "Blue", "Purple", "Yellow"]) expect((await paint(name)).background, `${name} is filled`).not.toBe("rgba(0, 0, 0, 0)");
   await shot(page, testInfo, "flags");
 });
 
@@ -106,8 +110,7 @@ test("flags #2: Red shows in the header and the tree, and only tags changed @fla
   const path = await seedCertificate(seedAs, folder);
   const before = await aliceApi.getNote(path);
   await openNote(page, path);
-  const sheet = await openFlagMenu(page);
-  await sheet.getByRole("button", { name: "Red", exact: true }).click();
+  await swatch(await openFlagMenu(page), "Red").click();
 
   await expect(headerFlag(page).getByRole("img", { name: "Red flag" })).toBeVisible();
   await expect(headerFlag(page)).toContainText("Red flag");
@@ -128,7 +131,7 @@ test("flags #2: Red shows in the header and the tree, and only tags changed @fla
 test("flags #3: a single message for Blue, and Undo puts Red back @flags", async ({ page, aliceApi, seedAs, folder }) => {
   const path = await seedCertificate(seedAs, folder);
   await openNote(page, path);
-  await (await openFlagMenu(page)).getByRole("button", { name: "Red", exact: true }).click();
+  await swatch(await openFlagMenu(page), "Red").click();
   await expect(message(page)).toHaveText(/^Flagged Red\s*·\s*Undo$/);
 
   await headerFlag(page).getByRole("button").click();
@@ -150,7 +153,7 @@ test("flags #4: No flag restores the note byte for byte @flags", async ({ page, 
   const path = await seedCertificate(seedAs, folder);
   const before = await aliceApi.getNote(path);
   await openNote(page, path);
-  await (await openFlagMenu(page)).getByRole("button", { name: "Red", exact: true }).click();
+  await swatch(await openFlagMenu(page), "Red").click();
   await expect(headerFlag(page)).toBeVisible();
   expect((await aliceApi.getNote(path)).content).not.toBe(before.content);
 
@@ -166,7 +169,7 @@ test("flags #5: Done asks whether to mark it done in the calendar @flags @phone"
   try {
     await aliceApi.putNote(path, openTodo());
     await openNote(page, path);
-    await (await openFlagMenu(page)).getByRole("button", { name: "Done", exact: true }).click();
+    await swatch(await openFlagMenu(page), "Done").click();
 
     const question = page.getByRole("alertdialog");
     await expect(question).toContainText("Also mark it done in the calendar?");
@@ -195,7 +198,7 @@ test("flags #6: Mark done writes flag, task and closed in one version, Undo give
     expect(open.content).toContain("task: open");
     const versions = (await aliceApi.history(path)).length;
     await openNote(page, path);
-    await (await openFlagMenu(page)).getByRole("button", { name: "Done", exact: true }).click();
+    await swatch(await openFlagMenu(page), "Done").click();
     // Writes are recorded while Mark done is tapped: history alone can't tell one write from two (a writer's writes in a changeset merge).
     const writes: { method: string; url: string }[] = [];
     const record = (r: Request) => {
@@ -237,7 +240,9 @@ test("flags #7: a flag written in the text can't be changed from the menu @flags
   const path = `/Work/${folder}/Important.md`;
   await seedAs("tags/flags/Important.md", path);
   await openNote(page, path);
-  const sheet = await openFlagMenu(page);
+  // A swatch opens the sheet, which says why.
+  await swatch(await openFlagMenu(page), "Red").click();
+  const sheet = page.getByRole("dialog", { name: "Flag" });
 
   await expect(sheet).toContainText("This flag is written in the note's text (#flag/important); change it there.");
   await expect(choices(sheet)).toHaveCount(0);
@@ -257,25 +262,23 @@ test("flags #8: Bob sees the flag but can't set one @flags @phone", async ({ bob
 
   const menu = await noteMenu(bobPage);
   await expect(menu.getByRole("menuitem").first()).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "Flag" })).toHaveCount(0);
+  await expect(menu.getByRole("group", { name: "Flag" })).toHaveCount(0);
   await expect(menu.getByRole("menuitem", { name: /photo/i })).toHaveCount(0);
   await bobPage.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
 
-  // The tree's menus: the note's has items, none of them Flag or a photo; the folder has no actions at all for a reader.
+  // The tree's menus: the note's has items, none of them Flag or a photo; the folder's offers no photo either.
   const tree = onPhone(testInfo) ? await (async () => {
     await bobPage.getByRole("button", { name: "Open file tree" }).click();
     return bobPage.getByRole("dialog", { name: "File tree" });
   })() : bobPage.getByRole("complementary", { name: "File tree" });
   const row = tree.locator('[aria-current="page"]');
   await expect(row).toBeVisible();
-  // The folder's menu button, absent with the tree open (checked before the row's menu, whose Escape may close a drawer).
-  await expect(tree.getByRole("button", { name: `Actions for ${folder}` })).toHaveCount(0);
   const rowActions = row.locator("..").getByRole("button", { name: "Actions for Certificate" });
   await (onPhone(testInfo) ? rowActions.tap() : rowActions.click());
   const rowMenu = bobPage.getByRole("menu", { name: "Actions for Certificate" });
   await expect(rowMenu.getByRole("menuitem").first()).toBeVisible();
-  await expect(rowMenu.getByRole("menuitem", { name: "Flag" })).toHaveCount(0);
+  await expect(rowMenu.getByRole("group", { name: "Flag" })).toHaveCount(0);
   await expect(rowMenu.getByRole("menuitem", { name: /photo/i })).toHaveCount(0);
   await bobPage.keyboard.press("Escape");
   await expect(bobPage.getByText(/Take photo/)).toHaveCount(0);

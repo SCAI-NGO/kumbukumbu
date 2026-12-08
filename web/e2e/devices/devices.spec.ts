@@ -4,7 +4,9 @@
 // ADRs 0019, 0020). Offline is the browser's own (context.setOffline), as in web/e2e/offline/offline.spec.ts.
 //
 // Promises in scope, and the test that covers each:
-// 1. Settings, Offline lists the devices with a copy, this browser marked "This device"; Rename opens a dialog, the new
+// Since the UX package (2026-12-04-ux-package-design.md §11.5) the list is Settings, This device, Devices, a row each with
+// Rename… and Remove offline copy… in its ⋯; Admin, Users is in Settings, a user's (de)activation in their row's ⋯.
+// 1. Settings, Devices lists the devices with a copy, this browser marked "This device"; Rename opens a dialog, the new
 //    name shows, the server holds it, and the copy stays as it was (it still opens offline with the password)
 //    → "devices #1: Rename …".
 // 2. Remove offline copy on another device asks first, naming the changes it hadn't uploaded and that the copy goes
@@ -32,11 +34,12 @@
 // Admin, Users for every later test and run.
 // Each test's slots are deleted after it, as an account keeps at most 20; device-list assertions look at the test's
 // own row only, so the tests run beside the others.
-import type { Page, Request } from "@playwright/test";
+import type { Locator, Page, Request } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { dismissInstallHint, notePage } from "../calendar/helpers";
 import type { Api } from "../support/api";
 import { baseURL, secrets, usernames, type User } from "../support/env";
+import { untilHeld } from "../support/onDevice";
 import { limitWindow, reserve, reservePassword, signIn } from "../support/session";
 import { expect, shot, shotsDir070, test } from "../support/test";
 import { invitedUser, removeUser, type TestUser } from "../support/users";
@@ -45,7 +48,12 @@ import { invitedUser, removeUser, type TestUser } from "../support/users";
 test.use({ screenshot: "off", shotsDir: shotsDir070 });
 
 const bar = (page: Page) => page.getByRole("status", { name: "Offline" });
-const devices = (page: Page) => page.getByRole("list", { name: "Devices with a copy" }).getByRole("listitem");
+const devices = (page: Page) => page.getByRole("region", { name: "Devices with a copy" }).getByRole("listitem");
+/** A row's ⋯ menu item. */
+async function rowAction(page: Page, row: Locator, item: string) {
+  await row.getByRole("button", { name: /^Actions for / }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+}
 const keep = (page: Page) => page.getByRole("switch", { name: "Keep my notes on this device" });
 
 /** Who turns offline on and signs in: the password is never logged. */
@@ -99,11 +107,11 @@ function copies(page: Page): Promise<{ id: string; token: string }[]> {
 const slotIds = async (page: Page) => (await copies(page)).map((s) => s.id);
 
 /**
- * Turns offline on through Settings, Offline, as offline.spec.ts does, and waits until every note of `vault` is on
- * this device ("N notes · …" in the vault's line). Returns the slot it made.
+ * Turns offline on through Settings, This device, as offline.spec.ts does, and waits until every note of `vault` is on
+ * this device ("All N notes are here" on its page). Returns the slot it made.
  */
 async function turnOn(page: Page, who: Who, vault = "Work"): Promise<string> {
-  const before = await page.goto("/settings/offline").then(() => slotIds(page));
+  const before = await page.goto("/settings/this-device/offline").then(() => slotIds(page));
   await keep(page).click();
   test.info().setTimeout(test.info().timeout + limitWindow);
   await who.reserve();
@@ -113,16 +121,7 @@ async function turnOn(page: Page, who: Who, vault = "Work"): Promise<string> {
   const mine = (await slotIds(page)).filter((id) => !before.includes(id));
   made.push(...mine);
   expect(mine, "one copy made on this device").toHaveLength(1);
-  const line = page.getByRole("list", { name: "Vaults on this device" }).getByRole("listitem").filter({ hasText: new RegExp(`^${vault}`) });
-  await expect
-    .poll(
-      async () => {
-        await page.reload();
-        return (await line.innerText().catch(() => "")).replace(/\s+/g, " ");
-      },
-      { message: `every note of ${vault} is on this device`, timeout: 30_000, intervals: [500, 1000, 2000] },
-    )
-    .toMatch(/ [1-9][\d,]* notes? · /);
+  await untilHeld(page, vault);
   return mine[0];
 }
 
@@ -146,12 +145,13 @@ test("devices #1: Rename gives this device a new name in the list and on the ser
   await prepare(page);
   await aliceApi.putNote(`/Work/${folder}/Plan.md`, "# Plan\n\nStill here after the rename.\n");
   const mine = await turnOn(page, alice());
+  await page.goto("/settings/this-device/devices");
 
   const row = devices(page).filter({ hasText: "This device" });
   await expect(row).toHaveCount(1);
   const label = (await aliceApi.json<Slot[]>("GET", "/api/account/mirror-slots")).find((s) => s.id === mine)!.label;
   await expect(row).toContainText(label);
-  await row.getByRole("button", { name: `Rename ${label}` }).click();
+  await rowAction(page, row, "Rename…");
   const dialog = page.getByRole("dialog", { name: `Rename ${label}` });
   const name = dialog.getByLabel("New name");
   await expect(name).toHaveValue(label);
@@ -187,12 +187,12 @@ test("devices #2: Remove offline copy names the changes waiting, takes the passw
 
   const { page } = await freshSession("alice");
   await prepare(page);
-  await page.goto("/settings/offline");
+  await page.goto("/settings/this-device/devices");
   const row = devices(page).filter({ hasText: label });
   await expect(row).toHaveCount(1);
   await expect(row).toContainText(/last online .* · had 2 changes waiting/);
   await expect(row).not.toContainText("This device");
-  await row.getByRole("button", { name: "Remove offline copy" }).click();
+  await rowAction(page, row, "Remove offline copy…");
 
   const dialog = page.getByRole("alertdialog", { name: `Remove the copy on ${label}?` });
   await expect(dialog.locator("p").first()).toHaveText(
@@ -213,13 +213,13 @@ test("devices #2: Remove offline copy names the changes waiting, takes the passw
   expect(((await contact.json()) as { code?: string }).code).toBe("mirror-wipe");
 });
 
-/** Admin, Users: Alice (de)activates `user` through the row's button, its typed confirmation, and her password if asked. */
+/** Settings, Admin, Users: Alice (de)activates `user` through the row's ⋯, its typed confirmation, and her password if asked. */
 async function toggle(page: Page, user: TestUser, action: "Deactivate" | "Reactivate") {
-  await page.goto("/admin/users");
-  await page.getByLabel("Filter by name").fill(user.username);
-  const row = page.getByRole("listitem").filter({ hasText: user.username });
+  await page.goto("/settings/admin/users");
+  await page.getByRole("searchbox", { name: "Search users" }).fill(user.username);
+  const row = page.getByRole("row").filter({ hasText: `@${user.username}` });
   await expect(row).toHaveCount(1);
-  await row.getByRole("button", { name: new RegExp(`^${action} `) }).click();
+  await rowAction(page, row, `${action}…`);
   const dialog = page.getByRole("alertdialog", { name: new RegExp(`^${action} .*\\?$`) });
   if (action === "Deactivate") {
     // ADR 0019: the confirmation says what goes and that reactivating doesn't bring it back.
@@ -231,14 +231,18 @@ async function toggle(page: Page, user: TestUser, action: "Deactivate" | "Reacti
   await dialog.getByRole("button", { name: action, exact: true }).click();
   // The password window of Alice's shared session may have closed: then the app asks for her password.
   const prompt = page.getByRole("alertdialog", { name: "Confirm your password" });
-  const done = row.getByText(action === "Deactivate" ? "Deactivated" : "Active", { exact: true });
-  await expect(prompt.or(done)).toBeVisible();
+  // Either the dialog closes, done, or the password prompt comes.
+  await expect(async () => expect((await prompt.isVisible()) || !(await dialog.isVisible())).toBe(true)).toPass();
   if (await prompt.isVisible()) {
     await reservePassword("alice");
     await prompt.getByLabel("Your password").fill(secrets().passwords.alice);
     await prompt.getByRole("button", { name: "Confirm" }).click();
   }
-  await expect(done).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  // Deactivated shows in the row's status; an active user's row has none.
+  const deactivated = row.getByText("Deactivated", { exact: true });
+  if (action === "Deactivate") await expect(deactivated).toBeVisible();
+  else await expect(deactivated).toHaveCount(0);
 }
 
 test("devices #3: deactivating a user wipes their copy at their next request, and reactivating doesn't bring it back @devices", async ({ browser, projectContextOptions, page }) => {
@@ -282,8 +286,9 @@ test("devices #3: deactivating a user wipes their copy at their next request, an
     await user.page.getByLabel("Password", { exact: true }).fill(user.password);
     await user.page.getByRole("button", { name: "Sign in" }).click();
     await expect(user.page).not.toHaveURL(/\/signin/);
-    await user.page.goto("/settings/offline");
+    await user.page.goto("/settings/this-device/devices");
     await expect(user.page.getByText("No device keeps a copy of your notes.")).toBeVisible();
+    await user.page.goto("/settings/this-device/offline");
     await expect(keep(user.page)).not.toBeChecked();
     expect(await slotIds(user.page)).toEqual([]);
     const slots = (await (await user.context.request.get("/api/account/mirror-slots")).json()) as Slot[];
