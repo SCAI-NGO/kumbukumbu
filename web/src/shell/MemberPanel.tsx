@@ -3,7 +3,7 @@ import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
-import { levelOf, ownerLabel, useEmbeddingProviders, useVaults, type Level, type VaultView } from "../api/notes";
+import { roleOf, ownerLabel, useEmbeddingProviders, useVaults, type Level, type VaultView } from "../api/notes";
 import { useLeave, useRenameAlias } from "../api/sharing";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { useDialog } from "../hooks/useDialog";
@@ -14,7 +14,7 @@ import { movedPanesUrl, panesNow, useLeaveGoneVault } from "./openInPane";
 /** The member's level in words (`shell.member.level.<level>`): her role, or why it is read-only for everyone just now. */
 function LevelText({ vault }: { vault: VaultView }) {
   const { t } = useTranslation();
-  const level: Level = levelOf(vault);
+  const level: Level = roleOf(vault);
   if (vault.closingAt) return <>{t("shell.member.closing")}</>;
   if (vault.ownerInactive) return <>{t("shell.member.ownerInactive")}</>;
   return level === "maintain" ? <span className="text-warning">{t(`shell.member.level.${level}`)}</span> : <>{t(`shell.member.level.${level}`)}</>;
@@ -141,7 +141,7 @@ function Panel({ vault, membership, onClose }: { vault: VaultView; membership: s
             {provider?.external && <span className="block text-sm text-muted">{t("shell.member.external")}</span>}
           </dd>
         </dl>
-        {levelOf(vault) === "maintain" && !vault.closingAt && !vault.ownerInactive && <p className="text-sm text-warning">{maintainSentence}</p>}
+        {roleOf(vault) === "maintain" && !vault.closingAt && !vault.ownerInactive && <p className="text-sm text-warning">{maintainSentence}</p>}
 
         <form onSubmit={submit} className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-alias`} className={labelClass}>

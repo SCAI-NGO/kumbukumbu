@@ -6,7 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { useBoardAction } from "../api/board";
 import { useFavourites } from "../api/favourites";
 import { useSetVaultIcon, useVaultIcons } from "../api/vaultIcons";
-import { atLeast, findFolder, useEmbeddingProviders, useLevel, useTree, useVaults } from "../api/notes";
+import { atLeast, findFolder, roleOf, useEmbeddingProviders, useLevel, useSetReadOnly, useTree, useVaults } from "../api/notes";
 import { agentAccess, boardUrl, galleryUrl, historyUrl } from "../api/paths";
 import { entry } from "../commands/registry";
 import type { MenuItem } from "../components/Menu";
@@ -49,6 +49,7 @@ export function useVaultMenu(
   const keepOffline = useKeepOffline(active?.id);
   const createBoard = useBoardAction(vault ?? "");
   const markDiscreet = useMarkDiscreet();
+  const setReadOnly = useSetReadOnly();
   const revealed = useRevealed();
   const favourites = useFavourites();
   const icons = useVaultIcons();
@@ -65,7 +66,7 @@ export function useVaultMenu(
   const hasBoard = !!(vault && tree.data && findFolder(tree.data.root, `/${vault}/Board`)?.notes.some((n) => n.name === "Board.md"));
   // Offered only where the admin set up an external provider: otherwise there is nothing to choose. Like pairing a
   // device with a vault shared with her, which comes later, it is the owner's alone; making a board wants `maintain`.
-  const owner = level === "owner";
+  const owner = roleOf(active) === "owner";
   const membership = active?.membership;
   // Offline, all of the vault's own entries but the gallery need a connection (offline mode design §3).
   const items: MenuItem[] = vault
@@ -106,6 +107,19 @@ export function useVaultMenu(
                   markDiscreet.mutate({ vault: active.name, discreet: next }, { onSuccess: () => say(t(next ? "shell.vaultMenu.markedDiscreet" : "shell.vaultMenu.notDiscreet")) });
                 },
               },
+            ]
+          : []),
+        // Protection (ADR 0147): her own read-only mark, the owner's holding for everyone. Set and cleared here alone, so no
+        // agent ever lifts one; a member sees the owner's on and locked.
+        // Not for a reader without a mark: hers would change nothing for her.
+        ...(active && !active.pending && (atLeast(roleOf(active), "write") || active.readOnlyMine || active.readOnlyOwner)
+          ? [
+              entry("vault.read-only", () => setReadOnly.mutate({ path: `/${active.name}`, readOnly: !active.readOnlyMine }, { onSuccess: (view) => say(t(view.readOnlyMine ? "api.protection.marked" : "api.protection.cleared")) }), {
+                checked: active.readOnlyMine || active.readOnlyOwner,
+                disabled: setReadOnly.isPending || (!active.readOnlyMine && active.readOnlyOwner),
+                title: active.readOnlyMine ? t("api.protection.byYou") : active.readOnlyOwner ? t("api.protection.byOwner") : undefined,
+                needsConnection: true,
+              }),
             ]
           : []),
         // Once the list is read: a change before would replace it. The switcher and Your vaults list favourites first.
@@ -149,7 +163,7 @@ export function useVaultMenu(
     items,
     dialogs,
     // The favourites' error is a sentence already.
-    error: createBoard.error ?? markDiscreet.error ?? favourites.error ?? setIcon.error,
+    error: createBoard.error ?? markDiscreet.error ?? setReadOnly.error ?? favourites.error ?? setIcon.error,
     openMember: () => vault && setDialog({ kind: "member", vault }),
   };
 }

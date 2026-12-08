@@ -3,7 +3,7 @@ import type { Messages } from "../../types";
 import type en from "../en/me";
 
 export default {
-  window: { title: "自分", whatsOn: "予定", published: "公開済み", callouts: "コールアウト", accessHistory: "アクセス履歴", activity: "アクティビティ" },
+  window: { title: "自分", whatsOn: "予定", tasks: "タスク", published: "公開済み", callouts: "コールアウト", accessHistory: "アクセス履歴", activity: "アクティビティ" },
   access: {
     noLongerShared: "共有が解除されました",
     vaults: "保管庫",

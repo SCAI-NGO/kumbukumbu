@@ -5,7 +5,7 @@ import { useId, useState, type FormEvent } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
-import { byokProvider, isNotForAi, levelOf, useEmbeddingProviders, type EmbeddingProvider, type VaultView } from "../api/notes";
+import { byokProvider, isNotForAi, roleOf, useEmbeddingProviders, type EmbeddingProvider, type VaultView } from "../api/notes";
 import { FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { useDialog } from "../hooks/useDialog";
 import { formatLocale, i18n } from "../i18n/i18n";
@@ -18,7 +18,7 @@ const sentence = (text: string) => text.replace(/[.\s]+$/, "") + ".";
  * provider (otherwise there is nothing to choose). The vault's ⋯ menu, its page's Search tab and External's list ask this.
  */
 export const canChangeModel = (vault: VaultView, providers: EmbeddingProvider[] | undefined) =>
-  levelOf(vault) === "owner" && !!vault.embeddings && !!providers?.some((p) => p.external);
+  roleOf(vault) === "owner" && !!vault.embeddings && !!providers?.some((p) => p.external);
 
 /** A vault's model in a word: "Built-in", "TensorX" for her own key, else the provider's label. */
 export const modelLabel = (provider: string, providers: EmbeddingProvider[] | undefined) =>

@@ -25,9 +25,12 @@ export class HttpError extends Error {
   }
 }
 
-/** Why the server refused a write: the level is below `write`, below `maintain` for the vault's structure, the vault is closing, or its owner is deactivated. */
-export type RefusalCode = "read-only" | "structural" | "closing" | "owner-inactive";
-const refusalCodes: readonly string[] = ["read-only", "structural", "closing", "owner-inactive"];
+/**
+ * Why the server refused a write: the level is below `write`, below `maintain` for the vault's structure, the vault is
+ * closing, its owner is deactivated, or a read-only mark holds the vault or file (`protected`, ADR 0147).
+ */
+export type RefusalCode = "read-only" | "structural" | "closing" | "owner-inactive" | "protected";
+const refusalCodes: readonly string[] = ["read-only", "structural", "closing", "owner-inactive", "protected"];
 
 export const isRefusal = (error: unknown): error is HttpError & { code: RefusalCode } =>
   error instanceof HttpError && error.code !== undefined && refusalCodes.includes(error.code);

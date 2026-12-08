@@ -94,6 +94,7 @@ export default {
     server: "Server",
     about: "Informazioni",
     whatsOn: "In programma",
+    tasks: "Attività",
     published: "Pubblicate",
     callouts: "Callout",
     accessHistory: "Cronologia degli accessi",

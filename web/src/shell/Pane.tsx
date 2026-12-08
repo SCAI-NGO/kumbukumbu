@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useCallback, useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { mayChange, refusalSentence, useLevel, useNoteText, useVaults } from "../api/notes";
+import { mayChange, refusalSentence, useFileMarks, useLevel, useNoteText, useVaults } from "../api/notes";
 import { handoffable, handoffState, openHandoff } from "../handoff/store";
 import { titleOf, vaultOf, type NoteAt } from "../api/paths";
 import { NO_SUCH_NOTE } from "../discreet/errorText";
@@ -24,16 +24,19 @@ import { useVoiceReady } from "../voice/api";
  * design §9.3); not for a vault the list doesn't name yet (renamed in another tab, the note moves to the new name before
  * the list read again is in), unless the list isn't in offline (a reload) and the copy keeps the vault. `changes`:
  * Rename and Delete are offered. `needsConnection`: offline, in a vault this device doesn't keep; Write and the writing
- * actions are dimmed, and Write mode isn't ended (what is written stays).
+ * actions are dimmed, and Write mode isn't ended (what is written stays). A read-only mark on the note (ADR 0147) holds
+ * it as `held` does, with whose mark it is, until the mark is cleared.
  */
 export function useNoteAccess(path: string | null) {
   const vaults = useVaults();
   const level = useLevel(path && vaultOf(path));
   const refused = useEditor((s) => s.refused);
-  const held = path && refused && refused.path === path && vaults.dataUpdatedAt <= refused.at ? refusalSentence(refused.code, vaultOf(path)) : null;
+  const marked = useFileMarks(path).sentence;
+  const refusal = path && refused && refused.path === path && vaults.dataUpdatedAt <= refused.at ? refusalSentence(refused.code, vaultOf(path), titleOf(path)) : null;
+  const held = marked ?? refusal;
   const kept = useKeptWritable(path && vaultOf(path));
   const listed = !!path && (vaults.data ? vaults.data.some((v) => v.name === vaultOf(path)) : kept !== null);
-  return { held, readOnly: !!held || (listed && !mayChange(level, path!)), changes: !!path && mayChange(level, path), needsConnection: useNotKeptHere(path) };
+  return { held, readOnly: !!held || (listed && !mayChange(level, path!)), changes: !!path && mayChange(level, path) && !marked, needsConnection: useNotKeptHere(path) };
 }
 
 /** A link's note and where in it, as the links of `MarkdownView` carry them (`data-note-path`, `data-note-at`). */

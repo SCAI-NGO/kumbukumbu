@@ -91,7 +91,8 @@ public sealed class GraphCommand(INoteReader notes) : ICommand
             if (options.Operands.Count > 1) return ShellResult.Error($"graph: too many arguments{CommandArgs.QuoteHint}");
             if (!CommandArgs.TryParsePath(Name, options.Operands[0], out var note, out var pathError)) return pathError!;
             var direction = options.Has("out") ? GraphDirection.Out : options.Has("in") ? GraphDirection.In : GraphDirection.Both;
-            return await LocalAsync(note, depth, direction, cap, Filter(options, [], note), ct);
+            if (note.IsRoot) return await LocalAsync(note, depth, direction, cap, Filter(options, [], note), ct);
+            return await LocalAsync(note, depth, direction, cap, Filter(options, [], note) with { Hidden = await notes.HiddenAsync(VaultOf(note), ct) }, ct);
         }
 
         return await ListAsync(mode, options, top, ct);
@@ -128,7 +129,8 @@ public sealed class GraphCommand(INoteReader notes) : ICommand
     {
         if (note.IsRoot) return ShellResult.Error("graph: give a note, e.g. graph /Work/Plan.md");
         var graph = await notes.GraphAsync(VaultOf(note), ct);
-        if (graph.IndexOf(note) is null)
+        // A note hidden from the reader (ADR 0148) is as absent as one the graph doesn't hold.
+        if (graph.IndexOf(note) is null || filter.Hidden.Contains(note))
         {
             if (await StoreAttachments.GetAsync(notes, note, ct) is not null) return ShellResult.Ok($"{note.Value} is an attachment that no note links to");
             var read = await CommandArgs.ReadNoteAsync(Name, notes, note, ct);
@@ -227,7 +229,9 @@ public sealed class GraphCommand(INoteReader notes) : ICommand
         }
 
         var asWritten = options.Has("out");
-        var result = GraphQueries.Paths(graph, from, to, asWritten ? GraphDirection.Out : GraphDirection.Both, Filter(options, [], from));
+        var hidden = await notes.HiddenAsync(VaultOf(from), ct);
+        foreach (var end in new[] { from, to }.Where(hidden.Contains)) return await CommandArgs.ReadNoteAsync(Name, notes, end, ct);
+        var result = GraphQueries.Paths(graph, from, to, asWritten ? GraphDirection.Out : GraphDirection.Both, Filter(options, [], from) with { Hidden = hidden });
         if (result.Paths.Count == 0)
         {
             return ShellResult.Ok((result.Why, asWritten) switch
@@ -273,7 +277,7 @@ public sealed class GraphCommand(INoteReader notes) : ICommand
 
         var vaults = await notes.ListVaultsAsync(ct);
         if (!scope.IsRoot && !vaults.Contains(scope.Segments[0])) return ShellResult.Error($"graph: {scope.Value}: No such file or directory");
-        var filter = Filter(options, scope.IsRoot ? [] : [scope], scope);
+        var scopeFilter = Filter(options, scope.IsRoot ? [] : [scope], scope);
 
         var orphans = new List<string>();
         var hubs = new List<(string Path, int In, int Out)>();
@@ -281,6 +285,7 @@ public sealed class GraphCommand(INoteReader notes) : ICommand
         foreach (var vault in scope.IsRoot ? vaults : [scope.Segments[0]])
         {
             var graph = await notes.GraphAsync(VaultPath.Root.Child(vault), ct);
+            var filter = scopeFilter with { Hidden = await notes.HiddenAsync(VaultPath.Root.Child(vault), ct) };
             switch (mode)
             {
                 case "orphans": orphans.AddRange(GraphQueries.Orphans(graph, filter).Select(i => graph.Nodes[i].Path!.Value)); break;

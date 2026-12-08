@@ -16,6 +16,7 @@ export default {
   note: {
     "hide-properties": "プロパティを隠す",
     "show-properties": "プロパティを表示",
+    "open-in-tab": "新しいタブで開く",
     "open-beside": "横に開く",
     graph: "グラフを開く…",
     find: "ノート内を検索",
@@ -27,6 +28,7 @@ export default {
     present: "プレゼンテーションを開始…",
     print: "印刷または PDF として保存…",
     "export-ipynb": ".ipynb として書き出す",
+    "export-word": "Word として書き出す…",
     "copy-wiki-link": "Wiki リンクをコピー",
     "copy-markdown-link": "Markdown リンクをコピー",
     "copy-published-link": "公開リンクをコピー",
@@ -45,6 +47,8 @@ export default {
     publish: "公開…",
   },
   file: {
+    "not-for-ai": "AI 不可",
+    "read-only": "読み取り専用",
     copy: "コピー",
     "copy-path": "ファイルパスをコピー",
     rename: "名前の変更または移動…",
@@ -60,6 +64,7 @@ export default {
     collapse: "すべて折りたたむ",
   },
   vault: {
+    "read-only": "読み取り専用",
     find: "この保管庫内を検索…",
     calendar: "カレンダー",
     board: "ボード",

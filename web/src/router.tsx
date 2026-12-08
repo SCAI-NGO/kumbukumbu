@@ -206,6 +206,7 @@ export const routes: RouteObject[] = [
                 handle: { window: true },
                 children: [
                   { path: "/me/whats-on", lazy: lazyPage(() => import("./calendar/WhatsOnPage")) },
+                  { path: "/me/tasks", lazy: lazyPage(() => import("./tasks/TasksPage")) },
                   { path: "/me/published", lazy: lazyPage(() => import("./published/PublishedPage")) },
                   // The choice kept per device names types, never a vault.
                   { path: "/me/callouts", lazy: lazyPage(() => import("./callouts/CalloutsPage")) },

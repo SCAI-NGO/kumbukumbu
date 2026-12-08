@@ -36,6 +36,7 @@ export default function BacklinksList({ path, panel = false }: { path: string; p
             <li key={b.path}>
               <button
                 type="button"
+                data-opens-note
                 onClick={() => openNote(b.path)}
                 className="flex min-h-12 w-full items-center gap-2.5 border-b border-line px-1 text-left text-text focus-visible:outline-2 focus-visible:outline-accent"
               >

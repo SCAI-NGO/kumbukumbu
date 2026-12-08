@@ -10,7 +10,7 @@ import { deviceOf } from "../api/activity";
 import { errorText, isNotFound } from "../api/error-text";
 import { collectFromDrop } from "../upload/collectFiles";
 import type { NoteVersion } from "../api/history";
-import { mayChange, useBacklinks, useMayChange, useCreateNote, useDeleteNote, useLevel, useLinks, useNote, useSaveNote, useVaults, treeQuery, type TreeView } from "../api/notes";
+import { mayChange, useBacklinks, useFileMarks, useMayChange, useCreateNote, useDeleteNote, useLevel, useLinks, useNote, useSaveNote, useVaults, treeQuery, type TreeView } from "../api/notes";
 import { boardUrl, crumbOf, folderOf, noteUrl, titleOf, vaultOf } from "../api/paths";
 import { useNotRelated } from "../api/similar";
 import { usePublications } from "../api/publications";
@@ -209,9 +209,11 @@ export default function NoteView({
   const level = useLevel(vaultOf(path));
   const kept = useKeptWritable(vaultOf(path));
   const known = !!vaults.data || kept !== null;
-  const changes = (!known || mayChange(level, path)) && !notKept;
+  // A read-only mark on the note (ADR 0147) keeps it as one that can't be changed, whatever the level.
+  const marked = !!useFileMarks(path).sentence;
+  const changes = (!known || mayChange(level, path)) && !notKept && !marked;
   // Moving and adding properties rewrite the note's text: offered only once the level says it may be changed.
-  const mayWrite = known && mayChange(level, path) && !notKept;
+  const mayWrite = known && mayChange(level, path) && !notKept && !marked;
   // Where the top bar's Write is on: not while the note is renamed, nor while the server's refusal of a save holds.
   const writeOn = useEditor((s) => mayWrite && !s.renaming.includes(path) && !(s.refused?.path === path && vaults.dataUpdatedAt <= s.refused.at));
   // Files dropped on the note are an upload into its folder: none below `write`.
@@ -965,7 +967,9 @@ export default function NoteView({
         {note.isError && !note.data && <p className="mt-4 text-text-body">{noteError}</p>}
         {note.data && (
           <article ref={article} onClick={formulaClick} className="mt-4">
+            {/* Not in a Word document: only its title is (ADR 0142). */}
             {parts.frontmatter !== null && (
+              <div data-word-skip>
               <Properties
                 yaml={parts.frontmatter}
                 changed={frontmatterChanged ? highlight!.writer : null}
@@ -977,6 +981,7 @@ export default function NoteView({
                 hide={isQuery ? QUERY_KEYS : undefined}
                 hidden={propertiesHidden && mode === "read" && !preview}
               />
+              </div>
             )}
             {isExcalidraw(path) && <ExcalidrawCard />}
             {/* Its base blocks and embedded queries, one form driving them (queries spec 5.2, 5.3); the left pane's

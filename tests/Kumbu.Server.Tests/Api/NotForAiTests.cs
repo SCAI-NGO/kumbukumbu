@@ -1,184 +1,223 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Net;
-using System.Text;
 using System.Text.Json.Nodes;
+using Kumbu.Core.Notes;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Sharing;
 using Kumbu.Server.Tests.Sharing;
 using Microsoft.Extensions.DependencyInjection;
-using MongoDB.Driver;
+using ModelContextProtocol.Protocol;
 
 namespace Kumbu.Server.Tests.Api;
 
 /// <summary>
-/// Not for AI (ADR 0144): the owner marks a vault for everyone, sealed in its meta; a member marks a vault shared with her
-/// for herself alone, sealed on her user document. Agents see the owner's mark in <c>ls /</c>.
+/// Not for AI on files (ADR 0148): the owner marks a note or attachment for every agent, a member for her own; for an
+/// agent the store treats a marked file as absent, while sessions and paired devices see it as before.
 /// </summary>
 [Collection("app")]
 public sealed class NotForAiTests(KumbuAppFactory app)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private IMongoCollection<UserDocument> Users => app.PublicApi.Services.GetRequiredService<IMongoDatabase>().GetCollection<UserDocument>("users");
-
-    private static async Task<JsonNode> MarkAsync(RestClient user, string vault, bool notForAi)
+    private static async Task<JsonNode> MarkAsync(RestClient user, string path, bool notForAi, HttpStatusCode expected = HttpStatusCode.OK)
     {
-        using var response = await user.SendAsync(HttpMethod.Put, $"/api/vaults/{Uri.EscapeDataString(vault)}/not-for-ai", new { notForAi });
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var response = await user.SendAsync(HttpMethod.Put, "/api/protection", new { path, notForAi });
+        Assert.Equal(expected, response.StatusCode);
         return await RestClient.JsonAsync(response);
     }
 
-    /// <summary>The vault as the session's list shows it: (owner's mark, her own mark).</summary>
-    private static async Task<(bool NotForAi, bool Mine)> ListedAsync(RestClient user, string vault)
-    {
-        var list = await RestClient.JsonAsync(await user.GetAsync("/api/vaults"));
-        var view = list.AsArray().Single(v => v!["name"]!.GetValue<string>() == vault)!;
-        return (view["notForAi"]!.GetValue<bool>(), view["notForAiMine"]!.GetValue<bool>());
-    }
+    private static string Text(CallToolResult result) => Assert.IsType<TextContentBlock>(result.Content[0]).Text;
 
-    [Fact]
-    public async Task The_owner_marks_her_vault_and_clears_it_again()
+    private async Task<(RestClient Alice, string Key)> HiddenNoteAsync()
     {
         var alice = await RestClient.NewAsync(app.PublicApi, "Work");
-        Assert.Equal((false, false), await ListedAsync(alice, "Work"));
-
-        var marked = await MarkAsync(alice, "Work", true);
-
-        Assert.True(marked["notForAi"]!.GetValue<bool>());
-        Assert.False(marked["notForAiMine"]!.GetValue<bool>());
-        Assert.Equal((true, false), await ListedAsync(alice, "Work"));
-
-        await MarkAsync(alice, "Work", false);
-        Assert.Equal((false, false), await ListedAsync(alice, "Work"));
+        await alice.CreateAsync("Tagebuch.md", "# Tagebuch\n\nGeheimnis Hecate\n");
+        await alice.CreateAsync("index.md", "# Index\n\nSee [diary](/Tagebuch.md) and Hecate.\n");
+        var key = await alice.KeyAsync("Claude", KeyRight.Write);
+        await MarkAsync(alice, "/Work/Tagebuch.md", true);
+        return (alice, key);
     }
 
     [Fact]
-    public async Task The_owners_mark_holds_for_every_member_who_cant_clear_it()
+    public async Task The_owner_marks_a_note_and_the_views_say_so()
     {
-        var owner = await RestClient.NewAsync(app.PublicApi, "Work");
-        var member = await RestClient.NewAsync(app.PublicApi, "Own");
-        await owner.ShareWithAsync(member, "Team", MemberRole.Maintain);
-        await MarkAsync(owner, "Work", true);
+        var (alice, _) = await HiddenNoteAsync();
 
-        Assert.Equal((true, false), await ListedAsync(member, "Team"));
-        // Her own "no" leaves the owner's mark as it is.
-        await MarkAsync(member, "Team", false);
-        Assert.Equal((true, false), await ListedAsync(member, "Team"));
-        Assert.Equal((true, false), await ListedAsync(owner, "Work"));
+        var note = await alice.ReadAsync("Tagebuch.md");
+        Assert.True(note["notForAiMine"]!.GetValue<bool>());
+        Assert.False(note["notForAiOwner"]!.GetValue<bool>());
+        var tree = await RestClient.JsonAsync(await alice.GetAsync("/api/vaults/Work/tree"));
+        var entry = tree["root"]!["notes"]!.AsArray().Single(n => n!["name"]!.GetValue<string>() == "Tagebuch.md")!;
+        Assert.True(entry["notForAiMine"]!.GetValue<bool>());
+
+        await MarkAsync(alice, "/Work/Tagebuch.md", false);
+        Assert.False((await alice.ReadAsync("Tagebuch.md"))["notForAiMine"]!.GetValue<bool>());
     }
 
     [Fact]
-    public async Task A_member_marks_a_shared_vault_for_herself_alone()
+    public async Task An_agent_reads_lists_and_searches_as_if_it_werent_there()
     {
-        var owner = await RestClient.NewAsync(app.PublicApi, "Work");
-        var member = await RestClient.NewAsync(app.PublicApi, "Own");
-        await owner.ShareWithAsync(member, "Team", MemberRole.Read);
+        var (alice, key) = await HiddenNoteAsync();
 
-        var marked = await MarkAsync(member, "Team", true);
+        var (_, ls) = await alice.ShAsync("ls -l /Work", key);
+        Assert.DoesNotContain("Tagebuch", ls, StringComparison.Ordinal);
+        Assert.Contains("index.md", ls, StringComparison.Ordinal);
 
-        Assert.False(marked["notForAi"]!.GetValue<bool>());
-        Assert.True(marked["notForAiMine"]!.GetValue<bool>());
-        Assert.Equal((false, true), await ListedAsync(member, "Team"));
-        Assert.Equal((false, false), await ListedAsync(owner, "Work"));
-        Assert.Equal((false, false), await ListedAsync(member, "Own"));
+        var (catFailed, cat) = await alice.ShAsync("cat /Work/Tagebuch.md", key);
+        Assert.True(catFailed);
+        Assert.DoesNotContain("Geheimnis", cat, StringComparison.Ordinal);
 
-        await MarkAsync(member, "Team", false);
-        Assert.Equal((false, false), await ListedAsync(member, "Team"));
+        var (_, rg) = await alice.ShAsync("rg Hecate /Work", key);
+        // index.md's own text names the diary; no line of the diary itself is found.
+        Assert.Contains("index.md", rg, StringComparison.Ordinal);
+        Assert.DoesNotContain("/Work/Tagebuch.md:", rg, StringComparison.Ordinal);
+
+        var (_, files) = await alice.ShAsync("rg --files /Work", key);
+        Assert.DoesNotContain("Tagebuch", files, StringComparison.Ordinal);
+
+        var (_, history) = await alice.ShAsync("history /Work", key);
+        Assert.DoesNotContain("Tagebuch", history, StringComparison.Ordinal);
+
+        using (var r = await alice.GetAsync("/api/notes/Work/Tagebuch.md", key)) Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
+        using (var r = await alice.GetAsync("/api/vaults/Work/tree", key))
+            Assert.DoesNotContain("Tagebuch", await r.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task Her_own_marks_are_sealed()
+    public async Task The_person_and_her_paired_device_still_see_it()
+    {
+        var (alice, _) = await HiddenNoteAsync();
+        var device = await alice.KeyAsync("Laptop", KeyRight.Write, ApiKeyKind.Device);
+
+        using (var r = await alice.GetAsync("/api/notes/Work/Tagebuch.md", device)) Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        Assert.Contains("Geheimnis", (await alice.ReadAsync("Tagebuch.md"))["content"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Links_to_it_read_hidden_and_cat_keeps_the_visible_text()
+    {
+        var (alice, key) = await HiddenNoteAsync();
+
+        var (_, cat) = await alice.ShAsync("cat /Work/index.md", key);
+        Assert.Contains("[diary](/Tagebuch.md)", cat, StringComparison.Ordinal);
+
+        var (_, links) = await alice.ShAsync("links /Work/index.md", key);
+        Assert.Contains("[hidden]", links, StringComparison.Ordinal);
+        Assert.DoesNotContain("/Work/Tagebuch.md", links, StringComparison.Ordinal);
+
+        var (_, graph) = await alice.ShAsync("graph /Work/index.md", key);
+        Assert.DoesNotContain("Tagebuch", graph, StringComparison.Ordinal);
+
+        var (backFailed, back) = await alice.ShAsync("backlinks /Work/Tagebuch.md", key);
+        Assert.True(backFailed || !back.Contains("index.md", StringComparison.Ordinal), back);
+    }
+
+    [Theory]
+    [InlineData("write")]
+    [InlineData("mv onto")]
+    [InlineData("mv folder")]
+    [InlineData("rm folder")]
+    public async Task An_agent_cant_write_where_a_hidden_file_is(string route)
+    {
+        var alice = await RestClient.NewAsync(app.PublicApi, "Work");
+        await alice.CreateAsync("Privat/Tagebuch.md", "Geheimnis\n");
+        await alice.CreateAsync("other.md", "other\n");
+        var key = await alice.KeyAsync("Claude", KeyRight.Write);
+        await MarkAsync(alice, "/Work/Privat/Tagebuch.md", true);
+
+        string text;
+        switch (route)
+        {
+            case "write":
+                var written = await alice.ToolAsync("write", new Dictionary<string, object?> { ["path"] = "/Work/Privat/Tagebuch.md", ["content"] = "neu\n" }, key);
+                Assert.True(written.IsError);
+                text = Text(written);
+                break;
+            case "mv onto":
+                (var failed, text) = await alice.ShAsync("mv /Work/other.md /Work/Privat/Tagebuch.md", key);
+                Assert.True(failed);
+                break;
+            case "mv folder":
+                (var moveFailed, text) = await alice.ShAsync("mv /Work/Privat/ /Work/Alt/", key);
+                Assert.True(moveFailed);
+                break;
+            default:
+                (var rmFailed, text) = await alice.ShAsync("rm /Work/Privat/", key);
+                Assert.True(rmFailed);
+                break;
+        }
+
+        Assert.Contains("not for AI", text, StringComparison.Ordinal);
+        Assert.Equal("Geheimnis\n", (await alice.ReadAsync("Privat/Tagebuch.md"))["content"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_members_mark_hides_it_from_her_agents_alone()
     {
         var owner = await RestClient.NewAsync(app.PublicApi, "Work");
+        await owner.CreateAsync("plan.md", "# Plan\n");
+        var ownerKey = await owner.KeyAsync("Owner's Claude", KeyRight.Write);
         var member = await RestClient.NewAsync(app.PublicApi, "Own");
-        await owner.ShareWithAsync(member, "Team", MemberRole.Read);
+        await owner.ShareWithAsync(member, "Team", MemberRole.Write);
         var vaultId = await owner.VaultIdAsync();
+        var memberKey = (await app.PublicApi.Services.GetRequiredService<ApiKeys>().CreateAsync(
+            member.User, member.UserKey, DateTime.UtcNow, "Claude", new Dictionary<string, KeyRight> { [vaultId] = KeyRight.Write }, Ct)).Key;
 
-        await MarkAsync(member, "Team", true);
+        var marked = await MarkAsync(member, "/Team/plan.md", true);
+        Assert.True(marked["notForAiMine"]!.GetValue<bool>());
 
-        var stored = await Users.Find(u => u.Id == member.User.Id).Project(u => u.NotForAiVaults).FirstAsync(Ct);
-        Assert.NotNull(stored);
-        Assert.DoesNotContain(vaultId, Encoding.Latin1.GetString(stored), StringComparison.Ordinal);
-        Assert.Equal([vaultId], NotForAiVaults.OpenList(member.User.Id, member.UserKey, stored));
+        var (_, memberLs) = await member.ShAsync("ls /Team", memberKey);
+        Assert.DoesNotContain("plan.md", memberLs, StringComparison.Ordinal);
+        var (_, ownerLs) = await owner.ShAsync("ls /Work", ownerKey);
+        Assert.Contains("plan.md", ownerLs, StringComparison.Ordinal);
+        Assert.False((await owner.ReadAsync("plan.md"))["notForAiOwner"]!.GetValue<bool>());
+
+        // The owner's own mark hides it from the member's agents too, and the member sees it locked.
+        await MarkAsync(member, "/Team/plan.md", false);
+        await MarkAsync(owner, "/Work/plan.md", true);
+        var (_, again) = await member.ShAsync("ls /Team", memberKey);
+        Assert.DoesNotContain("plan.md", again, StringComparison.Ordinal);
+        Assert.True((await RestClient.JsonAsync(await member.GetAsync("/api/notes/Team/plan.md")))["notForAiOwner"]!.GetValue<bool>());
     }
 
     [Fact]
-    public async Task Her_own_marks_survive_a_reencryption()
-    {
-        var owner = await RestClient.NewAsync(app.PublicApi, "Work");
-        var member = await RestClient.NewAsync(app.PublicApi, "Own");
-        await owner.ShareWithAsync(member, "Team", MemberRole.Read);
-        await MarkAsync(member, "Team", true);
-
-        using (var reencrypted = await member.SendAsync(HttpMethod.Post, "/api/account/reencrypt", new { password = RestClient.Password }))
-        {
-            Assert.Equal(HttpStatusCode.OK, reencrypted.StatusCode);
-        }
-
-        Assert.Equal((false, true), await ListedAsync(member, "Team"));
-    }
-
-    [Fact]
-    public async Task A_key_doesnt_change_the_mark()
+    public async Task A_move_still_rewrites_links_inside_a_hidden_note()
     {
         var alice = await RestClient.NewAsync(app.PublicApi, "Work");
-        var key = await alice.KeyAsync("agent", KeyRight.Maintain);
+        await alice.CreateAsync("target.md", "# Target\n");
+        await alice.CreateAsync("Tagebuch.md", "See [target](/target.md)\n");
+        var key = await alice.KeyAsync("Claude", KeyRight.Write);
+        await MarkAsync(alice, "/Work/Tagebuch.md", true);
 
-        using var refused = await alice.SendAsync(HttpMethod.Put, "/api/vaults/Work/not-for-ai", new { notForAi = true }, bearer: key);
+        var (failed, text) = await alice.ShAsync("mv /Work/target.md /Work/Done/target.md", key);
 
-        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
-        Assert.Equal((false, false), await ListedAsync(alice, "Work"));
+        Assert.False(failed, text);
+        Assert.DoesNotContain("Tagebuch", text, StringComparison.Ordinal);
+        Assert.Equal("See [target](/Done/target.md)\n", (await alice.ReadAsync("Tagebuch.md"))["content"]!.GetValue<string>());
     }
 
     [Fact]
-    public async Task An_unknown_vault_is_not_found()
+    public async Task An_agent_cant_clear_a_mark()
+    {
+        var (alice, key) = await HiddenNoteAsync();
+
+        using var response = await alice.SendAsync(HttpMethod.Put, "/api/protection", new { path = "/Work/Tagebuch.md", notForAi = false }, bearer: key);
+
+        Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
+        Assert.True((await alice.ReadAsync("Tagebuch.md"))["notForAiMine"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task A_hidden_attachment_is_left_out_for_agents()
     {
         var alice = await RestClient.NewAsync(app.PublicApi, "Work");
+        await alice.CreateFileAsync("scan.png", FileApiTests.Png(4, 4));
+        var key = await alice.KeyAsync("Claude", KeyRight.Write);
+        await MarkAsync(alice, "/Work/scan.png", true);
 
-        using var response = await alice.SendAsync(HttpMethod.Put, "/api/vaults/Elsewhere/not-for-ai", new { notForAi = true });
-
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task An_agent_sees_the_owners_mark_in_ls()
-    {
-        var alice = await RestClient.NewAsync(app.PublicApi, "Work");
-        var key = await alice.KeyAsync("agent", KeyRight.Read);
-        await MarkAsync(alice, "Work", true);
-
-        var ls = await alice.ShAsync("ls /", key);
-
-        Assert.False(ls.IsError, ls.Text);
-        Assert.Equal("Work/ (not for AI)", ls.Text);
-    }
-
-    [Fact]
-    public async Task An_agent_of_a_member_sees_the_owners_mark_beside_the_share()
-    {
-        var owner = await RestClient.NewAsync(app.PublicApi, "Work");
-        var member = await RestClient.NewAsync(app.PublicApi, "Own");
-        await owner.ShareWithAsync(member, "Team", MemberRole.Read);
-        await MarkAsync(owner, "Work", true);
-        var key = await RestClient.Existing(app.PublicApi, member.User, member.UserKey, member.Session, "Team").KeyAsync("agent", KeyRight.Read);
-
-        var ls = await member.ShAsync("ls /", key);
-
-        Assert.False(ls.IsError, ls.Text);
-        Assert.Matches("^Team/ \\(shared by \".+\", read; not for AI\\)$", ls.Text);
-    }
-
-    [Fact]
-    public async Task A_rename_keeps_the_mark()
-    {
-        var alice = await RestClient.NewAsync(app.PublicApi, "Work");
-        await MarkAsync(alice, "Work", true);
-
-        using (var renamed = await alice.SendAsync(HttpMethod.Put, "/api/vaults/Work/name", new { name = "Job" }))
-        {
-            Assert.Equal(HttpStatusCode.NoContent, renamed.StatusCode);
-        }
-
-        Assert.Equal((true, false), await ListedAsync(alice, "Job"));
+        var (_, ls) = await alice.ShAsync("ls /Work", key);
+        Assert.DoesNotContain("scan.png", ls, StringComparison.Ordinal);
+        using (var r = await alice.GetAsync("/api/files/Work/scan.png", key)) Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
+        using (var r = await alice.GetAsync("/api/files/Work/scan.png")) Assert.Equal(HttpStatusCode.OK, r.StatusCode);
     }
 }

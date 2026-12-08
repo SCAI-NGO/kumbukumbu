@@ -16,6 +16,7 @@ export default {
   note: {
     "hide-properties": "Ocultar propiedades",
     "show-properties": "Mostrar propiedades",
+    "open-in-tab": "Abrir en una pestaña nueva",
     "open-beside": "Abrir al lado",
     graph: "Abrir grafo…",
     find: "Buscar en la nota",
@@ -27,6 +28,7 @@ export default {
     present: "Iniciar presentación…",
     print: "Imprimir o guardar como PDF…",
     "export-ipynb": "Exportar como .ipynb",
+    "export-word": "Exportar como Word…",
     "copy-wiki-link": "Copiar enlace wiki",
     "copy-markdown-link": "Copiar enlace Markdown",
     "copy-published-link": "Copiar enlace publicado",
@@ -45,6 +47,8 @@ export default {
     publish: "Publicar…",
   },
   file: {
+    "not-for-ai": "No para IA",
+    "read-only": "Solo lectura",
     copy: "Copiar",
     "copy-path": "Copiar ruta del archivo",
     rename: "Renombrar o mover…",
@@ -60,6 +64,7 @@ export default {
     collapse: "Contraer todo",
   },
   vault: {
+    "read-only": "Solo lectura",
     find: "Buscar en esta bóveda…",
     calendar: "Calendario",
     board: "Tablero",

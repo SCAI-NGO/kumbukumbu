@@ -349,25 +349,26 @@ test("discreet-0-7-0 graph: hidden, /api/graph/similarity and /api/graph/local o
 
 type Publication = { path: string; older: boolean };
 
-/** The window's count line for a list (PublishedPage.tsx), or null where it shows none: no copy older. */
-function countLine(list: Publication[]) {
-  const older = list.filter((p) => p.older).length;
-  if (older === 0) return null;
-  return `${older} of ${list.length} ${list.length === 1 ? "copy is" : older === 1 ? "copies is" : "copies are"} older than ${older === 1 ? "its note" : "their notes"}.`;
-}
+const titleOfPath = (path: string) => path.split("/").pop()!.replace(/\.md$/, "");
 
-/** The window as the server's list has it: the count line (or none), the rows' paths in the list's order. */
+/**
+ * The Published section of the Me window as the server's list has it (UX package: a list view grouped by vault, a
+ * "Changed" pill on a copy older than its note): its count, the rows' titles, and as many Changed as older copies.
+ */
 async function expectWindowOf(page: Page, list: Publication[], what: string) {
-  const window = page.getByRole("dialog", { name: "Published", exact: true });
-  const line = window.getByText(/ older than (its|their) notes?\.$/);
-  const expected = countLine(list);
-  if (expected) await expect(line, `${what}: the count line`).toHaveText(expected);
-  else await expect(line, `${what}: no count line`).toHaveCount(0);
-  if (list.length === 0) await expect(window.getByText("No published notes.")).toBeVisible();
-  else await expect(window.getByRole("list", { name: "Published notes" }).getByRole("link"), `${what}: the rows`).toHaveText(list.map((p) => p.path));
+  const window = published(page);
+  await expect(window.getByRole("heading", { level: 2 }).first(), `${what}: the count`).toHaveText(new RegExp(`^Published\\s*${list.length}$`));
+  const rows = window.getByRole("listitem");
+  // One page of 50 shows; beyond that the search narrows it (Home's row is looked for by name in the test).
+  if (list.length > 50) return;
+  await expect(rows, `${what}: the rows`).toHaveCount(list.length);
+  expect((await rows.evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""))).sort(), `${what}: the rows' titles`).toEqual(list.map((p) => titleOfPath(p.path)).sort());
+  await expect(rows.filter({ has: page.getByText("Changed", { exact: true }) }), `${what}: the older copies`).toHaveCount(list.filter((p) => p.older).length);
 }
 
-test("discreet-0-7-0 published: hidden, the Published window has no row, count or word of Home, as GET /api/publications through the session has it @overview @serial @discreet", async ({ freshSession, aliceApi, folder }) => {
+const published = (page: Page) => page.getByRole("dialog", { name: "Me", exact: true }).getByRole("region", { name: "Published", exact: true });
+
+test("discreet-0-7-0 published: hidden, Me › Published has no row, count or word of Home, as GET /api/publications through the session has it @overview @serial @discreet", async ({ freshSession, aliceApi, folder }) => {
   test.setTimeout(300_000);
   const n = notesOf(folder);
   const lantern = `/Home/${folder}/Lantern ${n.hid}.md`;
@@ -400,7 +401,7 @@ test("discreet-0-7-0 published: hidden, the Published window has no row, count o
     const hidden = await session.json<Publication[]>("GET", "/api/publications");
     expect(hidden.map((p) => p.path), "hidden: GET /api/publications is the shown list without Home's copy").toEqual(shown.map((p) => p.path).filter((p) => p !== lantern));
     await expectWindowOf(page, hidden, "hidden");
-    const window = page.getByRole("dialog", { name: "Published", exact: true });
+    const window = published(page);
     await expect(window, "hidden: nothing of Home in the window").not.toContainText(new RegExp(`/Home/|\\bHome\\b|Lantern|${n.hid}`));
     expect(JSON.stringify(hidden), "hidden: nothing of Home in GET /api/publications").not.toMatch(new RegExp(`/Home/|Lantern|${n.hid}`));
     expect(await got(), "hidden: nothing of Home in the page's answers").not.toMatch(new RegExp(`/Home/|Lantern|${n.hid}`));

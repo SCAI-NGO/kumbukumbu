@@ -602,6 +602,8 @@ function CitationChip({ citeKey }: { citeKey: string }) {
     <>
       <button
         type="button"
+        // The key is the note's words: print and Word keep it, as `[@key]` with the note's brackets around it.
+        data-print="keep"
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={at !== null}
@@ -972,6 +974,7 @@ const components: Components = {
               code={textOf(python).replace(/\n$/, "")}
               notePath={noteQuery.path}
               number={Number(python.properties.dataPython)}
+              start={node?.position?.start.offset ?? 0}
               end={node?.position?.end.offset ?? 0}
               canWrite={noteQuery.onWriteAt !== undefined}
               kept={python.properties.dataKept !== undefined}

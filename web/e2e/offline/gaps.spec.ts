@@ -27,8 +27,8 @@
 //   tests); the rest of the suite answers the invitation "Not now" (its own devices turn it on through Settings).
 // - Easy to reach: Settings, Offline; the bar leads there → Vitest mode.test.tsx "offline it leads to Settings,
 //   Offline, and can't be put away".
-// - Size before choosing, progress while it comes, inventory first, an interrupted download resumes → the vault's
-//   line ("N notes · …") in every turnOn here; inventory order: core store.mirror.test.ts "downloads the inventory
+// - Size before choosing, progress while it comes, inventory first, an interrupted download resumes → the vault
+//   page's line ("All N notes are here") in every turnOn here; inventory order: core store.mirror.test.ts "downloads the inventory
 //   first, then every note's text, then the small attachments"; an interrupted download resumes → gaps #8 (the network
 //   cut after the third text, by routing the texts).
 // §3a Unlocking
@@ -53,9 +53,10 @@
 //   ModeChips.test.tsx; "Not searched: Archive (not kept on this device)" → left out (backlog).
 // - A vault not kept here: dimmed in the switcher → left out (gaps #1 asserts its notes aren't on the device); an
 //   attachment not fetched: "Opens when you're online" → offline.spec #7, gaps #1.
-// §3a Settings, Offline
-// - 1 the switch → offline.spec #1; 2 All my vaults and each vault → gaps #1 ("All my vaults", "a vault"); discreet
-//   vaults never appear → gaps #4; 3 the attachments' budget → Vitest Offline.test.tsx "chooses vaults one by one once
+// §3a Settings, Offline (since the UX package, 2026-12-04-ux-package-design.md §11.5: Settings, This device, and each
+//   vault's page, On this device)
+// - 1 the switch → offline.spec #1; 2 Keep new vaults (once All my vaults) and each vault on its page → gaps #1
+//   ("every vault", "a vault"); discreet vaults never offered → gaps #4; 3 the attachments' budget → Vitest Offline.test.tsx "chooses vaults one by one once
 //   All my vaults is off, and keeps the budget", core store.choice.test.ts "lets the least recently opened go first …";
 //   4 Kept offline, set from the tree's folder menu → gaps #1 ("a folder"); 5 Storage → left out (the browser's
 //   numbers; Safari's line can't run here, no WebKit); 6 devices with a copy, Rename, Remove → devices #1, #2;
@@ -122,6 +123,7 @@ import { encodePath, type Api } from "../support/api";
 import { secrets, usernames, type User } from "../support/env";
 import { endHidden, hideDiscreet, limitWindow, reserve, reservePassword, revealDiscreet } from "../support/session";
 import { quietNetwork, reconnectSlowly } from "../support/network";
+import { attachmentsHereMiB, deviceLine, deviceLineOf, followCopy, keepVaultSwitch, untilCopyOpen, untilHeld, vaultDevicePage } from "../support/onDevice";
 import { shareWithBob, unshare } from "../support/share";
 import { expect, shot, shotsDir070, test } from "../support/test";
 import { fillSource } from "../support/source";
@@ -132,8 +134,7 @@ test.use({ screenshot: "off", shotsDir: shotsDir070 });
 const bar = (page: Page) => page.getByRole("status", { name: "Offline" });
 const article = (page: Page) => page.locator("article");
 const keep = (page: Page) => page.getByRole("switch", { name: "Keep my notes on this device" });
-const vaultLine = (page: Page, vault: string) =>
-  page.getByRole("list", { name: "Vaults on this device" }).getByRole("listitem").filter({ hasText: new RegExp(`^${vault}`) });
+const newVaults = (page: Page) => page.getByRole("switch", { name: "Keep new vaults on this device" });
 
 /** The mirror slots this test's devices made, with whose they are: removed after it. */
 let made: { user: User; id: string }[] = [];
@@ -188,11 +189,12 @@ function copies(page: Page): Promise<{ id: string; token: string }[]> {
 }
 
 /**
- * Turns offline on through Settings, Offline, as offline.spec.ts does, and waits until every note of `vault` is on
- * this device ("N notes · …" in its line). Returns the slot it made.
+ * Turns offline on through Settings, This device, as offline.spec.ts does, and waits until every note of `vault` is on
+ * this device ("All N notes are here" on its page). Returns the slot it made.
  */
 async function turnOn(page: Page, user: User = "alice", vault = "Work"): Promise<{ id: string; token: string }> {
-  await page.goto("/settings/offline");
+  followCopy(page.context());
+  await page.goto("/settings/this-device/offline");
   const before = (await copies(page)).map((s) => s.id);
   await keep(page).click();
   test.info().setTimeout(test.info().timeout + limitWindow);
@@ -214,22 +216,9 @@ async function turnOn(page: Page, user: User = "alice", vault = "Work"): Promise
   return mine[0];
 }
 
-/** Online a reload opens the copy again with the slot's key: the only way to see a vault's line change. */
-async function untilHeld(page: Page, vault: string) {
-  await expect
-    .poll(
-      async () => {
-        await page.reload();
-        return (await vaultLine(page, vault).innerText().catch(() => "")).replace(/\s+/g, " ");
-      },
-      { message: `every note of ${vault} is on this device`, timeout: 30_000, intervals: [500, 1000, 2000] },
-    )
-    // Not "0 notes · …": that is a vault whose list hasn't come yet.
-    .toMatch(/ [1-9][\d,]* notes? · /);
-}
-
 /** The browser loses its network; the bar says so once the mode has switched. */
 async function goOffline(page: Page) {
+  await untilCopyOpen(page.context());
   await page.context().setOffline(true);
   await expect(bar(page)).toBeVisible({ timeout: 30_000 });
 }
@@ -264,13 +253,6 @@ function noisePng(side: number): Buffer {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
 }
 
-/** "· 45.2 KB of attachments" in a vault's line, in MiB (storageText's binary units); NaN without one. */
-function attachmentsMiB(line: string): number {
-  const m = line.replace(/\s+/g, " ").match(/· ([\d.]+) (B|KB|MB|GB) of attachments/);
-  if (!m) return NaN;
-  return Number(m[1]) * { B: 1 / 1024 ** 2, KB: 1 / 1024, MB: 1, GB: 1024 }[m[2] as "B" | "KB" | "MB" | "GB"];
-}
-
 /** A line of a Welcome note's text, as the server has it: what the note shows when it is on this device. */
 async function welcomeLine(api: Api): Promise<{ path: string; line: string }> {
   const path = "/Welcome/Obsidian.md";
@@ -279,15 +261,16 @@ async function welcomeLine(api: Api): Promise<{ path: string; line: string }> {
   return { path, line: line!.trim().slice(0, 30) };
 }
 
-test("gaps #1a: with All my vaults every vault is on this device, Welcome as Work @offline", async ({ page, aliceApi, folder }) => {
+test("gaps #1a: with Keep new vaults on every vault is on this device, Welcome as Work @offline", async ({ page, aliceApi, folder }) => {
   test.setTimeout(180_000);
   await aliceApi.putNote(`/Work/${folder}/Plan.md`, "# Plan\n\nKept with all my vaults.\n");
   const welcome = await welcomeLine(aliceApi);
   await turnOn(page);
-  // The default: All my vaults, and each vault ticked by it.
-  await expect(page.getByRole("checkbox", { name: "All my vaults" })).toBeChecked();
-  await expect(page.getByRole("checkbox", { name: "Keep Welcome on this device" })).toBeChecked();
+  // The default: new vaults kept too, and each vault kept by it.
+  await page.goto("/settings/this-device/offline");
+  await expect(newVaults(page)).toBeChecked();
   await untilHeld(page, "Welcome");
+  await expect(keepVaultSwitch(page, "Welcome")).toBeChecked();
 
   await page.goto(notePage(welcome.path));
   await expect(article(page)).toContainText(welcome.line);
@@ -305,21 +288,24 @@ test("gaps #1b: a vault chosen one by one: the copy keeps Work and not Welcome, 
   await turnOn(page);
   await untilHeld(page, "Welcome");
 
-  // Unticking All my vaults keeps today's vaults chosen one by one (§4.10); then Welcome is unticked.
-  await page.getByRole("checkbox", { name: "All my vaults" }).click();
-  await expect(page.getByRole("checkbox", { name: "All my vaults" })).not.toBeChecked();
-  await expect(page.getByRole("checkbox", { name: "Keep Welcome on this device" })).toBeChecked();
-  await expect(page.getByRole("checkbox", { name: "Keep Work on this device" })).toBeChecked();
-  await page.getByRole("checkbox", { name: "Keep Welcome on this device" }).click();
-  await expect(page.getByRole("checkbox", { name: "Keep Welcome on this device" })).not.toBeChecked();
-  // A vault not held shows its size only, the note count of the vault list: no "· … of attachments".
-  await expect(vaultLine(page, "Welcome")).toHaveText(/^Welcome\s*[1-9][\d,]* notes?$/);
+  // Turning Keep new vaults off keeps today's vaults chosen one by one (§4.10); then Welcome is turned off on its page.
+  await page.goto("/settings/this-device/offline");
+  await newVaults(page).click();
+  await expect(newVaults(page)).not.toBeChecked();
+  await page.goto(vaultDevicePage("Work"));
+  await expect(keepVaultSwitch(page, "Work")).toBeChecked();
+  await page.goto(vaultDevicePage("Welcome"));
+  await expect(keepVaultSwitch(page, "Welcome")).toBeChecked();
+  await keepVaultSwitch(page, "Welcome").click();
+  await expect(keepVaultSwitch(page, "Welcome")).not.toBeChecked();
+  await expect(deviceLine(page)).toHaveText("Opens only while you're online");
   // The choice is the copy's, read back after a reload.
   await page.reload();
-  await expect(page.getByRole("checkbox", { name: "All my vaults" })).not.toBeChecked();
-  await expect(page.getByRole("checkbox", { name: "Keep Welcome on this device" })).not.toBeChecked();
-  await expect(page.getByRole("checkbox", { name: "Keep Work on this device" })).toBeChecked();
-  await expect(vaultLine(page, "Work")).toContainText(/ notes? · /);
+  await expect(keepVaultSwitch(page, "Welcome")).not.toBeChecked();
+  await page.goto("/settings/this-device/offline");
+  await expect(newVaults(page)).not.toBeChecked();
+  await untilHeld(page, "Work");
+  await expect(keepVaultSwitch(page, "Work")).toBeChecked();
 
   await goOffline(page);
   await unlockAt(page, notePage(welcome.path));
@@ -340,37 +326,37 @@ test("gaps #1c: a folder kept offline keeps its large attachment; one in another
   await aliceApi.putFile(`/Work/${folder}/Rest/${rest}`, noisePng(760));
   await aliceApi.putNote(`/Work/${folder}/Kept/Plan.md`, `# Plan\n\n![[${kept}]]\n\n![[${rest}]]\n`);
   await turnOn(page);
-  // Work's attachments here before: other tests' small ones come with the notes, so only the growth counts.
-  const before = attachmentsMiB(await vaultLine(page, "Work").innerText());
-  expect(before, "the vault's attachment size before Keep offline").not.toBeNaN();
+  // The attachments here before: other tests' small ones come with the notes, so only the growth counts.
+  const before = await attachmentsHereMiB(page);
+  expect(before, "the attachments' size before Keep offline").not.toBeNaN();
   await page.goto(notePage(`/Work/${folder}/Kept/Plan.md`));
   await expect(article(page)).toBeVisible();
 
   // Keep offline from the folder's menu in the tree (§3a item 4).
   const tree = page.getByRole("complementary", { name: "File tree" });
   await tree.getByRole("button", { name: "Actions for Kept", exact: true }).click();
-  await page.getByRole("menu", { name: "Actions for Kept" }).getByRole("menuitem", { name: "Keep offline" }).click();
-  // The menu offers to stop once the choice is in the copy.
+  const keepItem = page.getByRole("menu", { name: "Actions for Kept" }).getByRole("menuitemcheckbox", { name: "Keep offline" });
+  await expect(keepItem).toHaveAttribute("aria-checked", "false");
+  await keepItem.click();
+  // The item shows ticked once the choice is in the copy; choosing it again stops.
   await expect(async () => {
     await page.keyboard.press("Escape");
     await tree.getByRole("button", { name: "Actions for Kept", exact: true }).click();
-    await expect(page.getByRole("menu", { name: "Actions for Kept" }).getByRole("menuitem", { name: "Don't keep offline" })).toBeVisible({ timeout: 1_000 });
+    await expect(keepItem).toHaveAttribute("aria-checked", "true", { timeout: 1_000 });
   }).toPass({ timeout: 10_000 });
   await page.keyboard.press("Escape");
-  await page.goto("/settings/offline");
+  await page.goto("/settings/this-device/attachments");
   await expect(page.getByRole("list", { name: "Kept offline" }).getByRole("listitem")).toHaveText([new RegExp(`^Work / ${folder}/Kept\\s*Remove$`)]);
-  // The engine fetches it in the background: the vault's line counts it among the attachments, one of the two only.
+  // The engine fetches it in the background: This device counts it among the attachments, one of the two only.
   await expect
-    .poll(
-      async () => {
-        await page.reload();
-        return attachmentsMiB(await vaultLine(page, "Work").innerText().catch(() => "")) - before;
-      },
-      { message: "the kept folder's attachment is on this device", timeout: 30_000, intervals: [1000, 2000] },
-    )
+    .poll(async () => (await attachmentsHereMiB(page)) - before, {
+      message: "the kept folder's attachment is on this device",
+      timeout: 30_000,
+      intervals: [1000, 2000],
+    })
     // Each image is about 1.65 MiB and the line rounds to 0.1 MB: one of them is 1.2 or more, both would be 3 or more.
     .toBeGreaterThanOrEqual(1.2);
-  expect(attachmentsMiB(await vaultLine(page, "Work").innerText()) - before, "the other folder's attachment isn't").toBeLessThan(2.6);
+  expect((await attachmentsHereMiB(page)) - before, "the other folder's attachment isn't").toBeLessThan(2.6);
 
   await page.goto(notePage(`/Work/${folder}/Kept/Plan.md`));
   await expect(article(page)).toBeVisible();
@@ -398,7 +384,7 @@ test("gaps #2: offline, what needs a connection stays in its menu, dimmed, with 
   const menu = page.getByRole("menu", { name: "Note actions" });
   await expect(menu).toBeVisible();
   // §3: history, blame, move and rename, and (§4.9) duplicating need a connection: there, disabled, with the reason.
-  for (const name of ["History", "Who wrote what", "Duplicate", "Rename or move"]) {
+  for (const name of ["Note history", "Who wrote what", "Duplicate", "Rename or move"]) {
     const item = menu.getByRole("menuitem", { name: new RegExp(`^${name}`) });
     await expect(item, `${name} stays in the menu`).toHaveCount(1);
     await expect(item, `F-05: ${name} is dimmed offline`).toBeDisabled({ timeout: 2_000 });
@@ -462,10 +448,12 @@ test("gaps #4: a discreet vault shown while offline is turned on is never kept, 
     // Still shown after the wait on the password ledger, so the checks below aren't vacuous.
     const now = ((await (await page.request.get("/api/vaults")).json()) as { id: string; name: string; discreet: boolean }[]).find((v) => v.name === "Home");
     expect(now, "Home is still shown, and discreet, while the copy is made").toEqual(expect.objectContaining({ id: homeId!.id, discreet: true }));
-    // The copy's vault list (§3a item 2, Task 8's fifth place): every vault but Home, shown as it is.
-    await expect(page.getByRole("checkbox", { name: "Keep Work on this device" })).toBeVisible();
-    await expect(page.getByRole("list", { name: "Vaults on this device" }).getByRole("listitem").filter({ hasText: /^Home/ })).toHaveCount(0);
-    await expect(page.getByRole("checkbox", { name: "Keep Home on this device" })).toHaveCount(0);
+    // Each vault's page (§3a item 2, Task 8's fifth place): Work offers its switch, Home none, only why.
+    await page.goto(vaultDevicePage("Work"));
+    await expect(keepVaultSwitch(page, "Work")).toBeVisible();
+    await page.goto(vaultDevicePage("Home"));
+    await expect(page.getByText("A discreet vault is never kept on a device.")).toBeVisible();
+    await expect(keepVaultSwitch(page, "Home")).toHaveCount(0);
     // The server's contact lists the vaults this browser may mirror: never Home (§4.3, §4.6).
     const listed = await page.evaluate(async (token) => {
       const r = await fetch("/api/account/mirror-slots/contact", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, waiting: 0 }) });
@@ -506,7 +494,7 @@ test("gaps #5: a read-only member's copy (Bob in Work) queues no write: no Write
   await bobPage.getByRole("button", { name: "Note actions" }).click();
   const menu = bobPage.getByRole("menu", { name: "Note actions" });
   await expect(menu.getByRole("menuitem").first()).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: /^Delete note/ })).toHaveCount(0);
+  await expect(menu.getByRole("menuitem", { name: /^Move to trash/ })).toHaveCount(0);
   await expect(menu.getByRole("menuitem", { name: /^Rename or move/ })).toHaveCount(0);
   await bobPage.keyboard.press("Escape");
   await expect(bar(bobPage)).toHaveText(/^You're offline\. Your notes are here; what needs a connection is marked\./);
@@ -566,7 +554,7 @@ test("gaps #7: offline, search finds words in the copy and says it finds words o
   await expect(sheet.getByRole("button", { name: "Hybrid" })).toHaveAttribute("aria-pressed", "true");
   await expect(sheet.getByRole("switch", { name: "Include earlier versions" })).toBeDisabled();
   await sheet.getByRole("searchbox", { name: "Search" }).fill(`dawn ${word}`);
-  await expect(sheet.getByText("You're offline: search finds words only. Search by meaning is back when you are.", { exact: true })).toBeVisible({ timeout: 10_000 });
+  await expect(sheet.getByText("You're offline: search finds words only. Semantic search is back when you are.", { exact: true })).toBeVisible({ timeout: 10_000 });
   await expect(sheet.getByRole("heading", { level: 2 })).toContainText("1 result words");
   const card = sheet.getByRole("button", { name: new RegExp(`Harbour log.*${folder}`) });
   await expect(card).toContainText(`The ${word} was landed at dawn.`);
@@ -598,9 +586,12 @@ test("gaps #8: a vault's download cut off by a lost network leaves the rest Not 
   // As A4 of the hand test: the copy already keeps its vaults, then one more is ticked and the network goes halfway.
   await turnOn(page);
   await untilHeld(page, "Welcome");
-  await page.getByRole("checkbox", { name: "All my vaults" }).click();
-  await page.getByRole("checkbox", { name: "Keep Welcome on this device" }).click();
-  await expect(vaultLine(page, "Welcome")).toHaveText(/^Welcome\s*[1-9][\d,]* notes?$/);
+  await page.goto("/settings/this-device/offline");
+  await newVaults(page).click();
+  await expect(newVaults(page)).not.toBeChecked();
+  await page.goto(vaultDevicePage("Welcome"));
+  await keepVaultSwitch(page, "Welcome").click();
+  await expect(deviceLine(page)).toHaveText("Opens only while you're online");
 
   // The network goes away after the third of Welcome's texts has come: the inventory (the vault's versions) has come
   // by then, the texts are fetched one by one.
@@ -614,7 +605,7 @@ test("gaps #8: a vault's download cut off by a lost network leaves the rest Not 
     came.push(decodeURIComponent(new URL(route.request().url()).pathname).replace(/^\/api\/notes/, ""));
     return route.continue();
   });
-  await page.getByRole("checkbox", { name: "Keep Welcome on this device" }).click();
+  await keepVaultSwitch(page, "Welcome").click();
   await expect(bar(page)).toBeVisible({ timeout: 30_000 });
   expect(came).toHaveLength(3);
   // No error dialog: losing the network is not a failure of the copy.
@@ -631,17 +622,8 @@ test("gaps #8: a vault's download cut off by a lost network leaves the rest Not 
   // holds 15 seconds), which in Firefox cut off a reload begun before it.
   await page.context().setOffline(false);
   await expect(bar(page)).toHaveCount(0, { timeout: 60_000 });
-  // Settings, loaded again until Welcome's line says every note is here; in Firefox the app's own navigation once
-  // the download goes on may cut off a load (NS_BINDING_ABORTED), which is no answer either way.
-  await expect
-    .poll(
-      async () => {
-        await page.goto("/settings/offline").catch(() => {});
-        return (await vaultLine(page, "Welcome").innerText().catch(() => "")).replace(/\s+/g, " ");
-      },
-      { message: "every note of Welcome is on this device", timeout: 60_000, intervals: [1000, 2000] },
-    )
-    .toMatch(/ [1-9][\d,]* notes? · /);
+  // Welcome's page, loaded again until it says every note is here.
+  await untilHeld(page, "Welcome", 60_000);
 });
 
 test("gaps #9: offline, a wrong password is refused plainly, three times without a lockout, and the right one opens the copy @offline", async ({ page, aliceApi, folder }) => {
@@ -754,8 +736,8 @@ test("gaps #12a: a note trashed offline that was edited elsewhere comes back wit
   // As B19a of the hand test: this device trashes Y offline, another edits it online meanwhile.
   await goOffline(page);
   await page.getByRole("button", { name: "Note actions" }).click();
-  await page.getByRole("menuitem", { name: "Delete note", exact: true }).click();
-  await page.getByRole("dialog", { name: "Delete Y?" }).getByRole("button", { name: "Delete", exact: true }).click();
+  // Move to trash asks nothing (UX package spec): its toast offers Undo instead.
+  await page.getByRole("menuitem", { name: "Move to trash", exact: true }).click();
   await expect(bar(page)).toContainText("1 change will upload when you're back.");
   await aliceApi.putNote(y, "# Y\n\nEdited elsewhere.\n");
 
@@ -809,7 +791,7 @@ test("gaps #13: an upload cut off after its first change goes on once back, and 
   await goOffline(page);
   await write(page, "# Plan\n\nWritten offline. [[Old]]\n");
   await page.getByRole("button", { name: "New", exact: true }).click();
-  await page.getByRole("menuitem", { name: "New note" }).click();
+  await page.getByRole("menuitem", { name: "New note", exact: true }).click();
   await expect(source(page)).toBeVisible();
   await fillSource(source(page), "# Made offline\n\nNew here.\n");
   await page.getByRole("button", { name: "Done" }).click();
@@ -820,8 +802,8 @@ test("gaps #13: an upload cut off after its first change goes on once back, and 
   await article(page).getByRole("link", { name: "Old" }).click();
   await expect(article(page)).toContainText("Bye.");
   await page.getByRole("button", { name: "Note actions" }).click();
-  await page.getByRole("menuitem", { name: "Delete note", exact: true }).click();
-  await page.getByRole("dialog", { name: "Delete Old?" }).getByRole("button", { name: "Delete", exact: true }).click();
+  // Move to trash asks nothing (UX package spec): its toast offers Undo instead.
+  await page.getByRole("menuitem", { name: "Move to trash", exact: true }).click();
   await expect(bar(page)).toContainText("3 changes will upload when you're back.");
 
   // Back, and the network goes again once the first change has reached the server; the rest is refused.
@@ -926,7 +908,7 @@ test("gaps #16: two vaults that swap names while the device is offline keep thei
     await expect(async () => {
       if (!(await source(page).isVisible())) {
         await page.getByRole("button", { name: "New", exact: true }).click();
-        await page.getByRole("menuitem", { name: "New note" }).click({ timeout: 2_000 });
+        await page.getByRole("menuitem", { name: "New note", exact: true }).click({ timeout: 2_000 });
       }
       await expect(source(page)).toBeVisible({ timeout: 3_000 });
     }).toPass({ timeout: 20_000 });
@@ -980,17 +962,9 @@ test("gaps #16: two vaults that swap names while the device is offline keep thei
     expect((await aliceApi.send("GET", `/api/notes/${encodePath(`/${work}/Notes/${name}`)}`)).status(), "not in the other vault").toBe(404);
 
     // And the copy on this device holds each vault's own notes under its new name.
-    await page.goto("/settings/offline");
     await expect
-      .poll(
-        async () => {
-          // In Firefox the app's own navigation may cut a reload off (NS_BINDING_ABORTED), which is no answer either way.
-          await page.reload().catch(() => {});
-          return [(await vaultLine(page, home).innerText().catch(() => "")).replace(/\s+/g, " "), (await vaultLine(page, work).innerText().catch(() => "")).replace(/\s+/g, " ")];
-        },
-        { message: "the copy keeps two notes of each", timeout: 30_000, intervals: [500, 1000, 2000] },
-      )
-      .toEqual([expect.stringMatching(new RegExp(`^${home} ?2 notes · `)), expect.stringMatching(new RegExp(`^${work} ?2 notes · `))]);
+      .poll(async () => [await deviceLineOf(page, home), await deviceLineOf(page, work)], { message: "the copy keeps two notes of each", timeout: 30_000, intervals: [500, 1000, 2000] })
+      .toEqual(["All 2 notes are here", "All 2 notes are here"]);
   } finally {
     for (const vault of (await aliceApi.json<{ id: string; name: string }[]>("GET", "/api/vaults")).filter((v) => ids.includes(v.id))) {
       await reservePassword("alice");
@@ -1019,7 +993,8 @@ test("gaps #17: a note named from its heading online leaves no ghost offline, Do
     await page.goto(notePage(untitled[i]));
     await expect(article(page)).toContainText("Named online");
     const told = page.waitForResponse(
-      async (r) => r.url().includes("/api/vaults/Work/versions") && r.url().includes("since=") && (await r.text().catch(() => "")).includes(`${folder}/${name}.md`),
+      // The copy's inventory after the move: a delta (since=) or, as now, the vault's whole list, which has the new path.
+      async (r) => r.url().includes("/api/vaults/Work/versions") && (await r.text().catch(() => "")).includes(`${folder}/${name}.md`),
       { timeout: 60_000 },
     );
     await page.getByRole("button", { name: "Write" }).click();
@@ -1044,7 +1019,7 @@ test("gaps #17: a note named from its heading online leaves no ghost offline, Do
   await expect(async () => {
     if (!(await source(page).isVisible())) {
       await page.getByRole("button", { name: "New", exact: true }).click();
-      await page.getByRole("menuitem", { name: "New note" }).click({ timeout: 2_000 });
+      await page.getByRole("menuitem", { name: "New note", exact: true }).click({ timeout: 2_000 });
     }
     await expect(source(page)).toBeVisible({ timeout: 3_000 });
   }).toPass({ timeout: 20_000 });
@@ -1059,13 +1034,13 @@ test("gaps #17: a note named from its heading online leaves no ghost offline, Do
   await expect(page.getByText(/Couldn't name the note from its heading/), "F-18: no rename tried offline").toHaveCount(0);
   await expect(row("Ghost one"), "F-18: the tree stays").toHaveCount(1);
 
-  // Reloaded offline and unlocked: what needs a connection is dimmed, Delete note is there (F-20).
+  // Reloaded offline and unlocked: what needs a connection is dimmed, Move to trash is there (F-20).
   await unlockAt(page, notePage(plan));
   await expect(article(page)).toContainText("Trashed offline.");
   await expect(bar(page)).toContainText("1 change will upload when you're back.");
   const offers = async (menu: Locator) => {
     await expect(menu).toBeVisible();
-    await expect(menu.getByRole("menuitem", { name: "Delete note", exact: true }), "F-20: Delete note after a reload").toBeEnabled();
+    await expect(menu.getByRole("menuitem", { name: "Move to trash", exact: true }), "F-20: Move to trash after a reload").toBeEnabled();
     const rename = menu.getByRole("menuitem", { name: /^Rename or move/ });
     await expect(rename, "F-20: Rename or move dimmed after a reload").toBeDisabled();
     await expect(rename).toContainText("Needs a connection");
@@ -1076,12 +1051,12 @@ test("gaps #17: a note named from its heading online leaves no ghost offline, Do
   await page.getByRole("button", { name: "Note actions" }).click();
   await offers(page.getByRole("menu", { name: "Note actions" }));
   const noteBar = page.getByRole("group", { name: "This note" });
-  await expect(noteBar.getByRole("button", { name: "Delete note" }), "F-20: the bar's Delete after a reload").toBeEnabled();
+  await expect(noteBar.getByRole("button", { name: "Move to trash" }), "F-20: the bar's Move to trash after a reload").toBeEnabled();
   await expect(noteBar.getByRole("button", { name: "Rename or move" }), "F-20: the bar's Rename dimmed offline").toBeDisabled();
   await expect(noteBar.getByRole("button", { name: "Rename or move" })).toHaveAttribute("title", "Needs a connection");
   await page.getByRole("button", { name: "Note actions" }).click();
-  await page.getByRole("menuitem", { name: "Delete note", exact: true }).click();
-  await page.getByRole("dialog", { name: "Delete Plan?" }).getByRole("button", { name: "Delete", exact: true }).click();
+  // Move to trash asks nothing (UX package spec): its toast offers Undo instead.
+  await page.getByRole("menuitem", { name: "Move to trash", exact: true }).click();
   await expect(bar(page)).toContainText("2 changes will upload when you're back.");
 
   // Wi-Fi on, again with no event: both changes upload.

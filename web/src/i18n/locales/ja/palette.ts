@@ -92,6 +92,7 @@ export default {
     server: "サーバー",
     about: "Kumbu² について",
     whatsOn: "予定",
+    tasks: "タスク",
     published: "公開済み",
     callouts: "コールアウト",
     accessHistory: "アクセス履歴",

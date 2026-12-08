@@ -256,6 +256,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["POST /api/account/discreet/reveal"] = "the PIN is its check, limited and counted; it shows only vaults the session already opens",
         ["POST /api/account/discreet/hide"] = "hiding vaults grants nothing",
         ["PUT /api/account/discreet/vaults/{vault}"] = "only while the PIN shows the vaults; marking hides, and grants nothing",
+        ["PUT /api/protection"] = "a read-only mark on what the session may already change; it grants nothing, and clearing it gives back only the writes the session had",
         ["PUT /api/account/discreet/open-note"] = "names the note open in a vault the session already shows; it lets that one note be saved a little later, and grants nothing",
         ["GET /api/skills/marketplaces"] = Reading,
         ["POST /api/skills/marketplaces"] = "a repository's name on her own list: it asks GitHub nothing and grants nothing (skills spec §3.9)",
