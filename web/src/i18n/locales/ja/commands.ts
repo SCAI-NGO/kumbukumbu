@@ -16,6 +16,7 @@ export default {
   note: {
     "hide-properties": "プロパティを隠す",
     "show-properties": "プロパティを表示",
+    "open-in-tab": "新しいタブで開く",
     "open-beside": "横に開く",
     graph: "グラフを開く…",
     find: "ノート内を検索",

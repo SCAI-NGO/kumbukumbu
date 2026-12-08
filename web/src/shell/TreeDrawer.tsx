@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Archive, CalendarClock, CalendarDays, ChevronRight, CircleHelp, Clock, CircleUserRound, Ellipsis, EyeOff, Folder, LogOut, Plus, Scale, Settings, SquareKanban, SquareTerminal, Table2 } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { Link, useMatch, useNavigate } from "react-router-dom";
+import { openInNewTab } from "../tabs/useTabs";
 import { useShallow } from "zustand/react/shallow";
 import { useBoardAction } from "../api/board";
 import { api } from "../api/client";
@@ -296,6 +297,7 @@ function FileMenu({
   onTask,
   onFlag,
   onOpenBeside,
+  onOpenInTab,
   onGraph,
 }: {
   row: Extract<Row, { kind: "note" }>;
@@ -312,6 +314,8 @@ function FileMenu({
   onFlag?: OnFlag;
   /** From 1280 px on: opens the note in the split view's right pane. */
   onOpenBeside?: (path: string) => void;
+  /** From the laptop width on: opens the note in a new tab (ADR 0138). */
+  onOpenInTab?: (path: string) => void;
   onGraph?: (path: string) => void;
 }) {
   const { t } = useTranslation();
@@ -325,6 +329,7 @@ function FileMenu({
   const dated = useNoteEntry(note ? path : null, asked && changes && !!onDate);
   // The blocks of UX package spec §1: open, copy, organise, publish, and Move to trash last, alone and in red.
   const items: MenuItem[] = [
+    ...(note && onOpenInTab ? [entry("note.open-in-tab", () => onOpenInTab(path))] : []),
     ...(note && onOpenBeside ? [entry("note.open-beside", () => onOpenBeside(path))] : []),
     ...(note && onGraph ? [entry("note.graph", () => onGraph(path))] : []),
     entry("file.copy", () => onCopyItem({ kind: note ? "note" : "attachment", path })),
@@ -364,6 +369,7 @@ function NoteButton({ path, fileKind, flag, current, other = false, query = fals
   return (
     <button
       type="button"
+      data-opens-note
       data-tree-row
       aria-current={current ? "page" : undefined}
       aria-describedby={quiet ? otherPaneId : undefined}
@@ -908,7 +914,7 @@ export default function TreeDrawer(props: {
                       unpublishable={!!marks?.includes(row.path)}
                       onOpen={() => openEntry(row.path, row.fileKind)}
                     />
-                    <FileMenu row={row} names={names} level={level} publishing={publishingActions} copy={copied.copy} onCopyItem={copyItem} onMove={onMove} onDelete={onDelete} onDate={onDate} onRemoveDate={removeDate} onTask={switchTask} onFlag={onFlag} onGraph={onGraph} onOpenBeside={wide ? (path) => openNote(path, { side: "right" }) : undefined} />
+                    <FileMenu row={row} names={names} level={level} publishing={publishingActions} copy={copied.copy} onCopyItem={copyItem} onMove={onMove} onDelete={onDelete} onDate={onDate} onRemoveDate={removeDate} onTask={switchTask} onFlag={onFlag} onGraph={onGraph} onOpenBeside={wide ? (path) => openNote(path, { side: "right" }) : undefined} onOpenInTab={docked ? (path) => openInNewTab(navigate, path) : undefined} />
                   </>
                 )}
               </li>

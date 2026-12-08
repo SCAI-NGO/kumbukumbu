@@ -11,6 +11,8 @@ import { useCurlEnabled } from "../routes/MayFetch";
 import { crumbOf, inVault, noteUrl, titleOf, vaultOf, viewUrl } from "../api/paths";
 import { usePublishEnabled } from "../api/publications";
 import { useVaultIcons } from "../api/vaultIcons";
+import { notesOf } from "../tabs/model";
+import { useTabs } from "../tabs/store";
 import { useMarketplaces } from "../api/skills";
 import type { MenuItem } from "../components/Menu";
 import { useDesktop } from "../hooks/useDesktop";
@@ -114,6 +116,7 @@ export default function Palette({
   vault = null,
   onVault,
   create = [],
+  tabs = [],
 }: {
   note?: PaletteNote | null;
   onSplit?: (() => void) | null;
@@ -122,6 +125,8 @@ export default function Palette({
   onVault?: (vault: string | null) => void;
   /** New note and New vault…, at the top level. */
   create?: MenuItem[];
+  /** Next tab, Previous tab, Close tab, Close other tabs (ADR 0138), while two tabs or more are open. */
+  tabs?: MenuItem[];
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -132,6 +137,7 @@ export default function Palette({
   const discoveries = knownCallouts ? waiting(knownCallouts, seen).discoveries : 0;
   const recentPaths = useEditor((s) => s.recentPaths);
   const panes = useEditor((s) => s.panes);
+  const tabList = useTabs((s) => s.tabs);
   // The note the editor writes, while one is in Write mode.
   const writing = useEditor((s) => (writingSide(s) ? editedPath(s) : null));
   const close = () => useEditor.getState().setOverlay("none");
@@ -195,6 +201,7 @@ export default function Palette({
     // The open note opens its level; another note opens.
     const drilled = (row: Row, path: string) => (note && path === note.path ? { ...row, drill: { kind: "note", path } as Level } : row);
     const extras = [...(writing ? writeRows(titleOf(writing)) : []), ...(onSplit ? [splitRow(onSplit)] : [])];
+    const tabRows: Row[] = tabs.map((item) => ({ key: `tab:${item.label}`, group: "Commands", name: item.label, place: t("tabs.place"), run: { action: item.onSelect } }));
     const createRows: Row[] = create.map((item) => ({ key: `create:${item.label}`, group: "Commands", name: item.label, place: t("palette.place.create"), run: { action: item.onSelect } }));
     const goRows: Row[] = [
       ...(discoveries > 0
@@ -216,7 +223,9 @@ export default function Palette({
     else {
       // A favourite with no row (a command this version doesn't know, a note not in its tree) isn't shown.
       const starred = favourites.list.flatMap((f) => byKey.get(favouriteKey(f)) ?? []);
-      const open = [...new Set([panes.left.path, panes.right?.path].filter((p): p is string => !!p))];
+      // The panes' notes, then the other tabs' (ADR 0138).
+      const tabNotes = tabList.flatMap((tab) => Object.values(notesOf(tab.url)));
+      const open = [...new Set([panes.left.path, panes.right?.path, ...tabNotes].filter((p): p is string => !!p))];
       const shownKeys = new Set(starred.map((r) => r.key));
       const openRows = open.map((p) => drilled(recentRow(p), p)).filter((r) => !shownKeys.has(r.key));
       openRows.forEach((r) => shownKeys.add(r.key));
@@ -225,6 +234,7 @@ export default function Palette({
         { heading: t("palette.heading.openNotes"), rows: openRows },
         { heading: t("palette.heading.recent"), rows: recentPaths.map(recentRow).filter((r) => !shownKeys.has(r.key)) },
         { heading: t("palette.heading.vaults"), rows: sources.vaults.filter((r) => r.drill) },
+        { heading: t("tabs.place"), rows: tabRows },
         { heading: t("palette.heading.create"), rows: createRows },
         { heading: t("palette.heading.goTo"), rows: goRows },
       ];
@@ -237,13 +247,14 @@ export default function Palette({
     const elsewhere = [
       ...(level.kind !== "note" && note ? noteSections(note.path, note.items, extras).flatMap((sec) => sec.rows) : []),
       ...(level.kind === "top" || level.kind === "settings" ? (vault?.items ?? []).filter((i) => i.id !== "vault.gallery").map((i) => vaultAction(vault!.name, i)) : []),
+      ...(level.kind !== "top" ? tabRows : []),
       ...others,
       ...(level.kind !== "settings" ? settings : []),
       ...sources.vaults,
       ...sources.notes.map((r) => drilled(r, `/${r.favourite!.vault}/${r.favourite!.path}`)),
     ].filter((r) => !shown.has(r.key));
     return [...found, { heading: t(level.kind === "top" ? "palette.heading.everywhere" : "palette.heading.elsewhere"), rows: findRows(elsewhere, typed) }];
-  }, [sources, typed, favourites.list, recentPaths, queriesMode, queryList, level, note, vault, create, onSplit, writing, panes, discoveries, t]);
+  }, [sources, typed, favourites.list, recentPaths, queriesMode, queryList, level, note, vault, create, tabs, tabList, onSplit, writing, panes, discoveries, t]);
 
   // Found by the words typed, each group shows its first rows, the rest behind "Show all {n}" (spec §9.4).
   const capOf = (heading: string) => (heading === t("palette.heading.everywhere") || heading === t("palette.heading.elsewhere") ? ELSEWHERE : CAP);

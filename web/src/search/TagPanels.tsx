@@ -97,6 +97,7 @@ export function TaggedNotes({ tag, onOpen, onRename }: { tag: string; onOpen(pat
           <li key={l.path}>
             <button
               type="button"
+              data-opens-note
               onClick={() => onOpen(l.path, Number(l.line))}
               className="flex min-h-11 w-full flex-col gap-1 rounded-[12px] border border-line bg-surface px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-accent"
             >
