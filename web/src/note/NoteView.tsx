@@ -56,6 +56,9 @@ import type { ChartSettings } from "./blocks/chartSettings";
 import { declaredTypes, isBuiltIn, misfitsOf, uiTypeOf, useVaultPropertiesPort, type Misfit, type VaultProperty } from "../queries/edit/vaultProperties";
 import { foldCase } from "eidolon-core/links/text";
 import { taskToggle } from "./taskToggle";
+import { commentTitle, commentToggle, insertComment } from "./commentCallout";
+import CommentButton from "./CommentButton";
+import CommentDialog from "./CommentDialog";
 import { createdPath } from "./wikiLinks";
 import { registerScrollTop, takeRestore } from "../update/apply";
 import BoardLine from "../board/BoardLine";
@@ -653,10 +656,11 @@ export default function NoteView({
     void loadEditor().catch(() => {});
   }, []);
 
-  const toggleTask = useCallback(
-    (line: number) => {
+  // A tap in Read mode that rewrites one line, a task's tick or a comment's Resolve: one save on the version shown.
+  const tapLine = useCallback(
+    (rewriteLine: (source: string, line: number) => string | null, line: number) => {
       if (!note.data) return;
-      const content = taskToggle(note.data.content, line);
+      const content = rewriteLine(note.data.content, line);
       if (content === null) return;
       setNotice(null);
       save.mutate(
@@ -670,6 +674,8 @@ export default function NoteView({
     },
     [note.data, save, errorFor],
   );
+  const toggleTask = useCallback((line: number) => tapLine(taskToggle, line), [tapLine]);
+  const resolveComment = useCallback((line: number) => tapLine(commentToggle, line), [tapLine]);
 
   /**
    * Rewrites the note's properties (spec §2.2): once the editor has settled, `change` makes the new text of the latest
@@ -740,6 +746,20 @@ export default function NoteView({
       return "written" in done ? null : "text" in done ? { text: done.text } : { refused: done.refused };
     },
     [rewrite],
+  );
+  // The comment dialog on a selection (teamwork design §1.2): the text it opened on, the selection, and where the
+  // comment goes. It is written on that text only; a note changed meanwhile isn't written over, and the dialog says so.
+  const [commenting, setCommenting] = useState<{ excerpt: string; end: number; content: string } | null>(null);
+  const addComment = useCallback(
+    async (text: string): Promise<string | null> => {
+      if (!commenting) return null;
+      const { excerpt, end, content: opened } = commenting;
+      const done = await rewrite((content): { content: string } | { refused: string } =>
+        content === opened ? { content: insertComment(content, end, commentTitle(excerpt), text) } : { refused: t("note.comment.changed") },
+      );
+      return "written" in done ? null : "text" in done ? done.text : done.refused;
+    },
+    [rewrite, commenting, t],
   );
   // The "Edit query" dialog on a base block (queries spec 5.5, C6): it saves the note it opened on, as one save on its
   // version; a note changed meanwhile isn't written over, and the dialog says so.
@@ -994,6 +1014,7 @@ export default function NoteView({
                 // In the live preview a tick would be written under the editor's text: it is ticked there.
                 tasksDisabled={save.isPending || !changes || preview}
                 onToggleTask={toggleTask}
+                onResolveComment={writeOn && !preview ? resolveComment : undefined}
                 onCreateMissing={createMissing}
                 highlight={highlight}
                 find={finding}
@@ -1026,6 +1047,8 @@ export default function NoteView({
       )}
       {noteTool === "outline" && note.data && !panel && <OutlineSheet headings={headings} onJump={jump} onClose={() => useEditor.getState().setNoteTool(null)} />}
       {noteTool === "addProperty" && note.data && mayWrite && !preview && <AddPropertyDialog name={addingName} onAdd={addProp} onClose={() => (setAddingName(""), useEditor.getState().setNoteTool(null))} />}
+      {mode === "read" && note.data && writeOn && !preview && <CommentButton article={article} onComment={(target) => setCommenting({ ...target, content })} />}
+      {commenting && <CommentDialog vault={vaultOf(path)} excerpt={commentTitle(commenting.excerpt)} onComment={addComment} onClose={() => setCommenting(null)} />}
       {editingQuery && <QueryEditorDialog path={path} content={editingQuery.content} block={editingQuery.index} onSave={saveQuery} onClose={() => setEditingQuery(null)} />}
     </>
   );

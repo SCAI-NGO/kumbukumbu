@@ -32,6 +32,7 @@ export default {
     },
     show: "表示",
     hide: "非表示",
+    revert: "元に戻す…",
   },
   ambiguousLink: {
     title: "「{{target}}」に一致するノートが複数あります",
@@ -49,6 +50,16 @@ export default {
     copied: "コピーしました。AI のチャットに貼り付けてください。",
     copyFailed: "コピーできませんでした。テキストを選択して手動でコピーしてください。",
     loading: "読み込み中…",
+  },
+  comment: {
+    action: "コメント…",
+    title: "コメント",
+    text: "コメント内容",
+    mention: "メンション",
+    submit: "コメントする",
+    changed: "テキストを選択した後にノートが変更されたため、何も書き込まれませんでした。キャンセルして、もう一度選択してください。",
+    resolve: "解決",
+    reopen: "再開",
   },
   compareCopy: {
     title: "{{title}} を比較",

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Adapted from chatsundere (apps/user-client/src/components/chat/markdown/MarkdownContent.tsx)
-import { Check, ChevronRight, Copy, CornerDownRight, Download, Info, Lightbulb, OctagonAlert, Pencil, Quote, TriangleAlert, type LucideIcon } from "lucide-react";
+import { Check, ChevronRight, Copy, CornerDownRight, Download, Info, Lightbulb, MessageCircle, OctagonAlert, Pencil, Quote, TriangleAlert, type LucideIcon } from "lucide-react";
 import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentPropsWithoutRef, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
@@ -166,6 +166,9 @@ interface Props {
   /** While a tick is being saved, the next waits: it would be written on top of a version the app doesn't know. */
   tasksDisabled: boolean;
   onToggleTask(line: number): void;
+  /** A comment's Resolve or Reopen, with its first line (teamwork design §1.2); without it (a note that can't be written
+   * from here) a comment shows neither. Waits while a tick does (`tasksDisabled`). */
+  onResolveComment?(line: number): void;
   /** A tap on a link to a note that doesn't exist yet, with its target as written; without it (the console, which never
    * writes) such a link is only marked missing. */
   onCreateMissing?(target: string): void;
@@ -694,18 +697,42 @@ const calloutBox: Record<CalloutKind, string> = {
 const calloutClass = (kind: CalloutKind) => `k-callout my-3 rounded-[10px] border border-l-[3px] border-line px-3.5 py-2.5 text-text-body [&>p]:my-1.5 ${calloutBox[kind]}`;
 const kindOf = (node: HastNode | undefined, key: "dataCallout" | "dataCalloutTitle") => (node?.properties[key] as CalloutKind | undefined) ?? "note";
 
-function CalloutTitle({ kind, foldable, children }: { kind: CalloutKind; foldable: boolean; children: ReactNode }) {
-  const Icon = calloutIcons[kind];
+function CalloutTitle({ node, foldable, children }: { node: HastNode | undefined; foldable: boolean; children: ReactNode }) {
+  const kind = kindOf(node, "dataCalloutTitle");
+  const comment = node?.properties.dataComment as "open" | "resolved" | undefined;
+  const Icon = comment ? MessageCircle : calloutIcons[kind];
   const accent = kind === "warning" || kind === "danger";
   return (
     <>
       <Icon size={17} strokeWidth={2} aria-hidden className={`flex-none ${accent ? "text-accent-text" : "text-muted"}`} />
       <span className="min-w-0 flex-1 font-semibold not-italic text-text">{children}</span>
+      {comment && <ResolveComment line={Number(node!.properties.dataCommentLine)} resolved={comment === "resolved"} />}
       {foldable && <ChevronRight size={16} aria-hidden className="k-fold flex-none text-dim transition-transform" />}
     </>
   );
 }
 
+/** A comment's Resolve (or Reopen), at the right of its title, where the note may be written: it rewrites the one line,
+ * as a task's tick does. In a fold's title, the tap doesn't also unfold it. */
+function ResolveComment({ line, resolved }: { line: number; resolved: boolean }) {
+  const { t } = useTranslation();
+  const { onResolveComment, tasksDisabled, nested } = useContext(NoteContext);
+  if (!onResolveComment || nested || !Number.isFinite(line)) return null;
+  return (
+    <button
+      type="button"
+      disabled={tasksDisabled}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onResolveComment(line);
+      }}
+      className="-my-1 min-h-9 flex-none rounded-[8px] border border-line px-2.5 text-[0.8125rem] font-medium not-italic text-text hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
+    >
+      {t(resolved ? "note.comment.reopen" : "note.comment.resolve")}
+    </button>
+  );
+}
 
 /** A fenced block's `code` in the language named; `remarkChanged`'s marks sit on it, as `pre` is a bare wrapper. */
 function fencedCode(pre: HastNode | undefined, language: string) {
@@ -807,7 +834,7 @@ const components: Components = {
   ),
   summary: ({ node, children, ...props }) => (
     <summary {...props} className="-my-1.5 flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-[6px] focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
-      <CalloutTitle kind={kindOf(node, "dataCalloutTitle")} foldable>
+      <CalloutTitle node={node} foldable>
         {children}
       </CalloutTitle>
     </summary>
@@ -831,7 +858,7 @@ const components: Components = {
   p: ({ node, children, ...props }) =>
     node?.properties.dataCalloutTitle ? (
       <p {...props} className="flex items-center gap-2">
-        <CalloutTitle kind={kindOf(node, "dataCalloutTitle")} foldable={false}>
+        <CalloutTitle node={node} foldable={false}>
           {children}
         </CalloutTitle>
       </p>
@@ -1037,7 +1064,7 @@ function useMath(wanted: boolean): MathPlugins | null {
   return wanted ? (math ?? mathLoaded) : null;
 }
 
-function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled, onToggleTask, onCreateMissing, highlight = null, find = null, path, nested = false, checkpointLink, ruleNotice, diagramsAsCode = false, tagsStill = false, shiftHeadings = 0 }: Props) {
+function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled, onToggleTask, onResolveComment, onCreateMissing, highlight = null, find = null, path, nested = false, checkpointLink, ruleNotice, diagramsAsCode = false, tagsStill = false, shiftHeadings = 0 }: Props) {
   const { t } = useTranslation();
   const query = find?.query ?? "";
   const current = find?.current ?? 0;
@@ -1088,8 +1115,8 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
   // The note's attachments in the order it names them, each once: what the lightbox pages through from a chip.
   const attachments = useMemo(() => [...new Set((links ?? []).flatMap((l) => (l.kind === "attachment" && l.path ? [l.path] : [])))], [links]);
   const context = useMemo(
-    () => ({ links, attachments, tasksDisabled, onToggleTask, onCreateMissing, path, nested, checkpointLink, ruleNotice, diagramsAsCode, tagsStill, folds }),
-    [links, attachments, tasksDisabled, onToggleTask, onCreateMissing, path, nested, checkpointLink, ruleNotice, diagramsAsCode, tagsStill, folds],
+    () => ({ links, attachments, tasksDisabled, onToggleTask, onResolveComment, onCreateMissing, path, nested, checkpointLink, ruleNotice, diagramsAsCode, tagsStill, folds }),
+    [links, attachments, tasksDisabled, onToggleTask, onResolveComment, onCreateMissing, path, nested, checkpointLink, ruleNotice, diagramsAsCode, tagsStill, folds],
   );
 
   // Every view, an embedded note's and History's too, gets ids of its own: the same note shown twice repeats none.

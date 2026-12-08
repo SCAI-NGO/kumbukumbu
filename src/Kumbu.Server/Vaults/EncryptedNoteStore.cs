@@ -236,8 +236,8 @@ public sealed class EncryptedNoteStore(
     /// Who wrote which line is recorded here for every note the batch writes (blame spec §5.4), from the working set's
     /// state the compare-and-swap replaces, never from the caller's: whatever record a caller's state carries is ignored.
     /// One transaction: replaces (compare-and-swap on the revision), notes and attachments to the trash, restored
-    /// attachments out of it, then the sources of all moves (notes' and attachments') are deleted (same check) before
-    /// created notes and attachments, restored attachments and move targets are inserted, so a note may move to where
+    /// notes and attachments out of it, then the sources of all moves (notes' and attachments') are deleted (same check) before
+    /// created notes and attachments, restored notes and attachments and move targets are inserted, so a note may move to where
     /// another one just left. Every move, of a note or an attachment, is recorded in the moves. The unique index refuses a target that exists. Any refusal aborts the transaction: nothing is written.
     /// The blobs the attachments name are put before (<see cref="PutBlobAsync"/>), outside the transaction, and checked in
     /// it (<see cref="RequireBlobsAsync"/>).
@@ -320,6 +320,18 @@ public sealed class EncryptedNoteStore(
                 });
             }
 
+            var restoring = new List<(StoredNote Was, StoredNote Restored)>();
+            foreach (var (trashed, restored) in batch.Restores)
+            {
+                var entry = vault.Trash.FirstOrDefault(t => t.Trashed.IsSameEntry(trashed));
+                if (entry.Trashed is null) return Refuse(restored.Path);
+                var removed = await catalog.Trash.DeleteOneAsync(
+                    session, F.Eq(d => d.Id, entry.Id) & F.Eq(d => d.PathId, vault.PathId(trashed.Note.Path)), cancellationToken: ct);
+                if (removed.DeletedCount == 0) return Refuse(restored.Path);
+                restoring.Add((entry.Trashed.Note, restored));
+                apply.Add(() => vault.Trash = vault.Trash.Remove(entry));
+            }
+
             foreach (var (trashed, restored) in batch.AttachmentRestores)
             {
                 var entry = vault.AttachmentTrash.FirstOrDefault(t => t.Trashed.IsSameEntry(trashed));
@@ -354,6 +366,16 @@ public sealed class EncryptedNoteStore(
                 WriterRef.RequireStorable(created.Ref);
                 if (!await InsertNoteAsync(session, vault, id, created, ct)) return Refuse(created.Path);
                 apply.Add(() => vault.Notes = vault.Notes.SetItem(created.Path, (id, created)));
+            }
+
+            foreach (var (was, given) in restoring)
+            {
+                // Who wrote which line carries on from the state that went to the trash.
+                var restored = given with { Authorship = Authorship.After(was, given) };
+                var id = ObjectId.GenerateNewId();
+                WriterRef.RequireStorable(restored.Ref);
+                if (!await InsertNoteAsync(session, vault, id, restored, ct)) return Refuse(restored.Path);
+                apply.Add(() => vault.Notes = vault.Notes.SetItem(restored.Path, (id, restored)));
             }
 
             foreach (var created in batch.AttachmentCreates.Concat(batch.AttachmentRestores.Select(r => r.Restored)))
@@ -464,7 +486,8 @@ public sealed class EncryptedNoteStore(
     /// <summary>Where the batch puts a note or a file: what it creates, restores and moves to.</summary>
     private static List<VaultPath> Placed(NoteBatch batch) =>
     [
-        .. batch.Creates.Select(c => c.Path), .. batch.AttachmentCreates.Select(c => c.Path), .. batch.AttachmentRestores.Select(r => r.Restored.Path),
+        .. batch.Creates.Select(c => c.Path), .. batch.Restores.Select(r => r.Restored.Path), .. batch.AttachmentCreates.Select(c => c.Path),
+        .. batch.AttachmentRestores.Select(r => r.Restored.Path),
         .. batch.Moves.Select(m => m.Target.Path), .. batch.AttachmentMoves.Select(m => m.Target.Path),
     ];
 
@@ -1566,6 +1589,7 @@ public sealed class EncryptedNoteStore(
         }
 
         foreach (var created in batch.Creates) Add(created.Ref, created.Path);
+        foreach (var (_, restored) in batch.Restores) Add(restored.Ref, restored.Path);
         foreach (var created in batch.AttachmentCreates) Add(created.Ref, created.Path);
         foreach (var (_, restored) in batch.AttachmentRestores) Add(restored.Ref, restored.Path);
         foreach (var (current, _) in batch.Moves) Add(byRef, current.Path);
@@ -1721,7 +1745,7 @@ public sealed class EncryptedNoteStore(
     /// <summary>What a batch that adds data adds, roughly: the new notes' text (a replace keeps the old one in the
     /// history) and the records of attachments, whose bytes were counted when they were put.</summary>
     private static long Incoming(NoteBatch batch) =>
-        batch.Creates.Sum(n => Bytes(n.Content)) + batch.Replaces.Sum(r => Bytes(r.Next.Content))
+        batch.Creates.Sum(n => Bytes(n.Content)) + batch.Restores.Sum(r => Bytes(r.Restored.Content)) + batch.Replaces.Sum(r => Bytes(r.Next.Content))
         + RecordBytes * (batch.AttachmentCreates.Count + batch.AttachmentReplaces.Count + batch.AttachmentRestores.Count);
 
     private static long Bytes(string text) => Encoding.UTF8.GetByteCount(text);
@@ -1874,6 +1898,8 @@ public sealed class EncryptedNoteStore(
 
     private static TrashedAttachment Shown(VaultAccess a, TrashedAttachment t) => a.Renamed ? t with { Attachment = Shown(a, t.Attachment) } : t;
 
+    private static TrashedNote Stored(VaultAccess a, TrashedNote t) => a.Renamed ? t with { Note = Stored(a, t.Note) } : t;
+
     private static TrashedAttachment Stored(VaultAccess a, TrashedAttachment t) => a.Renamed ? t with { Attachment = Stored(a, t.Attachment) } : t;
 
     private static MoveRecord Shown(VaultAccess a, MoveRecord m) => a.Renamed ? m with { From = a.ToCaller(m.From), To = a.ToCaller(m.To) } : m;
@@ -1898,6 +1924,7 @@ public sealed class EncryptedNoteStore(
         stored.Moves.AddRange(batch.Moves.Select(m => (Stored(a, m.Current), Stored(a, m.Target))));
         stored.Trashes.AddRange(batch.Trashes.Select(n => Stored(a, n)));
         stored.Creates.AddRange(batch.Creates.Select(n => Stored(a, n)));
+        stored.Restores.AddRange(batch.Restores.Select(r => (Stored(a, r.Trashed), Stored(a, r.Restored))));
         stored.AttachmentReplaces.AddRange(batch.AttachmentReplaces.Select(r => (Stored(a, r.Current), Stored(a, r.Next))));
         stored.AttachmentMoves.AddRange(batch.AttachmentMoves.Select(m => (Stored(a, m.Current), Stored(a, m.Target))));
         stored.AttachmentTrashes.AddRange(batch.AttachmentTrashes.Select(f => Stored(a, f)));

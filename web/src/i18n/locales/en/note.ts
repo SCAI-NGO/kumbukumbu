@@ -29,6 +29,7 @@ export default {
     },
     show: "Show",
     hide: "Hide",
+    revert: "Revert…",
   },
   ambiguousLink: {
     title: "Several notes match “{{target}}”",
@@ -46,6 +47,16 @@ export default {
     copied: "Copied. Paste it into your AI's chat.",
     copyFailed: "Couldn't copy. Select the text and copy it by hand.",
     loading: "Loading …",
+  },
+  comment: {
+    action: "Comment…",
+    title: "Comment",
+    text: "Your comment",
+    mention: "Mention",
+    submit: "Comment",
+    changed: "The note changed since you selected the text; nothing was written. Cancel, and select it again.",
+    resolve: "Resolve",
+    reopen: "Reopen",
   },
   compareCopy: {
     title: "Compare {{title}}",

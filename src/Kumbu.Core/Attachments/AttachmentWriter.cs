@@ -46,7 +46,7 @@ public sealed class AttachmentWriter(INoteStore notes, IAttachmentStore store, T
         };
 
     /// <summary>An attachment back from the trash, as <see cref="NoteWriter.Restored"/> brings back a note.</summary>
-    public static StoredAttachment Restored(StoredAttachment trashed, string writer, WriterRef reference, DateTime now, Changeset changeset) =>
+    public static StoredAttachment Restored(StoredAttachment trashed, string writer, WriterRef reference, DateTime now, Changeset? changeset) =>
         Next(trashed, trashed.Current, writer, reference, now, changeset, keepCurrent: true) with { Restored = true };
 
     /// <summary>

@@ -36,6 +36,7 @@ export default {
     },
     show: "Mostra",
     hide: "Nascondi",
+    revert: "Annulla…",
   },
   ambiguousLink: {
     title: "Più note corrispondono a “{{target}}”",
@@ -53,6 +54,16 @@ export default {
     copied: "Copiato. Incollalo nella chat della tua IA.",
     copyFailed: "Copia non riuscita. Seleziona il testo e copialo a mano.",
     loading: "Caricamento…",
+  },
+  comment: {
+    action: "Commenta…",
+    title: "Commento",
+    text: "Il tuo commento",
+    mention: "Menziona",
+    submit: "Commenta",
+    changed: "La nota è cambiata da quando hai selezionato il testo; non è stato scritto nulla. Annulla e selezionalo di nuovo.",
+    resolve: "Risolvi",
+    reopen: "Riapri",
   },
   compareCopy: {
     title: "Confronta {{title}}",

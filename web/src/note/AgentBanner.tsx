@@ -5,6 +5,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { deviceOf } from "../api/activity";
 import { useChanges, useHistory, useNoteVersion, type HistoryEntry } from "../api/notes";
+import { revertUrl, vaultOf } from "../api/paths";
 import type { components } from "../api/schema";
 import { formatLocale, i18n } from "../i18n/i18n";
 import { useEditor } from "../state/editor";
@@ -61,6 +62,15 @@ export function lastSeen(history: HistoryEntry[], since: string, change?: Change
   return history.find((v) => !v.current && (Date.parse(v.writtenAt) <= from || v.writerKind === "self" || seenDevice(v)))?.version ?? null;
 }
 
+/**
+ * The changeset the note's current state was written in, when that state is the banner's write (`version`): what
+ * "Revert…" undoes. Null for a write outside a changeset, or once the note moved on from it.
+ */
+export function currentChangeset(history: HistoryEntry[], version: string): string | null {
+  const current = history.find((v) => v.current);
+  return current?.version === version ? current.changeset : null;
+}
+
 /** The writer a highlight names: a device as "Obsidian (Pixel 9)", not by its key's whole name. */
 const highlightWriter = (change: Change) => (change.writerKind === "device" ? `Obsidian (${deviceOf(change.writer)})` : change.writer);
 
@@ -97,13 +107,16 @@ export function pauseText(from: string, to: string): string {
  * on screen yet, the note view puts its Refresh here (`actions`, and a line under the text in `children`) instead of
  * a second bar about the same write. A device's write is here only when the device wrote again after a long pause
  * (#43): a device key doesn't expire, so a stolen one would otherwise write as the user unnoticed. That banner
- * stands out, names the device, and leads to Access, where it is revoked.
+ * stands out, names the device, and leads to Access, where it is revoked. "Revert…" opens the revert of the changeset
+ * that write belongs to in Activity (teamwork design §2).
  */
 export default function AgentBanner({ change, actions, children }: { change: Change | undefined; actions?: ReactNode; children?: ReactNode }) {
   const { t } = useTranslation();
   const show = useEditor((s) => s.showAgentHighlights);
   const setShow = useEditor((s) => s.setShowAgentHighlights);
+  const history = useHistory(change?.path ?? "", !!change);
   if (!change) return null;
+  const changeset = history.data ? currentChangeset(history.data, change.version) : null;
   const resumed = change.writerKind === "device" && change.quietSince && change.resumedAt ? { from: change.quietSince, to: change.resumedAt } : null;
 
   return (
@@ -125,6 +138,14 @@ export default function AgentBanner({ change, actions, children }: { change: Cha
         {children}
       </span>
       {actions}
+      {changeset && (
+        <Link
+          to={revertUrl(vaultOf(change.path), changeset)}
+          className="flex h-11 flex-none items-center rounded-[8px] px-2.5 font-medium text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          {t("note.agentBanner.revert")}
+        </Link>
+      )}
       <button
         type="button"
         aria-pressed={show}

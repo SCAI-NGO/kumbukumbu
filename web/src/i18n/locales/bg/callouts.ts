@@ -14,6 +14,7 @@ export default {
     question: "Въпрос",
     warning: "Предупреждение",
     answer: "Отговор",
+    comment: "Коментар",
   },
   noTitle: "(без заглавие)",
   rows: {
@@ -23,6 +24,7 @@ export default {
     new: "ново",
     open: "отворено",
     askItem: "Питане на агент…",
+    mentionsYou: "Споменава те",
   },
   ask: {
     merge: "Слей конфликтното копие {{path}} с {{original}}, след това изтрий копието.",

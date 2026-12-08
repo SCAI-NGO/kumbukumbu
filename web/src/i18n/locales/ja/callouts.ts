@@ -14,6 +14,7 @@ export default {
     question: "質問",
     warning: "警告",
     answer: "回答",
+    comment: "コメント",
   },
   noTitle: "（タイトルなし）",
   rows: {
@@ -23,6 +24,7 @@ export default {
     new: "新規",
     open: "未解決",
     askItem: "エージェントに依頼…",
+    mentionsYou: "あなたへのメンション",
   },
   ask: {
     merge: "競合コピー {{path}} を {{original}} にマージしてから、コピーを削除してください。",

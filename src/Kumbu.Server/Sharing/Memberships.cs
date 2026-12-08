@@ -764,6 +764,10 @@ public sealed partial class Memberships(
     internal async Task<string?> DisplayNameAsync(string userId, CancellationToken ct) =>
         (await db.GetCollection<UserDocument>("users").Find(u => u.Id == userId).Project(u => u.Display).FirstOrDefaultAsync(ct));
 
+    /// <summary>The username and display name of the user <paramref name="userId"/>, or null once her account is gone.</summary>
+    internal async Task<(string Username, string Display)?> UserNamesAsync(string userId, CancellationToken ct) =>
+        await db.GetCollection<UserDocument>("users").Find(u => u.Id == userId).FirstOrDefaultAsync(ct) is { } user ? (user.Username, user.Display) : null;
+
     /// <summary>
     /// The filter that moves a membership from <paramref name="from"/> to <paramref name="to"/>, or null if statuses
     /// can't move that way: only <c>pending → active → revoked | left</c> and <c>pending → revoked</c>. A tombstone

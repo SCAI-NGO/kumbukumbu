@@ -704,7 +704,7 @@ describe("> [! completion", () => {
     editorApi();
     const { u } = await openInWrite();
     await lineBelow(u, "> [[!");
-    expect(options()).toHaveLength(13);
+    expect(options()).toHaveLength(14);
     await typeInto(u, "faq");
     expect(options()).toEqual(["Questionhelp, faq"]);
     await u.keyboard("{Enter}");
