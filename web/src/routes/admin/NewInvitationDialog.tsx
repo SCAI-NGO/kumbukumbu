@@ -6,8 +6,8 @@ import { useTranslation } from "react-i18next";
 import { api, call } from "../../api/client";
 import { errorText } from "../../api/error-text";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../../components/form";
-import { PasswordField } from "../../components/PasswordField";
 import { useDialog } from "../../hooks/useDialog";
+import { StepUpField, useStepUp } from "../../twoFactor/stepUp";
 
 // Labels are keys, translated as they are shown.
 const roles = [
@@ -57,13 +57,13 @@ export default function NewInvitationDialog({ onClose, onCreated }: { onClose():
   const [days, setDays] = useState<1 | 7 | 30>(7);
   const [note, setNote] = useState("");
   // Read through the closure, not passed as the mutation's variables, which the mutation cache would keep.
-  const [password, setPassword] = useState("");
+  const stepUp = useStepUp();
 
   const create = useMutation({
     mutationFn: () =>
       call(
         api.POST("/api/admin/invitations", {
-          body: { role, expiresInDays: days, ...(note.trim() ? { note: note.trim() } : {}), ...(role === "admin" ? { password } : {}) },
+          body: { role, expiresInDays: days, ...(note.trim() ? { note: note.trim() } : {}), ...(role === "admin" ? stepUp.body : {}) },
         }),
       ),
     // The result carries the link: it goes to the reveal's state, not the client-wide mutation cache.
@@ -95,7 +95,7 @@ export default function NewInvitationDialog({ onClose, onCreated }: { onClose():
         <Choice<"user" | "admin"> legend={t("admin.newInvitation.role")} name={`${id}-role`} options={roles} value={role} onChange={setRole} />
         {role === "admin" && (
           <div className="flex flex-col gap-1.5">
-            <PasswordField label={t("admin.newInvitation.password")} value={password} onChange={setPassword} autoComplete="current-password" />
+            <StepUpField stepUp={stepUp} passwordLabel={t("admin.newInvitation.password")} />
             <p className="text-sm text-muted">{t("admin.newInvitation.passwordHint")}</p>
           </div>
         )}
@@ -112,7 +112,7 @@ export default function NewInvitationDialog({ onClose, onCreated }: { onClose():
           <button type="button" onClick={onClose} className={secondaryButtonClass}>
             {t("common.cancel")}
           </button>
-          <button type="submit" disabled={create.isPending || (role === "admin" && !password)} className={primaryButtonClass}>
+          <button type="submit" disabled={create.isPending || (role === "admin" && !stepUp.filled)} className={primaryButtonClass}>
             {t("admin.newInvitation.create")}
           </button>
         </div>

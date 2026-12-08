@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, call, HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
-import { AuthScreen, FormError, primaryButtonClass, TextField } from "../components/form";
+import { AuthScreen, FormError, primaryButtonClass, secondaryButtonClass, TextField } from "../components/form";
 import { PasswordField } from "../components/PasswordField";
 import LegalLinks from "../legal/LegalLinks";
 import { NEUTRAL } from "../discreet/neutralWindow";
@@ -14,6 +14,8 @@ import { endPendingSignOut, sweepRemovedCopies, unlockOffline } from "../offline
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
 import { rememberSignIn } from "../offline/turnOn";
+import { CodeField } from "../twoFactor/CodeField";
+import { date } from "./dates";
 
 /**
  * Where to go after signing in: `next` only if it is a path on this site. "//host" and "/\host" are
@@ -40,6 +42,12 @@ export default function SignIn() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(false);
+  // The second round of a sign-in with two-factor sign-in (ADR 0135): the password stays in this page's state, and
+  // goes again with the code, as nothing is kept on the server between the two.
+  const [asksCode, setAsksCode] = useState(false);
+  const [code, setCode] = useState("");
+  // An admin removed the second factor: said once, before the app opens.
+  const [removed, setRemoved] = useState<{ at: string; next: string } | null>(null);
   // Whether strangers may ask for an account here (KUMBU_ALLOW_ACCESS_REQUEST); while it is unknown, no link.
   const accessRequests = useQuery({ queryKey: ["access-requests"], queryFn: () => call(api.GET("/api/access-requests")), retry: false });
 
@@ -77,7 +85,7 @@ export default function SignIn() {
       // A sign-out made offline ends its session first: afterwards it would end this new one.
       await endPendingSignOut();
       try {
-        return await call(api.POST("/api/session", { body: { username, password, remember } }));
+        return await call(api.POST("/api/session", { body: { username, password, remember, ...(asksCode ? { code } : {}) } }));
       } catch (e) {
         // No answer at all: the copy on this device, if there is one.
         if (e instanceof TypeError) return openHere();
@@ -108,7 +116,14 @@ export default function SignIn() {
       signedIn(view);
       // The contact at sign-in: the offline copy on this device opens, wrapped again under this password (design §4.2).
       void openCopy(view.user.id, { username, password, remember });
-      navigate(next, { replace: true });
+      if (view.twoFactorRemovedAt) setRemoved({ at: view.twoFactorRemovedAt, next });
+      else navigate(next, { replace: true });
+    },
+    onError: (e) => {
+      if (e instanceof HttpError && e.type === "two-factor-required") {
+        signIn.reset();
+        setAsksCode(true);
+      }
     },
   });
 
@@ -116,6 +131,42 @@ export default function SignIn() {
     e.preventDefault();
     signIn.mutate();
   }
+
+  if (removed)
+    return (
+      <AuthScreen title={t("routes.signIn.title")}>
+        <p role="status" className="rounded-[10px] border border-line bg-surface-2 px-3 py-2 text-text">
+          {t("twoFactor.signIn.removed", { date: date(removed.at) })}
+        </p>
+        <button type="button" onClick={() => navigate(removed.next, { replace: true })} className={primaryButtonClass}>
+          {t("common.continue")}
+        </button>
+      </AuthScreen>
+    );
+
+  if (asksCode)
+    return (
+      <AuthScreen title={t("routes.signIn.title")} lead={t("twoFactor.signIn.lead")}>
+        <form onSubmit={submit} className="flex flex-col gap-4">
+          <CodeField value={code} onChange={setCode} recovery autoFocus />
+          {signIn.isError && <FormError>{errorText(signIn.error)}</FormError>}
+          <button type="submit" disabled={signIn.isPending || code.trim() === ""} className={primaryButtonClass}>
+            {t("twoFactor.signIn.submit")}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              signIn.reset();
+              setCode("");
+              setAsksCode(false);
+            }}
+            className={secondaryButtonClass}
+          >
+            {t("twoFactor.signIn.back")}
+          </button>
+        </form>
+      </AuthScreen>
+    );
 
   return (
     <AuthScreen title={t("routes.signIn.title")}>

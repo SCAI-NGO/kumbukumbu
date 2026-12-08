@@ -10,13 +10,13 @@ import { roles, useMembership, useMembershipChange, useRaiseToMaintain, useRekey
 import { FormError, inputClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import type { DataItem } from "../components/list/items";
 import ListView from "../components/list/ListView";
-import { PasswordField } from "../components/PasswordField";
 import { timeText } from "../components/Sheet";
 import { useDialog } from "../hooks/useDialog";
 import { formatLocale, i18n } from "../i18n/i18n";
 import { maintainSentence } from "../routes/rights";
 import { useSession } from "../state/session";
 import ShareDialog from "./ShareDialog";
+import { StepUpField, useStepUp } from "../twoFactor/stepUp";
 
 /** Write implies read (UX package spec §0.10). Each named `shell.share.role.<role>`. */
 const roleLabel = (role: string) => ((["read", "write", "maintain"] as const).includes(role as Role) ? i18n.t(`shell.share.role.${role as Role}`) : role);
@@ -57,8 +57,8 @@ function Departures({ vault, left, onDone }: { vault: string; left: Departure[];
   const { t } = useTranslation();
   const id = useId();
   const [asking, setAsking] = useState(false);
-  const [password, setPassword] = useState("");
-  const rekey = useRekeyVault(vault, password);
+  const stepUp = useStepUp();
+  const rekey = useRekeyVault(vault, stepUp.body);
   const who = new Intl.ListFormat(formatLocale(), { type: "disjunction" }).format(left.map((d) => d.label));
   return (
     <section aria-labelledby={`${id}-title`} className="flex flex-col gap-2 rounded-[12px] border border-line bg-surface-2 p-3">
@@ -75,24 +75,24 @@ function Departures({ vault, left, onDone }: { vault: string; left: Departure[];
           aria-busy={rekey.isPending}
           onSubmit={(e) => {
             e.preventDefault();
-            if (password)
+            if (stepUp.filled)
               rekey.mutate(undefined, {
                 onSuccess: (view) => {
-                  setPassword("");
+                  stepUp.setValue("");
                   onDone(`${t("shell.access.reencrypted", { vault })}${withdrawnSentence(view)}`);
                 },
               });
           }}
           className="flex flex-col gap-2"
         >
-          <PasswordField label={t("shell.deleteVault.password")} value={password} onChange={setPassword} autoComplete="current-password" />
+          <StepUpField stepUp={stepUp} passwordLabel={t("shell.deleteVault.password")} />
           {rekey.isPending && <p className="text-muted">{t("shell.access.reencrypting")}</p>}
           {rekey.isError && <FormError>{errorText(rekey.error)}</FormError>}
           <div className="flex gap-2">
             <button type="button" onClick={() => setAsking(false)} disabled={rekey.isPending} className={secondaryButtonClass}>
               {t("common.cancel")}
             </button>
-            <button type="submit" disabled={!password || rekey.isPending} className={primaryButtonClass}>
+            <button type="submit" disabled={!stepUp.filled || rekey.isPending} className={primaryButtonClass}>
               {t("shell.access.reencryptVault")}
             </button>
           </div>
@@ -108,8 +108,8 @@ function MaintainDialog({ vault, member, onClose }: { vault: string; member: Mem
   const id = useId();
   const dialog = useDialog<HTMLFormElement>(onClose);
   // Read through the closure, not passed as the mutation's variables, which the mutation cache would keep.
-  const [password, setPassword] = useState("");
-  const raise = useRaiseToMaintain(vault, member.id, password);
+  const stepUp = useStepUp();
+  const raise = useRaiseToMaintain(vault, member.id, stepUp.body);
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-bg/80 p-4 sm:items-center">
       <form
@@ -120,7 +120,7 @@ function MaintainDialog({ vault, member, onClose }: { vault: string; member: Mem
         aria-busy={raise.isPending}
         onSubmit={(e) => {
           e.preventDefault();
-          if (password) raise.mutate(undefined, { onSuccess: onClose });
+          if (stepUp.filled) raise.mutate(undefined, { onSuccess: onClose });
         }}
         className="flex w-full max-w-sm flex-col gap-4 rounded-[14px] border border-line bg-surface-2 p-5"
       >
@@ -128,13 +128,13 @@ function MaintainDialog({ vault, member, onClose }: { vault: string; member: Mem
           {t("shell.access.maintainTitle", { name: member.label, vault })}
         </h2>
         <p className="text-warning">{maintainSentence}</p>
-        <PasswordField label={t("shell.deleteVault.password")} value={password} onChange={setPassword} autoComplete="current-password" />
+        <StepUpField stepUp={stepUp} passwordLabel={t("shell.deleteVault.password")} />
         {raise.isError && <FormError>{errorText(raise.error)}</FormError>}
         <div className="flex gap-3">
           <button type="button" onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
             {t("common.cancel")}
           </button>
-          <button type="submit" disabled={raise.isPending || !password} className={`${primaryButtonClass} flex-1`}>
+          <button type="submit" disabled={raise.isPending || !stepUp.filled} className={`${primaryButtonClass} flex-1`}>
             {t("shell.access.raise")}
           </button>
         </div>

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import ConfirmTyped from "../components/ConfirmTyped";
 import { useExport } from "./useExport";
+import { useStepUp } from "../twoFactor/stepUp";
 
 /** One export (a vault, a checkpoint) after the password: the ZIP is plain text and plain files, outside Kumbu²'s encryption. */
 export default function ExportConfirm({ title, href, onClose }: { title: string; href: string; onClose(): void }) {
   const { t } = useTranslation();
-  const [password, setPassword] = useState("");
+  const stepUp = useStepUp();
   const exporting = useExport();
   return (
     <ConfirmTyped
@@ -16,10 +16,9 @@ export default function ExportConfirm({ title, href, onClose }: { title: string;
       action={t("data.exportConfirm.action")}
       pending={exporting.pending}
       error={exporting.error}
-      password={password}
-      onPasswordChange={setPassword}
+      stepUp={stepUp}
       onConfirm={async () => {
-        if (await exporting.start(href, password)) onClose();
+        if (await exporting.start(href, stepUp.body)) onClose();
       }}
       onClose={onClose}
     />

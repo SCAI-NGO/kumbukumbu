@@ -69,7 +69,7 @@ public sealed record MemberAccessView(
 public sealed record MemberCredentialView(string Name, string Kind, DateTime? LastUsedAt);
 
 /// <summary>Re-encrypting one vault: the owner's current password.</summary>
-public sealed record RekeyVaultRequest(string Password);
+public sealed record RekeyVaultRequest(string? Password = null, string? Code = null);
 
 /// <summary>How many API keys and WebDAV shares were revoked and apps disconnected because they had the vault.</summary>
 public sealed record RekeyVaultView(int RevokedApiKeys, int DisconnectedApps, int WithdrawnInvitations = 0, int RevokedShares = 0);
@@ -92,7 +92,7 @@ public sealed record CreateVaultRequest(string Name, string? Provider = null);
 public sealed record RenameVaultRequest(string Name);
 
 /// <summary>The owner's current password, and <c>confirm</c>: the vault's name, typed out exactly.</summary>
-public sealed record DeleteVaultRequest(string Password, string Confirm);
+public sealed record DeleteVaultRequest(string Confirm, string? Password = null, string? Code = null);
 
 /// <summary>A vault's notes and attachments as folders and files, each level folders first, then files, both in text order (as <c>ls</c>).
 /// <c>damaged</c>: stored notes of the vault that don't open (their paths are what doesn't open, so they aren't in the tree).
@@ -513,7 +513,7 @@ public static class NoteApi
 
         var hidden = await caller.HiddenIdsAsync(ct);
         // A wrong password throws; null is a right one and no such vault (or one the session hides).
-        var deleted = await deletion.DeleteVaultAsync(caller.User!, caller.UserKey!, vault, body.Password, body.Confirm, hidden, ct);
+        var deleted = await deletion.DeleteVaultAsync(caller.User!, caller.UserKey!, vault, new(body.Password, body.Code), body.Confirm, hidden, ct);
         await AccountApi.PasswordGivenAsync(http, sessions, ct);
         return deleted is not null ? TypedResults.NoContent() : throw ApiErrors.NotFound($"You have no vault named '{vault}'.");
     }
@@ -546,7 +546,7 @@ public static class NoteApi
         var passwordRight = true;
         try
         {
-            summary = await rekeying.RekeyVaultAsync(caller.User!, caller.UserKey!, vault, body.Password, hidden, ct);
+            summary = await rekeying.RekeyVaultAsync(caller.User!, caller.UserKey!, vault, new(body.Password, body.Code), hidden, ct);
         }
         catch (WrongPasswordException)
         {

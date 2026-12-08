@@ -23,6 +23,7 @@ import { useSession } from "./state/session";
 import { useApplyUpdates } from "./update/apply";
 import OfflineBar from "./offline/OfflineBar";
 import UpdateBar from "./update/UpdateBar";
+import RequiredSetup from "./twoFactor/RequiredSetup";
 import { setWindowRoutes } from "./windows/store";
 import WindowHost from "./windows/WindowHost";
 
@@ -88,7 +89,8 @@ function RequireSession({ children }: { children?: ReactNode }) {
     signedIn(session.data);
     useOfflineMode.getState().signedIn();
     // Signed in, the slot answers for the offline copy without asking (design §4.2); after the form, it opened already.
-    void openCopy(session.data.user.id);
+    // Not before a second factor the server requires is set up: it answers nothing else until then.
+    if (!session.data.twoFactorSetupRequired) void openCopy(session.data.user.id);
   }, [session.data, signedIn]);
 
   // Each read: one answering as the last did is the same object, and may still need following (a hide unsent).
@@ -113,6 +115,7 @@ function RequireSession({ children }: { children?: ReactNode }) {
       </AuthScreen>
     );
   }
+  if (session.data?.twoFactorSetupRequired) return <RequiredSetup />;
   return children ?? <Outlet />;
 }
 

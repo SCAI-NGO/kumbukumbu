@@ -418,6 +418,7 @@ app.MapDiscovery();
 app.MapOAuthEndpoints();
 app.MapOpenApi("/api/openapi.json").AllowAnonymous();
 app.MapAccountApi();
+app.MapTwoFactorApi();
 app.MapAccessRequestApi();
 app.MapLegalApi();
 app.MapDiscreetApi();

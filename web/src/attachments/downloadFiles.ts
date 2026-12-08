@@ -4,6 +4,7 @@ import { api, call } from "../api/client";
 import { fileUrl, inVault, vaultOf } from "../api/paths";
 import { browserZone, download } from "../data/exportUrl";
 import { i18n } from "../i18n/i18n";
+import type { Proof } from "../twoFactor/stepUp";
 
 /** The server takes at most this many files in one ZIP. */
 export const maxZipFiles = 100;
@@ -39,10 +40,10 @@ export function postZip(target: string, vault: string, paths: string[], ticket?:
   form.remove();
 }
 
-/** Several files as a ZIP into the frame `target`; with `password`, checked for a one-time ticket first (as an export's). */
-export async function downloadZip(target: string, vault: string, paths: string[], password?: string) {
-  if (password === undefined) return postZip(target, vault, paths);
-  const { ticket } = await call(api.POST("/api/export/ticket", { body: { password } }));
+/** Several files as a ZIP into the frame `target`; with `proof` (password or code), checked for a one-time ticket first (as an export's). */
+export async function downloadZip(target: string, vault: string, paths: string[], proof?: Proof) {
+  if (proof === undefined) return postZip(target, vault, paths);
+  const { ticket } = await call(api.POST("/api/export/ticket", { body: proof }));
   postZip(target, vault, paths, ticket);
 }
 

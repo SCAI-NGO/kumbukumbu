@@ -146,5 +146,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0131](0131-a-folder-compiles-into-one-manuscript-in-the-browser.md) | A folder compiles into one manuscript in the browser | Accepted |
 | [0132](0132-the-interface-speaks-eleven-languages.md) | The interface speaks eleven languages, by region where it matters | Accepted |
 | [0133](0133-pandoc-citation-keys-become-chips-in-read-mode.md) | Pandoc citation keys become chips in Read mode | Accepted |
+| [0135](0135-a-second-factor-is-a-totp-code-sealed-under-the-user-key.md) | A second factor is a TOTP code, its secret sealed under the user key | Accepted |
+| [0136](0136-sensitive-actions-take-the-code-instead-of-the-password.md) | Sensitive actions take the code instead of the password | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

@@ -33,7 +33,7 @@ public sealed record MirrorContactView(
 
 /// <summary><c>password</c>, for <c>POST /{id}/remove</c>: needed to remove any browser's slot but this one's: what that
 /// browser hasn't uploaded is the one thing in Kumbu² without a trash or a history.</summary>
-public sealed record RemoveMirrorSlotRequest(string? Password);
+public sealed record RemoveMirrorSlotRequest(string? Password = null, string? Code = null);
 
 /// <summary>A slot in the device list: never its key or token. <c>waiting</c>: the changes the browser had waiting at its
 /// last contact, lost if the slot is removed before they upload; null when that contact couldn't count them.
@@ -111,15 +111,15 @@ public static class MirrorSlotsApi
     private static Task<Results<NoContent, NotFound<ApiError>>> DeleteAsync(
         string id, HttpContext http, RequestCaller caller, MirrorSlots slots, UserCatalog users, AccountLimits limits, Sessions sessions, SyncHub hub,
         CancellationToken ct) =>
-        RemoveSlotAsync(id, null, http, caller, slots, users, limits, sessions, hub, ct);
+        RemoveSlotAsync(id, new StepUp(null), http, caller, slots, users, limits, sessions, hub, ct);
 
     private static Task<Results<NoContent, NotFound<ApiError>>> RemoveAsync(
         string id, RemoveMirrorSlotRequest body, HttpContext http, RequestCaller caller, MirrorSlots slots, UserCatalog users, AccountLimits limits,
         Sessions sessions, SyncHub hub, CancellationToken ct) =>
-        RemoveSlotAsync(id, body.Password, http, caller, slots, users, limits, sessions, hub, ct);
+        RemoveSlotAsync(id, new StepUp(body.Password, body.Code), http, caller, slots, users, limits, sessions, hub, ct);
 
     private static async Task<Results<NoContent, NotFound<ApiError>>> RemoveSlotAsync(
-        string id, string? password, HttpContext http, RequestCaller caller, MirrorSlots slots, UserCatalog users, AccountLimits limits,
+        string id, StepUp proof, HttpContext http, RequestCaller caller, MirrorSlots slots, UserCatalog users, AccountLimits limits,
         Sessions sessions, SyncHub hub, CancellationToken ct)
     {
         var user = caller.User!;
@@ -127,7 +127,7 @@ public static class MirrorSlotsApi
         if (slot is null) return TypedResults.NotFound(new ApiError("There is no such offline copy."));
         if (!slot.Current)
         {
-            if (string.IsNullOrEmpty(password))
+            if (proof.IsEmpty)
             {
                 throw new ApiException(StatusCodes.Status400BadRequest,
                     "Removing another device's offline copy needs your password: what it hasn't uploaded goes with it.",
@@ -135,7 +135,7 @@ public static class MirrorSlotsApi
             }
 
             if (limits.PasswordCheck(user.Username) is { } retryAfter) throw ApiErrors.TooManyPasswordChecks(retryAfter);
-            if (!await users.CheckPasswordAsync(user.Id, caller.UserKey!, password, ct)) throw new WrongPasswordException("The password is wrong.");
+            if (!await users.CheckStepUpAsync(user.Id, caller.UserKey!, proof, ct)) throw new WrongPasswordException(proof.Wrong());
             await AccountApi.PasswordGivenAsync(http, sessions, ct);
         }
 
