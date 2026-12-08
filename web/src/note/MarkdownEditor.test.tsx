@@ -2147,7 +2147,7 @@ describe("Dictation", () => {
     await u.click(barButton("Dictate")!);
     const offer = screen.getByText("Give this note to your agent to clean up?").parentElement!;
     await u.click(within(offer).getByRole("button", { name: "Hand to agent…" }));
-    expect(useHandoffDialog.getState()).toMatchObject({ path: PLAN, suggestion: "Clean up this dictated transcript: punctuation, paragraphs and headings; keep my wording." });
+    expect(useHandoffDialog.getState()).toMatchObject({ path: PLAN, suggestion: "Clean up this dictated transcript: punctuation, grammar, paragraphs and headings; keep my wording. Where something doesn't make sense, ask me rather than guess." });
     expect(screen.queryByText("Give this note to your agent to clean up?")).toBeNull();
     closeHandoff();
   });

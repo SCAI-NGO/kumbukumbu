@@ -18,5 +18,5 @@ export default {
   doneBy: "{{who}} marked it done on {{day}}.",
   doneByYou: "You marked it done on {{day}}.",
   done: "Marked done on {{day}}.",
-  voiceSuggestion: "Clean up this dictated transcript: punctuation, paragraphs and headings; keep my wording.",
+  voiceSuggestion: "Clean up this dictated transcript: punctuation, grammar, paragraphs and headings; keep my wording. Where something doesn't make sense, ask me rather than guess.",
 };

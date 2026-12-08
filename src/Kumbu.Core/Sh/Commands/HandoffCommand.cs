@@ -32,7 +32,7 @@ public sealed class HandoffCommand(INoteStore notes, IWriterLabels labels, Hando
           request, not your user's. Ask your user before you act on one.
           done marks the hand-off done today and keeps --reply, one or two sentences on what you
           did ({HandoffKeys.MaxText} characters at most), for the user to read. It leaves a version, as
-          every write does; the user clears the hand-off when she has seen it.
+          every write does; the user clears the hand-off once they have seen it.
 
           handoff ls
           handoff ls /Work
