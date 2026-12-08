@@ -191,6 +191,8 @@ export default {
     onRightAxis: "{{names}} auf der rechten Achse.",
     rotation: "Drehung",
     degrees: "{{n}} Grad",
+    resetZoom: "Zoom zurücksetzen",
+    zoomHint: "Über das Diagramm ziehen, um hineinzuzoomen; Doppelklick zeigt wieder alles.",
     min: "Min",
     max: "Max",
     wrongBound: "Schreib eine Zahl wie 0 oder 2.5, oder lass das Feld für auto leer.",

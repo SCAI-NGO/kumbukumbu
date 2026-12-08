@@ -29,10 +29,16 @@ type PlotMarks = { lines?: Limit[]; events?: PlotEvent[] };
 /** Why a chart has nothing to draw, and what the person does about it ("the error is the way in"). */
 export type Empty = { reason: string; fix: string };
 
+/**
+ * A zoomed chart's window (ADR 0140): an xy chart's x range, or the first and last of a line chart's categories it
+ * shows, counted in the whole chart's.
+ */
+type Window = [number, number];
+
 /** `y`, `y2` and `empty` are there only where set: the value axes' own ends, and why nothing is drawn. */
 export type Plot = (
-  | ({ type: "bar" | "line"; title: string; x: Axis; categories: string[]; series: (Series & { values: (number | null)[] })[]; y?: YRange; y2?: YRange } & PlotMarks)
-  | ({ type: "xy"; title: string; x: Axis; series: (Series & { points: [number, number][] })[]; y?: YRange; y2?: YRange } & PlotMarks)
+  | ({ type: "bar" | "line"; title: string; x: Axis; categories: string[]; series: (Series & { values: (number | null)[] })[]; y?: YRange; y2?: YRange; window?: Window } & PlotMarks)
+  | ({ type: "xy"; title: string; x: Axis; series: (Series & { points: [number, number][] })[]; y?: YRange; y2?: YRange; window?: Window } & PlotMarks)
   | { type: "pie"; title: string; x: Axis; series: Omit<Series, "colour"> | null; slices: { label: string; value: number; colour: string }[]; rotation?: number }
 ) & { empty?: Empty };
 
