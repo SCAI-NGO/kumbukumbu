@@ -21,6 +21,7 @@ import {
   EyeOff,
   File,
   FilePlus,
+  LayoutTemplate,
   Flag,
   FolderInput,
   FolderPlus,
@@ -50,6 +51,7 @@ import {
   Upload,
   UserRound,
   Users,
+  Variable,
   Waypoints,
   type LucideIcon,
 } from "lucide-react";
@@ -77,6 +79,7 @@ type Command = {
  */
 export const commands = {
   "folder.new-note": { icon: FilePlus, group: "create" },
+  "folder.new-from-template": { icon: LayoutTemplate, group: "create" },
   "folder.new-folder": { icon: FolderPlus, group: "create" },
   "folder.upload": { icon: Upload, group: "create" },
   "folder.photo": { icon: Camera, group: "create" },
@@ -92,6 +95,8 @@ export const commands = {
   "note.run-python": { icon: FastForward, group: "open" },
   // The blocks whose kept output is out of date (kept output and runs spec §3).
   "note.run-python-stale": { icon: RefreshCw, group: "open" },
+  // Opens or closes the note's Python variables panel (Python session tools spec §4).
+  "note.python-variables": { icon: Variable, group: "open" },
   "note.present": { icon: Presentation, group: "open", key: { shortcut: "present", in: "note" } },
   // The browser's print dialog, which saves as PDF too (ADR 0094); no key of its own: Mod+P is the palette's.
   "note.print": { icon: Printer, group: "open" },

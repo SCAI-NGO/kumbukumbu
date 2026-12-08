@@ -5,6 +5,7 @@ import type en from "../en/commands";
 export default {
   folder: {
     "new-note": "ここに新規ノート",
+    "new-from-template": "テンプレートから新規ノート…",
     "new-folder": "新規フォルダー…",
     upload: "ここにアップロード…",
     photo: "写真を撮る",
@@ -19,6 +20,7 @@ export default {
     blame: "誰が何を書いたか",
     "run-python": "すべての Python ブロックを実行",
     "run-python-stale": "古くなった Python ブロックを実行",
+    "python-variables": "Python の変数",
     present: "プレゼンテーションを開始…",
     print: "印刷または PDF として保存…",
     "copy-wiki-link": "Wiki リンクをコピー",

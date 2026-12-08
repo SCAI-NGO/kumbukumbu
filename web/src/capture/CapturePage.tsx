@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useId, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { errorText } from "../api/error-text";
+import { atLeast, levelOf, useVaults } from "../api/notes";
+import { callerZone } from "../calendar/preferences";
+import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
+import { useOpenNote } from "../shell/openInPane";
+import WindowFrame from "../windows/WindowFrame";
+import { CAPTURE_CACHE, dropShare, fileOf, sharesIn, type Shared } from "./shares";
+import { saveShare } from "./save";
+
+/** The vault shared items go to, chosen once on this device. */
+const KEY = "kumbu.capture.vault";
+
+const remembered = (): string | null => {
+  try {
+    const raw = localStorage.getItem(KEY);
+    return raw === null ? null : (JSON.parse(raw) as string);
+  } catch {
+    return null;
+  }
+};
+
+const remember = (vault: string) => {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(vault));
+  } catch {
+    // A private window: asked again next time.
+  }
+};
+
+type State = { kind: "loading" } | { kind: "waiting"; shares: Shared[] } | { kind: "saving"; shares: Shared[] } | { kind: "saved"; vault: string; path: string } | { kind: "failed"; shares: Shared[]; error: unknown };
+
+/**
+ * `/capture` (ADR 0124): what another app shared to Kumbu² through the share target, kept by the worker until here.
+ * The first time it asks which vault shared items go to, of those she may write; from then on it saves at once, text
+ * and links as a line in the vault's Inbox.md, files into Inbox/, and the choice can be changed for the next time.
+ */
+export default function CapturePage() {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const openNote = useOpenNote();
+  const vaults = useVaults();
+  const id = useId();
+  const writable = (vaults.data ?? []).filter((v) => !v.pending && atLeast(levelOf(v), "write")).map((v) => v.name);
+  const [state, setState] = useState<State>({ kind: "loading" });
+  const [chosen, setChosen] = useState<string | null>(remembered);
+  const vault = chosen && writable.includes(chosen) ? chosen : (writable[0] ?? null);
+  const started = useRef(false);
+
+  const save = async (shares: Shared[], to: string) => {
+    setState({ kind: "saving", shares });
+    const origin = window.location.origin;
+    try {
+      const cache = await caches.open(CAPTURE_CACHE);
+      const zone = await callerZone(queryClient);
+      let path = `/${to}`;
+      for (const share of shares) {
+        path = await saveShare(share, to, (i) => fileOf(cache, share.id, i, origin), new Date(), zone);
+        await dropShare(cache, share, origin);
+      }
+      remember(to);
+      void queryClient.invalidateQueries({ queryKey: ["tree", to] });
+      setState({ kind: "saved", vault: to, path });
+    } catch (error) {
+      // What is saved is gone from the cache; the rest waits for Try again.
+      const left = await caches.open(CAPTURE_CACHE).then((c) => sharesIn(c, window.location.origin)).catch(() => shares);
+      setState({ kind: "failed", shares: left, error });
+    }
+  };
+
+  // Once, with the vaults known: what waits, saved at once where the vault was chosen before.
+  useEffect(() => {
+    if (started.current || !vaults.data) return;
+    started.current = true;
+    void (async () => {
+      const shares = await caches
+        .open(CAPTURE_CACHE)
+        .then((c) => sharesIn(c, window.location.origin))
+        .catch(() => []);
+      const before = remembered();
+      if (shares.length && before && writable.includes(before)) void save(shares, before);
+      else setState({ kind: "waiting", shares });
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vaults.data]);
+
+  const shares = state.kind === "waiting" || state.kind === "saving" || state.kind === "failed" ? state.shares : [];
+  const choice = (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={`${id}-vault`} className={labelClass}>
+        {t("capture.goesTo")}
+      </label>
+      <select
+        id={`${id}-vault`}
+        value={vault ?? ""}
+        onChange={(e) => {
+          setChosen(e.target.value);
+          if (state.kind === "saved") remember(e.target.value);
+        }}
+        className={inputClass}
+      >
+        {writable.map((name) => (
+          <option key={name} value={name}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+
+  return (
+    <WindowFrame kind="light" title={t("capture.title")}>
+      <div className="mx-auto flex max-w-xl flex-col gap-4 px-3 py-3 lg:px-4">
+        {state.kind === "loading" ? (
+          <p className="text-muted">{t("common.loading")}</p>
+        ) : state.kind === "saved" ? (
+          <>
+            <p role="status" className="text-text">
+              {t("capture.saved", { vault: state.vault, name: state.path.split("/").slice(2).join("/") })}
+            </p>
+            <button type="button" onClick={() => openNote(state.path)} className={primaryButtonClass}>
+              {t("capture.open")}
+            </button>
+            {writable.length > 1 && choice}
+          </>
+        ) : shares.length === 0 ? (
+          <p className="text-text-body">{t("capture.nothing")}</p>
+        ) : (
+          <>
+            <ul className="flex flex-col gap-2">
+              {shares.map((s) => (
+                <li key={s.id} className="rounded-[12px] border border-line bg-surface-2 px-3 py-2 text-sm">
+                  {s.title && <p className="font-medium text-text">{s.title}</p>}
+                  {s.text && <p className="break-words whitespace-pre-wrap text-text-body">{s.text}</p>}
+                  {s.url && <p className="truncate font-mono text-[0.75rem] text-muted">{s.url}</p>}
+                  {s.files.map((f, i) => (
+                    <p key={i} className="truncate font-mono text-[0.75rem] text-muted">
+                      {f.name}
+                    </p>
+                  ))}
+                </li>
+              ))}
+            </ul>
+            {writable.length === 0 ? (
+              <FormError>{t("capture.noVault")}</FormError>
+            ) : (
+              <>
+                {choice}
+                {state.kind === "failed" && <FormError>{errorText(state.error)}</FormError>}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void caches
+                        .open(CAPTURE_CACHE)
+                        .then((c) => Promise.all(shares.map((s) => dropShare(c, s, window.location.origin))))
+                        .finally(() => setState({ kind: "waiting", shares: [] }))
+                    }
+                    disabled={state.kind === "saving"}
+                    className={secondaryButtonClass}
+                  >
+                    {t("capture.discard")}
+                  </button>
+                  <button type="button" onClick={() => vault && void save(shares, vault)} disabled={state.kind === "saving" || !vault} className={primaryButtonClass}>
+                    {state.kind === "failed" ? t("capture.retry") : t("capture.save", { vault })}
+                  </button>
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </WindowFrame>
+  );
+}

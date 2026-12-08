@@ -15,6 +15,8 @@ export function PasswordField(props: {
   onChange(value: string): void;
   autoComplete: "current-password" | "new-password";
   policy?: boolean;
+  /** A sentence under the field, read with it. */
+  hint?: string;
 }) {
   const { t } = useTranslation();
   const id = useId();
@@ -38,7 +40,7 @@ export function PasswordField(props: {
           value={props.value}
           onChange={(e) => props.onChange(e.target.value)}
           autoComplete={props.autoComplete}
-          aria-describedby={props.policy ? `${id}-hint` : undefined}
+          aria-describedby={props.policy || props.hint ? `${id}-hint` : undefined}
           required
           className={`${inputClass} pr-12`}
         />
@@ -51,6 +53,11 @@ export function PasswordField(props: {
           {shown ? <EyeOff size={18} aria-hidden /> : <Eye size={18} aria-hidden />}
         </button>
       </div>
+      {props.hint && !props.policy && (
+        <p id={`${id}-hint`} className="text-sm text-muted">
+          {props.hint}
+        </p>
+      )}
       {props.policy && (
         <div id={`${id}-hint`} className="flex flex-col gap-1 text-sm">
           <p className="text-muted">{t("components.passwordField.policy")}</p>

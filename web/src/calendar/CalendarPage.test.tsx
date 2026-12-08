@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { menuText } from "../test/menu";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useEditor } from "../state/editor";
@@ -339,6 +339,35 @@ describe("the calendar's week", () => {
     await userEvent.click(screen.getByRole("button", { name: "+ This week" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Work/Calendar/2026-W46.md"));
     expect(await bodies(fetch, "POST", "/api/vaults/Work/calendar/this-week")).toHaveLength(1);
+  });
+
+  it("+ Today and + This week make a new note from the vault's Daily and Weekly templates, filled in", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-13T09:00:00Z"));
+    const templates = { name: "Templates", path: "/Work/Templates", folders: [], notes: ["Daily.md", "Weekly.md"].map((name) => ({ name, path: `/Work/Templates/${name}`, size: 10, kind: "note" })) };
+    const texts: Record<string, string> = { "/Work/Templates/Daily.md": "# {{title}}\n\n{{date:dddd}}\n", "/Work/Templates/Weekly.md": "# {{title}}\n" };
+    const fetch = api(calendar(), {
+      "GET /api/account/calendar": () => json(200, { zone: "Europe/Vienna", serverZone: "UTC" }),
+      "GET /api/vaults/Work/tree": () => json(200, { damaged: 0, root: { name: "Work", path: "/Work", folders: [templates], notes: [] } }),
+      "GET /api/notes/*": (r) => {
+        const path = decodeURIComponent(new URL(r.url).pathname.slice("/api/notes".length));
+        return json(200, { path, content: texts[path] ?? "# Note\n", version: "v1", lastWriter: "ada", lastWriteAt: "2026-11-13T09:00:00Z" });
+      },
+      "POST /api/vaults/Work/calendar/today": () => json(200, written("/Work/Calendar/2026-11-13.md")),
+      "POST /api/vaults/Work/calendar/this-week": () => json(200, written("/Work/Calendar/2026-W46.md")),
+    });
+    const router = renderApp("/calendar/Work");
+    await title();
+    await userEvent.click(screen.getByRole("button", { name: "+ Today" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Work/Calendar/2026-11-13.md"));
+    expect(await bodies(fetch, "POST", "/api/vaults/Work/calendar/today")).toEqual([{ content: "# 2026-11-13\n\nFriday\n" }]);
+
+    await act(() => router.navigate("/calendar/Work"));
+    await title();
+    await userEvent.click(screen.getByRole("button", { name: "+ This week" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Work/Calendar/2026-W46.md"));
+    expect(await bodies(fetch, "POST", "/api/vaults/Work/calendar/this-week")).toEqual([{ content: "# 2026-W46\n" }]);
+    vi.useRealTimers();
   });
 
   it("+ Today and + This week are 48 px high", async () => {

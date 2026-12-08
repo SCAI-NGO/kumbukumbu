@@ -5,6 +5,7 @@ import type en from "../en/commands";
 export default {
   folder: {
     "new-note": "Нова нотатка тут",
+    "new-from-template": "Нова нотатка із шаблону…",
     "new-folder": "Нова папка…",
     upload: "Вивантажити сюди…",
     photo: "Зробити фото",
@@ -19,6 +20,7 @@ export default {
     blame: "Хто що написав",
     "run-python": "Запустити всі блоки Python",
     "run-python-stale": "Запустити застарілі блоки Python",
+    "python-variables": "Змінні Python",
     present: "Почати презентацію…",
     print: "Друк або збереження у PDF…",
     "copy-wiki-link": "Копіювати вікі-посилання",

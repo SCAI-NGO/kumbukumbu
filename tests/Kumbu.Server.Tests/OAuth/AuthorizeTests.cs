@@ -333,7 +333,7 @@ public sealed class AuthorizeTests(KumbuAppFactory app)
         // Spread over two hosts, so that neither host's own limit is reached.
         for (var i = 0; i < FetchesPerAddress; i++)
         {
-            Assert.Equal(Unknown, await AuthorizeLocationAsync(api, $"https://{(i % 2 == 0 ? "a" : "b")}.example/client-{i}.json", address));
+            Assert.StartsWith(Unknown, await AuthorizeLocationAsync(api, $"https://{(i % 2 == 0 ? "a" : "b")}.example/client-{i}.json", address), StringComparison.Ordinal);
         }
 
         Assert.Equal(FetchesPerAddress, fetches.Total);
@@ -341,9 +341,9 @@ public sealed class AuthorizeTests(KumbuAppFactory app)
         Assert.Equal(FetchesPerAddress, fetches.Total);
 
         // A document in the cache needs no fetch, so it isn't held back.
-        Assert.Equal(Unknown, await AuthorizeLocationAsync(api, "https://a.example/client-0.json", address));
+        Assert.StartsWith(Unknown, await AuthorizeLocationAsync(api, "https://a.example/client-0.json", address), StringComparison.Ordinal);
         // Another address still fetches.
-        Assert.Equal(Unknown, await AuthorizeLocationAsync(api, "https://a.example/one-more.json", "198.27.1.2"));
+        Assert.StartsWith(Unknown, await AuthorizeLocationAsync(api, "https://a.example/one-more.json", "198.27.1.2"), StringComparison.Ordinal);
         Assert.Equal(FetchesPerAddress + 1, fetches.Total);
     }
 
@@ -355,7 +355,7 @@ public sealed class AuthorizeTests(KumbuAppFactory app)
 
         for (var i = 0; i < FetchesPerHost; i++)
         {
-            Assert.Equal(Unknown, await AuthorizeLocationAsync(api, $"https://a.example/client-{i}.json", $"198.28.1.{i + 1}"));
+            Assert.StartsWith(Unknown, await AuthorizeLocationAsync(api, $"https://a.example/client-{i}.json", $"198.28.1.{i + 1}"), StringComparison.Ordinal);
         }
 
         Assert.Equal(FetchesPerHost, fetches.Of("a.example"));
@@ -363,7 +363,7 @@ public sealed class AuthorizeTests(KumbuAppFactory app)
         Assert.Equal(FetchesPerHost, fetches.Of("a.example"));
 
         // The same address may still fetch from another host.
-        Assert.Equal(Unknown, await AuthorizeLocationAsync(api, "https://b.example/client.json", "198.28.2.1"));
+        Assert.StartsWith(Unknown, await AuthorizeLocationAsync(api, "https://b.example/client.json", "198.28.2.1"), StringComparison.Ordinal);
         Assert.Equal(1, fetches.Of("b.example"));
     }
 
@@ -393,7 +393,7 @@ public sealed class AuthorizeTests(KumbuAppFactory app)
         Assert.Equal(8, handler.Started);
 
         release.SetResult();
-        Assert.All(await Task.WhenAll(held), location => Assert.Equal(Unknown, location));
+        Assert.All(await Task.WhenAll(held), location => Assert.StartsWith(Unknown, location, StringComparison.Ordinal));
     }
 
     /// <summary>Stands in for the hosts of metadata documents: counts the requests per host and answers each with a 404.</summary>

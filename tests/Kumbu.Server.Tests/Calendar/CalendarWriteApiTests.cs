@@ -248,6 +248,20 @@ public sealed class CalendarWriteApiTests(KumbuAppFactory app) : IAsyncDisposabl
     }
 
     [Fact]
+    public async Task Today_makes_a_new_day_note_from_the_text_the_app_filled_from_the_template()
+    {
+        var alice = await NewAsync(Api, vault: "Work");
+
+        var today = await PostOkAsync(alice, "Work", "today", new { content = "# 2037-11-11\n\n## Log\n" });
+        Assert.Equal("/Work/Calendar/2037-11-11.md", S(today, "path"));
+        Assert.Equal("# 2037-11-11\n\n## Log\n", await ContentAsync(alice, "Calendar/2037-11-11.md"));
+
+        // Found, it stays as it is.
+        await PostOkAsync(alice, "Work", "today", new { content = "Other\n" });
+        Assert.Equal("# 2037-11-11\n\n## Log\n", await ContentAsync(alice, "Calendar/2037-11-11.md"));
+    }
+
+    [Fact]
     public async Task A_days_plus_creates_an_entry_with_its_time()
     {
         var alice = await NewAsync(Api, vault: "Work");

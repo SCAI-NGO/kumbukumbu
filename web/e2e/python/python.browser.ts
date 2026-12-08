@@ -270,3 +270,61 @@ test("kumbu.use loads a .py file of the vault as a module, which import finds; i
   expect(await run(third)).toBe("Failed: ValueError");
   await expect(output(third)).toContainText("A module named json is already loaded");
 });
+
+test("scipy loads when a block imports it, not before; a vault module's import counts too", async ({ page, context }) => {
+  const requests: string[] = [];
+  context.on("request", (r) => requests.push(new URL(r.url()).pathname));
+  await open(
+    page,
+    [
+      'import numpy as np\nprint("numpy", np.arange(3).sum())',
+      "from scipy.signal import find_peaks\nprint(find_peaks(np.array([0, 2, 0, 3, 0]))[0].tolist())",
+      'p = await kumbu.use("lib/peaks.py")\nprint(p.count([0, 1, 0, 1, 0]))',
+    ],
+    "",
+    { "/Work/lib/peaks.py": "from scipy.signal import find_peaks\nimport numpy as np\n\ndef count(xs):\n    return len(find_peaks(np.array(xs))[0])\n" },
+  );
+  const first = block(page, 1);
+  expect(await run(first)).toMatch(/^Finished in/);
+  expect(requests.filter((p) => /\/scipy-[^/]+\.whl$/.test(p))).toEqual([]);
+  const second = block(page, 2);
+  expect(await run(second)).toMatch(/^Finished in/);
+  await expect(output(second)).toHaveText("[1, 3]", { useInnerText: true });
+  expect(new Set(requests.filter((p) => /\/scipy-[^/]+\.whl$/.test(p))).size).toBe(1);
+  // After a Restart the new Python loads scipy again, from the device's cache, for the module's import.
+  await second.getByRole("button", { name: "Restart" }).click();
+  const third = block(page, 3);
+  expect(await run(third)).toMatch(/^Finished in/);
+  await expect(output(third)).toHaveText("2", { useInnerText: true });
+});
+
+test("the variables panel lists the session's variables and a frame's first rows, and is gone with Restart", async ({ page }) => {
+  await open(page, ['import pandas as pd\ndf = pd.DataFrame({"T_hot [°C]": [690.5, 691.0, 550.2]})\nn = 5\nlabel = "run 12"']);
+  const b = block(page, 1);
+  await page.getByRole("button", { name: "Variables" }).click();
+  const panel = page.getByRole("region", { name: "Variables" });
+  await expect(panel.getByText("Python hasn't started for this note. Run a block, and its variables show here.")).toBeVisible();
+  expect(await run(b)).toMatch(/^Finished in/);
+  const table = panel.getByRole("table", { name: "Variables of the note's Python" });
+  await expect(table.getByRole("row")).toHaveText([/^Name/, /^dfDataFrame3 × 1/, /^label= 'run 12'str/, /^n= 5int/]);
+  await panel.getByRole("button", { name: "df" }).click();
+  await expect(panel.getByRole("table", { name: "First rows of df" }).getByRole("cell", { name: "550.2" })).toBeVisible();
+  await b.getByRole("button", { name: "Restart" }).click();
+  await expect(panel.getByText("Python hasn't started for this note. Run a block, and its variables show here.")).toBeVisible();
+});
+
+test("completion in Pyodide: a frame's columns, kumbu's signatures, scipy among the modules", async ({ page }) => {
+  // The session's answer as the block editor asks for it (ADR 0109), asked here from a block for want of the editor.
+  const ask = (before: string) => `print(kumbu._inspect("complete", json.dumps({"before": ${JSON.stringify(before)}})))`;
+  await open(page, [["import json, pandas as pd", 'df = pd.DataFrame({"T_hot [°C]": [690.5], "T_cold [°C]": [20.1]})', ask('df["T_c'), ask("kumbu.tab"), ask("from sci")].join("\n")]);
+  const b = block(page, 1);
+  expect(await run(b)).toMatch(/^Finished in/);
+  await expect(output(b)).toHaveText(
+    [
+      '[["T_cold [\\u00b0C]", "constant", "column"]]',
+      '[["table", "function", "(ref=0, note=None)"], ["tables", "function", "(note=None)"]]',
+      '[["scipy", "namespace", "module"]]',
+    ].join("\n"),
+    { useInnerText: true },
+  );
+});

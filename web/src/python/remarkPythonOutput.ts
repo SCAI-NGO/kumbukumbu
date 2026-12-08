@@ -19,6 +19,11 @@ const isOutput = (n: Node | undefined) => n?.type === "code" && n.lang === "outp
 const isImages = (n: Node | undefined) =>
   n?.type === "paragraph" && !!n.children?.some((c) => c.type === "image") && n.children.every((c) => c.type === "image" || (c.type === "text" && c.value?.trim() === ""));
 
+const paragraphText = (n: Node | undefined) => (n?.type === "paragraph" && n.children?.every((c) => c.type === "text") ? n.children.map((c) => c.value ?? "").join("") : null);
+/** A kept chart's block id under its table, and the embed its chart block draws (ADR 0113; the comment is already on it). */
+const isBlockId = (n: Node | undefined) => /^\^[A-Za-z0-9-]+\s*$/.test(paragraphText(n) ?? "");
+const isChartEmbed = (n: Node | undefined) => n?.type === "paragraph" && n.data?.hProperties?.dataChart !== undefined;
+
 /**
  * A remark plugin, before the wiki links (which show raw HTML as text): a python block's kept output, the fence right
  * after it and, where its end marker follows past only the tables and figure links a keep writes, those and the marker,
@@ -40,7 +45,7 @@ export function remarkPythonOutput() {
         let ran: string | null = null;
         let more: Record<string, string> = {};
         let k = i + 2;
-        while (children[k]?.type === "table" || isImages(children[k])) k++;
+        while (children[k]?.type === "table" || isImages(children[k]) || isBlockId(children[k]) || isChartEmbed(children[k])) k++;
         const end = children[k]?.type === "html" ? endMarker(children[k]!.value ?? "") : null;
         if (end) {
           last = k - 1;

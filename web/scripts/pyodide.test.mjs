@@ -67,10 +67,17 @@ describe("listing", () => {
   });
 
   it("names every file with its SHA-256: the core files hashed, the wheels by the lock", () => {
-    const listed = listing(source, wheels("six-1.0-py3-none-any.whl"));
+    const listed = listing(source, wheels("six-1.0-py3-none-any.whl"), ["numpy", "pandas", "matplotlib"], []);
     expect(listed.slice(0, 5)).toEqual(core.map((name) => ({ name, sha256: sha(name) })));
     expect(listed).toHaveLength(18);
     expect(listed).toContainEqual({ name: "six-1.0-py3-none-any.whl", sha256: "a".repeat(64) });
+  });
+
+  it("marks the wheels only scipy brings as its own, loaded when a block imports it", () => {
+    const listed = listing(source, wheels("six-1.0-py3-none-any.whl"), ["numpy", "pandas", "matplotlib"], ["scipy"]);
+    expect(listed.filter((f) => f.package)).toEqual([{ name: "scipy-1.0-py3-none-any.whl", sha256: "a".repeat(64), package: "scipy" }]);
+    expect(listed.find((f) => f.name === "numpy-1.0-py3-none-any.whl")).toEqual({ name: "numpy-1.0-py3-none-any.whl", sha256: "a".repeat(64) });
+    expect(listed).toHaveLength(19);
   });
 
   it("refuses a wheel named as a path or a hidden file", () => {

@@ -14,8 +14,11 @@ declare const __EMOJI_DATA__: string;
 /** Where the Python preview finds Pyodide and its packages, `/assets/pyodide-<version>/` (vite.config.ts). */
 declare const __PYODIDE__: string;
 
-/** Pyodide's files with their SHA-256, as the build lists them (scripts/pyodide.mjs, vite.config.ts). */
-declare const __PYODIDE_FILES__: { name: string; sha256: string }[];
+/**
+ * Pyodide's files with their SHA-256, as the build lists them (scripts/pyodide.mjs, vite.config.ts); `package` names
+ * the lazy package (scipy) a wheel belongs to, handed to the Worker only when a block imports it.
+ */
+declare const __PYODIDE_FILES__: { name: string; sha256: string; package?: string }[];
 /** Python, Pyodide and the browser's packages by name and version, from Pyodide's lock (ADR 0105). */
 declare const __PYODIDE_STACK__: [string, string][];
 

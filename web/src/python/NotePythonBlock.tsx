@@ -11,11 +11,12 @@ import { afterEntryWrite, editorSettled, UNSAVED } from "../calendar/api";
 import { CHANGED_ELSEWHERE } from "../note/PropertyHint";
 import { useNoteQuery } from "../queries/noteQuery";
 import { putFile } from "../upload/putFile";
-import { keepOutput, type RunAbout } from "./keepOutput";
+import { insertBelow, keepOutput, type RunAbout } from "./keepOutput";
+import { serialiseTable, type Table } from "../note/blocks/tableModel";
 import PythonBlock from "./PythonBlock";
 import type { OutputItem } from "./PythonOutput";
 
-export default function NotePythonBlock(props: Omit<ComponentProps<typeof PythonBlock>, "onKeep">) {
+export default function NotePythonBlock(props: Omit<ComponentProps<typeof PythonBlock>, "onKeep" | "onInsert">) {
   const { t } = useTranslation();
   const { notePath: path, number, end } = props;
   const queryClient = useQueryClient();
@@ -48,5 +49,20 @@ export default function NotePythonBlock(props: Omit<ComponentProps<typeof Python
     }
   }
 
-  return <PythonBlock {...props} onKeep={keep} />;
+  /** Insert as table (ADR 0113): the table right below the block, past its kept output, in one write of the note. */
+  async function insert(table: Table): Promise<string> {
+    try {
+      if (!(await editorSettled(path))) return UNSAVED;
+      const latest = queryClient.getQueryData<NoteView>(["note", path]);
+      if (!latest || !nq || latest.content !== nq.content) return CHANGED_ELSEWHERE;
+      const result = await save.mutateAsync({ content: insertBelow(latest.content, nq.bodyStart + end, serialiseTable(table)), version: latest.version });
+      if ("conflict" in result) return t("python.block.conflict");
+      void afterEntryWrite(queryClient, vaultOf(path), path);
+      return t("python.output.inserted");
+    } catch (err) {
+      return errorText(err);
+    }
+  }
+
+  return <PythonBlock {...props} onKeep={keep} onInsert={insert} />;
 }

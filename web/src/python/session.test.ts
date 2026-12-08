@@ -710,3 +710,130 @@ describe("sessionFor", () => {
     expect(sessionFor("/Work/shared.md", run).session).not.toBe(a.session);
   });
 });
+
+describe("a lazy package (scipy)", () => {
+  async function loaded(files = vi.fn(async (lazy?: string): Promise<Record<string, ArrayBuffer>> => (lazy ? { "scipy.whl": new ArrayBuffer(8) } : { "pyodide.asm.wasm": new ArrayBuffer(4) }))) {
+    const made = setup(undefined, files);
+    const seen: RunMessage[] = [];
+    const result = made.session.run("import scipy", {}, (m) => seen.push(m));
+    await tick();
+    made.workers[0].emit({ kind: "loaded" });
+    return { ...made, seen, result };
+  }
+
+  it("is handed over when the Worker asks for it during a run, its bytes transferred, and the bar told", async () => {
+    const { workers, files, bridge, seen } = await loaded();
+    workers[0].emit({ id: 1, call: "package", args: { name: "scipy" } });
+    await tick();
+    await tick();
+    expect(files).toHaveBeenLastCalledWith("scipy");
+    expect(bridge.answer).not.toHaveBeenCalled();
+    expect(workers[0].posted.at(-1)).toEqual({ id: 1, ok: { "scipy.whl": expect.any(ArrayBuffer) } });
+    expect(workers[0].transfers.at(-1)).toEqual([expect.any(ArrayBuffer)]);
+    expect(seen).toContainEqual({ kind: "package", name: "scipy" });
+  });
+
+  it("is refused for a name that isn't a lazy package, and the second time a Worker asks", async () => {
+    const { workers } = await loaded();
+    workers[0].emit({ id: 1, call: "package", args: { name: "os" } });
+    await tick();
+    expect(workers[0].posted.at(-1)).toEqual({ id: 1, error: { kind: "NotAllowed", message: "os is not a package Python can load here" } });
+    workers[0].emit({ id: 2, call: "package", args: { name: "scipy" } });
+    await tick();
+    await tick();
+    workers[0].emit({ id: 3, call: "package", args: { name: "scipy" } });
+    await tick();
+    expect(workers[0].posted.at(-1)).toEqual({ id: 3, error: { kind: "NotAllowed", message: "scipy was handed over already" } });
+  });
+
+  it("answers the reason when its files can't be read", async () => {
+    const files = vi.fn(async (lazy?: string): Promise<Record<string, ArrayBuffer>> => {
+      if (lazy) throw new Error(MISMATCH);
+      return {};
+    });
+    const { workers } = await loaded(files);
+    workers[0].emit({ id: 1, call: "package", args: { name: "scipy" } });
+    await tick();
+    await tick();
+    expect(workers[0].posted.at(-1)).toEqual({ id: 1, error: { kind: "NotFound", message: MISMATCH } });
+  });
+});
+
+describe("inspecting the session", () => {
+  async function idle() {
+    const made = setup();
+    const result = made.session.run("x = 1", {}, () => {});
+    await tick();
+    made.workers[0].emit({ kind: "loaded" });
+    made.workers[0].emit({ kind: "done", ms: 1 });
+    await result;
+    return made;
+  }
+  const lastInspect = (w: FakeWorker) => w.posted.filter((p) => (p as { kind?: string }).kind === "inspect").at(-1) as { id: string };
+
+  it("is nothing before Python has loaded, and while a run goes", async () => {
+    const { session, workers } = setup();
+    expect(await session.inspect({ what: "variables" })).toBeNull();
+    void session.run("a", {}, () => {});
+    await tick();
+    workers[0].emit({ kind: "loaded" });
+    expect(await session.inspect({ what: "variables" })).toBeNull();
+    expect(workers[0].posted.some((p) => (p as { kind?: string }).kind === "inspect")).toBe(false);
+  });
+
+  it("asks the Worker with an id of its own and takes only the answer carrying it", async () => {
+    const { session, workers } = await idle();
+    const asked = session.inspect({ what: "complete", before: "kumbu.ta" });
+    const sent = lastInspect(workers[0]);
+    expect(sent).toEqual({ kind: "inspect", id: expect.any(String), what: "complete", before: "kumbu.ta" });
+    workers[0].emit({ kind: "inspected", id: "forged", result: [["evil", "function", ""]] });
+    workers[0].emit({ kind: "inspected", id: sent.id, result: [["table", "function", "(ref=0, note=None)"]] });
+    expect(await asked).toEqual([{ label: "table", type: "function", detail: "(ref=0, note=None)" }]);
+  });
+
+  it("drops completions that don't fit and cuts what is too long", async () => {
+    const { session, workers } = await idle();
+    const asked = session.inspect({ what: "complete", before: "x" });
+    const { id } = lastInspect(workers[0]);
+    workers[0].emit({ kind: "inspected", id, result: [["x", "variable", ""], [1, "variable", ""], ["y", "<script>", ""], ["z​", "variable", "d".repeat(500)]] });
+    const got = (await asked) as { label: string; detail: string }[];
+    expect(got.map((c) => c.label)).toEqual(["x", "z"]);
+    expect(got[1].detail).toHaveLength(200);
+  });
+
+  it("lists variables, and a frame's first rows", async () => {
+    const { session, workers } = await idle();
+    const asked = session.inspect({ what: "variables" });
+    let { id } = lastInspect(workers[0]);
+    const row = { name: "df", type: "DataFrame", shape: [3, 2], size: 120, value: "", frame: true };
+    workers[0].emit({ kind: "inspected", id, result: [row, { name: "bad" }] });
+    expect(await asked).toEqual([row]);
+    const head = session.inspect({ what: "head", name: "df" });
+    ({ id } = lastInspect(workers[0]));
+    const frame = { columns: [{ name: "a", kind: "number", values: [1, 2] }] };
+    workers[0].emit({ kind: "inspected", id, result: { frame, total: 3, totalColumns: 1 } });
+    expect(await head).toEqual({ frame, total: 3, totalColumns: 1 });
+  });
+
+  it("gives up after two seconds", async () => {
+    const { session } = await idle();
+    vi.useFakeTimers();
+    try {
+      const asked = session.inspect({ what: "variables" });
+      vi.advanceTimersByTime(2000);
+      expect(await asked).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("tells its listeners when a run has ended, so a panel can ask again", async () => {
+    const { session, workers } = await idle();
+    const changed = vi.fn();
+    session.subscribe(changed);
+    const result = session.run("y = 2", {}, () => {});
+    workers[0].emit({ kind: "done", ms: 1 });
+    await result;
+    expect(changed).toHaveBeenCalled();
+  });
+});

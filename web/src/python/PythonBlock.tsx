@@ -13,6 +13,7 @@ import { PythonBar, Unavailable, useUnavailable, type BarControl, type Phase, ty
 import type { RunAbout } from "./keepOutput";
 import { codeHash, type Source } from "./provenance";
 import { PythonOutput, useOutput, type OutputItem } from "./PythonOutput";
+import type { Table } from "../note/blocks/tableModel";
 import { registerBlock } from "./runAll";
 import type { RunMessage } from "./session";
 
@@ -80,6 +81,7 @@ export default function PythonBlock({
   kept: keptBelow = false,
   outputOnly = false,
   onKeep,
+  onInsert,
 }: {
   code: string;
   notePath: string;
@@ -90,6 +92,8 @@ export default function PythonBlock({
   outputOnly?: boolean;
   /** Keeps the output of the run that ended at `ran`, `about` what made it, in the note; says in a sentence how it came out. */
   onKeep?(items: OutputItem[], ran: Date | undefined, about: RunAbout): Promise<string | void> | void;
+  /** Writes a table of the output right below the block (ADR 0113); says in a sentence how it came out. */
+  onInsert?(table: Table): Promise<string>;
 }) {
   const { t } = useTranslation();
   const unavailable = useUnavailable();
@@ -117,7 +121,7 @@ export default function PythonBlock({
   // What the last run read, which Keep output writes into its marker (ADR 0105); the code it ran, as its hash.
   const sources = useRef<Source[]>([]);
   const ranCode = useRef(code);
-  const take = (m: Exclude<RunMessage, { kind: "started" }>) => {
+  const take = (m: Exclude<RunMessage, { kind: "started" | "package" }>) => {
     if ("kind" in m && m.kind === "sources") sources.current = m.sources;
     else output.take(m);
   };
@@ -190,7 +194,7 @@ export default function PythonBlock({
       {pre}
       {output.items.length > 0 && (
         <div className="border-t border-line">
-          <PythonOutput items={output.items} />
+          <PythonOutput items={output.items} actions={{ notePath, ...(canWrite && onInsert ? { onInsert } : {}) }} />
           {phase === "idle" && (
             <div className="flex flex-wrap gap-2 px-2 pb-2">
               {canWrite && (

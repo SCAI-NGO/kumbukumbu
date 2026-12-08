@@ -6,7 +6,7 @@ import remarkGfm from "remark-gfm";
 import { describe, expect, it, vi } from "vitest";
 import type { PutResult } from "../upload/putFile";
 import type { Frame } from "./columns";
-import { endMarker, figureName, keepOutput, keptText, replaceOutput } from "./keepOutput";
+import { endMarker, figureName, insertBelow, keepOutput, keptText, replaceOutput } from "./keepOutput";
 import type { OutputItem } from "./PythonOutput";
 
 const text = (t: string, stream: "stdout" | "stderr" | "value" = "value"): OutputItem => ({ kind: "text", stream, text: t });
@@ -91,22 +91,22 @@ describe("endMarker", () => {
 describe("keptText with what made the run", () => {
   it("writes the code's hash, the stack and the sources into the marker, each left out when empty", () => {
     const about = { code: "3f9a1c2e7b4d5a60", with: [["Python", "3.14.2"], ["numpy", "2.4.6"]] as [string, string][], read: [{ kind: "read" as const, path: "/Work/Lab notes.md", version: "v1" }] };
-    expect(keptText([text("1")], [], new Date("2026-12-07T21:04:11Z"), about)).toBe(
+    expect(keptText([text("1")], [], new Date("2026-12-07T21:04:11Z"), undefined, about)).toBe(
       "```output\n1\n```\n\n<!-- end of output, ran 2026-12-07T21:04:11Z, code 3f9a1c2e7b4d5a60, with Python 3.14.2 numpy 2.4.6, read /Work/Lab%20notes.md@v1 -->",
     );
-    expect(keptText([text("1")], [], undefined, { ...about, with: [], read: [] })).toBe("```output\n1\n```\n\n<!-- end of output, code 3f9a1c2e7b4d5a60 -->");
+    expect(keptText([text("1")], [], undefined, undefined, { ...about, with: [], read: [] })).toBe("```output\n1\n```\n\n<!-- end of output, code 3f9a1c2e7b4d5a60 -->");
   });
 
   it("reads back what it wrote", () => {
     const about = { code: "3f9a1c2e7b4d5a60", with: [["Pyodide", "314.0.8"]] as [string, string][], read: [{ kind: "this" as const, ref: "^runs", hash: "0123456789abcdef" }] };
-    const line = keptText([text("1")], [], new Date("2026-12-07T21:04:11Z"), about).split("\n").at(-1)!;
+    const line = keptText([text("1")], [], new Date("2026-12-07T21:04:11Z"), undefined, about).split("\n").at(-1)!;
     expect(endMarker(line)).toEqual({ ran: "2026-12-07T21:04:11Z", ...about });
   });
 
   it("a second keep replaces an output whose marker says what made it", () => {
     const about = { code: "3f9a1c2e7b4d5a60", with: [] as [string, string][], read: [{ kind: "query" as const, path: "/W/Q.base" }] };
     const note = "```python\n1\n```\n\nText\n";
-    const once = replaceOutput(note, 15, keptText([text("1")], [], undefined, about));
+    const once = replaceOutput(note, 15, keptText([text("1")], [], undefined, undefined, about));
     expect(replaceOutput(once, 15, keptText([text("2")], []))).toBe("```python\n1\n```\n\n```output\n2\n```\n\n<!-- end of output -->\n\nText\n");
   });
 });
@@ -339,5 +339,58 @@ describe("kept output carries what the reader saw (audit 0.8.0 D6)", () => {
     expect(html).toContain("me@evil.example");
     expect(html).toContain("<code>`a|b` www.x.example</code>");
     expect(out).toContain("| 3.5 |");
+  });
+});
+
+describe("a chart's output kept (ADR 0113)", () => {
+  const run: Frame = {
+    columns: [
+      { name: "time [s]", kind: "number", values: [0, 10, 20] },
+      { name: "T_hot", kind: "number", values: [600, 690, 550] },
+    ],
+  };
+  const chartItem = (frame: Frame, title = "Burner <!-- test --> run"): OutputItem => ({
+    kind: "chart",
+    frame,
+    total: frame.columns[0]!.values.length,
+    chart: { type: "xy", title, x: "time [s]", series: [["T_hot", ""]], lines: [{ label: "target", value: 690 }] },
+  });
+
+  it("writes the data as a table with a block id and a chart block naming it in this note", () => {
+    const text = keptText([chartItem(run)], [], undefined, { target: "Lab/Burner", ids: ["abc123"] });
+    expect(text).toContain("| time \\[s\\] | T\\_hot |");
+    expect(text).toContain("\n\n^abc123\n\n<!-- kumbu:chart\ntype: xy\n");
+    expect(text).toContain("\nlines:\n  target: 690\n-->\n![[Lab/Burner#^abc123]]\n\n<!-- end of output -->");
+    // A title can't end the comment early.
+    expect(text).toContain("\ntitle: Burner test run\n");
+    expect(text).not.toContain("kumbu:table");
+  });
+
+  it("thins a long chart to at most 1,000 rows, and says so", () => {
+    const n = 5000;
+    const long: Frame = { columns: [{ name: "t", kind: "number", values: Array.from({ length: n }, (_, i) => i) }, { name: "T", kind: "number", values: Array.from({ length: n }, (_, i) => i % 7) }] };
+    const item: OutputItem = { kind: "chart", frame: long, total: n, chart: { type: "xy", title: "", x: "t", series: [["T", ""]] } };
+    const text = keptText([item], [], undefined, { target: "N", ids: ["id1"] });
+    expect(text.split("\n").filter((l) => /^\| \d/.test(l)).length).toBeLessThanOrEqual(1000);
+    expect(text).toContain("5,000");
+  });
+
+  it("is taken whole by a second keep, and framed as the block's output in Read mode", () => {
+    const first = `\`\`\`python\n1\n\`\`\`\n\n${keptText([text("hi", "stdout"), chartItem(run)], [], undefined, { target: "N", ids: ["abc123"] })}\n\nText\n`;
+    expect(replaceOutput(first, 15, kept)).toBe(`\`\`\`python\n1\n\`\`\`\n\n${kept}\n\nText\n`);
+  });
+});
+
+describe("insertBelow", () => {
+  it("puts text right below the block, or below its kept output", () => {
+    const bare = "```python\n1\n```\nNext\n";
+    expect(insertBelow(bare, 15, "| a |\n| --- |")).toBe("```python\n1\n```\n\n| a |\n| --- |\n\nNext\n");
+    const withOutput = `\`\`\`python\n1\n\`\`\`\n\n${kept}\n\nNext\n`;
+    expect(insertBelow(withOutput, 15, "| a |\n| --- |")).toBe(`\`\`\`python\n1\n\`\`\`\n\n${kept}\n\n| a |\n| --- |\n\nNext\n`);
+  });
+
+  it("stays in the block's quote", () => {
+    const quoted = "> ```python\n> 1\n> ```\n> more\n";
+    expect(insertBelow(quoted, quoted.indexOf("```\n> more") + 3, "| a |")).toBe("> ```python\n> 1\n> ```\n>\n> | a |\n>\n> more\n");
   });
 });

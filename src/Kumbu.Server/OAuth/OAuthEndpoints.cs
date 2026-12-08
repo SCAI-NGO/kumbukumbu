@@ -34,7 +34,8 @@ public static partial class OAuthEndpoints
     /// (<see cref="OAuthLimits"/>), so neither a stranger naming claude.ai's client id nor Anthropic's shared range
     /// stops the others. Every answer is <c>no-store</c>; tokens are never logged.
     /// </summary>
-    private static async Task<IResult> TokenAsync(HttpContext http, OAuthTokens tokens, OAuthLimits limits, CancellationToken ct)
+    private static async Task<IResult> TokenAsync(
+        HttpContext http, OAuthTokens tokens, OAuthLimits limits, OAuthClients clients, ClientAssertions assertions, IOptions<KumbuOptions> options, CancellationToken ct)
     {
         http.Response.Headers.CacheControl = "no-store";
         http.Response.Headers.Pragma = "no-cache";
@@ -54,7 +55,8 @@ public static partial class OAuthEndpoints
         TokenResult result;
         try
         {
-            result = await TokenResultAsync(form, tokens, ct);
+            var origin = OAuthUrls.Canonical(OAuthUrls.Origin(http, options.Value.PublicUrl));
+            result = await TokenResultAsync(form, tokens, clients, assertions, [origin + "/oauth/token", origin], ct);
         }
         catch
         {
@@ -81,7 +83,9 @@ public static partial class OAuthEndpoints
         });
     }
 
-    private static async Task<TokenResult> TokenResultAsync(Dictionary<string, Microsoft.Extensions.Primitives.StringValues> form, OAuthTokens tokens, CancellationToken ct)
+    private static async Task<TokenResult> TokenResultAsync(
+        Dictionary<string, Microsoft.Extensions.Primitives.StringValues> form, OAuthTokens tokens, OAuthClients clients, ClientAssertions assertions,
+        IReadOnlyList<string> audiences, CancellationToken ct)
     {
         // RFC 6749 §3.2: no parameter more than once; an empty one counts as missing.
         if (form.Values.Any(v => v.Count > 1)) return TokenResult.Failure("invalid_request", "Each parameter may be sent once.");
@@ -91,18 +95,40 @@ public static partial class OAuthEndpoints
         if (grantType is null) return TokenResult.Failure("invalid_request", "grant_type is required.");
         if (grantType is not ("authorization_code" or "refresh_token"))
             return TokenResult.Failure("unsupported_grant_type", "Only the authorization_code and refresh_token grants are supported.");
-        if (Field("client_id") is not { } clientId) return TokenResult.Failure("invalid_client", "client_id is required: clients are public and identify themselves by it.");
+        if (Field("client_id") is not { } clientId) return TokenResult.Failure("invalid_client", "client_id is required: clients identify themselves by it.");
+
+        // private_key_jwt (ADR 0130): only a client whose metadata document declares it may send an assertion, and its
+        // codes and refresh tokens are taken only with one (OAuthTokenDocument.KeyBound). Without one, nothing is fetched.
+        var authenticated = false;
+        if (Field("client_assertion_type") is not null || Field("client_assertion") is not null)
+        {
+            OAuthClient? client;
+            try
+            {
+                client = ClientMetadataFetcher.IsMetadataUrl(clientId) ? await clients.ResolveAsync(clientId, ct) : null;
+            }
+            catch (ClientMetadataUnavailableException e)
+            {
+                return TokenResult.Failure("invalid_client", e.Message);
+            }
+
+            if (client is null) return TokenResult.Failure("invalid_client", "This client authenticates with none; it sends no client assertion.");
+            if (await assertions.VerifyAsync(client, Field("client_assertion_type"), Field("client_assertion"), audiences, ct) is { } refused)
+                return TokenResult.Failure("invalid_client", refused);
+            authenticated = true;
+        }
+
         if (grantType == "refresh_token")
         {
             // A scope, if sent, can't widen the grant (RFC 6749 §6) and narrows nothing either: the rights are the slots'.
             if (Field("refresh_token") is not { } refreshToken) return TokenResult.Failure("invalid_request", "refresh_token is required.");
-            return await tokens.RefreshAsync(refreshToken, clientId, Field("resource"), ct);
+            return await tokens.RefreshAsync(refreshToken, clientId, Field("resource"), ct, authenticated);
         }
 
         if (Field("code") is not { } code || Field("redirect_uri") is not { } redirectUri || Field("code_verifier") is not { } verifier)
             return TokenResult.Failure("invalid_request", "code, redirect_uri and code_verifier are required.");
         if (!VerifierShape().IsMatch(verifier)) return TokenResult.Failure("invalid_request", "code_verifier must be 43 to 128 characters of A-Z, a-z, 0-9, '-', '.', '_' and '~'.");
-        return await tokens.ExchangeCodeAsync(new CodeExchange(code, clientId, redirectUri, verifier, Field("resource")), ct);
+        return await tokens.ExchangeCodeAsync(new CodeExchange(code, clientId, redirectUri, verifier, Field("resource"), authenticated), ct);
     }
 
     /// <summary>
@@ -200,7 +226,9 @@ public static partial class OAuthEndpoints
         if (client is null)
         {
             LogStep(log, "authorize", "unknown_client", null, HostOf(clientId), null);
-            return SeeOther(http, "/consent?error=unknown_client");
+            // Why the app's document was refused, so the page can say what to do (one of the fetcher's fixed codes).
+            var reason = clientId is null ? null : clients.Refusal(clientId);
+            return SeeOther(http, reason is null ? "/consent?error=unknown_client" : $"/consent?error=unknown_client&reason={reason}");
         }
 
         var redirectUri = One(query, "redirect_uri");
