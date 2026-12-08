@@ -16,6 +16,7 @@ export default {
   note: {
     "hide-properties": "Ficha sifa",
     "show-properties": "Onyesha sifa",
+    "open-in-tab": "Fungua kwenye kichupo kipya",
     "open-beside": "Fungua kando",
     graph: "Fungua grafu…",
     find: "Tafuta ndani ya dokezo",
