@@ -106,12 +106,14 @@ describe("Settings › Account › Sign-in", () => {
     const dialog = await screen.findByRole("dialog", { name: "Set up two-factor sign-in" });
     expect(await within(dialog).findByText("JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP")).toBeInTheDocument();
     await userEvent.type(within(dialog).getByLabelText("Code from your authenticator app"), "123456");
+    expect(within(dialog).getByRole("button", { name: "Turn on" })).toBeDisabled();
+    await userEvent.type(within(dialog).getByLabelText("Your password"), "correct horse battery");
     await userEvent.click(within(dialog).getByRole("button", { name: "Turn on" }));
 
     const codes = await screen.findByRole("dialog", { name: "Your recovery codes" });
     expect(within(codes).getByRole("list", { name: "Recovery codes" })).toHaveTextContent("ABCDE-FGHJKLMNPQ-RSTUV");
     expect(within(codes).getByRole("button", { name: "Continue" })).toBeDisabled();
-    expect(await bodies(fetch, "POST /api/account/two-factor")).toEqual([{ secret: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP", code: "123456" }]);
+    expect(await bodies(fetch, "POST /api/account/two-factor")).toEqual([{ secret: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP", code: "123456", password: "correct horse battery" }]);
     expect(useSession.getState().twoFactor).toBe(true);
   });
 

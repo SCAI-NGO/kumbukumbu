@@ -12,8 +12,12 @@ public sealed record TwoFactorView(bool Enabled, int RecoveryCodesLeft, DateTime
 /// is stored: the browser sends the secret back with the first code.</summary>
 public sealed record TwoFactorSetupView(string Secret, string Uri);
 
-/// <summary>The secret from <c>POST /api/account/two-factor/setup</c> and a current code it makes.</summary>
-public sealed record EnableTwoFactorRequest(string Secret, string Code);
+/// <summary>The secret from <c>POST /api/account/two-factor/setup</c>, a current code it makes, and the password: the
+/// password window alone would let a stolen session enrol a factor of its own, which then passes every step-up.</summary>
+public sealed record EnableTwoFactorRequest(string Secret, string Code, string Password);
+
+/// <summary>New recovery codes take the password or a current code: a stolen session alone could otherwise make a set of its own.</summary>
+public sealed record NewRecoveryCodesRequest(string? Password = null, string? Code = null);
 
 /// <summary>The recovery codes, shown here once and never again.</summary>
 public sealed record RecoveryCodesView(IReadOnlyList<string> RecoveryCodes);
@@ -30,10 +34,11 @@ public static class TwoFactorApi
     {
         var account = app.MapGroup("/api").AddEndpointFilter(ApiErrors.Filter).WithMetadata(SessionOnlyMetadata.Instance);
         account.MapGet("/account/two-factor", StatusAsync).WithMetadata(TwoFactorSetupMetadata.Instance).Errors(401, 403);
-        // Both steps of the setup, and new recovery codes, need the password lately given (two-factor design §3).
+        // A new secret stores nothing and needs the password lately given; turning it on takes the password itself, and new
+        // recovery codes the password or a code: never the window alone (two-factor design §3).
         account.MapPost("/account/two-factor/setup", Setup).WithMetadata(TwoFactorSetupMetadata.Instance, PasswordWindowMetadata.Instance).Errors(401, 403);
-        account.MapPost("/account/two-factor", EnableAsync).WithMetadata(TwoFactorSetupMetadata.Instance, PasswordWindowMetadata.Instance).Errors(400, 401, 403, 409, 429);
-        account.MapPost("/account/two-factor/recovery-codes", NewRecoveryCodesAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(401, 403, 409);
+        account.MapPost("/account/two-factor", EnableAsync).WithMetadata(TwoFactorSetupMetadata.Instance).Errors(400, 401, 403, 409, 429);
+        account.MapPost("/account/two-factor/recovery-codes", NewRecoveryCodesAsync).Errors(400, 401, 403, 409, 429);
         // Takes the password or a code itself (ADR 0136).
         account.MapPost("/account/two-factor/delete", DisableAsync).Errors(400, 401, 403, 404, 429);
         account.MapPost("/admin/users/{id}/two-factor/delete", RemoveAsync).Errors(400, 401, 403, 404, 429);
@@ -52,11 +57,12 @@ public static class TwoFactorApi
     }
 
     private static async Task<Ok<RecoveryCodesView>> EnableAsync(
-        EnableTwoFactorRequest body, RequestCaller caller, UserCatalog users, AccountLimits limits, ILoggerFactory logs, CancellationToken ct)
+        EnableTwoFactorRequest body, HttpContext http, RequestCaller caller, UserCatalog users, Sessions sessions, AccountLimits limits, ILoggerFactory logs,
+        CancellationToken ct)
     {
         var user = caller.User!;
-        // Every try counts, as a password check behind a session does: a code typed again and again is a guess.
-        if (limits.PasswordCheck(user.Username) is { } retryAfter) throw ApiErrors.TooManyPasswordChecks(retryAfter);
+        // The password itself, not a code: there is none yet. Every try counts against the password checks, the code's too.
+        await AccountApi.RequirePasswordAsync(http, caller, new StepUp(body.Password), "Turning on two-factor sign-in needs your password.", users, sessions, limits, ct);
         IReadOnlyList<string> codes;
         try
         {
@@ -72,8 +78,11 @@ public static class TwoFactorApi
         return TypedResults.Ok(new RecoveryCodesView(codes));
     }
 
-    private static async Task<Ok<RecoveryCodesView>> NewRecoveryCodesAsync(RequestCaller caller, UserCatalog users, ILoggerFactory logs, CancellationToken ct)
+    private static async Task<Ok<RecoveryCodesView>> NewRecoveryCodesAsync(
+        NewRecoveryCodesRequest body, HttpContext http, RequestCaller caller, UserCatalog users, Sessions sessions, AccountLimits limits, ILoggerFactory logs,
+        CancellationToken ct)
     {
+        await AccountApi.RequirePasswordAsync(http, caller, new(body.Password, body.Code), "New recovery codes need your password or a code.", users, sessions, limits, ct);
         var codes = await users.TwoFactor.NewRecoveryCodesAsync(caller.User!.Id, ct)
             ?? throw new ApiException(StatusCodes.Status409Conflict, "Two-factor sign-in is off.");
         Log(logs).LogInformation("User {UserId} made new recovery codes for two-factor sign-in", caller.User!.Id);

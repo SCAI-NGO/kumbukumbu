@@ -20,21 +20,21 @@ function useChanged() {
 export const useNewSecret = () =>
   useMutation({ mutationFn: () => call(api.POST("/api/account/two-factor/setup")), gcTime: 0 });
 
-/** Turns it on with the secret and a code; the answer holds the recovery codes, kept out of the mutation cache. */
+/** Turns it on with the secret, a code and the password (never the window alone: a stolen session would enrol its own); the answer holds the recovery codes, kept out of the mutation cache. */
 export function useTurnOn() {
   const changed = useChanged();
   return useMutation({
-    mutationFn: (body: { secret: string; code: string }) => call(api.POST("/api/account/two-factor", { body })),
+    mutationFn: (body: { secret: string; code: string; password: string }) => call(api.POST("/api/account/two-factor", { body })),
     gcTime: 0,
     onSuccess: () => changed(true),
   });
 }
 
-/** Ten new recovery codes; the old ones stop working. */
-export function useNewRecoveryCodes() {
+/** Ten new recovery codes, with the password or a code; the old ones stop working. */
+export function useNewRecoveryCodes(proof: () => { password: string } | { code: string }) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => call(api.POST("/api/account/two-factor/recovery-codes")),
+    mutationFn: () => call(api.POST("/api/account/two-factor/recovery-codes", { body: proof() })),
     gcTime: 0,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["two-factor"] }),
   });

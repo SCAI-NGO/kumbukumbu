@@ -13,7 +13,7 @@ Inside a session, Kumbu² asks for the password again before actions a stolen se
 
 With a second factor on, every one of these confirmations also takes a current TOTP code in place of the password (`code` beside `password` in the request), checked with the same replay rule and throttle as at sign-in, and counted like a wrong password against the session. "Use password instead" stays one click away. Recovery codes are not taken there.
 
-Three actions keep the password alone, because the password itself is used: changing it (the old password opens the slot), Re-encrypt my vaults (the new user key is wrapped under it) and a new recovery key (the password must open the very user key the new slot wraps). Signing in always needs the password, which derives the user key.
+Three actions keep the password alone, because the password itself is used: changing it (the old password opens the slot), Re-encrypt my vaults (the new user key is wrapped under it) and a new recovery key (the password must open the very user key the new slot wraps). Signing in always needs the password, which derives the user key. Turning the second factor on takes the password itself, not the window: otherwise a stolen session could enrol a factor of its own and pass every step-up with it. New recovery codes take the password or a code.
 
 Deleting one's own account or a vault takes the code too; typing the name to confirm stays.
 

@@ -127,9 +127,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         "PUT /api/account/fetch-sites/{id}",
         "PUT /api/account/fetch-sites/any-host",
         "POST /api/account/fetch-sources/confirm",
-        "POST /api/account/two-factor",
         "POST /api/account/two-factor/setup",
-        "POST /api/account/two-factor/recovery-codes",
     ];
 
     private const string Reading = "reading: the session reads anyway";
@@ -200,6 +198,8 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["POST /api/export/ticket"] = OwnPassword,
         ["POST /api/session/confirm"] = OwnPassword,
         ["GET /api/account/two-factor"] = Reading,
+        ["POST /api/account/two-factor"] = OwnPassword,
+        ["POST /api/account/two-factor/recovery-codes"] = OwnPassword,
         ["POST /api/account/two-factor/delete"] = OwnPassword,
         ["POST /api/admin/users/{id}/two-factor/delete"] = OwnPassword,
         ["PUT /api/account/preferences"] = "turning the download password off needs the password; on is safe",

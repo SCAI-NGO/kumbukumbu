@@ -43,7 +43,7 @@ public sealed class TwoFactorApiTests(KumbuAppFactory app)
         var secret = body["secret"]!.GetValue<string>();
         Assert.StartsWith($"otpauth://totp/Kumbu%C2%B2:{user.Username}?secret={secret}&", body["uri"]!.GetValue<string>(), StringComparison.Ordinal);
 
-        using var on = await user.SendAsync(HttpMethod.Post, "/api/account/two-factor", new { secret, code = CodeNow(secret) });
+        using var on = await user.SendAsync(HttpMethod.Post, "/api/account/two-factor", new { secret, code = CodeNow(secret), password = RestClient.Password });
         Assert.Equal(HttpStatusCode.OK, on.StatusCode);
         NextStep();
         return (secret, [.. (await RestClient.JsonAsync(on))["recoveryCodes"]!.AsArray().Select(c => c!.GetValue<string>())]);
@@ -198,6 +198,29 @@ public sealed class TwoFactorApiTests(KumbuAppFactory app)
 
         using var confirmed = await user.SendAsync(HttpMethod.Post, "/api/session/confirm", new { code = "123456" });
         Assert.Equal(HttpStatusCode.BadRequest, confirmed.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_session_alone_neither_turns_it_on_nor_makes_new_recovery_codes()
+    {
+        var api = Timed();
+        var user = await RestClient.NewAsync(api);
+        using var setup = await user.SendAsync(HttpMethod.Post, "/api/account/two-factor/setup");
+        var secret = (await RestClient.JsonAsync(setup))["secret"]!.GetValue<string>();
+
+        // A stolen session's own factor would pass every step-up after: the password goes with the code.
+        using (var noPassword = await user.SendAsync(HttpMethod.Post, "/api/account/two-factor", new { secret, code = CodeNow(secret), password = "" }))
+            Assert.Equal(HttpStatusCode.BadRequest, noPassword.StatusCode);
+        using (var wrongPassword = await user.SendAsync(HttpMethod.Post, "/api/account/two-factor", new { secret, code = CodeNow(secret), password = "not the password" }))
+            Assert.Equal(HttpStatusCode.BadRequest, wrongPassword.StatusCode);
+        using (var status = await user.GetAsync("/api/account/two-factor"))
+            Assert.False((await RestClient.JsonAsync(status))["enabled"]!.GetValue<bool>());
+
+        var (on, _) = await TurnOnAsync(user);
+        using (var bare = await user.SendAsync(HttpMethod.Post, "/api/account/two-factor/recovery-codes", new { }))
+            Assert.Equal(HttpStatusCode.BadRequest, bare.StatusCode);
+        using (var fresh = await user.SendAsync(HttpMethod.Post, "/api/account/two-factor/recovery-codes", new { code = CodeNow(on) }))
+            Assert.Equal(10, (await RestClient.JsonAsync(fresh))["recoveryCodes"]!.AsArray().Count);
     }
 
     [Fact]

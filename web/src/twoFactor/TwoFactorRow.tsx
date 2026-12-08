@@ -6,7 +6,6 @@ import { errorText } from "../api/error-text";
 import ConfirmTyped from "../components/ConfirmTyped";
 import { FormError } from "../components/form";
 import { date } from "../routes/dates";
-import { Confirm } from "../routes/settings/DeviceCopies";
 import { Row, rowButtonClass, RowDialog } from "../routes/settings/Row";
 import { useNewRecoveryCodes, useTurnOff, useTwoFactorStatus } from "./api";
 import { RecoveryCodesReveal } from "./RecoveryCodesReveal";
@@ -61,7 +60,8 @@ export function TwoFactorRow() {
 
 function NewCodesDialog({ onClose }: { onClose(): void }) {
   const { t } = useTranslation();
-  const make = useNewRecoveryCodes();
+  const stepUp = useStepUp();
+  const make = useNewRecoveryCodes(() => stepUp.body);
   const [codes, setCodes] = useState<string[] | null>(null);
   if (codes)
     return (
@@ -70,12 +70,13 @@ function NewCodesDialog({ onClose }: { onClose(): void }) {
       </RowDialog>
     );
   return (
-    <Confirm
+    <ConfirmTyped
       title={t("twoFactor.newCodes.title")}
       text={t("twoFactor.newCodes.text")}
       action={t("twoFactor.newCodes.make")}
-      busy={make.isPending}
+      pending={make.isPending}
       error={make.isError ? errorText(make.error) : null}
+      stepUp={stepUp}
       onConfirm={() => make.mutate(undefined, { onSuccess: (view) => setCodes(view.recoveryCodes) })}
       onClose={onClose}
     />

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { errorText } from "../api/error-text";
 import { FormError, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
+import { PasswordField } from "../components/PasswordField";
 import { CopyButton } from "../components/shownOnce";
 import { RowDialog } from "../routes/settings/Row";
 import { useNewSecret, useTurnOn } from "./api";
@@ -15,13 +16,16 @@ export const grouped = (secret: string) => secret.replace(/(.{4})(?=.)/g, "$1 ")
 
 /**
  * Turning two-factor sign-in on (two-factor design §4): a new secret as a QR code and as text, a code from the app
- * to show it works, then the recovery codes, shown once. Secret and codes live in component state only.
+ * to show it works and the password, then the recovery codes, shown once. Secret and codes live in component state only.
  */
 export default function SetupDialog({ onClose, onDone }: { onClose(): void; onDone(): void }) {
   const { t } = useTranslation();
   const secret = useNewSecret();
   const turnOn = useTurnOn();
   const [code, setCode] = useState("");
+  // The password itself, as nothing else proves it is the person: a factor enrolled by a stolen session would pass
+  // every step-up after (ADR 0136).
+  const [password, setPassword] = useState("");
   const [qr, setQr] = useState<string | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
   const start = secret.mutate;
@@ -50,8 +54,8 @@ export default function SetupDialog({ onClose, onDone }: { onClose(): void; onDo
     );
 
   const submit = () => {
-    if (!secret.data || code.trim() === "" || turnOn.isPending) return;
-    turnOn.mutate({ secret: secret.data.secret, code }, { onSuccess: (view) => setCodes(view.recoveryCodes) });
+    if (!secret.data || code.trim() === "" || password === "" || turnOn.isPending) return;
+    turnOn.mutate({ secret: secret.data.secret, code, password }, { onSuccess: (view) => (setPassword(""), setCodes(view.recoveryCodes)) });
   };
 
   return (
@@ -71,6 +75,7 @@ export default function SetupDialog({ onClose, onDone }: { onClose(): void; onDo
           </div>
           <p className="text-text-body">{t("twoFactor.setup.confirm")}</p>
           <CodeField value={code} onChange={setCode} />
+          <PasswordField label={t("components.confirmTyped.password")} value={password} onChange={setPassword} autoComplete="current-password" />
         </>
       )}
       {turnOn.isError && <FormError>{errorText(turnOn.error)}</FormError>}
@@ -78,7 +83,7 @@ export default function SetupDialog({ onClose, onDone }: { onClose(): void; onDo
         <button type="button" onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
           {t("common.cancel")}
         </button>
-        <button type="submit" disabled={!secret.data || code.trim() === "" || turnOn.isPending} className={`${primaryButtonClass} flex-1`}>
+        <button type="submit" disabled={!secret.data || code.trim() === "" || password === "" || turnOn.isPending} className={`${primaryButtonClass} flex-1`}>
           {t("twoFactor.setup.turnOn")}
         </button>
       </div>

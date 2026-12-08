@@ -223,7 +223,11 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NewRecoveryCodesRequest"];
+                };
+            };
             responses: {
                 /** @description OK */
                 200: {
@@ -16595,6 +16599,11 @@ export interface components {
         EnableTwoFactorRequest: {
             secret: string;
             code: string;
+            password: string;
+        };
+        NewRecoveryCodesRequest: {
+            password?: null | string;
+            code?: null | string;
         };
         ExpiryRequest: {
             /** Format: date-time */

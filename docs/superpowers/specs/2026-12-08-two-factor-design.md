@@ -20,9 +20,9 @@ Sealing doesn't change: the vault keys still come from the password. Signing in 
 ## 3. Setup and recovery codes
 
 - Settings › Security, the row beside the passkeys placeholder: **Set up** opens a dialog with a QR code of `otpauth://totp/Kumbu%C2%B2:<username>?secret=…&issuer=Kumbu%C2%B2&algorithm=SHA1&digits=6&period=30` and the secret written out in groups of four, to copy.
-- Setup finishes only when a first code is confirmed. Both steps need the password window. The server makes the secret (`POST /api/account/two-factor/setup`), the browser holds it and sends it back with the first code (`POST /api/account/two-factor`): nothing half-made is stored. *Why:* no pending state to expire or clean up; the secret is checked to be exactly 20 bytes, so a client can't choose a weak one, and a session that could choose its own could as well take the server's.
+- Setup finishes only when a first code is confirmed, and that step takes the password itself; making the secret needs the password window. *Why the password and not the window:* a non-remembered session's window is always open, and a factor a stolen session enrolled would then pass every step-up and lock the person out of sign-in and recovery (found in the security review). The server makes the secret (`POST /api/account/two-factor/setup`), the browser holds it and sends it back with the first code (`POST /api/account/two-factor`): nothing half-made is stored. *Why:* no pending state to expire or clean up; the secret is checked to be exactly 20 bytes, so a client can't choose a weak one, and a session that could choose its own could as well take the server's.
 - Confirming shows **10 recovery codes** once: 10 characters each from a 32-letter alphabet without 0/O/1/I (50 bits), written `XXXXX-XXXXX`. Stored as SHA-256 hashes; each works once. *Why SHA-256 and no Argon2:* 50 random bits are out of reach of a guess against the hash, and the check costs nothing.
-- Settings shows how many are left, and **New recovery codes** (password window) replaces all ten.
+- Settings shows how many are left, and **New recovery codes** (the password or a current code, never the window alone, for the same reason) replaces all ten.
 - **Turn off** takes the code or the password (§5).
 
 ## 4. Where the secret lives
