@@ -18,8 +18,13 @@ export const PENDING = "data-print-pending";
 const WAIT_MS = 10_000;
 const STEP_MS = 100;
 
-/** The note in Read mode of the pane that has the focus, or of the only one. */
+/** On what shows over the notes and prints instead of them while it is open: a manuscript (ADR 0131). */
+export const SHOWN = "data-print-shown";
+
+/** What prints: a manuscript open over the notes, else the note in Read mode of the pane that has the focus, or of the only one. */
 function noteShown(): HTMLElement | null {
+  const over = document.querySelector<HTMLElement>(`[${SHOWN}]`);
+  if (over) return over;
   const pane = document.querySelector('[data-pane][aria-current="true"]') ?? document;
   return pane.querySelector<HTMLElement>("[data-note-scroller]");
 }
@@ -30,13 +35,13 @@ const cssString = (text: string) => `"${text.replace(/[\\"]/g, "\\$&").replace(/
 let made: { page: HTMLStyleElement; opened: HTMLDetailsElement[] } | null = null;
 
 /**
- * Marks the note to print, opens its folded callouts (their text is the note's, as a picture is) and puts its title at
+ * Marks the note to print (`given`, or the one shown), opens its folded callouts (their text is the note's, as a picture is) and puts its title at
  * the top of every page, the page's number at its foot. False where no note is shown in Read mode: the page prints as
  * it is then, only light.
  */
-function begin(title: string | null): boolean {
+function begin(title: string | null, given?: HTMLElement): boolean {
   end();
-  const root = noteShown();
+  const root = given ?? noteShown();
   if (!root) return false;
   root.setAttribute(ROOT, "");
   const opened = [...root.querySelectorAll<HTMLDetailsElement>("details:not([open])")];
@@ -75,9 +80,12 @@ export async function settle(root: Element, limit = WAIT_MS) {
   await document.fonts?.ready;
 }
 
-/** Print…: the note shown, drawn in full first, then the browser's dialog, which saves it as PDF too. */
-export async function printNote(title: string) {
-  if (!begin(title)) return window.print();
+/**
+ * Print…: the note shown (or `root`, a manuscript), drawn in full first, then the browser's dialog, which saves it as
+ * PDF too.
+ */
+export async function printNote(title: string, root?: HTMLElement) {
+  if (!begin(title, root)) return window.print();
   await settle(document.querySelector(`[${ROOT}]`)!);
   window.print();
   // Where print() waits for the dialog (most browsers) its end comes with afterprint; where it doesn't, afterprint

@@ -29,6 +29,7 @@ import NotePythonBlock from "../python/NotePythonBlock";
 import KeptOutput from "../python/KeptOutput";
 import OutputOnlyCode from "../python/OutputOnlyCode";
 import { remarkPythonOutput } from "../python/remarkPythonOutput";
+import { remarkShiftHeadings } from "../manuscript/manuscript";
 import { usePrinting } from "../print/printing";
 import { useDarkScheme } from "../theme/dark";
 import { useNoteHref } from "../shell/openInPane";
@@ -187,6 +188,8 @@ interface Props {
   /** Tags only name themselves, as in a checkpoint, in the note and the notes it embeds: no search to open (the console's
    * peek, whose window lies over the shell that would search). */
   tagsStill?: boolean;
+  /** Every heading this many levels lower (at most to 6): a chapter under a manuscript's title (ADR 0131). */
+  shiftHeadings?: number;
 }
 
 // The components below must keep their identity across renders: a new one would remount every block of that
@@ -1034,7 +1037,7 @@ function useMath(wanted: boolean): MathPlugins | null {
   return wanted ? (math ?? mathLoaded) : null;
 }
 
-function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled, onToggleTask, onCreateMissing, highlight = null, find = null, path, nested = false, checkpointLink, ruleNotice, diagramsAsCode = false, tagsStill = false }: Props) {
+function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled, onToggleTask, onCreateMissing, highlight = null, find = null, path, nested = false, checkpointLink, ruleNotice, diagramsAsCode = false, tagsStill = false, shiftHeadings = 0 }: Props) {
   const { t } = useTranslation();
   const query = find?.query ?? "";
   const current = find?.current ?? 0;
@@ -1051,6 +1054,7 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
     () =>
       [
         remarkGfm,
+        [remarkShiftHeadings, { by: shiftHeadings }],
         // Before the wiki links, which show raw HTML as text: a table's settings comment shows nothing, and its formulas
         // show their values.
         remarkTableFormats,
@@ -1079,7 +1083,7 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
         // Last: the blocks it hides are numbered and marked already.
         [remarkFoldSections, { folded }],
       ] as const,
-    [links, highlight, query, current, math, math ? source : null, mask, folded],
+    [links, highlight, query, current, math, math ? source : null, mask, folded, shiftHeadings],
   );
   // The note's attachments in the order it names them, each once: what the lightbox pages through from a chip.
   const attachments = useMemo(() => [...new Set((links ?? []).flatMap((l) => (l.kind === "attachment" && l.path ? [l.path] : [])))], [links]);
