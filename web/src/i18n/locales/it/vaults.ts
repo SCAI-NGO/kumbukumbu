@@ -123,4 +123,7 @@ export default {
     deleteText:
       "Viene eliminato definitivamente, con ogni nota al suo interno, la loro cronologia, il cestino e i punti di ripristino. Le chiavi API e le condivisioni WebDAV mantengono gli altri vault; quelle che avevano solo questo vengono revocate.",
   },
+  home: {
+    onlyMaintainers: "Solo chi può gestire il vault ne sceglie la nota iniziale: apre il vault per ogni membro.",
+  },
 } satisfies Messages<typeof en>;

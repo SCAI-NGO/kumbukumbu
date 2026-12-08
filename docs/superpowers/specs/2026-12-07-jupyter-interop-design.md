@@ -47,7 +47,7 @@ Each code cell's outputs end with Keep output's end marker, without a time (the 
 In the note's menu, Read mode, beside **Print or save as PDF…** (it acts on the text Read mode shows, as Print does). The note becomes nbformat 4.5 with Python's kernel (`python3`):
 
 - text between Python blocks → Markdown cells; a ` ```python ` or ` ```py ` block at the top level → a code cell, never run (`execution_count: null`); other fences stay in the Markdown;
-- its kept output → the cell's outputs: the fence's text as `stdout`, tables as `text/markdown`, figures read from next to the note as `image/png` / `image/jpeg` with their alt text as `text/plain`; tables and figures only when the end marker closes the output, as Read mode frames it;
+- its kept output → the cell's outputs: the fence's text as `stdout`, tables as `text/markdown`, figures read from next to the note as `image/png` / `image/jpeg` with their alt text as `text/plain`; tables and figures only when the end marker closes the output, as Read mode frames it; a kept chart (ADR 0113) goes out as its table, its block id, chart block and embed are left out; the marker's provenance (ADR 0105) is not carried over;
 - front matter and ` ```raw ` blocks → raw cells.
 
 A figure link that leaves the note's folder (a `/`, a `\`, a scheme, a leading dot) or a file that can't be read is left out. The file downloads as `<note>.ipynb`, made in the page. What is exported and opened again gives back the same note (a test).

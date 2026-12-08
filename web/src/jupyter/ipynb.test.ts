@@ -154,6 +154,14 @@ describe("noteToNotebook", () => {
     expect(cells[1].source.join("")).toBe("After.");
   });
 
+  it("a kept chart: its table as the output, its block id, chart block and embed left out; the marker's provenance read past", async () => {
+    const note = "```python output\nkumbu.chart(df)\n```\n\n```output\n```\n\n| t | T |\n| --- | --- |\n| 0 | 1 |\n\n^chart-1\n\n<!-- kumbu:chart\ntype: line\n-->\n![[Runs#^chart-1]]\n\n<!-- end of output, ran 2026-12-08T00:00:00Z, code 0123456789abcdef, with python 3.14 -->\n\nAfter.";
+    const { cells } = await parse(note);
+    expect(cells[0].source.join("")).toBe("kumbu.chart(df)");
+    expect(cells[0].outputs).toEqual([{ output_type: "display_data", metadata: {}, data: { "text/markdown": ["| t | T |\n", "| --- | --- |\n", "| 0 | 1 |"] } }]);
+    expect(cells.map((c: { cell_type: string }) => c.cell_type)).toEqual(["code", "markdown"]);
+  });
+
   it("a figure that can't be read, or that leaves the folder, is left out", async () => {
     const note = "```python\nx\n```\n\n```output\n```\n\n![a](../secret.png)\n![b](gone.png)\n![c](https://example.com/x.png)\n\n<!-- end of output -->";
     const asked: string[] = [];

@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const roots = ["numpy", "pandas", "matplotlib"];
+export const roots = ["numpy", "pandas", "matplotlib"];
 // Loaded only when a block imports them (Python session tools spec §2, ADR 0108): their wheels the roots don't bring
 // are listed with the package's name. The server's import filters read the same folder (the Dockerfile links it).
 const lazyRoots = ["scipy"];
@@ -60,6 +60,14 @@ export function listing(source, lock, packages = roots, lazy = lazyRoots) {
       .map((name) => wheel(name, { package: root })),
   );
   return [...core, ...wheels, ...lazyWheels];
+}
+
+/**
+ * What a kept output was made with (ADR 0105), as name and version: Python and Pyodide, then the packages the browser
+ * loads, by the lock. Known at build time, so the Worker, which runs a note's code, is never asked.
+ */
+export function stack(lock, version, packages = roots) {
+  return [["Python", lock.info.python], ["Pyodide", version], ...packages.map((name) => [name, lock.packages[name].version])];
 }
 
 /** The npm package's folder, its version and its lock. */

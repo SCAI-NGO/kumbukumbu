@@ -62,6 +62,8 @@ export const shortcuts: Shortcut[] = [
   { id: "find-previous", group: "writeMode", keys: ["Shift", "Enter / F3"] },
   { id: "python-run", group: "pythonEditor", keys: ["Shift", "Enter"] },
   { id: "python-tab", group: "pythonEditor", keys: ["Ctrl", "M"] },
+  { id: "python-run-next", group: "pythonReadMode", keys: ["Shift", "Enter"] },
+  { id: "python-run-here", group: "pythonReadMode", keys: ["Mod", "Enter"] },
   { id: "palette-beside", group: "commandPalette", keys: ["Mod", "Enter"] },
   { id: "palette-star", group: "commandPalette", keys: ["Mod", "D"] },
   { id: "slide-next", group: "presentation", keys: ["Space / → / Page Down"] },

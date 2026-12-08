@@ -246,3 +246,51 @@ describe("VaultSwitcher", () => {
     }
   });
 });
+
+describe("VaultSwitcher and the home note", () => {
+  const home = JSON.stringify({ version: 5, homepages: { "Main Homepage": { value: "Dash/Start.md", kind: "File" } } });
+  const tree = (vault: string, notes: string[]) => ({ root: { path: `/${vault}`, name: vault, folders: [], notes: notes.map((path) => ({ path, title: path })) } });
+
+  function withHomes(files: Record<string, string>) {
+    const vaults = [own("Work"), own("Gartenarbeit")];
+    const fetch = fakeApi({
+      "GET /api/vaults": () => json(200, vaults),
+      "GET /api/files/*": (request) => {
+        const vault = decodeURIComponent(new URL(request.url).pathname.split("/")[3]);
+        return files[vault] ? new Response(files[vault], { status: 200, headers: { ETag: '"v1"' } }) : json(404, { error: "no such file" });
+      },
+      "GET /api/vaults/Gartenarbeit/tree": () => json(200, tree("Gartenarbeit", ["/Gartenarbeit/Dash/Start.md", "/Gartenarbeit/b.md"])),
+    });
+    const router = createMemoryRouter([{ path: "*", element: <VaultSwitcher onNewVault={vi.fn()} onMoreVaults={vi.fn()} /> }], { initialEntries: ["/notes/Work/a.md"] });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(["vaults"], vaults);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    return { router, fetch };
+  }
+
+  it("opens a chosen vault at its home note", async () => {
+    useEditor.setState({ activeVault: "Work" });
+    const { router } = withHomes({ Gartenarbeit: home });
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole("button", { name: "Switch vault: Work" }));
+    await u.click(within(popout()).getByRole("button", { name: "Gartenarbeit" }));
+    expect(useEditor.getState().activeVault).toBe("Gartenarbeit");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Gartenarbeit/Dash/Start.md"));
+  });
+
+  it("leaves the note on screen for a vault without one, and for the vault already open", async () => {
+    useEditor.setState({ activeVault: "Work" });
+    const { router, fetch } = withHomes({ Work: home });
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole("button", { name: "Switch vault: Work" }));
+    await u.click(within(popout()).getByRole("button", { name: "Gartenarbeit" }));
+    await waitFor(() => expect(fetch.mock.calls.some(([r]) => (r as Request).url.includes("/api/files/Gartenarbeit/"))).toBe(true));
+    await u.click(await screen.findByRole("button", { name: "Switch vault: Gartenarbeit" }));
+    await u.click(within(popout()).getByRole("button", { name: "Gartenarbeit" }));
+    expect(router.state.location.pathname).toBe("/notes/Work/a.md");
+  });
+});

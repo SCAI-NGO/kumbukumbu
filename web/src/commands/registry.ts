@@ -27,6 +27,7 @@ import {
   FolderPlus,
   Globe,
   History,
+  House,
   Images,
   Link,
   Link2,
@@ -38,6 +39,7 @@ import {
   Presentation,
   Printer,
   FileDown,
+  RefreshCw,
   Search,
   Share2,
   SmilePlus,
@@ -93,6 +95,8 @@ export const commands = {
   "note.blame": { icon: Users, group: "open" },
   // Every python block of the note in Read mode, in order (Python read mode spec §4).
   "note.run-python": { icon: FastForward, group: "open" },
+  // The blocks whose kept output is out of date (kept output and runs spec §3).
+  "note.run-python-stale": { icon: RefreshCw, group: "open" },
   // Opens or closes the note's Python variables panel (Python session tools spec §4).
   "note.python-variables": { icon: Variable, group: "open" },
   "note.present": { icon: Presentation, group: "open", key: { shortcut: "present", in: "note" } },
@@ -110,6 +114,7 @@ export const commands = {
   "note.favourite": { icon: Star, group: "organise" },
   "note.unfavourite": { icon: Star, group: "organise" },
   "note.flag": { icon: Flag, group: "organise" },
+  "note.home": { icon: House, group: "organise" },
   "note.date": { icon: CalendarPlus, group: "organise" },
   "note.edit-date": { icon: CalendarClock, group: "organise" },
   "note.make-todo": { icon: ListTodo, group: "organise" },

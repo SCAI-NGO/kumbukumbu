@@ -13,6 +13,7 @@ import { useOfflineCopy } from "../offline/copy";
 import { useOffline } from "../offline/mode";
 import { OfflineMark } from "../offline/OfflineBar";
 import { useEditor } from "../state/editor";
+import { useOpenHome } from "../vaults/homeNote";
 import VaultIcon from "../vaults/VaultIcon";
 
 const entryClass = "flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-[8px] px-3 text-left text-[0.9375rem] focus-visible:outline-2 focus-visible:outline-accent";
@@ -96,6 +97,7 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
   const offline = useOffline();
   const mirror = useOfflineCopy((s) => s.mirror);
   const keptHere = offline ? new Set(mirror && !mirror.locked ? mirror.held().map((v) => v.id) : []) : null;
+  const openHome = useOpenHome();
   const then = (action: () => void) => () => {
     onClose();
     action();
@@ -107,7 +109,11 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
       current={v.name === active}
       share={shares.get(v.name)}
       notKept={keptHere !== null && !v.discreet && !keptHere.has(v.id)}
-      onChoose={then(() => useEditor.getState().setActiveVault(v.name))}
+      onChoose={then(() => {
+        // Another vault opens at its home note; the one already open stays where it is.
+        if (v.name !== active) openHome(v.name);
+        useEditor.getState().setActiveVault(v.name);
+      })}
     />
   );
   return (

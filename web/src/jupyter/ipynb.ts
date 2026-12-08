@@ -186,6 +186,10 @@ const fenceOpen = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*([^`\s]*)[^`]*$/;
 const outputOpen = /^[ \t]{0,3}(`{3,})output[ \t]*$/;
 const tableRow = /^[ \t]{0,3}\|/;
 const imageLink = /^[ \t]{0,3}!\[(.*)\]\(([^()\s]*)\)[ \t]*$/;
+// A kept chart's lines (ADR 0113), as Keep output writes them: the table's block id, the chart's comment, its embed.
+const blockIdLine = /^[ \t]{0,3}\^[A-Za-z0-9-]+[ \t]*$/;
+const chartOpen = /^[ \t]{0,3}<!--[ \t]*kumbu:chart[ \t]*(-->)?[ \t]*$/;
+const embedLine = /^[ \t]{0,3}!\[\[[^\]\n]+\]\][ \t]*$/;
 
 /** nbformat's multiline string as lists it: lines with their line ends, the last without. */
 const linesOf = (text: string) => text.split(/(?<=\n)/).filter((l) => l !== "");
@@ -196,7 +200,8 @@ const imageMime: Record<string, string> = { png: "image/png", jpg: "image/jpeg",
 /**
  * A note as a notebook (nbformat 4.5, Python's kernel), the other way of `notebookToNote`: the text between python
  * blocks as Markdown cells, each ` ```python ` block at the top level as a code cell with its kept output as outputs
- * (the fence's text as stdout, tables as Markdown, figures read by `read` from next to the note, by file name), front
+ * (the fence's text as stdout, tables as Markdown, figures read by `read` from next to the note, by file name; a kept
+ * chart's block and embed are left out, its table is the data), front
  * matter and ` ```raw ` blocks as raw cells. A figure link that leaves the note's folder, or a file `read` can't give,
  * is left out. Answers the notebook's JSON.
  */
@@ -263,6 +268,12 @@ export async function noteToNotebook(note: string, read: (name: string) => Promi
             const rows: string[] = [];
             while (k < lines.length && tableRow.test(lines[k]!)) rows.push(lines[k++]!.trim());
             kept.push({ output_type: "display_data", metadata: {}, data: { "text/markdown": linesOf(rows.join("\n")) } });
+          } else if (k < lines.length && blockIdLine.test(lines[k]!)) k++;
+          else if (k < lines.length && chartOpen.test(lines[k]!)) {
+            // The chart is drawn from the table before it, which goes out as the data.
+            if (!chartOpen.exec(lines[k]!)![1]) while (++k < lines.length && lines[k]!.trim() !== "-->");
+            if (!(k + 1 < lines.length && embedLine.test(lines[k + 1]!))) break;
+            k += 2;
           } else if (k < lines.length && imageLink.test(lines[k]!)) {
             while (k < lines.length && imageLink.test(lines[k]!)) {
               const [, alt, target] = imageLink.exec(lines[k++]!)!;
