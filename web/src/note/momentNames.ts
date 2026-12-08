@@ -97,6 +97,14 @@ const byLanguage: Record<string, Names> = {
     monthsShort: split("1월_2월_3월_4월_5월_6월_7월_8월_9월_10월_11월_12월"),
     ordinal: (n) => `${n}일`,
   },
+  sw: {
+    weekdays: split("Jumapili_Jumatatu_Jumanne_Jumatano_Alhamisi_Ijumaa_Jumamosi"),
+    weekdaysShort: split("Jpl_Jtat_Jnne_Jtan_Alh_Ijm_Jmos"),
+    months: split("Januari_Februari_Machi_Aprili_Mei_Juni_Julai_Agosti_Septemba_Oktoba_Novemba_Desemba"),
+    monthsShort: split("Jan_Feb_Mac_Apr_Mei_Jun_Jul_Ago_Sep_Okt_Nov_Des"),
+    // Moment's `sw` has no ordinal of its own: the day as a number.
+    ordinal: (n) => String(n),
+  },
   // Moment's `zh-tw`: Taiwan's 週 for the short weekday, where the mainland writes 周.
   zh: {
     weekdays: split("星期日_星期一_星期二_星期三_星期四_星期五_星期六"),

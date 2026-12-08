@@ -17,6 +17,7 @@ export const languages = [
   { code: "pt-BR", name: "Português (Brasil)", locale: "pt-BR" },
   { code: "ko", name: "한국어", locale: "ko-KR" },
   { code: "zh-TW", name: "中文（台灣）", locale: "zh-TW" },
+  { code: "sw", name: "Kiswahili", locale: "sw-KE" },
 ] as const;
 
 export type Language = (typeof languages)[number]["code"];
@@ -26,7 +27,7 @@ export type LanguageChoice = "system" | Language;
 const storageKey = "kumbu.language";
 export const isLanguage = (code: unknown): code is Language => languages.some((l) => l.code === code);
 
-// English is in the bundle; the others load when chosen, so nobody downloads ten languages they never read.
+// English is in the bundle; the others load when chosen, so nobody downloads eleven languages they never read.
 const loaders: Record<Exclude<Language, "en">, () => Promise<{ default: object }>> = {
   de: () => import("./locales/de"),
   fr: () => import("./locales/fr"),
@@ -38,6 +39,7 @@ const loaders: Record<Exclude<Language, "en">, () => Promise<{ default: object }
   "pt-BR": () => import("./locales/pt-BR"),
   ko: () => import("./locales/ko"),
   "zh-TW": () => import("./locales/zh-TW"),
+  sw: () => import("./locales/sw"),
 };
 
 void i18next.use(initReactI18next).init({
