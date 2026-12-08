@@ -974,6 +974,7 @@ const components: Components = {
               code={textOf(python).replace(/\n$/, "")}
               notePath={noteQuery.path}
               number={Number(python.properties.dataPython)}
+              start={node?.position?.start.offset ?? 0}
               end={node?.position?.end.offset ?? 0}
               canWrite={noteQuery.onWriteAt !== undefined}
               kept={python.properties.dataKept !== undefined}

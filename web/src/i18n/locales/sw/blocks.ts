@@ -191,6 +191,8 @@ export default {
     onRightAxis: "{{names}} kwenye mhimili wa kulia.",
     rotation: "Mzunguko",
     degrees: "Nyuzi {{n}}",
+    resetZoom: "Rudisha ukuzaji",
+    zoomHint: "Buruta juu ya chati ili kukuza; bofya mara mbili kuiona yote.",
     min: "Chini",
     max: "Juu",
     wrongBound: "Andika namba, kama 0 au 2.5, au iache wazi iwe otomatiki.",

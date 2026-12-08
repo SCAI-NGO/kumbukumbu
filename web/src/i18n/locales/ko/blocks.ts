@@ -191,6 +191,8 @@ export default {
     onRightAxis: "{{names}}: 오른쪽 축.",
     rotation: "회전",
     degrees: "{{n}}도",
+    resetZoom: "확대 초기화",
+    zoomHint: "차트를 가로질러 드래그하면 확대되고, 두 번 클릭하면 전체가 보입니다.",
     min: "최솟값",
     max: "최댓값",
     wrongBound: "0이나 2.5 같은 숫자를 입력하거나, 비워 두면 자동이에요.",
