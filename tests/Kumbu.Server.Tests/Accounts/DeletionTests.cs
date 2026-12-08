@@ -26,7 +26,7 @@ public sealed class DeletionTests(MongoFixture fixture)
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private readonly IMongoDatabase _db = fixture.NewDatabase();
-    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 10, 25, 9, 0, 0, TimeSpan.Zero));
+    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2037, 10, 25, 9, 0, 0, TimeSpan.Zero));
     private readonly CapturedLog _log = new();
     private VaultCatalog? _catalog;
 

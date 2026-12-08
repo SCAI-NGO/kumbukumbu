@@ -27,7 +27,7 @@ public sealed class OwnershipTests(MongoFixture fixture)
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private readonly VaultWorld _world = new(fixture.NewDatabase());
-    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 10, 31, 9, 0, 0, TimeSpan.Zero));
+    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2037, 10, 31, 9, 0, 0, TimeSpan.Zero));
     private VaultCatalog? _catalog;
 
     private IMongoDatabase Db => _world.Db;
