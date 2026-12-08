@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Messages } from "../../types";
+import type en from "../en/board";
+
+export default {
+  addCard: {
+    open: "Ongeza kadi kwenye {{column}}",
+    button: "+ Kadi",
+    form: "Kadi mpya katika {{column}}",
+    title: "Kichwa",
+    text: "Maandishi (si lazima)",
+    more: "Zaidi",
+    due: "Tarehe ya mwisho (si lazima)",
+    tags: "Lebo (si lazima)",
+  },
+  line: {
+    label: "Kwenye ubao",
+    since: "Katika {{column}} tangu {{day}}",
+    in: "Katika {{column}}",
+  },
+  page: {
+    checkpoint: "Kituo cha ukaguzi",
+    checkpointBanner: "Kituo cha ukaguzi {{name}} · ubao · kusoma tu",
+    backToCheckpoint: "Rudi kwenye kituo cha ukaguzi",
+    backToNotes: "Rudi kwenye madokezo",
+    needsConnection: "Ubao unahitaji muunganisho. Utarudi utakapounganishwa tena.",
+    loading: "Inapakia …",
+    unreadable: "Ubao hauwezi kusomwa kwa sasa: {{error}}",
+    intro: "Ubao hupanga kadi, kila moja ikiwa dokezo moja, katika safu wima: ni folda Board ya ghala hili, kutoka kwa kiolezo unachoweza kubadilisha.",
+    create: "Unda ubao",
+    problems: "Matatizo",
+    unplaced_one: "Dokezo {{n}} katika Board haliwezi kuwekwa:",
+    unplaced_other: "Madokezo {{n}} katika Board hayawezi kuwekwa:",
+    putInColumn: "Weka kwenye safu wima",
+    showAll: " (onyesha kadi zote)",
+    columns: "Safu wima",
+  },
+  card: {
+    overdue: "imechelewa",
+    actions: "Vitendo vya {{title}}",
+    moveTo: "Hamishia…",
+    up: "Juu",
+    down: "Chini",
+    dueAndTags: "Tarehe ya mwisho na lebo…",
+  },
+  dueTags: {
+    title: "Tarehe ya mwisho na lebo za {{title}}",
+    due: "Tarehe ya mwisho",
+    tags: "Lebo",
+    hint: "Sehemu ikiachwa tupu, tarehe ya mwisho au lebo zinaondolewa. Tenganisha lebo kwa koma au nafasi.",
+  },
+  lane: {
+    show_one: "Onyesha {{column}}, kadi {{n}}",
+    show_other: "Onyesha {{column}}, kadi {{n}}",
+    cards_one: " kadi",
+    cards_other: " kadi",
+    hide: "Ficha {{column}}",
+    actions: "Vitendo vya safu wima {{column}}",
+    rename: "Badilisha jina…",
+    needsReason: "Kadi inayohamishiwa hapa inahitaji sababu.",
+  },
+  moveTo: {
+    title: "Hamisha {{card}}",
+    columns: "Safu wima",
+    here: "hapa",
+    allColumns: "Safu wima zote",
+    where: "Wapi ndani ya {{column}}?",
+    top: "Juu kabisa",
+    bottom: "Chini kabisa",
+  },
+  reason: {
+    title: "Kwa nini {{card}} inaenda {{column}}?",
+    move: "Hamisha",
+    label: "Sababu",
+    hint: "Kadi inabaki na sababu hii muda wote itakapokuwa katika {{column}}.",
+  },
+  renameColumn: {
+    title: "Badilisha jina la {{column}}",
+    label: "Jina jipya",
+    hint: "Kadi zilizomo zinabaki ndani yake jina likibadilika.",
+  },
+} satisfies Messages<typeof en>;
