@@ -6,7 +6,7 @@ import { useSession } from "./session";
 /**
  * Choices this browser keeps per vault in local storage (S8-18): a query view's sort, collapsed groups and table or
  * chart (`kumbu.query.<kind>:/<vault>/<path>#<view>`), an embedded image shown in a note
- * (`kumbu.query.image:/<vault>/<note>#/<vault>/<image>`) and the tree's order (`kumbu.treeOrder.<vault>`). Their keys
+ * (`kumbu.query.image:/<vault>/<note>#/<vault>/<image>`), a note's folded sections (`kumbu.query.fold:/<vault>/<note>`) and the tree's order (`kumbu.treeOrder.<vault>`). Their keys
  * name the vault and its notes, and collapsed groups hold property values, so nothing of a discreet vault is kept
  * (discreet spec §3.5): its choices last as long as the page. A vault's go once it is known to be discreet or is
  * hidden again, and every one at the session's end, so the next person at the browser finds none.

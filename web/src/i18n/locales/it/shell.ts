@@ -169,6 +169,7 @@ export default {
     focused: "{{name}}, attivo",
   },
   topBar: {
+    properties: "Proprietà",
     palette: "Preferiti e comandi ({{keys}})",
     graph: "Grafo",
     showGraph: "Mostra il grafo ({{keys}} o {{mac}})",

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { flushSync } from "react-dom";
 import { useDeferredValue, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { sidePanelPane, usePaneWidth } from "../hooks/usePaneWidth";
 import { useTranslation } from "react-i18next";
@@ -7,6 +8,7 @@ import ResizeHandle from "../shell/ResizeHandle";
 import BacklinksList from "./BacklinksList";
 import { OutlineList } from "./NoteTools";
 import { outline } from "./outline";
+import { foldKeys, unfoldAround, useFolds } from "./sectionFolds";
 import { splitFrontmatter } from "./properties";
 
 const tabs: { id: SidePanelTab }[] = [{ id: "links" }, { id: "outline" }];
@@ -42,6 +44,13 @@ export default function SidePanel({
   // Deferred, so a long note's outline never holds up typing.
   const deferred = useDeferredValue(text);
   const headings = useMemo(() => (tab === "outline" ? outline(splitFrontmatter(deferred).body) : []), [tab, deferred]);
+  // Folded sections show folded here (W7); a jump into one opens the sections around its heading first.
+  const { folded } = useFolds(path);
+  const foldedLines = useMemo(() => new Set([...foldKeys(headings)].filter(([, key]) => folded.has(key)).map(([line]) => line)), [headings, folded]);
+  const jump = (line: number) => {
+    flushSync(() => unfoldAround(path, splitFrontmatter(text).body, line));
+    onJump(line);
+  };
   const current = headings.findLast((h) => h.line <= currentLine)?.line;
   const pane = usePaneWidth(sidePanelPane);
   const [resizing, setResizing] = useState(false);
@@ -91,7 +100,7 @@ export default function SidePanel({
             <BacklinksList path={path} panel />
           </div>
         ) : (
-          <OutlineList headings={headings} current={current} onJump={onJump} />
+          <OutlineList headings={headings} current={current} folded={foldedLines} onJump={jump} />
         )}
       </div>
     </aside>

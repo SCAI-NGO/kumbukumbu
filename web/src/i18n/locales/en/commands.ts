@@ -10,6 +10,8 @@ export default {
     paste: "Paste here",
   },
   note: {
+    "hide-properties": "Hide properties",
+    "show-properties": "Show properties",
     "open-beside": "Open beside",
     graph: "Open graph…",
     find: "Find in note",
