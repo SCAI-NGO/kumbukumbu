@@ -256,7 +256,7 @@ function FrameChart({ frame, rows, actions, onClose, onInserted }: { frame: Fram
   const dialog = useDialog<HTMLDivElement>(onClose);
   const title = useId();
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/55 sm:items-center" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/55 sm:items-center">
       <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby={title} className="flex max-h-[92dvh] w-full max-w-5xl flex-col rounded-t-[16px] border border-line bg-surface sm:rounded-[16px]">
         <div className="flex flex-none items-center justify-between gap-2 border-b border-line py-2 pr-2 pl-4">
           <h2 id={title} className="text-[1.0625rem] font-bold text-text">

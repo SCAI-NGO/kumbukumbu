@@ -357,7 +357,7 @@ export default function QueryEditorDialog({ onSave, onClose, ...props }: Omit<Pr
   };
 
   return (
-    <WindowFrame kind="navigated" title={t("queries.editor.title")} onClose={cancel}>
+    <WindowFrame kind="navigated" asks title={t("queries.editor.title")} onClose={cancel}>
       <div className="flex min-h-full flex-col">
         <div className="flex-1">
           <QueryEditor {...props} onChange={setNext} />

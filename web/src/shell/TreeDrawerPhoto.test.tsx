@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { menuText } from "../test/menu";
-import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TreeFolder } from "../api/notes";
@@ -63,7 +63,10 @@ async function takePhoto(file: File, meanwhile: () => void = () => {}) {
   expect(camera).toHaveAttribute("accept", "image/*");
   expect(camera).toHaveAttribute("capture", "environment");
   act(meanwhile);
-  await userEvent.upload(camera, file);
+  // The camera answers without a click on the page: `userEvent.upload` would click the hidden input, outside the
+  // drawer, and that click would close it (ADR 0143).
+  Object.defineProperty(camera, "files", { value: [file], configurable: true });
+  fireEvent.change(camera);
 }
 
 beforeEach(() => {
