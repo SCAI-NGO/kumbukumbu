@@ -701,7 +701,7 @@ describe("keys in Read mode (kept output and runs spec §7)", () => {
 describe("a block's parameters as controls (ADR 0141)", () => {
   const code = 'shape = "sine"  # @param ["sine", "square"]\nf = 300  # @param {type:"slider", min:10, max:600, step:10}\nprint(shape, f)';
 
-  function withParams(canWrite: boolean, onParam = vi.fn(async () => "")) {
+  function withParams(canWrite: boolean, onParam = vi.fn(async (_line: number, _was: string, _now: string) => "")) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     client.setQueryData(["session"], { pythonEnabled: true });
     render(

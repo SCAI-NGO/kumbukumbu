@@ -45,7 +45,7 @@ Only a top-level assignment (no indent) of a literal the control can show counts
 
 **Readers.** A member who may only read the note changes a value and runs with it in their browser; nothing is written, and a "Not saved" pill says so (its tooltip says why).
 
-**Print.** The controls print as one line of text, `shape = "square" · f = 450`, their current values.
+**Print.** The controls print as one line of text, `shape: square · f: 450`, their current values.
 
 ## Manual verification
 

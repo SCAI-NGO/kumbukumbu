@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { formatLocale } from "../i18n/i18n";
-import { literalOf, type Param, type Value } from "./params";
+import type { Param, Value } from "./params";
 
 /** How long a field waits after the last key before its value counts. */
 export const FIELD_MS = 1000;
@@ -14,6 +14,9 @@ const fieldClass = "h-8 rounded-[6px] border border-line bg-surface-2 px-2 text-
  * field, as Colab's forms say. `onCommit` takes a value once it counts: a slider released, a dropdown or switch
  * changed, a field a second after its last key (or on Enter, or leaving it). `notSaved`: the reader may only read the
  * note, so a value runs in their browser and is not written. Print shows each value as text.
+ *
+ * Nothing here knows Python: a control is the plain model of `params.ts`, which the Colab parser maps into, so other
+ * forms of parameters can use the same controls.
  */
 export function ParamControls({ params, values, notSaved, onCommit }: { params: Param[]; values: Record<string, Value>; notSaved: boolean; onCommit(param: Param, value: Value): void }) {
   const { t } = useTranslation();
@@ -30,7 +33,7 @@ export function ParamControls({ params, values, notSaved, onCommit }: { params: 
           </span>
         )}
       </div>
-      <p className="hidden font-mono text-[0.8125rem] text-text-body print:block">{params.map((p) => `${p.name} = ${literalOf(valueOf(p), '""')}`).join(" · ")}</p>
+      <p className="hidden font-mono text-[0.8125rem] text-text-body print:block">{params.map((p) => `${p.name}: ${String(valueOf(p))}`).join(" · ")}</p>
     </div>
   );
 }
