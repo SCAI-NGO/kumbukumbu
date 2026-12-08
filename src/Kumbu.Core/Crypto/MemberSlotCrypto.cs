@@ -173,16 +173,17 @@ public static class MemberSlotCrypto
         using var recipientKem = ImportKemPublic(recipientKemPublic);
         using var ephemeral = NewKeyPair();
         var ephemeralPublic = PublicOf(ephemeral);
-        recipientKem.Encapsulate(out var ciphertext, out var kemSecret);
-        var ecSecret = ephemeral.DeriveRawSecretAgreement(recipient.PublicKey);
-        var kek = HybridKek(kemSecret, ecSecret, ephemeralPublic, recipientEcPublic, ciphertext, recipientKemPublic, info);
+        byte[]? kemSecret = null, ecSecret = null, kek = null;
         try
         {
+            recipientKem.Encapsulate(out var ciphertext, out kemSecret);
+            ecSecret = ephemeral.DeriveRawSecretAgreement(recipient.PublicKey);
+            kek = HybridKek(kemSecret, ecSecret, ephemeralPublic, recipientEcPublic, ciphertext, recipientKemPublic, info);
             return [Hybrid, .. ephemeralPublic, .. ciphertext, .. VaultCrypto.Seal(kek, vaultKey, aad + (char)Hybrid)];
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(kek);
+            Zero(kemSecret, ecSecret, kek);
         }
     }
 
@@ -200,23 +201,27 @@ public static class MemberSlotCrypto
         var ephemeralPublic = slot.AsSpan(1, PublicKeySize);
         var ciphertext = slot.AsSpan(1 + PublicKeySize, KemCiphertextSize);
         using var ephemeral = ImportPublic(ephemeralPublic);
-        var kemSecret = new byte[MLKemAlgorithm.MLKem768.SharedSecretSizeInBytes];
-        kem.Decapsulate(ciphertext, kemSecret);
-        var ecSecret = ec.DeriveRawSecretAgreement(ephemeral.PublicKey);
-        var kek = HybridKek(kemSecret, ecSecret, ephemeralPublic, PublicOf(ec), ciphertext, kem.ExportEncapsulationKey(), info);
+        // The recipient's public keys first: nothing that can throw comes between a secret and the finally that zeroes it.
+        var recipientEcPublic = PublicOf(ec);
+        var recipientKemPublic = kem.ExportEncapsulationKey();
+        byte[]? kemSecret = null, ecSecret = null, kek = null;
         try
         {
+            kemSecret = new byte[MLKemAlgorithm.MLKem768.SharedSecretSizeInBytes];
+            kem.Decapsulate(ciphertext, kemSecret);
+            ecSecret = ec.DeriveRawSecretAgreement(ephemeral.PublicKey);
+            kek = HybridKek(kemSecret, ecSecret, ephemeralPublic, recipientEcPublic, ciphertext, recipientKemPublic, info);
             return VaultCrypto.Open(kek, slot.AsSpan(1 + PublicKeySize + KemCiphertextSize), aad + (char)Hybrid);
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(kek);
+            Zero(kemSecret, ecSecret, kek);
         }
     }
 
     /// <summary>HKDF over <c>ss_kem ‖ ss_ec</c>, salted with the whole transcript (in the spirit of X-Wing and TLS's hybrid):
     /// the ephemeral key, the recipient's P-256 key, the KEM ciphertext and the recipient's encapsulation key. Both secrets
-    /// are zeroed here.</summary>
+    /// are zeroed by the caller.</summary>
     private static byte[] HybridKek(byte[] kemSecret, byte[] ecSecret, ReadOnlySpan<byte> ephemeralPublic, ReadOnlySpan<byte> recipientEcPublic,
         ReadOnlySpan<byte> ciphertext, ReadOnlySpan<byte> recipientKemPublic, string info)
     {
@@ -228,9 +233,12 @@ public static class MemberSlotCrypto
         finally
         {
             CryptographicOperations.ZeroMemory(ikm);
-            CryptographicOperations.ZeroMemory(kemSecret);
-            CryptographicOperations.ZeroMemory(ecSecret);
         }
+    }
+
+    private static void Zero(params byte[]?[] secrets)
+    {
+        foreach (var secret in secrets) CryptographicOperations.ZeroMemory(secret);
     }
 
     /// <summary>An ML-KEM-768 encapsulation key as a key object; OpenSSL refuses one with a coefficient not below q on import.</summary>

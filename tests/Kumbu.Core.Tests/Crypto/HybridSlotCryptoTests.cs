@@ -96,6 +96,17 @@ public class HybridSlotCryptoTests
     }
 
     [Fact]
+    public void A_public_only_kem_key_or_an_empty_sealed_part_opens_nothing()
+    {
+        using var bob = new Member();
+        using var publicOnly = MLKem.ImportEncapsulationKey(MLKemAlgorithm.MLKem768, bob.Kem.ExportEncapsulationKey());
+        var slot = MemberSlotCrypto.WrapHybrid(bob.Public, VaultKey, Aad);
+
+        Assert.ThrowsAny<CryptographicException>(() => MemberSlotCrypto.Unwrap(bob.Ec, publicOnly, slot, Aad));
+        Assert.ThrowsAny<CryptographicException>(() => MemberSlotCrypto.Unwrap(bob.Ec, bob.Kem, slot[..(1 + 65 + 1088)], Aad));
+    }
+
+    [Fact]
     public void A_slot_of_another_kind_opens_only_as_that_kind()
     {
         using var app = new Member();
