@@ -8,6 +8,7 @@ using Kumbu.Server.Api;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Vaults;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 
 namespace Kumbu.Server.Publishing;
@@ -16,8 +17,16 @@ namespace Kumbu.Server.Publishing;
 /// <c>depth</c> (0 to 5), <c>without</c> (notes of the walk left out, paths in the vault) and <c>expected</c> (the notes
 /// the preview showed, paths in the vault): Publish 2.0. Past depth 0 <c>expected</c> is required (400 without it), and a
 /// walk that takes other notes publishes nothing (409).
-/// <c>auto</c>: the copy follows its notes from the start (ADR 0101).</summary>
-public sealed record PublishRequest(string? Password = null, int Depth = 0, string[]? Without = null, string[]? Expected = null, bool Auto = false);
+/// <c>auto</c>: the copy follows its notes from the start (ADR 0101). <c>expiresAt</c>: the link stops working then;
+/// <c>readerPassword</c> (8 to 256 characters): readers give it before the copy opens (ADR 0128).</summary>
+public sealed record PublishRequest(
+    string? Password = null, int Depth = 0, string[]? Without = null, string[]? Expected = null, bool Auto = false, DateTime? ExpiresAt = null, string? ReaderPassword = null);
+
+/// <summary>When the link stops working; null: never (ADR 0128).</summary>
+public sealed record ExpiryRequest(DateTime? ExpiresAt);
+
+/// <summary>The link's reader password (8 to 256 characters); null removes it (ADR 0128).</summary>
+public sealed record ReaderPasswordRequest(string? ReaderPassword);
 
 /// <summary>Whether the copy follows its notes: updated by the server two minutes after they were last written (ADR 0101).</summary>
 public sealed record FollowRequest(bool Auto);
@@ -52,10 +61,11 @@ public sealed record CopiedNoteView(string Path, string Version);
 
 /// <summary>A published note. For a member only <c>path</c>, the rest null (publish spec §3.10); <c>link</c> only on
 /// the owner's read of the one note;
-/// <c>auto</c>: whether the copy follows its notes (ADR 0101).</summary>
+/// <c>auto</c>: whether the copy follows its notes (ADR 0101); <c>expiresAt</c>, <c>expired</c> and <c>password</c>: when
+/// the link stops working, whether it has, and whether it asks for a reader password (ADR 0128).</summary>
 public sealed record PublicationView(
     string Path, DateTime? SnapshotAt, bool? Older, DateTime? ChangedAt, string? PublishedBy, string? Link, int? Notes = null, int? Depth = null, string[]? Without = null,
-    CopiedNoteView[]? Copied = null, bool? Auto = null);
+    CopiedNoteView[]? Copied = null, bool? Auto = null, DateTime? ExpiresAt = null, bool? Expired = null, bool? Password = null);
 
 /// <summary>A vault's publications and, for its owner, its unpublishable notes and folders.</summary>
 public sealed record VaultPublicationsView(PublicationView[] Publications, string[] Unpublishable, BundledView[]? Bundled = null);
@@ -64,7 +74,7 @@ public sealed record VaultPublicationsView(PublicationView[] Publications, strin
 /// <c>depth</c>, <c>without</c>) as on the note's own read, so that Update copy can show a bundle's list from there.</summary>
 public sealed record PublicationOverviewView(
     string Path, DateTime SnapshotAt, bool Older, DateTime? ChangedAt, string PublishedBy, int? Notes = null, int? Depth = null, string[]? Without = null,
-    CopiedNoteView[]? Copied = null, bool Auto = false);
+    CopiedNoteView[]? Copied = null, bool Auto = false, DateTime? ExpiresAt = null, bool Expired = false, bool Password = false);
 
 /// <summary>
 /// The owner's publications in the REST API (publish spec §3.5, §3.11): sessions only, over <see cref="Publications"/>,
@@ -85,6 +95,8 @@ public static class PublicationApi
         api.MapPut("/publications/{vault}/{**path}", UpdateAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403, 404, 409, 503);
         api.MapDelete("/publications/{vault}/{**path}", WithdrawAsync).Errors(400, 401, 403, 404, 409, 503);
         api.MapPatch("/publications/{vault}/{**path}", FollowAsync).Errors(400, 401, 403, 404, 409, 503);
+        api.MapPut("/publication-expiry/{vault}/{**path}", ExpiryAsync).Errors(400, 401, 403, 404, 409, 503);
+        api.MapPut("/publication-password/{vault}/{**path}", ReaderPasswordAsync).WithMetadata(new RequestSizeLimitAttribute(4096)).Errors(400, 401, 403, 404, 409, 413, 503);
         api.MapPut("/unpublishable/{vault}/{**path}", MarkAsync).Errors(400, 401, 403, 404, 409, 503);
         api.MapDelete("/unpublishable/{vault}/{**path}", UnmarkAsync).Errors(400, 401, 403, 404, 409, 503);
     }
@@ -97,7 +109,7 @@ public static class PublicationApi
             views.AddRange((await publications.ListAsync(access, store, VaultPath.Root.Child(access.Name), null, ct))
                 .Select(s => new PublicationOverviewView(
                     s.Note.Value, s.SnapshotAt!.Value, s.Older!.Value, s.ChangedAt, s.PublishedBy!, s.Notes, s.Depth, s.Without is null ? null : [.. s.Without.Select(w => w.Value)], Copied(s),
-                    s.Auto == true)));
+                    s.Auto == true, s.ExpiresAt, s.Expired == true, s.Locked == true)));
         }
 
         return TypedResults.Ok(views.OrderBy(v => v.Path, StringComparer.Ordinal).ToArray());
@@ -138,12 +150,13 @@ public static class PublicationApi
     /// switch and a member are refused first, as <see cref="Publications"/> would: no prompt, no password check spent.</summary>
     private static async Task<Results<Created<PublishedView>, Conflict<BundleChangedView>>> PublishAsync(
         string vault, string? path, PublishRequest body, HttpContext http, RequestCaller caller, UserCatalog users, Sessions sessions, AccountLimits limits,
-        Publications publications, EncryptedNoteStore store, IOptions<KumbuOptions> options, HeavyCallGate gate, CancellationToken ct)
+        Publications publications, EncryptedNoteStore store, IOptions<KumbuOptions> options, HeavyCallGate gate, Argon2Kdf kdf, CancellationToken ct)
     {
         var (access, note) = await NoteAsync(store, vault, path, ct);
         if (!publications.Enabled) throw new PublishRefusedException("publishing is switched off on this server", ShellErrorKind.Refused, Refusals.PublishingOff);
         if (!Owned(access)) throw new PublishRefusedException($"only the owner of {access.Name} can publish its notes", ShellErrorKind.Refused, Refusals.NotOwner);
         if (body.Depth > 0 && body.Expected is null) throw Unseen();
+        CheckReaderPassword(body.ReaderPassword);
         if (body.Password is null) Security.RequirePasswordWindow(caller);
         else
         {
@@ -156,11 +169,13 @@ public static class PublicationApi
         var without = Paths(vault, body.Without);
         await publications.RequireInWalkAsync(access, store, note, body.Depth, without, ct);
         using var place = await gate.StartAsync(caller.User!.Id, ct);
+        var readerLock = body.ReaderPassword is { } readerPassword ? await ReaderPasswords.LockAsync(kdf, readerPassword, ct) : null;
         PublishedNote published;
         try
         {
             published = await publications.PublishAsync(
-                access, store, note, caller.User!.Id, by, byRef, Publications.BaseUrl(http, options.Value), ct, body.Depth, without, Expected(vault, body.Expected), body.Auto);
+                access, store, note, caller.User!.Id, by, byRef, Publications.BaseUrl(http, options.Value), ct, body.Depth, without, Expected(vault, body.Expected), body.Auto,
+                body.ExpiresAt?.ToUniversalTime(), readerLock);
         }
         catch (BundleChangedException e)
         {
@@ -256,6 +271,43 @@ public static class PublicationApi
         return TypedResults.NoContent();
     }
 
+    /// <summary>A later expiry or none lets readers in for longer, so it takes the password window, as Update copy does;
+    /// an earlier one, like Unpublish, takes nothing (<see cref="Publications.SetExpiryAsync"/> says which).</summary>
+    private static async Task<NoContent> ExpiryAsync(
+        string vault, string? path, ExpiryRequest body, RequestCaller caller, Publications publications, EncryptedNoteStore store, CancellationToken ct)
+    {
+        var (access, note) = await NoteAsync(store, vault, path, ct);
+        await publications.SetExpiryAsync(access, store, note, body.ExpiresAt?.ToUniversalTime(), () => Security.RequirePasswordWindow(caller), ct);
+        return TypedResults.NoContent();
+    }
+
+    /// <summary>A new password or none lets others in, so it takes the window; a first one only narrows the way in.</summary>
+    private static async Task<NoContent> ReaderPasswordAsync(
+        string vault, string? path, ReaderPasswordRequest body, RequestCaller caller, Publications publications, EncryptedNoteStore store, Argon2Kdf kdf,
+        HeavyCallGate gate, CancellationToken ct)
+    {
+        var (access, note) = await NoteAsync(store, vault, path, ct);
+        CheckReaderPassword(body.ReaderPassword);
+        // Argon2 is dear: only for the owner, and the window asked for early where the record already says it will be.
+        if (!Owned(access)) throw new PublishRefusedException($"only the owner of {access.Name} can publish its notes", ShellErrorKind.Refused, Refusals.NotOwner);
+        var state = await publications.StateAsync(access, store, note, null, ct);
+        if (state?.Locked == true) Security.RequirePasswordWindow(caller);
+        ReaderLock? readerLock = null;
+        if (body.ReaderPassword is { } readerPassword)
+        {
+            using var place = await gate.StartAsync(caller.User?.Id ?? "", ct);
+            readerLock = await ReaderPasswords.LockAsync(kdf, readerPassword, ct);
+        }
+
+        await publications.SetLockAsync(access, store, note, readerLock, () => Security.RequirePasswordWindow(caller), ct);
+        return TypedResults.NoContent();
+    }
+
+    private static void CheckReaderPassword(string? password)
+    {
+        if (password is not null && ReaderPasswords.Refusal(password) is { } refusal) throw ApiErrors.BadRequest(char.ToUpperInvariant(refusal[0]) + refusal[1..] + ".");
+    }
+
     private static async Task<NoContent> WithdrawAsync(
         string vault, string? path, RequestCaller caller, Publications publications, EncryptedNoteStore store, CancellationToken ct)
     {
@@ -306,7 +358,8 @@ public static class PublicationApi
         access.Membership is null ? (caller.WriterIn(access.Name), caller.ReferenceIn(access.Name)) : ("", caller.Reference);
 
     private static PublicationView View(PublicationState s) =>
-        new(s.Note.Value, s.SnapshotAt, s.Older, s.ChangedAt, s.PublishedBy, s.Link, s.Notes, s.Depth, s.Without is null ? null : [.. s.Without.Select(w => w.Value)], Copied(s), s.Auto);
+        new(s.Note.Value, s.SnapshotAt, s.Older, s.ChangedAt, s.PublishedBy, s.Link, s.Notes, s.Depth, s.Without is null ? null : [.. s.Without.Select(w => w.Value)], Copied(s), s.Auto,
+            s.ExpiresAt, s.Expired, s.Locked);
 
     private static CopiedNoteView[]? Copied(PublicationState s) => s.Copied is null ? null : [.. s.Copied.Select(c => new CopiedNoteView(c.Note.Value, c.Version))];
 

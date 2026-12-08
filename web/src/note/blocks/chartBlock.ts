@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { guessChart } from "./chartData";
+import { detectDelimiter, parseCsv, type Delimiter } from "./csv";
 import { readChart, type ChartSettings } from "./chartSettings";
-import { computeNote, writeValues } from "./tableFormulas";
-import { chartWritten, withChart, type Table } from "./tableModel";
+import { computeNote, noteTables, writeValues } from "./tableFormulas";
+import { chartWritten, withChart, type Row, type Table } from "./tableModel";
 import { MAX_LINES } from "./tableSettings";
 
 /**
@@ -33,7 +34,17 @@ export function ownChart(lines: string[]): ChartSettings | null {
   return readChart(["chart:", ...lines.map((l) => `  ${l}`)]);
 }
 
-export type EmbeddedChart = { kind: "chart"; table: Table } | { kind: "noTable" };
+export type EmbeddedChart = { kind: "chart"; table: Table; eventRows: string[][] } | { kind: "noTable" };
+
+/**
+ * The body of the table whose block id is `id` among `content`'s, as `events from` reads it (ADR 0111): its rows'
+ * cells as written. None where there is no such table.
+ */
+export function eventRowsOf(content: string, id: string | undefined): string[][] {
+  if (!id) return [];
+  const found = noteTables(content).find((t) => t.id?.toLowerCase() === id.toLowerCase());
+  return found ? found.table.rows.slice(1).map((r) => r.cells) : [];
+}
 
 /**
  * The table of `content` whose block id is `id` (ignoring case, as a block reference finds it), its formula columns
@@ -45,7 +56,41 @@ export function embeddedChart(content: string, id: string, own: ChartSettings | 
   const at = tables.findIndex((t) => t.id?.toLowerCase() === id.toLowerCase());
   if (at < 0) return { kind: "noTable" };
   const table = results?.[at] ? writeValues(tables[at].table, results[at]) : tables[at].table;
-  return { kind: "chart", table: own ? withChart(table, own) : table };
+  const drawn = own ? withChart(table, own) : table;
+  return { kind: "chart", table: drawn, eventRows: eventRowsOf(content, drawn.chart?.eventsFrom) };
+}
+
+const decimalComma = /^-?\d+,\d+$/;
+
+/**
+ * A CSV or TSV file as the table a chart draws (ADR 0112): every record, the first as the header, padded to the widest;
+ * delimiter as the CSV preview finds it. In a semicolon file a column whose values are all numbers with a decimal comma
+ * (`12,5`, as German and French exports write them) is read with a point. Null for a file without a record.
+ */
+export function csvTable(text: string, path: string): Table | null {
+  const delimiter: Delimiter = /\.tsv$/i.test(path) ? "\t" : detectDelimiter(text);
+  const records = parseCsv(text, delimiter).filter((r) => r.some((c) => c.trim() !== ""));
+  if (records.length === 0) return null;
+  const width = records.reduce((w, r) => Math.max(w, r.length), 0);
+  const cells = records.map((r) => Array.from({ length: width }, (_, c) => (r[c] ?? "").trim()));
+  if (delimiter === ";") {
+    for (let c = 0; c < width; c++) {
+      const values = cells.slice(1).map((r) => r[c]).filter((v) => v !== "");
+      if (values.length && values.every((v) => decimalComma.test(v) || /^-?\d+$/.test(v)) && values.some((v) => decimalComma.test(v)))
+        for (const r of cells.slice(1)) r[c] = r[c].replace(",", ".");
+    }
+  }
+  const row = (c: string[]): Row => ({ cells: c, extra: [], source: null, opened: c, cr: false });
+  return {
+    settings: null,
+    chart: null,
+    rows: cells.map(row),
+    columns: Array.from({ length: width }, (_, c) => ({ origin: c, align: "none" as const, format: "" })),
+    delimiter: null,
+    lead: true,
+    trail: true,
+    cr: false,
+  };
 }
 
 /** A note's path as an embed names it: its path in its vault, without `.md` (`/Work/Reports/Sales.md` → `Reports/Sales`). */

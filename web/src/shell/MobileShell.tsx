@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Plus } from "lucide-react";
+import { CalendarDays, Plus } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useLocation, useMatch, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
 import { errorText } from "../api/error-text";
 import { onRefusal } from "../api/client";
-import { atLeast, refusalOf, useCreateUntitled, useLevel, useNote, useNoteLoaded, useNoteMissing, useShownVaults, useTree, useVaults } from "../api/notes";
+import { atLeast, refusalOf, useCreateUntitled, type NewNote, useLevel, useNote, useNoteLoaded, useNoteMissing, useShownVaults, useTree, useVaults } from "../api/notes";
 import { besideOf, folderOf, noteUrl, paneUrl, pathFromRoute, vaultOf } from "../api/paths";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
 import { primaryButtonClass, secondaryButtonClass } from "../components/form";
@@ -47,6 +47,10 @@ import Dock from "./Dock";
 import VaultsList from "../vaults/VaultsList";
 import type { MoveSubject } from "./MoveDialog";
 import NewFolderDialog from "./NewFolderDialog";
+import NewFromTemplateDialog from "../note/NewFromTemplateDialog";
+import { templatesFolder } from "../note/templates";
+import type { Period } from "../note/newFromTemplate";
+import { usePeriodNote } from "../calendar/api";
 import NewVaultDialog from "./NewVaultDialog";
 import SkillsNotice from "./SkillsNotice";
 import SharedBanner, { MemberNotices } from "./SharedBanner";
@@ -231,6 +235,7 @@ export default function MobileShell() {
   const shown = useShownVaults();
   const dockLevel = useLevel(activeVault);
   const createUntitled = useCreateUntitled();
+  const periodNote = usePeriodNote(activeVault ?? "");
   const navigate = useNavigate();
   const overview = (location.state as { overview?: boolean } | null)?.overview === true;
   const userId = useSession((s) => s.user?.id ?? null);
@@ -288,6 +293,8 @@ export default function MobileShell() {
   const [vaultDialog, setVaultDialog] = useState(false);
   /** The folder a new folder goes into, while its dialog is open. */
   const [folderDialog, setFolderDialog] = useState<string | null>(null);
+  // New note from template… (ADR 0122): the folder the note goes into, while its templates are listed.
+  const [templateFolder, setTemplateFolder] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<DeleteSubject | null>(null);
   const moveToTrash = useMoveToTrash(setDeleting, (p) => p === path || p === beside);
   const [moving, setMoving] = useState<MoveSubject | null>(null);
@@ -551,10 +558,15 @@ export default function MobileShell() {
   if (!path && !view && recentPaths.length && !overview) return <ShellRedirect to={noteUrl(recentPaths[0])} />;
   if (keptThere) return <ShellRedirect to={noteUrl(kept!)} />;
 
-  /** A new note in `folder` (`/Work/projects`), opened in Write mode. */
-  const newNote = (folder: string) =>
-    createUntitled.mutate(folder, {
+  /** A new note in `folder` (`/Work/projects`), or from a template chosen, opened in Write mode. */
+  const newNote = (target: NewNote) =>
+    createUntitled.mutate(target, {
       onSuccess: (created) => openInPane(created, { mode: "write" }),
+    });
+  /** Today's or this week's note of the vault (ADR 0123), opened in Write mode. */
+  const openPeriod = (period: Period) =>
+    periodNote.mutate(period, {
+      onSuccess: (written) => openInPane(written.path, { mode: "write" }),
     });
   // From the dock: the open note's folder, or the root of the vault the drawer shows.
   const dockFolder = activeVault && (focusedPath && vaultOf(focusedPath) === activeVault ? folderOf(focusedPath) : `/${activeVault}`);
@@ -578,6 +590,11 @@ export default function MobileShell() {
           {errorText(createUntitled.error)}
         </p>
       )}
+      {periodNote.isError && (
+        <p role="alert" className="mx-3 mb-2 rounded-[10px] border border-line bg-surface-2 px-3 py-2 text-sm text-text">
+          {errorText(periodNote.error)}
+        </p>
+      )}
       {renameProblem && (
         <p role="alert" className="mx-3 mb-2 rounded-[10px] border border-line bg-surface-2 px-3 py-2 text-sm text-text">
           {renameProblem}
@@ -596,7 +613,7 @@ export default function MobileShell() {
       )}
     </>
   );
-  const treeProps = { onNewNote: newNote, onNewFolder: setFolderDialog, onNewVault: () => setVaultDialog(true), onMove: setMoving, onDelete: moveToTrash, onVaultSheet: setVaultSheet, onDate: setDating, onFlag: flag, onGraph: openGraph };
+  const treeProps = { onNewNote: newNote, onNewFromTemplate: setTemplateFolder, onNewFolder: setFolderDialog, onNewVault: () => setVaultDialog(true), onMove: setMoving, onDelete: moveToTrash, onVaultSheet: setVaultSheet, onDate: setDating, onFlag: flag, onGraph: openGraph };
 
   return (
     <div data-testid="shell" {...swipe} className="relative flex h-dvh flex-col overflow-hidden bg-bg">
@@ -696,7 +713,14 @@ export default function MobileShell() {
               vault={paletteVault ? { name: paletteVault, items: paletteMenu.items } : null}
               onVault={setPaletteVault}
               create={[
-                ...(dockFolder && dockWrites ? [entry("folder.new-note", () => newNote(dockFolder), { label: t("shell.treeTools.newNote") })] : []),
+                ...(dockFolder && dockWrites
+                  ? [
+                      entry("folder.new-note", () => newNote(dockFolder), { label: t("shell.treeTools.newNote") }),
+                      entry("folder.new-from-template", () => setTemplateFolder(dockFolder), { label: t("palette.command.newFromTemplate") }),
+                      { label: t("palette.command.today"), icon: CalendarDays, onSelect: () => openPeriod("today") },
+                      { label: t("palette.command.thisWeek"), icon: CalendarDays, onSelect: () => openPeriod("this-week") },
+                    ]
+                  : []),
                 { label: t("shell.overview.newVault"), icon: Plus, onSelect: () => setVaultDialog(true) },
               ]}
             />
@@ -738,6 +762,20 @@ export default function MobileShell() {
       <HandoffDialogHost />
       {flagging.element}
       {folderDialog && <NewFolderDialog parent={folderDialog} onClose={() => setFolderDialog(null)} />}
+      {templateFolder && (
+        <NewFromTemplateDialog
+          folder={templateFolder}
+          onPick={(template) => {
+            setTemplateFolder(null);
+            newNote({ folder: templateFolder, template });
+          }}
+          onNewTemplate={() => {
+            setTemplateFolder(null);
+            newNote(templatesFolder(vaultOf(templateFolder)));
+          }}
+          onClose={() => setTemplateFolder(null)}
+        />
+      )}
       {vaultDialog && (
         <NewVaultDialog
           onClose={() => setVaultDialog(false)}

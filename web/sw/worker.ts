@@ -5,6 +5,7 @@
 // worker's own (kept.ts).
 import { asset, type Listed, page, pyodideFile } from "./kept";
 import { route } from "./shell";
+import { CAPTURE_CACHE, CAPTURE_PATH, keepShare } from "./capture";
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -55,5 +56,22 @@ self.addEventListener("fetch", (event) => {
     case "page":
       event.respondWith(caches.open(shell.name).then((cache) => page(cache, shell.files["/index.html"]!, () => fetch(request))));
       break;
+    case "capture":
+      event.respondWith(capture(request));
+      break;
   }
 });
+
+/**
+ * A share from another app (ADR 0124): kept, then the app's /capture page, which saves it into a vault once signed in.
+ * A form that can't be read leaves nothing, and the page says that nothing came.
+ */
+async function capture(request: Request): Promise<Response> {
+  const origin = self.location.origin;
+  try {
+    await keepShare(await request.formData(), await caches.open(CAPTURE_CACHE), crypto.randomUUID(), new Date(), origin);
+  } catch {
+    // Nothing kept: the page shows what is waiting, if anything.
+  }
+  return Response.redirect(new URL(CAPTURE_PATH, origin).href, 303);
+}

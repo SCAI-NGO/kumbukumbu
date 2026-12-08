@@ -95,6 +95,10 @@ public sealed record LaterRequest(string Path, string Part, string? Step = null,
 
 /// <summary>A day's + (spec §7.5): <c>/&lt;vault&gt;/Calendar/&lt;title&gt;.md</c> on <c>day</c> (<c>2026-11-20</c>), at
 /// <c>time</c> (<c>14:00</c>), and once there is a time <c>until</c> (<c>17:00</c>, the same day); <c>task</c> makes it a to-do, shown <c>upcoming</c> (<c>7d</c>) early.</summary>
+/// <summary>Today's or this week's note: <c>content</c> is the text a new one starts with, the web app's fill of the vault's
+/// daily or weekly template (ADR 0123); without it, its date as a heading. A note found is left as it is.</summary>
+public sealed record PeriodNoteRequest(string? Content = null);
+
 public sealed record NewEntryRequest(string Day, string Title, string? Time = null, bool Task = false, string? Upcoming = null, string? Until = null);
 
 /// <summary>The note a write changed, opened or made, with its new version and its place in the calendar.</summary>
@@ -127,8 +131,8 @@ public static partial class CalendarApi
         vault.MapPost("reopen", ReopenAsync).Errors(400, 401, 403, 404, 409, 503, 507);
         vault.MapPost("unset", UnsetAsync).Errors(400, 401, 403, 404, 409, 503, 507);
         vault.MapPost("later", LaterAsync).Errors(400, 401, 403, 404, 409, 503, 507);
-        vault.MapPost("today", TodayAsync).Errors(400, 401, 403, 404, 409, 503, 507);
-        vault.MapPost("this-week", ThisWeekAsync).Errors(400, 401, 403, 404, 409, 503, 507);
+        vault.MapPost("today", TodayAsync).Errors(400, 401, 403, 404, 409, 413, 415, 503, 507);
+        vault.MapPost("this-week", ThisWeekAsync).Errors(400, 401, 403, 404, 409, 413, 415, 503, 507);
         vault.MapPost("entries", AddAsync).Errors(400, 401, 403, 404, 409, 503, 507);
 
         app.MapGroup("/api/calendar").AddEndpointFilter(ApiErrors.Filter)
@@ -324,17 +328,39 @@ public static partial class CalendarApi
 
     /// <summary>Today's day note (spec §7.5), found anywhere in the vault or made in <c>Calendar/</c>.</summary>
     private static async Task<Ok<WrittenView>> TodayAsync(
-        string vault, INoteStore store, CalendarService calendar, RequestCaller caller, ICallerZone zone, TimeProvider time, CancellationToken ct)
+        string vault, HttpContext http, INoteStore store, CalendarService calendar, RequestCaller caller, ICallerZone zone, TimeProvider time,
+        CancellationToken ct)
     {
+        var body = await PeriodBodyAsync(http, ct);
         var name = await VaultNameAsync(vault, store, ct);
-        return TypedResults.Ok(await WrittenAsync(await calendar.TodayAsync(name, ct), store, caller, zone, time, ct));
+        return TypedResults.Ok(await WrittenAsync(await calendar.TodayAsync(name, body?.Content, ct), store, caller, zone, time, ct));
     }
 
     private static async Task<Ok<WrittenView>> ThisWeekAsync(
-        string vault, INoteStore store, CalendarService calendar, RequestCaller caller, ICallerZone zone, TimeProvider time, CancellationToken ct)
+        string vault, HttpContext http, INoteStore store, CalendarService calendar, RequestCaller caller, ICallerZone zone, TimeProvider time,
+        CancellationToken ct)
     {
+        var body = await PeriodBodyAsync(http, ct);
         var name = await VaultNameAsync(vault, store, ct);
-        return TypedResults.Ok(await WrittenAsync(await calendar.ThisWeekAsync(name, ct), store, caller, zone, time, ct));
+        return TypedResults.Ok(await WrittenAsync(await calendar.ThisWeekAsync(name, body?.Content, ct), store, caller, zone, time, ct));
+    }
+
+    /// <summary>The optional body of Today and This week: none, as the shell and older apps send, gives the heading. Read by
+    /// hand, as a body parameter would make routing refuse a <c>POST</c> without one.</summary>
+    private static async Task<PeriodNoteRequest?> PeriodBodyAsync(HttpContext http, CancellationToken ct)
+    {
+        if (http.Request.ContentLength is null or 0 && !http.Request.HasJsonContentType()) return null;
+        if (!http.Request.HasJsonContentType()) throw new ApiException(StatusCodes.Status415UnsupportedMediaType, "Send the body as JSON (Content-Type: application/json).");
+        // A day note's template, not a book.
+        if (http.Request.ContentLength > 1024 * 1024) throw new ApiException(StatusCodes.Status413PayloadTooLarge, "The request body is too large.");
+        try
+        {
+            return await http.Request.ReadFromJsonAsync<PeriodNoteRequest>(ct);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            throw ApiErrors.BadRequest("The request body is not JSON.");
+        }
     }
 
     private static async Task<Created<WrittenView>> AddAsync(
