@@ -12,11 +12,11 @@ for (const locale of ["en-GB", "de-AT"]) {
       const tabs = page.getByRole("tablist");
       await expect(tabs.getByRole("tab")).toHaveCount(7);
       const window = page.getByRole("dialog");
-      const width = (await window.boundingBox())!.width;
+      const frame = (await window.boundingBox())!;
       for (const tab of await tabs.getByRole("tab").all()) {
         const box = (await tab.boundingBox())!;
-        expect(box.x, `${await tab.textContent()} starts inside the window`).toBeGreaterThanOrEqual(0);
-        expect(box.x + box.width, `${await tab.textContent()} ends inside the window`).toBeLessThanOrEqual(width);
+        expect(box.x, `${await tab.textContent()} starts inside the window`).toBeGreaterThanOrEqual(frame.x);
+        expect(box.x + box.width, `${await tab.textContent()} ends inside the window`).toBeLessThanOrEqual(frame.x + frame.width);
       }
       // The window's scrolling area has nothing to scroll sideways.
       const sideways = await page.getByRole("tabpanel").evaluate((panel) => {
