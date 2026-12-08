@@ -25,6 +25,7 @@ import { closable, movable, StateWord } from "./EntryItem";
 import LaterMenu, { useMoved, type Moved } from "./LaterMenu";
 import { useDays } from "./preferences";
 import TaskCheckbox from "./TaskCheckbox";
+import WhatsOnTasks from "../tasks/WhatsOnTasks";
 import WatchedSection from "../watch/WatchedSection";
 
 /**
@@ -139,6 +140,7 @@ function WhatsOn({ view }: { view: WhatsOnView }) {
           </span>
         }
       />
+      <WhatsOnTasks />
       <WatchedSection />
       {view.couldntRead > 0 && unread && (
         <p className="text-sm">

@@ -191,6 +191,8 @@ export default {
     onRightAxis: "{{names}}は右軸。",
     rotation: "回転",
     degrees: "{{n}}度",
+    resetZoom: "ズームをリセット",
+    zoomHint: "グラフ上をドラッグして拡大、ダブルクリックで全体を表示します。",
     min: "最小",
     max: "最大",
     wrongBound: "0 や 2.5 のような数値を入力するか、空欄にして自動にしてください。",

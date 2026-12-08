@@ -26,7 +26,7 @@ internal static class ToolResult
         var left = 0;
         foreach (var version in result.Versions ?? (result.Version is { } one ? [one] : []))
         {
-            content.Add(new TextContentBlock { Text = $"\nversion of {version.Path}: {version.Token}" });
+            content.Add(new TextContentBlock { Text = $"\nversion of {version.Path}: {version.Token}{(version.ReadOnly ? " (read-only: its mark is the person's, leave it as it is)" : "")}" });
             if (linkOf?.Invoke(version.Path) is not { } link) continue;
             if (linked < MaxLinks)
             {

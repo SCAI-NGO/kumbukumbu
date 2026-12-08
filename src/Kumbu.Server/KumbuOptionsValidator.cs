@@ -5,9 +5,13 @@ using Microsoft.Extensions.Options;
 namespace Kumbu.Server;
 
 /// <summary>Startup checks for <see cref="KumbuOptions"/>; with ValidateOnStart the server refuses to start on failure.
-/// <paramref name="environment"/> is the host's, for the checks that depend on it (none without one).</summary>
-public sealed partial class KumbuOptionsValidator(IHostEnvironment? environment = null) : IValidateOptions<KumbuOptions>
+/// <paramref name="environment"/> is the host's, for the checks that depend on it (none without one);
+/// <paramref name="mlKemSupported"/> stands in for the platform's answer in a test.</summary>
+public sealed partial class KumbuOptionsValidator(IHostEnvironment? environment = null, bool? mlKemSupported = null) : IValidateOptions<KumbuOptions>
 {
+    public const string MlKemMessage =
+        "ML-KEM is not available on this system (it needs OpenSSL 3.5 or newer): Kumbu² wraps the keys of shared vaults and of apps with P-256 and ML-KEM-768 together, and refuses to start rather than fall back to P-256 alone (ADR 0149)";
+
     public const string MongoMessage = "Kumbu:Mongo:ConnectionString must be set";
     public const string AccessTokenMinutesMessage = "Kumbu:OAuth:AccessTokenMinutes must be between 5 and 1440";
 
@@ -63,6 +67,11 @@ public sealed partial class KumbuOptionsValidator(IHostEnvironment? environment 
     public ValidateOptionsResult Validate(string? name, KumbuOptions options)
     {
         var failures = new List<string>();
+        if (!(mlKemSupported ?? System.Security.Cryptography.MLKem.IsSupported))
+        {
+            failures.Add(MlKemMessage);
+        }
+
         if (options.HasDevToken && !KumbuOptions.IsUsableDevToken(options.DevToken!))
         {
             failures.Add(KumbuOptions.DevTokenMessage);

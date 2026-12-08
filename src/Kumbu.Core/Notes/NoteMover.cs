@@ -123,6 +123,8 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
         }
 
         var replaced = Replaced(replacing);
+        // A folder with a file hidden from the caller moves as a whole or not at all (ADR 0148).
+        if (await store.HidesAnyAsync(source, ct) || await store.HidesAnyAsync(target, ct)) return Refusals.Hidden(command);
         if (!replaced.Contains(target) && await ExistsAsync(target, ct)) return ShellResult.Error(FileOrFolder.NotFolder(command, target));
 
         var map = notes.Concat(attachments).ToDictionary(p => p, p => Rebase(p, source, target));
@@ -184,6 +186,8 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
             return ShellResult.Error($"{command}: notes can't move between vaults ({source.Vault} → {target.Vault}); a vault is its own space");
         }
 
+        if (await store.HidesAnyAsync(target, ct)) return Refusals.Hidden(command);
+
         if (await StoreAttachments.GetAsync(store, source, ct) is { } file)
         {
             if (AttachmentFormat.RenameProblem(source, file.Current.MediaType, file.Current.Size, target, await store.SkillsVaultAsync(ct)) is { } renameProblem)
@@ -244,6 +248,7 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
 
         var links = 0;
         var changed = new List<VaultPath>();
+        var hidden = 0;
         NoteVersion? version = null;
         // A move into, within or out of a skills location counts as a write by the mover: which text a skill holds decides
         // whether it starts an agent, so it must not pass for its writer's own when another user put it there.
@@ -284,11 +289,25 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
             // Rewriting a link is a write too: in a structural file only for those who may maintain the vault, unless
             // the board moves one of its cards.
             if (!card && caller.Refuse(command, path) is { } refused) return refused;
-            if (await store.GetAsync(path, ct) is not { } current) return Changed(command, path);
+            // A note hidden from an agent (ADR 0148) is rewritten too: its links must keep leading where they did.
+            if (await store.GetForUpkeepAsync(path, ct) is not { } current) return Changed(command, path);
             if (Apply(current.Content, list) is not { } content) return Changed(command, path);
-            batch.Replaces.Add((current, NoteWriter.Next(current, content, marked, reference, now, changeset)));
+            if (current.ReadOnly.Any || current.Hidden)
+            {
+                // Read-only and Not for AI guard against intended changes, not the system's upkeep (ADR 0147, 0148): the
+                // rewrite passes, as a version of its own that says what it was.
+                batch.Replaces.Add((current, NoteWriter.Next(current, content, marked, reference, now, null, message: LinkRewrite)));
+                batch.LinkRewrites.Add(path);
+            }
+            else
+            {
+                batch.Replaces.Add((current, NoteWriter.Next(current, content, marked, reference, now, changeset)));
+            }
+
             links += list.Count;
-            changed.Add(path);
+            // Never named to an agent it is hidden from.
+            if (current.Hidden) hidden++;
+            else changed.Add(path);
         }
 
         var conflicts = await store.TryCommitAsync(batch, writer, reference, now, ct);
@@ -299,11 +318,19 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
         }
 
         if (!rewriteLinks) message += "; links left as they are (--keep-links)";
-        else if (changed.Count == 0) message += "; no links needed rewriting";
-        else message += $"; rewrote {links} {(links == 1 ? "link" : "links")} in {string.Join(", ", changed.Order(Comparer<VaultPath>.Create((a, b) => TextOrder.Default.Compare(a.Value, b.Value))).Select(p => p.Value))}";
+        else if (changed.Count + hidden == 0) message += "; no links needed rewriting";
+        else
+        {
+            var named = changed.Order(Comparer<VaultPath>.Create((a, b) => TextOrder.Default.Compare(a.Value, b.Value))).Select(p => p.Value).ToList();
+            if (hidden > 0) named.Add(hidden == 1 ? "a note hidden from you" : $"{hidden} notes hidden from you");
+            message += $"; rewrote {links} {(links == 1 ? "link" : "links")} in {string.Join(", ", named)}";
+        }
 
         return ShellResult.Ok(message) with { Version = map.Count == 1 ? version : null };
     }
+
+    /// <summary>The message of a link rewrite in a read-only note (ADR 0147).</summary>
+    public const string LinkRewrite = "link rewrite";
 
     private static ShellResult Changed(string command, VaultPath path) =>
         ShellResult.Error($"{command}: nothing was moved: {path.Value} changed meanwhile; try again");

@@ -733,6 +733,8 @@ describe("The block editors", () => {
     const area = editorBox();
     area.setSelectionRange(caret, caret);
     await wait(300);
+    // The phone's bar: the block editors are in its Insert row.
+    await opened.u.click(screen.getByRole("button", { name: "Insert" }));
     return { ...opened, area };
   }
 
@@ -966,7 +968,8 @@ describe("[[ completion", () => {
     editorApi();
     const { u } = await openInWrite();
     await typeInto(u, " ");
-    await u.click(screen.getByRole("button", { name: "Wiki link" }));
+    await u.click(screen.getByRole("button", { name: "Format" }));
+    await u.click(screen.getByRole("button", { name: "Link" }));
     await typeInto(u, "road", { skipClick: true });
     expect(screen.getByRole("listbox", { name: "Notes to link" })).toBeInTheDocument();
     await u.keyboard("{Tab}");
@@ -1628,6 +1631,8 @@ describe("Insert template", () => {
       "PUT /api/notes/Work/Templates/Untitled.md": () => json(201, noteView("/Work/Templates/Untitled.md", "# ", "u1")),
     });
     const opened = await openInWrite();
+    // The phone's bar: Insert template is in its Insert row.
+    await opened.u.click(screen.getByRole("button", { name: "Insert" }));
     return { ...opened, puts };
   }
 

@@ -60,6 +60,10 @@ text of Write mode.
   as Korean apps speak, nouns on buttons (저장, 삭제). **Chinese of Taiwan: Traditional characters and Taiwan's words**
   (檔案, 資料夾, 預設, 設定, 程式碼; 列 a row and 欄 a column), "你", 「…」 quotes, a half-width space between Chinese and
   Latin letters or digits, examples set in Taiwan. Added on 2026-12-08 (ADR 0132).
+- **Swahili: Kiswahili sanifu**, clear and warm as software in Nairobi and Dar es Salaam writes, "wewe"; established
+  Swahili terms where people use them (faili, folda, nenosiri), never stiff coinages; a vault is *ghala* (so that
+  *hifadhi* only ever means save); where the noun behind a placeholder is unknown, sentences are rephrased so that no
+  noun-class agreement depends on it. Added on 2026-12-08 (ADR 0134).
 - **Japanese: polite です/ます** in sentences, short noun phrases for labels and buttons (保存, 削除), no trailing 。 on
   labels. Full-width punctuation（、。「」）in Japanese text, half-width around Latin words and numbers.
 

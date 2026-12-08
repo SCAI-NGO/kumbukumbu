@@ -16,8 +16,13 @@ export const shotsDir070 = join(e2eDir, "..", "..", "docs", "superpowers", "over
 /** The phone projects (`phone`, `serial-phone`): for `test.fail(onPhone(testInfo), "F-NN …")`. */
 export const onPhone = (testInfo: TestInfo) => testInfo.project.name.endsWith("phone");
 
-/** One screenshot named after the tag and the project, e.g. `calendar-desktop.png`; or a finding's, `F-03-phone.png`. */
+/**
+ * One screenshot named after the tag and the project, e.g. `calendar-desktop.png`; or a finding's, `F-03-phone.png`.
+ * Only with E2E_SHOTS=1: the folders are a past run's report, which a routine run (CI, a check before a push) mustn't
+ * rewrite.
+ */
 export async function shot(page: Page, testInfo: TestInfo, name: string, dir = shotsDirOf(testInfo)) {
+  if (process.env.E2E_SHOTS !== "1") return;
   mkdirSync(dir, { recursive: true });
   await page.screenshot({ path: join(dir, `${name}-${testInfo.project.name.replace(/^serial-?/, "") || "desktop"}.png`), scale: "css" });
 }

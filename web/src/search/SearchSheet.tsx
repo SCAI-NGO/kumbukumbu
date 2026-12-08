@@ -136,6 +136,7 @@ export default function SearchSheet() {
                     <li key={p}>
                       <button
                         type="button"
+                        data-opens-note
                         onClick={() => open(p)}
                         className="flex min-h-11 w-full flex-col rounded-[12px] border border-line bg-surface px-4 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-accent"
                       >

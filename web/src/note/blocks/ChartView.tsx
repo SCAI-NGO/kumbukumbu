@@ -8,7 +8,8 @@ import { folderOf, inVault, vaultOf } from "../../api/paths";
 import { putFile } from "../../upload/putFile";
 import { guessChart, PALETTE, plotOf, type Plot } from "./chartData";
 import { blockIdOf, CHART_TYPES, limitOf, limitText, markOf, markText, rangeOf, type Limit, type Mark, type Marks, type YRange } from "./chartSettings";
-import { describePlot, renderChart, show as showValue } from "./chartSvg";
+import { renderChart, show as showValue } from "./chartSvg";
+import { ZoomableChart } from "./ZoomableChart";
 import { setChart, setColumnAxis, setColumnChart, type Chart, type Table } from "./tableModel";
 
 /** The chart's size in the editor and in an export; a PNG is drawn at twice it. */
@@ -460,8 +461,8 @@ export default function ChartView({
       </div>
       <div className="min-w-0 flex-1 px-4 py-3">
         <ChartData plot={plot} locale={locale} />
-        {/* The SVG is our own text, every text in it escaped (chartSvg); the wrapper is the picture for a screen reader. */}
-        <div role="img" aria-label={chart.title || t(`blocks.chart.typeNames.${chart.type}`)} aria-description={describePlot(plot)} className="w-full max-w-[45rem] overflow-hidden rounded-[8px] border border-line [&>svg]:h-auto [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: svg.replace(' role="img"', ' aria-hidden="true"') }} />
+        {/* The export below is the whole chart; the picture zooms on screen only (ADR 0140). */}
+        <ZoomableChart plot={plot} locale={locale} width={WIDTH} height={HEIGHT} />
         <div className="mt-2 flex flex-wrap items-center gap-1">
           <button type="button" onClick={() => download(new Blob([svg], { type: "image/svg+xml" }), fileName("svg"))} className={barButton}>
             <Download size={14} aria-hidden />

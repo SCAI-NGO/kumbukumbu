@@ -119,6 +119,7 @@ describe("formatMoment", () => {
     ["pt-BR", "sábado, março 7º 2026 | sáb mar | 1º ter dez"],
     ["ko", "토요일, 3월 7일 2026 | 토 3월 | 1일 화 12월"],
     ["zh-TW", "星期六, 三月 7日 2026 | 週六 3月 | 1日 週二 12月"],
+    ["sw", "Jumamosi, Machi 7 2026 | Jmos Mac | 1 Jnne Des"],
     ["de-AT", "Samstag, März 7. 2026 | Sa. März | 1. Di. Dez."],
     ["nl", "Saturday, March 7th 2026 | Sat Mar | 1st Tue Dec"],
   ])("names days and months in %s as Moment does", (language, expected) => {

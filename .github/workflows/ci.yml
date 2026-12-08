@@ -1,9 +1,26 @@
 name: CI
 
+# A change only to the site, the docs, the Obsidian vault or the top-level Markdown files runs nothing: none of it is
+# built or tested here (the site has its own workflow, pages.yml). A glob's "*" stops at "/", so "*.md" is only the
+# top level; Markdown the server ships, such as its privacy statement, still runs everything.
 on:
   push:
     branches: [master]
+    paths-ignore:
+      - site/**
+      - docs/**
+      - obsidian/**
+      - "*.md"
+      - .github/workflows/pages.yml
   pull_request:
+    paths-ignore:
+      - site/**
+      - docs/**
+      - obsidian/**
+      - "*.md"
+      - .github/workflows/pages.yml
+  # By hand, everything runs, the end-to-end suite included.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -11,7 +28,8 @@ permissions:
 jobs:
   build:
     name: build (${{ matrix.shard }})
-    runs-on: ubuntu-latest
+    # Ubuntu 26.04 for OpenSSL 3.5, which ML-KEM needs (ADR 0149), here and in the other jobs that run the server.
+    runs-on: ubuntu-26.04
     # The server tests share one app fixture and run one after another: 13.7 minutes in one job. Split by namespace
     # across runners, each with its own MongoDB, they take a few minutes each without more load on any machine. The
     # api shard takes about 12 of them, and a slow runner pushed it past 15: 20 leaves room without hiding a hang.
@@ -116,7 +134,7 @@ jobs:
   # Dockerfile pins, Pyodide's server folder as the image build makes it.
   filters:
     name: Import filters
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -151,7 +169,7 @@ jobs:
   # through the parking area; tools/litmus/expected-failures.txt lists the deliberate deviations.
   litmus:
     name: WebDAV (litmus)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     env:
       ASPNETCORE_ENVIRONMENT: Development
@@ -202,3 +220,121 @@ jobs:
       - name: Server log
         if: failure()
         run: cat server.log
+
+  # The end-to-end suite runs after the merge, not on pull requests, and only when the UI changed: the web app, the
+  # packages it is built from, or this workflow. A break it finds is fixed on master; the time saved on every other
+  # change is worth more (Chris, 2026-12-08). Run the workflow by hand to have it on any commit.
+  ui-changed:
+    name: UI changed?
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ui: ${{ steps.paths.outputs.ui }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # By hand, or when the push's previous commit is unknown (a force push), everything counts as changed.
+          if [ "$EVENT" != push ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "ui=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --name-only "$BEFORE" HEAD | grep -qE '^(web/|packages/|\.github/workflows/ci\.yml$)'; then
+            echo "ui=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ui=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # The end-to-end suite's images, built once from this checkout and handed to each shard below (E2E_PREBUILT=1), so
+  # no shard builds them again. Version 0.0.0-dev, as the suite's setup asks of a checkout's build.
+  e2e-images:
+    name: E2E images
+    needs: ui-changed
+    if: needs.ui-changed.outputs.ui == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # The image build's cache is read, never written: the suite's own scope keeps its layers apart.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          tags: kumbu-e2e:local
+          outputs: type=docker,dest=${{ runner.temp }}/kumbu.tar
+          cache-from: |
+            type=gha,scope=kumbu-e2e
+            type=gha,scope=kumbu
+          cache-to: type=gha,mode=max,scope=kumbu-e2e
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: pdf
+          build-contexts: root=.
+          tags: kumbu-e2e-pdf:local
+          outputs: type=docker,dest=${{ runner.temp }}/kumbu-pdf.tar
+          cache-from: |
+            type=gha,scope=kumbu-e2e-pdf
+            type=gha,scope=kumbu-pdf
+          cache-to: type=gha,mode=max,scope=kumbu-e2e-pdf
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-images
+          path: |
+            ${{ runner.temp }}/kumbu.tar
+            ${{ runner.temp }}/kumbu-pdf.tar
+          retention-days: 1
+          compression-level: 1
+
+  # The Playwright suite (web/e2e) against the stack, in shards with a stack each: everything but search by meaning
+  # (@search needs the embedding model, about 630 MB, and @tensorx a TensorX key), which `pnpm e2e:0.7.0` runs by hand.
+  e2e:
+    name: E2E (${{ matrix.shard }}/4)
+    needs: e2e-images
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - run: npm install -g pnpm@10.32.1
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium firefox
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: e2e-images
+          path: ${{ runner.temp }}/images
+      - run: |
+          docker load -i "$RUNNER_TEMP/images/kumbu.tar"
+          docker load -i "$RUNNER_TEMP/images/kumbu-pdf.tar"
+      # The setup refuses to start within half an hour of midnight in Vienna, where the tests compute "today": a run
+      # started then waits for the new day.
+      - name: Wait past midnight in Vienna
+        run: while [ "$(TZ=Europe/Vienna date +%H%M)" -ge 2330 ]; do sleep 30; done
+      - run: pnpm e2e --grep-invert "@search|@tensorx" --shard=${{ matrix.shard }}/4
+        env:
+          E2E_PREBUILT: "1"
+          E2E_KEEP_RESULTS: "1"
+      # What a failure leaves (screenshots, page snapshots), to read it without running the shard again.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: e2e-results-${{ matrix.shard }}
+          path: |
+            web/e2e/.results
+            web/e2e/.results-parallel
+          retention-days: 7
+          include-hidden-files: true

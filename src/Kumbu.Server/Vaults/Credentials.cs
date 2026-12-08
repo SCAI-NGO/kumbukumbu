@@ -17,7 +17,8 @@ public interface ICredential
 /// <summary>A secret with key slots of its own: the dev token. Not a record, so that ToString can't print it.</summary>
 public sealed class FixedCredential(string secret) : ICredential
 {
-    public Task<IReadOnlyList<VaultAccess>> OpenAsync(VaultCatalog catalog, CancellationToken ct) => catalog.OpenAsync(secret, ct);
+    public async Task<IReadOnlyList<VaultAccess>> OpenAsync(VaultCatalog catalog, CancellationToken ct) =>
+        [.. (await catalog.OpenAsync(secret, ct)).Select(a => a.Protected(person: false))];
 
     public Task<int> CountLockedAsync(VaultCatalog catalog, CancellationToken ct) => catalog.CountLockedAsync(secret, ct);
 }
@@ -50,7 +51,8 @@ public sealed class UserCredential(string userId, byte[] userKey, DiscreetFilter
     public async Task<IReadOnlyList<VaultAccess>> OpenAsync(VaultCatalog catalog, CancellationToken ct)
     {
         if (_opened is { } opened) return opened.Visible;
-        var all = await catalog.OpenForUserAsync(userId, userKey, ct);
+        // Her read-only marks and the owners' (ADR 0147) bind every write of this request.
+        var all = (await catalog.OpenForUserAsync(userId, userKey, ct)).Select(a => a.Protected(person: true)).ToList();
         var skillsIds = all.Where(a => a.IsSkillsVault).Select(a => a.Id).ToHashSet(StringComparer.Ordinal);
         IReadOnlySet<string> hidden = discreet is null || discreet.Revealed ? None
             : (discreet.Ids ?? all.Select(a => a.Id)).Where(id => !skillsIds.Contains(id) && id != discreet.AlsoOpen).ToHashSet(StringComparer.Ordinal);
@@ -145,8 +147,8 @@ public sealed class ApiKeyCredential(string keyId, string apiKey, bool device = 
     public async Task<IReadOnlyList<VaultAccess>> OpenAsync(VaultCatalog catalog, CancellationToken ct)
     {
         if (_opened is not null) return _opened;
-        var opened = await catalog.OpenForApiKeyAsync(keyId, apiKey, ct);
-        return _opened = device ? [.. opened.Select(a => a with { MayPublish = false })] : opened;
+        var opened = (await catalog.OpenForApiKeyAsync(keyId, apiKey, ct)).Select(a => a.Protected(person: device));
+        return _opened = device ? [.. opened.Select(a => a with { MayPublish = false })] : [.. opened];
     }
 
     // As for a session: the other vaults belong to someone else or weren't given to this key.
@@ -173,7 +175,7 @@ public sealed class ConnectionCredential(string connectionId, string tokenId, st
     internal string Secret => token;
 
     public async Task<IReadOnlyList<VaultAccess>> OpenAsync(VaultCatalog catalog, CancellationToken ct) =>
-        _opened ??= await catalog.OpenForConnectionAsync(connectionId, tokenId, token, ct);
+        _opened ??= [.. (await catalog.OpenForConnectionAsync(connectionId, tokenId, token, ct)).Select(a => a.Protected(person: false))];
 
     public Task<int> CountLockedAsync(VaultCatalog catalog, CancellationToken ct) => Task.FromResult(0);
 
@@ -194,7 +196,7 @@ public sealed class DavShareCredential(string shareId, string token) : ICredenti
     public string ShareId => shareId;
 
     public async Task<IReadOnlyList<VaultAccess>> OpenAsync(VaultCatalog catalog, CancellationToken ct) =>
-        _opened ??= await catalog.OpenForDavShareAsync(shareId, token, ct);
+        _opened ??= [.. (await catalog.OpenForDavShareAsync(shareId, token, ct)).Select(a => a.Protected(person: false))];
 
     public Task<int> CountLockedAsync(VaultCatalog catalog, CancellationToken ct) => Task.FromResult(0);
 

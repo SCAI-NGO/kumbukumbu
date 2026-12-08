@@ -3,7 +3,7 @@ import type { Messages } from "../../types";
 import type en from "../en/me";
 
 export default {
-  window: { title: "我", whatsOn: "近期行程", published: "已發布", callouts: "標註區塊", accessHistory: "存取記錄", activity: "活動" },
+  window: { title: "我", whatsOn: "近期行程", tasks: "待辦事項", published: "已發布", callouts: "標註區塊", accessHistory: "存取記錄", activity: "活動" },
   access: {
     noLongerShared: "已不再與你分享",
     vaults: "筆記庫",

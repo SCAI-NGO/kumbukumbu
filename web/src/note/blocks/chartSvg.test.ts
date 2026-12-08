@@ -106,7 +106,7 @@ describe("a chart drawn as SVG", () => {
     expect(labels({ ...bar, y: { min: 2 } })).toEqual(["€2", "€2.5", "€3", "€3.5", "€4", "€4.5", "€5"]);
     // Ends that would turn the axis around are the data's.
     expect(labels({ ...bar, y: { min: 10, max: 0 } })).toEqual(labels(bar));
-    expect(renderChart({ ...bar, y: { min: 2 } }, { locale: "en" })).toMatch(/<svg x="[\d.]+" y="[\d.]+" width="[\d.]+" height="[\d.]+" viewBox="[^"]+" overflow="hidden"><rect data-mark="bar"/);
+    expect(renderChart({ ...bar, y: { min: 2 } }, { locale: "en" })).toMatch(/<svg data-plot="" [^>]*? x="[\d.]+" y="[\d.]+" width="[\d.]+" height="[\d.]+" viewBox="[^"]+" overflow="hidden"><rect data-mark="bar"/);
   });
 
   it("draws a series on the right axis against its own scale, labelled on the right and named so in the legend", () => {

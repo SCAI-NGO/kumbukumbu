@@ -36,6 +36,8 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
     {
         if (path.Segments.Count < 2) return Fail(ShellErrorKind.Invalid, $"{Rm}: {path.Value}: a vault can't be removed");
         if (caller.RefuseFolder(Rm, path) is { } refused) return TreeChange.Failed(refused);
+        // A folder with a file hidden from the caller goes as a whole or not at all (ADR 0148).
+        if (await store.HidesAnyAsync(path, ct)) return TreeChange.Failed(Refusals.Hidden(Rm));
         var batch = new NoteBatch { Changeset = await ChangesetAsync(path, ct) };
         if (!await TrashAsync(batch, path, ct))
         {

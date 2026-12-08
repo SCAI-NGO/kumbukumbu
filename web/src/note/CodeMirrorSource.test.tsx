@@ -68,8 +68,46 @@ describe("spell checking (ADR 0119)", () => {
     expect([...content.querySelectorAll('[spellcheck="false"]')].map((s) => s.textContent)).toEqual(["https://exmple.org"]);
 
     rerender(field(null));
-    expect(content).toHaveAttribute("spellcheck", "false");
-    expect(content).not.toHaveAttribute("lang");
-    expect(content.querySelectorAll("[lang], [spellcheck='false']")).toHaveLength(0);
+    const off = source().view.contentDOM;
+    expect(off).toHaveAttribute("spellcheck", "false");
+    expect(off).not.toHaveAttribute("lang");
+    expect(off.querySelectorAll("[lang], [spellcheck='false']")).toHaveLength(0);
+  });
+
+  // Chrome on Android checks nothing in CodeMirror's EditContext mode, which it otherwise uses there.
+  it("edits through the browser's own editable text while on, keeping the text, caret, undo, focus and the area", () => {
+    const area = createRef<SourceArea>();
+    const changes: string[] = [];
+    const field = (spelling: string[] | null) => <SourceField area={area} value="Teh keeper" onChange={(v) => changes.push(v)} spelling={spelling} />;
+    const editContext = (view: EditorView) => (view.constructor as unknown as { EDIT_CONTEXT?: boolean | null }).EDIT_CONTEXT;
+    const { rerender } = render(field(null));
+    const subscribed = area.current!;
+    const inputs = vi.fn();
+    subscribed.addEventListener("input", inputs);
+    const before = source();
+    expect(editContext(before.view)).not.toBe(false);
+    before.setSelectionRange(10, 10);
+    typeIn(before, "!");
+    before.focus();
+
+    rerender(field(["en"]));
+    const on = source();
+    expect(editContext(on.view)).toBe(false);
+    expect(on.value).toBe("Teh keeper!");
+    expect([on.selectionStart, on.selectionEnd]).toEqual([11, 11]);
+    expect(undoDepth(on.view.state)).toBeGreaterThan(0);
+    expect(on.view.hasFocus).toBe(true);
+    expect(area.current?.value).toBe("Teh keeper!");
+    // The new view reports its changes as the old one did.
+    typeIn(on, "?");
+    expect(changes.at(-1)).toBe("Teh keeper!?");
+    // The same area: what subscribed to it before hears the new view.
+    expect(area.current).toBe(subscribed);
+    expect(subscribed.value).toBe("Teh keeper!?");
+    expect(inputs).toHaveBeenCalledTimes(2);
+
+    rerender(field(null));
+    expect(editContext(source().view)).not.toBe(false);
+    expect(source().value).toBe("Teh keeper!?");
   });
 });

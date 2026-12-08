@@ -53,6 +53,8 @@ const handled = new WeakSet<Page>();
 async function answerInstallHint(page: Page) {
   if (handled.has(page)) return;
   handled.add(page);
+  // Answered beforehand too: on the phone the viewer opens over the shell and covers the hint's Not now.
+  await page.addInitScript(() => localStorage.setItem("kumbu.installHint", "dismissed"));
   const hint = page.getByRole("region", { name: "Install Kumbu² as an app" });
   await page.addLocatorHandler(hint, async () => {
     await hint.getByRole("button", { name: "Not now" }).click();

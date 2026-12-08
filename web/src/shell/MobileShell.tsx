@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { CalendarDays, Plus } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useLocation, useMatch, useNavigate } from "react-router-dom";
@@ -73,6 +73,9 @@ import HandoffDialogHost from "../handoff/HandoffDialog";
 import { useFlagging } from "../flags/FlagMenu";
 import { ShellRedirect, useShellNavigate } from "../windows/context";
 import { isKey } from "../shortcuts/keys";
+import TabRow from "../tabs/TabRow";
+import { useClosedTabs, useFollowTabs, useTabActions, useTabKeys } from "../tabs/useTabs";
+import { useTabs } from "../tabs/store";
 
 // Loaded on first use, which keeps the main bundle small: upload, rename and move are seldom used, and search has
 // its own sheet over the note.
@@ -444,6 +447,13 @@ export default function MobileShell() {
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [graphColumn, graphDialogAllowed, toggleGraph, shownNote]);
 
+  // Tabs (ADR 0138): they follow the shell's location on every width, and are shown and switched from the laptop's on.
+  useFollowTabs(location, userId);
+  useTabKeys(docked);
+  useClosedTabs(useNoteMissing(path) ? path : null);
+  const tabActions = useTabActions();
+  const tabCount = useTabs((s) => s.tabs.length);
+
   usePaletteShortcut();
   useFindVaultShortcut();
   useConsoleShortcut();
@@ -510,7 +520,15 @@ export default function MobileShell() {
   // A write the server refused for the level (a role lowered, the owner deactivated, the vault closing): the list is
   // read again, and the write actions and Write mode follow it.
   const queryClient = useQueryClient();
-  useEffect(() => onRefusal(() => void queryClient.invalidateQueries({ queryKey: ["vaults"] })), [queryClient]);
+  // A read-only mark on a file (ADR 0147) is in its vault's tree: that is read again too.
+  useEffect(
+    () =>
+      onRefusal((e) => {
+        void queryClient.invalidateQueries({ queryKey: ["vaults"] });
+        if (e.code === "protected") void queryClient.invalidateQueries({ queryKey: ["tree"] });
+      }),
+    [queryClient],
+  );
 
   // The note's ⋯ and the tree's share one flag menu, and its message outlives both.
   const flagging = useFlagging();
@@ -651,6 +669,7 @@ export default function MobileShell() {
       <div className="flex min-h-0 flex-1">
         {docked && <TreeDrawer docked hidden={collapsed || focusMode} {...treeProps} />}
         <div className="flex min-w-0 flex-1 flex-col">
+          {docked && <TabRow />}
           <div className="pt-2 empty:hidden">
             <SharedBanner vault={focusedPath && !gone ? vaultOf(focusedPath) : activeVault} refusal={refusal} />
           </div>
@@ -710,6 +729,16 @@ export default function MobileShell() {
             <Palette
               note={focusedPath && !gone ? { path: focusedPath, items: noteActions.items } : null}
               onSplit={wide && path ? toggleSplit : null}
+              tabs={
+                docked && tabCount > 1
+                  ? [
+                      { label: t("tabs.next"), icon: ChevronRight, onSelect: () => tabActions.stepTab(1) },
+                      { label: t("tabs.previous"), icon: ChevronLeft, onSelect: () => tabActions.stepTab(-1) },
+                      { label: t("tabs.closeTab"), icon: X, onSelect: tabActions.closeActive },
+                      { label: t("tabs.closeOthers"), icon: X, onSelect: tabActions.closeOtherTabs },
+                    ]
+                  : []
+              }
               vault={paletteVault ? { name: paletteVault, items: paletteMenu.items } : null}
               onVault={setPaletteVault}
               create={[

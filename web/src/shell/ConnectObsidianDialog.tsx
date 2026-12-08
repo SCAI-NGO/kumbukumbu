@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
-import { atLeast, levelOf, useVaults } from "../api/notes";
+import { atLeast, roleOf, useVaults } from "../api/notes";
 import type { components } from "../api/schema";
 import { FormError, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { timeText } from "../components/Sheet";
@@ -161,9 +161,9 @@ export default function ConnectObsidianDialog({ vault, onClose }: { vault: strin
         </ExpiryPicker>
 
         {/* A device is the person themself in Obsidian: the server pairs it as maintain. */}
-        {entry && !atLeast(levelOf(entry), "maintain") ? (
+        {entry && !atLeast(roleOf(entry), "maintain") ? (
           <p className="text-sm text-text-body">
-            {t("shell.obsidian.role", { vault, role: t(`shell.obsidian.level.${levelOf(entry)}`) })}
+            {t("shell.obsidian.role", { vault, role: t(`shell.obsidian.level.${roleOf(entry)}`) })}
           </p>
         ) : (
           <p className="text-sm text-warning">{t("shell.obsidian.maintain")} {maintainSentence}</p>

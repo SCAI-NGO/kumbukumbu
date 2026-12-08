@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useTranslation } from "react-i18next";
-import { Archive, CalendarClock, CalendarDays, ChevronRight, CircleHelp, Clock, CircleUserRound, Ellipsis, EyeOff, Folder, LogOut, Plus, Scale, Settings, SquareKanban, SquareTerminal, Table2 } from "lucide-react";
+import { Archive, BotOff, CalendarClock, CalendarDays, ChevronRight, CircleHelp, Clock, CircleUserRound, Ellipsis, EyeOff, Folder, Lock, LogOut, Plus, Scale, Settings, SquareKanban, SquareTerminal, SquareCheck, Table2 } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { Link, useMatch, useNavigate } from "react-router-dom";
+import { openInNewTab } from "../tabs/useTabs";
 import { useShallow } from "zustand/react/shallow";
 import { useBoardAction } from "../api/board";
 import { api } from "../api/client";
 import { errorText } from "../api/error-text";
-import { atLeast, fileKindOfEntry, findFolder, mayChange, ownerLabel, useLevel, usePaste, useTree, useVaults, type Level, type TreeFolder, type VaultView } from "../api/notes";
+import { atLeast, fileKindOfEntry, findFolder, isMarked, markSentence, marksOf, mayChange, notForAiOf, notForAiSentence, ownerLabel, roleOf, useLevel, usePaste, useSetNotForAi, useSetReadOnly, useTree, useVaults, type Level, type TreeFolder, type VaultView } from "../api/notes";
 import { boardUrl, calendarUrl, folderOf, historyUrl, inVault, manuscriptUrl, publishableAsNote, titleOf, vaultOf, viewUrl, type FileKind, type LightboxState } from "../api/paths";
 import { usePublications, usePublishEnabled } from "../api/publications";
 import { storageText } from "../api/storage";
@@ -73,7 +74,7 @@ export const sidebarId = "file-tree";
 
 export type Row =
   | { kind: "folder"; folder: TreeFolder; depth: number; count: number; open: boolean }
-  | { kind: "note"; path: string; depth: number; fileKind: FileKind; version?: string | null; flag?: string | null };
+  | { kind: "note"; path: string; depth: number; fileKind: FileKind; version?: string | null; flag?: string | null; readOnlyMine?: boolean | null; readOnlyOwner?: boolean | null; notForAiMine?: boolean | null; notForAiOwner?: boolean | null };
 
 /** What a tree entry holds, as the server says (`kind`); an entry without one is a note. */
 
@@ -86,7 +87,7 @@ export function rows(folder: TreeFolder, expanded: Record<string, boolean>, dept
       const open = !!expanded[f.path];
       return [{ kind: "folder", folder: f, depth, count: count(f), open }, ...(open ? rows(f, expanded, depth + 1) : [])];
     }),
-    ...folder.notes.map((n): Row => ({ kind: "note", path: n.path, depth, fileKind: fileKindOfEntry(n), version: n.version, flag: n.flag })),
+    ...folder.notes.map((n): Row => ({ kind: "note", path: n.path, depth, fileKind: fileKindOfEntry(n), version: n.version, flag: n.flag, readOnlyMine: n.readOnlyMine, readOnlyOwner: n.readOnlyOwner, notForAiMine: n.notForAiMine, notForAiOwner: n.notForAiOwner })),
   ];
 }
 
@@ -289,9 +290,11 @@ export type { VaultSheet } from "./vaultMenu";
 function FileMenu({
   row,
   names,
+  vault,
   level,
   publishing,
   copy,
+  say,
   onCopyItem,
   onMove,
   onDelete,
@@ -300,13 +303,18 @@ function FileMenu({
   onTask,
   onFlag,
   onOpenBeside,
+  onOpenInTab,
   onGraph,
 }: {
   row: Extract<Row, { kind: "note" }>;
   names: NoteNames | undefined;
+  /** The file's vault, as the list has it: its read-only marks hold the file too. */
+  vault: VaultView | undefined;
   level: Level;
   publishing: Publishing | null;
   copy(text: string): void;
+  /** A line under the tree: what a switch did. */
+  say(text: string): void;
   onCopyItem(item: CopiedItem): void;
   onMove(subject: MoveSubject): void;
   onDelete(subject: DeleteSubject): void;
@@ -316,12 +324,23 @@ function FileMenu({
   onFlag?: OnFlag;
   /** From 1280 px on: opens the note in the split view's right pane. */
   onOpenBeside?: (path: string) => void;
+  /** From the laptop width on: opens the note in a new tab (ADR 0138). */
+  onOpenInTab?: (path: string) => void;
   onGraph?: (path: string) => void;
 }) {
   const { t } = useTranslation();
   const note = row.fileKind === "note";
   const { path, version } = row;
+  // A read-only mark (ADR 0147) leaves Rename and Move to trash in the menu, disabled, with whose mark it is; the
+  // vault's own mark makes the level read, which offers neither.
+  const marks = marksOf(vault, row);
+  const marked = isMarked(marks) ? markSentence(marks, vaultOf(path)) : null;
   const changes = mayChange(level, path);
+  const guarded = (items: MenuItem[]) => (marked ? items.map((item) => ({ ...item, disabled: true, title: marked })) : items);
+  const setReadOnly = useSetReadOnly();
+  const notForAi = notForAiOf(row);
+  const hidden = notForAi.mine || notForAi.owner;
+  const setNotForAi = useSetNotForAi();
   // Not while the note is being named from its heading: a name given by hand must not lose that race.
   const renaming = useEditor((s) => s.renaming.includes(path));
   // Whether the note has a date is asked for once its menu opens, not for every note in the tree.
@@ -329,21 +348,44 @@ function FileMenu({
   const dated = useNoteEntry(note ? path : null, asked && changes && !!onDate);
   // The blocks of UX package spec §1: open, copy, organise, publish, and Move to trash last, alone and in red.
   const items: MenuItem[] = [
+    ...(note && onOpenInTab ? [entry("note.open-in-tab", () => onOpenInTab(path))] : []),
     ...(note && onOpenBeside ? [entry("note.open-beside", () => onOpenBeside(path))] : []),
     ...(note && onGraph ? [entry("note.graph", () => onGraph(path))] : []),
     entry("file.copy", () => onCopyItem({ kind: note ? "note" : "attachment", path })),
     ...copyItems(path, names, note, copy),
-    ...(changes && !renaming ? [entry("file.rename", () => onMove({ kind: note ? "note" : "attachment", path }), { in: "tree", needsConnection: true })] : []),
-    ...(changes && note && onFlag && flaggable(path) ? [flagItem(row.flag, (flag) => onFlag(path, flag), () => onFlag(path))] : []),
-    ...(changes && note && onDate ? calendarItems(path, dated, onDate, onRemoveDate, onTask) : []),
-    ...(changes && note && handoffable(path) ? [entry("note.handoff", () => openHandoff(path), { needsConnection: true })] : []),
+    ...(changes && !renaming ? guarded([entry("file.rename", () => onMove({ kind: note ? "note" : "attachment", path }), { in: "tree", needsConnection: true })]) : []),
+    ...(changes && !marked && note && onFlag && flaggable(path) ? [flagItem(row.flag, (flag) => onFlag(path, flag), () => onFlag(path))] : []),
+    ...(changes && !marked && note && onDate ? calendarItems(path, dated, onDate, onRemoveDate, onTask) : []),
+    ...(changes && !marked && note && handoffable(path) ? [entry("note.handoff", () => openHandoff(path), { needsConnection: true })] : []),
+    // Her own mark, a switch (ADR 0147); the owner's or the vault's shows on and locked.
+    ...(vault && !vault.pending && (atLeast(roleOf(vault), "write") || !!marked)
+      ? [
+          entry("file.read-only", () => setReadOnly.mutate({ path, readOnly: !marks.mine }, { onSuccess: (view) => say(t(view.readOnlyMine ? "api.protection.marked" : "api.protection.cleared")), onError: (error) => say(errorText(error)) }), {
+            checked: !!marked,
+            disabled: setReadOnly.isPending || (!marks.mine && !!marked),
+            title: marked ?? undefined,
+            needsConnection: true,
+          }),
+        ]
+      : []),
+    // Her own Not for AI mark (ADR 0148), a switch; the owner's shows on and locked.
+    ...(vault && !vault.pending && (atLeast(roleOf(vault), "write") || hidden)
+      ? [
+          entry("file.not-for-ai", () => setNotForAi.mutate({ path, notForAi: !notForAi.mine }, { onSuccess: (view) => say(t(view.notForAiMine ? "api.protection.notForAi.marked" : "api.protection.notForAi.cleared")), onError: (error) => say(errorText(error)) }), {
+            checked: hidden,
+            disabled: setNotForAi.isPending || (!notForAi.mine && hidden),
+            title: notForAiSentence(notForAi, vault),
+            needsConnection: true,
+          }),
+        ]
+      : []),
     // An attachment can be marked too: a copy that holds it is then withdrawn (publish spec §3.6).
     ...entriesOf(publishing, path, note),
     ...(!changes
       ? []
       : note
-        ? [trashItem(!!publishing?.published?.includes(path), () => onDelete({ kind: "note", path }), "tree")]
-        : [{ ...trashItem(false, () => version && onDelete({ kind: "attachment", path, version }), "tree"), disabled: !version, needsConnection: true }]),
+        ? guarded([trashItem(!!publishing?.published?.includes(path), () => onDelete({ kind: "note", path }), "tree")])
+        : guarded([{ ...trashItem(false, () => version && onDelete({ kind: "attachment", path, version }), "tree"), disabled: !version, needsConnection: true }])),
   ];
   return (
     <Menu label={t("shell.treeTools.actionsFor", { vault: titleOf(path) })} items={items} placement="below" className={menuButtonClass} onOpen={() => setAsked(true)}>
@@ -359,7 +401,7 @@ const otherPaneId = "tree-other-pane";
  * A note's row: the current note (the focused pane's) marked with a fill; the note in the split view's other pane
  * (`other`) with an outline only, described as such.
  */
-function NoteButton({ path, fileKind, flag, current, other = false, query = false, unpublishable, onOpen }: { path: string; fileKind: FileKind; flag?: string | null; current: boolean; other?: boolean; query?: boolean; unpublishable: boolean; onOpen(): void }) {
+function NoteButton({ path, fileKind, flag, current, other = false, query = false, unpublishable, locked = false, hidden = false, onOpen }: { path: string; fileKind: FileKind; flag?: string | null; current: boolean; other?: boolean; query?: boolean; unpublishable: boolean; locked?: boolean; hidden?: boolean; onOpen(): void }) {
   const { t } = useTranslation();
   const { ref, ...truncated } = useTruncated<HTMLSpanElement>(path);
   // A query note or `.base` file has a small table for its icon (5.7, Q3).
@@ -368,6 +410,7 @@ function NoteButton({ path, fileKind, flag, current, other = false, query = fals
   return (
     <button
       type="button"
+      data-opens-note
       data-tree-row
       aria-current={current ? "page" : undefined}
       aria-describedby={quiet ? otherPaneId : undefined}
@@ -382,6 +425,20 @@ function NoteButton({ path, fileKind, flag, current, other = false, query = fals
       <span ref={ref} className="min-w-0 flex-1 truncate">{titleOf(path)}</span>
       <FlagIcon flag={flag} size={14} />
       {unpublishable && <UnpublishableMark />}
+      {/* Its own read-only mark (ADR 0147); the vault's shows in the vault's menu. */}
+      {locked && (
+        <span title={t("api.protection.readOnly")} className="flex-none text-muted">
+          <Lock size={14} aria-hidden />
+          <span className="sr-only">{t("api.protection.readOnly")}</span>
+        </span>
+      )}
+      {/* Its Not for AI mark (ADR 0148): agents neither see nor change it. */}
+      {hidden && (
+        <span title={t("api.protection.notForAi.label")} className="flex-none text-muted">
+          <BotOff size={14} aria-hidden />
+          <span className="sr-only">{t("api.protection.notForAi.label")}</span>
+        </span>
+      )}
     </button>
   );
 }
@@ -629,7 +686,7 @@ export default function TreeDrawer(props: {
   const level = useLevel(activeVault);
   const trashFolder = useTrashFolder();
   // Her own vault's alone: a member is told nothing of marks, nor offered publishing (publish spec §3.10).
-  const ownVault = !!active && active.owner == null && level === "owner";
+  const ownVault = !!active && active.owner == null && roleOf(active) === "owner";
   const publishEnabled = usePublishEnabled();
   const publications = usePublications(activeVault ?? "", ownVault && !!activeVault);
   const published = publications.data?.publications.map((p) => p.path);
@@ -862,6 +919,14 @@ export default function TreeDrawer(props: {
               badge={share}
               onOpen={() => openView(calendarUrl(activeVault))}
             />
+            {/* The vault's tasks: Me › Tasks with this vault chosen (tasks design §6). */}
+            <ViewEntry
+              icon={SquareCheck}
+              label={t("tasks.page.title")}
+              current={false}
+              offline={offline}
+              onOpen={() => openView(`/me/tasks?vault=${encodeURIComponent(activeVault)}`)}
+            />
             {hasBoard ? (
               <ViewEntry icon={SquareKanban} label={t("commands.vault.board")} current={boardShown} offline={offline} onOpen={() => openView(boardUrl(activeVault))} />
             ) : (
@@ -912,9 +977,11 @@ export default function TreeDrawer(props: {
                       other={row.path === otherPath}
                       query={isBaseFile(row.path) || queryPaths.has(row.path)}
                       unpublishable={!!marks?.includes(row.path)}
+                      locked={!!(row.readOnlyMine || row.readOnlyOwner)}
+                      hidden={!!(row.notForAiMine || row.notForAiOwner)}
                       onOpen={() => openEntry(row.path, row.fileKind)}
                     />
-                    <FileMenu row={row} names={names} level={level} publishing={publishingActions} copy={copied.copy} onCopyItem={copyItem} onMove={onMove} onDelete={onDelete} onDate={onDate} onRemoveDate={removeDate} onTask={switchTask} onFlag={onFlag} onGraph={onGraph} onOpenBeside={wide ? (path) => openNote(path, { side: "right" }) : undefined} />
+                    <FileMenu row={row} names={names} vault={active} level={level} publishing={publishingActions} copy={copied.copy} say={copied.say} onCopyItem={copyItem} onMove={onMove} onDelete={onDelete} onDate={onDate} onRemoveDate={removeDate} onTask={switchTask} onFlag={onFlag} onGraph={onGraph} onOpenBeside={wide ? (path) => openNote(path, { side: "right" }) : undefined} onOpenInTab={docked ? (path) => openInNewTab(navigate, path) : undefined} />
                   </>
                 )}
               </li>

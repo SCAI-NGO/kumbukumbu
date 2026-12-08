@@ -99,6 +99,7 @@ export function commandRows({
       : []),
     go("settings.about", place.settings, i18n.t("palette.command.about"), "/settings/about"),
     go("open.whatson", i18n.t("palette.place.me"), i18n.t("palette.command.whatsOn"), "/me/whats-on"),
+    go("open.tasks", i18n.t("palette.place.me"), i18n.t("palette.command.tasks"), "/me/tasks"),
     go("open.published", i18n.t("palette.place.me"), i18n.t("palette.command.published"), "/me/published"),
     go("open.callouts", i18n.t("palette.place.me"), i18n.t("palette.command.callouts"), "/me/callouts"),
     go("open.access-history", i18n.t("palette.place.me"), i18n.t("palette.command.accessHistory"), "/me/access-history"),

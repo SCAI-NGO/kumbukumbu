@@ -111,9 +111,20 @@ public sealed record StoredNote(
     DateTime? CreatedAt = null,
     bool CreatedAtLeast = false,
     Authorship? Authorship = null,
-    bool Copied = false)
+    bool Copied = false,
+    Protection? Protection = null)
 {
     public string Version => VersionToken.Of(Content);
+
+    /// <summary>The marks as they read for the caller who was handed this state (ADR 0147); set by the store, never stored.</summary>
+    public ReadOnlySeen ReadOnly { get; init; }
+
+    /// <summary>Not stored: the file's Not for AI marks as the caller sees them (ADR 0148), set by the store.</summary>
+    public ReadOnlySeen NotForAi { get; init; }
+
+    /// <summary>Not stored: hidden from the caller, an agent, by a Not for AI mark (ADR 0148); only a read for the
+    /// system's upkeep (<see cref="INoteStore.GetForUpkeepAsync"/>) hands such a note out.</summary>
+    public bool Hidden { get; init; }
 }
 
 /// <param name="Changeset">The writer's changeset the removal belongs to; null for a restore, or a removal recorded

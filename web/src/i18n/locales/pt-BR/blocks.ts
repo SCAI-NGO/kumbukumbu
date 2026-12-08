@@ -197,6 +197,8 @@ export default {
     onRightAxis: "{{names}} no eixo direito.",
     rotation: "Rotação",
     degrees: "{{n}} graus",
+    resetZoom: "Redefinir zoom",
+    zoomHint: "Arraste sobre o gráfico para ampliar; clique duas vezes para ver tudo.",
     min: "Mín.",
     max: "Máx.",
     wrongBound: "Escreva um número, como 0 ou 2.5, ou deixe em branco para auto.",

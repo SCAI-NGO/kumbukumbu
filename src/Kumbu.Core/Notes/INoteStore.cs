@@ -15,6 +15,13 @@ public interface INoteStore : INoteReader
     Task<(Changeset Changeset, DateTime LastWrite)?> LatestChangesetAsync(string vault, string changesetKey, CancellationToken ct);
 
     /// <summary>Returns false if a note already exists at the path.</summary>
+    /// <summary>
+    /// The note for the system's own upkeep, a move's link rewrite: as <see cref="INoteReader.GetAsync"/>, but also a note
+    /// hidden from the caller by a Not for AI mark (ADR 0148), then marked <see cref="StoredNote.Hidden"/>. Never for
+    /// what the caller is shown.
+    /// </summary>
+    Task<StoredNote?> GetForUpkeepAsync(VaultPath path, CancellationToken ct) => GetAsync(path, ct);
+
     Task<bool> TryCreateAsync(StoredNote note, CancellationToken ct);
 
     /// <summary>Stores <paramref name="next"/> only if the stored note is still at

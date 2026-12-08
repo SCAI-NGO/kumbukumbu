@@ -148,7 +148,7 @@ public sealed partial class VaultCatalog
     internal void CheckWritable(UnlockedVault vault, VaultAccess? access)
     {
         CheckWritable(vault);
-        if (access?.ReadOnlyCode is { } code) throw new VaultReadOnlyException(code, VaultAccess.ReadOnlySentence(code, access.Name));
+        if (access?.ReadOnlyCode is { } code) throw new VaultReadOnlyException(code, VaultAccess.ReadOnlySentence(code, access.Name, access.ProtectedBy));
     }
 
     /// <summary>The condition of <see cref="CheckWritable(UnlockedVault)"/>, for indexing, which does nothing rather than
