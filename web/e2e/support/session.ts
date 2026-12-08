@@ -107,7 +107,8 @@ export async function hideDiscreet(page: Page) {
  */
 export async function revealDiscreet(page: Page) {
   await page.getByRole("button", { name: /^Switch vault/ }).click();
-  await page.getByText("More vaults…").click();
+  // The switcher's own: the vault list's page has a More vaults… of its own.
+  await page.getByRole("dialog", { name: /vault/i }).getByRole("button", { name: "More vaults…" }).click();
   await enterPin(page);
 }
 

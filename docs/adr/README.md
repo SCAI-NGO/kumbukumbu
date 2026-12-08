@@ -148,5 +148,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0133](0133-pandoc-citation-keys-become-chips-in-read-mode.md) | Pandoc citation keys become chips in Read mode | Accepted |
 | [0137](0137-tasks-are-read-from-the-notes-on-demand.md) | Tasks are read from the notes on demand, and a tick writes only the checkbox | Accepted |
 | [0134](0134-the-interface-speaks-swahili-too.md) | The interface speaks Swahili too, twelve languages in all | Accepted |
+| [0142](0142-word-export-reads-the-printed-note-in-the-browser.md) | Word export reads the printed note in the browser | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

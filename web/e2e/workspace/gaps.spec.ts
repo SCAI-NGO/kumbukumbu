@@ -183,10 +183,10 @@ test("workspace gaps #2: hiding the panel that holds the focus hands it to the t
   await outlineTab.click();
   await expect(outlineTab).toBeFocused();
 
-  await page.keyboard.press("Control+Shift+Backslash");
+  await page.keyboard.press("Control+Shift+O");
   await expect(sidePanel(page)).toHaveCount(0);
   await expect(panelToggle(page)).toBeFocused();
-  await page.keyboard.press("Control+Shift+Backslash");
+  await page.keyboard.press("Control+Shift+O");
   await expect(sidePanel(page)).toBeVisible();
 
   await page.reload();

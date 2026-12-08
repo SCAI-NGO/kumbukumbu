@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# E2E_PREBUILT=1: the images kumbu-e2e:local and kumbu-e2e-pdf:local are there already (CI builds them once and loads
+# them into each shard's runner), so up.sh neither builds nor pulls them.
+services:
+  kumbu:
+    pull_policy: never
+  pdf:
+    pull_policy: never

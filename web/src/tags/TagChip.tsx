@@ -14,6 +14,8 @@ export default function TagChip({ tag, still = false }: { tag: string; still?: b
   return (
     <button
       type="button"
+      // The tag is the note's words: print and Word keep it.
+      data-print="keep"
       aria-label={t("tags.chip.notesTagged", { tag })}
       onClick={() => useEditor.getState().searchByTag(tag)}
       className={`${chip} focus-visible:outline-2 focus-visible:outline-accent`}

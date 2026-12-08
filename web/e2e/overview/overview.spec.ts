@@ -1,22 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Published window and Compare (docs/superpowers/specs/2026-11-23-published-overview-design.md, #310; ADRs 0017,
-// 0018), with the note's bar's words where the window reuses them. The reader link is a secret: kept in a variable,
+// The Published page and Compare (docs/superpowers/specs/2026-11-23-published-overview-design.md, #310; ADRs 0017,
+// 0018), a page of the Me window and a list of the UX package's (2026-12-04-ux-package-design.md §10, §11.12). The reader link is a secret: kept in a variable,
 // checked by status and booleans only, never in a message or a screenshot (the window itself never shows one), and no
 // failure screenshots, as a reader page or a dialog behind a failure could.
 //
 // Promises in scope, and the test that covers each:
-// 1. Opened from the drawer's account row ("Published") and from the palette ("Open / Published"); `/published`
-//    loads it; the row's path is a link to the note → overview #1.
-// 2. Per row: the path, the dot and word ("Up to date", "Copy is older than the note"), "with N linked notes" for a
-//    bundle, the snapshot's time and who published it ("by you") → overview #2. Another publisher ("by “name”") is
-//    out of reach here (Bob is a read-only member and can't publish); Vitest covers it (PublishedPage.test.tsx, "lists
-//    her publications with who published them, and whether the copy is older").
-// 3. "N of M copies are older than their notes." above the list, and the rows by path, across vaults → overview #9
-//    (@serial: the list is every publication of Alice's; the expected one is read from GET /api/publications first).
-// 4. Update copy only on an older copy; after it the row is "Up to date" → overview #2 (only where older), #3; for a
-//    bundle it opens the publish dialog with its list first → overview #4.
+// 1. Opened from the account row's Me and from the palette ("Published, Me"); `/published` leads to `/me/published`;
+//    the row's Open note opens the note → overview #1.
+// 2. Per row: the note's title, its folder, the snapshot's time and "N linked notes" for a bundle; "Changed" where the
+//    copy is older → overview #2. Another publisher ("by “name”") is out of reach here (Bob is a read-only member and
+//    can't publish); Vitest covers it (PublishedPage.test.tsx).
+// 3. The count in the list's heading, and the rows grouped by vault → overview #9 (@serial: the list is every
+//    publication of Alice's; the expected one is read from GET /api/publications first).
+// 4. Update copy only on an older copy, Copy link otherwise; after it the row has no "Changed" → overview #2 (only
+//    where older), #3; for a bundle it opens the publish dialog with its list first → overview #4.
 // 5. Unpublish after the bar's question (Keep keeps it); the row goes; the reader link answers 404 → overview #5.
-// 7. Compare on the row and on the note's bar, only where the copy is older: the note at the copy's version beside the
+// 7. Compare on the row's ⋯ and on the note's bar, only where the copy is older: the note at the copy's version beside the
 //    note now → overview #6; a version the history no longer keeps says so → overview #7 (the history keeps 10
 //    versions, NoteWriter.HistoryLimit: twelve writes alternating between Alice and an agent push it out); a copy made
 //    after an edit in the same session → overview #8 (F-04).
@@ -92,16 +91,20 @@ async function account(page: Page, testInfo: TestInfo): Promise<Locator> {
   return drawer.getByRole("navigation", { name: "Account" });
 }
 
-const published = (page: Page) => page.getByRole("dialog", { name: "Published", exact: true });
-const rows = (page: Page) => published(page).getByRole("list", { name: "Published notes" });
-/** The row of `path`: the list item holding its link. */
-const row = (page: Page, path: string) => rows(page).getByRole("listitem").filter({ has: page.getByRole("link", { name: path, exact: true }) });
-/** The row's state line: the word, the bundle, the snapshot and who published it. */
-const state = (r: Locator) => r.getByText(/^(Up to date|Copy is older than the note) · /);
+const published = (page: Page) => page.getByRole("dialog", { name: "Me", exact: true }).getByRole("region", { name: "Published", exact: true });
+/** The row of `path`: the list item named with its title (the note's name, which has the folder's random part). */
+const row = (page: Page, path: string) => published(page).getByRole("listitem", { name: path.split("/").pop()!.replace(/\.md$/, ""), exact: true });
+/** Runs an entry of the row's ⋯. */
+async function rowAction(page: Page, path: string, name: string) {
+  const title = path.split("/").pop()!.replace(/\.md$/, "");
+  await row(page, path).getByRole("button", { name: `Actions for ${title}`, exact: true }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
 
-/** `/published` itself. On the phone the install hint, shown once, stays behind the window, inert: nothing to answer. */
+/** `/published`, which leads to the Me window's Published. On the phone the install hint stays behind the window, inert. */
 async function openPublished(page: Page) {
   await page.goto("/published");
+  await expect(page).toHaveURL(/\/me\/published$/);
   await expect(published(page)).toBeVisible();
 }
 
@@ -122,38 +125,43 @@ const cleanUp = (api: Api, starts: string[], paths: string[]) =>
     for (const p of paths) await api.deleteNote(p).catch(() => undefined);
   });
 
-test("overview #1: the account row, the palette and /published open the window, and a row's path opens the note @overview @phone", async ({ page, aliceApi, folder }, testInfo) => {
+test("overview #1: the account row, the palette and /published open the page, and a row's Open note opens the note @overview @phone", async ({ page, aliceApi, folder }, testInfo) => {
   const n = named(folder);
   cleanUp(aliceApi, [n.path("Harbour")], [n.path("Harbour")]);
   await aliceApi.putNote(n.path("Harbour"), "# Harbour\n\nThe lighthouse.\n");
   await publish(aliceApi, n.path("Harbour"));
 
-  // The drawer's account row.
+  // The account row's Me, then its Published.
   await openNote(page, n.path("Harbour"));
-  await (await account(page, testInfo)).getByRole("link", { name: "Published", exact: true }).click();
-  await expect(page).toHaveURL(/\/published$/);
+  await (await account(page, testInfo)).getByRole("link", { name: /^Me/ }).click();
+  const me = page.getByRole("dialog", { name: "Me", exact: true });
+  // On the phone the window's navigation folds behind Show navigation.
+  await expect(me).toBeVisible();
+  if (await me.getByRole("button", { name: "Show navigation" }).isVisible()) await me.getByRole("button", { name: "Show navigation" }).click();
+  await me.getByRole("navigation", { name: "Me" }).getByRole("link", { name: "Published", exact: true }).click();
+  await expect(page).toHaveURL(/\/me\/published$/);
   await expect(published(page)).toBeVisible();
   await expect(row(page, n.path("Harbour"))).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(published(page)).toHaveCount(0);
 
-  // The palette's Open / Published.
+  // The palette's Published.
   await page.keyboard.press("Control+p");
   const palette = page.getByRole("dialog", { name: "Favourites and commands" });
   await palette.getByRole("combobox", { name: "Find a command, vault or note" }).fill("published");
-  await palette.getByRole("option", { name: "Published, Open", exact: true }).click();
-  await expect(page).toHaveURL(/\/published$/);
+  await palette.getByRole("option", { name: "Published, Me", exact: true }).click();
+  await expect(page).toHaveURL(/\/me\/published$/);
   await expect(published(page)).toBeVisible();
 
-  // The address itself, and the row's path: a link to the note, the window gone.
+  // The old address, and the row's Open note, the window gone.
   await openPublished(page);
-  await row(page, n.path("Harbour")).getByRole("link", { name: n.path("Harbour"), exact: true }).click();
+  await rowAction(page, n.path("Harbour"), "Open note");
   await expect(published(page)).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/notes/${encodePath(n.path("Harbour")).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
   await expect(page.locator("article").getByRole("heading", { name: "Harbour", level: 1 })).toBeVisible();
 });
 
-test("overview #2: a row shows its path, state, linked notes, snapshot and publisher; Update copy and Compare only where older; never a reader link @overview @phone", async ({
+test("overview #2: a row shows its title, folder, snapshot and linked notes, Changed where older; Update copy and Compare only there; never a reader link @overview @phone", async ({
   page,
   aliceApi,
   folder,
@@ -175,13 +183,19 @@ test("overview #2: a row shows its path, state, linked notes, snapshot and publi
   await openPublished(page);
   const up = row(page, n.path("Single"));
   const old = row(page, n.path("Start"));
-  await expect(state(up)).toHaveText(`Up to date · Snapshot of ${snapshotTime(single.snapshotAt)} · by you`);
-  await expect(up).toHaveAttribute("data-tone", "green");
-  await expect(state(old)).toHaveText(`Copy is older than the note · with 2 linked notes · Snapshot of ${snapshotTime(start.snapshotAt)} · by you`);
-  await expect(old).toHaveAttribute("data-tone", "yellow");
-  // The bar's actions: Update copy and Compare only on the older copy, Unpublish on both, no Copy link.
-  await expect(up.getByRole("button")).toHaveText(["Unpublish"]);
-  await expect(old.getByRole("button")).toHaveText(["Update copy", "Compare", "Unpublish"]);
+  await expect(up).toContainText(`${folder} · snapshot ${snapshotTime(single.snapshotAt)}`);
+  await expect(up).not.toContainText("Changed");
+  await expect(old).toContainText(`${folder} · snapshot ${snapshotTime(start.snapshotAt)} · 2 linked notes`);
+  await expect(old).toContainText("Changed");
+  // The primary action: Update copy on the older copy, Copy link on the other; Compare in the older one's ⋯ only.
+  await expect(up.locator("[data-primary]")).toHaveText("Copy link");
+  await expect(old.locator("[data-primary]")).toHaveText("Update copy");
+  for (const [r, title, compare] of [[up, n.name("Single"), 0], [old, n.name("Start"), 1]] as const) {
+    await r.getByRole("button", { name: `Actions for ${title}`, exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "Unpublish…", exact: true })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Compare with the copy", exact: true })).toHaveCount(compare);
+    await page.keyboard.press("Escape");
+  }
   // A linked note of a bundle has no row of its own.
   await expect(row(page, n.path("Alpha"))).toHaveCount(0);
 
@@ -189,7 +203,6 @@ test("overview #2: a row shows its path, state, linked notes, snapshot and publi
   const onPage = await published(page).evaluate(
 (d) => (d.textContent ?? "").includes("/s#") || [...d.querySelectorAll("a")].some((a) => (a.getAttribute("href") ?? "").includes("/s#")));
   expect(onPage, "no reader link on the Published page").toBe(false);
-  await expect(published(page).getByRole("button", { name: /Copy link/ })).toHaveCount(0);
   const answer = await aliceApi.send("GET", "/api/publications");
   const text = await answer.text();
   expect(text.includes("/s#") || /"link"/.test(text), "no link in the overview's answer").toBe(false);
@@ -197,7 +210,7 @@ test("overview #2: a row shows its path, state, linked notes, snapshot and publi
   await shot(page, testInfo, "overview");
 });
 
-test("overview #3: Update copy on an older copy brings the row to Up to date @overview @phone", async ({ page, aliceApi, folder }) => {
+test("overview #3: Update copy on an older copy takes Changed off the row @overview @phone", async ({ page, aliceApi, folder }) => {
   const n = named(folder);
   cleanUp(aliceApi, [n.path("Beacon")], [n.path("Beacon")]);
   await aliceApi.putNote(n.path("Beacon"), "# Beacon\n");
@@ -207,15 +220,14 @@ test("overview #3: Update copy on an older copy brings the row to Up to date @ov
   await windowOpen(aliceApi);
   await openPublished(page);
   const r = row(page, n.path("Beacon"));
-  await expect(r).toHaveAttribute("data-tone", "yellow");
-  await r.getByRole("button", { name: `Update copy of ${n.path("Beacon")}`, exact: true }).click();
-  await expect(r).toHaveAttribute("data-tone", "green");
-  await expect(state(r)).toHaveText(/^Up to date · Snapshot of /);
-  await expect(r.getByRole("button")).toHaveText(["Unpublish"]);
+  await expect(r).toContainText("Changed");
+  await r.getByRole("button", { name: "Update copy", exact: true }).click();
+  await expect(r).not.toContainText("Changed");
+  await expect(r.locator("[data-primary]")).toHaveText("Copy link");
   expect((await publication(aliceApi, n.path("Beacon"))).older, "the copy read back is up to date").toBe(false);
 });
 
-test("overview #4: Update copy on a bundle shows its list first, then the row is Up to date with the new linked note @overview @phone", async ({ page, aliceApi, folder }) => {
+test("overview #4: Update copy on a bundle shows its list first, then the row is current with the new linked note @overview @phone", async ({ page, aliceApi, folder }) => {
   const n = named(folder);
   const paths = ["Start", "Alpha", "Gamma"].map((t) => n.path(t));
   cleanUp(aliceApi, [n.path("Start")], paths);
@@ -227,8 +239,9 @@ test("overview #4: Update copy on a bundle shows its list first, then the row is
   await windowOpen(aliceApi);
   await openPublished(page);
   const r = row(page, n.path("Start"));
-  await expect(state(r)).toHaveText(/^Copy is older than the note · with 1 linked note · /);
-  await r.getByRole("button", { name: `Update copy of ${n.path("Start")}`, exact: true }).click();
+  await expect(r).toContainText(" · 1 linked note");
+  await expect(r).toContainText("Changed");
+  await r.getByRole("button", { name: "Update copy", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Update the published copy" });
   await expect(dialog.getByRole("status")).toHaveText("3 notes");
   const goes = dialog.getByRole("group", { name: "What goes out" });
@@ -237,8 +250,8 @@ test("overview #4: Update copy on a bundle shows its list first, then the row is
   expect((await publication(aliceApi, n.path("Start"))).older, "nothing goes out before the list is confirmed").toBe(true);
   await dialog.getByRole("button", { name: "Update copy", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(r).toHaveAttribute("data-tone", "green");
-  await expect(state(r)).toHaveText(/^Up to date · with 2 linked notes · Snapshot of /);
+  await expect(r).not.toContainText("Changed");
+  await expect(r).toContainText(" · 2 linked notes");
   expect((await publication(aliceApi, n.path("Start"))).older, "the copy read back is up to date").toBe(false);
 });
 
@@ -252,13 +265,13 @@ test("overview #5: Unpublish asks first, Keep keeps it; Unpublish removes the ro
   await openPublished(page);
   const r = row(page, n.path("Lantern"));
   const question = page.getByRole("alertdialog", { name: "Withdraw the link? Whoever has it can't read the note any more." });
-  await r.getByRole("button", { name: `Unpublish ${n.path("Lantern")}`, exact: true }).click();
+  await rowAction(page, n.path("Lantern"), "Unpublish…");
   await question.getByRole("button", { name: "Keep", exact: true }).click();
   await expect(question).toHaveCount(0);
   await expect(r).toHaveCount(1);
   expect(await readStatus(link), "Keep leaves the copy readable").toBe(200);
 
-  await r.getByRole("button", { name: `Unpublish ${n.path("Lantern")}`, exact: true }).click();
+  await rowAction(page, n.path("Lantern"), "Unpublish…");
   await question.getByRole("button", { name: "Unpublish", exact: true }).click();
   await expect(question).toHaveCount(0);
   await expect(row(page, n.path("Lantern"))).toHaveCount(0);
@@ -284,7 +297,7 @@ test("overview #6: Compare on the row and on the note's bar shows the copy's ver
   const now = ["# Tide", "", "The new line.", ""];
 
   await openPublished(page);
-  await row(page, n.path("Tide")).getByRole("button", { name: `Compare copy of ${n.path("Tide")}`, exact: true }).click();
+  await rowAction(page, n.path("Tide"), "Compare with the copy");
   let sheet = page.getByRole("dialog", { name: `Compare ${n.name("Tide")}` });
   await compared(sheet, before, now);
   await sheet.getByRole("button", { name: `Close compare ${n.name("Tide").toLowerCase()}` }).click();
@@ -322,7 +335,7 @@ test("overview #7: Compare says so when the history no longer keeps the copy's v
   ).toBe(false);
 
   await openPublished(page);
-  await row(page, path).getByRole("button", { name: `Compare copy of ${path}`, exact: true }).click();
+  await rowAction(page, path, "Compare with the copy");
   const sheet = page.getByRole("dialog", { name: `Compare ${n.name("Reef")}` });
   await expect(sheet.getByText("This version is no longer kept", { exact: true })).toBeVisible();
   await expect(sheet.getByRole("list", { name: "Published copy" })).toHaveCount(0);
@@ -347,7 +360,7 @@ test("overview #8: Compare shows the copy's version after a note was edited, pub
   ).toBe(true);
 
   await openPublished(page);
-  await row(page, path).getByRole("button", { name: `Compare copy of ${path}`, exact: true }).click();
+  await rowAction(page, path, "Compare with the copy");
   const sheet = page.getByRole("dialog", { name: `Compare ${n.name("Shore")}` });
   await expect(sheet.getByRole("list", { name: "Now" }).getByRole("listitem")).toHaveText(["# Shore", "", "The new line.", ""]);
   await expect(
@@ -356,7 +369,7 @@ test("overview #8: Compare shows the copy's version after a note was edited, pub
   ).toHaveText(["# Shore", "", "The old line.", ""]);
 });
 
-test("overview #9: the count line and the rows, by path across vaults @overview @serial", async ({ page, aliceApi, folder }) => {
+test("overview #9: the count in the heading and the rows, by vault @overview @serial", async ({ page, aliceApi, folder }) => {
   const n = named(folder);
   const vault = `Overview-${randomBytes(3).toString("hex")}`;
   const other = `/${vault}/Elsewhere.md`;
@@ -379,6 +392,10 @@ test("overview #9: the count line and the rows, by path across vaults @overview 
   expect((await overview(aliceApi)).map((p) => p.path), "GET /api/publications lists the copies by path").toEqual(all);
 
   await openPublished(page);
-  await expect(published(page).getByText(/ older than (its|their) notes?\.$/)).toHaveText(`${older} of ${all.length} copies are older than their notes.`);
-  await expect(rows(page).getByRole("link")).toHaveText(all);
+  await expect(published(page).getByRole("heading", { level: 2 })).toHaveText(`Published ${all.length}`);
+  await expect(published(page).getByRole("listitem").filter({ hasText: "Changed" })).toHaveCount(older);
+  for (const p of [...mine, other]) {
+    const vaultOf = p.split("/")[1];
+    await expect(published(page).getByRole("group", { name: vaultOf, exact: true }).getByRole("listitem", { name: p.split("/").pop()!.replace(/\.md$/, ""), exact: true })).toBeVisible();
+  }
 });
