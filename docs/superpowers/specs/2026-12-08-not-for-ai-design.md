@@ -46,8 +46,10 @@ marked Not for AI.
 ## Not in this version
 
 - The AI actions themselves and their refusal of marked vaults (1.1.0, spec in Kumbu²: `/SWE/Kumbu/Ideas/AI actions spec 2026-12-08.md`).
-- `Prompts`, the folder of those actions' prompts, is already one of the app's own folders in the tree (pinned at the
-  top after Templates, in the accent's colour), so the folder people make for it is the app's from the start.
+- `Prompts`, the folder of those actions' prompts, is reserved now (Chris, 2026-12-08: nobody should have to make it
+  by hand): it is one of the app's own folders, pinned at the top of the tree after Templates in the accent's colour,
+  and shown to writers from the start, before it exists, offering only what puts something into it (a new note, a new
+  folder, an upload); the first of those makes it. Readers and the Skills vault don't see it until it exists.
 
 ## Manual verification
 
@@ -57,3 +59,4 @@ marked Not for AI.
 4. New API key: give the marked vault Read; the row warns in the warning colour. Switch to Drive: the warning goes.
 5. Keys list: the key shows the triangle; it unfolds the sentence.
 6. Search tab › Change: an external provider shows the warning sign, with the sentence on hover.
+7. A vault without Prompts: the tree shows it at the top, empty; New note here makes it.

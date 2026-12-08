@@ -559,6 +559,20 @@ describe("the vault's views above the tree", () => {
     for (const name of ["A", "Drafts"]) expect(before(folderRow("Prompts"), folderRow(name))).toBe(true);
   });
 
+  it("Prompts is in the tree from the start, before anyone makes it: a new note there makes it", async () => {
+    viewsApi();
+    await openDrawer();
+    expect(folderRow("Prompts")).toHaveClass("text-accent-text");
+    // Not there yet: nothing to move, copy, compile or trash, only something to put in it.
+    expect(await menuOf("Prompts")).toEqual(["New note here", "New note from template…", "New folder…", "Upload here…"]);
+  });
+
+  it("a reader sees no Prompts that isn't there", async () => {
+    viewsApi(true, "read");
+    await openDrawer();
+    expect(within(drawer()).queryByRole("button", { name: /^Prompts\d/ })).not.toBeInTheDocument();
+  });
+
   it("a Board folder without a board is an ordinary one", async () => {
     viewsApi(false);
     await openDrawer();
