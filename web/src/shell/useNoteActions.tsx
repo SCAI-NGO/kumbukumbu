@@ -23,6 +23,7 @@ import { useNotKeptHere } from "../offline/writing";
 import { staleNotes } from "../palette/rows";
 import { previewSide, useEditor } from "../state/editor";
 import { printNote } from "../print/printing";
+import { exportNotebook } from "../jupyter/useNotebook";
 import { handoffable, openHandoff } from "../handoff/store";
 import { runAll, runOutOfDate, useRunAll } from "../python/runAll";
 import { toggleVariables } from "../python/VariablesPanel";
@@ -211,6 +212,7 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
         ...(mayPresent ? [entry("note.present", () => present.current(false), { in: "note" })] : []),
         // As Start presentation: the note as Read mode shows it.
         ...(mayPresent ? [entry("note.print", () => void printNote(titleOf(path)))] : []),
+        ...(mayPresent ? [entry("note.export-ipynb", () => void exportNotebook(path, noteText!))] : []),
         ...(shell.onGraph ? [entry("note.graph", () => shell.onGraph!(path))] : []),
         ...copyItems(path, noteNamesInVault, true, copied.copy),
         ...(publishedLink ? [entry("note.copy-published-link", () => copied.copy(publishedLink))] : []),

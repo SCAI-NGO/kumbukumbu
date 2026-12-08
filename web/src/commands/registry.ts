@@ -38,6 +38,7 @@ import {
   Pencil,
   Presentation,
   Printer,
+  FileDown,
   RefreshCw,
   Search,
   Share2,
@@ -101,6 +102,8 @@ export const commands = {
   "note.present": { icon: Presentation, group: "open", key: { shortcut: "present", in: "note" } },
   // The browser's print dialog, which saves as PDF too (ADR 0094); no key of its own: Mod+P is the palette's.
   "note.print": { icon: Printer, group: "open" },
+  // The note as a Jupyter notebook, kept outputs included, made in the page (ADR 0114).
+  "note.export-ipynb": { icon: FileDown, group: "open" },
   "note.copy-wiki-link": { icon: Brackets, group: "copy" },
   "note.copy-markdown-link": { icon: Link, group: "copy" },
   "file.copy": { icon: Copy, group: "copy" },
