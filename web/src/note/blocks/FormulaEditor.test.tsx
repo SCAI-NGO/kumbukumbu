@@ -4,6 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { undoDepth } from "@codemirror/commands";
+import { source, SourceField } from "../../test/source";
+import type { SourceArea } from "../sourceArea";
 import { blockAt } from "./blockAt";
 import { useBlockEditor } from "./BlockOverlay";
 import { newFormula } from "./formulaValue";
@@ -15,31 +18,23 @@ vi.mock("../caretOf", async (original) => ({ ...(await original<typeof import(".
 
 afterEach(() => {
   cleanup();
-  delete (document as { execCommand?: unknown }).execCommand;
   vi.unstubAllGlobals();
 });
-
-/** jsdom has no execCommand: a stand-in that, as a browser without `insertText`, leaves `apply` to `setRangeText`. */
-function stubExecCommand() {
-  const exec = vi.fn(() => false);
-  Object.defineProperty(document, "execCommand", { value: exec, configurable: true });
-  return exec;
-}
 
 /** A window of at least `sm` (the popover at the caret), or a phone's (a sheet). */
 function viewport(wide: boolean) {
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: wide && query.includes("min-width"), addEventListener() {}, removeEventListener() {} }));
 }
 
-/** A textarea and the toolbar's two ways in: Edit opens the formula at the caret, Insert a new one at the selection. */
+/** The source and the toolbar's two ways in: Edit opens the formula at the caret, Insert a new one at the selection. */
 function Harness({ initial }: { initial: string }) {
   const [value, setValue] = useState(initial);
-  const textarea = useRef<HTMLTextAreaElement>(null);
-  const editor = useBlockEditor(textarea, setValue);
+  const textarea = useRef<SourceArea>(null);
+  const editor = useBlockEditor(textarea);
   const area = () => textarea.current!;
   return (
     <>
-      <textarea aria-label="Markdown source" ref={textarea} value={value} onChange={(e) => setValue(e.target.value)} />
+      <SourceField area={textarea} value={value} onChange={setValue} />
       <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => editor.edit("formula", blockAt(area().value, area().selectionStart, area().selectionEnd)!)}>
         Edit
       </button>
@@ -58,7 +53,7 @@ async function open(text: string, from: number, to = from, how: "Edit" | "Insert
       <Harness initial={text} />
     </MemoryRouter>,
   );
-  const area = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Markdown source" });
+  const area = source();
   area.focus();
   area.setSelectionRange(from, to);
   await userEvent.click(screen.getByRole("button", { name: how }));
@@ -98,11 +93,10 @@ describe("the formula editor of a display", () => {
   });
 
   it("opened and done without input writes nothing, though the field reads the LaTeX otherwise", async () => {
-    const exec = stubExecCommand();
     const { area } = await open(display, inDisplay);
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
-    expect(exec).not.toHaveBeenCalled();
-    expect(area).toHaveValue(display);
+    expect(undoDepth(area.view.state)).toBe(0);
+    expect(area.value).toBe(display);
   });
 
   it("the user's input in the field writes the field's LaTeX into the text, and Done writes it", async () => {
@@ -110,7 +104,7 @@ describe("the formula editor of a display", () => {
     field.type("\\frac12+x");
     expect(latexOf(dialog)).toHaveValue("\\frac{1}{2}+x");
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
-    expect(area).toHaveValue("Before\n\n$$\n\\frac{1}{2}+x\n$$\n\nAfter");
+    expect(area.value).toBe("Before\n\n$$\n\\frac{1}{2}+x\n$$\n\nAfter");
   });
 
   it("typing in the text sets the field, and Done writes the text as typed", async () => {
@@ -119,7 +113,7 @@ describe("the formula editor of a display", () => {
     await userEvent.type(latexOf(dialog), " + \\frac34");
     expect(setValue).toHaveBeenLastCalledWith("\\frac12 + \\frac34", { silenceNotifications: true });
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
-    expect(area).toHaveValue("Before\n\n$$\n\\frac12 + \\frac34\n$$\n\nAfter");
+    expect(area.value).toBe("Before\n\n$$\n\\frac12 + \\frac34\n$$\n\nAfter");
   });
 
   it("a change asks before Escape throws it away", async () => {
@@ -170,15 +164,14 @@ describe("the formula editor of an inline formula", () => {
   });
 
   it("Enter in the field is Done: the LaTeX written, the dollars kept, the caret after it", async () => {
-    stubExecCommand();
     const { area, field } = await open(sentence, inSentence);
     field.type("\\pi r^3");
     let taken = true;
     act(() => void (taken = field.enter()));
     expect(taken).toBe(false);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(area).toHaveValue("Area $\\pi r^3$ here");
-    expect(area).toHaveFocus();
+    expect(area.value).toBe("Area $\\pi r^3$ here");
+    expect(area.el).toHaveFocus();
     expect([area.selectionStart, area.selectionEnd]).toEqual([13, 13]);
   });
 
@@ -186,7 +179,7 @@ describe("the formula editor of an inline formula", () => {
     const { area, dialog } = await open(sentence, inSentence);
     await userEvent.click(within(dialog).getByRole("button", { name: "LaTeX" }));
     await userEvent.type(latexOf(dialog), "{Shift>}{Enter}{/Shift}+1{Enter}");
-    expect(area).toHaveValue("Area $\\pi r^2\n+1$ here");
+    expect(area.value).toBe("Area $\\pi r^2\n+1$ here");
   });
 
   it.each(["Escape", "a click beside it"])("%s cancels without asking, the note as it was", async (how) => {
@@ -196,16 +189,15 @@ describe("the formula editor of an inline formula", () => {
     else await userEvent.click(document.querySelector("[data-popover-backdrop]")!);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    expect(area).toHaveValue(sentence);
+    expect(area.value).toBe(sentence);
     expect([area.selectionStart, area.selectionEnd]).toEqual([inSentence, inSentence]);
   });
 
   it("Done without input writes nothing", async () => {
-    const exec = stubExecCommand();
     const { area, dialog } = await open("Half $\\frac12$.", 7);
     await userEvent.click(within(dialog).getByRole("button", { name: "Done" }));
-    expect(exec).not.toHaveBeenCalled();
-    expect(area).toHaveValue("Half $\\frac12$.");
+    expect(undoDepth(area.view.state)).toBe(0);
+    expect(area.value).toBe("Half $\\frac12$.");
   });
 });
 
@@ -214,14 +206,14 @@ describe("a new formula", () => {
     const { area, field } = await open("Area  here", 5, 5, "Insert");
     field.type("x^2");
     act(() => field.enter());
-    expect(area).toHaveValue("Area $x^2$ here");
+    expect(area.value).toBe("Area $x^2$ here");
   });
 
   it("takes the selection as its LaTeX, written as it is on Done", async () => {
     const { area, dialog, field } = await open("Area x^2 here", 5, 8, "Insert");
     expect(field.getValue()).toBe("x^2");
     await userEvent.click(within(dialog).getByRole("button", { name: "Done" }));
-    expect(area).toHaveValue("Area $x^2$ here");
+    expect(area.value).toBe("Area $x^2$ here");
   });
 
   it("on an empty line opens the overlay, and Done writes a display", async () => {
@@ -229,18 +221,17 @@ describe("a new formula", () => {
     expect(dialog).toHaveAttribute("data-frame", "robust");
     field.type("a^2+b^2");
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
-    expect(area).toHaveValue("Text\n$$\na^2+b^2\n$$\nMore");
+    expect(area.value).toBe("Text\n$$\na^2+b^2\n$$\nMore");
   });
 
   it.each([
     ["inline", "Area  here", 5],
     ["display", "Text\n\nMore", 5],
   ])("empty, as an %s formula, inserts nothing on Done", async (_, text, at) => {
-    const exec = stubExecCommand();
     const { area } = await open(text, at, at, "Insert");
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
-    expect(exec).not.toHaveBeenCalled();
-    expect(area).toHaveValue(text);
+    expect(undoDepth(area.view.state)).toBe(0);
+    expect(area.value).toBe(text);
   });
 });
 
@@ -251,11 +242,11 @@ describe("without MathLive", () => {
     const { useBlockEditor: freshEditor } = await import("./BlockOverlay");
     function Offline() {
       const [value, setValue] = useState(sentence);
-      const textarea = useRef<HTMLTextAreaElement>(null);
-      const editor = freshEditor(textarea, setValue);
+      const textarea = useRef<SourceArea>(null);
+      const editor = freshEditor(textarea);
       return (
         <>
-          <textarea aria-label="Markdown source" ref={textarea} value={value} onChange={(e) => setValue(e.target.value)} />
+          <SourceField area={textarea} value={value} onChange={setValue} />
           <button type="button" onClick={() => editor.edit("formula", blockAt(value, inSentence)!)}>
             Edit
           </button>
@@ -294,11 +285,11 @@ describe("without MathLive", () => {
     const { useBlockEditor: freshEditor } = await import("./BlockOverlay");
     function Broken() {
       const [value, setValue] = useState(sentence);
-      const textarea = useRef<HTMLTextAreaElement>(null);
-      const editor = freshEditor(textarea, setValue);
+      const textarea = useRef<SourceArea>(null);
+      const editor = freshEditor(textarea);
       return (
         <>
-          <textarea aria-label="Markdown source" ref={textarea} value={value} onChange={(e) => setValue(e.target.value)} />
+          <SourceField area={textarea} value={value} onChange={setValue} />
           <button type="button" onClick={() => editor.edit("formula", blockAt(value, inSentence)!)}>
             Edit
           </button>

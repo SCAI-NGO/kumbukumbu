@@ -8,6 +8,7 @@ import { useSession } from "../state/session";
 import { json, renderApp, user } from "../test/app";
 import { entryView, noteEntry, noteWithEntry } from "../test/calendar";
 import { Properties } from "./NoteView";
+import { resetPropertiesHidden } from "./propertiesOpen";
 
 afterEach(() => {
   cleanup();
@@ -16,6 +17,8 @@ afterEach(() => {
   useSession.getState().reset();
   useEditor.getState().reset();
   localStorage.removeItem("kumbu.propertiesOpen");
+  localStorage.removeItem("kumbu.propertiesHidden");
+  resetPropertiesHidden();
 });
 
 const ZAHNARZT = "/Work/Zahnarzt.md";
@@ -29,6 +32,28 @@ const box = () => document.querySelector("dl[aria-label=Properties]");
 const toggle = () => screen.findByRole("button", { name: /^Properties ·/ });
 
 describe("the properties box", () => {
+  it("hides in Read mode from the note menu, for every note on this device, and shows again (W15)", async () => {
+    noteWithEntry(ZAHNARZT, noteEntry(null), {}, "owner", ["---", "owner: Alice", "status: draft", "---", "# Zahnarzt", ""].join("\n"));
+    renderApp(`/notes${ZAHNARZT}`);
+    await waitFor(() => expect(box()).not.toBeNull());
+    await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Hide properties" }));
+    expect(box()).toBeNull();
+    expect(localStorage.getItem("kumbu.propertiesHidden")).toBe("hidden");
+    await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Show properties" }));
+    expect(box()).not.toBeNull();
+    expect(localStorage.getItem("kumbu.propertiesHidden")).toBeNull();
+  });
+
+  it("shows a box someone else changed, tinted, though hidden (W15)", () => {
+    render(<Properties yaml="owner: Alice" changed="Claude" hidden />);
+    expect(box()).toHaveAttribute("data-changed");
+    cleanup();
+    render(<Properties yaml="owner: Alice" changed={null} hidden />);
+    expect(box()).toBeNull();
+  });
+
   it("a calendar note's properties fold to Properties · N, and a tap opens them", async () => {
     noteWithEntry(ZAHNARZT, dated, {}, "owner", calendarNote);
     renderApp(`/notes${ZAHNARZT}`);

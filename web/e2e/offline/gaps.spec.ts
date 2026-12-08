@@ -124,6 +124,7 @@ import { endHidden, hideDiscreet, limitWindow, reserve, reservePassword, revealD
 import { quietNetwork, reconnectSlowly } from "../support/network";
 import { shareWithBob, unshare } from "../support/share";
 import { expect, shot, shotsDir070, test } from "../support/test";
+import { fillSource } from "../support/source";
 
 // Failure screenshots may show the sign-in form with the password typed; the one screenshot is taken explicitly.
 test.use({ screenshot: "off", shotsDir: shotsDir070 });
@@ -582,7 +583,7 @@ const source = (page: Page) => page.getByRole("textbox", { name: "Markdown sourc
 async function write(page: Page, text: string) {
   await page.getByRole("button", { name: "Write" }).click();
   await expect(source(page)).toBeVisible();
-  await source(page).fill(text);
+  await fillSource(source(page), text);
   await page.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);
 }
@@ -810,7 +811,7 @@ test("gaps #13: an upload cut off after its first change goes on once back, and 
   await page.getByRole("button", { name: "New", exact: true }).click();
   await page.getByRole("menuitem", { name: "New note" }).click();
   await expect(source(page)).toBeVisible();
-  await source(page).fill("# Made offline\n\nNew here.\n");
+  await fillSource(source(page), "# Made offline\n\nNew here.\n");
   await page.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);
   const created = decodeURIComponent(new URL(page.url()).pathname.replace(/^\/notes/, ""));
@@ -929,7 +930,7 @@ test("gaps #16: two vaults that swap names while the device is offline keep thei
       }
       await expect(source(page)).toBeVisible({ timeout: 3_000 });
     }).toPass({ timeout: 20_000 });
-    await source(page).fill("# Made offline\n\nWritten in Work.\n");
+    await fillSource(source(page), "# Made offline\n\nWritten in Work.\n");
     await page.getByRole("button", { name: "Done" }).click();
     await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);
     const created = decodeURIComponent(new URL(page.url()).pathname.replace(/^\/notes/, ""));
@@ -1047,7 +1048,7 @@ test("gaps #17: a note named from its heading online leaves no ghost offline, Do
     }
     await expect(source(page)).toBeVisible({ timeout: 3_000 });
   }).toPass({ timeout: 20_000 });
-  await source(page).fill("# Offline new\n\nWritten offline.\n");
+  await fillSource(source(page), "# Offline new\n\nWritten offline.\n");
   await page.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);
   const created = decodeURIComponent(new URL(page.url()).pathname.replace(/^\/notes/, ""));

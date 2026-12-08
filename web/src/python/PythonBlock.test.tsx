@@ -61,6 +61,9 @@ vi.mock("./session", async (actual) => ({
 const { default: PythonBlock } = await import("./PythonBlock");
 const { MEMORY, MISMATCH } = await import("./session");
 const { useAnnouncer } = await import("./PythonBar");
+const { tracebackTail } = await import("./PythonBlock");
+const { codeHash } = await import("./provenance");
+const { closeHandoff, useHandoffDialog } = await import("../handoff/store");
 
 /** Sends `m` to the current run, as the Worker would. */
 const emit = (m: Exclude<FromWorker, { call: string }>) =>
@@ -479,7 +482,7 @@ describe("a python block in Read mode", () => {
     emit({ kind: "done", ms: 3 });
     await end("done");
     await user.click(screen.getByRole("button", { name: "Keep output" }));
-    expect(onKeep).toHaveBeenCalledWith([{ kind: "text", stream: "value", text: "1234.5" }], expect.any(Date));
+    expect(onKeep).toHaveBeenCalledWith([{ kind: "text", stream: "value", text: "1234.5" }], expect.any(Date), expect.objectContaining({ read: [] }));
     cleanup();
     show({ canWrite: false });
     await user.click(run());
@@ -566,5 +569,131 @@ describe("Keep output's answer", () => {
     await user.click(screen.getByRole("button", { name: "Keep output" }));
     await waitFor(() => expect(screen.getAllByText("Couldn't keep the output. Try again.")).toHaveLength(2));
     expect(screen.getByRole("button", { name: "Keep output" })).not.toHaveAttribute("aria-disabled", "true");
+  });
+});
+
+describe("what made a run (kept output and runs spec §2)", () => {
+  it("Keep output hands on the hash of the code that ran, the stack and what the run read", async () => {
+    const user = userEvent.setup();
+    const onKeep = vi.fn();
+    show({ onKeep, code: "x = 1" });
+    await user.click(run());
+    emit({ kind: "loaded" });
+    emit({ kind: "value", text: "1" });
+    act(() => fake.runs[0]!.on({ kind: "sources", sources: [{ kind: "read", path: "/Work/runs.csv", version: "v1" }] }));
+    emit({ kind: "done", ms: 3 });
+    await end("done");
+    await user.click(screen.getByRole("button", { name: "Keep output" }));
+    expect(onKeep).toHaveBeenCalledWith([{ kind: "text", stream: "value", text: "1" }], expect.any(Date), {
+      code: codeHash("x = 1"),
+      with: __PYODIDE_STACK__,
+      read: [{ kind: "read", path: "/Work/runs.csv", version: "v1" }],
+    });
+    expect(__PYODIDE_STACK__.map(([name]) => name).slice(0, 2)).toEqual(["Python", "Pyodide"]);
+  });
+});
+
+describe("an output-only block (ADR 0106)", () => {
+  it("says so on its fold line, and leaves its code out of print", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(["session"], { pythonEnabled: true });
+    render(
+      <QueryClientProvider client={client}>
+        <PythonBlock code="x = 1" notePath="/Work/Budget.md" number={1} end={42} canWrite outputOnly />
+      </QueryClientProvider>,
+    );
+    const fold = screen.getByRole("button", { name: /Code/ });
+    expect(fold).toHaveTextContent("Code1 line· output only");
+    expect(fold).toHaveClass("print:hidden");
+    expect(document.querySelector("pre")).toHaveClass("print:hidden");
+  });
+});
+
+describe("Hand a failed block to the agent (kept output and runs spec §6)", () => {
+  it("offers the hand-off with the block and the traceback's end, after a failure only", async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(run());
+    emit({ kind: "loaded" });
+    emit({ kind: "value", text: "ok" });
+    emit({ kind: "done", ms: 3 });
+    await end("done");
+    expect(screen.queryByRole("button", { name: "Hand to agent…" })).not.toBeInTheDocument();
+    await user.click(run());
+    const lines = Array.from({ length: 12 }, (_, i) => `line ${i + 1}`).join("\n");
+    emit({ kind: "error", traceback: `Traceback (most recent call last):\n${lines}\nZeroDivisionError: division by zero\n` });
+    emit({ kind: "done", ms: 3 });
+    await end("failed");
+    await user.click(screen.getByRole("button", { name: "Hand to agent…" }));
+    const { path, suggestion } = useHandoffDialog.getState();
+    expect(path).toBe("/Work/Budget.md");
+    expect(suggestion).toContain("Python block 1 fails.");
+    expect(suggestion).toContain("```\nline 6\nline 7");
+    expect(suggestion).toContain("line 12\nZeroDivisionError: division by zero\n```");
+    expect(suggestion).not.toContain("line 5\n");
+    act(() => closeHandoff());
+  });
+
+  it("not without write rights", async () => {
+    const user = userEvent.setup();
+    show({ canWrite: false });
+    await user.click(run());
+    emit({ kind: "loaded" });
+    emit({ kind: "error", traceback: "ZeroDivisionError: x" });
+    await end("failed");
+    expect(screen.queryByRole("button", { name: "Hand to agent…" })).not.toBeInTheDocument();
+  });
+
+  it("cuts long lines of the traceback", () => {
+    expect(tracebackTail(`a\n${"x".repeat(250)}`)).toBe(`a\n${"x".repeat(200)}…`);
+  });
+});
+
+describe("keys in Read mode (kept output and runs spec §7)", () => {
+  function two() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(["session"], { pythonEnabled: true });
+    return render(
+      <QueryClientProvider client={client}>
+        <div data-note-view>
+          <PythonBlock code="a = 1" notePath="/Work/Budget.md" number={1} end={10} canWrite />
+          <PythonBlock code="b = 2" notePath="/Work/Budget.md" number={2} end={20} canWrite />
+        </div>
+      </QueryClientProvider>,
+    );
+  }
+  const block = (n: number) => within(screen.getByRole("region", { name: `Python block ${n}` }));
+
+  it("Shift+Enter runs the block and moves to the next block's Run", async () => {
+    const user = userEvent.setup();
+    two();
+    block(1).getByRole("button", { name: /Code/ }).focus();
+    await user.keyboard("{Shift>}{Enter}{/Shift}");
+    expect(fake.runs.map((r) => r.code)).toEqual(["a = 1"]);
+    expect(block(2).getByRole("button", { name: "Run" })).toHaveFocus();
+  });
+
+  it("Ctrl+Enter runs it in place, and neither runs a block that is running", async () => {
+    const user = userEvent.setup();
+    two();
+    const fold = block(2).getByRole("button", { name: /Code/ });
+    fold.focus();
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    expect(fake.runs.map((r) => r.code)).toEqual(["b = 2"]);
+    expect(fold).toHaveFocus();
+    // The fold line didn't toggle: the key was the block's.
+    expect(fold).toHaveAttribute("aria-expanded", "false");
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    expect(fake.runs).toHaveLength(1);
+  });
+
+  it("a plain Enter is the focused button's", async () => {
+    const user = userEvent.setup();
+    two();
+    const fold = block(1).getByRole("button", { name: /Code/ });
+    fold.focus();
+    await user.keyboard("{Enter}");
+    expect(fold).toHaveAttribute("aria-expanded", "true");
+    expect(fake.runs).toHaveLength(0);
   });
 });

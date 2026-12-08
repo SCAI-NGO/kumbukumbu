@@ -18,6 +18,7 @@ import {
   seedExample,
   test,
 } from "./helpers";
+import { expectSource } from "../support/source";
 
 test.afterEach(async ({ aliceApi, folder }) => {
   await cleanFolder(aliceApi, folder);
@@ -137,7 +138,7 @@ test("mermaid #10: Write mode shows the block id and the source @blockrefs", asy
   await page.getByRole("button", { name: "Write" }).click();
   const source = page.getByRole("textbox", { name: "Markdown source", exact: true });
   await expect(source).toBeVisible();
-  await expect(source).toHaveValue(stored);
+  await expectSource(source, stored);
   expect(stored).toContain("The pump needs a new controller. ^controller\n");
   expect(stored).toContain("```mermaid\nflowchart LR\n  Sensor --> Controller --> Pump\n```\n");
   await page.getByRole("button", { name: "Done" }).click();

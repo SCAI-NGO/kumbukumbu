@@ -1,7 +1,7 @@
 # 0085. Write mode may run on CodeMirror, on trial beside the textarea
 
 - **Date:** 2026-12-07
-- **Status:** Proposed
+- **Status:** Superseded by [0118](0118-write-mode-runs-on-codemirror-only.md)
 - **Decided by:** the maintainer (a trial setting instead of a throwaway spike, to test it on staging); Claude on the shape
 - **Spec:** effort report of 2026-12-06 (CodeMirror 6 migration); [block editor overlays](../superpowers/specs/2026-11-29-block-editor-overlays-design.md) §2
 

@@ -4,6 +4,7 @@ import type { Locator, Page, TestInfo } from "@playwright/test";
 import { cleanFolder, dismissInstallHint, notePage } from "../calendar/helpers";
 import { endHidden, revealDiscreet } from "../support/session";
 import { expect, onPhone, test } from "../support/test";
+import { expectSource, fillSource, sourceText } from "../support/source";
 
 /** Opens a note by its address and waits until it is shown. */
 async function openNote(page: Page, path: string) {
@@ -99,7 +100,7 @@ test("fixes §2.6: Ctrl+S in Write mode saves and goes back to Read mode @smoke"
   await page.getByRole("button", { name: "Write" }).click();
   const source = page.getByRole("textbox", { name: "Markdown source", exact: true });
   await expect(source).toBeVisible();
-  await source.fill(`${await source.inputValue()}\nLighthouse.\n`);
+  await fillSource(source, `${await sourceText(source)}\nLighthouse.\n`);
   // Whether the key reached the page's default (the browser's Save page) is read after every handler had its turn.
   await page.evaluate(() => {
     const seen = window as unknown as { __saveKey?: boolean };
@@ -127,10 +128,10 @@ test("fixes §2.6: Ctrl+S on a save that meets a change elsewhere stays in Write
   await expect(source).toBeVisible();
   // Changed elsewhere while this tab writes.
   await aliceApi.putNote(path, "# Note\n\nWritten elsewhere.\n");
-  await source.fill(`${await source.inputValue()}\nLighthouse.\n`);
+  await fillSource(source, `${await sourceText(source)}\nLighthouse.\n`);
   await page.keyboard.press("ControlOrMeta+s");
 
   await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
-  await expect(source).toHaveValue(/Lighthouse\./);
+  await expectSource(source, /Lighthouse\./);
   expect((await aliceApi.getNote(path)).content, "nothing written over the other change").toBe("# Note\n\nWritten elsewhere.\n");
 });

@@ -44,14 +44,15 @@ import EmojiPicker, { type Anchor } from "../emoji/EmojiPicker";
 import { i18n } from "../i18n/i18n";
 import { isMac } from "../palette/usePaletteShortcut";
 import { isKey } from "../shortcuts/keys";
+import SpellingTools, { type Spelling } from "./spelling/SpellingTools";
 import type { BlockKind } from "./blocks/BlockOverlay";
 import { calloutIcon, calloutName } from "./calloutIcons";
 import { caretOf } from "./caretOf";
 import { calloutTypes } from "./callouts";
 import { addFrontmatter, clearFormatting, formatState, setHeading, toggleBlock, toggleCallout, toggleCodeBlock, toggleInline, toggleLink, type Block, type Inline } from "./format";
-import { apply, type Edit } from "./textEdit";
+import type { Edit } from "./textEdit";
 import { fold, shownIn, type Group } from "./toolbarGroups";
-import { isView, type SourceArea } from "./sourceArea";
+import type { SourceArea } from "./sourceArea";
 
 /**
  * A shortcut: Ctrl (⌘ on a Mac), with Shift or Alt (⌥) or neither, and the key: a letter by the letter typed, any other
@@ -173,7 +174,6 @@ const Kbd = ({ keys }: { keys: Keys }) => <kbd className="font-sans text-xs text
  */
 export default function EditorToolbar({
   textarea,
-  onChange,
   onAttach,
   focus,
   onRead,
@@ -182,9 +182,9 @@ export default function EditorToolbar({
   onBlock,
   onTableFromWeb = null,
   dictation = null,
+  spelling,
 }: {
   textarea: RefObject<SourceArea | null>;
-  onChange(value: string): void;
   /** Picks files to upload beside the note and puts their embeds at the caret; null where nothing may be uploaded. */
   onAttach: (() => void) | null;
   focus: { on: boolean; toggle(): void };
@@ -199,6 +199,8 @@ export default function EditorToolbar({
   onTableFromWeb?: (() => void) | null;
   /** Dictation, whether it runs and starting or stopping it; null where voice isn't offered (voice spec, decision 7). */
   dictation?: { on: boolean; toggle(): void } | null;
+  /** Spell checking's switch and the note's languages (ADR 0119). */
+  spelling?: Spelling;
 }) {
   const { t } = useTranslation();
   // The state at the caret is read on every render: a caret move, a selection or a change renders again.
@@ -238,18 +240,13 @@ export default function EditorToolbar({
   const change = (f: Change) => {
     const a = textarea.current;
     if (!a) return;
-    apply(a, f(a.value, a.selectionStart, a.selectionEnd), onChange);
+    a.edit(f(a.value, a.selectionStart, a.selectionEnd));
     refresh();
   };
   const history = (command: "undo" | "redo") => {
     const a = textarea.current;
     if (!a) return;
-    if (isView(a)) a[command]();
-    else {
-      if (document.activeElement !== a) a.focus({ preventScroll: true });
-      // As Ctrl+Z does: the browser's own undo stack, which the toolbar's edits go into by `insertText`.
-      document.execCommand(command);
-    }
+    a[command]();
     refresh();
   };
 
@@ -455,6 +452,7 @@ export default function EditorToolbar({
             className={dictation.on ? "animate-pulse motion-reduce:animate-none" : ""}
           />
         )}
+        {spelling && <SpellingTools spelling={spelling} />}
         <ToolButton name={t("note.format.switchToRead")} keys={readKeys} icon={BookOpen} onClick={onRead} />
         <ToolButton name={focus.on ? t("note.format.leaveFocus") : t("note.format.focus")} keys={focusKeys} icon={focus.on ? Minimize2 : Maximize2} active={focus.on} onClick={focus.toggle} />
       </div>

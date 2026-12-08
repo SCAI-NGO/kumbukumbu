@@ -23,6 +23,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { encodePath } from "../support/api";
 import { expect, onPhone, shot, test } from "../support/test";
+import { expectSource } from "../support/source";
 
 const noteUrl = (path: string) => `/notes/${encodePath(path)}`;
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -191,7 +192,7 @@ test("windows #4: an unsaved draft in Write mode survives a window @windows", as
   await expect(win(page, "Settings")).toHaveCount(0);
 
   await expect(page).toHaveURL(at(path));
-  await expect(source).toHaveValue(draft);
+  await expectSource(source, draft);
   await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
   await page.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);

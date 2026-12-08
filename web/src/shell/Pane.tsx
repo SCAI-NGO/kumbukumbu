@@ -13,7 +13,7 @@ import { useKeptWritable, useNotKeptHere } from "../offline/writing";
 import { previewSide, useEditor, type Side } from "../state/editor";
 import { startWrite } from "./ModeToggle";
 import NoteBar from "./NoteBar";
-import { runAll, useRunAll } from "../python/runAll";
+import { runAll, runOutOfDate, useRunAll } from "../python/runAll";
 import VariablesPanel, { toggleVariables, useVariablesOpen } from "../python/VariablesPanel";
 import { PaneSide, useOpenNote } from "./openInPane";
 import { useVoiceReady } from "../voice/api";
@@ -154,6 +154,7 @@ export default function Pane({
           renameNeedsConnection={offline}
           query={query || null}
           runAll={python.blocks > 0 ? { going: python.going, run: () => void runAll(path) } : null}
+          runStale={python.stale > 0 ? { going: python.going, run: () => void runOutOfDate(path) } : null}
           readAloud={readAloud}
           handoff={changes && !preview && handoffable(path) ? { state: handoff, open: () => openHandoff(path) } : null}
           variables={python.blocks > 0 ? { open: variables, toggle: () => toggleVariables(path) } : null}

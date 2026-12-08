@@ -210,6 +210,12 @@ export default {
     notes: "Notizen zum Verlinken",
     headings: "Überschriften zum Verlinken",
     blocks: "Blöcke zum Verlinken",
+    dates: "Daten zum Verlinken",
+  },
+  dateShortcuts: {
+    today: "Heute, {{date}}",
+    tomorrow: "Morgen, {{date}}",
+    yesterday: "Gestern, {{date}}",
   },
   markdownToolbar: {
     wikiLink: "Wiki-Link",
@@ -339,6 +345,13 @@ export default {
     links: "Links",
     outline: "Gliederung",
   },
+  spelling: {
+    check: "Rechtschreibprüfung",
+    detected: "Erkannt: {{languages}}",
+    set: "Sprachen: {{languages}}",
+    menu: "Sprachen dieser Notiz",
+    detect: "Unter meinen Sprachen erkennen",
+  },
   similar: {
     title: "Ähnliche Notizen",
     off: "Ähnliche Notizen brauchen die semantische Suche, die für diesen Vault ausgeschaltet ist.",
@@ -419,5 +432,36 @@ export default {
   inlineImage: {
     loading: "Wird geladen …",
     broken: "Dieses Bild kann nicht angezeigt werden. Öffne es, um es noch einmal zu versuchen.",
+  },
+  code: {
+    copy: "Code kopieren",
+  },
+  otherTools: {
+    dataview: "Für Obsidians Dataview-Plugin geschrieben",
+    dataviewjs: "Für Obsidians Dataview-Plugin geschrieben (JavaScript)",
+    tasks: "Für Obsidians Tasks-Plugin geschrieben",
+    notRun: "Kumbu² führt es nicht aus; die Quelle steht unten.",
+    queries: "Auch die Abfragen von Kumbu² listen Notizen nach ihren Eigenschaften: ein base-Block oder eine Abfrage-Notiz.",
+    source: "Quelle",
+    templater: "Ein Templater-Befehl für Obsidian: wird hier nicht ausgeführt",
+    excalidraw: "Mit Obsidians Excalidraw-Plugin gezeichnet: Kumbu² zeigt den Text, nicht die Zeichnung.",
+  },
+  words: {
+    label: "Wortanzahl",
+    words_one: "{{n}} Wort",
+    words_other: "{{n}} Wörter",
+    characters_one: "{{n}} Zeichen",
+    characters_other: "{{n}} Zeichen",
+    minutes_one: "{{n}} Min. Lesezeit",
+    minutes_other: "{{n}} Min. Lesezeit",
+    goal: "{{n}} von {{goal}} Wörtern",
+    reached: "Ziel erreicht",
+    selected_one: "{{n}} Wort markiert",
+    selected_other: "{{n}} Wörter markiert",
+  },
+  fold: {
+    fold: "Abschnitt „{{name}}“ einklappen",
+    unfold: "Abschnitt „{{name}}“ aufklappen",
+    folded: "eingeklappt",
   },
 } satisfies Messages<typeof en>;

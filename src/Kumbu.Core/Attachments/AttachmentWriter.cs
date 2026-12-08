@@ -70,6 +70,7 @@ public sealed class AttachmentWriter(INoteStore notes, IAttachmentStore store, T
         if (AttachmentFormat.Problem(path, bytes.Span, skillsVault) is { } problem) return Fail(ShellErrorKind.Invalid, $"{ToolOf(path)}: {problem}");
         if (IsDeclaredTypes(path) && Queries.PropertyTypes.Problem(bytes.Span) is { } types)
             return Fail(ShellErrorKind.Invalid, $"{ToolOf(path)}: {Shown(path)} {types} (query properties set declares a type)");
+        if (HomeNote.Is(path) && HomeNote.Problem(bytes.Span) is { } home) return Fail(ShellErrorKind.Invalid, $"{ToolOf(path)}: {Shown(path)} {home}");
 
         var image = format == AttachmentFormat.Svg ? SvgImage.Size(bytes.Span) : format.Kind == AttachmentKind.Image ? dimensions : null;
         return await CommitAsync(path, VersionToken.Of(bytes.Span), version, () => StateAsync(path, format, bytes, image, ct), ct);
@@ -102,6 +103,7 @@ public sealed class AttachmentWriter(INoteStore notes, IAttachmentStore store, T
         var (path, format, skillsVault, refusal) = await PlaceAsync(pathText, ct);
         if (refusal is not null) return refusal;
         if (IsDeclaredTypes(path)) return Fail(ShellErrorKind.Invalid, $"{ToolOf(path)}: {Shown(path)} {Queries.PropertyTypes.TooLarge}");
+        if (HomeNote.Is(path)) return Fail(ShellErrorKind.Invalid, $"{ToolOf(path)}: {Shown(path)} {HomeNote.TooLarge}");
         if (format is null) return Fail(ShellErrorKind.Invalid, $"{ToolOf(path)}: {AttachmentFormat.Problem(path, head.Span, skillsVault)}");
         if (AttachmentFormat.LargeProblem(path, head.Span, skillsVault) is { } problem) return Fail(ShellErrorKind.Invalid, $"{ToolOf(path)}: {problem}");
 
@@ -121,6 +123,7 @@ public sealed class AttachmentWriter(INoteStore notes, IAttachmentStore store, T
         var (path, format, skillsVault, refusal) = await PlaceAsync(pathText, ct);
         if (refusal is not null) return refusal;
         if (IsDeclaredTypes(path)) return Fail(ShellErrorKind.Invalid, $"{ToolOf(path)}: {Shown(path)} {Queries.PropertyTypes.TooLarge}");
+        if (HomeNote.Is(path)) return Fail(ShellErrorKind.Invalid, $"{ToolOf(path)}: {Shown(path)} {HomeNote.TooLarge}");
         if (format is null) return Fail(ShellErrorKind.Invalid, $"{ToolOf(path)}: {AttachmentFormat.Problem(path, head.Span, skillsVault)}");
         if (AttachmentFormat.LargeProblem(path, head.Span, skillsVault) is { } problem) return Fail(ShellErrorKind.Invalid, $"{ToolOf(path)}: {problem}");
         return version is null && await store.GetAttachmentAsync(path, ct) is null ? await CheckNewAsync(path, ct) : null;
@@ -439,9 +442,10 @@ public sealed class AttachmentWriter(INoteStore notes, IAttachmentStore store, T
     private async Task<WriteResult?> CheckNewAsync(VaultPath path, CancellationToken ct)
     {
         if (path.Segments.Count < 2) return Fail(ShellErrorKind.Invalid, $"{ToolOf(path)}: {Shown(path)}: attachments live inside a vault, e.g. /Work/shot.png");
-        // The vault's .obsidian/types.json is the one hidden file Kumbu² creates: the property types its queries read
-        // (query properties set), which those who may maintain the vault declare (StructuralFiles), as Obsidian writes it.
-        if (!IsDeclaredTypes(path) && NoteNames.NameProblem(path) is { } problem) return Fail(ShellErrorKind.Invalid, $"{ToolOf(path)}: {Shown(path)}: {problem}");
+        // The hidden files Kumbu² creates are the vault's settings as Obsidian writes them, which those who may maintain
+        // the vault set (StructuralFiles): .obsidian/types.json, the property types its queries read (query properties
+        // set), and the Homepage plugin's data.json, its home note (ADR 0120).
+        if (!IsDeclaredTypes(path) && !HomeNote.Is(path) && NoteNames.NameProblem(path) is { } problem) return Fail(ShellErrorKind.Invalid, $"{ToolOf(path)}: {Shown(path)}: {problem}");
 
         if (!(await notes.ListVaultsAsync(ct)).Contains(path.Segments[0]))
         {

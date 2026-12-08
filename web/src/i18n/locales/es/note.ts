@@ -212,6 +212,12 @@ export default {
     notes: "Notas que enlazar",
     headings: "Encabezados que enlazar",
     blocks: "Bloques que enlazar",
+    dates: "Fechas que enlazar",
+  },
+  dateShortcuts: {
+    today: "Hoy, {{date}}",
+    tomorrow: "Mañana, {{date}}",
+    yesterday: "Ayer, {{date}}",
   },
   markdownToolbar: {
     wikiLink: "Enlace wiki",
@@ -344,6 +350,13 @@ export default {
     links: "Enlaces",
     outline: "Esquema",
   },
+  spelling: {
+    check: "Revisión ortográfica",
+    detected: "Detectado: {{languages}}",
+    set: "Idiomas: {{languages}}",
+    menu: "Idiomas de esta nota",
+    detect: "Detectar entre mis idiomas",
+  },
   similar: {
     title: "Notas similares",
     off: "Las notas similares necesitan la búsqueda semántica, que está desactivada en esta bóveda.",
@@ -425,5 +438,40 @@ export default {
   inlineImage: {
     loading: "Cargando…",
     broken: "Esta imagen no se puede mostrar. Ábrela para volver a intentarlo.",
+  },
+  code: {
+    copy: "Copiar código",
+  },
+  otherTools: {
+    dataview: "Escrito para el plugin Dataview de Obsidian",
+    dataviewjs: "Escrito para el plugin Dataview de Obsidian (JavaScript)",
+    tasks: "Escrito para el plugin Tasks de Obsidian",
+    notRun: "Kumbu² no lo ejecuta; su código fuente está abajo.",
+    queries: "Las consultas de Kumbu² también listan notas por sus propiedades: un bloque base o una nota de consulta.",
+    source: "Código fuente",
+    templater: "Un comando de Templater, para Obsidian: aquí no se ejecuta",
+    excalidraw: "Dibujado con el plugin Excalidraw de Obsidian: Kumbu² muestra su texto, no el dibujo.",
+  },
+  words: {
+    label: "Recuento de palabras",
+    words_one: "{{n}} palabra",
+    words_many: "{{n}} palabras",
+    words_other: "{{n}} palabras",
+    characters_one: "{{n}} carácter",
+    characters_many: "{{n}} caracteres",
+    characters_other: "{{n}} caracteres",
+    minutes_one: "{{n}} min de lectura",
+    minutes_many: "{{n}} min de lectura",
+    minutes_other: "{{n}} min de lectura",
+    goal: "{{n}} de {{goal}} palabras",
+    reached: "objetivo alcanzado",
+    selected_one: "{{n}} palabra seleccionada",
+    selected_many: "{{n}} palabras seleccionadas",
+    selected_other: "{{n}} palabras seleccionadas",
+  },
+  fold: {
+    fold: "Plegar la sección «{{name}}»",
+    unfold: "Desplegar la sección «{{name}}»",
+    folded: "plegada",
   },
 } satisfies Messages<typeof en>;

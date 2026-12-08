@@ -6,8 +6,9 @@ import { useVisualViewport } from "../hooks/useVisualViewport";
 import { isMac } from "../palette/usePaletteShortcut";
 import type { BlockKind } from "./blocks/BlockOverlay";
 import { setHeading, toggleBlock, toggleInline, toggleLink } from "./format";
-import { apply, type Edit } from "./textEdit";
+import type { Edit } from "./textEdit";
 import type { SourceArea } from "./sourceArea";
+import SpellingTools, { type Spelling } from "./spelling/SpellingTools";
 
 /** `name` is the key of the button's name. */
 type Tool = { label: string; name: string; edit(value: string, start: number, end: number): Edit };
@@ -39,7 +40,6 @@ const blockButtons = [
  */
 export default function MarkdownToolbar({
   textarea,
-  onChange,
   tools: withTools = true,
   onDone,
   onTemplates,
@@ -47,9 +47,9 @@ export default function MarkdownToolbar({
   here,
   onBlock,
   dictation = null,
+  spelling,
 }: {
   textarea: RefObject<SourceArea | null>;
-  onChange(value: string): void;
   tools?: boolean;
   onDone(): void;
   onTemplates(): void;
@@ -60,13 +60,15 @@ export default function MarkdownToolbar({
   onBlock(kind: BlockKind): void;
   /** Dictation, with the tools: on a desktop the editor toolbar has it; null where voice isn't offered. */
   dictation?: { on: boolean; toggle(): void } | null;
+  /** Spell checking's switch and the note's languages (ADR 0119), on the phone's bar; the editor toolbar has them on a desktop. */
+  spelling?: Spelling;
 }) {
   const { t } = useTranslation();
   const keyboard = useVisualViewport();
   const run = (tool: Tool) => {
     const area = textarea.current;
     if (!area) return;
-    apply(area, tool.edit(area.value, area.selectionStart, area.selectionEnd), onChange);
+    area.edit(tool.edit(area.value, area.selectionStart, area.selectionEnd));
   };
 
   return (
@@ -152,6 +154,7 @@ export default function MarkdownToolbar({
         >
           <LayoutTemplate size={18} strokeWidth={1.8} aria-hidden />
         </button>
+        {withTools && spelling && <SpellingTools spelling={spelling} phone />}
       </div>
       <button
         type="button"

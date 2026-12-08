@@ -204,6 +204,12 @@ export default {
     notes: "Notes to link",
     headings: "Headings to link",
     blocks: "Blocks to link",
+    dates: "Dates to link",
+  },
+  dateShortcuts: {
+    today: "Today, {{date}}",
+    tomorrow: "Tomorrow, {{date}}",
+    yesterday: "Yesterday, {{date}}",
   },
   markdownToolbar: {
     wikiLink: "Wiki link",
@@ -332,6 +338,13 @@ export default {
     links: "Links",
     outline: "Outline",
   },
+  spelling: {
+    check: "Spell check",
+    detected: "Detected: {{languages}}",
+    set: "Languages: {{languages}}",
+    menu: "Languages of this note",
+    detect: "Detect among my languages",
+  },
   similar: {
     title: "Similar notes",
     off: "Similar notes need semantic search, which is off for this vault.",
@@ -412,5 +425,36 @@ export default {
   inlineImage: {
     loading: "Loading …",
     broken: "This image can't be shown. Open it to try again.",
+  },
+  code: {
+    copy: "Copy code",
+  },
+  otherTools: {
+    dataview: "Written for Obsidian’s Dataview plugin",
+    dataviewjs: "Written for Obsidian’s Dataview plugin (JavaScript)",
+    tasks: "Written for Obsidian’s Tasks plugin",
+    notRun: "Kumbu² doesn’t run it; its source is below.",
+    queries: "Kumbu²’s queries list notes by their properties too: a base block or a query note.",
+    source: "Source",
+    templater: "A Templater command, for Obsidian: not run here",
+    excalidraw: "Drawn with Obsidian’s Excalidraw plugin: Kumbu² shows its text, not the drawing.",
+  },
+  words: {
+    label: "Word count",
+    words_one: "{{n}} word",
+    words_other: "{{n}} words",
+    characters_one: "{{n}} character",
+    characters_other: "{{n}} characters",
+    minutes_one: "{{n}} min read",
+    minutes_other: "{{n}} min read",
+    goal: "{{n}} of {{goal}} words",
+    reached: "goal reached",
+    selected_one: "{{n}} word selected",
+    selected_other: "{{n}} words selected",
+  },
+  fold: {
+    fold: "Fold section ‘{{name}}’",
+    unfold: "Unfold section ‘{{name}}’",
+    folded: "folded",
   },
 } as const;

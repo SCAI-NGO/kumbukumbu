@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Answer, CUT } from "./protocol";
+import type { Source } from "./provenance";
 import { LEFT_OUT, MEMORY, MISMATCH, pngSize, pythonSession, readPyodideFiles, redraw, type RunMessage, sessionFor } from "./session";
 
 class FakeWorker {
@@ -30,7 +31,7 @@ class FakeWorker {
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 function setup(
-  answer: (call: unknown) => Promise<Answer> = async (c) => ({ id: (c as { id: number }).id, ok: "yes" }),
+  answer: (call: unknown, read?: (s: Source) => void) => Promise<Answer> = async (c) => ({ id: (c as { id: number }).id, ok: "yes" }),
   files = vi.fn(async (): Promise<Record<string, ArrayBuffer>> => ({ "pyodide.asm.wasm": new ArrayBuffer(4) })),
   redrawIt = vi.fn(async (png: ArrayBuffer): Promise<ArrayBuffer | null> => png),
 ) {
@@ -176,7 +177,7 @@ describe("a note's Python session", () => {
     workers[0].emit({ kind: "loaded" });
     const call = { id: 1, call: "table", args: { ref: 0 } };
     workers[0].emit(call);
-    expect(bridge.answer).toHaveBeenCalledWith(call);
+    expect(bridge.answer).toHaveBeenCalledWith(call, expect.any(Function));
     expect(seen).toEqual([{ kind: "started", loading: true }, { kind: "loaded" }]);
     release();
     await tick();
@@ -191,6 +192,46 @@ describe("a note's Python session", () => {
     await tick();
     expect(workers[0].posted.at(-1)).toEqual({ id: 2, ok: "late" });
     expect(workers[1].posted).toEqual([{ kind: "load", files: expect.anything() }]);
+  });
+
+  it("hands the run what its calls read, each once, right before it is done (kept output and runs spec §2)", async () => {
+    const { session, workers } = setup(async (c, read) => {
+      const path = (c as { args: { path: string } }).args.path;
+      read?.({ kind: "read", path, version: "v1" });
+      return { id: (c as { id: number }).id, ok: "x" };
+    });
+    const seen: RunMessage[] = [];
+    const result = session.run("…", {}, (m) => seen.push(m));
+    await tick();
+    workers[0].emit({ kind: "loaded" });
+    workers[0].emit({ id: 1, call: "file", args: { path: "/W/a.csv" } });
+    workers[0].emit({ id: 2, call: "file", args: { path: "/W/b.csv" } });
+    workers[0].emit({ id: 3, call: "file", args: { path: "/W/a.csv" } });
+    await tick();
+    workers[0].emit({ kind: "done", ms: 3 });
+    await result;
+    expect(seen.slice(-2)).toEqual([
+      {
+        kind: "sources",
+        sources: [
+          { kind: "read", path: "/W/a.csv", version: "v1" },
+          { kind: "read", path: "/W/b.csv", version: "v1" },
+        ],
+      },
+      { kind: "done", ms: 3 },
+    ]);
+  });
+
+  it("a Worker can't send sources of its own", async () => {
+    const { session, workers } = setup();
+    const seen: RunMessage[] = [];
+    const result = session.run("1", {}, (m) => seen.push(m));
+    await tick();
+    workers[0].emit({ kind: "loaded" });
+    workers[0].emit({ kind: "sources", sources: [{ kind: "read", path: "/W/fake.md", version: "v" }] });
+    workers[0].emit({ kind: "done", ms: 1 });
+    await result;
+    expect(seen.map((m) => ("kind" in m ? m.kind : "call"))).toEqual(["started", "loaded", "done"]);
   });
 
   it("a message out of shape is dropped", async () => {

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
 import { fakeApi, json, renderApp, user } from "../test/app";
+import { source as sourceOf, typeInto } from "../test/source";
 
 const note = (path: string) => ({ name: path.split("/").at(-1)!, path, size: 10 });
 
@@ -82,7 +83,8 @@ beforeEach(() => {
       return false;
     },
     media: query,
-    addEventListener: (_: string, l: () => void) => listeners.add(l),
+    // The width's queries only: CodeMirror listens for print, which a resize doesn't change.
+    addEventListener: (_: string, l: () => void) => void (query.includes("width") && listeners.add(l)),
     removeEventListener: (_: string, l: () => void) => listeners.delete(l),
   }));
 });
@@ -326,7 +328,7 @@ describe("Split view", () => {
     await act(() => router.navigate("/notes/Work/a.md?beside=Work/b.md"));
     await u.click(within(within(pane("right")).getByRole("group", { name: "This note" })).getByText("b"));
     await u.click(screen.getByRole("button", { name: "Write" }));
-    await u.type(await within(pane("right")).findByRole("textbox", { name: "Markdown source" }), " more");
+    await typeInto(u, " more", {}, sourceOf(await within(pane("right")).findByRole("textbox", { name: "Markdown source" })));
     await u.click(within(pane("right")).getByRole("button", { name: "Close this pane" }));
     await waitFor(() => expect(at(router)).toBe("/notes/Work/a.md"));
     expect(puts.at(-1)).toEqual({ path: "/Work/b.md", content: "# Note b\n\nSee [[next b]].\n more" });
@@ -345,12 +347,12 @@ describe("Split view", () => {
     const { router, u } = await split("/notes/Work/a.md");
     await u.click(screen.getByRole("button", { name: "Split view" }));
     const source = await within(pane("left")).findByRole("textbox", { name: "Markdown source" });
-    await u.type(source, " typed");
+    await typeInto(u, " typed", {}, sourceOf(source));
     await u.click(within(within(pane("right")).getByRole("group", { name: "This note" })).getByText("a"));
     await u.click(await within(sidebar()).findByRole("button", { name: /^c/ }));
     await within(pane("right")).findByRole("heading", { name: "Note c" });
     expect(at(router)).toBe("/notes/Work/a.md?beside=Work/c.md");
-    expect(within(pane("left")).getByRole("textbox", { name: "Markdown source" })).toHaveValue("# Note a\n\nSee [[next a]].\n typed");
+    expect(sourceOf(within(pane("left")).getByRole("textbox", { name: "Markdown source" })).value).toBe("# Note a\n\nSee [[next a]].\n typed");
     expect(useEditor.getState().panes).toMatchObject({ left: { mode: "write" }, right: { path: "/Work/c.md", mode: "read" } });
   });
 });
@@ -415,14 +417,14 @@ describe("Swap panes", () => {
     });
     await u.click(screen.getByRole("button", { name: "Write" }));
     const source = await within(pane("left")).findByRole("textbox", { name: "Markdown source" });
-    await u.type(source, " kept");
-    (source as HTMLTextAreaElement).scrollTop = 240;
+    await typeInto(u, " kept", {}, sourceOf(source));
+    source.closest(".cm-scroller")!.scrollTop = 240;
     await u.click(swap());
     await waitFor(() => expect(at(router)).toBe("/notes/Work/b.md?beside=Work/a.md"));
     expect(puts.at(-1)).toEqual({ path: "/Work/a.md", content: "# Note a\n\nSee [[next a]].\n kept" });
     const moved = await within(pane("right")).findByRole("textbox", { name: "Markdown source" });
-    expect(moved).toHaveValue("# Note a\n\nSee [[next a]].\n kept");
-    expect(moved.scrollTop).toBe(240);
+    expect(sourceOf(moved).value).toBe("# Note a\n\nSee [[next a]].\n kept");
+    expect(moved.closest(".cm-scroller")!.scrollTop).toBe(240);
     expect(useEditor.getState()).toMatchObject({ focused: "right", panes: { left: { path: "/Work/b.md", mode: "read" }, right: { path: "/Work/a.md", mode: "write" } } });
     await waitFor(() => expect(moved).toHaveFocus());
   });
@@ -430,12 +432,12 @@ describe("Swap panes", () => {
   it("swaps nothing while the writing pane's save fails", async () => {
     const { router, u } = await split(undefined, { "PUT /api/notes/*": () => json(500, { title: "boom" }) });
     await u.click(screen.getByRole("button", { name: "Write" }));
-    await u.type(await within(pane("left")).findByRole("textbox", { name: "Markdown source" }), " lost?");
+    await typeInto(u, " lost?", {}, sourceOf(await within(pane("left")).findByRole("textbox", { name: "Markdown source" })));
     await u.click(swap());
     await new Promise((r) => setTimeout(r, 50));
     expect(at(router)).toBe("/notes/Work/a.md?beside=Work/b.md");
     expect(panes()).toEqual(["/Work/a.md", "/Work/b.md"]);
-    expect(within(pane("left")).getByRole("textbox", { name: "Markdown source" })).toHaveValue("# Note a\n\nSee [[next a]].\n lost?");
+    expect(sourceOf(within(pane("left")).getByRole("textbox", { name: "Markdown source" })).value).toBe("# Note a\n\nSee [[next a]].\n lost?");
   });
 });
 
@@ -444,7 +446,7 @@ describe("the writing pane's text", () => {
     const { router, u, puts } = await split();
     await u.click(within(within(pane("right")).getByRole("group", { name: "This note" })).getByText("b"));
     await u.click(screen.getByRole("button", { name: "Write" }));
-    await u.type(await within(pane("right")).findByRole("textbox", { name: "Markdown source" }), " kept");
+    await typeInto(u, " kept", {}, sourceOf(await within(pane("right")).findByRole("textbox", { name: "Markdown source" })));
     await u.click(await within(sidebar()).findByRole("button", { name: /^d/ }));
     await within(pane("right")).findByRole("heading", { name: "Note d" });
     expect(at(router)).toBe("/notes/Work/a.md?beside=Work/d.md");
@@ -454,7 +456,7 @@ describe("the writing pane's text", () => {
   it("is held in the writing pane, not the focused one, while a navigation waits for its save", async () => {
     const { router, u, puts } = await split();
     act(() => useEditor.getState().setPane("right", { path: "/Work/b.md", mode: "write" }));
-    await u.type(await within(pane("right")).findByRole("textbox", { name: "Markdown source" }), " held");
+    await typeInto(u, " held", {}, sourceOf(await within(pane("right")).findByRole("textbox", { name: "Markdown source" })));
     // The left pane focused, the right one's note changes by the URL (back, a link elsewhere).
     act(() => useEditor.getState().focus("left"));
     await act(() => router.navigate("/notes/Work/a.md?beside=Work/c.md"));
@@ -498,19 +500,19 @@ describe("the URL after a change to a pane's note", () => {
 });
 
 describe("the writing editor, unsaved text and all", () => {
-  const source = () => screen.getByRole("textbox", { name: "Markdown source" }) as HTMLTextAreaElement;
+  const source = () => screen.getByRole("textbox", { name: "Markdown source" });
   const typed = (name: string, text: string) => `# Note ${name}\n\nSee [[next ${name}]].\n${text}`;
 
   it("stays the same element when Split view starts while the left pane writes", async () => {
     const { router, u } = await split("/notes/Work/a.md");
     await u.click(screen.getByRole("button", { name: "Write" }));
     const before = await screen.findByRole("textbox", { name: "Markdown source" });
-    await u.type(before, " y");
+    await typeInto(u, " y", {}, sourceOf(before));
     await u.click(screen.getByRole("button", { name: "Split view" }));
     await waitFor(() => expect(at(router)).toBe("/notes/Work/a.md?beside=Work/a.md"));
     await within(pane("right")).findByRole("heading", { name: "Note a" });
     expect(within(pane("left")).getByRole("textbox", { name: "Markdown source" })).toBe(before);
-    expect(before).toHaveValue(typed("a", " y"));
+    expect(sourceOf(before).value).toBe(typed("a", " y"));
   });
 
   it("stays the same element when the right pane's ✕ or the button ends the split while the left pane writes", async () => {
@@ -518,23 +520,23 @@ describe("the writing editor, unsaved text and all", () => {
     await u.click(within(within(pane("left")).getByRole("group", { name: "This note" })).getByText("a"));
     await u.click(screen.getByRole("button", { name: "Write" }));
     const before = await within(pane("left")).findByRole("textbox", { name: "Markdown source" });
-    await u.type(before, " x");
+    await typeInto(u, " x", {}, sourceOf(before));
     await u.click(within(pane("right")).getByRole("button", { name: "Close this pane" }));
     await waitFor(() => expect(at(router)).toBe("/notes/Work/a.md"));
     // The router's state moves at once, the shell renders the navigation later: Split view clicked before that render
     // still sees the split and closes it again. A person clicks what the screen shows, so the test waits for it too.
     await waitFor(() => expect(screen.getByRole("button", { name: "Split view" })).toHaveAttribute("aria-pressed", "false"));
     expect(source()).toBe(before);
-    expect(before).toHaveValue(typed("a", " x"));
+    expect(sourceOf(before).value).toBe(typed("a", " x"));
 
     await u.click(screen.getByRole("button", { name: "Split view" }));
     await waitFor(() => expect(at(router)).toBe("/notes/Work/a.md?beside=Work/a.md"));
     await waitFor(() => expect(within(pane("left")).getByRole("button", { name: "Split view" })).toHaveAttribute("aria-pressed", "true"));
-    await u.type(before, "z");
+    await typeInto(u, "z", {}, sourceOf(before));
     await u.click(within(pane("left")).getByRole("button", { name: "Split view" }));
     await waitFor(() => expect(at(router)).toBe("/notes/Work/a.md"));
     expect(source()).toBe(before);
-    expect(before).toHaveValue(typed("a", " xz"));
+    expect(sourceOf(before).value).toBe(typed("a", " xz"));
   });
 
   it("stays the same element as the window narrows below 1280 px and widens again, in either pane", async () => {
@@ -542,12 +544,12 @@ describe("the writing editor, unsaved text and all", () => {
     await u.click(within(within(pane("left")).getByRole("group", { name: "This note" })).getByText("a"));
     await u.click(screen.getByRole("button", { name: "Write" }));
     const left = await within(pane("left")).findByRole("textbox", { name: "Markdown source" });
-    await u.type(left, " l");
+    await typeInto(u, " l", {}, sourceOf(left));
     await resize("desktop");
     expect(source()).toBe(left);
     await resize("wide");
     expect(source()).toBe(left);
-    expect(left).toHaveValue(typed("a", " l"));
+    expect(sourceOf(left).value).toBe(typed("a", " l"));
   });
 
   it("stays the same element as the window narrows while the right pane writes, focused or not", async () => {
@@ -555,7 +557,7 @@ describe("the writing editor, unsaved text and all", () => {
     await u.click(within(within(pane("right")).getByRole("group", { name: "This note" })).getByText("b"));
     await u.click(screen.getByRole("button", { name: "Write" }));
     const right = await within(pane("right")).findByRole("textbox", { name: "Markdown source" });
-    await u.type(right, " r");
+    await typeInto(u, " r", {}, sourceOf(right));
     await resize("desktop");
     expect(source()).toBe(right);
     await resize("wide");
@@ -568,7 +570,7 @@ describe("the writing editor, unsaved text and all", () => {
     expect(right).toBeInTheDocument();
     await resize("wide");
     expect(within(pane("right")).getByRole("textbox", { name: "Markdown source" })).toBe(right);
-    expect(right).toHaveValue(typed("b", " r"));
+    expect(sourceOf(right).value).toBe(typed("b", " r"));
   });
 });
 
@@ -578,7 +580,7 @@ describe("a note opened from a window into the writing pane", () => {
     await u.click(within(within(pane("right")).getByRole("group", { name: "This note" })).getByText("b"));
     await u.click(screen.getByRole("button", { name: "Write" }));
     const right = await within(pane("right")).findByRole("textbox", { name: "Markdown source" });
-    await u.type(right, " w");
+    await typeInto(u, " w", {}, sourceOf(right));
     await act(() => router.navigate("/recent"));
 
     // A link in the window (Recent), then an opener that moves the store first (the palette, What's on).
@@ -590,7 +592,7 @@ describe("a note opened from a window into the writing pane", () => {
     await new Promise((r) => setTimeout(r, 300));
     expect(at(router)).toBe("/recent");
     expect(screen.getByRole("textbox", { name: "Markdown source", hidden: true })).toBe(right);
-    expect(right).toHaveValue("# Note b\n\nSee [[next b]].\n w");
+    expect(sourceOf(right).value).toBe("# Note b\n\nSee [[next b]].\n w");
     expect(useEditor.getState().panes).toMatchObject({ left: { path: "/Work/a.md", mode: "read" }, right: { path: "/Work/b.md", mode: "write" } });
   });
 });
@@ -606,7 +608,7 @@ describe("deleting the left pane's note while the right pane writes", () => {
     });
     await u.click(within(within(pane("right")).getByRole("group", { name: "This note" })).getByText("b"));
     await u.click(screen.getByRole("button", { name: "Write" }));
-    await u.type(await within(pane("right")).findByRole("textbox", { name: "Markdown source" }), " d");
+    await typeInto(u, " d", {}, sourceOf(await within(pane("right")).findByRole("textbox", { name: "Markdown source" })));
     await u.click(within(pane("left")).getByRole("button", { name: "Move to trash" }));
     await waitFor(() => expect(at(router)).toBe("/notes/Work/b.md"));
     expect(puts).toEqual([{ path: "/Work/b.md", content: "# Note b\n\nSee [[next b]].\n d" }]);
@@ -627,7 +629,7 @@ describe("deleting the left pane's note while the right pane writes", () => {
     await u.click(within(within(pane("right")).getByRole("group", { name: "This note" })).getByText("b"));
     await u.click(screen.getByRole("button", { name: "Write" }));
     const right = await within(pane("right")).findByRole("textbox", { name: "Markdown source" });
-    await u.type(right, " d");
+    await typeInto(u, " d", {}, sourceOf(right));
     await u.click(within(pane("left")).getByRole("button", { name: "Move to trash" }));
     expect(await screen.findByText("The other pane's text couldn't be saved, so “a” wasn't moved to trash.")).toBeInTheDocument();
     await new Promise((r) => setTimeout(r, 300));
@@ -635,7 +637,7 @@ describe("deleting the left pane's note while the right pane writes", () => {
     expect(at(router)).toBe("/notes/Work/a.md?beside=Work/b.md");
     expect(useEditor.getState().panes).toEqual({ left: { path: "/Work/a.md", mode: "read" }, right: { path: "/Work/b.md", mode: "write" } });
     expect(within(pane("right")).getByRole("textbox", { name: "Markdown source" })).toBe(right);
-    expect(right).toHaveValue("# Note b\n\nSee [[next b]].\n d");
+    expect(sourceOf(right).value).toBe("# Note b\n\nSee [[next b]].\n d");
   });
 });
 
@@ -644,7 +646,7 @@ describe("a pane closed under the writing one", () => {
     const { router, u, puts } = await split();
     await u.click(within(within(pane("right")).getByRole("group", { name: "This note" })).getByText("b"));
     await u.click(screen.getByRole("button", { name: "Write" }));
-    await u.type(await within(pane("right")).findByRole("textbox", { name: "Markdown source" }), " g");
+    await typeInto(u, " g", {}, sourceOf(await within(pane("right")).findByRole("textbox", { name: "Markdown source" })));
     // The left pane's note deleted elsewhere (another device), the URL following.
     await act(async () => {
       useEditor.getState().forgetNote("/Work/a.md");
@@ -660,7 +662,7 @@ describe("a pane closed under the writing one", () => {
     await u.click(within(within(pane("right")).getByRole("group", { name: "This note" })).getByText("b"));
     await u.click(screen.getByRole("button", { name: "Write" }));
     const right = await within(pane("right")).findByRole("textbox", { name: "Markdown source" });
-    await u.type(right, " g");
+    await typeInto(u, " g", {}, sourceOf(right));
     await act(async () => {
       useEditor.getState().forgetNote("/Work/a.md");
       await router.navigate("/notes/Work/b.md", { replace: true });
@@ -668,7 +670,7 @@ describe("a pane closed under the writing one", () => {
     await new Promise((r) => setTimeout(r, 300));
     expect(at(router)).toBe("/notes/Work/a.md?beside=Work/b.md");
     expect(screen.getAllByRole("textbox", { name: "Markdown source" })).toEqual([right]);
-    expect(right).toHaveValue("# Note b\n\nSee [[next b]].\n g");
+    expect(sourceOf(right).value).toBe("# Note b\n\nSee [[next b]].\n g");
   });
 });
 
@@ -756,7 +758,7 @@ describe("a vault going from under a pane", () => {
 });
 
 describe("write follows the click", () => {
-  const source = (side: "left" | "right") => within(pane(side)).queryByRole("textbox", { name: "Markdown source" }) as HTMLTextAreaElement | null;
+  const source = (side: "left" | "right") => within(pane(side)).queryByRole("textbox", { name: "Markdown source" });
   /** The text node of the pane's "See " (`See [[next x]].` on line 3), which the click lands on, 2 characters in. */
   const see = (side: "left" | "right" | null) => {
     // Without a side, the first pane's: the one shown alone.
@@ -784,8 +786,8 @@ describe("write follows the click", () => {
     await split();
     click(see("right"));
     await waitFor(() => expect(source("right")).toBeInTheDocument());
-    expect(source("right")!.selectionStart).toBe(SEE);
-    expect(source("right")!.selectionEnd).toBe(SEE);
+    expect(sourceOf(source("right")!).selectionStart).toBe(SEE);
+    expect(sourceOf(source("right")!).selectionEnd).toBe(SEE);
     expect(useEditor.getState()).toMatchObject({ focused: "right", panes: { left: { mode: "read" }, right: { mode: "write" } }, writeAt: null });
   });
 
@@ -804,11 +806,11 @@ describe("write follows the click", () => {
     await u.click(within(within(pane("left")).getByRole("group", { name: "This note" })).getByText("a"));
     await u.click(screen.getByRole("button", { name: "Write" }));
     const left = await within(pane("left")).findByRole("textbox", { name: "Markdown source" });
-    await u.type(left, " kept");
+    await typeInto(u, " kept", {}, sourceOf(left));
     click(see("right"));
     await pause();
     expect(source("left")).toBe(left);
-    expect(left).toHaveValue("# Note a\n\nSee [[next a]].\n kept");
+    expect(sourceOf(left).value).toBe("# Note a\n\nSee [[next a]].\n kept");
     expect(source("right")).toBeNull();
     expect(useEditor.getState().writeAt).toBeNull();
 
@@ -840,7 +842,7 @@ describe("write follows the click", () => {
     await act(() => new Promise((r) => setTimeout(r, 100)));
     expect(source("right")).toBeNull();
     await waitFor(() => expect(source("right")).toBeInTheDocument());
-    expect(source("right")!.selectionStart).toBe(SEE);
+    expect(sourceOf(source("right")!).selectionStart).toBe(SEE);
   });
 
   it("starts Write mode 200 ms after a plain click, not before", async () => {
@@ -864,7 +866,7 @@ describe("write follows the click", () => {
     fireEvent.dblClick(p, { clientX: 40, clientY: 200, detail: 2 });
     await pause();
     await waitFor(() => expect(source("right")).not.toBeNull());
-    expect(source("right")!.selectionStart).toBe(SEE);
+    expect(sourceOf(source("right")!).selectionStart).toBe(SEE);
   });
 
   // Triple click for the paragraph, the common way to copy one: its third press calls the double click's Write off.
@@ -898,7 +900,7 @@ describe("write follows the click", () => {
     act(() => useEditor.getState().setWriteAt({ path: "/Work/b.md", offset: SEE, y: 200, side: "left" }));
     act(() => useEditor.getState().focus("right"));
     act(() => void useEditor.getState().setMode("write"));
-    expect(await within(pane("right")).findByRole("textbox", { name: "Markdown source" })).not.toHaveProperty("selectionStart", SEE);
+    expect(sourceOf(await within(pane("right")).findByRole("textbox", { name: "Markdown source" })).selectionStart).not.toBe(SEE);
     expect(useEditor.getState().writeAt).toMatchObject({ side: "left" });
   });
 
@@ -945,7 +947,7 @@ describe("the live preview", () => {
     const left = await within(pane("left")).findByRole("textbox", { name: "Markdown source" });
     expect(await within(pane("right")).findByRole("img", { name: "Live preview of a" })).toBeInTheDocument();
     expect(within(pane("left")).queryByRole("img", { name: /^Live preview/ })).toBeNull();
-    await u.type(left, "\n\nFresh words");
+    await typeInto(u, "\n\nFresh words", {}, sourceOf(left));
     expect(await within(pane("right")).findByText("Fresh words")).toBeInTheDocument();
   });
 
@@ -967,17 +969,17 @@ describe("the live preview", () => {
     });
     await u.click(screen.getByRole("button", { name: "Split view" }));
     const left = await within(pane("left")).findByRole("textbox", { name: "Markdown source" });
-    await u.type(left, "\n\nFresh words");
+    await typeInto(u, "\n\nFresh words", {}, sourceOf(left));
     const fresh = await within(pane("right")).findByText("Fresh words");
     vi.stubGlobal("document", Object.assign(document, { caretPositionFromPoint: () => ({ offsetNode: fresh.firstChild!, offset: 6 }) }));
     fireEvent.pointerDown(fresh, { clientX: 40, clientY: 200 });
     fireEvent.mouseDown(fresh, { clientX: 40, clientY: 200 });
     fireEvent.click(fresh, { clientX: 40, clientY: 200 });
     await act(() => new Promise((r) => setTimeout(r, 300)));
-    const right = (await within(pane("right")).findByRole("textbox", { name: "Markdown source" })) as HTMLTextAreaElement;
+    const right = await within(pane("right")).findByRole("textbox", { name: "Markdown source" });
     const text = "# Note a\n\nSee [[next a]].\n\n\nFresh words";
-    expect(right).toHaveValue(text);
-    expect(right.selectionStart).toBe(text.indexOf("words"));
+    expect(sourceOf(right).value).toBe(text);
+    expect(sourceOf(right).selectionStart).toBe(text.indexOf("words"));
     expect(await within(pane("left")).findByRole("img", { name: "Live preview of a" })).toBeInTheDocument();
     expect(await within(pane("left")).findByText("Fresh words")).toBeInTheDocument();
     // Taken by the editor that opened at the click: nothing left for a later one.
@@ -1044,7 +1046,7 @@ describe("the live preview", () => {
     await u.click(screen.getByRole("button", { name: "Split view" }));
     const left = await within(pane("left")).findByRole("textbox", { name: "Markdown source" });
     await within(pane("right")).findByText("Properties go at the very top of a note.");
-    await u.type(left, "Intro\n\n", { initialSelectionStart: 0, initialSelectionEnd: 0 });
+    await typeInto(u, "Intro\n\n", { at: 0 }, sourceOf(left));
     expect(await within(pane("right")).findByText("Intro")).toBeInTheDocument();
     expect(within(pane("right")).getByText("Properties go at the very top of a note.")).toBeInTheDocument();
   });

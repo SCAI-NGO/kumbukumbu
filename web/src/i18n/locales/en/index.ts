@@ -25,6 +25,7 @@ import flags from "./flags";
 import graph from "./graph";
 import handoff from "./handoff";
 import history from "./history";
+import jupyter from "./jupyter";
 import legal from "./legal";
 import manuscript from "./manuscript";
 import hooks from "./hooks";
@@ -55,4 +56,4 @@ import vaults from "./vaults";
 import voice from "./voice";
 import windows from "./windows";
 
-export default { common, app, appearance, activity, api, attachments, blame, blocks, board, calendar, capture, callouts, commands, components, console, data, discreet, editor, emoji, fetches, find, flags, graph, handoff, history, legal, manuscript, hooks, me, note, offline, palette, present, published, python, queries, reader, recent, routes, settings, admin, search, shell, shortcuts, skillpage, skills, state, tags, theme, update, upload, vaults, voice, windows } as const;
+export default { common, app, appearance, activity, api, attachments, blame, blocks, board, calendar, capture, callouts, commands, components, console, data, discreet, editor, emoji, fetches, find, flags, graph, handoff, history, jupyter, legal, manuscript, hooks, me, note, offline, palette, present, published, python, queries, reader, recent, routes, settings, admin, search, shell, shortcuts, skillpage, skills, state, tags, theme, update, upload, vaults, voice, windows } as const;

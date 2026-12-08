@@ -538,6 +538,17 @@ describe("the vault's views above the tree", () => {
     expect(within(drawer()).getAllByRole("button", { name: /^Calendar\d/ })[1]).not.toHaveClass("text-accent-text");
   });
 
+  it("the app's own folders come first of the tree, Calendar, Board, then Templates, in any order chosen", async () => {
+    viewsApi();
+    root.folders.push(folder("/Work/Templates", [], [note("/Work/Templates/Meeting.md")]));
+    localStorage.setItem("kumbu.treeOrder.Work", "name-desc");
+    await openDrawer();
+    const before = (a: HTMLElement, b: HTMLElement) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(before(folderRow("Calendar"), folderRow("Board"))).toBe(true);
+    expect(before(folderRow("Board"), folderRow("Templates"))).toBe(true);
+    for (const name of ["A", "Drafts"]) expect(before(folderRow("Templates"), folderRow(name))).toBe(true);
+  });
+
   it("a Board folder without a board is an ordinary one", async () => {
     viewsApi(false);
     await openDrawer();

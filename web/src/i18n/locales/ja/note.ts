@@ -207,6 +207,12 @@ export default {
     notes: "リンクするノート",
     headings: "リンクする見出し",
     blocks: "リンクするブロック",
+    dates: "リンクする日付",
+  },
+  dateShortcuts: {
+    today: "今日、{{date}}",
+    tomorrow: "明日、{{date}}",
+    yesterday: "昨日、{{date}}",
   },
   markdownToolbar: {
     wikiLink: "Wiki リンク",
@@ -335,6 +341,13 @@ export default {
     links: "リンク",
     outline: "アウトライン",
   },
+  spelling: {
+    check: "スペルチェック",
+    detected: "検出: {{languages}}",
+    set: "言語: {{languages}}",
+    menu: "このノートの言語",
+    detect: "自分の言語から検出",
+  },
   similar: {
     title: "類似ノート",
     off: "類似ノートにはセマンティック検索が必要ですが、この保管庫では無効になっています。",
@@ -415,5 +428,36 @@ export default {
   inlineImage: {
     loading: "読み込み中…",
     broken: "この画像を表示できません。開いてもう一度お試しください。",
+  },
+  code: {
+    copy: "コードをコピー",
+  },
+  otherTools: {
+    dataview: "Obsidian の Dataview プラグイン用",
+    dataviewjs: "Obsidian の Dataview プラグイン用（JavaScript）",
+    tasks: "Obsidian の Tasks プラグイン用",
+    notRun: "Kumbu² では実行しません。ソースは下にあります。",
+    queries: "Kumbu² のクエリでもプロパティでノートを一覧できます（base ブロックまたはクエリノート）。",
+    source: "ソース",
+    templater: "Obsidian 用の Templater コマンド（ここでは実行しません）",
+    excalidraw: "Obsidian の Excalidraw プラグインで描かれたノートです。Kumbu² では図ではなくテキストを表示します。",
+  },
+  words: {
+    label: "単語数",
+    words_one: "{{n}} 語",
+    words_other: "{{n}} 語",
+    characters_one: "{{n}} 文字",
+    characters_other: "{{n}} 文字",
+    minutes_one: "読了 {{n}} 分",
+    minutes_other: "読了 {{n}} 分",
+    goal: "{{n}} / {{goal}} 語",
+    reached: "目標達成",
+    selected_one: "{{n}} 語を選択中",
+    selected_other: "{{n}} 語を選択中",
+  },
+  fold: {
+    fold: "セクション「{{name}}」を折りたたむ",
+    unfold: "セクション「{{name}}」を展開",
+    folded: "折りたたみ中",
   },
 } satisfies Messages<typeof en>;

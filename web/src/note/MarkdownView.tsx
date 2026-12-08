@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Adapted from chatsundere (apps/user-client/src/components/chat/markdown/MarkdownContent.tsx)
-import { Check, ChevronRight, CornerDownRight, Download, Info, Lightbulb, OctagonAlert, Pencil, Quote, TriangleAlert, type LucideIcon } from "lucide-react";
+import { Check, ChevronRight, Copy, CornerDownRight, Download, Info, Lightbulb, OctagonAlert, Pencil, Quote, TriangleAlert, type LucideIcon } from "lucide-react";
 import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentPropsWithoutRef, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
-import { Link } from "react-router-dom";
+import { Link, type LinkProps } from "react-router-dom";
+import { useHoverPreview } from "./HoverPreview";
 import remarkGfm from "remark-gfm";
 import { useAttachmentBlob, useAttachmentUrl, useLinks, useNote } from "../api/notes";
 import SvgDrawing from "../reader/SvgDrawing";
@@ -26,6 +27,7 @@ import TagChip from "../tags/TagChip";
 import { remarkTags } from "../tags/tags";
 import NotePythonBlock from "../python/NotePythonBlock";
 import KeptOutput from "../python/KeptOutput";
+import OutputOnlyCode from "../python/OutputOnlyCode";
 import { remarkPythonOutput } from "../python/remarkPythonOutput";
 import { remarkShiftHeadings } from "../manuscript/manuscript";
 import { usePrinting } from "../print/printing";
@@ -43,7 +45,14 @@ import { remarkFind } from "./findInNote";
 import { maskComments, remarkMaskedComments } from "./comments";
 import { remarkHighlights } from "./highlights";
 import { section } from "./outline";
-import { HeadingActions, headingRoom, useReadActions } from "./ReadActions";
+import { HeadingActions, headingRoom, quietActions, useCopyResult, useReadActions } from "./ReadActions";
+import { languageOfFence, type CodeLanguage } from "./fenceLanguage";
+import { embedSize, type EmbedSize } from "./embedSize";
+import { remarkFoldSections, useFolds } from "./sectionFolds";
+
+/** The press that folds or opens a section of the note shown. */
+type Folds = { toggle(key: string): void };
+import { OtherToolBlock, otherToolOf, remarkTemplater } from "./otherTools";
 import ViewTable from "./ViewTable";
 import { prepareMath, remarkRestoreDollars } from "./prepareMath";
 import { splitFrontmatter } from "./properties";
@@ -58,6 +67,7 @@ export interface Highlight {
 interface MdBlock {
   type: string;
   lang?: string | null;
+  meta?: string | null;
   children?: MdBlock[];
   position?: { start: { line: number }; end: { line: number } };
   data?: { hProperties?: Record<string, unknown> };
@@ -89,12 +99,20 @@ function remarkBaseOrder() {
   };
 }
 
-/** Numbers the note's python blocks in reading order, 1 the first: Keep output names a block's figures by it. */
+/**
+ * Numbers the note's python blocks in reading order, 1 the first: Keep output names a block's figures by it, and its
+ * kept output (remarkPythonOutput, right after it) gets the same number. ` ```python output ` marks the block as one
+ * whose readers want the output (ADR 0106).
+ */
 function remarkPythonOrder() {
   return (tree: MdBlock) => {
     let n = 0;
     const walk = (node: MdBlock) => {
-      if (node.type === "code" && (node.lang === "python" || node.lang === "py")) node.data = { ...node.data, hProperties: { ...node.data?.hProperties, dataPython: ++n } };
+      if (node.type === "code" && (node.lang === "python" || node.lang === "py")) {
+        const outputOnly = (node.meta ?? "").split(/\s+/).includes("output");
+        node.data = { ...node.data, hProperties: { ...node.data?.hProperties, dataPython: ++n, ...(outputOnly ? { dataOutputOnly: true } : {}) } };
+      }
+      if (node.type === "pythonOutput") node.data = { ...node.data, hProperties: { ...node.data?.hProperties, dataBlock: n } };
       for (const child of node.children ?? []) walk(child);
     };
     walk(tree);
@@ -176,7 +194,7 @@ interface Props {
 
 // The components below must keep their identity across renders: a new one would remount every block of that
 // kind (a tapped checkbox, a focused link). So what changes with the note reaches them through this context.
-const NoteContext = createContext<Omit<Props, "source" | "mask" | "highlight" | "find"> & { attachments: string[] }>({
+const NoteContext = createContext<Omit<Props, "source" | "mask" | "highlight" | "find"> & { attachments: string[]; folds?: Folds | null }>({
   links: undefined,
   attachments: [],
   tasksDisabled: true,
@@ -270,7 +288,7 @@ const missingClass = "text-muted underline decoration-dim decoration-dashed unde
  * and its name, never the bytes, which open in the lightbox with the note's other attachments to page through. In a
  * checkpoint, they open as the checkpoint held them (`checkpointLink`).
  */
-function AttachmentChip({ path, embed = false }: { path: string; embed?: boolean }) {
+function AttachmentChip({ path, embed = false, size = null }: { path: string; embed?: boolean; size?: EmbedSize | null }) {
   const { t } = useTranslation();
   const { attachments, checkpointLink, path: note } = useContext(NoteContext);
   const inWindow = useInWindow();
@@ -296,7 +314,7 @@ function AttachmentChip({ path, embed = false }: { path: string; embed?: boolean
     </Link>
   );
   // An embedded image of the note shown can unfold below its chip; inside an embedded note or a checkpoint it stays a chip.
-  if (embed && kind === "image" && note && !checkpointLink) return <ImageEmbed note={note} path={path} chip={open} />;
+  if (embed && kind === "image" && note && !checkpointLink) return <ImageEmbed note={note} path={path} chip={open} size={size} />;
   // A file has nothing to show, only to download: today's, straight from the chip; a checkpoint's from the lightbox.
   if (kind !== "file" || checkpointLink) return open;
   return (
@@ -320,10 +338,11 @@ function AttachmentChip({ path, embed = false }: { path: string; embed?: boolean
  * swamp it on a phone (attachments foundation design); this device remembers the choice per note and image, and
  * nothing is fetched until it is unfolded.
  */
-function ImageEmbed({ note, path, chip }: { note: string; path: string; chip: ReactNode }) {
+function ImageEmbed({ note, path, chip, size }: { note: string; path: string; chip: ReactNode; size: EmbedSize | null }) {
   const { attachments } = useContext(NoteContext);
   const inWindow = useInWindow();
-  const [unfolded, setUnfolded] = useDeviceState(`image:${note}#${path}`, false);
+  // A size given asks for the picture to be seen (ADR 0115): unfolded until this device folds it.
+  const [unfolded, setUnfolded] = useDeviceState(`image:${note}#${path}`, size !== null);
   // A print shows the picture, folded or not: paper has no arrow to unfold it.
   const shown = usePrinting((s) => unfolded || s.printing);
   const name = titleOf(path);
@@ -343,7 +362,13 @@ function ImageEmbed({ note, path, chip }: { note: string; path: string; chip: Re
       </span>
       {shown && (
         <Link to={viewUrl(path)} replace={inWindow} state={{ paths: attachments } satisfies LightboxState} className="my-2 block w-fit max-w-full focus-visible:outline-2 focus-visible:outline-accent">
-          <InlineImage path={path} name={name} />
+          {size ? (
+            <span data-size="" style={{ width: `${size.width}px`, height: size.height === null ? undefined : `${size.height}px` }} className="block max-w-full">
+              <InlineImage path={path} name={name} sized />
+            </span>
+          ) : (
+            <InlineImage path={path} name={name} />
+          )}
         </Link>
       )}
     </>
@@ -351,28 +376,30 @@ function ImageEmbed({ note, path, chip }: { note: string; path: string; chip: Re
 }
 
 const inlineImageClass = "block h-auto max-h-[70vh] max-w-full rounded-[6px] border border-line";
+// Inside its size's box (ADR 0115): as wide as the box, in proportion, never taller than the box where it has a height.
+const sizedImageClass = "block size-full max-h-[70vh] rounded-[6px] border border-line object-contain object-left-top";
 
-/** An SVG is drawn in the page (ADR 0095), any other image shown as one. */
-function InlineImage({ path, name }: { path: string; name: string }) {
-  return /\.svg$/i.test(path) ? <InlineSvg path={path} name={name} /> : <InlinePicture path={path} name={name} />;
+/** An SVG is drawn in the page (ADR 0095), any other image shown as one; `sized`, it fills the box its embed's size made. */
+function InlineImage({ path, name, sized = false }: { path: string; name: string; sized?: boolean }) {
+  return /\.svg$/i.test(path) ? <InlineSvg path={path} name={name} sized={sized} /> : <InlinePicture path={path} name={name} sized={sized} />;
 }
 
-function InlineSvg({ path, name }: { path: string; name: string }) {
+function InlineSvg({ path, name, sized }: { path: string; name: string; sized: boolean }) {
   const blob = useAttachmentBlob(vaultOf(path), inVault(path));
   const [broken, setBroken] = useState(false);
   const { t } = useTranslation();
   if (blob === undefined) return <span className="text-sm text-muted">{t("note.inlineImage.loading")}</span>;
   if (blob === null || broken) return <span className="text-sm text-muted">{t("note.inlineImage.broken")}</span>;
-  return <SvgDrawing blob={blob} name={name} className={inlineImageClass} onBroken={() => setBroken(true)} />;
+  return <SvgDrawing blob={blob} name={name} className={sized ? sizedImageClass : inlineImageClass} onBroken={() => setBroken(true)} />;
 }
 
-function InlinePicture({ path, name }: { path: string; name: string }) {
+function InlinePicture({ path, name, sized }: { path: string; name: string; sized: boolean }) {
   const url = useAttachmentUrl(vaultOf(path), inVault(path));
   const [broken, setBroken] = useState(false);
   const { t } = useTranslation();
   if (url === undefined) return <span data-print-pending="" className="text-sm text-muted">{t("note.inlineImage.loading")}</span>;
   if (url === null || broken) return <span className="text-sm text-muted">{t("note.inlineImage.broken")}</span>;
-  return <img src={url} alt={name} decoding="async" onError={() => setBroken(true)} className={inlineImageClass} />;
+  return <img src={url} alt={name} decoding="async" onError={() => setBroken(true)} className={sized ? sizedImageClass : inlineImageClass} />;
 }
 
 /** Where a link to another note opens it: at the block or the heading its subpath names, else as usual. */
@@ -381,6 +408,19 @@ function noteAt(raw: string): NoteAt | undefined {
   if (block) return { block };
   const heading = subpathHeading(raw);
   return heading ? { heading } : undefined;
+}
+
+/** A link to another note, with its preview on hover or a long press (W4). */
+function NoteLink({ path, preview, children, ...props }: LinkProps & { path: string; preview: boolean }) {
+  const { linkProps, card } = useHoverPreview(path);
+  return (
+    <>
+      <Link {...props} {...(preview ? linkProps : {})} className="text-accent-text underline decoration-accent/45 underline-offset-[3px]">
+        {children}
+      </Link>
+      {preview && card}
+    </>
+  );
 }
 
 function WikiLink({ index, embed, chart, children }: { index: number; embed: unknown; chart?: unknown; children: ReactNode }) {
@@ -419,20 +459,22 @@ function WikiLink({ index, embed, chart, children }: { index: number; embed: unk
   switch (link?.kind) {
     case "attachment":
       // Without a path: a file of a kind the vault doesn't keep (a .docx), named, not opened.
-      return link.path ? <AttachmentChip path={link.path} embed={embed !== undefined} /> : <span className="text-text-body">{children}</span>;
+      return link.path ? <AttachmentChip path={link.path} embed={embed !== undefined} size={embed !== undefined ? embedSize(link.raw) : null} /> : <span className="text-text-body">{children}</span>;
     case undefined:
       return <span>{children}</span>;
     case "note": {
       return (
-        <Link
+        <NoteLink
           to={checkpointLink ? checkpointLink(link.path!) : noteHref(link.path!)}
+          path={link.path!}
+          // A checkpoint's link leads to the note as it was; the preview would show it as it is today.
+          preview={!checkpointLink}
           replace={inWindow}
           state={noteAt(link.raw)}
           {...(checkpointLink ? {} : { "data-note-path": link.path!, "data-note-at": JSON.stringify(noteAt(link.raw) ?? null) })}
-          className="text-accent-text underline decoration-accent/45 underline-offset-[3px]"
         >
           {children}
-        </Link>
+        </NoteLink>
       );
     }
     case "not_found":
@@ -503,6 +545,16 @@ function WikiLink({ index, embed, chart, children }: { index: number; embed: unk
       return <span className="text-text-body">{children}</span>;
     }
   }
+}
+
+/** Templater's `<% … %>` (W13): named, never run. */
+function TemplaterChip({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
+  return (
+    <code title={t("note.otherTools.templater")} data-templater="" className="rounded-[4px] border border-dashed border-line bg-surface-2 px-[0.3125rem] py-px font-mono text-[0.85em] text-muted">
+      {children}
+    </code>
+  );
 }
 
 /** An inline `#tag` (`remarkTags`); in a checkpoint it only names the tag. */
@@ -590,12 +642,42 @@ function Heading({ as: Tag, node, className, children, ...props }: { as: "h1" | 
       </Tag>
     );
   }
+  const name = node.children.map(textOf).join("").trim();
+  const fold = typeof node.properties.dataFold === "string" ? node.properties.dataFold : null;
   return (
     <Tag {...lines} className={`${className} ${headingRoom}`} aria-labelledby={id} {...props}>
+      {fold !== null && <FoldCaret fold={fold} folded={node.properties.dataFolded !== undefined} name={name} />}
       <span id={id}>{children}</span>
-      <HeadingActions line={line} name={node.children.map(textOf).join("").trim()} />
+      <HeadingActions line={line} name={name} />
     </Tag>
   );
+}
+
+/** A heading's caret in the margin at its left (W7): folds its section, quiet until hovered unless folded. */
+function FoldCaret({ fold, folded, name }: { fold: string; folded: boolean; name: string }) {
+  const { t } = useTranslation();
+  const { folds } = useContext(NoteContext);
+  if (!folds) return null;
+  return (
+    <span className={`absolute top-1/2 -left-[1.3125rem] flex -translate-y-1/2 font-sans normal-case tracking-normal print:hidden ${folded ? "" : quietActions}`}>
+      <button
+        type="button"
+        aria-label={t(folded ? "note.fold.unfold" : "note.fold.fold", { name })}
+        title={t(folded ? "note.fold.unfold" : "note.fold.fold", { name })}
+        aria-expanded={!folded}
+        onClick={() => folds.toggle(fold)}
+        className="flex size-5 items-center justify-center rounded-[5px] text-dim hover:bg-surface-2 hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <ChevronRight size={15} strokeWidth={2} aria-hidden className={`transition-transform ${folded ? "" : "rotate-90"}`} />
+      </button>
+    </span>
+  );
+}
+
+/** A folded section (`remarkFoldSections`): hidden but in the page; on paper, shown, as paper has no caret. */
+function FoldedSection(props: ComponentPropsWithoutRef<"div">) {
+  const printing = usePrinting((s) => s.printing);
+  return <div {...props} hidden={!printing} />;
 }
 
 const calloutIcons: Record<CalloutKind, LucideIcon> = { note: Pencil, tip: Lightbulb, info: Info, warning: TriangleAlert, danger: OctagonAlert, quote: Quote };
@@ -633,6 +715,61 @@ function fencedCode(pre: HastNode | undefined, language: string) {
   return [code.properties.className].flat().includes(`language-${language}`) ? code : null;
 }
 const mermaidCode = (pre: HastNode | undefined) => fencedCode(pre, "mermaid");
+
+/** The language a `language-…` class names, as remark writes a fence's info string. */
+const languageClass = (className: string | string[] | undefined) =>
+  [className].flat().find((c) => typeof c === "string" && c.startsWith("language-"))?.slice("language-".length) ?? null;
+
+/** The language of a fenced block's `pre`, if its fence names one. */
+function fencedLanguage(pre: HastNode | undefined) {
+  const [code] = pre?.children.filter((c) => c.type === "element") ?? [];
+  return code?.type === "element" && code.tagName === "code" ? languageClass(code.properties.className as string[] | undefined) : null;
+}
+
+type Highlighter = typeof import("../attachments/textHighlight");
+let highlighter: Highlighter | null = null;
+let highlighterLoading: Promise<Highlighter> | null = null;
+
+/** A fenced block's code in its language's colours, once the highlighter is loaded; its plain text until then (or if it fails). */
+function Highlighted({ code, language }: { code: string; language: CodeLanguage }) {
+  const [loaded, setLoaded] = useState(highlighter);
+  useEffect(() => {
+    if (loaded) return;
+    let live = true;
+    highlighterLoading ??= import("../attachments/textHighlight").then((m) => (highlighter = m));
+    highlighterLoading.then(
+      (m) => live && setLoaded(m),
+      () => (highlighterLoading = null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [loaded]);
+  const pieces = useMemo(() => loaded?.highlightText(code, language) ?? null, [loaded, code, language]);
+  if (!pieces) return code;
+  return pieces.map((p, i) => (p.classes ? <span key={i} className={p.classes}>{p.text}</span> : p.text));
+}
+
+/** A code block's Copy, at its top right, quiet as a heading's buttons; not on paper. */
+function CopyCode({ code }: { code: string }) {
+  const { t } = useTranslation();
+  const copied = useCopyResult();
+  const Icon = copied.icon(Copy);
+  return (
+    <span className={`absolute top-1.5 right-1.5 print:hidden ${quietActions}`}>
+      <button
+        type="button"
+        aria-label={t("note.code.copy")}
+        title={t("note.code.copy")}
+        onClick={() => copied.copy(code)}
+        className={`flex size-8 items-center justify-center rounded-[8px] bg-surface hover:bg-surface-2 hover:text-text focus-visible:outline-2 focus-visible:outline-accent ${copied.done ? "text-accent-text" : "text-muted"}`}
+      >
+        <Icon size={16} strokeWidth={1.9} aria-hidden />
+      </button>
+      {copied.said}
+    </span>
+  );
+}
 
 const AUTO_DIAGRAMS = 10;
 
@@ -757,27 +894,51 @@ const components: Components = {
               end={node?.position?.end.offset ?? 0}
               canWrite={noteQuery.onWriteAt !== undefined}
               kept={python.properties.dataKept !== undefined}
+              outputOnly={python.properties.dataOutputOnly !== undefined}
             />
           </RenderBoundary>
         </div>
       );
     }
-    return code ? (
-      <div {...lines} data-diagram data-changed={code.properties.dataChanged} data-writer={code.properties.dataWriter}>
-        <RenderBoundary fallback={<BlockFailed />} retry={textOf(code)}>
-          <Mermaid source={textOf(code).replace(/\n$/, "")} order={Number(code.properties.dataDiagram ?? 0)} />
-        </RenderBoundary>
+    // Output only (ADR 0106) where the block doesn't run: its code folded, one click away.
+    if (python && python.properties.dataOutputOnly !== undefined) return <OutputOnlyCode lines={lines} code={textOf(python)} kept={python.properties.dataKept !== undefined} />;
+    if (code) {
+      return (
+        <div {...lines} data-diagram data-changed={code.properties.dataChanged} data-writer={code.properties.dataWriter}>
+          <RenderBoundary fallback={<BlockFailed />} retry={textOf(code)}>
+            <Mermaid source={textOf(code).replace(/\n$/, "")} order={Number(code.properties.dataDiagram ?? 0)} />
+          </RenderBoundary>
+        </div>
+      );
+    }
+    const tool = otherToolOf(fencedLanguage(node));
+    if (tool) return <OtherToolBlock lines={lines} tool={tool} source={textOf(node!).replace(/\n$/, "")} />;
+    // A python block that doesn't run here (an embedded note, a presentation) still joins its kept output.
+    const kept = python?.properties.dataKept !== undefined;
+    return (
+      <div className={`group/actions relative ${kept ? "mt-3" : "my-3"}`}>
+        <pre
+          {...lines}
+          className={`${kept ? "rounded-t-[10px]" : "rounded-[10px]"} overflow-x-auto border border-line bg-surface py-3 pr-11 pl-3.5 font-mono text-[0.78125em] leading-[1.6] text-text-body [&>code]:bg-transparent [&>code]:p-0`}
+          {...props}
+        />
+        {node && <CopyCode code={textOf(node).replace(/\n$/, "")} />}
       </div>
-    ) : (
-      <pre
-        {...lines}
-        // A python block that doesn't run here (an embedded note, a presentation) still joins its kept output.
-        className={`${python?.properties.dataKept !== undefined ? "mt-3 rounded-t-[10px]" : "my-3 rounded-[10px]"} overflow-x-auto border border-line bg-surface px-3.5 py-3 font-mono text-[0.78125em] leading-[1.6] text-text-body [&>code]:bg-transparent [&>code]:p-0`}
-        {...props}
-      />
     );
   },
-  code: ({ node: _, ...props }) => <code className="rounded-[4px] bg-surface-2 px-[0.3125rem] py-px font-mono text-[0.85em]" {...props} />,
+  // A fenced block's code is highlighted by its language (W2); inline code has none.
+  code: ({ node, className, children, ...props }) => {
+    const language = languageOfFence(languageClass(className));
+    return language && node ? (
+      <code className={className} {...props}>
+        <Highlighted code={textOf(node)} language={language} />
+      </code>
+    ) : (
+      <code className={className ?? "rounded-[4px] bg-surface-2 px-[0.3125rem] py-px font-mono text-[0.85em]"} {...props}>
+        {children}
+      </code>
+    );
+  },
   strong: ({ node: _, ...props }) => <strong className="font-bold text-text" {...props} />,
   hr: ({ node }) => {
     const line = useLine(node);
@@ -821,8 +982,17 @@ const components: Components = {
   // Keep output's output, framed under its block (remarkPythonOutput).
   div: ({ node, ...props }) => {
     const lines = useLines(node);
+    const { nested } = useContext(NoteContext);
+    if (node?.properties.dataFoldedSection !== undefined) return <FoldedSection data-folded-section="" {...props} />;
     return node?.properties.dataPythonOutput !== undefined ? (
-      <KeptOutput lines={lines} ran={typeof node.properties.dataRan === "string" ? node.properties.dataRan : null}>
+      <KeptOutput
+        lines={lines}
+        compare={!nested}
+        ran={typeof node.properties.dataRan === "string" ? node.properties.dataRan : null}
+        marker={typeof node.properties.dataMarker === "string" ? node.properties.dataMarker : null}
+        codeNow={typeof node.properties.dataCodeNow === "string" ? node.properties.dataCodeNow : null}
+        block={node.properties.dataBlock === undefined ? null : Number(node.properties.dataBlock)}
+      >
         {props.children}
       </KeptOutput>
     ) : (
@@ -834,6 +1004,7 @@ const components: Components = {
     const index = node?.properties.dataWikiLink;
     const tag = node?.properties.dataTag;
     if (typeof tag === "string") return <InlineTag tag={tag} />;
+    if (node?.properties.dataTemplater !== undefined) return <TemplaterChip>{children}</TemplaterChip>;
     return typeof index === "number" ? (
       <WikiLink index={index} embed={node?.properties.dataEmbed} chart={node?.properties.dataChart}>
         {children}
@@ -874,6 +1045,11 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
   const { source, mask } = useMemo(() => (givenMask === undefined ? maskComments(given) : { source: given, mask: givenMask }), [given, givenMask]);
   const prepared = useMemo(() => prepareMath(source), [source]);
   const math = useMath(prepared.maths);
+  // Sections fold in the note shown only (W7), the one view with the read actions around it.
+  const foldsOn = !!useReadActions() && !!path && !nested && !checkpointLink;
+  const noteFolds = useFolds(foldsOn ? path : undefined);
+  const folded = foldsOn ? noteFolds.folded : null;
+  const folds = useMemo(() => (foldsOn ? { toggle: noteFolds.toggle } : null), [foldsOn, noteFolds.toggle]);
   const remarkPlugins = useMemo(
     () =>
       [
@@ -890,6 +1066,8 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
         // Before the wiki links, which show raw HTML as text: Keep output's end marker shows nothing.
         remarkPythonOutput,
         remarkCallouts,
+        // Before the tags and links, which would find theirs in a Templater command.
+        remarkTemplater,
         remarkTags,
         [remarkWikiLinks, { links: links ?? [] }],
         remarkChartEmbeds,
@@ -902,14 +1080,16 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
         remarkBaseOrder,
         remarkPythonOrder,
         [remarkChanged, { highlight }],
+        // Last: the blocks it hides are numbered and marked already.
+        [remarkFoldSections, { folded }],
       ] as const,
-    [links, highlight, query, current, math, math ? source : null, mask, shiftHeadings],
+    [links, highlight, query, current, math, math ? source : null, mask, folded, shiftHeadings],
   );
   // The note's attachments in the order it names them, each once: what the lightbox pages through from a chip.
   const attachments = useMemo(() => [...new Set((links ?? []).flatMap((l) => (l.kind === "attachment" && l.path ? [l.path] : [])))], [links]);
   const context = useMemo(
-    () => ({ links, attachments, tasksDisabled, onToggleTask, onCreateMissing, path, nested, checkpointLink, ruleNotice, diagramsAsCode, tagsStill }),
-    [links, attachments, tasksDisabled, onToggleTask, onCreateMissing, path, nested, checkpointLink, ruleNotice, diagramsAsCode, tagsStill],
+    () => ({ links, attachments, tasksDisabled, onToggleTask, onCreateMissing, path, nested, checkpointLink, ruleNotice, diagramsAsCode, tagsStill, folds }),
+    [links, attachments, tasksDisabled, onToggleTask, onCreateMissing, path, nested, checkpointLink, ruleNotice, diagramsAsCode, tagsStill, folds],
   );
 
   // Every view, an embedded note's and History's too, gets ids of its own: the same note shown twice repeats none.
@@ -936,7 +1116,7 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
     <DiagramSlots.Provider value={slots}>
       <NoteContext.Provider value={context}>
         <FootnoteContext.Provider value={footnotes}>
-          <div ref={root} className="text-(length:--reader-size) leading-[1.6] break-words text-text-body">
+          <div ref={root} data-note-view className="text-(length:--reader-size) leading-[1.6] break-words text-text-body">
             <ReactMarkdown remarkPlugins={remarkPlugins as never} rehypePlugins={rehypePlugins as never} remarkRehypeOptions={rehypeOptions} components={components}>
               {math ? prepared.source : source}
             </ReactMarkdown>

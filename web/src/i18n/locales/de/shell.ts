@@ -160,6 +160,7 @@ export default {
     focused: "{{name}}, fokussiert",
   },
   topBar: {
+    properties: "Eigenschaften",
     palette: "Favoriten und Befehle ({{keys}})",
     graph: "Graph",
     showGraph: "Graph zeigen ({{keys}} oder {{mac}})",

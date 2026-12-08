@@ -7,6 +7,7 @@ import { randomBytes } from "node:crypto";
 import type { Api } from "../support/api";
 import { addDays, nowTime, today } from "../support/time";
 import { cleanFolder, dismissInstallHint, entryLine, expect, note, noteActions, onPhone, switchVault, test, treePanel } from "../calendar/helpers";
+import { fillSource } from "../support/source";
 
 /** The flags in the app's order, with the words their chips say (web/src/flags/api.ts, FlagIcon.tsx). */
 const FLAGS = { red: "Red", green: "Green", blue: "Blue", purple: "Purple", yellow: "Yellow", white: "White", done: "Done", important: "Important" } as const;
@@ -100,7 +101,7 @@ async function onThePhone(page: Page, api: Api, folder: string) {
     const source = page.getByRole("textbox", { name: "Markdown source", exact: true });
     await expect(source).toBeVisible();
     const typed = `# ${title}\n---\naliases: [daily]\n---\n`;
-    await source.fill(typed);
+    await fillSource(source, typed);
     await page.getByRole("button", { name: "Done" }).click();
     await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);
     // The title names the note once it is written.

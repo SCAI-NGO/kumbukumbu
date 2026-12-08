@@ -1,26 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { apply } from "../note/textEdit";
+import type { SourceArea } from "../note/sourceArea";
+import type { Edit } from "../note/textEdit";
 import { PaneSide } from "../shell/openInPane";
 import { useEditor } from "../state/editor";
+import { source as sourceOf, SourceField } from "../test/source";
 import FindBar from "./FindBar";
 
-vi.mock("../note/textEdit", async (original) => {
-  const actual = await original<typeof import("../note/textEdit")>();
-  return { apply: vi.fn(actual.apply) };
-});
+/** The edits the bar made, each one step of the editor's undo. */
+const edits: Edit[] = [];
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
   useEditor.getState().reset();
-  vi.mocked(apply).mockClear();
+  edits.length = 0;
 });
 
-/** A textarea with its selection at `at`, and the bar over it. */
+/** The source with its selection at `at`, and the bar over it. */
 function Harness({
   initial,
   at = [0, 0],
@@ -33,25 +33,26 @@ function Harness({
   onClose?: () => void;
 }) {
   const [value, setValue] = useState(initial);
-  const [area, setArea] = useState<HTMLTextAreaElement | null>(null);
+  const ref = useRef<SourceArea>(null);
+  const [area, setArea] = useState<SourceArea | null>(null);
+  useLayoutEffect(() => {
+    const a = ref.current!;
+    a.setSelectionRange(...at);
+    const edit = a.edit.bind(a);
+    a.edit = (e) => (edits.push(e), edit(e));
+    setArea(a);
+    // Once, as the editor is made.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <>
-      {area && <FindBar area={area} value={value} onChange={setValue} replace={replace} onClose={onClose} />}
-      <textarea
-        aria-label="Markdown source"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        ref={(a) => {
-          if (!a || area) return;
-          a.setSelectionRange(...at);
-          setArea(a);
-        }}
-      />
+      {area && <FindBar area={area} value={value} replace={replace} onClose={onClose} />}
+      <SourceField area={ref} value={value} onChange={setValue} />
     </>
   );
 }
 
-const source = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Markdown source" });
+const source = () => sourceOf();
 const findField = () => screen.getByRole<HTMLInputElement>("searchbox", { name: "Find" });
 const selected = () => [source().selectionStart, source().selectionEnd];
 const count = () => screen.getByTestId("find-count");
@@ -109,17 +110,17 @@ describe("FindBar", () => {
     await u.type(findField(), "a");
     expect(selected()).toEqual([0, 1]);
     source().setSelectionRange(4, 4);
-    fireEvent.keyDown(source(), { key: "F3" });
+    fireEvent.keyDown(source().el, { key: "F3" });
     expect(selected()).toEqual([6, 7]);
     expect(count()).toHaveTextContent("3 of 4");
     source().setSelectionRange(7, 7);
-    fireEvent.keyDown(source(), { key: "F3", shiftKey: true });
+    fireEvent.keyDown(source().el, { key: "F3", shiftKey: true });
     expect(selected()).toEqual([6, 7]);
     source().setSelectionRange(1, 1);
-    fireEvent.keyDown(source(), { key: "F3", shiftKey: true });
+    fireEvent.keyDown(source().el, { key: "F3", shiftKey: true });
     expect(selected()).toEqual([0, 1]);
     source().setSelectionRange(0, 0);
-    fireEvent.keyDown(source(), { key: "F3", shiftKey: true });
+    fireEvent.keyDown(source().el, { key: "F3", shiftKey: true });
     expect(selected()).toEqual([9, 10]);
   });
 
@@ -160,7 +161,7 @@ describe("FindBar", () => {
     expect(screen.queryByRole("textbox", { name: "Replace with" })).toBeNull();
     expect(fireEvent.keyDown(findField(), { key: "h", code: "KeyH", ctrlKey: true })).toBe(false);
     await u.click(screen.getByRole("textbox", { name: "Replace with" }));
-    expect(fireEvent.keyDown(source(), { key: "f", code: "KeyF", ctrlKey: true })).toBe(false);
+    expect(fireEvent.keyDown(source().el, { key: "f", code: "KeyF", ctrlKey: true })).toBe(false);
     expect(findField()).toHaveFocus();
   });
 
@@ -171,7 +172,7 @@ describe("FindBar", () => {
         <Harness initial="cat" />
       </PaneSide.Provider>,
     );
-    await u.click(source());
+    await u.click(source().el);
     useEditor.setState({ focused: "right" });
     expect(fireEvent.keyDown(document.body, { key: "f", code: "KeyF", ctrlKey: true })).toBe(true);
     expect(fireEvent.keyDown(document.body, { key: "h", code: "KeyH", ctrlKey: true })).toBe(true);
@@ -181,7 +182,7 @@ describe("FindBar", () => {
     useEditor.setState({ focused: "left" });
     const taken = new KeyboardEvent("keydown", { key: "f", code: "KeyF", ctrlKey: true, bubbles: true, cancelable: true });
     taken.preventDefault();
-    source().dispatchEvent(taken);
+    source().el.dispatchEvent(taken);
     expect(findField()).not.toHaveFocus();
   });
 
@@ -192,12 +193,12 @@ describe("FindBar", () => {
     await u.type(screen.getByRole("textbox", { name: "Replace with" }), "dog");
     const replace = screen.getByRole("button", { name: "Replace" });
     await u.click(replace);
-    expect(source()).toHaveValue("cat dog cat");
+    expect(source().value).toBe("cat dog cat");
     expect(selected()).toEqual([8, 11]);
     expect(count()).toHaveTextContent("2 of 2");
     expect(replace).toHaveFocus();
     await u.click(replace);
-    expect(source()).toHaveValue("cat dog dog");
+    expect(source().value).toBe("cat dog dog");
     expect(selected()).toEqual([0, 3]);
   });
 
@@ -208,9 +209,9 @@ describe("FindBar", () => {
     await u.type(findField(), "(\\w)(\\d)");
     await u.type(screen.getByRole("textbox", { name: "Replace with" }), "$2$1");
     await u.click(screen.getByRole("button", { name: "Replace all" }));
-    expect(source()).toHaveValue("x 1a 2b y");
-    expect(apply).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(apply).mock.calls[0][1]).toMatchObject({ start: 2, end: 7, text: "1a 2b" });
+    expect(source().value).toBe("x 1a 2b y");
+    expect(edits).toHaveLength(1);
+    expect(edits[0]).toMatchObject({ start: 2, end: 7, text: "1a 2b" });
     expect(count()).toHaveTextContent("No matches");
   });
 
@@ -224,40 +225,39 @@ describe("FindBar", () => {
     expect(screen.getByRole("button", { name: "Replace all" })).toBeDisabled();
   });
 
-  it("marks every match behind the text, the current one apart, hidden from screen readers", async () => {
+  it("marks every match in the text, the current one apart", async () => {
     const u = userEvent.setup();
     render(<Harness initial="a1 a2 a3" />);
     await u.type(findField(), "a");
     await u.keyboard("{Enter}");
-    const marks = [...document.querySelectorAll("mark")];
-    expect(marks.map((m) => [m.textContent, m.hasAttribute("data-current")])).toEqual([
+    const marks = [...document.querySelectorAll(".cm-find-match")];
+    expect(marks.map((m) => [m.textContent, m.classList.contains("cm-find-current")])).toEqual([
       ["a", false],
       ["a", true],
       ["a", false],
     ]);
-    expect(marks[0].closest("[aria-hidden]")).not.toBeNull();
   });
 
-  it("Esc closes and focuses the textarea with the match selected", async () => {
+  it("Esc closes and focuses the source with the match selected", async () => {
     const u = userEvent.setup();
     const onClose = vi.fn();
     render(<Harness initial="one two" onClose={onClose} />);
     await u.type(findField(), "two");
     await u.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalledOnce();
-    expect(source()).toHaveFocus();
+    expect(source().el).toHaveFocus();
     expect(selected()).toEqual([4, 7]);
   });
 
-  it("Esc in the textarea closes the bar too, unless a list there took it", async () => {
+  it("Esc in the source closes the bar too, unless a list there took it", async () => {
     const onClose = vi.fn();
     render(<Harness initial="one two" onClose={onClose} />);
     const taken = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
     taken.preventDefault();
-    source().dispatchEvent(taken);
+    source().el.dispatchEvent(taken);
     expect(onClose).not.toHaveBeenCalled();
-    fireEvent.keyDown(source(), { key: "Escape" });
+    fireEvent.keyDown(source().el, { key: "Escape" });
     expect(onClose).toHaveBeenCalledOnce();
-    expect(source()).toHaveFocus();
+    expect(source().el).toHaveFocus();
   });
 });

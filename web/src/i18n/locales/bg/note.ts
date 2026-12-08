@@ -207,6 +207,12 @@ export default {
     notes: "Бележки за свързване",
     headings: "Заглавия за свързване",
     blocks: "Блокове за свързване",
+    dates: "Дати за свързване",
+  },
+  dateShortcuts: {
+    today: "Днес, {{date}}",
+    tomorrow: "Утре, {{date}}",
+    yesterday: "Вчера, {{date}}",
   },
   markdownToolbar: {
     wikiLink: "Уики връзка",
@@ -335,6 +341,13 @@ export default {
     links: "Връзки",
     outline: "Структура",
   },
+  spelling: {
+    check: "Проверка на правописа",
+    detected: "Разпознато: {{languages}}",
+    set: "Езици: {{languages}}",
+    menu: "Езици на тази бележка",
+    detect: "Разпознаване сред моите езици",
+  },
   similar: {
     title: "Сходни бележки",
     off: "Сходните бележки изискват семантично търсене, което е изключено за това хранилище.",
@@ -415,5 +428,36 @@ export default {
   inlineImage: {
     loading: "Зареждане…",
     broken: "Това изображение не може да бъде показано. Отворете го, за да опитате отново.",
+  },
+  code: {
+    copy: "Копиране на кода",
+  },
+  otherTools: {
+    dataview: "Написано за приставката Dataview на Obsidian",
+    dataviewjs: "Написано за приставката Dataview на Obsidian (JavaScript)",
+    tasks: "Написано за приставката Tasks на Obsidian",
+    notRun: "Kumbu² не го изпълнява; изходният код е по-долу.",
+    queries: "Заявките на Kumbu² също показват бележки по свойствата им: блок base или бележка-заявка.",
+    source: "Изходен код",
+    templater: "Команда на Templater за Obsidian: тук не се изпълнява",
+    excalidraw: "Нарисувано с приставката Excalidraw на Obsidian: Kumbu² показва текста, не рисунката.",
+  },
+  words: {
+    label: "Брой думи",
+    words_one: "{{n}} дума",
+    words_other: "{{n}} думи",
+    characters_one: "{{n}} знак",
+    characters_other: "{{n}} знака",
+    minutes_one: "{{n}} мин четене",
+    minutes_other: "{{n}} мин четене",
+    goal: "{{n}} от {{goal}} думи",
+    reached: "целта е постигната",
+    selected_one: "{{n}} избрана дума",
+    selected_other: "{{n}} избрани думи",
+  },
+  fold: {
+    fold: "Сгъване на раздела „{{name}}“",
+    unfold: "Разгъване на раздела „{{name}}“",
+    folded: "сгънат",
   },
 } satisfies Messages<typeof en>;

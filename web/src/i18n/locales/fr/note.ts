@@ -212,6 +212,12 @@ export default {
     notes: "Notes à lier",
     headings: "Titres à lier",
     blocks: "Blocs à lier",
+    dates: "Dates à lier",
+  },
+  dateShortcuts: {
+    today: "Aujourd'hui, {{date}}",
+    tomorrow: "Demain, {{date}}",
+    yesterday: "Hier, {{date}}",
   },
   markdownToolbar: {
     wikiLink: "Lien wiki",
@@ -344,6 +350,13 @@ export default {
     links: "Liens",
     outline: "Plan",
   },
+  spelling: {
+    check: "Vérification orthographique",
+    detected: "Détecté : {{languages}}",
+    set: "Langues : {{languages}}",
+    menu: "Langues de cette note",
+    detect: "Détecter parmi mes langues",
+  },
   similar: {
     title: "Notes similaires",
     off: "Les notes similaires demandent la recherche sémantique, désactivée pour ce coffre.",
@@ -425,5 +438,40 @@ export default {
   inlineImage: {
     loading: "Chargement…",
     broken: "Impossible d’afficher cette image. Ouvrez-la pour réessayer.",
+  },
+  code: {
+    copy: "Copier le code",
+  },
+  otherTools: {
+    dataview: "Écrit pour le plugin Dataview d’Obsidian",
+    dataviewjs: "Écrit pour le plugin Dataview d’Obsidian (JavaScript)",
+    tasks: "Écrit pour le plugin Tasks d’Obsidian",
+    notRun: "Kumbu² ne l’exécute pas ; sa source est ci-dessous.",
+    queries: "Les requêtes de Kumbu² listent aussi les notes selon leurs propriétés : un bloc base ou une note de requête.",
+    source: "Source",
+    templater: "Une commande Templater, pour Obsidian : non exécutée ici",
+    excalidraw: "Dessiné avec le plugin Excalidraw d’Obsidian : Kumbu² montre son texte, pas le dessin.",
+  },
+  words: {
+    label: "Nombre de mots",
+    words_one: "{{n}} mot",
+    words_many: "{{n}} mots",
+    words_other: "{{n}} mots",
+    characters_one: "{{n}} caractère",
+    characters_many: "{{n}} caractères",
+    characters_other: "{{n}} caractères",
+    minutes_one: "{{n}} min de lecture",
+    minutes_many: "{{n}} min de lecture",
+    minutes_other: "{{n}} min de lecture",
+    goal: "{{n}} mots sur {{goal}}",
+    reached: "objectif atteint",
+    selected_one: "{{n}} mot sélectionné",
+    selected_many: "{{n}} mots sélectionnés",
+    selected_other: "{{n}} mots sélectionnés",
+  },
+  fold: {
+    fold: "Replier la section « {{name}} »",
+    unfold: "Déplier la section « {{name}} »",
+    folded: "repliée",
   },
 } satisfies Messages<typeof en>;

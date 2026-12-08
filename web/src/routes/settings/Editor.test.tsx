@@ -40,18 +40,4 @@ describe("Settings: Editor", () => {
     await userEvent.click(box);
     expect(localStorage.length).toBe(0);
   });
-
-  it("writes in the new editor only once chosen, kept on this device", async () => {
-    api();
-    renderApp("/settings/editor");
-    const box = await within(await screen.findByRole("region", { name: "Write mode" })).findByRole("checkbox", { name: "Use the new editor (trial)" });
-    expect(box).not.toBeChecked();
-
-    await userEvent.click(box);
-    expect(box).toBeChecked();
-    expect({ ...localStorage }).toEqual({ "kumbu.sourceEditor": "codemirror" });
-
-    await userEvent.click(box);
-    expect(localStorage.length).toBe(0);
-  });
 });

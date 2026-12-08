@@ -643,7 +643,18 @@ export default function TreeDrawer(props: {
   useEffect(() => setSearch(null), [activeVault]);
   const finding = !!search && (search.words.trim() !== "" || search.flag !== null);
   const found = useMemo(() => (tree.data && finding ? filterTree(tree.data.root, search.words, search.flag) : null), [tree.data, finding, search?.words, search?.flag]);
-  const shownRoot = useMemo(() => tree.data && orderTree(found?.root ?? tree.data.root, order), [tree.data, found, order]);
+  const hasBoard = !!(activeVault && tree.data && findFolder(tree.data.root, `/${activeVault}/Board`)?.notes.some((n) => n.name === "Board.md"));
+  // The folders the app itself uses, at the vault's top: they stand out a little from the person's own, and stay at the
+  // top of the tree in every order, in the order of the views above it (Calendar, Board), then Templates.
+  const specialFolders = useMemo(
+    () => (activeVault ? [`/${activeVault}/Calendar`, ...(hasBoard ? [`/${activeVault}/Board`] : []), templatesFolder(activeVault)] : []),
+    [activeVault, hasBoard],
+  );
+  const special = new Set(specialFolders);
+  const shownRoot = useMemo(
+    () => tree.data && orderTree(found?.root ?? tree.data.root, order, specialFolders),
+    [tree.data, found, order, specialFolders],
+  );
   const [shut, setShut] = useState<Record<string, boolean>>({});
   useEffect(() => setShut({}), [found]);
   const expanded = found ? Object.fromEntries([...found.open].filter((f) => !shut[f]).map((f) => [f, true])) : expandedFolders;
@@ -737,9 +748,6 @@ export default function TreeDrawer(props: {
     onCopyItem: copyItem,
     paste,
   };
-  const hasBoard = !!(activeVault && tree.data && findFolder(tree.data.root, `/${activeVault}/Board`)?.notes.some((n) => n.name === "Board.md"));
-  // The folders the app itself uses, at the vault's top: they stand out a little from the person's own.
-  const special = new Set(activeVault ? [`/${activeVault}/Calendar`, templatesFolder(activeVault), ...(hasBoard ? [`/${activeVault}/Board`] : [])] : []);
   // The views open in the editor area, as a note does: the drawer closes over them on a phone.
   const openView = (to: string) => {
     if (!docked) setOverlay("none");

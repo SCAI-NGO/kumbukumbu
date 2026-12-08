@@ -6,6 +6,8 @@ import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SourceArea } from "../note/sourceArea";
+import { source, SourceField } from "../test/source";
 import type { FromWorker } from "./protocol";
 
 /** The note's session, its runs kept to look at and answer: as the real one, but no Worker. */
@@ -62,11 +64,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** A textarea and a button that opens the block at its caret, as Alt+Enter does. */
+/** The source and a button that opens the block at its caret, as Alt+Enter does. */
 function Harness({ initial }: { initial: string }) {
   const [value, setValue] = useState(initial);
-  const textarea = useRef<HTMLTextAreaElement>(null);
-  const editor = useBlockEditor(textarea, setValue, "Budget", "/Work/Budget.md");
+  const textarea = useRef<SourceArea>(null);
+  const editor = useBlockEditor(textarea, "Budget", "/Work/Budget.md");
   const open = () => {
     const area = textarea.current!;
     const block = blockAt(area.value, area.selectionStart, area.selectionEnd)!;
@@ -74,7 +76,7 @@ function Harness({ initial }: { initial: string }) {
   };
   return (
     <>
-      <textarea aria-label="Markdown source" ref={textarea} value={value} onChange={(e) => setValue(e.target.value)} />
+      <SourceField area={textarea} value={value} onChange={setValue} />
       <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={open}>
         Edit
       </button>
@@ -95,7 +97,7 @@ async function open(text = note, caret = 22) {
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  const area = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Markdown source" });
+  const area = source();
   area.focus();
   area.setSelectionRange(caret, caret);
   await userEvent.click(screen.getByRole("button", { name: "Edit" }));
