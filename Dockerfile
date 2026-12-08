@@ -18,8 +18,6 @@ COPY examples examples
 ARG VERSION=0.0.0-dev
 ARG GIT_SHA=""
 RUN KUMBU_VERSION="$VERSION" KUMBU_GIT_SHA="$GIT_SHA" pnpm -C web build
-# Pyodide for the server's import filters (numpy, pandas, scipy), checked as the web app's are.
-RUN node web/scripts/pyodide.mjs --server /src/pyodide-server
 
 # Deno, which runs the import filters' Pyodide on the server, one sandboxed process per run (ADR 0087).
 # denoland/deno:bin-2.9.8
@@ -47,10 +45,11 @@ ARG BUILT_AT=""
 WORKDIR /app
 COPY --from=build /app .
 COPY --from=build /src/LICENSE /src/THIRD-PARTY-NOTICES.md ./
-COPY --from=web /src/pyodide-server /app/pyodide
 COPY --from=deno /deno /usr/local/bin/deno
 # Version marker: set by the release workflow (.github/workflows/docker.yml), `0.0.0-dev` in local builds.
 RUN printf '%s\n' "$VERSION ($GIT_SHA, $BUILT_AT)" > /app/VERSION
+# The import filters' Pyodide (numpy, pandas, scipy) is the web app's, one copy of it in the image (ADR 0108).
+RUN set -- /app/wwwroot/assets/pyodide-*/ && test "$#" -eq 1 && test -f "$1/pyodide.mjs" && ln -s "${1%/}" /app/pyodide
 ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
 # Owned by the app user, so the named volumes mounted here start out writable for it.

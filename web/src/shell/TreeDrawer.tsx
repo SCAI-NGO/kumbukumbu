@@ -123,6 +123,8 @@ const UnpublishableMark = () => <EyeOff size={14} role="img" aria-label={i18n.t(
 
 type FolderActions = {
   onNewNote(folder: string): void;
+  /** New note from template… (ADR 0122): the vault's templates to choose from, the note in `folder`. */
+  onNewFromTemplate(folder: string): void;
   onNewFolder(parent: string): void;
   onMove(subject: MoveSubject): void;
   onTrash(folder: TreeFolder): void;
@@ -142,11 +144,14 @@ type FolderActions = {
   paste: { name: string; into(folder: string): void } | null;
 };
 
+/** The board's folder: `Board` at the vault's top, holding the board. */
+const isBoardFolder = (folder: TreeFolder) => folder.path.split("/").length === 3 && folder.name === "Board" && folder.notes.some((n) => n.name === "Board.md");
+
 /**
  * The items of a folder's menu (the vault's root too, which can't be moved nor trashed; the toolbar's menu adds the
  * vault's own entries to them), in the blocks of UX package spec §2: create, copy, organise, publish, Move to trash.
  */
-function folderItems(folder: TreeFolder, { onNewNote, onNewFolder, onMove, onTrash, onPhoto, onManuscript, copy, level, publishing, keepOffline, onCopyItem, paste }: FolderActions): MenuItem[] {
+function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFolder, onMove, onTrash, onPhoto, onManuscript, copy, level, publishing, keepOffline, onCopyItem, paste }: FolderActions): MenuItem[] {
   const inner = folder.path.split("/").length > 2;
   const writes = atLeast(level, "write");
   const moves = inner && mayChange(level, folder.path);
@@ -155,6 +160,8 @@ function folderItems(folder: TreeFolder, { onNewNote, onNewFolder, onMove, onTra
     ...(writes
       ? [
           entry("folder.new-note", () => onNewNote(folder.path)),
+          // Not in the board's folder, where a new note is a card. A note made offline starts as a heading alone (api/notes.ts).
+          ...(isBoardFolder(folder) ? [] : [entry("folder.new-from-template", () => onNewFromTemplate(folder.path), { needsConnection: true })]),
           entry("folder.new-folder", () => onNewFolder(folder.path), { needsConnection: true }),
           entry("folder.upload", () => useEditor.getState().openUpload(folder.path), { needsConnection: true }),
           // Only where the browser opens a camera: on a desktop it would open the file chooser, as Upload here… does.
@@ -577,6 +584,7 @@ export default function TreeDrawer(props: {
   /** Docked only: collapsed, yet kept in the page, so the top bar's button has something to control. */
   hidden?: boolean;
   onNewNote(folder: string): void;
+  onNewFromTemplate(folder: string): void;
   onNewFolder(parent: string): void;
   onNewVault(): void;
   onMove(subject: MoveSubject): void;
@@ -588,7 +596,7 @@ export default function TreeDrawer(props: {
   onFlag?: OnFlag;
   onGraph?: (path: string) => void;
 }) {
-  const { docked = false, hidden = false, onNewNote, onNewFolder, onNewVault, onMove, onDelete, onVaultSheet, onDate, onFlag, onGraph } = props;
+  const { docked = false, hidden = false, onNewNote, onNewFromTemplate, onNewFolder, onNewVault, onMove, onDelete, onVaultSheet, onDate, onFlag, onGraph } = props;
   const { t } = useTranslation();
   // Picked: docked beside the editor, the tree isn't rendered again for every key typed (`live`).
   const { activeVault, currentPath, expandedFolders, selectedFolder, toggleFolder, setOverlay } = useEditor(
@@ -713,6 +721,7 @@ export default function TreeDrawer(props: {
   };
   const folderActions: FolderActions = {
     onNewNote,
+    onNewFromTemplate,
     onNewFolder,
     onMove,
     onTrash: (folder) => void trashFolder(folder),

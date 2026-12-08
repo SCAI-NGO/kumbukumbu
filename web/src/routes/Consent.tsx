@@ -22,12 +22,31 @@ const bigSecondary = secondaryButtonClass.replace("min-h-11", "min-h-12");
 /** What the server found wrong with the request, in words for the user. The few that cannot be answered by Allow. */
 const problems = new Set(["not_a_connection", "revoked", "expired"]);
 
-/** Errors found before the app's redirect address was trusted: nothing is sent back to the app, so no session is needed. */
-export function ConsentError({ code }: { code: string }) {
+/** Why the app's client metadata document was refused, as the server names it, by what the person can do about it. */
+const documentReasons: Record<string, "unknownClientAuth" | "unknownClientKeys" | "unknownClientDocument"> = {
+  not_public_client: "unknownClientAuth",
+  bad_jwks_uri: "unknownClientKeys",
+  bad_signing_alg: "unknownClientKeys",
+  unreachable: "unknownClientDocument",
+  not_public: "unknownClientDocument",
+  redirected: "unknownClientDocument",
+  too_large: "unknownClientDocument",
+  not_json: "unknownClientDocument",
+  client_id_mismatch: "unknownClientDocument",
+  no_redirect_uris: "unknownClientDocument",
+  bad_redirect_uri: "unknownClientDocument",
+};
+
+/** Errors found before the app's redirect address was trusted: nothing is sent back to the app, so no session is needed.
+ * `reason`: why the app's description was refused, for an honest sentence instead of "could not be identified". */
+export function ConsentError({ code, reason }: { code: string; reason?: string | null }) {
   const { t } = useTranslation();
+  const documentKey = reason ? documentReasons[reason] : undefined;
   const text =
     code === "unknown_client"
-      ? t("routes.consent.unknownClient")
+      ? documentKey
+        ? t(`routes.consent.${documentKey}`, { reason: reason ?? "" })
+        : t("routes.consent.unknownClient")
       : code === "invalid_redirect_uri"
         ? t("routes.consent.invalidRedirect")
         : code === "temporarily_unavailable"

@@ -87,7 +87,7 @@ describe("new folders", () => {
     const fetch = api({ "PUT /api/files/Work/Drafts/Inbox/.vaultkeep": makes(() => root.folders[1], "/Work/Drafts/Inbox") });
     await openDrawer();
     const items = await menuOf("Drafts");
-    expect(items.indexOf("New folder…")).toBe(items.indexOf("New note here") + 1);
+    expect(items.indexOf("New folder…")).toBe(items.indexOf("New note from template…") + 1);
     await userEvent.click(screen.getByRole("menuitem", { name: "New folder…" }));
     const dialog = await createFolder("  Inbox ");
 
@@ -326,8 +326,8 @@ describe("folders of a vault shared with the user", () => {
   });
 
   it.each([
-    ["write", ["New note here", "New folder…", "Upload here…", "Compile as manuscript…", "Copy", "Copy file path"]],
-    ["maintain", ["New note here", "New folder…", "Upload here…", "Compile as manuscript…", "Copy", "Copy file path", "Rename or move…", "Move to trashempty"]],
+    ["write", ["New note here", "New note from template…", "New folder…", "Upload here…", "Compile as manuscript…", "Copy", "Copy file path"]],
+    ["maintain", ["New note here", "New note from template…", "New folder…", "Upload here…", "Compile as manuscript…", "Copy", "Copy file path", "Rename or move…", "Move to trashempty"]],
   ])("the board's folder moves or goes only from maintain (%s)", async (level, items) => {
     shared(level);
     root.folders.push(folder("/Work/Board"));
@@ -344,7 +344,7 @@ describe("folders of a vault shared with the user", () => {
     shared("write");
     root.folders.push(folder("/Work/Board"));
     await openDrawer();
-    expect(await menuOf("Board")).toEqual(["New note here", "New folder…", "Upload here…", "Take photo", "Compile as manuscript…", "Copy", "Copy file path"]);
+    expect(await menuOf("Board")).toEqual(["New note here", "New note from template…", "New folder…", "Upload here…", "Take photo", "Compile as manuscript…", "Copy", "Copy file path"]);
   });
 });
 

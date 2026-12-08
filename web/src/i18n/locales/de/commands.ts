@@ -5,6 +5,7 @@ import type en from "../en/commands";
 export default {
   folder: {
     "new-note": "Neue Notiz hier",
+    "new-from-template": "Neue Notiz aus Vorlage…",
     "new-folder": "Neuer Ordner…",
     upload: "Hierher hochladen…",
     photo: "Foto aufnehmen",
@@ -19,6 +20,7 @@ export default {
     history: "Verlauf der Notiz…",
     blame: "Wer schrieb was",
     "run-python": "Alle Python-Blöcke ausführen",
+    "python-variables": "Python-Variablen",
     present: "Präsentation starten…",
     print: "Drucken oder als PDF speichern…",
     "copy-wiki-link": "Wiki-Link kopieren",

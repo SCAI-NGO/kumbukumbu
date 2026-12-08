@@ -383,7 +383,7 @@ SOFTWARE.
 
 ## Pyodide
 
-- Used in: the web app, which runs the Python of a note's code block in the browser: `web/scripts/pyodide.mjs` copies the files of the npm package `pyodide` 314.0.8 (`web/package.json`) and the wheels below into `assets/pyodide-<version>/` at build, each wheel checked against the SHA-256 in `pyodide-lock.json`; and the server's import filters, run under Deno (see below), from the same files with numpy, pandas and scipy in `/app/pyodide`
+- Used in: the web app, which runs the Python of a note's code block in the browser: `web/scripts/pyodide.mjs` copies the files of the npm package `pyodide` 314.0.8 (`web/package.json`) and the wheels below into `assets/pyodide-<version>/` at build, each wheel checked against the SHA-256 in `pyodide-lock.json`; and the server's import filters, run under Deno (see below), from the same files (`/app/pyodide` links to the web app's folder)
 - Source: https://github.com/pyodide/pyodide, https://cdn.jsdelivr.net/pyodide/v314.0.8/full/
 - Licence: MPL-2.0; the files are served unmodified, their source is at the address above
 
@@ -1120,7 +1120,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## scipy
 
-- Used in: the server's import filters, from the Pyodide wheel `scipy` (see Pyodide above)
+- Used in: Python blocks in the browser (loaded when a block imports it) and the server's import filters, from the Pyodide wheel `scipy` (see Pyodide above)
 - Source: https://github.com/scipy/scipy
 - Licence: BSD-3-Clause
 

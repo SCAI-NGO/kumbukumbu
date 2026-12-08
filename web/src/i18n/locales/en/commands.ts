@@ -2,6 +2,7 @@
 export default {
   folder: {
     "new-note": "New note here",
+    "new-from-template": "New note from template…",
     "new-folder": "New folder…",
     upload: "Upload here…",
     photo: "Take photo",
@@ -16,6 +17,7 @@ export default {
     history: "Note history…",
     blame: "Who wrote what",
     "run-python": "Run all Python blocks",
+    "python-variables": "Python variables",
     present: "Start presentation…",
     print: "Print or save as PDF…",
     "copy-wiki-link": "Copy wiki link",

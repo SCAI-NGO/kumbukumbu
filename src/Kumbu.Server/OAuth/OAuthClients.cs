@@ -45,6 +45,10 @@ public sealed class OAuthClients(IMongoDatabase db, ClientMetadataFetcher fetche
         return new OAuthClient(doc.Id, doc.Name, HostOf(doc.RedirectUris[0]), doc.RedirectUris, Verified: false);
     }
 
+    /// <summary>Why a metadata document was refused, as <see cref="ClientMetadataResult.Error"/> has it (from the cache, right after
+    /// <see cref="ResolveAsync"/> found none); null for a registered client id or one that was never fetched.</summary>
+    public string? Refusal(string clientId) => ClientMetadataFetcher.IsMetadataUrl(clientId) ? fetcher.CachedError(clientId) : null;
+
     /// <summary>Whether resolving <paramref name="clientId"/> would fetch a metadata document, rather than read the cache or the store.</summary>
     public bool WouldFetch(string clientId) => ClientMetadataFetcher.IsMetadataUrl(clientId) && !fetcher.IsCached(clientId);
 

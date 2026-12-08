@@ -126,7 +126,7 @@ function ConsentRoute() {
   return (
     <Suspense fallback={<Opening />}>
       {error !== null ? (
-        <ConsentError code={error} />
+        <ConsentError code={error} reason={params.get("reason")} />
       ) : (
         <RequireSession>
           <Consent />
@@ -177,6 +177,8 @@ export const routes: RouteObject[] = [
               { path: "/recent", handle: { window: true }, lazy: lazyPage(() => import("./recent/RecentPage")) },
               { path: "/console", handle: { window: true }, lazy: lazyPage(() => import("./console/ConsolePage")) },
               { path: "/shortcuts", handle: { window: true }, lazy: lazyPage(() => import("./shortcuts/ShortcutsPage")) },
+              // What another app shared (the manifest's share target, ADR 0124), kept by the worker until signed in.
+              { path: "/capture", handle: { window: true }, lazy: lazyPage(() => import("./capture/CapturePage")) },
               // A vault's route: a discreet note's address stays `/discreet` (neutralWindow.ts).
               { path: "/blame/:vault/*", handle: { window: true }, lazy: lazyPage(() => import("./blame/BlamePage")) },
               { path: "/manuscript/:vault/*", handle: { window: true }, lazy: lazyPage(() => import("./manuscript/ManuscriptPage")) },

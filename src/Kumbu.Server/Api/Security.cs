@@ -337,6 +337,10 @@ public sealed class AccountLimits : IDisposable
     /// </summary>
     public const int ReaderReadsPerAddress = 60;
 
+    /// <summary>Tries of a publication's reader password a minute (ADR 0128), from anywhere, as a username's sign-ins:
+    /// each costs an Argon2id run, and an attacker spreading guesses over many addresses gets no more of them.</summary>
+    public const int ReaderPasswordsPerPublication = 5;
+
     public const int ReaderReadsPerNetwork = 600;
 
     public const int ReaderReadsPerServer = 20_000;
@@ -436,6 +440,7 @@ public sealed class AccountLimits : IDisposable
     private readonly PartitionedRateLimiter<string> _redeemFailuresByNetwork;
     private readonly PartitionedRateLimiter<string> _redeemFailures;
     private readonly PartitionedRateLimiter<string> _historyScanByUser = Limiter(HistoryScansPerUser);
+    private readonly PartitionedRateLimiter<string> _readerPasswordByPublication = Limiter(ReaderPasswordsPerPublication);
     private readonly PartitionedRateLimiter<string> _invitePeekByAccount;
     private readonly PartitionedRateLimiter<string> _invitePeekByNetwork;
     private readonly PartitionedRateLimiter<string> _accountInvitationPeekByNetwork = Limiter(AccountInvitationPeeksPerNetwork);
@@ -507,6 +512,9 @@ public sealed class AccountLimits : IDisposable
 
     /// <summary>Redeeming a pairing code: 10 attempts a minute per address.</summary>
     public TimeSpan? Redeem(HttpContext context) => Take(_redeemByAddress, Address(context));
+
+    /// <summary>A try of a publication's reader password, counted per publication (by its lookup id, never logged).</summary>
+    public TimeSpan? ReaderPassword(string publication) => Take(_readerPasswordByPublication, publication);
 
     /// <summary>Searching earlier versions or reading a vault's activity, counted per user across their sessions.</summary>
     public TimeSpan? HistoryScan(string userId) => Take(_historyScanByUser, userId);
@@ -641,6 +649,7 @@ public sealed class AccountLimits : IDisposable
         _redeemFailuresByNetwork.Dispose();
         _redeemFailures.Dispose();
         _historyScanByUser.Dispose();
+        _readerPasswordByPublication.Dispose();
         _invitePeekByAccount.Dispose();
         _invitePeekByNetwork.Dispose();
         _accountInvitationPeekByNetwork.Dispose();

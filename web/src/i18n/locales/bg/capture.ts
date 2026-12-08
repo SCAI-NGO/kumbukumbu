@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Messages } from "../../types";
+import type en from "../en/capture";
+
+export default {
+  title: "Споделено с Kumbu²",
+  goesTo: "Споделеното отива в",
+  save: "Запазване в {{vault}}",
+  retry: "Опитай отново",
+  discard: "Отхвърляне",
+  saved: "Запазено в {{vault}} › {{name}}",
+  open: "Отваряне",
+  nothing: "Нищо не чака да бъде запазено. Споделете текст, връзка или файл с Kumbu² от друго приложение: на Android, както и в Chrome или Edge на компютър, след като Kumbu² е инсталиран като приложение.",
+  noVault: "Няма хранилище, в което можете да пишете, за да запазите това.",
+} satisfies Messages<typeof en>;
