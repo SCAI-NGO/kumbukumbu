@@ -55,6 +55,15 @@ export default {
     vaultByOwner: "{{vault}} ni ya kusoma tu, na mmiliki wake",
     marked: "Imewekwa kusoma tu",
     cleared: "Si ya kusoma tu tena",
+    notForAi: {
+      label: "Si kwa AI",
+      byYou: "Si kwa AI, na wewe: imefichwa kwa mawakala wako",
+      byYouAll: "Si kwa AI, na wewe: imefichwa kwa mawakala wote",
+      byOwner: "Si kwa AI, na mmiliki wake: imefichwa kwa mawakala wote",
+      hint: "Ficha kwa mawakala: hawaioni wala hawaibadilishi",
+      marked: "Imefichwa kwa mawakala",
+      cleared: "Mawakala wanaiona tena",
+    },
   },
   owner: {
     gone: "Mmiliki",

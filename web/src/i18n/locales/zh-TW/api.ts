@@ -55,6 +55,15 @@ export default {
     vaultByOwner: "{{vault}} 為唯讀，由擁有者設定",
     marked: "已標為唯讀",
     cleared: "已取消唯讀",
+    notForAi: {
+      label: "不供 AI 使用",
+      byYou: "不供 AI 使用，由你設定：對你的代理程式隱藏",
+      byYouAll: "不供 AI 使用，由你設定：對所有代理程式隱藏",
+      byOwner: "不供 AI 使用，由擁有者設定：對所有代理程式隱藏",
+      hint: "對代理程式隱藏：它們看不到也改不了",
+      marked: "已對代理程式隱藏",
+      cleared: "代理程式又看得到了",
+    },
   },
   owner: {
     gone: "擁有者",

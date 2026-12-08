@@ -55,6 +55,15 @@ export default {
     vaultByOwner: "{{vault}} ist schreibgeschützt, von seinem Besitzer",
     marked: "Als schreibgeschützt markiert",
     cleared: "Nicht mehr schreibgeschützt",
+    notForAi: {
+      label: "Nicht für KI",
+      byYou: "Nicht für KI, von dir: vor deinen Agenten verborgen",
+      byYouAll: "Nicht für KI, von dir: vor allen Agenten verborgen",
+      byOwner: "Nicht für KI, von seinem Besitzer: vor allen Agenten verborgen",
+      hint: "Vor Agenten verbergen: Sie sehen und ändern es nicht",
+      marked: "Vor Agenten verborgen",
+      cleared: "Agenten sehen es wieder",
+    },
   },
   owner: {
     gone: "Der Besitzer",

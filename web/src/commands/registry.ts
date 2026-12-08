@@ -5,6 +5,7 @@ import {
   BookOpen,
   Bot,
   BotMessageSquare,
+  BotOff,
   Brackets,
   CalendarCheck,
   CalendarClock,
@@ -129,6 +130,8 @@ export const commands = {
   "note.home": { icon: House, group: "organise" },
   // The caller's own read-only mark on a note or attachment (ADR 0147), a switch.
   "file.read-only": { icon: Lock, group: "protect" },
+  // The caller's own Not for AI mark on a note or attachment (ADR 0148), a switch.
+  "file.not-for-ai": { icon: BotOff, group: "protect" },
   "note.date": { icon: CalendarPlus, group: "organise" },
   "note.edit-date": { icon: CalendarClock, group: "organise" },
   "note.make-todo": { icon: ListTodo, group: "organise" },

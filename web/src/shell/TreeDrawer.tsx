@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useTranslation } from "react-i18next";
-import { Archive, CalendarClock, CalendarDays, ChevronRight, CircleHelp, Clock, CircleUserRound, Ellipsis, EyeOff, Folder, Lock, LogOut, Plus, Scale, Settings, SquareKanban, SquareTerminal, SquareCheck, Table2 } from "lucide-react";
+import { Archive, BotOff, CalendarClock, CalendarDays, ChevronRight, CircleHelp, Clock, CircleUserRound, Ellipsis, EyeOff, Folder, Lock, LogOut, Plus, Scale, Settings, SquareKanban, SquareTerminal, SquareCheck, Table2 } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { Link, useMatch, useNavigate } from "react-router-dom";
 import { openInNewTab } from "../tabs/useTabs";
@@ -8,7 +8,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useBoardAction } from "../api/board";
 import { api } from "../api/client";
 import { errorText } from "../api/error-text";
-import { atLeast, fileKindOfEntry, findFolder, isMarked, markSentence, marksOf, mayChange, ownerLabel, roleOf, useLevel, usePaste, useSetReadOnly, useTree, useVaults, type Level, type TreeFolder, type VaultView } from "../api/notes";
+import { atLeast, fileKindOfEntry, findFolder, isMarked, markSentence, marksOf, mayChange, notForAiOf, notForAiSentence, ownerLabel, roleOf, useLevel, usePaste, useSetNotForAi, useSetReadOnly, useTree, useVaults, type Level, type TreeFolder, type VaultView } from "../api/notes";
 import { boardUrl, calendarUrl, folderOf, historyUrl, inVault, manuscriptUrl, publishableAsNote, titleOf, vaultOf, viewUrl, type FileKind, type LightboxState } from "../api/paths";
 import { usePublications, usePublishEnabled } from "../api/publications";
 import { storageText } from "../api/storage";
@@ -73,7 +73,7 @@ export const sidebarId = "file-tree";
 
 export type Row =
   | { kind: "folder"; folder: TreeFolder; depth: number; count: number; open: boolean }
-  | { kind: "note"; path: string; depth: number; fileKind: FileKind; version?: string | null; flag?: string | null; readOnlyMine?: boolean | null; readOnlyOwner?: boolean | null };
+  | { kind: "note"; path: string; depth: number; fileKind: FileKind; version?: string | null; flag?: string | null; readOnlyMine?: boolean | null; readOnlyOwner?: boolean | null; notForAiMine?: boolean | null; notForAiOwner?: boolean | null };
 
 /** What a tree entry holds, as the server says (`kind`); an entry without one is a note. */
 
@@ -86,7 +86,7 @@ export function rows(folder: TreeFolder, expanded: Record<string, boolean>, dept
       const open = !!expanded[f.path];
       return [{ kind: "folder", folder: f, depth, count: count(f), open }, ...(open ? rows(f, expanded, depth + 1) : [])];
     }),
-    ...folder.notes.map((n): Row => ({ kind: "note", path: n.path, depth, fileKind: fileKindOfEntry(n), version: n.version, flag: n.flag, readOnlyMine: n.readOnlyMine, readOnlyOwner: n.readOnlyOwner })),
+    ...folder.notes.map((n): Row => ({ kind: "note", path: n.path, depth, fileKind: fileKindOfEntry(n), version: n.version, flag: n.flag, readOnlyMine: n.readOnlyMine, readOnlyOwner: n.readOnlyOwner, notForAiMine: n.notForAiMine, notForAiOwner: n.notForAiOwner })),
   ];
 }
 
@@ -334,6 +334,9 @@ function FileMenu({
   const changes = mayChange(level, path);
   const guarded = (items: MenuItem[]) => (marked ? items.map((item) => ({ ...item, disabled: true, title: marked })) : items);
   const setReadOnly = useSetReadOnly();
+  const notForAi = notForAiOf(row);
+  const hidden = notForAi.mine || notForAi.owner;
+  const setNotForAi = useSetNotForAi();
   // Not while the note is being named from its heading: a name given by hand must not lose that race.
   const renaming = useEditor((s) => s.renaming.includes(path));
   // Whether the note has a date is asked for once its menu opens, not for every note in the tree.
@@ -361,6 +364,17 @@ function FileMenu({
           }),
         ]
       : []),
+    // Her own Not for AI mark (ADR 0148), a switch; the owner's shows on and locked.
+    ...(vault && !vault.pending && (atLeast(roleOf(vault), "write") || hidden)
+      ? [
+          entry("file.not-for-ai", () => setNotForAi.mutate({ path, notForAi: !notForAi.mine }, { onSuccess: (view) => say(t(view.notForAiMine ? "api.protection.notForAi.marked" : "api.protection.notForAi.cleared")), onError: (error) => say(errorText(error)) }), {
+            checked: hidden,
+            disabled: setNotForAi.isPending || (!notForAi.mine && hidden),
+            title: notForAiSentence(notForAi, vault),
+            needsConnection: true,
+          }),
+        ]
+      : []),
     // An attachment can be marked too: a copy that holds it is then withdrawn (publish spec §3.6).
     ...entriesOf(publishing, path, note),
     ...(!changes
@@ -383,7 +397,7 @@ const otherPaneId = "tree-other-pane";
  * A note's row: the current note (the focused pane's) marked with a fill; the note in the split view's other pane
  * (`other`) with an outline only, described as such.
  */
-function NoteButton({ path, fileKind, flag, current, other = false, query = false, unpublishable, locked = false, onOpen }: { path: string; fileKind: FileKind; flag?: string | null; current: boolean; other?: boolean; query?: boolean; unpublishable: boolean; locked?: boolean; onOpen(): void }) {
+function NoteButton({ path, fileKind, flag, current, other = false, query = false, unpublishable, locked = false, hidden = false, onOpen }: { path: string; fileKind: FileKind; flag?: string | null; current: boolean; other?: boolean; query?: boolean; unpublishable: boolean; locked?: boolean; hidden?: boolean; onOpen(): void }) {
   const { t } = useTranslation();
   const { ref, ...truncated } = useTruncated<HTMLSpanElement>(path);
   // A query note or `.base` file has a small table for its icon (5.7, Q3).
@@ -412,6 +426,13 @@ function NoteButton({ path, fileKind, flag, current, other = false, query = fals
         <span title={t("api.protection.readOnly")} className="flex-none text-muted">
           <Lock size={14} aria-hidden />
           <span className="sr-only">{t("api.protection.readOnly")}</span>
+        </span>
+      )}
+      {/* Its Not for AI mark (ADR 0148): agents neither see nor change it. */}
+      {hidden && (
+        <span title={t("api.protection.notForAi.label")} className="flex-none text-muted">
+          <BotOff size={14} aria-hidden />
+          <span className="sr-only">{t("api.protection.notForAi.label")}</span>
         </span>
       )}
     </button>
@@ -951,6 +972,7 @@ export default function TreeDrawer(props: {
                       query={isBaseFile(row.path) || queryPaths.has(row.path)}
                       unpublishable={!!marks?.includes(row.path)}
                       locked={!!(row.readOnlyMine || row.readOnlyOwner)}
+                      hidden={!!(row.notForAiMine || row.notForAiOwner)}
                       onOpen={() => openEntry(row.path, row.fileKind)}
                     />
                     <FileMenu row={row} names={names} vault={active} level={level} publishing={publishingActions} copy={copied.copy} say={copied.say} onCopyItem={copyItem} onMove={onMove} onDelete={onDelete} onDate={onDate} onRemoveDate={removeDate} onTask={switchTask} onFlag={onFlag} onGraph={onGraph} onOpenBeside={wide ? (path) => openNote(path, { side: "right" }) : undefined} onOpenInTab={docked ? (path) => openInNewTab(navigate, path) : undefined} />

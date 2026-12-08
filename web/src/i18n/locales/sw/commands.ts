@@ -47,6 +47,7 @@ export default {
     publish: "Chapisha…",
   },
   file: {
+    "not-for-ai": "Si kwa AI",
     "read-only": "Kusoma tu",
     copy: "Nakili",
     "copy-path": "Nakili njia ya faili",

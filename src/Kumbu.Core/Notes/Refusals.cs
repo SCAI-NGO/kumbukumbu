@@ -23,6 +23,15 @@ public static class Refusals
     /// <summary>The vault, note or attachment is marked read-only, by the caller or its owner (ADR 0147).</summary>
     public const string Protected = "protected";
 
+    /// <summary>The sentence of a refusal, coded <see cref="Protected"/>, of an agent's change that would touch a file
+    /// hidden from it by a Not for AI mark (ADR 0148): it says that something there is hidden, never what.</summary>
+    public const string HiddenSentence =
+        "a file there is not for AI: the person marked it, so it is hidden from you; leave it as it is and don't ask to lift the mark";
+
+    /// <summary>The refusal of a change that would touch a file hidden from the caller (ADR 0148).</summary>
+    public static ShellResult Hidden(string command) =>
+        ShellResult.Error($"{command}: {HiddenSentence}") with { Kind = ShellErrorKind.Refused, Code = Protected };
+
     /// <summary>Only the vault's owner publishes its notes; a member never does (publish design §3.5).</summary>
     public const string NotOwner = "not-owner";
 

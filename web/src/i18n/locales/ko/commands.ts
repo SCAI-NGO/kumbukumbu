@@ -47,6 +47,7 @@ export default {
     publish: "게시…",
   },
   file: {
+    "not-for-ai": "AI 사용 안 함",
     "read-only": "읽기 전용",
     copy: "복사",
     "copy-path": "파일 경로 복사",

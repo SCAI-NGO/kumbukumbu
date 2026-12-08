@@ -61,6 +61,15 @@ export default {
     vaultByOwner: "{{vault}} é somente leitura, pelo proprietário",
     marked: "Marcado como somente leitura",
     cleared: "Não é mais somente leitura",
+    notForAi: {
+      label: "Não para IA",
+      byYou: "Não para IA, por você: oculto dos seus agentes",
+      byYouAll: "Não para IA, por você: oculto de todos os agentes",
+      byOwner: "Não para IA, pelo proprietário: oculto de todos os agentes",
+      hint: "Ocultar dos agentes: eles não veem nem alteram",
+      marked: "Oculto dos agentes",
+      cleared: "Os agentes voltam a ver",
+    },
   },
   owner: {
     gone: "O dono",

@@ -344,6 +344,8 @@ public sealed class AttachmentWriter(INoteStore notes, IAttachmentStore store, T
     {
         const string tool = "rm";
         if (caller.RefuseFolder(tool, folder) is { } refused) return refused;
+        // Empty only as the caller sees it: a file hidden from it (ADR 0148) keeps the folder.
+        if (await notes.HidesAnyAsync(folder, ct)) return Refusals.Hidden(tool);
 
         var marker = FolderMarker.In(folder);
         var entries = (await notes.ListNotesUnderAsync(folder, ct)).Count + (await store.ListAttachmentsUnderAsync(folder, ct)).Count(a => a.Path != marker);

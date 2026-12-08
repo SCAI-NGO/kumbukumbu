@@ -2,7 +2,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
-import { atLeast, mayChange, roleOf, useDuplicateNote, useFileMarks, useLevel, useNoteText, useSetReadOnly, useTree, useVaults } from "../api/notes";
+import { atLeast, mayChange, roleOf, useDuplicateNote, notForAiSentence, useFileMarks, useLevel, useNoteText, useSetNotForAi, useSetReadOnly, useTree, useVaults } from "../api/notes";
 import { blameUrl, inVault, publishableAsNote, titleOf, vaultOf } from "../api/paths";
 import { useOpenNote } from "./openInPane";
 import { usePublication, usePublications, usePublishEnabled } from "../api/publications";
@@ -150,6 +150,20 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
           }),
         ]
       : [];
+  // Her own Not for AI mark (ADR 0148), a switch beside it: hidden from her agents, or from every agent if it is the owner's.
+  const setNotForAi = useSetNotForAi();
+  const notForAiMarked = marks.notForAi.mine || marks.notForAi.owner;
+  const notForAiItem =
+    path && noteVault && !noteVault.pending && (atLeast(roleOf(noteVault), "write") || notForAiMarked)
+      ? [
+          entry("file.not-for-ai", () => setNotForAi.mutate({ path, notForAi: !marks.notForAi.mine }, { onSuccess: (view) => copied.say(i18n.t(view.notForAiMine ? "api.protection.notForAi.marked" : "api.protection.notForAi.cleared")), onError: (e) => copied.say(e.message) }), {
+            checked: notForAiMarked,
+            disabled: setNotForAi.isPending || (!marks.notForAi.mine && notForAiMarked),
+            title: notForAiSentence(marks.notForAi, noteVault),
+            needsConnection: true,
+          }),
+        ]
+      : [];
   // The vault's home note (ADR 0120): the same for every member, so only those who may maintain the vault choose it.
   const home = useHomeNote(path && /\.md$/i.test(path) && !inVault(path).startsWith("_archive/") ? vaultOf(path) : null);
   const setHome = useSetHomeNote(path ? vaultOf(path) : "");
@@ -253,6 +267,7 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
           : []),
         ...homeItem,
         ...readOnlyItem,
+        ...notForAiItem,
         ...(noteChanges
           ? needing([
               // Not while it is being named from its heading: a name given by hand must not lose that race. No copy of

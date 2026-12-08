@@ -42,14 +42,15 @@ The system's own upkeep sees it: a move rewrites links in a hidden note as in an
 ## 5. What agents see of it
 
 - `cat` of a visible note keeps its text as it is, links to the hidden file included.
-- `links`, `backlinks` and `graph` show a hidden file as `[hidden]`, never its path; `backlinks` of a hidden file is
-  "no such note".
+- `links` shows a link to a hidden file as `[hidden]`, never its path; `backlinks` of a hidden file is "no such
+  note". `graph` leaves hidden files out, as nodes and as the ends of a path: a node that says only `[hidden]` tells
+  nothing, and leaving it out keeps every graph format (text, JSON, DOT) free of a placeholder.
 - Nothing else names it.
 
 ## 6. The web app
 
 The file's menu (tree, note, attachment) gains **Not for AI** in the Protection group beside Read-only, as a switch with
-the same rules: her own mark, the owner's on and locked for a member. The tree shows an eye-off mark on such files. The
+the same rules: her own mark, the owner's on and locked for a member. The tree shows a crossed-out robot mark on such files (the eye-off already means "discreet"). The
 API: `TreeNote` and `NoteView` carry `notForAiMine` and `notForAiOwner`.
 
 ## 7. Tests
@@ -57,7 +58,8 @@ API: `TreeNote` and `NoteView` carry `notForAiMine` and `notForAiOwner`.
 - The OR matrix: the owner's and a member's mark against the owner's and the member's agent and session.
 - Every read of §4 for an agent leaves the file out; a session and a device key still see it.
 - Writes at a hidden path refused for an agent; an agent can't clear a mark.
-- `links`, `backlinks`, `graph` show `[hidden]`; a move rewrites links inside a hidden note.
+- `links` shows `[hidden]`, `graph` leaves the file out; a move rewrites links inside a hidden note.
+- A folder holding a hidden file is moved or removed by an agent as a whole or not at all: refused, as read-only does.
 
 ## Manual verification
 

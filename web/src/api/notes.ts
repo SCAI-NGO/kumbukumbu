@@ -129,11 +129,11 @@ export function entryOf(tree: TreeView | undefined, path: string): TreeNote | un
  * The marks that hold the file at `path` for the caller, from the vault list and the vault's tree, and the sentence
  * that says why it can't be changed (null while none holds it).
  */
-export function useFileMarks(path: string | null): FileMarks & { sentence: string | null } {
+export function useFileMarks(path: string | null): FileMarks & { sentence: string | null; notForAi: NotForAi } {
   const vaults = useVaults();
   // Only what the tree and the note's read hold already: looking asks the server nothing more.
   // Each takes the marks alone, so a save or a tree read again renders nothing here unless they changed.
-  const own = ({ readOnlyMine, readOnlyOwner }: { readOnlyMine?: boolean | null; readOnlyOwner?: boolean | null }) => ({ readOnlyMine, readOnlyOwner });
+  const own = ({ readOnlyMine, readOnlyOwner, notForAiMine, notForAiOwner }: MarkFields) => ({ readOnlyMine, readOnlyOwner, notForAiMine, notForAiOwner });
   const inTree = useQuery({ ...treeQuery(path ? vaultOf(path) : null), enabled: false, select: (tree: TreeView) => {
       const entry = path ? entryOf(tree, path) : undefined;
       return entry && own(entry);
@@ -142,7 +142,30 @@ export function useFileMarks(path: string | null): FileMarks & { sentence: strin
   const read = useQuery({ queryKey: ["note", path], queryFn: () => readNote(path!), enabled: false, select: own }).data;
   const vault = path ? vaults.data?.find((v) => v.name === vaultOf(path)) : undefined;
   const marks = marksOf(vault, read ?? inTree);
-  return { ...marks, sentence: path && isMarked(marks) ? markSentence(marks, vaultOf(path)) : null };
+  return { ...marks, sentence: path && isMarked(marks) ? markSentence(marks, vaultOf(path)) : null, notForAi: notForAiOf(read ?? inTree) };
+}
+
+type MarkFields = { readOnlyMine?: boolean | null; readOnlyOwner?: boolean | null; notForAiMine?: boolean | null; notForAiOwner?: boolean | null };
+
+/**
+ * A file's Not for AI marks (ADR 0148): `mine`, the caller's own, which hides it from her agents; `owner`, for a member,
+ * its owner's, which hides it from every agent and which she can't clear.
+ */
+export interface NotForAi {
+  mine: boolean;
+  owner: boolean;
+}
+
+/** The Not for AI marks of a file, a tree entry or a note as read. */
+export const notForAiOf = (file: MarkFields | undefined): NotForAi => ({ mine: !!file?.notForAiMine, owner: !!file?.notForAiOwner });
+
+/**
+ * What the Not for AI switch says about a file's marks: whose they are and whom they hide it from, or what the mark
+ * does. The owner's own mark hides it from every agent, a member's from hers alone.
+ */
+export function notForAiSentence(marks: NotForAi, vault: Pick<VaultView, "owner"> | undefined): string {
+  if (marks.mine) return i18n.t(vault?.owner == null ? "api.protection.notForAi.byYouAll" : "api.protection.notForAi.byYou");
+  return i18n.t(marks.owner ? "api.protection.notForAi.byOwner" : "api.protection.notForAi.hint");
 }
 
 /**
@@ -150,9 +173,21 @@ export function useFileMarks(path: string | null): FileMarks & { sentence: strin
  * vault list, the tree and the note read again, so every write action follows.
  */
 export function useSetReadOnly() {
+  return useSetMark<{ path: string; readOnly: boolean }>();
+}
+
+/**
+ * Sets or clears the caller's own Not for AI mark on a note or attachment (ADR 0148): agents then neither see nor change
+ * it; the tree and the note read again.
+ */
+export function useSetNotForAi() {
+  return useSetMark<{ path: string; notForAi: boolean }>();
+}
+
+function useSetMark<Body extends { path: string; readOnly?: boolean; notForAi?: boolean }>() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ path, readOnly }: { path: string; readOnly: boolean }) => call(api.PUT("/api/protection", { body: { path, readOnly } })),
+    mutationFn: (body: Body) => call(api.PUT("/api/protection", { body })),
     onSettled: (_view, _error, { path }) =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ["vaults"] }),
