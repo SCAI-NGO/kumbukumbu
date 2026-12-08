@@ -28,6 +28,7 @@ export default {
     present: "Почати презентацію…",
     print: "Друк або збереження у PDF…",
     "export-ipynb": "Експортувати як .ipynb",
+    "export-word": "Експортувати як Word…",
     "copy-wiki-link": "Копіювати вікі-посилання",
     "copy-markdown-link": "Копіювати посилання Markdown",
     "copy-published-link": "Копіювати публічне посилання",

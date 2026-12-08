@@ -59,7 +59,7 @@ test("fixes §2.3 #3: → and ← move a week on the desktop; Back to this week 
   test.skip(onPhone(testInfo), "the keys turn the page where the tree is docked");
   await awayFromMidnight();
   const t = today();
-  const title = page.getByRole("banner").getByRole("heading", { level: 1 });
+  const title = page.getByRole("main").getByRole("heading", { level: 1 });
   /** The page at the week `n` from this one: its address, and its title once its days are in. */
   const atWeek = async (n: number) => {
     await expect(page).toHaveURL(new RegExp(`week=${weekId(addDays(monday(t), 7 * n))}`));

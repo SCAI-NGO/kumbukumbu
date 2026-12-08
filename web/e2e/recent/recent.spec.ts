@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Recent changes (the flags report's hand-test checklist, steps 14-17; spec 2026-11-14-flags-explorer-photo-design.md §4).
 // The page is paged and shared by every test in Work: each test narrows to its own folder with the words filter.
+// Since the UX package (2026-12-04-ux-package-design.md) Recent changes opens from the tree's account links, its rows
+// are a list view (pages of 50, a search field, Open on each row) and an empty search says "No changes match …".
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { encodePath } from "../support/api";
 import { endHidden, revealDiscreet, hideDiscreet } from "../support/session";
@@ -32,31 +34,17 @@ async function closeDrawer(page: Page) {
   await expect(drawer).toHaveCount(0);
 }
 
-/**
- * From the tree's toolbar to the page, as a person does it (the page stays loaded: no reload): its Recent changes, or
- * the item at the top of ⋯ where the row is too narrow for it (UI round spec §2.1).
- */
+/** From the tree's account links to the page, as a person does it (the page stays loaded: no reload). */
 async function toRecent(page: Page, testInfo: TestInfo) {
-  const tools = (await openTree(page, testInfo)).getByRole("group", { name: "Tools for this vault" });
-  await expect(tools.getByRole("button", { name: /^Actions for / })).toBeVisible();
-  // Laid out: until its width is known the row shows every tool, and overflows.
-  await expect.poll(() => tools.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
-  const link = tools.getByRole("link", { name: "Recent changes", exact: true });
-  if (await link.count()) await link.click();
-  else {
-    await tools.getByRole("button", { name: /^Actions for / }).click();
-    const items = page.getByRole("menu", { name: /^Actions for / }).getByRole("menuitem");
-    // At the top: after Upload and Sort, where they went into ⋯ too.
-    const top = await items.evaluateAll((els) => els.slice(0, 3).map((e) => e.textContent?.trim()));
-    expect(top, "Recent changes at the top of ⋯").toContain("Recent changes");
-    await items.filter({ hasText: /^Recent changes$/ }).click();
-  }
+  await (await openTree(page, testInfo)).getByRole("navigation", { name: "Account" }).getByRole("link", { name: "Recent changes", exact: true }).click();
   await expect(page).toHaveURL(/\/recent$/);
   await expect(page.getByRole("dialog", { name: "Recent changes" })).toBeVisible();
 }
 
-const rows = (page: Page) => page.getByRole("list", { name: "Recent changes" }).getByRole("listitem");
-const words = (page: Page) => page.getByRole("searchbox", { name: "Find by name" });
+const changes = (page: Page) => page.getByRole("dialog", { name: "Recent changes" }).getByRole("region", { name: "Changes" });
+const rows = (page: Page) => changes(page).getByRole("listitem");
+const words = (page: Page) => changes(page).getByRole("searchbox", { name: "Search changes" });
+const nothing = (page: Page) => changes(page).getByText(/^No changes match/);
 const vaultChips = (page: Page) => page.getByRole("group", { name: "Vaults" });
 
 test("flags #14: Recent changes lists the newest first with path, who, when and flag @recent @serial @phone", async ({ page, aliceApi, seedAs, folder }, testInfo) => {
@@ -71,15 +59,16 @@ test("flags #14: Recent changes lists the newest first with path, who, when and 
   await words(page).fill(folder);
   await expect(rows(page)).toHaveCount(2);
   const [newer, older] = [rows(page).nth(0), rows(page).nth(1)];
-  await expect(newer).toHaveText(new RegExp(`^Certificate.*Work/${folder}/Pump · You · (just now|.+ ago)$`));
+  await expect(newer).toHaveAccessibleName("Certificate");
+  await expect(newer).toContainText(new RegExp(`Work/${folder}/Pump · You · (just now|.+ ago)`));
   await expect(newer.getByRole("img", { name: "Red flag" })).toBeVisible();
-  await expect(older).toHaveText(new RegExp(`^Valve.*Work/${folder}/Pump · You · (just now|.+ ago)$`));
+  await expect(older).toHaveAccessibleName("Valve");
+  await expect(older).toContainText(new RegExp(`Work/${folder}/Pump · You · (just now|.+ ago)`));
   await expect(older.getByRole("img")).toHaveCount(0);
-  await expect(newer.locator("time")).toHaveAttribute("datetime", /^\d{4}-\d\d-\d\dT/);
   await shot(page, testInfo, "recent");
 });
 
-test("flags #15: chips, words and flags narrow the rows; Show more; rows open notes and the lightbox @recent @serial @phone", async ({ freshSession, aliceApi, seedAs, folder }, testInfo) => {
+test("flags #15: chips, words and flags narrow the rows; the next page; rows open notes and the lightbox @recent @serial @phone", async ({ freshSession, aliceApi, seedAs, folder }, testInfo) => {
   test.slow();
   // More rows than a page (50) in the test's folder, then the three files on top of them.
   const filler = Array.from({ length: 52 }, (_, i) => `/Work/${folder}/Bulk/Filler ${String(i + 1).padStart(2, "0")}.md`);
@@ -94,17 +83,19 @@ test("flags #15: chips, words and flags narrow the rows; Show more; rows open no
     await page.goto("/recent");
     await expect(page.getByRole("dialog", { name: "Recent changes" })).toBeVisible();
 
-    // The Home chip: its note is there with it, gone without it, back again.
+    // The vault chips: Home's note is there with All vaults and with Home, gone with Work alone, back again.
     await words(page).fill("Zahnarzt");
-    const home = vaultChips(page).getByRole("button", { name: "Home" });
-    await expect(home).toHaveAttribute("aria-pressed", "true");
+    const chip = (name: string) => vaultChips(page).getByRole("button", { name, exact: true });
+    await expect(chip("All vaults")).toHaveAttribute("aria-pressed", "true");
     await expect(rows(page).filter({ hasText: "Zahnarzt" })).toHaveCount(1);
-    await home.click();
-    await expect(home).toHaveAttribute("aria-pressed", "false");
-    await expect(page.getByRole("status")).toHaveText("Nothing matches that.");
-    await expect(page.getByText("Zahnarzt")).toHaveCount(0);
-    await home.click();
+    await chip("Work").click();
+    await expect(chip("Work")).toHaveAttribute("aria-pressed", "true");
+    await expect(nothing(page)).toBeVisible();
+    await expect(rows(page)).toHaveCount(0);
+    await chip("Home").click();
     await expect(rows(page).filter({ hasText: "Zahnarzt" })).toHaveCount(1);
+    await chip("All vaults").click();
+    await expect(chip("All vaults")).toHaveAttribute("aria-pressed", "true");
 
     // Words: "pump cert" within the folder leaves the certificate alone.
     await words(page).fill(`${folder} pump cert`);
@@ -117,21 +108,25 @@ test("flags #15: chips, words and flags narrow the rows; Show more; rows open no
     // 50 is the page size (PAGE in web/src/recent/RecentPage.tsx).
     await expect(rows(page)).toHaveCount(50);
     const flags = page.getByRole("group", { name: "Find by flag" });
-    await flags.getByRole("button", { name: "Red" }).click();
+    await flags.getByRole("button", { name: "Red flag" }).click();
     await expect(rows(page)).toHaveCount(1);
     await expect(rows(page).first().getByRole("img", { name: "Red flag" })).toBeVisible();
-    await flags.getByRole("button", { name: "Green" }).click();
-    await expect(page.getByRole("status")).toHaveText("Nothing matches that.");
-    await flags.getByRole("button", { name: "Green" }).click();
+    await flags.getByRole("button", { name: "Green flag" }).click();
+    await expect(nothing(page)).toBeVisible();
+    await expect(rows(page)).toHaveCount(0);
+    await flags.getByRole("button", { name: "Green flag" }).click();
     await expect(rows(page)).toHaveCount(50);
 
-    // Show more adds the rows after the first page: 52 fillers and the three files.
-    await page.getByRole("button", { name: "Show more" }).click();
-    await expect(rows(page)).toHaveCount(55);
-    await expect(page.getByRole("button", { name: "Show more" })).toHaveCount(0);
+    // The next page has the rest: 52 fillers and the three files, 55 in all.
+    const pages = changes(page).getByRole("navigation", { name: "Pages" });
+    await expect(pages).toContainText("1–50 of 55");
+    await pages.getByRole("button", { name: "Next page" }).click();
+    await expect(rows(page)).toHaveCount(5);
+    await expect(pages.getByRole("button", { name: "Next page" })).toBeDisabled();
 
     // The rows open: a note as the note, the image and the PDF in the lightbox.
-    await rows(page).filter({ hasText: "scan.png" }).getByRole("link").click();
+    await words(page).fill(`${folder} scan`);
+    await rows(page).filter({ hasText: "scan.png" }).getByRole("button", { name: "Open" }).click();
     await expect(page).toHaveURL(new RegExp(`/view/Work/${folder}/Pump/scan\\.png$`));
     const viewer = page.getByRole("dialog", { name: "scan.png" });
     const image = viewer.getByRole("img", { name: "scan.png" });
@@ -142,7 +137,7 @@ test("flags #15: chips, words and flags narrow the rows; Show more; rows open no
     await page.goto("/recent");
     await words(page).fill(`${folder} manual`);
     await expect(rows(page)).toHaveCount(1);
-    await rows(page).getByRole("link").click();
+    await rows(page).getByRole("button", { name: "Open" }).click();
     await expect(page).toHaveURL(new RegExp(`/view/Work/${folder}/Pump/manual\\.pdf$`));
     await expect(page.getByRole("dialog", { name: "manual.pdf" })).toBeVisible();
     // The PDF's first page is drawn into a canvas by pdf.js.
@@ -152,7 +147,7 @@ test("flags #15: chips, words and flags narrow the rows; Show more; rows open no
     await page.goto("/recent");
     await words(page).fill(`${folder} certificate`);
     await expect(rows(page)).toHaveCount(1);
-    await rows(page).getByRole("link").click();
+    await rows(page).getByRole("button", { name: "Open" }).click();
     await expect(page).toHaveURL(new RegExp(`/notes/Work/${folder}/Pump/Certificate\\.md$`));
     await expect(page.locator("article").getByRole("heading", { name: "Certificate", level: 1 })).toBeVisible();
   } finally {
@@ -168,7 +163,8 @@ test("flags #16: hiding in this tab and from a second tab leaves nothing of Home
   // Once, without retrying: a stale Home chip shown for a moment must fail, so it is called after the page has answered.
   const homeGone = async (p: Page) => {
     expect(await vaultChips(p).getByRole("button", { name: "Home" }).count(), "no Home chip").toBe(0);
-    expect(await p.getByText("Zahnarzt").count(), "no Zahnarzt").toBe(0);
+    // The empty line quotes the words searched for, Zahnarzt among them.
+    expect(await p.getByText("Zahnarzt").count() - (await nothing(p).count()), "no Zahnarzt").toBe(0);
   };
   const other = await context.newPage();
   try {
@@ -197,7 +193,7 @@ test("flags #16: hiding in this tab and from a second tab leaves nothing of Home
     await expect(vaultChips(page).getByRole("button", { name: "Work" })).toBeVisible();
     await homeGone(page);
     await words(page).fill("Zahnarzt");
-    await expect(page.getByRole("status")).toHaveText("Nothing matches that.");
+    await expect(nothing(page)).toBeVisible();
     await homeGone(page);
 
     // Second: reveal again (Home is back), hide from the second tab; the first, on Recent changes, learns of it by itself.
@@ -227,7 +223,7 @@ test("flags #16: hiding in this tab and from a second tab leaves nothing of Home
     await expect(rows(page).first()).toBeVisible();
     await homeGone(page);
     await words(page).fill("Zahnarzt");
-    await expect(page.getByRole("status")).toHaveText("Nothing matches that.");
+    await expect(nothing(page)).toBeVisible();
     await homeGone(page);
     expect(await page.evaluate(() => (window as unknown as { __mark?: number }).__mark), "no reload").toBe(1);
   } finally {
@@ -243,16 +239,16 @@ test("flags #17: Bob sees Work's rows and nothing of Alice's own vaults @recent 
   const row = rows(bobPage).filter({ hasText: "Certificate" });
   await expect(row).toHaveCount(1);
   // Another member's name reads as Activity writes it, in quotes (WriterLabels.Quoted); the checklist says Alice (F-04 unclear, see the report).
-  await expect(row).toHaveText(new RegExp(`^Certificate.*Work/${folder}/Pump · "?alice"? · (just now|.+ ago)$`, "i"));
+  await expect(row).toContainText(new RegExp(`Work/${folder}/Pump · "?alice"? · (just now|.+ ago)`, "i"));
 
   // Home is no chip and no row; Alice's own vaults are not his (his chips are Work and what is his own).
   await words(bobPage).fill("Zahnarzt");
-  await expect(bobPage.getByRole("status")).toHaveText("Nothing matches that.");
+  await expect(nothing(bobPage)).toBeVisible();
   await words(bobPage).fill("");
   await expect(rows(bobPage).first()).toBeVisible();
   await expect(vaultChips(bobPage).getByRole("button", { name: "Work" })).toBeVisible();
   // Bob's chips are exactly his vaults: a leaked vault of Alice's would add one. (Alice's own Welcome and Skills
   // vaults can't be told from his by name; only Home, the discreet one, is named here.)
-  await expect(vaultChips(bobPage).getByRole("button")).toHaveText(["Welcome", "Skills", "Work"]);
+  await expect(vaultChips(bobPage).getByRole("button")).toHaveText(["All vaults", "Welcome", "Skills", "Work"]);
   await expect(vaultChips(bobPage).getByRole("button", { name: "Home" })).toHaveCount(0);
 });

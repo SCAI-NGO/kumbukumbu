@@ -5,6 +5,7 @@ import type en from "../en/manuscript";
 export default {
   title: "Manoscritto",
   print: "Stampa o salva come PDF…",
+  word: "Esporta come Word…",
   loading: "Lettura delle note…",
   noFolder: "Questa cartella non esiste più.",
   tooMany: "Questa cartella contiene {{count}} note, più delle {{most}} che un manoscritto compila. Compila una cartella più piccola, o elenca i capitoli in una lista compile:.",

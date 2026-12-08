@@ -114,6 +114,7 @@ export const commands = {
   "note.show-properties": { icon: TableProperties, group: "open" },
   // The note as a Jupyter notebook, kept outputs included, made in the page (ADR 0114).
   "note.export-ipynb": { icon: FileDown, group: "open" },
+  "note.export-word": { icon: FileDown, group: "open" },
   "note.copy-wiki-link": { icon: Brackets, group: "copy" },
   "note.copy-markdown-link": { icon: Link, group: "copy" },
   "file.copy": { icon: Copy, group: "copy" },

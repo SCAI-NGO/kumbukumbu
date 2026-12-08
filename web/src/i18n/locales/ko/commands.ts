@@ -28,6 +28,7 @@ export default {
     present: "프레젠테이션 시작…",
     print: "인쇄 또는 PDF로 저장…",
     "export-ipynb": ".ipynb로 내보내기",
+    "export-word": "Word로 내보내기…",
     "copy-wiki-link": "위키 링크 복사",
     "copy-markdown-link": "Markdown 링크 복사",
     "copy-published-link": "게시 링크 복사",

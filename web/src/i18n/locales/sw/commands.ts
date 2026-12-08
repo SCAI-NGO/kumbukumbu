@@ -28,6 +28,7 @@ export default {
     present: "Anza wasilisho…",
     print: "Piga chapa au hifadhi kama PDF…",
     "export-ipynb": "Hamisha nje kama .ipynb",
+    "export-word": "Hamisha nje kama Word…",
     "copy-wiki-link": "Nakili kiungo cha wiki",
     "copy-markdown-link": "Nakili kiungo cha Markdown",
     "copy-published-link": "Nakili kiungo kilichochapishwa",

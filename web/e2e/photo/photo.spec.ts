@@ -40,12 +40,12 @@ test("flags #18: Take photo sits beside Upload here on the phone @photo @phone",
 
   const tree = await openTree(page, testInfo);
   const menu = await folderMenu(page, tree, "Meetings");
-  await expect(menu.getByRole("menuitem", { name: "Upload here" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Upload here…" })).toBeVisible();
   if (onPhone(testInfo)) {
     await expect(menu.getByRole("menuitem", { name: "Take photo" })).toBeVisible();
     // Beside Upload here: the next item.
     const items = (await menu.getByRole("menuitem").allInnerTexts()).map((t) => t.trim());
-    expect(items.indexOf("Take photo")).toBe(items.indexOf("Upload here") + 1);
+    expect(items.indexOf("Take photo")).toBe(items.indexOf("Upload here…") + 1);
   } else {
     await expect(menu.getByRole("menuitem", { name: /photo/i })).toHaveCount(0);
   }
@@ -55,11 +55,14 @@ test("flags #18: Take photo sits beside Upload here on the phone @photo @phone",
 test("flags #18: Bob is not offered Take photo @photo @phone", async ({ bobPage }, testInfo) => {
   await openNote(bobPage, "/Work/Pump/Certificate.md");
   const tree = await openTree(bobPage, testInfo);
-  // Work's folders from the setup: a reader has no menu on a folder, so no Take photo and no Upload here.
+  // Work's folders from the setup: a reader's folder menu only reads (UX package spec §2), no Take photo, no Upload.
   const pump = tree.getByRole("button", { name: /^Pump\b/ });
   await expect(pump).toHaveAttribute("aria-expanded", "true");
   await expect(tree.getByRole("button", { name: "Certificate", exact: true })).toBeVisible();
-  await expect(tree.getByRole("button", { name: "Actions for Pump" })).toHaveCount(0);
+  const menu = await folderMenu(bobPage, tree, "Pump");
+  await expect(menu.getByRole("menuitem").first()).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /photo|upload/i })).toHaveCount(0);
+  await bobPage.keyboard.press("Escape");
   await expect(bobPage.getByText(/Take photo/)).toHaveCount(0);
 });
 
