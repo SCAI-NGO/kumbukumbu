@@ -23,8 +23,8 @@ RUN KUMBU_VERSION="$VERSION" KUMBU_GIT_SHA="$GIT_SHA" pnpm -C web build
 # denoland/deno:bin-2.9.8
 FROM denoland/deno:bin-2.9.8@sha256:b507583d3c68ba69f3ed2ce5969ae5b8b70f43421c781279c7aea06435263543 AS deno
 
-# mcr.microsoft.com/dotnet/sdk:10.0
-FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:212fe4cb74627d5adf9817a4088906ae3edff1bd853bb27565d4b46731efe61e AS build
+# mcr.microsoft.com/dotnet/sdk:10.0-resolute
+FROM mcr.microsoft.com/dotnet/sdk:10.0-resolute@sha256:825d585ec4050d57b672947fb76ecd299c780d65142daada24b20b13cbadcca3 AS build
 WORKDIR /src
 COPY . .
 # The web app is served from the server's wwwroot.
@@ -37,8 +37,9 @@ ARG GIT_SHA=""
 RUN dotnet restore src/Kumbu.Server --locked-mode && \
     dotnet publish src/Kumbu.Server -c Release -o /app --no-restore -p:Version="$VERSION" -p:SourceRevisionId="$GIT_SHA"
 
-# mcr.microsoft.com/dotnet/aspnet:10.0
-FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:1a48394b6f29d3a32c79d9edecd4abda0ecbe8776d567dbfc4590ed6979c740c
+# mcr.microsoft.com/dotnet/aspnet:10.0-resolute: Ubuntu 26.04 with OpenSSL 3.5, which ML-KEM needs (ADR 0149); the plain
+# 10.0 tags are Ubuntu 24.04 with OpenSSL 3.0, on which the server refuses to start.
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-resolute@sha256:f198eefd7be1ca040f297ebad00bd4b61537fb3e827971b0ae83e5be87bf99a6
 ARG VERSION=0.0.0-dev
 ARG GIT_SHA=""
 ARG BUILT_AT=""

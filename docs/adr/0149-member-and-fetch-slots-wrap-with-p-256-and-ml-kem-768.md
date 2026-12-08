@@ -27,5 +27,5 @@ From 1.0.0, member slots and fetch slots are written with algorithm byte 2: P-25
 - A slot grows from about 130 bytes to about 1,215, a hybrid public key from 65 to 1,249; negligible beside a vault.
 - **Accepted risk:** memberships whose member never signs in again, API keys never used again and connections never refreshed stay on byte 1, and every backup made before the upgrade stays harvestable. Nothing fixes an old backup but deleting it; the release notes tell operators so.
 - Byte 1 stays readable until a later decision retires it; the count of slots by algorithm tells when.
-- The server needs OpenSSL 3.5 or newer (the image has it); tests need it too, on CI and on a developer's machine.
+- The server needs OpenSSL 3.5 or newer; tests need it too, on CI and on a developer's machine. The default .NET 10 images are Ubuntu 24.04 with OpenSSL 3.0, so the image is built on the `10.0-resolute` ones (Ubuntu 26.04, OpenSSL 3.5) and the CI jobs that run the server on `ubuntu-26.04`.
 - A test keeps every write path on byte 2 except the named pending case.
