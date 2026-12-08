@@ -18,7 +18,7 @@ public sealed record DiscreetView(bool Revealed, DateTime? Until)
 }
 
 /// <summary>The current password and the new PIN, of 4 to 6 digits; it replaces any earlier one.</summary>
-public sealed record SetPinRequest(string? Password = null, string? Pin = null);
+public sealed record SetPinRequest(string? Password = null, string? Pin = null, string? Code = null);
 
 /// <summary><c>minutes</c>: 5, 10, 30 or 60; null or left out, until the session ends or hides them.</summary>
 public sealed record RevealRequest(string? Pin = null, int? Minutes = null);
@@ -56,7 +56,8 @@ public static class DiscreetApi
     {
         var user = caller.User!;
         if (limits.PasswordCheck(user.Username) is { } retryAfter) throw ApiErrors.TooManyPasswordChecks(retryAfter);
-        if (!await users.CheckPasswordAsync(user.Id, caller.UserKey!, body.Password ?? "", ct)) throw new WrongPasswordException("The password is wrong.");
+        var proof = new StepUp(body.Password, body.Code);
+        if (!await users.CheckStepUpAsync(user.Id, caller.UserKey!, proof, ct)) throw new WrongPasswordException(proof.Wrong());
         await AccountApi.PasswordGivenAsync(http, sessions, ct);
         if (!DiscreetVaults.IsPin(body.Pin)) throw ApiErrors.BadRequest(DiscreetVaults.PinSentence);
         await discreet.SetPinAsync(user.Id, body.Pin!, ct);

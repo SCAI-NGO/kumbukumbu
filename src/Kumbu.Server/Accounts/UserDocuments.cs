@@ -15,7 +15,8 @@ public static class Roles
 }
 
 public sealed record User(
-    string Id, string Username, string Display, string Role, bool Active, DateTime CreatedAt, DateTime? LastSignInAt, DateTime? PreviousSignInAt);
+    string Id, string Username, string Display, string Role, bool Active, DateTime CreatedAt, DateTime? LastSignInAt, DateTime? PreviousSignInAt,
+    bool TwoFactor = false);
 
 /// <summary>A user (collection <c>users</c>). Nothing here is secret; the user key lives only in the slots.</summary>
 [BsonIgnoreExtraElements]
@@ -185,6 +186,14 @@ public sealed class UserDocument
     [BsonElement("voiceKey"), BsonIgnoreIfNull]
     public byte[]? VoiceKey { get; set; }
 
+    /// <summary>Their second factor (<see cref="Accounts.TwoFactor"/>, ADR 0135); null while it is off.</summary>
+    [BsonElement("twoFactor"), BsonIgnoreIfNull]
+    public TwoFactorDocument? TwoFactor { get; set; }
+
+    /// <summary>When an admin last removed their second factor, until they are told at their next sign-in.</summary>
+    [BsonElement("twoFactorRemovedAt"), BsonIgnoreIfNull]
+    public DateTime? TwoFactorRemovedAt { get; set; }
+
     /// <summary>Their own monthly allowance of reading aloud, in ElevenLabs characters (<see cref="Voice.VoiceUsage"/>): null
     /// for the server's default, <see cref="Voice.VoiceUsage.Unlimited"/>, or a number.</summary>
     [BsonElement("voiceCharacters"), BsonIgnoreIfNull]
@@ -235,7 +244,7 @@ public sealed class UserDocument
     [BsonElement("fetchConfirmed"), BsonIgnoreIfNull]
     public string[]? FetchConfirmed { get; set; }
 
-    public User ToUser() => new(Id, Username, Display, Role, Active, CreatedAt, LastSignInAt, PreviousSignInAt);
+    public User ToUser() => new(Id, Username, Display, Role, Active, CreatedAt, LastSignInAt, PreviousSignInAt, TwoFactor is not null);
 }
 
 /// <summary>A PIN's Argon2id derivation with its own salt: it only checks the PIN, never a key.</summary>

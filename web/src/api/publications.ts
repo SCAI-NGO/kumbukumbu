@@ -153,7 +153,7 @@ function invalidate(queryClient: QueryClient, path: string, { note = true } = {}
 }
 
 /**
- * Publishes the note. A password given is checked as an invitation's and opens the window; without one the window
+ * Publishes the note. A password or code given is checked as an invitation's and opens the window; without one the window
  * must be open. The answer holds the link: not kept in the mutation cache, and neither is the password.
  */
 export function usePublish(path: string) {
@@ -161,6 +161,7 @@ export function usePublish(path: string) {
   return useMutation({
     mutationFn: ({
       password,
+      code,
       depth = 0,
       without = [],
       expected,
@@ -169,6 +170,7 @@ export function usePublish(path: string) {
       readerPassword,
     }: {
       password?: string;
+      code?: string;
       depth?: number;
       without?: string[];
       expected?: string[];
@@ -181,6 +183,7 @@ export function usePublish(path: string) {
           params: params(path),
           body: {
             ...(password ? { password } : {}),
+            ...(code ? { code } : {}),
             ...(auto ? { auto } : {}),
             ...(expiresAt ? { expiresAt } : {}),
             ...(readerPassword ? { readerPassword } : {}),

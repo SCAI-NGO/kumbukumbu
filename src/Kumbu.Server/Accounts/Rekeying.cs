@@ -82,9 +82,9 @@ public sealed class Rekeying(
     /// (<see cref="WrongPasswordException"/> if it is wrong). Cancelling the wait leaves the run going.
     /// </summary>
     public async Task<RekeySummary?> RekeyVaultAsync(
-        User user, byte[] userKey, string vaultName, string password, IReadOnlySet<string>? hidden, CancellationToken ct)
+        User user, byte[] userKey, string vaultName, StepUp proof, IReadOnlySet<string>? hidden, CancellationToken ct)
     {
-        if (!await users.CheckPasswordAsync(user.Id, userKey, password, ct)) throw new WrongPasswordException("The password is wrong.");
+        if (!await users.CheckStepUpAsync(user.Id, userKey, proof, ct)) throw new WrongPasswordException(proof.Wrong());
         if (await catalog.FindForUserAsync(user.Id, userKey, vaultName, ct) is not { } vaultId || hidden?.Contains(vaultId) == true) return null;
 
         // Through the runner, never RekeyAsync directly: a run of its own would race the runner's.

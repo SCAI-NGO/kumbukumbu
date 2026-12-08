@@ -24,6 +24,7 @@ import { PasswordField } from "../components/PasswordField";
 import { CopyButton } from "../components/shownOnce";
 import { useDialog } from "../hooks/useDialog";
 import { formatLocale, i18n } from "../i18n/i18n";
+import { StepUpField, useStepUp } from "../twoFactor/stepUp";
 
 /** Why a note stays behind, each `shell.publish.reasons.<reason>`. */
 const reasons = ["unpublishable", "behind", "without"] as const;
@@ -155,7 +156,7 @@ export default function PublishDialog({ path, onClose, update }: { path: string;
   const passwordWindow = usePasswordWindowOpen();
   // The field's own state, cleared once used. The mutation holds it as its variables until it settles, then is reset
   // (the link, its answer, too): the refusal is kept here instead.
-  const [password, setPassword] = useState("");
+  const stepUp = useStepUp();
   const [depth, setDepth] = useState(update?.depth ?? 0);
   const [without, setWithout] = useState<string[]>(update?.without ?? []);
   const [changed, setChanged] = useState<PublicationPreviewView | null>(null);
@@ -177,7 +178,7 @@ export default function PublishDialog({ path, onClose, update }: { path: string;
   const pending = publish.isPending || updating.isPending;
   const blocked = bundle && (!preview || preview.tooMany || preview.tooLarge);
   const disabled =
-    pending || blocked || (!update && (!passwordWindow.known || (asks && password === "") || (locking && readerPassword.length < readerPasswordMin)));
+    pending || blocked || (!update && (!passwordWindow.known || (asks && !stepUp.filled) || (locking && readerPassword.length < readerPasswordMin)));
 
   const toggle = (note: string, then: Focus["on"]) => {
     setChanged(null);
@@ -213,10 +214,10 @@ export default function PublishDialog({ path, onClose, update }: { path: string;
     }
     const expiresAt = expiryFrom(days);
     publish.mutate(
-      { ...(asks ? { password } : {}), depth, without, expected, auto, expiresAt, ...(locking ? { readerPassword } : {}) },
+      { ...(asks ? stepUp.body : {}), depth, without, expected, auto, expiresAt, ...(locking ? { readerPassword } : {}) },
       {
         onSuccess: (view) => {
-          setPassword("");
+          stepUp.setValue("");
           setReaderPassword("");
           setPublished({ link: view.link, plain: view.plain, expiresAt, locked: locking });
           publish.reset();
@@ -341,7 +342,7 @@ export default function PublishDialog({ path, onClose, update }: { path: string;
                 hint={t("shell.publish.readerPasswordHint")}
               />
             )}
-            {asks && <PasswordField label={t("shell.deleteVault.password")} value={password} onChange={setPassword} autoComplete="current-password" />}
+            {asks && <StepUpField stepUp={stepUp} passwordLabel={t("shell.deleteVault.password")} />}
             {refusal && <FormError>{refusal instanceof BundleChangedError ? refusal.message : errorText(refusal)}</FormError>}
             {asked.error && <FormError>{errorText(asked.error)}</FormError>}
             <div className="flex gap-2">

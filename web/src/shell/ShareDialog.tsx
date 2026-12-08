@@ -6,12 +6,12 @@ import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
 import { roles, type Role } from "../api/sharing";
 import { FormError, labelClass, primaryButtonClass, secondaryButtonClass, TextField } from "../components/form";
-import { PasswordField } from "../components/PasswordField";
 import { CopyButton } from "../components/shownOnce";
 import { useDialog } from "../hooks/useDialog";
 import { formatLocale } from "../i18n/i18n";
 import { maintainClass, segmentClass } from "../routes/accessForm";
 import { maintainSentence } from "../routes/rights";
+import { StepUpField, useStepUp } from "../twoFactor/stepUp";
 
 // Write implies read (UX package spec §0.10).
 /** The primary button, neutral grey while it can't be pressed rather than a dimmed accent (UX package spec §6). */
@@ -36,7 +36,7 @@ export default function ShareDialog({ vault, onClose }: { vault: string; onClose
   const [days, setDays] = useState(7);
   const [confirm, setConfirm] = useState(false);
   // Read through the closure, not passed as the mutation's variables, which the mutation cache would keep.
-  const [password, setPassword] = useState("");
+  const stepUp = useStepUp();
   // The password is asked in a step of its own: Bitwarden filled the text field beside it with the username in spite
   // of data-bwignore, which silently changes who the invitation is for.
   const [asking, setAsking] = useState(false);
@@ -44,11 +44,11 @@ export default function ShareDialog({ vault, onClose }: { vault: string; onClose
   const [copyFailed, setCopyFailed] = useState(false);
 
   const create = useMutation({
-    mutationFn: () => call(api.POST("/api/vaults/{vault}/invitations", { params: { path: { vault } }, body: { password, label: label.trim(), role, expiresInDays: days, confirm } })),
+    mutationFn: () => call(api.POST("/api/vaults/{vault}/invitations", { params: { path: { vault } }, body: { ...stepUp.body, label: label.trim(), role, expiresInDays: days, confirm } })),
     // The answer carries the link: it goes to this component's state, not the client-wide mutation cache.
     gcTime: 0,
     onSuccess: (created) => {
-      setPassword("");
+      stepUp.setValue("");
       setLink(created.link);
       create.reset();
       void queryClient.invalidateQueries({ queryKey: ["vault-access", vault] });
@@ -60,7 +60,7 @@ export default function ShareDialog({ vault, onClose }: { vault: string; onClose
     e.preventDefault();
     if (!asking) {
       if (label.trim() !== "") setAsking(true);
-    } else if (password !== "" && !create.isPending) create.mutate();
+    } else if (stepUp.filled && !create.isPending) create.mutate();
   };
 
   return (
@@ -104,13 +104,13 @@ export default function ShareDialog({ vault, onClose }: { vault: string; onClose
             <p className="text-text-body">
               <Trans i18nKey="shell.share.confirmLead" values={{ label: label.trim(), vault, role: t(`shell.share.role.${role}`) }} components={{ em: <em /> }} />
             </p>
-            <PasswordField label={t("shell.deleteVault.password")} value={password} onChange={setPassword} autoComplete="current-password" />
+            <StepUpField stepUp={stepUp} passwordLabel={t("shell.deleteVault.password")} />
             {create.isError && <FormError>{errorText(create.error)}</FormError>}
             <div className="flex gap-2">
               <button
                 type="button"
                 onClick={() => {
-                  setPassword("");
+                  stepUp.setValue("");
                   create.reset();
                   setAsking(false);
                 }}
@@ -118,7 +118,7 @@ export default function ShareDialog({ vault, onClose }: { vault: string; onClose
               >
                 {t("common.back")}
               </button>
-              <button type="submit" disabled={password === "" || create.isPending} className={createClass}>
+              <button type="submit" disabled={!stepUp.filled || create.isPending} className={createClass}>
                 {t("shell.share.create")}
               </button>
             </div>

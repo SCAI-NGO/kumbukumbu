@@ -43,6 +43,16 @@ public static class ApiErrors
     /// and sign in as its owner.</summary>
     public const string OtherAccount = "other-account";
 
+    /// <summary>The 401 of a sign-in or recovery whose password or recovery key was right, from an account with a second
+    /// factor on: the web app asks for the code and sends the request again with it (ADR 0135).</summary>
+    public const string TwoFactorRequired = "two-factor-required";
+
+    /// <summary>The 401 of a sign-in or recovery whose code was wrong, used already, or not a code.</summary>
+    public const string TwoFactorWrong = "two-factor-wrong";
+
+    /// <summary>The 403 of a session that must set up a second factor first (<c>KUMBU_REQUIRE_TWO_FACTOR</c>).</summary>
+    public const string TwoFactorSetupRequired = "two-factor-setup-required";
+
     /// <summary>The 400 of removing another browser's offline copy that has changes waiting, without the password: the
     /// device list asks for it (<see cref="MirrorSlotsApi"/>).</summary>
     public const string ChangesWaiting = "changes-waiting";
@@ -89,6 +99,19 @@ public static class ApiErrors
             if (e.RetryAfter is { } retryAfter) SetRetryAfter(context.HttpContext, retryAfter);
             return TypedResults.Json(new ApiError(e.Message, e.Type, e.Code), statusCode: e.Status);
         }
+        catch (TwoFactorRequiredException e)
+        {
+            return TypedResults.Json(new ApiError(e.Message, TwoFactorRequired), statusCode: StatusCodes.Status401Unauthorized);
+        }
+        catch (TwoFactorWrongException e)
+        {
+            return TypedResults.Json(new ApiError(e.Message, TwoFactorWrong), statusCode: StatusCodes.Status401Unauthorized);
+        }
+        catch (TwoFactorThrottledException e)
+        {
+            SetRetryAfter(context.HttpContext, e.RetryAfter);
+            return Result(StatusCodes.Status429TooManyRequests, e.Message);
+        }
         catch (CredentialsChangedException e)
         {
             return Result(StatusCodes.Status401Unauthorized, e.Message);
@@ -98,7 +121,7 @@ public static class ApiErrors
             return Result(StatusCodes.Status403Forbidden, e.Message);
         }
         catch (Exception e) when (e is UsernameTakenException or ApiKeyNameTakenException or ConnectionNameTakenException or DavShareLabelTakenException or DavShareLimitException or PrimaryAdminExistsException or VaultNameTakenException
-            or RotationConflictException or DiscreetListConflictException or RecoveryConflictException or PasswordConflictException
+            or TwoFactorExistsException or RotationConflictException or DiscreetListConflictException or RecoveryConflictException or PasswordConflictException
             or Sharing.MemberLimitException or Sharing.PendingLimitException or Sharing.AlreadyMemberException or RekeyRunningException
             or Publishing.PublishingConflictException or Curl.FetchSitesConflictException)
         {

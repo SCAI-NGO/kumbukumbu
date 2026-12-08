@@ -127,6 +127,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         "PUT /api/account/fetch-sites/{id}",
         "PUT /api/account/fetch-sites/any-host",
         "POST /api/account/fetch-sources/confirm",
+        "POST /api/account/two-factor/setup",
     ];
 
     private const string Reading = "reading: the session reads anyway";
@@ -196,6 +197,11 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["POST /api/vaults/{vault}/rekey"] = OwnPassword,
         ["POST /api/export/ticket"] = OwnPassword,
         ["POST /api/session/confirm"] = OwnPassword,
+        ["GET /api/account/two-factor"] = Reading,
+        ["POST /api/account/two-factor"] = OwnPassword,
+        ["POST /api/account/two-factor/recovery-codes"] = OwnPassword,
+        ["POST /api/account/two-factor/delete"] = OwnPassword,
+        ["POST /api/admin/users/{id}/two-factor/delete"] = OwnPassword,
         ["PUT /api/account/preferences"] = "turning the download password off needs the password; on is safe",
         ["GET /api/account/calendar"] = Reading,
         ["PUT /api/account/calendar"] = "the calendar's time zone and week: preferences, they widen no access",

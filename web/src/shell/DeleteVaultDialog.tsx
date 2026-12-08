@@ -9,13 +9,13 @@ import { useCheckpoints, useTrash } from "../api/history";
 import { useTree, type TreeFolder, type VaultView } from "../api/notes";
 import { useVaultAccess } from "../api/sharing";
 import { dangerButtonClass, FormError, inputClass, secondaryButtonClass } from "../components/form";
-import { PasswordField } from "../components/PasswordField";
 import { exportUrl } from "../data/exportUrl";
 import ExportConfirm from "../data/ExportConfirm";
 import { useDialog } from "../hooks/useDialog";
 import { formatLocale, i18n } from "../i18n/i18n";
 import { useEditor } from "../state/editor";
 import { useLeaveGoneVault } from "./openInPane";
+import { StepUpField, useStepUp } from "../twoFactor/stepUp";
 
 /** A count while it is read is "…"; NaN takes every language's general plural form. */
 const count = (n: number | undefined, what: "notes" | "files" | "checkpoints" | "members") =>
@@ -44,14 +44,14 @@ export default function DeleteVaultDialog({ vault, onClose }: { vault: string; o
   const dialog = useDialog<HTMLFormElement>(onClose);
   const [typed, setTyped] = useState("");
   // Read through the closure, not passed as the mutation's variables, which the mutation cache would keep.
-  const [password, setPassword] = useState("");
+  const stepUp = useStepUp();
   const [exporting, setExporting] = useState(false);
   const tree = useTree(vault);
   const trash = useTrash(vault);
   const checkpoints = useCheckpoints(vault);
   const access = useVaultAccess(vault);
   const remove = useMutation({
-    mutationFn: () => call(api.POST("/api/vaults/{vault}/delete", { params: { path: { vault } }, body: { password, confirm: vault } })),
+    mutationFn: () => call(api.POST("/api/vaults/{vault}/delete", { params: { path: { vault } }, body: { ...stepUp.body, confirm: vault } })),
     onSuccess: async () => {
       // Out of the list at once: the shell, finding no vault chosen, picks the first one it lists.
       queryClient.setQueryData<VaultView[]>(["vaults"], (list) => list?.filter((v) => v.name !== vault));
@@ -70,7 +70,7 @@ export default function DeleteVaultDialog({ vault, onClose }: { vault: string; o
   // Case counts: the name as it is, character for character. Red once what is typed can't become it.
   const matches = typed === vault;
   const astray = typed !== "" && !vault.startsWith(typed);
-  const ready = matches && password !== "";
+  const ready = matches && stepUp.filled;
   const files = tree.data ? filesOf(tree.data.root) : undefined;
   const members = (access.data?.members ?? []).filter((m) => m.status === "active").map((m) => m.label);
 
@@ -135,7 +135,7 @@ export default function DeleteVaultDialog({ vault, onClose }: { vault: string; o
             {matches && <Check size={20} aria-label={t("shell.deleteVault.matches")} className="absolute top-1/2 right-3 -translate-y-1/2 text-success" />}
           </div>
         </div>
-        <PasswordField label={t("shell.deleteVault.password")} value={password} onChange={setPassword} autoComplete="current-password" />
+        <StepUpField stepUp={stepUp} passwordLabel={t("shell.deleteVault.password")} />
         {remove.isError && <FormError>{errorText(remove.error)}</FormError>}
         <div className="flex gap-3">
           <button type="button" data-autofocus onClick={onClose} className={`${secondaryButtonClass} flex-1`}>

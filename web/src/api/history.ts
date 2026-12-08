@@ -4,6 +4,7 @@ import { api, call } from "./client";
 import { inVault, vaultOf } from "./paths";
 import type { components } from "./schema";
 import { useSyncStatus } from "../state/sync";
+import type { Proof } from "../twoFactor/stepUp";
 
 export type TrashEntry = components["schemas"]["TrashEntryView"];
 export type CheckpointEntry = components["schemas"]["CheckpointEntryView"];
@@ -83,17 +84,17 @@ export const useTrash = (vault: string) =>
 
 /**
  * Deletes the vault's trash for good, or the `entries` given, each with its history (WebDAV design §3.11): the owner's
- * alone. `password()` is read when it runs, so the mutation cache keeps no password; empty, the window must be open.
+ * alone. `proof()` (password or code) is read when it runs, so the mutation cache keeps neither; null, the window must be open.
  */
-export function usePurgeTrash(vault: string, password: () => string) {
+export function usePurgeTrash(vault: string, proof: () => Proof | null) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (entries?: readonly Pick<TrashEntry, "path" | "version">[]) => {
-      const given = password();
+      const given = proof();
       return call(
         api.POST("/api/vaults/{vault}/trash/purge", {
           params: { path: { vault } },
-          body: { ...(given ? { password: given } : {}), ...(entries ? { entries: entries.map(({ path, version }) => ({ path, version })) } : {}) },
+          body: { ...given, ...(entries ? { entries: entries.map(({ path, version }) => ({ path, version })) } : {}) },
         }),
       );
     },
