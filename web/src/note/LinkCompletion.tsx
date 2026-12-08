@@ -21,7 +21,6 @@ import {
 } from "./linkCompletion";
 import { completeDate, dateOptions } from "./dateShortcuts";
 import { headingLink } from "./outline";
-import { apply } from "./textEdit";
 import type { SourceArea } from "./sourceArea";
 
 const keepFocus = (e: SyntheticEvent) => e.preventDefault();
@@ -52,7 +51,7 @@ const listNames = {
  * and answers the list to show (between the textarea and the toolbar, so above the on-screen keyboard) and the keys
  * the textarea hands it first.
  */
-export function useLinkCompletion(path: string, textarea: RefObject<SourceArea | null>, onChange: (value: string) => void) {
+export function useLinkCompletion(path: string, textarea: RefObject<SourceArea | null>) {
   const { t, i18n } = useTranslation();
   const [at, setAt] = useState<LinkQuery | null>(null);
   // Asked for (or taken from the cache) only once a `[[` is typed.
@@ -112,11 +111,11 @@ export function useLinkCompletion(path: string, textarea: RefObject<SourceArea |
     const area = textarea.current;
     if (!area || !at) return;
     const caret = area.selectionStart;
-    if (at.kind === "date") apply(area, completeDate(area.value, caret, at, option.value), onChange);
-    else if (at.kind === "note") apply(area, completeLink(area.value, caret, at, linkTarget(option.value, all), embedsAsImage(option.value)), onChange);
-    else if (at.kind === "heading" || at.kind === "block") apply(area, completeSubpath(area.value, caret, at, option.value), onChange);
-    else if (at.kind === "markdown") apply(area, completeMarkdown(area.value, caret, at, markdownPath(option.value)), onChange);
-    else apply(area, completeMarkdown(area.value, caret, at, `${at.note}${option.value}`), onChange);
+    if (at.kind === "date") area.edit(completeDate(area.value, caret, at, option.value));
+    else if (at.kind === "note") area.edit(completeLink(area.value, caret, at, linkTarget(option.value, all), embedsAsImage(option.value)));
+    else if (at.kind === "heading" || at.kind === "block") area.edit(completeSubpath(area.value, caret, at, option.value));
+    else if (at.kind === "markdown") area.edit(completeMarkdown(area.value, caret, at, markdownPath(option.value)));
+    else area.edit(completeMarkdown(area.value, caret, at, `${at.note}${option.value}`));
     setAt(null);
   };
 

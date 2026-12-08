@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Write mode on CodeMirror (Settings › Editor, ADR 0085): the textarea's tests hold for the textarea; these show that
-// the editor, the toolbars, the completions, the find bar and the block editors work the same on CodeMirror.
+// Write mode on CodeMirror (ADR 0118): CodeMirror's own part, its undo, list continuation, find marks and keys, beside
+// MarkdownEditor.test.tsx, which tests Write mode's behaviour.
 import { EditorSelection } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -13,16 +13,9 @@ import { dictationSockets, fakeMicrophone, voiceReady } from "../test/microphone
 
 vi.mock("mathlive", () => import("./blocks/mathliveFake"));
 
-// jsdom lays nothing out: CodeMirror measures text ranges, which here have no boxes.
-const noRects = () => Object.assign([], { item: () => null }) as unknown as DOMRectList;
-Range.prototype.getClientRects ??= noRects;
-Range.prototype.getBoundingClientRect ??= () => new DOMRect();
 const desktop = () => vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(min-width: 64rem)", media: query, addEventListener() {}, removeEventListener() {} }));
 
-beforeEach(() => {
-  localStorage.setItem("kumbu.sourceEditor", "codemirror");
-  vi.useFakeTimers({ shouldAdvanceTime: true });
-});
+beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
 afterEach(() => {
   cleanup();
   localStorage.clear();
@@ -94,14 +87,13 @@ async function openInWrite(text = source) {
 }
 
 describe("Write mode on CodeMirror", () => {
-  it("is the editor once chosen: the source, focused, in the write size, with the id the app finds it by", async () => {
+  it("is the editor: the source, focused, in the write size, with the id the app finds it by", async () => {
     await openInWrite();
     expect(box()).toHaveAttribute("contenteditable", "true");
     expect(box().id).toBe("markdown-source");
     expect(text()).toBe(source);
     expect(box()).toHaveFocus();
     expect(box().closest(".cm-editor")!.parentElement!.className).toMatch(/\btext-\(length:--write-size\)/);
-    expect(screen.queryByRole("textbox", { name: "Markdown source", hidden: true })?.tagName).not.toBe("TEXTAREA");
   });
 
   it("saves what is typed 800 ms after the last keystroke", async () => {
@@ -129,6 +121,19 @@ describe("Write mode on CodeMirror", () => {
     act(() => view().dispatch({ selection: EditorSelection.range(2, 6) }));
     fireEvent.keyDown(box(), { key: "b", code: "KeyB", ctrlKey: true });
     expect(text()).toBe("# **Plan**\n\n- [ ] write the roadmap");
+  });
+
+  it("Alt+↑ and Alt+↓ move a list item with its children, one step of Undo each", async () => {
+    const list = "- a\n  - a1\n- b";
+    await openInWrite(list);
+    caretAt(1);
+    fireEvent.keyDown(box(), { key: "ArrowDown", code: "ArrowDown", altKey: true });
+    expect(text()).toBe("- b\n- a\n  - a1");
+    expect(selection()).toEqual([5, 5]);
+    fireEvent.keyDown(box(), { key: "z", code: "KeyZ", ctrlKey: true });
+    expect(text()).toBe(list);
+    fireEvent.keyDown(box(), { key: "ArrowUp", code: "ArrowUp", altKey: true });
+    expect(text()).toBe(list);
   });
 
   it("continues a list on Enter", async () => {
@@ -240,6 +245,29 @@ describe("Write mode on CodeMirror", () => {
     await u.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => expect(puts).toEqual([{ content: `${source}!`, version: "v1" }]));
     await waitFor(() => expect(screen.queryByRole("textbox", { name: "Markdown source" })).toBeNull());
+  });
+
+  it("checks spelling once it is switched on, for this note on this device, and sets the languages the chip detected", async () => {
+    desktop();
+    vi.spyOn(navigator, "languages", "get").mockReturnValue(["en-GB", "de-AT"]);
+    const prose = "The keeper winds the clockwork in the tower, and it is late.\n\nDer Wärter zieht die Uhr im Turm auf, und das ist gut so.";
+    const { u } = await openInWrite(prose);
+    expect(box()).toHaveAttribute("spellcheck", "false");
+    await u.click(screen.getByRole("button", { name: "Spell check" }));
+    expect(box()).toHaveAttribute("spellcheck", "true");
+    expect([...box().querySelectorAll(".cm-line")].map((l) => l.getAttribute("lang"))).toEqual(["en", null, "de"]);
+    expect(localStorage.getItem(`kumbu.query.spelling:${PLAN}`)).toBe("true");
+
+    await u.click(screen.getByRole("button", { name: "Detected: English, Deutsch" }));
+    await u.click(screen.getByRole("menuitemcheckbox", { name: "français" }));
+    expect(text()).toBe(`---\nlang: [en, de, fr]\n---\n${prose}`);
+    expect(screen.getByRole("button", { name: "Languages: English, Deutsch, français" })).toBeInTheDocument();
+    fireEvent.keyDown(box(), { key: "z", code: "KeyZ", ctrlKey: true });
+    expect(text()).toBe(prose);
+
+    await u.click(screen.getByRole("button", { name: "Spell check" }));
+    expect(box()).toHaveAttribute("spellcheck", "false");
+    expect(localStorage.getItem(`kumbu.query.spelling:${PLAN}`)).toBeNull();
   });
 });
 

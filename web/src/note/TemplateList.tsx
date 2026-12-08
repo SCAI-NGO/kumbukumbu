@@ -8,7 +8,6 @@ import { inVault, noteUrl, titleOf, vaultOf } from "../api/paths";
 import { browserZone, useCalendarPreferences } from "../calendar/preferences";
 import { useEditor } from "../state/editor";
 import { findTemplates, templateEdit, templatePaths, templatesFolder } from "./templates";
-import { apply } from "./textEdit";
 import type { SourceArea } from "./sourceArea";
 
 const keepFocus = (e: SyntheticEvent) => e.preventDefault();
@@ -20,12 +19,10 @@ const keepFocus = (e: SyntheticEvent) => e.preventDefault();
 export default function TemplateList({
   path,
   textarea,
-  onChange,
   onHint,
 }: {
   path: string;
   textarea: RefObject<SourceArea | null>;
-  onChange(value: string): void;
   onHint(hint: string | null): void;
 }) {
   const { t } = useTranslation();
@@ -59,7 +56,7 @@ export default function TemplateList({
       if (!area) return;
       const { edit, hint } = templateEdit(area.value, area.selectionStart, area.selectionEnd, content, { title: titleOf(path), now: new Date(), zone });
       useEditor.getState().setTemplates(false);
-      apply(area, edit, onChange);
+      area.edit(edit);
       onHint(hint);
     } catch {
       setProblem(t("note.templates.readFailed"));

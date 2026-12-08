@@ -5,7 +5,6 @@ import { primaryButtonClass } from "../../components/form";
 import { mediaQueryHook } from "../../hooks/mediaQuery";
 import { useDialog } from "../../hooks/useDialog";
 import { caretOf } from "../caretOf";
-import { apply } from "../textEdit";
 import { blockText, withPrefix } from "./blockAt";
 import type { Target } from "./BlockOverlay";
 import { FormulaBody, isNew } from "./FormulaEditor";
@@ -28,12 +27,10 @@ const MARGIN = 8;
 export default function FormulaPopover({
   textarea,
   target,
-  onChange,
   onClose,
 }: {
   textarea: SourceArea;
   target: Target;
-  onChange(value: string): void;
   onClose(caret: [number, number]): void;
 }) {
   const { t } = useTranslation();
@@ -58,7 +55,7 @@ export default function FormulaPopover({
     if (textarea.value.slice(start, end) !== opened.source) return setChanged(true);
     const text = withPrefix(written, prefix);
     const at = start + text.length;
-    apply(textarea, { start, end, text, selStart: at, selEnd: at }, onChange);
+    textarea.edit({ start, end, text, selStart: at, selEnd: at });
     onClose([at, at]);
   };
   const doneNow = useRef(done);

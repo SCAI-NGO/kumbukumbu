@@ -62,6 +62,7 @@ export default {
     replace: "Find and replace in the note",
     "find-next": "The next match (in the find bar)",
     "find-previous": "The match before",
+    "move-lines": "Move the line, or the list item with its children, up or down",
     "python-run": "Run the block",
     "python-run-next": "Run the block and go to the next",
     "python-run-here": "Run the block and stay on it",

@@ -65,6 +65,7 @@ export default {
     replace: "Rechercher et remplacer dans la note",
     "find-next": "Occurrence suivante (dans la barre de recherche)",
     "find-previous": "Occurrence précédente",
+    "move-lines": "Déplacer la ligne, ou l’élément de liste avec ses sous-éléments, vers le haut ou le bas",
     "python-run": "Exécuter le bloc",
     "python-run-next": "Exécuter le bloc et passer au suivant",
     "python-run-here": "Exécuter le bloc et y rester",

@@ -65,6 +65,7 @@ export default {
     replace: "Trova e sostituisci nella nota",
     "find-next": "La corrispondenza successiva (nella barra di ricerca)",
     "find-previous": "La corrispondenza precedente",
+    "move-lines": "Sposta la riga, o la voce dell’elenco con le sue sottovoci, su o giù",
     "python-run": "Esegui il blocco",
     "python-run-next": "Esegui il blocco e passa al successivo",
     "python-run-here": "Esegui il blocco e resta lì",

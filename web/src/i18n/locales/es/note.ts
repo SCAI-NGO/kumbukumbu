@@ -350,6 +350,13 @@ export default {
     links: "Enlaces",
     outline: "Esquema",
   },
+  spelling: {
+    check: "Revisión ortográfica",
+    detected: "Detectado: {{languages}}",
+    set: "Idiomas: {{languages}}",
+    menu: "Idiomas de esta nota",
+    detect: "Detectar entre mis idiomas",
+  },
   similar: {
     title: "Notas similares",
     off: "Las notas similares necesitan la búsqueda semántica, que está desactivada en esta bóveda.",

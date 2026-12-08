@@ -49,3 +49,7 @@ afterEach(() => {
   resetOfflineMode();
   for (const key of Object.keys(localStorage)) if (key.startsWith("kumbu.lastNote.")) localStorage.removeItem(key);
 });
+
+// jsdom lays nothing out: CodeMirror, Write mode's editor, measures text ranges, which here have no boxes.
+Range.prototype.getClientRects ??= () => Object.assign([], { item: () => null }) as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect ??= () => new DOMRect();

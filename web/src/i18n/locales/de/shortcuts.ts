@@ -65,6 +65,7 @@ export default {
     replace: "In der Notiz suchen und ersetzen",
     "find-next": "Nächster Treffer (in der Suchleiste)",
     "find-previous": "Vorheriger Treffer",
+    "move-lines": "Zeile oder Listenpunkt samt Unterpunkten nach oben oder unten verschieben",
     "python-run": "Block ausführen",
     "python-run-next": "Block ausführen und zum nächsten springen",
     "python-run-here": "Block ausführen und dort bleiben",

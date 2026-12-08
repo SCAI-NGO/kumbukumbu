@@ -345,6 +345,13 @@ export default {
     links: "Links",
     outline: "Gliederung",
   },
+  spelling: {
+    check: "Rechtschreibprüfung",
+    detected: "Erkannt: {{languages}}",
+    set: "Sprachen: {{languages}}",
+    menu: "Sprachen dieser Notiz",
+    detect: "Unter meinen Sprachen erkennen",
+  },
   similar: {
     title: "Ähnliche Notizen",
     off: "Ähnliche Notizen brauchen die semantische Suche, die für diesen Vault ausgeschaltet ist.",

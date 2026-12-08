@@ -33,6 +33,7 @@ import {
   warningColour,
   weekUrl,
 } from "./helpers";
+import { expectSource, sourceSelection, sourceText } from "../support/source";
 
 
 type Item = { path: string; vault: string; title: string; state: string };
@@ -74,9 +75,10 @@ test("calendar #3: Today makes the day note in /Work/Calendar/ with its heading,
     await page.getByRole("button", { name: "+ Today", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/notes/Work/Calendar/${t}\\.md$`));
     const editor = page.getByLabel("Markdown source", { exact: true });
-    await expect(editor).toHaveValue(new RegExp(`^# ${longDay(t)}\\n`));
+    await expectSource(editor, new RegExp(`^# ${longDay(t)}\\n`));
     await expect(editor).toBeFocused();
-    const caretLine = await editor.evaluate((area: HTMLTextAreaElement) => area.value.slice(0, area.selectionStart).split("\n").length - 1);
+    const [caretAt] = await sourceSelection(editor);
+    const caretLine = (await sourceText(editor)).slice(0, caretAt).split("\n").length - 1;
     expect(caretLine, "the caret is on the line below the heading").toBe(1);
     await expect(entryLine(page)).toContainText(`This is the day note of ${dayAndMonth(t, true)} (by its name)`);
     expect((await aliceApi.getNote(path)).content).toMatch(new RegExp(`^# ${longDay(t)}\\n`));
@@ -464,7 +466,7 @@ test("flags #20: Today's day note isn't counted by What's on and the badge until
     await page.goto(weekUrl("Work", t));
     await page.getByRole("button", { name: "+ Today", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/notes/Work/Calendar/${t}\\.md$`));
-    await expect(page.getByLabel("Markdown source", { exact: true })).toHaveValue(new RegExp(`^# ${longDay(t)}`));
+    await expectSource(page.getByLabel("Markdown source", { exact: true }), new RegExp(`^# ${longDay(t)}`));
 
     await page.goto("/whats-on");
     await expect(page.getByRole("dialog", { name: "What's on" })).toBeVisible();

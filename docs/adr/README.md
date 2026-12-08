@@ -99,7 +99,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0082](0082-the-interface-speaks-several-languages.md) | The interface speaks several languages, English its source | Superseded by [0088](0088-the-interface-speaks-eight-languages.md) |
 | [0083](0083-the-interface-zooms-by-its-root-size.md) | The interface zooms by its root's size, its sizes in rem | Proposed |
 | [0084](0084-the-lightbox-shows-text-formats-as-text.md) | The lightbox shows common text formats as their text | Accepted |
-| [0085](0085-write-mode-may-run-on-codemirror.md) | Write mode may run on CodeMirror, on trial beside the textarea | Proposed |
+| [0085](0085-write-mode-may-run-on-codemirror.md) | Write mode may run on CodeMirror, on trial beside the textarea | Superseded by [0118](0118-write-mode-runs-on-codemirror-only.md) |
 | [0086](0086-a-table-names-its-source-in-its-settings.md) | A table names its named source in its settings, and Update from source replaces its rows | Accepted |
 | [0087](0087-import-filters-run-in-pyodide-on-the-server.md) | Import filters run in Pyodide on the server, one Deno process per run | Accepted |
 | [0088](0088-the-interface-speaks-eight-languages.md) | The interface speaks eight languages, English its source | Proposed |
@@ -130,6 +130,8 @@ Records are public. A security decision says what we do and why, never which con
 | [0115](0115-an-image-embed-is-sized-as-obsidian-sizes-it.md) | An image embed is sized as Obsidian sizes it | Accepted |
 | [0116](0116-folded-sections-and-hidden-properties-are-kept-per-device.md) | Folded sections and hidden properties are kept per device | Accepted |
 | [0117](0117-other-tools-blocks-are-shown-never-run.md) | Other tools' blocks are shown, never run | Accepted |
+| [0118](0118-write-mode-runs-on-codemirror-only.md) | Write mode runs on CodeMirror only | Accepted |
+| [0119](0119-spell-check-is-the-browsers-per-paragraph-language.md) | Spell check is the browser's, per paragraph's language, switched on per note and device | Accepted |
 | [0120](0120-a-vaults-home-note-is-kept-as-obsidians-homepage-plugin-keeps-it.md) | A vault's home note is kept as Obsidian's Homepage plugin keeps it | Accepted |
 | [0121](0121-dates-in-plain-words-are-a-fixed-set-written-as-day-note-links.md) | Dates in plain words are a fixed set, written as day-note links | Accepted |
 | [0122](0122-a-folders-default-template-is-its-template-note.md) | A folder's default template is its `_template.md` | Accepted |

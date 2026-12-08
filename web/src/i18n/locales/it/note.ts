@@ -350,6 +350,13 @@ export default {
     links: "Link",
     outline: "Struttura",
   },
+  spelling: {
+    check: "Controllo ortografico",
+    detected: "Rilevato: {{languages}}",
+    set: "Lingue: {{languages}}",
+    menu: "Lingue di questa nota",
+    detect: "Rileva tra le mie lingue",
+  },
   similar: {
     title: "Note simili",
     off: "Le note simili richiedono la ricerca semantica, che è disattivata per questo vault.",

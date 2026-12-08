@@ -338,6 +338,13 @@ export default {
     links: "Links",
     outline: "Outline",
   },
+  spelling: {
+    check: "Spell check",
+    detected: "Detected: {{languages}}",
+    set: "Languages: {{languages}}",
+    menu: "Languages of this note",
+    detect: "Detect among my languages",
+  },
   similar: {
     title: "Similar notes",
     off: "Similar notes need semantic search, which is off for this vault.",

@@ -6,6 +6,7 @@ import { encodePath } from "../support/api";
 import { fixturesDir } from "../support/env";
 import { endHidden, hideDiscreet, revealDiscreet } from "../support/session";
 import { expect, onPhone, shot, test } from "../support/test";
+import { fillSource, sourceText } from "../support/source";
 
 /** The note's address in the app: `/Work/x/Note.md` → `/notes/Work/x/Note.md`. */
 const url = (path: string) => `/notes/${path.replace(/^\//, "").split("/").map(encodeURIComponent).join("/")}`;
@@ -33,7 +34,7 @@ async function write(page: Page, text: string) {
   await page.getByRole("button", { name: "Write" }).click();
   const source = page.getByRole("textbox", { name: "Markdown source", exact: true });
   await expect(source).toBeVisible();
-  await source.fill(`${await source.inputValue()}${text}`);
+  await fillSource(source, `${await sourceText(source)}${text}`);
   await page.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);
 }
