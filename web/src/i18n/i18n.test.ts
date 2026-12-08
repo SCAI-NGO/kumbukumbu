@@ -12,8 +12,9 @@ import ja from "./locales/ja";
 import ptBR from "./locales/pt-BR";
 import ko from "./locales/ko";
 import zhTW from "./locales/zh-TW";
+import sw from "./locales/sw";
 
-const translations = { de, fr, es, it: it_, uk, bg, ja, "pt-BR": ptBR, ko, "zh-TW": zhTW } as const;
+const translations = { de, fr, es, it: it_, uk, bg, ja, "pt-BR": ptBR, ko, "zh-TW": zhTW, sw } as const;
 
 function flatten(tree: object, prefix = ""): Map<string, string> {
   const out = new Map<string, string>();
@@ -69,6 +70,7 @@ describe("browserLanguage", () => {
     expect(browserLanguage(["es-MX"])).toBe("es");
     expect(browserLanguage(["ja"])).toBe("ja");
     expect(browserLanguage(["ko-KR"])).toBe("ko");
+    expect(browserLanguage(["sw-TZ"])).toBe("sw");
   });
 
   it("takes the one Portuguese and the one Chinese there are for any of theirs", () => {

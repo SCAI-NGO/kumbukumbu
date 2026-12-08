@@ -159,6 +159,7 @@ public static class VoiceApi
         ["pt"] = "Oi! É assim que eu soo quando leio suas notas em voz alta.",
         ["ko"] = "안녕하세요! 노트를 소리 내어 읽어 드릴 때 제 목소리는 이래요.",
         ["zh"] = "哈囉！我念你的筆記給你聽的時候，聲音就是這樣喔。",
+        ["sw"] = "Habari! Hivi ndivyo sauti yangu inavyosikika ninaposoma madokezo yako kwa sauti.",
     };
 
     private static readonly TimeSpan SamplesKept = TimeSpan.FromDays(1);

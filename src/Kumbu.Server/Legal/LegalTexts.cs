@@ -17,7 +17,7 @@ public sealed record LegalView(string? Imprint, string Privacy, bool OwnPrivacy)
 public sealed class LegalTexts(IOptions<KumbuOptions> options)
 {
     /// <summary>The web app's languages (ADR 0088); any other answers in English.</summary>
-    public static readonly IReadOnlyList<string> Languages = ["en", "de", "fr", "es", "it", "uk", "bg", "ja", "pt-BR", "ko", "zh-TW"];
+    public static readonly IReadOnlyList<string> Languages = ["en", "de", "fr", "es", "it", "uk", "bg", "ja", "pt-BR", "ko", "zh-TW", "sw"];
 
     /// <summary>A file larger than this is not an imprint; it is cut rather than sent whole to every sign-in page.</summary>
     private const int MaxChars = 256 * 1024;
