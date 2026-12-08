@@ -391,6 +391,14 @@ export const useBacklinks = (path: string) =>
 export const useMentions = (path: string, enabled: boolean) =>
   useQuery({ queryKey: ["mentions", path], queryFn: () => call(api.GET("/api/mentions/{vault}/{path}", { params: params(path) })), enabled });
 
+/** The notes of `vault` that stand for the cited work `key` (ADR 0133); asked only while `enabled` (the chip's menu is open). */
+export const useCitationNotes = (vault: string | null, key: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ["citations", vault, key],
+    queryFn: () => call(api.GET("/api/citations/{vault}", { params: { path: { vault: vault! }, query: { key } } })),
+    enabled: enabled && vault !== null,
+  });
+
 /** Notes last written by one of the user's keys since `since` (session only): the agent banner. Not asked without a time. */
 export const useChanges = (since: string | null) =>
   useQuery({

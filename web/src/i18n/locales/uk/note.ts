@@ -435,6 +435,13 @@ export default {
     candidates_other: "{{count}} нотатки",
     image: "[зображення]",
     imageAlt: "[зображення: {{alt}}]",
+    citation: {
+      chip: "Цитування @{{key}}",
+      openInZotero: "Відкрити в Zotero",
+      copyKey: "Копіювати ключ цитування",
+      noNote: "Немає нотатки з цим ключем цитування",
+      copied: "@{{key}} скопійовано",
+    },
     footnotes: "Виноски",
     footnoteBack: "Назад до посилання {{n}}",
     queryChanged: "Нотатку змінено після того, як ви це відкрили; скасуйте й знову відкрийте «Редагувати запит».",

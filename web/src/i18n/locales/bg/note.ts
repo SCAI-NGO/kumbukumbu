@@ -415,6 +415,13 @@ export default {
     candidates_other: "{{count}} бележки",
     image: "[изображение]",
     imageAlt: "[изображение: {{alt}}]",
+    citation: {
+      chip: "Цитат @{{key}}",
+      openInZotero: "Отвори в Zotero",
+      copyKey: "Копирай ключа на цитата",
+      noNote: "Няма бележка с този ключ на цитат",
+      copied: "@{{key}} е копиран",
+    },
     footnotes: "Бележки под линия",
     footnoteBack: "Обратно към препратка {{n}}",
     queryChanged: "Бележката се промени, откакто отворихте това; откажете и отворете отново „Редактиране на заявката“.",

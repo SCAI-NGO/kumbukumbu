@@ -412,6 +412,13 @@ export default {
     candidates_other: "{{count}} notes",
     image: "[image]",
     imageAlt: "[image: {{alt}}]",
+    citation: {
+      chip: "Citation @{{key}}",
+      openInZotero: "Open in Zotero",
+      copyKey: "Copy citation key",
+      noNote: "No note with this citation key",
+      copied: "Copied @{{key}}",
+    },
     footnotes: "Footnotes",
     footnoteBack: "Back to reference {{n}}",
     queryChanged: "The note changed since you opened this; cancel, and open Edit query again.",
