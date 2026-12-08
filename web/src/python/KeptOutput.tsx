@@ -15,7 +15,7 @@ import { offlineSource } from "../offline/source";
 import { useNoteQuery } from "../queries/noteQuery";
 import { endMarker } from "./keepOutput";
 import { ownTables, staleness, type Source, type Stale } from "./provenance";
-import { markStale } from "./runAll";
+import { markStale, useChangedAbove } from "./runAll";
 
 /** The vaults' version lists the sources need, by vault: undefined for one not read (yet, offline, or refused). */
 function useVersions(vaults: string[], enabled: boolean): (vault: string) => Map<string, string> | undefined {
@@ -95,9 +95,11 @@ export default function KeptOutput({
           tables: () => ownTables(splitFrontmatter(content ?? "").body, sources.flatMap((s) => (s.kind === "this" && s.ref !== null ? [s.ref] : []))),
         })
       : null;
-  // A stale output of the note shown offers its block to Run out-of-date blocks.
+  // A stale output of the note shown offers its block to Run out-of-date blocks; so does one a parameter above changed
+  // under since it ran (ADR 0141).
   const path = nq?.path ?? null;
-  const isStale = stale !== null;
+  const above = useChangedAbove(comparing ? path : null, block);
+  const isStale = stale !== null || above !== null;
   useEffect(() => (isStale && path && block !== null ? markStale(path, block) : undefined), [isStale, path, block]);
   const [open, setOpen] = useState(false);
   const infoId = useId();
@@ -128,7 +130,7 @@ export default function KeptOutput({
           </>
         )}
       </p>
-      {stale && <p className="text-[0.75rem] text-accent-text">{staleText(t, stale)}</p>}
+      {stale ? <p className="text-[0.75rem] text-accent-text">{staleText(t, stale)}</p> : above && <p className="text-[0.75rem] text-accent-text">{t("python.kept.staleParam", { name: above })}</p>}
       {hasInfo && about && (
         <div id={infoId} hidden={!open} className="text-[0.75rem] text-muted">
           {about.with.length > 0 && <p>{t("python.kept.madeWith", { list: about.with.map(([name, version]) => `${name} ${version}`).join(", ") })}</p>}

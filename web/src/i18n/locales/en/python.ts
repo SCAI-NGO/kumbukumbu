@@ -38,6 +38,11 @@ export default {
     outputOnly: "output only",
     handoffTask: "Python block {{number}} fails. Fix its code so it runs; I will run it again.\n\nThe traceback ends:\n```\n{{tail}}\n```",
   },
+  params: {
+    label: "Parameters",
+    notSaved: "Not saved",
+    notSavedHint: "You may only read this note: the value runs in your browser and isn't written.",
+  },
   kept: {
     info: "Info",
     madeWith: "Made with {{list}}",
@@ -47,6 +52,7 @@ export default {
     readTables: "the tables of this note",
     readText: "this note's text",
     staleCode: "Out of date: the code changed since this run",
+    staleParam: "Out of date: {{name}} changed above",
     staleChanged: "Out of date: {{name}} changed since this run",
     staleGone: "Out of date: {{name}} is gone",
     staleMore_one: "Out of date: {{name}} and {{count}} more changed since this run",
