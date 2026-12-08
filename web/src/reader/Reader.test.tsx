@@ -341,6 +341,20 @@ describe("Reader", () => {
     expect(urls.revoke).toHaveBeenCalledWith(img.getAttribute("src"));
   });
 
+  it("sizes a copied image as its alt says, as Obsidian writes it (ADR 0115)", async () => {
+    blobUrls();
+    stubFetch({
+      "GET /api/s": () => json(200, copy("![flow.jpg\\|300](f/0)\n\n![flow.jpg\\|200x100](f/0)", [{ index: 0, mediaType: "image/jpeg" }])),
+      "GET /api/s/files/0": () => new Response(new Uint8Array([0xff, 0xd8, 0xff]), { status: 200, headers: { "Content-Type": "image/jpeg" } }),
+    });
+    render(<Reader />);
+    const [one, two] = await screen.findAllByRole("img", { name: "flow.jpg" });
+    expect(one).toHaveAttribute("width", "300");
+    expect(one).not.toHaveAttribute("height");
+    expect(two).toHaveAttribute("width", "200");
+    expect(two).toHaveAttribute("height", "100");
+  });
+
   it("draws a copied SVG in the page, rebuilt without what could run", async () => {
     const urls = blobUrls();
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" onload="alert(1)"><script>alert(2)</script><rect width="10" height="10" fill="currentColor"/></svg>';

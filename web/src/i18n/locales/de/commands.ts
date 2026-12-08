@@ -13,6 +13,8 @@ export default {
     paste: "Hier einfügen",
   },
   note: {
+    "hide-properties": "Eigenschaften ausblenden",
+    "show-properties": "Eigenschaften einblenden",
     "open-beside": "Daneben öffnen",
     graph: "Graph öffnen…",
     find: "In Notiz suchen",

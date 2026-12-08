@@ -50,6 +50,7 @@ import { noteLanguage } from "../voice/dictation";
 import { useDictation } from "../voice/useDictation";
 import { insertDictated } from "./dictate";
 import { handoffable, openHandoff } from "../handoff/store";
+import { SelectionCount } from "./WordCount";
 
 /** Where the line below a note's heading starts, when the note (after its frontmatter) is that heading alone; else null. */
 function belowOnlyHeading(text: string): number | null {
@@ -371,7 +372,10 @@ export default function MarkdownEditor({
     callouts.follow();
     followBlocks();
   };
+  // The selection's text while there is one (W3), for its word count.
+  const [selection, setSelection] = useState("");
   const selected = (area: SourceArea) => {
+    setSelection(area.selectionStart === area.selectionEnd ? "" : area.value.slice(area.selectionStart, area.selectionEnd));
     moved(area);
     completion.follow();
     callouts.follow();
@@ -740,6 +744,7 @@ export default function MarkdownEditor({
           spelling={spelling.editor}
         className="relative z-[1] min-h-0 w-full flex-1 font-mono text-(length:--write-size) pointer-coarse:text-[max(var(--write-size),16px)]"
         />
+        {selection && <SelectionCount text={selection} />}
         {editHere && editTop !== null && !blockEditor.editing && (
           <button
             type="button"

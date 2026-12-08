@@ -13,6 +13,8 @@ export default {
     paste: "Поставяне тук",
   },
   note: {
+    "hide-properties": "Скриване на свойствата",
+    "show-properties": "Показване на свойствата",
     "open-beside": "Отваряне отстрани",
     graph: "Отваряне на графа…",
     find: "Търсене в бележката",

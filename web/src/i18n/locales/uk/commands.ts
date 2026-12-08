@@ -13,6 +13,8 @@ export default {
     paste: "Вставити сюди",
   },
   note: {
+    "hide-properties": "Сховати властивості",
+    "show-properties": "Показати властивості",
     "open-beside": "Відкрити поруч",
     graph: "Відкрити граф…",
     find: "Пошук у нотатці",

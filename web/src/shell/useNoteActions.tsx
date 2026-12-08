@@ -23,6 +23,7 @@ import { useNotKeptHere } from "../offline/writing";
 import { staleNotes } from "../palette/rows";
 import { previewSide, useEditor } from "../state/editor";
 import { printNote } from "../print/printing";
+import { setPropertiesHidden, usePropertiesHidden } from "../note/propertiesOpen";
 import { exportNotebook } from "../jupyter/useNotebook";
 import { handoffable, openHandoff } from "../handoff/store";
 import { runAll, runOutOfDate, useRunAll } from "../python/runAll";
@@ -189,6 +190,8 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [mayPresent]);
 
+  const hidden = usePropertiesHidden();
+  const hidePropertiesEntry = entry(hidden ? "note.show-properties" : "note.hide-properties", () => setPropertiesHidden(!hidden));
   // The blocks register in Read mode only, where they show their bar.
   const python = useRunAll(path);
   // Asked by the note's header already; read here for the swatches' ring.
@@ -203,6 +206,7 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
               ...(preview ? [] : [entry("note.history", () => setHistory(path), { needsConnection: true })]),
               // Read mode only, as Note history: the window shows the server's state, which could lag behind the editor's.
               entry("note.blame", () => navigate(blameUrl(path)), { needsConnection: true }),
+              hidePropertiesEntry,
             ]
           : []),
         ...(path && python.blocks > 0 ? [entry("note.run-python", () => void runAll(path), { disabled: python.going })] : []),

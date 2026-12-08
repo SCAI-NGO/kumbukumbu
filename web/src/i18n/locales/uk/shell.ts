@@ -178,6 +178,7 @@ export default {
     focused: "{{name}}, у фокусі",
   },
   topBar: {
+    properties: "Властивості",
     palette: "Обране й команди ({{keys}})",
     graph: "Граф",
     showGraph: "Показати граф ({{keys}} або {{mac}})",

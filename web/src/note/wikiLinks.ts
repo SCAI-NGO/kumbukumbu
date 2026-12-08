@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { components } from "../api/schema";
+import { sizeOf, withoutSize } from "./embedSize";
 
 export type LinkView = components["schemas"]["LinkView"];
 
@@ -40,8 +41,10 @@ const unescape = (raw: string) => raw.replace(/\\([!-/:-@[-`{-~])/g, "$1");
 export function linkLabel(raw: string) {
   const inner = raw.replace(/^!?\[\[/, "").replace(/\]\]$/, "");
   const bar = inner.search(/\\?\|/);
-  if (bar >= 0) return inner.slice(inner.indexOf("|", bar) + 1);
-  const [target, heading] = inner.split(/#(.*)/s);
+  const alias = bar >= 0 ? inner.slice(inner.indexOf("|", bar) + 1) : null;
+  // An embed's `|300` is its size, not its text (ADR 0115).
+  if (alias !== null && !(raw.startsWith("!") && sizeOf(alias))) return alias;
+  const [target, heading] = (bar >= 0 ? inner.slice(0, bar) : inner).split(/#(.*)/s);
   return heading ? (target ? `${target} › ${heading}` : heading) : target;
 }
 
@@ -88,7 +91,7 @@ export function remarkWikiLinks({ links }: { links: LinkView[] }) {
       if (node.type === "image" && !external.test(node.url ?? "") && start?.offset !== undefined && end?.offset !== undefined) {
         const index = indexOf(start.line, String(file.value).slice(start.offset, end.offset));
         if (index < 0) return [node];
-        const label = node.alt || fileNameOf(node.url ?? "");
+        const label = withoutSize(node.alt ?? "") || fileNameOf(node.url ?? "");
         return [{ type: "wikiLink", data: { hName: "span", hProperties: { dataWikiLink: index, dataEmbed: "inline" } }, children: [{ type: "text", value: label }] }];
       }
       if (node.type !== "text" || !node.value || !node.position) {

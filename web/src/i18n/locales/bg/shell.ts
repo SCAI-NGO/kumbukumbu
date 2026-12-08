@@ -160,6 +160,7 @@ export default {
     focused: "{{name}}, на фокус",
   },
   topBar: {
+    properties: "Свойства",
     palette: "Любими и команди ({{keys}})",
     graph: "Граф",
     showGraph: "Показване на графа ({{keys}} или {{mac}})",

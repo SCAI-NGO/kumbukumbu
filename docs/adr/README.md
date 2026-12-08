@@ -127,6 +127,9 @@ Records are public. A security decision says what we do and why, never which con
 | [0112](0112-a-chart-draws-a-csv-file-thinned-with-lttb.md) | A chart draws a CSV file, thinned with LTTB | Accepted |
 | [0113](0113-dataframes-become-tables-and-live-charts.md) | DataFrames become tables and live charts of the note | Accepted |
 | [0114](0114-a-notebook-becomes-a-note-in-the-browser.md) | A notebook becomes a note in the browser, once, through Keep output's writer | Accepted |
+| [0115](0115-an-image-embed-is-sized-as-obsidian-sizes-it.md) | An image embed is sized as Obsidian sizes it | Accepted |
+| [0116](0116-folded-sections-and-hidden-properties-are-kept-per-device.md) | Folded sections and hidden properties are kept per device | Accepted |
+| [0117](0117-other-tools-blocks-are-shown-never-run.md) | Other tools' blocks are shown, never run | Accepted |
 | [0118](0118-write-mode-runs-on-codemirror-only.md) | Write mode runs on CodeMirror only | Accepted |
 | [0119](0119-spell-check-is-the-browsers-per-paragraph-language.md) | Spell check is the browser's, per paragraph's language, switched on per note and device | Accepted |
 | [0120](0120-a-vaults-home-note-is-kept-as-obsidians-homepage-plugin-keeps-it.md) | A vault's home note is kept as Obsidian's Homepage plugin keeps it | Accepted |
