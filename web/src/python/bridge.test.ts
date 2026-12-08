@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { RunOutcome, RunRequest } from "../queries/contract";
 import { createBridge } from "./bridge";
+import type { Source } from "./provenance";
 
 const note = `---
 title: Sales
@@ -214,5 +215,49 @@ describe("the bridge", () => {
   it("front matter that is not a mapping becomes {}", async () => {
     const { bridge } = setup({ readNote: async () => ({ content: "---\n- a\n- b\n---\ntext\n" }) });
     expect(await bridge.answer({ id: 1, call: "note", args: { path: "/Work/n.md" } })).toMatchObject({ ok: { frontmatter: {} } });
+  });
+});
+
+describe("what the bridge read (kept output and runs spec §2)", () => {
+  it("names each source a call read, with the version the server answered with", async () => {
+    const readNote = vi.fn(async (path: string) => ({ content: note, version: `v-${path}` }));
+    const fetchFile = vi.fn(async () => new Response("a,b\n", { headers: { ETag: '"f7"' } }));
+    const { bridge } = setup({ readNote, fetchFile });
+    const read: unknown[] = [];
+    const onRead = (s: unknown) => read.push(s);
+    await bridge.answer({ id: 1, call: "note", args: { path: "Other.md" } }, onRead);
+    await bridge.answer({ id: 2, call: "table", args: { note: "/Work/T.md", ref: 0 } }, onRead);
+    await bridge.answer({ id: 3, call: "file", args: { path: "runs.csv" } }, onRead);
+    await bridge.answer({ id: 4, call: "query", args: { path: "/Work/Q.base", args: {} } }, onRead);
+    expect(read).toEqual([
+      { kind: "read", path: "/Work/Sub/Other.md", version: "v-/Work/Sub/Other.md" },
+      { kind: "read", path: "/Work/T.md", version: "v-/Work/T.md" },
+      { kind: "read", path: "/Work/Sub/runs.csv", version: "f7" },
+      { kind: "query", path: "/Work/Q.base" },
+    ]);
+  });
+
+  it("names the note's own tables by their hash, its own text without one", async () => {
+    const { bridge } = setup();
+    const read: Source[] = [];
+    const onRead = (s: Source) => void read.push(s);
+    await bridge.answer({ id: 1, call: "table", args: { ref: "^second" } }, onRead);
+    await bridge.answer({ id: 2, call: "tables", args: {} }, onRead);
+    await bridge.answer({ id: 3, call: "note", args: { path: "n.md" } }, onRead);
+    expect(read.map((r) => [r.kind, "ref" in r ? r.ref : undefined])).toEqual([
+      ["this", "^second"],
+      ["this", "*"],
+      ["this", null],
+    ]);
+    expect((read[0] as { hash: string }).hash).toMatch(/^[0-9a-f]{16}$/);
+    expect((read[2] as { hash: null }).hash).toBeNull();
+  });
+
+  it("names nothing for a call that failed, and a file without its version where none came", async () => {
+    const { bridge } = setup();
+    const read: unknown[] = [];
+    await bridge.answer({ id: 1, call: "note", args: { path: "/Work/missing.md" } }, (s) => read.push(s));
+    await bridge.answer({ id: 2, call: "file", args: { path: "/Work/a.csv" } }, (s) => read.push(s));
+    expect(read).toEqual([{ kind: "read", path: "/Work/a.csv", version: null }]);
   });
 });

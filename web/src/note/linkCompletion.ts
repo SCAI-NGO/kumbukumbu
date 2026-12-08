@@ -9,13 +9,15 @@ import { splitFrontmatter } from "./properties";
 /**
  * What the caret is completing, and where the text it replaces starts: a wiki link's note (at the first `[`), a
  * heading or block of the note it names (`note` as typed; "" for the open note, `[[#`), or a Markdown link's
- * destination (just after `](`), a note or a heading of the note it names (`note` its path as typed).
+ * destination (just after `](`), a note or a heading of the note it names (`note` its path as typed); or a date in
+ * plain words (ADR 0121), `@tomorrow` at the start of a word (at the `@`) or `[[@tomorrow` (at the first `[`).
  */
 export type LinkQuery =
   | { kind: "note"; start: number; query: string }
   | { kind: "heading" | "block"; start: number; note: string; query: string }
   | { kind: "markdown"; start: number; query: string }
-  | { kind: "markdownHeading"; start: number; note: string; query: string };
+  | { kind: "markdownHeading"; start: number; note: string; query: string }
+  | { kind: "date"; start: number; query: string; wiki: boolean };
 
 /**
  * The link the caret is in, if any, on the caret's line and not closed yet: an open `[[` before a `|` (an alias is
@@ -30,7 +32,7 @@ export function linkQuery(value: string, caret: number): LinkQuery | null {
   const column = caret - lineStart;
   if (codeSpans(whole).some(([start, end]) => start < column && column < end)) return null;
   const masked = maskCodeSpans(whole);
-  const at = lineQuery(whole.slice(0, column), masked.slice(0, column), lineStart);
+  const at = lineQuery(whole.slice(0, column), masked.slice(0, column), lineStart) ?? dateAt(masked.slice(0, column), lineStart);
   if (!at) return null;
   // Only now, with a link on the line, the text above is scanned for an open fence: this runs on every keystroke.
   let fence: string | null = null;
@@ -47,6 +49,7 @@ function lineQuery(line: string, hidden: string, lineStart: number): LinkQuery |
   const typed = open < 0 ? "" : line.slice(open + 2);
   if (open >= 0 && !/[[\]|]/.test(typed)) {
     const start = lineStart + open;
+    if (typed.startsWith("@") && !/\s/.test(typed)) return { kind: "date", start, query: typed.slice(1), wiki: true };
     const hash = typed.indexOf("#");
     if (hash < 0) return { kind: "note", start, query: typed };
     const note = typed.slice(0, hash);
@@ -65,6 +68,12 @@ function lineQuery(line: string, hidden: string, lineStart: number): LinkQuery |
   const note = destination.slice(0, hash);
   const query = destination.slice(hash + 1);
   return /\.md$/i.test(note) && !/^\^|#/.test(query) ? { kind: "markdownHeading", start, note, query } : null;
+}
+
+/** `@word` just before the caret, at the start of a word (not an address's `@`), with nothing after it but the word. */
+function dateAt(hidden: string, lineStart: number): LinkQuery | null {
+  const word = /(^|[\s([{"'“‘«])@([^\s@[\]()]*)$/u.exec(hidden);
+  return word ? { kind: "date", start: lineStart + word.index + word[1].length, query: word[2], wiki: false } : null;
 }
 
 /** Every note and attachment path of a tree (`/Work/projects/plan.md`, `/Work/shot.png`). */

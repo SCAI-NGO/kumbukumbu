@@ -19,6 +19,7 @@ import {
   rankNotes,
   type LinkQuery,
 } from "./linkCompletion";
+import { completeDate, dateOptions } from "./dateShortcuts";
 import { headingLink } from "./outline";
 import type { SourceArea } from "./sourceArea";
 
@@ -42,6 +43,7 @@ const listNames = {
   heading: "headings",
   markdownHeading: "headings",
   block: "blocks",
+  date: "dates",
 } as const satisfies Record<LinkQuery["kind"], string>;
 
 /**
@@ -50,10 +52,10 @@ const listNames = {
  * the textarea hands it first.
  */
 export function useLinkCompletion(path: string, textarea: RefObject<SourceArea | null>) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [at, setAt] = useState<LinkQuery | null>(null);
   // Asked for (or taken from the cache) only once a `[[` is typed.
-  const tree = useTree(at ? vaultOf(path) : null);
+  const tree = useTree(at && at.kind !== "date" ? vaultOf(path) : null);
   const all = useMemo(() => (tree.data ? notePaths(tree.data.root) : []), [tree.data]);
   // The open note's text as it is written, for its own headings and blocks (`[[#`): taken as the caret moves.
   const [own, setOwn] = useState("");
@@ -63,7 +65,7 @@ export function useLinkCompletion(path: string, textarea: RefObject<SourceArea |
 
   // The note whose headings or blocks are asked for: the open one for `[[#`, else the one the name leads to.
   const target = useMemo(() => {
-    if (!at || at.kind === "note" || at.kind === "markdown") return null;
+    if (!at || at.kind === "note" || at.kind === "markdown" || at.kind === "date") return null;
     return at.note === "" ? path : linkedNote(at.kind === "markdownHeading" ? decoded(at.note) : at.note, all, path);
   }, [all, at, path]);
   // Another note is read as the note view reads it, so it comes from the cache when it was open before; and only
@@ -73,6 +75,15 @@ export function useLinkCompletion(path: string, textarea: RefObject<SourceArea |
   const loading = target !== null && target !== path && other.isPending;
 
   const options = useMemo((): Option[] => {
+    if (at?.kind === "date") {
+      const long = new Intl.DateTimeFormat(i18n.language, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+      return dateOptions(at.query, new Date(), i18n.language).map((o) => {
+        const day = new Date(`${o.iso}T12:00:00`);
+        const said = o.days === 0 ? "today" : o.days === 1 ? "tomorrow" : o.days === -1 ? "yesterday" : null;
+        const label = said ? t(`note.dateShortcuts.${said}`, { date: long.format(day) }) : long.format(day);
+        return { key: o.iso, label, detail: `[[${o.iso}]]`, value: o.iso };
+      });
+    }
     if (at?.kind === "note" || at?.kind === "markdown") {
       return rankNotes(all.filter((p) => p !== path), at.query).map((p) => ({ key: p, label: titleOf(p), detail: crumbOf(p), value: p }));
     }
@@ -82,7 +93,7 @@ export function useLinkCompletion(path: string, textarea: RefObject<SourceArea |
       .filter((h) => headingLink(h.text) !== "")
       // Inserted as shown, not as written: Markdown marks inside a link's brackets keep it from rendering.
       .map((h) => ({ key: String(h.line), label: h.text, detail: `H${h.level}`, value: at.kind === "markdownHeading" ? markdownFragment(h.text) : headingLink(h.text) }));
-  }, [all, at, content, path]);
+  }, [all, at, content, path, i18n.language, t]);
   const open = !!at && at.start !== dismissed && options.length > 0;
   const waiting = !!at && at.start !== dismissed && loading;
 
@@ -100,7 +111,8 @@ export function useLinkCompletion(path: string, textarea: RefObject<SourceArea |
     const area = textarea.current;
     if (!area || !at) return;
     const caret = area.selectionStart;
-    if (at.kind === "note") area.edit(completeLink(area.value, caret, at, linkTarget(option.value, all), embedsAsImage(option.value)));
+    if (at.kind === "date") area.edit(completeDate(area.value, caret, at, option.value));
+    else if (at.kind === "note") area.edit(completeLink(area.value, caret, at, linkTarget(option.value, all), embedsAsImage(option.value)));
     else if (at.kind === "heading" || at.kind === "block") area.edit(completeSubpath(area.value, caret, at, option.value));
     else if (at.kind === "markdown") area.edit(completeMarkdown(area.value, caret, at, markdownPath(option.value)));
     else area.edit(completeMarkdown(area.value, caret, at, `${at.note}${option.value}`));

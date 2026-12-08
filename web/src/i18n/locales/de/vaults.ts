@@ -113,4 +113,7 @@ export default {
     deleteText:
       "Er ist endgültig weg, mit jeder Notiz darin, ihrem Verlauf, dem Papierkorb und den Checkpoints. API-Schlüssel und WebDAV-Freigaben behalten ihre anderen Vaults; einer, der nur diesen hatte, wird widerrufen.",
   },
+  home: {
+    onlyMaintainers: "Nur wer den Vault verwalten darf, wählt seine Startnotiz: Sie öffnet den Vault für alle Mitglieder.",
+  },
 } satisfies Messages<typeof en>;

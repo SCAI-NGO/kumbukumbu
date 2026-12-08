@@ -25,7 +25,7 @@ internal sealed class ShellPublisher(
         var lines = new List<PublicationLine>();
         foreach (var (access, scope) in scopes)
         {
-            lines.AddRange((await publications.ListAsync(access, store, scope, null, ct)).Select(s => new PublicationLine(s.Note, s.SnapshotAt, s.Older, s.Notes, s.Auto)));
+            lines.AddRange((await publications.ListAsync(access, store, scope, null, ct)).Select(s => new PublicationLine(s.Note, s.SnapshotAt, s.Older, s.Notes, s.Auto, s.ExpiresAt, s.Locked)));
         }
 
         return lines;
@@ -45,8 +45,9 @@ internal sealed class ShellPublisher(
 
         // The dev token has no user; its access may never publish, so Publications refuses it before the id is used.
         var (by, byRef) = Writer(access);
-        var published = await publications.PublishAsync(access, store, note, caller.User?.Id ?? "", by, byRef, BaseUrl, ct, options.Depth ?? 0, options.Without, auto: options.Auto);
-        return Outcome(published.Link, published) with { Auto = options.Auto };
+        var published = await publications.PublishAsync(access, store, note, caller.User?.Id ?? "", by, byRef, BaseUrl, ct, options.Depth ?? 0, options.Without, auto: options.Auto,
+            expiresAt: options.ExpiresAt);
+        return Outcome(published.Link, published) with { Auto = options.Auto, ExpiresAt = options.ExpiresAt };
     }
 
     public async Task<PublishOutcome> UpdateAsync(VaultPath note, PublishWalk options, CancellationToken ct)
@@ -74,6 +75,12 @@ internal sealed class ShellPublisher(
     {
         var access = await AccessAsync(note, ct);
         await publications.SetAutoAsync(access, store, note, auto, BaseUrl, ct);
+    }
+
+    public async Task SetExpiryAsync(VaultPath note, DateTime? expiresAt, CancellationToken ct)
+    {
+        var access = await AccessAsync(note, ct);
+        await publications.SetExpiryAsync(access, store, note, expiresAt, requireWindow: null, ct);
     }
 
     /// <summary>Who the record names. A member is refused before anything is written, so she gets

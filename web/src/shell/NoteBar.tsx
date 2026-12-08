@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { ArrowLeftRight, BotMessageSquare, Columns2, FastForward, FolderInput, Glasses, LoaderCircle, Trash2, Variable, Volume2, X } from "lucide-react";
+import { ArrowLeftRight, BotMessageSquare, Columns2, FastForward, FolderInput, Glasses, LoaderCircle, RefreshCw, Trash2, Variable, Volume2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { HandoffState } from "../handoff/store";
@@ -18,7 +18,8 @@ const buttonClass =
  * Rename and Delete stay, dimmed, with the reason as their title; with `renameNeedsConnection` (offline, where the copy
  * can trash but not move) Rename alone. `query`: a query note's indicator (queries spec G1), first in the row.
  * `runAll`: Run all Python blocks, while the note shows blocks that can run (Python read mode spec §4), first of the
- * note's actions; dimmed while it goes. `variables`: the note's Python variables panel, beside it (Python session tools
+ * note's actions; dimmed while it goes. `runStale`: Run out-of-date blocks, beside it while any kept output of the note
+ * is out of date (kept output and runs spec §3). `variables`: the note's Python variables panel, beside it (Python session tools
  * spec §4), pressed while open.
  * `readAloud`: Read aloud, where voice is offered, in Read mode (voice spec,
  * decision 8); while it reads, the same button stops it.
@@ -38,6 +39,7 @@ export default function NoteBar({
   renameNeedsConnection = false,
   query = null,
   runAll = null,
+  runStale = null,
   variables = null,
   readAloud = null,
   handoff = null,
@@ -54,6 +56,7 @@ export default function NoteBar({
   renameNeedsConnection?: boolean;
   query?: ReactNode;
   runAll?: { going: boolean; run(): void } | null;
+  runStale?: { going: boolean; run(): void } | null;
   variables?: { open: boolean; toggle(): void } | null;
   readAloud?: { reading: boolean; toggle(): void } | null;
   handoff?: { state: HandoffState; open(): void } | null;
@@ -79,6 +82,18 @@ export default function NoteBar({
           className={`${buttonClass} ${readAloud.reading ? "text-accent-text" : ""}`}
         >
           <Volume2 size={19} strokeWidth={1.8} aria-hidden />
+        </button>
+      )}
+      {runStale && (
+        <button
+          type="button"
+          aria-label={t("commands.note.run-python-stale")}
+          title={t("commands.note.run-python-stale")}
+          disabled={runStale.going}
+          onClick={runStale.run}
+          className={`${buttonClass} text-accent-text`}
+        >
+          <RefreshCw size={19} strokeWidth={1.8} aria-hidden />
         </button>
       )}
       {runAll && (

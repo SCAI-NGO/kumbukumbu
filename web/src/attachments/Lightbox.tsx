@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { ChevronLeft, ChevronRight, Download, Ellipsis, File as FileIcon, FolderInput, History, Info, Link2, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Ellipsis, File as FileIcon, FilePlus, FolderInput, History, Info, Link2, Trash2, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -25,6 +25,8 @@ import { isTextPreviewPath, languageOf, MAX_TEXT_PREVIEW_BYTES } from "./textPre
 import { notOnDevice, OPENS_ONLINE } from "../offline/source";
 import { useOpenedOnline } from "../offline/useOpenedOnline";
 import { useWindows } from "../windows/store";
+import { isNotebookPath } from "../jupyter/openNotebook";
+import { notebookErrorText, useOpenNotebook } from "../jupyter/useNotebook";
 
 const HistorySheet = lazy(() => import("../note/HistorySheet"));
 
@@ -106,6 +108,9 @@ export default function Lightbox() {
   const [copy, setCopy] = useState<"copied" | "failed" | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pdf, setPdf] = useState<PdfStatus | null>(null);
+  // A Jupyter notebook is opened as a note beside it (ADR 0114), by whoever may write there, as it is now.
+  const opening = useOpenNotebook();
+  const notebook = kind === "file" && isNotebookPath(path) && writes && !readOnly;
 
   // What is shown of one file starts afresh with the next.
   useEffect(() => {
@@ -180,6 +185,7 @@ export default function Lightbox() {
     ...(readOnly
       ? []
       : [
+          ...(notebook ? [{ label: t("jupyter.openAsNote"), icon: FilePlus, onSelect: () => opening.mutate(path), disabled: opening.isPending, needsConnection: true }] : []),
           ...(writes ? [{ label: t("attachments.lightbox.renameOrMove"), icon: FolderInput, onSelect: () => setDialog("move"), needsConnection: true }] : []),
           ...(kind === "text" ? [] : [{ label: t("attachments.lightbox.copyLink"), icon: Link2, onSelect: () => void copyLink() }]),
           { label: t("attachments.lightbox.history"), icon: History, onSelect: () => setDialog("history"), needsConnection: true },
@@ -212,6 +218,24 @@ export default function Lightbox() {
   const csvTooLarge = csv && !!facts && Number(facts.size) > MAX_ATTACHMENT_BYTES;
   const textTooLarge = textPreview && !!facts && Number(facts.size) > MAX_TEXT_PREVIEW_BYTES;
   const fileCard = (note?: string) => <FileCard name={name} size={facts ? Number(facts.size) : undefined} note={note} onDownload={() => download(downloadUrl)} />;
+  const notebookCard = (
+    <FileCard name={name} size={facts ? Number(facts.size) : undefined} note={t("jupyter.hint")} onDownload={() => download(downloadUrl)}>
+      <button
+        type="button"
+        onClick={() => opening.mutate(path)}
+        disabled={opening.isPending}
+        className="mt-1 flex min-h-11 items-center gap-2 rounded-[10px] bg-[#f0a848] px-4 font-medium text-[#1a1a1e] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f0a848]"
+      >
+        <FilePlus size={18} aria-hidden />
+        {opening.isPending ? t("jupyter.opening") : t("jupyter.openAsNote")}
+      </button>
+      {opening.isError && (
+        <p role="alert" className="text-[0.8125rem] text-[#eceae4]">
+          {notebookErrorText(opening.error)}
+        </p>
+      )}
+    </FileCard>
+  );
 
   return (
     <div
@@ -229,6 +253,8 @@ export default function Lightbox() {
         fileCard(t("attachments.lightbox.tooLargeToPreview"))
       ) : textPreview && !waiting ? (
         <TextFile key={stageKey} vault={vault} path={inVault(path)} at={source} language={languageOf(path)} fallback={fileCard()} />
+      ) : notebook ? (
+        notebookCard
       ) : (kind === "file" && !waiting) || (kind === "image" && undrawable) ? (
         fileCard(kind === "image" ? t("attachments.lightbox.tooLargeToDraw", { width: sized!.width, height: sized!.height }) : undefined)
       ) : waiting ? (
@@ -385,7 +411,7 @@ function InfoRow({ label, children }: { label: string; children: ReactNode }) {
 
 /** A file of no kind Kumbu² shows (decision 5 of the files spec), or an image too large to draw: its icon, name and
  * size, and the download. */
-function FileCard({ name, size, note = noPreviewText, onDownload }: { name: string; size?: number; note?: string; onDownload(): void }) {
+function FileCard({ name, size, note = noPreviewText, onDownload, children }: { name: string; size?: number; note?: string; onDownload(): void; children?: ReactNode }) {
   const { t } = useTranslation();
   return (
     <section aria-label={name} className="absolute inset-x-6 top-1/2 mx-auto flex max-w-xs -translate-y-1/2 flex-col items-center gap-2 text-center">
@@ -393,6 +419,7 @@ function FileCard({ name, size, note = noPreviewText, onDownload }: { name: stri
       <p className="max-w-full text-[0.9375rem] font-medium [overflow-wrap:anywhere]">{name}</p>
       {size !== undefined && <p className="text-[0.8125rem] text-[#a09d96]">{sizeText(size)}</p>}
       <p className="text-[0.8125rem] text-[#a09d96]">{note}</p>
+      {children}
       <button
         type="button"
         onClick={onDownload}

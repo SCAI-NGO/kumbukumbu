@@ -123,4 +123,7 @@ export default {
     deleteText:
       "Il disparaît définitivement, avec toutes ses notes, leur historique, la corbeille et les points de sauvegarde. Les clés API et partages WebDAV gardent leurs autres coffres ; ceux qui n’avaient que celui-ci sont révoqués.",
   },
+  home: {
+    onlyMaintainers: "Seuls ceux qui peuvent administrer le coffre choisissent sa note d'accueil : elle ouvre le coffre pour chaque membre.",
+  },
 } satisfies Messages<typeof en>;

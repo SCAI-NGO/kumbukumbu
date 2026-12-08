@@ -111,6 +111,24 @@ describe("the last note", () => {
     expect(await within(tree).findByRole("button", { name: "roadmap" })).toHaveAttribute("aria-current", "page");
   });
 
+  it("with no note kept, opens the vault's home note (ADR 0120), and a kept note before it", async () => {
+    const homeFile = JSON.stringify({ version: 5, homepages: { "Main Homepage": { value: "diary.md", kind: "File" } } });
+    signedInApi({ "GET /api/files/*": () => new Response(homeFile, { status: 200, headers: { ETag: '"h1"' } }) });
+    const router = renderApp("/");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Home/diary.md"));
+    expect(await screen.findByRole("heading", { name: "diary" })).toBeInTheDocument();
+  });
+
+  it("opens the kept note rather than the home note", async () => {
+    keep("/Work/inbox.md");
+    const homeFile = JSON.stringify({ version: 5, homepages: { "Main Homepage": { value: "readme.md", kind: "File" } } });
+    signedInApi({ "GET /api/files/*": () => new Response(homeFile, { status: 200, headers: { ETag: '"h1"' } }) });
+    const router = renderApp("/");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Work/inbox.md"));
+    expect(await screen.findByRole("heading", { name: "inbox" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/notes/Work/inbox.md");
+  });
+
   it("shows no vault list while the kept note's tree is on its way", async () => {
     keep("/Work/inbox.md");
     let answer: (r: Response) => void = () => {};

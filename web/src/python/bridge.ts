@@ -6,6 +6,7 @@ import { offlineSource } from "../offline/source";
 import { splitFrontmatter } from "../note/properties";
 import type { Runner } from "../queries/contract";
 import { frameOfRun, tablesOf } from "./columns";
+import { frameHash, type Source } from "./provenance";
 import type { Answer } from "./protocol";
 
 /**
@@ -25,7 +26,7 @@ const MAX_LIST = 1000;
 const calls = new Set(["table", "tables", "note", "query", "file"]);
 
 export interface BridgeDeps {
-  readNote(path: string): Promise<{ content: string }>;
+  readNote(path: string): Promise<{ content: string; version?: string }>;
   /** The raw answer for a file (`vault`, `path` within it): its status and length header are read before its body. */
   fetchFile(vault: string, path: string, signal: AbortSignal): Promise<Response>;
   run: Runner;
@@ -83,7 +84,7 @@ function refusalOf(e: unknown, path: string): Refusal {
   return bad(`Could not read ${path}`);
 }
 
-export function createBridge(deps: BridgeDeps): { answer(call: unknown): Promise<Answer>; cancel(): void } {
+export function createBridge(deps: BridgeDeps): { answer(call: unknown, read?: (s: Source) => void): Promise<Answer>; cancel(): void } {
   // A cancel ends the calls in flight, not the bridge: each call holds the controller it started under.
   let controller = new AbortController();
   const stops = new Set<() => void>();
@@ -103,11 +104,14 @@ export function createBridge(deps: BridgeDeps): { answer(call: unknown): Promise
     const view = await unlessCancelled(ctl, deps.readNote(path)).catch((e) => {
       throw refusalOf(e, path);
     });
-    return { path, content: view.content };
+    return { path, content: view.content, version: view.version ?? null };
   }
 
-  /** The file's bytes, refused over 50 MB by its length header before the body is read, and by the count while reading where there is none. */
-  async function readFile(ctl: AbortController, path: string): Promise<ArrayBuffer> {
+  /**
+   * The file's bytes, refused over 50 MB by its length header before the body is read, and by the count while reading
+   * where there is none; with the version its `ETag` names, null where there is none (the offline copy).
+   */
+  async function readFile(ctl: AbortController, path: string): Promise<{ bytes: ArrayBuffer; version: string | null }> {
     const vault = path.split("/")[1];
     const response = await unlessCancelled(ctl, deps.fetchFile(vault, path.slice(vault.length + 2), ctl.signal)).catch((e) => {
       throw refusalOf(e, path);
@@ -115,13 +119,14 @@ export function createBridge(deps: BridgeDeps): { answer(call: unknown): Promise
     if (response.status === 404) throw refusalOf({ status: 404 }, path);
     if (response.status === 401 || response.status === 403) throw refusalOf({ status: response.status }, path);
     if (!response.ok) throw refusalOf(null, path);
+    const version = /^(?:W\/)?"([^"]+)"$/.exec(response.headers.get("ETag") ?? "")?.[1] ?? null;
     const tooLarge = new Refusal("TooLarge", `${path} is over 50 MB, the bound for Python`);
     const length = Number(response.headers.get("Content-Length"));
     if (response.headers.get("Content-Length") !== null && length > MAX_FILE_BYTES) {
       void response.body?.cancel().catch(() => {});
       throw tooLarge;
     }
-    if (!response.body) return new ArrayBuffer(0);
+    if (!response.body) return { bytes: new ArrayBuffer(0), version };
     const reader = response.body.getReader();
     const chunks: Uint8Array[] = [];
     let size = 0;
@@ -143,14 +148,20 @@ export function createBridge(deps: BridgeDeps): { answer(call: unknown): Promise
       out.set(c, at);
       at += c.byteLength;
     }
-    return out.buffer;
+    return { bytes: out.buffer, version };
   }
 
-  async function handle(ctl: AbortController, call: string, args: unknown): Promise<unknown> {
+  /**
+   * Answers one call; `read` hears each source it read, once it has (kept output and runs spec §2): a note or file at
+   * the version the server answered with, a query by its path, and the block's own note apart, as its tables' hashes
+   * (keeping the output writes the note, so its version can't say whether the tables changed).
+   */
+  async function handle(ctl: AbortController, call: string, args: unknown, read: (s: Source) => void): Promise<unknown> {
     if (!isObject(args)) throw bad("Arguments must be an object");
     switch (call) {
       case "note": {
-        const { path, content } = await noteAt(ctl, resolvePath(args.path, deps.notePath));
+        const { path, content, version } = await noteAt(ctl, resolvePath(args.path, deps.notePath));
+        read(path === deps.notePath ? { kind: "this", ref: null, hash: null } : { kind: "read", path, version });
         const { frontmatter, body } = splitFrontmatter(content);
         return { path, frontmatter: frontmatterOf(content), text: frontmatter === null ? body : body.replace(/^\n+/, "") };
       }
@@ -162,10 +173,17 @@ export function createBridge(deps: BridgeDeps): { answer(call: unknown): Promise
           const isIndex = typeof ref === "number" && Number.isInteger(ref) && ref >= 0;
           if (!isIndex && !(typeof ref === "string" && ref.length <= MAX_PATH && blockRef.test(ref))) throw bad("Table ref must be an index or a ^block id");
         }
-        const tables = tablesOf(splitFrontmatter((await noteAt(ctl, target)).content).body);
-        if (call === "tables") return tables.map((t) => t.frame);
+        const { content, version } = await noteAt(ctl, target);
+        const tables = tablesOf(splitFrontmatter(content).body);
+        const own = target === deps.notePath;
+        if (call === "tables") {
+          const frames = tables.map((t) => t.frame);
+          read(own ? { kind: "this", ref: "*", hash: frameHash(frames) } : { kind: "read", path: target, version });
+          return frames;
+        }
         const found = typeof ref === "number" ? tables[ref] : tables.find((t) => t.id === (ref as string).slice(1));
         if (!found) throw new Refusal("NotFound", `No table ${String(ref)} in ${target}`);
+        read(own ? { kind: "this", ref: String(ref), hash: frameHash(found.frame) } : { kind: "read", path: target, version });
         return found.frame;
       }
       case "query": {
@@ -195,20 +213,23 @@ export function createBridge(deps: BridgeDeps): { answer(call: unknown): Promise
           }
           if ("stopped" in outcome) throw bad("Cancelled");
           if (outcome.run.total > MAX_ROWS) throw new Refusal("TooLarge", `The query has ${outcome.run.total} rows; Python takes at most 100,000`);
+          read({ kind: "query", path });
           return frameOfRun(outcome.run);
         } finally {
           stops.delete(stop);
         }
       }
       default: {
-        const bytes = await readFile(ctl, resolvePath(args.path, deps.notePath));
+        const path = resolvePath(args.path, deps.notePath);
+        const { bytes, version } = await readFile(ctl, path);
+        read({ kind: "read", path, version });
         return bytes;
       }
     }
   }
 
   return {
-    async answer(raw) {
+    async answer(raw, read = () => {}) {
       // Unknown extra fields in a call or its args are ignored, never forwarded.
       const id = isObject(raw) && Number.isSafeInteger(raw.id) && (raw.id as number) >= 0 ? (raw.id as number) : -1;
       const fail = (r: Refusal): Answer => ({ id, error: { kind: r.kind, message: r.message } });
@@ -216,7 +237,7 @@ export function createBridge(deps: BridgeDeps): { answer(call: unknown): Promise
       if (inFlight >= MAX_IN_FLIGHT) return fail(bad("Too many calls at once"));
       inFlight++;
       try {
-        return { id, ok: await handle(controller, raw.call, raw.args) };
+        return { id, ok: await handle(controller, raw.call, raw.args, read) };
       } catch (e) {
         return fail(e instanceof Refusal ? e : bad("The call failed"));
       } finally {

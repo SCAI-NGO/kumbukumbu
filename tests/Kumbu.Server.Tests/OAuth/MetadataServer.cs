@@ -36,6 +36,9 @@ internal sealed class MetadataServer : IAsyncDisposable
 
     public string Origin { get; }
 
+    /// <summary>What <c>/jwks.json</c> answers, the client's keys for <c>private_key_jwt</c>; null: <c>{}</c>.</summary>
+    public Func<string>? Jwks { get; set; }
+
     public string ClientId => $"{Origin}/client.json";
 
     public int Requests => _requests.Count;
@@ -52,6 +55,13 @@ internal sealed class MetadataServer : IAsyncDisposable
         app.Run(async context =>
         {
             server!._requests.Enqueue(context.Request.Path);
+            if (context.Request.Path == "/jwks.json" && server.Jwks is { } jwks)
+            {
+                context.Response.ContentType = "application/json";
+                await context.Response.WriteAsync(jwks());
+                return;
+            }
+
             if (context.Request.Path != "/client.json")
             {
                 await context.Response.WriteAsync("{}");

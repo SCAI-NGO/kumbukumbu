@@ -77,6 +77,38 @@ describe("PublishDialog", () => {
     expect(body).toEqual({});
   });
 
+  it("sends an expiry and a reader password, and says so once published", async () => {
+    let body: Record<string, unknown> = {};
+    fakeApi({
+      "GET /api/session": session(true),
+      "POST /api/publications/Work/Questions.md": async (r) => {
+        body = (await r.json()) as Record<string, unknown>;
+        return json(201, published);
+      },
+      "GET /api/publications/*": () => json(404, { error: "Work/Questions.md is not published." }),
+      "GET /api/vaults/Work/tree": () => json(200, { damaged: 0, root: { name: "Work", path: "/Work", folders: [], notes: [] } }),
+      "GET /api/publication-previews/Work/Questions.md": alone,
+    });
+    renderDialog();
+    const publish = await screen.findByRole("button", { name: "Publish" });
+    await vi.waitFor(() => expect(publish).toBeEnabled());
+    await userEvent.selectOptions(screen.getByLabelText("Link works"), "For a week");
+    await userEvent.click(screen.getByRole("checkbox", { name: "Ask readers for a password" }));
+    // Too short: Publish waits for eight characters.
+    await userEvent.type(screen.getByLabelText("Password for readers"), "short");
+    expect(publish).toBeDisabled();
+    await userEvent.type(screen.getByLabelText("Password for readers"), " but now long");
+    const before = Date.now();
+    await userEvent.click(publish);
+    expect(await screen.findByLabelText("Link")).toHaveValue(link);
+    expect(body.readerPassword).toBe("short but now long");
+    const week = Date.parse(body.expiresAt as string) - before;
+    expect(week).toBeGreaterThan(7 * 24 * 3600 * 1000 - 60_000);
+    expect(week).toBeLessThan(7 * 24 * 3600 * 1000 + 60_000);
+    expect(screen.getByText(/^The link stops working on /)).toBeInTheDocument();
+    expect(screen.getByText("Readers need the password you chose.")).toBeInTheDocument();
+  });
+
   it("sends auto when the copy is to follow the note", async () => {
     let body: unknown;
     fakeApi({

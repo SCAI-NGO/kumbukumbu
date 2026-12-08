@@ -9,7 +9,7 @@ import tailwindcss from "@tailwindcss/vite";
 import type { Plugin } from "vite";
 import { configDefaults, defineConfig } from "vitest/config";
 import { emojiData } from "./scripts/emojiData.mjs";
-import { listing, pyodidePackage } from "./scripts/pyodide.mjs";
+import { listing, pyodidePackage, stack } from "./scripts/pyodide.mjs";
 import { contentType, precache } from "./sw/shell.ts";
 
 const server = "http://localhost:8083";
@@ -91,6 +91,7 @@ function emojiDataFiles(): Plugin {
 const pyodide = pyodidePackage(import.meta.dirname);
 const pyodideFolder = `/assets/pyodide-${pyodide.version}/`;
 const pyodideFiles = listing(pyodide.source, pyodide.lock);
+const pyodideStack = stack(pyodide.lock, pyodide.version);
 
 function mathliveFontFiles(): Plugin {
   return {
@@ -193,7 +194,7 @@ function appShell(): Plugin {
 export default defineConfig({
   plugins: [react(), tailwindcss(), pdfDecoders(), mathliveFontFiles(), emojiDataFiles(), exampleVault(), appShell()],
   // At the top level, so the tests have them too.
-  define: { __KUMBU_VERSION__: JSON.stringify(version), __EXAMPLE_VAULT__: JSON.stringify(`/${exampleZip}`), __PDF_DECODERS__: JSON.stringify(decoderFolder), __MATHLIVE_FONTS__: JSON.stringify(mathliveFolder), __EMOJI_DATA__: JSON.stringify(emojiFolder), __PYODIDE__: JSON.stringify(pyodideFolder), __PYODIDE_FILES__: JSON.stringify(pyodideFiles) },
+  define: { __KUMBU_VERSION__: JSON.stringify(version), __EXAMPLE_VAULT__: JSON.stringify(`/${exampleZip}`), __PDF_DECODERS__: JSON.stringify(decoderFolder), __MATHLIVE_FONTS__: JSON.stringify(mathliveFolder), __EMOJI_DATA__: JSON.stringify(emojiFolder), __PYODIDE__: JSON.stringify(pyodideFolder), __PYODIDE_FILES__: JSON.stringify(pyodideFiles), __PYODIDE_STACK__: JSON.stringify(pyodideStack) },
   server: { proxy: { "/api": server, "/mcp": server } },
   build: {
     // pdf.js (540 kB, loaded only to show a PDF) is the one chunk over Vite's 500 kB default; the app's stay far below.

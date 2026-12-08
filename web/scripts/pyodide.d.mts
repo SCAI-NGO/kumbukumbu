@@ -4,3 +4,4 @@
 export type Listed = { name: string; sha256: string; package?: string };
 export function listing(source: string, lock: unknown): Listed[];
 export function pyodidePackage(web: string): { source: string; version: string; lock: unknown };
+export function stack(lock: unknown, version: string): [string, string][];

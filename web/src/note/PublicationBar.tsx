@@ -4,9 +4,10 @@ import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { useNoteHref } from "../shell/openInPane";
-import { useBundleCopies, useBundledIn, useFollow, useNotePublication, usePublishEnabled, useUpdatePublication, useWithdraw } from "../api/publications";
+import { expiryText, useBundleCopies, useBundledIn, useFollow, useNotePublication, usePublishEnabled, useUpdatePublication, useWithdraw } from "../api/publications";
 const PublishDialog = lazy(() => import("../shell/PublishDialog"));
 const CompareCopy = lazy(() => import("./CompareCopy"));
+const LinkSettings = lazy(() => import("./LinkSettings"));
 import { primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { CopyButton } from "../components/shownOnce";
 import { useDialog } from "../hooks/useDialog";
@@ -44,6 +45,7 @@ export default function PublicationBar({ path, owner, lastWriteAt }: { path: str
   const [asking, setAsking] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [comparing, setComparing] = useState(false);
+  const [settings, setSettings] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   const starts = useBundledIn(path);
 
@@ -89,6 +91,8 @@ export default function PublicationBar({ path, owner, lastWriteAt }: { path: str
               : t("note.publication.upToDate")}
           {bundle && Number(p.notes ?? 1) > 1 && ` · ${t("note.publication.withLinked", { count: Number(p.notes) - 1 })}`}
           {enabled && auto && ` · ${t("note.publication.autoOn")}`}
+          {p.expiresAt && ` · ${t(p.expired ? "note.publication.expired" : "note.publication.expires", { when: expiryText(p.expiresAt) })}`}
+          {p.password && ` · ${t("note.publication.password")}`}
           {error && <span className="block text-text">{errorText(error)}</span>}
           {copyFailed && <span className="block text-text">{t("note.publication.copyFailed")}</span>}
         </span>
@@ -121,10 +125,20 @@ export default function PublicationBar({ path, owner, lastWriteAt }: { path: str
           />
           {t("note.publication.auto")}
         </label>
+        {enabled && (
+          <button type="button" onClick={() => setSettings(true)} className={buttonClass}>
+            {t("note.publication.settings")}
+          </button>
+        )}
         <button type="button" onClick={() => setAsking(true)} className={buttonClass}>
           {t("note.publication.unpublish")}
         </button>
       </section>
+      {settings && (
+        <Suspense fallback={null}>
+          <LinkSettings path={path} publication={p} onClose={() => setSettings(false)} />
+        </Suspense>
+      )}
       {updating && (
         <Suspense fallback={null}>
           <PublishDialog path={path} update={{ depth, without: p.without ?? [] }} onClose={() => setUpdating(false)} />

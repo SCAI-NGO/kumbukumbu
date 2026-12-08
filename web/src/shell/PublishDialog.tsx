@@ -4,6 +4,11 @@ import { useTranslation } from "react-i18next";
 import { errorText } from "../api/error-text";
 import {
   BundleChangedError,
+  expiryDays,
+  expiryFrom,
+  expiryKeys,
+  expiryText,
+  readerPasswordMin,
   manyNotes,
   maxDepth,
   pdfsNotYet,
@@ -155,7 +160,10 @@ export default function PublishDialog({ path, onClose, update }: { path: string;
   const [without, setWithout] = useState<string[]>(update?.without ?? []);
   const [changed, setChanged] = useState<PublicationPreviewView | null>(null);
   const [focus, setFocus] = useState<Focus | null>(null);
-  const [published, setPublished] = useState<{ link: string; plain: string[] } | null>(null);
+  const [published, setPublished] = useState<{ link: string; plain: string[]; expiresAt?: string; locked: boolean } | null>(null);
+  const [days, setDays] = useState<number>(0);
+  const [locking, setLocking] = useState(false);
+  const [readerPassword, setReaderPassword] = useState("");
   const [refusal, setRefusal] = useState<Error | null>(null);
   const [copyFailed, setCopyFailed] = useState(false);
   const [auto, setAuto] = useState(false);
@@ -168,7 +176,8 @@ export default function PublishDialog({ path, onClose, update }: { path: string;
   const asks = !update && passwordWindow.known && !passwordWindow.open;
   const pending = publish.isPending || updating.isPending;
   const blocked = bundle && (!preview || preview.tooMany || preview.tooLarge);
-  const disabled = pending || blocked || (!update && (!passwordWindow.known || (asks && password === "")));
+  const disabled =
+    pending || blocked || (!update && (!passwordWindow.known || (asks && password === "") || (locking && readerPassword.length < readerPasswordMin)));
 
   const toggle = (note: string, then: Focus["on"]) => {
     setChanged(null);
@@ -202,12 +211,14 @@ export default function PublishDialog({ path, onClose, update }: { path: string;
       );
       return;
     }
+    const expiresAt = expiryFrom(days);
     publish.mutate(
-      { ...(asks ? { password } : {}), depth, without, expected, auto },
+      { ...(asks ? { password } : {}), depth, without, expected, auto, expiresAt, ...(locking ? { readerPassword } : {}) },
       {
         onSuccess: (view) => {
           setPassword("");
-          setPublished({ link: view.link, plain: view.plain });
+          setReaderPassword("");
+          setPublished({ link: view.link, plain: view.plain, expiresAt, locked: locking });
           publish.reset();
         },
         onError: (error) => {
@@ -247,6 +258,8 @@ export default function PublishDialog({ path, onClose, update }: { path: string;
                 {t("shell.share.copyFailed")}
               </p>
             )}
+            {published.expiresAt && <p className="text-sm text-text-body">{t("shell.publish.expiresAt", { when: expiryText(published.expiresAt) })}</p>}
+            {published.locked && <p className="text-sm text-text-body">{t("shell.publish.locked")}</p>}
             {names.length > 0 && <p className="text-sm text-text-body">{t("shell.publish.plain", { names: names.join(", ") })}</p>}
             {published.plain.includes(pdfsNotYet) && <p className="text-sm text-text-body">{pdfsNotYet}.</p>}
             <button type="button" onClick={onClose} className={primaryButtonClass}>
@@ -298,6 +311,35 @@ export default function PublishDialog({ path, onClose, update }: { path: string;
                   {t("shell.publish.autoHint")}
                 </p>
               </div>
+            )}
+            {!update && (
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor={`${id}-expiry`} className={labelClass}>
+                  {t("shell.publish.expiry")}
+                </label>
+                <select id={`${id}-expiry`} value={days} onChange={(e) => setDays(Number(e.target.value))} className={inputClass}>
+                  {expiryDays.map((d) => (
+                    <option key={d} value={d}>
+                      {t(`shell.publish.${expiryKeys[d]}`)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {!update && (
+              <label className="flex min-h-11 items-center gap-3 text-text">
+                <input type="checkbox" checked={locking} onChange={(e) => setLocking(e.target.checked)} className="size-5 shrink-0 accent-accent" />
+                {t("shell.publish.readerPassword")}
+              </label>
+            )}
+            {!update && locking && (
+              <PasswordField
+                label={t("shell.publish.readerPasswordField")}
+                value={readerPassword}
+                onChange={setReaderPassword}
+                autoComplete="new-password"
+                hint={t("shell.publish.readerPasswordHint")}
+              />
             )}
             {asks && <PasswordField label={t("shell.deleteVault.password")} value={password} onChange={setPassword} autoComplete="current-password" />}
             {refusal && <FormError>{refusal instanceof BundleChangedError ? refusal.message : errorText(refusal)}</FormError>}

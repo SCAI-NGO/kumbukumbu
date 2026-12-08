@@ -164,6 +164,41 @@ describe("Reader", () => {
     expect(posted).toEqual([{ code: "wrong" }, { code }]);
   });
 
+  it("asks for the password of a locked link, and again after a wrong one", async () => {
+    history.replaceState(null, "", `/s#${code}`);
+    const posted: unknown[] = [];
+    const answers = [
+      json(403, { error: "This link asks for a password.", type: "reader-password-needed" }),
+      json(403, { error: "The password is wrong.", type: "reader-password-wrong" }),
+      json(200, copy("Which way is shorter?")),
+    ];
+    stubFetch({
+      "POST /api/s": (init) => {
+        posted.push(JSON.parse(String(init?.body)));
+        return answers.shift()!;
+      },
+    });
+    render(<Reader />);
+
+    const field = await screen.findByLabelText("This note asks for a password. Enter the one you were given.");
+    expect(field).toHaveAttribute("type", "password");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await userEvent.type(field, "a guess");
+    await userEvent.click(screen.getByRole("button", { name: "Read" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("This password doesn't open the note.");
+    await userEvent.clear(screen.getByLabelText(/asks for a password/));
+    await userEvent.type(screen.getByLabelText(/asks for a password/), "correct horse battery");
+    await userEvent.click(screen.getByRole("button", { name: "Read" }));
+    expect(await screen.findByRole("heading", { name: "Questions on routing" })).toBeInTheDocument();
+    expect(posted).toEqual([{ code }, { code, password: "a guess" }, { code, password: "correct horse battery" }]);
+  });
+
+  it("asks for the code when a reload finds the password changed", async () => {
+    stubFetch({ "GET /api/s": () => json(403, { error: "This link asks for a password.", type: "reader-password-needed" }) });
+    render(<Reader />);
+    expect(await screen.findByLabelText("Enter the code you were given")).toBeInTheDocument();
+  });
+
   it("waits while a code is read, and keeps only the latest answer", async () => {
     const answers = [deferred(), deferred()];
     let posts = 0;
