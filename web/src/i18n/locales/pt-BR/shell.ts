@@ -100,6 +100,7 @@ export default {
     vault: "Cofre",
     noVault: "Nenhum cofre ainda",
     otherPane: "Abrir no outro painel",
+    specialFolders: "Pastas especiais",
     emptyWrite: "Nenhuma nota ainda. Crie a primeira com + Nova nota, aqui em cima.",
     empty: "Nenhuma nota ainda.",
     damaged_one: "{{n}} nota não abre, por isso não aparece.",

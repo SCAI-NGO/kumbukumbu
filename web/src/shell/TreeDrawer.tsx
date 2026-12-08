@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useTranslation } from "react-i18next";
-import { Archive, CalendarClock, CalendarDays, ChevronRight, CircleHelp, Clock, CircleUserRound, Ellipsis, EyeOff, Folder, LogOut, Plus, Scale, Settings, SquareKanban, SquareTerminal, Table2 } from "lucide-react";
+import { Archive, CalendarClock, CalendarDays, ChevronRight, CircleHelp, Clock, CircleUserRound, Ellipsis, EyeOff, Folder, FolderCog, LogOut, Plus, Scale, Settings, SquareKanban, SquareTerminal, Table2 } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { Link, useMatch, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
@@ -64,6 +64,7 @@ import { useKeepOffline } from "../offline/keepOffline";
 import ResizeHandle from "./ResizeHandle";
 import { useVaultMenu, type VaultSheet } from "./vaultMenu";
 import { templatesFolder } from "../note/templates";
+import { useDeviceState } from "../queries/deviceState";
 
 const PublishDialog = lazy(() => import("./PublishDialog"));
 
@@ -255,6 +256,22 @@ function FolderButton({
         {count}
         <span className="sr-only">{` ${t("shell.treeDrawer.itemsWord", { count })}`}</span>
       </span>
+    </button>
+  );
+}
+
+/**
+ * The row that folds the app's own folders away (ADR 0145): at the top of the tree, with how many of them the vault
+ * has, and those folders one step in beneath it while it is open.
+ */
+function SpecialFoldersButton({ count, open, onToggle }: { count: number; open: boolean; onToggle(): void }) {
+  const { t } = useTranslation();
+  return (
+    <button type="button" data-tree-row aria-expanded={open} onClick={onToggle} className={`${rowClass} pl-1.5 font-medium text-accent-text`}>
+      <ChevronRight size={14} aria-hidden className={`flex-none text-dim transition-transform ${open ? "rotate-90" : ""}`} />
+      <FolderCog size={18} strokeWidth={1.8} aria-hidden className="flex-none" />
+      <span className="min-w-0 truncate">{t("shell.treeDrawer.specialFolders")}</span>
+      <span className="flex-none font-mono text-[0.6875rem] text-dim">({count})</span>
     </button>
   );
 }
@@ -655,6 +672,24 @@ export default function TreeDrawer(props: {
     () => tree.data && orderTree(found?.root ?? tree.data.root, order, specialFolders),
     [tree.data, found, order, specialFolders],
   );
+  // Folded under one row of their own, as this device last left them (ADR 0145); while finding, what is found in them
+  // shows as it is. A note opened, revealed or a folder marked inside them unfolds them for now, as it opens the
+  // folders on its way, without changing what the device keeps: only the row's own click does that.
+  const [specialKept, keepSpecial] = useDeviceState(`tree:/${activeVault ?? ""}/#special`, false);
+  const [specialShown, showSpecial] = useState(false);
+  const specialOpen = specialKept || specialShown;
+  const foldSpecial = () => {
+    showSpecial(false);
+    keepSpecial(!specialOpen);
+  };
+  const grouped = shownRoot && !finding ? shownRoot.folders.filter((f) => special.has(f.path)) : [];
+  const ownRoot = shownRoot && grouped.length ? { ...shownRoot, folders: shownRoot.folders.filter((f) => !special.has(f.path)) } : shownRoot;
+  const inSpecial = (path: string | null) => !!path && specialFolders.some((f) => path === f || path.startsWith(`${f}/`));
+  useEffect(() => showSpecial(false), [activeVault]);
+  useEffect(() => {
+    if (inSpecial(currentPath) || inSpecial(selectedFolder)) showSpecial(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentPath, selectedFolder]);
   const [shut, setShut] = useState<Record<string, boolean>>({});
   useEffect(() => setShut({}), [found]);
   const expanded = found ? Object.fromEntries([...found.open].filter((f) => !shut[f]).map((f) => [f, true])) : expandedFolders;
@@ -668,6 +703,7 @@ export default function TreeDrawer(props: {
   const [revealTick, setRevealTick] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const reveal = (path: string) => {
+    if (inSpecial(path)) showSpecial(true);
     useEditor.getState().revealNote(path);
     setRevealTick((n) => n + 1);
   };
@@ -874,9 +910,14 @@ export default function TreeDrawer(props: {
             )}
           </div>
         )}
-        {shownRoot && !notKept && (
+        {ownRoot && !notKept && (
           <ul>
-            {rows(shownRoot, expanded).map((row) => (
+            {grouped.length > 0 && (
+              <li className="flex items-center">
+                <SpecialFoldersButton count={grouped.length} open={specialOpen} onToggle={foldSpecial} />
+              </li>
+            )}
+            {[...(grouped.length && specialOpen ? rows({ ...ownRoot, folders: grouped, notes: [] }, expanded, 1) : []), ...rows(ownRoot, expanded)].map((row) => (
               <li
                 key={row.kind === "folder" ? row.folder.path : row.path}
                 className="flex items-center"

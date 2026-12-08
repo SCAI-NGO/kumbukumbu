@@ -48,6 +48,9 @@ const makes = (parent: () => TreeFolder, path: string) => () => {
 };
 
 const drawer = () => screen.getByRole("dialog", { name: "File tree" });
+/** The app's own folders unfolded on this device, as the tests that open them want them. */
+const unfoldSpecial = () => localStorage.setItem("kumbu.query.tree:/Work/#special", "true");
+const specialRow = (n: number) => within(drawer()).getByRole("button", { name: `Special folders(${n})` });
 const folderRow = (name: string) => within(drawer()).getByRole("button", { name: new RegExp(`^${name}\\d+\\s*items?$`) });
 const requests = (fetch: ReturnType<typeof fakeApi>, method: string) => fetch.mock.calls.map(([r]) => r as Request).filter((r) => r.method === method);
 
@@ -361,6 +364,7 @@ describe("a new note in the board's folder", () => {
     const vault = level ? { name: "Work", notes: 2, embeddings: "internal", canWrite: level !== "read", level, owner: '"Alice"', shared: true } : { name: "Work", notes: 2, embeddings: "internal" };
     const fetch = api({ "GET /api/vaults": () => json(200, [vault]), "GET /api/vaults/Work/board": () => json(200, boardView()), ...extra });
     root.folders.push(folder("/Work/Board", [folder("/Work/Board/Archive")], notes));
+    unfoldSpecial();
     return fetch;
   }
   const posts = (fetch: ReturnType<typeof fakeApi>) =>
@@ -517,6 +521,7 @@ describe("the vault's views above the tree", () => {
 
   it("the Calendar and Board folders are ordinary folders", async () => {
     viewsApi();
+    unfoldSpecial();
     const router = renderApp("/notes/Work/inbox.md");
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
     await within(drawer()).findByText("Drafts");
@@ -530,6 +535,7 @@ describe("the vault's views above the tree", () => {
 
   it("the app's own folders, Calendar, Board and Templates at the top, are in the accent's text colour", async () => {
     viewsApi();
+    unfoldSpecial();
     root.folders.push(folder("/Work/Templates", [], [note("/Work/Templates/Meeting.md")]), folder("/Work/Notes", [folder("/Work/Notes/Calendar")]));
     await openDrawer();
     for (const name of ["Calendar", "Board", "Templates"]) expect(folderRow(name)).toHaveClass("text-accent-text");
@@ -540,6 +546,7 @@ describe("the vault's views above the tree", () => {
 
   it("the app's own folders come first of the tree, Calendar, Board, then Templates, in any order chosen", async () => {
     viewsApi();
+    unfoldSpecial();
     root.folders.push(folder("/Work/Templates", [], [note("/Work/Templates/Meeting.md")]));
     localStorage.setItem("kumbu.treeOrder.Work", "name-desc");
     await openDrawer();
@@ -547,6 +554,74 @@ describe("the vault's views above the tree", () => {
     expect(before(folderRow("Calendar"), folderRow("Board"))).toBe(true);
     expect(before(folderRow("Board"), folderRow("Templates"))).toBe(true);
     for (const name of ["A", "Drafts"]) expect(before(folderRow("Templates"), folderRow(name))).toBe(true);
+  });
+
+  it("the app's own folders fold under one row at the top of the tree that counts them, folded at first", async () => {
+    viewsApi();
+    root.folders.push(folder("/Work/Templates", [], [note("/Work/Templates/Meeting.md")]));
+    await openDrawer();
+    const group = specialRow(3);
+    expect(group).toHaveAttribute("aria-expanded", "false");
+    for (const name of ["Calendar", "Board", "Templates"]) expect(within(drawer()).queryByRole("button", { name: new RegExp(`^${name}\\d`) })).not.toBeInTheDocument();
+    // Above the person's own folders, which stay where they were.
+    expect(group.compareDocumentPosition(folderRow("A")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(group);
+    expect(group).toHaveAttribute("aria-expanded", "true");
+    const before = (a: HTMLElement, b: HTMLElement) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(before(group, folderRow("Calendar"))).toBe(true);
+    expect(before(folderRow("Templates"), folderRow("A"))).toBe(true);
+    // One step in, under the row that holds them.
+    expect(folderRow("Calendar").closest("li")).toHaveStyle({ paddingLeft: "18px" });
+    expect(folderRow("A").closest("li")).toHaveStyle({ paddingLeft: "0px" });
+    await userEvent.click(group);
+    expect(within(drawer()).queryByRole("button", { name: /^Calendar\d/ })).not.toBeInTheDocument();
+  });
+
+  it("counts only the app's folders the vault has, and shows no row where it has none", async () => {
+    viewsApi(false);
+    await openDrawer();
+    // A Board folder without the board is the person's own.
+    expect(specialRow(1)).toBeInTheDocument();
+    expect(folderRow("Board")).toBeInTheDocument();
+    cleanup();
+    api();
+    await openDrawer();
+    expect(within(drawer()).queryByRole("button", { name: /^Special folders/ })).not.toBeInTheDocument();
+  });
+
+  it("remembers on this device that they were unfolded", async () => {
+    viewsApi();
+    await openDrawer();
+    await userEvent.click(specialRow(2));
+    cleanup();
+    viewsApi();
+    await openDrawer();
+    expect(specialRow(2)).toHaveAttribute("aria-expanded", "true");
+    expect(folderRow("Calendar")).toBeInTheDocument();
+  });
+
+  it("finding by name shows what it finds in them without the row", async () => {
+    viewsApi();
+    await openDrawer();
+    await userEvent.click(within(drawer()).getByRole("button", { name: "Find in this vault" }));
+    await userEvent.type(within(drawer()).getByRole("searchbox", { name: "Find by name" }), "2026-11");
+    expect(await within(drawer()).findByRole("button", { name: "2026-11-15" })).toBeInTheDocument();
+    expect(within(drawer()).queryByRole("button", { name: /^Special folders/ })).not.toBeInTheDocument();
+  });
+
+  it("unfolds for a note open in one of them, and to reveal it", async () => {
+    viewsApi();
+    renderApp("/notes/Work/Calendar/2026-11-15.md");
+    await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
+    await within(drawer()).findByText("Drafts");
+    // Open with the note in one of them, as the folders on its way are, while the device keeps them folded.
+    expect(specialRow(2)).toHaveAttribute("aria-expanded", "true");
+    expect(localStorage.getItem("kumbu.query.tree:/Work/#special")).toBeNull();
+    await userEvent.click(specialRow(2));
+    expect(specialRow(2)).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(within(drawer()).getByRole("button", { name: "Show current note" }));
+    expect(specialRow(2)).toHaveAttribute("aria-expanded", "true");
+    expect(await within(drawer()).findByRole("button", { name: "2026-11-15" })).toHaveAttribute("aria-current", "page");
   });
 
   it("a Board folder without a board is an ordinary one", async () => {

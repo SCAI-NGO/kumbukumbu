@@ -97,6 +97,7 @@ export default {
     vault: "Vault",
     noVault: "Noch kein Vault",
     otherPane: "Im anderen Bereich geöffnet",
+    specialFolders: "Spezialordner",
     emptyWrite: "Noch keine Notizen. Erstelle die erste oben mit + Neue Notiz.",
     empty: "Noch keine Notizen.",
     damaged_one: "{{n}} Notiz lässt sich nicht öffnen und wird daher nicht gezeigt.",

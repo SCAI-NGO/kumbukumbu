@@ -413,8 +413,8 @@ describe("the toolbar where the row is narrow", () => {
     await userEvent.click(screen.getByRole("menuitem", { name: /^Sort…/ }));
     expect(screen.getByRole("menuitemradio", { name: "Name, A to Z" })).toHaveAttribute("aria-checked", "true");
     await userEvent.click(screen.getByRole("menuitemradio", { name: "Modified, newest first" }));
-    // The board's folder, one the app uses, stays first in any order.
-    expect(shown()).toEqual(["Board", "Garden", "Pump", "later", "inbox"]);
+    // The board's folder, one the app uses, stays first in any order, folded under their row.
+    expect(shown()).toEqual(["Special folders", "Garden", "Pump", "later", "inbox"]);
     await userEvent.click(within(toolbar()).getByRole("button", { name: "Actions for Notes" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Find in this vault…" }));
     expect(within(drawer()).getByRole("searchbox", { name: "Find by name" })).toHaveFocus();

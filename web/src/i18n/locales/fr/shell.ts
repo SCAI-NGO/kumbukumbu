@@ -100,6 +100,7 @@ export default {
     vault: "Coffre",
     noVault: "Pas encore de coffre",
     otherPane: "Ouvrir dans l’autre volet",
+    specialFolders: "Dossiers spéciaux",
     emptyWrite: "Pas encore de notes. Créez la première avec + Nouvelle note ci-dessus.",
     empty: "Pas encore de notes.",
     damaged_one: "{{n}} note ne s’ouvre pas, elle n’est donc pas affichée.",
