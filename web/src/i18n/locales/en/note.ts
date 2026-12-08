@@ -223,10 +223,7 @@ export default {
     yesterday: "Yesterday, {{date}}",
   },
   markdownToolbar: {
-    wikiLink: "Wiki link",
-    heading: "Heading",
-    task: "Task",
-    listItem: "List item",
+    format: "Format",
   },
   mentions: {
     title: "Unlinked mentions",

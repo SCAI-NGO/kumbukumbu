@@ -226,10 +226,7 @@ export default {
     yesterday: "어제, {{date}}",
   },
   markdownToolbar: {
-    wikiLink: "위키 링크",
-    heading: "제목",
-    task: "할 일",
-    listItem: "목록 항목",
+    format: "서식",
   },
   mentions: {
     title: "링크되지 않은 언급",

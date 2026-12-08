@@ -659,6 +659,18 @@ export default function MarkdownEditor({
           <ChangeText change={newer} write />
         </ElsewhereBar>
       )}
+      {/* The phone's bar attaches too (Insert row). */}
+      <input
+        ref={picker}
+        type="file"
+        multiple
+        hidden
+        aria-label={t("note.format.attachment")}
+        onChange={(e) => {
+          attach(e.target.files);
+          e.target.value = "";
+        }}
+      />
       {desktop && (
         <>
           <EditorToolbar
@@ -672,17 +684,6 @@ export default function MarkdownEditor({
             onTableFromWeb={tableFromWeb}
             dictation={dictate}
             spelling={spelling.spelling}
-          />
-          <input
-            ref={picker}
-            type="file"
-            multiple
-            hidden
-            aria-label={t("note.format.attachment")}
-            onChange={(e) => {
-              attach(e.target.files);
-              e.target.value = "";
-            }}
           />
         </>
       )}
@@ -808,6 +809,8 @@ export default function MarkdownEditor({
         templatesOpen={templates}
         here={here}
         onBlock={editBlock}
+        onAttach={uploads ? () => picker.current?.click() : null}
+        onTableFromWeb={tableFromWeb}
         dictation={dictate}
         spelling={spelling.spelling}
       />
