@@ -144,8 +144,9 @@ Records are public. A security decision says what we do and why, never which con
 | [0129](0129-history-since-last-keeps-a-cursor-per-credential.md) | `history --since last` keeps a cursor per credential | Accepted |
 | [0130](0130-oauth-clients-may-sign-in-with-private-key-jwt.md) | OAuth clients by metadata document may sign in with private_key_jwt | Accepted |
 | [0131](0131-a-folder-compiles-into-one-manuscript-in-the-browser.md) | A folder compiles into one manuscript in the browser | Accepted |
-| [0132](0132-the-interface-speaks-eleven-languages.md) | The interface speaks eleven languages, by region where it matters | Accepted |
+| [0132](0132-the-interface-speaks-eleven-languages.md) | The interface speaks eleven languages, by region where it matters | Superseded by [0134](0134-the-interface-speaks-swahili-too.md) |
 | [0133](0133-pandoc-citation-keys-become-chips-in-read-mode.md) | Pandoc citation keys become chips in Read mode | Accepted |
+| [0134](0134-the-interface-speaks-swahili-too.md) | The interface speaks Swahili too, twelve languages in all | Accepted |
 | [0140](0140-a-chart-zooms-to-a-window-on-this-device.md) | A chart zooms to a window, kept on this device | Accepted |
 | [0141](0141-colab-form-parameters-are-controls-in-the-block-bar.md) | Colab's form parameters are controls in a python block's bar | Accepted |
 

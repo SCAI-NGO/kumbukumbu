@@ -38,6 +38,11 @@ describe("each paragraph's language, among the person's", () => {
     expect(langs(text, ["pt", "es", "ko", "zh", "ja"]).map(([, l]) => l)).toEqual(["pt", "es", "ko", "zh", "ja"]);
   });
 
+  it("tells Swahili from English", () => {
+    const text = "The keeper winds the clock in the tower.\n\nMlinzi anajaza saa ya mnara kila siku, na hiyo ni kazi yake.";
+    expect(langs(text, ["en", "sw"]).map(([, l]) => l)).toEqual(["en", "sw"]);
+  });
+
   it("detects only among the person's languages", () => {
     expect(langs("Der Wärter zieht die Uhr auf, und das jeden Tag.", ["en", "fr"]).map(([, l]) => l)).not.toContain("de");
   });
