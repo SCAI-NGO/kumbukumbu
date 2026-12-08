@@ -16,6 +16,7 @@ const WORDS: Record<string, Record<string, number>> = {
   es: words("de 7.5 la 7.2 que 7.2 el 7.1 en 7.0 y 7.0 a 7.0 no 6.9 los 6.8 se 6.7 es 6.7 del 6.6 las 6.6 un 6.6 por 6.6 lo 6.6 con 6.5 una 6.5 para 6.5 me 6.5 su 6.4 como 6.4 yo 6.4 al 6.3 más 6.3 pero 6.3 está 6.3 ya 6.2 le 6.1 o 6.1 esta 6.1 muy 6.1 hay 6.1 todo 6.1 sus 6.0 este 6.0 sí 6.0 porque 6.0 son 6.0 eso 6.0 también 5.9"),
   it: words("di 7.2 che 7.1 e 7.1 il 6.9 la 6.9 è 6.9 non 6.9 a 6.8 in 6.7 per 6.6 un 6.6 una 6.5 si 6.5 del 6.4 le 6.4 i 6.4 con 6.4 da 6.4 ma 6.4 mi 6.4 l 6.6 della 6.3 sono 6.3 come 6.3 ho 6.3 ha 6.3 ci 6.3 lo 6.2 più 6.2 gli 6.2 se 6.2 io 6.2 anche 6.1 questo 6.1 al 6.0 nel 6.0 alla 6.0 o 6.0 dei 6.0 cosa 6.0 molto 5.9"),
   uk: words("і 6.9 в 6.9 на 6.8 не 6.8 що 6.8 з 6.6 у 6.5 до 6.4 та 6.4 це 6.4 я 6.4 як 6.3 за 6.3 від 6.1 для 6.1 він 6.0 й 6.0 але 6.0 про 6.0 так 6.0 по 6.0 ми 6.0 його 6.0 є 6.0 все 5.9 вже 5.9 ви 5.9 ще 5.9 щоб 5.8 мене 5.8 коли 5.8 які 5.8 або 5.7 також 5.7 дуже 5.7 яка 5.7 бо 5.6 тому 5.6 якщо 5.6 був 5.6 лише 5.5"),
+  pt: words("de 7.4 a 7.1 que 7.1 o 7.1 e 7.0 do 6.8 da 6.8 em 6.7 um 6.6 para 6.6 é 6.6 com 6.5 não 6.6 uma 6.4 os 6.4 no 6.4 se 6.4 na 6.3 por 6.3 mais 6.2 as 6.2 dos 6.1 como 6.1 mas 6.1 foi 6.0 ao 6.0 ele 6.0 das 6.0 tem 6.0 à 5.9 seu 5.9 sua 5.9 ou 5.9 ser 5.9 quando 5.8 muito 5.8 há 5.7 nos 5.7 já 5.8 está 5.8 eu 6.0 também 5.7 só 5.7 pelo 5.6 pela 5.6 isso 5.9 você 5.9 vou 5.5"),
   bg: words("на 7.0 и 7.0 е 6.9 да 6.9 в 6.7 се 6.7 не 6.7 за 6.6 от 6.5 че 6.5 това 6.4 с 6.3 са 6.3 ще 6.3 по 6.2 си 6.2 ми 6.2 аз 6.2 но 6.1 като 6.1 има 6.1 ти 6.1 до 6.0 му 6.0 той 6.0 беше 6.0 много 6.0 как 5.9 може 5.9 или 5.8 там 5.8 които 5.8 тя 5.8 вече 5.8 който 5.7 след 5.7 при 5.7 ние 5.7 защото 5.7 във 5.6 със 5.6"),
 };
 
@@ -26,10 +27,13 @@ function words(list: string): Record<string, number> {
   return table;
 }
 
-/** The languages detection tells apart; Japanese by its script, the others by their words. */
-export const DETECTABLE = [...Object.keys(WORDS), "ja"];
+/** The languages detection tells apart; Japanese, Korean and Chinese by their scripts, the others by their words. */
+export const DETECTABLE = [...Object.keys(WORDS), "ja", "ko", "zh"];
 
 const japanese = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/gu;
+const kana = /[\p{Script=Hiragana}\p{Script=Katakana}]/gu;
+const hangul = /\p{Script=Hangul}/gu;
+const han = /\p{Script=Han}/gu;
 const cyrillic = /\p{Script=Cyrillic}/gu;
 const letter = /\p{L}/gu;
 const count = (text: string, re: RegExp) => text.match(re)?.length ?? 0;
@@ -38,7 +42,10 @@ const count = (text: string, re: RegExp) => text.match(re)?.length ?? 0;
 function detect(text: string, candidates: string[]): string | null {
   const letters = count(text, letter);
   if (!letters) return null;
-  if (candidates.includes("ja") && count(text, japanese) / letters > 0.3) return "ja";
+  if (candidates.includes("ko") && count(text, hangul) / letters > 0.3) return "ko";
+  // Kanji alone are Chinese where Chinese is among the languages; kana make it Japanese.
+  if (candidates.includes("ja") && count(text, japanese) / letters > 0.3 && (count(text, kana) > 0 || !candidates.includes("zh"))) return "ja";
+  if (candidates.includes("zh") && count(text, han) / letters > 0.3) return "zh";
   // The script narrows the choice: Cyrillic words are no evidence for a Latin language, nor the other way round.
   const inCyrillic = count(text, cyrillic) / letters > 0.5;
   const scores = candidates

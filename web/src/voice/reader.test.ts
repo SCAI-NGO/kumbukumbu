@@ -188,6 +188,7 @@ describe("readingLanguage", () => {
     expect(readingLanguage("---\nlang: de-AT\n---\nHallo", "en")).toBe("de");
     expect(readingLanguage("---\ntitle: x\n---\nHello", "fr")).toBe("fr");
     expect(readingLanguage("Hello", "ja")).toBe("ja");
+    expect(readingLanguage("Hello", "zh-TW")).toBe("zh");
     expect(readingLanguage("---\nlang: not a language\n---\n", "en")).toBe("en");
   });
 });

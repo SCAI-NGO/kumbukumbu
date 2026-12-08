@@ -27,6 +27,17 @@ describe("each paragraph's language, among the person's", () => {
     expect(langs(text, ["uk", "bg", "ja"]).map(([, l]) => l)).toEqual(["uk", "bg", "ja"]);
   });
 
+  it("tells Portuguese from Spanish, and finds Korean and Chinese by their scripts", () => {
+    const text = [
+      "O guardião dá corda no relógio da torre e não dorme, porque esse é o seu trabalho.",
+      "El guardián da cuerda al reloj de la torre y no duerme, porque ese es su trabajo.",
+      "파수꾼은 탑의 시계 태엽을 감아요.",
+      "守衛每天替塔上的時鐘上發條。",
+      "番人は塔の時計を巻きます。",
+    ].join("\n\n");
+    expect(langs(text, ["pt", "es", "ko", "zh", "ja"]).map(([, l]) => l)).toEqual(["pt", "es", "ko", "zh", "ja"]);
+  });
+
   it("detects only among the person's languages", () => {
     expect(langs("Der Wärter zieht die Uhr auf, und das jeden Tag.", ["en", "fr"]).map(([, l]) => l)).not.toContain("de");
   });
@@ -54,7 +65,7 @@ describe("each paragraph's language, among the person's", () => {
 
 describe("the person's languages", () => {
   it("are the app's language and the browser's, where detection knows them, each once", () => {
-    expect(userLanguages("de", ["de-AT", "en-GB", "pt-BR", "en"])).toEqual(["de", "en"]);
-    expect(userLanguages("en", ["pt"])).toEqual(["en"]);
+    expect(userLanguages("de", ["de-AT", "en-GB", "nl-NL", "pt-BR", "en"])).toEqual(["de", "en", "pt"]);
+    expect(userLanguages("en", ["nl"])).toEqual(["en"]);
   });
 });

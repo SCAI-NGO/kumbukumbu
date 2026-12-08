@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { i18n, isLanguage, loadLanguage } from "../i18n/i18n";
+import { i18n, languages, loadLanguage, mainTag } from "../i18n/i18n";
 import { useChosenVoice, useVoiceReady, useVoices, voiceToUse } from "./api";
 import { Player } from "./player";
 import { Reader, readingLanguage, startAt, type ReadingState } from "./reader";
@@ -72,14 +72,16 @@ export default function ReadAloud({
     const content = start.current;
     const startLine = clicked.current;
     const language = readingLanguage(content, i18n.resolvedLanguage ?? "en");
+    // The interface's language of the same main tag says the announcements: `zh` is read with `zh-TW`'s words.
+    const spoken = languages.find((l) => mainTag(l.code) === language)?.code;
     void (async () => {
       try {
-        if (isLanguage(language)) await loadLanguage(language);
+        if (spoken) await loadLanguage(spoken);
       } catch {
         // The announcements are said in the interface's language then.
       }
       if (cancelled) return;
-      const t = i18n.getFixedT(isLanguage(language) ? language : (i18n.resolvedLanguage ?? "en"));
+      const t = i18n.getFixedT(spoken ?? i18n.resolvedLanguage ?? "en");
       const segments = chunk(toSpeech(content, t), 1000);
       if (segments.length === 0) return void (player.close(), setState({ status: "ended", index: 0 }));
       reader.current = new Reader({ segments, start: startAt(segments, startLine), voice, language, model, player, restart: newPlayer, onChange: setState });

@@ -144,7 +144,8 @@ public static class VoiceApi
         }
     }
 
-    /// <summary>The sentence a voice says before it is chosen, in the interface's languages.</summary>
+    /// <summary>The sentence a voice says before it is chosen, in the interface's languages by their main tag (<c>zh</c> is
+    /// the Chinese of Taiwan, <c>pt</c> the Portuguese of Brazil), as ElevenLabs names languages.</summary>
     internal static readonly IReadOnlyDictionary<string, string> Samples = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["en"] = "Hello! This is how I sound when I read your notes aloud.",
@@ -155,6 +156,9 @@ public static class VoiceApi
         ["uk"] = "Привіт! Ось як я звучу, коли читаю ваші нотатки вголос.",
         ["bg"] = "Здравейте! Така звуча, когато чета бележките Ви на глас.",
         ["ja"] = "こんにちは。ノートを読み上げるとき、私はこんな声です。",
+        ["pt"] = "Oi! É assim que eu soo quando leio suas notas em voz alta.",
+        ["ko"] = "안녕하세요! 노트를 소리 내어 읽어 드릴 때 제 목소리는 이래요.",
+        ["zh"] = "哈囉！我念你的筆記給你聽的時候，聲音就是這樣喔。",
     };
 
     private static readonly TimeSpan SamplesKept = TimeSpan.FromDays(1);

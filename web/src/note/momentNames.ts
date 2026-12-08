@@ -83,6 +83,28 @@ const byLanguage: Record<string, Names> = {
     monthsShort: split("1月_2月_3月_4月_5月_6月_7月_8月_9月_10月_11月_12月"),
     ordinal: (n) => `${n}日`,
   },
+  pt: {
+    weekdays: split("domingo_segunda-feira_terça-feira_quarta-feira_quinta-feira_sexta-feira_sábado"),
+    weekdaysShort: split("dom_seg_ter_qua_qui_sex_sáb"),
+    months: split("janeiro_fevereiro_março_abril_maio_junho_julho_agosto_setembro_outubro_novembro_dezembro"),
+    monthsShort: split("jan_fev_mar_abr_mai_jun_jul_ago_set_out_nov_dez"),
+    ordinal: (n) => `${n}º`,
+  },
+  ko: {
+    weekdays: split("일요일_월요일_화요일_수요일_목요일_금요일_토요일"),
+    weekdaysShort: split("일_월_화_수_목_금_토"),
+    months: split("1월_2월_3월_4월_5월_6월_7월_8월_9월_10월_11월_12월"),
+    monthsShort: split("1월_2월_3월_4월_5월_6월_7월_8월_9월_10월_11월_12월"),
+    ordinal: (n) => `${n}일`,
+  },
+  // Moment's `zh-tw`: Taiwan's 週 for the short weekday, where the mainland writes 周.
+  zh: {
+    weekdays: split("星期日_星期一_星期二_星期三_星期四_星期五_星期六"),
+    weekdaysShort: split("週日_週一_週二_週三_週四_週五_週六"),
+    months: split("一月_二月_三月_四月_五月_六月_七月_八月_九月_十月_十一月_十二月"),
+    monthsShort: split("1月_2月_3月_4月_5月_6月_7月_8月_9月_10月_11月_12月"),
+    ordinal: (n) => `${n}日`,
+  },
 };
 
 /** The names of `language` by its main tag (`de-AT` is German); English for one the interface doesn't speak. */

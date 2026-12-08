@@ -14,6 +14,9 @@ export const languages = [
   { code: "uk", name: "Українська", locale: "uk-UA" },
   { code: "bg", name: "Български", locale: "bg-BG" },
   { code: "ja", name: "日本語", locale: "ja-JP" },
+  { code: "pt-BR", name: "Português (Brasil)", locale: "pt-BR" },
+  { code: "ko", name: "한국어", locale: "ko-KR" },
+  { code: "zh-TW", name: "中文（台灣）", locale: "zh-TW" },
 ] as const;
 
 export type Language = (typeof languages)[number]["code"];
@@ -23,7 +26,7 @@ export type LanguageChoice = "system" | Language;
 const storageKey = "kumbu.language";
 export const isLanguage = (code: unknown): code is Language => languages.some((l) => l.code === code);
 
-// English is in the bundle; the others load when chosen, so nobody downloads seven languages they never read.
+// English is in the bundle; the others load when chosen, so nobody downloads ten languages they never read.
 const loaders: Record<Exclude<Language, "en">, () => Promise<{ default: object }>> = {
   de: () => import("./locales/de"),
   fr: () => import("./locales/fr"),
@@ -32,6 +35,9 @@ const loaders: Record<Exclude<Language, "en">, () => Promise<{ default: object }
   uk: () => import("./locales/uk"),
   bg: () => import("./locales/bg"),
   ja: () => import("./locales/ja"),
+  "pt-BR": () => import("./locales/pt-BR"),
+  ko: () => import("./locales/ko"),
+  "zh-TW": () => import("./locales/zh-TW"),
 };
 
 void i18next.use(initReactI18next).init({
@@ -57,13 +63,20 @@ export function storedLanguage(): LanguageChoice {
   }
 }
 
-/** The first of the browser's languages that the interface speaks, by its main tag (de-AT is German); else English. */
+/** A language's main tag, `pt` of `pt-BR`: what spell checking, speech and Moment's names go by. */
+export const mainTag = (code: string) => code.toLowerCase().split(/[-_]/)[0];
+
+/**
+ * The first of the browser's languages that the interface speaks, by its main tag (de-AT is German, pt-PT is the
+ * Portuguese of Brazil, zh-CN the Chinese of Taiwan: the only one of each there is, and closer than English); else
+ * English.
+ */
 export function browserLanguage(languageList: readonly (string | undefined)[] = navigator.languages?.length ? navigator.languages : [navigator.language]): Language {
   for (const tag of languageList) {
     // A browser (or a test's stand-in) may say none.
     if (typeof tag !== "string") continue;
-    const main = tag.toLowerCase().split("-")[0];
-    if (isLanguage(main)) return main;
+    const spoken = languages.find((l) => mainTag(l.code) === mainTag(tag));
+    if (spoken) return spoken.code;
   }
   return "en";
 }
