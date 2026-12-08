@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
 import { fakeApi, json, renderApp, user } from "../test/app";
+import { source as textSource } from "../test/source";
 
 // Web Audio isn't in jsdom: a player whose blocks are asked for and never come.
 const asked = vi.hoisted(() => [] as { text: string; language: string | undefined }[]);
@@ -104,6 +105,20 @@ describe("Read aloud", () => {
     await useEditor.getState().setMode("write");
     await waitFor(() => expect(screen.queryByRole("region", { name: "Reading aloud" })).toBeNull());
     expect(closed.count).toBeGreaterThan(0);
+  });
+
+  // Chris, 2026-12-08: a new note opens in Write mode, where the button was missing until Done.
+  it("is offered in Write mode too: a press goes to Read mode and reads from the caret's block", async () => {
+    const person = userEvent.setup();
+    open(() => json(200, info));
+    await screen.findByRole("button", { name: "Read aloud" });
+    await useEditor.getState().setMode("write");
+    const s = textSource(await screen.findByRole("textbox", { name: "Markdown source" }));
+    s.setSelectionRange(source.indexOf("Second.") + 2, source.indexOf("Second.") + 2);
+    await person.click(screen.getByRole("button", { name: "Read aloud" }));
+    expect(await screen.findByRole("region", { name: "Reading aloud" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Markdown source" })).toBeNull();
+    await waitFor(() => expect(asked).toEqual([{ text: "Second.", language: "de" }]));
   });
 
   it("reads the rows of the table being read on a click on it", async () => {

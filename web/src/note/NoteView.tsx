@@ -182,8 +182,11 @@ export default function NoteView({
   panel?: boolean;
   dim?: boolean;
   clickToWrite?: boolean;
-  /** While the note is read aloud (voice spec, decision 8): `onEnd` once that is over. */
-  readAloud?: { onEnd(): void } | null;
+  /**
+   * While the note is read aloud (voice spec, decision 8): `onEnd` once that is over; from `from`'s block (the caret's,
+   * as Write mode was left for it), else the block clicked last.
+   */
+  readAloud?: { onEnd(): void; from?: number | null } | null;
 }) {
   const { t } = useTranslation();
   const note = useNote(path);
@@ -291,6 +294,9 @@ export default function NoteView({
   const article = useRef<HTMLElement>(null);
   // The block clicked last in Read mode, where reading aloud starts.
   const clickedLine = useRef<number | null>(null);
+  // Stable while it reads: ReadAloud starts again on another.
+  const from = readAloud?.from ?? null;
+  const fromCaret = useMemo(() => (from === null ? null : { current: from }), [from]);
   const scroller = useRef<HTMLDivElement>(null);
   const keepScroll = useRef<number | null>(null);
   const refreshing = useRef(false);
@@ -1036,7 +1042,7 @@ export default function NoteView({
           </div>
         )}
       </div>
-      {readAloud && note.data && <ReadAloud content={content} article={article} clicked={clickedLine} onEnd={readAloud.onEnd} />}
+      {readAloud && note.data && <ReadAloud content={content} article={article} clicked={fromCaret ?? clickedLine} onEnd={readAloud.onEnd} />}
       {formula && (
         <PointMenu
           label={t("note.view.formula")}
