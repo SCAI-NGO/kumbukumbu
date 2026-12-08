@@ -15,7 +15,7 @@ let track: ReturnType<typeof fakeMicrophone>["track"];
 let getUserMedia: ReturnType<typeof fakeMicrophone>["getUserMedia"];
 
 function events() {
-  return { status: vi.fn(), partial: vi.fn(), commit: vi.fn(), failed: vi.fn() };
+  return { status: vi.fn(), partial: vi.fn(), commit: vi.fn(), failed: vi.fn(), ended: vi.fn() };
 }
 
 /** Lets the awaited steps of starting (microphone, worklet, token) run. */
@@ -33,12 +33,12 @@ afterEach(() => {
 
 async function started(language: string | null = "de") {
   const on = events();
-  const stop = startDictation(info, language, on);
+  const { stop, finish } = startDictation(info, language, on);
   await settle();
   const socket = FakeSocket.all.at(-1)!;
   socket.open();
   socket.frame({ message_type: "session_started", session_id: "s1" });
-  return { on, stop, socket, node: FakeNode.all[0], context: FakeContext.all[0] };
+  return { on, stop, finish, socket, node: FakeNode.all[0], context: FakeContext.all[0] };
 }
 
 describe("dictation", () => {
@@ -111,7 +111,7 @@ describe("dictation", () => {
 
   it("cleans up what started meanwhile when stopped before the microphone answered", async () => {
     const on = events();
-    const stop = startDictation(info, "en", on);
+    const { stop } = startDictation(info, "en", on);
     stop();
     await settle();
     expect(track.stop).toHaveBeenCalled();
@@ -190,6 +190,87 @@ describe("dictation", () => {
     socket.drop(1008);
     await settle();
     expect(FakeSocket.all).toHaveLength(1);
+  });
+
+  const commitFrame = { message_type: "input_audio_chunk", audio_base_64: "", commit: true, sample_rate: 16000 };
+
+  it("on finish lets go of the microphone at once, has what is still being said committed, hands it on and then closes", async () => {
+    const { on, finish, socket, node, context } = await started();
+    socket.frame({ message_type: "partial_transcript", text: "auf jeden Fall sicher vor" });
+    finish();
+    expect(track.stop).toHaveBeenCalled();
+    expect(context.closed).toBe(true);
+    expect(socket.sent).toEqual([commitFrame]);
+    expect(socket.closed).toBe(false);
+    node.chunk();
+    expect(socket.sent).toHaveLength(1);
+    socket.frame({ message_type: "committed_transcript", text: "auf jeden Fall sicher vorbei." });
+    expect(on.commit).toHaveBeenCalledWith("auf jeden Fall sicher vorbei.");
+    expect(socket.closed).toBe(true);
+    expect(on.ended).toHaveBeenCalledOnce();
+  });
+
+  it("finishes at once when nothing is being said", async () => {
+    const { on, finish, socket } = await started();
+    socket.frame({ message_type: "partial_transcript", text: "Hello" });
+    socket.frame({ message_type: "committed_transcript", text: "Hello." });
+    finish();
+    expect(socket.sent).toEqual([]);
+    expect(socket.closed).toBe(true);
+    expect(on.ended).toHaveBeenCalledOnce();
+  });
+
+  it("waits three seconds at most for the last passage", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { on, finish, socket } = await started();
+    socket.frame({ message_type: "partial_transcript", text: "Hello" });
+    finish();
+    await vi.advanceTimersByTimeAsync(2_900);
+    expect(socket.closed).toBe(false);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(socket.closed).toBe(true);
+    expect(on.ended).toHaveBeenCalledOnce();
+    socket.frame({ message_type: "committed_transcript", text: "Hello." });
+    expect(on.commit).not.toHaveBeenCalled();
+  });
+
+  it("ends quietly when the socket closes or ElevenLabs refuses the commit while finishing, and stops at once when finished again", async () => {
+    const first = await started();
+    first.socket.frame({ message_type: "partial_transcript", text: "Hello" });
+    first.finish();
+    first.socket.frame({ message_type: "commit_throttled", error: "Commit throttled" });
+    expect(first.socket.closed).toBe(true);
+    expect(first.on.ended).toHaveBeenCalledOnce();
+    expect(first.on.failed).not.toHaveBeenCalled();
+
+    const second = await started();
+    second.socket.frame({ message_type: "partial_transcript", text: "Hello" });
+    second.finish();
+    second.socket.drop(1000);
+    await settle();
+    expect(second.on.ended).toHaveBeenCalledOnce();
+    expect(FakeSocket.all).toHaveLength(2);
+
+    const third = await started();
+    third.socket.frame({ message_type: "partial_transcript", text: "Hello" });
+    third.finish();
+    third.finish();
+    expect(third.socket.closed).toBe(true);
+    expect(third.on.ended).toHaveBeenCalledOnce();
+  });
+
+  it("has what is still being said committed when a session reaches its limit, while the next one starts", async () => {
+    const { on, socket } = await started();
+    socket.frame({ message_type: "partial_transcript", text: "mitten im Sa" });
+    socket.frame({ message_type: "session_time_limit_exceeded", error: "Maximum session duration reached" });
+    expect(socket.sent).toEqual([commitFrame]);
+    expect(socket.closed).toBe(false);
+    await settle();
+    expect(FakeSocket.all).toHaveLength(2);
+    socket.frame({ message_type: "committed_transcript", text: "mitten im Satz." });
+    expect(on.commit).toHaveBeenCalledWith("mitten im Satz.");
+    expect(socket.closed).toBe(true);
+    expect(on.ended).not.toHaveBeenCalled();
   });
 
   it("stops rather than retrying when a socket closes before its session started", async () => {

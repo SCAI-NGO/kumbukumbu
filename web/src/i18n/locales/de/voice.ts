@@ -50,6 +50,7 @@ export default {
     handoffGo: "An den Agenten übergeben…",
     starting: "Mikrofon wird gestartet …",
     listening: "Hört zu …",
+    finishing: "Schließt ab …",
     errors: {
       microphoneDenied: "Der Browser darf das Mikrofon nicht verwenden. Erlaube es für diese Seite, um zu diktieren.",
       noMicrophone: "Es wurde kein Mikrofon gefunden.",

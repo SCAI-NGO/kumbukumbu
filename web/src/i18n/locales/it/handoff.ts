@@ -18,5 +18,5 @@ export default {
   doneBy: "{{who}} l’ha segnata come fatta il {{day}}.",
   doneByYou: "L’hai segnata come fatta il {{day}}.",
   done: "Segnata come fatta il {{day}}.",
-  voiceSuggestion: "Sistema questa trascrizione dettata: punteggiatura, paragrafi e titoli; mantieni le mie parole.",
+  voiceSuggestion: "Sistema questa trascrizione dettata: punteggiatura, grammatica, paragrafi e titoli; mantieni le mie parole. Dove qualcosa non ha senso, chiedimelo invece di indovinare.",
 };

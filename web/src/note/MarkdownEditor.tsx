@@ -197,8 +197,9 @@ export default function MarkdownEditor({
     insertDictated(textarea.current, text);
     dictated.current = true;
   });
-  const { stop: stopDictation } = dictation;
-  useEffect(() => stopDictation, [path, stopDictation]);
+  const { stop: stopDictation, abort: abortDictation } = dictation;
+  // Another note: the last words would land in it, so they go.
+  useEffect(() => abortDictation, [path, abortDictation]);
   const dictating = dictation.status !== "off";
   // Once a dictation that wrote something ends, the agent is offered to clean the transcript up (ADR 0100).
   const [offerHandoff, setOfferHandoff] = useState(false);
@@ -691,7 +692,7 @@ export default function MarkdownEditor({
       {dictating && (
         <div className="flex flex-none items-baseline gap-2 border-b border-line bg-bg px-[1.375rem] py-1.5 text-sm">
           <span role="status" className="flex-none font-medium text-accent-text">
-            {t(dictation.status === "listening" ? "voice.dictation.listening" : "voice.dictation.starting")}
+            {t(`voice.dictation.${dictation.status === "off" ? "starting" : dictation.status}`)}
           </span>
           {/* Not in the text yet, nor announced: the committed passage is, in the text. */}
           <span aria-hidden className="min-w-0 text-muted italic">

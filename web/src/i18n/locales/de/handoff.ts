@@ -18,5 +18,5 @@ export default {
   doneBy: "{{who}} hat sie am {{day}} erledigt.",
   doneByYou: "Du hast sie am {{day}} als erledigt markiert.",
   done: "Am {{day}} erledigt.",
-  voiceSuggestion: "Räume dieses diktierte Transkript auf: Satzzeichen, Absätze und Überschriften; behalte meine Formulierungen.",
+  voiceSuggestion: "Räume dieses diktierte Transkript auf: Satzzeichen, Grammatik, Absätze und Überschriften; behalte meine Formulierungen. Wo etwas keinen Sinn ergibt, frag mich, statt zu raten.",
 };
