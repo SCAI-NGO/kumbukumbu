@@ -99,7 +99,7 @@ function BlockOverlay({
   };
 
   return (
-    <WindowFrame kind={kind === "table" ? "navigated" : "light"} robust title={t(`blocks.overlay.titles.${kind}`)} onClose={cancel}>
+    <WindowFrame kind={kind === "table" ? "navigated" : "light"} robust asks title={t(`blocks.overlay.titles.${kind}`)} onClose={cancel}>
       <div onKeyDown={onKeyDown} className="flex h-full min-h-0 flex-col">
         {/* An editor's chunk that didn't load (one an update replaced) says so here, Cancel still there. */}
         <LoadBoundary

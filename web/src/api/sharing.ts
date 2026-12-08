@@ -5,6 +5,7 @@ import { api, call } from "./client";
 import { useEditor } from "../state/editor";
 import { movedPanesUrl, panesNow } from "../shell/openInPane";
 import type { components } from "./schema";
+import type { Proof } from "../twoFactor/stepUp";
 
 export type MemberAccess = components["schemas"]["MemberAccessView"];
 export type Membership = components["schemas"]["MembershipView"];
@@ -73,12 +74,12 @@ export function useMembershipChange(vault: string) {
 
 /**
  * Raising a member to maintain: the owner's password goes with the request, window open or not, and opens the window.
- * `password` is read through the closure, not passed as the mutation's variables, which the mutation cache would keep.
+ * `proof` (password or code) is read through the closure, not passed as the mutation's variables, which the mutation cache would keep.
  */
-export function useRaiseToMaintain(vault: string, id: string, password: string) {
+export function useRaiseToMaintain(vault: string, id: string, proof: Proof) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => call(api.PUT("/api/vaults/{vault}/memberships/{id}/role", { params: { path: { vault, id } }, body: { role: "maintain", password } })),
+    mutationFn: () => call(api.PUT("/api/vaults/{vault}/memberships/{id}/role", { params: { path: { vault, id } }, body: { role: "maintain", ...proof } })),
     onSettled: async () => {
       queryClient.removeQueries({ queryKey: ["membership", vault, id] });
       await Promise.all([queryClient.invalidateQueries({ queryKey: ["vault-access", vault] }), queryClient.invalidateQueries({ queryKey: ["vaults"] })]);
@@ -88,15 +89,16 @@ export function useRaiseToMaintain(vault: string, id: string, password: string) 
 
 /**
  * Re-encrypting the owner's vault, after a revoke or a departure (collab design §6.4): the password is checked first, so
- * that a wrong one changes nothing, then the answer waits for the vault. `password` is read through the closure, not
+ * that a wrong one changes nothing, then the answer waits for the vault. `proof` is read through the closure, not
  * passed as the mutation's variables, which the mutation cache would keep.
  */
-export function useRekeyVault(vault: string, password: string) {
+export function useRekeyVault(vault: string, proof: Proof) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      await call(api.POST("/api/session/confirm", { body: { password } }));
-      return call(api.POST("/api/vaults/{vault}/rekey", { params: { path: { vault } }, body: { password } }));
+      // A code works once (ADR 0135): it goes to the re-encryption alone, which checks it before it changes anything.
+      if ("password" in proof) await call(api.POST("/api/session/confirm", { body: proof }));
+      return call(api.POST("/api/vaults/{vault}/rekey", { params: { path: { vault } }, body: proof }));
     },
     onSettled: () => Promise.all(["vault-access", "vaults", "keys", "connections"].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))),
   });

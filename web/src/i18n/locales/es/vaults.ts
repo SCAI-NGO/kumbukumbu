@@ -89,6 +89,13 @@ export default {
     webdavShare: "Recurso compartido WebDAV",
     agents: "agentes",
     noAgents: "Aún no hay ninguna clave, app ni recurso compartido WebDAV que abra {{vault}}.",
+    notForAi: {
+      label: "No para IA",
+      mine: "No para IA, para mí",
+      ownHint: "Pide a los agentes que dejen en paz {{vault}}: ven la marca, y se te avisa dondequiera que des acceso a uno. Vale para todos los que comparten la bóveda y no bloquea a nadie.",
+      mineHint: "Te avisa dondequiera que des a uno de tus agentes acceso a {{vault}}. Solo tú ves esta marca.",
+      byOwner: "{{owner}} marcó {{vault}} como «No para IA», para todos los que la comparten.",
+    },
     giveAccess: "Dar acceso a un agente…",
     searchOff: "La búsqueda por significado está desactivada en este servidor: {{vault}} se busca por palabras.",
     model: "Modelo",

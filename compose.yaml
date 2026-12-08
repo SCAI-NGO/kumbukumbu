@@ -97,6 +97,8 @@ services:
       # operator's imprint.md and privacy.md come from the folder mounted at /legal.
       Kumbu__Legal__Enabled: ${KUMBU_LEGAL:-false}
       Kumbu__Legal__Path: /legal
+      # Two-factor sign-in (README, "Two-factor sign-in"): true makes everyone set up codes from an authenticator app first.
+      Kumbu__TwoFactor__Required: ${KUMBU_REQUIRE_TWO_FACTOR:-false}
       # The ids of deleted users (no names), outside the database: after a restore, the admins are warned about
       # users it brought back. Keep this volume out of database restores.
       Kumbu__Deletions__Path: /deletions

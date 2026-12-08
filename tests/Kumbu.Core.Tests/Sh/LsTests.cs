@@ -202,4 +202,17 @@ public class LsTests
 
         Assert.Equal("Garten/ (shared by \"Alice\", read)\nWork/", result.Output);
     }
+
+    [Fact]
+    public async Task A_vault_marked_not_for_AI_says_so()
+    {
+        var store = SharedVaults.SharedGarten(asMember: true);
+        store.Infos["Garten"] = new VaultInfo("\"Alice\"", AccessLevel.Read, true, NotForAi: true);
+        store.AddVault("Work");
+        store.Infos["Work"] = new VaultInfo(null, AccessLevel.Owner, false, NotForAi: true);
+
+        var result = await TestShell.Of(store).RunAsync("ls", CancellationToken.None);
+
+        Assert.Equal("Garten/ (shared by \"Alice\", read; not for AI)\nWork/ (not for AI)", result.Output);
+    }
 }

@@ -8,6 +8,7 @@ import { errorText } from "../api/error-text";
 import { AuthScreen, FormError, primaryButtonClass, TextField } from "../components/form";
 import { PasswordField } from "../components/PasswordField";
 import { RecoveryKeyReveal } from "../components/RecoveryKeyReveal";
+import { CodeField } from "../twoFactor/CodeField";
 
 export default function ForgotPassword() {
   const { t } = useTranslation();
@@ -17,16 +18,26 @@ export default function ForgotPassword() {
   // The recovery key that replaces the used one lives here, in component state only, until the reveal is done.
   const [newKey, setNewKey] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  // With two-factor sign-in on, the recovery key alone is not enough (ADR 0135): the server says so, and a code goes too.
+  const [asksCode, setAsksCode] = useState(false);
+  const [code, setCode] = useState("");
 
   const recover = useMutation({
-    mutationFn: () => call(api.POST("/api/recover", { body: { username, recoveryKey, newPassword } })),
+    mutationFn: () => call(api.POST("/api/recover", { body: { username, recoveryKey, newPassword, ...(asksCode ? { code } : {}) } })),
     // The result carries the new recovery key: it goes into component state, not the client-wide mutation cache.
     gcTime: 0,
     onSuccess: (view) => {
       // The used key was typed in once; it doesn't stay in memory longer than needed.
       setRecoveryKey("");
       setNewPassword("");
+      setCode("");
       setNewKey(view.recoveryKey);
+    },
+    onError: (e) => {
+      if (e instanceof HttpError && e.type === "two-factor-required") {
+        recover.reset();
+        setAsksCode(true);
+      }
     },
   });
 
@@ -69,6 +80,14 @@ export default function ForgotPassword() {
         <TextField label={t("routes.auth.username")} value={username} onChange={setUsername} autoComplete="username" />
         <TextField label={t("routes.forgot.recoveryKey")} value={recoveryKey} onChange={setRecoveryKey} autoComplete="off" mono />
         <PasswordField label={t("routes.forgot.newPassword")} value={newPassword} onChange={setNewPassword} autoComplete="new-password" policy />
+        {asksCode && (
+          <>
+            <p role="status" className="text-text-body">
+              {t("twoFactor.forgot.lead")}
+            </p>
+            <CodeField value={code} onChange={setCode} recovery autoFocus />
+          </>
+        )}
         {recover.isError && (
           <FormError>
             {errorText(recover.error)}

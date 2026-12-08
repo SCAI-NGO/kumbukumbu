@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState } from "react";
+import type { Proof } from "../twoFactor/stepUp";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
 import { download, withTicket } from "./exportUrl";
@@ -12,11 +13,11 @@ export function useExport() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function start(href: string, password: string): Promise<boolean> {
+  async function start(href: string, proof: Proof): Promise<boolean> {
     setPending(true);
     setError(null);
     try {
-      const { ticket } = await call(api.POST("/api/export/ticket", { body: { password } }));
+      const { ticket } = await call(api.POST("/api/export/ticket", { body: proof }));
       download(withTicket(href, ticket));
       return true;
     } catch (e) {

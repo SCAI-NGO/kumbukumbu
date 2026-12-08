@@ -87,6 +87,7 @@ export default {
     mixed:
       "Outras pessoas podem escrever em <em>{{vault}}</em>. Um agente que lê os textos delas e também acessa seus cofres privados pode ser induzido a copiar coisas de lá. Considere uma chave separada para cofres compartilhados.",
     maintainSentence: "Pode mudar a estrutura do cofre: as colunas do quadro, os pontos de controle.",
+    notForAi: "O cofre {{vault}} está marcado como “Não para IA”. Com este acesso, um agente consegue lê-lo mesmo assim.",
   },
   expiry: { label: "Expira após", days30: "30 dias", days90: "90 dias", year: "1 ano", never: "Nunca" },
   matrix: {
@@ -101,6 +102,7 @@ export default {
     hint: "Escrever basta para a maioria dos agentes. Com manutenção, também dá para mudar a estrutura do cofre: as colunas do quadro, os pontos de controle.",
   },
   accessList: {
+    notForAi: "Cofre marcado como “Não para IA”",
     mixed: "Cofres compartilhados e privados misturados",
     sort: "Ordenar {{things}}",
     newest: "Mais recentes primeiro",

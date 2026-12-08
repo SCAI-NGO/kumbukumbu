@@ -83,6 +83,13 @@ export default {
     webdavShare: "WebDAV 分享",
     agents: "代理程式",
     noAgents: "目前還沒有任何金鑰、App 或 WebDAV 分享能開啟 {{vault}}。",
+    notForAi: {
+      label: "不供 AI 使用",
+      mine: "不供 AI 使用（僅限我）",
+      ownHint: "請代理程式不要碰 {{vault}}：它們看得到這個標記，而你每次給代理程式存取權時都會收到警告。這適用於所有共用此筆記庫的人，但不會把任何人擋在外面。",
+      mineHint: "每次你給自己的代理程式 {{vault}} 的存取權時都會警告你。只有你看得到這個標記。",
+      byOwner: "{{owner}} 已為所有共用者將 {{vault}} 標記為「不供 AI 使用」。",
+    },
     giveAccess: "讓代理程式存取…",
     searchOff: "這台伺服器已關閉語意搜尋：{{vault}} 只能依字詞搜尋。",
     model: "模型",

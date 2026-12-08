@@ -11,12 +11,12 @@ import { useTranslation } from "react-i18next";
 import { errorText } from "../../api/error-text";
 import type { DataItem } from "../../components/list/items";
 import ListView from "../../components/list/ListView";
-import { PasswordField } from "../../components/PasswordField";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../../components/form";
 import { useDialog } from "../../hooks/useDialog";
 import { formatLocale, i18n } from "../../i18n/i18n";
 import { ago } from "../../note/AgentBanner";
 import { listDeviceCopies, needsPassword, removeDeviceCopy, renameDeviceCopy, type DeviceCopy } from "../../offline/slots";
+import { StepUpField, useStepUp, type Proof } from "../../twoFactor/stepUp";
 
 /** The store's and the slots' errors are the core's, not HttpError: their sentences are shown as errorText shows the API's. */
 export function failureText(e: unknown): string {
@@ -35,14 +35,14 @@ export function DeviceCopies(props: { othersOnly?: boolean }) {
   const devices = useQuery({ queryKey: ["offline-devices"], queryFn: listDeviceCopies });
   const [removing, setRemoving] = useState<DeviceCopy | null>(null);
   const [renaming, setRenaming] = useState<DeviceCopy | null>(null);
-  const [password, setPassword] = useState("");
+  const stepUp = useStepUp();
   const close = () => {
     setRemoving(null);
-    setPassword("");
+    stepUp.setValue("");
     remove.reset();
   };
   const remove = useMutation({
-    mutationFn: (v: { id: string; password?: string }) => removeDeviceCopy(v.id, v.password),
+    mutationFn: (v: { id: string; proof?: Proof }) => removeDeviceCopy(v.id, v.proof),
     onSuccess: async () => {
       close();
       await queryClient.invalidateQueries({ queryKey: ["offline-devices"] });
@@ -85,12 +85,12 @@ export function DeviceCopies(props: { othersOnly?: boolean }) {
           title={t("settings.deviceCopies.removeTitle", { device: removing.label })}
           text={removalText(t, removing)}
           action={t("common.remove")}
-          busy={remove.isPending || (withPassword && password === "")}
+          busy={remove.isPending || (withPassword && !stepUp.filled)}
           error={remove.isError ? failureText(remove.error) : null}
-          onConfirm={() => remove.mutate({ id: removing.id, ...(withPassword ? { password } : {}) })}
+          onConfirm={() => remove.mutate({ id: removing.id, ...(withPassword ? { proof: stepUp.body } : {}) })}
           onClose={close}
         >
-          {withPassword && <PasswordField label={t("settings.deviceCopies.yourPassword")} value={password} onChange={setPassword} autoComplete="current-password" />}
+          {withPassword && <StepUpField stepUp={stepUp} passwordLabel={t("settings.deviceCopies.yourPassword")} />}
         </Confirm>
       )}
     </>

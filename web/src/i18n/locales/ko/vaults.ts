@@ -83,6 +83,13 @@ export default {
     webdavShare: "WebDAV 공유",
     agents: "에이전트",
     noAgents: "아직 {{vault}}을(를) 여는 키, 앱, WebDAV 공유가 없어요.",
+    notForAi: {
+      label: "AI 사용 안 함",
+      mine: "AI 사용 안 함, 나만",
+      ownHint: "에이전트에게 {{vault}}을(를) 건드리지 말라고 요청해요. 에이전트는 이 표시를 보고, 에이전트에게 접근 권한을 줄 때마다 경고가 표시돼요. 보관함을 공유하는 모두에게 적용되며 누구도 막지는 않아요.",
+      mineHint: "내 에이전트에게 {{vault}} 접근 권한을 줄 때마다 경고해요. 이 표시는 나만 볼 수 있어요.",
+      byOwner: "{{owner}}님이 공유하는 모두를 위해 {{vault}}을(를) 'AI 사용 안 함'으로 표시했어요.",
+    },
     giveAccess: "에이전트에게 접근 권한 주기…",
     searchOff: "이 서버에서는 의미 검색이 꺼져 있어요. {{vault}}은(는) 단어로 검색돼요.",
     model: "모델",

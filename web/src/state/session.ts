@@ -28,8 +28,10 @@ interface SessionState {
   previousUser: string | null;
   /** Signed out on purpose in this tab, until the next sign-in: a 401 then is that sign-out, not a lost session. */
   signedOut: boolean;
-  /** What the store keeps of a session view: the join answers without the window flag. */
-  signedIn(view: Pick<SessionView, "user" | "previousSignInAt">): void;
+  /** Whether the account signs in with a second factor too (ADR 0135): sensitive actions then ask for its code first. */
+  twoFactor: boolean;
+  /** What the store keeps of a session view: the join answers without the window flag or the second factor. */
+  signedIn(view: Pick<SessionView, "user" | "previousSignInAt"> & { twoFactor?: boolean }): void;
   /** The user signed out: everything is forgotten, and the requests of the page being left may answer 401. The copy locks in every tab. */
   signOut(): void;
   /**
@@ -40,11 +42,11 @@ interface SessionState {
   reset(): void;
 }
 
-const initial = { user: null, previousSignInAt: null, ended: false, notice: null, previousUser: null, signedOut: false };
+const initial = { user: null, previousSignInAt: null, twoFactor: false, ended: false, notice: null, previousUser: null, signedOut: false };
 
 export const useSession = create<SessionState>()((set, get) => ({
   ...initial,
-  signedIn: (view) => set({ user: view.user, previousSignInAt: view.previousSignInAt, ended: false, notice: null, previousUser: null, signedOut: false }),
+  signedIn: (view) => set({ user: view.user, previousSignInAt: view.previousSignInAt, twoFactor: view.twoFactor ?? false, ended: false, notice: null, previousUser: null, signedOut: false }),
   signOut: () => {
     endCopy("lockEverywhere");
     set({ ...initial, signedOut: true });

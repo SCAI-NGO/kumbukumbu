@@ -111,7 +111,7 @@ export default function FormulaPopover({
 
   return (
     <div className="fixed inset-0 z-[55]">
-      <div aria-hidden data-popover-backdrop className={`absolute inset-0 ${wide ? "" : "bg-black/35"}`} onClick={cancel} />
+      <div aria-hidden data-popover-backdrop className={`absolute inset-0 ${wide ? "" : "bg-black/35"}`} />
       <div
         ref={dialog}
         role="dialog"

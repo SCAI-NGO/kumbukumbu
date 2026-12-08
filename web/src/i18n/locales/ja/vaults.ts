@@ -83,6 +83,13 @@ export default {
     webdavShare: "WebDAV 共有",
     agents: "エージェント",
     noAgents: "{{vault}} を開くキー、アプリ、WebDAV 共有はまだありません。",
+    notForAi: {
+      label: "AI 不可",
+      mine: "AI 不可（自分だけ）",
+      ownHint: "エージェントに {{vault}} に触れないよう求めます。エージェントには印が見え、あなたはエージェントにアクセスを与えるたびに警告を受けます。保管庫を共有する全員に適用され、誰も締め出しません。",
+      mineHint: "自分のエージェントに {{vault}} へのアクセスを与えるたびに警告します。この印はあなたにだけ見えます。",
+      byOwner: "{{owner}} が {{vault}} に、共有する全員向けに「AI 不可」の印を付けました。",
+    },
     giveAccess: "エージェントにアクセスを許可…",
     searchOff: "このサーバーでは意味による検索が無効です。{{vault}} は語句で検索されます。",
     model: "モデル",

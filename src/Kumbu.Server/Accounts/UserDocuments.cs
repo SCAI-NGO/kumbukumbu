@@ -15,7 +15,8 @@ public static class Roles
 }
 
 public sealed record User(
-    string Id, string Username, string Display, string Role, bool Active, DateTime CreatedAt, DateTime? LastSignInAt, DateTime? PreviousSignInAt);
+    string Id, string Username, string Display, string Role, bool Active, DateTime CreatedAt, DateTime? LastSignInAt, DateTime? PreviousSignInAt,
+    bool TwoFactor = false);
 
 /// <summary>A user (collection <c>users</c>). Nothing here is secret; the user key lives only in the slots.</summary>
 [BsonIgnoreExtraElements]
@@ -161,6 +162,11 @@ public sealed class UserDocument
     [BsonElement("discreetVaults"), BsonIgnoreIfNull]
     public byte[]? DiscreetVaults { get; set; }
 
+    /// <summary>The ids of the vaults she marked Not for AI for herself (<see cref="Accounts.NotForAiVaults"/>, ADR 0144),
+    /// sealed under a key derived from the user key; null until she marks one. Keeps ids of vaults that are gone.</summary>
+    [BsonElement("notForAiVaults"), BsonIgnoreIfNull]
+    public byte[]? NotForAiVaults { get; set; }
+
     /// <summary>What checks the PIN that shows her discreet vaults; null until she sets one.</summary>
     [BsonElement("discreetPin"), BsonIgnoreIfNull]
     public PinVerifierDocument? DiscreetPin { get; set; }
@@ -194,6 +200,14 @@ public sealed class UserDocument
     /// (<see cref="Voice.VoiceKeys"/>); null until they save one.</summary>
     [BsonElement("voiceKey"), BsonIgnoreIfNull]
     public byte[]? VoiceKey { get; set; }
+
+    /// <summary>Their second factor (<see cref="Accounts.TwoFactor"/>, ADR 0135); null while it is off.</summary>
+    [BsonElement("twoFactor"), BsonIgnoreIfNull]
+    public TwoFactorDocument? TwoFactor { get; set; }
+
+    /// <summary>When an admin last removed their second factor, until they are told at their next sign-in.</summary>
+    [BsonElement("twoFactorRemovedAt"), BsonIgnoreIfNull]
+    public DateTime? TwoFactorRemovedAt { get; set; }
 
     /// <summary>Their own monthly allowance of reading aloud, in ElevenLabs characters (<see cref="Voice.VoiceUsage"/>): null
     /// for the server's default, <see cref="Voice.VoiceUsage.Unlimited"/>, or a number.</summary>
@@ -245,7 +259,7 @@ public sealed class UserDocument
     [BsonElement("fetchConfirmed"), BsonIgnoreIfNull]
     public string[]? FetchConfirmed { get; set; }
 
-    public User ToUser() => new(Id, Username, Display, Role, Active, CreatedAt, LastSignInAt, PreviousSignInAt);
+    public User ToUser() => new(Id, Username, Display, Role, Active, CreatedAt, LastSignInAt, PreviousSignInAt, TwoFactor is not null);
 }
 
 /// <summary>A PIN's Argon2id derivation with its own salt: it only checks the PIN, never a key.</summary>

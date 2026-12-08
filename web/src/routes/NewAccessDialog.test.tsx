@@ -231,3 +231,21 @@ describe("Agent access… for a vault", () => {
     expect(dialog).not.toHaveTextContent("from menu");
   });
 });
+
+describe("Not for AI in the new-access dialog (ADR 0144)", () => {
+  it("warns in the warning colour on the row of a vault marked Not for AI once it gets a right, not for a drive", async () => {
+    api({ "GET /api/vaults": () => json(200, [own("Work"), own("Home", { notForAi: true }), own("Skills", { kind: "skills" })]) });
+    renderApp("/settings/access/keys");
+    await userEvent.click(await screen.findByRole("button", { name: "New key" }));
+    const dialog = screen.getByRole("dialog", { name: "New API key" });
+    const home = await waitFor(() => vault(dialog, "Home"));
+    const sentence = "Home is marked Not for AI. This access lets an agent read it all the same.";
+    expect(home).not.toHaveTextContent(sentence);
+
+    await userEvent.click(within(home).getByLabelText("Read"));
+    expect(within(home).getByText(sentence)).toHaveClass("text-warning");
+
+    await userEvent.click(kind(dialog, "Drive"));
+    expect(home).not.toHaveTextContent(sentence);
+  });
+});

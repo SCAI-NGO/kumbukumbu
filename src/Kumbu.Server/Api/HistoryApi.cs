@@ -47,7 +47,7 @@ public sealed record TrashEntryRequest(string Path, string Version);
 
 /// <summary><c>password</c>: the owner's, unless her session's password window is open. <c>entries</c>: the entries to
 /// delete for good; left out, the whole trash.</summary>
-public sealed record PurgeTrashRequest(string? Password = null, IReadOnlyList<TrashEntryRequest>? Entries = null);
+public sealed record PurgeTrashRequest(string? Password = null, IReadOnlyList<TrashEntryRequest>? Entries = null, string? Code = null);
 
 /// <summary>How many entries went for good; an entry that was no longer there isn't counted.</summary>
 public sealed record PurgedTrashView(int Deleted);
@@ -394,11 +394,12 @@ public static class HistoryApi
         string vault, PurgeTrashRequest body, HttpContext http, RequestCaller caller, UserCatalog users, Sessions sessions, AccountLimits limits,
         EncryptedNoteStore store, StorageQuota quota, CancellationToken ct)
     {
-        if (!string.IsNullOrEmpty(body.Password))
+        var proof = new StepUp(body.Password, body.Code);
+        if (!proof.IsEmpty)
         {
             // The same budget as the other password checks behind a session.
             if (limits.PasswordCheck(caller.User!.Username) is { } retryAfter) throw ApiErrors.TooManyPasswordChecks(retryAfter);
-            if (!await users.CheckPasswordAsync(caller.User!.Id, caller.UserKey!, body.Password, ct)) throw new WrongPasswordException("The password is wrong.");
+            if (!await users.CheckStepUpAsync(caller.User!.Id, caller.UserKey!, proof, ct)) throw new WrongPasswordException(proof.Wrong());
             await AccountApi.PasswordGivenAsync(http, sessions, ct);
         }
         else Security.RequirePasswordWindow(caller);

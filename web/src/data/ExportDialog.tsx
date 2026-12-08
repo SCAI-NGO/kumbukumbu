@@ -4,11 +4,11 @@ import { useTranslation } from "react-i18next";
 import { errorText } from "../api/error-text";
 import { useVaults } from "../api/notes";
 import { FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
-import { PasswordField } from "../components/PasswordField";
 import { useDialog } from "../hooks/useDialog";
 import { formatLocale } from "../i18n/i18n";
 import { exportUrl } from "./exportUrl";
 import { useExport } from "./useExport";
+import { StepUpField, useStepUp } from "../twoFactor/stepUp";
 
 /**
  * Every vault of the user, all ticked; any can be unticked. A vault being re-encrypted can't be exported until it is
@@ -21,7 +21,7 @@ export default function ExportDialog({ onClose }: { onClose(): void }) {
   const vaults = useVaults();
   // The unticked ones, so a vault that appears while the dialog is open starts ticked like the rest.
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
-  const [password, setPassword] = useState("");
+  const stepUp = useStepUp();
   const exporting = useExport();
   const chosen = (vaults.data ?? []).filter((v) => !v.pending && !unticked.has(v.name)).map((v) => v.name);
 
@@ -41,8 +41,8 @@ export default function ExportDialog({ onClose }: { onClose(): void }) {
         aria-labelledby={`${id}-title`}
         onSubmit={async (e) => {
           e.preventDefault();
-          if (chosen.length === 0 || password === "") return;
-          if (await exporting.start(exportUrl(chosen), password)) onClose();
+          if (chosen.length === 0 || !stepUp.filled) return;
+          if (await exporting.start(exportUrl(chosen), stepUp.body)) onClose();
         }}
         className="flex max-h-full w-full max-w-sm flex-col gap-4 overflow-y-auto rounded-[14px] border border-line bg-surface-2 p-5"
       >
@@ -72,13 +72,13 @@ export default function ExportDialog({ onClose }: { onClose(): void }) {
             ))}
           </ul>
         )}
-        <PasswordField label={t("data.export.password")} value={password} onChange={setPassword} autoComplete="current-password" />
+        <StepUpField stepUp={stepUp} passwordLabel={t("data.export.password")} />
         {exporting.error && <FormError>{exporting.error}</FormError>}
         <div className="flex gap-3">
           <button type="button" onClick={onClose} className={`${secondaryButtonClass} flex-1`}>
             {t("common.cancel")}
           </button>
-          <button type="submit" disabled={chosen.length === 0 || password === "" || exporting.pending} className={`${primaryButtonClass} flex-1`}>
+          <button type="submit" disabled={chosen.length === 0 || !stepUp.filled || exporting.pending} className={`${primaryButtonClass} flex-1`}>
             {t("data.export.submit")}
           </button>
         </div>

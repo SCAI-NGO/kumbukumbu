@@ -23,6 +23,7 @@ function api(byok = false, who: { role: string } = user, curl = false) {
     "GET /api/account/preferences": () => json(200, { askPasswordForDownloads: true }),
     "GET /api/account/credentials": () => json(200, { passwordChangedAt: null, recoveryKeyMadeAt: null }),
     "GET /api/sessions": () => json(200, []),
+    "GET /api/account/two-factor": () => json(200, { enabled: false, recoveryCodesLeft: 0, enabledAt: null }),
     "GET /api/vault-events": () => json(200, []),
     "GET /api/account/storage": () => json(200, { used: 4096, limit: null }),
     "GET /api/keys": () => json(200, []),
@@ -115,7 +116,7 @@ describe("the settings window", () => {
   });
 
   it.each([
-    ["sign-in", ["Password", "Passkeys"]],
+    ["sign-in", ["Password", "Two-factor sign-in", "Passkeys"]],
     ["keys", ["Recovery key", "Re-encrypt all my vaults"]],
     ["privacy", ["Discreet vaults", "Ask for my password before downloading several files"]],
     ["data", ["Export my vaults", "Import vaults", "Delete account"]],

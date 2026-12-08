@@ -412,6 +412,7 @@ export default {
     keys: "Ogni dispositivo riceve una propria chiave, chiamata “{{vault}} – Obsidian {{device}}”. Puoi revocarla in Chiavi API. Cifrare di nuovo questo vault scollega i suoi dispositivi Obsidian; ricollegali dopo.",
   },
   embeddings: {
+    notForAi: "Il vault {{vault}} è contrassegnato «Non per l’IA»: {{provider}} legge le sue note per trovarle in base al significato.",
     builtIn: "Integrato",
     sharedWith_one: "{{vault}} è condiviso con {{n}} persona.",
     sharedWith_many: "{{vault}} è condiviso con {{n}} persone.",

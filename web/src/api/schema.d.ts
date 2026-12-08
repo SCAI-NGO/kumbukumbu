@@ -4,6 +4,412 @@
  */
 
 export interface paths {
+    "/api/account/two-factor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TwoFactorView"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EnableTwoFactorRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RecoveryCodesView"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Too Many Requests */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account/two-factor/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TwoFactorOffRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Too Many Requests */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account/two-factor/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NewRecoveryCodesRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RecoveryCodesView"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account/two-factor/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TwoFactorSetupView"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{id}/two-factor/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TwoFactorOffRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Too Many Requests */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/version": {
         parameters: {
             query?: never;
@@ -5643,6 +6049,101 @@ export interface paths {
                 };
                 /** @description Not Found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vaults/{vault}/not-for-ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    vault: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetNotForAiRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VaultView"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -16283,12 +16784,24 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        EnableTwoFactorRequest: {
+            secret: string;
+            code: string;
+            password: string;
+        };
+        NewRecoveryCodesRequest: {
+            password?: null | string;
+            code?: null | string;
+        };
         ExpiryRequest: {
             /** Format: date-time */
             expiresAt: null | string;
         };
         ReaderPasswordRequest: {
             readerPassword: null | string;
+        };
+        RecoveryCodesView: {
+            recoveryCodes: string[];
         };
         SampleRequest: {
             voice: string;
@@ -16325,6 +16838,21 @@ export interface components {
             text: string;
             voice: string;
             language?: null | string;
+        };
+        TwoFactorOffRequest: {
+            password?: null | string;
+            code?: null | string;
+        };
+        TwoFactorSetupView: {
+            secret: string;
+            uri: string;
+        };
+        TwoFactorView: {
+            enabled: boolean;
+            /** Format: int32 */
+            recoveryCodesLeft: number | string;
+            /** Format: date-time */
+            enabledAt: null | string;
         };
         VoiceInfo: {
             host: string;
@@ -16509,6 +17037,8 @@ export interface components {
             quota: string;
             /** Format: int64 */
             limitBytes: null | number | string;
+            /** @default false */
+            twoFactor: boolean;
         };
         ApiError: {
             error: string;
@@ -16623,6 +17153,7 @@ export interface components {
         ChangeRoleRequest: {
             role: string;
             password?: null | string;
+            code?: null | string;
         };
         ChangeView: {
             path: string;
@@ -16677,7 +17208,8 @@ export interface components {
             cards: components["schemas"]["CardView"][];
         };
         ConfirmPasswordRequest: {
-            password: string;
+            password?: null | string;
+            code?: null | string;
         };
         ConflictView: {
             error: string;
@@ -16816,19 +17348,21 @@ export interface components {
             /** Format: int32 */
             expiresInDays?: null | number | string;
             password?: null | string;
+            code?: null | string;
         };
         CreatePairingRequest: {
             /** Format: int32 */
             expiresInDays?: null | number | string;
         };
         CreateVaultInvitationRequest: {
-            password: string;
             label: string;
             role: string;
+            password?: null | string;
             /** Format: int32 */
             expiresInDays?: null | number | string;
             /** @default false */
             confirm: boolean;
+            code?: null | string;
         };
         CreateVaultRequest: {
             name: string;
@@ -16866,18 +17400,21 @@ export interface components {
             lostVaults: string[];
         };
         DeleteAccountRequest: {
-            password: string;
             confirm: string;
+            password?: null | string;
             sharedVaults?: null | string;
+            code?: null | string;
         };
         DeleteUserRequest: {
-            password: string;
             confirm: string;
+            password?: null | string;
             sharedVaults?: null | string;
+            code?: null | string;
         };
         DeleteVaultRequest: {
-            password: string;
             confirm: string;
+            password?: null | string;
+            code?: null | string;
         };
         DeletionReceiptView: {
             userId: string;
@@ -16971,7 +17508,8 @@ export interface components {
             key: string;
         };
         ExportTicketRequest: {
-            password: string;
+            password?: null | string;
+            code?: null | string;
         };
         ExportTicketView: {
             ticket: string;
@@ -17405,6 +17943,7 @@ export interface components {
         PreferencesRequest: {
             askPasswordForDownloads: boolean;
             password?: null | string;
+            code?: null | string;
         };
         PreferencesView: {
             askPasswordForDownloads: boolean;
@@ -17516,6 +18055,7 @@ export interface components {
             /** Format: date-time */
             expiresAt?: null | string;
             readerPassword?: null | string;
+            code?: string | null;
         };
         FollowRequest: {
             auto: boolean;
@@ -17585,6 +18125,7 @@ export interface components {
         PurgeTrashRequest: {
             password?: null | string;
             entries?: null | components["schemas"]["TrashEntryRequest"][];
+            code?: null | string;
         };
         PutNoteRequest: {
             content: string;
@@ -17611,6 +18152,7 @@ export interface components {
             username: string;
             recoveryKey: string;
             newPassword: string;
+            code?: null | string;
         };
         RecoveryKeyView: {
             recoveryKey: string;
@@ -17636,7 +18178,8 @@ export interface components {
             currentPassword: string;
         };
         RekeyVaultRequest: {
-            password: string;
+            password?: null | string;
+            code?: null | string;
         };
         RekeyVaultView: {
             /** Format: int32 */
@@ -17665,7 +18208,8 @@ export interface components {
             name: string;
         };
         RepeatDeletionsRequest: {
-            password: string;
+            password?: null | string;
+            code?: null | string;
         };
         ReplaceAppliedView: {
             /** Format: int32 */
@@ -17829,6 +18373,12 @@ export interface components {
             curlEnabled: boolean;
             /** @default false */
             filtersEnabled: boolean;
+            /** @default false */
+            twoFactor: boolean;
+            /** @default false */
+            twoFactorSetupRequired: boolean;
+            /** Format: date-time */
+            twoFactorRemovedAt?: null | string;
         };
         SetConnectionVaultsRequest: {
             vaults: {
@@ -17836,12 +18386,16 @@ export interface components {
             };
             publish?: null | string[];
         };
+        SetNotForAiRequest: {
+            notForAi: boolean;
+        };
         SetEmbeddingsRequest: {
             provider: string;
         };
         SetPinRequest: {
             password?: null | string;
             pin?: null | string;
+            code?: null | string;
         };
         SetProtectionRequest: {
             path: string;
@@ -17860,6 +18414,7 @@ export interface components {
             password: string;
             /** @default false */
             remember: boolean;
+            code?: null | string;
         };
         SkillAddRequest: {
             code: string;
@@ -18101,6 +18656,7 @@ export interface components {
             role?: null | string;
             password?: null | string;
             quota?: unknown;
+            code?: null | string;
         };
         UploadConflictView: {
             path: string;
@@ -18209,6 +18765,10 @@ export interface components {
             readOnlyMine: boolean;
             /** @default false */
             readOnlyOwner: boolean;
+            /** @default false */
+            notForAi: boolean;
+            /** @default false */
+            notForAiMine: boolean;
         };
         VersionEntry: {
             path: string;

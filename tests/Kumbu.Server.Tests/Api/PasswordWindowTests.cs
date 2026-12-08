@@ -127,6 +127,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         "PUT /api/account/fetch-sites/{id}",
         "PUT /api/account/fetch-sites/any-host",
         "POST /api/account/fetch-sources/confirm",
+        "POST /api/account/two-factor/setup",
     ];
 
     private const string Reading = "reading: the session reads anyway";
@@ -167,6 +168,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["POST /api/vaults/{vault}/memberships/{id}/revoke"] = "revoking and leaving reduce access: never guarded",
         ["POST /api/memberships/{id}/leave"] = "revoking and leaving reduce access: never guarded",
         ["PUT /api/memberships/{id}/alias"] = "the member's own name for the vault, in her own namespace: it widens no access",
+        ["PUT /api/vaults/{vault}/not-for-ai"] = "a warning sign on the vault (ADR 0144): it widens no access and locks nobody out",
         ["POST /api/memberships/{id}/provider-seen"] = "the member's own consent for her own searches: it widens no access to the vault",
         ["POST /api/vault-invitations/accept"] = "the owner's secret is the grant: it gives the caller's credentials nothing",
         ["POST /api/folders/trash"] = "moves an archived folder to the vault's trash, as deleting a note does: vault content under the write right, not the account",
@@ -196,6 +198,11 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["POST /api/vaults/{vault}/rekey"] = OwnPassword,
         ["POST /api/export/ticket"] = OwnPassword,
         ["POST /api/session/confirm"] = OwnPassword,
+        ["GET /api/account/two-factor"] = Reading,
+        ["POST /api/account/two-factor"] = OwnPassword,
+        ["POST /api/account/two-factor/recovery-codes"] = OwnPassword,
+        ["POST /api/account/two-factor/delete"] = OwnPassword,
+        ["POST /api/admin/users/{id}/two-factor/delete"] = OwnPassword,
         ["PUT /api/account/preferences"] = "turning the download password off needs the password; on is safe",
         ["GET /api/account/calendar"] = Reading,
         ["PUT /api/account/calendar"] = "the calendar's time zone and week: preferences, they widen no access",

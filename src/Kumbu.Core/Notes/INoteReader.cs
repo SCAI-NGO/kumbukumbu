@@ -23,9 +23,9 @@ public sealed record MoveRecord(VaultPath From, VaultPath To, string MovedBy, Da
 /// caller, its owner's display name as the caller is shown it (sanitised and quoted), null for her own;
 /// <paramref name="Level"/>, her effective level there; <paramref name="Shared"/>, whether others reach it too (her own
 /// vault shared with anyone, or one shared with her); <paramref name="ReadOnly"/>, whether it is marked read-only for her
-/// (ADR 0147), by its owner or by herself.
+/// (ADR 0147), by its owner or by herself; <paramref name="NotForAi"/>, whether its owner marked it Not for AI (ADR 0144).
 /// </summary>
-public sealed record VaultInfo(string? Owner, AccessLevel Level, bool Shared, bool ReadOnly = false);
+public sealed record VaultInfo(string? Owner, AccessLevel Level, bool Shared, bool ReadOnly = false, bool NotForAi = false);
 
 /// <summary>Read-only access to the notes of the vault tree.</summary>
 public interface INoteReader

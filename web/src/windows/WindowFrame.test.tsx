@@ -49,16 +49,13 @@ function renderFrame(kind: WindowKind, heading?: string) {
 const backdrop = (dialog: HTMLElement) => dialog.parentElement!.querySelector<HTMLElement>(":scope > [aria-hidden]")!;
 
 describe("WindowFrame", () => {
-  it("robust kinds don't close on a backdrop click; light ones do", async () => {
-    for (const kind of ["navigated", "console"] as const) {
+  it("every kind closes on a backdrop click (ADR 0143)", async () => {
+    for (const kind of ["navigated", "console", "light"] as const) {
       const dialog = renderFrame(kind);
       await userEvent.click(backdrop(dialog));
-      expect(screen.getByRole("dialog", { name: "Settings" })).toBeInTheDocument();
+      expect(screen.getByTestId("where")).toHaveTextContent("/");
       cleanup();
     }
-    const dialog = renderFrame("light");
-    await userEvent.click(backdrop(dialog));
-    expect(screen.getByTestId("where")).toHaveTextContent("/");
   });
 
   it("the frame marks its kind", () => {
@@ -133,7 +130,7 @@ describe("WindowFrame", () => {
     expect(dialog.className).toContain("border-2");
     expect(backdrop(dialog).className).toContain("bg-black/60");
     await userEvent.click(backdrop(dialog));
-    expect(onClose).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("sits above the shell's toasts (z-50), and its own dialogs above it", () => {

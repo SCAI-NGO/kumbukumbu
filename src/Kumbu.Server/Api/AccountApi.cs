@@ -32,10 +32,14 @@ public sealed record UserView(string Id, string Username, string Display, string
 /// vault or alias renamed to make room for the vault Skills, until she dismisses it (<c>DELETE
 /// /api/account/skills-notice</c>); null when there is none. <c>curlEnabled</c>: whether this server fetches from the web
 /// (<c>Kumbu:Curl:Enabled</c>); off, the web app hides "May fetch from the web". <c>filtersEnabled</c>: whether it runs
-/// import filters (<c>Kumbu:Filters:Enabled</c>); off, the source dialog offers none.</summary>
+/// import filters (<c>Kumbu:Filters:Enabled</c>); off, the source dialog offers none. <c>twoFactor</c>: whether the user has a
+/// second factor on (ADR 0135). <c>twoFactorSetupRequired</c>: this server requires one (<c>KUMBU_REQUIRE_TWO_FACTOR</c>) and
+/// the user has none, so every other request is refused until it is set up. <c>twoFactorRemovedAt</c>: in the sign-in's
+/// answer only, once, when an admin removed the user's second factor since their last sign-in.</summary>
 public sealed record SessionView(
     UserView User, DateTime? PreviousSignInAt, bool PasswordWindowOpen, bool PublishEnabled, bool PythonEnabled, bool StorageLimited, long MaxFileBytes,
-    DiscreetView Discreet, SkillsNoticeView? SkillsNotice = null, bool CurlEnabled = false, bool FiltersEnabled = false);
+    DiscreetView Discreet, SkillsNoticeView? SkillsNotice = null, bool CurlEnabled = false, bool FiltersEnabled = false, bool TwoFactor = false,
+    bool TwoFactorSetupRequired = false, DateTime? TwoFactorRemovedAt = null);
 
 /// <summary><c>renamed</c>: the name the vault (or, with <c>alias</c>, the vault shared with her) has now.</summary>
 public sealed record SkillsNoticeView(string Renamed, bool Alias)
@@ -44,11 +48,13 @@ public sealed record SkillsNoticeView(string Renamed, bool Alias)
 }
 
 /// <summary><c>remember</c>: "Keep me signed in on this device", a session of 30 days (7 idle) with the normal limits
-/// for the actions that need the password; false when left out.</summary>
-public sealed record SignInRequest(string Username, string Password, bool Remember = false);
+/// for the actions that need the password; false when left out. <c>code</c>: with a second factor on, a current code from
+/// the authenticator app or a recovery code, sent with the password again after a 401 of type <c>two-factor-required</c>.</summary>
+public sealed record SignInRequest(string Username, string Password, bool Remember = false, string? Code = null);
 
-/// <summary>The current password, to open a remembered session's normal window again.</summary>
-public sealed record ConfirmPasswordRequest(string Password);
+/// <summary>The current password, to open a remembered session's normal window again; or, with a second factor on, a
+/// current <c>code</c> in its place (ADR 0136).</summary>
+public sealed record ConfirmPasswordRequest(string? Password = null, string? Code = null);
 
 /// <summary>What the join page may know of an invitation: nothing of who made it or for whom. <c>reason</c>
 /// (<c>used</c>, <c>expired</c> or <c>revoked</c>) only when it isn't valid; optional, hence the default.</summary>
@@ -62,7 +68,8 @@ public sealed record JoinRequest(string Code, string Username, string Password);
 /// <summary>The new account; <c>recoveryKey</c> is shown here once and never again.</summary>
 public sealed record JoinedView(UserView User, string RecoveryKey);
 
-public sealed record RecoverRequest(string Username, string RecoveryKey, string NewPassword);
+/// <summary><c>code</c>: with a second factor on, as at sign-in.</summary>
+public sealed record RecoverRequest(string Username, string RecoveryKey, string NewPassword, string? Code = null);
 
 /// <summary><c>revokeApiKeys</c> also revokes every API key of the user and disconnects every app (the connections'
 /// tokens are revoked, the apps reconnect); true when left out, so an older client gets the safe behaviour: a key or an
@@ -138,12 +145,12 @@ public sealed record CreatedDavShareView(string Password, DavShareView Share);
 /// or the override's, null for none.</summary>
 public sealed record AdminUserView(
     string Id, string Username, string Display, string Role, bool Active, DateTime CreatedAt, DateTime? LastActiveAt, int Vaults, long BytesStored, int SharedVaults,
-    string Quota, long? LimitBytes);
+    string Quota, long? LimitBytes, bool TwoFactor = false);
 
 /// <summary>Any of them; the role is <c>user</c> or <c>admin</c>. Making someone an admin needs <c>password</c>, the
-/// acting admin's own. <c>quota</c>: <c>"default"</c>, <c>"unlimited"</c> or a number of bytes, 0 or more (0: no write
+/// acting admin's own, or <c>code</c>, a current one of the admin's second factor. <c>quota</c>: <c>"default"</c>, <c>"unlimited"</c> or a number of bytes, 0 or more (0: no write
 /// that adds data).</summary>
-public sealed record UpdateUserRequest(bool? Active = null, string? Role = null, string? Password = null, System.Text.Json.JsonElement? Quota = null);
+public sealed record UpdateUserRequest(bool? Active = null, string? Role = null, string? Password = null, System.Text.Json.JsonElement? Quota = null, string? Code = null);
 
 /// <summary>What the session's own vaults take in the database, in bytes, and the limit that applies to them (null: none).
 /// <c>archive</c>: what the archives of her own vaults hold, in bytes as <c>du</c> counts them (a part of what <c>used</c>
@@ -152,16 +159,16 @@ public sealed record UpdateUserRequest(bool? Active = null, string? Role = null,
 /// list's Size, UX package spec §11.4).</summary>
 public sealed record AccountStorageView(long Used, long? Limit, long Archive = 0, IReadOnlyDictionary<string, long>? Vaults = null);
 
-/// <summary>Deleting one's own account: the current password, and <c>confirm</c>, the username typed out.
+/// <summary>Deleting one's own account: the current password (or <c>code</c>, ADR 0136), and <c>confirm</c>, the username typed out.
 /// <c>sharedVaults</c>: what becomes of her vaults shared with others (collab design §7.3): <c>give-members-7-days</c>
 /// (the default) keeps each read-only and exportable for its members for 7 days, then deletes it; <c>delete-now</c>
 /// deletes them at once, and each member is told.</summary>
-public sealed record DeleteAccountRequest(string Password, string Confirm, string? SharedVaults = null);
+public sealed record DeleteAccountRequest(string Confirm, string? Password = null, string? SharedVaults = null, string? Code = null);
 
-/// <summary>Deleting a user (active or not): the admin's own current password, and <c>confirm</c>, the user's username
+/// <summary>Deleting a user (active or not): the admin's own current password (or <c>code</c>), and <c>confirm</c>, the user's username
 /// typed out. <c>sharedVaults</c>: as for one's own account, once for all of the user's shared vaults (default
 /// <c>give-members-7-days</c>).</summary>
-public sealed record DeleteUserRequest(string Password, string Confirm, string? SharedVaults = null);
+public sealed record DeleteUserRequest(string Confirm, string? Password = null, string? SharedVaults = null, string? Code = null);
 
 /// <summary>A deleted user that a backup restore brought back.</summary>
 public sealed record RestoredUserView(string Id, string Username, string Display);
@@ -178,8 +185,8 @@ public sealed record DeletionsView(bool Configured, IReadOnlyList<RestoredUserVi
 /// (ADR 0149); the first falls to zero as their holders come by. Nothing secret: no key, token or password is among them.</summary>
 public sealed record AdminServerView(bool DeletionsListed, long? DefaultQuota, string? PrivacyContact, long KeySlotsP256, long KeySlotsHybrid);
 
-/// <summary>Deleting again every user a restore brought back: the admin's own current password.</summary>
-public sealed record RepeatDeletionsRequest(string Password);
+/// <summary>Deleting again every user a restore brought back: the admin's own current password, or <c>code</c>.</summary>
+public sealed record RepeatDeletionsRequest(string? Password = null, string? Code = null);
 
 /// <summary>
 /// What an admin keeps as a record of a deletion for a privacy request: ids, the usernames, the time and counts, never
@@ -207,8 +214,8 @@ public sealed record AdminInvitationView(
     string Id, string Role, string? Note, string CreatedBy, DateTime CreatedAt, DateTime ExpiresAt, DateTime? UsedAt, string? UsedBy, DateTime? RevokedAt, string State);
 
 /// <summary>For <c>user</c> or <c>admin</c>, valid for <c>expiresInDays</c> (1 to 30, default 7). An invitation for
-/// <c>admin</c> needs <c>password</c>, the acting admin's own.</summary>
-public sealed record CreateInvitationRequest(string Role, string? Note = null, int? ExpiresInDays = null, string? Password = null);
+/// <c>admin</c> needs <c>password</c>, the acting admin's own, or <c>code</c>.</summary>
+public sealed record CreateInvitationRequest(string Role, string? Note = null, int? ExpiresInDays = null, string? Password = null, string? Code = null);
 
 /// <summary><c>code</c> and <c>link</c> are shown here once and never again.</summary>
 public sealed record CreatedInvitationView(string Code, string Link, AdminInvitationView Invitation);
@@ -233,9 +240,10 @@ public static class AccountApi
         open.MapPost("/recover", RecoverAsync).Errors(400, 401, 403, 409, 429);
 
         var account = app.MapGroup("/api").AddEndpointFilter(ApiErrors.Filter).WithMetadata(SessionOnlyMetadata.Instance);
-        account.MapGet("/session", Session).Errors(401, 403);
-        account.MapDelete("/session", SignOutAsync).Errors(401, 403);
-        account.MapPost("/session/confirm", ConfirmPasswordAsync).Errors(400, 401, 403, 429);
+        // These three also while a second factor must still be set up (ADR 0135).
+        account.MapGet("/session", Session).WithMetadata(TwoFactorSetupMetadata.Instance).Errors(401, 403);
+        account.MapDelete("/session", SignOutAsync).WithMetadata(TwoFactorSetupMetadata.Instance).Errors(401, 403);
+        account.MapPost("/session/confirm", ConfirmPasswordAsync).WithMetadata(TwoFactorSetupMetadata.Instance).Errors(400, 401, 403, 429);
         account.MapPost("/password", ChangePasswordAsync).Errors(400, 401, 403, 409, 429);
         account.MapPost("/recovery-key", RegenerateRecoveryKeyAsync).Errors(400, 401, 403, 409, 429);
         account.MapPost("/sessions/end-others", EndOtherSessionsAsync).Errors(401, 403);
@@ -279,8 +287,21 @@ public static class AccountApi
         ILoggerFactory logs, CancellationToken ct)
     {
         if (limits.SignIn(http, body.Username) is { } retryAfter) throw ApiErrors.TooMany(retryAfter);
-        // Unknown user, wrong password and inactive user all answer the same; Argon2 runs for each of them.
-        if (await users.TrySignInAsync(body.Username, body.Password, ct) is not { } signedIn)
+        // Unknown user, wrong password and inactive user all answer the same; Argon2 runs for each of them. A right
+        // password of an account with a second factor asks for the code (ADR 0135), and starts nothing until it is right.
+        (User User, byte[] UserKey, DateTime CredentialReadAt)? result;
+        try
+        {
+            result = await users.TrySignInAsync(body.Username, body.Password, ct, body.Code);
+        }
+        catch (TwoFactorWrongException)
+        {
+            KumbuMetrics.SignedIn(KumbuMetrics.Outcome.Failure);
+            Log(logs).LogInformation("A sign-in gave a wrong second-factor code");
+            throw;
+        }
+
+        if (result is not { } signedIn)
         {
             KumbuMetrics.SignedIn(KumbuMetrics.Outcome.Failure);
             throw new ApiException(StatusCodes.Status401Unauthorized, SignInFailed);
@@ -316,9 +337,11 @@ public static class AccountApi
             notice = await ShownAsync(session, rename, ct);
         }
 
+        var removedAt = await users.TwoFactor.TakeRemovalNoticeAsync(user.Id, CancellationToken.None);
         return TypedResults.Ok(new SessionView(
             UserView.From(user), user.PreviousSignInAt, PasswordWindowOpen: true, options.Value.Publish.Enabled, options.Value.Python.Enabled, await quota.LimitedAsync(user.Id, ct),
-            options.Value.Vaults.MaxFileBytes, DiscreetView.Hidden, notice, options.Value.Curl.Enabled, options.Value.Filters.Enabled));
+            options.Value.Vaults.MaxFileBytes, DiscreetView.Hidden, notice, options.Value.Curl.Enabled, options.Value.Filters.Enabled, user.TwoFactor,
+            options.Value.TwoFactor.Required && !user.TwoFactor, removedAt));
     }
 
     private static async Task<Ok<InvitationPeekView>> PeekInvitationAsync(
@@ -371,7 +394,7 @@ public static class AccountApi
         RecoverRequest body, HttpContext http, UserCatalog users, Rekeying rekeying, AccountLimits limits, Pairings pairings, SyncHub hub, CancellationToken ct)
     {
         if (limits.Recovery(http) is { } retryAfter) throw ApiErrors.TooMany(retryAfter);
-        var (recoveryKey, user, userKey) = await users.RecoverWithKeyAsync(body.Username, body.RecoveryKey, body.NewPassword, ct)
+        var (recoveryKey, user, userKey) = await users.RecoverWithKeyAsync(body.Username, body.RecoveryKey, body.NewPassword, ct, body.Code)
             ?? throw new ApiException(StatusCodes.Status401Unauthorized, "The username or recovery key is wrong.");
         pairings.DropAll(user.Id);
         // Before the sessions' sockets close: a tab still open learns that its copy's slot went.
@@ -392,7 +415,8 @@ public static class AccountApi
         return TypedResults.Ok(new SessionView(
             UserView.From(caller.User!), caller.User!.PreviousSignInAt, caller.PasswordWindowOpen, options.Value.Publish.Enabled, options.Value.Python.Enabled,
             await quota.LimitedAsync(caller.User.Id, ct), options.Value.Vaults.MaxFileBytes, DiscreetView.Of(caller.Discreet),
-            await SkillsNoticeAsync(caller, skills, ct), options.Value.Curl.Enabled, options.Value.Filters.Enabled));
+            await SkillsNoticeAsync(caller, skills, ct), options.Value.Curl.Enabled, options.Value.Filters.Enabled, caller.User!.TwoFactor,
+            options.Value.TwoFactor.Required && !caller.User!.TwoFactor));
     }
 
     /// <summary>The notice of the vault Skills as the session may show it (<see cref="ShownAsync"/>).</summary>
@@ -432,9 +456,10 @@ public static class AccountApi
     {
         var user = caller.User!;
         if (limits.PasswordCheck(user.Username) is { } retryAfter) throw ApiErrors.TooManyPasswordChecks(retryAfter);
-        if (!await users.CheckPasswordAsync(user.Id, caller.UserKey!, body.Password, ct)) throw new WrongPasswordException("The password is wrong.");
+        var proof = new StepUp(body.Password, body.Code);
+        if (!await users.CheckStepUpAsync(user.Id, caller.UserKey!, proof, ct)) throw new WrongPasswordException(proof.Wrong());
         await PasswordGivenAsync(http, sessions, ct);
-        Log(logs).LogInformation("User {UserId} confirmed their password", user.Id);
+        Log(logs).LogInformation("User {UserId} confirmed their {Proof}", user.Id, proof.UsesCode ? "second factor" : "password");
         return TypedResults.NoContent();
     }
 
@@ -512,7 +537,8 @@ public static class AccountApi
         var user = caller.User!;
         if (limits.PasswordCheck(user.Username) is { } retryAfter) throw ApiErrors.TooManyPasswordChecks(retryAfter);
         var shared = SharedVaultChoice(body.SharedVaults);
-        if (!await deletion.DeleteOwnAccountAsync(user, caller.UserKey!, body.Password, body.Confirm, ct, shared)) throw new WrongPasswordException("The password is wrong.");
+        var proof = new StepUp(body.Password, body.Code);
+        if (!await deletion.DeleteOwnAccountAsync(user, caller.UserKey!, proof, body.Confirm, ct, shared)) throw new WrongPasswordException(proof.Wrong());
         pairings.DropAll(user.Id);
         ClearSessionCookie(http);
         return TypedResults.NoContent();
@@ -641,7 +667,7 @@ public static class AccountApi
         TypedResults.Ok((await admin.ListUsersAsync(caller.User!, ct))
             .Select(u => new AdminUserView(
                 u.Id, u.Username, u.Display, u.Role, u.Active, u.CreatedAt, u.LastActiveAt, u.Vaults, u.BytesStored, u.SharedVaults,
-                StorageQuota.Kind(u.Quota), quota.Effective(u.Quota)))
+                StorageQuota.Kind(u.Quota), quota.Effective(u.Quota), u.TwoFactor))
             .ToArray());
 
     /// <summary>The session's own storage (Settings shows it; the shell's notice asks once a minute, and only when the
@@ -688,7 +714,7 @@ public static class AccountApi
         // Every change to another account needs the window: deactivating or demoting destroys that account's
         // credentials, which a remembered session with its window closed must not do. Making an admin brings the
         // password itself, which opens it.
-        if (body.Role == Roles.Admin) await RequirePasswordAsync(http, caller, body.Password, "Making someone an admin needs your password.", users, sessions, limits, ct);
+        if (body.Role == Roles.Admin) await RequirePasswordAsync(http, caller, new(body.Password, body.Code), "Making someone an admin needs your password.", users, sessions, limits, ct);
         else Security.RequirePasswordWindow(caller);
         // A refused request changes nothing. The role goes first, and SetRoleAsync refuses before it writes (an
         // unusable role, the primary admin, no such user, an actor who isn't an admin). The one refusal left to
@@ -720,7 +746,7 @@ public static class AccountApi
         if (limits.PasswordCheck(caller.User!.Username) is { } retryAfter) throw ApiErrors.TooManyPasswordChecks(retryAfter);
         // A wrong password throws; null is a right one and no such user.
         var shared = SharedVaultChoice(body.SharedVaults);
-        var deleted = await deletion.DeleteUserAsync(caller.User!, caller.UserKey!, body.Password, id, body.Confirm, ct, shared);
+        var deleted = await deletion.DeleteUserAsync(caller.User!, caller.UserKey!, new(body.Password, body.Code), id, body.Confirm, ct, shared);
         await PasswordGivenAsync(http, sessions, ct);
         if (deleted is null) throw ApiErrors.NotFound("There is no such user.");
         pairings.DropAll(deleted.Id);
@@ -749,7 +775,7 @@ public static class AccountApi
         IOptions<KumbuOptions> options, Pairings pairings, CancellationToken ct)
     {
         if (limits.PasswordCheck(caller.User!.Username) is { } retryAfter) throw ApiErrors.TooManyPasswordChecks(retryAfter);
-        var deleted = await deletion.RepeatAsync(caller.User!, caller.UserKey!, body.Password, ct);
+        var deleted = await deletion.RepeatAsync(caller.User!, caller.UserKey!, new(body.Password, body.Code), ct);
         await PasswordGivenAsync(http, sessions, ct);
         foreach (var user in deleted) pairings.DropAll(user.Id);
         return TypedResults.Ok(deleted.Select(d => ReceiptView(d, index, options.Value)).ToArray());
@@ -782,7 +808,7 @@ public static class AccountApi
             ? days > 0 && days <= Invitations.MaxExpiry.TotalDays ? TimeSpan.FromDays(days) : throw ApiErrors.BadRequest($"An invitation is valid for 1 to {Invitations.MaxExpiry.TotalDays} days.")
             : (TimeSpan?)null;
         // An admin invitation brings the password, which opens the window; any other needs the window open.
-        if (body.Role == Roles.Admin) await RequirePasswordAsync(http, caller, body.Password, "Inviting an admin needs your password.", users, sessions, limits, ct);
+        if (body.Role == Roles.Admin) await RequirePasswordAsync(http, caller, new(body.Password, body.Code), "Inviting an admin needs your password.", users, sessions, limits, ct);
         else Security.RequirePasswordWindow(caller);
         var (code, info) = await invitations.CreateAsync(caller.User!, body.Role, body.Note, expiry, ct);
         var link = Invitations.Link(options.Value.PublicUrl, code);
@@ -793,14 +819,15 @@ public static class AccountApi
     /// Making an admin, by invitation or by role, needs the acting admin's password, checked and limited as a password
     /// change checks it: a stolen admin session alone must not make an admin account that outlives it. Both ways,
     /// since an invitation for a user and a promotion would otherwise make one too. A user invitation needs none: the
-    /// account it makes opens nothing but its own vaults. The right password opens the session's normal window.
+    /// account it makes opens nothing but its own vaults. The right password, or with a second factor on a current code
+    /// (ADR 0136), opens the session's normal window.
     /// </summary>
-    private static async Task RequirePasswordAsync(
-        HttpContext http, RequestCaller caller, string? password, string missing, UserCatalog users, Sessions sessions, AccountLimits limits, CancellationToken ct)
+    internal static async Task RequirePasswordAsync(
+        HttpContext http, RequestCaller caller, StepUp proof, string missing, UserCatalog users, Sessions sessions, AccountLimits limits, CancellationToken ct)
     {
-        if (string.IsNullOrEmpty(password)) throw ApiErrors.BadRequest(missing);
+        if (proof.IsEmpty) throw ApiErrors.BadRequest(missing);
         if (limits.PasswordCheck(caller.User!.Username) is { } retryAfter) throw ApiErrors.TooManyPasswordChecks(retryAfter);
-        if (!await users.CheckPasswordAsync(caller.User!.Id, caller.UserKey!, password, ct)) throw new WrongPasswordException("Your password is wrong.");
+        if (!await users.CheckStepUpAsync(caller.User!.Id, caller.UserKey!, proof, ct)) throw new WrongPasswordException(proof.Wrong("Your password is wrong."));
         await PasswordGivenAsync(http, sessions, ct);
     }
 
@@ -928,11 +955,9 @@ public static class AccountApi
         var user = caller.User!;
         if (!body.AskPasswordForDownloads && await users.AsksPasswordForDownloadsAsync(user.Id, ct))
         {
-            if (string.IsNullOrEmpty(body.Password)) throw ApiErrors.BadRequest("Turning off the password for downloads of several files needs your password.");
             // The same limit as the export's ticket: both are a password check behind a session.
-            if (limits.PasswordCheck(user.Username) is { } retryAfter) throw ApiErrors.TooManyPasswordChecks(retryAfter);
-            if (!await users.CheckPasswordAsync(user.Id, caller.UserKey!, body.Password, ct)) throw new WrongPasswordException("The password is wrong.");
-            await PasswordGivenAsync(http, sessions, ct);
+            await RequirePasswordAsync(
+                http, caller, new(body.Password, body.Code), "Turning off the password for downloads of several files needs your password.", users, sessions, limits, ct);
             Log(logs).LogInformation("User {UserId} turned off the password for downloads of several files", user.Id);
         }
 
@@ -961,4 +986,4 @@ public sealed record PreferencesView(bool AskPasswordForDownloads);
 
 /// <summary>A change of the preferences. Turning <c>askPasswordForDownloads</c> off needs <c>password</c>: it is a
 /// protection a stolen session alone must not be able to drop.</summary>
-public sealed record PreferencesRequest(bool AskPasswordForDownloads, string? Password = null);
+public sealed record PreferencesRequest(bool AskPasswordForDownloads, string? Password = null, string? Code = null);

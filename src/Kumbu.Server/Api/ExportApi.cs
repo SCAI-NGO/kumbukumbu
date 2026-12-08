@@ -14,7 +14,7 @@ using Microsoft.Net.Http.Headers;
 
 namespace Kumbu.Server.Api;
 
-public sealed record ExportTicketRequest(string Password);
+public sealed record ExportTicketRequest(string? Password = null, string? Code = null);
 
 /// <summary><c>ticket</c> goes into the export's URL as <c>?ticket=</c>, once, before <c>expiresAt</c>.</summary>
 public sealed record ExportTicketView(string Ticket, DateTime ExpiresAt);
@@ -128,7 +128,8 @@ public static class ExportApi
     {
         var user = caller.User!;
         if (limits.PasswordCheck(user.Username) is { } retryAfter) throw ApiErrors.TooManyPasswordChecks(retryAfter);
-        if (!await users.CheckPasswordAsync(user.Id, caller.UserKey!, body.Password ?? "", ct)) throw new WrongPasswordException("The password is wrong.");
+        var proof = new StepUp(body.Password, body.Code);
+        if (!await users.CheckStepUpAsync(user.Id, caller.UserKey!, proof, ct)) throw new WrongPasswordException(proof.Wrong());
         await AccountApi.PasswordGivenAsync(http, sessions, ct);
         var (ticket, expiresAt) = tickets.Issue(user.Id);
         return TypedResults.Ok(new ExportTicketView(ticket, expiresAt));

@@ -21,6 +21,9 @@ public sealed class UserCatalog(
     /// <summary>The users' keypairs; internal for the tests' hooks.</summary>
     internal Sharing.MemberKeys MemberKeys { get; } = new(db);
 
+    /// <summary>The users' second factors (ADR 0135).</summary>
+    public TwoFactor TwoFactor { get; } = new(db, time);
+
     private const string KeyIdLabel = "kumbu/v1/user-key-id";
     private const string RecoveryKekLabel = "kumbu/v1/user-recovery-kek";
     private const int MaxUsernameLength = 64;
@@ -98,9 +101,12 @@ public sealed class UserCatalog(
 
     /// <summary>
     /// The user and their user key if the password is right and the user active; else null after the same work.
-    /// <c>CredentialReadAt</c> is taken before the password slot is read, for <see cref="Sessions.StartAsync"/>.
+    /// <c>CredentialReadAt</c> is taken before the password slot is read, for <see cref="Sessions.StartAsync"/>. With a
+    /// second factor on, once the password is right, <paramref name="code"/> must be a current code or a recovery code:
+    /// <see cref="TwoFactorRequiredException"/> without one, <see cref="TwoFactorWrongException"/> for a wrong one, and
+    /// nothing (not the time of the visit) is written before it passes.
     /// </summary>
-    public async Task<(User User, byte[] UserKey, DateTime CredentialReadAt)?> TrySignInAsync(string username, string password, CancellationToken ct)
+    public async Task<(User User, byte[] UserKey, DateTime CredentialReadAt)?> TrySignInAsync(string username, string password, CancellationToken ct, string? code = null)
     {
         await EnsureReadyAsync(ct);
         var readAt = Now;
@@ -115,6 +121,7 @@ public sealed class UserCatalog(
         }
 
         if (await OpenPasswordSlotAsync(slot, password, ct) is not { } userKey || !user.Active) return null;
+        await RequireSecondFactorAsync(user, userKey, code, ct);
 
         var now = Now;
         user.PreviousSignInAt = user.LastSignInAt;
@@ -129,8 +136,8 @@ public sealed class UserCatalog(
     }
 
     /// <summary>As <see cref="RecoverWithKeyAsync"/>, for callers that need only the new recovery key.</summary>
-    public async Task<string?> RecoverAsync(string username, string recoveryKey, string newPassword, CancellationToken ct) =>
-        (await RecoverWithKeyAsync(username, recoveryKey, newPassword, ct))?.RecoveryKey;
+    public async Task<string?> RecoverAsync(string username, string recoveryKey, string newPassword, CancellationToken ct, string? code = null) =>
+        (await RecoverWithKeyAsync(username, recoveryKey, newPassword, ct, code))?.RecoveryKey;
 
     /// <summary>
     /// Forgot password: with the recovery key, sets a new password, ends every session of the user, revokes every
@@ -139,9 +146,12 @@ public sealed class UserCatalog(
     /// and replaces the recovery key, so the used one opens nothing any more. Returns the new recovery key, formatted
     /// for humans, the user and the new user key; null if the user or key is unknown or wrong;
     /// <see cref="ArgumentException"/> if the new password is refused; <see cref="RecoveryConflictException"/> if
-    /// something kept changing under the rotation, in which case the recovery key still works.
+    /// something kept changing under the rotation, in which case the recovery key still works. With a second factor on,
+    /// <paramref name="code"/> is asked as at sign-in (<see cref="TrySignInAsync"/>), before anything is written: the
+    /// recovery key alone doesn't get past it.
     /// </summary>
-    public async Task<(string RecoveryKey, User User, byte[] UserKey)?> RecoverWithKeyAsync(string username, string recoveryKey, string newPassword, CancellationToken ct)
+    public async Task<(string RecoveryKey, User User, byte[] UserKey)?> RecoverWithKeyAsync(
+        string username, string recoveryKey, string newPassword, CancellationToken ct, string? code = null)
     {
         if (PasswordPolicy.Check(newPassword) is { } reason) throw new ArgumentException(reason, nameof(newPassword));
         await EnsureReadyAsync(ct);
@@ -153,6 +163,7 @@ public sealed class UserCatalog(
         var slot = await FindSlotAsync(id, UserSlotDocument.Recovery, ct);
         var opened = TryOpenRecoverySlot(key, id, slot ?? DummyRecoverySlot);
         if (user is not { Active: true } || slot is null || opened is not { } userKey) return null;
+        await RequireSecondFactorAsync(user, userKey, code, ct);
 
         // The new recovery slot replaces exactly the one just opened, together with the new password: of two
         // recoveries racing with the same key only one gets through, and nobody is shown a key that doesn't work.
@@ -217,6 +228,24 @@ public sealed class UserCatalog(
         return await FindSlotAsync(userId, UserSlotDocument.Password, ct) is { Salt: not null } slot
             && await OpenPasswordSlotAsync(slot, password, ct) is { } opened
             && CryptographicOperations.FixedTimeEquals(opened, userKey);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="proof"/> confirms a sensitive action (ADR 0136): with <c>Code</c>, a current code of the
+    /// user's second factor (never a recovery code; false if none is on), else the password, as
+    /// <see cref="CheckPasswordAsync"/>. <see cref="TwoFactorThrottledException"/> while too many wrong codes hold it off.
+    /// </summary>
+    internal async Task<bool> CheckStepUpAsync(string userId, byte[] userKey, StepUp proof, CancellationToken ct) =>
+        proof.UsesCode
+            ? await TwoFactor.CheckAsync(userId, userKey, proof.Code!, recoveryCode: false, ct)
+            : await CheckPasswordAsync(userId, userKey, proof.Password ?? "", ct);
+
+    /// <summary>The second round of a sign-in or recovery whose first credential was right: nothing if no second factor is on.</summary>
+    private async Task RequireSecondFactorAsync(UserDocument user, byte[] userKey, string? code, CancellationToken ct)
+    {
+        if (user.TwoFactor is null) return;
+        if (string.IsNullOrWhiteSpace(code)) throw new TwoFactorRequiredException();
+        if (!await TwoFactor.CheckAsync(user.Id, userKey, code, recoveryCode: true, ct)) throw new TwoFactorWrongException();
     }
 
     /// <summary>When the user's password was set and their recovery key made: the dates of their slots, never what is in
