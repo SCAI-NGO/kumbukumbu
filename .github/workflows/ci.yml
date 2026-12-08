@@ -1,9 +1,26 @@
 name: CI
 
+# A change only to the site, the docs, the Obsidian vault or the top-level Markdown files runs nothing: none of it is
+# built or tested here (the site has its own workflow, pages.yml). A glob's "*" stops at "/", so "*.md" is only the
+# top level; Markdown the server ships, such as its privacy statement, still runs everything.
 on:
   push:
     branches: [master]
+    paths-ignore:
+      - site/**
+      - docs/**
+      - obsidian/**
+      - "*.md"
+      - .github/workflows/pages.yml
   pull_request:
+    paths-ignore:
+      - site/**
+      - docs/**
+      - obsidian/**
+      - "*.md"
+      - .github/workflows/pages.yml
+  # By hand, everything runs, the end-to-end suite included.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -203,10 +220,42 @@ jobs:
         if: failure()
         run: cat server.log
 
+  # The end-to-end suite runs after the merge, not on pull requests, and only when the UI changed: the web app, the
+  # packages it is built from, or this workflow. A break it finds is fixed on master; the time saved on every other
+  # change is worth more (Chris, 2026-12-08). Run the workflow by hand to have it on any commit.
+  ui-changed:
+    name: UI changed?
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ui: ${{ steps.paths.outputs.ui }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # By hand, or when the push's previous commit is unknown (a force push), everything counts as changed.
+          if [ "$EVENT" != push ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "ui=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --name-only "$BEFORE" HEAD | grep -qE '^(web/|packages/|\.github/workflows/ci\.yml$)'; then
+            echo "ui=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ui=false" >> "$GITHUB_OUTPUT"
+          fi
+
   # The end-to-end suite's images, built once from this checkout and handed to each shard below (E2E_PREBUILT=1), so
   # no shard builds them again. Version 0.0.0-dev, as the suite's setup asks of a checkout's build.
   e2e-images:
     name: E2E images
+    needs: ui-changed
+    if: needs.ui-changed.outputs.ui == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
