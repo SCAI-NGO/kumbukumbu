@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Messages } from "../../types";
+import type en from "../en/capture";
+
+export default {
+  title: "Imeshirikiwa kwa Kumbu²",
+  goesTo: "Vitu vilivyoshirikiwa vinaenda kwenye",
+  save: "Hifadhi kwenye {{vault}}",
+  retry: "Jaribu tena",
+  discard: "Tupa",
+  saved: "Imehifadhiwa kwenye {{vault}} › {{name}}",
+  open: "Fungua",
+  nothing: "Hakuna kinachosubiri kuhifadhiwa. Shiriki maandishi, kiungo au faili kwa Kumbu² kutoka programu nyingine: kwenye Android, na kwenye Chrome au Edge kwenye kompyuta, baada ya kusakinisha Kumbu² kama programu.",
+  noVault: "Hakuna ghala unaloruhusiwa kuandika ndani yake ili kuhifadhi hiki.",
+} satisfies Messages<typeof en>;
