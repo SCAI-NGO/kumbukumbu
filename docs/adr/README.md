@@ -150,5 +150,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0140](0140-a-chart-zooms-to-a-window-on-this-device.md) | A chart zooms to a window, kept on this device | Accepted |
 | [0141](0141-colab-form-parameters-are-controls-in-the-block-bar.md) | Colab's form parameters are controls in a python block's bar | Accepted |
 | [0142](0142-word-export-reads-the-printed-note-in-the-browser.md) | Word export reads the printed note in the browser | Accepted |
+| [0146](0146-the-phones-write-bar-opens-its-tools-in-groups.md) | The phone's Write mode bar opens its tools in groups | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

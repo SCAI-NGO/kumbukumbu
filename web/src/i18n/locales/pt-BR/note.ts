@@ -231,10 +231,7 @@ export default {
     yesterday: "Ontem, {{date}}",
   },
   markdownToolbar: {
-    wikiLink: "Wikilink",
-    heading: "Título",
-    task: "Tarefa",
-    listItem: "Item de lista",
+    format: "Formatação",
   },
   mentions: {
     title: "Menções sem link",

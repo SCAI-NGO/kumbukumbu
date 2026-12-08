@@ -226,10 +226,7 @@ export default {
     yesterday: "昨天，{{date}}",
   },
   markdownToolbar: {
-    wikiLink: "Wiki 連結",
-    heading: "標題",
-    task: "待辦事項",
-    listItem: "清單項目",
+    format: "格式",
   },
   mentions: {
     title: "未連結的提及",
