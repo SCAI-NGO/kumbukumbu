@@ -229,10 +229,7 @@ export default {
     yesterday: "Gestern, {{date}}",
   },
   markdownToolbar: {
-    wikiLink: "Wiki-Link",
-    heading: "Überschrift",
-    task: "Aufgabe",
-    listItem: "Listenpunkt",
+    format: "Formatierung",
   },
   mentions: {
     title: "Nicht verlinkte Erwähnungen",

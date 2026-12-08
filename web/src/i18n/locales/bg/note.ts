@@ -226,10 +226,7 @@ export default {
     yesterday: "Вчера, {{date}}",
   },
   markdownToolbar: {
-    wikiLink: "Уики връзка",
-    heading: "Заглавие",
-    task: "Задача",
-    listItem: "Елемент от списък",
+    format: "Форматиране",
   },
   mentions: {
     title: "Несвързани споменавания",
