@@ -95,6 +95,10 @@ public sealed class ReaderApiTests(KumbuAppFactory app)
         public Task<HttpResponseMessage> PostAsync(string code, string? origin = RestClient.Origin) =>
             SendAsync(HttpMethod.Post, "/api/s", JsonSerializer.Serialize(new { code }), origin);
 
+        /// <summary>The code with the reader password a publication may ask for (ADR 0128).</summary>
+        public Task<HttpResponseMessage> PostWithPasswordAsync(string code, string password) =>
+            SendAsync(HttpMethod.Post, "/api/s", JsonSerializer.Serialize(new { code, password }), RestClient.Origin);
+
         public Task<HttpResponseMessage> GetAsync(string path = "/api/s") => SendAsync(HttpMethod.Get, path, null, null);
 
         /// <summary>File <paramref name="index"/> with <paramref name="copy"/>, by default <see cref="Copy"/>.</summary>

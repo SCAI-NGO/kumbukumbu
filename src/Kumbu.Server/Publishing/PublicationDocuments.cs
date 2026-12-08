@@ -35,6 +35,11 @@ public sealed class PublicationDocument
     /// <summary><see cref="PublicationKinds.Skill"/> for a skill shared by link; absent for a note.</summary>
     [BsonElement("kind"), BsonIgnoreIfNull]
     public string? Kind { get; set; }
+
+    /// <summary>When the link stops opening the copy (ADR 0128); absent: never. In the clear, as the reader endpoint looks
+    /// for the copy by it before anything opens; it tells nothing but a time.</summary>
+    [BsonElement("expires"), BsonIgnoreIfNull]
+    public DateTime? ExpiresAt { get; set; }
 }
 
 /// <summary>A file of a published copy (collection <c>publication_files</c>), sealed under the publication key and

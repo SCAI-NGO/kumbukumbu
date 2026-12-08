@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A code editor on CodeMirror 6 (python preview spec §3.2): the text, its language's highlighting and indentation, in
 // the app's colours. It knows nothing of notes or of running code, so other languages and editors can move into it.
+import { autocompletion, completionKeymap, type CompletionSource } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab, toggleTabFocusMode } from "@codemirror/commands";
-import { pythonLanguage } from "@codemirror/lang-python";
+import { localCompletionSource, pythonLanguage } from "@codemirror/lang-python";
 import { bracketMatching, indentOnInput, syntaxHighlighting } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
@@ -11,6 +12,8 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 const languages = { python: pythonLanguage };
+// What the language's own code can complete: the names the code itself defines.
+const ownNames = { python: localCompletionSource };
 
 // The keys of the window around the editor: Esc is its Cancel and Ctrl/⌘+Enter its Done, so CodeMirror leaves them.
 const windowKeys = new Set(["Escape", "Mod-Enter"]);
@@ -29,8 +32,9 @@ const theme = EditorView.theme({
 
 /**
  * Tab indents, and Ctrl+M (`toggleTabFocusMode`) makes it move the focus instead, which the label says, so the keyboard
- * never gets stuck; Shift+Enter is `onRun`. `value` is followed when it changes from outside; `label` and `language`
- * are read when the editor is made.
+ * never gets stuck; Shift+Enter is `onRun`. `value` is followed when it changes from outside; `label`, `language` and
+ * `complete` are read when the editor is made. `complete` completes as you type (Ctrl+Space asks), together with the
+ * names the code defines; Esc closes the list before it cancels the window.
  */
 export default function CodeEditor({
   value,
@@ -38,6 +42,7 @@ export default function CodeEditor({
   language,
   label,
   onRun,
+  complete,
   autoFocus = false,
 }: {
   value: string;
@@ -45,6 +50,7 @@ export default function CodeEditor({
   language: keyof typeof languages;
   label: string;
   onRun?(): void;
+  complete?: CompletionSource;
   autoFocus?: boolean;
 }) {
   const { t } = useTranslation();
@@ -65,7 +71,9 @@ export default function CodeEditor({
           bracketMatching(),
           languages[language],
           syntaxHighlighting(classHighlighter),
+          complete ? autocompletion({ override: [complete, ownNames[language]] }) : [],
           keymap.of([
+            ...(complete ? completionKeymap : []),
             { key: "Shift-Enter", run: () => (handlers.current.onRun ? (handlers.current.onRun(), true) : false) },
             { key: "Ctrl-m", run: toggleTabFocusMode },
             indentWithTab,

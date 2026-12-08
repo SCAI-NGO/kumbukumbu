@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { ArrowLeftRight, BotMessageSquare, Columns2, FastForward, FolderInput, Glasses, LoaderCircle, Trash2, Volume2, X } from "lucide-react";
+import { ArrowLeftRight, BotMessageSquare, Columns2, FastForward, FolderInput, Glasses, LoaderCircle, Trash2, Variable, Volume2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { HandoffState } from "../handoff/store";
@@ -18,7 +18,9 @@ const buttonClass =
  * Rename and Delete stay, dimmed, with the reason as their title; with `renameNeedsConnection` (offline, where the copy
  * can trash but not move) Rename alone. `query`: a query note's indicator (queries spec G1), first in the row.
  * `runAll`: Run all Python blocks, while the note shows blocks that can run (Python read mode spec §4), first of the
- * note's actions; dimmed while it goes. `readAloud`: Read aloud, where voice is offered, in Read mode (voice spec,
+ * note's actions; dimmed while it goes. `variables`: the note's Python variables panel, beside it (Python session tools
+ * spec §4), pressed while open.
+ * `readAloud`: Read aloud, where voice is offered, in Read mode (voice spec,
  * decision 8); while it reads, the same button stops it.
  * `handoff`: Hand to agent (ADR 0100), where the note may be changed, in the accent
  * colour while the note waits for the agent or the agent is done with it.
@@ -36,6 +38,7 @@ export default function NoteBar({
   renameNeedsConnection = false,
   query = null,
   runAll = null,
+  variables = null,
   readAloud = null,
   handoff = null,
 }: {
@@ -51,6 +54,7 @@ export default function NoteBar({
   renameNeedsConnection?: boolean;
   query?: ReactNode;
   runAll?: { going: boolean; run(): void } | null;
+  variables?: { open: boolean; toggle(): void } | null;
   readAloud?: { reading: boolean; toggle(): void } | null;
   handoff?: { state: HandoffState; open(): void } | null;
 }) {
@@ -87,6 +91,18 @@ export default function NoteBar({
           className={buttonClass}
         >
           {runAll.going ? <LoaderCircle size={19} strokeWidth={1.8} aria-hidden className="animate-spin" /> : <FastForward size={19} strokeWidth={1.8} aria-hidden />}
+        </button>
+      )}
+      {variables && (
+        <button
+          type="button"
+          aria-label={t("python.variables.label")}
+          title={t("python.variables.label")}
+          aria-pressed={variables.open}
+          onClick={variables.toggle}
+          className={`${buttonClass} ${variables.open ? "text-accent-text" : ""}`}
+        >
+          <Variable size={19} strokeWidth={1.8} aria-hidden />
         </button>
       )}
       {handoff && (

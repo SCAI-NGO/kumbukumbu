@@ -11,8 +11,9 @@ using MongoDB.Driver;
 
 namespace Kumbu.Server.Publishing;
 
-/// <summary><c>code</c> as the reader typed or pasted it (case, spaces and hyphens don't matter).</summary>
-public sealed record ReaderCodeRequest(string Code);
+/// <summary><c>code</c> as the reader typed or pasted it (case, spaces and hyphens don't matter); <c>password</c>, the
+/// reader password, for a link that asks for one (ADR 0128).</summary>
+public sealed record ReaderCodeRequest(string Code, string? Password = null);
 
 /// <summary>The published copy: its title, its filtered Markdown, when the snapshot was taken, its files, each read
 /// through <c>GET /api/s/files/{index}</c>, and its copy id, which the page sends with each (<see cref="ReaderApi.CopyHeader"/>).</summary>
@@ -60,48 +61,74 @@ public static class ReaderApi
     public const string CopyHeader = "X-Kumbu-Copy";
     public const string NotFoundSentence = "This link doesn't open a published note: the code is wrong, or the note is no longer published.";
     public const string OffSentence = "Published notes can't be read on this server.";
+    public const string PasswordNeededSentence = "This link asks for a password.";
+    public const string PasswordWrongSentence = "The password is wrong.";
 
     /// <summary>The <see cref="ApiError.Type"/> of the server's switch: a fact about the server, not about the link.</summary>
     public const string OffType = "publishing-off";
+
+    /// <summary>The 403 of a link that asks for its reader password (ADR 0128): none was given, or the cookie's proof is
+    /// of a password changed since.</summary>
+    public const string PasswordNeededType = "reader-password-needed";
+
+    /// <summary>The 403 of a wrong reader password.</summary>
+    public const string PasswordWrongType = "reader-password-wrong";
 
     public static void MapReaderApi(this IEndpointRouteBuilder app)
     {
         var api = app.MapGroup(CookiePath).AddEndpointFilter(ApiErrors.Filter).AllowAnonymous();
         // A code and a little JSON around it: a larger body is refused before it is bound.
         api.MapPost("", ReadWithCodeAsync).WithMetadata(new RequestSizeLimitAttribute(1024)).Errors(400, 403, 404, 413, 429);
-        api.MapGet("", ReadAgainAsync).Errors(404, 429);
+        api.MapGet("", ReadAgainAsync).Errors(403, 404, 429);
         // Only images are published (decision 1); a file opened in a tab of its own runs nothing.
         api.MapGet("/files/{index}", FileAsync)
             .Produces(StatusCodes.Status200OK, typeof(byte[]), ImageTypes[0], ImageTypes[1..])
             .WithMetadata(FileContentMetadata.Instance)
-            .Errors(404, 429);
+            .Errors(403, 404, 429);
         api.MapPost("/ai-links", MakeAiLinkAsync).WithMetadata(new RequestSizeLimitAttribute(1024)).Errors(403, 404, 413, 429);
     }
 
     private static readonly string[] ImageTypes = [.. AttachmentFormat.All.Where(f => f.Kind == AttachmentKind.Image).Select(f => f.MediaType).Distinct()];
 
+    /// <summary>The code, and the reader password where the link asks for one; the cookie then carries the code and a
+    /// proof of the password (<see cref="ReaderPasswords.Proof"/>), never the password.</summary>
     private static async Task<Ok<ReaderView>> ReadWithCodeAsync(
-        ReaderCodeRequest body, HttpContext http, PublicationStore store, UserCatalog users, AccountLimits limits, IOptions<KumbuOptions> options, ILoggerFactory logs, CancellationToken ct)
+        ReaderCodeRequest body, HttpContext http, PublicationStore store, UserCatalog users, AccountLimits limits, Argon2Kdf kdf, IOptions<KumbuOptions> options,
+        ILoggerFactory logs, CancellationToken ct)
     {
-        var (code, opened) = await OpenAsync(body.Code, limits.ReaderRead, http, store, users, limits, options, logs, ct);
-        http.Response.Cookies.Append(Cookie, code, CookieOptions());
+        var (code, opened, proof) = await OpenAsync(new Typed(body.Code, body.Password, null), limits.ReaderRead, http, store, users, limits, kdf, options, logs, ct);
+        http.Response.Cookies.Append(Cookie, proof is null ? code : $"{code}{ProofSeparator}{proof}", CookieOptions());
         return TypedResults.Ok(View(code, opened.Copy));
     }
 
     private static async Task<Ok<ReaderView>> ReadAgainAsync(
-        HttpContext http, PublicationStore store, UserCatalog users, AccountLimits limits, IOptions<KumbuOptions> options, ILoggerFactory logs, CancellationToken ct)
+        HttpContext http, PublicationStore store, UserCatalog users, AccountLimits limits, Argon2Kdf kdf, IOptions<KumbuOptions> options, ILoggerFactory logs,
+        CancellationToken ct)
     {
-        var (code, opened) = await OpenAsync(http.Request.Cookies[Cookie], limits.ReaderRead, http, store, users, limits, options, logs, ct);
+        var (code, opened, _) = await OpenAsync(FromCookie(http), limits.ReaderRead, http, store, users, limits, kdf, options, logs, ct);
         return TypedResults.Ok(View(code, opened.Copy));
+    }
+
+    /// <summary>Parts the code and the proof in the cookie; the code's alphabet has no dot.</summary>
+    private const char ProofSeparator = '.';
+
+    /// <summary>What the reader sent: a code as typed or from the cookie, a password, a proof of one.</summary>
+    private sealed record Typed(string? Code, string? Password, string? Proof);
+
+    private static Typed? FromCookie(HttpContext http)
+    {
+        if (http.Request.Cookies[Cookie] is not { } value) return null;
+        var dot = value.IndexOf(ProofSeparator);
+        return dot < 0 ? new Typed(value, null, null) : new Typed(value[..dot], null, value[(dot + 1)..]);
     }
 
     /// <summary>A file of the reader cookie's copy, if <see cref="CopyHeader"/> names that copy: one cookie serves every
     /// tab of a browser, and the copy read last set it.</summary>
     private static async Task<FileContentHttpResult> FileAsync(
         string index, [FromHeader(Name = CopyHeader)] string? copy, HttpContext http, PublicationStore store, UserCatalog users, AccountLimits limits,
-        IOptions<KumbuOptions> options, ILoggerFactory logs, CancellationToken ct)
+        Argon2Kdf kdf, IOptions<KumbuOptions> options, ILoggerFactory logs, CancellationToken ct)
     {
-        var (code, opened) = await OpenAsync(http.Request.Cookies[Cookie], limits.ReaderFileRead, http, store, users, limits, options, logs, ct);
+        var (code, opened, _) = await OpenAsync(FromCookie(http), limits.ReaderFileRead, http, store, users, limits, kdf, options, logs, ct);
         // Another copy's id or a bad index with a live cookie is no guess: the same answer, but the cookie stays and
         // nothing is counted.
         if (!string.Equals(copy, ShareCode.CopyId(code), StringComparison.Ordinal)
@@ -118,9 +145,9 @@ public static class ReaderApi
     /// as for a file; a read of the copy towards the limits. Each request makes a new one.</summary>
     private static async Task<Ok<AiLinkView>> MakeAiLinkAsync(
         [FromHeader(Name = CopyHeader)] string? copy, HttpContext http, PublicationStore store, UserCatalog users, AccountLimits limits,
-        IOptions<KumbuOptions> options, ILoggerFactory logs, CancellationToken ct)
+        Argon2Kdf kdf, IOptions<KumbuOptions> options, ILoggerFactory logs, CancellationToken ct)
     {
-        var (code, opened) = await OpenAsync(http.Request.Cookies[Cookie], limits.ReaderRead, http, store, users, limits, options, logs, ct);
+        var (code, opened, _) = await OpenAsync(FromCookie(http), limits.ReaderRead, http, store, users, limits, kdf, options, logs, ct);
         // As for a file: another copy's id is no guess, the cookie stays. A copy withdrawn since it opened makes none.
         if (!string.Equals(copy, ShareCode.CopyId(code), StringComparison.Ordinal) || await store.CreateAiLinkAsync(opened, ct) is not { } made)
         {
@@ -135,12 +162,15 @@ public static class ReaderApi
     /// each per address, network and server), then the wrong codes per network and server-wide; then the switch.
     /// No cookie at all is no guess and opens nothing: it takes no allowance, so that it can't use up the server's,
     /// and answers alike all the same. The copy opens only if its owner's account is active (spec §3.7): deactivation
-    /// hides it.
+    /// hides it. A link with a reader password (ADR 0128) opens with the cookie's proof of it, or with the password,
+    /// tried at most <see cref="AccountLimits.ReaderPasswordsPerPublication"/> times a minute per publication; a wrong
+    /// one counts as a wrong code.
     /// </summary>
-    private static async Task<(string Code, OpenedPublication Opened)> OpenAsync(
-        string? typed, Func<HttpContext, TimeSpan?> allowance, HttpContext http, PublicationStore store, UserCatalog users, AccountLimits limits,
-        IOptions<KumbuOptions> options, ILoggerFactory logs, CancellationToken ct)
+    private static async Task<(string Code, OpenedPublication Opened, string? Proof)> OpenAsync(
+        Typed? sent, Func<HttpContext, TimeSpan?> allowance, HttpContext http, PublicationStore store, UserCatalog users, AccountLimits limits,
+        Argon2Kdf kdf, IOptions<KumbuOptions> options, ILoggerFactory logs, CancellationToken ct)
     {
+        var typed = sent?.Code;
         if (typed is not null)
         {
             if (allowance(http) is { } retryAfter) throw ApiErrors.TooMany(retryAfter);
@@ -154,7 +184,19 @@ public static class ReaderApi
             if (ShareCode.Parse(typed) is { } code && await store.OpenPublicationAsync(code, ct) is { } opened
                 && await users.Users.Find(u => u.Id == opened.Owner).Project(u => u.Active).FirstOrDefaultAsync(ct))
             {
-                return (code, opened);
+                if (opened.Lock is not { } readerLock) return (code, opened, null);
+                if (ReaderPasswords.Proves(readerLock, code, sent!.Proof)) return (code, opened, sent.Proof);
+                if (sent.Password is not { } password)
+                {
+                    http.Response.Cookies.Delete(Cookie, CookieOptions());
+                    throw new ApiException(StatusCodes.Status403Forbidden, PasswordNeededSentence, type: PasswordNeededType);
+                }
+
+                if (limits.ReaderPassword(Convert.ToHexStringLower(opened.Lookup)) is { } wait) throw ApiErrors.TooMany(wait);
+                if (await ReaderPasswords.OpensAsync(kdf, readerLock, password, ct)) return (code, opened, ReaderPasswords.Proof(readerLock, code));
+                Failed(http, limits, logs);
+                http.Response.Cookies.Delete(Cookie, CookieOptions());
+                throw new ApiException(StatusCodes.Status403Forbidden, PasswordWrongSentence, type: PasswordWrongType);
             }
 
             Failed(http, limits, logs);

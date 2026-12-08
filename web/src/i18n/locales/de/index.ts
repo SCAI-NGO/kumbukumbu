@@ -10,6 +10,7 @@ import blame from "./blame";
 import blocks from "./blocks";
 import board from "./board";
 import calendar from "./calendar";
+import capture from "./capture";
 import callouts from "./callouts";
 import commands from "./commands";
 import components from "./components";
@@ -54,4 +55,4 @@ import vaults from "./vaults";
 import voice from "./voice";
 import windows from "./windows";
 
-export default { common, app, appearance, activity, api, attachments, blame, blocks, board, calendar, callouts, commands, components, console, data, discreet, editor, emoji, fetches, find, flags, graph, handoff, history, jupyter, legal, hooks, me, note, offline, palette, present, published, python, queries, reader, recent, routes, settings, admin, search, shell, shortcuts, skillpage, skills, state, tags, theme, update, upload, vaults, voice, windows } satisfies Messages;
+export default { common, app, appearance, activity, api, attachments, blame, blocks, board, calendar, capture, callouts, commands, components, console, data, discreet, editor, emoji, fetches, find, flags, graph, handoff, history, jupyter, legal, hooks, me, note, offline, palette, present, published, python, queries, reader, recent, routes, settings, admin, search, shell, shortcuts, skillpage, skills, state, tags, theme, update, upload, vaults, voice, windows } satisfies Messages;

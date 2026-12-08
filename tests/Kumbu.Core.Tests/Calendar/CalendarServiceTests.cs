@@ -527,6 +527,19 @@ public class CalendarServiceTests
     }
 
     [Fact]
+    public async Task Today_and_this_week_make_a_new_note_from_the_text_given_and_leave_one_found_as_it_is()
+    {
+        var store = new InMemoryNoteStore(("/Work/Diary/2026-12-16.md", "Mine\n"));
+        var service = Service(store);
+
+        Assert.Equal("/Work/Diary/2026-12-16.md", (await service.TodayAsync("Work", "From the template\n", Ct)).Version?.Path);
+        Assert.Equal("Mine\n", await Content(store, "/Work/Diary/2026-12-16.md"));
+
+        Ok(await service.ThisWeekAsync("Work", "# Week\n\n- [ ] Plan\n", Ct));
+        Assert.Equal("# Week\n\n- [ ] Plan\n", await Content(store, "/Work/Calendar/2026-W51.md"));
+    }
+
+    [Fact]
     public async Task Today_with_several_day_notes_takes_the_last_changed()
     {
         var store = new InMemoryNoteStore();

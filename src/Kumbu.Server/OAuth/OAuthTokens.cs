@@ -20,7 +20,8 @@ public static class OAuthTokenKinds
 }
 
 /// <summary>What the token endpoint passes on for <c>grant_type=authorization_code</c>; <c>Resource</c> is optional.</summary>
-public sealed record CodeExchange(string Code, string ClientId, string RedirectUri, string CodeVerifier, string? Resource)
+/// <param name="Authenticated">The request carried a client assertion that was verified for <paramref name="ClientId"/>.</param>
+public sealed record CodeExchange(string Code, string ClientId, string RedirectUri, string CodeVerifier, string? Resource, bool Authenticated = false)
 {
     public override string ToString() => $"CodeExchange {{ ClientId = {ClientId}, RedirectUri = {RedirectUri}, Resource = {Resource} }}";
 }
@@ -168,6 +169,7 @@ public sealed class OAuthTokens(
             RedirectUri = request.RedirectUri,
             CodeChallenge = request.CodeChallenge,
             ReadOnly = request.ReadOnly,
+            KeyBound = client.JwksUri is not null ? true : null,
             CreatedAt = now,
             ExpiresAt = expiresAt,
             PurgeAt = expiresAt + CodeRetention,
@@ -262,6 +264,8 @@ public sealed class OAuthTokens(
         // which would wait for a transaction that has written. Used only if the transaction finds the same record.
         var found = await Docs.Find(d => d.Lookup == lookup).FirstOrDefaultAsync(ct);
         if (found is null || found.Kind != OAuthTokenKinds.Code) return Refused("token", null, null, "invalid_grant", InvalidCode);
+        // Before the transaction, which spends the code: a request without the client's assertion is no attempt of the client's.
+        if (found.KeyBound == true && !exchange.Authenticated) return TokenResult.Failure("invalid_client", AssertionNeeded);
         var keys = found.UsedAt is null && found.RevokedAt is null ? await catalog.OpenConnectionSlotsAsync(found.ConnectionId, found.Id, exchange.Code, ct) : [];
         var fetchPrivate = FetchPrivateOf(found.Id, exchange.Code, found.FetchPrivate);
 
@@ -385,10 +389,14 @@ public sealed class OAuthTokens(
     /// has a live family again and the token was spent more than the grace period ago: an old family's token turning
     /// up beside a new one is a reuse too. A token of another client is refused and changes nothing.
     /// </summary>
-    public Task<TokenResult> RefreshAsync(string refreshToken, string clientId, string? resource, CancellationToken ct) =>
-        RefreshAsync(refreshToken, clientId, resource, retry: true, ct);
+    /// <param name="authenticated">The request carried a client assertion that was verified for <paramref name="clientId"/>.</param>
+    public Task<TokenResult> RefreshAsync(string refreshToken, string clientId, string? resource, CancellationToken ct, bool authenticated = false) =>
+        RefreshAsync(refreshToken, clientId, resource, retry: true, ct, authenticated);
 
-    private async Task<TokenResult> RefreshAsync(string refreshToken, string clientId, string? resource, bool retry, CancellationToken ct)
+    /// <summary>The answer to a key-bound code or refresh token presented without a verified client assertion.</summary>
+    internal const string AssertionNeeded = "This client must authenticate with a client assertion (private_key_jwt).";
+
+    private async Task<TokenResult> RefreshAsync(string refreshToken, string clientId, string? resource, bool retry, CancellationToken ct, bool authenticated = false)
     {
         if (!Secrets.IsWellFormed(refreshToken, RefreshPrefix)) return Refused("refresh", null, null, "invalid_grant", InvalidRefresh);
         await EnsureReadyAsync(ct);
@@ -397,6 +405,7 @@ public sealed class OAuthTokens(
         // Opened before the transaction, as for a code; used only if the transaction finds the record still unused.
         var found = await Docs.Find(d => d.Lookup == lookup).FirstOrDefaultAsync(ct);
         if (found is null || found.Kind != OAuthTokenKinds.Refresh) return Refused("refresh", null, null, "invalid_grant", InvalidRefresh);
+        if (found.KeyBound == true && !authenticated) return TokenResult.Failure("invalid_client", AssertionNeeded);
         // For the log only; resolved before the transaction, so that nothing can fail between its commit and the answer.
         var clientHost = await clients.HostAsync(found.ClientId, ct);
         var keys = found.UsedAt is null && found.RevokedAt is null ? await catalog.OpenConnectionSlotsAsync(found.ConnectionId, found.Id, refreshToken, ct) : [];
@@ -515,7 +524,7 @@ public sealed class OAuthTokens(
         if (result is null)
         {
             return retry
-                ? await RefreshAsync(refreshToken, clientId, resource, retry: false, ct)
+                ? await RefreshAsync(refreshToken, clientId, resource, retry: false, ct, authenticated)
                 : Refused("refresh", found.ConnectionId, clientHost, "invalid_grant", InvalidRefresh);
         }
 
@@ -691,6 +700,7 @@ public sealed class OAuthTokens(
             ConnectionId = parent.ConnectionId,
             User = parent.User,
             ClientId = parent.ClientId,
+            KeyBound = parent.KeyBound,
             Lookup = Lookup(token),
             Grant = SealGrant(token, id, kind, grant),
             Parent = parent.Id,
@@ -898,6 +908,11 @@ public sealed class OAuthTokenDocument
     /// <summary>Codes only: the rights were capped to read (Ruling 3); the slots already carry the capped rights.</summary>
     [BsonElement("readOnly"), BsonIgnoreIfNull]
     public bool? ReadOnly { get; set; }
+
+    /// <summary>Issued to a client that authenticates with <c>private_key_jwt</c> (ADR 0130): the token endpoint takes this
+    /// code or refresh token only with a client assertion that was verified; carried to every token issued from it.</summary>
+    [BsonElement("keyBound"), BsonIgnoreIfNull]
+    public bool? KeyBound { get; set; }
 
     /// <summary>The id of the record this one was issued from (a code for the first pair, a refresh token for the next).</summary>
     [BsonElement("parent"), BsonIgnoreIfNull]

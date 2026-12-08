@@ -118,6 +118,18 @@ Records are public. A security decision says what we do and why, never which con
 | [0101](0101-a-published-copy-may-follow-its-notes.md) | A published copy may follow its notes | Accepted |
 | [0102](0102-a-written-note-settles-before-it-is-embedded.md) | A written note settles before it is embedded | Accepted |
 | [0103](0103-a-copy-into-another-vault-stands-on-its-own.md) | A copy or move into another vault stands on its own there | Accepted |
+| [0108](0108-lazy-pyodide-packages-load-on-import.md) | scipy loads when a block imports it, from the one Pyodide folder | Accepted |
+| [0109](0109-the-page-inspects-the-idle-python-session.md) | The page inspects the note's Python while it is idle | Accepted |
+| [0110](0110-a-column-header-names-its-unit-in-square-brackets.md) | A column header names its unit in square brackets | Accepted |
+| [0111](0111-limit-lines-and-events-are-chart-keys.md) | Limit lines and events are keys of a chart's section | Accepted |
+| [0112](0112-a-chart-draws-a-csv-file-thinned-with-lttb.md) | A chart draws a CSV file, thinned with LTTB | Accepted |
+| [0113](0113-dataframes-become-tables-and-live-charts.md) | DataFrames become tables and live charts of the note | Accepted |
 | [0114](0114-a-notebook-becomes-a-note-in-the-browser.md) | A notebook becomes a note in the browser, once, through Keep output's writer | Accepted |
+| [0122](0122-a-folders-default-template-is-its-template-note.md) | A folder's default template is its `_template.md` | Accepted |
+| [0123](0123-day-and-week-notes-start-from-the-vaults-templates.md) | Day and week notes start from the vault's Daily and Weekly templates | Accepted |
+| [0124](0124-shared-items-land-in-a-vaults-inbox.md) | Shared items land in a vault's Inbox, kept by the worker until signed in | Accepted |
+| [0128](0128-a-published-link-may-expire-and-ask-for-a-password.md) | A published link may expire and ask for a reader password | Accepted |
+| [0129](0129-history-since-last-keeps-a-cursor-per-credential.md) | `history --since last` keeps a cursor per credential | Accepted |
+| [0130](0130-oauth-clients-may-sign-in-with-private-key-jwt.md) | OAuth clients by metadata document may sign in with private_key_jwt | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

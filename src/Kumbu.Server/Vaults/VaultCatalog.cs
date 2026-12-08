@@ -950,6 +950,7 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
                         await AiLinks.DeleteManyAsync(s, Builders<AiLinkDocument>.Filter.In(d => d.Vault, ids), cancellationToken: token);
                         // Nor are their fetch log entries: the log isn't the vault's content.
                         await Curl.FetchLog.DeleteOfVaultsInAsync(db, s, ids, token);
+                        await Kumbu.Server.Notes.HistoryCursors.DeleteOfVaultsInAsync(db, s, ids, token);
                         await WriteActivity.DeleteOfVaultsInAsync(db, s, ids, token);
 
                         await Sharing.VaultEvents.DeleteAsync(db, s, ids, null, token);
