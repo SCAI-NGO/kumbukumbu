@@ -43,16 +43,17 @@ const noteActions = (page: Page) => page.getByRole("button", { name: "Note actio
 
 test("smoke #1: Alice signs in and sees Work, Welcome and Skills, and Home after the PIN @smoke @serial", async ({ freshSession }, testInfo) => {
   const { page } = await freshSession("alice");
-  const vaults = page.getByRole("list", { name: "Your vaults" });
+  // The vault list is a table since the UX package: a row each, named by the vault.
+  const vaults = page.getByRole("region", { name: "Your vaults" }).getByRole("rowgroup").last().getByRole("row");
   await expect(page.getByRole("heading", { name: "Your vaults" })).toBeVisible();
-  await expect(vaults.getByRole("listitem")).toHaveText([/^Skills/, /^Welcome/, /^Work/]);
+  await expect(vaults).toHaveText([/^Skills/, /^Welcome/, /^Work/]);
   await shot(page, testInfo, "smoke");
 
   try {
     await revealDiscreet(page);
-    await expect(vaults.getByRole("listitem")).toHaveText([/^Home/, /^Skills/, /^Welcome/, /^Work/]);
+    await expect(vaults).toHaveText([/^Home/, /^Skills/, /^Welcome/, /^Work/]);
     await hideDiscreet(page);
-    await expect(vaults.getByRole("listitem")).toHaveText([/^Skills/, /^Welcome/, /^Work/]);
+    await expect(vaults).toHaveText([/^Skills/, /^Welcome/, /^Work/]);
   } finally {
     await endHidden(page);
   }
@@ -105,7 +106,7 @@ test("smoke #4: a renamed note's links are rewritten @smoke", async ({ page, ali
 
   // A new note in the hub's folder, through the dock's New menu; Untitled is what it is called until it is named.
   await page.getByRole("button", { name: "New", exact: true }).click();
-  await page.getByRole("menuitem", { name: "New note" }).click();
+  await page.getByRole("menuitem", { name: "New note", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Markdown source", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);
@@ -149,9 +150,9 @@ test("smoke #6: a note moved to the trash is restored @smoke", async ({ page, se
   await openNote(page, `/Work/${folder}/Note.md`);
 
   await noteActions(page).click();
-  await page.getByRole("menuitem", { name: "Delete note" }).click();
-  await page.getByRole("dialog", { name: "Delete Note?" }).getByRole("button", { name: "Delete" }).click();
-  await expect(page.getByRole("dialog", { name: "Delete Note?" })).toHaveCount(0);
+  // No question: a toast with Undo instead (UX package spec §1).
+  await page.getByRole("menuitem", { name: "Move to trash" }).click();
+  await expect(page.getByText(/moved to trash/i).first()).toBeVisible();
 
   // The folder's next note opens; Note is not in the tree any more.
   let tree = await openTree(page, testInfo);
@@ -166,15 +167,16 @@ test("smoke #6: a note moved to the trash is restored @smoke", async ({ page, se
   // The vault's ⋯, in the toolbar above the folders (UI round spec §2.1).
   await tree.getByRole("group", { name: "Tools for this vault" }).getByRole("button", { name: "Actions for Work" }).click();
   await page.getByRole("menuitem", { name: "Trash" }).click();
-  const trash = page.getByRole("dialog", { name: "Trash" });
-  // The dialog lists all of Work's trash, other tests' notes too, uncapped (newest first): this test's row by its
-  // folder, scrolled to wherever the others put it.
-  const row = trash.getByRole("list", { name: "Removed notes" }).getByRole("listitem").filter({ hasText: folder });
+  // The History hub's Trash (UX package spec §4): all of Work's trash, other tests' notes too, newest first and in pages;
+  // this test's row found through the list's search, by its folder.
+  const history = page.getByRole("dialog", { name: "History · Work" });
+  const trash = history.getByRole("region", { name: "Trash" });
+  await trash.getByRole("searchbox", { name: "Search removed files" }).fill(folder);
+  const row = trash.getByRole("listitem", { name: "Note", exact: true }).filter({ hasText: folder });
   await expect(row, "this test's note is in the trash").toHaveCount(1);
-  await row.scrollIntoViewIfNeeded();
-  await row.getByRole("button", { name: "Restore Note" }).click();
-  await expect(trash.getByRole("list", { name: "Restored notes" })).toContainText("Restored Note");
-  await trash.getByRole("button", { name: "Close trash" }).click();
+  await row.getByRole("button", { name: "Restore" }).click();
+  await expect(row, "restored, it leaves the trash").toHaveCount(0);
+  await history.getByRole("button", { name: "Close" }).click();
 
   tree = await openTree(page, testInfo);
   await expect(tree.getByRole("button", { name: "Note", exact: true })).toBeVisible();
@@ -210,9 +212,8 @@ test("smoke #8: Bob sees Work, can't edit, and never sees Home @smoke @serial", 
   const path = "/Work/Pump/Certificate.md";
   const { page } = await freshSession("bob");
   await expect(page.getByRole("heading", { name: "Your vaults" })).toBeVisible();
-  // Work is shared with him, read only; Home is in neither of his lists.
-  await expect(page.getByRole("list", { name: "Your vaults" }).getByRole("listitem")).toHaveText([/^Skills/, /^Welcome/]);
-  await expect(page.getByRole("list", { name: /^Shared by/ }).getByRole("button", { name: /^Work.*Read only/ })).toBeVisible();
+  // Work is shared with him, from Alice; Home is nowhere in his list. (Read only shows on the note, below.)
+  await expect(page.getByRole("region", { name: "Your vaults" }).getByRole("rowgroup").last().getByRole("row")).toHaveText([/^Skills/, /^Welcome/, /^Work\s*from "alice"/]);
   await expect(page.getByRole("main").getByText("Home", { exact: true })).toHaveCount(0);
 
   await openNote(page, path);
@@ -273,10 +274,10 @@ test("smoke #10: hidden Home leaves no trace in the tree, search or Recent chang
   const recent = async () => {
     await page.goto("/recent");
     await expect(page.getByRole("dialog", { name: "Recent changes" })).toBeVisible();
-    await page.getByRole("searchbox", { name: "Find by name" }).fill("Zahnarzt");
+    await page.getByRole("searchbox", { name: "Search changes" }).fill("Zahnarzt");
   };
   await recent();
-  await expect(page.getByRole("status")).toHaveText("Nothing matches that.");
+  await expect(page.getByText(/^No changes match/)).toBeVisible();
   const chips = page.getByRole("group", { name: "Vaults" });
   await expect(chips.getByRole("button", { name: "Work" })).toBeVisible();
   await expect(chips.getByRole("button", { name: "Home" })).toHaveCount(0);
@@ -292,7 +293,7 @@ test("smoke #10: hidden Home leaves no trace in the tree, search or Recent chang
     await page.getByRole("dialog", { name: "Search" }).getByRole("searchbox", { name: "Search" }).fill("Zahnarzt");
     await expect(page.getByRole("dialog", { name: "Search" }).getByRole("button", { name: /Zahnarzt/ })).toBeVisible();
     await recent();
-    await expect(page.getByRole("list", { name: "Recent changes" }).getByText("Zahnarzt")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Changes" }).getByRole("listitem", { name: /Zahnarzt/ })).toBeVisible();
     await expect(chips.getByRole("button", { name: "Home" })).toBeVisible();
     await page.goto("/");
     await hideDiscreet(page);

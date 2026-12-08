@@ -63,10 +63,10 @@ test("blame #1: Who wrote what in the note's menu shows each section's writer, a
   await openNote(page, path);
 
   await page.getByRole("button", { name: "Note actions" }).click();
-  // Right after History.
+  // Right after Note history….
   const items = (await page.getByRole("menuitem").allInnerTexts()).map((t) => t.trim());
-  expect(items, "History is in the menu").toContain("History");
-  expect(items.indexOf("Who wrote what"), items.join(" | ")).toBe(items.indexOf("History") + 1);
+  expect(items, "Note history… is in the menu").toContain("Note history…");
+  expect(items.indexOf("Who wrote what"), items.join(" | ")).toBe(items.indexOf("Note history…") + 1);
   await page.getByRole("menuitem", { name: "Who wrote what" }).click();
   await expect(page).toHaveURL(new RegExp(`/blame/Work/${folder}/Protocol\\.md$`));
   const blame = blameWindow(page);
@@ -113,7 +113,7 @@ test("blame #1: Who wrote what in the note's menu shows each section's writer, a
   await expect(page).toHaveURL(new RegExp(`/notes/Work/${folder}/Protocol\\.md$`));
 });
 
-test("blame #2: in Write mode the palette's Note group has no Who wrote what @blame @phone", async ({ page, aliceApi, folder }) => {
+test("blame #2: in Write mode the palette has no Who wrote what @blame @phone", async ({ page, aliceApi, folder }) => {
   const path = `/Work/${folder}/Protocol.md`;
   await aliceApi.putNote(path, "# Protocol\n\nstep one\n");
   await openNote(page, path);
@@ -124,6 +124,8 @@ test("blame #2: in Write mode the palette's Note group has no Who wrote what @bl
   await page.getByRole("button", { name: /^Favourites and commands/ }).click();
   await find.fill("who wrote");
   await expect(option("Who wrote what, Protocol")).toBeVisible();
+  // The first Esc clears the field, the second closes the palette.
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
 
   // Write mode: the window would show the server's state behind the editor's, so the palette offers the editor's command only.
@@ -134,20 +136,22 @@ test("blame #2: in Write mode the palette's Note group has no Who wrote what @bl
   await expect(option("Insert template, Protocol")).toBeVisible();
   await find.fill("who wrote");
   // The search row ends every list: once it shows the query, the list is the query's.
-  await expect(option("Search notes for ‘who wrote’")).toBeVisible();
+  await expect(option("Search note contents for “who wrote”")).toBeVisible();
   await expect(option("Who wrote what, Protocol")).toHaveCount(0);
+  // The first Esc clears the field, the second closes the palette.
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Done" }).click();
 });
 
-test("blame #3: the palette's Note group opens Who wrote what @blame @phone", async ({ page, aliceApi, mcp, folder }) => {
+test("blame #3: the palette opens Who wrote what @blame @phone", async ({ page, aliceApi, mcp, folder }) => {
   const path = `/Work/${folder}/Protocol.md`;
   const agent = await protocol(aliceApi, mcp, path);
   await openNote(page, path);
 
   await page.getByRole("button", { name: /^Favourites and commands/ }).click();
   await page.getByRole("combobox", { name: "Find a command, vault or note" }).fill("who wrote");
-  const option = page.getByRole("group", { name: "Note" }).getByRole("option", { name: "Who wrote what, Protocol" });
+  const option = page.getByRole("listbox", { name: "Favourites and commands" }).getByRole("option", { name: "Who wrote what, Protocol" });
   await option.click();
   await expect(page).toHaveURL(new RegExp(`/blame/Work/${folder}/Protocol\\.md$`));
   await expect(blameWindow(page).getByRole("list", { name: "Writers" }).getByRole("listitem")).toHaveText(["2 sections by alice", `1 by ${agent}`]);

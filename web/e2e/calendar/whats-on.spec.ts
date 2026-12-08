@@ -40,8 +40,8 @@ type Item = { path: string; vault: string; title: string; state: string };
 type WhatsOn = { items: Item[]; count: number; overdue: boolean; vaults: { vault: string; count: number; overdue: boolean }[]; couldntRead: number };
 const whatsOn = (api: Api) => api.json<WhatsOn>("GET", "/api/calendar/whats-on");
 
-/** What's on's entries, by their titles. */
-const whatsOnItems = (page: Page) => page.getByRole("dialog", { name: "What's on" }).getByRole("list").first().getByRole("listitem");
+/** What's on's entries, by their titles: in the Me window, grouped by when (Today, Later this week, …). */
+const whatsOnItems = (page: Page) => page.getByRole("dialog", { name: "Me" }).getByRole("region", { name: "What's on" }).getByRole("listitem");
 const itemOf = (page: Page, title: string) => whatsOnItems(page).filter({ has: page.getByRole("link", { name: title, exact: true }) });
 
 /** The badge's words on What's on in the navigation: "3 on", "3 on, some overdue", nothing at zero. */
@@ -224,7 +224,7 @@ test("calendar #9: the month is a stack of weeks, the grid marks weekends and da
     await page.goto(weekUrl("Work", t, tag));
     await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Month" }).click();
     await expect(page).toHaveURL(new RegExp(`month=${month}`));
-    await expect(page.getByRole("banner").getByRole("heading", { level: 1 })).toHaveText(monthTitle(t));
+    await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toHaveText(monthTitle(t));
 
     const checkMonth = async () => {
       const weeks = page.getByRole("main").getByRole("heading", { level: 2 });
@@ -313,7 +313,7 @@ test("calendar #12: the tag filter kumbu keeps #kumbu and #kumbu/sub in the week
   const kept = ["Kumbu", "Kumbu sub"];
   // What's on is a window over the (inert) shell, whose main may list notes too: each page is read in its own place.
   const titles = (page: Page) =>
-    (new URL(page.url()).pathname === "/whats-on" ? page.getByRole("dialog", { name: "What's on" }) : page.getByRole("main")).getByRole("listitem").getByRole("link").allTextContents();
+    (new URL(page.url()).pathname === "/me/whats-on" ? page.getByRole("dialog", { name: "Me" }).getByRole("region", { name: "What's on" }) : page.getByRole("main")).getByRole("listitem").getByRole("link").allTextContents();
   const filter = async () => {
     await page.getByRole("search", { name: "Tag filter" }).getByLabel("Tag").fill("kumbu");
     await page.getByRole("search", { name: "Tag filter" }).getByRole("button", { name: "Filter" }).click();
@@ -328,13 +328,20 @@ test("calendar #12: the tag filter kumbu keeps #kumbu and #kumbu/sub in the week
   expect((await titles(page)).sort(), "the week").toEqual(kept);
 
   await page.goto(`/calendar/Work?month=${t.slice(0, 7)}&tag=kumbu`);
-  await expect(page.getByRole("banner").getByRole("heading", { level: 1 })).toHaveText(monthTitle(t));
+  await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toHaveText(monthTitle(t));
   await expect(page.getByRole("link", { name: "Kumbu sub", exact: true })).toBeVisible();
   expect((await titles(page)).filter((l) => !/^Week \d+/.test(l)).sort(), "the month").toEqual(kept);
 
+  // What's on filters by its tag chips (a list view since the UX package, 2026-12-04-ux-package-design.md): a chip
+  // per tag as written, #kumbu/sub its own, and the chips chosen are or-ed.
   await page.goto("/whats-on");
   await expect(page.getByRole("link", { name: "Untagged", exact: true })).toBeVisible();
-  await filter();
+  const chips = page.getByRole("dialog", { name: "Me" }).getByRole("group", { name: "Filters" });
+  for (const tag of ["#kumbu", "#kumbu/sub"]) {
+    const chip = chips.getByRole("button", { name: new RegExp(`^${tag} \\d+$`) });
+    await chip.click();
+    await expect(chip).toHaveAttribute("aria-pressed", "true");
+  }
   await expect(page.getByRole("link", { name: "Kumbu sub", exact: true })).toBeVisible();
   expect((await titles(page)).sort(), "What's on").toEqual(kept);
 });
@@ -366,14 +373,14 @@ test("calendar #15: a hidden discreet vault leaves no trace in What's on, the ba
     await expect(itemOf(page, "Zahnarzt")).toContainText("Home");
     await expect(itemOf(page, "Zahnarzt")).toContainText("overdue · 1 day");
 
-    await page.getByRole("dialog", { name: "What's on" }).getByRole("button", { name: "Close" }).click();
+    await page.getByRole("dialog", { name: "Me" }).getByRole("button", { name: "Close" }).click();
     await hideDiscreet(page);
 
     // Hidden: nothing of Home in What's on, the badge's count and colour, or the switcher.
     await page.goto("/whats-on");
-    await expect(page.getByRole("dialog", { name: "What's on" })).toBeVisible();
-    await expect(page.getByRole("dialog", { name: "What's on" })).not.toContainText("Zahnarzt");
-    await expect(page.getByRole("dialog", { name: "What's on" })).not.toContainText("Home");
+    await expect(page.getByRole("dialog", { name: "Me" }).getByRole("region", { name: "What's on" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Me" }).getByRole("region", { name: "What's on" })).not.toContainText("Zahnarzt");
+    await expect(page.getByRole("dialog", { name: "Me" }).getByRole("region", { name: "What's on" })).not.toContainText("Home");
     const hidden = await whatsOn(await apiOf(context));
     expect([hidden.count, hidden.overdue, hidden.vaults.map((v) => v.vault)]).toEqual([before.count, false, before.vaults.map((v) => v.vault)]);
     const { panel: shell, link } = await whatsOnLink(page, testInfo);
@@ -405,7 +412,7 @@ test("calendar #15: a hidden discreet vault leaves no trace in What's on, the ba
     await expect(itemOf(page, "Zahnarzt")).toContainText("Home");
     const unset = await guarded(() => context.request.post("/api/vaults/Home/calendar/unset", { data: { path: "/Home/Zahnarzt.md" }, headers }), "POST calendar unset");
     expect(unset.status()).toBe(200);
-    await page.getByRole("dialog", { name: "What's on" }).getByRole("button", { name: "Close" }).click();
+    await page.getByRole("dialog", { name: "Me" }).getByRole("button", { name: "Close" }).click();
     await hideDiscreet(page);
   } finally {
     await endHidden(page, home);
@@ -469,7 +476,7 @@ test("flags #20: Today's day note isn't counted by What's on and the badge until
     await expectSource(page.getByLabel("Markdown source", { exact: true }), new RegExp(`^# ${longDay(t)}`));
 
     await page.goto("/whats-on");
-    await expect(page.getByRole("dialog", { name: "What's on" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Me" }).getByRole("region", { name: "What's on" })).toBeVisible();
     await expect(page.getByRole("link", { name: t, exact: true })).toHaveCount(0);
     expect((await whatsOn(aliceApi)).count).toBe(before.count);
     await expect((await whatsOnLink(page, testInfo)).link).toHaveAccessibleName(named("What's on", before.count, before.overdue));

@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Windows over the notes (spec 2026-11-17-windows-over-the-notes-design.md; PR #232): Settings, Admin, the console,
-// Recent and What's on open over the note, which stays where it was, dimmed behind. The discreet cases are
+// Windows over the notes (spec 2026-11-17-windows-over-the-notes-design.md; PR #232; regrouped by the UX package,
+// 2026-12-04-ux-package-design.md §11): Settings (Admin among its sections), Me, the console and Recent changes open over the note, which stays where it was, dimmed behind. The discreet cases are
 // e2e/discreet/'s; the console's schemes are e2e/console/'s.
 //
 // Promises in scope, and the test that covers each:
-// - Settings, Admin, Console, Recent and What's on open over the note shown, the shell behind inert ... windows #1
+// - Settings, Me, Console and Recent changes open over the note shown, the shell behind inert ...... windows #1
 // - ✕, Esc and Back close every window, back to the note ........................................... windows #1
-// - a move inside a window (its navigation, Admin's entries) replaces the address: Back closes the
+// - a move inside a window (its navigation, a section's tabs) replaces the address: Back closes the
 //   window, and Back after closing never reopens it ................................................ windows #2
-// - a click beside a light window (Recent, What's on) closes it; beside Settings or the console nothing .. windows #3
+// - a click beside a light window (Recent changes) closes it; beside Settings, Me or the console nothing .. windows #3
 // - an unsaved draft in Write mode survives a window ................................................ windows #4
 // - old addresses lead to the right place (`/settings`, `#discreet-vaults`, `/access`, `/access/keys`,
-//   `/keys`, `/skills`, `/skills/:tab`, `/settings#install`), with replace: Back skips the old address; a
+//   `/keys`, `/skills`, `/skills/:tab`, `/settings#install`, `/settings/security`, `/admin`), with replace: Back skips the old address; a
 //   deep link shows the window over the shell and closes to `/` (the note kept, or the vault list) .... windows #5
 // - the navigation marks the current entry (aria-current="page"); the desktop title is "Settings" .... windows #2, #5
 // - on the phone a sheet from a strip at the top to the bottom edge, the navigation behind a tab,
-//   the title naming the entry ("Settings · Security"), choosing folds the navigation, and so do a tap on
+//   the title naming the entry ("Settings · Account"), choosing folds the navigation, and so do a tap on
 //   the dimmed content, the arrow and Esc, without going anywhere ...................................... windows #6 (@phone)
 // Left out: a secret on show locking the navigation (needs a key or recovery key revealed on screen, which this run
 // never screenshots or asserts; Vitest covers the lock); the exact sizes and frames (look, not behaviour; the
@@ -62,7 +62,7 @@ test.afterEach(async ({ aliceApi, folder }) => {
   for (const name of ["Harbour", "Beacon"]) await aliceApi.deleteNote(`/Work/${folder}/${name}.md`).catch(() => undefined);
 });
 
-test("windows #1: Settings, Admin, the console, Recent and What's on open over the note, and ✕, Esc and Back close them @windows", async ({ page, aliceApi, folder }, testInfo) => {
+test("windows #1: Settings, Me, the console and Recent changes open over the note, and ✕, Esc and Back close them @windows", async ({ page, aliceApi, folder }, testInfo) => {
   const path = `/Work/${folder}/Harbour.md`;
   await aliceApi.putNote(path, "# Harbour\n\nThe lighthouse.\n");
   await openNote(page, path);
@@ -70,15 +70,9 @@ test("windows #1: Settings, Admin, the console, Recent and What's on open over t
   // Each from where a person finds it, closed one of the three ways.
   const windows: { link: () => Promise<void>; title: string; url: RegExp; close: "✕" | "Esc" | "Back" }[] = [
     { link: async () => (await account(page)).getByRole("link", { name: "Settings" }).click(), title: "Settings", url: /\/settings\/appearance$/, close: "✕" },
-    { link: async () => (await account(page)).getByRole("link", { name: "Admin" }).click(), title: "Admin", url: /\/admin\/users$/, close: "Esc" },
+    { link: async () => (await account(page)).getByRole("link", { name: /^Me/ }).click(), title: "Me", url: /\/me\/whats-on$/, close: "Esc" },
     { link: async () => (await account(page)).getByRole("link", { name: "Console" }).click(), title: "Console", url: /\/console$/, close: "Back" },
-    { link: async () => (await account(page)).getByRole("link", { name: /^What's on/ }).click(), title: "What's on", url: /\/whats-on$/, close: "Esc" },
-    {
-      link: () => page.getByRole("complementary", { name: "File tree" }).getByRole("group", { name: "Tools for this vault" }).getByRole("link", { name: "Recent changes", exact: true }).click(),
-      title: "Recent changes",
-      url: /\/recent$/,
-      close: "✕",
-    },
+    { link: async () => (await account(page)).getByRole("link", { name: "Recent changes", exact: true }).click(), title: "Recent changes", url: /\/recent$/, close: "✕" },
   ];
   for (const w of windows) {
     await w.link();
@@ -107,12 +101,12 @@ test("windows #2: moving inside a window replaces its address, so Back closes it
   await openNote(page, beacon);
   await openNote(page, harbour);
 
-  // Settings: Appearance → Security → Access, then Back.
+  // Settings: Appearance → Account → Access, then Back.
   await (await account(page)).getByRole("link", { name: "Settings" }).click();
   const nav = win(page, "Settings").getByRole("navigation", { name: "Settings" });
-  await nav.getByRole("link", { name: "Security" }).click();
-  await expect(page).toHaveURL(/\/settings\/security$/);
-  await expect(nav.getByRole("link", { name: "Security" })).toHaveAttribute("aria-current", "page");
+  await nav.getByRole("link", { name: "Account" }).click();
+  await expect(page).toHaveURL(/\/settings\/account\/sign-in$/);
+  await expect(nav.getByRole("link", { name: "Account" })).toHaveAttribute("aria-current", "page");
   await nav.getByRole("link", { name: "Access" }).click();
   await expect(page).toHaveURL(/\/settings\/access\/keys$/);
   // Access's own tabs replace too.
@@ -122,12 +116,14 @@ test("windows #2: moving inside a window replaces its address, so Back closes it
   await expect(win(page, "Settings")).toHaveCount(0);
   await expect(page).toHaveURL(at(harbour));
 
-  // Admin: Users → Invitations, then ✕; Back afterwards goes to the note before, not into the window.
-  await (await account(page)).getByRole("link", { name: "Admin" }).click();
-  await win(page, "Admin").getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "Invitations" }).click();
-  await expect(page).toHaveURL(/\/admin\/invitations$/);
-  await win(page, "Admin").getByRole("button", { name: "Close" }).click();
-  await expect(win(page, "Admin")).toHaveCount(0);
+  // Settings' Admin: Users → Invitations, then ✕; Back afterwards goes to the note before, not into the window.
+  await (await account(page)).getByRole("link", { name: "Settings" }).click();
+  await nav.getByRole("link", { name: "Admin" }).click();
+  await expect(page).toHaveURL(/\/settings\/admin\/users$/);
+  await win(page, "Settings").getByRole("tab", { name: "Invitations" }).click();
+  await expect(page).toHaveURL(/\/settings\/admin\/invitations$/);
+  await win(page, "Settings").getByRole("button", { name: "Close" }).click();
+  await expect(win(page, "Settings")).toHaveCount(0);
   await expect(page).toHaveURL(at(harbour));
   await page.goBack();
   await expect(page).toHaveURL(at(beacon));
@@ -135,15 +131,15 @@ test("windows #2: moving inside a window replaces its address, so Back closes it
   await expect(page.locator("article").getByRole("heading", { name: "Beacon", level: 1 })).toBeVisible();
 });
 
-test("windows #3: a click beside Recent or What's on closes it, beside Settings or the console it does nothing @windows", async ({ page, aliceApi, folder }) => {
+test("windows #3: a click beside Recent changes closes it, beside Settings, Me or the console it does nothing @windows", async ({ page, aliceApi, folder }) => {
   const path = `/Work/${folder}/Harbour.md`;
   await aliceApi.putNote(path, "# Harbour\n");
   await openNote(page, path);
 
   for (const [link, title, closes] of [
     ["Settings", "Settings", false],
+    [/^Me/, "Me", false],
     ["Console", "Console", false],
-    [/^What's on/, "What's on", true],
   ] as const) {
     await (await account(page)).getByRole("link", { name: link }).click();
     await expect(win(page, title)).toBeVisible();
@@ -156,15 +152,15 @@ test("windows #3: a click beside Recent or What's on closes it, beside Settings 
       await expect(page).toHaveURL(at(path));
     } else {
       await expect(win(page, title), `a click beside ${title} keeps it`).toBeVisible();
-      // Fixed in size: Settings is 960 × 720, the console 1100 × 760, capped at the viewport less 32 px a side.
-      const size = title === "Settings" ? { width: 960, height: 720 } : { width: 1100, height: 736 };
+      // Fixed in size: Settings and Me are 960 × 720, the console 1100 × 760, capped at the viewport less 32 px a side.
+      const size = title === "Console" ? { width: 1100, height: 736 } : { width: 960, height: 720 };
       expect({ width: Math.round(box.width), height: Math.round(box.height) }).toEqual(size);
       await page.keyboard.press("Escape");
       await expect(win(page, title)).toHaveCount(0);
     }
   }
 
-  await page.getByRole("complementary", { name: "File tree" }).getByRole("group", { name: "Tools for this vault" }).getByRole("link", { name: "Recent changes", exact: true }).click();
+  await (await account(page)).getByRole("link", { name: "Recent changes", exact: true }).click();
   await expect(win(page, "Recent changes")).toBeVisible();
   await page.mouse.click(10, 400);
   await expect(win(page, "Recent changes")).toHaveCount(0);
@@ -186,8 +182,8 @@ test("windows #4: an unsaved draft in Write mode survives a window @windows", as
 
   await (await account(page)).getByRole("link", { name: "Settings" }).click();
   await expect(win(page, "Settings")).toBeVisible();
-  await win(page, "Settings").getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Security" }).click();
-  await expect(page).toHaveURL(/\/settings\/security$/);
+  await win(page, "Settings").getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Account" }).click();
+  await expect(page).toHaveURL(/\/settings\/account\/sign-in$/);
   await page.keyboard.press("Escape");
   await expect(win(page, "Settings")).toHaveCount(0);
 
@@ -202,8 +198,10 @@ test("windows #4: an unsaved draft in Write mode survives a window @windows", as
 test("windows #5: old addresses lead to the window's new ones, and a deep link closes to the shell @windows", async ({ page, aliceApi, folder }) => {
   const moved: [string, RegExp, string][] = [
     ["/settings", /\/settings\/appearance$/, "Appearance"],
-    ["/settings#discreet-vaults", /\/settings\/security#discreet-vaults$/, "Security"],
-    ["/settings#install", /\/settings\/appearance#install$/, "Appearance"],
+    ["/settings#discreet-vaults", /\/settings\/account\/privacy#discreet-vaults$/, "Account"],
+    ["/settings#install", /\/settings\/about#install$/, "About"],
+    ["/settings/security", /\/settings\/account\/sign-in$/, "Account"],
+    ["/admin", /\/settings\/admin\/users$/, "Admin"],
     ["/access", /\/settings\/access\/keys$/, "Access"],
     ["/access/keys", /\/settings\/access\/keys$/, "Access"],
     ["/keys", /\/settings\/access\/keys$/, "Access"],
@@ -274,11 +272,11 @@ test("windows #6: on the phone a window is a sheet with its navigation behind a 
     await tab.click();
     await expect(nav).toBeVisible();
   }
-  await nav.getByRole("link", { name: "Security" }).click();
-  await expect(page).toHaveURL(/\/settings\/security$/);
+  await nav.getByRole("link", { name: "Account" }).click();
+  await expect(page).toHaveURL(/\/settings\/account\/sign-in$/);
   await expect(nav).toHaveCount(0);
   await expect(tab).toHaveAttribute("aria-expanded", "false");
-  await expect(sheet.getByText("· Security", { exact: true })).toBeVisible();
+  await expect(sheet.getByText("· Account", { exact: true })).toBeVisible();
 
   // Back (the phone's back gesture) closes the whole sheet, not the entry.
   await page.goBack();
@@ -286,9 +284,9 @@ test("windows #6: on the phone a window is a sheet with its navigation behind a 
   await expect(page).toHaveURL(at(path));
 
   // A light one closes with a tap on the strip of note above it.
-  await (await account(page)).getByRole("link", { name: /^What's on/ }).click();
-  await expect(win(page, "What's on")).toBeVisible();
+  await (await account(page)).getByRole("link", { name: "Recent changes", exact: true }).click();
+  await expect(win(page, "Recent changes")).toBeVisible();
   await page.mouse.click(200, 10);
-  await expect(win(page, "What's on")).toHaveCount(0);
+  await expect(win(page, "Recent changes")).toHaveCount(0);
   await expect(page).toHaveURL(at(path));
 });

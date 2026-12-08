@@ -1,35 +1,36 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The command palette and favourites (spec 2026-11-18-command-palette-design.md; PRs #237, #248) and a note's actions
-// (spec 2026-11-18-note-actions-design.md; PR #238). The hidden discreet vault's rows and favourites are
-// e2e/discreet/'s.
+// The command palette and favourites (spec 2026-11-18-command-palette-design.md; PRs #237, #248), as levels since the
+// UX package (spec 2026-12-04-ux-package-design.md §9: Kumbu² › a vault › the open note), and a note's actions (spec
+// 2026-11-18-note-actions-design.md; PR #238). The hidden discreet vault's rows and favourites are e2e/discreet/'s.
 //
 // Promises in scope, and the test that covers each:
 // - Ctrl+P opens the palette and closes it again, in Write mode too, focus back where it was ...... palette #1
 // - the star in the top bar ("Favourites and commands (Ctrl+P)") opens it; Esc, a click outside and, on the
 //   phone, ✕ close it; on the phone a sheet from below with the field under the list ............... palette #1
 // - Ctrl+P doesn't open over a dialog; the arrow keys move the highlight ............................ palette #2
-// - commands, vaults with Board/Calendar/Gallery, notes by name; words in any order, case ignored ... palette #2
-// - the last row "Search notes for ‘…’" hands the text to search ................................. palette #2
+// - settings pages, vaults and their views, notes by title, case ignored; a note's place is shown,
+//   not searched ..................................................................................... palette #2
+// - the last row "Search note contents for “…”" hands the text to search .......................... palette #2
 // - the empty palette: favourites, then Recent (the notes opened lately, newest first); the hint
 //   without favourites ............................................................................. palette #3, #4
 //   (whether a starred note also stands in Recent is the builder's choice: not asserted)
-// - a row's star and Ctrl+D make a favourite that stays on top while typing, also after a reload .. palette #3 (@serial)
+// - a row's star and Ctrl+D make a favourite that stays on top, also after a reload ................ palette #3 (@serial)
 // - a note's "Add to favourites" / "Remove from favourites" in its menu ........................... palette #4 (@serial)
-// - the group Note: the menu's items, shown once something is typed, filtered by group and name
-//   ("no pub" finds Publish…), no star, Ctrl+D does nothing; the row runs what the menu runs ...... palette #5
+// - Shift+F10 opens the palette at the note's level (Kumbu² › Work › Harbour), with the items that fit the
+//   mode; ⌫ on the empty field climbs a level ..................................................... palette #7
+// - the note's level: the menu's items, no star, Ctrl+D does nothing; the row runs what the menu runs .. palette #5
 // - Duplicate: "Copy of …" beside it without the calendar's keys, then "… 2"; the original stays open,
 //   the notice's Open goes to the copy ............................................................ palette #6
+// - Esc clears the field, then closes the palette with the focus and caret where they were ......... palette #8
 // - Duplicate in Write mode saves the unsaved text first, and the copy holds it ................... palette #11
-// - Shift+F10 opens the note's menu with the items that fit the mode, in Write mode at the caret ..... palette #7
-// - the keyboard menu: Esc closes it, the focus and caret back where they were ..................... palette #8 (F-12)
-// - the menu flips above where there is no room below (PointMenu), on screen whatever the point ..... palette #9 (F-13)
-// - in Read mode the same list in the same place as the dock's ⋯ menu ............................... palette #10 (F-14)
-// Left out: Cmd+P on a Mac (the projects are Linux Chromium; Vitest covers it); the 50-note cap and the ranking
-// within a group (Vitest, and other tests' notes in Work would make counts fragile); stale favourites and the
-// 409 retry (need a second device's write timed against the tree; xUnit and Vitest cover them); the context-menu key
-// (Chromium in Playwright doesn't deliver a ContextMenu keydown the same way on every platform; Shift+F10 is the same handler);
-// Duplicate's "not for _archive/ notes, not without write" and a card keeping `column` and losing `rank` and `moved`
-// (Vitest, duplicate.test.ts and useNoteActions; an archived note and a read-only vault need a set-up of their own).
+// Left out: Cmd+P on a Mac (the projects are Linux Chromium; Vitest covers it); the cap of a group while searching
+// and the ranking within one (Vitest, and other tests' notes in Work would make counts fragile); stale favourites and
+// the 409 retry (need a second device's write timed against the tree; xUnit and Vitest cover them); the context-menu
+// key (Chromium in Playwright doesn't deliver a ContextMenu keydown the same way on every platform; Shift+F10 is the
+// same handler); Duplicate's "not for _archive/ notes, not without write" and a card keeping `column` and losing
+// `rank` and `moved` (Vitest, duplicate.test.ts and useNoteActions; an archived note and a read-only vault need a
+// set-up of their own). Gone with the UX package: palette #9 and #10, where the keyboard's note menu opened and how it
+// fitted the window (F-13, F-14): Shift+F10 opens the palette now, the menu only from the dock's ⋯.
 import type { Locator, Page } from "@playwright/test";
 import { dismissInstallHint } from "../calendar/helpers";
 import { encodePath, type Api } from "../support/api";
@@ -99,8 +100,12 @@ test("palette #1: Ctrl+P and the star open the palette, Ctrl+P, Esc and ✕ clos
     // A sheet from below, once it has slid up, with the field near the thumb: below the list.
     await expect.poll(async () => Math.round(await palette(page).evaluate((d) => d.getBoundingClientRect().bottom)), "flush with the bottom").toBe(page.viewportSize()!.height);
     await expect(palette(page).getByRole("heading", { name: "Favourites and commands" })).toBeVisible();
+    // The list scrolls inside its own box, which may be taller than it shows: the field starts below the list's top and
+    // sits in the screen's lower part.
     const list = (await palette(page).getByRole("listbox", { name: "Favourites and commands" }).boundingBox())!;
-    expect((await field(page).boundingBox())!.y, "the field below the list").toBeGreaterThanOrEqual(list.y + list.height);
+    const box = (await field(page).boundingBox())!;
+    expect(box.y, "the field below the list").toBeGreaterThan(list.y);
+    expect(box.y + box.height, "the field near the thumb").toBeGreaterThan(page.viewportSize()!.height * 0.8);
     await palette(page).getByRole("button", { name: "Close" }).click();
   } else await page.keyboard.press("Escape");
   await expect(palette(page)).toHaveCount(0);
@@ -123,14 +128,14 @@ test("palette #1: Ctrl+P and the star open the palette, Ctrl+P, Esc and ✕ clos
   await expectSource(source, "# Harbour\n\nThe lighthouse.\n");
 });
 
-test("palette #2: commands, vaults and notes are found by words in any order, and the last row hands the text to search @palette", async ({ page, aliceApi, folder }) => {
+test("palette #2: commands, vaults and notes are found by their titles, and the last row hands the text to search @palette", async ({ page, aliceApi, folder }) => {
   const path = `/Work/${folder}/Harbour light.md`;
   await aliceApi.putNote(path, "# Harbour light\n");
   await openNote(page, path);
 
   // Not over a dialog: Rename or move's question keeps Ctrl+P.
   await page.getByRole("button", { name: "Note actions" }).click();
-  await page.getByRole("menuitem", { name: "Rename or move" }).click();
+  await page.getByRole("menuitem", { name: "Rename or move…" }).click();
   const rename = page.getByRole("dialog", { name: /^Rename or move/ });
   await expect(rename).toBeVisible();
   await page.keyboard.press("Control+p");
@@ -139,10 +144,10 @@ test("palette #2: commands, vaults and notes are found by words in any order, an
   await page.keyboard.press("Escape");
   await expect(rename).toHaveCount(0);
 
-  // A command by two words' starts, case ignored.
+  // A settings page by its title, case ignored.
   await openPalette(page);
-  await field(page).fill("SET vau");
-  await expect(group(page, "Commands").getByRole("option").first()).toHaveAccessibleName("Vaults, Settings");
+  await field(page).fill("VAULTS");
+  await expect(group(page, "Everywhere").getByRole("option").first()).toHaveAccessibleName("Vaults, Settings");
   // The arrows move the highlight, and back.
   const rows = palette(page).getByRole("option");
   await expect(rows.first()).toHaveAttribute("aria-selected", "true");
@@ -157,31 +162,27 @@ test("palette #2: commands, vaults and notes are found by words in any order, an
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
 
-  // A vault and its board, calendar and gallery.
+  // A vault, and its board among the vaults' views.
   await openPalette(page);
   await field(page).fill("work");
-  const vaults = group(page, "Vaults");
-  for (const name of ["Work, Vault", "Board, Work", "Calendar, Work", "Gallery, Work"]) await expect(vaults.getByRole("option", { name, exact: true })).toBeVisible();
-  await field(page).fill("board work");
+  await expect(group(page, "Vaults").getByRole("option", { name: "Work, Vault", exact: true })).toBeVisible();
+  await field(page).fill("board");
   await option(page, "Board, Work").click();
   await expect(page).toHaveURL(/\/board\/Work$/);
 
-  // A note by its name and its place, the words the other way round.
-  await openNote(page, `/Work/${folder}/Harbour light.md`);
-  await aliceApi.putNote(`/Work/${folder}/Other.md`, "# Other\n");
+  // A note by its title, its place shown beside it; the place itself isn't searched (UX package spec §9.4).
+  await openNote(page, path);
   await openPalette(page);
-  await field(page).fill(`light ${folder} HARBOUR`);
-  const notes = group(page, "Notes").getByRole("option");
-  await expect(notes).toHaveCount(1);
-  await expect(notes).toHaveAccessibleName(`Harbour light, Work / ${folder}`);
-  // A word missing from both: no row.
-  await field(page).fill(`${folder} harbour nowhere`);
-  await expect(group(page, "Notes")).toHaveCount(0);
+  await field(page).fill("harbour LIGHT");
+  await expect(option(page, `Harbour light, Work / ${folder}`)).toBeVisible();
+  await field(page).fill(folder);
+  await expect(palette(page).getByRole("option", { name: new RegExp(`, Work / ${folder}$`) })).toHaveCount(0);
 
   // The last row, always there once something is typed: search with the text as its query.
   const words = `${folder} harbour nowhere`;
+  await field(page).fill(words);
   const last = palette(page).getByRole("option").last();
-  await expect(last).toHaveAccessibleName(`Search notes for ‘${words}’`);
+  await expect(last).toHaveAccessibleName(`Search note contents for “${words}”`);
   await last.click();
   await expect(palette(page)).toHaveCount(0);
   await expect(page.getByRole("dialog", { name: "Search" }).getByRole("searchbox", { name: "Search" })).toHaveValue(words);
@@ -199,25 +200,22 @@ test("palette #3: the star and Ctrl+D make favourites that stay on top, also aft
     await expect(palette(page).getByText("Star anything here to keep it on top.")).toBeVisible();
     await expect(group(page, "Favourites")).toHaveCount(0);
 
-    // A command's star, shown on hover.
+    // Ctrl+D on the highlighted row: Appearance, the first and only row.
     await field(page).fill("appearance");
-    const appearance = option(page, "Appearance, Settings");
-    await appearance.hover();
-    await appearance.getByRole("button", { name: "Add Appearance to favourites" }).click();
+    await expect(palette(page).getByRole("option").first()).toHaveAccessibleName("Appearance, Settings");
+    await expect(palette(page).getByRole("option").first()).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Control+d");
+    await field(page).fill("");
     await expect.poll(() => labels(group(page, "Favourites").getByRole("option"))).toEqual(["Appearance, Settings"]);
     await expect(group(page, "Favourites").getByRole("button", { name: "Remove Appearance from favourites" })).toHaveAttribute("aria-pressed", "true");
 
-    // Ctrl+D on the highlighted row: the note, the first and only row of its folder.
-    await field(page).fill(`${folder} harbour`);
-    await expect(palette(page).getByRole("option").first()).toHaveAccessibleName(`Harbour, Work / ${folder}`);
-    await expect(palette(page).getByRole("option").first()).toHaveAttribute("aria-selected", "true");
-    await page.keyboard.press("Control+d");
-    await expect.poll(() => labels(group(page, "Favourites").getByRole("option"))).toEqual([`Harbour, Work / ${folder}`]);
-
-    // On top while typing: Appearance before About, which comes first alphabetically among the settings.
-    await field(page).fill("settings");
-    await expect(palette(page).getByRole("option").first()).toHaveAccessibleName("Appearance, Settings");
-    await expect(group(page, "Commands").getByRole("option", { name: "About, Settings", exact: true })).toBeVisible();
+    // A note's star, shown on hover.
+    await field(page).fill("harbour");
+    const harbour = option(page, `Harbour, Work / ${folder}`);
+    await harbour.hover();
+    await harbour.getByRole("button", { name: "Add Harbour to favourites" }).click();
+    await field(page).fill("");
+    await expect.poll(() => labels(group(page, "Favourites").getByRole("option"))).toEqual(["Appearance, Settings", `Harbour, Work / ${folder}`]);
 
     // Kept on the server, in the order added, and shown so after a reload.
     await expect.poll(async () => (await favourites(aliceApi)).favourites.map(keyOf)).toEqual(mine);
@@ -254,8 +252,8 @@ test("palette #4: a note's menu adds it to the favourites and removes it, and th
     await openNote(page, beacon);
     for (const name of ["Lantern", "Harbour"]) {
       await openPalette(page);
-      await field(page).fill(`${folder} ${name}`);
-      await page.keyboard.press("Enter");
+      await field(page).fill(name);
+      await option(page, `${name}, Work / ${folder}`).click();
       await expect(page).toHaveURL(new RegExp(`/notes/Work/${folder}/${name}\\.md$`));
       await expect(page.locator("article").getByRole("heading", { name, level: 1 })).toBeVisible();
     }
@@ -269,8 +267,8 @@ test("palette #4: a note's menu adds it to the favourites and removes it, and th
     await expect.poll(() => labels(group(page, "Favourites").getByRole("option"))).toEqual([`Harbour, Work / ${folder}`]);
     const recent = async () => (await labels(group(page, "Recent").getByRole("option"))).filter((l) => l?.endsWith(`Work / ${folder}`) && !l.startsWith("Harbour,"));
     await expect.poll(recent).toEqual([`Lantern, Work / ${folder}`, `Beacon, Work / ${folder}`]);
-    // No Note group in the empty palette.
-    await expect(group(page, "Note")).toHaveCount(0);
+    // The note's own actions are its level's, not the top's.
+    await expect(palette(page).getByRole("option", { name: "Duplicate, Harbour", exact: true })).toHaveCount(0);
     await page.keyboard.press("Escape");
 
     await page.getByRole("button", { name: "Note actions" }).click();
@@ -284,6 +282,15 @@ test("palette #4: a note's menu adds it to the favourites and removes it, and th
   }
 });
 
+/** The levels in the palette's breadcrumb, from the top down. */
+const crumbs = (page: Page) => palette(page).getByRole("navigation", { name: "Palette level" }).getByRole("button").allTextContents();
+
+/** Shift+F10: the palette at the open note's level (UX package spec §9.1). */
+async function noteLevel(page: Page) {
+  await page.keyboard.press("Shift+F10");
+  await expect(field(page)).toBeFocused();
+}
+
 /** The owner's password if the publish dialog asks for it (only when the session's window has closed). */
 async function givePassword(dialog: Locator, submit: Locator) {
   const password = dialog.getByLabel("Your password", { exact: true });
@@ -296,31 +303,28 @@ async function givePassword(dialog: Locator, submit: Locator) {
   }).toPass({ timeout: 10_000 });
 }
 
-test("palette #5: with a note open the group Note offers its menu's items: no star, Ctrl+D does nothing, and Publish… publishes @palette", async ({ page, aliceApi, folder }) => {
+test("palette #5: the note's level offers its menu's items: no star, Ctrl+D does nothing, and Publish… publishes @palette", async ({ page, aliceApi, folder }) => {
   const path = `/Work/${folder}/Harbour.md`;
   await aliceApi.putNote(path, "# Harbour\n");
   try {
     await openNote(page, path);
-    await openPalette(page);
-    await field(page).fill("no pub");
-    const note = group(page, "Note");
-    // Placed with the note's title; found by its group and name, not by its place.
-    await expect(note.getByRole("option").first()).toHaveAccessibleName("Publish…, Harbour");
-    await expect(note.getByRole("button")).toHaveCount(0);
+    await noteLevel(page);
+    // The rest of the menu is there, with the menu's labels, placed with the note's title.
+    for (const name of ["Find in note", "Note history…", "Duplicate", "Rename or move…", "Move to trash", "Add to favourites"])
+      await expect(option(page, `${name}, Harbour`)).toBeVisible();
+
+    await field(page).fill("pub");
+    const publish = option(page, "Publish…, Harbour");
+    await expect(group(page, "Publish").getByRole("option").first()).toHaveAccessibleName("Publish…, Harbour");
+    await expect(publish.getByRole("button")).toHaveCount(0);
     await page.keyboard.press("Control+d");
-    // Nothing starred: the open note's own item still offers to add it, and the server holds nothing of this folder.
-    await field(page).fill("note fav");
-    await expect(group(page, "Note").getByRole("option", { name: "Add to favourites, Harbour", exact: true })).toBeVisible();
-    await expect(group(page, "Favourites")).toHaveCount(0);
+    // Nothing starred: the note's own item still offers to add it, and the server holds nothing of this folder.
+    await field(page).fill("favourites");
+    await expect(option(page, "Add to favourites, Harbour")).toBeVisible();
     expect((await favourites(aliceApi)).favourites.filter((f) => (f.path ?? "").startsWith(`${folder}/`)), "no favourite of this folder").toEqual([]);
-    await field(page).fill("harbour");
-    await expect(group(page, "Note")).toHaveCount(0);
 
-    // The rest of the menu is there too, with the menu's labels.
-    await field(page).fill("note");
-    for (const name of ["Find in note", "History", "Duplicate", "Rename or move", "Delete note", "Add to favourites"]) await expect(group(page, "Note").getByRole("option", { name: `${name}, Harbour`, exact: true })).toBeVisible();
-
-    await field(page).fill("no pub");
+    await field(page).fill("pub");
+    await expect(publish).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Enter");
     await expect(palette(page)).toHaveCount(0);
     const dialog = page.getByRole("dialog", { name: "Publish this note" });
@@ -358,8 +362,8 @@ test("palette #6: Duplicate makes Copy of … beside the note without its date, 
   expect((await aliceApi.getNote(path)).content, "the original as it was").toBe(text);
 
   // Again: the name is taken, so the next number. Through the palette this time.
-  await openPalette(page);
-  await field(page).fill("note dupl");
+  await noteLevel(page);
+  await field(page).fill("dupl");
   await page.keyboard.press("Enter");
   await expect(notice).toHaveText(/^Copy of Harbour 2\.md created/);
   expect((await aliceApi.getNote(`/Work/${folder}/Copy of Harbour 2.md`)).content).toBe(copyText);
@@ -370,56 +374,35 @@ test("palette #6: Duplicate makes Copy of … beside the note without its date, 
   await expect(notice).toHaveCount(0);
 });
 
-/** The menu's box as the page lays it out. */
-const boxOf = (menu: Locator) => menu.evaluate((m) => {
-  const r = m.getBoundingClientRect();
-  return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
-});
-
-test("palette #7: Shift+F10 opens the note's menu, with Read mode's items in Read mode and at the caret with Write mode's in Write mode @palette", async ({ page, aliceApi, folder }) => {
+test("palette #7: Shift+F10 opens the palette at the note's level, with Read mode's items in Read mode and Write mode's in Write mode; ⌫ climbs @palette", async ({ page, aliceApi, folder }) => {
   const path = `/Work/${folder}/Harbour.md`;
   await aliceApi.putNote(path, "# Harbour\n\nThe lighthouse.\n");
   await openNote(page, path);
 
-  const menu = page.getByRole("menu", { name: "Note actions" });
-  await page.keyboard.press("Shift+F10");
-  await expect(menu).toBeVisible();
-  for (const name of ["Find in note", "History", "Duplicate"]) await expect(menu.getByRole("menuitem", { name, exact: true })).toBeAttached();
-  // Closed by a click beside it (Esc is palette #8's).
-  await page.mouse.click(640, 40);
-  await expect(menu).toHaveCount(0);
+  await noteLevel(page);
+  expect(await crumbs(page)).toEqual(["Kumbu²", "Work", "Harbour"]);
+  for (const name of ["Find in note", "Note history…", "Duplicate"]) await expect(option(page, `${name}, Harbour`)).toBeVisible();
+  // ⌫ on the empty field climbs a level, then another.
+  await page.keyboard.press("Backspace");
+  await expect.poll(() => crumbs(page)).toEqual(["Kumbu²", "Work"]);
+  await page.keyboard.press("Backspace");
+  await expect.poll(() => crumbs(page)).toEqual(["Kumbu²"]);
+  await page.keyboard.press("Escape");
+  await expect(palette(page)).toHaveCount(0);
 
+  // Write mode leaves out what acts on the saved text.
   await page.getByRole("button", { name: "Write" }).click();
   const source = page.getByRole("textbox", { name: "Markdown source", exact: true });
   await expect(source).toBeVisible();
   await source.focus();
-  const openAt = async (offset: number) => {
-    await selectSource(source, offset);
-    await page.keyboard.press("Shift+F10");
-    await expect(menu.getByRole("menuitem", { name: "Duplicate", exact: true })).toBeVisible();
-    const top = (await boxOf(menu)).top;
-    await page.mouse.click(640, 40);
-    await expect(menu).toHaveCount(0);
-    return top;
-  };
-  // On the first line, and on the third ("The lighthouse."): the menu follows the caret down two lines.
-  const first = await openAt(5);
-  const third = await openAt("# Harbour\n\nThe".length);
-  const line = await source.evaluate((a) => parseFloat(getComputedStyle(a).lineHeight));
-  const area = (await source.boundingBox())!;
-  expect(first, "below the editor's top").toBeGreaterThanOrEqual(area.y);
-  expect(third - first, "two lines further down").toBeGreaterThanOrEqual(2 * line - 4);
-  expect(third - first).toBeLessThanOrEqual(2 * line + 4);
-
-  // Write mode leaves out what acts on the saved text.
-  await page.keyboard.press("Shift+F10");
-  await expect(menu.getByRole("menuitem", { name: "Duplicate", exact: true })).toBeVisible();
-  for (const name of ["Find in note", "History", "Publish…", "Add property…"]) await expect(menu.getByRole("menuitem", { name, exact: true })).toHaveCount(0);
-  await page.mouse.click(640, 40);
-  await expect(menu).toHaveCount(0);
+  await noteLevel(page);
+  await expect(option(page, "Duplicate, Harbour")).toBeVisible();
+  for (const name of ["Find in note", "Note history…", "Publish…", "Add property…"]) await expect(option(page, `${name}, Harbour`)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(palette(page)).toHaveCount(0);
 });
 
-test("palette #8: the keyboard menu takes the focus, and Esc closes it with the caret where it was @palette", async ({ page, aliceApi, folder }) => {
+test("palette #8: Esc clears the field first, then closes the palette with the caret where it was @palette", async ({ page, aliceApi, folder }) => {
   const path = `/Work/${folder}/Harbour.md`;
   await aliceApi.putNote(path, "# Harbour\n\nThe lighthouse.\n");
   await openNote(page, path);
@@ -429,80 +412,15 @@ test("palette #8: the keyboard menu takes the focus, and Esc closes it with the 
   await source.focus();
   await selectSource(source, 5);
 
-  const menu = page.getByRole("menu", { name: "Note actions" });
-  await page.keyboard.press("Shift+F10");
-  await expect(menu.getByRole("menuitem", { name: "Duplicate", exact: true })).toBeVisible();
-  // The focused element's role and text, beside the items' own texts.
-  const focused = () => page.evaluate(() => ({ role: document.activeElement?.getAttribute("role") ?? document.activeElement?.tagName ?? "", text: document.activeElement?.textContent ?? "" }));
-  const items = await menu.getByRole("menuitem").allTextContents();
-  expect(await focused(), "F-12: the focus on the menu's first item").toEqual({ role: "menuitem", text: items[0] });
-  await page.keyboard.press("ArrowDown");
-  expect(await focused(), "F-12: ↓ moves the focus to the second item").toEqual({ role: "menuitem", text: items[1] });
+  await noteLevel(page);
+  await field(page).fill("dupl");
   await page.keyboard.press("Escape");
-  await expect(menu, "F-12: Esc closes the menu").toHaveCount(0);
+  await expect(field(page), "the first Esc clears the field").toHaveValue("");
+  await expect(palette(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(palette(page), "the second closes the palette").toHaveCount(0);
   await expect(source).toBeFocused();
   expect(await sourceSelection(source), "the caret where it was").toEqual([5, 5]);
-
-  // Shift+Tab on the first item closes it too (the list doesn't wrap).
-  await page.keyboard.press("Shift+F10");
-  await expect(menu.getByRole("menuitem", { name: "Duplicate", exact: true })).toBeVisible();
-  expect(await focused(), "F-12: the focus on the first item again").toEqual({ role: "menuitem", text: items[0] });
-  await page.keyboard.press("Shift+Tab");
-  await expect(menu, "F-12: Shift+Tab on the first item closes the menu").toHaveCount(0);
-});
-
-test("palette #9: Shift+F10 straight after the note opens gives a menu that fits the window @palette", async ({ page, aliceApi, folder }) => {
-  const path = `/Work/${folder}/Harbour.md`;
-  await aliceApi.putNote(path, "# Harbour\n\nThe lighthouse.\n");
-  // The favourites and the vault's publications held until the menu is open, as on a slow line: the menu opens with
-  // the items known then, and the rest arrive after it.
-  let release = () => {};
-  const held = new Promise<void>((r) => (release = r));
-  for (const url of ["**/api/account/favourites", "**/api/vaults/Work/publications"])
-    await page.route(url, async (route) => {
-      if (route.request().method() === "GET") await held;
-      await route.continue();
-    });
-  await openNote(page, path);
-
-  const menu = page.getByRole("menu", { name: "Note actions" });
-  await page.keyboard.press("Shift+F10");
-  await expect(menu).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "Add to favourites", exact: true }), "held: not yet in the menu").toHaveCount(0);
-  release();
-  // Every item there now.
-  await expect(menu.getByRole("menuitem", { name: "Delete note", exact: true })).toBeAttached();
-  await expect(menu.getByRole("menuitem", { name: "Add to favourites", exact: true })).toBeAttached();
-  const box = await boxOf(menu);
-  expect(box.bottom, `F-13: the menu ends within the window (${page.viewportSize()!.height} px)`).toBeLessThanOrEqual(page.viewportSize()!.height);
-  expect(box.top, "F-13: and starts within it").toBeGreaterThanOrEqual(0);
-});
-
-test("palette #10: in Read mode Shift+F10 opens the menu where the dock's ⋯ opens it @palette", async ({ page, aliceApi, folder }) => {
-  const path = `/Work/${folder}/Harbour.md`;
-  await aliceApi.putNote(path, "# Harbour\n\nThe lighthouse.\n");
-  await openNote(page, path);
-
-  const menu = page.getByRole("menu", { name: "Note actions" });
-  // The dock's menu is placed once, when it opens: opened first until every item is in, the favourites' too, then
-  // again to be measured.
-  await page.getByRole("button", { name: "Note actions" }).click();
-  await expect(menu.getByRole("menuitem", { name: "Add to favourites", exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(menu).toHaveCount(0);
-  await page.getByRole("button", { name: "Note actions" }).click();
-  await expect(menu.getByRole("menuitem", { name: "Delete note", exact: true })).toBeVisible();
-  const byMouse = await boxOf(menu);
-  await page.keyboard.press("Escape");
-  await expect(menu).toHaveCount(0);
-
-  await page.keyboard.press("Shift+F10");
-  await expect(menu.getByRole("menuitem", { name: "Delete note", exact: true })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "Add to favourites", exact: true })).toBeVisible();
-  expect(await page.evaluate(() => document.activeElement?.getAttribute("role")), "F-12: the focus on a menu item in Read mode too").toBe("menuitem");
-  const byKey = await boxOf(menu);
-  const place = (box: { left: number; right: number; top: number; bottom: number }) => ({ left: Math.round(box.left), right: Math.round(box.right), top: Math.round(box.top), bottom: Math.round(box.bottom) });
-  expect(place(byKey), "F-14: the same place as the dock's own menu").toEqual(place(byMouse));
 });
 
 test("palette #11: Duplicate in Write mode saves the unsaved text first, and the copy holds it @palette", async ({ page, aliceApi, folder }) => {
@@ -516,10 +434,9 @@ test("palette #11: Duplicate in Write mode saves the unsaved text first, and the
   await page.keyboard.press("Control+End");
   await page.keyboard.type("\nThe keeper winds the clockwork.");
 
-  // From the keyboard menu, chosen with the mouse (its keys are F-12's).
-  await page.keyboard.press("Shift+F10");
-  const menu = page.getByRole("menu", { name: "Note actions" });
-  await menu.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
+  // From the note's level, chosen with the mouse.
+  await noteLevel(page);
+  await option(page, "Duplicate, Harbour").click();
   await expect(page.getByRole("status", { name: "Copy created" })).toHaveText(/^Copy of Harbour\.md created/);
   expect((await aliceApi.getNote(`/Work/${folder}/Copy of Harbour.md`)).content, "the copy holds the typed line").toContain("The keeper winds the clockwork.");
   expect((await aliceApi.getNote(path)).content, "the original saved first").toContain("The keeper winds the clockwork.");
