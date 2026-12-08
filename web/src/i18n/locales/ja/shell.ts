@@ -392,6 +392,7 @@ export default {
     keys: "端末ごとに「{{vault}} – Obsidian {{device}}」という名前のキーが作成されます。API キーから取り消せます。この保管庫を再暗号化すると Obsidian 端末の接続が切れるので、その後もう一度接続してください。",
   },
   embeddings: {
+    notForAi: "保管庫 {{vault}} には「AI 不可」の印が付いています。{{provider}} は意味で見つけるためにそのノートを読みます。",
     builtIn: "内蔵",
     sharedWith_one: "{{vault}} は{{n}}人と共有されています。",
     sharedWith_other: "{{vault}} は{{n}}人と共有されています。",

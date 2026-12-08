@@ -38,13 +38,19 @@ namespace Kumbu.Server.Api;
 /// read-only, may be exported, and is deleted at this time. <c>ownerUsername</c>: on a vault shared with her, the
 /// owner's username beside <c>owner</c>, which is free text: two owners of one display name stay two. <c>kind</c>: on her
 /// own vault, what it is marked as (<c>skills</c>); absent for an ordinary vault and for one shared with her.
+/// <c>notForAi</c>: its owner marked it Not for AI, for everyone who reaches it (ADR 0144); <c>notForAiMine</c>: the
+/// caller marked it Not for AI for herself, on a vault shared with her (only a session knows; false for a key).
 /// <c>discreet</c>: the vault is one of her discreet vaults, so only ever true while her session shows them.
 /// <c>queued</c>: how many of its notes and PDFs wait to be embedded by its model, as while it is embedded anew after a
 /// switch; 0 once they all are, and while the vault has no search by meaning.</summary>
 public sealed record VaultView(
     string Id, string Name, int Notes, string Embeddings, bool Pending, bool CanWrite, string Level = "owner", string? Owner = null, bool Shared = false,
     int? Members = null, string? Membership = null, bool ProviderChanged = false, bool OwnerInactive = false, DateTime? ClosingAt = null,
-    string? OwnerUsername = null, string? Kind = null, bool Discreet = false, int Queued = 0);
+    string? OwnerUsername = null, string? Kind = null, bool Discreet = false, int Queued = 0, bool NotForAi = false, bool NotForAiMine = false);
+
+/// <summary>Not for AI (ADR 0144): the owner's mark on her own vault, or a member's mark for herself on a vault shared
+/// with her.</summary>
+public sealed record SetNotForAiRequest(bool NotForAi);
 
 /// <summary>Who has access to the owner's vault. <c>apiKeys</c>, <c>connections</c> and <c>shares</c>: what would lose
 /// access if the vault were re-encrypted, the names of her API keys with access to it, of her connected apps that list
@@ -275,6 +281,7 @@ public static class NoteApi
         api.MapPost("/vaults/{vault}/rekey", RekeyVaultAsync).WithMetadata(SessionOnlyMetadata.Instance).Errors(400, 401, 403, 404, 429, 503);
         api.MapGet("/vaults/{vault}/tree", TreeAsync).Errors(400, 401, 404, 503);
         api.MapGet("/vaults/{vault}/archive", ArchiveAsync).Errors(400, 401, 404, 503);
+        api.MapPut("/vaults/{vault}/not-for-ai", SetNotForAiAsync).WithMetadata(SessionOnlyMetadata.Instance).Errors(400, 401, 403, 404, 409, 503);
         api.MapPut("/vaults/{vault}/embeddings", SetEmbeddingsAsync).WithMetadata(SessionOnlyMetadata.Instance).Errors(400, 401, 403, 404, 503);
         api.MapPut("/vaults/{vault}/name", RenameVaultAsync).WithMetadata(SessionOnlyMetadata.Instance).Errors(400, 401, 403, 404, 409, 429, 503);
         api.MapGet("/embeddings", ListEmbeddingProviders).Errors(401, 503);
@@ -300,15 +307,17 @@ public static class NoteApi
         api.MapGet("/changes", ChangesAsync).WithMetadata(SessionOnlyMetadata.Instance).Errors(400, 401, 403, 503);
     }
 
-    private static async Task<Ok<VaultView[]>> ListVaultsAsync(EncryptedNoteStore store, VaultCatalog catalog, SearchIndex index, RequestCaller caller, CancellationToken ct)
+    private static async Task<Ok<VaultView[]>> ListVaultsAsync(
+        EncryptedNoteStore store, VaultCatalog catalog, SearchIndex index, RequestCaller caller, NotForAiVaults notForAi, CancellationToken ct)
     {
         var vaults = (await store.UnlockedVaultsAsync(ct)).ToDictionary(v => v.Name, StringComparer.Ordinal);
+        var mine = await MineNotForAiAsync(caller, notForAi, ct);
         var views = new List<VaultView>();
         foreach (var name in (await store.ListVaultsAsync(ct)).Order(TextOrder.Default))
         {
             // A vault being re-encrypted has no notes to count yet; it is listed all the same.
             var notes = vaults[name].Vault.Pending ? 0 : (await store.ListNotesUnderAsync(VaultPath.Root.Child(name), ct)).Count;
-            views.Add(await ViewAsync(store, catalog, index, notes, vaults[name], caller, ct));
+            views.Add(await ViewAsync(store, catalog, index, notes, vaults[name], caller, ct) with { NotForAiMine = mine.Contains(vaults[name].Id) });
         }
 
         return TypedResults.Ok(views.ToArray());
@@ -447,7 +456,46 @@ public static class NoteApi
             access.Membership is { } membership ? await catalog.UsernameAsync(membership.Owner, ct) : null,
             access.Membership is null && access.IsOwner ? vault.Kind : null,
             caller.Session?.IsDiscreet(access.Id) ?? false,
-            vault.Pending ? 0 : index.QueuedIn(vault));
+            vault.Pending ? 0 : index.QueuedIn(vault),
+            vault.NotForAi);
+    }
+
+    /// <summary>The vaults the caller marked Not for AI for herself; none for a key, which has no user key to open them with.</summary>
+    private static async Task<IReadOnlySet<string>> MineNotForAiAsync(RequestCaller caller, NotForAiVaults notForAi, CancellationToken ct) =>
+        caller is { User: { } user, UserKey: { } userKey, Session: not null }
+            ? await notForAi.ReadAsync(user.Id, userKey, ct)
+            : new HashSet<string>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Not for AI (ADR 0144), her sessions only: on her own vault the owner's mark, for everyone who reaches it; on a vault
+    /// shared with her, her own mark, for herself, which leaves the owner's as it is. It is a recommendation the web app
+    /// and agents are told of, not a lock: nothing it marks is refused to a key.
+    /// </summary>
+    private static async Task<Ok<VaultView>> SetNotForAiAsync(
+        string vault, SetNotForAiRequest body, EncryptedNoteStore store, VaultCatalog catalog, SearchIndex index, RequestCaller caller,
+        NotForAiVaults notForAi, CancellationToken ct)
+    {
+        var root = ApiPaths.Parse(vault, null, note: false);
+        var access = (await store.UnlockedVaultsAsync(ct)).FirstOrDefault(v => v.Name == root.Segments[0])
+            ?? throw ApiErrors.NotFound($"There is no vault '{root.Segments[0]}'.");
+        if (access.IsOwner && access.Membership is null)
+        {
+            await catalog.SetNotForAiAsync(access.Vault, body.NotForAi, ct);
+        }
+        else
+        {
+            try
+            {
+                await notForAi.SetAsync(caller.User!.Id, caller.UserKey!, access.Id, body.NotForAi, ct);
+            }
+            catch (NotForAiConflictException e)
+            {
+                throw new ApiException(StatusCodes.Status409Conflict, e.Message);
+            }
+        }
+
+        var mine = await MineNotForAiAsync(caller, notForAi, ct);
+        return TypedResults.Ok(await ViewAsync(store, catalog, index, access.Vault.Pending ? 0 : access.Vault.Notes.Count, access, caller, ct) with { NotForAiMine = mine.Contains(access.Id) });
     }
 
     /// <summary>

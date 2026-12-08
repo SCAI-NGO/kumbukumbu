@@ -146,5 +146,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0131](0131-a-folder-compiles-into-one-manuscript-in-the-browser.md) | A folder compiles into one manuscript in the browser | Accepted |
 | [0132](0132-the-interface-speaks-eleven-languages.md) | The interface speaks eleven languages, by region where it matters | Accepted |
 | [0133](0133-pandoc-citation-keys-become-chips-in-read-mode.md) | Pandoc citation keys become chips in Read mode | Accepted |
+| [0144](0144-a-vault-can-be-marked-not-for-ai.md) | A vault can be marked Not for AI, as advice that warns | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

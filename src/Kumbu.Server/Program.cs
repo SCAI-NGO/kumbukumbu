@@ -124,6 +124,7 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<RekeyRunner>());
 builder.Services.AddSingleton(_ => new Argon2Kdf());
 builder.Services.AddSingleton<UserCatalog>();
 builder.Services.AddSingleton<DiscreetVaults>();
+builder.Services.AddSingleton<NotForAiVaults>();
 builder.Services.AddSingleton<EmbeddingsKeys>();
 builder.Services.AddSingleton<Kumbu.Server.Voice.VoiceKeys>();
 builder.Services.AddSingleton<Kumbu.Server.Voice.ElevenLabs>();

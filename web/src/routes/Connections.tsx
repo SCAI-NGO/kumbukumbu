@@ -18,7 +18,7 @@ import { date, endText, usedText } from "./dates";
 import { useInstructionsMode } from "./InstructionsMode";
 import { useCurlEnabled, useLinkedRow, useMayFetch } from "./MayFetch";
 import { grant, publishing, VaultMatrix, type Right } from "./accessForm";
-import { mixedVault, vaultSummary } from "./rights";
+import { mixedVault, notForAiVaults, vaultSummary } from "./rights";
 
 type Connection = components["schemas"]["ConnectionView"];
 
@@ -140,7 +140,7 @@ function itemOf(c: Connection, vaults: VaultView[] | undefined, actions: MenuIte
         {!c.client.verified && ` · ${i18n.t("routes.connections.selfRegistered")}`}
       </span>
     ),
-    detail: <VaultDetail summary={summary} mixed={over ? null : mixedVault(vaults, Object.keys(c.vaults))} />,
+    detail: <VaultDetail summary={summary} mixed={over ? null : mixedVault(vaults, Object.keys(c.vaults))} notForAi={!over ? notForAiVaults(vaults, Object.keys(c.vaults)) : []} />,
     status: over ? undefined : statusOf(c),
     meta: metaOf(c),
     searchText: [summary, c.client?.name, c.client?.host].filter(Boolean).join(" "),

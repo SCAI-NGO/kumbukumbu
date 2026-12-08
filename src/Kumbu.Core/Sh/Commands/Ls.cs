@@ -19,6 +19,8 @@ public sealed class Ls(INoteReader notes) : ICommand
         ls [-l] [-a|--archive] [path]
           List a directory. Directories end with '/'. Without a path, list the vaults; a vault shared
           with you shows its owner and what you may do in it: garten/ (shared by "Alice", read).
+          A vault its owner marked Not for AI says so: diary/ (not for AI). Leave it alone unless
+          the user asks for it.
           A note's path lists just that path. An attachment is listed with its kind, an image's
           pixel size and its file size: shot.png  image 1440×3120 412 KB, data.csv  text 2 KB,
           report.docx  file 2.1 MB.
@@ -76,8 +78,13 @@ public sealed class Ls(INoteReader notes) : ICommand
             var lines = new List<string>();
             foreach (var vault in (await notes.ListVaultsAsync(ct)).Order(TextOrder.Default))
             {
-                // The caller's effective level, so an agent knows before it tries to write.
-                lines.Add(await notes.VaultInfoAsync(vault, ct) is { Owner: { } owner } info ? $"{vault}/ (shared by {owner}, {LevelText(info.Level)})" : vault + "/");
+                // The caller's effective level, so an agent knows before it tries to write; and the owner's mark Not for
+                // AI (ADR 0144), so a well-behaved agent leaves the vault alone unless the user asks.
+                var info = await notes.VaultInfoAsync(vault, ct);
+                var marks = new List<string>();
+                if (info is { Owner: { } owner }) marks.Add($"shared by {owner}, {LevelText(info.Level)}");
+                if (info is { NotForAi: true }) marks.Add("not for AI");
+                lines.Add(marks.Count == 0 ? vault + "/" : $"{vault}/ ({string.Join("; ", marks)})");
             }
 
             if (lines.Count == 0) lines.Add("(no vaults)");

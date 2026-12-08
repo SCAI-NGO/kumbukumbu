@@ -722,3 +722,34 @@ describe("May fetch from the web", () => {
     await waitFor(() => expect(bodies).toEqual([{ name: "Claude", vaults: { Work: "read" }, expiresInDays: 90, mayFetch: true }]));
   });
 });
+
+describe("Not for AI (ADR 0144)", () => {
+  const own = (name: string, extra: Record<string, unknown> = {}) => ({ name, notes: 1, embeddings: "internal", pending: false, canWrite: true, level: "owner", shared: false, ...extra });
+  const sentence = "Home is marked Not for AI. This access lets an agent read it all the same.";
+
+  it("folds the warning for a listed key on a vault marked Not for AI behind a triangle, by the owner or for herself", async () => {
+    api({
+      "GET /api/vaults": () => json(200, [own("Work"), own("Home", { notForAi: true }), own("Garden", { notForAiMine: true, level: "read" })]),
+      "GET /api/keys": () => json(200, [listed, { ...listed, id: "k2", name: "Garden bot", vaults: { Garden: "read" } }, { ...listed, id: "k3", name: "Work only", vaults: { Work: "read" } }]),
+    });
+    renderApp("/settings/access/keys");
+    const item = (await screen.findByText("Laptop")).closest("li")!;
+    const triangle = await within(item).findByRole("button", { name: "Vault marked Not for AI" });
+    expect(triangle).toHaveAccessibleDescription(sentence);
+    await userEvent.click(triangle);
+    expect(within(item).getByRole("note")).toHaveTextContent(sentence);
+    expect(await within(screen.getByText("Garden bot").closest("li")!).findByRole("button", { name: "Vault marked Not for AI" })).toBeInTheDocument();
+    expect(within(screen.getByText("Work only").closest("li")!).queryByRole("button", { name: "Vault marked Not for AI" })).not.toBeInTheDocument();
+  });
+
+  it("warns nowhere for a device's key: Obsidian syncs files, it is no agent", async () => {
+    api({
+      "GET /api/vaults": () => json(200, [own("Work"), own("Home", { notForAi: true })]),
+      "GET /api/keys": () => json(200, [{ ...listed, kind: "device" }]),
+    });
+    renderApp("/settings/access/keys");
+    const item = (await screen.findByText("Laptop")).closest("li")!;
+    await waitFor(() => expect(item).toHaveTextContent("Home"));
+    expect(within(item).queryByRole("button", { name: "Vault marked Not for AI" })).not.toBeInTheDocument();
+  });
+});

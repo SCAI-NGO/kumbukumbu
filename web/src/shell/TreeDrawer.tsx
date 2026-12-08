@@ -203,7 +203,7 @@ function FolderMenu({ folder, ...actions }: FolderActions & { folder: TreeFolder
 /**
  * A folder's entry; the selected one (just made, or found by its name) is marked, and the first time it is shown
  * after that, scrolled to and focused: once only, not again each time it is shown anew (its parent opened again).
- * A `special` one (a folder the app itself uses: the vault's Calendar, Board, Templates) has its icon and name in the
+ * A `special` one (a folder the app itself uses: the vault's Calendar, Board, Templates, Prompts) has its icon and name in the
  * accent's text colour, without the background that marks the selected one.
  */
 function FolderButton({
@@ -645,9 +645,10 @@ export default function TreeDrawer(props: {
   const found = useMemo(() => (tree.data && finding ? filterTree(tree.data.root, search.words, search.flag) : null), [tree.data, finding, search?.words, search?.flag]);
   const hasBoard = !!(activeVault && tree.data && findFolder(tree.data.root, `/${activeVault}/Board`)?.notes.some((n) => n.name === "Board.md"));
   // The folders the app itself uses, at the vault's top: they stand out a little from the person's own, and stay at the
-  // top of the tree in every order, in the order of the views above it (Calendar, Board), then Templates.
+  // top of the tree in every order, in the order of the views above it (Calendar, Board), then Templates and Prompts,
+  // the prompts of the AI actions (reserved in 1.0.0 so the folder people make for them is the app's from the start).
   const specialFolders = useMemo(
-    () => (activeVault ? [`/${activeVault}/Calendar`, ...(hasBoard ? [`/${activeVault}/Board`] : []), templatesFolder(activeVault)] : []),
+    () => (activeVault ? [`/${activeVault}/Calendar`, ...(hasBoard ? [`/${activeVault}/Board`] : []), templatesFolder(activeVault), `/${activeVault}/Prompts`] : []),
     [activeVault, hasBoard],
   );
   const special = new Set(specialFolders);

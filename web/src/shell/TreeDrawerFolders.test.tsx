@@ -549,6 +549,16 @@ describe("the vault's views above the tree", () => {
     for (const name of ["A", "Drafts"]) expect(before(folderRow("Templates"), folderRow(name))).toBe(true);
   });
 
+  it("Prompts, the folder of the AI actions' prompts, is one of them, after Templates (1.1.0, reserved now)", async () => {
+    viewsApi();
+    root.folders.push(folder("/Work/Templates", [], [note("/Work/Templates/Meeting.md")]), folder("/Work/Prompts", [], [note("/Work/Prompts/Translate.md")]));
+    await openDrawer();
+    expect(folderRow("Prompts")).toHaveClass("text-accent-text");
+    const before = (a: HTMLElement, b: HTMLElement) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(before(folderRow("Templates"), folderRow("Prompts"))).toBe(true);
+    for (const name of ["A", "Drafts"]) expect(before(folderRow("Prompts"), folderRow(name))).toBe(true);
+  });
+
   it("a Board folder without a board is an ordinary one", async () => {
     viewsApi(false);
     await openDrawer();

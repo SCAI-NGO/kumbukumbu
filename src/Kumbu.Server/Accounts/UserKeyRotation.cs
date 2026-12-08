@@ -90,6 +90,9 @@ public sealed record PreparedRotation(
 
     /// <summary>Their own ElevenLabs key (voice spec), sealed again under the new user key.</summary>
     public ListReseal VoiceKey { get; init; } = new(null, null);
+
+    /// <summary>Her own Not for AI marks (ADR 0144), sealed again under the new user key.</summary>
+    public ListReseal NotForAiList { get; init; } = new(null, null);
 }
 
 /// <summary>Something the rotation was prepared from changed before it was applied; nothing was written.</summary>
@@ -186,6 +189,7 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
             EmbeddingsKey = await PrepareEmbeddingsKeyAsync(userId, oldUserKey, newUserKey, ct),
             FetchKey = await PrepareFetchKeyAsync(userId, oldUserKey, newUserKey, ct),
             VoiceKey = await PrepareVoiceKeyAsync(userId, oldUserKey, newUserKey, ct),
+            NotForAiList = await PrepareNotForAiListAsync(userId, oldUserKey, newUserKey, ct),
         };
     }
 
@@ -215,6 +219,20 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
         }
 
         return new ListReseal(old, Voice.VoiceKeys.Seal(userId, newUserKey, key));
+    }
+
+    /// <summary>Her Not for AI marks sealed again under the new key; a list that doesn't open with the old key is left as it is.</summary>
+    private async Task<ListReseal> PrepareNotForAiListAsync(string userId, byte[] oldUserKey, byte[] newUserKey, CancellationToken ct)
+    {
+        var old = await Users.Find(u => u.Id == userId).Project(u => u.NotForAiVaults).FirstOrDefaultAsync(ct);
+        if (old is null) return new ListReseal(null, null);
+        if (NotForAiVaults.OpenList(userId, oldUserKey, old, out var failure) is not { } ids)
+        {
+            log.LogWarning("The Not for AI marks of user {UserId} do not open: {Reason}; they are left as they are", userId, failure);
+            return new ListReseal(old, old);
+        }
+
+        return new ListReseal(old, NotForAiVaults.SealList(userId, newUserKey, ids));
     }
 
     /// <summary>The list of discreet vaults sealed again under the new key; one that doesn't open with the old key is
@@ -391,6 +409,18 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
             Require(await Users.UpdateOneAsync(session, voiceUnchanged, Builders<UserDocument>.Update.Set(u => u.VoiceKey, resealedVoice), cancellationToken: ct));
         }
         else if (!await Users.Find(session, voiceUnchanged).AnyAsync(ct))
+        {
+            throw new RotationConflictException();
+        }
+
+        // Her Not for AI marks likewise: a mark made meanwhile, under the old user key, would be lost.
+        var marks = rotation.NotForAiList;
+        var marksUnchanged = users.Eq(u => u.Id, userId) & (marks.Old is { } oldMarks ? users.Eq(u => u.NotForAiVaults, oldMarks) : users.Exists(u => u.NotForAiVaults, false));
+        if (marks.New is { } resealedMarks)
+        {
+            Require(await Users.UpdateOneAsync(session, marksUnchanged, Builders<UserDocument>.Update.Set(u => u.NotForAiVaults, resealedMarks), cancellationToken: ct));
+        }
+        else if (!await Users.Find(session, marksUnchanged).AnyAsync(ct))
         {
             throw new RotationConflictException();
         }

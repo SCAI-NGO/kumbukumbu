@@ -80,6 +80,13 @@ export default {
     webdavShare: "WebDAV share",
     agents: "agents",
     noAgents: "No key, app or WebDAV share opens {{vault}} yet.",
+    notForAi: {
+      label: "Not for AI",
+      mine: "Not for AI, for me",
+      ownHint: "Asks agents to leave {{vault}} alone: they see the mark, and you are warned wherever you give one access. It holds for everyone who shares the vault and locks nobody out.",
+      mineHint: "Warns you wherever you give one of your agents access to {{vault}}. Only you see this mark.",
+      byOwner: "{{owner}} marked {{vault}} Not for AI, for everyone who shares it.",
+    },
     giveAccess: "Give an agent access…",
     searchOff: "Search by meaning is off on this server: {{vault}} is found by words.",
     model: "Model",

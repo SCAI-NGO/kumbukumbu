@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { TriangleAlert } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
-import { byokProvider, levelOf, useEmbeddingProviders, type EmbeddingProvider, type VaultView } from "../api/notes";
+import { byokProvider, isNotForAi, levelOf, useEmbeddingProviders, type EmbeddingProvider, type VaultView } from "../api/notes";
 import { FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { useDialog } from "../hooks/useDialog";
 import { formatLocale, i18n } from "../i18n/i18n";
@@ -27,26 +28,29 @@ export const modelLabel = (provider: string, providers: EmbeddingProvider[] | un
 export function VaultModelDialog({ vault, onClose }: { vault: VaultView; onClose(): void }) {
   const providers = useEmbeddingProviders();
   if (!vault.embeddings || !providers.data) return null;
-  return <EmbeddingsDialog vault={vault.name} current={vault.embeddings} providers={providers.data} members={Number(vault.members ?? 0)} onClose={onClose} />;
+  return <EmbeddingsDialog vault={vault.name} current={vault.embeddings} providers={providers.data} members={Number(vault.members ?? 0)} notForAi={isNotForAi(vault)} onClose={onClose} />;
 }
 
 /**
  * Where a vault's search by meaning runs: on this server, or at one of the external providers the admin set up. Before
  * an external one is chosen, the dialog says in plain words what that sends, to whom, and that their promise is theirs.
  * A shared vault's members wrote notes in it too, which go along, either way (collab concept §8): the owner is told
- * how many share it, and that they will be told.
+ * how many share it, and that they will be told. A vault marked Not for AI may still go to one, with a warning sign on
+ * each external provider and a sentence once one is chosen (ADR 0144): the mark is advice, not a lock.
  */
 export default function EmbeddingsDialog({
   vault,
   current,
   providers,
   members = 0,
+  notForAi = false,
   onClose,
 }: {
   vault: string;
   current: string;
   providers: EmbeddingProvider[];
   members?: number;
+  notForAi?: boolean;
   onClose(): void;
 }) {
   const { t } = useTranslation();
@@ -109,6 +113,7 @@ export default function EmbeddingsDialog({
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="font-medium text-text">
                   {p.label}
+                  {notForAi && p.external && <NotForAiSign vault={vault} provider={p.label} />}
                   {(p.name === current || p.default) && (
                     <span className="text-muted">{` (${[p.name === current && t("shell.embeddings.now"), p.default && t("shell.embeddings.default")].filter(Boolean).join(", ")})`}</span>
                   )}
@@ -126,6 +131,7 @@ export default function EmbeddingsDialog({
             <p>
               <Trans i18nKey="shell.embeddings.sends" values={{ vault, provider: picked.label }} components={{ strong: <strong className="text-text" /> }} />
             </p>
+            {notForAi && <p className="text-warning">{t("shell.embeddings.notForAi", { vault, provider: picked.label })}</p>}
             <p>
               <Trans i18nKey="shell.embeddings.searches" values={{ vault }} components={{ strong: <strong className="text-text" /> }} />
             </p>
@@ -166,5 +172,16 @@ export default function EmbeddingsDialog({
         </div>
       </form>
     </div>
+  );
+}
+
+/** The sign beside an external provider for a vault marked Not for AI, its sentence on hover (ADR 0144). */
+export function NotForAiSign({ vault, provider }: { vault: string; provider: string }) {
+  const { t } = useTranslation();
+  const text = t("shell.embeddings.notForAi", { vault, provider });
+  return (
+    <span role="img" aria-label={text} title={text} className="ml-1.5 inline-flex align-middle text-warning">
+      <TriangleAlert size={14} aria-hidden />
+    </span>
   );
 }

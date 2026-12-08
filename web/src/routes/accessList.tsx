@@ -3,32 +3,35 @@ import { TriangleAlert } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { primaryButtonClass } from "../components/form";
-import { MixedWarning } from "./rights";
+import { MixedWarning, NotForAiWarning } from "./rights";
 
 /** A row's kind, where it has one: "Obsidian device", the app a connection signed in. */
 export const kindBadgeClass = "flex-none rounded-full border border-line px-2 py-0.5 text-[0.75rem] text-muted";
 
 /**
- * The vaults a credential opens, and the warning where it mixes a vault others write into with a private one: on a row,
- * a triangle that unfolds the sentence, which in full made rows tall and squeezed their names (found in 0.9.0-pre.1).
- * Folded, the sentence stays the triangle's description, so a screen reader reads it all the same.
+ * The vaults a credential opens, and the warnings where it mixes a vault others write into with a private one, or
+ * reaches a vault marked Not for AI (ADR 0144): on a row, a triangle that unfolds the sentences, which in full made rows
+ * tall and squeezed their names (found in 0.9.0-pre.1). Folded, the sentences stay the triangle's description, so a
+ * screen reader reads them all the same.
  */
-export function VaultDetail({ summary, mixed }: { summary: string; mixed?: string | null }) {
+export function VaultDetail({ summary, mixed, notForAi = [] }: { summary: string; mixed?: string | null; notForAi?: string[] }) {
   const { t } = useTranslation();
   const id = useId();
   const [open, setOpen] = useState(false);
+  const ids = [mixed && `${id}-mixed`, notForAi.length > 0 && `${id}-ai`].filter(Boolean).join(" ");
+  const label = mixed ? t("routes.accessList.mixed") : t("routes.accessList.notForAi");
   return (
     <>
       <p>
         {summary}
-        {mixed && (
+        {ids && (
           <button
             type="button"
-            aria-label={t("routes.accessList.mixed")}
-            title={t("routes.accessList.mixed")}
+            aria-label={label}
+            title={label}
             aria-expanded={open}
-            aria-controls={id}
-            aria-describedby={id}
+            aria-controls={ids}
+            aria-describedby={ids}
             onClick={() => setOpen((o) => !o)}
             className="ml-1.5 inline-flex size-6 items-center justify-center rounded-[6px] align-middle text-warning hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
           >
@@ -36,7 +39,8 @@ export function VaultDetail({ summary, mixed }: { summary: string; mixed?: strin
           </button>
         )}
       </p>
-      {mixed && <MixedWarning vault={mixed} id={id} folded={!open} />}
+      {mixed && <MixedWarning vault={mixed} id={`${id}-mixed`} folded={!open} />}
+      {notForAi.length > 0 && <NotForAiWarning vaults={notForAi} id={`${id}-ai`} folded={!open} />}
     </>
   );
 }

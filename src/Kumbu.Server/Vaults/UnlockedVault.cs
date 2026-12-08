@@ -88,6 +88,10 @@ public sealed class UnlockedVault
     /// <summary>What the vault is marked as (<see cref="VaultKinds"/>), null for an ordinary vault.</summary>
     public string? Kind { get; init; }
 
+    /// <summary>Its owner marked it Not for AI (ADR 0144), for everyone who reaches it. Set under <see cref="Gate"/>, after
+    /// the meta is written.</summary>
+    public bool NotForAi { get; set; }
+
     /// <summary>
     /// When each path last changed by a commit through this object (or, for a request still holding an older one, by
     /// that commit: <see cref="EncryptedNoteStore"/> records it here too). Set under <see cref="Gate"/>, after the
@@ -985,15 +989,17 @@ internal sealed record MovePayload(
 /// otherwise. EmbeddingsKey: the owner's own TensorX key, while Embeddings is <c>tensorx-byok</c>; it stays when the admin
 /// switches BYOK off, so that switching it on again restores the vault. EmbeddingsKeyId: the id the owner's key had when
 /// the copy was made; the copy counts only while it is her key's id now. Semantic: the properties searched by meaning
-/// (ADR 0054), once the owner changed the list; missing for <see cref="Kumbu.Core.Search.PropertyTexts.Defaults"/>. Name, in
-/// every stored path, never changes after creation.</remarks>
+/// (ADR 0054), once the owner changed the list; missing for <see cref="Kumbu.Core.Search.PropertyTexts.Defaults"/>. NotForAi:
+/// true once the owner marked the vault Not for AI (ADR 0144); missing otherwise. Name, in every stored path, never changes
+/// after creation.</remarks>
 internal sealed record VaultMeta(
     string Name,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Embeddings = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DisplayName = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EmbeddingsKey = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EmbeddingsKeyId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? Semantic = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? Semantic = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NotForAi = null)
 {
     [JsonIgnore]
     public string Shown => DisplayName ?? Name;

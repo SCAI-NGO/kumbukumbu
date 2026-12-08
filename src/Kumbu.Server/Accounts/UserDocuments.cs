@@ -151,6 +151,11 @@ public sealed class UserDocument
     [BsonElement("discreetVaults"), BsonIgnoreIfNull]
     public byte[]? DiscreetVaults { get; set; }
 
+    /// <summary>The ids of the vaults she marked Not for AI for herself (<see cref="Accounts.NotForAiVaults"/>, ADR 0144),
+    /// sealed under a key derived from the user key; null until she marks one. Keeps ids of vaults that are gone.</summary>
+    [BsonElement("notForAiVaults"), BsonIgnoreIfNull]
+    public byte[]? NotForAiVaults { get; set; }
+
     /// <summary>What checks the PIN that shows her discreet vaults; null until she sets one.</summary>
     [BsonElement("discreetPin"), BsonIgnoreIfNull]
     public PinVerifierDocument? DiscreetPin { get; set; }

@@ -32,6 +32,9 @@ export type EmbeddingProvider = components["schemas"]["EmbeddingProviderView"];
 
 export type VaultView = components["schemas"]["VaultView"];
 
+/** Whether `vault` is marked Not for AI (ADR 0144): by its owner, for everyone, or by the caller, for herself. */
+export const isNotForAi = (vault: VaultView | undefined) => !!vault && (vault.notForAi === true || vault.notForAiMine === true);
+
 /** What the caller may do in a vault, in rising order (collab design §3.3): a member's role, or the owner's own vault. */
 export type Level = "read" | "write" | "maintain" | "owner";
 const levels: readonly Level[] = ["read", "write", "maintain", "owner"];
