@@ -120,29 +120,14 @@ export default function Pane({
     />
   );
 
-  // Read aloud where voice is offered (voice spec, decision 8): it reads in Read mode, until a second press, the end,
-  // another note or Write mode. Pressed in Write mode (where a new note opens), it ends Write mode and reads from the
-  // caret's block.
+  // Read aloud, in Read mode where voice is offered (voice spec, decision 8): until a second press, the end, another
+  // note or Write mode.
   const voice = useVoiceReady();
   const [readingPath, setReadingPath] = useState<string | null>(null);
-  const [fromCaret, setFromCaret] = useState<number | null>(null);
   const reading = readingPath === path && !writing;
   const endReading = useCallback(() => setReadingPath(null), []);
-  useEffect(() => setReadingPath(null), [path]);
-  useEffect(() => {
-    if (writing) setReadingPath(null);
-  }, [writing]);
-  const readFromWrite = async () => {
-    const { live, endWrite } = useEditor.getState();
-    setFromCaret(live?.path === path ? live.caretLine : null);
-    setReadingPath(path);
-    await endWrite();
-    // Write mode that couldn't end (a save refused) reads nothing, now or at its Done.
-    if (useEditor.getState().panes[side]?.mode === "write") setReadingPath(null);
-  };
-  const readAloud = voice
-    ? { reading, toggle: () => (writing ? void readFromWrite() : (setFromCaret(null), setReadingPath(reading ? null : path))) }
-    : null;
+  useEffect(() => setReadingPath(null), [path, writing]);
+  const readAloud = voice && !writing ? { reading, toggle: () => setReadingPath(reading ? null : path) } : null;
 
   // The note's python blocks that can run, shown in Read mode (Python read mode spec §4).
   const python = useRunAll(path);
@@ -176,7 +161,7 @@ export default function Pane({
         />
       )}
       {python.blocks > 0 && variables && <VariablesPanel path={path} onClose={() => toggleVariables(path)} />}
-      <NoteView key={path} path={path} panel={panel} dim={dim} clickToWrite={split} readAloud={reading ? { onEnd: endReading, from: fromCaret } : null} />
+      <NoteView key={path} path={path} panel={panel} dim={dim} clickToWrite={split} readAloud={reading ? { onEnd: endReading } : null} />
     </>
   );
 
