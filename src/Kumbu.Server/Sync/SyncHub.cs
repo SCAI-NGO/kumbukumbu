@@ -119,10 +119,14 @@ public sealed class SyncHub(VaultCatalog catalog, ApiKeys keys, Sessions session
     /// <summary>For tests: the debounce of hints (zero: each change is its own hint, at once).</summary>
     internal TimeSpan HintDebounce { get; set; } = Debounce;
 
+    /// <summary>For tests: whether the 30-second check runs on its own. Test hosts share one database and run it
+    /// themselves (<see cref="CheckAsync(CancellationToken)"/>), so it never lands in a window a test waits through.</summary>
+    internal bool RunsChecks { get; set; } = true;
+
     public Task StartAsync(CancellationToken cancellationToken)
     {
         catalog.NotesChanged += OnNotesChanged;
-        _checks = CheckLoopAsync(_stopping.Token);
+        if (RunsChecks) _checks = CheckLoopAsync(_stopping.Token);
         _expiry = ExpiryLoopAsync(_stopping.Token);
         return Task.CompletedTask;
     }

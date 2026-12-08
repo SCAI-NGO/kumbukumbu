@@ -20,7 +20,7 @@ public sealed class ByokIndexTests(MongoFixture fixture)
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static readonly DateTime T0 = new(2026, 11, 18, 12, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime T0 = new(2037, 11, 18, 12, 0, 0, DateTimeKind.Utc);
 
     private static StoredNote New(string path, string content) => new(P(path), content, 1, Writers.Dev, T0, [], Ref: WriterRef.Server);
 

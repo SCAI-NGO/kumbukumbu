@@ -20,7 +20,7 @@ public sealed class MeaningTests(MongoFixture fixture) : IDisposable
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static readonly DateTime T0 = new(2026, 11, 26, 12, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime T0 = new(2037, 11, 26, 12, 0, 0, DateTimeKind.Utc);
 
     private const string Sync = "---\nsummary: Offline sync conflicts\n---\n# Sync\nTwo copies meet.\n";
 

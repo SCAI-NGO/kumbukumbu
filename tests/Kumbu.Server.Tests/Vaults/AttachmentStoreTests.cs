@@ -19,7 +19,7 @@ public sealed class AttachmentStoreTests(MongoFixture fixture)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static readonly DateTime T0 = new(2026, 10, 27, 12, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime T0 = new(2037, 10, 27, 12, 0, 0, DateTimeKind.Utc);
 
     private readonly FakeTimeProvider _time = new(T0);
 
@@ -153,7 +153,7 @@ public sealed class AttachmentStoreTests(MongoFixture fixture)
         // As sealed before the flag existed, and as an attachment that wasn't restored is still sealed.
         var json = """
             {"Path":"/Work/a.png","Current":{"MediaType":"image/png","Size":100,"Width":640,"Height":480,"Version":"abc","BlobId":"b1"},
-             "LastWriter":"dev","LastWriteAt":"2026-10-27T12:00:00Z","History":[],"Changeset":null}
+             "LastWriter":"dev","LastWriteAt":"2037-10-27T12:00:00Z","History":[],"Changeset":null}
             """;
         Assert.False(JsonSerializer.Deserialize<AttachmentPayload>(json)!.ToAttachment(1).Restored);
 
