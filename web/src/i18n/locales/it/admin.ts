@@ -90,6 +90,10 @@ export default {
     deletionsOk: "Conservato fuori dal database, così un ripristino da backup che riporti indietro un utente eliminato viene notato.",
     deletionsMissing:
       "Il server non conserva un elenco degli utenti eliminati fuori dal database, quindi un ripristino da backup che ne riporti indietro uno non verrà notato. Imposta <code>Kumbu:Deletions:Path</code>.",
+    postQuantum: "Incapsulamento post-quantistico delle chiavi",
+    postQuantumOk: "Ogni chiave di un vault condiviso e di un’app che scarica dal web è incapsulata con P-256 e ML-KEM-768 insieme.",
+    postQuantumPending:
+      "{{pending}} chiavi su {{total}} di vault condivisi e di app sono ancora incapsulate solo con P-256. Ognuna passa da sola a ML-KEM-768 quando il suo membro accede di nuovo, o la sua app scarica di nuovo o rinnova la connessione.",
     config: "Configurazione da .env",
     quota: "Limite di spazio predefinito",
     noLimit: "Nessun limite",
@@ -98,6 +102,7 @@ export default {
     ok: "OK",
     attention: "Richiede attenzione",
     howToFix: "Come risolvere",
+    learnMore: "Scopri di più",
     setIn: "impostato in .env (<code>{{variable}}</code>)",
   },
   users: {

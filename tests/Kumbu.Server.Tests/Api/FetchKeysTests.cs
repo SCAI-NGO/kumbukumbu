@@ -295,4 +295,88 @@ public sealed class FetchKeysTests(KumbuAppFactory app) : IAsyncDisposable
 
         Assert.Contains(PastTheSites, await ConnectionShAsync(api, id, access, Fetch), StringComparison.Ordinal);
     }
+
+    /// <summary>Her fetch key, opened with her user key, as a test wraps it by hand.</summary>
+    private static async Task<byte[]> FetchKeyAsync(RestClient user) =>
+        FetchKeys.Open(user.User.Id, user.UserKey, (await Users(user).Find(u => u.Id == user.User.Id).FirstAsync(Ct)).FetchKey, out _)!;
+
+    private static byte[] P256Slot(byte[] publicKey, byte[] fetchKey, string userId, string kind, string id) =>
+        MemberSlotCrypto.WrapP256PendingFor("kumbu/v1/fetch-slot", publicKey, fetchKey, $"fetch-slot:{userId}:{kind}:{id}");
+
+    [Fact]
+    public async Task A_new_key_and_a_new_connection_get_hybrid_slots()
+    {
+        var api = Api();
+        var user = await RestClient.NewAsync(api);
+        await AllowLocalhostAsync(user);
+        var (_, keyId) = await NewKeyAsync(user, mayFetch: true);
+        var (_, connectionId) = await ConnectAsync(api, user);
+
+        var key = await Keys(user).Find(k => k.Id == keyId).FirstAsync(Ct);
+        var connection = await ConnectionDocs(user).Find(c => c.Id == connectionId).FirstAsync(Ct);
+        Assert.Equal(MemberSlotCrypto.HybridPublicKeySize, key.FetchPublicKey!.Length);
+        Assert.Equal(MemberSlotCrypto.Hybrid, key.FetchSlot![0]);
+        Assert.Equal(MemberSlotCrypto.HybridPublicKeySize, connection.FetchPublicKey!.Length);
+        Assert.Equal(MemberSlotCrypto.Hybrid, connection.FetchSlot![0]);
+    }
+
+    [Fact]
+    public async Task A_keys_p256_slot_moves_to_hybrid_at_its_next_fetch()
+    {
+        var user = await RestClient.NewAsync(Api());
+        await AllowLocalhostAsync(user);
+        var (key, id) = await NewKeyAsync(user, mayFetch: true);
+        // As before ADR 0149: the P-256 public key alone, and a slot wrapped to it.
+        byte[] p256;
+        using (var pair = FetchKeys.ApiKeyPair(id, key)) p256 = MemberSlotCrypto.PublicOf(pair.Ec);
+        await Keys(user).UpdateOneAsync(
+            k => k.Id == id,
+            Builders<ApiKeyDocument>.Update.Set(k => k.FetchPublicKey, p256).Set(k => k.FetchSlot, P256Slot(p256, await FetchKeyAsync(user), user.User.Id, "key", id)),
+            cancellationToken: Ct);
+
+        Assert.Contains(PastTheSites, (await user.ShAsync(Fetch, key)).Text, StringComparison.Ordinal);
+
+        var moved = await Keys(user).Find(k => k.Id == id).FirstAsync(Ct);
+        Assert.Equal(MemberSlotCrypto.HybridPublicKeySize, moved.FetchPublicKey!.Length);
+        Assert.Equal(MemberSlotCrypto.Hybrid, moved.FetchSlot![0]);
+        Assert.Contains(PastTheSites, (await user.ShAsync(Fetch, key)).Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_connections_p256_slot_moves_at_its_refresh_and_the_agent_keeps_fetching()
+    {
+        var api = Api();
+        var user = await RestClient.NewAsync(api);
+        await AllowLocalhostAsync(user);
+        var (flow, id) = await ConnectAsync(api, user);
+        var (access, refresh) = await PairAsync(await flow.TokenAsync());
+        // As before ADR 0149: the tokens carry the P-256 scalar alone, the connection names its public key and its slot is wrapped to it.
+        var tokens = Db(user).GetCollection<OAuthTokenDocument>(OAuthTokens.CollectionName);
+        byte[]? scalar = null;
+        foreach (var (kind, token) in new[] { ("access", access), ("refresh", refresh) })
+        {
+            var record = await tokens.Find(t => t.ConnectionId == id && t.Kind == kind && t.UsedAt == null && t.RevokedAt == null).FirstAsync(Ct);
+            var opened = FetchKeys.OpenPrivate(record.Id, token, record.FetchPrivate)!;
+            Assert.Equal(32 + MemberSlotCrypto.KemSeedSize, opened.Length);
+            scalar ??= opened[..32];
+            await tokens.UpdateOneAsync(t => t.Id == record.Id, Builders<OAuthTokenDocument>.Update.Set(t => t.FetchPrivate, FetchKeys.SealPrivate(record.Id, token, scalar)), cancellationToken: Ct);
+        }
+
+        var p256 = FetchKeys.PublicOf(scalar!);
+        Assert.Equal(MemberSlotCrypto.PublicKeySize, p256.Length);
+        await ConnectionDocs(user).UpdateOneAsync(
+            c => c.Id == id,
+            Builders<ConnectionDocument>.Update.Set(c => c.FetchPublicKey, p256).Set(c => c.FetchSlot, P256Slot(p256, await FetchKeyAsync(user), user.User.Id, "connection", id)),
+            cancellationToken: Ct);
+        Assert.Contains(PastTheSites, await ConnectionShAsync(api, id, access, Fetch), StringComparison.Ordinal);
+
+        var (renewed, _) = await PairAsync(await flow.RefreshAsync(refresh));
+
+        // Moved in the refresh's own write, without her visit.
+        var after = await ConnectionDocs(user).Find(c => c.Id == id).FirstAsync(Ct);
+        Assert.Equal(MemberSlotCrypto.HybridPublicKeySize, after.FetchPublicKey!.Length);
+        Assert.Equal(p256, after.FetchPublicKey[..MemberSlotCrypto.PublicKeySize]);
+        Assert.Equal(MemberSlotCrypto.Hybrid, after.FetchSlot![0]);
+        Assert.Contains(PastTheSites, await ConnectionShAsync(api, id, renewed, Fetch), StringComparison.Ordinal);
+    }
 }

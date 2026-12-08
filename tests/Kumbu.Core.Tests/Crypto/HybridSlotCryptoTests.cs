@@ -47,7 +47,7 @@ public class HybridSlotCryptoTests
     public void A_p256_slot_still_opens_where_both_keys_are_given()
     {
         using var bob = new Member();
-        var slot = MemberSlotCrypto.Wrap(MemberSlotCrypto.PublicOf(bob.Ec), VaultKey, Aad);
+        var slot = MemberSlotCrypto.WrapP256Pending(MemberSlotCrypto.PublicOf(bob.Ec), VaultKey, Aad);
 
         Assert.Equal(VaultKey, MemberSlotCrypto.Unwrap(bob.Ec, bob.Kem, slot, Aad));
         Assert.Equal(VaultKey, MemberSlotCrypto.Unwrap(bob.Ec, null, slot, Aad));

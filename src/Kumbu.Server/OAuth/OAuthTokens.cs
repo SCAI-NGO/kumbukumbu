@@ -177,13 +177,9 @@ public sealed class OAuthTokens(
         // A new key pair for the family this code starts (fetch keys at rest design §2 #3), its private key carried by the
         // code to the tokens; the connection's slot of her fetch key goes with the old public key, and the consent, which
         // holds her fetch key, wraps it again.
-        byte[] fetchPublic;
-        using (var pair = Kumbu.Core.Crypto.MemberSlotCrypto.NewKeyPair())
-        {
-            var scalar = Kumbu.Core.Crypto.MemberSlotCrypto.PrivateOf(pair);
-            record.FetchPrivate = Curl.FetchKeys.SealPrivate(tokenId, code, scalar);
-            fetchPublic = Kumbu.Core.Crypto.MemberSlotCrypto.PublicOf(pair);
-        }
+        var newPrivate = Curl.FetchKeys.NewPrivate();
+        record.FetchPrivate = Curl.FetchKeys.SealPrivate(tokenId, code, newPrivate);
+        var fetchPublic = Curl.FetchKeys.PublicOf(newPrivate);
 
         var connected = new ConnectedClient(client.Name, client.Host, client.Verified);
 
@@ -348,8 +344,8 @@ public sealed class OAuthTokens(
                 await Docs.InsertManyAsync(
                     s,
                     [
-                        Record(refreshId, OAuthTokenKinds.Refresh, refresh, code, grant with { ExpiresAt = connectionExpiresAt }, now, connectionExpiresAt, connectionExpiresAt, fetchPrivate),
-                        Record(accessId, OAuthTokenKinds.Access, access, code, grant with { ExpiresAt = accessExpiresAt }, now, accessExpiresAt, accessExpiresAt + AccessRetention, fetchPrivate),
+                        Record(refreshId, OAuthTokenKinds.Refresh, refresh, code, grant with { ExpiresAt = connectionExpiresAt }, now, connectionExpiresAt, connectionExpiresAt, fetchPrivate.New),
+                        Record(accessId, OAuthTokenKinds.Access, access, code, grant with { ExpiresAt = accessExpiresAt }, now, accessExpiresAt, accessExpiresAt + AccessRetention, fetchPrivate.New),
                     ],
                     cancellationToken: token);
                 await catalog.Slots.InsertManyAsync(
@@ -498,8 +494,8 @@ public sealed class OAuthTokens(
                 await Docs.InsertManyAsync(
                     s,
                     [
-                        Record(refreshId, OAuthTokenKinds.Refresh, refresh, old, grant with { ExpiresAt = connectionExpiresAt }, now, connectionExpiresAt, connectionExpiresAt, fetchPrivate),
-                        Record(accessId, OAuthTokenKinds.Access, access, old, grant with { ExpiresAt = accessExpiresAt }, now, accessExpiresAt, accessExpiresAt + AccessRetention, fetchPrivate),
+                        Record(refreshId, OAuthTokenKinds.Refresh, refresh, old, grant with { ExpiresAt = connectionExpiresAt }, now, connectionExpiresAt, connectionExpiresAt, fetchPrivate.New),
+                        Record(accessId, OAuthTokenKinds.Access, access, old, grant with { ExpiresAt = accessExpiresAt }, now, accessExpiresAt, accessExpiresAt + AccessRetention, fetchPrivate.New),
                     ],
                     cancellationToken: token);
                 await catalog.Slots.InsertManyAsync(
@@ -673,23 +669,24 @@ public sealed class OAuthTokens(
     }
 
     /// <summary>A token's record, issued from <paramref name="parent"/> (the code, or the refresh token it rotates).</summary>
-    /// <summary>The fetch private key <paramref name="sealedPrivate"/> holds, opened with its token; a new one for a token
-    /// from before 1.0.0, which carries none (fetch keys at rest design §2 #7), so that its next pair does.</summary>
-    private static byte[] FetchPrivateOf(string tokenId, string token, byte[]? sealedPrivate)
-    {
-        if (Curl.FetchKeys.OpenPrivate(tokenId, token, sealedPrivate) is { } scalar) return scalar;
-        using var pair = Kumbu.Core.Crypto.MemberSlotCrypto.NewKeyPair();
-        return Kumbu.Core.Crypto.MemberSlotCrypto.PrivateOf(pair);
-    }
+    /// <summary>The fetch private key <paramref name="sealedPrivate"/> holds, opened with its token, and the one the new tokens
+    /// carry: the same, or with an ML-KEM seed added to a scalar from before ADR 0149; a new one for a token from before
+    /// 1.0.0, which carries none (fetch keys at rest design §2 #7), so that its next pair does.</summary>
+    private static (byte[]? Old, byte[] New) FetchPrivateOf(string tokenId, string token, byte[]? sealedPrivate) =>
+        Curl.FetchKeys.OpenPrivate(tokenId, token, sealedPrivate) is { } old ? (old, Curl.FetchKeys.WithKem(old)) : (null, Curl.FetchKeys.NewPrivate());
 
     /// <summary>The connection's public key set from the private key its new tokens carry; when it changes, its slot of her
-    /// fetch key goes in the same write, so that a slot present always opens with the current tokens.</summary>
-    private static UpdateDefinition<ConnectionDocument> FetchPublic(UpdateDefinition<ConnectionDocument> update, ConnectionDocument connection, byte[] fetchPrivate)
+    /// fetch key goes in the same write, so that a slot present always opens with the current tokens. A slot that only
+    /// gains its ML-KEM half (the same scalar) is wrapped again to the new key in the same write (ADR 0149), so the agent
+    /// keeps fetching throughout.</summary>
+    private static UpdateDefinition<ConnectionDocument> FetchPublic(UpdateDefinition<ConnectionDocument> update, ConnectionDocument connection, (byte[]? Old, byte[] New) fetchPrivate)
     {
-        var fetchPublic = Curl.FetchKeys.PublicOf(fetchPrivate);
-        return connection.FetchPublicKey is { } current && current.AsSpan().SequenceEqual(fetchPublic)
-            ? update
-            : update.Set(c => c.FetchPublicKey, fetchPublic).Unset(c => c.FetchSlot);
+        var fetchPublic = Curl.FetchKeys.PublicOf(fetchPrivate.New);
+        if (connection.FetchPublicKey is { } current && current.AsSpan().SequenceEqual(fetchPublic)) return update;
+        update = update.Set(c => c.FetchPublicKey, fetchPublic);
+        return connection.FetchSlot is { } slot && fetchPrivate.Old is { } old && Curl.FetchKeys.Rewrap(old, fetchPrivate.New, slot, connection.User, connection.Id) is { } moved
+            ? update.Set(c => c.FetchSlot, moved)
+            : update.Unset(c => c.FetchSlot);
     }
 
     private static OAuthTokenDocument Record(

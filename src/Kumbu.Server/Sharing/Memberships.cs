@@ -135,6 +135,8 @@ public sealed partial class Memberships(
         try
         {
             using var privateKey = MemberKeys.OpenPrivate(user, memberKey);
+            // EnsureAsync gave her an ML-KEM key: a grant's slot is always hybrid (ADR 0149).
+            if (privateKey.Kem is null) throw new CryptographicException("The user has no ML-KEM key.");
             return MemberKeys.PublicFromPrivate(privateKey);
         }
         catch (CryptographicException)
@@ -147,11 +149,13 @@ public sealed partial class Memberships(
     /// <summary>
     /// A membership's <c>pin</c> (collab design §2.1, §5.4): the member's public key with what it is the key of, sealed
     /// under <paramref name="vaultKey"/>, bound to the vault and the membership. Written at acceptance from the keypair
-    /// the member's session just unwrapped, never from her user document.
+    /// the member's session just unwrapped, never from her user document. Its algorithm follows the key: 2 for a hybrid
+    /// key, 1 for a P-256 key alone (a pin from before the member's first sign-in after 1.0.0, kept at a re-key).
     /// </summary>
     internal static byte[] SealPin(byte[] vaultKey, string vaultId, string membershipId, string memberId, byte[] publicKey) =>
         VaultCatalog.SealForVault(
-            vaultKey, vaultId, PinPurpose, JsonSerializer.SerializeToUtf8Bytes(new MembershipPin(membershipId, vaultId, memberId, MemberSlotCrypto.P256, publicKey)),
+            vaultKey, vaultId, PinPurpose,
+            JsonSerializer.SerializeToUtf8Bytes(new MembershipPin(membershipId, vaultId, memberId, publicKey.Length == MemberSlotCrypto.HybridPublicKeySize ? MemberSlotCrypto.Hybrid : MemberSlotCrypto.P256, publicKey)),
             PinContext(vaultId, membershipId));
 
     private static string PinContext(string vaultId, string membershipId) => $"membership-pin:{vaultId}:{membershipId}";
@@ -159,8 +163,8 @@ public sealed partial class Memberships(
     /// <summary>
     /// The public key pinned in <paramref name="membership"/>: the only source of a key to wrap a member slot to after
     /// the grant (HARD RULE 3, collab design §5.4). Null unless the pin opens under <paramref name="vaultKey"/> and names
-    /// this membership, its vault and its member, with a known algorithm and a key on the curve; never a key the
-    /// database names in plain (the user document's <c>publicKey</c>).
+    /// this membership, its vault and its member, with a known algorithm and a valid key of it (a hybrid key for 2, a point
+    /// on the curve for 1); never a key the database names in plain (the user document's <c>publicKey</c>).
     /// </summary>
     internal static byte[]? PinnedKey(MembershipDocument membership, byte[] vaultKey)
     {
@@ -168,9 +172,18 @@ public sealed partial class Memberships(
         try
         {
             var pin = JsonSerializer.Deserialize<MembershipPin>(VaultCatalog.OpenForVault(vaultKey, membership.Vault, PinPurpose, sealedPin, PinContext(membership.Vault, membership.Id)));
-            if (pin is null || pin.MembershipId != membership.Id || pin.Vault != membership.Vault || pin.Member != member || pin.Alg != MemberSlotCrypto.P256) return null;
-            MemberSlotCrypto.RequireOnCurve(pin.PublicKey);
-            return pin.PublicKey;
+            if (pin is null || pin.MembershipId != membership.Id || pin.Vault != membership.Vault || pin.Member != member) return null;
+            switch (pin.Alg)
+            {
+                case MemberSlotCrypto.Hybrid:
+                    MemberSlotCrypto.RequireHybrid(pin.PublicKey);
+                    return pin.PublicKey;
+                case MemberSlotCrypto.P256:
+                    MemberSlotCrypto.RequireOnCurve(pin.PublicKey);
+                    return pin.PublicKey;
+                default:
+                    return null;
+            }
         }
         catch (Exception e) when (e is CryptographicException or JsonException)
         {
@@ -216,10 +229,21 @@ public sealed partial class Memberships(
         var updated = await slotDocs.UpdateManyAsync(
             session,
             target,
-            Builders<SlotDocument>.Update.Set(s => s.Wrapped, MemberSlotCrypto.Wrap(rotation?.NewPublicKey ?? pinned, newVaultKey ?? vaultKey, VaultCatalog.MemberSlotContext(membership.Vault, membership.Id))),
+            Builders<SlotDocument>.Update.Set(s => s.Wrapped, WrapTo(rotation?.NewPublicKey ?? pinned, newVaultKey ?? vaultKey, VaultCatalog.MemberSlotContext(membership.Vault, membership.Id))),
             cancellationToken: ct);
         return updated.MatchedCount > 0 ? pinned : null;
     }
+
+    /// <summary>
+    /// A member slot wrapped to the key a pin names, with the pin's algorithm (ADR 0149): hybrid for a hybrid key; P-256
+    /// alone only for a pin from before the member's first sign-in after 1.0.0, the one case a slot is still written so,
+    /// because her ML-KEM key may come from nowhere but her own session (§5.4). Her next sign-in moves it to hybrid
+    /// (<see cref="MemberSlotUpgrade"/>).
+    /// </summary>
+    private static byte[] WrapTo(byte[] pinned, byte[] vaultKey, string aad) =>
+        pinned.Length == MemberSlotCrypto.HybridPublicKeySize
+            ? MemberSlotCrypto.WrapHybrid(pinned, vaultKey, aad)
+            : MemberSlotCrypto.WrapP256Pending(pinned, vaultKey, aad);
 
     /// <summary>
     /// The memberships' part of a re-keying's start (collab design §7.1), inside its transaction: the invitations nobody
@@ -824,13 +848,28 @@ public sealed partial class Memberships(
     /// <summary>The database's name: hosts on one database count its memberships once (<see cref="Metrics.KumbuMetrics"/>).</summary>
     internal string DatabaseName => db.DatabaseNamespace.DatabaseName;
 
-    /// <summary>For the metrics, read at each scrape: the vaults with an active member, and the memberships by status.
-    /// Counts only, in two queries the indexes on status serve.</summary>
-    internal async Task<(long SharedVaults, IReadOnlyDictionary<string, long> ByStatus)> CountsAsync(CancellationToken ct)
+    /// <summary>For the metrics, read at each scrape: the vaults with an active member, the memberships by status, and
+    /// the member and fetch slots by algorithm (ADR 0149), to see the P-256 ones go. Counts only; a slot's algorithm is
+    /// told by its size (a hybrid one is over 1,100 bytes, a P-256 one under 200), so no field has to be kept beside it.</summary>
+    internal async Task<SharingCounts> CountsAsync(CancellationToken ct)
     {
         var shared = await Docs.Aggregate().Match(m => m.Status == MembershipStatus.Active).Group(m => m.Vault, g => new { g.Key }).Count().FirstOrDefaultAsync(ct);
         var byStatus = await Docs.Aggregate().Group(m => m.Status, g => new { Status = g.Key, Count = g.LongCount() }).ToListAsync(ct);
-        return (shared?.Count ?? 0, byStatus.ToDictionary(x => x.Status, x => x.Count, StringComparer.Ordinal));
+        var slots = new Dictionary<(string Kind, byte Alg), long>();
+        async Task CountAsync(string collection, string kind, string field, BsonDocument match)
+        {
+            var size = new BsonDocument("$binarySize", "$" + field);
+            var groups = await db.GetCollection<BsonDocument>(collection).Aggregate()
+                .Match(match)
+                .Group(new BsonDocument { { "_id", new BsonDocument("$cond", new BsonArray { new BsonDocument("$gt", new BsonArray { size, 600 }), 2, 1 }) }, { "n", new BsonDocument("$sum", 1) } })
+                .ToListAsync(ct);
+            foreach (var g in groups) slots[(kind, (byte)g["_id"].ToInt32())] = g["n"].ToInt64();
+        }
+
+        await CountAsync("slots", "member", "wrapped", new BsonDocument("kind", SlotDocument.Member));
+        await CountAsync(Accounts.ApiKeys.CollectionName, "api_key", "fetchSlot", new BsonDocument { { "fetchSlot", new BsonDocument("$exists", true) }, { "revokedAt", BsonNull.Value } });
+        await CountAsync(Accounts.Connections.CollectionName, "connection", "fetchSlot", new BsonDocument { { "fetchSlot", new BsonDocument("$exists", true) }, { "revokedAt", BsonNull.Value } });
+        return new(shared?.Count ?? 0, byStatus.ToDictionary(x => x.Status, x => x.Count, StringComparer.Ordinal), slots);
     }
 
     internal const string LiveMemberIndex = "vault_1_member_1_live";
@@ -900,6 +939,9 @@ internal sealed record PinRotation(byte[] OldPublicKey, byte[] NewPublicKey, byt
 /// <summary>What a re-keying's start did to the vault's memberships: the active ones by id with the revision the finish
 /// expects of each, and the invitations withdrawn and the redemptions declined.</summary>
 internal sealed record StartedRekey(IReadOnlyDictionary<string, int> Active, IReadOnlyList<string> Withdrawn, IReadOnlyList<string> Declined);
+
+/// <summary>The sharing counts of one database for the metrics (<see cref="Memberships.CountsAsync"/>).</summary>
+internal sealed record SharingCounts(long SharedVaults, IReadOnlyDictionary<string, long> ByStatus, IReadOnlyDictionary<(string Kind, byte Alg), long> Slots);
 
 /// <summary>What a membership's <c>pin</c> holds, sealed under the vault key (collab design §2.1).</summary>
 internal sealed record MembershipPin(

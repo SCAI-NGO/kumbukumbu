@@ -86,6 +86,10 @@ export default {
     deletionsOk: "データベースの外に保管されているため、削除済みユーザーを復活させるバックアップの復元が行われても検知できます。",
     deletionsMissing:
       "サーバーはデータベースの外に削除済みユーザーのリストを保管していないため、バックアップの復元で削除済みユーザーが復活しても検知されません。<code>Kumbu:Deletions:Path</code> を設定してください。",
+    postQuantum: "鍵の耐量子ラッピング",
+    postQuantumOk: "共有された保管庫の鍵と、Web から取得するアプリの鍵は、すべて P-256 と ML-KEM-768 の両方でラップされています。",
+    postQuantumPending:
+      "共有された保管庫とアプリの鍵 {{total}} 個のうち {{pending}} 個は、まだ P-256 だけでラップされています。メンバーが次にサインインしたとき、またはアプリが次に取得するか接続を更新したときに、それぞれ自動で ML-KEM-768 に移行します。",
     config: ".env による設定",
     quota: "既定のストレージ上限",
     noLimit: "上限なし",
@@ -94,6 +98,7 @@ export default {
     ok: "OK",
     attention: "要対応",
     howToFix: "対処方法",
+    learnMore: "詳しく見る",
     setIn: ".env で設定（<code>{{variable}}</code>）",
   },
   users: {

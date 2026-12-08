@@ -57,6 +57,10 @@ public static class KumbuMetrics
         foreach (var outcome in Enum.GetValues<InvitationOutcome>()) Invitations.WithLabels(Label(outcome));
         foreach (var change in Enum.GetValues<MembershipChange>()) MembershipChanges.WithLabels(Label(change));
         foreach (var status in MembershipStatuses) Memberships.WithLabels(status);
+        foreach (var kind in KeySlotKinds)
+        {
+            foreach (var alg in KeySlotAlgs) KeySlots.WithLabels(kind, alg);
+        }
 
         foreach (var type in Enum.GetValues<PageKind>())
         {
@@ -172,6 +176,16 @@ public static class KumbuMetrics
     private static readonly Gauge Memberships = Prometheus.Metrics.CreateGauge(
         "kumbu_memberships", "Memberships of shared vaults now, by status.", new GaugeConfiguration { LabelNames = ["status"] });
 
+    /// <summary>The kinds of slot wrapped to a public key, the only values of <c>kumbu_key_slots{kind}</c>.</summary>
+    private static readonly string[] KeySlotKinds = ["member", "api_key", "connection"];
+
+    /// <summary>Their algorithms (ADR 0149), the only values of <c>kumbu_key_slots{alg}</c>: P-256 alone, or with ML-KEM-768.</summary>
+    private static readonly string[] KeySlotAlgs = ["p256", "hybrid"];
+
+    private static readonly Gauge KeySlots = Prometheus.Metrics.CreateGauge(
+        "kumbu_key_slots", "Member slots and apps' fetch slots now, by kind and algorithm: the P-256 ones move to hybrid at their holder's next visit.",
+        new GaugeConfiguration { LabelNames = ["kind", "alg"] });
+
     public static void Invitation(InvitationOutcome outcome) => Invitations.WithLabels(Label(outcome)).Inc();
 
     public static void MembershipChanged(MembershipChange change) => MembershipChanges.WithLabels(Label(change)).Inc();
@@ -235,6 +249,7 @@ public static class KumbuMetrics
             VaultsUnlocked.Set(unlocked);
             if (databases.Count == 0) return;
             double shared = 0;
+            var slots = new Dictionary<(string Kind, byte Alg), double>();
             var byStatus = MembershipStatuses.ToDictionary(s => s, _ => 0.0, StringComparer.Ordinal);
             foreach (var (name, hosts) in databases)
             {
@@ -243,6 +258,7 @@ public static class KumbuMetrics
                 if (await CountsOfAsync(hosts, ct) is { } fresh) LastCounts[name] = fresh;
                 if (!LastCounts.TryGetValue(name, out var counts)) continue;
                 shared += counts.SharedVaults;
+                foreach (var (key, n) in counts.Slots) slots[key] = slots.GetValueOrDefault(key) + n;
                 foreach (var (status, n) in counts.ByStatus)
                 {
                     // A status outside the fixed set (written to the database by hand) is no label value.
@@ -252,11 +268,16 @@ public static class KumbuMetrics
 
             SharedVaults.Set(shared);
             foreach (var (status, n) in byStatus) Memberships.WithLabels(status).Set(n);
+            foreach (var kind in KeySlotKinds)
+            {
+                KeySlots.WithLabels(kind, "p256").Set(slots.GetValueOrDefault((kind, Kumbu.Core.Crypto.MemberSlotCrypto.P256)));
+                KeySlots.WithLabels(kind, "hybrid").Set(slots.GetValueOrDefault((kind, Kumbu.Core.Crypto.MemberSlotCrypto.Hybrid)));
+            }
         });
     }
 
     /// <summary>The sharing counts last read from each database, by its name.</summary>
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long SharedVaults, IReadOnlyDictionary<string, long> ByStatus)> LastCounts =
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Sharing.SharingCounts> LastCounts =
         new(StringComparer.Ordinal);
 
     /// <summary>How long a scrape waits for one database's sharing counts.</summary>
@@ -264,7 +285,7 @@ public static class KumbuMetrics
 
     /// <summary>One database's sharing counts, from the first of its hosts that answers within <see cref="CountsTimeout"/>;
     /// null if none does (the database away).</summary>
-    private static async Task<(long SharedVaults, IReadOnlyDictionary<string, long> ByStatus)?> CountsOfAsync(List<Sharing.Memberships> hosts, CancellationToken ct)
+    private static async Task<Sharing.SharingCounts?> CountsOfAsync(List<Sharing.Memberships> hosts, CancellationToken ct)
     {
         foreach (var host in hosts)
         {
@@ -625,6 +646,7 @@ public static class KumbuMetrics
         Metric("kumbu_membership_changes_total", ("event", Values<MembershipChange>(Label)));
         Metric("kumbu_shared_vaults");
         Metric("kumbu_memberships", ("status", new HashSet<string>(MembershipStatuses, StringComparer.Ordinal)));
+        Metric("kumbu_key_slots", ("kind", new HashSet<string>(KeySlotKinds, StringComparer.Ordinal)), ("alg", new HashSet<string>(KeySlotAlgs, StringComparer.Ordinal)));
         Metric("kumbu_pdf_pages_analysed_total", ("type", analysed));
         Metric("kumbu_pdf_page_text_coverage_ratio");
         Metric("kumbu_pdf_page_image_coverage_ratio");

@@ -26,9 +26,13 @@ public sealed record SlotRewrap(ObjectId Id, byte[] OldWrapped, byte[] NewWrappe
     public byte[]? NewAliasKey { get; init; }
 }
 
-/// <summary>The user's new keypair (collab design §5.1), its private key sealed under the new user key, written only if
-/// her private key is still <c>OldPrivateKey</c>; null <c>OldPrivateKey</c>: she had no keypair, and must still have none.</summary>
-public sealed record KeypairRotation(byte[]? OldPrivateKey, byte[] NewPublicKey, byte[] NewPrivateKey);
+/// <summary>The user's new key pairs (collab design §5.1, ADR 0149), their private keys sealed under the new user key, written
+/// only if her private key is still <c>OldPrivateKey</c>; null <c>OldPrivateKey</c>: she had no keypair, and must still have
+/// none. <see cref="NewSlotPublicKey"/> is what her member slots are wrapped to and her pins name: the hybrid key.</summary>
+public sealed record KeypairRotation(byte[]? OldPrivateKey, byte[] NewPublicKey, byte[] NewPrivateKey, byte[] NewKemPublicKey, byte[] NewKemPrivateKey)
+{
+    public byte[] NewSlotPublicKey => [.. NewPublicKey, .. NewKemPublicKey];
+}
 
 /// <summary>A member slot to wrap to the new public key: the vault key her old private key opened from it, with that
 /// key's public key, and the revision its membership was read at; the pin is sealed again only at that revision.</summary>
@@ -257,20 +261,14 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
         string userId, byte[] oldUserKey, byte[] newUserKey, CancellationToken ct)
     {
         var doc = await Users.Find(u => u.Id == userId).FirstOrDefaultAsync(ct);
-        byte[] newPublic, newPrivate;
-        using (var made = MemberSlotCrypto.NewKeyPair())
-        {
-            newPublic = Sharing.MemberKeys.PublicFromPrivate(made);
-            newPrivate = Sharing.MemberKeys.SealPrivate(userId, newUserKey, made);
-        }
-
-        var keypair = new KeypairRotation(doc?.PrivateKey, newPublic, newPrivate);
+        var made = Sharing.MemberKeys.NewKeyPair(userId, newUserKey);
+        var keypair = new KeypairRotation(doc?.PrivateKey, made.PublicKey, made.SealedPrivateKey, made.KemPublicKey, made.SealedKemSeed);
         if (doc?.PrivateKey is null) return (keypair, [], []);
         var f = Builders<SlotDocument>.Filter;
         var slots = await Slots.Find(f.Eq(s => s.Kind, SlotDocument.Member) & f.Eq(s => s.Lookup, VaultCatalog.UserSlotLookup(oldUserKey, userId))).ToListAsync(ct);
         if (slots.Count == 0) return (keypair, [], []);
 
-        ECDiffieHellman oldKey;
+        SlotKeyPair oldKey;
         try
         {
             oldKey = Sharing.MemberKeys.OpenPrivate(doc, oldUserKey);
@@ -283,7 +281,9 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
 
         using (oldKey)
         {
-            var oldPublic = Sharing.MemberKeys.PublicFromPrivate(oldKey);
+            // What her pins may name: the hybrid key once she has an ML-KEM key, or the P-256 key alone for a pin from before
+            // her first sign-in after 1.0.0 (ADR 0149). Both derived from the private keys in hand.
+            byte[][] oldPublics = oldKey.Kem is null ? [oldKey.PublicKey] : [oldKey.PublicKey, MemberSlotCrypto.PublicOf(oldKey.Ec)];
             var memberships = (await db.GetCollection<Sharing.MembershipDocument>(Sharing.Memberships.CollectionName)
                 .Find(Builders<Sharing.MembershipDocument>.Filter.In(m => m.Id, slots.Select(s => s.Membership ?? "")))
                 .ToListAsync(ct)).ToDictionary(m => m.Id, StringComparer.Ordinal);
@@ -300,7 +300,10 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
 
                 try
                 {
-                    rewraps.Add(new MemberSlotRewrap(slot.Id, id, membership.Revision, slot.Wrapped, oldPublic, VaultCatalog.OpenMemberSlot(oldKey, slot)));
+                    var vaultKey = VaultCatalog.OpenMemberSlot(oldKey, slot);
+                    var pinned = Sharing.Memberships.PinnedKey(membership, vaultKey);
+                    var oldPublic = oldPublics.FirstOrDefault(k => pinned is not null && CryptographicOperations.FixedTimeEquals(k, pinned)) ?? oldPublics[0];
+                    rewraps.Add(new MemberSlotRewrap(slot.Id, id, membership.Revision, slot.Wrapped, oldPublic, vaultKey));
                 }
                 catch (CryptographicException)
                 {
@@ -340,7 +343,8 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
         Require(await Users.UpdateOneAsync(
             session,
             users.Eq(u => u.Id, userId) & (keypair.OldPrivateKey is { } oldPrivate ? users.Eq(u => u.PrivateKey, oldPrivate) : users.Exists(u => u.PrivateKey, false)),
-            Builders<UserDocument>.Update.Set(u => u.PublicKey, keypair.NewPublicKey).Set(u => u.PrivateKey, keypair.NewPrivateKey),
+            Builders<UserDocument>.Update.Set(u => u.PublicKey, keypair.NewPublicKey).Set(u => u.PrivateKey, keypair.NewPrivateKey)
+                .Set(u => u.KemPublicKey, keypair.NewKemPublicKey).Set(u => u.KemPrivateKey, keypair.NewKemPrivateKey),
             cancellationToken: ct));
         // The list of discreet vaults, only over the one prepared from: a mark meanwhile, under the old key, would be lost.
         var list = rotation.DiscreetList;
@@ -568,7 +572,7 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
             foreach (var rewrap in group)
             {
                 var pinned = await Sharing.Memberships.WrapToPinAsync(
-                    db, log, session, membership, rewrap.VaultKey, null, new Sharing.PinRotation(rewrap.OldPublicKey, rotation.Keypair.NewPublicKey, rewrap.OldWrapped), ct);
+                    db, log, session, membership, rewrap.VaultKey, null, new Sharing.PinRotation(rewrap.OldPublicKey, rotation.Keypair.NewSlotPublicKey, rewrap.OldWrapped), ct);
                 if (pinned is not null)
                 {
                     rewrapped = true;
@@ -585,7 +589,7 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
                 session,
                 f.Eq(m => m.Id, membership.Id) & f.Eq(m => m.Revision, first.Revision),
                 Builders<Sharing.MembershipDocument>.Update
-                    .Set(m => m.Pin, Sharing.Memberships.SealPin(first.VaultKey, membership.Vault, membership.Id, membership.Member!, rotation.Keypair.NewPublicKey))
+                    .Set(m => m.Pin, Sharing.Memberships.SealPin(first.VaultKey, membership.Vault, membership.Id, membership.Member!, rotation.Keypair.NewSlotPublicKey))
                     .Inc(m => m.Revision, 1),
                 cancellationToken: ct));
         }

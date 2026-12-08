@@ -90,6 +90,10 @@ export default {
     deletionsOk: "Guardada fora do banco de dados, para que uma restauração de backup que traga de volta um usuário excluído seja percebida.",
     deletionsMissing:
       "O servidor não guarda uma lista de usuários excluídos fora do banco de dados, então uma restauração de backup que traga um deles de volta não será percebida. Defina <code>Kumbu:Deletions:Path</code>.",
+    postQuantum: "Encapsulamento pós-quântico das chaves",
+    postQuantumOk: "Toda chave de um cofre compartilhado e de um app que busca na web está encapsulada com P-256 e ML-KEM-768 juntos.",
+    postQuantumPending:
+      "{{pending}} de {{total}} chaves de cofres compartilhados e de apps ainda estão encapsuladas só com P-256. Cada uma passa sozinha para ML-KEM-768 quando o membro entrar de novo, ou quando o app buscar de novo ou renovar a conexão.",
     config: "Configuração do .env",
     quota: "Limite de armazenamento padrão",
     noLimit: "Sem limite",
@@ -98,6 +102,7 @@ export default {
     ok: "OK",
     attention: "Precisa de atenção",
     howToFix: "Como corrigir",
+    learnMore: "Saiba mais",
     setIn: "definido no .env (<code>{{variable}}</code>)",
   },
   users: {

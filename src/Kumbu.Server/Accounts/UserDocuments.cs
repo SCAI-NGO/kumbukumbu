@@ -52,6 +52,16 @@ public sealed class UserDocument
     [BsonElement("privateKey"), BsonIgnoreIfNull]
     public byte[]? PrivateKey { get; set; }
 
+    /// <summary>The ML-KEM-768 encapsulation key beside <see cref="PublicKey"/> (ADR 0149); null until it is created, at
+    /// the first sign-in after 1.0.0 for an account from before. Never what a member slot is wrapped to, as above.</summary>
+    [BsonElement("kemPublicKey"), BsonIgnoreIfNull]
+    public byte[]? KemPublicKey { get; set; }
+
+    /// <summary>The ML-KEM-768 seed, sealed under the same key as <see cref="PrivateKey"/>, bound to the user and both
+    /// public keys (<see cref="Sharing.MemberKeys"/>).</summary>
+    [BsonElement("kemPrivateKey"), BsonIgnoreIfNull]
+    public byte[]? KemPrivateKey { get; set; }
+
     [BsonElement("createdAt")]
     public DateTime CreatedAt { get; set; }
 

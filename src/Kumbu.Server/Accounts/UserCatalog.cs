@@ -79,7 +79,8 @@ public sealed class UserCatalog(
             KeyId = KeyId(userKey, id),
             CreatedAt = Now,
         };
-        (user.PublicKey, user.PrivateKey) = Sharing.MemberKeys.NewKeyPair(id, userKey);
+        var keys = Sharing.MemberKeys.NewKeyPair(id, userKey);
+        (user.PublicKey, user.PrivateKey, user.KemPublicKey, user.KemPrivateKey) = (keys.PublicKey, keys.SealedPrivateKey, keys.KemPublicKey, keys.SealedKemSeed);
         try
         {
             await Users.InsertOneAsync(user, cancellationToken: ct);

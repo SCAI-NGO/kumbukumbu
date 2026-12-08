@@ -35,7 +35,8 @@ public sealed partial class VaultCatalog
             AliasKey = SealAliasKey(memberKey, vaultId, membershipId, aliasKey),
             Alias = SealAlias(aliasKey, vaultId, membershipId, alias),
             Membership = membershipId,
-            Wrapped = MemberSlotCrypto.Wrap(memberPublic, vaultKey, MemberSlotContext(vaultId, membershipId)),
+            // Always hybrid (ADR 0149): a grant has the member's session, and so her ML-KEM key.
+            Wrapped = MemberSlotCrypto.WrapHybrid(memberPublic, vaultKey, MemberSlotContext(vaultId, membershipId)),
             CreatedAt = Now,
         };
     }
@@ -100,7 +101,7 @@ public sealed partial class VaultCatalog
 
     /// <summary>The vault key a member slot wraps, opened with the member's private key; <see cref="CryptographicException"/>
     /// if it doesn't open (another key, another vault or membership, or not of this format).</summary>
-    internal static byte[] OpenMemberSlot(ECDiffieHellman memberPrivate, SlotDocument slot) =>
+    internal static byte[] OpenMemberSlot(SlotKeyPair memberPrivate, SlotDocument slot) =>
         MemberSlotCrypto.Unwrap(memberPrivate, slot.Wrapped, MemberSlotContext(slot.Vault, slot.Membership ?? ""));
 
     /// <summary>
@@ -108,7 +109,7 @@ public sealed partial class VaultCatalog
     /// once per request that meets one. Null, logged, if she has none or it doesn't open; her member slots then open
     /// nothing.
     /// </summary>
-    internal async Task<ECDiffieHellman?> MemberPrivateKeyAsync(IClientSessionHandle? session, string userId, byte[] userKey, CancellationToken ct)
+    internal async Task<SlotKeyPair?> MemberPrivateKeyAsync(IClientSessionHandle? session, string userId, byte[] userKey, CancellationToken ct)
     {
         var user = await (session is null ? Users.Find(u => u.Id == userId) : Users.Find(session, u => u.Id == userId)).FirstOrDefaultAsync(ct);
         if (user is null) return null;

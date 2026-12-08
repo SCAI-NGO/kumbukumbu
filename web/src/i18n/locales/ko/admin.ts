@@ -86,6 +86,10 @@ export default {
     deletionsOk: "데이터베이스 밖에 보관하므로, 백업 복원으로 삭제된 사용자가 되살아나면 알아챌 수 있어요.",
     deletionsMissing:
       "서버가 데이터베이스 밖에 삭제된 사용자 목록을 보관하지 않아서, 백업 복원으로 삭제된 사용자가 되살아나도 알아챌 수 없어요. <code>Kumbu:Deletions:Path</code>를 설정하세요.",
+    postQuantum: "키의 양자 내성 래핑",
+    postQuantumOk: "공유 보관함의 키와 웹에서 가져오는 앱의 키는 모두 P-256과 ML-KEM-768을 함께 써서 래핑돼 있어요.",
+    postQuantumPending:
+      "공유 보관함과 앱의 키 {{total}}개 중 {{pending}}개는 아직 P-256만으로 래핑돼 있어요. 멤버가 다음에 로그인하거나 앱이 다음에 가져오기를 하거나 연결을 갱신하면 각각 저절로 ML-KEM-768로 옮겨가요.",
     config: ".env 설정",
     quota: "기본 저장 공간 한도",
     noLimit: "한도 없음",
@@ -94,6 +98,7 @@ export default {
     ok: "정상",
     attention: "확인 필요",
     howToFix: "해결 방법",
+    learnMore: "자세히 알아보기",
     setIn: ".env에서 설정(<code>{{variable}}</code>)",
   },
   users: {

@@ -86,6 +86,10 @@ export default {
     deletionsOk: "保存在資料庫之外，所以如果還原備份讓已刪除的使用者又回來了，系統會發現。",
     deletionsMissing:
       "伺服器沒有在資料庫之外保存已刪除使用者的清單，所以如果還原備份讓某位使用者又回來了，系統不會發現。請設定 <code>Kumbu:Deletions:Path</code>。",
+    postQuantum: "金鑰的後量子封裝",
+    postQuantumOk: "每把共用筆記庫的金鑰，以及每個從網路擷取資料的 App 的金鑰，都同時以 P-256 和 ML-KEM-768 封裝。",
+    postQuantumPending:
+      "共用筆記庫和 App 的 {{total}} 把金鑰中，還有 {{pending}} 把只以 P-256 封裝。成員下次登入，或 App 下次擷取資料或更新連線時，每把都會自動改用 ML-KEM-768。",
     config: ".env 中的設定",
     quota: "預設儲存空間上限",
     noLimit: "無上限",
@@ -94,6 +98,7 @@ export default {
     ok: "正常",
     attention: "需要注意",
     howToFix: "如何修正",
+    learnMore: "了解更多",
     setIn: "在 .env 中設定（<code>{{variable}}</code>）",
   },
   users: {

@@ -2273,6 +2273,59 @@
       "description": "Vaults with an active member now, and memberships by status (revoked and left ones are kept as tombstones until the vault or the member goes)."
     },
     {
+      "type": "timeseries",
+      "id": 52,
+      "title": "Key slots by kind and algorithm",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "kumbu-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 119
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "kumbu-prometheus"
+          },
+          "expr": "sum by (kind, alg) (kumbu_key_slots)",
+          "legendFormat": "{{kind}} {{alg}}",
+          "range": true
+        }
+      ],
+      "description": "Slots that wrap a vault key for a member, or a fetch key for an API key or an app connection, by algorithm. Slots on p256 move to hybrid (P-256 and ML-KEM-768) at their holder's next visit; old backups keep what they held (ADR 0149)."
+    },
+    {
       "type": "row",
       "id": 23,
       "title": "Runtime",
@@ -2282,7 +2335,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 119
+        "y": 127
       }
     },
     {
@@ -2297,7 +2350,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 120
+        "y": 128
       },
       "fieldConfig": {
         "defaults": {
@@ -2350,7 +2403,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 120
+        "y": 128
       },
       "fieldConfig": {
         "defaults": {
@@ -2402,7 +2455,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 120
+        "y": 128
       },
       "fieldConfig": {
         "defaults": {
@@ -2454,7 +2507,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 128
+        "y": 136
       },
       "fieldConfig": {
         "defaults": {
@@ -2516,7 +2569,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 128
+        "y": 136
       },
       "fieldConfig": {
         "defaults": {

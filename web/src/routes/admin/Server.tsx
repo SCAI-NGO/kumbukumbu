@@ -13,6 +13,9 @@ import { useIsAdmin } from "./AdminOnly";
 /** Where the README says how to set `Kumbu:Deletions:Path`. */
 const deletionsHelp = "https://github.com/SCAI-NGO/kumbukumbu#privacy-requests";
 
+/** Where the README says how the keys move to ML-KEM, and what stays of the backups from before. */
+const postQuantumHelp = "https://github.com/SCAI-NGO/kumbukumbu#post-quantum-key-wrapping";
+
 /**
  * Admin › Server (UX package spec §11.10): one row per health check, and what `.env` configures for the other tabs,
  * read-only with where it is set. Editable values come with the SaaS work, as rows of the same kind.
@@ -24,6 +27,8 @@ export default function Server() {
   if (server.isError) return <FormError>{errorText(server.error)}</FormError>;
   if (!server.data) return null;
   const { deletionsListed, defaultQuota, privacyContact } = server.data;
+  const p256 = Number(server.data.keySlotsP256);
+  const total = p256 + Number(server.data.keySlotsHybrid);
   return (
     <>
       <Section title={t("admin.server.health")}>
@@ -34,6 +39,9 @@ export default function Server() {
             <Trans i18nKey="admin.server.deletionsMissing" components={{ code: <code className="font-mono text-[0.8125rem]" /> }} />
           )}
         </Check>
+        <Check title={t("admin.server.postQuantum")} ok={p256 === 0} fix={postQuantumHelp} fixLabel={t("admin.server.learnMore")}>
+          {p256 === 0 ? t("admin.server.postQuantumOk") : t("admin.server.postQuantumPending", { pending: p256, total })}
+        </Check>
       </Section>
       <Section title={t("admin.server.config")}>
         <Setting title={t("admin.server.quota")} variable="KUMBU_QUOTA_DEFAULT" value={defaultQuota == null ? t("admin.server.noLimit") : storageText(Number(defaultQuota))} />
@@ -43,8 +51,8 @@ export default function Server() {
   );
 }
 
-/** A health check: a green tick, or a yellow warning with the way to fix it. */
-function Check({ title, ok, fix, children }: { title: string; ok: boolean; fix: string; children: ReactNode }) {
+/** A health check: a green tick, or a yellow warning with the way to fix it (or, for one that fixes itself, to learn more). */
+function Check({ title, ok, fix, fixLabel, children }: { title: string; ok: boolean; fix: string; fixLabel?: string; children: ReactNode }) {
   const { t } = useTranslation();
   const id = useId();
   const Icon = ok ? CircleCheck : TriangleAlert;
@@ -59,7 +67,7 @@ function Check({ title, ok, fix, children }: { title: string; ok: boolean; fix: 
       </div>
       {!ok && (
         <a href={fix} target="_blank" rel="noreferrer" className="self-center text-[0.875rem] text-accent-text underline underline-offset-[3px]">
-          {t("admin.server.howToFix")}
+          {fixLabel ?? t("admin.server.howToFix")}
         </a>
       )}
     </div>

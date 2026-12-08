@@ -48,10 +48,13 @@ public sealed class KeypairTests(MongoFixture fixture)
     private async Task<User> OldAccountAsync(string username)
     {
         var (user, _) = await Users().CreateAsync(username, Password, Roles.User, Ct);
-        await UserDocs.UpdateOneAsync(u => u.Id == user.Id, Builders<UserDocument>.Update.Unset(u => u.PublicKey).Unset(u => u.PrivateKey), cancellationToken: Ct);
+        await UserDocs.UpdateOneAsync(u => u.Id == user.Id, Builders<UserDocument>.Update.Unset(u => u.PublicKey).Unset(u => u.PrivateKey).Unset(u => u.KemPublicKey).Unset(u => u.KemPrivateKey), cancellationToken: Ct);
         Assert.Null((await UserAsync(user.Id)).PublicKey);
         return user;
     }
+
+    /// <summary>The hybrid public key a user document names in plain: what her private keys' public key must equal.</summary>
+    private static byte[] Hybrid(UserDocument doc) => [.. doc.PublicKey!, .. doc.KemPublicKey!];
 
     private async Task<byte[]> SignInAsync(string username, UserCatalog? users = null) => (await (users ?? Users()).TrySignInAsync(username, Password, Ct))!.Value.UserKey;
 
@@ -64,7 +67,7 @@ public sealed class KeypairTests(MongoFixture fixture)
         Assert.NotNull(doc.PublicKey);
         MemberSlotCrypto.RequireOnCurve(doc.PublicKey);
         using var key = MemberKeys.OpenPrivate(doc, await SignInAsync("bob"));
-        Assert.Equal(doc.PublicKey, MemberKeys.PublicFromPrivate(key));
+        Assert.Equal(Hybrid(doc), MemberKeys.PublicFromPrivate(key));
         // Signing in keeps it.
         Assert.Equal(doc.PublicKey, (await UserAsync(user.Id)).PublicKey);
     }
@@ -77,7 +80,7 @@ public sealed class KeypairTests(MongoFixture fixture)
         var userKey = await SignInAsync("bob");
         var first = await UserAsync(user.Id);
         Assert.NotNull(first.PublicKey);
-        using (var key = MemberKeys.OpenPrivate(first, userKey)) Assert.Equal(first.PublicKey, MemberKeys.PublicFromPrivate(key));
+        using (var key = MemberKeys.OpenPrivate(first, userKey)) Assert.Equal(Hybrid(first), MemberKeys.PublicFromPrivate(key));
 
         await SignInAsync("bob");
         var second = await UserAsync(user.Id);
@@ -109,7 +112,7 @@ public sealed class KeypairTests(MongoFixture fixture)
         foreach (var userKey in keys)
         {
             using var key = MemberKeys.OpenPrivate(doc, userKey);
-            Assert.Equal(doc.PublicKey, MemberKeys.PublicFromPrivate(key));
+            Assert.Equal(Hybrid(doc), MemberKeys.PublicFromPrivate(key));
         }
     }
 
@@ -118,7 +121,7 @@ public sealed class KeypairTests(MongoFixture fixture)
     {
         var user = await OldAccountAsync("bob");
         var userKey = await SignInAsync("bob");
-        await UserDocs.UpdateOneAsync(u => u.Id == user.Id, Builders<UserDocument>.Update.Unset(u => u.PublicKey).Unset(u => u.PrivateKey), cancellationToken: Ct);
+        await UserDocs.UpdateOneAsync(u => u.Id == user.Id, Builders<UserDocument>.Update.Unset(u => u.PublicKey).Unset(u => u.PrivateKey).Unset(u => u.KemPublicKey).Unset(u => u.KemPrivateKey), cancellationToken: Ct);
 
         // A user key from before a rotation: the key id is another one now.
         await UserDocs.UpdateOneAsync(u => u.Id == user.Id, Builders<UserDocument>.Update.Set(u => u.KeyId, UserCatalog.KeyId(VaultCrypto.NewKey(), user.Id)), cancellationToken: Ct);
@@ -168,8 +171,9 @@ public sealed class KeypairTests(MongoFixture fixture)
         foreach (var (id, userKey) in keys)
         {
             using var key = MemberKeys.OpenPrivate(await UserAsync(id), userKey);
-            var pkcs8 = key.ExportPkcs8PrivateKey();
-            var scalar = key.ExportParameters(true).D!;
+            var pkcs8 = key.Ec.ExportPkcs8PrivateKey();
+            var scalar = key.Ec.ExportParameters(true).D!;
+            var seed = MemberSlotCrypto.KemSeedOf(key.Kem!);
             foreach (var name in await (await _db.ListCollectionNamesAsync(cancellationToken: Ct)).ToListAsync(Ct))
             {
                 foreach (var raw in await _db.GetCollection<BsonDocument>(name).Find(FilterDefinition<BsonDocument>.Empty).ToListAsync(Ct))
@@ -177,6 +181,7 @@ public sealed class KeypairTests(MongoFixture fixture)
                     var bytes = raw.ToBson();
                     Assert.True(bytes.AsSpan().IndexOf(pkcs8) < 0, $"PKCS#8 private key in {name}");
                     Assert.True(bytes.AsSpan().IndexOf(scalar) < 0, $"private scalar in {name}");
+                    Assert.True(bytes.AsSpan().IndexOf(seed) < 0, $"ML-KEM seed in {name}");
                 }
             }
         }
@@ -203,7 +208,7 @@ public sealed class KeypairTests(MongoFixture fixture)
     public async Task Granting_to_a_user_without_a_keypair_creates_one()
     {
         var (alice, bob, vaultId) = await SharedWorldAsync();
-        await UserDocs.UpdateOneAsync(u => u.Id == bob.Id, Builders<UserDocument>.Update.Unset(u => u.PublicKey).Unset(u => u.PrivateKey), cancellationToken: Ct);
+        await UserDocs.UpdateOneAsync(u => u.Id == bob.Id, Builders<UserDocument>.Update.Unset(u => u.PublicKey).Unset(u => u.PrivateKey).Unset(u => u.KemPublicKey).Unset(u => u.KemPrivateKey), cancellationToken: Ct);
 
         // A crash inside the grant's transaction: the keypair is part of it, and goes with it.
         var memberships = Memberships();
@@ -225,7 +230,7 @@ public sealed class KeypairTests(MongoFixture fixture)
         using var bobs = MemberKeys.OpenPrivate(doc, bob.Key);
         var vaultKey = await Catalog().OwnerVaultKeyAsync(alice.Id, alice.Key, vaultId, Ct);
         Assert.Equal(vaultKey, VaultCatalog.OpenMemberSlot(bobs, await MemberSlotAsync(membershipId)));
-        Assert.Equal(doc.PublicKey, Kumbu.Server.Sharing.Memberships.PinnedKey(await _db.GetCollection<MembershipDocument>("memberships").Find(m => m.Id == membershipId).SingleAsync(Ct), vaultKey));
+        Assert.Equal(Hybrid(doc), Kumbu.Server.Sharing.Memberships.PinnedKey(await _db.GetCollection<MembershipDocument>("memberships").Find(m => m.Id == membershipId).SingleAsync(Ct), vaultKey));
         Assert.Equal(["Garten"], await SharedWithAsync(NewProcess(), bob));
     }
 
@@ -237,7 +242,7 @@ public sealed class KeypairTests(MongoFixture fixture)
         var vaultKey = await Catalog().OwnerVaultKeyAsync(alice.Id, alice.Key, vaultId, Ct);
         var slot = await MemberSlotAsync(membershipId);
 
-        Assert.Equal(MemberSlotCrypto.P256, slot.Wrapped[0]);
+        Assert.Equal(MemberSlotCrypto.Hybrid, slot.Wrapped[0]);
         using (var bobs = MemberKeys.OpenPrivate(await UserAsync(bob.Id), bob.Key))
         {
             Assert.Equal(vaultKey, MemberSlotCrypto.Unwrap(bobs, slot.Wrapped, $"slot:{vaultId}:member:{membershipId}"));

@@ -769,7 +769,9 @@ public sealed class UserKeyRotationTests(MongoFixture fixture)
         Assert.NotEqual(oldPublic, doc.PublicKey);
         using var privateKey = Kumbu.Server.Sharing.MemberKeys.OpenPrivate(doc, newKey);
         var newPublic = Kumbu.Server.Sharing.MemberKeys.PublicFromPrivate(privateKey);
-        Assert.Equal(newPublic, doc.PublicKey);
+        // The pin names his hybrid key, P-256 and ML-KEM-768 (ADR 0149).
+        byte[] hybridPublic = [.. doc.PublicKey!, .. doc.KemPublicKey!];
+        Assert.Equal(newPublic, hybridPublic);
 
         var vaultKey = await Catalog().OwnerVaultKeyAsync(alice.User.Id, alice.Key, vaultId, Ct);
         var membership = await MembershipAsync(membershipId);

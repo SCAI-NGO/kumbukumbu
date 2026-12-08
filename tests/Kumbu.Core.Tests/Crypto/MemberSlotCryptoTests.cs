@@ -15,14 +15,14 @@ public class MemberSlotCryptoTests
     public void A_wrapped_vault_key_unwraps_with_the_recipients_private_key()
     {
         using var bob = MemberSlotCrypto.NewKeyPair();
-        var slot = MemberSlotCrypto.Wrap(MemberSlotCrypto.PublicOf(bob), VaultKey, Aad);
+        var slot = MemberSlotCrypto.WrapP256Pending(MemberSlotCrypto.PublicOf(bob), VaultKey, Aad);
 
         Assert.Equal(MemberSlotCrypto.P256, slot[0]);
         Assert.Equal(0x04, slot[1]);
         Assert.Equal(1 + 65 + 1 + 12 + 32 + 16, slot.Length);
         Assert.Equal(VaultKey, MemberSlotCrypto.Unwrap(bob, slot, Aad));
         // A fresh ephemeral key every time.
-        Assert.NotEqual(slot.AsSpan(1, 65).ToArray(), MemberSlotCrypto.Wrap(MemberSlotCrypto.PublicOf(bob), VaultKey, Aad).AsSpan(1, 65).ToArray());
+        Assert.NotEqual(slot.AsSpan(1, 65).ToArray(), MemberSlotCrypto.WrapP256Pending(MemberSlotCrypto.PublicOf(bob), VaultKey, Aad).AsSpan(1, 65).ToArray());
     }
 
     [Fact]
@@ -30,7 +30,7 @@ public class MemberSlotCryptoTests
     {
         using var bob = MemberSlotCrypto.NewKeyPair();
         using var carol = MemberSlotCrypto.NewKeyPair();
-        var slot = MemberSlotCrypto.Wrap(MemberSlotCrypto.PublicOf(bob), VaultKey, Aad);
+        var slot = MemberSlotCrypto.WrapP256Pending(MemberSlotCrypto.PublicOf(bob), VaultKey, Aad);
 
         Assert.ThrowsAny<CryptographicException>(() => MemberSlotCrypto.Unwrap(carol, slot, Aad));
     }
@@ -42,14 +42,14 @@ public class MemberSlotCryptoTests
         var offCurve = YPlusOne(MemberSlotCrypto.PublicOf(bob));
 
         Assert.ThrowsAny<CryptographicException>(() => MemberSlotCrypto.RequireOnCurve(offCurve));
-        Assert.ThrowsAny<CryptographicException>(() => MemberSlotCrypto.Wrap(offCurve, VaultKey, Aad));
+        Assert.ThrowsAny<CryptographicException>(() => MemberSlotCrypto.WrapP256Pending(offCurve, VaultKey, Aad));
     }
 
     [Fact]
     public void An_off_curve_ephemeral_key_is_refused_on_unwrap()
     {
         using var bob = MemberSlotCrypto.NewKeyPair();
-        var slot = MemberSlotCrypto.Wrap(MemberSlotCrypto.PublicOf(bob), VaultKey, Aad);
+        var slot = MemberSlotCrypto.WrapP256Pending(MemberSlotCrypto.PublicOf(bob), VaultKey, Aad);
         YPlusOne(slot.AsSpan(1, 65));
 
         var e = Assert.ThrowsAny<CryptographicException>(() => MemberSlotCrypto.Unwrap(bob, slot, Aad));
@@ -60,7 +60,7 @@ public class MemberSlotCryptoTests
     public void A_changed_algorithm_byte_opens_nothing()
     {
         using var bob = MemberSlotCrypto.NewKeyPair();
-        var slot = MemberSlotCrypto.Wrap(MemberSlotCrypto.PublicOf(bob), VaultKey, Aad);
+        var slot = MemberSlotCrypto.WrapP256Pending(MemberSlotCrypto.PublicOf(bob), VaultKey, Aad);
         foreach (var alg in new byte[] { 0, 2, 0xff })
         {
             var changed = (byte[])slot.Clone();
@@ -78,7 +78,7 @@ public class MemberSlotCryptoTests
     public void The_kek_comes_from_the_raw_x_coordinate_salted_with_both_public_keys()
     {
         using var bob = MemberSlotCrypto.NewKeyPair();
-        var slot = MemberSlotCrypto.Wrap(MemberSlotCrypto.PublicOf(bob), VaultKey, Aad);
+        var slot = MemberSlotCrypto.WrapP256Pending(MemberSlotCrypto.PublicOf(bob), VaultKey, Aad);
 
         Assert.Equal(VaultKey, OpenByHand(bob, slot, "kumbu/v1/member-slot\u0001", Aad + "\u0001"));
         // Salt without the recipient's public key.
@@ -106,7 +106,7 @@ public class MemberSlotCryptoTests
     public void The_aad_binds_the_vault_and_the_membership()
     {
         using var bob = MemberSlotCrypto.NewKeyPair();
-        var slot = MemberSlotCrypto.Wrap(MemberSlotCrypto.PublicOf(bob), VaultKey, "slot:v1:member:m1");
+        var slot = MemberSlotCrypto.WrapP256Pending(MemberSlotCrypto.PublicOf(bob), VaultKey, "slot:v1:member:m1");
 
         Assert.ThrowsAny<CryptographicException>(() => MemberSlotCrypto.Unwrap(bob, slot, "slot:v2:member:m1"));
         Assert.ThrowsAny<CryptographicException>(() => MemberSlotCrypto.Unwrap(bob, slot, "slot:v1:member:m2"));
@@ -126,7 +126,7 @@ public class MemberSlotCryptoTests
         foreach (var key in new[] { compressed, full[..64], full[1..], [], [wrongPrefix, .. full[1..]], [.. full, 0] })
         {
             Assert.ThrowsAny<CryptographicException>(() => MemberSlotCrypto.RequireOnCurve(key));
-            Assert.ThrowsAny<CryptographicException>(() => MemberSlotCrypto.Wrap(key, VaultKey, Aad));
+            Assert.ThrowsAny<CryptographicException>(() => MemberSlotCrypto.WrapP256Pending(key, VaultKey, Aad));
         }
 
         using var p384 = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP384);
@@ -172,11 +172,11 @@ public class MemberSlotCryptoTests
     public void A_slot_of_another_kind_opens_only_as_that_kind()
     {
         using var app = MemberSlotCrypto.NewKeyPair();
-        var slot = MemberSlotCrypto.WrapFor("kumbu/v1/fetch-slot", MemberSlotCrypto.PublicOf(app), VaultKey, Aad);
+        var slot = MemberSlotCrypto.WrapP256PendingFor("kumbu/v1/fetch-slot", MemberSlotCrypto.PublicOf(app), VaultKey, Aad);
 
         Assert.Equal(VaultKey, MemberSlotCrypto.UnwrapFor("kumbu/v1/fetch-slot", app, slot, Aad));
         Assert.ThrowsAny<CryptographicException>(() => MemberSlotCrypto.Unwrap(app, slot, Aad));
-        Assert.ThrowsAny<CryptographicException>(() => MemberSlotCrypto.UnwrapFor("kumbu/v1/fetch-slot", app, MemberSlotCrypto.Wrap(MemberSlotCrypto.PublicOf(app), VaultKey, Aad), Aad));
+        Assert.ThrowsAny<CryptographicException>(() => MemberSlotCrypto.UnwrapFor("kumbu/v1/fetch-slot", app, MemberSlotCrypto.WrapP256Pending(MemberSlotCrypto.PublicOf(app), VaultKey, Aad), Aad));
     }
 
     [Fact]
@@ -189,7 +189,7 @@ public class MemberSlotCryptoTests
 
         Assert.Equal(32, scalar.Length);
         Assert.Equal(MemberSlotCrypto.PublicOf(pair), MemberSlotCrypto.PublicOf(again));
-        Assert.Equal(VaultKey, MemberSlotCrypto.Unwrap(again, MemberSlotCrypto.Wrap(MemberSlotCrypto.PublicOf(pair), VaultKey, Aad), Aad));
+        Assert.Equal(VaultKey, MemberSlotCrypto.Unwrap(again, MemberSlotCrypto.WrapP256Pending(MemberSlotCrypto.PublicOf(pair), VaultKey, Aad), Aad));
     }
 
     [Fact]
