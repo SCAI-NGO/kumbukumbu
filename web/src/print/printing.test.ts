@@ -76,3 +76,21 @@ it("marks the note for the browser's own print too, until it ends", () => {
   dispatchEvent(new Event("afterprint"));
   expect(shown().hasAttribute("data-print-root")).toBe(false);
 });
+
+it("prints the element it is given, the manuscript, instead of the pane's note", async () => {
+  document.body.insertAdjacentHTML("beforeend", '<div data-print-shown id="manuscript"><h1>Book</h1></div>');
+  const manuscript = document.getElementById("manuscript")!;
+  let marked: boolean[] = [];
+  vi.spyOn(window, "print").mockImplementation(() => {
+    marked = [manuscript.hasAttribute("data-print-root"), shown().hasAttribute("data-print-root")];
+  });
+  await printNote("Book", manuscript);
+  expect(marked).toEqual([true, false]);
+});
+
+it("prints an element marked data-print-shown from the browser's own Print, over the pane's note", () => {
+  document.body.insertAdjacentHTML("beforeend", '<div data-print-shown id="manuscript"><h1>Book</h1></div>');
+  dispatchEvent(new Event("beforeprint"));
+  expect(document.getElementById("manuscript")!.hasAttribute("data-print-root")).toBe(true);
+  expect(shown().hasAttribute("data-print-root")).toBe(false);
+});

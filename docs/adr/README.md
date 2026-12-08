@@ -143,5 +143,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0128](0128-a-published-link-may-expire-and-ask-for-a-password.md) | A published link may expire and ask for a reader password | Accepted |
 | [0129](0129-history-since-last-keeps-a-cursor-per-credential.md) | `history --since last` keeps a cursor per credential | Accepted |
 | [0130](0130-oauth-clients-may-sign-in-with-private-key-jwt.md) | OAuth clients by metadata document may sign in with private_key_jwt | Accepted |
+| [0131](0131-a-folder-compiles-into-one-manuscript-in-the-browser.md) | A folder compiles into one manuscript in the browser | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

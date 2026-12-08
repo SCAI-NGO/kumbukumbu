@@ -8,7 +8,7 @@ import { useBoardAction } from "../api/board";
 import { api } from "../api/client";
 import { errorText } from "../api/error-text";
 import { atLeast, fileKindOfEntry, findFolder, mayChange, ownerLabel, useLevel, usePaste, useTree, useVaults, type Level, type TreeFolder, type VaultView } from "../api/notes";
-import { boardUrl, calendarUrl, folderOf, historyUrl, inVault, publishableAsNote, titleOf, vaultOf, viewUrl, type FileKind, type LightboxState } from "../api/paths";
+import { boardUrl, calendarUrl, folderOf, historyUrl, inVault, manuscriptUrl, publishableAsNote, titleOf, vaultOf, viewUrl, type FileKind, type LightboxState } from "../api/paths";
 import { usePublications, usePublishEnabled } from "../api/publications";
 import { storageText } from "../api/storage";
 import { entry, type Place } from "../commands/registry";
@@ -130,6 +130,8 @@ type FolderActions = {
   onTrash(folder: TreeFolder): void;
   /** Take photo: the camera, its photo into `folder`. */
   onPhoto(folder: string): void;
+  /** Compile as manuscript…: the folder's notes as one document (ADR 0131). */
+  onManuscript(folder: string): void;
   copy(text: string): void;
   /** The caller's level in the vault: below `write` a folder has no actions, and the board's folder wants `maintain`. */
   level: Level;
@@ -149,7 +151,7 @@ const isBoardFolder = (folder: TreeFolder) => folder.path.split("/").length === 
  * The items of a folder's menu (the vault's root too, which can't be moved nor trashed; the toolbar's menu adds the
  * vault's own entries to them), in the blocks of UX package spec §2: create, copy, organise, publish, Move to trash.
  */
-function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFolder, onMove, onTrash, onPhoto, copy, level, publishing, keepOffline, onCopyItem, paste }: FolderActions): MenuItem[] {
+function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFolder, onMove, onTrash, onPhoto, onManuscript, copy, level, publishing, keepOffline, onCopyItem, paste }: FolderActions): MenuItem[] {
   const inner = folder.path.split("/").length > 2;
   const writes = atLeast(level, "write");
   const moves = inner && mayChange(level, folder.path);
@@ -167,6 +169,8 @@ function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFo
           ...(paste ? [pasteItem(paste, folder.path)] : []),
         ]
       : []),
+    // Reading only: every member may compile what they can read.
+    ...(inner ? [entry("folder.manuscript", () => onManuscript(folder.path))] : []),
     ...(inner ? [entry("file.copy", () => onCopyItem({ kind: "folder", path: folder.path }))] : []),
     // The vault's own path is its name: the vault menu has it otherwise.
     ...(inner ? [entry("file.copy-path", () => copy(filePathText(folder.path)))] : []),
@@ -736,6 +740,7 @@ export default function TreeDrawer(props: {
       photoFolder.current = folder;
       camera.current?.click();
     },
+    onManuscript: (folder) => openView(manuscriptUrl(folder)),
     copy: copied.copy,
     level,
     publishing: publishingActions,

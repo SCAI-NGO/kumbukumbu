@@ -9,6 +9,7 @@ export default {
     "new-folder": "Nueva carpeta…",
     upload: "Subir aquí…",
     photo: "Hacer una foto",
+    manuscript: "Compilar como manuscrito…",
     trash: "Mover a la papelera",
     paste: "Pegar aquí",
   },

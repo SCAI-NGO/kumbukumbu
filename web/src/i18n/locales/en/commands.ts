@@ -6,6 +6,7 @@ export default {
     "new-folder": "New folder…",
     upload: "Upload here…",
     photo: "Take photo",
+    manuscript: "Compile as manuscript…",
     trash: "Move to trash",
     paste: "Paste here",
   },
