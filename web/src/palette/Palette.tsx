@@ -145,7 +145,7 @@ export default function Palette({
   const typedRef = useRef("");
   typedRef.current = query;
   // Escape clears what is typed first, and closes the palette on an empty field (spec §9.3).
-  const dialog = useDialog<HTMLDivElement>(() => (typedRef.current ? setQuery("") : close()));
+  const dialog = useDialog<HTMLDivElement>(() => (typedRef.current ? setQuery("") : close()), undefined, { onOutside: close });
   const desktop = useDesktop();
   // From 1280 px on, Shift+Enter (and Ctrl+Enter) opens a note row in the split view's right pane.
   const wide = useWide();
@@ -517,7 +517,7 @@ export default function Palette({
   );
 
   return createPortal(
-    <div className={`fixed inset-0 z-[60] flex justify-center ${desktop ? "items-start bg-black/35 pt-[12vh]" : "items-end bg-black/55"}`} onClick={(e) => e.target === e.currentTarget && close()}>
+    <div className={`fixed inset-0 z-[60] flex justify-center ${desktop ? "items-start bg-black/35 pt-[12vh]" : "items-end bg-black/55"}`}>
       <div
         ref={dialog}
         role="dialog"
