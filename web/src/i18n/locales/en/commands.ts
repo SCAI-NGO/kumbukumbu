@@ -13,6 +13,7 @@ export default {
   note: {
     "hide-properties": "Hide properties",
     "show-properties": "Show properties",
+    "open-in-tab": "Open in new tab",
     "open-beside": "Open beside",
     graph: "Open graph…",
     find: "Find in note",

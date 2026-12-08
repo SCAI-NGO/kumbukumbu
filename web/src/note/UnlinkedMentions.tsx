@@ -75,6 +75,7 @@ export default function UnlinkedMentions({ path, linked = false, panel = false }
               <li key={`${m.path}:${m.line}`}>
                 <button
                   type="button"
+                  data-opens-note
                   onClick={() => openNote(m.path, { state: { line: Number(m.line) } satisfies NoteAt })}
                   className="flex min-h-12 w-full items-center gap-2.5 border-b border-line px-1 text-left text-text focus-visible:outline-2 focus-visible:outline-accent"
                 >

@@ -16,6 +16,7 @@ export default {
   note: {
     "hide-properties": "Eigenschaften ausblenden",
     "show-properties": "Eigenschaften einblenden",
+    "open-in-tab": "In neuem Tab öffnen",
     "open-beside": "Daneben öffnen",
     graph: "Graph öffnen…",
     find: "In Notiz suchen",

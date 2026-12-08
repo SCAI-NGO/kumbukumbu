@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  AppWindow,
   ArrowDownUp,
   BookOpen,
   Bot,
@@ -92,6 +93,8 @@ export const commands = {
   "folder.paste": { icon: ClipboardPaste, group: "create" },
   // The folder's notes as one document to print or save as PDF (ADR 0131).
   "folder.manuscript": { icon: BookOpen, group: "open" },
+  // A new tab next to the active one, in front (ADR 0138).
+  "note.open-in-tab": { icon: AppWindow, group: "open" },
   "note.open-beside": { icon: Columns2, group: "open" },
   "note.graph": { icon: Waypoints, group: "open" },
   "note.find": { icon: TextSearch, group: "open" },

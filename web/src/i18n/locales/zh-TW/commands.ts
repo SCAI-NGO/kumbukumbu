@@ -16,6 +16,7 @@ export default {
   note: {
     "hide-properties": "隱藏屬性",
     "show-properties": "顯示屬性",
+    "open-in-tab": "在新分頁開啟",
     "open-beside": "在旁邊開啟",
     graph: "開啟關聯圖…",
     find: "在筆記中尋找",

@@ -16,6 +16,7 @@ export default {
   note: {
     "hide-properties": "Скриване на свойствата",
     "show-properties": "Показване на свойствата",
+    "open-in-tab": "Отваряне в нов раздел",
     "open-beside": "Отваряне отстрани",
     graph: "Отваряне на графа…",
     find: "Търсене в бележката",

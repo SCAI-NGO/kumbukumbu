@@ -22,6 +22,7 @@ export default function SearchResultCard({ result, onOpen }: { result: SearchRes
   return (
     <button
       type="button"
+      data-opens-note
       onClick={onOpen}
       className="flex min-h-11 w-full flex-col gap-1.5 rounded-[12px] border border-line bg-surface px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-accent"
     >

@@ -16,6 +16,7 @@ export default {
   note: {
     "hide-properties": "Ocultar propiedades",
     "show-properties": "Mostrar propiedades",
+    "open-in-tab": "Abrir en una pestaña nueva",
     "open-beside": "Abrir al lado",
     graph: "Abrir grafo…",
     find: "Buscar en la nota",
