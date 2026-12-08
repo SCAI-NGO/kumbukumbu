@@ -965,7 +965,9 @@ export default function NoteView({
         {note.isError && !note.data && <p className="mt-4 text-text-body">{noteError}</p>}
         {note.data && (
           <article ref={article} onClick={formulaClick} className="mt-4">
+            {/* Not in a Word document: only its title is (ADR 0142). */}
             {parts.frontmatter !== null && (
+              <div data-word-skip>
               <Properties
                 yaml={parts.frontmatter}
                 changed={frontmatterChanged ? highlight!.writer : null}
@@ -977,6 +979,7 @@ export default function NoteView({
                 hide={isQuery ? QUERY_KEYS : undefined}
                 hidden={propertiesHidden && mode === "read" && !preview}
               />
+              </div>
             )}
             {isExcalidraw(path) && <ExcalidrawCard />}
             {/* Its base blocks and embedded queries, one form driving them (queries spec 5.2, 5.3); the left pane's

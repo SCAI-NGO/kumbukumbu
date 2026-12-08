@@ -96,6 +96,14 @@ async function hideElsewhere(page: Page) {
 const paletteDialog = (page: Page) => page.getByRole("dialog", { name: "Favourites and commands" });
 const paletteField = (page: Page) => paletteDialog(page).getByRole("combobox", { name: "Find a command, vault or note" });
 
+/** Escape until the palette is gone: the first clears what is typed (palette levels, UX package). */
+async function closePalette(page: Page) {
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await expect(paletteDialog(page)).toHaveCount(0, { timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
+}
+
 /** Ctrl+P, which opens it over a window too (the top bar's star is under the window then). */
 async function openPalette(page: Page) {
   await page.keyboard.press("Control+p");
@@ -162,24 +170,24 @@ test("discreet-0-6-0 palette: Home's favourite and rows leave with the hide and 
     await expect(page).toHaveURL(`${baseURL}${noteUrl(note.path)}`);
     await expect(page.getByText("Zahnarzt")).toHaveCount(0);
 
-    // Opened again: as if she had no favourite at all, Recent without Zahnarzt, and no row of Home's.
+    // Opened again: as if she had no favourite at all, the open note under Open notes, and no row of Home's.
     await openPalette(page);
     await expect(paletteDialog(page).getByText("Star anything here to keep it on top.")).toBeVisible();
     await expect(paletteDialog(page).getByRole("group", { name: "Favourites" })).toHaveCount(0);
-    await expect(paletteDialog(page).getByRole("group", { name: "Recent" }).getByRole("option", { name: `${note.name}, Work / ${folder}` })).toBeVisible();
+    await expect(paletteDialog(page).getByRole("group", { name: "Open notes" }).getByRole("option", { name: `${note.name}, Work / ${folder}` })).toBeVisible();
     await expect(paletteDialog(page)).not.toContainText("Zahnarzt");
     await shot(page, testInfo, "discreet");
     await paletteField(page).fill("Zahnarzt");
     // Only the search row: no note, and no star to hint at one.
-    await expect(paletteDialog(page).getByRole("option")).toHaveText(["Search notes for ‘Zahnarzt’"]);
+    await expect(paletteDialog(page).getByRole("option")).toHaveText(["Search note contents for “Zahnarzt”"]);
     await paletteField(page).fill("Home");
-    await expect(option("Search notes for ‘Home’")).toBeVisible();
-    await expect(paletteDialog(page).getByRole("option", { name: /^(?!Search notes for).*Home/ })).toHaveCount(0);
+    await expect(option("Search note contents for “Home”")).toBeVisible();
+    // No row of Home's or in it (a command such as Home note of the vault may say the word).
+    await expect(paletteDialog(page).getByRole("option", { name: /^Home, Vault$|, Home( \/|$)/ })).toHaveCount(0);
     // The server's answer names nothing of Home, and no count of it either.
     const hidden = await favourites(context);
     expect(JSON.stringify(hidden), "no favourite of Home in the answer").not.toMatch(/Home|Zahnarzt/);
-    await page.keyboard.press("Escape");
-    await expect(paletteDialog(page)).toHaveCount(0);
+    await closePalette(page);
 
     // Shown again: the favourite is back; removed, before the final hide.
     await reveal(page, testInfo);
@@ -189,8 +197,7 @@ test("discreet-0-6-0 palette: Home's favourite and rows leave with the hide and 
     await paletteDialog(page).getByRole("button", { name: "Remove Zahnarzt from favourites" }).click();
     await expect(star).toHaveAttribute("aria-pressed", "false");
     await expect.poll(async () => (await favourites(context)).favourites.some((f) => f.vault === "Home"), "the favourite is gone").toBe(false);
-    await page.keyboard.press("Escape");
-    await expect(paletteDialog(page)).toHaveCount(0);
+    await closePalette(page);
     await hideDiscreet(page);
   } finally {
     await dropHomeFavourites(context);
@@ -324,9 +331,13 @@ test("discreet-0-6-0 split view: a Home note in either pane leaves the address n
   }
 });
 
-const windowNamed = (page: Page, name: string) => page.getByRole("dialog", { name, exact: true });
+// Since the UX package (2026-12-04-ux-package-design.md) What's on is a section of the Me window, Recent changes a list
+// view, and Settings' Vaults a table; discreet vaults are marked from the vault menu, Account › Privacy keeps the PIN.
+const windowNamed = (page: Page, name: string) => page.getByRole("dialog", { name: name === "What's on" ? "Me" : name, exact: true });
 const whatsOnItem = (page: Page, title: string) =>
-  windowNamed(page, "What's on").getByRole("list").first().getByRole("listitem").filter({ has: page.getByRole("link", { name: title, exact: true }) });
+  windowNamed(page, "What's on").getByRole("region", { name: "What's on" }).getByRole("listitem").filter({ has: page.getByRole("link", { name: title, exact: true }) });
+const recentSearch = (page: Page) => windowNamed(page, "Recent changes").getByRole("searchbox", { name: "Search changes" });
+const vaultRow = (settings: Locator, name: string) => settings.getByRole("row", { name, exact: true });
 
 /** An overdue to-do, set through this session. */
 async function overdue(context: BrowserContext, path: string) {
@@ -356,32 +367,31 @@ async function whatsOnLoaded(page: Page, deskName: string) {
 async function windowsShowHome(page: Page) {
   await runFromPalette(page, "Zahnarzt", "Zahnarzt, Home");
   await expect(page.locator("article").getByRole("heading", { name: "Zahnarzt", level: 1 })).toBeVisible();
-  await runFromPalette(page, "settings vaults", "Vaults, Settings");
-  await expect(windowNamed(page, "Settings").getByRole("button", { name: "Delete Home" })).toBeVisible();
-  await runFromPalette(page, "open recent", "Recent, Open");
-  await windowNamed(page, "Recent changes").getByRole("searchbox", { name: "Find by name" }).fill("Zahnarzt");
-  await expect(windowNamed(page, "Recent changes").getByRole("list", { name: "Recent changes" }).getByRole("listitem").filter({ hasText: "Zahnarzt" })).toHaveCount(1);
-  await runFromPalette(page, "what's on", "What's on, Open");
+  await runFromPalette(page, "vaults", "Vaults, Settings");
+  await expect(vaultRow(windowNamed(page, "Settings"), "Home")).toBeVisible();
+  await runFromPalette(page, "recent", "Recent changes, Open");
+  await recentSearch(page).fill("Zahnarzt");
+  await expect(windowNamed(page, "Recent changes").getByRole("listitem", { name: "Zahnarzt" })).toHaveCount(1);
+  await runFromPalette(page, "what's on", "What's on, Me");
   await expect(whatsOnItem(page, "Zahnarzt")).toContainText("Home");
 }
 
-/** Hidden: Recent changes and Settings' Vaults and Security name nothing of Home; ends on Settings. */
+/** Hidden: Recent changes and Settings' Vaults and Account › Privacy name nothing of Home; ends on Settings. */
 async function windowsWithoutHome(page: Page) {
-  await runFromPalette(page, "open recent", "Recent, Open");
+  await runFromPalette(page, "recent", "Recent changes, Open");
   const recent = windowNamed(page, "Recent changes");
   await expect(recent.getByRole("group", { name: "Vaults" }).getByRole("button", { name: "Work" })).toBeVisible();
   await expect(recent.getByRole("group", { name: "Vaults" }).getByRole("button", { name: "Home" })).toHaveCount(0);
-  await recent.getByRole("searchbox", { name: "Find by name" }).fill("Zahnarzt");
-  await expect(recent.getByRole("status")).toHaveText("Nothing matches that.");
+  await recentSearch(page).fill("Zahnarzt");
+  await expect(recent.getByText(/^No changes match/)).toBeVisible();
 
-  await runFromPalette(page, "settings vaults", "Vaults, Settings");
+  await runFromPalette(page, "vaults", "Vaults, Settings");
   const settings = windowNamed(page, "Settings");
-  await expect(settings.getByRole("button", { name: "Delete Work" })).toBeVisible();
-  await expect(settings.getByRole("button", { name: "Delete Home" })).toHaveCount(0);
+  await expect(vaultRow(settings, "Work")).toBeVisible();
+  await expect(vaultRow(settings, "Home")).toHaveCount(0);
   await expect(settings).not.toContainText("Home");
-  await runFromPalette(page, "settings security", "Security, Settings");
+  await runFromPalette(page, "privacy", "Account › Privacy, Settings");
   await expect(settings.getByRole("heading", { name: "Discreet vaults" })).toBeVisible();
-  await expect(settings.getByRole("switch", { name: "Discreet: Home" })).toHaveCount(0);
   await expect(settings).not.toContainText("Home");
   return settings;
 }
@@ -407,7 +417,7 @@ test("discreet-0-6-0 windows: hidden with ✕, What's on, Recent and Settings sh
     // ✕ on the pill, from the Work note (under a window the pill can't be reached; hidden while one is open is F-10's test).
     await openNote(page, note.path);
     await hideDiscreet(page);
-    await runFromPalette(page, "what's on", "What's on, Open");
+    await runFromPalette(page, "what's on", "What's on, Me");
     await expect(windowNamed(page, "What's on")).toBeVisible();
     await whatsOnLoaded(page, note.name);
     await expect(windowNamed(page, "What's on")).not.toContainText("Zahnarzt");
@@ -417,7 +427,7 @@ test("discreet-0-6-0 windows: hidden with ✕, What's on, Recent and Settings sh
     // ✕ goes back one window at a time (each was opened from the one before), and from the first to the note behind.
     await settings.getByRole("button", { name: "Close" }).click();
     await expect(page).toHaveURL(`${baseURL}/settings/vaults`);
-    await expect(settings.getByRole("button", { name: "Delete Home" })).toHaveCount(0);
+    await expect(vaultRow(settings, "Home")).toHaveCount(0);
     await settings.getByRole("button", { name: "Close" }).click();
     await expect(windowNamed(page, "Recent changes")).toBeVisible();
     await windowNamed(page, "Recent changes").getByRole("button", { name: "Close" }).click();
@@ -425,7 +435,7 @@ test("discreet-0-6-0 windows: hidden with ✕, What's on, Recent and Settings sh
     await whatsOnLoaded(page, note.name);
     await expect(windowNamed(page, "What's on")).not.toContainText("Home");
     await windowNamed(page, "What's on").getByRole("button", { name: "Close" }).click();
-    await expect(page.getByRole("dialog", { name: /^(Settings|Recent changes|What's on)$/ })).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: /^(Settings|Recent changes|Me)$/ })).toHaveCount(0);
     await expect(page).toHaveURL(`${baseURL}${noteUrl(note.path)}`);
     await expect(page.locator("article").getByRole("heading", { name: "Desk", level: 1 })).toBeVisible();
     await expect(page.getByText("Zahnarzt")).toHaveCount(0);
@@ -435,7 +445,7 @@ test("discreet-0-6-0 windows: hidden with ✕, What's on, Recent and Settings sh
     await reveal(page, testInfo);
     await runFromPalette(page, "Zahnarzt", "Zahnarzt, Home");
     await expect(page.locator("article").getByRole("heading", { name: "Zahnarzt", level: 1 })).toBeVisible();
-    await runFromPalette(page, "what's on", "What's on, Open");
+    await runFromPalette(page, "what's on", "What's on, Me");
     await expect(whatsOnItem(page, "Zahnarzt")).toContainText("Home");
     await hideElsewhere(page);
     await expect(windowNamed(page, "What's on")).toBeVisible();
@@ -476,7 +486,7 @@ test("discreet-0-6-0 windows: hidden from elsewhere while a window is open over 
     await expect(page.getByText("Home", { exact: true }), "F-10: nothing of Home").toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Your vaults" }), "F-11: ✕ on a window over a note hidden again shows the vault list").toBeVisible();
     await expect(page).toHaveURL(`${baseURL}/`);
-    await expect(page.getByRole("list", { name: "Your vaults" }).getByRole("listitem")).toHaveText([/^Skills/, /^Welcome/, /^Work/]);
+    await expect(page.getByRole("region", { name: "Your vaults" }).getByRole("rowgroup").last().getByRole("row")).toHaveText([/^Skills/, /^Welcome/, /^Work/]);
   } finally {
     await endWindows(page, home);
   }

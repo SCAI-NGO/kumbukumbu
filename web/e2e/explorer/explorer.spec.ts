@@ -27,36 +27,25 @@ async function openTree(page: Page, testInfo: TestInfo): Promise<Locator> {
 /** A tree row of a folder (its name and count) or of a note (its title, a flag's name after it). */
 const folderRow = (tree: Locator, name: string) => tree.getByRole("button", { name: new RegExp(`^${name}\\b`) });
 
-/** What the Sort button says (UI round spec §2.1): the order shown, and what a tap does. */
-const SORTED = { name: "Sorted by name. Sort by last changed", changed: "Sorted by last changed. Sort by name" } as const;
+/** The orders the tests use, as the tree's Sort… names them (UX package: a choice of six in the vault's ⋯). */
+const SORTED = { name: "Name, A to Z", changed: "Modified, newest first" } as const;
 
 /**
- * The tree's Sort: the toolbar's button, or its item at the top of ⋯ where the row is too narrow for it (the docked
- * sidebar's default width and the phone's drawer). It says the order `shown` (with "either", whichever it is); with
- * `then`, a tap switches to that one, unless it shows that one already.
+ * The tree's Sort…, in the vault's ⋯: the order `shown` is the one ticked ("either": name or last changed, whichever);
+ * with `then`, that one is chosen, unless it is ticked already.
  */
 async function sort(page: Page, tree: Locator, shown: keyof typeof SORTED | "either", then?: keyof typeof SORTED) {
   const tools = tree.getByRole("group", { name: "Tools for this vault" });
-  await expect(tools.getByRole("button", { name: /^Actions for / })).toBeVisible();
-  // Laid out: until its width is known the row shows every tool, and overflows.
-  await expect.poll(() => tools.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
-  let control = tools.getByRole("button", { name: /^Sorted by / });
-  const inMenu = (await control.count()) === 0;
-  if (inMenu) {
-    await tools.getByRole("button", { name: /^Actions for / }).click();
-    const menu = page.getByRole("menu", { name: /^Actions for / });
-    await expect(menu.getByRole("menuitem").first(), "Sort at the top of ⋯").toHaveAccessibleName(/^Upload$|^Sorted by /);
-    control = menu.getByRole("menuitem", { name: /^Sorted by / });
-  }
-  if (shown === "either") {
-    await expect(control).toHaveAccessibleName(new RegExp(`^(${SORTED.name}|${SORTED.changed})$`.replace(/\./g, "\\.")));
-    const label = (await control.getAttribute("aria-label")) ?? (await control.textContent())?.trim();
-    if (then && label === SORTED[then]) then = undefined;
-  } else await expect(control).toHaveAccessibleName(SORTED[shown]);
-  if (then) {
-    await control.click();
-    if (!inMenu) await expect(control).toHaveAccessibleName(SORTED[then]);
-  } else if (inMenu) await page.keyboard.press("Escape");
+  await tools.getByRole("button", { name: /^Actions for / }).click();
+  const menu = page.getByRole("menu", { name: /^Actions for / });
+  await menu.getByRole("menuitem", { name: /^Sort…/ }).click();
+  const order = (key: keyof typeof SORTED) => menu.getByRole("menuitemradio", { name: SORTED[key], exact: true });
+  if (shown === "either") await expect(menu.getByRole("menuitemradio", { checked: true })).toHaveAccessibleName(new RegExp(`^(${SORTED.name}|${SORTED.changed})$`));
+  else await expect(order(shown)).toHaveAttribute("aria-checked", "true");
+  if (then && (await order(then).getAttribute("aria-checked")) !== "true") await order(then).click();
+  // Escape closes the open choice first, then the menu.
+  for (let i = 0; i < 3 && (await menu.isVisible()); i++) await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
 }
 
 /** Opens the tree's search and types `words`. */
@@ -154,7 +143,7 @@ test("flags #12: Escape and ✕ bring the full tree back @explorer @phone", asyn
   await expect.poll(() => rowsOf(tree, folder)).toEqual(["Diary", "Pump", "Certificate", "Valve"]);
 });
 
-test("flags #13: Last changed puts the latest folder first, folders above files, kept on reload @explorer @serial", async ({ page, aliceApi, seedAs, folder }, testInfo) => {
+test("flags #13: Last changed puts the latest folder first, folders above files, kept on reload and per vault @explorer @serial", async ({ page, aliceApi, seedAs, folder }, testInfo) => {
   // Work/<folder>: Pump (2 notes) and Diary (1) as folders, and a file of its own; Diary is written last.
   await seedAs("tags/explorer/Pump/Certificate.md", `/Work/${folder}/Pump/Certificate.md`);
   await seedAs("tags/explorer/Pump/Valve.md", `/Work/${folder}/Pump/Valve.md`);
@@ -168,33 +157,34 @@ test("flags #13: Last changed puts the latest folder first, folders above files,
 
   try {
     // The test folder holds the latest change anywhere in Work, so it is first among Work's folders on Last changed.
+    // Calendar and Board, the vault's own folders, stay on top whatever the order.
     await sort(page, tree, "name", "changed");
     await sort(page, tree, "changed");
-    const firstFolder = async () => (await tree.locator("[data-tree-row][aria-expanded]").first().textContent())?.trim() ?? "";
-    await expect.poll(firstFolder).toMatch(new RegExp(`^${folder}`));
+    const firstFolder = async (panel: Locator) =>
+      (await panel.locator("[data-tree-row][aria-expanded]").allTextContents()).map((t) => t.trim()).find((t) => !/^(Calendar|Board)\s*\d+\s+items?$/.test(t)) ?? "";
+    await expect.poll(() => firstFolder(tree)).toMatch(new RegExp(`^${folder}`));
 
     // Inside it: Diary (written last) before Pump, both folders above the file Index.
     const mine = folderRow(tree, folder);
     if ((await mine.getAttribute("aria-expanded")) !== "true") await mine.click();
     await expect.poll(async () => (await rowsOf(tree, folder)).slice(0, 3)).toEqual(["Diary", "Pump", "Index"]);
 
-    // Kept on this device after a reload, and for another vault.
+    // Kept on this device after a reload.
     await page.reload();
     await expect(page.getByRole("button", { name: "Show this note in the file tree" })).toBeVisible();
     if (await page.getByRole("button", { name: "Not now" }).isVisible()) await page.getByRole("button", { name: "Not now" }).click();
     const again = await openTree(page, testInfo);
     await sort(page, again, "changed");
-    await expect.poll(async () => (await again.locator("[data-tree-row][aria-expanded]").first().textContent())?.trim() ?? "").toMatch(new RegExp(`^${folder}`));
+    await expect.poll(() => firstFolder(again)).toMatch(new RegExp(`^${folder}`));
 
+    // Each vault keeps its own order: Welcome is still by name.
     await page.goto("/notes/Welcome");
     await expect(page.getByRole("complementary", { name: "File tree" }).or(page.getByRole("button", { name: "Open file tree" })).first()).toBeVisible();
     const other = await openTree(page, testInfo);
     await expect(other.getByRole("button", { name: /Switch vault: Welcome/ })).toBeVisible();
-    await sort(page, other, "changed");
+    await sort(page, other, "name");
   } finally {
-    // Back to Name: the choice is the device's, and the other tests expect the default.
-    const reset = await openTree(page, testInfo);
-    await sort(page, reset, "either", "name");
-    await sort(page, reset, "name");
+    // Back to Name: the choice is this device's, kept per vault.
+    await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("kumbu.treeOrder")).forEach((k) => localStorage.removeItem(k)));
   }
 });

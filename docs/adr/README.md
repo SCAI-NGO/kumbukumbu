@@ -147,6 +147,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0132](0132-the-interface-speaks-eleven-languages.md) | The interface speaks eleven languages, by region where it matters | Superseded by [0134](0134-the-interface-speaks-swahili-too.md) |
 | [0133](0133-pandoc-citation-keys-become-chips-in-read-mode.md) | Pandoc citation keys become chips in Read mode | Accepted |
 | [0134](0134-the-interface-speaks-swahili-too.md) | The interface speaks Swahili too, twelve languages in all | Accepted |
+| [0142](0142-word-export-reads-the-printed-note-in-the-browser.md) | Word export reads the printed note in the browser | Accepted |
 | [0145](0145-the-apps-own-folders-fold-under-one-row.md) | The app's own folders fold under one row at the top of the tree | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

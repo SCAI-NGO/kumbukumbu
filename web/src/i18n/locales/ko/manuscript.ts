@@ -5,6 +5,7 @@ import type en from "../en/manuscript";
 export default {
   title: "원고",
   print: "인쇄 또는 PDF로 저장…",
+  word: "Word로 내보내기…",
   loading: "노트를 읽는 중…",
   noFolder: "이 폴더가 더 이상 없어요.",
   tooMany: "이 폴더에는 노트가 {{count}}개 있어서, 원고로 엮을 수 있는 최대 {{most}}개를 넘어요. 더 작은 폴더를 엮거나 compile: 목록에 챕터를 지정해 주세요.",

@@ -35,6 +35,7 @@
     "@noble/hashes": "2.4.0",
     "@tanstack/react-query": "^5.108.2",
     "d3-force": "^3.0.1",
+    "docx": "9.16.2",
     "eidolon-core": "workspace:*",
     "emojibase-data": "^18.0.0",
     "fflate": "0.8.3",

@@ -5,6 +5,7 @@ import type en from "../en/manuscript";
 export default {
   title: "Manuskript",
   print: "Drucken oder als PDF speichern…",
+  word: "Als Word exportieren…",
   loading: "Die Notizen werden gelesen…",
   noFolder: "Diesen Ordner gibt es nicht mehr.",
   tooMany: "Dieser Ordner enthält {{count}} Notizen, mehr als die {{most}}, die ein Manuskript zusammenstellt. Stell einen kleineren Ordner zusammen oder nenne die Kapitel in einer compile:-Liste.",

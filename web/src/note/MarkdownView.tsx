@@ -602,6 +602,8 @@ function CitationChip({ citeKey }: { citeKey: string }) {
     <>
       <button
         type="button"
+        // The key is the note's words: print and Word keep it, as `[@key]` with the note's brackets around it.
+        data-print="keep"
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={at !== null}

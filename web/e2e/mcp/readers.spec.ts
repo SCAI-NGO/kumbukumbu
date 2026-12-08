@@ -219,8 +219,8 @@ test("html and xml: refuse a file kept as bytes @readers", async ({ mcp, put, fo
 test("help: csv, html and xml are listed in help, help attachments and the sh tool's manual @readers", async ({ mcp }) => {
   const help = (await mcp.sh("help")).text;
   expect(help).toMatch(/^  csv \[options\] \[path\] \[B2:D20\] +read a CSV file as a table: its shape, rows, columns, a range$/m);
-  expect(help).toMatch(/^  html \[--html\|--attr <name>\|--count\] <path> \[selector\] +read an HTML file: its title and headings, or the elements a CSS selector picks$/m);
-  expect(help).toMatch(/^  xml \[--xml\|--count\] \[--ns prefix=uri\]… <path> \[xpath\] +read an XML file: its root and elements, or the nodes an XPath picks$/m);
+  expect(help).toMatch(/^  html \[--html\|--attr <name>\|--count\] <path> \[selector\]\s+read an HTML file: its title and headings, or the elements a CSS selector picks$/m);
+  expect(help).toMatch(/^  xml \[--xml\|--count\] \[--ns prefix=uri\]… <path> \[xpath\]\s+read an XML file: its root and elements, or the nodes an XPath picks$/m);
   expect((await mcp.sh("help csv")).text.split("\n")[0]).toBe("csv [options] [path] [B2:D20]");
 
   const attachments = (await mcp.sh("help attachments")).text;

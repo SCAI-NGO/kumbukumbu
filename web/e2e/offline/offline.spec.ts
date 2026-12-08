@@ -32,6 +32,7 @@ import { crc32, deflateSync } from "node:zlib";
 import { dismissInstallHint, notePage } from "../calendar/helpers";
 import { secrets, usernames } from "../support/env";
 import { quietNetwork } from "../support/network";
+import { attachmentsHereMiB, followCopy, untilCopyOpen, untilHeld } from "../support/onDevice";
 import { limitWindow, reservePassword } from "../support/session";
 import { expect, test } from "../support/test";
 import { fillSource } from "../support/source";
@@ -85,12 +86,12 @@ test.beforeEach(async ({ page }) => {
 });
 
 /**
- * Turns offline on for this device through Settings, Offline, and waits until every note of Work is on it: the vault's
- * line says "N notes · … of attachments" once none is missing (it says "M of N notes" before, and "0 notes · …"
- * before the vault's list has come).
+ * Turns offline on for this device through Settings, This device, and waits until every note of Work is on it: the
+ * vault's page says "All N notes are here" once none is missing ("M of N notes are here so far" before).
  */
 async function turnOn(page: Page, user: "alice" | "bob" = "alice") {
-  await page.goto("/settings/offline");
+  followCopy(page.context());
+  await page.goto("/settings/this-device/offline");
   await page.getByRole("switch", { name: "Keep my notes on this device" }).click();
   // The password check waits for the rate limit's window when other tests used it up.
   test.info().setTimeout(test.info().timeout + limitWindow);
@@ -99,22 +100,12 @@ async function turnOn(page: Page, user: "alice" | "bob" = "alice") {
   await page.getByRole("button", { name: "Keep them here" }).click();
   await expect(page.getByRole("switch", { name: "Keep my notes on this device" })).toBeChecked();
   made.push(...(await slotIds(page)));
-  const work = page.getByRole("list", { name: "Vaults on this device" }).getByRole("listitem").filter({ hasText: /^Work/ });
-  // Online a reload opens the copy again with the slot's key: the only way to see the line change.
-  await expect
-    .poll(
-      async () => {
-        await page.reload();
-        return (await work.innerText().catch(() => "")).replace(/\s+/g, " ");
-      },
-      { message: "every note of Work is on this device", timeout: 30_000, intervals: [500, 1000, 2000] },
-    )
-    // Not "0 notes · …": that is a vault whose list hasn't come yet.
-    .toMatch(/ [1-9][\d,]* notes · /);
+  await untilHeld(page, "Work");
 }
 
 /** The browser loses its network; the bar says the notes are here once the mode has switched. */
 async function goOffline(page: Page, waiting?: number) {
+  await untilCopyOpen(page.context());
   await page.context().setOffline(true);
   // A request has to fail first: the mode hears of it from the app's own calls and the socket.
   await expect(bar(page)).toBeVisible({ timeout: 30_000 });
@@ -127,7 +118,10 @@ async function goOffline(page: Page, waiting?: number) {
  */
 const networks = {
   "with the browser's events": async (page: Page) => ({
-    lose: () => page.context().setOffline(true),
+    lose: async () => {
+      await untilCopyOpen(page.context());
+      await page.context().setOffline(true);
+    },
     restore: () => page.context().setOffline(false),
   }),
   quietly: (page: Page) => quietNetwork(page.context()),
@@ -200,7 +194,7 @@ for (const [way, network] of Object.entries(networks)) {
 
     // A new note in the folder, through the dock's New menu.
     await page.getByRole("button", { name: "New", exact: true }).click();
-    await page.getByRole("menuitem", { name: "New note" }).click();
+    await page.getByRole("menuitem", { name: "New note", exact: true }).click();
     await expect(source(page)).toBeVisible();
     await fillSource(source(page), "# Made offline\n\nNew here.\n");
     await page.getByRole("button", { name: "Done" }).click();
@@ -214,8 +208,8 @@ for (const [way, network] of Object.entries(networks)) {
     await article(page).getByRole("link", { name: "Old" }).click();
     await expect(article(page)).toContainText("Bye.");
     await page.getByRole("button", { name: "Note actions" }).click();
-    await page.getByRole("menuitem", { name: "Delete note", exact: true }).click();
-    await page.getByRole("dialog", { name: "Delete Old?" }).getByRole("button", { name: "Delete", exact: true }).click();
+    // Move to trash asks nothing (UX package spec): its toast offers Undo instead.
+    await page.getByRole("menuitem", { name: "Move to trash", exact: true }).click();
     await expect(bar(page)).toContainText("3 changes will upload when you're back.");
 
     await net.restore();
@@ -266,6 +260,8 @@ test("offline: a note changed elsewhere meanwhile keeps both, this device's text
   const mine = (await notesIn(aliceApi, folder)).filter((p) => p !== plan && p.includes("Plan"));
   expect(mine, "a conflict copy beside the note").toHaveLength(1);
   expect((await aliceApi.getNote(mine[0])).content).toContain("Mine, offline.");
+  // The copy holds "Kumbu² conflict"; left in Work, it turns up in the serial specs' unlinked mentions.
+  await aliceApi.deleteNote(mine[0]);
 });
 
 test("offline: idle, the copy locks, the unsaved text goes into it first, and the password opens it again @offline", async ({ page, aliceApi, folder }) => {
@@ -374,6 +370,9 @@ test("offline: a large attachment opens offline once it was opened online; a sma
   await aliceApi.putFile(`/Work/${folder}/opened.png`, noisePng(700));
   await aliceApi.putNote(`/Work/${folder}/Plan.md`, "# Plan\n\n![[small.png]]\n\n![[never.png]]\n\n![[opened.png]]\n");
   await turnOn(page);
+  // The attachments here before: the small one has come with the notes, and other tests' too.
+  const before = await attachmentsHereMiB(page);
+  expect(before, "the attachments' size before").not.toBeNaN();
   await page.goto(notePage(`/Work/${folder}/Plan.md`));
   // The image viewer: a page of its own (/view/…), reached and left within the app, as a reload would lock the copy.
   const viewer = (name: string) => page.getByRole("dialog", { name });
@@ -389,17 +388,11 @@ test("offline: a large attachment opens offline once it was opened online; a sma
   await open("opened.png");
   await expect(viewer("opened.png").getByRole("img", { name: "opened.png" })).toBeVisible();
   await close();
-  // The engine fetches it in the background: Settings, Offline counts it among the attachments.
+  // The engine fetches it in the background: This device counts it among the attachments (about 1.65 MiB).
   await expect
-    .poll(
-      async () => {
-        await page.goto("/settings/offline");
-        return (await page.getByRole("list", { name: "Vaults on this device" }).getByRole("listitem").filter({ hasText: /^Work/ }).innerText()).replace(/\s+/g, " ");
-      },
-      // 90 s: with the 0.7.0 run's other offline tests beside it, the background fetch once took longer than 30 s.
-      { message: "the opened attachment is on this device", timeout: 90_000, intervals: [1000, 2000] },
-    )
-    .toMatch(/· [1-9][\d.]* MB of attachments/);
+    // 90 s: with the 0.7.0 run's other offline tests beside it, the background fetch once took longer than 30 s.
+    .poll(async () => (await attachmentsHereMiB(page)) - before, { message: "the opened attachment is on this device", timeout: 90_000, intervals: [1000, 2000] })
+    .toBeGreaterThanOrEqual(1.2);
   await page.goto(notePage(`/Work/${folder}/Plan.md`));
   await expect(article(page)).toBeVisible();
 
