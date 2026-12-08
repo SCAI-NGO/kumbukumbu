@@ -86,6 +86,7 @@ export default {
     mixed:
       "其他人也能寫入 <em>{{vault}}</em>。會讀取他們文字、又能存取你私人筆記庫的代理程式，可能被誘導把私人筆記庫的內容複製過去。建議為共用筆記庫另外建立一把金鑰。",
     maintainSentence: "可以變更筆記庫的結構：看板的欄、檢查點。",
+    notForAi: "筆記庫 {{vault}} 已標記為「不供 AI 使用」。透過這個存取權，代理程式仍然可以讀取它。",
   },
   expiry: { label: "有效期限", days30: "30 天", days90: "90 天", year: "1 年", never: "永不過期" },
   matrix: {
@@ -100,6 +101,7 @@ export default {
     hint: "大多數代理程式有「寫入」就夠了。「維護」還能變更筆記庫的結構：看板的欄、檢查點。",
   },
   accessList: {
+    notForAi: "包含標記為「不供 AI 使用」的筆記庫",
     mixed: "共用和私人筆記庫混在一起",
     sort: "排序{{things}}",
     newest: "最新的在前",

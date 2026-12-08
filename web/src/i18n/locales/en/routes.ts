@@ -83,6 +83,7 @@ export default {
     mixed:
       "Others can write into <em>{{vault}}</em>. An agent that reads their text and also reaches your private vaults could be talked into copying from them. Consider a separate key for shared vaults.",
     maintainSentence: "Can change the vault's structure: the board's columns, checkpoints.",
+    notForAi: "{{vault}} is marked Not for AI. This access lets an agent read it all the same.",
   },
   expiry: { label: "Expires after", days30: "30 days", days90: "90 days", year: "1 year", never: "Never" },
   matrix: {
@@ -97,6 +98,7 @@ export default {
     hint: "Write is enough for most agents. Maintain also changes the vault's structure: the board's columns, checkpoints.",
   },
   accessList: {
+    notForAi: "Vault marked Not for AI",
     mixed: "Shared and private vaults mixed",
     sort: "Sort {{things}}",
     newest: "Newest first",

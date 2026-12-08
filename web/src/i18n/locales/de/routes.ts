@@ -86,6 +86,7 @@ export default {
     mixed:
       "Andere können in <em>{{vault}}</em> schreiben. Ein Agent, der ihren Text liest und auch an deine privaten Vaults kommt, könnte dazu gebracht werden, daraus zu kopieren. Nimm für geteilte Vaults besser einen eigenen Schlüssel.",
     maintainSentence: "Kann die Struktur des Vaults ändern: die Spalten des Boards, Checkpoints.",
+    notForAi: "Der Vault {{vault}} ist als „Nicht für KI“ markiert. Mit diesem Zugang kann ein Agent ihn trotzdem lesen.",
   },
   expiry: { label: "Läuft ab nach", days30: "30 Tagen", days90: "90 Tagen", year: "1 Jahr", never: "Nie" },
   matrix: {
@@ -100,6 +101,7 @@ export default {
     hint: "Schreiben reicht für die meisten Agenten. Verwalten ändert auch die Struktur des Vaults: die Spalten des Boards, Checkpoints.",
   },
   accessList: {
+    notForAi: "Vault als „Nicht für KI“ markiert",
     mixed: "Geteilte und private Vaults gemischt",
     sort: "{{things}} sortieren",
     newest: "Neueste zuerst",

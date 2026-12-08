@@ -17,7 +17,7 @@ import { useInstructionsMode } from "./InstructionsMode";
 import { useCurlEnabled, useLinkedRow, useMayFetch } from "./MayFetch";
 import RevokeDialog from "./RevokeDialog";
 import { AccessToolbar, inUsageOrder, kindBadgeClass, VaultDetail, type UsageOrder } from "./accessList";
-import { mixedVault, vaultSummary } from "./rights";
+import { mixedVault, notForAiVaults, vaultSummary } from "./rights";
 
 type ApiKey = components["schemas"]["ApiKeyView"];
 
@@ -88,7 +88,7 @@ function itemOf(key: ApiKey, vaults: VaultView[] | undefined, actions: MenuItem[
         <span className="flex-none font-mono text-[0.8125rem] text-muted">{key.prefix}…</span>
       </>
     ),
-    detail: <VaultDetail summary={summary} mixed={over ? null : mixedVault(vaults, Object.keys(key.vaults))} />,
+    detail: <VaultDetail summary={summary} mixed={over ? null : mixedVault(vaults, Object.keys(key.vaults))} notForAi={!over && key.kind !== "device" ? notForAiVaults(vaults, Object.keys(key.vaults)) : []} />,
     meta: `${usedText(key)} · ${endText(key)}`,
     searchText: summary,
     archived: over,

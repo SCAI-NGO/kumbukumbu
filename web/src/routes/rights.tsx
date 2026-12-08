@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Trans, useTranslation } from "react-i18next";
 import { i18n } from "../i18n/i18n";
-import { atLeast, isPrivate, othersWrite, roleOf, type Level, type VaultView } from "../api/notes";
+import { atLeast, isNotForAi, isPrivate, othersWrite, roleOf, type Level, type VaultView } from "../api/notes";
 
 /** What `maintain` adds to `write` (collab concept §7), said wherever it is chosen or shown: `t("routes.rights.maintainSentence")`. */
 export const maintainSentence = "Can change the vault's structure: the board's columns, checkpoints.";
@@ -81,6 +81,24 @@ export function MixedWarning({ vault, id, folded }: { vault: string; id?: string
   return (
     <p id={id} role="note" className={folded ? "sr-only" : "text-sm text-warning"}>
       <Trans i18nKey="routes.rights.mixed" values={{ vault }} components={{ em: <em /> }} />
+    </p>
+  );
+}
+
+/** The vaults among `names` marked Not for AI (ADR 0144), in the order given. */
+export function notForAiVaults(vaults: VaultView[] | undefined, names: string[]) {
+  return names.filter((name) => isNotForAi(vaults?.find((v) => v.name === name)));
+}
+
+/**
+ * The warning for access an agent gets to vaults marked Not for AI: the mark asks agents to stay out and warns, it
+ * locks nobody out (ADR 0144).
+ */
+export function NotForAiWarning({ vaults, id, folded }: { vaults: string[]; id?: string; folded?: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <p id={id} role="note" className={folded ? "sr-only" : "text-sm text-warning"}>
+      {vaults.map((vault) => t("routes.rights.notForAi", { vault })).join(" ")}
     </p>
   );
 }

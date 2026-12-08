@@ -392,6 +392,7 @@ export default {
     keys: "每台裝置都有自己的金鑰，名稱為「{{vault}} – Obsidian {{device}}」。你可以在「API 金鑰」中撤銷。重新加密這個筆記庫會中斷它的 Obsidian 裝置連線，之後請重新連接。",
   },
   embeddings: {
+    notForAi: "筆記庫 {{vault}} 已標記為「不供 AI 使用」：{{provider}} 會讀取它的筆記，以便依語意找到它們。",
     builtIn: "內建",
     sharedWith_one: "{{vault}} 與 {{n}} 個人分享。",
     sharedWith_other: "{{vault}} 與 {{n}} 個人分享。",

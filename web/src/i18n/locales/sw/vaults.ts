@@ -83,6 +83,13 @@ export default {
     webdavShare: "Ushirikiano wa WebDAV",
     agents: "mawakala",
     noAgents: "Bado hakuna ufunguo, programu wala ushirikiano wa WebDAV unaofungua {{vault}}.",
+    notForAi: {
+      label: "Si kwa AI",
+      mine: "Si kwa AI, kwa ajili yangu",
+      ownHint: "Inawaomba mawakala waache {{vault}}: wanaiona alama hii, nawe unaonywa kila unapompa mmoja wao ufikiaji. Inahusu kila anayeshiriki ghala hili, na haimfungii mtu nje.",
+      mineHint: "Inakuonya kila unapompa mmoja wa mawakala wako ufikiaji wa {{vault}}. Ni wewe tu unayeiona alama hii.",
+      byOwner: "{{owner}} ameweka alama “Si kwa AI” kwenye {{vault}} kwa kila anayelishiriki.",
+    },
     giveAccess: "Mpe wakala ufikiaji…",
     searchOff: "Utafutaji wa kimaana umezimwa kwenye seva hii: {{vault}} linatafutwa kwa maneno.",
     model: "Modeli",

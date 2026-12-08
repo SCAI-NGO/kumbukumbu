@@ -87,6 +87,7 @@ export default {
     mixed:
       "Otras personas pueden escribir en <em>{{vault}}</em>. Un agente que lea su texto y además acceda a tus bóvedas privadas podría ser convencido de copiar de ellas. Plantéate usar una clave aparte para las bóvedas compartidas.",
     maintainSentence: "Puede cambiar la estructura de la bóveda: las columnas del tablero, los puntos de control.",
+    notForAi: "La bóveda {{vault}} está marcada como «No para IA». Con este acceso, un agente puede leerla igualmente.",
   },
   expiry: { label: "Caduca tras", days30: "30 días", days90: "90 días", year: "1 año", never: "Nunca" },
   matrix: {
@@ -101,6 +102,7 @@ export default {
     hint: "Escritura basta para la mayoría de los agentes. Mantenimiento también cambia la estructura de la bóveda: las columnas del tablero, los puntos de control.",
   },
   accessList: {
+    notForAi: "Bóveda marcada como «No para IA»",
     mixed: "Bóvedas compartidas y privadas mezcladas",
     sort: "Ordenar {{things}}",
     newest: "Las más recientes primero",

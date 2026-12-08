@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A vault's page (UX package spec §11.4): what belongs to one vault, a tab each. Reached from the Vaults list, in the
 // app's overview and in Settings › Vaults alike.
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { mirrors } from "eidolon-core/store/choice";
 import { ChevronLeft, HardDrive, KeyRound, Plug, SmilePlus } from "lucide-react";
 import { useEffect, useId, useReducer, useState, type ReactNode } from "react";
@@ -11,7 +11,7 @@ import { WriteActivity } from "../activity/ActivityPage";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
 import { useSetVaultIcon, useVaultIcon } from "../api/vaultIcons";
-import { ownerLabel, useEmbeddingProviders, useVaults, type VaultView } from "../api/notes";
+import { isNotForAi, ownerLabel, useEmbeddingProviders, useVaults, type VaultView } from "../api/notes";
 import { agentAccess } from "../api/paths";
 import { storageText } from "../api/storage";
 import { dangerButtonClass, dangerGhostButtonClass, FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
@@ -32,7 +32,7 @@ import RouteTabs, { type RouteTab } from "../routes/settings/RouteTabs";
 import { Confirm, failureText } from "../routes/settings/DeviceCopies";
 import { SharePanel } from "../shell/AccessList";
 import DeleteVaultDialog from "../shell/DeleteVaultDialog";
-import { canChangeModel, modelLabel, VaultModelDialog } from "../shell/EmbeddingsDialog";
+import { canChangeModel, modelLabel, NotForAiSign, VaultModelDialog } from "../shell/EmbeddingsDialog";
 import { LeaveVaultDialog } from "../shell/MemberPanel";
 import { useOpenVault, vaultPageUrl, type VaultTab } from "./open";
 import RekeyVaultDialog from "./RekeyVaultDialog";
@@ -106,7 +106,7 @@ export default function VaultPage() {
   const tabs: RouteTab[] = [
     tab("overview", () => <OverviewTab vault={vault} own={own} />),
     ...(own ? [tab("sharing", () => <SharePanel vault={vault.name} />)] : []),
-    tab("agents", () => <AgentsTab vault={vault.name} />),
+    tab("agents", () => <AgentsTab vault={vault} />),
     tab("properties", () => <PropertiesOverview vault={vault.name} />),
     // "Search", not "Semantic search": the tabs already fill the row where "On this device" wraps.
     ...(own ? [tab("search", () => <SearchTab vault={vault} />)] : []),
@@ -193,8 +193,51 @@ function OverviewTab({ vault, own }: { vault: VaultView; own: boolean }) {
 }
 
 
+/**
+ * Not for AI (ADR 0144): the owner marks her vault for everyone who reaches it, which agents see; a member marks a vault
+ * shared with her for herself alone, which only warns her. The owner's mark is shown to members, not theirs to clear.
+ */
+function NotForAiSwitch({ vault }: { vault: VaultView }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const queryClient = useQueryClient();
+  const own = vault.owner == null;
+  const byOwner = !own && vault.notForAi === true;
+  const checked = own ? vault.notForAi === true : byOwner || vault.notForAiMine === true;
+  const mark = useMutation({
+    mutationFn: (notForAi: boolean) => call(api.PUT("/api/vaults/{vault}/not-for-ai", { params: { path: { vault: vault.name } }, body: { notForAi } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["vaults"] }),
+  });
+  const hint = own
+    ? t("vaults.page.notForAi.ownHint", { vault: vault.name })
+    : byOwner
+      ? t("vaults.page.notForAi.byOwner", { vault: vault.name, owner: ownerLabel(vault) })
+      : t("vaults.page.notForAi.mineHint", { vault: vault.name });
+  return (
+    <div className="flex flex-col gap-1 rounded-[12px] border border-line p-4">
+      <label className="flex min-h-11 items-center gap-3 text-text">
+        <span className="min-w-0 flex-1 font-medium">{own || byOwner ? t("vaults.page.notForAi.label") : t("vaults.page.notForAi.mine")}</span>
+        <input
+          type="checkbox"
+          role="switch"
+          aria-describedby={id}
+          checked={mark.isPending ? mark.variables : checked}
+          disabled={byOwner || mark.isPending}
+          onChange={(e) => mark.mutate(e.target.checked)}
+          className="size-5 shrink-0 accent-warning disabled:opacity-40"
+        />
+      </label>
+      <p id={id} className="text-[0.875rem] text-text-body">
+        {hint}
+      </p>
+      {mark.isError && <FormError>{errorText(mark.error)}</FormError>}
+    </div>
+  );
+}
+
 /** The keys, apps and WebDAV shares that open this vault now (spec §8), and the way to give one more. */
-function AgentsTab({ vault }: { vault: string }) {
+function AgentsTab({ vault: view }: { vault: VaultView }) {
+  const vault = view.name;
   const { t } = useTranslation();
   const keys = useQuery({ queryKey: ["keys"], queryFn: () => call(api.GET("/api/keys")) });
   const connections = useQuery({ queryKey: ["connections"], queryFn: () => call(api.GET("/api/connections")) });
@@ -209,6 +252,7 @@ function AgentsTab({ vault }: { vault: string }) {
   const loaded = keys.data && connections.data && shares.data;
   return (
     <>
+      <NotForAiSwitch vault={view} />
       {error && <FormError>{errorText(error)}</FormError>}
       <ListView
         title={t("vaults.page.tabs.agents")}
@@ -241,7 +285,12 @@ function SearchTab({ vault }: { vault: VaultView }) {
       <div className="flex flex-wrap items-center gap-3 rounded-[12px] border border-line p-4">
         <div className="min-w-0 flex-1 basis-48">
           <h3 className="font-medium text-text">{t("vaults.page.model")}</h3>
-          <p className="text-[0.875rem] text-text-body">{modelLabel(vault.embeddings, providers.data)}</p>
+          <p className="text-[0.875rem] text-text-body">
+            {modelLabel(vault.embeddings, providers.data)}
+            {isNotForAi(vault) && providers.data?.find((p) => p.name === vault.embeddings)?.external && (
+              <NotForAiSign vault={vault.name} provider={modelLabel(vault.embeddings, providers.data)} />
+            )}
+          </p>
           {queued > 0 && (
             <p role="status" className="text-[0.875rem] text-muted">
               {t("vaults.page.embedding", { count: queued, n: queued.toLocaleString(formatLocale()) })}
