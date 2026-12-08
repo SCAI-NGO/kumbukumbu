@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Messages } from "../../types";
+import type en from "../en/board";
+
+export default {
+  addCard: {
+    open: "在 {{column}} 新增卡片",
+    button: "+ 卡片",
+    form: "{{column}} 中的新卡片",
+    title: "標題",
+    text: "內文（選填）",
+    more: "更多",
+    due: "到期日（選填）",
+    tags: "標籤（選填）",
+  },
+  line: {
+    label: "在看板上",
+    since: "自 {{day}} 起在 {{column}}",
+    in: "在 {{column}}",
+  },
+  page: {
+    checkpoint: "檢查點",
+    checkpointBanner: "檢查點 {{name}} · 看板 · 唯讀",
+    backToCheckpoint: "回到檢查點",
+    backToNotes: "回到筆記",
+    needsConnection: "看板需要連線。等你恢復連線後就能使用。",
+    loading: "載入中…",
+    unreadable: "目前無法讀取看板：{{error}}",
+    intro: "看板把卡片分欄排列，每張卡片就是一則筆記：它位於這個筆記庫的 Board 資料夾，依照你可以修改的範本建立。",
+    create: "建立看板",
+    problems: "問題",
+    unplaced_one: "Board 中有 {{n}} 則筆記無法放進看板：",
+    unplaced_other: "Board 中有 {{n}} 則筆記無法放進看板：",
+    putInColumn: "放進一欄",
+    showAll: "（顯示所有卡片）",
+    columns: "欄",
+  },
+  card: {
+    overdue: "已逾期",
+    actions: "{{title}} 的動作",
+    moveTo: "移動到…",
+    up: "上移",
+    down: "下移",
+    dueAndTags: "到期日與標籤…",
+  },
+  dueTags: {
+    title: "{{title}} 的到期日與標籤",
+    due: "到期日",
+    tags: "標籤",
+    hint: "欄位留空會移除到期日或標籤。標籤之間用逗號或空格分隔。",
+  },
+  lane: {
+    show_one: "顯示 {{column}}，{{n}} 張卡片",
+    show_other: "顯示 {{column}}，{{n}} 張卡片",
+    cards_one: " 張卡片",
+    cards_other: " 張卡片",
+    hide: "隱藏 {{column}}",
+    actions: "{{column}} 欄的動作",
+    rename: "重新命名…",
+    needsReason: "移到這裡的卡片需要附上原因。",
+  },
+  moveTo: {
+    title: "移動 {{card}}",
+    columns: "欄",
+    here: "這裡",
+    allColumns: "所有欄",
+    where: "要放在 {{column}} 的哪裡？",
+    top: "移到最上方",
+    bottom: "移到最下方",
+  },
+  reason: {
+    title: "為什麼要把 {{card}} 移到 {{column}}？",
+    move: "移動",
+    label: "原因",
+    hint: "卡片留在 {{column}} 期間會保留這個原因。",
+  },
+  renameColumn: {
+    title: "重新命名 {{column}}",
+    label: "新名稱",
+    hint: "欄中的卡片會跟著名稱一起移動。",
+  },
+} satisfies Messages<typeof en>;

@@ -102,7 +102,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0085](0085-write-mode-may-run-on-codemirror.md) | Write mode may run on CodeMirror, on trial beside the textarea | Superseded by [0118](0118-write-mode-runs-on-codemirror-only.md) |
 | [0086](0086-a-table-names-its-source-in-its-settings.md) | A table names its named source in its settings, and Update from source replaces its rows | Accepted |
 | [0087](0087-import-filters-run-in-pyodide-on-the-server.md) | Import filters run in Pyodide on the server, one Deno process per run | Accepted |
-| [0088](0088-the-interface-speaks-eight-languages.md) | The interface speaks eight languages, English its source | Proposed |
+| [0088](0088-the-interface-speaks-eight-languages.md) | The interface speaks eight languages, English its source | Superseded by [0132](0132-the-interface-speaks-eleven-languages.md) |
 | [0089](0089-sorting-and-filtering-a-table-is-a-view.md) | Sorting and filtering a table in Read mode is a view, kept on the device | Accepted |
 | [0090](0090-vault-icons-are-each-persons-own-and-sealed.md) | A vault's icon is each person's own, sealed under her user key | Accepted |
 | [0091](0091-a-chart-embeds-a-table-by-its-block-id.md) | A chart is a `kumbu:chart` comment above an embed of its table | Accepted |
@@ -144,6 +144,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0129](0129-history-since-last-keeps-a-cursor-per-credential.md) | `history --since last` keeps a cursor per credential | Accepted |
 | [0130](0130-oauth-clients-may-sign-in-with-private-key-jwt.md) | OAuth clients by metadata document may sign in with private_key_jwt | Accepted |
 | [0131](0131-a-folder-compiles-into-one-manuscript-in-the-browser.md) | A folder compiles into one manuscript in the browser | Accepted |
+| [0132](0132-the-interface-speaks-eleven-languages.md) | The interface speaks eleven languages, by region where it matters | Accepted |
 | [0133](0133-pandoc-citation-keys-become-chips-in-read-mode.md) | Pandoc citation keys become chips in Read mode | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

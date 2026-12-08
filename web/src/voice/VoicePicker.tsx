@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { errorText } from "../api/error-text";
 import { FormError, inputClass, secondaryButtonClass } from "../components/form";
-import { formatLocale } from "../i18n/i18n";
+import { formatLocale, mainTag } from "../i18n/i18n";
 import { useChosenVoice, useVoices, voiceToUse, type Voice, type VoiceInfo } from "./api";
 import { Player } from "./player";
 
@@ -55,7 +55,7 @@ export default function VoicePicker({ info }: { info: VoiceInfo }) {
     player.current = own;
     setPlaying(voice);
     try {
-      const { end } = await own.sample(voice, i18n.resolvedLanguage ?? i18n.language);
+      const { end } = await own.sample(voice, mainTag(i18n.resolvedLanguage ?? i18n.language));
       // Closed once it has been heard, unless another sample took its place meanwhile.
       await new Promise((resolve) => setTimeout(resolve, Math.max(0, end - own.now) * 1000));
       if (player.current === own) stop();

@@ -577,6 +577,20 @@ html {
   word-break: auto-phrase;
 }
 
+/* Korean and the Chinese of Taiwan (ADR 0132), as Japanese above: the systems' own faces for Hangul and Traditional
+   characters before the generic fallback, which would pick a Simplified or Japanese face for shared Han characters.
+   Korean breaks lines at spaces, between words, as it is written; Chinese strictly, never before a closing mark. */
+:lang(ko) {
+  --font-sans: "IBM Plex Sans", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", "Noto Sans Mono CJK KR", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", ui-monospace, monospace;
+  word-break: keep-all;
+}
+:lang(zh-TW) {
+  --font-sans: "IBM Plex Sans", "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", "Microsoft JhengHei UI", "Microsoft JhengHei", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", "Noto Sans Mono CJK TC", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", ui-monospace, monospace;
+  line-break: strict;
+}
+
 /* A PIN field: a text field, so that no browser offers to save the PIN as a password, with its digits masked. Where
    -webkit-text-security is missing, the digits are blurred instead. */
 .k-pin {

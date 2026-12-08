@@ -157,7 +157,7 @@ describe("Settings: Appearance › Language", () => {
     renderApp("/settings/appearance");
     const select = await screen.findByRole("combobox", { name: "Language of Kumbu²" });
     expect(select).toHaveValue("system");
-    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["Browser’s language (English)", "English", "Deutsch", "Français", "Español", "Italiano", "Українська", "Български", "日本語"]);
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["Browser’s language (English)", "English", "Deutsch", "Français", "Español", "Italiano", "Українська", "Български", "日本語", "Português (Brasil)", "한국어", "中文（台灣）"]);
   });
 
   it("speaks German at once when chosen, and keeps the choice", async () => {

@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Messages } from "../../types";
+import type en from "../en/capture";
+
+export default {
+  title: "Kumbu²로 공유됨",
+  goesTo: "공유한 항목 저장 위치",
+  save: "{{vault}}에 저장",
+  retry: "다시 시도",
+  discard: "버리기",
+  saved: "{{vault}} › {{name}}에 저장했어요",
+  open: "열기",
+  nothing: "저장을 기다리는 항목이 없어요. 다른 앱에서 텍스트, 링크, 파일을 Kumbu²로 공유해 보세요. Kumbu²를 앱으로 설치하면 Android와 컴퓨터의 Chrome 또는 Edge에서 쓸 수 있어요.",
+  noVault: "여기에 저장할 수 있는, 쓰기 권한이 있는 보관함이 없어요.",
+} satisfies Messages<typeof en>;

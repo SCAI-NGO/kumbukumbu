@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Reading a note aloud (voice spec, decisions 8 and 12): its blocks fetched one ahead of what plays, and which is heard.
 import { HttpError } from "../api/client";
+import { mainTag } from "../i18n/i18n";
 import { parseProperties, splitFrontmatter } from "../note/properties";
 import type { Mark, Scheduled } from "./player";
 import type { SpeechSegment } from "./speech";
@@ -42,12 +43,12 @@ export function startAt(segments: SpeechSegment[], line: number | null): number 
   return at < 0 ? 0 : at;
 }
 
-/** The language a note is read in: its `lang` (by the main tag, `de-AT` is `de`), else the interface's. */
+/** The language a note is read in: its `lang` (by the main tag, `de-AT` is `de`), else the interface's (`zh-TW` is `zh`). */
 export function readingLanguage(markdown: string, fallback: string): string {
   const { frontmatter } = splitFrontmatter(markdown);
   const lang = frontmatter === null ? undefined : parseProperties(frontmatter)?.find((p) => p.key === "lang")?.value;
   const main = typeof lang === "string" ? lang.trim().toLowerCase().split(/[-_]/)[0] : "";
-  return /^[a-z]{2,3}$/.test(main) ? main : fallback;
+  return /^[a-z]{2,3}$/.test(main) ? main : mainTag(fallback);
 }
 
 type Entry = Scheduled & { index: number };

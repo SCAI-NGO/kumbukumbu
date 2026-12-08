@@ -55,6 +55,11 @@ text of Write mode.
 - **Ukrainian: "ви"; Bulgarian: "Вие"-style address**, the norm in software in both languages, where the familiar form
   reads as careless. Ukrainian quotes « … », Bulgarian „…“; Ukrainian writes all four plural forms (`_one` covers 21 and
   31 too, so it keeps the count). Added on 2026-12-07 (ADR 0088).
+- **Portuguese of Brazil: "você"**, friendly and direct as Brazilian software writes, never European Portuguese
+  (arquivo, tela, celular, salvar, excluir); quotes “…”; `_one`, `_many` and `_other`. **Korean: 해요체** in sentences,
+  as Korean apps speak, nouns on buttons (저장, 삭제). **Chinese of Taiwan: Traditional characters and Taiwan's words**
+  (檔案, 資料夾, 預設, 設定, 程式碼; 列 a row and 欄 a column), "你", 「…」 quotes, a half-width space between Chinese and
+  Latin letters or digits, examples set in Taiwan. Added on 2026-12-08 (ADR 0132).
 - **Japanese: polite です/ます** in sentences, short noun phrases for labels and buttons (保存, 削除), no trailing 。 on
   labels. Full-width punctuation（、。「」）in Japanese text, half-width around Latin words and numbers.
 

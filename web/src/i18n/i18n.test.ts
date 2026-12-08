@@ -9,8 +9,11 @@ import it_ from "./locales/it";
 import uk from "./locales/uk";
 import bg from "./locales/bg";
 import ja from "./locales/ja";
+import ptBR from "./locales/pt-BR";
+import ko from "./locales/ko";
+import zhTW from "./locales/zh-TW";
 
-const translations = { de, fr, es, it: it_, uk, bg, ja } as const;
+const translations = { de, fr, es, it: it_, uk, bg, ja, "pt-BR": ptBR, ko, "zh-TW": zhTW } as const;
 
 function flatten(tree: object, prefix = ""): Map<string, string> {
   const out = new Map<string, string>();
@@ -61,14 +64,23 @@ describe.each(Object.entries(translations))("%s", (code, messages) => {
 
 describe("browserLanguage", () => {
   it("takes the first language spoken, by its main tag", () => {
-    expect(browserLanguage(["pt-PT", "de-AT", "en-GB"])).toBe("de");
+    expect(browserLanguage(["nl-NL", "de-AT", "en-GB"])).toBe("de");
     expect(browserLanguage(["uk-UA", "ru-RU"])).toBe("uk");
     expect(browserLanguage(["es-MX"])).toBe("es");
     expect(browserLanguage(["ja"])).toBe("ja");
+    expect(browserLanguage(["ko-KR"])).toBe("ko");
+  });
+
+  it("takes the one Portuguese and the one Chinese there are for any of theirs", () => {
+    expect(browserLanguage(["pt-BR"])).toBe("pt-BR");
+    expect(browserLanguage(["pt-PT"])).toBe("pt-BR");
+    expect(browserLanguage(["zh-TW"])).toBe("zh-TW");
+    expect(browserLanguage(["zh-Hant-HK"])).toBe("zh-TW");
+    expect(browserLanguage(["zh-CN"])).toBe("zh-TW");
   });
 
   it("falls back to English", () => {
-    expect(browserLanguage(["nl", "pt-BR"])).toBe("en");
+    expect(browserLanguage(["nl", "sv-SE"])).toBe("en");
     expect(browserLanguage([])).toBe("en");
     expect(browserLanguage([undefined])).toBe("en");
   });
@@ -86,6 +98,13 @@ describe("applyLanguage", () => {
     expect(i18n.t("common.cancel")).toBe("Abbrechen");
     expect(document.documentElement.lang).toBe("de");
     expect(formatLocale()).toBe("de-DE");
+  });
+
+  it("sets the page's language to the region's tag, which picks Traditional characters' faces", async () => {
+    await applyLanguage("zh-TW");
+    expect(document.documentElement.lang).toBe("zh-TW");
+    expect(formatLocale()).toBe("zh-TW");
+    expect(i18n.t("common.cancel")).not.toBe("Cancel");
   });
 
   it("forgets the choice to follow the browser again", async () => {

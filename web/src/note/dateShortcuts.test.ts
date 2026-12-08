@@ -44,6 +44,12 @@ describe("dateOptions", () => {
     expect(dates("утре", "bg")).toEqual(["утре=2026-12-08"]);
     expect(dates("明日", "ja")).toEqual(["明日=2026-12-08"]);
     expect(dates("金", "ja")).toEqual(["金曜日=2026-12-11"]);
+    expect(dates("amanha", "pt-BR")).toEqual(["amanhã=2026-12-08"]);
+    expect(dates("sexta", "pt-BR")).toEqual(["sexta-feira=2026-12-11"]);
+    expect(dates("내일", "ko")).toEqual(["내일=2026-12-08"]);
+    expect(dates("금", "ko")).toEqual(["금요일=2026-12-11"]);
+    expect(dates("明天", "zh-TW")).toEqual(["明天=2026-12-08"]);
+    expect(dates("星期五", "zh-TW")).toEqual(["星期五=2026-12-11"]);
   });
 
   it("offers nothing for an empty or unknown word, and no other language's words", () => {

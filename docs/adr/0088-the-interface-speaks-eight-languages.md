@@ -1,7 +1,7 @@
 # 0088. The interface speaks eight languages, English its source
 
 - **Date:** 2026-12-07
-- **Status:** Proposed
+- **Status:** Superseded by [0132](0132-the-interface-speaks-eleven-languages.md)
 - **Decided by:** the maintainer asked for Spanish, Italian, Ukrainian and Bulgarian; Claude wrote them, for his review
 - **Spec:** [i18n and text size](../superpowers/specs/2026-12-06-i18n-and-text-size-design.md)
 

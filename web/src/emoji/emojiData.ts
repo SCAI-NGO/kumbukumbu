@@ -2,7 +2,9 @@
 import type { EmojiData } from "frimousse";
 
 /** The languages the build has emoji data for (vite.config.ts): the interface's but Bulgarian, which emojibase lacks. */
-const locales = ["en", "de", "fr", "ja", "es", "it", "uk"];
+const locales = ["en", "de", "fr", "ja", "es", "it", "uk", "pt", "ko", "zh-hant"];
+/** Emojibase's name where it differs from the interface's: the one Portuguese it has, Traditional Chinese by its script. */
+const emojibase: Record<string, string> = { "pt-BR": "pt", "zh-TW": "zh-hant" };
 
 const loaded = new Map<string, Promise<EmojiData>>();
 
@@ -11,7 +13,8 @@ const loaded = new Map<string, Promise<EmojiData>>();
  * for offline use, never a CDN. Only those this device can draw: an emoji newer than its font would show as boxes.
  */
 export function emojiData(locale: string): Promise<EmojiData> {
-  const lang = locales.includes(locale) ? locale : "en";
+  const named = emojibase[locale] ?? locale;
+  const lang = locales.includes(named) ? named : "en";
   let data = loaded.get(lang);
   if (!data) {
     data = fetch(`${__EMOJI_DATA__}${lang}.json`)

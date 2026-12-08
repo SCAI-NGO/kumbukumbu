@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Messages } from "../../types";
+import type en from "../en/board";
+
+export default {
+  addCard: {
+    open: "{{column}}에 카드 추가",
+    button: "+ 카드",
+    form: "{{column}}의 새 카드",
+    title: "제목",
+    text: "내용 (선택)",
+    more: "더 보기",
+    due: "마감일 (선택)",
+    tags: "태그 (선택)",
+  },
+  line: {
+    label: "보드에 있음",
+    since: "{{day}}부터 {{column}}에 있음",
+    in: "{{column}}에 있음",
+  },
+  page: {
+    checkpoint: "체크포인트",
+    checkpointBanner: "체크포인트 {{name}} · 보드 · 읽기 전용",
+    backToCheckpoint: "체크포인트로 돌아가기",
+    backToNotes: "노트로 돌아가기",
+    needsConnection: "보드를 보려면 연결이 필요해요. 다시 온라인이 되면 돌아와요.",
+    loading: "불러오는 중…",
+    unreadable: "지금은 보드를 읽을 수 없어요: {{error}}",
+    intro: "보드는 노트 하나당 카드 하나로, 카드를 열에 나눠 담아요. 이 보관함의 Board 폴더에 바꿀 수 있는 템플릿으로 만들어져요.",
+    create: "보드 만들기",
+    problems: "문제",
+    unplaced_one: "Board에 있는 노트 {{n}}개를 배치할 수 없어요:",
+    unplaced_other: "Board에 있는 노트 {{n}}개를 배치할 수 없어요:",
+    putInColumn: "열에 넣기",
+    showAll: " (모든 카드 보기)",
+    columns: "열",
+  },
+  card: {
+    overdue: "기한 지남",
+    actions: "{{title}} 작업",
+    moveTo: "이동…",
+    up: "위로",
+    down: "아래로",
+    dueAndTags: "마감일과 태그…",
+  },
+  dueTags: {
+    title: "{{title}}의 마감일과 태그",
+    due: "마감일",
+    tags: "태그",
+    hint: "칸을 비우면 마감일이나 태그가 삭제돼요. 태그는 쉼표나 공백으로 구분해요.",
+  },
+  lane: {
+    show_one: "{{column}} 보기, 카드 {{n}}개",
+    show_other: "{{column}} 보기, 카드 {{n}}개",
+    cards_one: "개의 카드",
+    cards_other: "개의 카드",
+    hide: "{{column}} 숨기기",
+    actions: "{{column}} 열 작업",
+    rename: "이름 바꾸기…",
+    needsReason: "이 열로 카드를 옮기려면 이유가 필요해요.",
+  },
+  moveTo: {
+    title: "{{card}} 이동",
+    columns: "열",
+    here: "현재 위치",
+    allColumns: "모든 열",
+    where: "{{column}}의 어디로 옮길까요?",
+    top: "맨 위로",
+    bottom: "맨 아래로",
+  },
+  reason: {
+    title: "{{card}}을(를) {{column}}(으)로 옮기는 이유는 무엇인가요?",
+    move: "이동",
+    label: "이유",
+    hint: "카드가 {{column}}에 있는 동안 이유가 함께 남아요.",
+  },
+  renameColumn: {
+    title: "{{column}} 이름 바꾸기",
+    label: "새 이름",
+    hint: "열 안의 카드도 새 이름으로 함께 옮겨져요.",
+  },
+} satisfies Messages<typeof en>;

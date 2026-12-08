@@ -116,8 +116,11 @@ describe("formatMoment", () => {
     ["uk", "субота, березень 7-го 2026 | сб бер | 1-го вт груд"],
     ["bg", "събота, март 7-ми 2026 | съб мар | 1-ви вто дек"],
     ["ja", "土曜日, 3月 7日 2026 | 土 3月 | 1日 火 12月"],
+    ["pt-BR", "sábado, março 7º 2026 | sáb mar | 1º ter dez"],
+    ["ko", "토요일, 3월 7일 2026 | 토 3월 | 1일 화 12월"],
+    ["zh-TW", "星期六, 三月 7日 2026 | 週六 3月 | 1日 週二 12月"],
     ["de-AT", "Samstag, März 7. 2026 | Sa. März | 1. Di. Dez."],
-    ["pt", "Saturday, March 7th 2026 | Sat Mar | 1st Tue Dec"],
+    ["nl", "Saturday, March 7th 2026 | Sat Mar | 1st Tue Dec"],
   ])("names days and months in %s as Moment does", (language, expected) => {
     const december = new Date("2026-12-01T10:00:00Z");
     const out = [
