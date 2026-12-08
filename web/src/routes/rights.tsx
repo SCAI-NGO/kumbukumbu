@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Trans, useTranslation } from "react-i18next";
 import { i18n } from "../i18n/i18n";
-import { atLeast, isPrivate, levelOf, othersWrite, type Level, type VaultView } from "../api/notes";
+import { atLeast, isPrivate, othersWrite, roleOf, type Level, type VaultView } from "../api/notes";
 
 /** What `maintain` adds to `write` (collab concept §7), said wherever it is chosen or shown: `t("routes.rights.maintainSentence")`. */
 export const maintainSentence = "Can change the vault's structure: the board's columns, checkpoints.";
@@ -25,7 +25,7 @@ const verb = (right: string) => {
 /** Whether a credential's `right` on `vault` is more than the caller has there now, so it acts as less. */
 export function isCapped(right: string, vault: VaultView) {
   const sealed = rank(right);
-  const level = levelOf(vault);
+  const level = roleOf(vault);
   return !!sealed && level !== "owner" && !atLeast(level, sealed);
 }
 
@@ -45,7 +45,7 @@ export function vaultSummary(rights: Record<string, string>, publish: string[], 
       const vault = vaults?.find((v) => v.name === name);
       const capped = !!vault && isCapped(right, vault);
       const key = capped ? (publish.includes(name) ? "cappedPublish" : "capped") : publish.includes(name) ? "publish" : "plain";
-      return i18n.t(`routes.rights.summary.${key}`, { vault: name, right: rightWord(right), level: vault ? rightWord(levelOf(vault)) : "" });
+      return i18n.t(`routes.rights.summary.${key}`, { vault: name, right: rightWord(right), level: vault ? rightWord(roleOf(vault)) : "" });
     })
     .join(" · ");
 }
@@ -56,7 +56,7 @@ export function vaultSummary(rights: Record<string, string>, publish: string[], 
  */
 export function CappedRight({ right, vault }: { right: string; vault: VaultView | undefined }) {
   if (!vault || !isCapped(right, vault)) return <RightText right={right} />;
-  return <ActsAs right={right} level={levelOf(vault)} vault={vault.name} />;
+  return <ActsAs right={right} level={roleOf(vault)} vault={vault.name} />;
 }
 
 /** A capped right with the level it acts as, as the server says it (a connection's `actsAs`); without one, as it is. */

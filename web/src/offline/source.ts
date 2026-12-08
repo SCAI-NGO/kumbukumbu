@@ -47,7 +47,8 @@ export class OfflineSource {
   async note(path: string): Promise<NoteView> {
     const note = await readNote(this.mirror, path).catch(rethrown);
     if (note === null) throw new HttpError(404, i18n.t("offline.noNote", { path }));
-    return note;
+    // The copy keeps no read-only marks (ADR 0147): the server refuses a write they hold, once it is sent.
+    return { ...note, readOnlyMine: false, readOnlyOwner: false };
   }
 
   linksOf(path: string, content: string): Promise<LinkView[]> {

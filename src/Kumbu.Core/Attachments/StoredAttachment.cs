@@ -33,7 +33,11 @@ public sealed record StoredAttachment(
     IReadOnlyList<AttachmentVersion> History,
     Changeset? Changeset,
     WriterRef? Ref = null,
-    bool Restored = false)
+    bool Restored = false,
+    Protection? Protection = null)
 {
     public string Version => Current.Version;
+
+    /// <summary>The marks as they read for the caller who was handed this state (ADR 0147); set by the store, never stored.</summary>
+    public ReadOnlySeen ReadOnly { get; init; }
 }

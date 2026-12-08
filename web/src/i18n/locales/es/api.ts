@@ -51,6 +51,16 @@ export default {
     ownerInactive: "{{vault}} es de solo lectura mientras la cuenta de su propietario esté desactivada.",
     readOnly: "Solo puedes leer {{vault}}.",
     structural: "Solo quienes pueden mantener {{vault}} pueden cambiar las columnas de su tablero.",
+    protected: "{{name}} es de solo lectura.",
+  },
+  protection: {
+    readOnly: "Solo lectura",
+    byYou: "Solo lectura, por ti",
+    byOwner: "Solo lectura, por su propietario",
+    vaultByYou: "{{vault}} es de solo lectura, por ti",
+    vaultByOwner: "{{vault}} es de solo lectura, por su propietario",
+    marked: "Marcado como solo lectura",
+    cleared: "Ya no es de solo lectura",
   },
   owner: {
     gone: "El propietario",

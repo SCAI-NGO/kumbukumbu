@@ -47,6 +47,7 @@ export default {
     publish: "公開…",
   },
   file: {
+    "read-only": "読み取り専用",
     copy: "コピー",
     "copy-path": "ファイルパスをコピー",
     rename: "名前の変更または移動…",
@@ -62,6 +63,7 @@ export default {
     collapse: "すべて折りたたむ",
   },
   vault: {
+    "read-only": "読み取り専用",
     find: "この保管庫内を検索…",
     calendar: "カレンダー",
     board: "ボード",

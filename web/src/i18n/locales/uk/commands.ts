@@ -47,6 +47,7 @@ export default {
     publish: "Опублікувати…",
   },
   file: {
+    "read-only": "Лише читання",
     copy: "Копіювати",
     "copy-path": "Копіювати шлях до файлу",
     rename: "Перейменувати або перемістити…",
@@ -62,6 +63,7 @@ export default {
     collapse: "Згорнути все",
   },
   vault: {
+    "read-only": "Лише читання",
     find: "Пошук у цьому сховищі…",
     calendar: "Календар",
     board: "Дошка",

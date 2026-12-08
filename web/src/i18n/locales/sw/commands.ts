@@ -47,6 +47,7 @@ export default {
     publish: "Chapisha…",
   },
   file: {
+    "read-only": "Kusoma tu",
     copy: "Nakili",
     "copy-path": "Nakili njia ya faili",
     rename: "Badilisha jina au hamisha…",
@@ -62,6 +63,7 @@ export default {
     collapse: "Kunja zote",
   },
   vault: {
+    "read-only": "Kusoma tu",
     find: "Tafuta katika ghala hili…",
     calendar: "Kalenda",
     board: "Ubao",

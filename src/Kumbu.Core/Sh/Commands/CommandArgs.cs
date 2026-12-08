@@ -52,7 +52,8 @@ internal static class CommandArgs
         var content = await notes.ReadAsync(path, ct);
         if (content is not null)
         {
-            return ShellResult.Ok(content) with { Version = new NoteVersion(path.Value, VersionToken.Of(content)) };
+            var readOnly = notes is INoteStore store && await store.GetAsync(path, ct) is { ReadOnly.Any: true };
+            return ShellResult.Ok(content) with { Version = new NoteVersion(path.Value, VersionToken.Of(content), readOnly) };
         }
 
         if (await notes.IsDamagedAsync(path, ct)) return ShellResult.Error(Damage.Message(command, path));

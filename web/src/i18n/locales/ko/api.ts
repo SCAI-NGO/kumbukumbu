@@ -45,6 +45,16 @@ export default {
     ownerInactive: "소유자의 계정이 비활성화된 동안 {{vault}}은(는) 읽기 전용이에요.",
     readOnly: "{{vault}}은(는) 읽기만 할 수 있어요.",
     structural: "{{vault}}을(를) 관리할 수 있는 사람만 보드의 열을 바꿀 수 있어요.",
+    protected: "{{name}}은(는) 읽기 전용이에요.",
+  },
+  protection: {
+    readOnly: "읽기 전용",
+    byYou: "읽기 전용, 내가 설정",
+    byOwner: "읽기 전용, 소유자가 설정",
+    vaultByYou: "{{vault}}은(는) 읽기 전용이에요. 내가 설정했어요",
+    vaultByOwner: "{{vault}}은(는) 읽기 전용이에요. 소유자가 설정했어요",
+    marked: "읽기 전용으로 표시했어요",
+    cleared: "더 이상 읽기 전용이 아니에요",
   },
   owner: {
     gone: "소유자",

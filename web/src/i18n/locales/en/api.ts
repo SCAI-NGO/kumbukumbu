@@ -42,6 +42,16 @@ export default {
     ownerInactive: "{{vault}} is read-only while its owner's account is deactivated.",
     readOnly: "You can only read {{vault}}.",
     structural: "Only those who may maintain {{vault}} can change its board's columns.",
+    protected: "{{name}} is read-only.",
+  },
+  protection: {
+    readOnly: "Read-only",
+    byYou: "Read-only, by you",
+    byOwner: "Read-only, by its owner",
+    vaultByYou: "{{vault}} is read-only, by you",
+    vaultByOwner: "{{vault}} is read-only, by its owner",
+    marked: "Marked read-only",
+    cleared: "No longer read-only",
   },
   owner: {
     gone: "The owner",

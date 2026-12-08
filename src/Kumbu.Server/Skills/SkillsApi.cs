@@ -268,7 +268,7 @@ public static class SkillsApi
         var views = new List<SkillView>(skills.Count);
         foreach (var s in skills)
         {
-            var canWrite = s.Vault is { } vault && await store.VaultInfoAsync(vault, ct) is { Level: >= AccessLevel.Write };
+            var canWrite = s.Vault is { } vault && await store.VaultInfoAsync(vault, ct) is { Level: >= AccessLevel.Write, ReadOnly: false };
             var sealedOrigin = s.Folder is { } copy && origins.TryGetValue(copy.Value, out var origin) ? origin : null;
             var edited = s.OriginEdited || sealedOrigin is not null && await OriginEditedAsync(store, s.Folder!, sealedOrigin, ct);
             var update = !edited && s.Folder is { } checkedFolder && updates.Contains(checkedFolder.Value) ? SkillUpdates.Available : null;

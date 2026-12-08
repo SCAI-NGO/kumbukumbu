@@ -520,7 +520,15 @@ export default function MobileShell() {
   // A write the server refused for the level (a role lowered, the owner deactivated, the vault closing): the list is
   // read again, and the write actions and Write mode follow it.
   const queryClient = useQueryClient();
-  useEffect(() => onRefusal(() => void queryClient.invalidateQueries({ queryKey: ["vaults"] })), [queryClient]);
+  // A read-only mark on a file (ADR 0147) is in its vault's tree: that is read again too.
+  useEffect(
+    () =>
+      onRefusal((e) => {
+        void queryClient.invalidateQueries({ queryKey: ["vaults"] });
+        if (e.code === "protected") void queryClient.invalidateQueries({ queryKey: ["tree"] });
+      }),
+    [queryClient],
+  );
 
   // The note's ⋯ and the tree's share one flag menu, and its message outlives both.
   const flagging = useFlagging();

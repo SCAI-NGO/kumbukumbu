@@ -38,13 +38,15 @@ namespace Kumbu.Server.Api;
 /// read-only, may be exported, and is deleted at this time. <c>ownerUsername</c>: on a vault shared with her, the
 /// owner's username beside <c>owner</c>, which is free text: two owners of one display name stay two. <c>kind</c>: on her
 /// own vault, what it is marked as (<c>skills</c>); absent for an ordinary vault and for one shared with her.
+/// <c>readOnlyMine</c>: the caller marked it read-only (ADR 0147), the owner's mark for the owner, a member's own for her;
+/// <c>readOnlyOwner</c>: for a member, its owner marked it read-only. Either makes <c>canWrite</c> false.
 /// <c>discreet</c>: the vault is one of her discreet vaults, so only ever true while her session shows them.
 /// <c>queued</c>: how many of its notes and PDFs wait to be embedded by its model, as while it is embedded anew after a
 /// switch; 0 once they all are, and while the vault has no search by meaning.</summary>
 public sealed record VaultView(
     string Id, string Name, int Notes, string Embeddings, bool Pending, bool CanWrite, string Level = "owner", string? Owner = null, bool Shared = false,
     int? Members = null, string? Membership = null, bool ProviderChanged = false, bool OwnerInactive = false, DateTime? ClosingAt = null,
-    string? OwnerUsername = null, string? Kind = null, bool Discreet = false, int Queued = 0);
+    string? OwnerUsername = null, string? Kind = null, bool Discreet = false, int Queued = 0, bool ReadOnlyMine = false, bool ReadOnlyOwner = false);
 
 /// <summary>Who has access to the owner's vault. <c>apiKeys</c>, <c>connections</c> and <c>shares</c>: what would lose
 /// access if the vault were re-encrypted, the names of her API keys with access to it, of her connected apps that list
@@ -141,7 +143,8 @@ public sealed record TreeFolder(
 /// <c>version</c> (the gallery trashes at the version it shows). <c>createdAt</c>: when it came into being (a note's as
 /// <c>ls -l</c> knows it, an attachment's oldest kept version), for the tree's order by creation. A note has its
 /// <c>flag</c> (<c>red</c>, <c>done</c>, …) when it carries one, in the frontmatter or the text. A checkpoint's tree has a
-/// note's entry without <c>writtenAt</c> and <c>flag</c>.</summary>
+/// note's entry without <c>writtenAt</c> and <c>flag</c>. <c>readOnlyMine</c> and <c>readOnlyOwner</c>: the file's own
+/// read-only marks (ADR 0147), the caller's and, for a member, its owner's; absent when not set, and in a checkpoint's tree.</summary>
 public sealed record TreeNote(
     string Name,
     string Path,
@@ -151,19 +154,28 @@ public sealed record TreeNote(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Version = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? WrittenAt = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Flag = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? CreatedAt = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? CreatedAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ReadOnlyMine = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ReadOnlyOwner = null)
+{
+    /// <summary>The entry with the file's own read-only marks as the caller sees them (ADR 0147), each only when set.</summary>
+    public TreeNote Marked(ReadOnlySeen seen) => this with { ReadOnlyMine = seen.Mine ? true : null, ReadOnlyOwner = seen.Owner ? true : null };
+}
 
 /// <summary>A note; <c>path</c> from the root of the vault tree (<c>/Work/plan.md</c>), <c>version</c> what a write sends back.
 /// Read with <c>?version=</c>, it is that version: <c>current</c> false for an earlier one (whose token a write
 /// can't go on top of), with the writer and time of that version in <c>lastWriter</c> and <c>lastWriteAt</c>.
 /// <c>lastWriter</c> as the caller is shown it (<see cref="WriterLabels"/>); <c>lastWriterKind</c>, for sessions only: <c>self</c>,
-/// <c>device</c>, <c>agent</c>, <c>server</c>, or null.</summary>
-public sealed record NoteView(string Path, string Content, string Version, string LastWriter, DateTime LastWriteAt, bool Current, string? LastWriterKind = null)
+/// <c>device</c>, <c>agent</c>, <c>server</c>, or null. <c>readOnlyMine</c> and <c>readOnlyOwner</c>: the note's own
+/// read-only marks (ADR 0147), the caller's and, for a member, its owner's; its vault's are in the vault list.</summary>
+public sealed record NoteView(
+    string Path, string Content, string Version, string LastWriter, DateTime LastWriteAt, bool Current, string? LastWriterKind = null,
+    bool ReadOnlyMine = false, bool ReadOnlyOwner = false)
 {
     public static async Task<NoteView> FromAsync(StoredNote note, IWriterLabels labels, CancellationToken ct)
     {
         var (writer, kind) = await labels.RenderAsync(note.Path.Segments[0], note.LastWriter, note.Ref, ct);
-        return new(note.Path.Value, note.Content, note.Version, writer, note.LastWriteAt, Current: true, kind);
+        return new(note.Path.Value, note.Content, note.Version, writer, note.LastWriteAt, Current: true, kind, note.ReadOnly.Mine, note.ReadOnly.Owner);
     }
 }
 
@@ -441,13 +453,14 @@ public static class NoteApi
         var level = info?.Level ?? caller.Level(name) ?? AccessLevel.Read;
         var members = access.Membership is null && access.IsOwner && info?.Shared == true ? await catalog.ActiveMemberCountAsync(access.Id, ct) : access.Membership is null ? 0 : (int?)null;
         return new VaultView(
-            access.Id, name, notes, vault.EmbeddingProvider, vault.Pending, level >= AccessLevel.Write, level.ToString().ToLowerInvariant(), info?.Owner, info?.Shared ?? false,
+            access.Id, name, notes, vault.EmbeddingProvider, vault.Pending, level >= AccessLevel.Write && access.ReadOnlyCode is null, level.ToString().ToLowerInvariant(), info?.Owner, info?.Shared ?? false,
             members, access.Membership?.Id, !vault.Pending && !EncryptedNoteStore.ProviderConsented(access), access.ReadOnlyCode == Refusals.OwnerInactive,
             access.ReadOnlyCode == Refusals.Closing ? access.Membership?.ClosingAt : null,
             access.Membership is { } membership ? await catalog.UsernameAsync(membership.Owner, ct) : null,
             access.Membership is null && access.IsOwner ? vault.Kind : null,
             caller.Session?.IsDiscreet(access.Id) ?? false,
-            vault.Pending ? 0 : index.QueuedIn(vault));
+            vault.Pending ? 0 : index.QueuedIn(vault),
+            access.ReadOnlySeen.Mine, access.ReadOnlySeen.Owner);
     }
 
     /// <summary>
@@ -595,9 +608,11 @@ public static class NoteApi
         var created = new Dictionary<VaultPath, DateTime>();
         foreach (var (path, at) in stored.Select(n => (n.Path, NoteCreation.Of(n).At)).Concat(attachments.Select(a => (a.Path, CreatedAt(a)))))
             created.TryAdd(path, at);
+        var marks = stored.Where(n => n.ReadOnly.Mine || n.ReadOnly.Owner).ToDictionary(n => n.Path, n => n.ReadOnly);
         var tree = TreeOf(
             root, notes.Where(n => !ArchiveFolder.Contains(n.Path)), attachments.Where(a => !ArchiveFolder.Contains(a.Path)),
-            p => written.TryGetValue(p, out var at) ? at : null, p => created.TryGetValue(p, out var at) ? at : null);
+            p => written.TryGetValue(p, out var at) ? at : null, p => created.TryGetValue(p, out var at) ? at : null,
+            p => marks.GetValueOrDefault(p));
         return TypedResults.Ok(new TreeView(tree, await store.CountDamagedAsync(root, ct), summary));
     }
 
@@ -668,10 +683,11 @@ public static class NoteApi
     /// <summary>The live tree: each note with its flag and <paramref name="writtenAt"/>'s time, each folder as new as the newest
     /// file below it; each file with <paramref name="createdAt"/>'s time, each folder as old as the oldest file below it.</summary>
     internal static TreeFolder TreeOf(
-        VaultPath dir, IEnumerable<Note> notes, IEnumerable<StoredAttachment> attachments, Func<VaultPath, DateTime?> writtenAt, Func<VaultPath, DateTime?> createdAt) =>
+        VaultPath dir, IEnumerable<Note> notes, IEnumerable<StoredAttachment> attachments, Func<VaultPath, DateTime?> writtenAt, Func<VaultPath, DateTime?> createdAt,
+        Func<VaultPath, ReadOnlySeen> marks) =>
         TreeOf(dir, notes.Select(n => (n.Path, new TreeNote(
-                n.Path.Name, n.Path.Value, Encoding.UTF8.GetByteCount(n.Content), WrittenAt: writtenAt(n.Path), Flag: Flags.Of(n.Content)?.Name, CreatedAt: createdAt(n.Path))))
-            .Concat(attachments.Select(a => (a.Path, TreeFile(a) with { CreatedAt = createdAt(a.Path) }))), writtenAt, createdAt);
+                n.Path.Name, n.Path.Value, Encoding.UTF8.GetByteCount(n.Content), WrittenAt: writtenAt(n.Path), Flag: Flags.Of(n.Content)?.Name, CreatedAt: createdAt(n.Path)).Marked(marks(n.Path))))
+            .Concat(attachments.Select(a => (a.Path, TreeFile(a).Marked(a.ReadOnly) with { CreatedAt = createdAt(a.Path) }))), writtenAt, createdAt);
 
     /// <summary>When an attachment came into being: its oldest version kept (the history keeps the last ones only).</summary>
     private static DateTime CreatedAt(StoredAttachment file) => file.History.Count > 0 ? file.History[^1].WrittenAt : file.LastWriteAt;
@@ -728,7 +744,7 @@ public static class NoteApi
         }
 
         var (writer, kind) = await labels.RenderAsync(notePath.Segments[0], found.Writer, found.Ref, ct);
-        return TypedResults.Ok(new NoteView(notePath.Value, found.Content, found.Version, writer, found.WrittenAt, found.Current, kind));
+        return TypedResults.Ok(new NoteView(notePath.Value, found.Content, found.Version, writer, found.WrittenAt, found.Current, kind, note?.ReadOnly.Mine ?? false, note?.ReadOnly.Owner ?? false));
     }
 
     private static async Task<Results<Created<NoteView>, Ok<NoteView>, Conflict<ConflictView>>> WriteAsync(

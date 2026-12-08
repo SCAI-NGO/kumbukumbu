@@ -45,6 +45,16 @@ export default {
     ownerInactive: "{{vault}} 的擁有者帳號已停用，在這段期間為唯讀。",
     readOnly: "你只能閱讀 {{vault}}。",
     structural: "只有能維護 {{vault}} 的人才能變更它看板上的欄。",
+    protected: "{{name}} 為唯讀。",
+  },
+  protection: {
+    readOnly: "唯讀",
+    byYou: "唯讀，由你設定",
+    byOwner: "唯讀，由擁有者設定",
+    vaultByYou: "{{vault}} 為唯讀，由你設定",
+    vaultByOwner: "{{vault}} 為唯讀，由擁有者設定",
+    marked: "已標為唯讀",
+    cleared: "已取消唯讀",
   },
   owner: {
     gone: "擁有者",

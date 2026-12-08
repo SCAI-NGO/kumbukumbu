@@ -44,6 +44,7 @@ export default {
     publish: "Publish…",
   },
   file: {
+    "read-only": "Read-only",
     copy: "Copy",
     "copy-path": "Copy file path",
     rename: "Rename or move…",
@@ -59,6 +60,7 @@ export default {
     collapse: "Collapse all",
   },
   vault: {
+    "read-only": "Read-only",
     find: "Find in this vault…",
     calendar: "Calendar",
     board: "Board",

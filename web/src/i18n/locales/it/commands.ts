@@ -47,6 +47,7 @@ export default {
     publish: "Pubblica…",
   },
   file: {
+    "read-only": "Sola lettura",
     copy: "Copia",
     "copy-path": "Copia il percorso del file",
     rename: "Rinomina o sposta…",
@@ -62,6 +63,7 @@ export default {
     collapse: "Comprimi tutto",
   },
   vault: {
+    "read-only": "Sola lettura",
     find: "Trova in questo vault…",
     calendar: "Calendario",
     board: "Bacheca",

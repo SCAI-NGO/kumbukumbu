@@ -47,6 +47,7 @@ export default {
     publish: "Публикуване…",
   },
   file: {
+    "read-only": "Само за четене",
     copy: "Копиране",
     "copy-path": "Копиране на пътя до файла",
     rename: "Преименуване или преместване…",
@@ -62,6 +63,7 @@ export default {
     collapse: "Свиване на всички",
   },
   vault: {
+    "read-only": "Само за четене",
     find: "Търсене в това хранилище…",
     calendar: "Календар",
     board: "Табло",

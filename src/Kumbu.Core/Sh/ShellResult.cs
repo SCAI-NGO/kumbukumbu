@@ -2,7 +2,9 @@
 namespace Kumbu.Core.Sh;
 
 /// <summary>The version token of a note a command read or wrote; sent next to the output, never in it.</summary>
-public sealed record NoteVersion(string Path, string Token);
+/// <summary>A note's version token for a follow-up write; <paramref name="ReadOnly"/>: the note is read-only for the caller
+/// (ADR 0147), said beside the token so an agent doesn't try a write.</summary>
+public sealed record NoteVersion(string Path, string Token, bool ReadOnly = false);
 
 /// <summary>Why a command failed, for callers that answer with a status; a message is never parsed for it.</summary>
 public enum ShellErrorKind

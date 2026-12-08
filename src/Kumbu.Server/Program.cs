@@ -435,6 +435,7 @@ app.MapFavouritesApi();
 app.MapVaultIconsApi();
 app.MapMirrorSlotsApi();
 app.MapFlagApi();
+app.MapProtectionApi();
 app.MapHandoffApi();
 app.MapSimilarApi();
 app.MapRecentApi();

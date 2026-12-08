@@ -286,7 +286,18 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
             if (!card && caller.Refuse(command, path) is { } refused) return refused;
             if (await store.GetAsync(path, ct) is not { } current) return Changed(command, path);
             if (Apply(current.Content, list) is not { } content) return Changed(command, path);
-            batch.Replaces.Add((current, NoteWriter.Next(current, content, marked, reference, now, changeset)));
+            if (current.ReadOnly.Any)
+            {
+                // Read-only guards against intended changes, not the system's upkeep (ADR 0147): the rewrite passes, as a
+                // version of its own that says what it was.
+                batch.Replaces.Add((current, NoteWriter.Next(current, content, marked, reference, now, null, message: LinkRewrite)));
+                batch.LinkRewrites.Add(path);
+            }
+            else
+            {
+                batch.Replaces.Add((current, NoteWriter.Next(current, content, marked, reference, now, changeset)));
+            }
+
             links += list.Count;
             changed.Add(path);
         }
@@ -304,6 +315,9 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
 
         return ShellResult.Ok(message) with { Version = map.Count == 1 ? version : null };
     }
+
+    /// <summary>The message of a link rewrite in a read-only note (ADR 0147).</summary>
+    public const string LinkRewrite = "link rewrite";
 
     private static ShellResult Changed(string command, VaultPath path) =>
         ShellResult.Error($"{command}: nothing was moved: {path.Value} changed meanwhile; try again");
