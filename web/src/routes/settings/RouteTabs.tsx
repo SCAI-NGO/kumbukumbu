@@ -7,7 +7,7 @@ export type RouteTab = { id: string; label: string; panel: () => ReactNode; dang
 
 // Selected is raised and neutral (UX package spec §0.9): the accent is for the primary action only.
 const tabClass = (on: boolean, danger?: boolean) =>
-  `flex min-h-11 flex-1 items-center justify-center rounded-[10px] px-3 text-sm focus-visible:outline-2 focus-visible:outline-accent ${
+  `flex min-h-11 flex-1 items-center justify-center rounded-[10px] px-3 text-center text-sm focus-visible:outline-2 focus-visible:outline-accent ${
     on ? `bg-raised font-medium ${danger ? "text-danger" : "text-text"}` : `${danger ? "text-danger" : "text-text-body"} hover:bg-surface-2`
   }`;
 
@@ -38,7 +38,8 @@ export default function RouteTabs({ label, base, tabs }: { label: string; base: 
 
   return (
     <>
-      <div role="tablist" aria-label={label} onKeyDown={onKeyDown} className="flex gap-1 rounded-[12px] border border-line p-1">
+      {/* Wrapping: on one line, a page's many tabs (a vault's seven) are wider than a phone, and push the page sideways. */}
+      <div role="tablist" aria-label={label} onKeyDown={onKeyDown} className="flex flex-wrap gap-1 rounded-[12px] border border-line p-1">
         {tabs.map((t) => (
           <Link
             key={t.id}
