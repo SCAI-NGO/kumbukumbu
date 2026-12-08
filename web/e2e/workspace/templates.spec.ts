@@ -2,6 +2,7 @@
 // Note templates (spec 2026-11-18-workspace-design.md §4; plan task 4.4): a note under Templates/ inserted at the
 // caret, its placeholders filled in the user's zone (the e2e user's is Europe/Vienna) and its properties merged.
 import { expect, test } from "../support/test";
+import { expectSource, selectSource, sourceSelection } from "../support/source";
 
 const noteUrl = (path: string) => `/notes/${path.replace(/^\//, "").split("/").map(encodeURIComponent).join("/")}`;
 
@@ -39,7 +40,7 @@ test("workspace templates #1: a template goes in at the caret, its placeholders 
   await expect(source).toBeVisible();
   // The caret before `end`.
   const caret = noteText.indexOf("end");
-  await source.evaluate((area: HTMLTextAreaElement, at) => area.setSelectionRange(at, at), caret);
+  await selectSource(source, caret);
 
   await page.getByRole("button", { name: "Insert template" }).click();
   await expect(page.getByRole("combobox", { name: "Find a template" })).toBeFocused();
@@ -50,15 +51,15 @@ test("workspace templates #1: a template goes in at the caret, its placeholders 
   const { iso, long } = today();
   const body = `## Weekly on ${long}\n\n- Agenda\n`;
   const expected = `---\ntags: [work, meeting]\nstatus: open\nattendees:\n  - Ada\ncreated: ${iso}\n---\n# Weekly\n\n${body}end\n`;
-  await expect(source).toHaveValue(expected);
+  await expectSource(source, expected);
   await expect(source).toBeFocused();
-  expect(await source.evaluate((area: HTMLTextAreaElement) => [area.selectionStart, area.selectionEnd])).toEqual([expected.indexOf("end\n"), expected.indexOf("end\n")]);
+  expect(await sourceSelection(source)).toEqual([expected.indexOf("end\n"), expected.indexOf("end\n")]);
 
   // One undo step takes it all back.
   await page.keyboard.press("Control+z");
-  await expect(source).toHaveValue(noteText);
+  await expectSource(source, noteText);
   await page.keyboard.press("Control+Shift+z");
-  await expect(source).toHaveValue(expected);
+  await expectSource(source, expected);
 
   await page.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);

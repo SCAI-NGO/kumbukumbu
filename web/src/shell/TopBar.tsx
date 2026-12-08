@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { ListTree, PanelLeft, PanelRight, Star, Waypoints } from "lucide-react";
+import { ListTree, PanelLeft, PanelRight, Star, TableProperties, Waypoints } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { crumbOf, titleOf } from "../api/paths";
 import { graphColumnId } from "../graph/GraphColumn";
 import { useDesktop } from "../hooks/useDesktop";
+import { setPropertiesHidden, usePropertiesHidden } from "../note/propertiesOpen";
 import { sidePanelId } from "../note/SidePanel";
 import { isMac } from "../palette/usePaletteShortcut";
 import { useEditor } from "../state/editor";
@@ -46,6 +47,7 @@ export default function TopBar({
   const openTree = () => useEditor.getState().setOverlay("tree");
   const mode = useEditor((s) => s.mode);
   const phone = !useDesktop();
+  const hidden = usePropertiesHidden();
   const palette = t("shell.topBar.palette", { keys: isMac() ? "⌘P" : "Ctrl+P" });
   const buttonClass = "flex size-11 flex-none items-center justify-center rounded-[10px] text-text-body focus-visible:outline-2 focus-visible:outline-accent";
   const graphButton = graph && (
@@ -116,6 +118,19 @@ export default function TopBar({
           className={buttonClass}
         >
           <ListTree size={21} strokeWidth={1.8} aria-hidden />
+        </button>
+      )}
+      {/* Wide windows only: a phone's bar has no room left, and the note menu has it (W15). */}
+      {path && mode === "read" && !phone && (
+        <button
+          type="button"
+          aria-label={t("shell.topBar.properties")}
+          title={t(hidden ? "commands.note.show-properties" : "commands.note.hide-properties")}
+          aria-pressed={!hidden}
+          onClick={() => setPropertiesHidden(!hidden)}
+          className={buttonClass}
+        >
+          <TableProperties size={21} strokeWidth={1.8} aria-hidden className={hidden ? "opacity-50" : undefined} />
         </button>
       )}
       {phone && graphButton}

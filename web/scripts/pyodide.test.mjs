@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { closure, listing, verify } from "./pyodide.mjs";
+import { closure, listing, stack, verify } from "./pyodide.mjs";
 
 const pkg = (depends = []) => ({ file_name: "x.whl", sha256: "", depends });
 const lock = {
@@ -67,14 +67,34 @@ describe("listing", () => {
   });
 
   it("names every file with its SHA-256: the core files hashed, the wheels by the lock", () => {
-    const listed = listing(source, wheels("six-1.0-py3-none-any.whl"));
+    const listed = listing(source, wheels("six-1.0-py3-none-any.whl"), ["numpy", "pandas", "matplotlib"], []);
     expect(listed.slice(0, 5)).toEqual(core.map((name) => ({ name, sha256: sha(name) })));
     expect(listed).toHaveLength(18);
     expect(listed).toContainEqual({ name: "six-1.0-py3-none-any.whl", sha256: "a".repeat(64) });
   });
 
+  it("marks the wheels only scipy brings as its own, loaded when a block imports it", () => {
+    const listed = listing(source, wheels("six-1.0-py3-none-any.whl"), ["numpy", "pandas", "matplotlib"], ["scipy"]);
+    expect(listed.filter((f) => f.package)).toEqual([{ name: "scipy-1.0-py3-none-any.whl", sha256: "a".repeat(64), package: "scipy" }]);
+    expect(listed.find((f) => f.name === "numpy-1.0-py3-none-any.whl")).toEqual({ name: "numpy-1.0-py3-none-any.whl", sha256: "a".repeat(64) });
+    expect(listed).toHaveLength(19);
+  });
+
   it("refuses a wheel named as a path or a hidden file", () => {
     expect(() => listing(source, wheels("../six.whl"))).toThrow("unexpected file name");
     expect(() => listing(source, wheels(".six.whl"))).toThrow("unexpected file name");
+  });
+});
+
+describe("stack", () => {
+  it("names Python, Pyodide and the browser's packages with their versions from the lock", () => {
+    const versioned = { info: { python: "3.14.2" }, packages: { numpy: { version: "2.4.6" }, pandas: { version: "3.0.2" }, matplotlib: { version: "3.10.8" } } };
+    expect(stack(versioned, "314.0.8")).toEqual([
+      ["Python", "3.14.2"],
+      ["Pyodide", "314.0.8"],
+      ["numpy", "2.4.6"],
+      ["pandas", "3.0.2"],
+      ["matplotlib", "3.10.8"],
+    ]);
   });
 });

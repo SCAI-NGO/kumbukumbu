@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { CaseSensitive, ChevronDown, ChevronUp, Regex, WholeWord, X, type LucideIcon } from "lucide-react";
 import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { topDialog } from "../hooks/useDialog";
 import { caretOf } from "../note/caretOf";
-import { apply } from "../note/textEdit";
 import { PaneSide } from "../shell/openInPane";
 import { labelOf } from "../shortcuts/registry";
 import { useEditor } from "../state/editor";
 import { isFindKey, isReplaceKey } from "./keys";
 import { checkReplacement, compile, findAll, replaceAll, replacementOf, type Found } from "./match";
-import MatchMarks from "./MatchMarks";
-import { isView, type SourceArea } from "../note/sourceArea";
+import type { SourceArea } from "../note/sourceArea";
 
 const LIMIT = 10_000;
 /** How long typing rests before the count is announced. */
@@ -65,20 +62,18 @@ export function Toggle({ name, icon: Icon, on, onClick }: { name: string; icon: 
 }
 
 /**
- * Find and replace in the note being written (find and replace spec, the find bar): above the textarea, every match
+ * Find and replace in the note being written (find and replace spec, the find bar): above the source, every match
  * marked behind its text, the current one its selection. Replace and Replace all go in as typing would, so Ctrl+Z
  * takes each back. The keys stay with the bar while it is open: Ctrl+F and Ctrl+H again come back to the find field.
  */
 export default function FindBar({
   area,
   value,
-  onChange,
   replace,
   onClose,
 }: {
   area: SourceArea;
   value: string;
-  onChange(value: string): void;
   replace: boolean;
   onClose(): void;
 }) {
@@ -116,7 +111,7 @@ export default function FindBar({
     return () => clearTimeout(timer);
   }, [said]);
 
-  /** The match as the textarea's selection, scrolled into view; the focus stays where it is. */
+  /** The match as the source's selection, scrolled into view; the focus stays where it is. */
   const show = (m: Found) => {
     area.setSelectionRange(m.start, m.end);
     const caret = caretOf(area);
@@ -126,9 +121,9 @@ export default function FindBar({
 
   // CodeMirror marks the matches itself, as they change; the bar's closing takes them away.
   useLayoutEffect(() => {
-    if (isView(area)) area.mark(found, current);
+    area.mark(found, current);
   }, [area, found, current]);
-  useEffect(() => () => void (isView(area) && area.isConnected && area.mark([], -1)), [area]);
+  useEffect(() => () => void (area.isConnected && area.mark([], -1)), [area]);
 
   useLayoutEffect(() => {
     field.current?.focus();
@@ -159,10 +154,10 @@ export default function FindBar({
     show(next);
   };
 
-  /** An edit that leaves the focus where it was: `apply` takes it into the textarea. */
+  /** An edit that leaves the focus where it was: the editor takes it, which focuses itself. */
   const edit = (start: number, end: number, text: string) => {
     const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    apply(area, { start, end, text, selStart: start + text.length, selEnd: start + text.length }, onChange);
+    area.edit({ start, end, text, selStart: start + text.length, selEnd: start + text.length });
     back?.focus({ preventScroll: true });
   };
 
@@ -339,8 +334,6 @@ export default function FindBar({
           {replacementError}
         </p>
       )}
-      {/* Behind the textarea, in its box: the editor holds both in one positioned frame. */}
-      {!isView(area) && area.parentElement && createPortal(<MatchMarks area={area} text={value} found={found} current={current} />, area.parentElement)}
     </div>
   );
 }

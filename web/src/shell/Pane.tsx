@@ -13,7 +13,8 @@ import { useKeptWritable, useNotKeptHere } from "../offline/writing";
 import { previewSide, useEditor, type Side } from "../state/editor";
 import { startWrite } from "./ModeToggle";
 import NoteBar from "./NoteBar";
-import { runAll, useRunAll } from "../python/runAll";
+import { runAll, runOutOfDate, useRunAll } from "../python/runAll";
+import VariablesPanel, { toggleVariables, useVariablesOpen } from "../python/VariablesPanel";
 import { PaneSide, useOpenNote } from "./openInPane";
 import { useVoiceReady } from "../voice/api";
 
@@ -130,6 +131,7 @@ export default function Pane({
 
   // The note's python blocks that can run, shown in Read mode (Python read mode spec §4).
   const python = useRunAll(path);
+  const variables = useVariablesOpen(path);
   // Read from the note's frontmatter, so the button asks the server nothing until it is pressed.
   const handoff = handoffState(useNoteText(path));
   const dim = split && !focused;
@@ -152,10 +154,13 @@ export default function Pane({
           renameNeedsConnection={offline}
           query={query || null}
           runAll={python.blocks > 0 ? { going: python.going, run: () => void runAll(path) } : null}
+          runStale={python.stale > 0 ? { going: python.going, run: () => void runOutOfDate(path) } : null}
           readAloud={readAloud}
           handoff={changes && !preview && handoffable(path) ? { state: handoff, open: () => openHandoff(path) } : null}
+          variables={python.blocks > 0 ? { open: variables, toggle: () => toggleVariables(path) } : null}
         />
       )}
+      {python.blocks > 0 && variables && <VariablesPanel path={path} onClose={() => toggleVariables(path)} />}
       <NoteView key={path} path={path} panel={panel} dim={dim} clickToWrite={split} readAloud={reading ? { onEnd: endReading } : null} />
     </>
   );

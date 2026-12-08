@@ -10,12 +10,17 @@ namespace Kumbu.Core.Notes;
 /// </summary>
 public static class StructuralFiles
 {
-    /// <summary>The structural files of <paramref name="vault"/>: the board's definition, and the property types every
-    /// query of the vault reads its values by (security audit 0.8.0, L8-24: a writer changed how everyone's queries read).</summary>
-    public static IEnumerable<VaultPath> Of(string vault) => [BoardPaths.Definition(vault), DeclaredTypes(vault)];
+    /// <summary>The structural files of <paramref name="vault"/>: the board's definition, the property types every
+    /// query of the vault reads its values by (security audit 0.8.0, L8-24: a writer changed how everyone's queries read),
+    /// and the home note that opens the vault for every member (ADR 0120).</summary>
+    public static IEnumerable<VaultPath> Of(string vault) => [BoardPaths.Definition(vault), DeclaredTypes(vault), HomeNote(vault)];
 
     /// <summary>The vault's <c>.obsidian/types.json</c>, Obsidian's declared property types.</summary>
     public static VaultPath DeclaredTypes(string vault) => VaultPath.Root.Child(vault).Child(".obsidian").Child("types.json");
+
+    /// <summary>The vault's home note, where Obsidian's Homepage plugin keeps it: <c>.obsidian/plugins/homepage/data.json</c>.</summary>
+    public static VaultPath HomeNote(string vault) =>
+        VaultPath.Root.Child(vault).Child(".obsidian").Child("plugins").Child("homepage").Child("data.json");
 
     /// <summary>The commands that change structure whatever path they name.</summary>
     public static readonly IReadOnlySet<string> StructuralCommands = new HashSet<string>(StringComparer.Ordinal)

@@ -3,7 +3,7 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { TreeFolder, TreeNote } from "../api/notes";
 import { rows } from "./TreeDrawer";
-import { orderTree, useTreeOrder } from "./treeOrder";
+import { orderTree, treeOrders, useTreeOrder } from "./treeOrder";
 
 const note = (path: string, writtenAt?: string | null, createdAt?: string | null): TreeNote => ({
   name: path.split("/").at(-1)!,
@@ -81,6 +81,18 @@ describe("orderTree", () => {
     expect(orderTree(made, "created").folders.map((f) => f.name)).toEqual(["New", "Old"]);
     expect(orderTree(made, "created").notes.map((n) => n.name)).toEqual(["b.md", "a.md", "c.md"]);
     expect(orderTree(made, "created-asc").notes.map((n) => n.name)).toEqual(["a.md", "b.md", "c.md"]);
+  });
+
+  it("the app's own folders stay at the top of their level in every order, in the order given", () => {
+    const pinned = ["/Notes/Recipes", "/Notes/Empty"];
+    for (const order of treeOrders) {
+      expect(orderTree(root, order, pinned).folders.map((f) => f.name).slice(0, 2)).toEqual(["Recipes", "Empty"]);
+    }
+    expect(orderTree(root, "name", pinned).folders.map((f) => f.name)).toEqual(["Recipes", "Empty", "Archive", "Pump"]);
+  });
+
+  it("a pinned path that isn't there changes nothing", () => {
+    expect(orderTree(root, "name", ["/Notes/Calendar"])).toEqual(root);
   });
 });
 

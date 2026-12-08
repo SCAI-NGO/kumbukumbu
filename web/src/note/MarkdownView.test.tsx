@@ -474,6 +474,31 @@ describe("MarkdownView: attachments", () => {
     expect(localStorage.length).toBe(0);
   });
 
+  it("sizes an embedded image as Obsidian does, shown unfolded, named by its file (W5)", async () => {
+    const { createObjectURL } = URL;
+    URL.createObjectURL = vi.fn(() => "blob:shot");
+    onTestFinished(() => {
+      URL.createObjectURL = createObjectURL;
+      localStorage.clear();
+    });
+    fakeApi({ "GET /api/files/Work/Screenshots/shot.png": () => new Response(new Blob(["png"]), { status: 200 }) });
+    const source = "![[shot.png|300]]\n\n![[shot.png|200x100]]\n\n![Pump|120](/Screenshots/shot.png)";
+    showRouted(source, [
+      link(1, "![[shot.png|300]]", "attachment", "/Work/Screenshots/shot.png"),
+      link(3, "![[shot.png|200x100]]", "attachment", "/Work/Screenshots/shot.png"),
+      mdLink(5, "![Pump|120](/Screenshots/shot.png)", "attachment", "/Screenshots/shot.png", "/Work/Screenshots/shot.png"),
+    ]);
+    expect(screen.getAllByRole("link", { name: "Open the image shot.png" })[0]).toHaveTextContent(/^shot\.png$/);
+    const images = await screen.findAllByRole("img", { name: "shot.png" });
+    expect(images).toHaveLength(3);
+    expect(images[0].closest("[data-size]")).toHaveStyle({ width: "300px" });
+    expect(images[1].closest("[data-size]")).toHaveStyle({ width: "200px", height: "100px" });
+    expect(images[2].closest("[data-size]")).toHaveStyle({ width: "120px" });
+    // Folded by hand, it stays folded on this device.
+    await userEvent.click(screen.getAllByRole("button", { name: "Hide the image shot.png" })[0]);
+    expect(screen.getAllByRole("img")).toHaveLength(2);
+  });
+
   it("draws an embedded SVG in the page when it is unfolded, rebuilt without what could run", async () => {
     onTestFinished(() => localStorage.clear());
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><title>Cooling loop</title><script>alert(1)</script><rect width="10" height="10" fill="currentColor" onclick="alert(2)"/></svg>';
@@ -752,13 +777,17 @@ describe("Maths", () => {
     const links = [link(5, "[[plan]]", "note", "/Work/plan.md"), mdLink(10, "[the guide](/Work/plan.md)", "note", "/Work/plan.md", "/Work/plan.md")];
     const highlight = { lines: new Set([5, 17]), writer: "Bob" };
     const html = () => document.body.innerHTML.trim();
+    // The code block's highlighter loads on its own too: both renders wait for it.
+    const highlighted = () => waitFor(() => expect(document.querySelector("pre .tok-keyword")).not.toBeNull());
     show(rich, links, {}, highlight);
+    await highlighted();
     const without = html();
     cleanup();
 
     // The same note with a formula after it: maths loaded, the plugins run over all of it.
     show(`${rich}\n\n$x$`, links, {}, highlight);
     await typeset();
+    await highlighted();
     document.querySelector(".katex")!.closest("p")!.remove();
     expect(html().replace(/\s+(<\/div><\/div>)$/, "$1")).toBe(without);
   });

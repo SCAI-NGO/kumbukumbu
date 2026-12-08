@@ -36,6 +36,7 @@ import { encodePath, type Api } from "../support/api";
 import { secrets } from "../support/env";
 import { reservePassword } from "../support/session";
 import { expect, onPhone, shot, test } from "../support/test";
+import { expectSource, selectSource, sourceSelection } from "../support/source";
 
 const noteUrl = (path: string) => `/notes/${encodePath(path)}`;
 
@@ -119,7 +120,7 @@ test("palette #1: Ctrl+P and the star open the palette, Ctrl+P, Esc and ✕ clos
   await page.keyboard.press("Escape");
   await expect(palette(page)).toHaveCount(0);
   await expect(source).toBeFocused();
-  await expect(source).toHaveValue("# Harbour\n\nThe lighthouse.\n");
+  await expectSource(source, "# Harbour\n\nThe lighthouse.\n");
 });
 
 test("palette #2: commands, vaults and notes are found by words in any order, and the last row hands the text to search @palette", async ({ page, aliceApi, folder }) => {
@@ -393,7 +394,7 @@ test("palette #7: Shift+F10 opens the note's menu, with Read mode's items in Rea
   await expect(source).toBeVisible();
   await source.focus();
   const openAt = async (offset: number) => {
-    await source.evaluate((area: HTMLTextAreaElement, at: number) => area.setSelectionRange(at, at), offset);
+    await selectSource(source, offset);
     await page.keyboard.press("Shift+F10");
     await expect(menu.getByRole("menuitem", { name: "Duplicate", exact: true })).toBeVisible();
     const top = (await boxOf(menu)).top;
@@ -426,7 +427,7 @@ test("palette #8: the keyboard menu takes the focus, and Esc closes it with the 
   const source = page.getByRole("textbox", { name: "Markdown source", exact: true });
   await expect(source).toBeVisible();
   await source.focus();
-  await source.evaluate((area: HTMLTextAreaElement) => area.setSelectionRange(5, 5));
+  await selectSource(source, 5);
 
   const menu = page.getByRole("menu", { name: "Note actions" });
   await page.keyboard.press("Shift+F10");
@@ -440,7 +441,7 @@ test("palette #8: the keyboard menu takes the focus, and Esc closes it with the 
   await page.keyboard.press("Escape");
   await expect(menu, "F-12: Esc closes the menu").toHaveCount(0);
   await expect(source).toBeFocused();
-  expect(await source.evaluate((a: HTMLTextAreaElement) => [a.selectionStart, a.selectionEnd]), "the caret where it was").toEqual([5, 5]);
+  expect(await sourceSelection(source), "the caret where it was").toEqual([5, 5]);
 
   // Shift+Tab on the first item closes it too (the list doesn't wrap).
   await page.keyboard.press("Shift+F10");

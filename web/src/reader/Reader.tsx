@@ -24,8 +24,17 @@ const webLink = (href: string | undefined) => {
 
 const copiedImageClass = "my-3 max-w-full rounded-[8px]";
 
+/** The size an image's alt ends with, as Obsidian writes it (`flow.png|300`, `flow.png|300x200`; ADR 0115), and the alt without it. */
+function sized(alt: string): { alt: string; width?: number; height?: number } {
+  const m = /^([\s\S]*)\|(\d{1,5})(?:x(\d{1,5}))?$/.exec(alt);
+  if (!m || Number(m[2]) === 0 || m[3] === "0") return { alt };
+  return { alt: m[1], width: Number(m[2]), height: m[3] === undefined ? undefined : Number(m[3]) };
+}
+
 /** A file of the copy, fetched with the reader cookie and the copy's id, and shown from a blob URL (the page's CSP allows no other). */
-function CopiedImage({ copy, index, alt }: { copy: string; index: number; alt: string }) {
+function CopiedImage({ copy, index, alt: written }: { copy: string; index: number; alt: string }) {
+  // Attributes, not a style: the page's CSP takes no inline style.
+  const { alt, width, height } = sized(written);
   const [src, setSrc] = useState<string>();
   const [svg, setSvg] = useState<Blob>();
   const [broken, setBroken] = useState(false);
@@ -49,7 +58,9 @@ function CopiedImage({ copy, index, alt }: { copy: string; index: number; alt: s
   }, [copy, index]);
   if (broken) return <span className="font-mono text-[0.85em] text-muted">{alt}</span>;
   if (svg) return <SvgDrawing blob={svg} name={alt} className={`${copiedImageClass} h-auto`} onBroken={() => setBroken(true)} />;
-  return src ? <img src={src} alt={alt} onError={() => setBroken(true)} className={copiedImageClass} /> : null;
+  return src ? (
+    <img src={src} alt={alt} width={width} height={height} onError={() => setBroken(true)} className={`${copiedImageClass} ${height === undefined ? "h-auto" : "object-contain object-left-top"}`} />
+  ) : null;
 }
 
 /** The copy's id and the indices of its files: an `f/<n>` that names none of them is no image. In a bundle, `map[n]`
@@ -489,6 +500,47 @@ function CodeForm({ wrong, pending, onRead }: { wrong: boolean; pending: boolean
   );
 }
 
+/** The link asks for its reader password (ADR 0128): the code stays in the page's memory meanwhile, never in the address. */
+function PasswordForm({ wrong, pending, onRead }: { wrong: boolean; pending: boolean; onRead: (password: string) => void }) {
+  const { t } = useTranslation();
+  const [password, setPassword] = useState("");
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (password) onRead(password);
+  };
+  return (
+    <form onSubmit={submit} aria-label={t("reader.password.label")} aria-busy={pending} className="flex flex-col gap-3">
+      <label htmlFor="reader-password" className="text-[0.9375rem] text-text">
+        {t("reader.password.enter")}
+      </label>
+      <input
+        id="reader-password"
+        type="password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        autoComplete="off"
+        // eslint-disable-next-line jsx-a11y/no-autofocus -- the one field of the page, asked for right after the link opened it
+        autoFocus
+        aria-invalid={wrong}
+        aria-describedby={wrong ? "reader-password-wrong" : undefined}
+        className="min-h-11 rounded-[8px] border border-line bg-surface px-3 text-[0.9375rem] text-text focus-visible:outline-2 focus-visible:outline-accent"
+      />
+      {wrong && (
+        <p id="reader-password-wrong" role="alert" className="text-[0.875rem] text-warning">
+          {t("reader.password.wrong")}
+        </p>
+      )}
+      <button
+        type="submit"
+        disabled={pending || !password}
+        className="min-h-11 self-start rounded-[8px] bg-accent px-4 font-medium text-on-accent focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
+      >
+        {t("reader.form.read")}
+      </button>
+    </form>
+  );
+}
+
 export default function Reader() {
   const { t } = useTranslation();
   const [state, setState] = useState<State>({ kind: "loading" });
@@ -496,9 +548,17 @@ export default function Reader() {
   const [pending, setPending] = useState(false);
   const started = useRef(false);
   const latest = useRef(0);
+  // The code last read with, for a link that asks for its password next.
+  const code = useRef<string | null>(null);
+
+  const readWith = (typed: string) => {
+    code.current = typed;
+    return readWithCode(typed);
+  };
 
   // Only the latest request's answer counts: an earlier one that comes in late would replace what it shows.
   const read = (request: Promise<ReadResult>, withCode: boolean) => {
+    if (!withCode) code.current = null;
     const id = ++latest.current;
     setPending(true);
     const settle = (next: State, wrongCode: boolean) => {
@@ -517,11 +577,11 @@ export default function Reader() {
     // Once, even when React runs effects twice: the second run would find the fragment gone.
     if (started.current) return;
     started.current = true;
-    const code = location.hash.startsWith("#/") ? "" : location.hash.slice(1);
-    if (code) {
+    const typed = location.hash.startsWith("#/") ? "" : location.hash.slice(1);
+    if (typed) {
       // Out of the address bar, the history and any later copy of the URL before the code goes anywhere.
       history.replaceState(null, "", location.pathname + location.search);
-      read(readWithCode(code), true);
+      read(readWith(typed), true);
     } else {
       read(readAgain(), false);
     }
@@ -536,7 +596,7 @@ export default function Reader() {
       history.replaceState(null, "", location.pathname + location.search);
       setState({ kind: "loading" });
       setWrong(false);
-      read(readWithCode(hash.slice(1)), true);
+      read(readWith(hash.slice(1)), true);
     };
     addEventListener("hashchange", on);
     return () => removeEventListener("hashchange", on);
@@ -546,7 +606,12 @@ export default function Reader() {
     <main className="mx-auto max-w-[45rem] px-5 py-10">
       {state.kind === "loading" && <p className="text-muted">{t("reader.loading")}</p>}
       {state.kind === "copy" && <Copy key={state.copy.copy} copy={state.copy} />}
-      {state.kind === "none" && <CodeForm wrong={wrong} pending={pending} onRead={(code) => read(readWithCode(code), true)} />}
+      {(state.kind === "none" || (state.kind === "password" && !code.current)) && (
+        <CodeForm wrong={wrong} pending={pending} onRead={(typed) => read(readWith(typed), true)} />
+      )}
+      {state.kind === "password" && code.current && (
+        <PasswordForm wrong={state.wrong} pending={pending} onRead={(password) => read(readWithCode(code.current!, password), true)} />
+      )}
       {state.kind === "off" && <p className="text-text-body">{t("reader.off")}</p>}
       {state.kind === "busy" && <p className="text-text-body">{t("reader.busy")}</p>}
       {state.kind === "failed" && <p className="text-text-body">{t("reader.failed")}</p>}

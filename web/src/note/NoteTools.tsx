@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { ChevronDown, ChevronUp, X } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronUp, X } from "lucide-react";
 import { useId, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -9,8 +9,11 @@ import { useVisualViewport } from "../hooks/useVisualViewport";
 import { useEditor } from "../state/editor";
 import type { Heading } from "./outline";
 
-/** The note's headings, indented by level, a button each that jumps to it; `current` marks the one at that line. */
-export function OutlineList({ headings, current, onJump }: { headings: Heading[]; current?: number; onJump(line: number): void }) {
+/**
+ * The note's headings, indented by level, a button each that jumps to it; `current` marks the one at that line, `folded`
+ * the lines of those whose section is folded in Read mode.
+ */
+export function OutlineList({ headings, current, folded, onJump }: { headings: Heading[]; current?: number; folded?: ReadonlySet<number>; onJump(line: number): void }) {
   const { t } = useTranslation();
   if (headings.length === 0) return <p className="px-[1.125rem] pb-2 text-text-body">{t("note.outline.empty")}</p>;
   const top = Math.min(...headings.map((h) => h.level));
@@ -21,12 +24,18 @@ export function OutlineList({ headings, current, onJump }: { headings: Heading[]
           <button
             type="button"
             aria-current={h.line === current ? "location" : undefined}
+            aria-label={folded?.has(h.line) ? `${h.text} (${t("note.fold.folded")})` : undefined}
             onClick={() => onJump(h.line)}
             className={`flex min-h-11 w-full items-center rounded-[8px] px-2.5 text-left focus-visible:outline-2 focus-visible:outline-accent ${
               h.level === top ? "font-semibold" : ""
             } ${h.line === current ? "bg-accent/15 text-accent-text" : h.level === top ? "text-text" : "text-text-body"}`}
           >
             <span className="min-w-0 flex-1 truncate">{h.text}</span>
+            {folded?.has(h.line) && (
+              <span className="flex flex-none items-center text-dim">
+                <ChevronRight size={14} aria-hidden />
+              </span>
+            )}
           </button>
         </li>
       ))}

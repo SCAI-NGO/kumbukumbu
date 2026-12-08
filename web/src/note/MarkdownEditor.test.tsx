@@ -19,6 +19,7 @@ import { useSession } from "../state/session";
 import { presenceKey, useSyncStatus } from "../state/sync";
 import { resetRenames } from "./nameFromHeading";
 import { fakeApi, json, navigateAway, noContent, renderApp, user } from "../test/app";
+import { replaceAll, source as sourceOf, typeIn, typeInto } from "../test/source";
 import { dictationSockets, fakeMicrophone, voiceReady } from "../test/microphone";
 
 // The formula editor's field, which jsdom can't lay out.
@@ -91,7 +92,14 @@ function editorApi(answers: Answer[] = [ok], getNote?: () => Response, extra: Pa
 const typist = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 /** The toolbar's button of that name, null if none (it says whether it is pressed): Write mode also has an Edit button beside the block at the caret. */
 const barButton = (name: string) => screen.queryAllByRole("button", { name }).find((b) => b.hasAttribute("aria-pressed")) ?? null;
-const editorBox = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Markdown source" });
+const editorBox = () => sourceOf();
+/** A new line below the text, typed outside a list (CodeMirror continues one on Enter), then `text` from the keyboard. */
+async function lineBelow(u: ReturnType<typeof typist>, text: string) {
+  const s = editorBox();
+  s.setSelectionRange(s.value.length, s.value.length);
+  typeIn(s, "\n");
+  await u.keyboard(text);
+}
 const toast = () => screen.queryByRole("alert", { name: "Changed elsewhere" });
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
@@ -104,14 +112,14 @@ async function openInWrite(queryClient?: QueryClient) {
 }
 
 describe("Write mode", () => {
-  it("shows the source in a focused 16 px mono textarea, and the toolbar instead of the dock", async () => {
+  it("shows the source in a focused mono editor in the write size, and the toolbar instead of the dock", async () => {
     editorApi();
     await openInWrite();
     const area = editorBox();
-    expect(area).toHaveValue(source);
-    expect(area).toHaveFocus();
-    expect(area.className).toMatch(/\btext-\(length:--write-size\)/);
-    expect(area.className).toMatch(/\bfont-mono\b/);
+    expect(area.value).toBe(source);
+    expect(area.el).toHaveFocus();
+    expect(area.el.closest(".cm-editor")!.parentElement!.className).toMatch(/\btext-\(length:--write-size\)/);
+    expect(area.el.closest(".cm-editor")!.parentElement!.className).toMatch(/\bfont-mono\b/);
     expect(screen.getByRole("toolbar", { name: "Markdown" })).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Vault actions" })).not.toBeInTheDocument();
   });
@@ -138,18 +146,18 @@ describe("Write mode", () => {
     document.removeEventListener("focusin", record);
     // Within the click itself: first the stand-in, then the editor's textarea, rendered directly (no suspending).
     expect(focused[0]).toHaveAttribute("data-stand-in");
-    expect(focused.at(-1)).toBe(editorBox());
-    expect(editorBox()).toHaveFocus();
+    expect(focused.at(-1)).toBe(editorBox().el);
+    expect(editorBox().el).toHaveFocus();
   });
 
   it("saves 800 ms after the last keystroke with the known version, then on with the version that came back", async () => {
     const puts = editorApi();
     const { u } = await openInWrite();
-    await u.type(editorBox(), " now");
+    await typeInto(u, " now");
     expect(puts).toHaveLength(0);
     await wait(800);
     await waitFor(() => expect(puts).toEqual([{ content: `${source} now`, version: "v1" }]));
-    await u.type(editorBox(), "!");
+    await typeInto(u, "!");
     await wait(800);
     await waitFor(() => expect(puts[1]).toEqual({ content: `${source} now!`, version: "v2" }));
   });
@@ -157,11 +165,11 @@ describe("Write mode", () => {
   it("saves on blur and when the page is hidden", async () => {
     const puts = editorApi();
     const { u } = await openInWrite();
-    await u.type(editorBox(), "a");
-    fireEvent.blur(editorBox());
+    await typeInto(u, "a");
+    fireEvent.blur(editorBox().el);
     await waitFor(() => expect(puts).toHaveLength(1));
 
-    await u.type(editorBox(), "b");
+    await typeInto(u, "b");
     vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
     act(() => void document.dispatchEvent(new Event("visibilitychange")));
     await waitFor(() => expect(puts[1]).toEqual({ content: `${source}ab`, version: "v2" }));
@@ -170,17 +178,17 @@ describe("Write mode", () => {
   it("sends the save of a hidden or closing page with keepalive, and a large note as a normal request", async () => {
     const puts = editorApi();
     const { u } = await openInWrite();
-    await u.type(editorBox(), "a");
+    await typeInto(u, "a");
     vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
     act(() => void document.dispatchEvent(new Event("visibilitychange")));
     await waitFor(() => expect(puts).toHaveLength(1));
 
-    await u.type(editorBox(), "b");
+    await typeInto(u, "b");
     act(() => void window.dispatchEvent(new Event("pagehide")));
     await waitFor(() => expect(puts).toHaveLength(2));
 
     // keepalive bodies may not exceed 64 KB; the browser would refuse the request.
-    fireEvent.change(editorBox(), { target: { value: "x".repeat(70_000) } });
+    editorBox() && replaceAll(editorBox(), "x".repeat(70_000));
     act(() => void window.dispatchEvent(new Event("pagehide")));
     await waitFor(() => expect(puts).toHaveLength(3));
     expect(keepalives).toEqual([true, true, false]);
@@ -198,7 +206,7 @@ describe("Write mode", () => {
       return { prevented: event.defaultPrevented, returnValue };
     };
     expect(closing()).toEqual({ prevented: false, returnValue: undefined });
-    await u.type(editorBox(), "a");
+    await typeInto(u, "a");
     expect(closing()).toEqual({ prevented: true, returnValue: "" });
   });
 
@@ -209,23 +217,23 @@ describe("Write mode", () => {
     const { u } = await openInWrite(queryClient);
     version = "v9";
     await act(() => queryClient.invalidateQueries({ queryKey: ["note", PLAN] }));
-    await u.type(editorBox(), " mine");
+    await typeInto(u, " mine");
     await wait(800);
     await waitFor(() => expect(toast()).toBeInTheDocument());
     expect(puts).toEqual([{ content: `${source} mine`, version: "v1" }]);
-    expect(editorBox()).toHaveValue(`${source} mine`);
+    expect(editorBox().value).toBe(`${source} mine`);
   });
 
   it("on a 409 keeps the text, pauses autosave, and saves on top of the newer version only on keep mine", async () => {
     const puts = editorApi([conflict(theirs, "v7"), ok]);
     const { u } = await openInWrite();
-    await u.type(editorBox(), " mine");
+    await typeInto(u, " mine");
     await wait(800);
     expect(await screen.findByRole("alert", { name: "Changed elsewhere" })).toHaveTextContent("Changed elsewhere — reload / keep mine / view diff");
-    expect(editorBox()).toHaveValue(`${source} mine`);
+    expect(editorBox().value).toBe(`${source} mine`);
 
-    await u.type(editorBox(), " more");
-    fireEvent.blur(editorBox());
+    await typeInto(u, " more");
+    fireEvent.blur(editorBox().el);
     await wait(5000);
     expect(puts).toHaveLength(1);
 
@@ -233,9 +241,9 @@ describe("Write mode", () => {
     await waitFor(() => expect(puts[1]).toEqual({ content: `${source} mine more`, version: "v7" }));
     await waitFor(() => expect(toast()).not.toBeInTheDocument());
     // The choice gives the editor its focus back, so typing goes on there and not into the page.
-    expect(editorBox()).toHaveFocus();
+    expect(editorBox().el).toHaveFocus();
 
-    await u.type(editorBox(), ".");
+    await typeInto(u, ".");
     await wait(800);
     await waitFor(() => expect(puts[2]).toEqual({ content: `${source} mine more.`, version: "v8" }));
   });
@@ -243,7 +251,7 @@ describe("Write mode", () => {
   it("shows the toast again when keep mine meets another write, and never saves on its own", async () => {
     const puts = editorApi([conflict(theirs, "v7"), conflict(`${theirs}\nand more`, "v8")]);
     const { u } = await openInWrite();
-    await u.type(editorBox(), " mine");
+    await typeInto(u, " mine");
     await wait(800);
     await u.click(within(await screen.findByRole("alert", { name: "Changed elsewhere" })).getByRole("button", { name: "keep mine" }));
     await waitFor(() => expect(puts).toHaveLength(2));
@@ -255,11 +263,11 @@ describe("Write mode", () => {
   it("on reload replaces the text with the newer version and saves nothing", async () => {
     const puts = editorApi([conflict(theirs, "v7")]);
     const { u } = await openInWrite();
-    await u.type(editorBox(), " mine");
+    await typeInto(u, " mine");
     await wait(800);
     await u.click(within(await screen.findByRole("alert", { name: "Changed elsewhere" })).getByRole("button", { name: "reload" }));
-    expect(editorBox()).toHaveValue(theirs);
-    expect(editorBox()).toHaveFocus();
+    expect(editorBox().value).toBe(theirs);
+    expect(editorBox().el).toHaveFocus();
     expect(toast()).not.toBeInTheDocument();
     await wait(5000);
     expect(puts).toHaveLength(1);
@@ -268,8 +276,8 @@ describe("Write mode", () => {
   it("view diff shows the newer version against mine, with the same two choices", async () => {
     const puts = editorApi([conflict(theirs, "v7"), ok]);
     const { u } = await openInWrite();
-    await u.clear(editorBox());
-    await u.type(editorBox(), "# Plan{Enter}{Enter}- [[x] write the roadmap");
+    replaceAll(editorBox(), "");
+    await typeInto(u, "# Plan{Enter}{Enter}- [[x] write the roadmap");
     await wait(800);
     await u.click(within(await screen.findByRole("alert", { name: "Changed elsewhere" })).getByRole("button", { name: "view diff" }));
 
@@ -287,7 +295,7 @@ describe("Write mode", () => {
   it("Done saves what is pending first, then shows Read mode with it", async () => {
     const puts = editorApi();
     const { u } = await openInWrite();
-    await u.type(editorBox(), "{Enter}- [[ ] new task");
+    await typeInto(u, "{Enter}new task");
     await u.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => expect(useEditor.getState().mode).toBe("read"));
     expect(puts).toEqual([{ content: `${source}\n- [ ] new task`, version: "v1" }]);
@@ -297,7 +305,7 @@ describe("Write mode", () => {
   it("with an open conflict, Done and the Read toggle keep Write mode and the toast", async () => {
     editorApi([conflict(theirs, "v7")]);
     const { u } = await openInWrite();
-    await u.type(editorBox(), " mine");
+    await typeInto(u, " mine");
     await wait(800);
     await screen.findByRole("alert", { name: "Changed elsewhere" });
 
@@ -308,13 +316,13 @@ describe("Write mode", () => {
     await wait(0);
     expect(useEditor.getState().mode).toBe("write");
     expect(toast()).toBeInTheDocument();
-    expect(editorBox()).toHaveValue(`${source} mine`);
+    expect(editorBox().value).toBe(`${source} mine`);
   });
 
   it("the Read toggle ends Write mode the way Done does", async () => {
     const puts = editorApi();
     const { u } = await openInWrite();
-    await u.type(editorBox(), "!");
+    await typeInto(u, "!");
     await u.click(screen.getByRole("button", { name: "Read" }));
     await waitFor(() => expect(useEditor.getState().mode).toBe("read"));
     expect(puts).toHaveLength(1);
@@ -323,8 +331,8 @@ describe("Write mode", () => {
   it("Ctrl+S saves and leaves Write mode, as Done does, without the browser's Save page", async () => {
     const puts = editorApi();
     const { u } = await openInWrite();
-    await u.type(editorBox(), "!");
-    expect(fireEvent.keyDown(editorBox(), { key: "s", ctrlKey: true })).toBe(false);
+    await typeInto(u, "!");
+    expect(fireEvent.keyDown(editorBox().el, { key: "s", ctrlKey: true })).toBe(false);
     await waitFor(() => expect(useEditor.getState().mode).toBe("read"));
     expect(puts).toEqual([{ content: `${source}!`, version: "v1" }]);
   });
@@ -332,8 +340,8 @@ describe("Write mode", () => {
   it("Cmd+S does the same", async () => {
     const puts = editorApi();
     const { u } = await openInWrite();
-    await u.type(editorBox(), "!");
-    expect(fireEvent.keyDown(editorBox(), { key: "s", metaKey: true })).toBe(false);
+    await typeInto(u, "!");
+    expect(fireEvent.keyDown(editorBox().el, { key: "s", metaKey: true })).toBe(false);
     await waitFor(() => expect(useEditor.getState().mode).toBe("read"));
     expect(puts).toHaveLength(1);
   });
@@ -341,13 +349,13 @@ describe("Write mode", () => {
   it("Ctrl+E switches between Read and Write, the caret at the first block in view", async () => {
     const puts = editorApi();
     const { u } = await openInWrite();
-    await u.type(editorBox(), "!");
-    expect(fireEvent.keyDown(editorBox(), { key: "e", code: "KeyE", ctrlKey: true })).toBe(false);
+    await typeInto(u, "!");
+    expect(fireEvent.keyDown(editorBox().el, { key: "e", code: "KeyE", ctrlKey: true })).toBe(false);
     await waitFor(() => expect(useEditor.getState().mode).toBe("read"));
     expect(puts).toHaveLength(1);
     await waitFor(() => expect(screen.queryByRole("textbox", { name: "Markdown source" })).toBeNull());
     expect(fireEvent.keyDown(document.body, { key: "e", code: "KeyE", ctrlKey: true })).toBe(false);
-    const area = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Markdown source" });
+    const area = sourceOf(await screen.findByRole("textbox", { name: "Markdown source" }));
     expect(area.selectionStart).toBe(0);
   });
 
@@ -360,7 +368,7 @@ describe("Write mode", () => {
     Object.assign(document, { caretPositionFromPoint: () => ({ offsetNode: text, offset: 2 }) });
     try {
       fireEvent.doubleClick(item, { clientX: 10, clientY: 10 });
-      const area = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Markdown source" });
+      const area = sourceOf(await screen.findByRole("textbox", { name: "Markdown source" }));
       expect(area.selectionStart).toBe("# Pl".length);
     } finally {
       delete (document as { caretPositionFromPoint?: unknown }).caretPositionFromPoint;
@@ -370,32 +378,32 @@ describe("Write mode", () => {
   it("with an open conflict, Ctrl+S keeps Write mode and the toast", async () => {
     editorApi([conflict(theirs, "v7")]);
     const { u } = await openInWrite();
-    await u.type(editorBox(), " mine");
+    await typeInto(u, " mine");
     await wait(800);
     await screen.findByRole("alert", { name: "Changed elsewhere" });
 
-    expect(fireEvent.keyDown(editorBox(), { key: "s", ctrlKey: true })).toBe(false);
+    expect(fireEvent.keyDown(editorBox().el, { key: "s", ctrlKey: true })).toBe(false);
     await wait(0);
     expect(useEditor.getState().mode).toBe("write");
     expect(toast()).toBeInTheDocument();
-    expect(editorBox()).toHaveValue(`${source} mine`);
+    expect(editorBox().value).toBe(`${source} mine`);
   });
 
   it("a save that fails keeps Write mode on Ctrl+S", async () => {
     editorApi([() => json(500, {})]);
     const { u } = await openInWrite();
-    await u.type(editorBox(), " mine");
-    fireEvent.keyDown(editorBox(), { key: "s", ctrlKey: true });
+    await typeInto(u, " mine");
+    fireEvent.keyDown(editorBox().el, { key: "s", ctrlKey: true });
     expect(await screen.findByRole("alert", { name: "Not saved" })).toBeInTheDocument();
     await wait(0);
     expect(useEditor.getState().mode).toBe("write");
-    expect(editorBox()).toHaveValue(`${source} mine`);
+    expect(editorBox().value).toBe(`${source} mine`);
   });
 
   it("while a dialog is open, Ctrl+S does nothing new", async () => {
     const puts = editorApi([conflict(theirs, "v7"), ok]);
     const { u } = await openInWrite();
-    await u.type(editorBox(), " mine");
+    await typeInto(u, " mine");
     await wait(800);
     await u.click(within(await screen.findByRole("alert", { name: "Changed elsewhere" })).getByRole("button", { name: "view diff" }));
     screen.getByRole("dialog", { name: "Changed elsewhere" });
@@ -410,9 +418,9 @@ describe("Write mode", () => {
   it("Ctrl+Shift+S and Alt+S are left alone", async () => {
     const puts = editorApi();
     const { u } = await openInWrite();
-    await u.type(editorBox(), "!");
-    expect(fireEvent.keyDown(editorBox(), { key: "S", ctrlKey: true, shiftKey: true })).toBe(true);
-    expect(fireEvent.keyDown(editorBox(), { key: "s", ctrlKey: true, altKey: true })).toBe(true);
+    await typeInto(u, "!");
+    expect(fireEvent.keyDown(editorBox().el, { key: "S", ctrlKey: true, shiftKey: true })).toBe(true);
+    expect(fireEvent.keyDown(editorBox().el, { key: "s", ctrlKey: true, altKey: true })).toBe(true);
     await wait(0);
     expect(useEditor.getState().mode).toBe("write");
     expect(puts).toHaveLength(0);
@@ -421,7 +429,7 @@ describe("Write mode", () => {
   it("keeps another note from opening while a conflict is open", async () => {
     editorApi([conflict(theirs, "v7"), ok]);
     const { u, router } = await openInWrite();
-    await u.type(editorBox(), " mine");
+    await typeInto(u, " mine");
     await wait(800);
     await screen.findByRole("alert", { name: "Changed elsewhere" });
 
@@ -430,14 +438,14 @@ describe("Write mode", () => {
     await wait(0);
     expect(router.state.location.pathname).toBe(planUrl);
     expect(useEditor.getState()).toMatchObject({ mode: "write", currentPath: PLAN });
-    expect(editorBox()).toHaveValue(`${source} mine`);
+    expect(editorBox().value).toBe(`${source} mine`);
     expect(toast()).toBeInTheDocument();
   });
 
   it("saves before another note opens", async () => {
     const puts = editorApi();
     const { u, router } = await openInWrite();
-    await u.type(editorBox(), " mine");
+    await typeInto(u, " mine");
     await act(async () => {
       useEditor.getState().openNote("/Work/projects/roadmap.md");
       await router.navigate("/notes/Work/projects/roadmap.md");
@@ -450,11 +458,11 @@ describe("Write mode", () => {
   it("says “Not saved” when a save fails, keeps the text, and retries on request", async () => {
     const puts = editorApi([() => json(500, {}), ok]);
     const { u } = await openInWrite();
-    await u.type(editorBox(), " mine");
+    await typeInto(u, " mine");
     await wait(800);
     const notSaved = await screen.findByRole("alert", { name: "Not saved" });
     expect(notSaved).toHaveTextContent("Not saved — retry");
-    expect(editorBox()).toHaveValue(`${source} mine`);
+    expect(editorBox().value).toBe(`${source} mine`);
     await u.click(within(notSaved).getByRole("button", { name: "retry" }));
     await waitFor(() => expect(puts[1]).toEqual({ content: `${source} mine`, version: "v1" }));
     await waitFor(() => expect(screen.queryByRole("alert", { name: "Not saved" })).not.toBeInTheDocument());
@@ -473,12 +481,12 @@ describe("Write mode", () => {
     });
     const { u } = await openInWrite();
     onlineManager.setOnline(false);
-    await u.type(editorBox(), "a");
+    await typeInto(u, "a");
     await wait(1000);
     expect(await screen.findByRole("alert", { name: "Not saved" })).toHaveTextContent("Not saved — retry");
     expect(tried).toHaveLength(1);
 
-    await u.type(editorBox(), "b");
+    await typeInto(u, "b");
     await wait(800);
     expect(tried).toHaveLength(2);
     expect(tried[1].content).toBe(`${source}ab`);
@@ -514,7 +522,7 @@ describe("A session that ends mid-edit", () => {
   it("keeps the unsaved text in memory only, and saves it on its version after signing in again", async () => {
     const puts = editorApi([sessionGone, ok], undefined, signInAs());
     const { u, router } = await openInWrite();
-    await u.type(editorBox(), " mine");
+    await typeInto(u, " mine");
     await wait(800);
     await waitFor(() => expect(useEditor.getState().draft).not.toBeNull());
 
@@ -528,14 +536,14 @@ describe("A session that ends mid-edit", () => {
     await signInAgain(u);
 
     await waitFor(() => expect(puts[1]).toEqual({ content: `${source} mine`, version: "v1" }));
-    await waitFor(() => expect(editorBox()).toHaveValue(`${source} mine`));
+    await waitFor(() => expect(editorBox().value).toBe(`${source} mine`));
     expect(router.state.location.pathname).toBe(planUrl);
     expect(useEditor.getState().draft).toBeNull();
   });
 
   it("leaves Write mode behind on the sign-in screen, with the text kept", async () => {
     editorApi([sessionGone, ok], undefined, signInAs());
-    await openInWrite().then(({ u }) => u.type(editorBox(), " mine"));
+    await openInWrite().then(({ u }) => typeInto(u, " mine"));
     await wait(800);
     await waitFor(() => expect(useEditor.getState().draft).not.toBeNull());
 
@@ -547,7 +555,7 @@ describe("A session that ends mid-edit", () => {
   it("shows the conflict toast when the note changed meanwhile, with the text kept", async () => {
     const puts = editorApi([sessionGone, conflict(theirs, "v7")], undefined, signInAs());
     const { u, router } = await openInWrite();
-    await u.type(editorBox(), " mine");
+    await typeInto(u, " mine");
     await wait(800);
     await waitFor(() => expect(useEditor.getState().draft).not.toBeNull());
     await screen.findByText("Your session has ended. Please sign in again.");
@@ -556,7 +564,7 @@ describe("A session that ends mid-edit", () => {
 
     expect(await screen.findByRole("alert", { name: "Changed elsewhere" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(planUrl);
-    expect(editorBox()).toHaveValue(`${source} mine`);
+    expect(editorBox().value).toBe(`${source} mine`);
     expect(puts).toHaveLength(2);
   });
 
@@ -569,7 +577,7 @@ describe("A session that ends mid-edit", () => {
       "POST /api/session": () => ((who = liz), json(200, { user: liz, previousSignInAt: null })),
     });
     const { u, router } = await openInWrite();
-    await u.type(editorBox(), " mine");
+    await typeInto(u, " mine");
     await wait(800);
     await waitFor(() => expect(useEditor.getState().draft).not.toBeNull());
     await screen.findByText("Your session has ended. Please sign in again.");
@@ -609,7 +617,7 @@ describe("Signing out mid-edit", () => {
       },
     });
     const { u, router } = await openInWrite();
-    await u.type(editorBox(), " mine");
+    await typeInto(u, " mine");
 
     await signOut(u);
     await wait(50);
@@ -627,7 +635,7 @@ describe("Signing out mid-edit", () => {
   it("asks while the text can't be saved, and signs out only when told to", async () => {
     const puts = editorApi([conflict(theirs, "v7")], undefined, { "DELETE /api/session": () => noContent() });
     const { u, router } = await openInWrite();
-    await u.type(editorBox(), " mine");
+    await typeInto(u, " mine");
     await wait(800);
     await screen.findByRole("alert", { name: "Changed elsewhere" });
 
@@ -674,7 +682,7 @@ describe("Done", () => {
     );
     const { u } = await openInWrite(queryClient);
     void queryClient.refetchQueries({ queryKey: ["note", PLAN], exact: true });
-    await u.type(editorBox(), "{Enter}- [[ ] new task");
+    await typeInto(u, "{Enter}new task");
     await u.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => expect(useEditor.getState().mode).toBe("read"));
     await act(async () => release());
@@ -695,9 +703,9 @@ describe("> [! completion", () => {
   it("lists the callout types by name or alias, and Enter writes the type, the bracket and a space", async () => {
     editorApi();
     const { u } = await openInWrite();
-    await u.type(editorBox(), "{Control>}{End}{/Control}{Enter}> [[!");
+    await lineBelow(u, "> [[!");
     expect(options()).toHaveLength(14);
-    await u.type(editorBox(), "faq");
+    await typeInto(u, "faq");
     expect(options()).toEqual(["Questionhelp, faq"]);
     await u.keyboard("{Enter}");
     expect(editorBox().value).toBe(`${source}\n> [!question] `);
@@ -707,7 +715,7 @@ describe("> [! completion", () => {
   it("puts the type picked last at the top the next time; Escape closes the list", async () => {
     editorApi();
     const { u } = await openInWrite();
-    await u.type(editorBox(), "{Control>}{End}{/Control}{Enter}> [[!bu{Enter}Title{Enter}{Enter}> [[!");
+    await lineBelow(u, "> [[!bu{Enter}Title{Enter}{Enter}> [[!");
     expect(options()[0]).toBe("Bug");
     await u.keyboard("{Escape}");
     expect(listbox()).toBeNull();
@@ -724,7 +732,6 @@ describe("The block editors", () => {
     const opened = await openInWrite();
     const area = editorBox();
     area.setSelectionRange(caret, caret);
-    fireEvent.select(area);
     await wait(300);
     return { ...opened, area };
   }
@@ -733,12 +740,10 @@ describe("The block editors", () => {
     const { area } = await writeAt(0);
     expect(screen.getByRole("button", { name: "Insert table" })).toHaveAttribute("aria-pressed", "false");
     area.setSelectionRange(inTable, inTable);
-    fireEvent.select(area);
     expect(barButton("Edit table")).not.toBeInTheDocument();
     await wait(300);
     expect(barButton("Edit table")).toHaveAttribute("aria-pressed", "true");
     area.setSelectionRange(withTable.length - 3, withTable.length - 3);
-    fireEvent.select(area);
     await wait(300);
     expect(screen.getByRole("button", { name: "Insert table" })).toBeInTheDocument();
     expect(barButton("Edit formula")).toHaveAttribute("aria-pressed", "true");
@@ -752,8 +757,8 @@ describe("The block editors", () => {
     await u.type(cell, "x");
     await u.click(within(screen.getByRole("dialog", { name: "Table" })).getByRole("button", { name: "Done" }));
     expect(screen.queryByRole("dialog", { name: "Table" })).not.toBeInTheDocument();
-    expect(area).toHaveValue(withTable.replace("| 1 | 2 |", "| 1 | 2x |"));
-    expect(area).toHaveFocus();
+    expect(area.value).toBe(withTable.replace("| 1 | 2 |", "| 1 | 2x |"));
+    expect(area.el).toHaveFocus();
     const end = withTable.indexOf("\n\nAfter") + 1;
     expect([area.selectionStart, area.selectionEnd]).toEqual([end, end]);
   });
@@ -777,7 +782,6 @@ describe("The block editors", () => {
     expect(screen.getByRole("dialog", { name: "Table" })).toBeInTheDocument();
     await u.click(screen.getByRole("button", { name: "Cancel" }));
     area.setSelectionRange(0, 0);
-    fireEvent.select(area);
     await wait(300);
     expect(screen.queryByRole("button", { name: "Edit table" })).not.toBeInTheDocument();
   });
@@ -788,7 +792,7 @@ describe("The block editors", () => {
     await u.type(screen.getByRole("textbox", { name: "A1" }), "Name");
     await u.click(within(screen.getByRole("dialog", { name: "Table" })).getByRole("button", { name: "Done" }));
     const inserted = "| Name |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |";
-    expect(area).toHaveValue(withTable.replace("# Plan\n", `# Plan\n\n${inserted}\n`));
+    expect(area.value).toBe(withTable.replace("# Plan\n", `# Plan\n\n${inserted}\n`));
     const end = "# Plan\n\n".length + inserted.length;
     expect([area.selectionStart, area.selectionEnd]).toEqual([end, end]);
   });
@@ -798,15 +802,15 @@ describe("The block editors", () => {
     await u.click(screen.getByRole("button", { name: "Insert table" }));
     await u.click(within(screen.getByRole("dialog", { name: "Table" })).getByRole("button", { name: "Done" }));
     expect(screen.queryByRole("dialog", { name: "Table" })).not.toBeInTheDocument();
-    expect(area).toHaveValue(withTable);
+    expect(area.value).toBe(withTable);
   });
 
   it("Cancel leaves the note as it was, the caret where it was", async () => {
     const { u, area } = await writeAt(inTable);
     await u.click(barButton("Edit table")!);
     await u.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(area).toHaveValue(withTable);
-    expect(area).toHaveFocus();
+    expect(area.value).toBe(withTable);
+    expect(area.el).toHaveFocus();
     expect([area.selectionStart, area.selectionEnd]).toEqual([inTable, inTable]);
   });
 
@@ -821,7 +825,7 @@ describe("The block editors", () => {
 
   it("Alt+Enter opens the block at the caret", async () => {
     const { area } = await writeAt(withTable.length - 3);
-    expect(fireEvent.keyDown(area, { key: "Enter", code: "Enter", altKey: true })).toBe(false);
+    expect(fireEvent.keyDown(area.el, { key: "Enter", code: "Enter", altKey: true })).toBe(false);
     const popover = screen.getByRole("dialog", { name: "Formula" });
     fireEvent.click(within(popover).getByRole("button", { name: "LaTeX" }));
     expect(within(popover).getByRole("textbox", { name: "LaTeX" })).toHaveValue("x");
@@ -833,7 +837,7 @@ describe("The block editors", () => {
 
   it("Alt+Enter in a python block opens the Python editor", async () => {
     const { area } = await writeAt(inPython, withPython);
-    expect(fireEvent.keyDown(area, { key: "Enter", code: "Enter", altKey: true })).toBe(false);
+    expect(fireEvent.keyDown(area.el, { key: "Enter", code: "Enter", altKey: true })).toBe(false);
     expect(screen.getByRole("dialog", { name: "Python" })).toBeInTheDocument();
     expect(await pythonCode()).toHaveTextContent("x = 1");
   });
@@ -842,7 +846,6 @@ describe("The block editors", () => {
     const { u, area } = await writeAt(withPython.length - 3, withPython);
     expect(barButton("Edit Python block")).not.toBeInTheDocument();
     area.setSelectionRange(inPython, inPython);
-    fireEvent.select(area);
     await wait(300);
     const edit = barButton("Edit Python block")!;
     expect(edit).toHaveAttribute("aria-pressed", "true");
@@ -858,11 +861,11 @@ describe("The block editors", () => {
 
   it("Alt+Enter where the caret is in no block is let through, and so is Ctrl+Alt+Enter in one", async () => {
     const { area } = await writeAt(0);
-    expect(fireEvent.keyDown(area, { key: "Enter", code: "Enter", altKey: true })).toBe(true);
+    expect(fireEvent.keyDown(area.el, { key: "Enter", code: "Enter", altKey: true })).toBe(true);
     area.setSelectionRange(inTable, inTable);
-    expect(fireEvent.keyDown(area, { key: "Enter", code: "Enter", altKey: true, ctrlKey: true })).toBe(true);
+    expect(fireEvent.keyDown(area.el, { key: "Enter", code: "Enter", altKey: true, ctrlKey: true })).toBe(true);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(fireEvent.keyDown(area, { key: "Enter", code: "Enter", altKey: true })).toBe(false);
+    expect(fireEvent.keyDown(area.el, { key: "Enter", code: "Enter", altKey: true })).toBe(false);
     expect(screen.getByRole("dialog", { name: "Table" })).toBeInTheDocument();
   });
 });
@@ -877,21 +880,22 @@ describe("Formula cells in Write mode", () => {
     const puts = editorApi([ok], () => json(200, noteView(PLAN, money, "v1")));
     await openInWrite();
     const area = editorBox();
+    const at = money.indexOf("2000");
+    area.setSelectionRange(at, at + 4);
+    typeIn(area, "2500");
     area.setSelectionRange(caret, caret);
-    fireEvent.select(area);
-    fireEvent.change(area, { target: { value: typed, selectionStart: caret, selectionEnd: caret } });
-    fireEvent.select(area);
     return { area, puts };
   }
 
   it("recalculates once the caret leaves the cell that was typed in, the caret kept where it went", async () => {
     const at = typed.indexOf("2500") + 2;
     const { area } = await typedIn(at);
-    expect(area).toHaveValue(typed);
+    expect(area.value).toBe(typed);
     const feb = typed.indexOf("| Feb") + 3;
     area.setSelectionRange(feb, feb);
-    fireEvent.select(area);
-    expect(area).toHaveValue(current);
+    // The editor tells the move after its update.
+    await act(async () => {});
+    expect(area.value).toBe(current);
     expect(area.selectionStart).toBe(feb);
   });
 
@@ -901,9 +905,9 @@ describe("Formula cells in Write mode", () => {
     const area = editorBox();
     for (const at of [money.indexOf("| Jan") + 3, money.indexOf("| Feb") + 3, 0]) {
       area.setSelectionRange(at, at);
-      fireEvent.select(area);
+      await act(async () => {});
     }
-    expect(area).toHaveValue(money.replace("| 1700 |", "| 9 |"));
+    expect(area.value).toBe(money.replace("| 1700 |", "| 9 |"));
   });
 
   it("saves the recalculated values when Write mode ends, with the caret still in the cell", async () => {
@@ -920,10 +924,10 @@ describe("[[ completion", () => {
   it("lists the vault's notes as the name is typed, and Enter inserts the link", async () => {
     editorApi();
     const { u } = await openInWrite();
-    await u.type(editorBox(), "{Control>}{End}{/Control}{Enter}See [[[[");
+    await lineBelow(u, "See [[[[");
     // The note itself isn't offered.
     expect(within(listbox()!).getAllByRole("option").map((o) => o.textContent)).toEqual(["roadmapWork / projects"]);
-    await u.type(editorBox(), "ro");
+    await typeInto(u, "ro");
     expect(within(listbox()!).getByRole("option", { selected: true })).toHaveTextContent("roadmap");
     await u.keyboard("{Enter}");
     expect(editorBox().value).toBe(`${source}\nSee [[roadmap]]`);
@@ -931,43 +935,68 @@ describe("[[ completion", () => {
     expect(listbox()).toBeNull();
   });
 
-  it("inserts on a tap and keeps the textarea focused; Escape closes the list", async () => {
+  it("inserts on a tap and keeps the source focused; Escape closes the list", async () => {
     editorApi();
     const { u } = await openInWrite();
-    await u.type(editorBox(), "{Control>}{End}{/Control} [[[[road");
+    await typeInto(u, " [[[[road");
     await u.click(within(listbox()!).getByRole("option"));
     expect(editorBox().value).toBe(`${source} [[roadmap]]`);
-    expect(editorBox()).toHaveFocus();
+    expect(editorBox().el).toHaveFocus();
 
-    await u.type(editorBox(), " [[[[r");
+    await typeInto(u, " [[[[r");
     expect(listbox()).not.toBeNull();
     await u.keyboard("{Escape}");
     expect(listbox()).toBeNull();
-    await u.type(editorBox(), "o");
+    await typeInto(u, "o");
     expect(listbox()).toBeNull();
   });
 
   it("leaves Enter to an IME that is composing", async () => {
     editorApi();
     const { u } = await openInWrite();
-    await u.type(editorBox(), "{Control>}{End}{/Control} [[[[ro");
+    await typeInto(u, " [[[[ro");
     expect(listbox()).not.toBeNull();
-    const before = editorBox().value;
-    expect(fireEvent.keyDown(editorBox(), { key: "Enter", isComposing: true })).toBe(true);
-    expect(fireEvent.keyDown(editorBox(), { key: "Enter", keyCode: 229 })).toBe(true);
-    expect(editorBox().value).toBe(before);
-    expect(listbox()).not.toBeNull();
+    // CodeMirror leaves keys alone while it sees a composition, which jsdom can't make; the list must not pick.
+    fireEvent.keyDown(editorBox().el, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(editorBox().el, { key: "Enter", keyCode: 229 });
+    expect(editorBox().value).not.toContain("[[roadmap]]");
   });
 
   it("completes the [[ ]] the toolbar inserted", async () => {
     editorApi();
     const { u } = await openInWrite();
-    await u.type(editorBox(), "{Control>}{End}{/Control} ");
+    await typeInto(u, " ");
     await u.click(screen.getByRole("button", { name: "Wiki link" }));
-    await u.type(editorBox(), "road", { skipClick: true });
+    await typeInto(u, "road", { skipClick: true });
     expect(screen.getByRole("listbox", { name: "Notes to link" })).toBeInTheDocument();
     await u.keyboard("{Tab}");
     expect(editorBox().value).toBe(`${source} [[roadmap]]`);
+  });
+});
+
+describe("@ completion of dates", () => {
+  const listbox = () => screen.queryByRole("listbox", { name: "Dates to link" });
+
+  it("offers the day @tomorrow names, and Enter writes the day note's link", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 7, 10) });
+    try {
+      editorApi();
+      const { u } = await openInWrite();
+      await typeInto(u, " Call @tom");
+      expect(within(listbox()!).getAllByRole("option").map((o) => o.textContent)).toEqual(["Tomorrow, Tuesday, December 8, 2026[[2026-12-08]]"]);
+      await u.keyboard("{Enter}");
+      expect(editorBox().value).toBe(`${source} Call [[2026-12-08]]`);
+      expect(listbox()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("offers nothing for an address", async () => {
+    editorApi();
+    const { u } = await openInWrite();
+    await typeInto(u, " anna@to");
+    expect(listbox()).toBeNull();
   });
 });
 
@@ -980,12 +1009,12 @@ describe("[[ completion of headings and blocks", () => {
   it("lists the headings of the note the name leads to, and inserts the one picked as a link can hold it", async () => {
     withRoadmap();
     const { u } = await openInWrite();
-    await u.type(editorBox(), "{Control>}{End}{/Control} [[[[Roadmap#");
+    await typeInto(u, " [[[[Roadmap#");
     expect(await screen.findByRole("listbox", { name: "Headings to link" })).toBeInTheDocument();
     expect(options("Headings to link")).toEqual(["RoadmapH1", "Next stepsH2", "C# [later]H2", "The roadmapH2"]);
-    await u.type(editorBox(), "c#");
+    await typeInto(u, "c#");
     expect(screen.queryByRole("listbox", { name: "Headings to link" })).toBeNull();
-    await u.type(editorBox(), "{Backspace}{Backspace}lat");
+    await typeInto(u, "{Backspace}{Backspace}lat");
     await u.keyboard("{Enter}");
     expect(editorBox().value).toBe(`${source} [[Roadmap#C later]]`);
   });
@@ -993,7 +1022,7 @@ describe("[[ completion of headings and blocks", () => {
   it("inserts a heading as shown, without its Markdown marks, so the link renders", async () => {
     withRoadmap();
     const { u } = await openInWrite();
-    await u.type(editorBox(), "{Control>}{End}{/Control} [[[[Roadmap#the road");
+    await typeInto(u, " [[[[Roadmap#the road");
     await u.keyboard("{Enter}");
     expect(editorBox().value).toBe(`${source} [[Roadmap#The roadmap]]`);
   });
@@ -1001,10 +1030,10 @@ describe("[[ completion of headings and blocks", () => {
   it("lists the block ids that note has, with their text, and inserts one", async () => {
     withRoadmap();
     const { u } = await openInWrite();
-    await u.type(editorBox(), "{Control>}{End}{/Control} [[[[roadmap#^");
+    await typeInto(u, " [[[[roadmap#^");
     expect(await screen.findByRole("listbox", { name: "Blocks to link" })).toBeInTheDocument();
     expect(options("Blocks to link")).toEqual(["Why it matters.^why", "ship it^ship"]);
-    await u.type(editorBox(), "sh");
+    await typeInto(u, "sh");
     await u.keyboard("{Enter}");
     expect(editorBox().value).toBe(`${source} [[roadmap#^ship]]`);
   });
@@ -1012,9 +1041,9 @@ describe("[[ completion of headings and blocks", () => {
   it("lists the open note's own headings after [[#, from the text as it is written", async () => {
     editorApi();
     const { u } = await openInWrite();
-    await u.type(editorBox(), "{Control>}{End}{/Control}{Enter}## Fresh{Enter}[[[[#");
+    await lineBelow(u, "## Fresh{Enter}[[[[#");
     expect(options("Headings to link")).toEqual(["PlanH1", "FreshH2"]);
-    await u.type(editorBox(), "fr");
+    await typeInto(u, "fr");
     await u.keyboard("{Tab}");
     expect(editorBox().value).toBe(`${source}\n## Fresh\n[[#Fresh]]`);
   });
@@ -1024,9 +1053,9 @@ describe("[[ completion of headings and blocks", () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     queryClient.setQueryData(["note", ROADMAP], noteView(ROADMAP, roadmap, "r1"));
     const { u } = await openInWrite(queryClient);
-    await u.type(editorBox(), "{Control>}{End}{/Control} [[[[roadmap#");
+    await typeInto(u, " [[[[roadmap#");
     expect(await screen.findByRole("listbox", { name: "Headings to link" })).toBeInTheDocument();
-    await u.type(editorBox(), "{Backspace}{Backspace}{Backspace}{Backspace}{Backspace}{Backspace}{Backspace}{Backspace}[[roadmap#^");
+    await typeInto(u, "{Backspace}{Backspace}{Backspace}{Backspace}{Backspace}{Backspace}{Backspace}{Backspace}[[roadmap#^");
     expect(await screen.findByRole("listbox", { name: "Blocks to link" })).toBeInTheDocument();
     const asked = fetch.mock.calls.map(([r]) => new URL((r as Request).url).pathname);
     expect(asked.filter((p) => p.includes("roadmap"))).toEqual([]);
@@ -1035,11 +1064,11 @@ describe("[[ completion of headings and blocks", () => {
   it("says Loading… in a status region that is there before it, and Escape dismisses it", async () => {
     withRoadmap(() => new Promise(() => {}));
     const { u } = await openInWrite();
-    await u.type(editorBox(), "{Control>}{End}{/Control} [[[[roadmap");
+    await typeInto(u, " [[[[roadmap");
     const region = document.getElementById("link-completion-status");
     expect(region).toHaveAttribute("role", "status");
     expect(region).toHaveTextContent("");
-    await u.type(editorBox(), "#");
+    await typeInto(u, "#");
     expect(await screen.findByText("Loading…")).toBe(region);
     await u.keyboard("{Escape}");
     expect(screen.queryByText("Loading…")).toBeNull();
@@ -1051,18 +1080,20 @@ describe("[[ completion of headings and blocks", () => {
     let answer!: () => void;
     const fetch = withRoadmap(() => new Promise((resolve) => (answer = () => resolve(json(200, noteView(ROADMAP, roadmap, "r1")))))).fetch;
     const { u } = await openInWrite();
-    await u.type(editorBox(), "{Control>}{End}{/Control} [[[[roadmap#");
+    await typeInto(u, " [[[[roadmap#");
     expect(await screen.findByText("Loading…")).toBeInTheDocument();
     expect(screen.queryByRole("listbox")).toBeNull();
-    // Enter is still the textarea's.
+    // Enter is still the editor's, which continues the list.
     await u.keyboard("{Enter}");
-    expect(editorBox().value).toBe(`${source} [[roadmap#\n`);
+    expect(editorBox().value).toBe(`${source} [[roadmap#\n- [ ] `);
+    await u.keyboard("{Control>}z{/Control}");
+    expect(editorBox().value).toBe(`${source} [[roadmap#`);
     await act(async () => answer());
-    await u.type(editorBox(), "{Backspace}");
+    await typeInto(u, "{Backspace}#");
     expect(await screen.findByRole("listbox", { name: "Headings to link" })).toBeInTheDocument();
     expect(screen.queryByText("Loading…")).toBeNull();
 
-    await u.type(editorBox(), "]] [[[[nothing#");
+    await typeInto(u, "]] [[[[nothing#");
     expect(screen.queryByRole("listbox")).toBeNull();
     expect(screen.queryByText("Loading…")).toBeNull();
     const asked = fetch.mock.calls.map(([r]) => new URL((r as Request).url).pathname);
@@ -1078,9 +1109,9 @@ describe("Markdown link completion", () => {
   it("lists the notes after ](, and inserts the one picked by its path from the vault's root", async () => {
     editorApi();
     const { u } = await openInWrite();
-    await u.type(editorBox(), "{Control>}{End}{/Control} [[the road](ro");
+    await typeInto(u, " [[the road](ro");
     expect(options("Notes to link")).toEqual(["roadmapWork / projects"]);
-    await u.keyboard("{Enter}");
+    fireEvent.keyDown(editorBox().el, { key: "Enter", code: "Enter" });
     expect(editorBox().value).toBe(`${source} [the road](/projects/roadmap.md)`);
     expect(editorBox().selectionStart).toBe(editorBox().value.length);
   });
@@ -1088,7 +1119,7 @@ describe("Markdown link completion", () => {
   it("lists that note's headings after #, and inserts the one picked encoded", async () => {
     editorApi([ok], undefined, { [`GET /api/notes${ROADMAP}`]: () => json(200, noteView(ROADMAP, roadmap, "r1")) });
     const { u } = await openInWrite();
-    await u.type(editorBox(), "{Control>}{End}{/Control} [[next](/projects/roadmap.md#ne");
+    await typeInto(u, " [[next](/projects/roadmap.md#ne");
     expect(await screen.findByRole("listbox", { name: "Headings to link" })).toBeInTheDocument();
     expect(options("Headings to link")).toEqual(["Next stepsH2"]);
     await u.keyboard("{Enter}");
@@ -1210,15 +1241,15 @@ describe("Named from its heading", () => {
     await u.click(screen.getByRole("menuitem", { name: "New note" }));
     await waitFor(() => expect(router.state.location.pathname).toBe(untitledUrl));
     expect(puts).toEqual([{ path: UNTITLED, content: "# " }]);
-    await waitFor(() => expect(editorBox()).toHaveValue("# "));
-    expect(editorBox()).toHaveFocus();
+    await waitFor(() => expect(editorBox().value).toBe("# "));
+    expect(editorBox().el).toHaveFocus();
     expect([editorBox().selectionStart, editorBox().selectionEnd]).toEqual([2, 2]);
   });
 
   it("names the note on Read, after its last save, and the URL follows", async () => {
     const { log, moves, store } = gardenApi();
     const { u, router } = await writeIn(untitledUrl);
-    await u.type(editorBox(), "Einkaufsliste");
+    await typeInto(u, "Einkaufsliste");
     await wait(800);
     await read(u);
     await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Home/Garden/Einkaufsliste.md"));
@@ -1234,7 +1265,7 @@ describe("Named from its heading", () => {
     const { fetch } = gardenApi({ extra: { "GET /api/publications/*": () => json(404, { error: "Not found." }) } });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const { u, router } = await writeIn(untitledUrl, queryClient);
-    await u.type(editorBox(), "Einkaufsliste");
+    await typeInto(u, "Einkaufsliste");
     await wait(800);
     await read(u);
     await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Home/Garden/Einkaufsliste.md"));
@@ -1252,7 +1283,7 @@ describe("Named from its heading", () => {
   it("leaves highlight and maths marks out of the name", async () => {
     const { moves } = gardenApi();
     const { u, router } = await writeIn(untitledUrl);
-    await u.type(editorBox(), "==Tomaten== $x$");
+    await typeInto(u, "==Tomaten== $x$");
     await read(u);
     await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Home/Garden/Tomaten%20x.md"));
     expect(moves).toEqual([named("/Home/Garden/Tomaten x.md")]);
@@ -1261,7 +1292,7 @@ describe("Named from its heading", () => {
   it("keeps text typed just before Read", async () => {
     const { log, puts, store } = gardenApi();
     const { u, router } = await writeIn(untitledUrl);
-    await u.type(editorBox(), "Einkaufsliste{Enter}{Enter}- Tomaten");
+    await typeInto(u, "Einkaufsliste{Enter}{Enter}- Tomaten");
     await read(u);
     await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Home/Garden/Einkaufsliste.md"));
     const writes = log.filter((l) => !l.startsWith("GET"));
@@ -1274,7 +1305,7 @@ describe("Named from its heading", () => {
   it("names it when another note opens, and stays on that note", async () => {
     const { moves } = gardenApi();
     const { u, router } = await writeIn(untitledUrl);
-    await u.type(editorBox(), "Einkaufsliste");
+    await typeInto(u, "Einkaufsliste");
     await u.click(screen.getByRole("button", { name: "Open file tree" }));
     await u.click(within(screen.getByRole("dialog", { name: "File tree" })).getByRole("button", { name: "Beet" }));
     await waitFor(() => expect(moves).toEqual([named("/Home/Garden/Einkaufsliste.md")]));
@@ -1289,7 +1320,7 @@ describe("Named from its heading", () => {
   it("leaves it unnamed under a window, such as Settings, and in Write mode once that closes", async () => {
     const { moves } = gardenApi({ extra: { "GET /api/account/preferences": () => json(200, { askPasswordForDownloads: true }) } });
     const { u, router } = await writeIn(untitledUrl);
-    await u.type(editorBox(), "Einkaufsliste");
+    await typeInto(u, "Einkaufsliste");
     await wait(800);
     await navigateAway(router, "/settings/appearance");
     const settings = await screen.findByRole("dialog", { name: "Settings" }, { timeout: 5_000 });
@@ -1308,7 +1339,7 @@ describe("Named from its heading", () => {
   it("names it when leaving the notes for the board", async () => {
     const { moves } = gardenApi();
     const { u, router } = await writeIn(untitledUrl);
-    await u.type(editorBox(), "Einkaufsliste");
+    await typeInto(u, "Einkaufsliste");
     await wait(800);
     await act(() => router.navigate("/board/Home"));
     await waitFor(() => expect(moves).toEqual([named("/Home/Garden/Einkaufsliste.md")]));
@@ -1321,7 +1352,7 @@ describe("Named from its heading", () => {
   it("leaves a named note alone", async () => {
     const { moves, puts } = gardenApi({ notes: { "/Home/Garden/Markt.md": "# Einkaufsliste Samstag" } });
     const { u } = await writeIn("/notes/Home/Garden/Markt.md");
-    await u.type(editorBox(), "!");
+    await typeInto(u, "!");
     await read(u);
     await waitFor(() => expect(useEditor.getState().mode).toBe("read"));
     await wait(50);
@@ -1332,7 +1363,7 @@ describe("Named from its heading", () => {
   it("renames an Obsidian `Untitled 1.md`", async () => {
     const { moves } = gardenApi({ notes: { "/Home/Garden/Untitled 1.md": "" } });
     const { u, router } = await writeIn("/notes/Home/Garden/Untitled%201.md");
-    await u.type(editorBox(), "# Beet");
+    await typeInto(u, "# Beet");
     await read(u);
     await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Home/Garden/Beet.md"));
     expect(moves).toEqual([named(BEET, "/Home/Garden/Untitled 1.md")]);
@@ -1342,7 +1373,7 @@ describe("Named from its heading", () => {
     const { moves } = gardenApi();
     const { u } = await writeIn(untitledUrl);
     act(() => useSyncStatus.setState({ editors: { [presenceKey("Home", "Garden/Untitled.md")]: ["Bob"] } }));
-    await u.type(editorBox(), "Einkaufsliste");
+    await typeInto(u, "Einkaufsliste");
     await read(u);
     await waitFor(() => expect(useEditor.getState().mode).toBe("read"));
     await wait(50);
@@ -1352,7 +1383,7 @@ describe("Named from its heading", () => {
   it("sends no move while text is unsaved", async () => {
     const { moves, puts } = gardenApi({ notes: { [UNTITLED]: "# Einkaufsliste" } });
     const { u } = await writeIn(untitledUrl);
-    await u.type(editorBox(), "{Enter}- Tomaten");
+    await typeInto(u, "{Enter}- Tomaten");
     // Write mode ended under the editor, without its guard (a role lowered meanwhile): what was typed is sent as it
     // goes, and a move now could overtake that save.
     act(() => useEditor.getState().setMode("read"));
@@ -1364,7 +1395,7 @@ describe("Named from its heading", () => {
   it("says so when the move fails, once", async () => {
     const { moves, store } = gardenApi({ move: () => json(409, { error: "There is a note named Einkaufsliste.md there already." }) });
     const { u, router } = await writeIn(untitledUrl);
-    await u.type(editorBox(), "Einkaufsliste");
+    await typeInto(u, "Einkaufsliste");
     await read(u);
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't name the note from its heading: There is a note named Einkaufsliste.md there already.");
     expect(router.state.location.pathname).toBe(untitledUrl);
@@ -1384,7 +1415,7 @@ describe("Named from its heading", () => {
   it("gives up after 15 s without an answer, says so, and lets Write mode start again", async () => {
     const { moves } = gardenApi({ move: () => new Promise<Response>(() => {}) });
     const { u, router } = await writeIn(untitledUrl);
-    await u.type(editorBox(), "Einkaufsliste");
+    await typeInto(u, "Einkaufsliste");
     await read(u);
     await waitFor(() => expect(moves).toHaveLength(1));
     expect(screen.getByRole("button", { name: "Write" })).toBeDisabled();
@@ -1397,7 +1428,7 @@ describe("Named from its heading", () => {
   it("leaves a note alone that was moved by hand from Write mode", async () => {
     const { moves } = gardenApi();
     const { u, router } = await writeIn(untitledUrl);
-    await u.type(editorBox(), "Einkaufsliste");
+    await typeInto(u, "Einkaufsliste");
     await wait(800);
     await u.click(screen.getByRole("button", { name: "Open file tree" }));
     await u.click(within(screen.getByRole("dialog", { name: "File tree" })).getByRole("button", { name: "Actions for Untitled" }));
@@ -1420,13 +1451,13 @@ describe("Named from its heading", () => {
       move: (body) => (body.from === UNTITLED ? gate.then(() => json(200, {})) : json(200, {})),
     });
     const { u } = await writeIn(untitledUrl);
-    await u.type(editorBox(), "Einkaufsliste");
+    await typeInto(u, "Einkaufsliste");
     await read(u);
     await waitFor(() => expect(moves).toHaveLength(1));
 
     await openInTree(u, "Untitled 2");
     await u.click(await screen.findByRole("button", { name: "Write" }));
-    await u.type(await screen.findByRole("textbox", { name: "Markdown source" }), "Einkaufsliste");
+    await typeInto(u, "Einkaufsliste", {}, sourceOf(await screen.findByRole("textbox", { name: "Markdown source" })));
     await openInTree(u, "Beet");
     await screen.findByText("Beet text.");
     await wait(50);
@@ -1441,7 +1472,7 @@ describe("Named from its heading", () => {
     const gate = new Promise<void>((r) => (release = r));
     const { moves } = gardenApi({ move: () => gate.then(() => json(200, {})) });
     const { u, router } = await writeIn(untitledUrl);
-    await u.type(editorBox(), "Einkaufsliste");
+    await typeInto(u, "Einkaufsliste");
     await read(u);
     await waitFor(() => expect(moves).toHaveLength(1));
     expect(await menuItems(u, "Note actions")).not.toContain("Rename or move…");
@@ -1459,7 +1490,7 @@ describe("Named from its heading", () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const { moves, puts, access } = gardenApi();
     const { u } = await writeIn(untitledUrl, queryClient);
-    await u.type(editorBox(), "Einkaufsliste");
+    await typeInto(u, "Einkaufsliste");
     await wait(800);
     await waitFor(() => expect(puts.at(-1)?.content).toBe("# Einkaufsliste"));
     // The role was lowered: the vault list read again says so, and Write mode ends.
@@ -1476,7 +1507,7 @@ describe("Named from its heading", () => {
     const gate = new Promise<void>((r) => (release = r));
     const { moves } = gardenApi({ tree: () => (holding ? gate : undefined) });
     const { u } = await writeIn(untitledUrl);
-    await u.type(editorBox(), "Einkaufsliste");
+    await typeInto(u, "Einkaufsliste");
     await wait(800);
     holding = true;
     await read(u);
@@ -1492,7 +1523,7 @@ describe("Named from its heading", () => {
   it("sends no move when the user signs out from Write mode", async () => {
     const { moves, puts } = gardenApi({ extra: { "DELETE /api/session": () => noContent() } });
     const { u, router } = await writeIn(untitledUrl);
-    await u.type(editorBox(), "Einkaufsliste");
+    await typeInto(u, "Einkaufsliste");
     await u.click(screen.getByRole("button", { name: "Open file tree" }));
     await act(async () => void fireEvent.click(within(screen.getByRole("dialog", { name: "File tree" })).getByRole("button", { name: "Sign out" })));
     await waitFor(() => expect(router.state.location.pathname).toBe("/signin"));
@@ -1506,7 +1537,7 @@ describe("Named from its heading", () => {
     const gate = new Promise<void>((r) => (release = r));
     const { log, moves } = gardenApi({ move: () => gate.then(() => json(200, {})) });
     const { u, router } = await writeIn(untitledUrl);
-    await u.type(editorBox(), "Einkaufsliste");
+    await typeInto(u, "Einkaufsliste");
     await read(u);
     await waitFor(() => expect(moves).toHaveLength(1));
     expect(screen.getByRole("button", { name: "Write" })).toBeDisabled();
@@ -1525,7 +1556,7 @@ describe("Named from its heading", () => {
   it("opens a second new note and stays on it", async () => {
     const { puts } = gardenApi();
     const { u, router } = await writeIn(untitledUrl);
-    await u.type(editorBox(), "Einkaufsliste");
+    await typeInto(u, "Einkaufsliste");
     await read(u);
     await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Home/Garden/Einkaufsliste.md"));
 
@@ -1533,7 +1564,7 @@ describe("Named from its heading", () => {
     await u.click(screen.getByRole("menuitem", { name: "New note" }));
     await waitFor(() => expect(router.state.location.pathname).toBe(untitledUrl));
     expect(puts.at(-1)).toEqual({ path: UNTITLED, content: "# " });
-    await waitFor(() => expect(editorBox()).toHaveValue("# "));
+    await waitFor(() => expect(editorBox().value).toBe("# "));
     await wait(100);
     expect(router.state.location.pathname).toBe(untitledUrl);
     expect(useEditor.getState()).toMatchObject({ currentPath: UNTITLED, mode: "write" });
@@ -1618,9 +1649,9 @@ describe("Insert template", () => {
     // 23:30 in UTC is past midnight in Vienna.
     const body = "## plan on 2026-11-20\n";
     const expected = `---\ntags:\n  - meeting\n---\n${source.replace("write", body)}`;
-    await waitFor(() => expect(editorBox()).toHaveValue(expected));
+    await waitFor(() => expect(editorBox().value).toBe(expected));
     expect(list()).toBeNull();
-    expect(editorBox()).toHaveFocus();
+    expect(editorBox().el).toHaveFocus();
     const caret = expected.indexOf(body) + body.length;
     expect([editorBox().selectionStart, editorBox().selectionEnd]).toEqual([caret, caret]);
     await wait(800);
@@ -1637,7 +1668,7 @@ describe("Insert template", () => {
     await u.click(screen.getByRole("button", { name: "Insert template" }));
     await waitFor(() => expect(list()).not.toBeNull());
     await u.keyboard("meet{Enter}");
-    await waitFor(() => expect(editorBox()).toHaveValue(`${content}## plan on 2026-11-20\n`));
+    await waitFor(() => expect(editorBox().value).toBe(`${content}## plan on 2026-11-20\n`));
     expect(screen.getByRole("status", { name: "Template" })).toHaveTextContent("The template's properties weren't added: this note's properties can't be read.");
   });
 
@@ -1701,9 +1732,9 @@ describe("Insert template", () => {
     await u.keyboard("{Escape}");
     expect(list()).toBeNull();
     expect(screen.queryByRole("combobox", { name: "Find a template" })).toBeNull();
-    expect(editorBox()).toHaveFocus();
+    expect(editorBox().el).toHaveFocus();
     expect(editorBox().selectionStart).toBe(3);
-    expect(editorBox()).toHaveValue(source);
+    expect(editorBox().value).toBe(source);
   });
 
   it("without templates, says where they come from and makes the first with New template", async () => {
@@ -1774,17 +1805,17 @@ describe("Offline in a vault this device doesn't keep", () => {
   it("keeps text written when the connection went, and leaving asks Discard or Stay", async () => {
     editorApi();
     const { u, router } = await openInWrite();
-    await u.type(editorBox(), " mine");
+    await typeInto(u, " mine");
     goOffline();
     await wait(1000);
-    expect(editorBox()).toHaveValue(`${source} mine`);
+    expect(editorBox().value).toBe(`${source} mine`);
 
     await navigateAway(router, "/notes/Work/projects/roadmap.md");
     const asking = await screen.findByRole("alertdialog", { name: "Discard what isn't saved?" });
     await u.click(within(asking).getByRole("button", { name: "Stay" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(router.state.location.pathname).toBe(planUrl);
-    expect(editorBox()).toHaveValue(`${source} mine`);
+    expect(editorBox().value).toBe(`${source} mine`);
 
     await wait(50);
     await navigateAway(router, "/notes/Work/projects/roadmap.md");
@@ -1933,7 +1964,7 @@ describe("Find and replace in the note", () => {
     editorApi();
     const { u } = await openInWrite();
     editorBox().setSelectionRange(2, 6);
-    expect(fireEvent.keyDown(editorBox(), { key: "f", code: "KeyF", ctrlKey: true })).toBe(false);
+    expect(fireEvent.keyDown(editorBox().el, { key: "f", code: "KeyF", ctrlKey: true })).toBe(false);
     const field = await screen.findByRole("searchbox", { name: "Find" });
     expect(field).toHaveValue("Plan");
     expect(field).toHaveFocus();
@@ -1941,14 +1972,14 @@ describe("Find and replace in the note", () => {
     expect(screen.queryByRole("textbox", { name: "Replace with" })).toBeNull();
     await u.keyboard("{Escape}");
     expect(screen.queryByRole("search", { name: "Find in note" })).toBeNull();
-    expect(editorBox()).toHaveFocus();
+    expect(editorBox().el).toHaveFocus();
     expect([editorBox().selectionStart, editorBox().selectionEnd]).toEqual([2, 6]);
   });
 
   it("Ctrl+H opens it with the replace row", async () => {
     editorApi();
     await openInWrite();
-    expect(fireEvent.keyDown(editorBox(), { key: "h", code: "KeyH", ctrlKey: true })).toBe(false);
+    expect(fireEvent.keyDown(editorBox().el, { key: "h", code: "KeyH", ctrlKey: true })).toBe(false);
     expect(await screen.findByRole("textbox", { name: "Replace with" })).toBeInTheDocument();
   });
 
@@ -1973,10 +2004,10 @@ describe("Pasting a table", () => {
     editorApi();
     await openInWrite();
     caretAtEnd();
-    expect(fireEvent.paste(editorBox(), clipboard({ "text/plain": sheet, "text/html": "<table><tr><td>Item</td></tr></table>" }))).toBe(false);
-    expect(editorBox()).toHaveValue(`${source}\n\n${table}`);
+    expect(fireEvent.paste(editorBox().el, clipboard({ "text/plain": sheet, "text/html": "<table><tr><td>Item</td></tr></table>" }))).toBe(false);
+    expect(editorBox().value).toBe(`${source}\n\n${table}`);
     fireEvent.click(within(screen.getByRole("status", { name: "Paste" })).getByRole("button", { name: "paste as text" }));
-    expect(editorBox()).toHaveValue(`${source}Item\tPrice\nTea\t3.5\n`);
+    expect(editorBox().value).toBe(`${source}Item\tPrice\nTea\t3.5\n`);
     expect(screen.queryByRole("button", { name: "paste as text" })).not.toBeInTheDocument();
   });
 
@@ -1985,29 +2016,48 @@ describe("Pasting a table", () => {
     await openInWrite();
     caretAtEnd();
     const csv = "Item;Price\nTea;3,5";
-    expect(fireEvent.paste(editorBox(), clipboard({ "text/plain": csv }))).toBe(true);
-    // What the browser then does: the text at the caret.
-    fireEvent.change(editorBox(), { target: { value: source + csv } });
+    // CodeMirror writes the text itself.
+    fireEvent.paste(editorBox().el, clipboard({ "text/plain": csv }));
+    expect(editorBox().value).toBe(source + csv);
     fireEvent.click(screen.getByRole("button", { name: "make it a table" }));
-    expect(editorBox()).toHaveValue(`${source}\n\n| Item | Price |\n| --- | --- |\n| Tea | 3,5 |`);
+    expect(editorBox().value).toBe(`${source}\n\n| Item | Price |\n| --- | --- |\n| Tea | 3,5 |`);
   });
 
   it("leaves text that isn't a table, and a paste with Ctrl+Shift+V, as it is, without a hint", async () => {
     editorApi();
     await openInWrite();
     caretAtEnd();
-    expect(fireEvent.paste(editorBox(), clipboard({ "text/plain": "Dear Ann, thanks.\nSee you, soon, I hope." }))).toBe(true);
-    fireEvent.keyDown(editorBox(), { key: "V", ctrlKey: true, shiftKey: true });
-    expect(fireEvent.paste(editorBox(), clipboard({ "text/plain": sheet, "text/html": "<table></table>" }))).toBe(true);
-    expect(editorBox()).toHaveValue(source);
+    const letter = "Dear Ann, thanks.\nSee you, soon, I hope.";
+    fireEvent.paste(editorBox().el, clipboard({ "text/plain": letter }));
+    fireEvent.keyDown(editorBox().el, { key: "V", ctrlKey: true, shiftKey: true });
+    fireEvent.paste(editorBox().el, clipboard({ "text/plain": sheet, "text/html": "<table></table>" }));
+    // As it is: CodeMirror writes the plain text.
+    expect(editorBox().value).toBe(source + letter + sheet.replaceAll("\r\n", "\n"));
     expect(within(screen.getByRole("status", { name: "Paste" })).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("makes selected text a link when a URL is pasted onto it, one step of Undo, and Ctrl+Shift+V pastes the URL as it is", async () => {
+    editorApi();
+    const { u } = await openInWrite();
+    const at = source.indexOf("the roadmap");
+    editorBox().setSelectionRange(at, at + "the roadmap".length);
+    fireEvent.paste(editorBox().el, clipboard({ "text/plain": "https://example.org/roadmap" }));
+    expect(editorBox().value).toBe(source.replace("the roadmap", "[the roadmap](https://example.org/roadmap)"));
+    expect(editorBox().selectionStart).toBe(editorBox().value.length);
+    await u.keyboard("{Control>}z{/Control}");
+    expect(editorBox().value).toBe(source);
+
+    editorBox().setSelectionRange(at, at + "the roadmap".length);
+    fireEvent.keyDown(editorBox().el, { key: "V", ctrlKey: true, shiftKey: true });
+    fireEvent.paste(editorBox().el, clipboard({ "text/plain": "https://example.org/roadmap" }));
+    expect(editorBox().value).toBe(source.replace("the roadmap", "https://example.org/roadmap"));
   });
 
   it("drops the hint at the next key", async () => {
     editorApi();
     const { u } = await openInWrite();
     caretAtEnd();
-    fireEvent.paste(editorBox(), clipboard({ "text/plain": sheet, "text/html": "<table></table>" }));
+    fireEvent.paste(editorBox().el, clipboard({ "text/plain": sheet, "text/html": "<table></table>" }));
     await u.keyboard("x");
     expect(screen.queryByRole("button", { name: "paste as text" })).not.toBeInTheDocument();
   });
@@ -2043,9 +2093,9 @@ describe("Dictation", () => {
     expect(barButton("Dictate")).toHaveAttribute("aria-pressed", "true");
     socket.frame({ message_type: "partial_transcript", text: "and the" });
     expect(screen.getByText("and the")).toBeInTheDocument();
-    expect(area).toHaveValue(source);
+    expect(area.value).toBe(source);
     socket.frame({ message_type: "committed_transcript", text: "and the budget." });
-    expect(area).toHaveValue("# Plan and the budget.\n\n- [ ] write the roadmap");
+    expect(area.value).toBe("# Plan and the budget.\n\n- [ ] write the roadmap");
     expect(area.selectionStart).toBe(22);
     expect(screen.queryByText("and the")).toBeNull();
     await u.click(barButton("Dictate")!);

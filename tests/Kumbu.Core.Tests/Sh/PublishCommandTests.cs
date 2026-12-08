@@ -62,6 +62,12 @@ public class PublishCommandTests
             Calls.Add($"auto {note} {(auto ? "on" : "off")}");
             return Throws is null ? Task.CompletedTask : Task.FromException(Throws);
         }
+
+        public Task SetExpiryAsync(VaultPath note, DateTime? expiresAt, CancellationToken ct)
+        {
+            Calls.Add($"expires {note} {(expiresAt is { } at ? at.ToString("O") : "never")}");
+            return Throws is null ? Task.CompletedTask : Task.FromException(Throws);
+        }
     }
 
     private static Task<ShellResult> Run(IPublisher? publisher, string line)
@@ -191,7 +197,7 @@ public class PublishCommandTests
 
         var result = await Run(publisher, line);
 
-        Assert.Equal(ShellResult.Error("publish: give ls, add, update, auto or rm (help publish)") with { Kind = ShellErrorKind.Invalid }, result);
+        Assert.Equal(ShellResult.Error("publish: give ls, add, update, auto, expires or rm (help publish)") with { Kind = ShellErrorKind.Invalid }, result);
         Assert.Empty(publisher.Calls);
     }
 
@@ -225,7 +231,7 @@ public class PublishCommandTests
         Assert.Equal(
             """
             publish ls [path]        the published notes below a path; a link is never shown again
-            publish add <note> [--depth N] [--without <note>]... [--dry-run] [--auto]
+            publish add <note> [--depth N] [--without <note>]... [--dry-run] [--auto] [--expires T]
                                      publish a copy of the note behind a secret link, shown once
             publish update <note> [--depth N] [--without <note>]...
                                      replace the copy with the notes as they are now; the link stays
@@ -233,18 +239,25 @@ public class PublishCommandTests
               --without <note>       leave a note out, and what is reached only through it (repeatable)
               --dry-run              add only: list what would be published, publish nothing
               --auto                 add only: the copy follows its notes, as publish auto on
+              --expires T            add only: the link stops working after T (12h, 30d, 2w) or at a
+                                     UTC time (2027-01-31, 2027-01-31 18:00); as publish expires
               update keeps the stored depth and --without list unless given.
             publish auto <note> on|off
                                      on: the server updates the copy 2 minutes after its notes were last
                                      written (at the latest 30 minutes after a write), with whatever anyone
                                      with write access wrote; never with notes the copy doesn't hold yet
                                      (a changed list waits for publish update). off: the copy stays as it is
+            publish expires <note> T|never
+                                     the link stops working after T or at a UTC time, as --expires;
+                                     never: it works until withdrawn. An expired link reads nothing, as a
+                                     withdrawn one, but the copy stays: a later expiry opens it again
             publish rm <note>        withdraw the publication; its link reads nothing from then on
             Only the vault's owner publishes, with a key or connection she allowed to ("May publish").
             add and update print every note the copy takes and every note left behind. Before you
             publish more than the one note, show that list to the person and let them confirm it.
             Links between the notes of a copy stay links; links to other notes become plain text.
             Frontmatter, tags, comments and images' metadata stay behind. PDFs are not published yet.
+            A reader password for a link is set in the web app (Publish dialog), never here; ls shows it.
             Notes and folders the owner marked unpublishable are never published, nor walked through.
             """,
             help.TrimEnd());
@@ -252,7 +265,7 @@ public class PublishCommandTests
         int Line(string start) => Array.FindIndex(lines, l => l.StartsWith(start, StringComparison.Ordinal));
         Assert.True(Line("publish add ") < Line("  --depth N") && Line("publish update ") < Line("  --depth N"));
         Assert.True(Line("  update keeps the stored depth") < Line("publish rm <note>"));
-        Assert.Equal("publish ls [path] | add|update <note> [--depth N] [--without <note>]... | auto <note> on|off | rm <note>", new Kumbu.Core.Sh.Commands.PublishCommand(null).Usage);
+        Assert.Equal("publish ls [path] | add|update <note> [--depth N] [--without <note>]... | auto <note> on|off | expires <note> T|never | rm <note>", new Kumbu.Core.Sh.Commands.PublishCommand(null).Usage);
         Assert.Contains("\n  publish ls|add|update|rm <note> share a note, with --depth N the notes it links to, as a read-only copy behind a secret link; show the person the list it prints before publishing more than one note\n", Manual.ToolDescription);
     }
 
@@ -358,5 +371,61 @@ public class PublishCommandTests
         var result = await Run(publisher, "publish ls /Work");
 
         Assert.Equal("/Work/Plan.md  2026-11-05 14:32 UTC  older: no  auto: on", result.Output);
+    }
+
+    [Fact]
+    public async Task Expires_takes_a_span_a_time_or_never()
+    {
+        var now = InMemoryNoteStore.Seeded;
+        var publisher = new FakePublisher();
+
+        var month = await Run(publisher, "publish expires /Work/Q.md 30d");
+        var date = await Run(publisher, "publish expires /Work/Q.md 2027-01-31");
+        var never = await Run(publisher, "publish expires /Work/Q.md never");
+
+        Assert.Equal($"/Work/Q.md: the link stops working on {now.AddDays(30):yyyy-MM-dd HH:mm} UTC", month.Output);
+        Assert.Equal("/Work/Q.md: the link stops working on 2027-01-31 00:00 UTC", date.Output);
+        Assert.Equal("/Work/Q.md: the link works until the publication is withdrawn", never.Output);
+        Assert.Equal([$"expires /Work/Q.md {now.AddDays(30):O}", "expires /Work/Q.md 2027-01-31T00:00:00.0000000Z", "expires /Work/Q.md never"], publisher.Calls);
+    }
+
+    [Theory]
+    [InlineData("publish expires /Work/Q.md soon")]
+    [InlineData("publish expires /Work/Q.md")]
+    [InlineData("publish add /Work/Q.md --expires")]
+    [InlineData("publish add /Work/Q.md --expires 3y")]
+    [InlineData("publish update /Work/Q.md --expires 3d")]
+    public async Task A_bad_expiry_is_refused_before_the_publisher(string line)
+    {
+        var publisher = new FakePublisher();
+        var result = await Run(publisher, line);
+        Assert.True(result.IsError);
+        Assert.Equal(ShellErrorKind.Invalid, result.Kind);
+        Assert.Empty(publisher.Calls);
+    }
+
+    [Fact]
+    public async Task Add_passes_the_expiry_and_ls_shows_it_and_the_password()
+    {
+        var now = InMemoryNoteStore.Seeded;
+        var publisher = new FakePublisher
+        {
+            Outcome = new PublishOutcome(Link, At, [], false, ExpiresAt: now.AddHours(12)),
+            Lines =
+            [
+                new PublicationLine(P("/Work/A.md"), At, false, ExpiresAt: now.AddDays(2), Locked: true),
+                new PublicationLine(P("/Work/B.md"), At, false, ExpiresAt: now.AddDays(-1)),
+            ],
+        };
+
+        var added = await Run(publisher, "publish add /Work/A.md --expires 12h");
+        var listed = await Run(publisher, "publish ls /Work");
+
+        Assert.Equal(now.AddHours(12), publisher.Options!.ExpiresAt);
+        Assert.Contains($"\nthe link stops working on {now.AddHours(12):yyyy-MM-dd HH:mm} UTC\n", added.Output, StringComparison.Ordinal);
+        Assert.Equal(
+            $"/Work/A.md  2026-11-05 14:32 UTC  older: no  expires: {now.AddDays(2):yyyy-MM-dd HH:mm} UTC  password: on\n"
+            + $"/Work/B.md  2026-11-05 14:32 UTC  older: no  expired: {now.AddDays(-1):yyyy-MM-dd HH:mm} UTC",
+            listed.Output);
     }
 }

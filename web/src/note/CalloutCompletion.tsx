@@ -3,7 +3,6 @@ import { useCallback, useMemo, useState, type RefObject, type SyntheticEvent } f
 import { useTranslation } from "react-i18next";
 import { calloutQuery, completeCallout, rankCallouts, recentCallouts, rememberCallout, type CalloutOption, type CalloutQuery } from "./calloutCompletion";
 import { calloutIcon, calloutName } from "./calloutIcons";
-import { apply } from "./textEdit";
 import type { SourceArea } from "./sourceArea";
 
 const keepFocus = (e: SyntheticEvent) => e.preventDefault();
@@ -12,7 +11,7 @@ const keepFocus = (e: SyntheticEvent) => e.preventDefault();
  * The callout types to pick after `> [!`: follows the caret, and answers the list to show (where the link list shows)
  * and the keys the textarea hands it first. The same types as Callout ▾, found by name or alias, the recently used first.
  */
-export function useCalloutCompletion(textarea: RefObject<SourceArea | null>, onChange: (value: string) => void) {
+export function useCalloutCompletion(textarea: RefObject<SourceArea | null>) {
   const { t } = useTranslation();
   const [at, setAt] = useState<CalloutQuery | null>(null);
   const [active, setActive] = useState(0);
@@ -34,7 +33,7 @@ export function useCalloutCompletion(textarea: RefObject<SourceArea | null>, onC
   const pick = (option: CalloutOption) => {
     const area = textarea.current;
     if (!area || !at) return;
-    apply(area, completeCallout(area.value, area.selectionStart, at, option.type), onChange);
+    area.edit(completeCallout(area.value, area.selectionStart, at, option.type));
     rememberCallout(option.type);
     setAt(null);
   };

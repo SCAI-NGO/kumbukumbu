@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Puts Pyodide and the packages of the Python preview into dist/assets/pyodide-<version>/, served from the app's own
+// Puts Pyodide and the packages of Python blocks and import filters into dist/assets/pyodide-<version>/, served from the app's own
 // origin (no CDN at run time, the CSP as it is): `node scripts/pyodide.mjs`, after `vite build`. The core files come
 // from the npm package, whose integrity the pnpm lockfile pins; each wheel is fetched (or taken from .pyodide-cache/)
 // and checked against the SHA-256 in that package's pyodide-lock.json. A mismatch or a missing package fails the build.
@@ -9,9 +9,10 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const roots = ["numpy", "pandas", "matplotlib"];
-// The server's import filters (import filters spec §7): no plotting, scipy for signal work. `node scripts/pyodide.mjs --server <folder>`.
-const serverRoots = ["numpy", "pandas", "scipy"];
+export const roots = ["numpy", "pandas", "matplotlib"];
+// Loaded only when a block imports them (Python session tools spec §2, ADR 0108): their wheels the roots don't bring
+// are listed with the package's name. The server's import filters read the same folder (the Dockerfile links it).
+const lazyRoots = ["scipy"];
 const coreFiles = ["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json"];
 
 /** The names of the packages and everything they depend on, as the lock spells them (lower case). */
@@ -40,18 +41,33 @@ const safeName = /^[\w+-][\w.+-]*$/;
  * Pyodide's files for the preview with their SHA-256, as `files.json` and the app (vite.config.ts, `__PYODIDE_FILES__`)
  * list them: the core files hashed from the npm package, the wheels by the lock's digests. The page checks each file
  * against this list before handing it to the Worker, since any page of the origin can write the cache it is kept in.
+ * A wheel only a lazy package brings carries that package's name (`package`): the page hands it over on import.
  */
-export function listing(source, lock, packages = roots) {
+export function listing(source, lock, packages = roots, lazy = lazyRoots) {
   const core = coreFiles.map((name) => ({ name, sha256: createHash("sha256").update(readFileSync(join(source, name))).digest("hex") }));
-  const wheels = closure(lock, packages)
-    .sort()
-    .map((name) => {
-      const { file_name: file, sha256 } = lock.packages[name];
-      if (!safeName.test(file) || !file.endsWith(".whl")) throw new Error(`unexpected file name ${file} for ${name}`);
-      if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Error(`unexpected checksum for ${file}`);
-      return { name: file, sha256 };
-    });
-  return [...core, ...wheels];
+  const wheel = (name, extra) => {
+    const { file_name: file, sha256 } = lock.packages[name];
+    if (!safeName.test(file) || !file.endsWith(".whl")) throw new Error(`unexpected file name ${file} for ${name}`);
+    if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Error(`unexpected checksum for ${file}`);
+    return { name: file, sha256, ...extra };
+  };
+  const base = closure(lock, packages);
+  const wheels = base.sort().map((name) => wheel(name));
+  const lazyWheels = lazy.flatMap((root) =>
+    closure(lock, [root])
+      .filter((name) => !base.includes(name))
+      .sort()
+      .map((name) => wheel(name, { package: root })),
+  );
+  return [...core, ...wheels, ...lazyWheels];
+}
+
+/**
+ * What a kept output was made with (ADR 0105), as name and version: Python and Pyodide, then the packages the browser
+ * loads, by the lock. Known at build time, so the Worker, which runs a note's code, is never asked.
+ */
+export function stack(lock, version, packages = roots) {
+  return [["Python", lock.info.python], ["Pyodide", version], ...packages.map((name) => [name, lock.packages[name].version])];
 }
 
 /** The npm package's folder, its version and its lock. */
@@ -65,15 +81,15 @@ export function pyodidePackage(web) {
   };
 }
 
-async function build(server) {
+async function build(into) {
   const web = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const { source, version, lock } = pyodidePackage(web);
-  const target = server ? resolve(server) : join(web, "dist/assets", `pyodide-${version}`);
+  const target = into ? resolve(into) : join(web, "dist/assets", `pyodide-${version}`);
   const cache = join(web, ".pyodide-cache", version);
   mkdirSync(target, { recursive: true });
   mkdirSync(cache, { recursive: true });
 
-  const files = listing(source, lock, server ? serverRoots : roots);
+  const files = listing(source, lock);
   for (const file of coreFiles) writeFileSync(join(target, file), readFileSync(join(source, file)));
 
   for (const { name: file, sha256 } of files.filter((f) => f.name.endsWith(".whl"))) {
@@ -104,8 +120,9 @@ async function build(server) {
   console.log(`pyodide ${version}: ${files.length} files in ${target}`);
 }
 
+// `--into <folder>`: the same files elsewhere, as CI's import filter tests read them.
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const server = process.argv[2] === "--server" ? process.argv[3] : undefined;
-  if (process.argv[2] === "--server" && !server) throw new Error("--server needs a folder");
-  await build(server);
+  const into = process.argv[2] === "--into" ? process.argv[3] : undefined;
+  if (process.argv[2] === "--into" && !into) throw new Error("--into needs a folder");
+  await build(into);
 }

@@ -2,7 +2,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { RunEnd } from "./PythonBar";
-import { registerBlock, runAll, useRunAll } from "./runAll";
+import { markStale, registerBlock, runAll, runOutOfDate, useRunAll } from "./runAll";
 
 describe("runAll", () => {
   it("runs the blocks in their order, each after the one before has ended", async () => {
@@ -31,12 +31,12 @@ describe("runAll", () => {
 
   it("says how many blocks can run and whether it goes, and runs once at a time", async () => {
     const { result } = renderHook(() => useRunAll("/V/a.md"));
-    expect(result.current).toEqual({ blocks: 0, going: false });
+    expect(result.current).toEqual({ blocks: 0, stale: 0, going: false });
     let finish = () => {};
     let runs = 0;
     let off = () => {};
     act(() => void (off = registerBlock("/V/a.md", 1, () => (runs++, new Promise<RunEnd>((r) => (finish = () => r("done")))))));
-    expect(result.current).toEqual({ blocks: 1, going: false });
+    expect(result.current).toEqual({ blocks: 1, stale: 0, going: false });
     let first!: Promise<void>;
     act(() => void (first = runAll("/V/a.md")));
     expect(result.current.going).toBe(true);
@@ -63,5 +63,32 @@ describe("runAll", () => {
     expect(result.current.blocks).toBe(1);
     act(second);
     expect(result.current.blocks).toBe(0);
+  });
+});
+
+describe("out-of-date blocks (kept output and runs spec §3)", () => {
+  it("runs only the blocks whose kept output is out of date, in order", async () => {
+    const ran: number[] = [];
+    const off = [1, 2, 3].map((n) => registerBlock("/V/s.md", n, async () => (ran.push(n), "done")));
+    const stale = [markStale("/V/s.md", 3), markStale("/V/s.md", 2)];
+    const { result } = renderHook(() => useRunAll("/V/s.md"));
+    expect(result.current.stale).toBe(2);
+    await act(() => runOutOfDate("/V/s.md"));
+    expect(ran).toEqual([2, 3]);
+    act(() => stale[0]!());
+    expect(result.current.stale).toBe(1);
+    stale[1]!();
+    off.forEach((f) => f());
+  });
+
+  it("counts a stale block only while it can run", () => {
+    const stale = markStale("/V/t.md", 1);
+    const { result } = renderHook(() => useRunAll("/V/t.md"));
+    expect(result.current.stale).toBe(0);
+    let off = () => {};
+    act(() => void (off = registerBlock("/V/t.md", 1, async () => "done")));
+    expect(result.current.stale).toBe(1);
+    act(() => off());
+    stale();
   });
 });

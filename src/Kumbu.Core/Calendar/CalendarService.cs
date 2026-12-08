@@ -231,15 +231,23 @@ public sealed class CalendarService(INoteStore store, NoteWriter writer, BoardSe
     }
 
     /// <summary>The day note of today in the caller's zone, anywhere in the vault (several: the last changed), else a new one in
-    /// <c>Calendar/</c> that starts with its date (spec §7.5).</summary>
-    public async Task<ShellResult> TodayAsync(string vault, CancellationToken ct)
+    /// <c>Calendar/</c> that starts with its date (spec §7.5), or is <paramref name="content"/>: the web app's fill of the vault's
+    /// daily template (ADR 0123), which the server can't fill itself.</summary>
+    public async Task<ShellResult> TodayAsync(string vault, CancellationToken ct) => await TodayAsync(vault, null, ct);
+
+    /// <inheritdoc cref="TodayAsync(string, CancellationToken)"/>
+    public async Task<ShellResult> TodayAsync(string vault, string? content, CancellationToken ct)
     {
         var today = await TodayAsync(ct);
-        return await DayOrWeekNoteAsync(vault, today.ToString("yyyy-MM-dd", Invariant) + ".md", $"# {today.ToString("dddd, d MMMM yyyy", Invariant)}\n\n", "today's day note", ct);
+        return await DayOrWeekNoteAsync(vault, today.ToString("yyyy-MM-dd", Invariant) + ".md",
+            content ?? $"# {today.ToString("dddd, d MMMM yyyy", Invariant)}\n\n", "today's day note", ct);
     }
 
-    /// <summary>The week note of this week, as <see cref="TodayAsync(string, CancellationToken)"/> finds or makes the day note.</summary>
-    public async Task<ShellResult> ThisWeekAsync(string vault, CancellationToken ct)
+    /// <summary>The week note of this week, as <see cref="TodayAsync(string, string?, CancellationToken)"/> finds or makes the day note.</summary>
+    public async Task<ShellResult> ThisWeekAsync(string vault, CancellationToken ct) => await ThisWeekAsync(vault, null, ct);
+
+    /// <inheritdoc cref="ThisWeekAsync(string, CancellationToken)"/>
+    public async Task<ShellResult> ThisWeekAsync(string vault, string? content, CancellationToken ct)
     {
         var today = (await TodayAsync(ct)).ToDateTime(TimeOnly.MinValue);
         var week = CalendarTime.Week(ISOWeek.GetYear(today), ISOWeek.GetWeekOfYear(today));
@@ -247,7 +255,7 @@ public sealed class CalendarService(INoteStore store, NoteWriter writer, BoardSe
         var range = first.Year != last.Year ? $"{first.ToString("d MMMM yyyy", Invariant)} – {last.ToString("d MMMM yyyy", Invariant)}"
             : first.Month != last.Month ? $"{first.ToString("d MMMM", Invariant)} – {last.ToString("d MMMM yyyy", Invariant)}"
             : $"{first.Day}–{last.ToString("d MMMM yyyy", Invariant)}";
-        return await DayOrWeekNoteAsync(vault, week.Write() + ".md", $"# Week {week.IsoWeek}, {range}\n\n", "this week's week note", ct);
+        return await DayOrWeekNoteAsync(vault, week.Write() + ".md", content ?? $"# Week {week.IsoWeek}, {range}\n\n", "this week's week note", ct);
     }
 
     /// <summary>A new entry <c>/&lt;vault&gt;/Calendar/&lt;title&gt;.md</c> on <paramref name="day"/> (at <paramref name="time"/>, until <paramref name="until"/>

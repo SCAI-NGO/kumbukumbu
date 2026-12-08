@@ -87,7 +87,7 @@ describe("new folders", () => {
     const fetch = api({ "PUT /api/files/Work/Drafts/Inbox/.vaultkeep": makes(() => root.folders[1], "/Work/Drafts/Inbox") });
     await openDrawer();
     const items = await menuOf("Drafts");
-    expect(items.indexOf("New folder…")).toBe(items.indexOf("New note here") + 1);
+    expect(items.indexOf("New folder…")).toBe(items.indexOf("New note from template…") + 1);
     await userEvent.click(screen.getByRole("menuitem", { name: "New folder…" }));
     const dialog = await createFolder("  Inbox ");
 
@@ -326,8 +326,8 @@ describe("folders of a vault shared with the user", () => {
   });
 
   it.each([
-    ["write", ["New note here", "New folder…", "Upload here…", "Copy", "Copy file path"]],
-    ["maintain", ["New note here", "New folder…", "Upload here…", "Copy", "Copy file path", "Rename or move…", "Move to trashempty"]],
+    ["write", ["New note here", "New note from template…", "New folder…", "Upload here…", "Copy", "Copy file path"]],
+    ["maintain", ["New note here", "New note from template…", "New folder…", "Upload here…", "Copy", "Copy file path", "Rename or move…", "Move to trashempty"]],
   ])("the board's folder moves or goes only from maintain (%s)", async (level, items) => {
     shared(level);
     root.folders.push(folder("/Work/Board"));
@@ -344,7 +344,7 @@ describe("folders of a vault shared with the user", () => {
     shared("write");
     root.folders.push(folder("/Work/Board"));
     await openDrawer();
-    expect(await menuOf("Board")).toEqual(["New note here", "New folder…", "Upload here…", "Take photo", "Copy", "Copy file path"]);
+    expect(await menuOf("Board")).toEqual(["New note here", "New note from template…", "New folder…", "Upload here…", "Take photo", "Copy", "Copy file path"]);
   });
 });
 
@@ -536,6 +536,17 @@ describe("the vault's views above the tree", () => {
     expect(folderRow("Drafts")).not.toHaveClass("text-accent-text");
     await userEvent.click(folderRow("Notes"));
     expect(within(drawer()).getAllByRole("button", { name: /^Calendar\d/ })[1]).not.toHaveClass("text-accent-text");
+  });
+
+  it("the app's own folders come first of the tree, Calendar, Board, then Templates, in any order chosen", async () => {
+    viewsApi();
+    root.folders.push(folder("/Work/Templates", [], [note("/Work/Templates/Meeting.md")]));
+    localStorage.setItem("kumbu.treeOrder.Work", "name-desc");
+    await openDrawer();
+    const before = (a: HTMLElement, b: HTMLElement) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(before(folderRow("Calendar"), folderRow("Board"))).toBe(true);
+    expect(before(folderRow("Board"), folderRow("Templates"))).toBe(true);
+    for (const name of ["A", "Drafts"]) expect(before(folderRow("Templates"), folderRow(name))).toBe(true);
   });
 
   it("a Board folder without a board is an ordinary one", async () => {

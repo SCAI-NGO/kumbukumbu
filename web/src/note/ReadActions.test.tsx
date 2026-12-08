@@ -45,6 +45,9 @@ describe("Read mode's copy and edit buttons", () => {
     const user = userEvent.setup();
     show({ content: note, noteLink: () => "[[Plan]]" });
     expect(screen.getByRole("heading", { name: "Sterne" })).toBeInTheDocument();
+    // The fold caret first, at the heading's left (W7), then its copy buttons.
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Fold section ‘Die Welt’" })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("button", { name: "Copy section ‘Die Welt’" })).toHaveFocus();
   });

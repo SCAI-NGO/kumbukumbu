@@ -9,7 +9,6 @@ import { useTranslation } from "react-i18next";
 import { sessionQuery } from "../api/publications";
 import { formatLocale } from "../i18n/i18n";
 import { useRunner } from "../queries/fakeRunner";
-import type { FromWorker } from "./protocol";
 import { MEMORY, sessionFor, type PythonSession, type RunMessage } from "./session";
 
 /**
@@ -75,6 +74,31 @@ export type BarControl = { run(): Promise<RunEnd> };
 
 const noSession = () => () => {};
 
+/** The note's Python session, held while the component is mounted (none without a path); starting it is a run's. */
+export function useNoteSession(notePath: string | null): PythonSession | null {
+  const runner = useRunner();
+  const runnerRef = useRef(runner);
+  runnerRef.current = runner;
+  const [session, setSession] = useState<PythonSession | null>(null);
+  useEffect(() => {
+    if (!notePath) return;
+    const held = sessionFor(notePath, (request) => runnerRef.current!(request));
+    setSession(held.session);
+    return () => {
+      setSession(null);
+      held.release();
+    };
+  }, [notePath]);
+  return session;
+}
+
+/** Whether the note's session has a Python now, and hears when that changes or a run ends (`version` counts those). */
+export function useSessionChanges(session: PythonSession | null): { alive: boolean; version: number } {
+  const [version, setVersion] = useState(0);
+  useEffect(() => session?.subscribe(() => setVersion((n) => n + 1)), [session]);
+  return { alive: session?.alive() ?? false, version };
+}
+
 /**
  * The polite live region's text. A sentence said again (a second "Finished in 0.8 s") is cleared first and set a
  * moment later, as a screen reader announces only a change.
@@ -114,25 +138,14 @@ export function PythonBar({
   notePath: string;
   frontmatter(): unknown;
   onRun(): void;
-  onMessage(m: FromWorker): void;
+  onMessage(m: Exclude<RunMessage, { kind: "started" | "package" }>): void;
   onPhase?(phase: Phase): void;
   /** A sentence of the block (Keep output's answer) for the bar's live region, which is the block's only one. */
   said?: string;
   control?: Ref<BarControl>;
 }) {
   const { t } = useTranslation();
-  const runner = useRunner();
-  const runnerRef = useRef(runner);
-  runnerRef.current = runner;
-  const [session, setSession] = useState<PythonSession | null>(null);
-  useEffect(() => {
-    const held = sessionFor(notePath, (request) => runnerRef.current!(request));
-    setSession(held.session);
-    return () => {
-      setSession(null);
-      held.release();
-    };
-  }, [notePath]);
+  const session = useNoteSession(notePath);
   // Restart is there while the note has a Python, whichever of its blocks started it.
   const alive = useSyncExternalStore(session ? session.subscribe : noSession, () => session?.alive() ?? false);
 
@@ -140,6 +153,8 @@ export function PythonBar({
   const [since, setSince] = useState(0);
   const [took, setTook] = useState<number | null>(null);
   const [line, setLine] = useState<string | null>(null);
+  // A lazy package (scipy) loading for the run's import, named in the bar until the run says anything more.
+  const [loadingPackage, setLoadingPackage] = useState<string | null>(null);
   const [live, announce] = useAnnouncer();
   const [, tick] = useState(0);
   const button = useRef<HTMLButtonElement>(null);
@@ -181,8 +196,19 @@ export function PythonBar({
     let failure: string | null = null;
     let unavailable: string | null = null;
     let ms: number | null = null;
+    let packageLoading = false;
     const ended = await session.run(code, frontmatter(), (m: RunMessage) => {
       if ("kind" in m) {
+        if (m.kind === "package") {
+          packageLoading = true;
+          setLoadingPackage(m.name);
+          announce(t("python.bar.loadingPackage", { name: m.name }));
+          return;
+        }
+        if (packageLoading) {
+          packageLoading = false;
+          setLoadingPackage(null);
+        }
         if (m.kind === "started") {
           if (!m.loading) return running();
           setPhase("loading");
@@ -197,6 +223,7 @@ export function PythonBar({
       onMessage(m);
     });
     setPhase("idle");
+    setLoadingPackage(null);
     if (ended === "stopped") {
       setLine(t("python.bar.stopped"));
       announce(t("python.bar.stoppedShort"));
@@ -238,7 +265,9 @@ export function PythonBar({
         <span className="flex-1" />
         <span className="inline-flex items-center gap-1.5 px-1 text-[0.8125rem] text-muted tabular-nums">
           {busy && <LoaderCircle size={14} aria-hidden className="animate-spin text-accent" />}
-          {phase === "waiting"
+          {phase === "running" && loadingPackage
+            ? t("python.bar.loadingPackageOnce", { name: loadingPackage })
+            : phase === "waiting"
             ? t("python.bar.waitingBefore")
             : phase === "loading"
               ? t("python.bar.loadingOnce")

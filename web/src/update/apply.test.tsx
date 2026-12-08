@@ -190,7 +190,7 @@ describe("applying an update", () => {
     expect(await screen.findByRole("status", { name: "Updated" })).toHaveTextContent("Updated to 0.2.0");
     const source = await screen.findByLabelText("Markdown source");
     expect(useEditor.getState().mode).toBe("write");
-    expect(source.scrollTop).toBe(240);
+    expect(source.closest(".cm-scroller")!.scrollTop).toBe(240);
     expect(sessionStorage.getItem("kumbu.update.reloadedFor")).toBeNull();
     expect(sessionStorage.getItem("kumbu.update.restore")).toBeNull();
   });
@@ -201,13 +201,13 @@ describe("applying an update", () => {
     sessionStorage.setItem("kumbu.update.restore", JSON.stringify({ mode: "write", scrollTop: 240 }));
     serverAt(NEWER);
     renderApp("/notes/Work/plan.md");
-    expect((await screen.findByLabelText("Markdown source")).scrollTop).toBe(240);
+    expect((await screen.findByLabelText("Markdown source")).closest(".cm-scroller")!.scrollTop).toBe(240);
 
     await act(() => useEditor.getState().endWrite());
     await screen.findByRole("article");
     act(() => useEditor.getState().setMode("write"));
 
-    expect((await screen.findByLabelText("Markdown source")).scrollTop).toBe(0);
+    expect((await screen.findByLabelText("Markdown source")).closest(".cm-scroller")!.scrollTop).toBe(0);
   });
 
   it("lets the notice go after 4 seconds", async () => {

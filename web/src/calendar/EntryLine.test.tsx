@@ -7,6 +7,7 @@ import { useSession } from "../state/session";
 import { json, renderApp } from "../test/app";
 import { bodiesOf, entryView, noteEntry, noteWithEntry, openTask, writtenView } from "../test/calendar";
 import type { NoteEntryView } from "./api";
+import { source as sourceOf, typeInto } from "../test/source";
 
 afterEach(() => {
   cleanup();
@@ -218,8 +219,8 @@ describe("the note's header line", () => {
     renderApp(`/notes${CERT}`);
     await line();
     await userEvent.click(screen.getByRole("button", { name: "Write" }));
-    const editor = await screen.findByRole("textbox", { name: "Markdown source" });
-    await userEvent.type(editor, "Ordered.");
+    const editor = sourceOf(await screen.findByRole("textbox", { name: "Markdown source" }));
+    await typeInto(userEvent, "Ordered.", {}, editor);
     await userEvent.click(within(await line()).getByRole("checkbox", { name: "To do" }));
 
     await screen.findByRole("status", { name: "Closed" });
@@ -229,9 +230,9 @@ describe("the note's header line", () => {
     expect(await bodiesOf(fetch, "POST", "/api/vaults/Work/calendar/close")).toEqual([{ path: CERT }]);
 
     await userEvent.click(screen.getByRole("button", { name: "Write" }));
-    const again = await screen.findByRole("textbox", { name: "Markdown source" });
-    expect(again).toHaveValue("---\ntask: closed\n---\n# Note\nOrdered.");
-    await userEvent.type(again, " More.");
+    const again = sourceOf(await screen.findByRole("textbox", { name: "Markdown source" }));
+    expect(again.value).toBe("---\ntask: closed\n---\n# Note\nOrdered.");
+    await typeInto(userEvent, " More.", {}, again);
     await waitFor(() => expect(puts).toHaveLength(2), { timeout: 3000 });
     expect(puts[1].version).toBe("v3");
     expect(screen.queryByRole("alert", { name: "Changed elsewhere" })).not.toBeInTheDocument();

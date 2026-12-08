@@ -68,10 +68,12 @@ internal sealed record SkippedUpdate(string Path, string Hash);
 /// <param name="Auto">The copy follows its notes (ADR 0101): updated by the server a while after they are written; null: off.</param>
 /// <param name="Origin">The origin the owner's session had when she turned <paramref name="Auto"/> on: what an automatic
 /// update makes the copy's links with when <c>Kumbu:PublicUrl</c> isn't set.</param>
+/// <param name="ExpiresAt">When the link stops opening the copy (ADR 0128); null: never.</param>
+/// <param name="Locked">The link asks for a reader password (ADR 0128), kept in its reader slot; null: it doesn't.</param>
 internal sealed record PublicationEntry(
     string Id, string Note, string Code, byte[] Key, DateTime SnapshotAt, string NoteVersion, IReadOnlyList<PublishedFile> Files, string By, WriterRefPayload ByRef,
     string? Kind = null, int? Depth = null, IReadOnlyList<string>? Without = null, IReadOnlyList<BundleMember>? Members = null,
-    bool? Auto = null, string? Origin = null)
+    bool? Auto = null, string? Origin = null, DateTime? ExpiresAt = null, bool? Locked = null)
 {
     public override string ToString() => $"PublicationEntry {{ Id = {Id}, Note = {Note}, SnapshotAt = {SnapshotAt:O}, Files = {Files.Count}, Kind = {Kind} }}";
 }
@@ -135,10 +137,17 @@ internal sealed record PublishedSkillCopy(string Name, string Description, strin
 internal sealed record PublishedSkillFile(int Index, string Path, string MediaType, long Size);
 
 /// <summary>The reader slot, sealed under the reader key: the publication key, and the owner, whose account the
-/// reader endpoint checks before it opens the copy (decision 7).</summary>
-internal sealed record ReaderSlot(byte[] Key, string Owner)
+/// reader endpoint checks before it opens the copy (decision 7); and the reader password's lock, if the link has one
+/// (ADR 0128).</summary>
+internal sealed record ReaderSlot(byte[] Key, string Owner, ReaderLock? Lock = null)
 {
-    public override string ToString() => $"ReaderSlot {{ Owner = {Owner} }}";
+    public override string ToString() => $"ReaderSlot {{ Owner = {Owner}, Locked = {Lock is not null} }}";
+}
+
+/// <summary>A reader password as the slot keeps it: its Argon2id salt and output (<see cref="ReaderPasswords"/>).</summary>
+internal sealed record ReaderLock(byte[] Salt, byte[] Hash)
+{
+    public override string ToString() => "ReaderLock";
 }
 
 internal sealed class PublishingConflictException() : Exception("The vault's publications changed meanwhile; try again.");

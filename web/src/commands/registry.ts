@@ -21,11 +21,13 @@ import {
   EyeOff,
   File,
   FilePlus,
+  LayoutTemplate,
   Flag,
   FolderInput,
   FolderPlus,
   Globe,
   History,
+  House,
   Images,
   Link,
   Link2,
@@ -36,12 +38,15 @@ import {
   Pencil,
   Presentation,
   Printer,
+  FileDown,
+  RefreshCw,
   Search,
   Share2,
   SmilePlus,
   Sparkles,
   SquareKanban,
   Star,
+  TableProperties,
   TextSearch,
   Trash,
   Trash2,
@@ -49,6 +54,7 @@ import {
   Upload,
   UserRound,
   Users,
+  Variable,
   Waypoints,
   type LucideIcon,
 } from "lucide-react";
@@ -76,6 +82,7 @@ type Command = {
  */
 export const commands = {
   "folder.new-note": { icon: FilePlus, group: "create" },
+  "folder.new-from-template": { icon: LayoutTemplate, group: "create" },
   "folder.new-folder": { icon: FolderPlus, group: "create" },
   "folder.upload": { icon: Upload, group: "create" },
   "folder.photo": { icon: Camera, group: "create" },
@@ -89,9 +96,18 @@ export const commands = {
   "note.blame": { icon: Users, group: "open" },
   // Every python block of the note in Read mode, in order (Python read mode spec §4).
   "note.run-python": { icon: FastForward, group: "open" },
+  // The blocks whose kept output is out of date (kept output and runs spec §3).
+  "note.run-python-stale": { icon: RefreshCw, group: "open" },
+  // Opens or closes the note's Python variables panel (Python session tools spec §4).
+  "note.python-variables": { icon: Variable, group: "open" },
   "note.present": { icon: Presentation, group: "open", key: { shortcut: "present", in: "note" } },
   // The browser's print dialog, which saves as PDF too (ADR 0094); no key of its own: Mod+P is the palette's.
   "note.print": { icon: Printer, group: "open" },
+  // The properties box in Read mode, for every note on this device (W15).
+  "note.hide-properties": { icon: TableProperties, group: "open" },
+  "note.show-properties": { icon: TableProperties, group: "open" },
+  // The note as a Jupyter notebook, kept outputs included, made in the page (ADR 0114).
+  "note.export-ipynb": { icon: FileDown, group: "open" },
   "note.copy-wiki-link": { icon: Brackets, group: "copy" },
   "note.copy-markdown-link": { icon: Link, group: "copy" },
   "file.copy": { icon: Copy, group: "copy" },
@@ -102,6 +118,7 @@ export const commands = {
   "note.favourite": { icon: Star, group: "organise" },
   "note.unfavourite": { icon: Star, group: "organise" },
   "note.flag": { icon: Flag, group: "organise" },
+  "note.home": { icon: House, group: "organise" },
   "note.date": { icon: CalendarPlus, group: "organise" },
   "note.edit-date": { icon: CalendarClock, group: "organise" },
   "note.make-todo": { icon: ListTodo, group: "organise" },

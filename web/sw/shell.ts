@@ -40,20 +40,22 @@ export function contentType(path: string): string {
 }
 
 /** What the worker does with a request: answer it from the cache, try the network for a page first, or stay out. */
-export type Route = "asset" | "pyodide" | "page" | null;
+export type Route = "asset" | "pyodide" | "page" | "capture" | null;
 
 // Paths the server answers itself, never with the app's page: a navigation there (an attachment opened in a tab of
 // its own, an MCP client's sign-in, the reader page) goes to the server untouched.
 const serverPaths = /^\/(api|mcp|oauth|\.well-known|dav|healthz|s|k|sw\.js)(\/|\.|\?|$)/;
 
 /**
- * Only GETs of this origin. A kept file comes from the cache; a page of the app (a navigation to any other path,
+ * Only GETs of this origin, and a share's POST to /capture. A kept file comes from the cache; a page of the app (a navigation to any other path,
  * which the server answers with index.html) from the network first. Everything else, the API above all, the worker
  * never touches, so its answers stay `no-store` and nothing of a note is kept by it.
  */
 export function route(request: { url: string; mode: RequestMode; method: string }, origin: string, shell: ReadonlySet<string>): Route {
-  if (request.method !== "GET") return null;
   const url = new URL(request.url);
+  // What another app shares (the manifest's share target, ADR 0124): kept for the app's /capture page.
+  if (request.method === "POST") return url.origin === origin && url.pathname === "/capture" ? "capture" : null;
+  if (request.method !== "GET") return null;
   if (url.origin !== origin || serverPaths.test(url.pathname)) return null;
   if (request.mode === "navigate") return "page";
   if (pyodideVersion(url.pathname) !== undefined) return "pyodide";

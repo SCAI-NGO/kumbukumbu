@@ -3,6 +3,7 @@
 import { lazy, Suspense, useCallback, useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Copy, Pencil, X } from "lucide-react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { deviceOf } from "../api/activity";
@@ -44,7 +45,10 @@ import AddPropertyDialog, { type AddRefusal, type AddSaid } from "./AddPropertyD
 import { addProperty, findPropertyBlocks, frontmatterUnreadable, moveToProperties, type PropertyBlock } from "./frontmatterText";
 import { parseProperties, splitFrontmatter } from "./properties";
 import PropertyHint, { type MoveSaid } from "./PropertyHint";
-import { useStoredOpen } from "./propertiesOpen";
+import { usePropertiesHidden, useStoredOpen } from "./propertiesOpen";
+import { ExcalidrawCard, isExcalidraw } from "./otherTools";
+import { WordCountLine } from "./WordCount";
+import { unfoldAround } from "./sectionFolds";
 import PropertyTypeMenu from "../queries/edit/PropertyTypeMenu";
 import { BaseYamlError, editBaseBlock, editFrontmatter, removeIn, setIn } from "../queries/edit/baseYaml";
 import { withViewChart } from "../queries/resultChart";
@@ -249,6 +253,7 @@ export default function NoteView({
   // The live preview writes nothing of the note: its text is the editor's beside it, whose next save a write from here
   // would conflict with. Known before the editor's text comes in.
   const preview = useEditor((s) => previewSide(s) === side);
+  const propertiesHidden = usePropertiesHidden();
   const content = live?.text ?? note.data?.content ?? "";
   const parts = useMemo(() => splitFrontmatter(content), [content]);
   const props = useMemo(() => (parts.frontmatter === null ? null : parseProperties(parts.frontmatter)), [parts.frontmatter]);
@@ -641,6 +646,8 @@ export default function NoteView({
   }, [mode, note.data]);
 
   const jump = (line: number) => {
+    // A heading inside a folded section comes into view with its sections opened (W7).
+    flushSync(() => unfoldAround(path, parts.body, line));
     useEditor.getState().setNoteTool(null);
     [...(article.current?.querySelectorAll<HTMLElement>(headingLines) ?? [])].find((h) => Number(h.dataset.line) === line)?.scrollIntoView({ block: "start" });
   };
@@ -968,8 +975,10 @@ export default function NoteView({
                 vault={vaultOf(path)}
                 onFix={mayWrite && !preview ? fixValue : undefined}
                 hide={isQuery ? QUERY_KEYS : undefined}
+                hidden={propertiesHidden && mode === "read" && !preview}
               />
             )}
+            {isExcalidraw(path) && <ExcalidrawCard />}
             {/* Its base blocks and embedded queries, one form driving them (queries spec 5.2, 5.3); the left pane's
                 arguments are the address's. */}
             <RenderBoundary
@@ -1015,6 +1024,7 @@ export default function NoteView({
               </ReadActionsContext.Provider>
             </NoteQuery>
             </RenderBoundary>
+            <WordCountLine body={parts.body} frontmatter={parts.frontmatter} />
           </article>
         )}
         {note.data && !panel && (
@@ -1082,6 +1092,7 @@ export function Properties({
   vault = "",
   onFix,
   hide,
+  hidden = false,
 }: {
   yaml: string;
   changed: string | null;
@@ -1096,6 +1107,8 @@ export function Properties({
   onFix?: (key: string, value: string | number | boolean) => Promise<string | null>;
   /** Keys left out of the box: a query note's `type` and `params`, which its indicator shows (queries spec G1). */
   hide?: ReadonlySet<string>;
+  /** Read mode hides the box on this device (W15); a change by someone else still shows it, tinted. */
+  hidden?: boolean;
 }) {
   const { t } = useTranslation();
   const yaml = useMemo(() => without(written, hide), [written, hide]);
@@ -1111,6 +1124,7 @@ export function Properties({
   const nameButtons = useRef(new Map<string, HTMLButtonElement>());
   const typed = (key: string): VaultProperty | undefined => (isBuiltIn(key) ? undefined : byName.get(foldCase(key)));
   const tint = changed ? { "data-changed": true, "data-writer": changed } : {};
+  if (hidden && changed === null) return null;
   if (!props) {
     return (
       <pre

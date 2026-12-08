@@ -37,6 +37,7 @@ import { firstIndex, nextIndex, similarNotes, waitSimilarReady } from "../suppor
 import { reservePassword } from "../support/session";
 import { shareWithBob, unshare } from "../support/share";
 import { expect, shot, shotsDir070, test as base } from "../support/test";
+import { fillSource } from "../support/source";
 
 /** A vault of Alice's for this test alone, with the meaning fixtures; deleted after it (its password check counted). */
 const test = base.extend<{ vault: string }>({
@@ -267,7 +268,7 @@ test("similar #7: in Write mode Add link saves the text and leaves Write first @
   const source = page.getByRole("textbox", { name: "Markdown source", exact: true });
   await expect(source).toBeVisible();
   const edited = `${before.trimEnd()}\n\nA safety stop at five metres ends every dive.\n`;
-  await source.fill(edited);
+  await fillSource(source, edited);
   await page.getByRole("button", { name: "Add link to Dive tables", exact: true }).click();
 
   await expect(page.getByRole("button", { name: "Done" }), "Write mode left").toHaveCount(0);

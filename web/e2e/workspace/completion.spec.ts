@@ -4,6 +4,7 @@
 import type { Page } from "@playwright/test";
 import type { Api } from "../support/api";
 import { expect, test } from "../support/test";
+import { expectSource } from "../support/source";
 
 const noteUrl = (path: string) => `/notes/${path.replace(/^\//, "").split("/").map(encodeURIComponent).join("/")}`;
 const at = (path: string) => new RegExp(`${noteUrl(path).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
@@ -57,7 +58,7 @@ test("workspace completion #1: [[Note# lists that note's headings, and the link 
   await page.keyboard.type("ri");
   await expect(list(page, "Headings to link").getByRole("option")).toHaveText([/^Risks/]);
   await page.keyboard.press("Enter");
-  await expect(source).toHaveValue(`# Tasks\n\nSee [[${plan}#Risks]]`);
+  await expectSource(source, `# Tasks\n\nSee [[${plan}#Risks]]`);
 
   await done(page);
   await page.locator("article").getByRole("link", { name: `${plan} › Risks` }).click();
@@ -74,7 +75,7 @@ test("workspace completion #2: [[Note#^ lists the block ids that note has, and i
   const option = list(page, "Blocks to link").getByRole("option");
   await expect(option).toHaveText(["Why we do it.^why"]);
   await option.click();
-  await expect(source).toHaveValue(`# Tasks\n\n![[${plan}#^why]]`);
+  await expectSource(source, `# Tasks\n\n![[${plan}#^why]]`);
   await expect(source).toBeFocused();
 
   // The embed shows the block of the other note.
@@ -92,13 +93,13 @@ test("workspace completion #3: after ]( the notes are listed, and the Markdown l
   await expect(list(page, "Notes to link").getByRole("option")).toHaveText([new RegExp(`^${plan}`)]);
   await page.keyboard.press("Enter");
   const destination = `/${folder}/${plan.replaceAll(" ", "%20")}.md`;
-  await expect(source).toHaveValue(`# Tasks\n\nRead [the plan](${destination})`);
+  await expectSource(source, `# Tasks\n\nRead [the plan](${destination})`);
 
   // A heading of it after `#`, encoded.
   await page.keyboard.type(` and [its risks](${destination}#ri`);
   await expect(list(page, "Headings to link").getByRole("option")).toHaveText([/^Risks/]);
   await page.keyboard.press("Tab");
-  await expect(source).toHaveValue(`# Tasks\n\nRead [the plan](${destination}) and [its risks](${destination}#Risks)`);
+  await expectSource(source, `# Tasks\n\nRead [the plan](${destination}) and [its risks](${destination}#Risks)`);
 
   await done(page);
   await page.locator("article").getByRole("link", { name: "the plan" }).click();

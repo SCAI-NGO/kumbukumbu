@@ -75,6 +75,7 @@ import type { Api } from "../support/api";
 import { secrets } from "../support/env";
 import { reservePassword } from "../support/session";
 import { expect, onPhone, shot, test } from "../support/test";
+import { expectSource, sourceText } from "../support/source";
 
 const encoded = (path: string) => path.replace(/^\//, "").split("/").map(encodeURIComponent).join("/");
 const noteUrl = (path: string) => `/notes/${encoded(path)}`;
@@ -208,11 +209,11 @@ test("workspace gaps #3: [[# lists the open note's own headings from the unsaved
   await page.keyboard.type("fr");
   await expect(headings).toHaveText([/^Fresh heading/]);
   await page.keyboard.press("Enter");
-  await expect(area).toHaveValue(`${before}\n## Fresh heading\n\nBack to [[#Fresh heading]]`);
+  await expectSource(area, `${before}\n## Fresh heading\n\nBack to [[#Fresh heading]]`);
 
   // A note no path ends with: no headings to list, and no list.
   await page.keyboard.type(` and [[Nobody ${folder}#r`);
-  await expect(area).toHaveValue(new RegExp(`\\[\\[Nobody ${folder}#r$`));
+  await expectSource(area, new RegExp(`\\[\\[Nobody ${folder}#r$`));
   await expect(page.getByRole("listbox", { name: /to link$/ })).toHaveCount(0);
   await expect(page.getByText("Loading…")).toHaveCount(0);
 });
@@ -236,7 +237,7 @@ test("workspace gaps #4: Write moving to the other pane saves what was typed fir
   await clickOn(page, "left", "quick");
   await expect(source(pane(page, "right"))).toHaveCount(0);
   expect((await aliceApi.getNote(n.betaPath)).content).toBe(`${betaText(n.alpha)}Typed on the right.\n`);
-  await expect(source(pane(page, "left"))).toHaveValue(alphaNow);
+  await expectSource(source(pane(page, "left")), alphaNow);
 });
 
 test("workspace gaps #5: the left pane's ✕ while the right one writes saves the right one's text, and it takes the left's place @workspace", async ({ page, aliceApi, folder }) => {
@@ -271,7 +272,7 @@ test("workspace gaps #6: Split view from the palette; Ctrl+Alt+→ focuses the r
   await expect(pane(page, "right").getByRole("heading", { name: "Beta" })).toBeVisible();
   await expect(page).toHaveURL(splitUrl(n.alphaPath, n.betaPath));
   // The left keeps its Write mode and its note.
-  await expect(source(pane(page, "left"))).toHaveValue(alphaText(n.beta));
+  await expectSource(source(pane(page, "left")), alphaText(n.beta));
 
   // The focused pane's note is the tree's current one; the other's is marked more quietly, and said to be there.
   await expect(treeRow(page, n.beta)).toHaveAttribute("aria-current", "page");
@@ -320,7 +321,7 @@ test("workspace gaps #8: a task box in the live preview ticks nothing: the note 
   await expect(box).toBeDisabled();
   await box.click({ force: true });
   await expect(box).not.toBeChecked();
-  await expect(source(pane(page, "left"))).toHaveValue(alphaText(n.beta));
+  await expectSource(source(pane(page, "left")), alphaText(n.beta));
   await expect(glasses(pane(page, "right"))).toBeVisible();
   expect((await aliceApi.getNote(n.alphaPath)).content).toBe(alphaText(n.beta));
 });
@@ -366,8 +367,8 @@ test("workspace gaps #10: Insert template from the palette keeps unknown placeho
   const after = now();
 
   const body = (time: string) => `## ${n.alpha} at ${time}\n\n{{weather}} and <% tp.file.title %> stay.\n`;
-  await expect(area).toHaveValue(new RegExp(`^${noteText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}## `));
-  const value = await area.inputValue();
+  await expectSource(area, new RegExp(`^${noteText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}## `));
+  const value = await sourceText(area);
   expect([`${noteText}${body(before)}`, `${noteText}${body(after)}`], "the body only, its unknown placeholders as written").toContain(value);
   await expect(page.getByRole("status", { name: "Template" })).toHaveText("The template's properties weren't added: this note's properties can't be read.");
   expect((await aliceApi.getNote(n.templatePath)).content, "the template unchanged").toBe(templateText);

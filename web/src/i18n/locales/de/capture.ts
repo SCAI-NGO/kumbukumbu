@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Messages } from "../../types";
+import type en from "../en/capture";
+
+export default {
+  title: "Mit Kumbu² geteilt",
+  goesTo: "Geteiltes landet in",
+  save: "In {{vault}} speichern",
+  retry: "Erneut versuchen",
+  discard: "Verwerfen",
+  saved: "Gespeichert in {{vault}} › {{name}}",
+  open: "Öffnen",
+  nothing: "Nichts wartet aufs Speichern. Teile Text, einen Link oder eine Datei aus einer anderen App mit Kumbu²: auf Android und in Chrome oder Edge am Computer, sobald Kumbu² als App installiert ist.",
+  noVault: "Es gibt keinen Vault, in den du schreiben darfst, um das zu speichern.",
+} satisfies Messages<typeof en>;

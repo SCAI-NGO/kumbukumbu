@@ -5,12 +5,14 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeApi, json } from "../test/app";
+import { resetFolds } from "./sectionFolds";
 import SidePanel from "./SidePanel";
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   localStorage.clear();
+  resetFolds();
 });
 
 const PLAN = "/Work/projects/plan.md";
@@ -202,5 +204,17 @@ describe("the side panel's width", () => {
     await userEvent.dblClick(handle());
     expect(handle()).toHaveAttribute("aria-valuenow", "300");
     expect(localStorage.getItem(storageKey)).toBeNull();
+  });
+
+  it("marks a folded section in the outline, and opens it for a jump to a heading inside (W7)", async () => {
+    const nested = ["# Plan", "", "## Goals", "", "### Detail", "", "x"].join("\n");
+    localStorage.setItem(`kumbu.query.fold:${PLAN}`, JSON.stringify(["2:Goals"]));
+    const onJump = show({ text: nested });
+    await outlineTab();
+    expect(screen.getByRole("button", { name: "Goals (folded)" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Detail" }));
+    expect(onJump).toHaveBeenCalledWith(5);
+    expect(screen.getByRole("button", { name: "Goals" })).toBeInTheDocument();
+    expect(localStorage.getItem(`kumbu.query.fold:${PLAN}`)).toBeNull();
   });
 });

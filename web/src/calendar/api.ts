@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api, call, HttpError } from "../api/client";
-import { vaultOf } from "../api/paths";
+import { findFolder, readNote, treeQuery } from "../api/notes";
+import { folderOf, vaultOf } from "../api/paths";
+import { i18n } from "../i18n/i18n";
+import { periodNoteText, periodTemplate, periodTitle, type Period } from "../note/newFromTemplate";
+import { callerZone } from "./preferences";
 import { editedPath, useEditor, writingSide } from "../state/editor";
 
 // The calendar's JSON, as `CalendarApi` answers it. Kept here, in one place, until the generated schema has them:
@@ -118,8 +122,8 @@ export type CalendarAction =
   | { kind: "reopen"; path: string }
   | { kind: "unset"; path: string }
   | ({ kind: "later" } & LaterRequest)
-  | { kind: "today" }
-  | { kind: "this-week" }
+  | { kind: "today"; content?: string }
+  | { kind: "this-week"; content?: string }
   | ({ kind: "entries" } & NewEntryRequest);
 
 /** Said when a write waits for the editor's save and that save fails: nothing is sent. */
@@ -169,6 +173,27 @@ export function useCalendarAction(vault: string) {
   return useMutation({
     mutationKey: ["calendar", vault],
     mutationFn: (action: CalendarAction) => send(vault, action),
+    onSuccess: (written) => afterEntryWrite(queryClient, vault, written.path),
+  });
+}
+
+/**
+ * Today's or this week's note (ADR 0123): the one there is, or a new one in `Calendar/`, which starts from the vault's
+ * `Templates/Daily.md` or `Templates/Weekly.md` where there is one, filled in here (the server fills no templates).
+ */
+export function usePeriodNote(vault: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: ["calendar", vault],
+    mutationFn: async (period: Period) => {
+      const tree = await queryClient.ensureQueryData(treeQuery(vault));
+      const template = periodTemplate(vault, period);
+      const has = findFolder(tree.root, folderOf(template))?.notes.some((n) => n.path === template);
+      if (!has) return send(vault, { kind: period });
+      const [{ content: text }, zone] = await Promise.all([readNote(template), callerZone(queryClient)]);
+      const now = new Date();
+      return send(vault, { kind: period, content: periodNoteText(text, periodTitle(period, now, zone), { now, zone, language: i18n.language }) });
+    },
     onSuccess: (written) => afterEntryWrite(queryClient, vault, written.path),
   });
 }

@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, render } from "@testing-library/react";
+import { createRef } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { source, SourceField } from "../test/source";
+import type { SourceArea } from "./sourceArea";
 import { dictatedEdit, insertDictated } from "./dictate";
+
+afterEach(cleanup);
 
 describe("a dictated passage at the caret", () => {
   it("goes in as it is at the start, after whitespace and at a line's start", () => {
@@ -17,15 +23,13 @@ describe("a dictated passage at the caret", () => {
     expect(dictatedEdit("One old.", 4, 8, "Two.")).toEqual({ start: 4, end: 8, text: "Two.", selStart: 8, selEnd: 8 });
   });
 
-  it("is typed into the textarea at its caret", () => {
-    const area = document.createElement("textarea");
-    document.body.append(area);
-    area.value = "First.\nSecond";
-    area.setSelectionRange(13, 13);
-    const onChange = vi.fn();
-    insertDictated(area, "sentence.", onChange);
-    expect(area.value).toBe("First.\nSecond sentence.");
-    expect(area.selectionStart).toBe(23);
-    area.remove();
+  it("is typed into the editor at its caret", () => {
+    const area = createRef<SourceArea>();
+    render(<SourceField area={area} value={"First.\nSecond"} onChange={() => {}} />);
+    const s = source();
+    s.setSelectionRange(13, 13);
+    insertDictated(area.current!, "sentence.");
+    expect(s.value).toBe("First.\nSecond sentence.");
+    expect(s.selectionStart).toBe(23);
   });
 });

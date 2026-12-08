@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { EditorView } from "@codemirror/view";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
 import { fakeApi, json, renderApp, user } from "../test/app";
+import { source as sourceOf, typeInto, type TestSource } from "../test/source";
 
 const note = (path: string) => ({ name: path.split("/").at(-1)!, path, size: 10 });
 const tree = {
@@ -165,59 +167,59 @@ async function writing() {
   const write = screen.getByRole("button", { name: "Write" });
   await waitFor(() => expect(write).toBeEnabled());
   await userEvent.click(write);
-  return (await screen.findByRole("textbox", { name: "Markdown source" })) as HTMLTextAreaElement;
+  return sourceOf(await screen.findByRole("textbox", { name: "Markdown source" }));
 }
 
 /** Puts the caret at `offset`, as a click or an arrow key would. */
-function caretTo(area: HTMLTextAreaElement, offset: number) {
-  act(() => {
-    area.setSelectionRange(offset, offset);
-    fireEvent.select(area);
-  });
+async function caretTo(area: TestSource, offset: number) {
+  area.setSelectionRange(offset, offset);
+  // The editor tells the move after its update.
+  await act(async () => {});
 }
 
 describe("the side panel's outline", () => {
   it("follows the text being written, unsaved included", async () => {
     const area = await writing();
-    await userEvent.type(area, "\n\n## New", { initialSelectionStart: content.length, initialSelectionEnd: content.length });
+    await typeInto(userEvent, "\n\n## New", { at: content.length }, area);
     await waitFor(() => expect(entries().map((b) => b.textContent)).toEqual(["Plan", "Goals", "Risks", "New"]));
   });
 
   it("tells what follows the writing only when the text or the caret's line changed", async () => {
     const area = await writing();
-    caretTo(area, content.indexOf("- one"));
+    await caretTo(area, content.indexOf("- one"));
     const live = useEditor.getState().live;
     expect(live).toMatchObject({ path: "/Work/plan.md", text: content, caretLine: 7 });
     // Further along the same line, and a selection event without a move: nothing new to tell.
-    caretTo(area, content.indexOf("- one") + 2);
-    caretTo(area, content.indexOf("- one") + 2);
+    await caretTo(area, content.indexOf("- one") + 2);
+    await caretTo(area, content.indexOf("- one") + 2);
     expect(useEditor.getState().live).toBe(live);
-    caretTo(area, content.indexOf("None yet."));
+    await caretTo(area, content.indexOf("None yet."));
     expect(useEditor.getState().live).toMatchObject({ caretLine: 11 });
   });
 
   it("marks the heading at or above the caret's line while writing", async () => {
     const area = await writing();
-    caretTo(area, content.indexOf("- one"));
+    await caretTo(area, content.indexOf("- one"));
     await waitFor(() => expect(marked()).toBe("Goals"));
-    caretTo(area, content.indexOf("None yet."));
+    await caretTo(area, content.indexOf("None yet."));
     await waitFor(() => expect(marked()).toBe("Risks"));
   });
 
-  it("puts the caret at the start of the heading's line in Write mode, the focus in the textarea and the line at its top", async () => {
+  it("puts the caret at the start of the heading's line in Write mode, the focus in the source and the line at its top", async () => {
     const area = await writing();
+    const scroller = area.el.closest<HTMLElement>(".cm-scroller")!;
     const rect = HTMLElement.prototype.getBoundingClientRect;
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-      // The caret's mark in the hidden copy of the text stands 500 px below the textarea's top.
-      if (this.dataset.caret !== undefined) return { top: 600, bottom: 620, left: 30 } as DOMRect;
-      if (this === area) return { top: 100, bottom: 700, left: 0 } as DOMRect;
+      if (this === scroller) return { top: 100, bottom: 700, left: 0 } as DOMRect;
       return rect.call(this);
     });
+    // The heading's line stands 500 px below the source's top.
+    vi.spyOn(EditorView.prototype, "coordsAtPos").mockReturnValue({ top: 600, bottom: 620, left: 30, right: 30 });
     await userEvent.click(within(panel()).getByRole("button", { name: "Risks" }));
     const start = content.indexOf("## Risks");
-    expect(area).toHaveFocus();
+    expect(area.el).toHaveFocus();
     expect([area.selectionStart, area.selectionEnd]).toEqual([start, start]);
-    expect(area.scrollTop).toBe(500);
+    expect(scroller.scrollTop).toBe(500 - (parseFloat(getComputedStyle(area.el).paddingTop) || 0));
     await waitFor(() => expect(marked()).toBe("Risks"));
   });
 

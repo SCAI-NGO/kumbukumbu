@@ -6,7 +6,8 @@ import type { Runner } from "../queries/contract";
 import { createBridge, responseOfFile } from "./bridge";
 import type { Frame } from "./columns";
 import { visible } from "./keepOutput";
-import { type Call, CUT, type FromWorker } from "./protocol";
+import { type Call, CUT, type FromWorker, type Inspect } from "./protocol";
+import type { Source } from "./provenance";
 
 export const MEMORY = "Python stopped: it ran out of memory.";
 export const MISMATCH = "Python's files don't match this build.";
@@ -34,9 +35,27 @@ type Result = "done" | "stopped" | "failed";
 
 /**
  * What a run hears: the Worker's messages, and the page's own `started` when its turn comes, Python loading first or
- * not (a run waits while another of the note's runs, or loads). The Worker can't send `started`: `fits` drops it.
+ * not (a run waits while another of the note's runs, or loads), and `sources`, what its calls read, right before `done`
+ * (kept output and runs spec §2). The Worker can send neither: `fits` drops them.
  */
-export type RunMessage = FromWorker | { kind: "started"; loading: boolean };
+export type RunMessage = FromWorker | { kind: "started"; loading: boolean } | { kind: "package"; name: string } | { kind: "sources"; sources: Source[] };
+
+/** The packages loaded only when a block imports them, as the build lists their wheels (scripts/pyodide.mjs). */
+export const LAZY = new Set(__PYODIDE_FILES__.flatMap((f) => (f.package ? [f.package] : [])));
+
+/** A completion from the session: its name, its kind (CodeMirror's `type`) and a signature or type. */
+export type Completion = { label: string; type: string; detail: string };
+/** A variable of the session: `shape` for what has one (rows and columns), `size` in bytes, `frame` for a DataFrame or Series. */
+export type Variable = { name: string; type: string; shape: number[] | null; size: number | null; value: string; frame: boolean };
+/** A frame's first rows, as a run's table comes. */
+export type Head = { frame: Frame; total: number; totalColumns: number };
+
+const KINDS = new Set(["variable", "function", "method", "class", "namespace", "property", "keyword", "constant"]);
+// What an answer may hold: the Worker runs code from a note and may post anything.
+const ITEMS = 500;
+const NAME = 200;
+const DETAIL = 200;
+const INSPECT_MS = 2000;
 
 type Job = {
   /** The run's id, in every message of the run the Worker sends; what doesn't carry it is not the run's. */
@@ -58,14 +77,20 @@ type Job = {
   cells: number;
   /** Settles once the run's figures so far are drawn and handed on; what comes after them waits for it. */
   pending: Promise<void> | null;
+  /** What the run's calls read, by the bridge's word, each once, first read first. */
+  sources: Map<string, Source>;
 };
 
 export interface PythonSession {
   run(code: string, frontmatter: unknown, on: (m: RunMessage) => void): Promise<Result>;
+  /** Asks the note's Python while it is loaded and idle; null otherwise, after two seconds, or for an answer that doesn't fit. */
+  inspect(q: { what: "complete"; before: string }): Promise<Completion[] | null>;
+  inspect(q: { what: "variables" }): Promise<Variable[] | null>;
+  inspect(q: { what: "head"; name: string }): Promise<Head | null>;
   stop(): void;
   restart(): void;
   state(): "idle" | "loading" | "running";
-  /** Whether the note has a Worker now, loading or loaded; `subscribe` hears when that changes. */
+  /** Whether the note has a Worker now, loading or loaded; `subscribe` hears when that changes, and when a run ends. */
   alive(): boolean;
   subscribe(listener: () => void): () => void;
   dispose(): void;
@@ -131,6 +156,37 @@ function tableText(frame: Frame): number {
     for (const v of c.values) if (typeof v === "string") n += v.length;
   }
   return n;
+}
+
+const cut = (text: string, n: number) => [...visible(text)].slice(0, n).join("");
+
+/** The answer to `q` as the page uses it, null where it doesn't fit; what can't be seen is dropped, long text cut. */
+function inspected(q: Inspect, result: unknown): Completion[] | Variable[] | Head | null {
+  switch (q.what) {
+    case "complete": {
+      if (!Array.isArray(result)) return null;
+      return result.slice(0, ITEMS).flatMap((c: unknown) => {
+        if (!Array.isArray(c) || !isText(c[0]) || !isText(c[1]) || !isText(c[2]) || !KINDS.has(c[1]) || c[0].length > NAME) return [];
+        const label = visible(c[0]);
+        return label ? [{ label, type: c[1], detail: cut(c[2], DETAIL) }] : [];
+      });
+    }
+    case "variables": {
+      if (!Array.isArray(result)) return null;
+      const count = (n: unknown) => Number.isSafeInteger(n) && (n as number) >= 0;
+      return result.slice(0, ITEMS).flatMap((v: unknown) => {
+        if (!isObject(v) || !isText(v.name) || v.name.length > NAME || !isText(v.type) || !isText(v.value) || typeof v.frame !== "boolean") return [];
+        if (v.shape !== null && !(Array.isArray(v.shape) && v.shape.length <= 8 && v.shape.every(count))) return [];
+        if (v.size !== null && !count(v.size)) return [];
+        return [{ name: visible(v.name), type: cut(v.type, NAME), shape: v.shape as number[] | null, size: v.size as number | null, value: cut(v.value, DETAIL), frame: v.frame }];
+      });
+    }
+    case "head": {
+      if (!isObject(result) || !fitsTable(result.frame, result.total, result.totalColumns)) return null;
+      const m = seen({ kind: "table", frame: result.frame as Frame, total: result.total as number, totalColumns: result.totalColumns as number });
+      return m.kind === "table" ? { frame: m.frame, total: m.total, totalColumns: m.totalColumns } : null;
+    }
+  }
 }
 
 /** The message without what the reader can't see (`visible`), in each of its texts. */
@@ -201,7 +257,8 @@ export function pythonSession(
   notePath: string,
   deps: {
     worker(): Worker;
-    files(): Promise<Record<string, ArrayBuffer>>;
+    /** Pyodide's files the Worker loads with, or a lazy package's (`lazy`). */
+    files(lazy?: string): Promise<Record<string, ArrayBuffer>>;
     bridge: ReturnType<typeof createBridge>;
     /** A figure's PNG drawn again by the page, null where it can't be (`redraw`). */
     redraw(png: ArrayBuffer): Promise<ArrayBuffer | null>;
@@ -211,6 +268,10 @@ export function pythonSession(
   let loaded = false;
   let current: Job | null = null;
   let disposed = false;
+  // The lazy packages the Worker got: each is handed over once.
+  let handed = new Set<string>();
+  // The questions asked of the Worker, by the page's id.
+  const asked = new Map<string, (result: unknown) => void>();
   const queue: Job[] = [];
   const listeners = new Set<() => void>();
   const changed = () => {
@@ -227,6 +288,7 @@ export function pythonSession(
     current = null;
     job?.end(result);
     next();
+    changed();
   }
 
   /** Ends the Worker and the calls it made; its late messages and answers no longer reach the session. */
@@ -235,6 +297,9 @@ export function pythonSession(
     worker?.terminate();
     worker = null;
     loaded = false;
+    handed = new Set();
+    for (const answer of asked.values()) answer(undefined);
+    asked.clear();
     deps.bridge.cancel();
     if (had) changed();
   }
@@ -279,7 +344,14 @@ export function pythonSession(
    * only until that run's `done`.
    */
   function receive(w: Worker, data: unknown) {
-    if (w !== worker || !isObject(data) || !current) return;
+    if (w !== worker || !isObject(data)) return;
+    if (data.kind === "inspected" && isText(data.id)) {
+      const answer = asked.get(data.id);
+      asked.delete(data.id);
+      answer?.(data.result);
+      return;
+    }
+    if (!current) return;
     const job = current;
     const { run, ...rest } = data;
     if (!("call" in rest)) {
@@ -296,9 +368,14 @@ export function pythonSession(
     }
     if (!job.sent || job.over || run !== job.id) return;
     if ("call" in rest) {
+      if (rest.call === "package") return void hand(w, job, rest.id, rest.args);
       // Answered to the Worker that asked, even after a Stop: a newer Worker counts its ids from the start.
       if (typeof rest.call === "string") {
-        void deps.bridge.answer({ id: rest.id, call: rest.call, args: rest.args }).then((a) => w.postMessage(a, "ok" in a && a.ok instanceof ArrayBuffer ? [a.ok] : []));
+        const read = (s: Source) => {
+          const key = JSON.stringify(s.kind === "this" ? [s.kind, s.ref] : [s.kind, s.path]);
+          if (!job.sources.has(key)) job.sources.set(key, s);
+        };
+        void deps.bridge.answer({ id: rest.id, call: rest.call, args: rest.args }, read).then((a) => w.postMessage(a, "ok" in a && a.ok instanceof ArrayBuffer ? [a.ok] : []));
       }
       return;
     }
@@ -310,12 +387,29 @@ export function pythonSession(
       case "done":
         job.over = true;
         return after(job, () => {
+          if (job.sources.size > 0) job.on({ kind: "sources", sources: [...job.sources.values()] });
           job.on(m);
           finish(job.failed ? "failed" : "done");
         });
     }
     if (m.kind === "error") job.failed = true;
     for (const b of bounded(job, m)) deliver(job, b);
+  }
+
+  /** A lazy package's files for an import of the run (ADR 0108): each once per Worker, checked as Pyodide's own are. */
+  async function hand(w: Worker, job: Job, id: unknown, args: unknown) {
+    const name = isObject(args) && isText(args.name) ? args.name : "";
+    const refuse = (kind: "NotAllowed" | "NotFound", message: string) => w.postMessage({ id, error: { kind, message } });
+    if (!LAZY.has(name)) return refuse("NotAllowed", `${cut(name, 40)} is not a package Python can load here`);
+    if (handed.has(name)) return refuse("NotAllowed", `${name} was handed over already`);
+    handed.add(name);
+    job.on({ kind: "package", name });
+    try {
+      const files = await deps.files(name);
+      if (w === worker) w.postMessage({ id, ok: files }, Object.values(files));
+    } catch (e) {
+      if (w === worker) refuse("NotFound", e instanceof Error ? e.message : String(e));
+    }
   }
 
   function start() {
@@ -356,10 +450,26 @@ export function pythonSession(
     run(code, frontmatter, on) {
       if (disposed) return Promise.resolve("stopped");
       return new Promise<Result>((end) => {
-        queue.push({ id: crypto.randomUUID(), sent: false, over: false, code, frontmatter, on, end, failed: false, text: 0, cut: false, figures: 0, tables: 0, tableText: 0, cells: 0, pending: null });
+        queue.push({ id: crypto.randomUUID(), sent: false, over: false, code, frontmatter, on, end, failed: false, text: 0, cut: false, figures: 0, tables: 0, tableText: 0, cells: 0, pending: null, sources: new Map() });
         next();
       });
     },
+    inspect: ((q: Inspect) => {
+      const w = worker;
+      if (!w || !loaded || current) return Promise.resolve(null);
+      const id = crypto.randomUUID();
+      return new Promise<unknown>((resolve) => {
+        const timer = setTimeout(() => {
+          asked.delete(id);
+          resolve(null);
+        }, INSPECT_MS);
+        asked.set(id, (result) => {
+          clearTimeout(timer);
+          resolve(result === undefined ? null : inspected(q, result));
+        });
+        w.postMessage({ kind: "inspect", id, ...q });
+      });
+    }) as PythonSession["inspect"],
     stop,
     restart: stop,
     state: () => (current === null ? "idle" : loaded ? "running" : "loading"),
@@ -450,10 +560,17 @@ export async function readPyodideFiles(
 
 const cacheName = `kumbu-pyodide-${__PYODIDE__.split("/").at(-2)!.slice("pyodide-".length)}`;
 
-/** This build's Pyodide files, through the browser's cache; the refetch after a mismatch skips the HTTP cache. */
-async function pyodideFiles(): Promise<Record<string, ArrayBuffer>> {
+/**
+ * This build's Pyodide files, through the browser's cache; the refetch after a mismatch skips the HTTP cache. Those
+ * Python loads with, or a lazy package's wheels (`lazy`).
+ */
+async function pyodideFiles(lazy?: string): Promise<Record<string, ArrayBuffer>> {
   const cache = typeof caches === "undefined" ? null : await caches.open(cacheName).catch(() => null);
-  return readPyodideFiles(__PYODIDE_FILES__, cache, (url) => fetch(url, { cache: "no-store" }));
+  return readPyodideFiles(
+    __PYODIDE_FILES__.filter((f) => f.package === lazy),
+    cache,
+    (url) => fetch(url, { cache: "no-store" }),
+  );
 }
 
 const shared = new Map<string, { session: PythonSession; holders: number; run: Runner }>();

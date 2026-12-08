@@ -9,6 +9,7 @@ import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { fakeRunner, RunnerContext } from "../queries/fakeRunner";
 import { routes } from "../router";
 import { fakeApi, json, navigateAway, user } from "../test/app";
+import { source as sourceOf } from "../test/source";
 
 type Session = import("../python/session").PythonSession;
 
@@ -88,11 +89,11 @@ describe("the note's Python", () => {
     const read = await sessionOf();
 
     await userEvent.click(screen.getByRole("button", { name: "Write" }));
-    const area = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Markdown source" });
+    const area = sourceOf(await screen.findByRole("textbox", { name: "Markdown source" }));
     expect(held.disposed.has(read)).toBe(false);
     area.focus();
     area.setSelectionRange(content.indexOf("df + 1"), content.indexOf("df + 1"));
-    fireEvent.keyDown(area, { key: "Enter", code: "Enter", altKey: true });
+    fireEvent.keyDown(area.el, { key: "Enter", code: "Enter", altKey: true });
     await screen.findByRole("textbox", { name: "Python code (Ctrl+M makes Tab move focus)" });
     // The editor's run goes to the same Python, where `df` is.
     expect(await sessionOf()).toBe(read);
