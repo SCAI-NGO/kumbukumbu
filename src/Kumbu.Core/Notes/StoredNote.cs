@@ -119,7 +119,12 @@ public sealed record StoredNote(
 /// <param name="Changeset">The writer's changeset the removal belongs to; null for a restore, or a removal recorded
 /// before trash records carried one.</param>
 /// <param name="Ref">The reference sealed beside <paramref name="DeletedBy"/>.</param>
-public sealed record TrashedNote(StoredNote Note, string DeletedBy, DateTime DeletedAt, Changeset? Changeset = null, WriterRef? Ref = null);
+public sealed record TrashedNote(StoredNote Note, string DeletedBy, DateTime DeletedAt, Changeset? Changeset = null, WriterRef? Ref = null)
+{
+    /// <summary>Whether <paramref name="other"/> names the same trash entry, as <see cref="TrashedAttachment.IsSameEntry"/>.</summary>
+    public bool IsSameEntry(TrashedNote other) =>
+        Note.Path == other.Note.Path && Note.Revision == other.Note.Revision && Note.Version == other.Note.Version && DeletedAt == other.DeletedAt;
+}
 
 /// <param name="Changeset">The writer's changeset the removal belongs to; null for a removal without one.</param>
 /// <param name="Ref">The reference sealed beside <paramref name="DeletedBy"/>.</param>

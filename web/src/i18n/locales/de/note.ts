@@ -34,6 +34,7 @@ export default {
     },
     show: "Zeigen",
     hide: "Ausblenden",
+    revert: "Zurücknehmen…",
   },
   ambiguousLink: {
     title: "Mehrere Notizen passen zu „{{target}}“",
@@ -51,6 +52,16 @@ export default {
     copied: "Kopiert. Füge es in den Chat deiner KI ein.",
     copyFailed: "Kopieren nicht möglich. Markiere den Text und kopiere ihn von Hand.",
     loading: "Wird geladen …",
+  },
+  comment: {
+    action: "Kommentieren…",
+    title: "Kommentar",
+    text: "Dein Kommentar",
+    mention: "Erwähnen",
+    submit: "Kommentieren",
+    changed: "Die Notiz hat sich geändert, seit du den Text markiert hast; nichts wurde geschrieben. Brich ab und markiere ihn noch einmal.",
+    resolve: "Erledigen",
+    reopen: "Wieder öffnen",
   },
   compareCopy: {
     title: "{{title}} vergleichen",
@@ -408,6 +419,13 @@ export default {
     candidates_other: "{{count}} Notizen",
     image: "[Bild]",
     imageAlt: "[Bild: {{alt}}]",
+    citation: {
+      chip: "Zitat @{{key}}",
+      openInZotero: "In Zotero öffnen",
+      copyKey: "Zitierschlüssel kopieren",
+      noNote: "Keine Notiz mit diesem Zitierschlüssel",
+      copied: "@{{key}} kopiert",
+    },
     footnotes: "Fußnoten",
     footnoteBack: "Zurück zur Referenz {{n}}",
     queryChanged: "Die Notiz hat sich geändert, seit du das geöffnet hast; brich ab und öffne „Abfrage bearbeiten“ noch einmal.",

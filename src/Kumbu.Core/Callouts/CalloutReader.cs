@@ -37,6 +37,45 @@ public static partial class CalloutReader
         return (callouts, near);
     }
 
+    /// <summary>
+    /// The body of <paramref name="callout"/>, one of <paramref name="lines"/>: the quote's lines after its first, as deep
+    /// as it or deeper, up to the first line that isn't or that starts another callout; each without the callout's own
+    /// '>' marks and trimmed.
+    /// </summary>
+    public static IReadOnlyList<string> Body(IReadOnlyList<string> lines, Callout callout)
+    {
+        var depth = Depth(lines[callout.Line]).Depth;
+        var body = new List<string>();
+        for (var i = callout.Line + 1; i < lines.Count; i++)
+        {
+            var (deep, rest) = Depth(lines[i], depth);
+            if (deep < depth || CalloutRegex().IsMatch(lines[i])) break;
+            body.Add(rest.Trim());
+        }
+
+        return body;
+    }
+
+    /// <summary>How many '>' marks open <paramref name="line"/> (up to <paramref name="most"/>), and the line after them.</summary>
+    private static (int Depth, string After) Depth(string line, int most = int.MaxValue)
+    {
+        var depth = 0;
+        var at = 0;
+        // Up to three spaces before the first mark, as CalloutRegex allows; any blank between marks.
+        for (var p = 0; p < 4 && p < line.Length && line[p] == ' '; p++) at = p + 1;
+        if (at == 4) return (0, line);
+        while (depth < most)
+        {
+            var next = at;
+            while (next < line.Length && line[next] is ' ' or '\t' && depth > 0) next++;
+            if (next >= line.Length || line[next] != '>') break;
+            at = next + 1;
+            depth++;
+        }
+
+        return (depth, line[at..]);
+    }
+
     private static Callout Of(int line, Match m) => new(line, m.Groups[1].Value.ToLowerInvariant(), m.Groups[2].Value, m.Groups[3].Value.Trim());
 
     private static int CountComments(string line)

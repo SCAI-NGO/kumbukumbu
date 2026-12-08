@@ -36,6 +36,7 @@ export default {
     },
     show: "Mostra",
     hide: "Nascondi",
+    revert: "Annulla…",
   },
   ambiguousLink: {
     title: "Più note corrispondono a “{{target}}”",
@@ -53,6 +54,16 @@ export default {
     copied: "Copiato. Incollalo nella chat della tua IA.",
     copyFailed: "Copia non riuscita. Seleziona il testo e copialo a mano.",
     loading: "Caricamento…",
+  },
+  comment: {
+    action: "Commenta…",
+    title: "Commento",
+    text: "Il tuo commento",
+    mention: "Menziona",
+    submit: "Commenta",
+    changed: "La nota è cambiata da quando hai selezionato il testo; non è stato scritto nulla. Annulla e selezionalo di nuovo.",
+    resolve: "Risolvi",
+    reopen: "Riapri",
   },
   compareCopy: {
     title: "Confronta {{title}}",
@@ -414,6 +425,13 @@ export default {
     candidates_other: "{{count}} note",
     image: "[immagine]",
     imageAlt: "[immagine: {{alt}}]",
+    citation: {
+      chip: "Citazione @{{key}}",
+      openInZotero: "Apri in Zotero",
+      copyKey: "Copia chiave di citazione",
+      noNote: "Nessuna nota con questa chiave di citazione",
+      copied: "@{{key}} copiata",
+    },
     footnotes: "Note a piè di pagina",
     footnoteBack: "Torna al riferimento {{n}}",
     queryChanged: "La nota è cambiata da quando l’hai aperta; annulla e apri di nuovo Modifica query.",

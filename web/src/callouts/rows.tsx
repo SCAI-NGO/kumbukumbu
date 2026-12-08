@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { AlertTriangle, HelpCircle, Sparkles } from "lucide-react";
+import { AlertTriangle, HelpCircle, MessageCircle, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { NoteAt } from "../api/paths";
 import type { DataItem } from "../components/list/items";
@@ -27,12 +27,14 @@ export function conflictOf(c: CalloutItem): { original: string; name: string; da
 }
 
 const isOpenQuestion = (c: CalloutItem) => c.type === "question" && c.fold !== "-";
+/** A comment that mentions the viewer and isn't resolved (folded with `-`): it needs her (teamwork design §1.4). */
+const isMention = (c: CalloutItem) => c.type === "comment" && c.mentionsYou && c.fold !== "-";
 
-/** The type as its chip names it: Sync conflict, Question, Warning, Answer, Discovery (the keyword stays `inferred`); any other as written. */
+/** The type as its chip names it: Sync conflict, Question, Warning, Answer, Comment, Discovery (the keyword stays `inferred`); any other as written. */
 export function typeOf(c: CalloutItem): string {
   if (conflictOf(c)) return i18n.t("callouts.types.conflict");
   if (c.type === "inferred") return i18n.t("callouts.types.discovery");
-  if (c.type === "question" || c.type === "warning" || c.type === "answer") return i18n.t(`callouts.types.${c.type}`);
+  if (c.type === "question" || c.type === "warning" || c.type === "answer" || c.type === "comment") return i18n.t(`callouts.types.${c.type}`);
   return c.type.charAt(0).toUpperCase() + c.type.slice(1);
 }
 
@@ -41,6 +43,7 @@ const dots = {
   question: "bg-flag-blue",
   warning: "bg-warning",
   answer: "bg-success",
+  comment: "bg-flag-yellow",
   discovery: "bg-flag-purple",
 } as const;
 
@@ -71,7 +74,7 @@ export function askFor(c: CalloutItem): string {
 /** What needs the person and what was newly discovered for her, for the Me window's count. */
 export function waiting(callouts: readonly CalloutItem[], seen: ReadonlySet<string>): { needs: number; discoveries: number } {
   return {
-    needs: callouts.filter((c) => conflictOf(c) || isOpenQuestion(c)).length,
+    needs: callouts.filter((c) => conflictOf(c) || isOpenQuestion(c) || isMention(c)).length,
     discoveries: callouts.filter((c) => c.type === "inferred" && !seen.has(discoveryKey(c.path, c.heading ?? c.title))).length,
   };
 }
@@ -85,8 +88,9 @@ export type Handlers = {
 };
 
 /**
- * The callouts as the inbox's rows (UX package spec §11.12): a conflict copy and an open question need the person; a
- * discovery stands under its hypothesis's heading, new until opened; everything else is for reference.
+ * The callouts as the inbox's rows (UX package spec §11.12): a conflict copy, an open question and an unresolved comment
+ * that mentions her (teamwork design §1.4) need the person; a discovery stands under its hypothesis's heading, new until
+ * opened; everything else is for reference.
  */
 export function calloutItems(callouts: readonly CalloutItem[], { href, open, ask, seen }: Handlers): DataItem[] {
   const t = i18n.t;
@@ -135,6 +139,13 @@ export function calloutItems(callouts: readonly CalloutItem[], { href, open, ask
         badge: <StatusPill label={t("callouts.rows.open")} tone="neutral" />,
         primaryAction: { label: t("callouts.rows.askItem"), now: true, onSelect: () => ask(c) },
       };
+    if (c.type === "comment") {
+      // Untitled, it is named as the note shows it; resolving happens in the note, the inbox stays read-only.
+      const comment = { ...base, icon: MessageCircle, title: c.title || t("callouts.types.comment"), meta, primaryAction: { label: t("common.open"), onSelect: () => open(c) } };
+      return isMention(c)
+        ? { ...comment, group: t(NEEDS_YOU), badge: <StatusPill label={t("callouts.rows.mentionsYou")} tone="neutral" />, primaryAction: { ...comment.primaryAction, now: true } }
+        : { ...comment, group: t(FOR_REFERENCE) };
+    }
     return { ...base, title: c.title || noTitle, meta, group: t(FOR_REFERENCE), primaryAction: { label: t("common.open"), onSelect: () => open(c) } };
   });
   const order: string[] = SECTIONS.map((s) => t(s));

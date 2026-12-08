@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { i18n } from "../i18n/i18n";
-import { api, call } from "./client";
-import { inVault, vaultOf } from "./paths";
+import { api, call, HttpError } from "./client";
+import { vaultChanged } from "./history";
+import { inVault, shownPath, vaultOf } from "./paths";
 import type { components } from "./schema";
 
 export type ActivityRow = components["schemas"]["ActivityRowView"];
@@ -103,3 +104,81 @@ export const countsText = (files: Pick<ActivityFile, "kind" | "fileKind">[]) => 
     ...(folders > 0 ? [i18n.t("api.counts.folders", { count: folders })] : []),
   ].join(" · ");
 };
+
+export type RevertPreview = components["schemas"]["RevertPreviewView"];
+export type RevertChange = RevertPreview["changes"][number];
+export type RevertSkip = RevertPreview["skipped"][number];
+
+/** A revert refused because files changed since the preview (`changed`), or its plan ran out or was used (none named): nothing was reverted. */
+export class RevertRefused extends HttpError {
+  constructor(
+    message: string,
+    readonly changed: string[],
+  ) {
+    super(409, message);
+  }
+}
+
+const revertPreviewKey = "revert-preview";
+
+/**
+ * What reverting the changeset `id` would do, and the plan that does exactly that; nothing is written yet. Made once
+ * per dialog, never again behind the user's back (a preview reads the vault's whole history and holds a plan for an
+ * hour), and asked again only when told: after a refused revert.
+ */
+export const useRevertPreview = (vault: string, id: string, enabled = true) =>
+  useQuery({
+    queryKey: [revertPreviewKey, vault, id],
+    queryFn: () => call(api.POST("/api/vaults/{vault}/changesets/{id}/preview", { params: { path: { vault, id } } })),
+    enabled,
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+
+/**
+ * Applies a revert's plan: all of it in one step, or nothing. After it, everything the vault's change touches is read
+ * again, the activity too; a 409 fails with `RevertRefused` and previews again.
+ */
+export function useRevertChangeset(vault: string, id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (plan: string) => {
+      const answer = await api.POST("/api/vaults/{vault}/changesets/{id}/revert", { params: { path: { vault, id } }, body: { plan } });
+      if (answer.response.status === 409 && answer.error && "changed" in answer.error) throw new RevertRefused(answer.error.error, answer.error.changed);
+      return call(Promise.resolve(answer));
+    },
+    onSuccess: () => {
+      vaultChanged(queryClient, vault, { versions: true });
+      void queryClient.invalidateQueries({ queryKey: ["activity", vault] });
+    },
+    onError: (error) => {
+      if (error instanceof RevertRefused) void queryClient.invalidateQueries({ queryKey: [revertPreviewKey, vault, id] });
+    },
+  });
+}
+
+/** What the revert does to a file: "gets its earlier state back", "moves back from Drafts/old.md". */
+export function revertChangeText(change: Pick<RevertChange, "kind" | "from" | "fileKind">): string {
+  const folder = change.fileKind === "folder";
+  switch (change.kind) {
+    case "back":
+      return i18n.t("shell.activity.revert.change.back");
+    case "trash":
+      return i18n.t(folder ? "shell.activity.revert.change.folderTrash" : "shell.activity.revert.change.trash");
+    case "restore":
+      return i18n.t(folder ? "shell.activity.revert.change.folderRestore" : "shell.activity.revert.change.restore");
+    default:
+      return i18n.t("shell.activity.revert.change.move", { from: change.from ? inVault(shownPath(change.from)) : "" });
+  }
+}
+
+const reasons = ["changed", "moved", "deleted", "taken", "lost"] as const;
+
+/** Why the revert leaves a file as it is, with who did it as the user is shown writers: "changed since by Agent liz". */
+export function revertSkipText(skip: Pick<RevertSkip, "reason" | "by" | "byKind">): string {
+  const reason = (reasons as readonly string[]).includes(skip.reason) ? (skip.reason as (typeof reasons)[number]) : "changed";
+  if (reason === "lost" || !skip.by) return i18n.t(`shell.activity.revert.reason.${reason}`);
+  return i18n.t(`shell.activity.revert.reason.${reason}By`, { who: writerText({ writer: skip.by, writerKind: skip.byKind ?? null }) });
+}

@@ -32,6 +32,7 @@ export default {
     },
     show: "表示",
     hide: "非表示",
+    revert: "元に戻す…",
   },
   ambiguousLink: {
     title: "「{{target}}」に一致するノートが複数あります",
@@ -49,6 +50,16 @@ export default {
     copied: "コピーしました。AI のチャットに貼り付けてください。",
     copyFailed: "コピーできませんでした。テキストを選択して手動でコピーしてください。",
     loading: "読み込み中…",
+  },
+  comment: {
+    action: "コメント…",
+    title: "コメント",
+    text: "コメント内容",
+    mention: "メンション",
+    submit: "コメントする",
+    changed: "テキストを選択した後にノートが変更されたため、何も書き込まれませんでした。キャンセルして、もう一度選択してください。",
+    resolve: "解決",
+    reopen: "再開",
   },
   compareCopy: {
     title: "{{title}} を比較",
@@ -404,6 +415,13 @@ export default {
     candidates_other: "{{count}} 件のノート",
     image: "[画像]",
     imageAlt: "[画像：{{alt}}]",
+    citation: {
+      chip: "引用 @{{key}}",
+      openInZotero: "Zotero で開く",
+      copyKey: "引用キーをコピー",
+      noNote: "この引用キーのノートはありません",
+      copied: "@{{key}} をコピーしました",
+    },
     footnotes: "脚注",
     footnoteBack: "参照 {{n}} に戻る",
     queryChanged: "開いた後にノートが変更されました。キャンセルして、もう一度「クエリを編集」を開いてください。",

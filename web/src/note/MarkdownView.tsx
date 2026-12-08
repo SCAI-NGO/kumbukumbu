@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Adapted from chatsundere (apps/user-client/src/components/chat/markdown/MarkdownContent.tsx)
-import { Check, ChevronRight, Copy, CornerDownRight, Download, Info, Lightbulb, OctagonAlert, Pencil, Quote, TriangleAlert, type LucideIcon } from "lucide-react";
+import { BookOpen, Check, ChevronRight, Copy, CornerDownRight, Download, ExternalLink, FileText, Info, Lightbulb, MessageCircle, OctagonAlert, Pencil, Quote, TriangleAlert, type LucideIcon } from "lucide-react";
 import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentPropsWithoutRef, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
+import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps } from "react-markdown";
 import { Link, type LinkProps } from "react-router-dom";
 import { useHoverPreview } from "./HoverPreview";
 import remarkGfm from "remark-gfm";
-import { useAttachmentBlob, useAttachmentUrl, useLinks, useNote } from "../api/notes";
+import { useAttachmentBlob, useAttachmentUrl, useCitationNotes, useLinks, useNote } from "../api/notes";
 import SvgDrawing from "../reader/SvgDrawing";
 import { fileKindOf, fileUrl, inVault, isAttachment, namesKnownFormat, titleOf, vaultOf, viewUrl, type LightboxState, type NoteAt } from "../api/paths";
 import { BlockFailed, RenderBoundary } from "../components/AppError";
@@ -29,6 +29,7 @@ import NotePythonBlock from "../python/NotePythonBlock";
 import KeptOutput from "../python/KeptOutput";
 import OutputOnlyCode from "../python/OutputOnlyCode";
 import { remarkPythonOutput } from "../python/remarkPythonOutput";
+import { remarkShiftHeadings } from "../manuscript/manuscript";
 import { usePrinting } from "../print/printing";
 import { useDarkScheme } from "../theme/dark";
 import { useNoteHref } from "../shell/openInPane";
@@ -43,6 +44,12 @@ import { remarkCallouts, type CalloutKind } from "./callouts";
 import { remarkFind } from "./findInNote";
 import { maskComments, remarkMaskedComments } from "./comments";
 import { remarkHighlights } from "./highlights";
+import { isZoteroUrl, remarkCitations, zoteroUrl } from "./citations";
+import type { MenuItem } from "../components/Menu";
+import { PointMenu, type MenuPoint } from "../components/PointMenu";
+import { showToast } from "../components/Toast";
+import { useOffline } from "../offline/mode";
+import { useOpenNote } from "../shell/openInPane";
 import { section } from "./outline";
 import { HeadingActions, headingRoom, quietActions, useCopyResult, useReadActions } from "./ReadActions";
 import { languageOfFence, type CodeLanguage } from "./fenceLanguage";
@@ -165,6 +172,9 @@ interface Props {
   /** While a tick is being saved, the next waits: it would be written on top of a version the app doesn't know. */
   tasksDisabled: boolean;
   onToggleTask(line: number): void;
+  /** A comment's Resolve or Reopen, with its first line (teamwork design §1.2); without it (a note that can't be written
+   * from here) a comment shows neither. Waits while a tick does (`tasksDisabled`). */
+  onResolveComment?(line: number): void;
   /** A tap on a link to a note that doesn't exist yet, with its target as written; without it (the console, which never
    * writes) such a link is only marked missing. */
   onCreateMissing?(target: string): void;
@@ -187,6 +197,8 @@ interface Props {
   /** Tags only name themselves, as in a checkpoint, in the note and the notes it embeds: no search to open (the console's
    * peek, whose window lies over the shell that would search). */
   tagsStill?: boolean;
+  /** Every heading this many levels lower (at most to 6): a chapter under a manuscript's title (ADR 0131). */
+  shiftHeadings?: number;
 }
 
 // The components below must keep their identity across renders: a new one would remount every block of that
@@ -560,6 +572,53 @@ function InlineTag({ tag }: { tag: string }) {
   return <TagChip tag={tag} still={!!checkpointLink || !!tagsStill} />;
 }
 
+/** react-markdown's own check, which drops schemes it doesn't know, and `zotero:` kept by name (ADR 0133). */
+const keepZotero = (url: string) => (isZoteroUrl(url) ? url : defaultUrlTransform(url));
+
+/**
+ * A key of a Pandoc citation (ADR 0133) as a chip: its menu lists the notes of the vault that stand for the work (asked
+ * for when it opens), then Open in Zotero and Copy citation key.
+ */
+function CitationChip({ citeKey }: { citeKey: string }) {
+  const { t } = useTranslation();
+  const { path } = useContext(NoteContext);
+  const [at, setAt] = useState<MenuPoint | null>(null);
+  const offline = useOffline();
+  const notes = useCitationNotes(path ? vaultOf(path) : null, citeKey, at !== null && !offline);
+  const openNote = useOpenNote();
+  const label = t("note.view.citation.chip", { key: citeKey });
+  const found: MenuItem[] = (notes.data ?? []).map((p) => ({ label: titleOf(p), icon: FileText, group: "notes", onSelect: () => openNote(p) }));
+  const items: MenuItem[] = [
+    ...(found.length ? found : notes.data || offline || !path ? [{ label: t("note.view.citation.noNote"), icon: FileText, group: "notes", disabled: true, needsConnection: true, onSelect: () => {} }] : []),
+    { label: t("note.view.citation.openInZotero"), icon: ExternalLink, group: "zotero", onSelect: () => window.location.assign(zoteroUrl(citeKey)) },
+    {
+      label: t("note.view.citation.copyKey"),
+      icon: Copy,
+      group: "zotero",
+      onSelect: () => void navigator.clipboard.writeText(`@${citeKey}`).then(() => showToast(t("note.view.citation.copied", { key: citeKey }))),
+    },
+  ];
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={at !== null}
+        onClick={(e) => {
+          const box = e.currentTarget.getBoundingClientRect();
+          setAt(at ? null : { left: box.left, top: box.top, bottom: box.bottom });
+        }}
+        className="inline-flex max-w-full items-center gap-1 rounded-full bg-surface-2 px-2 align-baseline font-mono text-[0.85em] text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <BookOpen size={12} aria-hidden className="shrink-0" />
+        {`@${citeKey}`}
+      </button>
+      {at && <PointMenu label={label} items={items} at={at} onClose={() => setAt(null)} />}
+    </>
+  );
+}
+
 /**
  * Each view's footnote ids start with its own prefix (an embedded note's `fn-1` is not the note's), and a jump looks
  * for its target inside the view's own root.
@@ -596,7 +655,8 @@ function Anchor({ href, footnote, children, ...props }: ComponentPropsWithoutRef
       href={href}
       {...props}
       aria-describedby={describedBy}
-      {...(isExternalUrl(href) ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+      // Zotero opens itself; a new tab would stay blank.
+      {...(isExternalUrl(href) && !isZoteroUrl(href) ? { target: "_blank", rel: "noopener noreferrer" } : {})}
       {...(href?.startsWith("#") ? { onClick: jump } : {})}
       className={footnote ? "px-0.5 text-accent-text no-underline" : "text-accent-text underline decoration-accent/45 underline-offset-[3px]"}
     >
@@ -691,18 +751,42 @@ const calloutBox: Record<CalloutKind, string> = {
 const calloutClass = (kind: CalloutKind) => `k-callout my-3 rounded-[10px] border border-l-[3px] border-line px-3.5 py-2.5 text-text-body [&>p]:my-1.5 ${calloutBox[kind]}`;
 const kindOf = (node: HastNode | undefined, key: "dataCallout" | "dataCalloutTitle") => (node?.properties[key] as CalloutKind | undefined) ?? "note";
 
-function CalloutTitle({ kind, foldable, children }: { kind: CalloutKind; foldable: boolean; children: ReactNode }) {
-  const Icon = calloutIcons[kind];
+function CalloutTitle({ node, foldable, children }: { node: HastNode | undefined; foldable: boolean; children: ReactNode }) {
+  const kind = kindOf(node, "dataCalloutTitle");
+  const comment = node?.properties.dataComment as "open" | "resolved" | undefined;
+  const Icon = comment ? MessageCircle : calloutIcons[kind];
   const accent = kind === "warning" || kind === "danger";
   return (
     <>
       <Icon size={17} strokeWidth={2} aria-hidden className={`flex-none ${accent ? "text-accent-text" : "text-muted"}`} />
       <span className="min-w-0 flex-1 font-semibold not-italic text-text">{children}</span>
+      {comment && <ResolveComment line={Number(node!.properties.dataCommentLine)} resolved={comment === "resolved"} />}
       {foldable && <ChevronRight size={16} aria-hidden className="k-fold flex-none text-dim transition-transform" />}
     </>
   );
 }
 
+/** A comment's Resolve (or Reopen), at the right of its title, where the note may be written: it rewrites the one line,
+ * as a task's tick does. In a fold's title, the tap doesn't also unfold it. */
+function ResolveComment({ line, resolved }: { line: number; resolved: boolean }) {
+  const { t } = useTranslation();
+  const { onResolveComment, tasksDisabled, nested } = useContext(NoteContext);
+  if (!onResolveComment || nested || !Number.isFinite(line)) return null;
+  return (
+    <button
+      type="button"
+      disabled={tasksDisabled}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onResolveComment(line);
+      }}
+      className="-my-1 min-h-9 flex-none rounded-[8px] border border-line px-2.5 text-[0.8125rem] font-medium not-italic text-text hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
+    >
+      {t(resolved ? "note.comment.reopen" : "note.comment.resolve")}
+    </button>
+  );
+}
 
 /** A fenced block's `code` in the language named; `remarkChanged`'s marks sit on it, as `pre` is a bare wrapper. */
 function fencedCode(pre: HastNode | undefined, language: string) {
@@ -804,7 +888,7 @@ const components: Components = {
   ),
   summary: ({ node, children, ...props }) => (
     <summary {...props} className="-my-1.5 flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-[6px] focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
-      <CalloutTitle kind={kindOf(node, "dataCalloutTitle")} foldable>
+      <CalloutTitle node={node} foldable>
         {children}
       </CalloutTitle>
     </summary>
@@ -828,7 +912,7 @@ const components: Components = {
   p: ({ node, children, ...props }) =>
     node?.properties.dataCalloutTitle ? (
       <p {...props} className="flex items-center gap-2">
-        <CalloutTitle kind={kindOf(node, "dataCalloutTitle")} foldable={false}>
+        <CalloutTitle node={node} foldable={false}>
           {children}
         </CalloutTitle>
       </p>
@@ -1001,6 +1085,8 @@ const components: Components = {
     const index = node?.properties.dataWikiLink;
     const tag = node?.properties.dataTag;
     if (typeof tag === "string") return <InlineTag tag={tag} />;
+    const citeKey = node?.properties.dataCitationKey;
+    if (typeof citeKey === "string") return <CitationChip citeKey={citeKey} />;
     if (node?.properties.dataTemplater !== undefined) return <TemplaterChip>{children}</TemplaterChip>;
     return typeof index === "number" ? (
       <WikiLink index={index} embed={node?.properties.dataEmbed} chart={node?.properties.dataChart}>
@@ -1034,7 +1120,7 @@ function useMath(wanted: boolean): MathPlugins | null {
   return wanted ? (math ?? mathLoaded) : null;
 }
 
-function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled, onToggleTask, onCreateMissing, highlight = null, find = null, path, nested = false, checkpointLink, ruleNotice, diagramsAsCode = false, tagsStill = false }: Props) {
+function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled, onToggleTask, onResolveComment, onCreateMissing, highlight = null, find = null, path, nested = false, checkpointLink, ruleNotice, diagramsAsCode = false, tagsStill = false, shiftHeadings = 0 }: Props) {
   const { t } = useTranslation();
   const query = find?.query ?? "";
   const current = find?.current ?? 0;
@@ -1051,6 +1137,7 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
     () =>
       [
         remarkGfm,
+        [remarkShiftHeadings, { by: shiftHeadings }],
         // Before the wiki links, which show raw HTML as text: a table's settings comment shows nothing, and its formulas
         // show their values.
         remarkTableFormats,
@@ -1066,6 +1153,8 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
         remarkTemplater,
         remarkTags,
         [remarkWikiLinks, { links: links ?? [] }],
+        // After the wiki links and tags, whose text it leaves alone (`[[@smith2024]]` is a link to a note).
+        remarkCitations,
         remarkChartEmbeds,
         remarkHideBlockIds,
         remarkHighlights,
@@ -1079,13 +1168,13 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
         // Last: the blocks it hides are numbered and marked already.
         [remarkFoldSections, { folded }],
       ] as const,
-    [links, highlight, query, current, math, math ? source : null, mask, folded],
+    [links, highlight, query, current, math, math ? source : null, mask, folded, shiftHeadings],
   );
   // The note's attachments in the order it names them, each once: what the lightbox pages through from a chip.
   const attachments = useMemo(() => [...new Set((links ?? []).flatMap((l) => (l.kind === "attachment" && l.path ? [l.path] : [])))], [links]);
   const context = useMemo(
-    () => ({ links, attachments, tasksDisabled, onToggleTask, onCreateMissing, path, nested, checkpointLink, ruleNotice, diagramsAsCode, tagsStill, folds }),
-    [links, attachments, tasksDisabled, onToggleTask, onCreateMissing, path, nested, checkpointLink, ruleNotice, diagramsAsCode, tagsStill, folds],
+    () => ({ links, attachments, tasksDisabled, onToggleTask, onResolveComment, onCreateMissing, path, nested, checkpointLink, ruleNotice, diagramsAsCode, tagsStill, folds }),
+    [links, attachments, tasksDisabled, onToggleTask, onResolveComment, onCreateMissing, path, nested, checkpointLink, ruleNotice, diagramsAsCode, tagsStill, folds],
   );
 
   // Every view, an embedded note's and History's too, gets ids of its own: the same note shown twice repeats none.
@@ -1113,7 +1202,7 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
       <NoteContext.Provider value={context}>
         <FootnoteContext.Provider value={footnotes}>
           <div ref={root} data-note-view className="text-(length:--reader-size) leading-[1.6] break-words text-text-body">
-            <ReactMarkdown remarkPlugins={remarkPlugins as never} rehypePlugins={rehypePlugins as never} remarkRehypeOptions={rehypeOptions} components={components}>
+            <ReactMarkdown remarkPlugins={remarkPlugins as never} rehypePlugins={rehypePlugins as never} remarkRehypeOptions={rehypeOptions} components={components} urlTransform={keepZotero}>
               {math ? prepared.source : source}
             </ReactMarkdown>
           </div>

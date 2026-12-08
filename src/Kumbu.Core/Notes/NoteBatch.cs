@@ -19,6 +19,10 @@ public sealed class NoteBatch
     /// <summary>A new note, where none exists.</summary>
     public List<StoredNote> Creates { get; } = [];
 
+    /// <summary>A trashed note, still in the trash, comes back as <c>Restored</c> with its history (at its path, where
+    /// none exists).</summary>
+    public List<(TrashedNote Trashed, StoredNote Restored)> Restores { get; } = [];
+
     /// <summary>An attachment at <c>Current.Revision</c> becomes <c>Next</c> (same path).</summary>
     public List<(StoredAttachment Current, StoredAttachment Next)> AttachmentReplaces { get; } = [];
 
@@ -37,7 +41,7 @@ public sealed class NoteBatch
     public List<(TrashedAttachment Trashed, StoredAttachment Restored)> AttachmentRestores { get; } = [];
 
     /// <summary>The writer's changeset, recorded with every move and trashed note or attachment of the batch. A restored
-    /// attachment carries its own.</summary>
+    /// note or attachment carries its own.</summary>
     public Changeset? Changeset { get; init; }
 
     /// <summary>The batch of a move (<c>mv</c>, WebDAV's <c>MOVE</c>, <see cref="NoteMover"/>): its replaces are the links it
@@ -49,12 +53,12 @@ public sealed class NoteBatch
     /// <summary>Whether the batch writes content, and so passes the storage quota: a note or attachment created,
     /// replaced or restored. A move's link rewrites aren't (<see cref="IsMove"/>); trashes and moves never are.</summary>
     public bool AddsData =>
-        Creates.Count > 0 || AttachmentCreates.Count > 0 || AttachmentRestores.Count > 0 || (!IsMove && (Replaces.Count > 0 || AttachmentReplaces.Count > 0));
+        Creates.Count > 0 || Restores.Count > 0 || AttachmentCreates.Count > 0 || AttachmentRestores.Count > 0 || (!IsMove && (Replaces.Count > 0 || AttachmentReplaces.Count > 0));
 
     public bool HasAttachments =>
         AttachmentReplaces.Count > 0 || AttachmentMoves.Count > 0 || AttachmentTrashes.Count > 0 || AttachmentCreates.Count > 0 || AttachmentRestores.Count > 0;
 
-    public bool IsEmpty => Replaces.Count == 0 && Moves.Count == 0 && Trashes.Count == 0 && Creates.Count == 0 && !HasAttachments;
+    public bool IsEmpty => Replaces.Count == 0 && Moves.Count == 0 && Trashes.Count == 0 && Creates.Count == 0 && Restores.Count == 0 && !HasAttachments;
 
     /// <summary>Every path the batch writes.</summary>
     public IEnumerable<Paths.VaultPath> Paths =>
@@ -62,6 +66,7 @@ public sealed class NoteBatch
             .Concat(Moves.SelectMany(m => new[] { m.Current.Path, m.Target.Path }))
             .Concat(Trashes.Select(t => t.Path))
             .Concat(Creates.Select(c => c.Path))
+            .Concat(Restores.Select(r => r.Restored.Path))
             .Concat(AttachmentReplaces.Select(r => r.Current.Path))
             .Concat(AttachmentMoves.SelectMany(m => new[] { m.Current.Path, m.Target.Path }))
             .Concat(AttachmentTrashes.Select(t => t.Path))

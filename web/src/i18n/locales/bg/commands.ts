@@ -9,6 +9,7 @@ export default {
     "new-folder": "Нова папка…",
     upload: "Качване тук…",
     photo: "Снимане",
+    manuscript: "Събиране като ръкопис…",
     trash: "Преместване в кошчето",
     paste: "Поставяне тук",
   },

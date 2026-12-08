@@ -181,6 +181,7 @@ export const routes: RouteObject[] = [
               { path: "/capture", handle: { window: true }, lazy: lazyPage(() => import("./capture/CapturePage")) },
               // A vault's route: a discreet note's address stays `/discreet` (neutralWindow.ts).
               { path: "/blame/:vault/*", handle: { window: true }, lazy: lazyPage(() => import("./blame/BlamePage")) },
+              { path: "/manuscript/:vault/*", handle: { window: true }, lazy: lazyPage(() => import("./manuscript/ManuscriptPage")) },
               // The lightbox lies over the shell, as a window does: what it was opened from (a note, the graph) stays behind it.
               { path: "/view/:vault/*", handle: { window: true }, lazy: lazyPage(() => import("./attachments/Lightbox")) },
               { path: "/fetches", handle: { window: true }, lazy: lazyPage(() => import("./fetches/FetchLogPage")) },

@@ -27,7 +27,7 @@ public sealed class PublicationStoreTests(MongoFixture fixture)
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private readonly IMongoDatabase _db = fixture.NewDatabase();
-    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 11, 5, 14, 32, 0, TimeSpan.Zero));
+    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2037, 11, 5, 14, 32, 0, TimeSpan.Zero));
     private readonly Argon2Kdf _kdf = new(new Argon2Parameters(MemoryKiB: 1024, Iterations: 1, Parallelism: 1));
     private VaultCatalog? _catalog;
 

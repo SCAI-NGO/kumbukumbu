@@ -45,6 +45,10 @@ The search tests that need the real embedding model run with `KUMBU_MODEL_DIR` p
 
 Against a shared mongod (`KUMBU_TEST_MONGO`, where Docker can't run) start it with `--replSet rs0`; the tests drop their databases when done. Where the open-file limit is low, add `--wiredTigerEngineConfigString "file_manager=(close_idle_time=5,close_scan_interval=5,close_handle_minimum=250)"` so WiredTiger closes idle files.
 
+Tests stay deterministic under a loaded runner:
+- A fixed `FakeTimeProvider` in a test that writes to MongoDB starts in the future (2037, which keeps 2026's weekdays from March on): MongoDB's TTL monitor deletes, once a minute and by the real clock, every document whose expiry has passed, so a fake clock in the past loses sessions and slots mid-test. Starting it at the real time (`DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds())`) works as well.
+- The hub's 30-second check and the membership sweep don't run on their own in test hosts (`KumbuAppFactory`): all hosts share one database, so a test runs them itself (`SyncHub.CheckAsync`, `MembershipSweeper.SweepAsync`). A test waits on a signal (a frame, a gate, an idle index), not on time passing.
+
 ## Git and pull requests
 
 - A branch per change, a pull request, squash merge. Commit messages imperative and free-form ("Let the admin choose the default embedding provider"), no Conventional Commits prefix.

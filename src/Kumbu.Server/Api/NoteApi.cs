@@ -291,6 +291,7 @@ public static class NoteApi
         api.MapGet("/links/{vault}/{**path}", LinksAsync).Errors(400, 401, 404, 503);
         api.MapGet("/backlinks/{vault}/{**path}", BacklinksAsync).Errors(400, 401, 404, 503);
         api.MapGet("/mentions/{vault}/{**path}", MentionsAsync).Errors(400, 401, 404, 503);
+        api.MapGet("/citations/{vault}", CitationsAsync).Errors(400, 401, 404, 503);
         api.MapGet("/history/{vault}/{**path}", HistoryAsync).Errors(400, 401, 404, 503);
         api.MapGet("/blame/{vault}/{**path}", BlameAsync).Errors(400, 401, 404, 503);
 
@@ -963,6 +964,17 @@ public static class NoteApi
         return TypedResults.Ok((await NoteLinks.MentionsAsync(store, notePath, archive ?? false, ct))
             .Select(m => new MentionView(m.Source.Value, m.Line + 1, m.Text, [.. m.Marks.Select(k => new MentionMarkView(k.Start, k.Length))]))
             .ToArray());
+    }
+
+    /// <summary>The notes of the vault that stand for a cited work (ADR 0133): a front-matter <c>citekey</c> equal to
+    /// <paramref name="key"/>, or the name <c>@key.md</c>; sorted, archived ones left out.</summary>
+    private static async Task<Ok<string[]>> CitationsAsync(string vault, string? key, INoteStore store, CancellationToken ct)
+    {
+        var root = ApiPaths.Parse(vault, null, note: false);
+        if (key is null || !Citations.IsKey(key)) throw ApiErrors.BadRequest("Name a citation key without its @: ?key=smith2024.");
+        await RequireVaultAsync(store, root, ct);
+        var notes = await store.ReadNotesUnderAsync(root, ct);
+        return TypedResults.Ok(Citations.NotesWith(notes, root.Segments[0], key).Select(p => p.Value).ToArray());
     }
 
     private static async Task<Ok<HistoryEntryView[]>> HistoryAsync(string vault, string? path, INoteStore store, WriterLabels labels, CancellationToken ct)

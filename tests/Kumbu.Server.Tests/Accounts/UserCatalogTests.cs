@@ -502,7 +502,7 @@ public sealed class UserCatalogTests(MongoFixture fixture)
     [Fact]
     public async Task Each_sign_in_moves_the_last_sign_in_to_the_previous_one()
     {
-        var time = new FakeTimeProvider(new DateTimeOffset(2026, 10, 24, 9, 0, 0, TimeSpan.Zero));
+        var time = new FakeTimeProvider(new DateTimeOffset(2037, 10, 24, 9, 0, 0, TimeSpan.Zero));
         var users = Catalog(time: time);
         var (created, _) = await users.CreateAsync("chris", Password, Roles.User, Ct);
         Assert.Null(created.LastSignInAt);
@@ -512,9 +512,9 @@ public sealed class UserCatalogTests(MongoFixture fixture)
         time.Advance(TimeSpan.FromHours(1));
         var second = (await users.TrySignInAsync("chris", Password, Ct))!.Value.User;
 
-        Assert.Equal(new DateTime(2026, 10, 24, 10, 0, 0, DateTimeKind.Utc), first.LastSignInAt);
+        Assert.Equal(new DateTime(2037, 10, 24, 10, 0, 0, DateTimeKind.Utc), first.LastSignInAt);
         Assert.Null(first.PreviousSignInAt);
-        Assert.Equal(new DateTime(2026, 10, 24, 11, 0, 0, DateTimeKind.Utc), second.LastSignInAt);
+        Assert.Equal(new DateTime(2037, 10, 24, 11, 0, 0, DateTimeKind.Utc), second.LastSignInAt);
         Assert.Equal(first.LastSignInAt, second.PreviousSignInAt);
     }
 

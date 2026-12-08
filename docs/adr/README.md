@@ -137,8 +137,13 @@ Records are public. A security decision says what we do and why, never which con
 | [0122](0122-a-folders-default-template-is-its-template-note.md) | A folder's default template is its `_template.md` | Accepted |
 | [0123](0123-day-and-week-notes-start-from-the-vaults-templates.md) | Day and week notes start from the vault's Daily and Weekly templates | Accepted |
 | [0124](0124-shared-items-land-in-a-vaults-inbox.md) | Shared items land in a vault's Inbox, kept by the worker until signed in | Accepted |
+| [0125](0125-a-comment-is-a-callout-and-mentions-resolve-per-viewer.md) | A comment is a callout, and a mention resolves per viewer | Accepted |
+| [0126](0126-a-changeset-is-reverted-in-one-transaction-around-later-changes.md) | A changeset is reverted in one transaction, around later changes | Accepted |
+| [0127](0127-a-tag-is-renamed-through-a-previewed-plan.md) | A tag is renamed through a previewed plan | Accepted |
 | [0128](0128-a-published-link-may-expire-and-ask-for-a-password.md) | A published link may expire and ask for a reader password | Accepted |
 | [0129](0129-history-since-last-keeps-a-cursor-per-credential.md) | `history --since last` keeps a cursor per credential | Accepted |
 | [0130](0130-oauth-clients-may-sign-in-with-private-key-jwt.md) | OAuth clients by metadata document may sign in with private_key_jwt | Accepted |
+| [0131](0131-a-folder-compiles-into-one-manuscript-in-the-browser.md) | A folder compiles into one manuscript in the browser | Accepted |
+| [0133](0133-pandoc-citation-keys-become-chips-in-read-mode.md) | Pandoc citation keys become chips in Read mode | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

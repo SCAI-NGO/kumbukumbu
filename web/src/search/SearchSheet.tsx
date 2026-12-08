@@ -17,6 +17,7 @@ import CompareVersions from "../shell/CompareVersions";
 import { splitTagQuery } from "../tags/tags";
 import ModeChips from "./ModeChips";
 import QueryResults from "./QueryResults";
+import RenameTag from "./RenameTag";
 import SearchResultCard from "./SearchResultCard";
 import TextReplace from "./TextReplace";
 import { TagFilterChip, TagList, TaggedNotes, useTaggedCount } from "./TagPanels";
@@ -66,6 +67,12 @@ export default function SearchSheet() {
   const searchedBy = t(`search.sheet.by.${offline ? "words" : searchMode}`);
   const notSearched = useNotKeptHere(offline);
   const [comparing, setComparing] = useState<EarlierResult | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  // A listing of the renamed tag follows it to its new name.
+  const renamed = (to: string) => {
+    if (searchTag !== null && searchTag === renaming) setSearchTag(to);
+    setRenaming(null);
+  };
 
   const open = (path: string, line?: number) => {
     useEditor.getState().setScrollTarget(line === undefined ? null : { path, line });
@@ -117,8 +124,8 @@ export default function SearchSheet() {
           <section aria-label={t("search.sheet.resultsLabel")} aria-busy={search.waiting} className="min-h-0 flex-1 overflow-y-auto px-[1.375rem] py-3">
             {queriesOnly && <QueryResults vaults={vaultNames ?? []} text={text} onOpen={(path) => open(path)} />}
             {!queriesOnly && searchTag !== null && <TagFilterChip tag={searchTag} onClear={() => setSearchTag(null)} />}
-            {!queriesOnly && typing !== null && <TagList prefix={typing} onPick={pick} />}
-            {!queriesOnly && listing && <TaggedNotes tag={searchTag} onOpen={open} />}
+            {!queriesOnly && typing !== null && <TagList prefix={typing} onPick={pick} onRename={setRenaming} />}
+            {!queriesOnly && listing && <TaggedNotes tag={searchTag} onOpen={open} onRename={() => setRenaming(searchTag)} />}
             {!queriesOnly &&
               search.idle &&
               typing === null &&
@@ -141,7 +148,7 @@ export default function SearchSheet() {
               ) : (
                 <p className="text-text-body">{t("search.sheet.noneOpened")}</p>
               ))}
-            {!queriesOnly && search.idle && typing === null && searchTag === null && <TagList onPick={pick} />}
+            {!queriesOnly && search.idle && typing === null && searchTag === null && <TagList onPick={pick} onRename={setRenaming} />}
             {search.error != null && <p role="alert" className="text-text-body">{errorText(search.error)}</p>}
             {results && (
               <div className="flex flex-col gap-3">
@@ -233,6 +240,7 @@ export default function SearchSheet() {
           <CompareVersions path={comparing.path} version={comparing.version} before={comparing.before} trashed={false} beforeLost={comparing.beforeLost} initial="now" versionLabel={t("search.sheet.thisVersion")} />
         </Sheet>
       )}
+      {renaming !== null && <RenameTag tag={renaming} onClose={() => setRenaming(null)} onRenamed={renamed} />}
     </div>
   );
 }

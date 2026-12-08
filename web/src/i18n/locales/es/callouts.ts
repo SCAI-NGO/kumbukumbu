@@ -14,6 +14,7 @@ export default {
     question: "Pregunta",
     warning: "Advertencia",
     answer: "Respuesta",
+    comment: "Comentario",
   },
   noTitle: "(sin título)",
   rows: {
@@ -23,6 +24,7 @@ export default {
     new: "nuevo",
     open: "abierta",
     askItem: "Pedírselo a un agente…",
+    mentionsYou: "Te menciona",
   },
   ask: {
     merge: "Fusiona la copia en conflicto {{path}} con {{original}} y luego elimina la copia.",

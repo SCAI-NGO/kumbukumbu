@@ -29,8 +29,8 @@ describe("calloutQuery", () => {
 describe("rankCallouts", () => {
   const types = (query: string, recent: string[] = []) => rankCallouts(query, recent).map((c) => c.type);
 
-  it("offers every type in Obsidian's order, the recently used first", () => {
-    expect(types("")).toEqual(["note", "abstract", "info", "todo", "tip", "success", "question", "warning", "failure", "danger", "bug", "example", "quote"]);
+  it("offers every type in Obsidian's order and then comment, the recently used first", () => {
+    expect(types("")).toEqual(["note", "abstract", "info", "todo", "tip", "success", "question", "warning", "failure", "danger", "bug", "example", "quote", "comment"]);
     expect(types("", ["question", "bug"]).slice(0, 3)).toEqual(["question", "bug", "note"]);
   });
 

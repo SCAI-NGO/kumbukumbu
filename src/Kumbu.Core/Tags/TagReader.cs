@@ -32,7 +32,7 @@ public static partial class TagReader
         var lines = Lines.Split(content);
         var end = Outline.FrontmatterEnd(lines);
         var result = end > 0 ? FromFrontmatter(content, lines, end) : [];
-        FromText(lines, end, result);
+        FromText(lines, end, (line, _, tag) => result.Add(new TagUse(tag.Normalize(NormalizationForm.FormC), line)));
         return result;
     }
 
@@ -109,7 +109,11 @@ public static partial class TagReader
         return result;
     }
 
-    private static void FromText(IReadOnlyList<string> lines, int start, List<TagUse> result)
+    /// <summary>
+    /// The <c>#tags</c> of <paramref name="lines"/> from <paramref name="start"/> on, outside code, comments and HTML: for
+    /// each, its line, the column after its '#' and the tag as written there (without a trailing '/').
+    /// </summary>
+    internal static void FromText(IReadOnlyList<string> lines, int start, Action<int, int, string> found)
     {
         var fenced = Outline.CodeLines(lines);
         var indented = IndentedCode(lines, start, fenced);
@@ -168,7 +172,7 @@ public static partial class TagReader
                 var stop = p + 1;
                 while (stop < line.Length && IsTagChar(line[stop])) stop++;
                 var tag = line[(p + 1)..stop].TrimEnd('/');
-                if (IsTag(tag)) result.Add(new TagUse(tag.Normalize(NormalizationForm.FormC), i));
+                if (IsTag(tag)) found(i, p + 1, tag);
                 p = stop;
             }
         }
@@ -240,7 +244,7 @@ public static partial class TagReader
     }
 
     [GeneratedRegex(@"^(tags|""tags""|'tags')[ \t]*:")]
-    private static partial Regex TagsKeyRegex();
+    internal static partial Regex TagsKeyRegex();
 
     [GeneratedRegex(@"^[ \t]*([-*+]|\d{1,9}[.)])([ \t]|$)")]
     private static partial Regex ListItemRegex();

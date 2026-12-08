@@ -18,5 +18,5 @@ export default {
   doneBy: "{{who}} l’a marquée terminée le {{day}}.",
   doneByYou: "Vous l’avez marquée terminée le {{day}}.",
   done: "Marquée terminée le {{day}}.",
-  voiceSuggestion: "Nettoie cette transcription dictée : ponctuation, paragraphes et titres ; garde ma formulation.",
+  voiceSuggestion: "Nettoie cette transcription dictée : ponctuation, grammaire, paragraphes et titres ; garde ma formulation. Là où quelque chose n’a pas de sens, demande-moi plutôt que de deviner.",
 };

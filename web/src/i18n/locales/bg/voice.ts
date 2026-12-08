@@ -50,6 +50,7 @@ export default {
     handoffGo: "Предаване на агента…",
     starting: "Микрофонът се стартира…",
     listening: "Слуша…",
+    finishing: "Довършва…",
     errors: {
       microphoneDenied: "Браузърът няма право да използва микрофона. Разрешете го за този сайт, за да диктувате.",
       noMicrophone: "Не е открит микрофон.",

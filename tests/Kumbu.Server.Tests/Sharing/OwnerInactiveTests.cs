@@ -149,11 +149,11 @@ public sealed class OwnerInactiveTests(KumbuAppFactory app)
 
         Assert.Equal(0, await embeddings.CountDocumentsAsync(new BsonDocument("vault", w.VaultId), cancellationToken: Ct));
         Assert.False(catalog.MayIndex(catalog.Current(w.VaultId)!));
+        Assert.Empty(catalog.Current(w.VaultId)!.Embeddings);
 
-        // Active again: it catches up.
+        // Active again: it catches up (at once, so nothing is asserted between the two).
         await SetActiveAsync(w.Alice, true);
         Assert.True(catalog.MayIndex(catalog.Current(w.VaultId)!));
-        Assert.Empty(catalog.Current(w.VaultId)!.Embeddings);
         await IndexedAsync();
         Assert.Equal(1, await embeddings.CountDocumentsAsync(new BsonDocument("vault", w.VaultId), cancellationToken: Ct));
     }

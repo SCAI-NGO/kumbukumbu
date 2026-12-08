@@ -50,6 +50,7 @@ export default {
     handoffGo: "エージェントに渡す…",
     starting: "マイクを起動しています…",
     listening: "聞き取り中…",
+    finishing: "最後の言葉を書き込み中…",
     errors: {
       microphoneDenied: "ブラウザーがマイクを使用できません。音声入力するには、このサイトにマイクを許可してください。",
       noMicrophone: "マイクが見つかりません。",

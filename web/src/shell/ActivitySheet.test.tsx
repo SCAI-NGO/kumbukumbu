@@ -411,3 +411,98 @@ describe("the vault's activity", () => {
     });
   });
 });
+
+describe("reverting a changeset", () => {
+  const agentRow = row("liz", "agent", [
+    { path: "/Work/plan.md", kind: "changed" },
+    { path: "/Work/idea.md", kind: "added", before: null },
+  ]);
+  const preview = {
+    changes: [
+      { kind: "back", path: "/Work/plan.md", from: null, fileKind: "note" },
+      { kind: "trash", path: "/Work/idea.md", from: null, fileKind: "note" },
+    ],
+    skipped: [{ path: "/Work/old.md", reason: "changed", by: "another user", byKind: "user", fileKind: "note" }],
+    plan: "p1",
+  };
+
+  /** The activity with one agent row, and the changeset endpoints answering with `revert` for an apply. */
+  function revertApi(revert: (r: Request) => Response | Promise<Response>, vaults: unknown[] = [{ name: "Work", notes: 1, embeddings: "internal" }]) {
+    const previews: string[] = [];
+    api(() => json(200, { rows: [agentRow], more: false }), {
+      "GET /api/vaults": () => json(200, vaults),
+      "POST /api/vaults/Work/changesets/*": (r) => {
+        const path = new URL(r.url).pathname;
+        if (path.endsWith("/preview")) {
+          previews.push(decodeURIComponent(path.split("/")[5]!));
+          return json(200, preview);
+        }
+        return revert(r);
+      },
+    });
+    return previews;
+  }
+
+  async function openRevert() {
+    const dialog = await openActivity();
+    const [first] = await rowsOf(dialog);
+    await userEvent.click(within(first!).getByRole("button", { expanded: false }));
+    await userEvent.click(within(first!).getByRole("button", { name: "Revert this changeset…" }));
+    return screen.findByRole("region", { name: "Revert this changeset" });
+  }
+
+  it("previews what goes back and what stays, with who changed it, then reverts in one step", async () => {
+    const bodies: unknown[] = [];
+    const previews = revertApi(async (r) => {
+      bodies.push(await r.json());
+      return json(200, { message: "Reverted", reverted: 2 });
+    });
+    const dialog = await openRevert();
+
+    const changes = await within(dialog).findByRole("list", { name: "What goes back" });
+    expect(changes).toHaveTextContent("plan.md gets its earlier state back");
+    expect(changes).toHaveTextContent("idea.md goes to the trash");
+    expect(within(dialog).getByRole("list", { name: "Left as they are" })).toHaveTextContent("old.md changed since by another user");
+    expect(previews).toEqual([agentRow.id]);
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Revert 2 files" }));
+
+    expect(bodies).toEqual([{ plan: "p1" }]);
+    const list = await screen.findByRole("dialog", { name: /History · Work/ });
+    expect(await within(list).findByRole("status")).toHaveTextContent("Reverted 2 files.");
+  });
+
+  it("shows a refused revert's files and previews again", async () => {
+    const previews = revertApi(() => json(409, { error: "Changed since the preview", changed: ["/Work/plan.md"] }));
+    const dialog = await openRevert();
+
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Revert 2 files" }));
+
+    expect(await within(dialog).findByText(/Nothing was reverted: .*plan\.md changed since the preview/)).toBeInTheDocument();
+    await vi.waitFor(() => expect(previews).toHaveLength(2));
+    expect(within(dialog).getByRole("list", { name: "What goes back" })).toBeInTheDocument();
+  });
+
+  it("is there but disabled, with the reason, while the vault is read-only for her", async () => {
+    revertApi(() => json(500, {}), [{ name: "Work", notes: 1, embeddings: "internal", owner: "bob", level: "read" }]);
+    const dialog = await openActivity();
+    const [first] = await rowsOf(dialog);
+    await userEvent.click(within(first!).getByRole("button", { expanded: false }));
+
+    const button = await within(first!).findByRole("button", { name: "Revert this changeset…" });
+    await vi.waitFor(() => expect(button).toBeDisabled());
+    expect(button).toHaveAccessibleDescription("You can only read Work.");
+  });
+
+  it("opens with the preview when the address names a changeset", async () => {
+    const previews = revertApi(() => json(500, {}));
+    renderApp(["/notes/Work/inbox.md", `/history/Work/activity?revert=${encodeURIComponent(agentRow.id)}`]);
+    const dialog = await screen.findByRole("region", { name: "Revert this changeset" });
+
+    expect(await within(dialog).findByRole("list", { name: "What goes back" })).toBeInTheDocument();
+    expect(previews).toEqual([agentRow.id]);
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(await within(await screen.findByRole("dialog", { name: /History · Work/ })).findByRole("list", { name: "Changes" })).toBeInTheDocument();
+  });
+});

@@ -13,8 +13,13 @@ public sealed class MembershipSweeper(Memberships memberships, Sync.SyncHub hub,
 {
     public static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
 
+    /// <summary>For tests: whether the sweep runs on its own. Test hosts share one database, so one host's sweep would
+    /// tell its own hub of another's memberships; tests run it themselves (<see cref="SweepAsync"/>).</summary>
+    internal bool RunsOnItsOwn { get; set; } = true;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        if (!RunsOnItsOwn) return;
         using var timer = new PeriodicTimer(Interval, time);
         do
         {

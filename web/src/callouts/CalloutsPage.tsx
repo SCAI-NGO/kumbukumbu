@@ -18,8 +18,9 @@ import { askFor, calloutItems, DISCOVERED, TypeLabel } from "./rows";
 
 /**
  * `/me/callouts`, a tab of the Me window: the callouts of every vault the session shows, as an inbox (UX package spec
- * §11.12). What needs the person first (conflict copies, open questions), then what `synthesize-knowledge` discovered
- * for her, then the rest for reference; the types as chips, Open only (kept per device) leaving answered questions out.
+ * §11.12). What needs the person first (conflict copies, open questions, comments that mention her), then what
+ * `synthesize-knowledge` discovered for her, then the rest for reference; the types as chips, Open only (kept per
+ * device) leaving answered questions out.
  * It shows and leads to the note; it never writes (U3).
  */
 export default function CalloutsPage() {

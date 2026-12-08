@@ -543,7 +543,8 @@ internal sealed partial class Publications(VaultCatalog catalog, PublicationStor
             var after = vault.Notes.Keys.Concat(vault.Attachments.Keys).Select(p => p.Value).ToHashSet(StringComparer.Ordinal);
             var trashed = batch.Trashes.Select(n => n.Path.Value).Concat(batch.AttachmentTrashes.Select(a => a.Path.Value)).ToList();
             after.ExceptWith(trashed.Concat(batch.Moves.Select(m => m.Current.Path.Value)).Concat(batch.AttachmentMoves.Select(m => m.Current.Path.Value)));
-            after.UnionWith(batch.Creates.Select(n => n.Path.Value).Concat(batch.AttachmentCreates.Select(a => a.Path.Value))
+            after.UnionWith(batch.Creates.Select(n => n.Path.Value).Concat(batch.Restores.Select(r => r.Restored.Path.Value))
+                .Concat(batch.AttachmentCreates.Select(a => a.Path.Value))
                 .Concat(batch.AttachmentRestores.Select(r => r.Restored.Path.Value))
                 .Concat(batch.Moves.Select(m => m.Target.Path.Value)).Concat(batch.AttachmentMoves.Select(m => m.Target.Path.Value)));
             var trash = vault.Trash.Select(t => t.Trashed.Note.Path.Value).Concat(vault.AttachmentTrash.Select(t => t.Trashed.Attachment.Path.Value))

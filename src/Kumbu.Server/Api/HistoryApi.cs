@@ -7,6 +7,7 @@ using Kumbu.Core.Paths;
 using Kumbu.Core.Sh;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Auth;
+using Kumbu.Server.Metrics;
 using Kumbu.Server.Vaults;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.OpenApi;
@@ -124,6 +125,35 @@ public sealed record ActivityView(IReadOnlyList<ActivityRowView> Rows, bool More
 public sealed record VaultEventView(string Kind, DateTime At, string Text, string? Role = null, string? Vault = null);
 
 /// <summary>
+/// A file a revert of a changeset changes (teamwork design §2). <c>kind</c>: <c>back</c> (it gets its state from before
+/// the changeset), <c>trash</c> (added by the changeset, it goes to the trash), <c>restore</c> (deleted by the changeset,
+/// it comes back from the trash with its history) or <c>move</c> (renamed by the changeset, it moves back from
+/// <c>from</c> to <c>path</c>). <c>fileKind</c> as in the activity.
+/// </summary>
+public sealed record RevertChangeView(string Kind, string Path, string? From, string FileKind = "note");
+
+/// <summary>A file of the changeset the revert leaves as it is, where it is now. <c>reason</c>: <c>changed</c>,
+/// <c>moved</c> or <c>deleted</c> since (by <c>by</c>, as the caller is shown writers: "another user" for another member),
+/// <c>taken</c> (something is at its place, by <c>by</c>) or <c>lost</c> (its state before is no longer kept).
+/// <c>byKind</c> as a row's <c>writerKind</c>.</summary>
+public sealed record RevertSkipView(
+    string Path, string Reason, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? By = null, string FileKind = "note",
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ByKind = null);
+
+/// <summary>What reverting the changeset would do. <c>plan</c> applies exactly this, for an hour; null when nothing would
+/// change.</summary>
+public sealed record RevertPreviewView(IReadOnlyList<RevertChangeView> Changes, IReadOnlyList<RevertSkipView> Skipped, string? Plan);
+
+public sealed record RevertRequest(string Plan);
+
+/// <summary>A revert applied: <c>reverted</c> files went back, in one row of the activity.</summary>
+public sealed record RevertedView(string Message, int Reverted);
+
+/// <summary>The 409 of a revert: <c>changed</c> names the files that changed since the preview (empty when the plan is
+/// unknown, expired or used); preview again.</summary>
+public sealed record RevertConflictView(string Error, IReadOnlyList<string> Changed);
+
+/// <summary>
 /// A note's restore, the vault's trash and its checkpoints for the web app: the code paths of <c>restore</c>,
 /// <c>trash</c>, <c>mkcp</c>, <c>lscp</c> and <c>rmcp</c>, with their rights. Every caller lists what its
 /// credential opens; a restore, making and removing a checkpoint need write rights to the vault, and so does a
@@ -158,6 +188,9 @@ public static class HistoryApi
         api.MapPost("/vaults/{vault}/checkpoints/{name}/restore", RestoreCheckpointAsync).Errors(400, 401, 403, 404, 409, 503, 507);
         api.MapDelete("/vaults/{vault}/checkpoints/{name}", RemoveCheckpointAsync).Errors(400, 401, 403, 404, 503);
         api.MapGet("/vaults/{vault}/activity", ActivityAsync).WithMetadata(SessionOnlyMetadata.Instance).Errors(400, 401, 403, 404, 429, 503);
+        api.MapPost("/vaults/{vault}/changesets/{id}/preview", PreviewRevertAsync).WithMetadata(SessionOnlyMetadata.Instance).Errors(400, 401, 403, 404, 409, 429, 503);
+        api.MapPost("/vaults/{vault}/changesets/{id}/revert", RevertAsync).WithMetadata(SessionOnlyMetadata.Instance).Errors(400, 401, 403, 404, 503, 507)
+            .Produces<RevertConflictView>(StatusCodes.Status409Conflict);
     }
 
     /// <summary>A restore whose file's content was removed while it ran wrote nothing: a 409, as any lost race.</summary>
@@ -457,6 +490,90 @@ public static class HistoryApi
         }
 
         return TypedResults.Ok(new ActivityView(views, more, events));
+    }
+
+    /// <summary>
+    /// The preview of a revert of the changeset <paramref name="id"/>, with its plan; nothing is written yet. Sessions only,
+    /// as the activity it starts from; write rights to the vault. It reads the vault's whole history, as the activity does,
+    /// so it counts as a history scan (<see cref="AccountLimits.HistoryScansPerUser"/>) and takes one of the places of the
+    /// calls that cost seconds of CPU (<see cref="HeavyCallGate"/>).
+    /// </summary>
+    private static async Task<Ok<RevertPreviewView>> PreviewRevertAsync(
+        string vault, string id, RequestCaller caller, AccountLimits limits, INoteStore store, ChangesetReverter reverter, HeavyCallGate gate, CancellationToken ct)
+    {
+        var root = await RevertVaultAsync(vault, id, caller, store, ct);
+        if (limits.HistoryScan(caller.User!.Id) is { } retryAfter) throw ApiErrors.TooMany(retryAfter, AccountLimits.HistoryScansRefused);
+        using var place = await gate.StartAsync(caller.User.Id, ct);
+        RevertPreview? preview;
+        ShellResult? error;
+        try
+        {
+            (preview, error) = await reverter.PreviewAsync(root.Segments[0], id, ct);
+        }
+        catch (VaultUnavailableException e) when (e is not VaultBusyException)
+        {
+            throw new ApiException(StatusCodes.Status409Conflict, e.Message);
+        }
+
+        if (preview is null) throw RevertError(error!);
+        return TypedResults.Ok(new RevertPreviewView(
+            [.. preview.Changes.Select(c => new RevertChangeView(c.Kind.ToString().ToLowerInvariant(), c.Path.Value, c.From?.Value, c.FileKind))],
+            [.. preview.Skipped.Select(s => new RevertSkipView(s.Path.Value, s.Reason.ToString().ToLowerInvariant(), s.By, s.FileKind, s.ByKind))],
+            preview.Plan));
+    }
+
+    /// <summary>
+    /// Applies a revert's plan: every file it lists goes back in one transaction, or nothing changes (409 naming what changed
+    /// since the preview). Not a history scan of its own: it uses up the plan a preview paid for, and an unknown plan is
+    /// refused before anything is read.
+    /// </summary>
+    private static async Task<Results<Ok<RevertedView>, JsonHttpResult<RevertConflictView>>> RevertAsync(
+        string vault, string id, RevertRequest body, RequestCaller caller, INoteStore store, ChangesetReverter reverter, HeavyCallGate gate, CancellationToken ct)
+    {
+        var root = await RevertVaultAsync(vault, id, caller, store, ct);
+        if (string.IsNullOrEmpty(body.Plan)) throw ApiErrors.BadRequest("plan is missing; preview the revert first.");
+        using var place = await gate.StartAsync(caller.User!.Id, ct);
+        RevertResult result;
+        try
+        {
+            result = await reverter.ApplyAsync(root.Segments[0], id, body.Plan, ct);
+        }
+        catch (VaultUnavailableException e) when (e is not VaultBusyException)
+        {
+            throw new ApiException(StatusCodes.Status409Conflict, e.Message);
+        }
+        catch (ContentMissingException e)
+        {
+            throw new ApiException(StatusCodes.Status409Conflict, e.Message);
+        }
+
+        if (!result.Result.IsError) return TypedResults.Ok(new RevertedView(result.Result.Output, result.Reverted));
+        if (result.Result.Kind != ShellErrorKind.Conflict || result.Result.Code is not null) throw RevertError(result.Result);
+        KumbuMetrics.WriteConflict(KumbuMetrics.WriteVia.Api);
+        return TypedResults.Json(new RevertConflictView(RevertSentence(result.Result), result.Changed), statusCode: StatusCodes.Status409Conflict);
+    }
+
+    /// <summary>The vault's root, once the vault is there for the caller, she may write it and the id is one a changeset can have.</summary>
+    private static async Task<VaultPath> RevertVaultAsync(string vault, string id, RequestCaller caller, INoteStore store, CancellationToken ct)
+    {
+        var root = ApiPaths.Parse(vault, null, note: false);
+        await NoteApi.RequireVaultAsync(store, root, ct);
+        NoteApi.Refuse(caller, "revert", root);
+        if (id.Length is 0 or > 64 || !id.All(char.IsAsciiLetterOrDigit)) throw ApiErrors.NotFound($"There is no changeset {id} in the activity of {root.Segments[0]}.");
+        return root;
+    }
+
+    private static ApiException RevertError(ShellResult error) =>
+        error.Code is not null ? NoteApi.Refused(error)
+        : error.Kind == ShellErrorKind.NotFound ? ApiErrors.NotFound(RevertSentence(error))
+        : error.Kind == ShellErrorKind.Invalid ? ApiErrors.BadRequest(RevertSentence(error))
+        : new ApiException(StatusCodes.Status409Conflict, RevertSentence(error));
+
+    /// <summary>The engine's words as a sentence of the REST API's: "revert: there is no …" becomes "There is no ….".</summary>
+    private static string RevertSentence(ShellResult error)
+    {
+        var text = error.Output.StartsWith("revert: ", StringComparison.Ordinal) ? error.Output["revert: ".Length..] : error.Output;
+        return text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..] + (text.EndsWith('.') ? "" : ".");
     }
 
     private static async Task<Ok<CheckpointsView>> ListCheckpointsAsync(string vault, INoteStore store, Checkpoints checkpoints, WriterLabels labels, CancellationToken ct)
