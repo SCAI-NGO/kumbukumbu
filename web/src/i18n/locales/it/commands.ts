@@ -25,6 +25,7 @@ export default {
     "python-variables": "Variabili Python",
     present: "Avvia la presentazione…",
     print: "Stampa o salva come PDF…",
+    "export-ipynb": "Esporta come .ipynb",
     "copy-wiki-link": "Copia wikilink",
     "copy-markdown-link": "Copia link Markdown",
     "copy-published-link": "Copia link pubblico",

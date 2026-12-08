@@ -142,6 +142,7 @@ describe("the note's actions", () => {
       "Hide properties",
       "Start presentation…F5",
       "Print or save as PDF…",
+      "Export as .ipynb",
       "Open graph…",
       "Copy wiki link",
       "Copy markdown link",

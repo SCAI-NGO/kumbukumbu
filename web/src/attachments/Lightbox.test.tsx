@@ -332,6 +332,38 @@ describe("Lightbox", () => {
     expect(writeText).toHaveBeenCalledWith("[[data.xlsx]]");
   });
 
+  it("offers a Jupyter notebook as a note beside it: written there, then opened", async () => {
+    const book = JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ cell_type: "markdown", source: "# Lab" }, { cell_type: "code", source: "x = 1", outputs: [] }] });
+    const written: { path: string; content: string }[] = [];
+    api({
+      "GET /api/version/*": () => json(200, { ...fileInfo("/W/shots/Lab.ipynb"), kind: "file", mediaType: "application/octet-stream", width: undefined, height: undefined }),
+      "GET /api/files/*": () => new Response(book),
+      "PUT /api/notes/*": async (r) => {
+        const path = decodeURIComponent(new URL(r.url).pathname.slice("/api/notes".length));
+        written.push({ path, content: ((await r.json()) as { content: string }).content });
+        return json(201, { path, content: "", version: "n1" });
+      },
+    });
+    renderApp(opened("/W/shots/Lab.ipynb", ["/W/shots/Lab.ipynb"]));
+    const card = await screen.findByRole("region", { name: "Lab.ipynb" });
+    expect(card).toHaveTextContent("A Jupyter notebook.");
+    await userEvent.click(await within(card).findByRole("button", { name: "Open as note" }));
+    await waitFor(() => expect(written).toEqual([{ path: "/W/shots/Lab.md", content: "# Lab\n\n```python\nx = 1\n```\n" }]));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Lab.ipynb" })).not.toBeInTheDocument());
+  });
+
+  it("says why a file named .ipynb can't be opened as a note, and writes nothing", async () => {
+    const fetch = api({
+      "GET /api/version/*": () => json(200, { ...fileInfo("/W/shots/old.ipynb"), kind: "file", mediaType: "application/octet-stream", width: undefined, height: undefined }),
+      "GET /api/files/*": () => new Response(JSON.stringify({ nbformat: 3, worksheets: [] })),
+    });
+    renderApp(opened("/W/shots/old.ipynb", ["/W/shots/old.ipynb"]));
+    const card = await screen.findByRole("region", { name: "old.ipynb" });
+    await userEvent.click(await within(card).findByRole("button", { name: "Open as note" }));
+    expect(await within(card).findByRole("alert")).toHaveTextContent("older than nbformat 4");
+    expect(fetch.mock.calls.map(([r]) => (r as Request).method)).not.toContain("PUT");
+  });
+
   it.each([
     ["over 50 megapixels", 8000, 8000],
     ["wider than 16,384 px", 20_000, 10],
@@ -473,6 +505,14 @@ describe("Lightbox for a member", () => {
     expect(screen.queryByRole("button", { name: "Rename or move" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Actions for b.png" }));
     expect(screen.getAllByRole("menuitem").map(menuText)).toEqual(["Download", "Copy link", "History"]);
+  });
+
+  it("a read member is offered no Open as note for a notebook", async () => {
+    api({ "GET /api/vaults": () => json(200, shared("read")), "GET /api/version/*": () => json(200, { ...fileInfo("/W/shots/Lab.ipynb"), kind: "file", mediaType: "application/octet-stream", width: undefined, height: undefined }) });
+    renderApp(opened("/W/shots/Lab.ipynb", ["/W/shots/Lab.ipynb"]));
+    const card = await screen.findByRole("region", { name: "Lab.ipynb" });
+    await waitFor(() => expect(within(card).getByRole("button", { name: "Download" })).toBeInTheDocument());
+    expect(within(card).queryByRole("button", { name: "Open as note" })).not.toBeInTheDocument();
   });
 
   it("attachment history shows 'another user', and no restore below write", async () => {

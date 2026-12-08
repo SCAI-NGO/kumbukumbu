@@ -25,6 +25,7 @@ export default {
     "python-variables": "Променливи на Python",
     present: "Започване на презентация…",
     print: "Печат или запазване като PDF…",
+    "export-ipynb": "Експортиране като .ipynb",
     "copy-wiki-link": "Копиране на уики връзка",
     "copy-markdown-link": "Копиране на Markdown връзка",
     "copy-published-link": "Копиране на публичната връзка",
