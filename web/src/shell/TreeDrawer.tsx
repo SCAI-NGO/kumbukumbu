@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useTranslation } from "react-i18next";
-import { Archive, CalendarClock, CalendarDays, ChevronRight, CircleHelp, Clock, CircleUserRound, Ellipsis, EyeOff, Folder, LogOut, Plus, Scale, Settings, SquareKanban, SquareTerminal, Table2 } from "lucide-react";
+import { Archive, CalendarClock, CalendarDays, ChevronRight, CircleHelp, Clock, CircleUserRound, Ellipsis, EyeOff, Folder, LogOut, Plus, Scale, Settings, SquareKanban, SquareTerminal, SquareCheck, Table2 } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { Link, useMatch, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
@@ -855,6 +855,14 @@ export default function TreeDrawer(props: {
               offline={offline}
               badge={share}
               onOpen={() => openView(calendarUrl(activeVault))}
+            />
+            {/* The vault's tasks: Me › Tasks with this vault chosen (tasks design §6). */}
+            <ViewEntry
+              icon={SquareCheck}
+              label={t("tasks.page.title")}
+              current={false}
+              offline={offline}
+              onOpen={() => openView(`/me/tasks?vault=${encodeURIComponent(activeVault)}`)}
             />
             {hasBoard ? (
               <ViewEntry icon={SquareKanban} label={t("commands.vault.board")} current={boardShown} offline={offline} onOpen={() => openView(boardUrl(activeVault))} />
