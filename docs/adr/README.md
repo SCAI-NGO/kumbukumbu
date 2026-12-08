@@ -146,6 +146,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0131](0131-a-folder-compiles-into-one-manuscript-in-the-browser.md) | A folder compiles into one manuscript in the browser | Accepted |
 | [0132](0132-the-interface-speaks-eleven-languages.md) | The interface speaks eleven languages, by region where it matters | Superseded by [0134](0134-the-interface-speaks-swahili-too.md) |
 | [0133](0133-pandoc-citation-keys-become-chips-in-read-mode.md) | Pandoc citation keys become chips in Read mode | Accepted |
+| [0137](0137-tasks-are-read-from-the-notes-on-demand.md) | Tasks are read from the notes on demand, and a tick writes only the checkbox | Accepted |
 | [0134](0134-the-interface-speaks-swahili-too.md) | The interface speaks Swahili too, twelve languages in all | Accepted |
 | [0140](0140-a-chart-zooms-to-a-window-on-this-device.md) | A chart zooms to a window, kept on this device | Accepted |
 | [0141](0141-colab-form-parameters-are-controls-in-the-block-bar.md) | Colab's form parameters are controls in a python block's bar | Accepted |
