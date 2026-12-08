@@ -27,6 +27,7 @@ export default {
     present: "開始簡報…",
     print: "列印或儲存為 PDF…",
     "export-ipynb": "匯出為 .ipynb",
+    "export-word": "匯出為 Word…",
     "copy-wiki-link": "複製 Wiki 連結",
     "copy-markdown-link": "複製 Markdown 連結",
     "copy-published-link": "複製發布連結",
