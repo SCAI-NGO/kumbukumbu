@@ -6,6 +6,7 @@ import { besideOf, noteUrl, paneUrl } from "../api/paths";
 import { movedPath, useEditor, type Mode, type Side } from "../state/editor";
 import { useShellNavigate } from "../windows/context";
 import { useWindows } from "../windows/store";
+import { openInNewTab, takeNewTabIntent } from "../tabs/useTabs";
 
 /** The pane a part of the page is in, for the links in it; null outside the panes (Recent changes, What's on, a window). */
 export const PaneSide = createContext<Side | null>(null);
@@ -82,6 +83,8 @@ export function useOpenNote() {
   const here = useContext(PaneSide);
   return useCallback(
     (path: string, { side, mode = "read", state, replace }: OpenOptions = {}) => {
+      // A Ctrl/⌘+click or middle-click on the opener asked for a new tab (ADR 0138); Open beside keeps its pane.
+      if (takeNewTabIntent() && !side) return openInNewTab(navigate, path, { mode, state });
       const s = useEditor.getState();
       const wanted = side ?? here ?? s.focused;
       const target = wanted === "right" && !s.panes.left.path ? "left" : wanted;

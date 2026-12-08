@@ -22,3 +22,6 @@ export function carryScroll(panes: Record<Side, string>): void {
 export const carriedTo = (side: Side, path: string): number | undefined => (carried.get(side)?.path === path ? carried.get(side)!.top : undefined);
 
 export const dropCarried = (side: Side): void => void carried.delete(side);
+
+/** Carries a place to `side` for `path`, for the note view that shows it next (a tab coming to the front, ADR 0138). */
+export const carryTo = (side: Side, path: string, top: number): void => void carried.set(side, { path, top });

@@ -16,6 +16,7 @@ export default {
   note: {
     "hide-properties": "속성 숨기기",
     "show-properties": "속성 보기",
+    "open-in-tab": "새 탭에서 열기",
     "open-beside": "옆에 열기",
     graph: "그래프 열기…",
     find: "노트에서 찾기",

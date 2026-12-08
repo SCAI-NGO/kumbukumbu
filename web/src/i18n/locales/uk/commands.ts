@@ -16,6 +16,7 @@ export default {
   note: {
     "hide-properties": "Сховати властивості",
     "show-properties": "Показати властивості",
+    "open-in-tab": "Відкрити в новій вкладці",
     "open-beside": "Відкрити поруч",
     graph: "Відкрити граф…",
     find: "Пошук у нотатці",

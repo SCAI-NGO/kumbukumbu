@@ -113,6 +113,7 @@ export default function SimilarNotes({ path }: { path: string }) {
                   ) : (
                     <button
                       type="button"
+                      data-opens-note
                       onClick={() => openNote(n.path, { state: { line: n.line } satisfies NoteAt })}
                       className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 px-1 text-left text-text focus-visible:outline-2 focus-visible:outline-accent"
                     >

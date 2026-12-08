@@ -300,6 +300,7 @@ function Results({
                           ? t("search.replace.lineBecomes", { line: m.line, text: m.lineText, after: `${m.lineText.slice(0, start)}${m.replacement}${m.lineText.slice(end)}` })
                           : t("search.replace.line", { line: m.line, text: m.lineText })
                       }
+                      data-opens-note
                       onClick={() => onOpen(note.path, Number(m.line))}
                       className="flex min-h-11 w-full items-baseline gap-2.5 rounded-[8px] px-1 text-left text-[0.875rem] text-text-body focus-visible:outline-2 focus-visible:outline-accent"
                     >
