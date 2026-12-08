@@ -41,6 +41,11 @@ export default {
     outputOnly: "僅輸出",
     handoffTask: "Python 區塊 {{number}} 執行失敗。請修正它的程式碼讓它能順利執行；我會再執行一次。\n\nTraceback 的結尾：\n```\n{{tail}}\n```",
   },
+  params: {
+    label: "參數",
+    notSaved: "未儲存",
+    notSavedHint: "你只能閱讀這則筆記：這個值只在你的瀏覽器中執行，不會寫入。",
+  },
   kept: {
     info: "資訊",
     madeWith: "使用 {{list}} 產生",
@@ -50,6 +55,7 @@ export default {
     readTables: "這則筆記的表格",
     readText: "這則筆記的文字",
     staleCode: "已過期：這次執行後程式碼有變更",
+    staleParam: "已過期：上方的 {{name}} 有變更",
     staleChanged: "已過期：這次執行後 {{name}} 有變更",
     staleGone: "已過期：{{name}} 已不存在",
     staleMore_one: "已過期：這次執行後 {{name}} 和其他 {{count}} 項有變更",

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
 import { fakeApi, json, renderApp, user } from "../test/app";
+import type { TaskItem } from "../tasks/api";
 import { FakeSocket } from "../test/socket";
 import type { CalendarView, DayView, EntryView } from "./api";
 import { cameFromOf } from "./backLink";
@@ -155,6 +156,30 @@ describe("the calendar's week", () => {
     renderApp("/calendar/Work");
     await title();
     expect(screen.queryByText(EMPTY)).not.toBeInTheDocument();
+  });
+
+  it("shows the vault's dated tasks on their days, and ticks one", async () => {
+    const task = (path: string, title: string, day: string, extra: Partial<TaskItem> = {}): TaskItem => ({
+      path, vault: path.split("/")[1], note: "Plan", line: 3, status: " ", text: `${title} 📅 ${day}`, title, due: day, scheduled: null, start: null,
+      priority: "none", recurrence: null, tags: [], group: "week", canWrite: true, ...extra,
+    });
+    const fetch = api(calendar(), {
+      "GET /api/tasks": () =>
+        json(200, { today: "2026-11-13", tasks: [task("/Work/Plan.md", "Call the bank", "2026-11-12"), task("/Home/List.md", "Elsewhere", "2026-11-12"), task("/Work/Plan.md", "Undated", "", { due: null })] }),
+      "POST /api/vaults/Work/tasks/tick": () => json(200, { path: "/Work/Plan.md", version: "v2" }),
+    });
+    renderApp("/calendar/Work");
+    await title();
+    const tasks = await screen.findByRole("list", { name: "Tasks" });
+    // Under Thursday's entries.
+    expect(screen.getByRole("list", { name: "Thursday, 12 November" }).nextElementSibling).toBe(tasks);
+    expect(within(tasks).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["To doCall the bank"]);
+    // A week with a task on it is not empty.
+    expect(screen.queryByText(EMPTY)).not.toBeInTheDocument();
+
+    await userEvent.click(within(tasks).getByRole("checkbox", { name: "To do: Call the bank" }));
+    await waitFor(async () => expect(await bodies(fetch, "POST", "/api/vaults/Work/tasks/tick")).toEqual([{ path: "/Work/Plan.md", line: 3, text: "Call the bank 📅 2026-11-12", status: "x" }]));
+    expect(screen.queryByRole("list", { name: "Tasks" })).not.toBeInTheDocument();
   });
 
   it("a to-do has a tick and Later, a note given a day only its title", async () => {

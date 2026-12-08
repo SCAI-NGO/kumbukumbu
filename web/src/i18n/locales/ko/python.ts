@@ -41,6 +41,11 @@ export default {
     outputOnly: "출력만",
     handoffTask: "Python 블록 {{number}}이(가) 실패해요. 실행되도록 코드를 고쳐 주세요. 제가 다시 실행해 볼게요.\n\n트레이스백 끝부분:\n```\n{{tail}}\n```",
   },
+  params: {
+    label: "매개변수",
+    notSaved: "저장 안 됨",
+    notSavedHint: "이 노트는 읽기만 할 수 있어요: 값은 브라우저에서만 실행되고 저장되지 않아요.",
+  },
   kept: {
     info: "정보",
     madeWith: "사용한 환경: {{list}}",
@@ -50,6 +55,7 @@ export default {
     readTables: "이 노트의 표",
     readText: "이 노트의 텍스트",
     staleCode: "오래됨: 이번 실행 이후 코드가 바뀌었어요",
+    staleParam: "오래됨: 위에서 {{name}} 값이 바뀌었어요",
     staleChanged: "오래됨: 이번 실행 이후 {{name}}이(가) 바뀌었어요",
     staleGone: "오래됨: {{name}}이(가) 더 이상 없어요",
     staleMore_one: "오래됨: 이번 실행 이후 {{name}} 외 {{count}}개가 바뀌었어요",

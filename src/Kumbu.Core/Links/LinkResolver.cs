@@ -23,6 +23,9 @@ public enum LinkKind
 
     /// <summary>No note or attachment matches.</summary>
     NotFound,
+
+    /// <summary>Leads to a note or attachment hidden from the reader by a Not for AI mark (ADR 0148), never named.</summary>
+    Hidden,
 }
 
 /// <param name="ViaAlias">True if the target was found by a note's <c>aliases</c>, not by its name: for one note or

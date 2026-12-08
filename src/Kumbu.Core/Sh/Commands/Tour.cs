@@ -57,7 +57,7 @@ public sealed class Tour : ICommand
         5. Ways in
         `rg` for exact words or a regex, `semsearch` for a question in your own words; `similar`
         for notes close in meaning; `links`, `backlinks` (`--unlinked`: mentions without a link)
-        and `graph` for how notes connect; `tags`; `board` and `calendar` for what's on; `query`
+        and `graph` for how notes connect; `tags`; `board`, `calendar` and `tasks` for what's on; `query`
         for typed properties; `cat`, `outline`, `head`, `tail`, `wc`, `sort`, `csv`, `html`, `xml`,
         `img`, `pdf`, `pdfimages` to read; `ls`, `df`, `du` to look around. → help <command>
 

@@ -146,7 +146,15 @@ Records are public. A security decision says what we do and why, never which con
 | [0131](0131-a-folder-compiles-into-one-manuscript-in-the-browser.md) | A folder compiles into one manuscript in the browser | Accepted |
 | [0132](0132-the-interface-speaks-eleven-languages.md) | The interface speaks eleven languages, by region where it matters | Superseded by [0134](0134-the-interface-speaks-swahili-too.md) |
 | [0133](0133-pandoc-citation-keys-become-chips-in-read-mode.md) | Pandoc citation keys become chips in Read mode | Accepted |
+| [0137](0137-tasks-are-read-from-the-notes-on-demand.md) | Tasks are read from the notes on demand, and a tick writes only the checkbox | Accepted |
 | [0134](0134-the-interface-speaks-swahili-too.md) | The interface speaks Swahili too, twelve languages in all | Accepted |
+| [0138](0138-tabs-are-places-that-follow-the-windows-history.md) | Tabs are places of the editor area that follow the window's history | Accepted |
+| [0140](0140-a-chart-zooms-to-a-window-on-this-device.md) | A chart zooms to a window, kept on this device | Accepted |
+| [0141](0141-colab-form-parameters-are-controls-in-the-block-bar.md) | Colab's form parameters are controls in a python block's bar | Accepted |
 | [0142](0142-word-export-reads-the-printed-note-in-the-browser.md) | Word export reads the printed note in the browser | Accepted |
+| [0146](0146-the-phones-write-bar-opens-its-tools-in-groups.md) | The phone's Write mode bar opens its tools in groups | Accepted |
+| [0147](0147-read-only-is-a-sealed-flag-enforced-in-the-store.md) | Read-only is a sealed mark, enforced once in the store | Accepted |
+| [0148](0148-not-for-ai-on-files-hides-them-from-agents-in-the-store.md) | Not for AI on a file hides it from agents, in the store | Accepted |
+| [0149](0149-member-and-fetch-slots-wrap-with-p-256-and-ml-kem-768.md) | Member and fetch slots wrap with P-256 and ML-KEM-768 together | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

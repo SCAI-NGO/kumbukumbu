@@ -226,10 +226,7 @@ export default {
     yesterday: "Jana, {{date}}",
   },
   markdownToolbar: {
-    wikiLink: "Kiungo cha wiki",
-    heading: "Kichwa",
-    task: "Kazi",
-    listItem: "Kipengee cha orodha",
+    format: "Mpangilio wa maandishi",
   },
   mentions: {
     title: "Kutajwa bila kiungo",

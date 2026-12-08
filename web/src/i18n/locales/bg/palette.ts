@@ -92,6 +92,7 @@ export default {
     server: "Сървър",
     about: "Относно",
     whatsOn: "Предстоящо",
+    tasks: "Задачи",
     published: "Публикувани",
     callouts: "Акценти",
     accessHistory: "История на достъпа",

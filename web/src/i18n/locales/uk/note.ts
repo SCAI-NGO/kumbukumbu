@@ -236,10 +236,7 @@ export default {
     yesterday: "Вчора, {{date}}",
   },
   markdownToolbar: {
-    wikiLink: "Вікі-посилання",
-    heading: "Заголовок",
-    task: "Завдання",
-    listItem: "Елемент списку",
+    format: "Форматування",
   },
   mentions: {
     title: "Згадки без посилань",
