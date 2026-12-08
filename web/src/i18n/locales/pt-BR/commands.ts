@@ -27,6 +27,7 @@ export default {
     present: "Iniciar apresentação…",
     print: "Imprimir ou salvar como PDF…",
     "export-ipynb": "Exportar como .ipynb",
+    "export-word": "Exportar como Word…",
     "copy-wiki-link": "Copiar wikilink",
     "copy-markdown-link": "Copiar link Markdown",
     "copy-published-link": "Copiar link publicado",

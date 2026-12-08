@@ -92,6 +92,21 @@ export async function printNote(title: string, root?: HTMLElement) {
   // comes later still, and the marks stay until then.
 }
 
+/**
+ * The note shown (or `root`, a manuscript), drawn in full as for print, handed to `use` while it is, then let go: Export
+ * as Word (ADR 0142) reads the same note print does. Null where no note is shown in Read mode.
+ */
+export async function whileDrawn<T>(root: HTMLElement | undefined, use: (root: HTMLElement) => Promise<T>): Promise<T | null> {
+  if (!begin(null, root)) return null;
+  try {
+    const marked = document.querySelector<HTMLElement>(`[${ROOT}]`)!;
+    await settle(marked);
+    return await use(marked);
+  } finally {
+    end();
+  }
+}
+
 /** The browser's own print, from its menu, prints the same note: marked as it starts, with what is drawn by then. */
 export function listenForPrint() {
   addEventListener("beforeprint", () => !made && begin(null));
