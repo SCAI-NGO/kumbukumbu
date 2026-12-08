@@ -440,6 +440,7 @@ app.MapSimilarApi();
 app.MapRecentApi();
 app.MapWriteActivityApi();
 app.MapCalloutsApi();
+app.MapTasksApi();
 app.MapReplaceApi();
 app.MapTagApi();
 app.MapPropertyApi();

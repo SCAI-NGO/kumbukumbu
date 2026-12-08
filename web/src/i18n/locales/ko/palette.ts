@@ -92,6 +92,7 @@ export default {
     server: "서버",
     about: "정보",
     whatsOn: "일정",
+    tasks: "할 일",
     published: "게시됨",
     callouts: "콜아웃",
     accessHistory: "접근 기록",

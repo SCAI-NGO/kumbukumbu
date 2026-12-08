@@ -96,6 +96,7 @@ export default {
     server: "Сервер",
     about: "Про програму",
     whatsOn: "Що заплановано",
+    tasks: "Завдання",
     published: "Опубліковане",
     callouts: "Виноски",
     accessHistory: "Історія доступу",

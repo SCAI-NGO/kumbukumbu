@@ -8,6 +8,7 @@ import { dayHeading, dayLabel, partsOf, shortDay, weekTitle } from "./dates";
 import { dayLevelOf, dayShade, dayWord } from "./dayLevels";
 import EntryItem, { type EntryActions } from "./EntryItem";
 import { useDays } from "./preferences";
+import DayTasks, { type DayTasksOf } from "../tasks/DayTasks";
 
 /** The days an entry over more than one day covers: "Tue 3 – Sat 14", a week entry as "Week 47". */
 export function rangeOf(entry: EntryView): string {
@@ -38,16 +39,17 @@ export function AlsoOngoing({ entries, actions }: { entries: EntryView[]; action
   );
 }
 
-/** Whether a week has nothing on: no entry over the week, none on any day. */
-export const emptyWeek = (week: WeekView) => week.spanning.length === 0 && week.days.every((d) => d.entries.length === 0);
+/** Whether a week has nothing on: no entry over the week, none on any day, and no task on any day of `tasks`. */
+export const emptyWeek = (week: WeekView, tasks?: DayTasksOf) =>
+  week.spanning.length === 0 && week.days.every((d) => d.entries.length === 0 && !tasks?.byDay.get(d.day)?.length);
 
 /**
  * A week as a document: the entries over more than a day on top, then the seven days, each a heading with its entries
- * beneath. Seven columns on a wide screen, stacked on a phone, from the same markup. With `onAdd`, each day has its +,
- * and its empty space does the same.
+ * beneath, then its tasks of `tasks`. Seven columns on a wide screen, stacked on a phone, from the same markup. With `onAdd`,
+ * each day has its +, and its empty space does the same.
  */
-export default function WeekList(props: { week: WeekView; today: string; actions?: EntryActions; onAdd?: (day: string) => void }) {
-  const { week, today, actions, onAdd } = props;
+export default function WeekList(props: { week: WeekView; today: string; actions?: EntryActions; onAdd?: (day: string) => void; tasks?: DayTasksOf }) {
+  const { week, today, actions, onAdd, tasks } = props;
   const { t } = useTranslation();
   const id = useId();
   const days = useDays();
@@ -97,6 +99,7 @@ export default function WeekList(props: { week: WeekView; today: string; actions
                   <EntryItem key={e.path} entry={e} actions={actions} />
                 ))}
               </ul>
+              <DayTasks day={d.day} of={tasks} />
               <AlsoOngoing entries={d.alsoOngoing} actions={actions} />
               {/* A tap on the day's empty space makes an entry too; keyboards and screen readers have the + for it. */}
               {onAdd && <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => onAdd(d.day)} className="min-h-12 w-full flex-1 cursor-pointer" />}

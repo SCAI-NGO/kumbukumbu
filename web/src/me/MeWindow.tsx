@@ -12,6 +12,7 @@ import type { NavEntry } from "../windows/WindowNav";
 
 const entries = (t: TFunction): NavEntry[] => [
   { to: "/me/whats-on", label: t("me.window.whatsOn"), match: "/me/whats-on" },
+  { to: "/me/tasks", label: t("me.window.tasks"), match: "/me/tasks" },
   { to: "/me/published", label: t("me.window.published"), match: "/me/published" },
   { to: "/me/callouts", label: t("me.window.callouts"), match: "/me/callouts" },
   { to: "/me/access-history", label: t("me.window.accessHistory"), match: "/me/access-history" },
@@ -28,7 +29,7 @@ function useCalloutsCount(): string | undefined {
 }
 
 /**
- * What is the person's own across her vaults: what's on, what she published, the callouts of her notes, who came
+ * What is the person's own across her vaults: what's on, her tasks, what she published, the callouts of her notes, who came
  * into or left her shared vaults (Access history, UX package spec §11.6), and how much was written (Activity, activity
  * chart design §4). The menu's What's on is a shortcut to its tab,
  * not a second home. Published goes while the server doesn't publish, as it did from the menu, but not from under the

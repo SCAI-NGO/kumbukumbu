@@ -92,6 +92,7 @@ export default {
     server: "Seva",
     about: "Kuhusu",
     whatsOn: "Yanayokuja",
+    tasks: "Kazi",
     published: "Yaliyochapishwa",
     callouts: "Callouts",
     accessHistory: "Historia ya ufikiaji",
