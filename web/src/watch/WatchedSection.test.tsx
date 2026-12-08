@@ -72,7 +72,7 @@ describe("What's on › Watched", () => {
   });
 
   it("marks a whole folder seen", async () => {
-    const seen = vi.fn(() => noContent());
+    const seen = vi.fn((_path: string) => noContent());
     api(watched, { "POST /api/watches/seen/*": (r) => seen(new URL(r.url).pathname) });
     renderApp("/me/whats-on");
     const section = await within(await page()).findByRole("region", { name: "Watched" });
@@ -96,7 +96,7 @@ describe("useSeenOnOpen", () => {
   );
 
   it("marks the note seen when a watch counts its changes, its own or a folder's", async () => {
-    const seen = vi.fn(() => noContent());
+    const seen = vi.fn((_path: string) => noContent());
     fakeApi({ "GET /api/watches": () => json(200, watched), "POST /api/watches/seen/*": (r) => seen(new URL(r.url).pathname) });
     renderHook(() => useSeenOnOpen("/Work/Projects/b.md"), { wrapper });
     await waitFor(() => expect(seen).toHaveBeenCalledWith("/api/watches/seen/Work/Projects/b.md"));
