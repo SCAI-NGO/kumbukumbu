@@ -29,6 +29,19 @@ public sealed class KumbuOptionsValidatorTests
             KumbuOptions.DevTokenMessage);
     }
 
+    // ADR 0149: no silent fall back to P-256 alone where the platform has no ML-KEM.
+    [Fact]
+    public void Refuses_a_system_without_ml_kem_and_says_why()
+    {
+        var options = Options(KumbuAppFactory.Token, ValidMongo);
+
+        Assert.Equal([KumbuOptionsValidator.MlKemMessage], new KumbuOptionsValidator(mlKemSupported: false).Validate(null, options).Failures);
+        Assert.Contains("OpenSSL 3.5", KumbuOptionsValidator.MlKemMessage);
+        Assert.True(new KumbuOptionsValidator(mlKemSupported: true).Validate(null, options).Succeeded);
+        // The platform the tests run on has it, as the image does.
+        Assert.True(System.Security.Cryptography.MLKem.IsSupported);
+    }
+
     [Fact]
     public void Rejects_a_negative_checkpoint_limit()
     {

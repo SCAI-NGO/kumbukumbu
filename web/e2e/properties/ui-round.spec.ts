@@ -71,21 +71,21 @@ async function onThePhone(page: Page, api: Api, folder: string) {
     const flags = await flagsInUse(api);
     expect(flags.map(([f]) => f), "red and blue are in use").toEqual(expect.arrayContaining(["red", "blue"]));
 
-    // 1. The drawer: + New note, Calendar, Board, Find and ⋯ in one row; Upload, Sort and Recent changes at the top of ⋯.
+    // 1. The drawer: + New note, New folder, Find, History and ⋯ in one row (Calendar and the board sit below it);
+    // Sort… at the top of ⋯, Upload… in it.
     await page.goto("/");
     const panel = await treePanel(page, test.info());
     await switchVault(page, panel, "Work");
     const tools = panel.getByRole("group", { name: "Tools for this vault" });
-    await expect.poll(() => namesIn(tools)).toEqual(["New note", "Calendar", "Board", "Find in this vault", "Actions for Work"]);
+    await expect.poll(() => namesIn(tools)).toEqual(["New note", "New folder", "Find in this vault", "History", "Actions for Work"]);
     await fitsItsWidth(tools, "the toolbar");
     await atLeast48(tools.locator("button, a"));
 
     await tools.getByRole("button", { name: "Actions for Work" }).click();
     const menu = page.getByRole("menu", { name: "Actions for Work" });
     const items = menu.getByRole("menuitem");
-    await expect(items.nth(0)).toHaveAccessibleName("Upload");
-    await expect(items.nth(1)).toHaveAccessibleName(/^Sorted by (name|last changed)\. Sort by (last changed|name)$/);
-    await expect(items.nth(2)).toHaveAccessibleName("Recent changes");
+    await expect(items.nth(0)).toHaveAccessibleName(/^Sort… /);
+    await expect(menu.getByRole("menuitem", { name: "Upload…" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
 
@@ -138,9 +138,9 @@ async function onThePhone(page: Page, api: Api, folder: string) {
     await atLeast48(calendar);
     await calendar.click();
     await expect(page).toHaveURL(/\/whats-on$/);
-    await expect(page.getByRole("dialog", { name: "What's on" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Me" }).getByRole("region", { name: "What's on" })).toBeVisible();
 
-    await page.getByRole("dialog", { name: "What's on" }).getByRole("link", { name: "Dentist", exact: true }).click();
+    await page.getByRole("dialog", { name: "Me" }).getByRole("region", { name: "What's on" }).getByRole("link", { name: "Dentist", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/notes/Work/${folder}/Dentist\\.md$`));
     const back = page.getByRole("navigation", { name: "Back" }).getByRole("link", { name: "Back to What's on" });
     await expect(back).toHaveText("What's on");
@@ -154,7 +154,7 @@ async function onThePhone(page: Page, api: Api, folder: string) {
 
     await back.click();
     await expect(page).toHaveURL(/\/whats-on$/);
-    await expect(page.getByRole("dialog", { name: "What's on" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Me" }).getByRole("region", { name: "What's on" })).toBeVisible();
   } finally {
     if (standup) await api.deleteNote(standup).catch(() => {});
     if (boardMade) await api.deleteNote("/Work/Board/Board.md").catch(() => {});
@@ -178,7 +178,7 @@ async function onTheLaptop(page: Page, api: Api) {
     // The calendar is in the editor area; back in the notes, the Calendar folder is a folder, and opens and nothing else.
     await page.goBack();
     await expect(sidebar).toBeVisible();
-    const folderRow = sidebar.getByRole("button", { name: /^Calendar\d/ });
+    const folderRow = sidebar.getByRole("button", { name: /^Calendar \d+ items?$/ });
     await expect(folderRow).toHaveAttribute("aria-expanded", "false");
     await folderRow.click();
     await expect(folderRow).toHaveAttribute("aria-expanded", "true");

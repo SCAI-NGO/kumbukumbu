@@ -14,7 +14,9 @@ import type { RunAbout } from "./keepOutput";
 import { codeHash, type Source } from "./provenance";
 import { PythonOutput, useOutput, type OutputItem } from "./PythonOutput";
 import type { Table } from "../note/blocks/tableModel";
-import { registerBlock } from "./runAll";
+import { ParamControls } from "./ParamControls";
+import { paramsOf, withParam, type Param, type Value } from "./params";
+import { paramChanged, ranAgain, registerBlock, registerCode } from "./runAll";
 import type { RunMessage } from "./session";
 
 type Highlight = (typeof import("./highlight"))["highlightPython"];
@@ -72,6 +74,10 @@ function focusNext(section: HTMLElement) {
  *
  * With focus inside the block, Shift+Enter runs it and moves on to the next block, Ctrl/⌘+Enter runs it in place
  * (kept output and runs spec §7). A failed run offers Hand to agent… with the block and its traceback (spec §6).
+ *
+ * Its Colab form parameters (ADR 0141) are controls in its bar. A changed value is written into the code through
+ * `onParam` (line `line` changed from `was` to `now`, one version), the block runs with it, and later blocks that read
+ * it are out of date. Without `canWrite` the value runs in the reader's browser only, and says "Not saved".
  */
 export default function PythonBlock({
   code,
@@ -82,10 +88,13 @@ export default function PythonBlock({
   outputOnly = false,
   onKeep,
   onInsert,
+  onParam,
 }: {
   code: string;
   notePath: string;
   number: number;
+  /** Where the block begins in the note's body, its fence included: where a parameter is written. */
+  start?: number;
   end: number;
   canWrite: boolean;
   kept?: boolean;
@@ -94,6 +103,8 @@ export default function PythonBlock({
   onKeep?(items: OutputItem[], ran: Date | undefined, about: RunAbout): Promise<string | void> | void;
   /** Writes a table of the output right below the block (ADR 0113); says in a sentence how it came out. */
   onInsert?(table: Table): Promise<string>;
+  /** Writes line `line` of the block as `now` where it reads `was`; says in a sentence what went wrong, "" when it was written. */
+  onParam?(line: number, was: string, now: string): Promise<string>;
 }) {
   const { t } = useTranslation();
   const unavailable = useUnavailable();
@@ -132,10 +143,41 @@ export default function PythonBlock({
     output.clear();
     setKept(null);
   };
-  const started = () => {
+  const started = (ran: string) => {
     clear();
     sources.current = [];
-    ranCode.current = code;
+    ranCode.current = ran;
+    ranAgain(notePath, number);
+  };
+
+  // Parameters: the values changed here and not (yet) in the note's code, which the block runs with.
+  const params = useMemo(() => paramsOf(code), [code]);
+  const [changed, setChanged] = useState<Record<string, Value>>({});
+  const writes = canWrite && onParam !== undefined;
+  // A written value is the code's own once the note has it: nothing is held for it any more.
+  useEffect(() => {
+    if (writes) setChanged({});
+  }, [code, writes]);
+  const running = useMemo(() => params.reduce((c, p) => (p.name in changed ? withParam(c, p, changed[p.name]!) : c), code), [params, changed, code]);
+  useEffect(() => registerCode(notePath, number, running), [notePath, number, running]);
+  const [paramSaid, setParamSaid] = useState<string | undefined>(undefined);
+  // Writes go one after the other, each on the version the one before left.
+  const writing = useRef<Promise<unknown>>(Promise.resolve());
+  const commitParam = (param: Param, value: Value) => {
+    const next = { ...changed, [param.name]: value };
+    setChanged(next);
+    const nextCode = params.reduce((c, p) => (p.name in next ? withParam(c, p, next[p.name]!) : c), code);
+    paramChanged(notePath, number, param.name);
+    if (writes) {
+      // The line as the write before this one left it.
+      const was = running.split("\n")[param.line] ?? "";
+      const now = nextCode.split("\n")[param.line] ?? "";
+      writing.current = writing.current.then(async () => {
+        const said = await onParam!(param.line, was, now);
+        if (said) setParamSaid(said);
+      });
+    }
+    void bar.current?.run(nextCode);
   };
   const keep = async () => {
     if (kept?.busy) return;
@@ -175,10 +217,11 @@ export default function PythonBlock({
       className={`overflow-hidden border border-line bg-surface ${keptBelow ? "mt-3 rounded-t-[10px]" : "my-3 rounded-[10px]"}`}
     >
       {unavailable === null ? (
-        <PythonBar control={bar} code={code} notePath={notePath} frontmatter={() => frontmatterOf(nq?.content ?? "")} onRun={started} onMessage={take} onPhase={onPhase} said={kept?.said} />
+        <PythonBar control={bar} code={running} notePath={notePath} frontmatter={() => frontmatterOf(nq?.content ?? "")} onRun={started} onMessage={take} onPhase={onPhase} said={paramSaid ?? kept?.said} />
       ) : (
         unavailable && <Unavailable reason={unavailable} />
       )}
+      {params.length > 0 && unavailable === null && <ParamControls params={params} values={changed} notSaved={!writes} onCommit={commitParam} />}
       <button
         type="button"
         aria-expanded={open}

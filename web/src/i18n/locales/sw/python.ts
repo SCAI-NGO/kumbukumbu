@@ -41,6 +41,11 @@ export default {
     outputOnly: "matokeo tu",
     handoffTask: "Kizuizi cha Python {{number}} kinashindwa. Rekebisha msimbo wake ili kiendeshwe; nitakiendesha tena.\n\nTraceback inaishia hivi:\n```\n{{tail}}\n```",
   },
+  params: {
+    label: "Vigezo",
+    notSaved: "Haijahifadhiwa",
+    notSavedHint: "Unaweza tu kusoma dokezo hili: thamani inaendeshwa kwenye kivinjari chako na haiandikwi.",
+  },
   kept: {
     info: "Maelezo",
     madeWith: "Imetengenezwa kwa {{list}}",
@@ -50,6 +55,7 @@ export default {
     readTables: "majedwali ya dokezo hili",
     readText: "maandishi ya dokezo hili",
     staleCode: "Yamepitwa na wakati: msimbo umebadilika tangu kuendeshwa huku",
+    staleParam: "Yamepitwa na wakati: {{name}} imebadilika hapo juu",
     staleChanged: "Yamepitwa na wakati: {{name}} imebadilika tangu kuendeshwa huku",
     staleGone: "Yamepitwa na wakati: {{name}} haipo tena",
     staleMore_one: "Yamepitwa na wakati: {{name}} na kingine {{count}} vimebadilika tangu kuendeshwa huku",

@@ -4,9 +4,10 @@
 //
 // Promises in scope (spec decision → test):
 //  5. a file shows as a chip with its name and Download; the lightbox
-//     shows its icon, name, size and Download, never a preview; a text
-//     file outside a skill's folder gets no viewer either; Download
-//     gives the same bytes                                              → "files #1", "files #2"
+//     shows its icon, name, size and Download, never a preview; Download
+//     gives the same bytes                                              → "files #1"
+//     A text file is shown as its text since #542 (a CSV as a table, with
+//     Text beside it), and Download still gives the same bytes          → "files #2"
 // 12. large PDFs and images keep their kind and are shown by the
 //     browser, streamed                                                 → "files #4"
 // 15. the upload takes any file; one over 15 MB is sent as the File
@@ -111,19 +112,21 @@ test("files #1: a file in a note is a chip with Download; it opens as a card, ne
   }
 });
 
-test("files #2: a text file outside a skill's folder opens as a card too, without a viewer @files", async ({ page, aliceApi, folder }) => {
+test("files #2: a CSV opens in the lightbox as a table, Text shows its text, Download gives the same bytes @files", async ({ page, aliceApi, folder }) => {
   const text = "Item,Amount\nlantern,12.50\n";
   const file = `/Work/${folder}/costs.csv`;
   try {
     await aliceApi.putFile(file, Buffer.from(text));
     await page.goto(`/view/Work/${folder}/costs.csv`);
     const viewer = page.getByRole("dialog", { name: "costs.csv" });
-    const card = viewer.getByRole("region", { name: "costs.csv" });
-    await expect(card.getByText("No preview for this file", { exact: true })).toBeVisible();
-    await expect(card.getByText(`${text.length} B`, { exact: true })).toBeVisible();
-    await expect(viewer.getByText("lantern", { exact: false }), "its text isn't shown").toHaveCount(0);
-    const fromCard = await downloaded(page, card.getByRole("button", { name: "Download" }));
-    expect(fromCard).toEqual({ name: "costs.csv", sha: sha256(Buffer.from(text)) });
+    const table = viewer.getByRole("table", { name: "costs.csv" });
+    await expect(viewer.getByRole("button", { name: "Table" })).toHaveAttribute("aria-pressed", "true");
+    await expect(table.getByRole("columnheader")).toHaveText(["Item", "Amount"]);
+    await expect(table.getByRole("cell")).toHaveText(["lantern", "12.50"]);
+    await viewer.getByRole("button", { name: "Text" }).click();
+    await expect(viewer.getByText("lantern,12.50", { exact: false })).toBeVisible();
+    const fromViewer = await downloaded(page, viewer.getByRole("button", { name: "Download" }));
+    expect(fromViewer).toEqual({ name: "costs.csv", sha: sha256(Buffer.from(text)) });
   } finally {
     await remove(aliceApi, file);
   }

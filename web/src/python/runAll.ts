@@ -96,3 +96,44 @@ export function useRunAll(path: string | null): { blocks: number; stale: number;
   const [count, old, isGoing] = snapshot.split(":");
   return { blocks: Number(count), stale: Number(old), going: isGoing === "true" };
 }
+
+/** By note path: each block's code, so a changed parameter knows the later blocks that read it (ADR 0141). */
+const codes = new Map<string, Map<number, string>>();
+/** By note path: the blocks a changed parameter above has put out of date, with the parameters' names, until they run. */
+const changedAbove = new Map<string, Map<number, string>>();
+
+/** Tells which code block `number` of the note at `path` runs, until the returned function takes it back. */
+export function registerCode(path: string, number: number, code: string): () => void {
+  const note = codes.get(path) ?? new Map<number, string>();
+  codes.set(path, note);
+  note.set(number, code);
+  return () => {
+    if (note.get(number) !== code) return;
+    note.delete(number);
+    if (note.size === 0 && codes.get(path) === note) codes.delete(path);
+  };
+}
+
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Says that `name`, a parameter of block `after`, changed: the later blocks whose code names it are out of date. */
+export function paramChanged(path: string, after: number, name: string) {
+  const reads = new RegExp(`(^|[^\\w.])${escapeRegex(name)}(?!\\w)`);
+  const marked = changedAbove.get(path) ?? new Map<number, string>();
+  for (const [number, code] of codes.get(path) ?? []) if (number > after && reads.test(code)) marked.set(number, name);
+  if (marked.size > 0) changedAbove.set(path, marked);
+  changed();
+}
+
+/** Block `number` ran again: what changed above it is in its output now. */
+export function ranAgain(path: string, number: number) {
+  const marked = changedAbove.get(path);
+  if (!marked?.delete(number)) return;
+  if (marked.size === 0) changedAbove.delete(path);
+  changed();
+}
+
+/** The parameter above whose change put block `number` out of date, or null. */
+export function useChangedAbove(path: string | null, number: number | null): string | null {
+  return useSyncExternalStore(subscribe, () => (path && number !== null ? (changedAbove.get(path)?.get(number) ?? null) : null));
+}

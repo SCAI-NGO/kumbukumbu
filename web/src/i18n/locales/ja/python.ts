@@ -41,6 +41,11 @@ export default {
     outputOnly: "出力のみ",
     handoffTask: "Python ブロック {{number}} が失敗します。動くようにコードを直してください。もう一度こちらで実行します。\n\nトレースバックの末尾:\n```\n{{tail}}\n```",
   },
+  params: {
+    label: "パラメーター",
+    notSaved: "保存されていません",
+    notSavedHint: "このノートは閲覧のみです: 値はブラウザーで実行され、書き込まれません。",
+  },
   kept: {
     info: "情報",
     madeWith: "作成環境: {{list}}",
@@ -50,6 +55,7 @@ export default {
     readTables: "このノートの表",
     readText: "このノートのテキスト",
     staleCode: "古くなっています: この実行の後にコードが変更されました",
+    staleParam: "古くなっています: 上で {{name}} が変更されました",
     staleChanged: "古くなっています: この実行の後に {{name}} が変更されました",
     staleGone: "古くなっています: {{name}} はもうありません",
     staleMore_one: "古くなっています: この実行の後に {{name}} ほか {{count}} 件が変更されました",

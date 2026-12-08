@@ -41,6 +41,11 @@ export default {
     outputOnly: "solo output",
     handoffTask: "Il blocco Python {{number}} non riesce. Correggi il suo codice perché funzioni; lo eseguirò di nuovo io.\n\nIl traceback finisce così:\n```\n{{tail}}\n```",
   },
+  params: {
+    label: "Parametri",
+    notSaved: "Non salvato",
+    notSavedHint: "Puoi solo leggere questa nota: il valore viene eseguito nel tuo browser e non viene scritto.",
+  },
   kept: {
     info: "Info",
     madeWith: "Prodotto con {{list}}",
@@ -50,6 +55,7 @@ export default {
     readTables: "le tabelle di questa nota",
     readText: "il testo di questa nota",
     staleCode: "Non aggiornato: il codice è cambiato da questa esecuzione",
+    staleParam: "Non aggiornato: {{name}} è cambiato più sopra",
     staleChanged: "Non aggiornato: {{name}} è cambiato da questa esecuzione",
     staleGone: "Non aggiornato: {{name}} non esiste più",
     staleMore_one: "Non aggiornato: {{name}} e {{count}} altra fonte sono cambiati da questa esecuzione",

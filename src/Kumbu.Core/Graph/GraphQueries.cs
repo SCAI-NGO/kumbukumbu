@@ -195,7 +195,8 @@ public static partial class GraphQueries
                     && (f.Archive || !node.Archived)
                     && (f.Paths.Count == 0 || f.Paths.Any(p => Below(node.Path!, p)))
                     && asked.All(a => node.Tags.Any(t => TagMatch.Covers(a, t)))
-                    && !Carries(node, without),
+                    && !Carries(node, without)
+                    && !f.Hidden.Contains(node.Path!),
                 _ => false,
             };
         }
@@ -205,7 +206,7 @@ public static partial class GraphQueries
         {
             var node = g.Nodes[i];
             if (node.Kind is not (NodeKind.Attachment or NodeKind.Ghost)) continue;
-            kept[i] = (node.Kind == NodeKind.Attachment ? f.Attachments : f.Ghosts)
+            kept[i] = (node.Kind == NodeKind.Attachment ? f.Attachments && !f.Hidden.Contains(node.Path!) : f.Ghosts)
                 && (f.Archive || !node.Archived)
                 && g.InEdges(i).Any(e => kept[g.Edges[e].From]);
         }

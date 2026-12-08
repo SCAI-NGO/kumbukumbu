@@ -10,6 +10,7 @@ import EntryItem, { type EntryActions } from "./EntryItem";
 import { useDays } from "./preferences";
 import { withTag } from "./TagFilter";
 import { AlsoOngoing, emptyWeek, rangeOf } from "./WeekList";
+import DayTasks, { type DayTasksOf } from "../tasks/DayTasks";
 
 /** The ids the month grid jumps to: a day shown in the list, else its week. */
 export const dayAnchor = (day: string) => `day-${day}`;
@@ -17,9 +18,9 @@ export const weekAnchor = (week: { year: number; week: number }) => `week-${week
 
 /**
  * A month as a stack of weeks (spec §7.4): each week a heading that opens it, the entries over several days on top,
- * then only the days with something on; an empty week says "nothing yet". The same on a phone and a desktop.
+ * then only the days with something on, their tasks of `tasks` too; an empty week says "nothing yet". The same on a phone and a desktop.
  */
-export default function MonthList({ vault, weeks, actions, tag }: { vault: string; weeks: WeekView[]; actions?: EntryActions; tag?: string }) {
+export default function MonthList({ vault, weeks, actions, tag, tasks }: { vault: string; weeks: WeekView[]; actions?: EntryActions; tag?: string; tasks?: DayTasksOf }) {
   const { t } = useTranslation();
   const id = useId();
   const levels = useDays();
@@ -27,7 +28,7 @@ export default function MonthList({ vault, weeks, actions, tag }: { vault: strin
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
       {weeks.map((w) => {
         const heading = `${id}-${w.monday}`;
-        const days = w.days.filter((d) => d.entries.length > 0);
+        const days = w.days.filter((d) => d.entries.length > 0 || !!tasks?.byDay.get(d.day)?.length);
         return (
           <section key={w.monday} id={weekAnchor(w)} aria-labelledby={heading} className="flex flex-col gap-2">
             <h2 id={heading} tabIndex={-1} className="flex flex-wrap items-baseline gap-x-3 text-[0.9375rem] font-bold text-text focus-visible:outline-2 focus-visible:outline-accent">
@@ -71,12 +72,13 @@ export default function MonthList({ vault, weeks, actions, tag }: { vault: strin
                         <EntryItem key={e.path} entry={e} actions={actions} />
                       ))}
                     </ul>
+                    <DayTasks day={d.day} of={tasks} />
                     <AlsoOngoing entries={d.alsoOngoing} actions={actions} />
                   </div>
                 </section>
               );
             })}
-            {emptyWeek(w) && <p className="pl-1 text-sm text-muted">{t("calendar.monthList.nothingYet")}</p>}
+            {emptyWeek(w, tasks) && <p className="pl-1 text-sm text-muted">{t("calendar.monthList.nothingYet")}</p>}
           </section>
         );
       })}

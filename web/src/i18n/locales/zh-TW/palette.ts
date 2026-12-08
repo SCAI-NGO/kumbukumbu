@@ -92,6 +92,7 @@ export default {
     server: "伺服器",
     about: "關於",
     whatsOn: "近期行程",
+    tasks: "待辦事項",
     published: "已發布",
     callouts: "標註區塊",
     accessHistory: "存取記錄",

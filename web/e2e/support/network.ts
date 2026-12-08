@@ -3,6 +3,7 @@
 // the browser says "online" as soon as it joins, while DHCP, DNS and TLS still take seconds, and requests fail
 // meanwhile. What an app does in that gap is what these helpers let a test see.
 import type { BrowserContext, Route, WebSocketRoute } from "@playwright/test";
+import { untilCopyOpen } from "./onDevice";
 
 /**
  * Brings the context back online the way Wi-Fi does: the browser is online at once (its `online` event fires), but
@@ -42,6 +43,7 @@ export async function quietNetwork(context: BrowserContext): Promise<{ lose: () 
   const refuse = (route: Route) => route.abort("internetdisconnected");
   return {
     lose: async () => {
+      await untilCopyOpen(context);
       lost = true;
       await context.route("**/api/**", refuse);
       for (const ws of [...open]) await ws.close({ code: 1006 }).catch(() => {});

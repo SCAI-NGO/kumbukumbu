@@ -155,7 +155,7 @@ public static class MirrorSlotsApi
         var session = caller.Session!;
         return [.. open
             .Where(v => !session.IsDiscreet(v.Id) && !v.Vault.Discreet)
-            .Select(v => new MirrorVaultView(v.Id, MirrorSlots.VaultTag(token, v.Id, v.Vault.KeyId), v.Level >= AccessLevel.Write, v.Vault.Pending))];
+            .Select(v => new MirrorVaultView(v.Id, MirrorSlots.VaultTag(token, v.Id, v.Vault.KeyId), v.Writable, v.Vault.Pending))];
     }
 
     /// <summary>A slot's label, trimmed: one line of 1 to <see cref="MirrorSlots.MaxLabelLength"/> characters, else a 400.</summary>

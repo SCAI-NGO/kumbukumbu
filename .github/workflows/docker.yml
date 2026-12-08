@@ -4,8 +4,16 @@ on:
   push:
     branches: [master]
     tags: ["v*.*.*"]
+  # On a pull request the images are only built, to see that they still build: not for a change only to the site,
+  # the docs, the Obsidian vault or the top-level Markdown files (ci.yml ignores the same).
   pull_request:
     branches: [master]
+    paths-ignore:
+      - site/**
+      - docs/**
+      - obsidian/**
+      - "*.md"
+      - .github/workflows/pages.yml
 
 env:
   REGISTRY: ghcr.io

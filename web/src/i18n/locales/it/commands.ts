@@ -16,6 +16,7 @@ export default {
   note: {
     "hide-properties": "Nascondi proprietà",
     "show-properties": "Mostra proprietà",
+    "open-in-tab": "Apri in una nuova scheda",
     "open-beside": "Apri di fianco",
     graph: "Apri il grafo…",
     find: "Trova nella nota",
@@ -27,6 +28,7 @@ export default {
     present: "Avvia la presentazione…",
     print: "Stampa o salva come PDF…",
     "export-ipynb": "Esporta come .ipynb",
+    "export-word": "Esporta come Word…",
     "copy-wiki-link": "Copia wikilink",
     "copy-markdown-link": "Copia link Markdown",
     "copy-published-link": "Copia link pubblico",
@@ -45,6 +47,8 @@ export default {
     publish: "Pubblica…",
   },
   file: {
+    "not-for-ai": "Non per l’IA",
+    "read-only": "Sola lettura",
     copy: "Copia",
     "copy-path": "Copia il percorso del file",
     rename: "Rinomina o sposta…",
@@ -60,6 +64,7 @@ export default {
     collapse: "Comprimi tutto",
   },
   vault: {
+    "read-only": "Sola lettura",
     find: "Trova in questo vault…",
     calendar: "Calendario",
     board: "Bacheca",

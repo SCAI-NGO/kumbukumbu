@@ -5,6 +5,7 @@ import type en from "../en/manuscript";
 export default {
   title: "書稿",
   print: "列印或儲存為 PDF…",
+  word: "匯出為 Word…",
   loading: "正在讀取筆記…",
   noFolder: "這個資料夾已經不存在了。",
   tooMany: "這個資料夾有 {{count}} 則筆記，超過書稿最多能彙編的 {{most}} 則。請彙編較小的資料夾，或在 compile: 清單中列出各章。",

@@ -197,6 +197,8 @@ export default {
     onRightAxis: "{{names}} sur l’axe droit.",
     rotation: "Rotation",
     degrees: "{{n}} degrés",
+    resetZoom: "Réinitialiser le zoom",
+    zoomHint: "Faites glisser sur le graphique pour zoomer ; double-cliquez pour tout revoir.",
     min: "Min",
     max: "Max",
     wrongBound: "Saisissez un nombre, comme 0 ou 2.5, ou laissez vide pour auto.",

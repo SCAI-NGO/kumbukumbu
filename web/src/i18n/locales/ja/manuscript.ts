@@ -5,6 +5,7 @@ import type en from "../en/manuscript";
 export default {
   title: "原稿",
   print: "印刷または PDF として保存…",
+  word: "Word として書き出す…",
   loading: "ノートを読み込んでいます…",
   noFolder: "このフォルダーはもうありません。",
   tooMany: "このフォルダーには {{count}} 件のノートがあり、原稿にまとめられる {{most}} 件を超えています。小さいフォルダーをまとめるか、compile: リストで章を指定してください。",

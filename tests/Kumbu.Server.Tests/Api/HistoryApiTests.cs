@@ -381,7 +381,7 @@ public sealed class HistoryApiTests(KumbuAppFactory app)
     }
 
     [Fact]
-    public void Polling_the_version_the_board_and_the_calendar_does_not_count_as_the_sessions_activity()
+    public void Polling_the_version_the_board_the_calendar_and_the_tasks_does_not_count_as_the_sessions_activity()
     {
         var endpoints = Api.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>().Endpoints
             .OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
@@ -390,7 +390,7 @@ public sealed class HistoryApiTests(KumbuAppFactory app)
             .Order(StringComparer.Ordinal);
 
         Assert.Equal(
-            ["/api/account/mirror-slots/contact", "/api/calendar/whats-on", "/api/vaults/{vault}/board/", "/api/vaults/{vault}/calendar/", "/api/vaults/{vault}/calendar/entry",
+            ["/api/account/mirror-slots/contact", "/api/calendar/whats-on", "/api/tasks", "/api/vaults/{vault}/board/", "/api/vaults/{vault}/calendar/", "/api/vaults/{vault}/calendar/entry",
                 "/api/vaults/{vault}/flag", "/api/version/{vault}/{**path}", "/api/ws-ticket"],
             endpoints);
     }

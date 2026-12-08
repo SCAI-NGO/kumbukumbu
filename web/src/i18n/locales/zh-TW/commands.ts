@@ -16,6 +16,7 @@ export default {
   note: {
     "hide-properties": "隱藏屬性",
     "show-properties": "顯示屬性",
+    "open-in-tab": "在新分頁開啟",
     "open-beside": "在旁邊開啟",
     graph: "開啟關聯圖…",
     find: "在筆記中尋找",
@@ -27,6 +28,7 @@ export default {
     present: "開始簡報…",
     print: "列印或儲存為 PDF…",
     "export-ipynb": "匯出為 .ipynb",
+    "export-word": "匯出為 Word…",
     "copy-wiki-link": "複製 Wiki 連結",
     "copy-markdown-link": "複製 Markdown 連結",
     "copy-published-link": "複製發布連結",
@@ -45,6 +47,8 @@ export default {
     publish: "發布…",
   },
   file: {
+    "not-for-ai": "不供 AI 使用",
+    "read-only": "唯讀",
     copy: "複製",
     "copy-path": "複製檔案路徑",
     rename: "重新命名或移動…",
@@ -60,6 +64,7 @@ export default {
     collapse: "全部收合",
   },
   vault: {
+    "read-only": "唯讀",
     find: "在這個筆記庫中尋找…",
     calendar: "行事曆",
     board: "看板",

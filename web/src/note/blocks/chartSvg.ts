@@ -170,10 +170,13 @@ function axes(p: Lines, parts: string[], box: Box, locale: string) {
   // The marks are drawn in the plot's box and clipped to it (a nested viewport clips without an id that two charts on
   // one page could share), a marker's width spare on every side; what lies past an end the person set is cut off.
   const marks: string[] = [];
+  // The x values at the box's left and right, marked for a drag across the picture to zoom by (ADR 0140).
+  let ends: [number, number] = [0, 1];
   const clip = () => {
     const r = 6;
     const [x, y, w, h] = [box.left - r, box.top - r, box.right - box.left + 2 * r, box.bottom - box.top + 2 * r].map(n);
-    parts.push(`<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}" overflow="hidden">${marks.join("")}</svg>`);
+    const plot = `data-plot="" data-left="${n(box.left)}" data-right="${n(box.right)}" data-from="${ends[0]}" data-to="${ends[1]}"`;
+    parts.push(`<svg ${plot} x="${x}" y="${y}" width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}" overflow="hidden">${marks.join("")}</svg>`);
   };
 
   const { dual, rightOnly } = twoAxes(p);
@@ -237,9 +240,18 @@ function axes(p: Lines, parts: string[], box: Box, locale: string) {
 
   if (p.type === "xy") {
     const date = parseFormat(p.x.format).kind === "date";
-    let [x0, x1] = extent(p.series.flatMap((s) => s.points.map((pt) => pt[0])));
+    let [x0, x1] = p.window ?? extent(p.series.flatMap((s) => s.points.map((pt) => pt[0])));
     let xTicks: number[];
-    if (date) {
+    if (p.window) {
+      // A zoomed window is drawn from end to end; its ticks are those within it.
+      const within = (ticks: number[]) => ticks.filter((t) => t >= x0 - 1e-9 && t <= x1 + 1e-9);
+      if (!date) xTicks = within(niceTicks(x0, x1));
+      else {
+        const day = 86400000;
+        const step = x1 - x0 >= day ? Math.ceil((x1 - x0) / day / 4) * day : 0;
+        xTicks = step ? within(Array.from({ length: 6 }, (_, i) => Math.ceil(x0 / day) * day + i * step)) : [0, 1, 2, 3, 4].map((i) => x0 + ((x1 - x0) * i) / 4);
+      }
+    } else if (date) {
       const day = 86400000;
       if (x0 === x1) [x0, x1] = [x0 - day, x1 + day];
       // Whole days where the span is days, so no day is labelled twice; within a day, five even ticks.
@@ -257,6 +269,7 @@ function axes(p: Lines, parts: string[], box: Box, locale: string) {
       [x0, x1] = [xTicks[0], xTicks[xTicks.length - 1]];
     }
     const xAt = (v: number) => box.left + ((v - x0) / (x1 - x0)) * (box.right - box.left);
+    ends = [x0, x1];
     parts.push(`<g data-axis="x">${xTicks.map((t) => xLabel(xAt(t), tickLabel(t, p.x.format, locale, digitsOf(xTicks)))).join("")}${axisName}</g>`);
     const eventAt = (e: PlotEvent) => ({ x0: xAt(e.from), ...(e.to !== undefined ? { x1: xAt(e.to) } : {}) });
     eventMarks(p.events ?? [], eventAt, true);
@@ -275,6 +288,9 @@ function axes(p: Lines, parts: string[], box: Box, locale: string) {
 
   const count = p.categories.length;
   const band = (box.right - box.left) / Math.max(1, count);
+  // A category's position is its index in the whole chart: a zoomed window's first is not 0.
+  const first = p.window?.[0] ?? 0;
+  ends = [first - 0.5, first + count - 0.5];
   const every = Math.max(1, Math.ceil((count * 64) / (box.right - box.left)));
   parts.push(`<g data-axis="x">${p.categories.map((c, i) => (i % every ? "" : xLabel(box.left + band * (i + 0.5), c))).join("")}${axisName}</g>`);
   // A category's event is at its middle; a span runs from its first category's band to its last's.

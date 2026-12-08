@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -695,5 +695,48 @@ describe("keys in Read mode (kept output and runs spec §7)", () => {
     await user.keyboard("{Enter}");
     expect(fold).toHaveAttribute("aria-expanded", "true");
     expect(fake.runs).toHaveLength(0);
+  });
+});
+
+describe("a block's parameters as controls (ADR 0141)", () => {
+  const code = 'shape = "sine"  # @param ["sine", "square"]\nf = 300  # @param {type:"slider", min:10, max:600, step:10}\nprint(shape, f)';
+
+  function withParams(canWrite: boolean, onParam = vi.fn(async (_line: number, _was: string, _now: string) => "")) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(["session"], { pythonEnabled: true });
+    render(
+      <QueryClientProvider client={client}>
+        <PythonBlock code={code} notePath="/Work/Signal.md" number={1} start={0} end={42} canWrite={canWrite} onParam={onParam} />
+      </QueryClientProvider>,
+    );
+    return onParam;
+  }
+
+  it("writes a changed value into its line and runs the block with it", async () => {
+    const onParam = withParams(true);
+    await userEvent.selectOptions(screen.getByRole("combobox"), "square");
+    expect(onParam).toHaveBeenCalledWith(0, 'shape = "sine"  # @param ["sine", "square"]', 'shape = "square"  # @param ["sine", "square"]');
+    expect(fake.runs[0]!.code).toContain('shape = "square"');
+    expect(screen.queryByText("Not saved")).toBeNull();
+  });
+
+  it("takes a slider's value once it is let go", async () => {
+    const onParam = withParams(true);
+    const slider = screen.getByRole("slider", { name: "f" });
+    fireEvent.change(slider, { target: { value: "300" } });
+    fireEvent.change(slider, { target: { value: "310" } });
+    expect(screen.getByText("310")).toBeTruthy();
+    expect(onParam).not.toHaveBeenCalled();
+    fireEvent.pointerUp(slider);
+    await waitFor(() => expect(onParam).toHaveBeenCalledTimes(1));
+    expect(onParam.mock.calls[0]![2]).toMatch(/^f = 310 /);
+  });
+
+  it("runs a reader's value in their browser only, and says it isn't saved", async () => {
+    const onParam = withParams(false);
+    await userEvent.selectOptions(screen.getByRole("combobox"), "square");
+    expect(onParam).not.toHaveBeenCalled();
+    expect(fake.runs[0]!.code).toContain('shape = "square"');
+    expect(screen.getByText("Not saved")).toBeTruthy();
   });
 });

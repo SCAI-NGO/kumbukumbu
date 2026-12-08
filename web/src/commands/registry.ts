@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  AppWindow,
   ArrowDownUp,
   BookOpen,
   Bot,
   BotMessageSquare,
+  BotOff,
   Brackets,
   CalendarCheck,
   CalendarClock,
@@ -35,6 +37,7 @@ import {
   ListPlus,
   ListTodo,
   LocateFixed,
+  Lock,
   LogOut,
   Pencil,
   Presentation,
@@ -69,7 +72,7 @@ export type Place = "tree" | "note";
 type Command = {
   icon: LucideIcon;
   /** Its block in a menu (spec §0.1). */
-  group: "create" | "open" | "copy" | "organise" | "publish" | "danger" | "tree" | "views" | "share";
+  group: "create" | "open" | "copy" | "organise" | "protect" | "publish" | "danger" | "tree" | "views" | "share";
   danger?: true;
   /** The shortcut that does the same (an id of the shortcuts window), and where it is bound. */
   key?: { shortcut: string; in: Place };
@@ -91,6 +94,8 @@ export const commands = {
   "folder.paste": { icon: ClipboardPaste, group: "create" },
   // The folder's notes as one document to print or save as PDF (ADR 0131).
   "folder.manuscript": { icon: BookOpen, group: "open" },
+  // A new tab next to the active one, in front (ADR 0138).
+  "note.open-in-tab": { icon: AppWindow, group: "open" },
   "note.open-beside": { icon: Columns2, group: "open" },
   "note.graph": { icon: Waypoints, group: "open" },
   "note.find": { icon: TextSearch, group: "open" },
@@ -111,6 +116,7 @@ export const commands = {
   "note.show-properties": { icon: TableProperties, group: "open" },
   // The note as a Jupyter notebook, kept outputs included, made in the page (ADR 0114).
   "note.export-ipynb": { icon: FileDown, group: "open" },
+  "note.export-word": { icon: FileDown, group: "open" },
   "note.copy-wiki-link": { icon: Brackets, group: "copy" },
   "note.copy-markdown-link": { icon: Link, group: "copy" },
   "file.copy": { icon: Copy, group: "copy" },
@@ -122,6 +128,10 @@ export const commands = {
   "note.unfavourite": { icon: Star, group: "organise" },
   "note.flag": { icon: Flag, group: "organise" },
   "note.home": { icon: House, group: "organise" },
+  // The caller's own read-only mark on a note or attachment (ADR 0147), a switch.
+  "file.read-only": { icon: Lock, group: "protect" },
+  // The caller's own Not for AI mark on a note or attachment (ADR 0148), a switch.
+  "file.not-for-ai": { icon: BotOff, group: "protect" },
   "note.date": { icon: CalendarPlus, group: "organise" },
   "note.edit-date": { icon: CalendarClock, group: "organise" },
   "note.make-todo": { icon: ListTodo, group: "organise" },
@@ -156,6 +166,8 @@ export const commands = {
   // Settings › Access with the new-access dialog, this vault pinned (spec §8).
   "vault.agent-access": { icon: Bot, group: "share" },
   "vault.connect-obsidian": { icon: Link2, group: "share" },
+  // The caller's own read-only mark (ADR 0147), a switch.
+  "vault.read-only": { icon: Lock, group: "protect" },
   "vault.favourite": { icon: Star, group: "organise" },
   "vault.unfavourite": { icon: Star, group: "organise" },
   "vault.icon": { icon: SmilePlus, group: "organise" },

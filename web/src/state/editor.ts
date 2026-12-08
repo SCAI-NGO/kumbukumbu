@@ -20,6 +20,11 @@ export type Live = { path: string; text: string; caretLine: number };
 /** Text a session end left unsaved, to be saved on `version` once `username` is signed in again. */
 export type Draft = { username: string; path: string; text: string; version: string };
 export type Side = "left" | "right";
+
+/** What follows the store's moves and forgetting: the tabs (ADR 0138), which register here (`tabs/store.ts`). */
+type Follower = { moved(from: string, to: string): void; forgetNote(path: string): void; forgetVaults(vaults: string[]): void; reset(): void };
+let tabsFollow: Follower | null = null;
+export const followEditor = (follower: Follower) => void (tabsFollow = follower);
 /** A pane: its note (none on the left before one is opened) and its mode. */
 export type Pane = { path: string | null; mode: Mode };
 /** The left pane, always there, and the right one of the split view, or null. */
@@ -440,9 +445,13 @@ export const useEditor = create<EditorState>()(focusedInStep((set, get) => ({
   setRenameProblem: (renameProblem) => set({ renameProblem }),
   setFollow: (follow) => set({ follow }),
   setFind: (find) => set((s) => ({ find: { ...s.find, ...find } })),
-  forgetNote: (path) => set((s) => ({ recentPaths: s.recentPaths.filter((p) => p !== path), ...closing(s, (p) => p === path) })),
+  forgetNote: (path) => {
+    tabsFollow?.forgetNote(path);
+    set((s) => ({ recentPaths: s.recentPaths.filter((p) => p !== path), ...closing(s, (p) => p === path) }));
+  },
   moved: (from, to) =>
     set((s) => {
+      tabsFollow?.moved(from, to);
       const map = (p: string) => movedPath(p, from, to);
       // A folder (`/Work/projects`) moves with a folder move only.
       const mapFolder = (f: string) => (from.endsWith("/") ? movedPath(`${f}/`, from, to).replace(/\/$/, "") : f);
@@ -458,14 +467,22 @@ export const useEditor = create<EditorState>()(focusedInStep((set, get) => ({
         upload: s.upload && { ...s.upload, folder: mapFolder(s.upload.folder) },
       };
     }),
-  forgetVault: (vault) => set((s) => forgotten(s, vault, false)),
+  forgetVault: (vault) => {
+    tabsFollow?.forgetVaults([vault]);
+    set((s) => forgotten(s, vault, false));
+  },
   forgetShown: (vaults) =>
     set((s) => {
+      const names = [...vaults];
+      tabsFollow?.forgetVaults(names);
       let left: EditorState | null = null;
-      for (const vault of vaults) left = { ...(left ?? s), ...forgotten(left ?? s, vault, true) };
+      for (const vault of names) left = { ...(left ?? s), ...forgotten(left ?? s, vault, true) };
       return left ? { ...left, searchQuery: "", searchTag: null, find: initial.find, noteTool: null } : {};
     }),
-  reset: () => set(initial),
+  reset: () => {
+    tabsFollow?.reset();
+    set(initial);
+  },
 })));
 
 /**
