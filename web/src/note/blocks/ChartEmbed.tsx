@@ -15,8 +15,8 @@ import { csvTable, embeddedChart, eventRowsOf, ownChart } from "./chartBlock";
 import { inVault, vaultOf } from "../../api/paths";
 import { useFileText } from "../../attachments/TextFile";
 import { withChart } from "./tableModel";
-import { describePlot, renderChart } from "./chartSvg";
 import { ChartData } from "./ChartView";
+import { ZoomableChart } from "./ZoomableChart";
 
 /**
  * An embedded chart (ADR 0091): the table `![[Sales#^q3]]` names, drawn as the `kumbu:chart` comment above the embed
@@ -64,9 +64,16 @@ export default function ChartEmbed({ path, block, settings, own }: { path: strin
       {note.isError && <p className="text-sm text-muted">{errorFor(note.error)}</p>}
       {shown && block === null && <p className="text-sm text-muted">{t("note.view.chart.noId", { note: titleOf(path) })}</p>}
       {found?.kind === "noTable" && <p className="text-sm text-muted">{t("note.view.chart.noTable", { note: titleOf(path), block: block ?? "" })}</p>}
-      {plot && <ChartPicture plot={plot} />}
+      {plot && <ChartPicture plot={plot} zoomKey={`chart:${path}#^${block}~${settingsHash(settings)}`} />}
     </section>
   );
+}
+
+/** A short hash of a chart comment's settings: two embeds of one table with their own views are two charts to zoom. */
+function settingsHash(settings: string) {
+  let h = 0;
+  for (let i = 0; i < settings.length; i++) h = (Math.imul(h, 31) + settings.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
 }
 
 /** A chart comment's lines, as our own remark plugin hands them on (JSON). */
@@ -80,23 +87,14 @@ function linesOf(settings: string): string[] {
   return [];
 }
 
-/** A plot drawn, its data folded above it; or why it draws nothing. */
-export function ChartPicture({ plot }: { plot: Plot }) {
-  const { t } = useTranslation();
+/** A plot drawn, its data folded above it; or why it draws nothing. `zoomKey` keeps its zoom on this device (ADR 0140). */
+export function ChartPicture({ plot, zoomKey }: { plot: Plot; zoomKey?: string }) {
   const locale = navigator.language || "en";
-  const svg = useMemo(() => (plot.empty ? null : renderChart(plot, { locale })), [plot, locale]);
-  if (plot.empty || !svg) return <p className="text-sm text-muted">{plot.empty?.reason}</p>;
+  if (plot.empty) return <p className="text-sm text-muted">{plot.empty.reason}</p>;
   return (
     <>
       <ChartData plot={plot} locale={locale} />
-      {/* The SVG is our own text, every text in it escaped (chartSvg); the wrapper is the picture for a screen reader. */}
-      <div
-        role="img"
-        aria-label={plot.title || t(`blocks.chart.typeNames.${plot.type}`)}
-        aria-description={describePlot(plot)}
-        className="w-full max-w-[45rem] overflow-hidden rounded-[8px] border border-line [&>svg]:h-auto [&>svg]:w-full"
-        dangerouslySetInnerHTML={{ __html: svg.replace(' role="img"', ' aria-hidden="true"') }}
-      />
+      <ZoomableChart plot={plot} locale={locale} zoomKey={zoomKey} />
     </>
   );
 }
@@ -134,7 +132,7 @@ export function CsvChartEmbed({ path, settings, note }: { path: string; settings
       {(file === "failed" || file === "binary") && <p className="text-sm text-muted">{t("attachments.couldntRead")}</p>}
       {typeof file === "object" && file !== null && file.text.length > MAX_CSV_CHART && <p className="text-sm text-muted">{t("blocks.chart.marks.tooLarge", { max: "20 MB" })}</p>}
       {typeof file === "object" && file !== null && file.text.length <= MAX_CSV_CHART && !plot && <p className="text-sm text-muted">{t("attachments.csv.empty")}</p>}
-      {plot && <ChartPicture plot={plot} />}
+      {plot && <ChartPicture plot={plot} zoomKey={`chart:${path}#csv~${settingsHash(settings)}`} />}
     </section>
   );
 }

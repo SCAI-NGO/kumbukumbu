@@ -12,13 +12,14 @@ import { CHANGED_ELSEWHERE } from "../note/PropertyHint";
 import { useNoteQuery } from "../queries/noteQuery";
 import { putFile } from "../upload/putFile";
 import { insertBelow, keepOutput, type RunAbout } from "./keepOutput";
+import { writeParam } from "./params";
 import { serialiseTable, type Table } from "../note/blocks/tableModel";
 import PythonBlock from "./PythonBlock";
 import type { OutputItem } from "./PythonOutput";
 
-export default function NotePythonBlock(props: Omit<ComponentProps<typeof PythonBlock>, "onKeep" | "onInsert">) {
+export default function NotePythonBlock(props: Omit<ComponentProps<typeof PythonBlock>, "onKeep" | "onInsert" | "onParam">) {
   const { t } = useTranslation();
-  const { notePath: path, number, end } = props;
+  const { notePath: path, number, start, end } = props;
   const queryClient = useQueryClient();
   const nq = useNoteQuery();
   const save = useSaveNote(path);
@@ -64,5 +65,23 @@ export default function NotePythonBlock(props: Omit<ComponentProps<typeof Python
     }
   }
 
-  return <PythonBlock {...props} onKeep={keep} onInsert={insert} />;
+  /** A parameter's new value (ADR 0141): its line of the block written, one version of the note. */
+  async function param(line: number, was: string, now: string): Promise<string> {
+    try {
+      if (!(await editorSettled(path))) return UNSAVED;
+      const latest = queryClient.getQueryData<NoteView>(["note", path]);
+      if (!latest || !nq || latest.content !== nq.content) return CHANGED_ELSEWHERE;
+      if (start === undefined) return CHANGED_ELSEWHERE;
+      const next = writeParam(latest.content, nq.bodyStart + start, nq.bodyStart + end, line, was, now);
+      if (next === null) return CHANGED_ELSEWHERE;
+      const result = await save.mutateAsync({ content: next, version: latest.version });
+      if ("conflict" in result) return t("python.block.conflict");
+      void afterEntryWrite(queryClient, vaultOf(path), path);
+      return "";
+    } catch (err) {
+      return errorText(err);
+    }
+  }
+
+  return <PythonBlock {...props} onKeep={keep} onInsert={insert} onParam={param} />;
 }
