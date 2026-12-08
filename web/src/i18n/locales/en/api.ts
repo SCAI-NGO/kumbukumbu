@@ -52,6 +52,15 @@ export default {
     vaultByOwner: "{{vault}} is read-only, by its owner",
     marked: "Marked read-only",
     cleared: "No longer read-only",
+    notForAi: {
+      label: "Not for AI",
+      byYou: "Not for AI, by you: hidden from your agents",
+      byYouAll: "Not for AI, by you: hidden from every agent",
+      byOwner: "Not for AI, by its owner: hidden from every agent",
+      hint: "Hide from agents: they neither see nor change it",
+      marked: "Hidden from agents",
+      cleared: "Agents see it again",
+    },
   },
   owner: {
     gone: "The owner",

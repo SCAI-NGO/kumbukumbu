@@ -17376,6 +17376,10 @@ export interface components {
             readOnlyMine: boolean;
             /** @default false */
             readOnlyOwner: boolean;
+            /** @default false */
+            notForAiMine: boolean;
+            /** @default false */
+            notForAiOwner: boolean;
         };
         OpenNoteRequest: {
             vault?: null | string;
@@ -17436,6 +17440,10 @@ export interface components {
             path: string;
             readOnlyMine: boolean;
             readOnlyOwner: boolean;
+            /** @default false */
+            notForAiMine: boolean;
+            /** @default false */
+            notForAiOwner: boolean;
         };
         PublicationView: {
             path: string;
@@ -17833,7 +17841,8 @@ export interface components {
         };
         SetProtectionRequest: {
             path: string;
-            readOnly: boolean;
+            readOnly?: null | boolean;
+            notForAi?: null | boolean;
         };
         SharedSkillView: {
             id: string;
@@ -18065,6 +18074,8 @@ export interface components {
             writtenAt?: null | string;
             readOnlyMine?: null | boolean;
             readOnlyOwner?: null | boolean;
+            notForAiMine?: null | boolean;
+            notForAiOwner?: null | boolean;
         };
         TreeView: {
             root: components["schemas"]["TreeFolder"];

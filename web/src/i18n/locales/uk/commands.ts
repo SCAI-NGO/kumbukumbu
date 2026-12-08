@@ -47,6 +47,7 @@ export default {
     publish: "Опублікувати…",
   },
   file: {
+    "not-for-ai": "Не для ШІ",
     "read-only": "Лише читання",
     copy: "Копіювати",
     "copy-path": "Копіювати шлях до файлу",

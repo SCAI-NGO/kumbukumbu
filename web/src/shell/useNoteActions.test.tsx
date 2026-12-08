@@ -189,6 +189,7 @@ describe("the note's actions", () => {
       "Add to favourites",
       "Home note of the vault",
       "Read-only",
+      "Not for AI",
       "Duplicate",
       "Rename or move…",
       "Flag",

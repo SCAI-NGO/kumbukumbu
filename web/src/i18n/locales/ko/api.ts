@@ -55,6 +55,15 @@ export default {
     vaultByOwner: "{{vault}}은(는) 읽기 전용이에요. 소유자가 설정했어요",
     marked: "읽기 전용으로 표시했어요",
     cleared: "더 이상 읽기 전용이 아니에요",
+    notForAi: {
+      label: "AI 사용 안 함",
+      byYou: "AI 사용 안 함, 내가 설정: 내 에이전트에게 숨김",
+      byYouAll: "AI 사용 안 함, 내가 설정: 모든 에이전트에게 숨김",
+      byOwner: "AI 사용 안 함, 소유자가 설정: 모든 에이전트에게 숨김",
+      hint: "에이전트에게 숨기기: 에이전트가 보거나 바꿀 수 없어요",
+      marked: "에이전트에게 숨겼어요",
+      cleared: "에이전트가 다시 볼 수 있어요",
+    },
   },
   owner: {
     gone: "소유자",

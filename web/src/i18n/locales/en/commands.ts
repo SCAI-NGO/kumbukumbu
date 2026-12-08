@@ -44,6 +44,7 @@ export default {
     publish: "Publish…",
   },
   file: {
+    "not-for-ai": "Not for AI",
     "read-only": "Read-only",
     copy: "Copy",
     "copy-path": "Copy file path",

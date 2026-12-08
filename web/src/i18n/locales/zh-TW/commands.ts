@@ -47,6 +47,7 @@ export default {
     publish: "發布…",
   },
   file: {
+    "not-for-ai": "不供 AI 使用",
     "read-only": "唯讀",
     copy: "複製",
     "copy-path": "複製檔案路徑",

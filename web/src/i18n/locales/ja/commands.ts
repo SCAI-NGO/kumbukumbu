@@ -47,6 +47,7 @@ export default {
     publish: "公開…",
   },
   file: {
+    "not-for-ai": "AI 不可",
     "read-only": "読み取り専用",
     copy: "コピー",
     "copy-path": "ファイルパスをコピー",

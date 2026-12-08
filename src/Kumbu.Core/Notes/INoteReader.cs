@@ -68,6 +68,19 @@ public interface INoteReader
     /// Damaged notes can't be placed in a directory, since their paths are what doesn't open.</summary>
     Task<int> CountDamagedAsync(VaultPath vaultOrRoot, CancellationToken ct);
 
+    /// <summary>The notes and attachments of <paramref name="vault"/> (a vault's root) hidden from the reader by a Not for
+    /// AI mark (ADR 0148): the link graph still holds them, so what shows links leaves them out or says <c>[hidden]</c>.</summary>
+    Task<IReadOnlySet<VaultPath>> HiddenAsync(VaultPath vault, CancellationToken ct) => Task.FromResult<IReadOnlySet<VaultPath>>(new HashSet<VaultPath>());
+
+    /// <summary>Whether a file hidden from the reader (<see cref="HiddenAsync"/>) is at <paramref name="path"/> or below it:
+    /// what moves or removes a folder, or takes a place, checks it, since the lists it goes by leave such files out.</summary>
+    async Task<bool> HidesAnyAsync(VaultPath path, CancellationToken ct)
+    {
+        if (path.Segments.Count < 2) return false;
+        var hidden = await HiddenAsync(VaultPath.Root.Child(path.Segments[0]), ct);
+        return hidden.Any(h => h == path || h.Value.StartsWith(path.Value + "/", StringComparison.Ordinal));
+    }
+
     /// <summary>The resolved links of <paramref name="vault"/> (a vault's root), over its notes and attachments as the
     /// reader has them: the one truth of where links lead (graph backend spec §9).</summary>
     async Task<LinkGraph> GraphAsync(VaultPath vault, CancellationToken ct)
