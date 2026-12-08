@@ -81,7 +81,7 @@ public sealed class EncryptedNoteStore(
     {
         var below = await NotesUnderAsync(dir, ct);
         var own = dir.IsRoot ? null : await GetAsync(dir, ct);
-        return [.. (own is null ? below : below.Prepend(own)).Select(n => new NoteStamp(n.Path, Encoding.UTF8.GetByteCount(n.Content), n.LastWriteAt))];
+        return [.. (own is null ? below : below.Prepend(own)).Select(n => new NoteStamp(n.Path, Encoding.UTF8.GetByteCount(n.Content), n.LastWriteAt, n.ReadOnly.Any))];
     }
 
     /// <summary>The vault's graph from its working set (graph backend spec §4.4), in the caller's names; a vault the
@@ -138,8 +138,8 @@ public sealed class EncryptedNoteStore(
         if (!(await VaultsAsync(ct)).TryGetValue(vault, out var access)) return null;
         if (_infos.TryGetValue(vault, out var known)) return known;
         var info = access.Membership is { } membership
-            ? new VaultInfo(Api.WriterLabels.Owner(await catalog.DisplayNameAsync(membership.Owner, ct)), access.Level, Shared: true)
-            : new VaultInfo(null, access.Level, await catalog.IsSharedAsync(null, access.Id, ct));
+            ? new VaultInfo(Api.WriterLabels.Owner(await catalog.DisplayNameAsync(membership.Owner, ct)), access.Level, Shared: true, ReadOnly: access.ReadOnlyCode == Refusals.Protected)
+            : new VaultInfo(null, access.Level, await catalog.IsSharedAsync(null, access.Id, ct), ReadOnly: access.ReadOnlyCode == Refusals.Protected);
         return _infos[vault] = info;
     }
 
@@ -183,7 +183,7 @@ public sealed class EncryptedNoteStore(
         if (await VaultAsync(note.Path, ct) is not { } a) return false;
         var vault = a.Vault;
         note = Stored(a, note);
-        note = note with { Authorship = Authorship.After(null, note) };
+        note = note with { Authorship = Authorship.After(null, note), Protection = null };
         await PutMarkerBlobAsync(a, [note.Path], ct);
         var paths = new List<VaultPath> { note.Path };
         return await WriteAsync(vault, paths, async session =>
@@ -261,6 +261,7 @@ public sealed class EncryptedNoteStore(
             throw new InvalidOperationException("A binary file inside a skill's folder; nothing was written.");
         }
 
+        RequireUnprotected(access, batch);
         await PutMarkerBlobAsync(access, Placed(batch), ct);
         VaultPath? conflict = null;
         IReadOnlyList<ObjectId> withdrawn = [];
@@ -273,7 +274,8 @@ public sealed class EncryptedNoteStore(
                 WriterRef.RequireStorable(given.Ref, kept: WriterRef.Keeps(current, given));
                 // At another revision than the working set's, the record would be computed from a state it doesn't replace.
                 if (!vault.Notes.TryGetValue(current.Path, out var entry) || entry.Note.Revision != current.Revision) return Refuse(current.Path);
-                var next = given with { Authorship = Authorship.After(entry.Note, given) };
+                // The marks are the stored state's (ADR 0147): no caller's state changes them.
+                var next = given with { Authorship = Authorship.After(entry.Note, given), Protection = entry.Note.Protection };
                 if (!await ReplaceAtRevisionAsync(session, catalog.Notes, vault, entry.Id, current.Path, current.Revision, next.Revision, vault.SealNote(entry.Id, next), ct))
                 {
                     return Refuse(current.Path);
@@ -282,11 +284,12 @@ public sealed class EncryptedNoteStore(
                 apply.Add(() => vault.Notes = vault.Notes.SetItem(current.Path, (entry.Id, next)));
             }
 
-            foreach (var (current, next) in batch.AttachmentReplaces)
+            foreach (var (current, given) in batch.AttachmentReplaces)
             {
-                WriterRef.RequireStorable(next.Ref, kept: WriterRef.Keeps(current, next));
+                WriterRef.RequireStorable(given.Ref, kept: WriterRef.Keeps(current, given));
                 if (!vault.Attachments.TryGetValue(current.Path, out var entry)
-                    || !await ReplaceAtRevisionAsync(session, catalog.Attachments, vault, entry.Id, current.Path, current.Revision, next.Revision, vault.SealAttachment(entry.Id, next), ct))
+                    || given with { Protection = entry.Attachment.Protection } is var next
+                    && !await ReplaceAtRevisionAsync(session, catalog.Attachments, vault, entry.Id, current.Path, current.Revision, next.Revision, vault.SealAttachment(entry.Id, next), ct))
                 {
                     return Refuse(current.Path);
                 }
@@ -361,7 +364,8 @@ public sealed class EncryptedNoteStore(
 
             foreach (var given in batch.Creates)
             {
-                var created = given with { Authorship = Authorship.After(null, given) };
+                // A new file starts unmarked, a copy too (ADR 0147).
+                var created = given with { Authorship = Authorship.After(null, given), Protection = null };
                 var id = ObjectId.GenerateNewId();
                 WriterRef.RequireStorable(created.Ref);
                 if (!await InsertNoteAsync(session, vault, id, created, ct)) return Refuse(created.Path);
@@ -371,14 +375,16 @@ public sealed class EncryptedNoteStore(
             foreach (var (was, given) in restoring)
             {
                 // Who wrote which line carries on from the state that went to the trash.
-                var restored = given with { Authorship = Authorship.After(was, given) };
+                var restored = given with { Authorship = Authorship.After(was, given), Protection = was.Protection };
                 var id = ObjectId.GenerateNewId();
                 WriterRef.RequireStorable(restored.Ref);
                 if (!await InsertNoteAsync(session, vault, id, restored, ct)) return Refuse(restored.Path);
                 apply.Add(() => vault.Notes = vault.Notes.SetItem(restored.Path, (id, restored)));
             }
 
-            foreach (var created in batch.AttachmentCreates.Concat(batch.AttachmentRestores.Select(r => r.Restored)))
+            var attachmentTrash = vault.AttachmentTrash;
+            foreach (var created in batch.AttachmentCreates.Select(c => c with { Protection = null })
+                .Concat(batch.AttachmentRestores.Select(r => r.Restored with { Protection = attachmentTrash.FirstOrDefault(t => t.Trashed.IsSameEntry(r.Trashed)).Trashed?.Attachment.Protection })))
             {
                 var id = ObjectId.GenerateNewId();
                 WriterRef.RequireStorable(created.Ref);
@@ -389,7 +395,8 @@ public sealed class EncryptedNoteStore(
             foreach (var (current, given) in batch.Moves)
             {
                 // The source is still in the working set: it leaves it only once the transaction stands.
-                var target = given with { Authorship = Authorship.After(vault.Notes[current.Path].Note, given) };
+                // Its marks move with it (ADR 0147).
+                var target = given with { Authorship = Authorship.After(vault.Notes[current.Path].Note, given), Protection = vault.Notes[current.Path].Note.Protection };
                 var id = ObjectId.GenerateNewId();
                 WriterRef.RequireStorable(target.Ref, kept: WriterRef.Keeps(current, target));
                 if (!await InsertNoteAsync(session, vault, id, target, ct)) return Refuse(target.Path);
@@ -401,8 +408,9 @@ public sealed class EncryptedNoteStore(
                 });
             }
 
-            foreach (var (current, target) in batch.AttachmentMoves)
+            foreach (var (current, given) in batch.AttachmentMoves)
             {
+                var target = given with { Protection = vault.Attachments[current.Path].Attachment.Protection };
                 var id = ObjectId.GenerateNewId();
                 WriterRef.RequireStorable(target.Ref, kept: WriterRef.Keeps(current, target));
                 if (!await InsertAttachmentAsync(session, vault, id, target, ct)) return Refuse(target.Path);
@@ -926,11 +934,47 @@ public sealed class EncryptedNoteStore(
         return Convert.TryFromBase64String(blobId, id, out var written) && written == id.Length;
     }
 
+    /// <summary>
+    /// Sets or clears the caller's own read-only mark on a note or attachment (ADR 0147): the owner's for the owner, hers
+    /// for a member. A new revision of the stored state, its content untouched, so no version, no history entry and the
+    /// same version token. Null if there is no such file (or vault), false if it changed meanwhile; a vault read-only for
+    /// her refuses it, as every write. Only the web app's marking endpoint calls this.
+    /// </summary>
+    internal async Task<bool?> SetReadOnlyAsync(VaultPath path, bool readOnly, CancellationToken ct)
+    {
+        if (await VaultAsync(path, ct) is not { } a) return null;
+        var vault = a.Vault;
+        var stored = a.ToVault(path);
+        var membership = MarkedAs(a);
+        if (vault.Notes.TryGetValue(stored, out var note))
+        {
+            if ((note.Note.Protection ?? Protection.None).SeenBy(membership).Mine == readOnly) return true;
+            return await UnderGateAsync(vault, [stored], async session =>
+            {
+                if (!vault.Notes.TryGetValue(stored, out var entry) || entry.Note.Revision != note.Note.Revision) return null;
+                var next = entry.Note with { Revision = entry.Note.Revision + 1, Protection = (entry.Note.Protection ?? Protection.None).With(membership, readOnly) };
+                if (!await ReplaceAtRevisionAsync(session, catalog.Notes, vault, entry.Id, stored, entry.Note.Revision, next.Revision, vault.SealNote(entry.Id, next), ct)) return null;
+                return () => vault.Notes = vault.Notes.SetItem(stored, (entry.Id, next));
+            }, a, null, ct);
+        }
+
+        if (!vault.Attachments.TryGetValue(stored, out var file) || FolderMarker.Is(stored)) return null;
+        if ((file.Attachment.Protection ?? Protection.None).SeenBy(membership).Mine == readOnly) return true;
+        return await UnderGateAsync(vault, [stored], async session =>
+        {
+            if (!vault.Attachments.TryGetValue(stored, out var entry) || entry.Attachment.Revision != file.Attachment.Revision) return null;
+            var next = entry.Attachment with { Revision = entry.Attachment.Revision + 1, Protection = (entry.Attachment.Protection ?? Protection.None).With(membership, readOnly) };
+            if (!await ReplaceAtRevisionAsync(session, catalog.Attachments, vault, entry.Id, stored, entry.Attachment.Revision, next.Revision, vault.SealAttachment(entry.Id, next), ct)) return null;
+            return () => vault.Attachments = vault.Attachments.SetItem(stored, (entry.Id, next));
+        }, a, null, ct);
+    }
+
     public async Task<bool> TryTrashAsync(StoredNote current, string deletedBy, WriterRef deletedByRef, DateTime deletedAt, CancellationToken ct)
     {
         if (await VaultAsync(current.Path, ct) is not { } a) return false;
         var vault = a.Vault;
         current = Stored(a, current);
+        RequireUnprotected(a, new NoteBatch { Trashes = { current } });
         IReadOnlyList<ObjectId> withdrawn = [];
         var written = await WriteAsync(vault, [current.Path], async session =>
         {
@@ -1886,11 +1930,69 @@ public sealed class EncryptedNoteStore(
     // (Stored): its notes' paths are sealed under the vault's own name. Both are the same objects unless the caller sees
     // the vault under another name: a member's alias, or the name its owner renamed it to.
 
-    private static StoredNote Shown(VaultAccess a, StoredNote n) => a.Renamed ? n with { Path = a.ToCaller(n.Path) } : n;
+    private static StoredNote Shown(VaultAccess a, StoredNote n) =>
+        (a.Renamed ? n with { Path = a.ToCaller(n.Path) } : n) with { ReadOnly = Seen(a, n.Protection) };
 
     private static StoredNote Stored(VaultAccess a, StoredNote n) => a.Renamed ? n with { Path = a.ToVault(n.Path) } : n;
 
-    private static StoredAttachment Shown(VaultAccess a, StoredAttachment f) => a.Renamed ? f with { Path = a.ToCaller(f.Path) } : f;
+    private static StoredAttachment Shown(VaultAccess a, StoredAttachment f) =>
+        (a.Renamed ? f with { Path = a.ToCaller(f.Path) } : f) with { ReadOnly = Seen(a, f.Protection) };
+
+    /// <summary>The caller's membership id on the vault, by which her own read-only marks are kept (ADR 0147); null for
+    /// the owner and the dev token, whose mark is the owner's.</summary>
+    internal static string? MarkedAs(VaultAccess a) => a.IsOwner && a.Membership is null ? null : a.Membership?.Id;
+
+    /// <summary>A file's read-only marks as they read for the caller, with her vault's (ADR 0147).</summary>
+    private static ReadOnlySeen Seen(VaultAccess a, Protection? p) =>
+        (p ?? Protection.None).SeenBy(MarkedAs(a)) with { Vault = a.ReadOnlyCode == Refusals.Protected };
+
+    /// <summary>The caller is a person, whom a refusal tells "by you" (<see cref="VaultAccess.By"/>): her session, or her
+    /// own device.</summary>
+    private bool Person => credential is UserCredential or ApiKeyCredential { Device: true };
+
+    /// <summary>
+    /// The read-only marks (ADR 0147), the store's last check of every write: a batch that replaces, moves or removes a
+    /// file read-only for the caller is refused as a whole, naming each such file, whatever route it came by. Only a
+    /// move's link rewrites (<see cref="NoteBatch.LinkRewrites"/>) pass. A vault read-only for her never gets here: its
+    /// access refuses every write (<see cref="VaultCatalog.CheckWritable(UnlockedVault, VaultAccess)"/>).
+    /// </summary>
+    private void RequireUnprotected(VaultAccess a, NoteBatch batch)
+    {
+        var vault = a.Vault;
+        var membership = MarkedAs(a);
+        var blocked = new List<(VaultPath Path, ReadOnlySeen Seen)>();
+        void Check(VaultPath path, Protection? p)
+        {
+            if (p?.SeenBy(membership) is { Any: true } seen) blocked.Add((path, seen));
+        }
+
+        void Note(VaultPath path)
+        {
+            if (vault.Notes.TryGetValue(path, out var entry)) Check(path, entry.Note.Protection);
+        }
+
+        void File(VaultPath path)
+        {
+            if (vault.Attachments.TryGetValue(path, out var entry)) Check(path, entry.Attachment.Protection);
+        }
+
+        foreach (var (current, _) in batch.Replaces.Where(r => !batch.LinkRewrites.Contains(r.Current.Path))) Note(current.Path);
+        foreach (var current in batch.Trashes) Note(current.Path);
+        foreach (var (current, _) in batch.Moves) Note(current.Path);
+        foreach (var (current, _) in batch.AttachmentReplaces) File(current.Path);
+        foreach (var current in batch.AttachmentTrashes) File(current.Path);
+        foreach (var (current, _) in batch.AttachmentMoves) File(current.Path);
+        if (blocked.Count == 0) return;
+        throw Protected(a, blocked);
+    }
+
+    /// <summary>The refusal of a write to read-only files, named as the caller sees them.</summary>
+    private VaultReadOnlyException Protected(VaultAccess a, IReadOnlyList<(VaultPath Path, ReadOnlySeen Seen)> blocked)
+    {
+        var paths = blocked.Select(b => a.ToCaller(b.Path).Value).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        var by = VaultAccess.By(blocked[0].Seen, Person, a.Membership is not null && !a.IsOwner);
+        return new VaultReadOnlyException(Refusals.Protected, $"{string.Join(", ", paths)} {(paths.Count == 1 ? "is" : "are")} read-only ({by})");
+    }
 
     private static StoredAttachment Stored(VaultAccess a, StoredAttachment f) => a.Renamed ? f with { Path = a.ToVault(f.Path) } : f;
 
@@ -1920,6 +2022,7 @@ public sealed class EncryptedNoteStore(
     {
         if (!a.Renamed) return batch;
         var stored = new NoteBatch { Changeset = batch.Changeset, IsMove = batch.IsMove };
+        stored.LinkRewrites.UnionWith(batch.LinkRewrites.Select(a.ToVault));
         stored.Replaces.AddRange(batch.Replaces.Select(r => (Stored(a, r.Current), Stored(a, r.Next))));
         stored.Moves.AddRange(batch.Moves.Select(m => (Stored(a, m.Current), Stored(a, m.Target))));
         stored.Trashes.AddRange(batch.Trashes.Select(n => Stored(a, n)));

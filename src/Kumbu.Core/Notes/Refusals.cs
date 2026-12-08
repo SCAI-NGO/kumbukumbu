@@ -20,6 +20,9 @@ public static class Refusals
     /// <summary>The owner's account is deactivated.</summary>
     public const string OwnerInactive = "owner-inactive";
 
+    /// <summary>The vault, note or attachment is marked read-only, by the caller or its owner (ADR 0147).</summary>
+    public const string Protected = "protected";
+
     /// <summary>Only the vault's owner publishes its notes; a member never does (publish design §3.5).</summary>
     public const string NotOwner = "not-owner";
 

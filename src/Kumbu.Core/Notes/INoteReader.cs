@@ -9,8 +9,8 @@ namespace Kumbu.Core.Notes;
 public sealed record Note(VaultPath Path, string Content);
 
 /// <summary>What <c>ls -l</c> shows of a note: its UTF-8 size and when its current version was written; null when the
-/// reader can't say.</summary>
-public sealed record NoteStamp(VaultPath Path, long Size, DateTime? At);
+/// reader can't say. <paramref name="ReadOnly"/>: it is read-only for the caller (ADR 0147).</summary>
+public sealed record NoteStamp(VaultPath Path, long Size, DateTime? At, bool ReadOnly = false);
 
 /// <summary>Where a note went with <c>mv</c>; kept for a while, so an old path can say so.</summary>
 /// <param name="Changeset">The writer's changeset the move belongs to; null for a restore, or a move recorded before
@@ -22,9 +22,10 @@ public sealed record MoveRecord(VaultPath From, VaultPath To, string MovedBy, Da
 /// What the caller is to a vault (collab design §8.6, §10.3): <paramref name="Owner"/>, for a vault shared with the
 /// caller, its owner's display name as the caller is shown it (sanitised and quoted), null for her own;
 /// <paramref name="Level"/>, her effective level there; <paramref name="Shared"/>, whether others reach it too (her own
-/// vault shared with anyone, or one shared with her).
+/// vault shared with anyone, or one shared with her); <paramref name="ReadOnly"/>, whether it is marked read-only for her
+/// (ADR 0147), by its owner or by herself.
 /// </summary>
-public sealed record VaultInfo(string? Owner, AccessLevel Level, bool Shared);
+public sealed record VaultInfo(string? Owner, AccessLevel Level, bool Shared, bool ReadOnly = false);
 
 /// <summary>Read-only access to the notes of the vault tree.</summary>
 public interface INoteReader

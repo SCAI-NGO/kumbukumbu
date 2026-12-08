@@ -24,16 +24,21 @@ public sealed record ReplaceNote(string Path, string Version, IReadOnlyList<Repl
 
 /// <summary>
 /// A preview: the notes with matches, in path order, the [[links]] lines (as the tool prints them), the notes named after
-/// a literal find, and the plan token to apply it (null for a find without a replacement).
+/// a literal find, and the plan token to apply it (null for a find without a replacement). <paramref name="Blocked"/>: the
+/// notes with matches that are read-only for the caller (ADR 0147), which the plan leaves out.
 /// </summary>
-public sealed record ReplacePreview(IReadOnlyList<ReplaceNote> Notes, int Total, IReadOnlyList<string> LinkWarnings, IReadOnlyList<string> NamedAfter, string? Plan);
+public sealed record ReplacePreview(
+    IReadOnlyList<ReplaceNote> Notes, int Total, IReadOnlyList<string> LinkWarnings, IReadOnlyList<string> NamedAfter, string? Plan, IReadOnlyList<string>? Blocked = null);
 
-/// <summary>An applied plan: how many matches were replaced, in how many notes, and their new versions.</summary>
-public sealed record ReplaceResult(int Replaced, int Notes, IReadOnlyList<NoteVersion> Versions);
+/// <summary>An applied plan: how many matches were replaced, in how many notes, and their new versions; the read-only
+/// notes it left out.</summary>
+public sealed record ReplaceResult(int Replaced, int Notes, IReadOnlyList<NoteVersion> Versions, IReadOnlyList<string>? Blocked = null);
 
-/// <summary>A previewed replace: the call that made it and the notes, at their versions, it covers.</summary>
+/// <summary>A previewed replace: the call that made it and the notes, at their versions, it covers, and the read-only
+/// notes it leaves out.</summary>
 public sealed record ReplacePlan(
-    string Path, string OldText, string NewText, bool Word, bool Regex, bool IgnoreCase, IReadOnlyList<(VaultPath Path, string Version)> Notes, DateTime Created);
+    string Path, string OldText, string NewText, bool Word, bool Regex, bool IgnoreCase, IReadOnlyList<(VaultPath Path, string Version)> Notes, DateTime Created,
+    IReadOnlyList<string>? Blocked = null);
 
 /// <summary>
 /// The <c>replace</c> tool: a text or a regular expression replaced in every note of a folder, a vault or one note. A
@@ -201,7 +206,19 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
             if (spans.Count > 0) affected.Add((note with { Content = text }, VersionToken.Of(note.Content), spans));
         }
 
-        if (affected.Count == 0) return (new Scan(new ReplacePreview([], 0, [], [], null), null), notes.Count, null);
+        // A read-only note (ADR 0147) is named and left out: the store would refuse the whole batch for it.
+        var blocked = new List<string>();
+        if (call.Replacement is not null)
+        {
+            foreach (var (note, _, _) in affected.ToList())
+            {
+                if (await store.GetAsync(note.Path, ct) is not { ReadOnly.Any: true }) continue;
+                blocked.Add(note.Path.Value);
+                affected.RemoveAll(x => x.Note.Path == note.Path);
+            }
+        }
+
+        if (affected.Count == 0) return (new Scan(new ReplacePreview([], 0, [], [], null, blocked), null), notes.Count, null);
         // A folder's replace may reach a structural file (the board's Board.md) the path itself doesn't name.
         foreach (var (note, _, _) in affected)
         {
@@ -221,17 +238,22 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
             // Options only where set, so a literal replace's token stays what it was.
             string[] flags = call.Options.Regex || call.Options.IgnoreCase ? [$"regex {call.Options.Regex} ignore_case {call.Options.IgnoreCase}"] : [];
             token = VersionToken.Of(string.Join('\n', [path.Value, call.Find, replacement, call.Options.Word.ToString(), .. flags, .. versions.Select(v => $"{v.Path.Value} {v.Version}")]));
-            plan = new ReplacePlan(path.Value, call.Find, replacement, call.Options.Word, call.Options.Regex, call.Options.IgnoreCase, versions, time.GetUtcNow().UtcDateTime);
+            plan = new ReplacePlan(path.Value, call.Find, replacement, call.Options.Word, call.Options.Regex, call.Options.IgnoreCase, versions, time.GetUtcNow().UtcDateTime, blocked);
         }
 
         var found = affected.Select(x => new ReplaceNote(x.Note.Path.Value, x.Version, MatchesOf(x.Note.Content, x.Spans))).ToList();
-        return (new Scan(new ReplacePreview(found, total, links, named, token), plan), notes.Count, null);
+        return (new Scan(new ReplacePreview(found, total, links, named, token, blocked), plan), notes.Count, null);
     }
 
     private static ShellResult Render(Call call, ReplacePreview preview, int read)
     {
         var (path, oldText, word) = (call.Path, call.Find, call.Options.Word);
-        if (preview.Notes.Count == 0) return ShellResult.Ok($"no occurrences of \"{oldText}\" {Where(path, read)}");
+        if (preview.Notes.Count == 0)
+        {
+            return ShellResult.Ok(preview.Blocked is { Count: > 0 } none
+                ? $"occurrences of \"{oldText}\" only in read-only notes {Where(path, read)}, which stay as they are: {string.Join(", ", none)}"
+                : $"no occurrences of \"{oldText}\" {Where(path, read)}");
+        }
 
         var output = new List<string> { $"{Count(preview.Total, "occurrence")} of \"{oldText}\" in {Count(preview.Notes.Count, "note")} {Where(path, read)}, to become \"{call.Replacement}\":" };
         var width = preview.Notes.Max(n => n.Path.Length);
@@ -259,6 +281,12 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
         {
             output.Add("");
             output.AddRange(preview.LinkWarnings);
+        }
+
+        if (preview.Blocked is { Count: > 0 } blocked)
+        {
+            output.Add("");
+            output.Add($"blocked, read-only (left as they are): {string.Join(", ", blocked)}");
         }
 
         output.Add("");
@@ -448,12 +476,14 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
             return (null, ShellResult.Error($"replace: nothing was replaced: {string.Join(", ", changed)} changed since the preview; preview again"), changed);
         }
 
-        var result = new ReplaceResult(total, batch.Replaces.Count, [.. batch.Replaces.Select(r => new NoteVersion(r.Next.Path.Value, r.Next.Version))]);
+        var result = new ReplaceResult(total, batch.Replaces.Count, [.. batch.Replaces.Select(r => new NoteVersion(r.Next.Path.Value, r.Next.Version))], taken.Blocked);
         plans.Applied(token, Summary(result), now);
         return (result, null, []);
     }
 
-    private static string Summary(ReplaceResult result) => $"replaced {Count(result.Replaced, "occurrence")} in {Count(result.Notes, "note")}";
+    private static string Summary(ReplaceResult result) =>
+        $"replaced {Count(result.Replaced, "occurrence")} in {Count(result.Notes, "note")}"
+        + (result.Blocked is { Count: > 0 } blocked ? $"; left read-only {string.Join(", ", blocked)} as {(blocked.Count == 1 ? "it is" : "they are")}" : "");
 
     /// <summary>
     /// The call's matches in a note's text; false with an error when the pattern ran out of time, or when the matches
