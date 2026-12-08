@@ -54,6 +54,8 @@ public static class Refusals
         "mkcp" or "rmcp" => $"Only those who may maintain *{vault}* can make or remove its checkpoints.",
         _ when path == StructuralFiles.DeclaredTypes(vault) =>
             $"Only those who may maintain *{vault}* can change its property types, .obsidian/types.json: they decide how every query of the vault reads its notes.",
+        _ when path == StructuralFiles.HomeNote(vault) =>
+            $"Only those who may maintain *{vault}* can choose its home note, .obsidian/plugins/homepage/data.json: it opens the vault for every member.",
         // By any other command it is the file, of which the columns are only a part.
         _ when command.Split(' ')[0] == "board" => $"Only those who may maintain *{vault}* can change its board's columns.",
         _ => $"Only those who may maintain *{vault}* can change its board's file, Board/Board.md.",

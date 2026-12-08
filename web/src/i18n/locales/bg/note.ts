@@ -207,6 +207,12 @@ export default {
     notes: "Бележки за свързване",
     headings: "Заглавия за свързване",
     blocks: "Блокове за свързване",
+    dates: "Дати за свързване",
+  },
+  dateShortcuts: {
+    today: "Днес, {{date}}",
+    tomorrow: "Утре, {{date}}",
+    yesterday: "Вчера, {{date}}",
   },
   markdownToolbar: {
     wikiLink: "Уики връзка",

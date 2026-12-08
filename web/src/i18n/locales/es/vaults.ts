@@ -123,4 +123,7 @@ export default {
     deleteText:
       "Desaparece para siempre, con todas sus notas, su historial, la papelera y los puntos de control. Las claves de API y los recursos compartidos WebDAV conservan sus otras bóvedas; los que solo tenían esta se revocan.",
   },
+  home: {
+    onlyMaintainers: "Solo quienes pueden mantener la bóveda eligen su nota de inicio: abre la bóveda para todos los miembros.",
+  },
 } satisfies Messages<typeof en>;

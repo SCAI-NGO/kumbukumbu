@@ -30,6 +30,7 @@ export default {
     favourite: "Aggiungi ai preferiti",
     unfavourite: "Rimuovi dai preferiti",
     flag: "Bandierina",
+    home: "Nota iniziale del vault",
     date: "Aggiungi al calendario…",
     "edit-date": "Modifica la data…",
     "make-todo": "Trasforma in attività",

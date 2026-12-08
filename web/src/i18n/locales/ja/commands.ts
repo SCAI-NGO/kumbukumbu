@@ -30,6 +30,7 @@ export default {
     favourite: "お気に入りに追加",
     unfavourite: "お気に入りから削除",
     flag: "フラグ",
+    home: "保管庫のホームノート",
     date: "カレンダーに追加…",
     "edit-date": "日付を編集…",
     "make-todo": "タスクにする",

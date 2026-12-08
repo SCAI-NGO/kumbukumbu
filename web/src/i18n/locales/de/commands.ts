@@ -30,6 +30,7 @@ export default {
     favourite: "Zu Favoriten hinzufügen",
     unfavourite: "Aus Favoriten entfernen",
     flag: "Markieren",
+    home: "Startnotiz des Vaults",
     date: "Zum Kalender hinzufügen…",
     "edit-date": "Datum bearbeiten…",
     "make-todo": "Zur Aufgabe machen",

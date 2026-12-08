@@ -126,6 +126,8 @@ Records are public. A security decision says what we do and why, never which con
 | [0111](0111-limit-lines-and-events-are-chart-keys.md) | Limit lines and events are keys of a chart's section | Accepted |
 | [0112](0112-a-chart-draws-a-csv-file-thinned-with-lttb.md) | A chart draws a CSV file, thinned with LTTB | Accepted |
 | [0113](0113-dataframes-become-tables-and-live-charts.md) | DataFrames become tables and live charts of the note | Accepted |
+| [0120](0120-a-vaults-home-note-is-kept-as-obsidians-homepage-plugin-keeps-it.md) | A vault's home note is kept as Obsidian's Homepage plugin keeps it | Accepted |
+| [0121](0121-dates-in-plain-words-are-a-fixed-set-written-as-day-note-links.md) | Dates in plain words are a fixed set, written as day-note links | Accepted |
 | [0122](0122-a-folders-default-template-is-its-template-note.md) | A folder's default template is its `_template.md` | Accepted |
 | [0123](0123-day-and-week-notes-start-from-the-vaults-templates.md) | Day and week notes start from the vault's Daily and Weekly templates | Accepted |
 | [0124](0124-shared-items-land-in-a-vaults-inbox.md) | Shared items land in a vault's Inbox, kept by the worker until signed in | Accepted |

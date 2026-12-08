@@ -204,6 +204,12 @@ export default {
     notes: "Notes to link",
     headings: "Headings to link",
     blocks: "Blocks to link",
+    dates: "Dates to link",
+  },
+  dateShortcuts: {
+    today: "Today, {{date}}",
+    tomorrow: "Tomorrow, {{date}}",
+    yesterday: "Yesterday, {{date}}",
   },
   markdownToolbar: {
     wikiLink: "Wiki link",

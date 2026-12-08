@@ -4,7 +4,8 @@ import { Check, ChevronRight, CornerDownRight, Download, Info, Lightbulb, Octago
 import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentPropsWithoutRef, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
-import { Link } from "react-router-dom";
+import { Link, type LinkProps } from "react-router-dom";
+import { useHoverPreview } from "./HoverPreview";
 import remarkGfm from "remark-gfm";
 import { useAttachmentBlob, useAttachmentUrl, useLinks, useNote } from "../api/notes";
 import SvgDrawing from "../reader/SvgDrawing";
@@ -390,6 +391,19 @@ function noteAt(raw: string): NoteAt | undefined {
   return heading ? { heading } : undefined;
 }
 
+/** A link to another note, with its preview on hover or a long press (W4). */
+function NoteLink({ path, preview, children, ...props }: LinkProps & { path: string; preview: boolean }) {
+  const { linkProps, card } = useHoverPreview(path);
+  return (
+    <>
+      <Link {...props} {...(preview ? linkProps : {})} className="text-accent-text underline decoration-accent/45 underline-offset-[3px]">
+        {children}
+      </Link>
+      {preview && card}
+    </>
+  );
+}
+
 function WikiLink({ index, embed, chart, children }: { index: number; embed: unknown; chart?: unknown; children: ReactNode }) {
   const { t } = useTranslation();
   const { links, onCreateMissing, path, checkpointLink } = useContext(NoteContext);
@@ -431,15 +445,17 @@ function WikiLink({ index, embed, chart, children }: { index: number; embed: unk
       return <span>{children}</span>;
     case "note": {
       return (
-        <Link
+        <NoteLink
           to={checkpointLink ? checkpointLink(link.path!) : noteHref(link.path!)}
+          path={link.path!}
+          // A checkpoint's link leads to the note as it was; the preview would show it as it is today.
+          preview={!checkpointLink}
           replace={inWindow}
           state={noteAt(link.raw)}
           {...(checkpointLink ? {} : { "data-note-path": link.path!, "data-note-at": JSON.stringify(noteAt(link.raw) ?? null) })}
-          className="text-accent-text underline decoration-accent/45 underline-offset-[3px]"
         >
           {children}
-        </Link>
+        </NoteLink>
       );
     }
     case "not_found":

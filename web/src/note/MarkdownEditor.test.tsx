@@ -971,6 +971,32 @@ describe("[[ completion", () => {
   });
 });
 
+describe("@ completion of dates", () => {
+  const listbox = () => screen.queryByRole("listbox", { name: "Dates to link" });
+
+  it("offers the day @tomorrow names, and Enter writes the day note's link", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 7, 10) });
+    try {
+      editorApi();
+      const { u } = await openInWrite();
+      await u.type(editorBox(), "{Control>}{End}{/Control} Call @tom");
+      expect(within(listbox()!).getAllByRole("option").map((o) => o.textContent)).toEqual(["Tomorrow, Tuesday, December 8, 2026[[2026-12-08]]"]);
+      await u.keyboard("{Enter}");
+      expect(editorBox().value).toBe(`${source} Call [[2026-12-08]]`);
+      expect(listbox()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("offers nothing for an address", async () => {
+    editorApi();
+    const { u } = await openInWrite();
+    await u.type(editorBox(), "{Control>}{End}{/Control} anna@to");
+    expect(listbox()).toBeNull();
+  });
+});
+
 describe("[[ completion of headings and blocks", () => {
   const ROADMAP = "/Work/projects/roadmap.md";
   const roadmap = ["# Roadmap", "", "Why it matters. ^why", "", "## Next steps", "", "- ship it ^ship", "", "## C# [later]", "", "## The **road**map"].join("\n");
