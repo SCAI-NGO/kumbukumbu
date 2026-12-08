@@ -32,7 +32,7 @@ import { crc32, deflateSync } from "node:zlib";
 import { dismissInstallHint, notePage } from "../calendar/helpers";
 import { secrets, usernames } from "../support/env";
 import { quietNetwork } from "../support/network";
-import { attachmentsHereMiB, untilHeld } from "../support/onDevice";
+import { attachmentsHereMiB, followCopy, untilCopyOpen, untilHeld } from "../support/onDevice";
 import { limitWindow, reservePassword } from "../support/session";
 import { expect, test } from "../support/test";
 import { fillSource } from "../support/source";
@@ -90,6 +90,7 @@ test.beforeEach(async ({ page }) => {
  * vault's page says "All N notes are here" once none is missing ("M of N notes are here so far" before).
  */
 async function turnOn(page: Page, user: "alice" | "bob" = "alice") {
+  followCopy(page.context());
   await page.goto("/settings/this-device/offline");
   await page.getByRole("switch", { name: "Keep my notes on this device" }).click();
   // The password check waits for the rate limit's window when other tests used it up.
@@ -104,6 +105,7 @@ async function turnOn(page: Page, user: "alice" | "bob" = "alice") {
 
 /** The browser loses its network; the bar says the notes are here once the mode has switched. */
 async function goOffline(page: Page, waiting?: number) {
+  await untilCopyOpen(page.context());
   await page.context().setOffline(true);
   // A request has to fail first: the mode hears of it from the app's own calls and the socket.
   await expect(bar(page)).toBeVisible({ timeout: 30_000 });
@@ -116,7 +118,10 @@ async function goOffline(page: Page, waiting?: number) {
  */
 const networks = {
   "with the browser's events": async (page: Page) => ({
-    lose: () => page.context().setOffline(true),
+    lose: async () => {
+      await untilCopyOpen(page.context());
+      await page.context().setOffline(true);
+    },
     restore: () => page.context().setOffline(false),
   }),
   quietly: (page: Page) => quietNetwork(page.context()),

@@ -123,7 +123,7 @@ import { encodePath, type Api } from "../support/api";
 import { secrets, usernames, type User } from "../support/env";
 import { endHidden, hideDiscreet, limitWindow, reserve, reservePassword, revealDiscreet } from "../support/session";
 import { quietNetwork, reconnectSlowly } from "../support/network";
-import { attachmentsHereMiB, deviceLine, deviceLineOf, keepVaultSwitch, untilHeld, vaultDevicePage } from "../support/onDevice";
+import { attachmentsHereMiB, deviceLine, deviceLineOf, followCopy, keepVaultSwitch, untilCopyOpen, untilHeld, vaultDevicePage } from "../support/onDevice";
 import { shareWithBob, unshare } from "../support/share";
 import { expect, shot, shotsDir070, test } from "../support/test";
 import { fillSource } from "../support/source";
@@ -193,6 +193,7 @@ function copies(page: Page): Promise<{ id: string; token: string }[]> {
  * this device ("All N notes are here" on its page). Returns the slot it made.
  */
 async function turnOn(page: Page, user: User = "alice", vault = "Work"): Promise<{ id: string; token: string }> {
+  followCopy(page.context());
   await page.goto("/settings/this-device/offline");
   const before = (await copies(page)).map((s) => s.id);
   await keep(page).click();
@@ -217,6 +218,7 @@ async function turnOn(page: Page, user: User = "alice", vault = "Work"): Promise
 
 /** The browser loses its network; the bar says so once the mode has switched. */
 async function goOffline(page: Page) {
+  await untilCopyOpen(page.context());
   await page.context().setOffline(true);
   await expect(bar(page)).toBeVisible({ timeout: 30_000 });
 }
