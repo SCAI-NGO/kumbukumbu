@@ -5,6 +5,7 @@ import type en from "../en/manuscript";
 export default {
   title: "Mswada",
   print: "Piga chapa au hifadhi kama PDF…",
+  word: "Hamisha nje kama Word…",
   loading: "Inasoma madokezo…",
   noFolder: "Folda hii haipo tena.",
   tooMany: "Folda hii ina madokezo {{count}}, zaidi ya {{most}} ambayo mswada unaweza kukusanya. Kusanya folda ndogo zaidi, au taja sura katika orodha ya compile:.",

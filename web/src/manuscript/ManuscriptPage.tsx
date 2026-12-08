@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQueries } from "@tanstack/react-query";
-import { Printer } from "lucide-react";
+import { FileDown, Printer } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router-dom";
@@ -10,6 +10,7 @@ import { useErrorTextFor } from "../discreet/errorText";
 import { useGoneWithVaults } from "../discreet/state";
 import MarkdownView from "../note/MarkdownView";
 import { maskedBody } from "../note/comments";
+import { exportWord } from "../print/exportWord";
 import { printNote, SHOWN } from "../print/printing";
 import { orderTree, useTreeOrder } from "../shell/treeOrder";
 import { useCloseWindow } from "../windows/context";
@@ -59,6 +60,15 @@ export default function ManuscriptPage() {
 
   const title = compiled?.title ?? path.slice(path.lastIndexOf("/") + 1);
   const print = compiled && compiled.entries.length > 0 && (
+    <>
+    <button
+      type="button"
+      onClick={() => void exportWord(title, article.current ?? undefined)}
+      className="flex h-10 items-center gap-2 rounded-[10px] px-3 text-sm font-semibold text-text hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
+    >
+      <FileDown size={18} aria-hidden />
+      <span className="max-lg:sr-only">{t("manuscript.word")}</span>
+    </button>
     <button
       type="button"
       onClick={() => void printNote(title, article.current ?? undefined)}
@@ -67,6 +77,7 @@ export default function ManuscriptPage() {
       <Printer size={18} aria-hidden />
       <span className="max-lg:sr-only">{t("manuscript.print")}</span>
     </button>
+    </>
   );
 
   return (

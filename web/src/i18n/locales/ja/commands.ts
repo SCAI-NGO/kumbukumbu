@@ -27,6 +27,7 @@ export default {
     present: "プレゼンテーションを開始…",
     print: "印刷または PDF として保存…",
     "export-ipynb": ".ipynb として書き出す",
+    "export-word": "Word として書き出す…",
     "copy-wiki-link": "Wiki リンクをコピー",
     "copy-markdown-link": "Markdown リンクをコピー",
     "copy-published-link": "公開リンクをコピー",

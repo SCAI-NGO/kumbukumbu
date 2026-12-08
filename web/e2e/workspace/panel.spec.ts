@@ -97,12 +97,12 @@ test("workspace #3: in Write mode the outline follows the unsaved text, and a he
   await expect(outlineEntries(page).filter({ hasText: "Goals" })).toHaveAttribute("aria-current", "location");
 });
 
-test("workspace #4: Ctrl+Shift+\\ hides and shows the panel, and a reload keeps it hidden @workspace", async ({ page, aliceApi, folder }) => {
+test("workspace #4: Ctrl+Shift+O hides and shows the panel, and a reload keeps it hidden @workspace", async ({ page, aliceApi, folder }) => {
   const { planPath } = await seed(aliceApi, folder);
   await openNote(page, planPath);
   await expect(sidePanel(page)).toBeVisible();
 
-  await page.keyboard.press("Control+Shift+Backslash");
+  await page.keyboard.press("Control+Shift+O");
   await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
   await expect(sidePanel(page)).toHaveCount(0);
   // Hidden, Linked from doesn't move to the note's bottom.
@@ -113,7 +113,7 @@ test("workspace #4: Ctrl+Shift+\\ hides and shows the panel, and a reload keeps 
   await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
   await expect(sidePanel(page)).toHaveCount(0);
 
-  await page.keyboard.press("Control+Shift+Backslash");
+  await page.keyboard.press("Control+Shift+O");
   await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
   await expect(sidePanel(page).getByRole("region", { name: "Linked from" })).toBeVisible();
   await page.reload();

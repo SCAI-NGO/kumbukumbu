@@ -444,7 +444,8 @@ test("memory: rm and mv take several paths, each on its own @memory", async ({ m
     const read = await mcp.sh(`cat ${dir}/Sub/A.md ${dir}/Sub/C.md`);
     expect(read.text).toContain(`see [c](/${folder}/Sub/C.md)\n`);
     expect(read.text).toContain(`back to [a](/${folder}/Sub/A.md)\n`);
-    expect((await mcp.sh(`ls ${dir}`)).text.trim().split("\n")).toEqual(["Sub/"]);
+    // Other/ stays, empty: a folder keeps its marker when its last note moves (#493).
+    expect((await mcp.sh(`ls ${dir}`)).text.trim().split("\n")).toEqual(["Other/", "Sub/"]);
     expect((await mcp.sh(`ls ${dir}/Sub`)).text.trim().split("\n").sort()).toEqual(["A.md", "B.md", "C.md", "Folder/", "plain.txt  text 6 B"]);
     expect((await mcp.sh(`ls ${dir}/Sub/Folder`)).text.trim().split("\n")).toEqual(["F.md"]);
 

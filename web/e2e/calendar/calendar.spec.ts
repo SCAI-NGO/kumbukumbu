@@ -61,13 +61,12 @@ test("calendar #2: an empty week shows its vault above the week, seven days and 
   await page.goto("/");
   const panel = await treePanel(page, testInfo);
   await switchVault(page, panel, "Welcome");
-  // The vault's ⋯ sits in the toolbar above the folders now (UI round spec §2.1), not beside the vault's name.
-  await panel.getByRole("group", { name: "Tools for this vault" }).getByRole("button", { name: "Actions for Welcome", exact: true }).click();
-  await page.getByRole("menuitem", { name: /^Calendar/ }).click();
+  // The entry above the tree (#536): the calendar opens in the editor area, its title over the week.
+  await panel.getByRole("button", { name: "Calendar", exact: true }).click();
   await expect(page).toHaveURL(/\/calendar\/Welcome$/);
 
   const banner = page.getByRole("banner");
-  const title = banner.getByRole("heading", { level: 1 });
+  const title = page.getByRole("main").getByRole("heading", { level: 1 });
   await expect(title).toHaveText(weekTitle(t));
   const vault = banner.getByText("Welcome", { exact: true });
   await expect(vault).toBeVisible();
@@ -193,7 +192,7 @@ test("calendar #10: a window across weeks stands on top of each week it touches,
 
   await page.goto(weekUrl("Work", t, tag));
   for (const week of [monday(t), addDays(monday(t), 7)]) {
-    await expect(page.getByRole("banner").getByRole("heading", { level: 1 })).toHaveText(weekTitle(week));
+    await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toHaveText(weekTitle(week));
     const top = page.getByRole("list", { name: "More than a day" });
     await expect(top.getByRole("listitem")).toHaveCount(1);
     await expect(top.getByRole("link", { name: "Window" })).toBeVisible();
@@ -214,9 +213,12 @@ test("calendar #10: a window across weeks stands on top of each week it touches,
   }
 });
 
-/** The controls on the page under 48 px high, by name. */
+/**
+ * The calendar's controls under 48 px high, by name. Only the calendar's own, in the editor area since #536: the shell's
+ * top bar keeps its 44 px buttons, as on every page.
+ */
 const smallControls = (page: Page) =>
-  page.locator("button, a[href], input, summary, select").evaluateAll((controls) =>
+  page.getByRole("main").locator("button, a[href], input, summary, select").evaluateAll((controls) =>
     controls
       .filter((c) => {
         const r = c.getBoundingClientRect();

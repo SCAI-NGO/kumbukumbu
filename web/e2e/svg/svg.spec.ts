@@ -7,8 +7,8 @@
 // 1. `![[x.svg]]` in a note is an image among the others: a chip that opens the lightbox, where it shows in an `<img>`
 //    from an object URL; its elements never enter the page, and its script never runs (decisions 1, 3)
 //    → "svg: ![[x.svg]] opens as an image …".
-// 2. A published page shows it the same way, through an `<img>` from an object URL (decision 3) → "svg: a published
-//    page shows the SVG …".
+// 2. A published page draws it inline since ADR 0095, rebuilt from an allowlist: its shapes there, its script gone and
+//    never run, its ids prefixed (so the file's own never enter the page) → "svg: a published page draws the SVG …".
 // 3. The upload sheet takes an SVG as it is, never shrunk or converted: the bytes stored are the bytes picked, and one
 //    over 15 MB is skipped with the reason instead of offered for shrinking as a photo would be (decisions 1, 8)
 //    → "svg: the upload sheet takes an SVG as it is …".
@@ -99,7 +99,7 @@ test.describe("svg published", () => {
     await alice?.dispose();
   });
 
-  test("svg: a published page shows the SVG through an <img> too @svg @phone", async ({ browser, projectContextOptions, aliceApi, folder }) => {
+  test("svg: a published page draws the SVG inline, rebuilt without its script @svg @phone", async ({ browser, projectContextOptions, aliceApi, folder }) => {
     const id = folder.slice(-6);
     const svg = `/Work/${folder}/sketch ${id}.svg`;
     const note = `/Work/${folder}/Sketch ${id}.md`;
@@ -125,7 +125,12 @@ test.describe("svg published", () => {
       await expect(view.getByRole("heading", { level: 1 })).toHaveText("Sketch");
       const images = view.getByRole("article").getByRole("img");
       await expect(images).toHaveCount(1);
-      await shownAsImage(view, images, id);
+      const drawn = view.getByRole("article").locator("svg");
+      await expect(drawn, "drawn inline").toHaveCount(1);
+      await expect(drawn.locator("rect"), "its shapes rebuilt").toHaveCount(1);
+      await expect(drawn.locator("script"), "no script in the rebuilt drawing").toHaveCount(0);
+      await expect(view.locator(`#e2e-${id}`), "the file's own ids never enter the page").toHaveCount(0);
+      expect(await view.title(), "the drawing's script ran").not.toBe(`e2e-ran-${id}`);
     } finally {
       await reader.close();
       await key.sh(`publish rm "${note}"`);

@@ -5,6 +5,7 @@ import type en from "../en/manuscript";
 export default {
   title: "Manuscrito",
   print: "Imprimir ou salvar como PDF…",
+  word: "Exportar como Word…",
   loading: "Lendo as notas…",
   noFolder: "Esta pasta não existe mais.",
   tooMany: "Esta pasta tem {{count}} notas, mais do que as {{most}} que um manuscrito compila. Compile uma pasta menor ou liste os capítulos em uma lista compile:.",

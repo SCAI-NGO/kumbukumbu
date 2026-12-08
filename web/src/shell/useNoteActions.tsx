@@ -22,6 +22,7 @@ import { parseProperties, splitFrontmatter } from "../note/properties";
 import { useNotKeptHere } from "../offline/writing";
 import { staleNotes } from "../palette/rows";
 import { previewSide, useEditor } from "../state/editor";
+import { exportWord, wordTitle } from "../print/exportWord";
 import { printNote } from "../print/printing";
 import { setPropertiesHidden, usePropertiesHidden } from "../note/propertiesOpen";
 import { exportNotebook } from "../jupyter/useNotebook";
@@ -216,6 +217,8 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
         ...(mayPresent ? [entry("note.present", () => present.current(false), { in: "note" })] : []),
         // As Start presentation: the note as Read mode shows it.
         ...(mayPresent ? [entry("note.print", () => void printNote(titleOf(path)))] : []),
+        // As Print: what Read mode shows, the note's properties left out (ADR 0142).
+        ...(mayPresent ? [entry("note.export-word", () => void exportWord(wordTitle(titleOf(path), noteText ?? null)))] : []),
         ...(mayPresent ? [entry("note.export-ipynb", () => void exportNotebook(path, noteText!))] : []),
         ...(shell.onGraph ? [entry("note.graph", () => shell.onGraph!(path))] : []),
         ...copyItems(path, noteNamesInVault, true, copied.copy),
