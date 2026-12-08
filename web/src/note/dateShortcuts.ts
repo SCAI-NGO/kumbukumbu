@@ -20,6 +20,7 @@ const relative: Record<string, [string, number][]> = {
   pt: [["hoje", 0], ["amanhã", 1], ["ontem", -1]],
   ko: [["오늘", 0], ["내일", 1], ["어제", -1]],
   zh: [["今天", 0], ["明天", 1], ["昨天", -1]],
+  sw: [["leo", 0], ["kesho", 1], ["jana", -1]],
 };
 
 /** Days ahead as typed: `+3d`, also while typing (`+3`); at most 999. */

@@ -1,7 +1,7 @@
 # 0132. The interface speaks eleven languages, by region where it matters
 
 - **Date:** 2026-12-08
-- **Status:** Accepted
+- **Status:** Superseded by [0134](0134-the-interface-speaks-swahili-too.md)
 - **Decided by:** the maintainer chose Portuguese of Brazil, Korean and Chinese of Taiwan; Claude wrote them, for his review
 - **Spec:** [i18n and text size](../superpowers/specs/2026-12-06-i18n-and-text-size-design.md)
 
