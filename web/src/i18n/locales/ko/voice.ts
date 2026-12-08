@@ -50,6 +50,7 @@ export default {
     handoffGo: "에이전트에게 맡기기…",
     starting: "마이크를 켜는 중…",
     listening: "듣는 중…",
+    finishing: "마무리하는 중…",
     errors: {
       microphoneDenied: "브라우저가 마이크를 쓸 수 없어요. 받아쓰려면 이 사이트에 마이크를 허용해 주세요.",
       noMicrophone: "마이크를 찾을 수 없어요.",

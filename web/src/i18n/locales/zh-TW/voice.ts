@@ -50,6 +50,7 @@ export default {
     handoffGo: "交給代理程式…",
     starting: "正在啟動麥克風…",
     listening: "正在聆聽…",
+    finishing: "正在收尾…",
     errors: {
       microphoneDenied: "瀏覽器不允許使用麥克風。請允許這個網站使用麥克風，才能聽寫。",
       noMicrophone: "找不到麥克風。",

@@ -21,5 +21,5 @@ export default {
   doneBy: "{{who}} 님이 {{day}}에 완료로 표시했어요.",
   doneByYou: "{{day}}에 완료로 표시했어요.",
   done: "{{day}}에 완료로 표시됨.",
-  voiceSuggestion: "받아쓴 이 글을 정리해 주세요. 문장 부호, 문단, 제목을 넣고 내 표현은 그대로 살려 주세요.",
+  voiceSuggestion: "받아쓴 이 글을 정리해 주세요. 문장 부호와 문법을 다듬고 문단과 제목을 넣되, 내 표현은 그대로 살려 주세요. 이해가 안 되는 부분은 짐작하지 말고 나에게 물어봐 주세요.",
 } satisfies Messages<typeof en>;

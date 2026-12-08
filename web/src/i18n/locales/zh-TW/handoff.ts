@@ -21,5 +21,5 @@ export default {
   doneBy: "{{who}} 在 {{day}} 標為完成。",
   doneByYou: "你在 {{day}} 標為完成。",
   done: "已在 {{day}} 標為完成。",
-  voiceSuggestion: "請整理這份口述逐字稿：加上標點、分段和標題；保留我的用詞。",
+  voiceSuggestion: "請整理這份口述逐字稿：加上標點、修正文法、分段和標題；保留我的用詞。看不懂的地方請直接問我，不要用猜的。",
 } satisfies Messages<typeof en>;

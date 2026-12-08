@@ -21,5 +21,5 @@ export default {
   doneBy: "{{who}} marcou como concluída em {{day}}.",
   doneByYou: "Você marcou como concluída em {{day}}.",
   done: "Marcada como concluída em {{day}}.",
-  voiceSuggestion: "Organize esta transcrição ditada: pontuação, parágrafos e títulos; mantenha minhas palavras.",
+  voiceSuggestion: "Organize esta transcrição ditada: pontuação, gramática, parágrafos e títulos; mantenha minhas palavras. Onde algo não fizer sentido, me pergunte em vez de adivinhar.",
 } satisfies Messages<typeof en>;
