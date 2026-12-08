@@ -9,7 +9,7 @@ services:
       context: .
       additional_contexts:
         "node:26-slim@sha256:e4db4c914bf8ad241bd24804fc25d272d89bad97e68cdc8a1414862790a02c39": docker-image://kumbu-e2e-ca-node26slim:local
-        "mcr.microsoft.com/dotnet/sdk:10.0@sha256:212fe4cb74627d5adf9817a4088906ae3edff1bd853bb27565d4b46731efe61e": docker-image://kumbu-e2e-ca-sdk10:local
+        "mcr.microsoft.com/dotnet/sdk:10.0-resolute@sha256:825d585ec4050d57b672947fb76ecd299c780d65142daada24b20b13cbadcca3": docker-image://kumbu-e2e-ca-sdk10:local
   pdf:
     build:
       additional_contexts:

@@ -28,7 +28,8 @@ permissions:
 jobs:
   build:
     name: build (${{ matrix.shard }})
-    runs-on: ubuntu-latest
+    # Ubuntu 26.04 for OpenSSL 3.5, which ML-KEM needs (ADR 0149), here and in the other jobs that run the server.
+    runs-on: ubuntu-26.04
     # The server tests share one app fixture and run one after another: 13.7 minutes in one job. Split by namespace
     # across runners, each with its own MongoDB, they take a few minutes each without more load on any machine. The
     # api shard takes about 12 of them, and a slow runner pushed it past 15: 20 leaves room without hiding a hang.
@@ -133,7 +134,7 @@ jobs:
   # Dockerfile pins, Pyodide's server folder as the image build makes it.
   filters:
     name: Import filters
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -168,7 +169,7 @@ jobs:
   # through the parking area; tools/litmus/expected-failures.txt lists the deliberate deviations.
   litmus:
     name: WebDAV (litmus)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     env:
       ASPNETCORE_ENVIRONMENT: Development
