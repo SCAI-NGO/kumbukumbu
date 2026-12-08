@@ -34,6 +34,7 @@ import note from "./note";
 import offline from "./offline";
 import palette from "./palette";
 import present from "./present";
+import print from "./print";
 import published from "./published";
 import python from "./python";
 import queries from "./queries";
@@ -56,4 +57,4 @@ import vaults from "./vaults";
 import voice from "./voice";
 import windows from "./windows";
 
-export default { common, app, appearance, activity, api, attachments, blame, blocks, board, calendar, capture, callouts, commands, components, console, data, discreet, editor, emoji, fetches, find, flags, graph, handoff, history, jupyter, legal, manuscript, hooks, me, note, offline, palette, present, published, python, queries, reader, recent, routes, settings, admin, search, shell, shortcuts, skillpage, skills, state, tags, theme, update, upload, vaults, voice, windows } as const;
+export default { common, app, appearance, activity, api, attachments, blame, blocks, board, calendar, capture, callouts, commands, components, console, data, discreet, editor, emoji, fetches, find, flags, graph, handoff, history, jupyter, legal, manuscript, hooks, me, note, offline, palette, present, print, published, python, queries, reader, recent, routes, settings, admin, search, shell, shortcuts, skillpage, skills, state, tags, theme, update, upload, vaults, voice, windows } as const;

@@ -5,6 +5,7 @@ import type en from "../en/manuscript";
 export default {
   title: "Рукопис",
   print: "Друкувати або зберегти як PDF…",
+  word: "Експортувати як Word…",
   loading: "Читання нотаток…",
   noFolder: "Цієї теки більше немає.",
   tooMany: "Ця тека містить нотаток: {{count}}, більше ніж {{most}}, які збирає рукопис. Зберіть меншу теку або назвіть розділи у списку compile:.",
