@@ -91,6 +91,9 @@ public sealed record PreparedRotation(
     /// <summary>Their own ElevenLabs key (voice spec), sealed again under the new user key.</summary>
     public ListReseal VoiceKey { get; init; } = new(null, null);
 
+    /// <summary>The secret of their second factor (ADR 0135), sealed again under the new user key.</summary>
+    public ListReseal TwoFactorSecret { get; init; } = new(null, null);
+
     /// <summary>Her own Not for AI marks (ADR 0144), sealed again under the new user key.</summary>
     public ListReseal NotForAiList { get; init; } = new(null, null);
 }
@@ -189,6 +192,7 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
             EmbeddingsKey = await PrepareEmbeddingsKeyAsync(userId, oldUserKey, newUserKey, ct),
             FetchKey = await PrepareFetchKeyAsync(userId, oldUserKey, newUserKey, ct),
             VoiceKey = await PrepareVoiceKeyAsync(userId, oldUserKey, newUserKey, ct),
+            TwoFactorSecret = await PrepareTwoFactorSecretAsync(userId, oldUserKey, newUserKey, ct),
             NotForAiList = await PrepareNotForAiListAsync(userId, oldUserKey, newUserKey, ct),
         };
     }
@@ -205,6 +209,21 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
         }
 
         return new ListReseal(old, Curl.FetchKeys.Seal(userId, newUserKey, key));
+    }
+
+    /// <summary>The secret of their second factor sealed again under the new key; one that doesn't open with the old key is
+    /// left as it is (the recovery codes still work).</summary>
+    private async Task<ListReseal> PrepareTwoFactorSecretAsync(string userId, byte[] oldUserKey, byte[] newUserKey, CancellationToken ct)
+    {
+        var old = await Users.Find(u => u.Id == userId).Project(u => u.TwoFactor).FirstOrDefaultAsync(ct);
+        if (old is null) return new ListReseal(null, null);
+        if (TwoFactor.Open(userId, oldUserKey, old.Secret) is not { } secret)
+        {
+            log.LogWarning("The second factor of user {UserId} does not open; it is left as it is", userId);
+            return new ListReseal(old.Secret, old.Secret);
+        }
+
+        return new ListReseal(old.Secret, TwoFactor.Seal(userId, newUserKey, secret));
     }
 
     /// <summary>Their ElevenLabs key sealed again under the new key; one that doesn't open with the old key is left as it is.</summary>
@@ -409,6 +428,19 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
             Require(await Users.UpdateOneAsync(session, voiceUnchanged, Builders<UserDocument>.Update.Set(u => u.VoiceKey, resealedVoice), cancellationToken: ct));
         }
         else if (!await Users.Find(session, voiceUnchanged).AnyAsync(ct))
+        {
+            throw new RotationConflictException();
+        }
+
+        // The secret of their second factor likewise: one set up meanwhile, under the old user key, would never open again.
+        var second = rotation.TwoFactorSecret;
+        var secondUnchanged = users.Eq(u => u.Id, userId)
+            & (second.Old is { } oldSecret ? users.Eq(u => u.TwoFactor!.Secret, oldSecret) : users.Eq(u => u.TwoFactor, null));
+        if (second.New is { } resealedSecret)
+        {
+            Require(await Users.UpdateOneAsync(session, secondUnchanged, Builders<UserDocument>.Update.Set(u => u.TwoFactor!.Secret, resealedSecret), cancellationToken: ct));
+        }
+        else if (!await Users.Find(session, secondUnchanged).AnyAsync(ct))
         {
             throw new RotationConflictException();
         }

@@ -118,7 +118,7 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
   );
   return (
     <>
-      <div data-testid="vault-popout-scrim" aria-hidden onClick={onClose} className="fixed inset-0 z-30 bg-black/55 md:bg-transparent" />
+      <div data-testid="vault-popout-scrim" aria-hidden className="fixed inset-0 z-30 bg-black/55 md:bg-transparent" />
       <div
         ref={dialog}
         role="dialog"

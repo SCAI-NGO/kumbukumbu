@@ -83,17 +83,17 @@ public sealed class Deletion(
 
     /// <summary>
     /// Deletes the user's vault named <paramref name="name"/> (exactly, as the user sees it) with everything in it,
-    /// once <paramref name="confirm"/> repeats the name and <paramref name="password"/> is the user's (so a stolen
+    /// once <paramref name="confirm"/> repeats the name and <paramref name="proof"/> is the user's password or a current code (so a stolen
     /// session alone can't); null if the user has no vault of that name. API keys and connections that had it keep their
     /// other vaults; one left with none is revoked for good in the same transaction. A vault among <paramref name="hidden"/>
     /// (those a web session doesn't show) counts as none of that name.
     /// </summary>
     public async Task<DeletionSummary?> DeleteVaultAsync(
-        User user, byte[] userKey, string name, string password, string confirm, IReadOnlySet<string>? hidden, CancellationToken ct)
+        User user, byte[] userKey, string name, StepUp proof, string confirm, IReadOnlySet<string>? hidden, CancellationToken ct)
     {
         if (!string.Equals(confirm, name, StringComparison.Ordinal)) throw new ArgumentException("Type the vault's name exactly to confirm.", nameof(confirm));
         // Before the lookup: without the password, nobody learns whether a vault of that name exists.
-        if (!await users.CheckPasswordAsync(user.Id, userKey, password, ct)) throw new WrongPasswordException("The password is wrong.");
+        if (!await users.CheckStepUpAsync(user.Id, userKey, proof, ct)) throw new WrongPasswordException(proof.Wrong());
         // Only the owner's user key finds a vault through a user slot: nobody else finds it by name.
         if (await catalog.FindForUserAsync(user.Id, userKey, name, ct) is not { } vaultId || hidden?.Contains(vaultId) == true) return null;
 
@@ -105,15 +105,15 @@ public sealed class Deletion(
     }
 
     /// <summary>
-    /// Deletes the caller's own account; false if <paramref name="password"/> is wrong. <paramref name="confirm"/>
+    /// Deletes the caller's own account; false if <paramref name="proof"/> is wrong. <paramref name="confirm"/>
     /// must be the username (any case). The primary admin can't: there must always be one.
     /// </summary>
     public async Task<bool> DeleteOwnAccountAsync(
-        User user, byte[] userKey, string password, string confirm, CancellationToken ct, SharedVaultChoice shared = SharedVaultChoice.GiveMembersTime)
+        User user, byte[] userKey, StepUp proof, string confirm, CancellationToken ct, SharedVaultChoice shared = SharedVaultChoice.GiveMembersTime)
     {
         if (!ConfirmsUsername(confirm, user.Username)) throw new ArgumentException("Type your username to confirm.", nameof(confirm));
         if (user.Role == Roles.PrimaryAdmin) throw new NotPermittedException("The primary admin's account can't be deleted.");
-        if (!await users.CheckPasswordAsync(user.Id, userKey, password, ct)) return false;
+        if (!await users.CheckStepUpAsync(user.Id, userKey, proof, ct)) return false;
 
         var summary = await DeleteAccountAsync(user.Id, Builders<UserDocument>.Filter.Where(u => u.Id == user.Id && u.Role != Roles.PrimaryAdmin), shared, null, ct, ownRuns: true)
             ?? throw new NotPermittedException("Your account changed meanwhile; nothing was deleted.");
@@ -127,17 +127,17 @@ public sealed class Deletion(
 
     /// <summary>
     /// An admin deletes another user, active or not, in one step; null if there is no such user. <paramref name="confirm"/>
-    /// must be their username (any case), and <paramref name="password"/> the admin's own (it must open
+    /// must be their username (any case), and <paramref name="proof"/> the admin's own password or code (the password must open
     /// <paramref name="actorKey"/>), so a stolen admin session alone deletes nobody. The user's sessions, API keys and
     /// connections go in the same transaction as everything else, so an active user's next request is refused. Never the
     /// primary admin, and never the admin themselves: they delete their own account in Settings.
     /// </summary>
     public async Task<DeletedUser?> DeleteUserAsync(
-        User actor, byte[] actorKey, string password, string userId, string confirm, CancellationToken ct, SharedVaultChoice shared = SharedVaultChoice.GiveMembersTime)
+        User actor, byte[] actorKey, StepUp proof, string userId, string confirm, CancellationToken ct, SharedVaultChoice shared = SharedVaultChoice.GiveMembersTime)
     {
         var acting = await AdminRules.RequireAdminAsync(Users, actor, ct);
         // Before anything about the target: without the password, nobody learns whether the user exists.
-        if (!await users.CheckPasswordAsync(acting.Id, actorKey, password, ct)) throw new WrongPasswordException("Your password is wrong.");
+        if (!await users.CheckStepUpAsync(acting.Id, actorKey, proof, ct)) throw new WrongPasswordException(proof.Wrong("Your password is wrong."));
         if (userId == acting.Id) throw new NotPermittedException("Delete your own account in Settings.");
         var target = await Users.Find(u => u.Id == userId).FirstOrDefaultAsync(ct);
         if (target is null) return null;
@@ -162,10 +162,10 @@ public sealed class Deletion(
     /// users page). Never the primary admin and never the admin themselves. Nothing is added to the list: the ids
     /// are on it already.
     /// </summary>
-    public async Task<IReadOnlyList<DeletedUser>> RepeatAsync(User actor, byte[] actorKey, string password, CancellationToken ct)
+    public async Task<IReadOnlyList<DeletedUser>> RepeatAsync(User actor, byte[] actorKey, StepUp proof, CancellationToken ct)
     {
         var acting = await AdminRules.RequireAdminAsync(Users, actor, ct);
-        if (!await users.CheckPasswordAsync(acting.Id, actorKey, password, ct)) throw new WrongPasswordException("Your password is wrong.");
+        if (!await users.CheckStepUpAsync(acting.Id, actorKey, proof, ct)) throw new WrongPasswordException(proof.Wrong("Your password is wrong."));
 
         var done = new List<DeletedUser>();
         var closing = await list.ReadClosingAsync(ct);

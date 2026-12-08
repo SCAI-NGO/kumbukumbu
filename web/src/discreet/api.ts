@@ -9,6 +9,7 @@ import { contact } from "../offline/mode";
 import { forgetLastNote, lastNote } from "../shell/lastNote";
 import { useSession } from "../state/session";
 import { useDiscreet } from "./state";
+import type { Proof } from "../twoFactor/stepUp";
 
 /** The session, the vault list, What's on and Recent changes are asked again: what the session shows changed. */
 const shownChanged = (queryClient: QueryClient) =>
@@ -49,9 +50,9 @@ export function useHide() {
 }
 
 /** Sets or changes the PIN, with the current password every time; both read through the closure, as `useReveal`'s PIN. */
-export function useSetPin(password: string, pin: string) {
+export function useSetPin(proof: Proof, pin: string) {
   return useMutation({
-    mutationFn: () => call(api.POST("/api/account/discreet/pin", { body: { password, pin } })),
+    mutationFn: () => call(api.POST("/api/account/discreet/pin", { body: { ...proof, pin } })),
     gcTime: 0,
   });
 }

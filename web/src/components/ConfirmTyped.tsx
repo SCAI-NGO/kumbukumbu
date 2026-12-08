@@ -5,6 +5,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "./form";
 import { PasswordField } from "./PasswordField";
 import { useDialog } from "../hooks/useDialog";
+import { StepUpField, type StepUp } from "../twoFactor/stepUp";
 
 /** Whether `typed` repeats `word`: its point is attention, not spelling, so case and surrounding spaces don't count. */
 export const repeats = (typed: string, word: string) => typed.trim().toLowerCase() === word.toLowerCase();
@@ -22,6 +23,7 @@ export default function ConfirmTyped({
   onClose,
   password,
   onPasswordChange,
+  stepUp,
   children,
   onTop,
 }: {
@@ -36,6 +38,8 @@ export default function ConfirmTyped({
   /** Given, the dialog also asks for the current password: the caller keeps it in its own state. */
   password?: string;
   onPasswordChange?(value: string): void;
+  /** Given, the dialog asks for the password or, with two-factor sign-in on, a code (ADR 0136), in place of `password`. */
+  stepUp?: StepUp;
   /** More for the person to read or choose, between the text and the fields. */
   children?: ReactNode;
   /** Rendered at the app's root, not inside the window that asked: drawn above windows (`z-[55]`). */
@@ -45,7 +49,7 @@ export default function ConfirmTyped({
   const id = useId();
   const dialog = useDialog<HTMLFormElement>(onClose);
   const [typed, setTyped] = useState("");
-  const ready = (word === undefined || repeats(typed, word)) && (password === undefined || password !== "");
+  const ready = (word === undefined || repeats(typed, word)) && (password === undefined || password !== "") && (stepUp === undefined || stepUp.filled);
 
   return (
     <div className={`fixed inset-0 ${onTop ? "z-[60]" : "z-50"} flex items-end justify-center bg-bg/80 p-4 sm:items-center`}>
@@ -68,6 +72,7 @@ export default function ConfirmTyped({
         {password !== undefined && (
           <PasswordField label={t("components.confirmTyped.password")} value={password} onChange={(v) => onPasswordChange?.(v)} autoComplete="current-password" />
         )}
+        {stepUp && <StepUpField stepUp={stepUp} />}
         {word !== undefined && (
           <div className="flex flex-col gap-1.5">
             <label htmlFor={`${id}-word`} className={labelClass}>

@@ -7,12 +7,12 @@ import { useCheckpoints, useCreateCheckpoint, usePreviewCheckpoint, useRemoveChe
 import { checkpointUrl, shownPath } from "../api/paths";
 import { FormError, inputClass, labelClass, secondaryButtonClass } from "../components/form";
 import { Sheet, timeText } from "../components/Sheet";
-import { PasswordField } from "../components/PasswordField";
 import { checkpointExportUrl } from "../data/exportUrl";
 import { useExport } from "../data/useExport";
 import { formatLocale, i18n } from "../i18n/i18n";
 import { ago } from "../note/AgentBanner";
 import { useEditor } from "../state/editor";
+import { StepUpField, useStepUp } from "../twoFactor/stepUp";
 
 /** As the server's rule: letters, digits, '.', '-' and '_', starting with a letter or digit, at most 64. */
 const NAME = /^[\p{L}\p{N}][\p{L}\p{N}._-]{0,63}$/u;
@@ -300,24 +300,24 @@ const sentence = (message: string) => message[0].toUpperCase() + message.slice(1
 /** The password first: the ZIP holds the checkpoint's notes as plain text, outside Kumbu²'s encryption. */
 function ExportStep({ vault, checkpoint, onBack, onDone }: { vault: string; checkpoint: CheckpointEntry; onBack(): void; onDone(): void }) {
   const { t } = useTranslation();
-  const [password, setPassword] = useState("");
+  const stepUp = useStepUp();
   const exporting = useExport();
   return (
     <form
       onSubmit={async (e) => {
         e.preventDefault();
-        if (password !== "" && (await exporting.start(checkpointExportUrl(vault, checkpoint.name), password))) onDone();
+        if (stepUp.filled && (await exporting.start(checkpointExportUrl(vault, checkpoint.name), stepUp.body))) onDone();
       }}
       className="flex flex-col gap-4"
     >
       <p className="text-text-body">{t("shell.checkpoints.zip")}</p>
-      <PasswordField label={t("shell.deleteVault.password")} value={password} onChange={setPassword} autoComplete="current-password" />
+      <StepUpField stepUp={stepUp} passwordLabel={t("shell.deleteVault.password")} />
       {exporting.error && <FormError>{exporting.error}</FormError>}
       <div className="flex gap-2.5">
         <button type="button" onClick={onBack} className={`${secondaryButtonClass} flex-1`}>
           {t("common.cancel")}
         </button>
-        <button type="submit" disabled={password === "" || exporting.pending} className={dangerButton}>
+        <button type="submit" disabled={!stepUp.filled || exporting.pending} className={dangerButton}>
           {t("shell.checkpoints.export")}
         </button>
       </div>

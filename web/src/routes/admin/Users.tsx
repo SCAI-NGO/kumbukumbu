@@ -8,7 +8,7 @@ import { errorText } from "../../api/error-text";
 import { storageText } from "../../api/storage";
 import type { components } from "../../api/schema";
 import ConfirmTyped from "../../components/ConfirmTyped";
-import { AudioLines, HardDrive, ShieldCheck, Trash2, UserCheck, UserRound, UserX } from "lucide-react";
+import { AudioLines, HardDrive, ShieldCheck, ShieldOff, Trash2, UserCheck, UserRound, UserX } from "lucide-react";
 import { FormError, inputClass, secondaryButtonClass } from "../../components/form";
 import type { DataItem } from "../../components/list/items";
 import ListView, { type Column } from "../../components/list/ListView";
@@ -18,6 +18,8 @@ import { formatLocale } from "../../i18n/i18n";
 import { date } from "../dates";
 import SharedVaultsChoiceField, { defaultSharedVaultsChoice, type SharedVaultsChoice } from "../../components/SharedVaultsChoice";
 import { useSession } from "../../state/session";
+import { useRemoveTwoFactor } from "../../twoFactor/api";
+import { useStepUp } from "../../twoFactor/stepUp";
 import { useIsAdmin } from "./AdminOnly";
 import DeletionReceipt, { type Receipt } from "./DeletionReceipt";
 
@@ -29,7 +31,7 @@ const roles = new Set(["user", "admin", "primary_admin"]);
 
 const GB = 1024 ** 3;
 
-type Dialog = { kind: "toggle" | "delete" | "promote" | "limit" | "voice"; user: AdminUser };
+type Dialog = { kind: "toggle" | "delete" | "promote" | "limit" | "voice" | "twoFactor"; user: AdminUser };
 
 /**
  * Everyone on the server, as metadata only: no note, no vault name. A table (UX package spec §10.5), as admins compare
@@ -92,6 +94,8 @@ export default function Users() {
             { label: t("admin.users.deleteItem"), icon: Trash2, group: "danger", danger: true, onSelect: open("delete") },
           ]
         : []),
+      // For a lost phone with no recovery codes left; one's own goes in Settings.
+      ...(user.twoFactor && !self ? [{ label: t("twoFactor.admin.remove"), icon: ShieldOff, group: "danger", onSelect: open("twoFactor") }] : []),
     ];
     return {
       id: user.id,
@@ -127,6 +131,11 @@ export default function Users() {
     { key: "role", label: t("admin.users.role"), sortable: true, render: (i) => <span className="text-text-body">{i.sortKeys!.role}</span> },
     { key: "vaults", label: t("admin.users.vaults"), sortable: true, render: (i) => <span className="text-text-body">{i.sortKeys!.vaults}</span> },
     { key: "storage", label: t("admin.users.storage"), sortable: true, render: (i) => <StorageFigure user={of(i)} /> },
+    {
+      key: "twoFactor",
+      label: t("twoFactor.admin.column"),
+      render: (i) => (of(i).twoFactor ? <ShieldCheck size={18} aria-label={t("twoFactor.admin.on")} className="text-text-body" /> : <span className="text-muted">–</span>),
+    },
     ...(voice.data ? [{ key: "voice", label: t("admin.users.voice"), render: (i: DataItem) => <VoiceFigure quota={quotas.get(i.id)} /> }] : []),
     {
       key: "active",
@@ -160,6 +169,7 @@ export default function Users() {
       {users.data && <ListView title={t("admin.users.title")} things={t("admin.users.things")} items={users.data.map(itemOf)} columns={columns} empty={t("admin.users.empty")} />}
       {dialog?.kind === "toggle" && <ToggleDialog user={dialog.user} onClose={() => setDialog(null)} />}
       {dialog?.kind === "promote" && <PromoteDialog user={dialog.user} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "twoFactor" && <RemoveTwoFactorDialog user={dialog.user} onClose={() => setDialog(null)} />}
       {dialog?.kind === "limit" && <StorageLimitDialog user={dialog.user} onClose={() => setDialog(null)} />}
       {dialog?.kind === "voice" && voice.data && quotas.has(dialog.user.id) && (
         <VoiceAllowanceDialog user={dialog.user} quota={quotas.get(dialog.user.id)!} defaults={voice.data} onClose={() => setDialog(null)} />
@@ -472,8 +482,8 @@ function AllowanceField({
 function DeleteDialog({ user, onClose, onDeleted }: { user: AdminUser; onClose(): void; onDeleted(receipt: Receipt): void }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  // The admin's own password, read through the closure: the mutation cache keeps no variables of it.
-  const [password, setPassword] = useState("");
+  // The admin's own password or code, read through the closure: the mutation cache keeps no variables of it.
+  const stepUp = useStepUp();
   const [choice, setChoice] = useState<SharedVaultsChoice>(defaultSharedVaultsChoice);
   // A count only: the admin never sees a vault's name.
   const shared = Number(user.sharedVaults);
@@ -482,7 +492,7 @@ function DeleteDialog({ user, onClose, onDeleted }: { user: AdminUser; onClose()
       call(
         api.POST("/api/admin/users/{id}/delete", {
           params: { path: { id: user.id } },
-          body: { password, confirm: user.username, ...(shared > 0 && { sharedVaults: choice }) },
+          body: { ...stepUp.body, confirm: user.username, ...(shared > 0 && { sharedVaults: choice }) },
         }),
       ),
     onSuccess: async (receipt) => {
@@ -500,8 +510,7 @@ function DeleteDialog({ user, onClose, onDeleted }: { user: AdminUser; onClose()
       error={remove.isError ? errorText(remove.error) : null}
       onConfirm={() => remove.mutate()}
       onClose={onClose}
-      password={password}
-      onPasswordChange={setPassword}
+      stepUp={stepUp}
     >
       {shared > 0 && (
         <SharedVaultsChoiceField
@@ -520,9 +529,9 @@ function DeleteDialog({ user, onClose, onDeleted }: { user: AdminUser; onClose()
 function RepeatDialog({ count, onClose, onDeleted }: { count: number; onClose(): void; onDeleted(receipts: Receipt[]): void }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [password, setPassword] = useState("");
+  const stepUp = useStepUp();
   const repeat = useMutation({
-    mutationFn: () => call(api.POST("/api/admin/deletions/repeat", { body: { password } })),
+    mutationFn: () => call(api.POST("/api/admin/deletions/repeat", { body: stepUp.body })),
     onSuccess: async (receipts) => {
       onDeleted(receipts);
       await queryClient.invalidateQueries({ queryKey: ["admin"] });
@@ -537,8 +546,7 @@ function RepeatDialog({ count, onClose, onDeleted }: { count: number; onClose():
       error={repeat.isError ? errorText(repeat.error) : null}
       onConfirm={() => repeat.mutate()}
       onClose={onClose}
-      password={password}
-      onPasswordChange={setPassword}
+      stepUp={stepUp}
     />
   );
 }
@@ -548,7 +556,7 @@ function PromoteDialog({ user, onClose }: { user: AdminUser; onClose(): void }) 
   const { t } = useTranslation();
   const update = useUpdate(onClose);
   // Read through the closure, not passed as the mutation's variables, which the mutation cache would keep.
-  const [password, setPassword] = useState("");
+  const stepUp = useStepUp();
   return (
     <ConfirmTyped
       title={t("admin.promote.title", { name: user.display })}
@@ -556,10 +564,28 @@ function PromoteDialog({ user, onClose }: { user: AdminUser; onClose(): void }) 
       action={t("admin.promote.action")}
       pending={update.isPending}
       error={update.isError ? errorText(update.error) : null}
-      onConfirm={() => update.mutate({ id: user.id, body: { role: "admin", password } })}
+      onConfirm={() => update.mutate({ id: user.id, body: { role: "admin", ...stepUp.body } })}
       onClose={onClose}
-      password={password}
-      onPasswordChange={setPassword}
+      stepUp={stepUp}
+    />
+  );
+}
+
+/** Removes a member's second factor, for a lost phone with no recovery codes left, with the admin's own password or code. */
+function RemoveTwoFactorDialog({ user, onClose }: { user: AdminUser; onClose(): void }) {
+  const { t } = useTranslation();
+  const stepUp = useStepUp();
+  const remove = useRemoveTwoFactor(user.id, () => stepUp.body);
+  return (
+    <ConfirmTyped
+      title={t("twoFactor.admin.removeTitle", { name: user.display })}
+      text={t("twoFactor.admin.removeText", { name: user.display })}
+      action={t("twoFactor.admin.removeAction")}
+      pending={remove.isPending}
+      error={remove.isError ? errorText(remove.error) : null}
+      onConfirm={() => remove.mutate(undefined, { onSuccess: onClose })}
+      onClose={onClose}
+      stepUp={stepUp}
     />
   );
 }

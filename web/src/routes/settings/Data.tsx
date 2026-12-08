@@ -9,13 +9,13 @@ import { useVaults } from "../../api/notes";
 import { repeats } from "../../components/ConfirmTyped";
 import SharedVaultsChoiceField, { defaultSharedVaultsChoice, type SharedVaultsChoice } from "../../components/SharedVaultsChoice";
 import { dangerButtonClass, FormError, inputClass, labelClass, secondaryButtonClass } from "../../components/form";
-import { PasswordField } from "../../components/PasswordField";
 import ExportDialog from "../../data/ExportDialog";
 import ImportDialog from "../../data/ImportDialog";
 import { useEditor } from "../../state/editor";
 import { useSession } from "../../state/session";
 import { forgetLastNote } from "../../shell/lastNote";
 import { Row, rowButtonClass, RowDialog } from "./Row";
+import { StepUpField, useStepUp } from "../../twoFactor/stepUp";
 
 /** Taking one's notes out: rarely used, so it lives here and not in the menus. */
 export function ExportRow() {
@@ -86,23 +86,23 @@ function DeleteAccountDialog({ username, onClose }: { username: string; onClose(
   const id = useId();
   const me = useSession((s) => s.user);
   const queryClient = useQueryClient();
-  const [password, setPassword] = useState("");
+  const stepUp = useStepUp();
   const [typed, setTyped] = useState("");
   const [choice, setChoice] = useState<SharedVaultsChoice>(defaultSharedVaultsChoice);
   const vaults = useVaults();
   // Her own vaults with an active member: the ones the server asks about. A vault shared with nobody isn't one.
   const shared = (vaults.data ?? []).filter((v) => v.owner == null && Number(v.members ?? 0) > 0);
   const remove = useMutation({
-    mutationFn: () => call(api.POST("/api/account/delete", { body: { password, confirm: username, ...(shared.length > 0 && { sharedVaults: choice }) } })),
+    mutationFn: () => call(api.POST("/api/account/delete", { body: { ...stepUp.body, confirm: username, ...(shared.length > 0 && { sharedVaults: choice }) } })),
     onSuccess: async () => {
-      setPassword("");
+      stepUp.setValue("");
       queryClient.clear();
       useEditor.getState().reset();
       await forgetLastNote(me?.id);
       useSession.getState().end(t("settings.data.delete.deleted"), "wipe");
     },
   });
-  const ready = !remove.isPending && !vaults.isPending && password !== "" && repeats(typed, username);
+  const ready = !remove.isPending && !vaults.isPending && stepUp.filled && repeats(typed, username);
 
   return (
     <RowDialog title={t("settings.data.delete.ask")} alert onSubmit={() => ready && remove.mutate()} onClose={remove.isPending ? undefined : onClose} busy={remove.isPending}>
@@ -125,7 +125,7 @@ function DeleteAccountDialog({ username, onClose }: { username: string; onClose(
           onChange={setChoice}
         />
       )}
-      <PasswordField label={t("settings.currentPassword")} value={password} onChange={setPassword} autoComplete="current-password" />
+      <StepUpField stepUp={stepUp} passwordLabel={t("settings.currentPassword")} />
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-confirm`} className={labelClass}>
           <Trans i18nKey="settings.data.delete.typeToConfirm" values={{ username }} components={{ name: <span className="normal-case" /> }} />

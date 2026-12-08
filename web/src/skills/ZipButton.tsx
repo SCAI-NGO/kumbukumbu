@@ -10,6 +10,7 @@ import ConfirmTyped from "../components/ConfirmTyped";
 import { secondaryButtonClass } from "../components/form";
 import { download, withTicket } from "../data/exportUrl";
 import { sourceOf } from "./TargetDialog";
+import { useStepUp } from "../twoFactor/stepUp";
 
 /**
  * Download .zip: a system skill as a plain link; a vault's skill as the gallery's ZIP of several files, with the
@@ -58,7 +59,7 @@ export default function ZipButton({ skill }: { skill: SkillView }) {
 
 function ZipDialog({ name, href, reason, onClose }: { name: string; href: string; reason: "setting" | "window"; onClose(): void }) {
   const { t } = useTranslation();
-  const [password, setPassword] = useState("");
+  const stepUp = useStepUp();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
@@ -68,13 +69,12 @@ function ZipDialog({ name, href, reason, onClose }: { name: string; href: string
       action={t("skills.zip.download")}
       pending={pending}
       error={error}
-      password={password}
-      onPasswordChange={setPassword}
+      stepUp={stepUp}
       onConfirm={async () => {
         setPending(true);
         setError(null);
         try {
-          const { ticket } = await call(api.POST("/api/export/ticket", { body: { password } }));
+          const { ticket } = await call(api.POST("/api/export/ticket", { body: stepUp.body }));
           download(withTicket(href, ticket));
           onClose();
         } catch (e) {
