@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { formatCell, parseFormat } from "./columnFormats";
-import type { Plot } from "./chartData";
+import type { Plot, PlotEvent } from "./chartData";
+import { lttb } from "./lttb";
 import type { YRange } from "./chartSettings";
 import { formatLocale, i18n } from "../../i18n/i18n";
 
@@ -55,6 +56,27 @@ function tickLabel(v: number, entry: string, locale: string, digits: number) {
     }
   }
   return new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(v);
+}
+
+/** A value with its unit (ADR 0110), as SI writes it: a space between. */
+const withUnit = (text: string, unit: string | undefined) => (unit ? `${text} ${unit}` : text);
+
+/** The most points a series draws: about two a pixel of the plot's width (ADR 0112). */
+const pointsFor = (width: number) => Math.max(3, Math.round(width * 2));
+
+/** A series of up to this many points draws a marker on each; past it, its line alone. */
+const MARKED = 200;
+
+const MARK_INK = "#666666";
+
+/** The least and the greatest of `values`, by a loop: a spread of 100,000 of them overflows the call stack. */
+function extent(values: Iterable<number>): [number, number] {
+  let [lo, hi] = [Infinity, -Infinity];
+  for (const v of values) {
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  return [lo, hi];
 }
 
 const digitsOf = (ticks: number[]) => Math.max(0, ...ticks.map((t) => String(t).split(".")[1]?.length ?? 0));
@@ -156,8 +178,10 @@ function axes(p: Lines, parts: string[], box: Box, locale: string) {
 
   const { dual, rightOnly } = twoAxes(p);
   const side = (right: boolean) => p.series.filter((s) => !dual || !!s.right === right);
-  const left = valueScale(side(false).flatMap(valuesOf), rightOnly ? p.y2 : p.y, p.type === "bar", side(false)[0]?.format ?? "", locale);
-  const right = dual ? valueScale(side(true).flatMap(valuesOf), p.y2, false, side(true)[0].format, locale) : null;
+  // A limit line counts toward its axis, so a limit the data doesn't reach is still in sight (ADR 0111).
+  const limits = (onRight: boolean) => (p.lines ?? []).filter((l) => !dual || !!l.right === onRight).map((l) => l.value);
+  const left = valueScale([...side(false).flatMap(valuesOf), ...limits(false)], rightOnly ? p.y2 : p.y, p.type === "bar", side(false)[0]?.format ?? "", locale);
+  const right = dual ? valueScale([...side(true).flatMap(valuesOf), ...limits(true)], p.y2, false, side(true)[0].format, locale) : null;
   // Room for the longest label (about 6.5 px a character at 11 px), on each side that has an axis.
   const room = (labels: string[]) => Math.max(...labels.map((l) => l.length)) * 6.5;
   box = { ...box, left: 24 + room(left.labels), right: right ? box.right - 8 - room(right.labels) : box.right };
@@ -169,6 +193,35 @@ function axes(p: Lines, parts: string[], box: Box, locale: string) {
       `<text x="${box.left - 8}" y="${n(yAt(t) + 4)}" text-anchor="end" font-size="11" fill="${INK.muted}">${esc(left.labels[i])}</text>`,
   );
   parts.push(`<g data-axis="y">${yAxis.join("")}</g>`);
+  // An axis's unit over its labels, where every series drawn against it has the same one.
+  const unitOf = (onRight: boolean) => {
+    const units = new Set(side(onRight).filter((s) => valuesOf(s).length > 0).map((s) => s.unit));
+    const [only] = units;
+    return units.size === 1 ? only : undefined;
+  };
+  const leftUnit = unitOf(false);
+  if (leftUnit) parts.push(`<text data-unit="y" x="${n(box.left - 8)}" y="${n(box.top - 10)}" text-anchor="end" font-size="11" fill="${INK.muted}">${esc(leftUnit)}</text>`);
+  const rightUnit = dual ? unitOf(true) : undefined;
+  if (rightUnit) parts.push(`<text data-unit="y2" x="${n(box.right + 8)}" y="${n(box.top - 10)}" font-size="11" fill="${INK.muted}">${esc(rightUnit)}</text>`);
+  const limitMarks = () =>
+    (p.lines ?? []).forEach((l) => {
+      const y = (dual && l.right ? right!.at : left.at)(l.value, box);
+      const tip = `<title>${esc(`${l.label}: ${show(l.value, "", locale)}`)}</title>`;
+      marks.push(`<line data-mark="limit" x1="${n(box.left)}" x2="${n(box.right)}" y1="${n(y)}" y2="${n(y)}" stroke="${MARK_INK}" stroke-width="1.5" stroke-dasharray="6 4">${tip}</line>`);
+      // Above its line, or below it where the plot's top (and the events' labels) would cut it.
+      const ly = y - 5 < box.top + 26 ? y + 14 : y - 5;
+      marks.push(`<text x="${n(box.right - 4)}" y="${n(ly)}" text-anchor="end" font-size="11" fill="${MARK_INK}">${esc(l.label)}</text>`);
+    });
+  // Events: a span behind the series, a mark's line over them; their labels along the plot's top.
+  const eventMarks = (events: PlotEvent[], at: (e: PlotEvent) => { x0: number; x1?: number }, spans: boolean) =>
+    events.forEach((e) => {
+      const { x0, x1 } = at(e);
+      const tip = `<title>${esc(e.label)}</title>`;
+      if (spans !== (x1 !== undefined)) return;
+      if (x1 !== undefined) marks.push(`<rect data-mark="span" x="${n(Math.min(x0, x1))}" y="${n(box.top)}" width="${n(Math.max(1, Math.abs(x1 - x0)))}" height="${n(box.bottom - box.top)}" fill="#000000" fill-opacity="0.07">${tip}</rect>`);
+      else marks.push(`<line data-mark="event" x1="${n(x0)}" x2="${n(x0)}" y1="${n(box.top)}" y2="${n(box.bottom)}" stroke="${MARK_INK}" stroke-width="1.5" stroke-dasharray="4 3">${tip}</line>`);
+      marks.push(`<text x="${n(Math.min(x0, x1 ?? x0) + 4)}" y="${n(box.top + 12)}" font-size="11" fill="${MARK_INK}">${esc(e.label)}</text>`);
+    });
   // The right axis labels its own ticks beside the plot; the grid stays the left's, one set of lines to read across.
   if (right) {
     const ticks = right.ticks.map(
@@ -180,12 +233,11 @@ function axes(p: Lines, parts: string[], box: Box, locale: string) {
   }
 
   const xLabel = (x: number, s: string) => `<text x="${n(x)}" y="${box.bottom + 18}" text-anchor="middle" font-size="11" fill="${INK.muted}">${esc(s)}</text>`;
-  const axisName = `<text x="${n((box.left + box.right) / 2)}" y="${box.bottom + 36}" text-anchor="middle" font-size="12" fill="${INK.text}">${esc(p.x.name)}</text>`;
+  const axisName = `<text x="${n((box.left + box.right) / 2)}" y="${box.bottom + 36}" text-anchor="middle" font-size="12" fill="${INK.text}">${esc(p.x.unit ? `${p.x.name} (${p.x.unit})` : p.x.name)}</text>`;
 
   if (p.type === "xy") {
-    const xs = p.series.flatMap((s) => s.points.map((pt) => pt[0]));
     const date = parseFormat(p.x.format).kind === "date";
-    let [x0, x1] = [Math.min(...xs), Math.max(...xs)];
+    let [x0, x1] = extent(p.series.flatMap((s) => s.points.map((pt) => pt[0])));
     let xTicks: number[];
     if (date) {
       const day = 86400000;
@@ -206,12 +258,18 @@ function axes(p: Lines, parts: string[], box: Box, locale: string) {
     }
     const xAt = (v: number) => box.left + ((v - x0) / (x1 - x0)) * (box.right - box.left);
     parts.push(`<g data-axis="x">${xTicks.map((t) => xLabel(xAt(t), tickLabel(t, p.x.format, locale, digitsOf(xTicks)))).join("")}${axisName}</g>`);
+    const eventAt = (e: PlotEvent) => ({ x0: xAt(e.from), ...(e.to !== undefined ? { x1: xAt(e.to) } : {}) });
+    eventMarks(p.events ?? [], eventAt, true);
     p.series.forEach((s, i) => {
       const yAt = (v: number) => at(s)(v, box);
-      const path = s.points.map(([x, y], j) => `${j ? "L" : "M"}${n(xAt(x))} ${n(yAt(y))}`).join(" ");
-      marks.push(`<path data-mark="line" d="${path}" fill="none" stroke="${s.colour}" stroke-width="2" stroke-linejoin="round"/>`);
-      for (const [x, y] of s.points) marks.push(marker(SHAPES[i % SHAPES.length], xAt(x), yAt(y), s.colour, `${s.name}, ${show(x, p.x.format, locale)}: ${show(y, s.format, locale)}`));
+      const points = s.points.length > pointsFor(box.right - box.left) ? lttb(s.points, pointsFor(box.right - box.left)).map((j) => s.points[j]) : s.points;
+      const path = points.map(([x, y], j) => `${j ? "L" : "M"}${n(xAt(x))} ${n(yAt(y))}`).join(" ");
+      marks.push(`<path data-mark="line" d="${path}" fill="none" stroke="${s.colour}" stroke-width="2" stroke-linejoin="round"><title>${esc(s.name)}</title></path>`);
+      if (s.points.length > MARKED) return;
+      for (const [x, y] of points) marks.push(marker(SHAPES[i % SHAPES.length], xAt(x), yAt(y), s.colour, `${s.name}, ${withUnit(show(x, p.x.format, locale), p.x.unit)}: ${withUnit(show(y, s.format, locale), s.unit)}`));
     });
+    limitMarks();
+    eventMarks(p.events ?? [], eventAt, false);
     return clip();
   }
 
@@ -219,6 +277,10 @@ function axes(p: Lines, parts: string[], box: Box, locale: string) {
   const band = (box.right - box.left) / Math.max(1, count);
   const every = Math.max(1, Math.ceil((count * 64) / (box.right - box.left)));
   parts.push(`<g data-axis="x">${p.categories.map((c, i) => (i % every ? "" : xLabel(box.left + band * (i + 0.5), c))).join("")}${axisName}</g>`);
+  // A category's event is at its middle; a span runs from its first category's band to its last's.
+  const eventAt = (e: PlotEvent) =>
+    e.to !== undefined ? { x0: box.left + band * Math.min(e.from, e.to), x1: box.left + band * (Math.max(e.from, e.to) + 1) } : { x0: box.left + band * (e.from + 0.5) };
+  eventMarks(p.events ?? [], eventAt, true);
   if (p.type === "bar") {
     const inner = band * 0.8;
     const width = inner / p.series.length;
@@ -228,26 +290,33 @@ function axes(p: Lines, parts: string[], box: Box, locale: string) {
         const x = box.left + band * i + (band - inner) / 2 + width * j;
         const [a, b] = [yAt(Math.max(0, v)), yAt(Math.min(0, v))];
         marks.push(
-          `<rect data-mark="bar" x="${n(x + 1)}" y="${n(a)}" width="${n(Math.max(1, width - 2))}" height="${n(Math.max(1, b - a))}" rx="2" fill="${s.colour}"><title>${esc(`${s.name}, ${p.categories[i]}: ${show(v, s.format, locale)}`)}</title></rect>`,
+          `<rect data-mark="bar" x="${n(x + 1)}" y="${n(a)}" width="${n(Math.max(1, width - 2))}" height="${n(Math.max(1, b - a))}" rx="2" fill="${s.colour}"><title>${esc(`${s.name}, ${p.categories[i]}: ${withUnit(show(v, s.format, locale), s.unit)}`)}</title></rect>`,
         );
       }),
     );
+    limitMarks();
+    eventMarks(p.events ?? [], eventAt, false);
     return clip();
   }
   p.series.forEach((s, j) => {
     const yAt = (v: number) => at(s)(v, box);
-    let path = "";
-    let pen = false;
+    // Each unbroken run of values thinned on its own, so a gap stays a gap; its share of the points as its share of the values.
+    const runs: [number, number][][] = [];
     s.values.forEach((v, i) => {
-      if (v === null) return void (pen = false);
-      path += `${path ? " " : ""}${pen ? "L" : "M"}${n(box.left + band * (i + 0.5))} ${n(yAt(v))}`;
-      pen = true;
+      if (v === null) return;
+      if (i === 0 || s.values[i - 1] === null) runs.push([]);
+      runs.at(-1)!.push([i, v]);
     });
-    marks.push(`<path data-mark="line" d="${path}" fill="none" stroke="${s.colour}" stroke-width="2" stroke-linejoin="round"/>`);
-    s.values.forEach((v, i) => {
-      if (v !== null) marks.push(marker(SHAPES[j % SHAPES.length], box.left + band * (i + 0.5), yAt(v), s.colour, `${s.name}, ${p.categories[i]}: ${show(v, s.format, locale)}`));
-    });
+    const total = runs.reduce((t, r) => t + r.length, 0);
+    const budget = pointsFor(box.right - box.left);
+    const drawn = runs.map((r) => (total > budget ? lttb(r, Math.max(3, Math.round((budget * r.length) / total))).map((k) => r[k]) : r));
+    const path = drawn.map((r) => r.map(([i, v], k) => `${k ? "L" : "M"}${n(box.left + band * (i + 0.5))} ${n(yAt(v))}`).join(" ")).join(" ");
+    marks.push(`<path data-mark="line" d="${path}" fill="none" stroke="${s.colour}" stroke-width="2" stroke-linejoin="round"><title>${esc(s.name)}</title></path>`);
+    if (total > MARKED) return;
+    for (const [i, v] of drawn.flat()) marks.push(marker(SHAPES[j % SHAPES.length], box.left + band * (i + 0.5), yAt(v), s.colour, `${s.name}, ${p.categories[i]}: ${withUnit(show(v, s.format, locale), s.unit)}`));
   });
+  limitMarks();
+  eventMarks(p.events ?? [], eventAt, false);
   clip();
 }
 
@@ -256,7 +325,7 @@ function axes(p: Lines, parts: string[], box: Box, locale: string) {
  * points span their values. The ends the person set stand as set; one that would turn the axis around is left to the data.
  */
 function valueScale(values: number[], range: YRange | undefined, fromZero: boolean, format: string, locale: string) {
-  let [lo, hi] = fromZero ? [Math.min(0, ...values), Math.max(0, ...values)] : [Math.min(...values), Math.max(...values)];
+  let [lo, hi] = extent(fromZero ? [0, ...values] : values);
   const own = { min: range?.min, max: range?.max };
   if (own.min !== undefined && own.max !== undefined && own.min >= own.max) own.min = own.max = undefined;
   if (own.min !== undefined && own.min >= hi) hi = own.min + Math.max(1, Math.abs(own.min) * 0.1);
@@ -285,7 +354,7 @@ function pie(p: Extract<Plot, { type: "pie" }>, parts: string[], top: number, wi
   const share = (v: number) => new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(v / total);
   p.slices.forEach((s, i) => {
     const sweep = (s.value / total) * 2 * Math.PI;
-    const tip = `<title>${esc(`${s.label}: ${show(s.value, p.series?.format ?? "", locale)} (${share(s.value)})`)}</title>`;
+    const tip = `<title>${esc(`${s.label}: ${withUnit(show(s.value, p.series?.format ?? "", locale), p.series?.unit)} (${share(s.value)})`)}</title>`;
     if (p.slices.length === 1) parts.push(`<circle data-mark="slice" cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="${s.colour}">${tip}</circle>`);
     else {
       const [x1, y1] = [cx + r * Math.cos(angle), cy + r * Math.sin(angle)];

@@ -41,6 +41,7 @@ import { cancelRename, scheduleRename } from "./nameFromHeading";
 import type { SourceArea } from "./sourceArea";
 import { storedSourceEditor } from "./sourceEditor";
 import TemplateList from "./TemplateList";
+import { emptyHeadingCaret } from "./newFromTemplate";
 import { apply } from "./textEdit";
 import { useAutosave } from "./useAutosave";
 import { useCurlEnabled } from "../routes/MayFetch";
@@ -412,8 +413,10 @@ export default function MarkdownEditor({
   useLayoutEffect(() => {
     const area = textarea.current;
     area?.focus({ preventScroll: true });
-    // A new note: the caret after its `# `, where the title goes (a focus by script leaves it at the start in Chrome).
-    if (area?.value === "# ") area.setSelectionRange(2, 2);
+    // A new note, also one from a template: the caret after its empty `# `, where the title goes (a focus by script
+    // leaves it at the start in Chrome).
+    const title = area ? emptyHeadingCaret(area.value) : null;
+    if (title !== null) area!.setSelectionRange(title, title);
     // A note that is only its heading (a day note, an entry made on a day): the caret on the line below, to write there.
     const below = area ? belowOnlyHeading(area.value) : null;
     if (below !== null) area!.setSelectionRange(below, below);

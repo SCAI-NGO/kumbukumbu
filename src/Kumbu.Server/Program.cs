@@ -260,6 +260,8 @@ builder.Services.AddScoped(sp =>
 });
 // The answers to a suggested link (link prediction) for the REST API.
 builder.Services.AddScoped(sp => new SuggestionService(sp.GetRequiredService<INoteStore>(), sp.GetRequiredService<NoteWriter>()));
+// history <folder> --since last: one time per key, app or share and path (ADR 0129).
+builder.Services.AddScoped<IHistoryCursors, Kumbu.Server.Notes.HistoryCursors>();
 builder.Services.AddScoped(sp => ActivatorUtilities.CreateInstance<Shell>(sp, BuildVersion.Full));
 
 // Stateless Streamable HTTP is the SDK default: no Mcp-Session-Id, no server state between requests.
@@ -281,6 +283,12 @@ builder.Services.AddMcpServer(o =>
     .WithTools([typeof(ShTool), typeof(WriteTools), typeof(BoardTool), typeof(UploadTool)]);
 
 var app = builder.Build();
+// Optional parameters as the strictest MCP clients take them (ADR 0130), before the first tools/list.
+foreach (var tool in app.Services.GetServices<ModelContextProtocol.Server.McpServerTool>())
+{
+    tool.ProtocolTool.InputSchema = PortableSchema.Of(tool.ProtocolTool.InputSchema);
+}
+
 // The curl key is made on the first start with curl on, so an unwritable key path fails now, not at the first fetch.
 if (app.Services.GetRequiredService<IOptions<KumbuOptions>>().Value.Curl.Enabled) app.Services.GetRequiredService<Kumbu.Server.Curl.CurlKey>();
 if (metricsEnabled) KumbuMetrics.ReadOnScrape(app.Services.GetRequiredService<SearchIndex>(), app.Services.GetRequiredService<VaultCatalog>(), app.Services.GetRequiredService<Kumbu.Server.Sharing.Memberships>());

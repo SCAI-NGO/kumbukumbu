@@ -23,6 +23,11 @@ export default {
     wrong: "Ce code n’ouvre aucune note publiée.",
     read: "Lire",
   },
+  password: {
+    label: "Mot de passe de cette note",
+    enter: "Cette note demande un mot de passe. Saisissez celui que vous avez reçu.",
+    wrong: "Ce mot de passe n’ouvre pas la note.",
+  },
   diagram: {
     tooLarge: "Ce diagramme est trop grand pour être dessiné ici.",
     draw: "Dessiner le diagramme",

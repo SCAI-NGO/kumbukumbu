@@ -5,6 +5,7 @@ import type en from "../en/commands";
 export default {
   folder: {
     "new-note": "Nuova nota qui",
+    "new-from-template": "Nuova nota da modello…",
     "new-folder": "Nuova cartella…",
     upload: "Carica qui…",
     photo: "Scatta una foto",
@@ -20,6 +21,7 @@ export default {
     history: "Cronologia della nota…",
     blame: "Chi ha scritto cosa",
     "run-python": "Esegui tutti i blocchi Python",
+    "python-variables": "Variabili Python",
     present: "Avvia la presentazione…",
     print: "Stampa o salva come PDF…",
     "copy-wiki-link": "Copia wikilink",

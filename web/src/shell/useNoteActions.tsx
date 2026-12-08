@@ -26,6 +26,7 @@ import { printNote } from "../print/printing";
 import { setPropertiesHidden, usePropertiesHidden } from "../note/propertiesOpen";
 import { handoffable, openHandoff } from "../handoff/store";
 import { runAll, useRunAll } from "../python/runAll";
+import { toggleVariables } from "../python/VariablesPanel";
 import { useMarking } from "./ConfirmMark";
 import { copyItems, noteNames } from "./copyItems";
 import type { MoveSubject } from "./MoveDialog";
@@ -193,6 +194,8 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
             ]
           : []),
         ...(path && python.blocks > 0 ? [entry("note.run-python", () => void runAll(path), { disabled: python.going })] : []),
+        // The note's Python variables under its bar, as the bar's button opens them (Python session tools spec §4).
+        ...(path && python.blocks > 0 ? [entry("note.python-variables", () => toggleVariables(path))] : []),
         ...(mayPresent ? [entry("note.present", () => present.current(false), { in: "note" })] : []),
         // As Start presentation: the note as Read mode shows it.
         ...(mayPresent ? [entry("note.print", () => void printNote(titleOf(path)))] : []),

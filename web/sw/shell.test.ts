@@ -94,6 +94,13 @@ describe("which requests the worker answers", () => {
     }
   });
 
+  it("takes in what another app shares to Kumbu²: a POST to /capture of this origin, and no other write (ADR 0124)", () => {
+    expect(at("/capture", "navigate", "POST")).toBe("capture");
+    expect(at("/capture", "navigate", "POST", "https://elsewhere.example")).toBeNull();
+    expect(at("/capture/x", "navigate", "POST")).toBeNull();
+    expect(at("/capture", "navigate")).toBe("page");
+  });
+
   it("never answers a write, another origin, or a page asked for by a script", () => {
     expect(at("/", "navigate", "POST")).toBeNull();
     expect(at("/assets/main-C1H6-F9b.js", "cors", "GET", "https://elsewhere.example")).toBeNull();

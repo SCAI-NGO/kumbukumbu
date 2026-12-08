@@ -37,7 +37,7 @@ public sealed record PublishedNote(
 public sealed record PublicationState(
     VaultPath Note, DateTime? SnapshotAt = null, bool? Older = null, DateTime? ChangedAt = null, string? PublishedBy = null, string? Link = null,
     int? Notes = null, int? Depth = null, IReadOnlyList<VaultPath>? Without = null, IReadOnlyList<(VaultPath Note, string Version)>? Copied = null,
-    bool? Auto = null)
+    bool? Auto = null, DateTime? ExpiresAt = null, bool? Expired = null, bool? Locked = null)
 {
     public override string ToString() =>
         $"PublicationState {{ Note = {Note}, SnapshotAt = {SnapshotAt:O}, Older = {Older}, ChangedAt = {ChangedAt:O}, PublishedBy = {PublishedBy} }}";
@@ -104,13 +104,17 @@ internal sealed partial class Publications(VaultCatalog catalog, PublicationStor
     /// <paramref name="without"/> (Publish 2.0). With <paramref name="expected"/> (the sorted paths a preview showed)
     /// nothing goes out unless the walk takes exactly those notes: <see cref="BundleChangedException"/> then.
     /// </summary>
-    /// <para>With <paramref name="auto"/> the copy follows its notes from the start (ADR 0101).</para>
+    /// <para>With <paramref name="auto"/> the copy follows its notes from the start (ADR 0101); with
+    /// <paramref name="expiresAt"/> its link stops working then, and with <paramref name="readerLock"/> it asks for a
+    /// reader password (ADR 0128).</para>
     public async Task<PublishedNote> PublishAsync(
         VaultAccess access, EncryptedNoteStore notes, VaultPath note, string ownerId, string by, WriterRef byRef, string baseUrl, CancellationToken ct,
-        int depth = 0, IReadOnlyList<VaultPath>? without = null, IReadOnlyList<string>? expected = null, bool auto = false)
+        int depth = 0, IReadOnlyList<VaultPath>? without = null, IReadOnlyList<string>? expected = null, bool auto = false,
+        DateTime? expiresAt = null, ReaderLock? readerLock = null)
     {
         Check(access, publishing: true);
         CheckDepth(depth);
+        CheckExpiry(expiresAt);
         var stored = access.ToVault(note);
         RequireNotInSkillPlace(access.Vault, stored, note);
         for (var attempt = 1; ; attempt++)
@@ -129,7 +133,7 @@ internal sealed partial class Publications(VaultCatalog catalog, PublicationStor
             var entry = new PublicationEntry(
                 NewId(), stored.Value, code, key, at, current.Version, made.Made.Files, by, Ref(byRef),
                 Depth: depth == 0 ? null : depth, Without: StoredWithout(access, without), Members: made.Members,
-                Auto: auto ? true : null, Origin: auto ? OriginOf(baseUrl) : null);
+                Auto: auto ? true : null, Origin: auto ? OriginOf(baseUrl) : null, ExpiresAt: expiresAt, Locked: readerLock is null ? null : true);
             var log = LogEntry(PublishingKinds.Published, stored, at, by, byRef, null) with { Notes = made.Members is null ? null : walk.Notes.Count };
             var next = record with
             {
@@ -139,7 +143,7 @@ internal sealed partial class Publications(VaultCatalog catalog, PublicationStor
             var written = await WriteAsync(access, attempt, async session =>
             {
                 RequireUnchanged(access.Vault, stored, current, made);
-                await store.InsertCopyAsync(session, access.Id, code, key, ownerId, made.Copy(at), made.Made.Bytes, ct);
+                await store.InsertCopyAsync(session, access.Id, code, key, ownerId, made.Copy(at), made.Made.Bytes, ct, expiresAt, readerLock);
                 await EventAsync(session, access, next.Log[^1], ct);
                 await store.WriteAsync(session, access.Vault, doc, next, ct);
                 return await notes.MarkCopiedAsync(session, access.Vault, Copied(stored, made), ct);
@@ -622,7 +626,7 @@ internal sealed partial class Publications(VaultCatalog catalog, PublicationStor
         Find((await store.ReadAsync(null, access.Vault, ct)).Record, access.ToVault(note)) is { } entry ? await StateOfAsync(access, notes, entry, linkBase, ct) : null;
 
     /// <summary>A member learns that the note is published, nothing more (publish spec §3.10).</summary>
-    private static async Task<PublicationState> StateOfAsync(VaultAccess access, EncryptedNoteStore notes, PublicationEntry entry, string? linkBase, CancellationToken ct)
+    private async Task<PublicationState> StateOfAsync(VaultAccess access, EncryptedNoteStore notes, PublicationEntry entry, string? linkBase, CancellationToken ct)
     {
         var shown = access.ToCaller(Parse(entry.Note));
         if (!IsOwner(access)) return new PublicationState(shown);
@@ -665,7 +669,7 @@ internal sealed partial class Publications(VaultCatalog catalog, PublicationStor
             linkBase is null ? null : ShareCode.Link(linkBase, entry.Code),
             1 + (entry.Members?.Count ?? 0), entry.Depth ?? 0, [.. (entry.Without ?? []).Select(w => access.ToCaller(Parse(w)))],
             [(shown, entry.NoteVersion), .. (entry.Members ?? []).Select(m => (access.ToCaller(Parse(m.Note)), m.Version))],
-            entry.Auto == true);
+            entry.Auto == true, entry.ExpiresAt, entry.ExpiresAt <= Now, entry.Locked == true);
     }
 
     /// <summary>
