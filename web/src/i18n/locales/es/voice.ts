@@ -53,6 +53,7 @@ export default {
     handoffGo: "Pasar al agente…",
     starting: "Iniciando el micrófono…",
     listening: "Escuchando…",
+    finishing: "Terminando…",
     errors: {
       microphoneDenied: "El navegador no puede usar el micrófono. Permítelo para este sitio para dictar.",
       noMicrophone: "No se encontró ningún micrófono.",

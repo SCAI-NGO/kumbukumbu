@@ -49,6 +49,7 @@ export default {
     handoffGo: "Hand to agent…",
     starting: "Starting the microphone…",
     listening: "Listening…",
+    finishing: "Finishing…",
     errors: {
       microphoneDenied: "The browser may not use the microphone. Allow it for this site to dictate.",
       noMicrophone: "No microphone was found.",

@@ -19,6 +19,13 @@ describe("a dictated passage at the caret", () => {
     expect(dictatedEdit("One.", 4, 4, "Two.")).toEqual({ start: 4, end: 4, text: " Two.", selStart: 9, selEnd: 9 });
   });
 
+  it("gets none where it starts with punctuation that closes what came before", () => {
+    expect(dictatedEdit("sicher vorbei", 13, 13, ".").text).toBe(".");
+    expect(dictatedEdit("One", 3, 3, ", two.").text).toBe(", two.");
+    expect(dictatedEdit("(one", 4, 4, ") two").text).toBe(") two");
+    expect(dictatedEdit("Er sagte", 8, 8, "„ja“").text).toBe(" „ja“");
+  });
+
   it("takes the selection's place, the caret after it", () => {
     expect(dictatedEdit("One old.", 4, 8, "Two.")).toEqual({ start: 4, end: 8, text: "Two.", selStart: 8, selEnd: 8 });
   });

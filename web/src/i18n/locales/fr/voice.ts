@@ -53,6 +53,7 @@ export default {
     handoffGo: "Confier à l’agent…",
     starting: "Démarrage du micro…",
     listening: "À l’écoute…",
+    finishing: "Je termine…",
     errors: {
       microphoneDenied: "Le navigateur n’a pas le droit d’utiliser le micro. Autorisez-le pour ce site afin de dicter.",
       noMicrophone: "Aucun micro n’a été trouvé.",

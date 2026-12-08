@@ -2104,6 +2104,30 @@ describe("Dictation", () => {
     expect(screen.queryByText("Listening…")).toBeNull();
   });
 
+  it("on stop, waits for what is still being said and types it before it ends", async () => {
+    voiceApi();
+    const { track } = fakeMicrophone();
+    const { u } = await openInWrite();
+    const area = editorBox();
+    area.setSelectionRange(6, 6);
+    await u.click(await screen.findByRole("button", { name: "Dictate" }));
+    await waitFor(() => expect(dictationSockets()).toHaveLength(1));
+    const socket = dictationSockets()[0];
+    socket.open();
+    socket.frame({ message_type: "session_started" });
+    socket.frame({ message_type: "partial_transcript", text: "and the bud" });
+    await u.click(barButton("Dictate")!);
+    expect(track.stop).toHaveBeenCalled();
+    expect(socket.closed).toBe(false);
+    expect(screen.getByText("Finishing…")).toHaveAttribute("role", "status");
+    expect(screen.getByText("and the bud")).toBeInTheDocument();
+    socket.frame({ message_type: "committed_transcript", text: "and the budget." });
+    expect(area.value).toBe("# Plan and the budget.\n\n- [ ] write the roadmap");
+    expect(socket.closed).toBe(true);
+    expect(screen.queryByText("Finishing…")).toBeNull();
+    expect(barButton("Dictate")).toHaveAttribute("aria-pressed", "false");
+  });
+
   it("offers the agent a cleanup once a dictation that wrote something ends, and none after one that wrote nothing", async () => {
     voiceApi();
     fakeMicrophone();
