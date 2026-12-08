@@ -9,13 +9,15 @@ using Kumbu.Core.Paths;
 namespace Kumbu.Core.Sh.Commands;
 
 /// <param name="labels">How writers are shown to the caller (collab design §8.2); the labels as they are by default.</param>
-public sealed partial class History(INoteStore notes, Func<DateTime> now, IWriterLabels? labels = null) : ICommand
+/// <param name="caller">Whose writes <c>--since last</c> leaves out; <paramref name="cursors"/>, where it keeps its time (ADR 0129).</param>
+public sealed partial class History(INoteStore notes, Func<DateTime> now, IWriterLabels? labels = null, ICaller? caller = null, IHistoryCursors? cursors = null) : ICommand
 {
     private readonly IWriterLabels _labels = labels ?? PlainWriterLabels.Instance;
+    private readonly IHistoryCursors _cursors = cursors ?? NoHistoryCursors.Instance;
 
     public string Name => "history";
 
-    public string Usage => "history [--since T] <path>";
+    public string Usage => "history [--since T|last] <path>";
 
     public string Summary => "versions of a note or attachment; of a directory: the latest writes below it";
 
@@ -49,6 +51,14 @@ public sealed partial class History(INoteStore notes, Func<DateTime> now, IWrite
 
           history /Demo/welcome.md
           history /Demo --since 2h
+
+        history <directory> --since last
+          What others wrote below the directory since this API key's or app's previous
+          'history <directory> --since last' (each directory keeps its own time): start a session
+          with it instead of reading everything again. Your own writes are left out. The first call
+          lists the last {DefaultLimit} writes and starts the cursor; the web console keeps none.
+
+          history / --since last
         """;
 
     public bool ReadsInput => false;
@@ -62,6 +72,8 @@ public sealed partial class History(INoteStore notes, Func<DateTime> now, IWrite
         if (!CommandArgs.TryParsePath(Name, operands[0], out var path, out var pathError)) return pathError!;
 
         DateTime? since = null;
+        if (options.Value("since") is "last") return await SinceLastAsync(path, ct);
+
         if (options.Value("since") is { } sinceText)
         {
             if (ParseSince(sinceText, now()) is not { } parsed)
@@ -86,9 +98,7 @@ public sealed partial class History(INoteStore notes, Func<DateTime> now, IWrite
         var note = await notes.GetAsync(path, ct);
         if (note is null)
         {
-            if (path.IsRoot || (await notes.ListNotesUnderAsync(path, ct)).Count > 0
-                || (await StoreAttachments.UnderAsync(notes, path, ct)).Count > 0
-                || (path.Segments.Count == 1 && (await notes.ListVaultsAsync(ct)).Contains(path.Segments[0])))
+            if (await IsDirectoryAsync(path, ct))
             {
                 return await WritesBelowAsync(path, since, ct);
             }
@@ -105,6 +115,34 @@ public sealed partial class History(INoteStore notes, Func<DateTime> now, IWrite
         return ShellResult.Ok(lines.Count == 0 ? NoneSince(path, since!.Value) : Lines.Join(lines)) with { Version = new NoteVersion(path.Value, note.Version) };
     }
 
+    /// <summary><c>--since last</c>: only below a directory, only others' writes, from the caller's cursor on the path.</summary>
+    private async Task<ShellResult> SinceLastAsync(VaultPath path, CancellationToken ct)
+    {
+        if (!path.IsRoot && (await notes.GetAsync(path, ct) is not null || await StoreAttachments.GetAsync(notes, path, ct) is not null))
+        {
+            return ShellResult.Error($"history: --since last lists writes below a folder or vault; for one note use --since 1h or a time");
+        }
+
+        if (!await IsDirectoryAsync(path, ct)) return await CommandArgs.ReadNoteAsync(Name, notes, path, ct);
+
+        var at = now();
+        var cursor = await _cursors.MoveAsync(path, at, ct);
+        if (!cursor.Kept)
+        {
+            return ShellResult.Error("history: --since last keeps its time per API key or connected app; here use --since 1h or a time");
+        }
+
+        var result = await WritesBelowAsync(path, cursor.Previous, ct, othersOnly: true);
+        return cursor.Previous is null
+            ? result with { Notice = $"first call: the cursor starts now ({Time(at)}); the next 'history {path.Value} --since last' lists what others wrote since" }
+            : result;
+    }
+
+    private async Task<bool> IsDirectoryAsync(VaultPath path, CancellationToken ct) =>
+        path.IsRoot || (await notes.ListNotesUnderAsync(path, ct)).Count > 0
+        || (await StoreAttachments.UnderAsync(notes, path, ct)).Count > 0
+        || (path.Segments.Count == 1 && (await notes.ListVaultsAsync(ct)).Contains(path.Segments[0]));
+
     private const string RestoredMark = "  (restored)";
 
     private static string Current(bool restored) => restored ? "  (current)" + RestoredMark : "  (current)";
@@ -119,8 +157,10 @@ public sealed partial class History(INoteStore notes, Func<DateTime> now, IWrite
     /// Every write the history still holds below a directory, newest first: one row per state of a note,
     /// with its changeset, and one per move on record (a folder move as one row).
     /// </summary>
-    private async Task<ShellResult> WritesBelowAsync(VaultPath dir, DateTime? since, CancellationToken ct)
+    private async Task<ShellResult> WritesBelowAsync(VaultPath dir, DateTime? since, CancellationToken ct, bool othersOnly = false)
     {
+        // The caller's own entries, by their reference in each vault (collab design §8.1), never by label.
+        bool Own(string vault, WriterRef? reference) => othersOnly && caller is not null && reference is not null && reference == caller.ReferenceIn(vault);
         var rows = new List<(DateTime At, string Writer, string What, string Tail)>();
         foreach (var path in await notes.ListNotesUnderAsync(dir, ct))
         {
@@ -133,7 +173,7 @@ public sealed partial class History(INoteStore notes, Func<DateTime> now, IWrite
             for (var i = 0; i < states.Count; i++)
             {
                 var (content, writer, reference, at, changeset) = states[i];
-                if (since is { } from && at < from) continue;
+                if ((since is { } from && at < from) || Own(path.Segments[0], reference)) continue;
                 var (added, removed) = TextDiff.Count(i + 1 < states.Count ? states[i + 1].Content : "", content);
                 var cs = changeset is null ? "" : $"  changeset {changeset.Short}";
                 var mark = i == 0 && note.Restored ? RestoredMark : "";
@@ -151,7 +191,7 @@ public sealed partial class History(INoteStore notes, Func<DateTime> now, IWrite
             for (var i = 0; i < states.Count; i++)
             {
                 var (state, label, reference, at, changeset) = states[i];
-                if (since is { } from && at < from) continue;
+                if ((since is { } from && at < from) || Own(file.Path.Segments[0], reference)) continue;
                 var cs = changeset is null ? "" : $"  changeset {changeset.Short}";
                 var mark = i == 0 && file.Restored ? RestoredMark : "";
                 var writer = await ShownAsync(file.Path.Segments[0], label, reference, ct);
@@ -161,7 +201,7 @@ public sealed partial class History(INoteStore notes, Func<DateTime> now, IWrite
             }
         }
 
-        var moves = (await notes.ListMovesAsync(dir, ct)).Where(m => since is not { } s || m.MovedAt >= s);
+        var moves = (await notes.ListMovesAsync(dir, ct)).Where(m => (since is not { } s || m.MovedAt >= s) && !Own(m.From.Segments[0], m.Ref));
         foreach (var group in moves.GroupBy(m => (m.MovedBy, m.Ref, m.MovedAt)))
         {
             // "dev (restore)" already names the operation; a plain writer gets "(mv)".
@@ -194,7 +234,7 @@ public sealed partial class History(INoteStore notes, Func<DateTime> now, IWrite
 
         foreach (var trashed in await notes.ListTrashAsync(dir, ct))
         {
-            if (since is { } s && trashed.DeletedAt < s) continue;
+            if ((since is { } s && trashed.DeletedAt < s) || Own(trashed.Note.Path.Segments[0], trashed.Ref)) continue;
             rows.Add((trashed.DeletedAt, await ShownAsync(trashed.Note.Path.Segments[0], trashed.DeletedBy, trashed.Ref, ct), $"{trashed.Note.Path.Value} → trash", ""));
         }
 
@@ -202,7 +242,7 @@ public sealed partial class History(INoteStore notes, Func<DateTime> now, IWrite
         {
             foreach (var trashed in await store.ListAttachmentTrashAsync(dir.IsRoot ? null : dir, ct))
             {
-                if (since is { } s && trashed.DeletedAt < s) continue;
+                if ((since is { } s && trashed.DeletedAt < s) || Own(trashed.Attachment.Path.Segments[0], trashed.Ref)) continue;
                 rows.Add((trashed.DeletedAt, await ShownAsync(trashed.Attachment.Path.Segments[0], trashed.DeletedBy, trashed.Ref, ct), $"{FolderMarker.Shown(trashed.Attachment.Path)} → trash", ""));
             }
         }
@@ -211,7 +251,8 @@ public sealed partial class History(INoteStore notes, Func<DateTime> now, IWrite
         if (since is null && shown.Count > DefaultLimit) shown = shown[..DefaultLimit];
         if (shown.Count == 0)
         {
-            return ShellResult.Ok(since is null ? $"(no writes below {dir.Value})" : $"(no writes below {dir.Value} since {Time(since.Value)})");
+            var by = othersOnly ? " by others" : "";
+            return ShellResult.Ok(since is null ? $"(no writes{by} below {dir.Value})" : $"(no writes{by} below {dir.Value} since {Time(since.Value)})");
         }
 
         var writerWidth = shown.Max(w => w.Writer.Length);

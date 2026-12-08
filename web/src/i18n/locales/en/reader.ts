@@ -20,6 +20,11 @@ export default {
     wrong: "This code doesn't open a published note.",
     read: "Read",
   },
+  password: {
+    label: "Password for this note",
+    enter: "This note asks for a password. Enter the one you were given.",
+    wrong: "This password doesn't open the note.",
+  },
   diagram: {
     tooLarge: "This diagram is too large to draw here.",
     draw: "Draw diagram",

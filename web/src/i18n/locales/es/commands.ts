@@ -19,6 +19,7 @@ export default {
     history: "Historial de la nota…",
     blame: "Quién escribió qué",
     "run-python": "Ejecutar todos los bloques de Python",
+    "python-variables": "Variables de Python",
     present: "Iniciar presentación…",
     print: "Imprimir o guardar como PDF…",
     "copy-wiki-link": "Copiar enlace wiki",

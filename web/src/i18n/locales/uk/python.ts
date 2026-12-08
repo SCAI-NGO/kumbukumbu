@@ -22,6 +22,8 @@ export default {
     restart: "Перезапустити",
     waitingBefore: "Очікування попереднього блоку…",
     loadingOnce: "Завантаження Python (30 МБ, одноразово)…",
+    loadingPackage: "Завантаження {{name}}…",
+    loadingPackageOnce: "Завантаження {{name}} (14 МБ, одноразово)…",
     runningFor: "Виконується… {{seconds}} с",
     took: "{{seconds}} с",
   },
@@ -59,5 +61,17 @@ export default {
   },
   editor: {
     label: "Код Python",
+  },
+  variables: {
+    label: "Змінні",
+    close: "Закрити змінні",
+    notStarted: "Python для цієї нотатки ще не запущено. Виконайте блок, і його змінні з'являться тут.",
+    none: "Змінних поки немає.",
+    caption: "Змінні Python цієї нотатки",
+    name: "Назва",
+    type: "Тип",
+    shape: "Форма",
+    size: "Розмір",
+    head: "Перші рядки {{name}}",
   },
 } satisfies Messages<typeof en>;

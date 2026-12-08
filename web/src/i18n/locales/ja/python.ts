@@ -22,6 +22,8 @@ export default {
     restart: "再起動",
     waitingBefore: "前のブロックを待っています…",
     loadingOnce: "Python を読み込み中（30 MB、初回のみ）…",
+    loadingPackage: "{{name}} を読み込み中…",
+    loadingPackageOnce: "{{name}} を読み込み中（14 MB、初回のみ）…",
     runningFor: "実行中… {{seconds}} 秒",
     took: "{{seconds}} 秒",
   },
@@ -57,5 +59,17 @@ export default {
   },
   editor: {
     label: "Python コード",
+  },
+  variables: {
+    label: "変数",
+    close: "変数を閉じる",
+    notStarted: "このノートの Python はまだ起動していません。ブロックを実行すると、その変数がここに表示されます。",
+    none: "まだ変数はありません。",
+    caption: "このノートの Python の変数",
+    name: "名前",
+    type: "型",
+    shape: "形状",
+    size: "サイズ",
+    head: "{{name}} の先頭行",
   },
 } satisfies Messages<typeof en>;

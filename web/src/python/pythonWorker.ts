@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Python worker (preview spec §5, §7): Pyodide with numpy, pandas and matplotlib, and the read-only module `kumbu`.
+// The Python worker (preview spec §5, §7): Pyodide with numpy, pandas and matplotlib, scipy when a block imports it
+// (ADR 0108), and the read-only module `kumbu`.
 // Served under the Python policy (Security.PythonWorkerPolicy): it may compile WebAssembly and connect nowhere, so the
 // page hands it Pyodide's files as bytes, and its reads go to the page as calls of the protocol (protocol.ts).
 import type { PyodideInterface } from "pyodide";
 import type { PyProxy } from "pyodide/ffi";
 import kumbuSource from "./kumbu.py?raw";
-import { type Answer, type Call, CUT, type FromWorker, type ToWorker } from "./protocol";
+import { type Answer, type Call, CUT, type FromWorker, type Inspect, type ToWorker } from "./protocol";
 
 const indexURL = __PYODIDE__;
 const TEXT = 1024 * 1024;
+// The packages loaded when a block imports them, as the build lists their wheels (scripts/pyodide.mjs).
+const lazy = new Set(__PYODIDE_FILES__.flatMap((f) => (f.package ? [f.package] : [])));
 
 /**
  * Removes `name` from `target` and every prototype it inherits it from. The Worker is of the app's origin, so the
@@ -92,13 +95,54 @@ let ids = 0;
 /** JSON with the non-finite numbers of a column as text, which `kumbu` turns back into numbers. */
 const json = (v: unknown) => JSON.stringify(v, (_, x: unknown) => (typeof x === "number" && !Number.isFinite(x) ? String(x) : x));
 
+/** A call of the protocol to the page, settled with its answer. */
+function ask(name: Call["call"], args: unknown): Promise<Answer> {
+  const id = ++ids;
+  const answered = new Promise<Answer>((resolve) => waiting.set(id, resolve));
+  send({ id, call: name, args });
+  return answered;
+}
+
+let pyodide: PyodideInterface | null = null;
+// The lazy packages asked for already, loaded or not: each is asked for once.
+const asked = new Set<string>();
+
+/**
+ * Loads the lazy packages `code` imports (scipy), their files asked of the page, which checks them as it checked
+ * Pyodide's. One that can't be loaded says why on stderr; its import then fails as any missing module's does.
+ */
+async function packages(code: string): Promise<void> {
+  if (!pyodide) return;
+  let imports: string[];
+  try {
+    const found = (pyodide.pyimport("pyodide.code") as PyProxy & { find_imports(code: string): PyProxy }).find_imports(code);
+    imports = found.toJs() as string[];
+    found.destroy();
+  } catch {
+    // Code that doesn't parse: the run says so.
+    return;
+  }
+  for (const name of new Set(imports)) {
+    if (!lazy.has(name) || asked.has(name)) continue;
+    asked.add(name);
+    const answer = await ask("package", { name });
+    if ("error" in answer) {
+      send({ kind: "out", stream: "stderr", text: `${name} couldn't be loaded: ${answer.error.message}\n` });
+      continue;
+    }
+    handed = answer.ok as Record<string, ArrayBuffer>;
+    try {
+      await pyodide.loadPackage(name, { messageCallback: () => {} });
+    } finally {
+      handed = {};
+    }
+  }
+}
+
 const host = {
   /** A call of the protocol; answers `["json", text]`, `["bytes", ArrayBuffer]` or `["error", kind, message]`. */
   call(name: Call["call"], args: string): Promise<unknown[]> {
-    const id = ++ids;
-    const answered = new Promise<Answer>((resolve) => waiting.set(id, resolve));
-    send({ id, call: name, args: JSON.parse(args) });
-    return answered.then((a) => {
+    return ask(name, JSON.parse(args)).then((a) => {
       if ("error" in a) return ["error", a.error.kind, a.error.message];
       return a.ok instanceof ArrayBuffer ? ["bytes", a.ok] : ["json", json(a.ok)];
     });
@@ -123,9 +167,12 @@ const host = {
     const bytes = png.slice().buffer;
     send({ kind: "figure", png: bytes, alt }, [bytes]);
   },
+  /** `kumbu.use`'s module, before it runs: the lazy packages it imports. */
+  packages,
 };
 
 let runBlock: PyProxy | null = null;
+let inspectSession: ((what: string, args: string) => string) | null = null;
 let isPythonError: (e: unknown) => boolean = () => false;
 
 /**
@@ -141,14 +188,16 @@ async function fenced(): Promise<boolean> {
   }
 }
 
+// The only fetch Pyodide gets: the files the page handed over, by name; anything else is not there.
+let handed: Record<string, ArrayBuffer> = {};
+
 async function load(files: Record<string, ArrayBuffer>) {
   // The error is the way in: it names what is wrong and who can fix it.
   if (!(await fenced())) {
     post({ kind: "unavailable", message: "this server lets Python connect: whoever runs it must serve the Python worker with its own Content-Security-Policy, a proxy in front included." });
     return;
   }
-  // The only fetch Pyodide gets: the files the page handed over, by name; anything else is not there.
-  let handed: Record<string, ArrayBuffer> = files;
+  handed = files;
   try {
     Object.defineProperty(self, "fetch", { configurable: false, writable: false, value: async (input: RequestInfo | URL) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -158,8 +207,9 @@ async function load(files: Record<string, ArrayBuffer>) {
       return new Response(handed[name], { headers: { "Content-Type": type } });
     } });
     const { loadPyodide } = (await import(/* @vite-ignore */ `${indexURL}pyodide.mjs`)) as { loadPyodide: (o: object) => Promise<PyodideInterface> };
-    const pyodide = await loadPyodide({ indexURL });
-    isPythonError = (e) => e instanceof pyodide.ffi.PythonError;
+    pyodide = await loadPyodide({ indexURL });
+    const { PythonError } = pyodide.ffi;
+    isPythonError = (e) => e instanceof PythonError;
     pyodide.setStdout(writer("stdout"));
     pyodide.setStderr(writer("stderr"));
     await pyodide.loadPackage(["numpy", "pandas", "matplotlib"], { messageCallback: () => {} });
@@ -173,6 +223,7 @@ import kumbu
 kumbu._start()
 kumbu._run
 `)) as PyProxy;
+    inspectSession = pyodide.globals.get("kumbu")._inspect as (what: string, args: string) => string;
   } catch (e) {
     post({ kind: "unavailable", message: e instanceof Error ? e.message : String(e) });
     return;
@@ -189,6 +240,7 @@ async function run(id: string, code: string, notePath: string, frontmatter: unkn
   written = 0;
   sentAt = started;
   try {
+    await packages(code);
     await (runBlock as unknown as (c: string, p: string, f: string) => Promise<void>)(code, notePath, JSON.stringify(frontmatter ?? {}));
   } catch (e) {
     // A Python exception that got past the block's own handling is output; anything else (Pyodide's fatal error, out
@@ -203,6 +255,17 @@ async function run(id: string, code: string, notePath: string, frontmatter: unkn
   send({ kind: "done", ms: Math.round(performance.now() - started) });
 }
 
+/** Answers the page's question about the session (ADR 0109), null where Python can't. */
+function inspect(id: string, q: Inspect) {
+  let result: unknown = null;
+  try {
+    if (inspectSession) result = JSON.parse(inspectSession(q.what, JSON.stringify(q)));
+  } catch {
+    // Null: the page shows nothing rather than a wrong answer.
+  }
+  post({ kind: "inspected", id, result });
+}
+
 // One run at a time, in the order they came, though the page sends the next only after `done`.
 let runs = Promise.resolve();
 
@@ -213,5 +276,6 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
     waiting.delete(m.id);
     resolve?.(m);
   } else if (m.kind === "load") void load(m.files);
+  else if (m.kind === "inspect") inspect(m.id, m);
   else if (m.kind === "run") runs = runs.then(() => run(m.run, m.code, m.notePath, m.frontmatter));
 };

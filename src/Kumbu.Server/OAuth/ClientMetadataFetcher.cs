@@ -11,10 +11,15 @@ namespace Kumbu.Server.OAuth;
 
 /// <summary>A client as the authorisation page shows it. CIMD: <see cref="Host"/> is the host of the <c>client_id</c> URL
 /// and <see cref="Verified"/> is true; DCR: the host of the first redirect URI, not verified.</summary>
-public sealed record OAuthClient(string ClientId, string Name, string Host, IReadOnlyList<string> RedirectUris, bool Verified);
+/// <param name="JwksUri">For a document that declares <c>private_key_jwt</c> (ADR 0130): where its keys are, on the
+/// document's own origin; the token endpoint then takes nothing without an assertion signed with one. Null: a public client.</param>
+/// <param name="SigningAlg">The document's <c>token_endpoint_auth_signing_alg</c>, which its assertions must use; null: any of
+/// <see cref="ClientAssertions.Algorithms"/>.</param>
+public sealed record OAuthClient(string ClientId, string Name, string Host, IReadOnlyList<string> RedirectUris, bool Verified, string? JwksUri = null, string? SigningAlg = null);
 
 /// <summary><paramref name="Error"/> is one of <c>unreachable</c>, <c>not_public</c>, <c>too_large</c>, <c>not_json</c>,
-/// <c>client_id_mismatch</c>, <c>no_redirect_uris</c>, <c>bad_redirect_uri</c>, <c>not_public_client</c>, <c>redirected</c>,
+/// <c>client_id_mismatch</c>, <c>no_redirect_uris</c>, <c>bad_redirect_uri</c>, <c>not_public_client</c> (an authentication
+/// method other than <c>none</c> and <c>private_key_jwt</c>), <c>bad_jwks_uri</c>, <c>bad_signing_alg</c>, <c>redirected</c>,
 /// or <see cref="ClientMetadataFetcher.Unavailable"/>, which says nothing about the client and is not cached.</summary>
 public sealed record ClientMetadataResult(OAuthClient? Client, string? Error);
 
@@ -43,6 +48,7 @@ public static class ClientMetadataServices
             };
         });
         services.AddSingleton<ClientMetadataFetcher>();
+        services.AddSingleton<ClientAssertions>();
         return services;
     }
 }
@@ -81,6 +87,9 @@ public sealed class ClientMetadataFetcher(IHttpClientFactory http, IOptions<Kumb
         && uri.AbsolutePath.Length > 1
         && uri.UserInfo.Length == 0
         && !clientId.Contains('#', StringComparison.Ordinal);
+
+    /// <summary>The refusal the cache holds for <paramref name="clientId"/>, if any.</summary>
+    public string? CachedError(string clientId) => _cache.TryGetValue(clientId, out var cached) && time.GetUtcNow() < cached.Expires ? cached.Result.Error : null;
 
     /// <summary>Whether <see cref="FetchAsync"/> would answer from the cache, without a request.</summary>
     public bool IsCached(string clientId) => _cache.TryGetValue(clientId, out var cached) && time.GetUtcNow() < cached.Expires;
@@ -256,9 +265,26 @@ public sealed class ClientMetadataFetcher(IHttpClientFactory http, IOptions<Kumb
             if (!Text(root, "client_id", out var id)) return new ClientMetadataResult(null, "not_json");
             if (!string.Equals(id, clientId, StringComparison.Ordinal)) return new ClientMetadataResult(null, "client_id_mismatch");
 
-            if (root.TryGetProperty("token_endpoint_auth_method", out var method)
-                && !(method.ValueKind == JsonValueKind.String && method.GetString() == "none"))
-                return new ClientMetadataResult(null, "not_public_client");
+            string? jwksUri = null, alg = null;
+            if (root.TryGetProperty("token_endpoint_auth_method", out var method))
+            {
+                var name0 = method.ValueKind == JsonValueKind.String ? method.GetString() : null;
+                if (name0 == "private_key_jwt")
+                {
+                    // Keys only from the document's own origin, fetched as the document is; never inline, never elsewhere.
+                    if (root.TryGetProperty("jwks", out _) || !Text(root, "jwks_uri", out jwksUri) || !SameOrigin(clientId, jwksUri))
+                        return new ClientMetadataResult(null, "bad_jwks_uri");
+                    if (root.TryGetProperty("token_endpoint_auth_signing_alg", out var pinned))
+                    {
+                        alg = pinned.ValueKind == JsonValueKind.String ? pinned.GetString() : null;
+                        if (alg is null || !ClientAssertions.Algorithms.Contains(alg)) return new ClientMetadataResult(null, "bad_signing_alg");
+                    }
+                }
+                else if (name0 != "none")
+                {
+                    return new ClientMetadataResult(null, "not_public_client");
+                }
+            }
 
             if (!Text(root, "client_name", out var rawName)) return new ClientMetadataResult(null, "not_json");
             var name = CleanName(rawName);
@@ -275,9 +301,14 @@ public sealed class ClientMetadataFetcher(IHttpClientFactory http, IOptions<Kumb
             }
 
             // Unknown members (logo_uri, client_uri, grant_types such as jwt-bearer…) are ignored on purpose.
-            return new ClientMetadataResult(new OAuthClient(clientId, name, host, redirects, Verified: true), null);
+            return new ClientMetadataResult(new OAuthClient(clientId, name, host, redirects, Verified: true, jwksUri, alg), null);
         }
     }
+
+    /// <summary>Whether <paramref name="url"/> is an acceptable URL with the scheme, host and port of <paramref name="clientId"/>.</summary>
+    internal static bool SameOrigin(string clientId, string url) =>
+        IsMetadataUrl(url) && Uri.TryCreate(clientId, UriKind.Absolute, out var a) && Uri.TryCreate(url, UriKind.Absolute, out var b)
+        && a.Scheme == b.Scheme && string.Equals(a.IdnHost, b.IdnHost, StringComparison.OrdinalIgnoreCase) && a.Port == b.Port;
 
     private static bool Text(JsonElement root, string member, out string value)
     {
