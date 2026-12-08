@@ -45,6 +45,16 @@ export default {
     ownerInactive: "Ghala {{vault}} ni la kusoma tu wakati akaunti ya mmiliki wake imesimamishwa.",
     readOnly: "Unaweza kusoma ghala {{vault}} tu.",
     structural: "Ni wale tu wanaoruhusiwa kutunza ghala {{vault}} wanaoweza kubadilisha safu wima za ubao wake.",
+    protected: "{{name}} ni ya kusoma tu.",
+  },
+  protection: {
+    readOnly: "Kusoma tu",
+    byYou: "Kusoma tu, na wewe",
+    byOwner: "Kusoma tu, na mmiliki wake",
+    vaultByYou: "{{vault}} ni ya kusoma tu, na wewe",
+    vaultByOwner: "{{vault}} ni ya kusoma tu, na mmiliki wake",
+    marked: "Imewekwa kusoma tu",
+    cleared: "Si ya kusoma tu tena",
   },
   owner: {
     gone: "Mmiliki",

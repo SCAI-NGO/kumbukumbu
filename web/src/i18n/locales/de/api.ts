@@ -45,6 +45,16 @@ export default {
     ownerInactive: "{{vault}} ist schreibgeschützt, solange das Konto seines Besitzers deaktiviert ist.",
     readOnly: "Du kannst {{vault}} nur lesen.",
     structural: "Nur wer {{vault}} verwalten darf, kann die Spalten seines Boards ändern.",
+    protected: "{{name}} ist schreibgeschützt.",
+  },
+  protection: {
+    readOnly: "Schreibgeschützt",
+    byYou: "Schreibgeschützt, von dir",
+    byOwner: "Schreibgeschützt, von seinem Besitzer",
+    vaultByYou: "{{vault}} ist schreibgeschützt, von dir",
+    vaultByOwner: "{{vault}} ist schreibgeschützt, von seinem Besitzer",
+    marked: "Als schreibgeschützt markiert",
+    cleared: "Nicht mehr schreibgeschützt",
   },
   owner: {
     gone: "Der Besitzer",

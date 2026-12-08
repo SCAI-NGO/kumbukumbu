@@ -51,6 +51,16 @@ export default {
     ownerInactive: "{{vault}} è di sola lettura finché l’account del proprietario è disattivato.",
     readOnly: "Puoi solo leggere {{vault}}.",
     structural: "Solo chi può gestire {{vault}} può cambiare le colonne della sua bacheca.",
+    protected: "{{name}} è in sola lettura.",
+  },
+  protection: {
+    readOnly: "Sola lettura",
+    byYou: "Sola lettura, da te",
+    byOwner: "Sola lettura, dal proprietario",
+    vaultByYou: "{{vault}} è in sola lettura, da te",
+    vaultByOwner: "{{vault}} è in sola lettura, dal proprietario",
+    marked: "Contrassegnato come sola lettura",
+    cleared: "Non più in sola lettura",
   },
   owner: {
     gone: "Il proprietario",

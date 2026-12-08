@@ -45,6 +45,16 @@ export default {
     ownerInactive: "オーナーのアカウントが無効化されている間、{{vault}} は読み取り専用です。",
     readOnly: "{{vault}} は閲覧のみ可能です。",
     structural: "ボードの列を変更できるのは、{{vault}} を管理できるユーザーだけです。",
+    protected: "{{name}} は読み取り専用です。",
+  },
+  protection: {
+    readOnly: "読み取り専用",
+    byYou: "読み取り専用（あなたが設定）",
+    byOwner: "読み取り専用（所有者が設定）",
+    vaultByYou: "{{vault}} は読み取り専用です（あなたが設定）",
+    vaultByOwner: "{{vault}} は読み取り専用です（所有者が設定）",
+    marked: "読み取り専用にしました",
+    cleared: "読み取り専用を解除しました",
   },
   owner: {
     gone: "オーナー",

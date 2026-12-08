@@ -12156,6 +12156,99 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/protection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetProtectionRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProtectionView"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/publications": {
         parameters: {
             query?: never;
@@ -17279,6 +17372,10 @@ export interface components {
             lastWriteAt: string;
             current: boolean;
             lastWriterKind?: null | string;
+            /** @default false */
+            readOnlyMine: boolean;
+            /** @default false */
+            readOnlyOwner: boolean;
         };
         OpenNoteRequest: {
             vault?: null | string;
@@ -17334,6 +17431,11 @@ export interface components {
             expiresAt?: null | string;
             expired?: boolean;
             password?: boolean;
+        };
+        ProtectionView: {
+            path: string;
+            readOnlyMine: boolean;
+            readOnlyOwner: boolean;
         };
         PublicationView: {
             path: string;
@@ -17729,6 +17831,10 @@ export interface components {
             password?: null | string;
             pin?: null | string;
         };
+        SetProtectionRequest: {
+            path: string;
+            readOnly: boolean;
+        };
         SharedSkillView: {
             id: string;
             path: string;
@@ -17957,6 +18063,8 @@ export interface components {
             version?: null | string;
             /** Format: date-time */
             writtenAt?: null | string;
+            readOnlyMine?: null | boolean;
+            readOnlyOwner?: null | boolean;
         };
         TreeView: {
             root: components["schemas"]["TreeFolder"];
@@ -18082,6 +18190,10 @@ export interface components {
              * @default 0
              */
             queued: number | string;
+            /** @default false */
+            readOnlyMine: boolean;
+            /** @default false */
+            readOnlyOwner: boolean;
         };
         VersionEntry: {
             path: string;

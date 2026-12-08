@@ -46,6 +46,7 @@ export default {
     publish: "發布…",
   },
   file: {
+    "read-only": "唯讀",
     copy: "複製",
     "copy-path": "複製檔案路徑",
     rename: "重新命名或移動…",
@@ -61,6 +62,7 @@ export default {
     collapse: "全部收合",
   },
   vault: {
+    "read-only": "唯讀",
     find: "在這個筆記庫中尋找…",
     calendar: "行事曆",
     board: "看板",

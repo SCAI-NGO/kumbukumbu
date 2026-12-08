@@ -37,13 +37,24 @@ export type Level = "read" | "write" | "maintain" | "owner";
 const levels: readonly Level[] = ["read", "write", "maintain", "owner"];
 
 /**
- * The caller's level in `vault`. An answer without one (an older server) is her own vault unless it can't be written;
- * a vault not in the list (yet) is read: no write action shows before its level is known.
+ * The caller's role in `vault`. An answer without one (an older server) is her own vault unless it can't be written;
+ * a vault not in the list (yet) is read: no write action shows before its role is known.
  */
-export function levelOf(vault: VaultView | undefined): Level {
+export function roleOf(vault: VaultView | undefined): Level {
   if (!vault) return "read";
   if (levels.includes(vault.level as Level)) return vault.level as Level;
   return vault.canWrite === false ? "read" : "owner";
+}
+
+/** Whether a read-only mark holds the vault for the caller (ADR 0147): her own, or its owner's. */
+export const vaultMarked = (vault: Pick<VaultView, "readOnlyMine" | "readOnlyOwner"> | undefined) => !!(vault?.readOnlyMine || vault?.readOnlyOwner);
+
+/**
+ * The caller's level in `vault` for what she may change: her role (`roleOf`), but read while a read-only mark holds the
+ * vault (ADR 0147). The owner still manages it, as the role says: its members, its name, the mark itself.
+ */
+export function levelOf(vault: VaultView | undefined): Level {
+  return vaultMarked(vault) ? "read" : roleOf(vault);
 }
 
 export const atLeast = (level: Level, least: Level) => levels.indexOf(level) >= levels.indexOf(least);
@@ -59,8 +70,10 @@ export const mayChange = (level: Level, path: string) => atLeast(level, isStruct
  * The sentence for a refusal's `code` (collab design §3.5, §9.3), in the server's words: the vault is closing, its
  * owner is deactivated, the caller's level is below `write`, or the board's structure wants `maintain`.
  */
-export function refusalSentence(code: RefusalCode, vault: string): string {
+export function refusalSentence(code: RefusalCode, vault: string, name = vault): string {
   switch (code) {
+    case "protected":
+      return i18n.t("api.refusal.protected", { name });
     case "closing":
       return i18n.t("api.refusal.closing", { vault });
     case "owner-inactive":
@@ -77,8 +90,76 @@ export function refusalOf(vault: VaultView | undefined, path: string): string | 
   const level = levelOf(vault);
   if (mayChange(level, path)) return null;
   const name = vault?.name ?? vaultOf(path);
+  if (vaultMarked(vault)) return markSentence({ mine: false, owner: false, vault: vault?.readOnlyMine ? "mine" : "owner" }, name);
   const code: RefusalCode = vault?.closingAt ? "closing" : vault?.ownerInactive ? "owner-inactive" : !atLeast(level, "write") ? "read-only" : "structural";
   return refusalSentence(code, name);
+}
+
+/**
+ * The read-only marks that hold a file for the caller (ADR 0147): `mine`, her own (the owner's, for the owner);
+ * `owner`, for a member, its owner's, which she can't clear; `vault`, its vault's, and whose it is.
+ */
+export interface FileMarks {
+  mine: boolean;
+  owner: boolean;
+  vault: "mine" | "owner" | null;
+}
+
+/** Whether any mark holds the file. */
+export const isMarked = (marks: FileMarks) => marks.mine || marks.owner || marks.vault !== null;
+
+/** The marks of a file (a tree entry, or a note as read), within its vault's. */
+export function marksOf(vault: VaultView | undefined, file: { readOnlyMine?: boolean | null; readOnlyOwner?: boolean | null } | undefined): FileMarks {
+  return { mine: !!file?.readOnlyMine, owner: !!file?.readOnlyOwner, vault: vault?.readOnlyMine ? "mine" : vault?.readOnlyOwner ? "owner" : null };
+}
+
+/** Why a marked file or vault can't be changed, saying whose mark it is: hers first, as the one she can clear. */
+export function markSentence(marks: FileMarks, vault: string): string {
+  if (marks.mine) return i18n.t("api.protection.byYou");
+  if (marks.owner) return i18n.t("api.protection.byOwner");
+  return i18n.t(marks.vault === "mine" ? "api.protection.vaultByYou" : "api.protection.vaultByOwner", { vault });
+}
+
+/** The file at `path` in its vault's tree, if the tree is in and holds it. */
+export function entryOf(tree: TreeView | undefined, path: string): TreeNote | undefined {
+  return tree && findFolder(tree.root, folderOf(path))?.notes.find((n) => n.path === path);
+}
+
+/**
+ * The marks that hold the file at `path` for the caller, from the vault list and the vault's tree, and the sentence
+ * that says why it can't be changed (null while none holds it).
+ */
+export function useFileMarks(path: string | null): FileMarks & { sentence: string | null } {
+  const vaults = useVaults();
+  // Only what the tree and the note's read hold already: looking asks the server nothing more.
+  // Each takes the marks alone, so a save or a tree read again renders nothing here unless they changed.
+  const own = ({ readOnlyMine, readOnlyOwner }: { readOnlyMine?: boolean | null; readOnlyOwner?: boolean | null }) => ({ readOnlyMine, readOnlyOwner });
+  const inTree = useQuery({ ...treeQuery(path ? vaultOf(path) : null), enabled: false, select: (tree: TreeView) => {
+      const entry = path ? entryOf(tree, path) : undefined;
+      return entry && own(entry);
+    },
+  }).data;
+  const read = useQuery({ queryKey: ["note", path], queryFn: () => readNote(path!), enabled: false, select: own }).data;
+  const vault = path ? vaults.data?.find((v) => v.name === vaultOf(path)) : undefined;
+  const marks = marksOf(vault, read ?? inTree);
+  return { ...marks, sentence: path && isMarked(marks) ? markSentence(marks, vaultOf(path)) : null };
+}
+
+/**
+ * Sets or clears the caller's own read-only mark on a vault (`/Work`) or a file (`/Work/plan.md`) (ADR 0147): the
+ * vault list, the tree and the note read again, so every write action follows.
+ */
+export function useSetReadOnly() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ path, readOnly }: { path: string; readOnly: boolean }) => call(api.PUT("/api/protection", { body: { path, readOnly } })),
+    onSettled: (_view, _error, { path }) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["vaults"] }),
+        queryClient.invalidateQueries({ queryKey: ["tree", vaultOf(path)] }),
+        queryClient.invalidateQueries({ queryKey: ["note", path] }),
+      ]),
+  });
 }
 
 /** Whether people other than the caller can write into `vault`: her own vault that she shares, or one shared with her that isn't read-only for everyone. */

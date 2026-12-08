@@ -46,6 +46,7 @@ export default {
     publish: "Publicar…",
   },
   file: {
+    "read-only": "Somente leitura",
     copy: "Copiar",
     "copy-path": "Copiar caminho do arquivo",
     rename: "Renomear ou mover…",
@@ -61,6 +62,7 @@ export default {
     collapse: "Recolher tudo",
   },
   vault: {
+    "read-only": "Somente leitura",
     find: "Localizar neste cofre…",
     calendar: "Calendário",
     board: "Quadro",

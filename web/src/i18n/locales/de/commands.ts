@@ -46,6 +46,7 @@ export default {
     publish: "Veröffentlichen…",
   },
   file: {
+    "read-only": "Schreibgeschützt",
     copy: "Kopieren",
     "copy-path": "Dateipfad kopieren",
     rename: "Umbenennen oder verschieben…",
@@ -61,6 +62,7 @@ export default {
     collapse: "Alle einklappen",
   },
   vault: {
+    "read-only": "Schreibgeschützt",
     find: "In diesem Vault suchen…",
     calendar: "Kalender",
     board: "Board",
