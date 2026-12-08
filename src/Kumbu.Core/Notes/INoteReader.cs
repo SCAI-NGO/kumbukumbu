@@ -9,8 +9,8 @@ namespace Kumbu.Core.Notes;
 public sealed record Note(VaultPath Path, string Content);
 
 /// <summary>What <c>ls -l</c> shows of a note: its UTF-8 size and when its current version was written; null when the
-/// reader can't say.</summary>
-public sealed record NoteStamp(VaultPath Path, long Size, DateTime? At);
+/// reader can't say. <paramref name="ReadOnly"/>: it is read-only for the caller (ADR 0147).</summary>
+public sealed record NoteStamp(VaultPath Path, long Size, DateTime? At, bool ReadOnly = false);
 
 /// <summary>Where a note went with <c>mv</c>; kept for a while, so an old path can say so.</summary>
 /// <param name="Changeset">The writer's changeset the move belongs to; null for a restore, or a move recorded before
@@ -22,9 +22,10 @@ public sealed record MoveRecord(VaultPath From, VaultPath To, string MovedBy, Da
 /// What the caller is to a vault (collab design §8.6, §10.3): <paramref name="Owner"/>, for a vault shared with the
 /// caller, its owner's display name as the caller is shown it (sanitised and quoted), null for her own;
 /// <paramref name="Level"/>, her effective level there; <paramref name="Shared"/>, whether others reach it too (her own
-/// vault shared with anyone, or one shared with her).
+/// vault shared with anyone, or one shared with her); <paramref name="ReadOnly"/>, whether it is marked read-only for her
+/// (ADR 0147), by its owner or by herself.
 /// </summary>
-public sealed record VaultInfo(string? Owner, AccessLevel Level, bool Shared);
+public sealed record VaultInfo(string? Owner, AccessLevel Level, bool Shared, bool ReadOnly = false);
 
 /// <summary>Read-only access to the notes of the vault tree.</summary>
 public interface INoteReader
@@ -66,6 +67,19 @@ public interface INoteReader
     /// <summary>How many stored notes don't open, in all vaults (root) or in one vault (its root).
     /// Damaged notes can't be placed in a directory, since their paths are what doesn't open.</summary>
     Task<int> CountDamagedAsync(VaultPath vaultOrRoot, CancellationToken ct);
+
+    /// <summary>The notes and attachments of <paramref name="vault"/> (a vault's root) hidden from the reader by a Not for
+    /// AI mark (ADR 0148): the link graph still holds them, so what shows links leaves them out or says <c>[hidden]</c>.</summary>
+    Task<IReadOnlySet<VaultPath>> HiddenAsync(VaultPath vault, CancellationToken ct) => Task.FromResult<IReadOnlySet<VaultPath>>(new HashSet<VaultPath>());
+
+    /// <summary>Whether a file hidden from the reader (<see cref="HiddenAsync"/>) is at <paramref name="path"/> or below it:
+    /// what moves or removes a folder, or takes a place, checks it, since the lists it goes by leave such files out.</summary>
+    async Task<bool> HidesAnyAsync(VaultPath path, CancellationToken ct)
+    {
+        if (path.Segments.Count < 2) return false;
+        var hidden = await HiddenAsync(VaultPath.Root.Child(path.Segments[0]), ct);
+        return hidden.Any(h => h == path || h.Value.StartsWith(path.Value + "/", StringComparison.Ordinal));
+    }
 
     /// <summary>The resolved links of <paramref name="vault"/> (a vault's root), over its notes and attachments as the
     /// reader has them: the one truth of where links lead (graph backend spec §9).</summary>

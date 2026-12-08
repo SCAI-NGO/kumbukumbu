@@ -116,12 +116,14 @@ public sealed class RequestCaller : ICaller
     /// asked, and has none before its vaults were opened.</summary>
     public AccessLevel? Level(string vault) => Credential is IRightsCredential rights ? rights.Level(vault) : AccessLevel.Owner;
 
-    public bool CanWrite(string vault) => Level(vault) >= AccessLevel.Write;
+    /// <summary>Her level allows writing, and nothing makes the vault read-only for her (a deactivated owner, a read-only
+    /// mark, ADR 0147).</summary>
+    public bool CanWrite(string vault) => Level(vault) >= AccessLevel.Write && ReadOnlyCode(vault) is null;
 
     /// <summary>A person's session isn't a key (planner's decision 4), nor is a WebDAV share. A vault read-only for every
     /// member (its owner deactivated) says so instead.</summary>
     public string ReadOnlySentence(string vault) =>
-        ReadOnlyCode(vault) is { } code ? VaultAccess.ReadOnlySentence(code, vault)
+        ReadOnlyCode(vault) is { } code ? VaultAccess.ReadOnlySentence(code, vault, (Credential as IRightsCredential)?.Access(vault)?.ProtectedBy)
         // The same for every name the caller doesn't have, so it tells nothing of other people's vaults.
         : Level(vault) is null ? (Kind == CallerKind.Session ? $"you have no vault named {vault}" : $"this {CredentialNoun} has no vault named {vault}")
         : Kind == CallerKind.Session ? $"you can only read vault {vault}"

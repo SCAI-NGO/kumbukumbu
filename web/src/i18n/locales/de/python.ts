@@ -41,6 +41,11 @@ export default {
     outputOnly: "nur Ausgabe",
     handoffTask: "Python-Block {{number}} schlägt fehl. Korrigiere seinen Code, damit er läuft; ich führe ihn dann noch einmal aus.\n\nDer Traceback endet so:\n```\n{{tail}}\n```",
   },
+  params: {
+    label: "Parameter",
+    notSaved: "Nicht gespeichert",
+    notSavedHint: "Du darfst diese Notiz nur lesen: Der Wert läuft in deinem Browser und wird nicht geschrieben.",
+  },
   kept: {
     info: "Info",
     madeWith: "Erstellt mit {{list}}",
@@ -50,6 +55,7 @@ export default {
     readTables: "die Tabellen dieser Notiz",
     readText: "der Text dieser Notiz",
     staleCode: "Veraltet: Der Code hat sich seit diesem Lauf geändert",
+    staleParam: "Veraltet: {{name}} wurde weiter oben geändert",
     staleChanged: "Veraltet: {{name}} hat sich seit diesem Lauf geändert",
     staleGone: "Veraltet: {{name}} gibt es nicht mehr",
     staleMore_one: "Veraltet: {{name}} und {{count}} weitere Quelle haben sich seit diesem Lauf geändert",

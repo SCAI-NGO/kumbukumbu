@@ -188,6 +188,8 @@ export default {
     onRightAxis: "{{names}} on the right axis.",
     rotation: "Rotation",
     degrees: "{{n}} degrees",
+    resetZoom: "Reset zoom",
+    zoomHint: "Drag across the chart to zoom in, double-click to see all of it.",
     min: "Min",
     max: "Max",
     wrongBound: "Write a number, such as 0 or 2.5, or leave it empty for auto.",

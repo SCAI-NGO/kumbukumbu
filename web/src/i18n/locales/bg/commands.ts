@@ -16,6 +16,7 @@ export default {
   note: {
     "hide-properties": "Скриване на свойствата",
     "show-properties": "Показване на свойствата",
+    "open-in-tab": "Отваряне в нов раздел",
     "open-beside": "Отваряне отстрани",
     graph: "Отваряне на графа…",
     find: "Търсене в бележката",
@@ -46,6 +47,8 @@ export default {
     publish: "Публикуване…",
   },
   file: {
+    "not-for-ai": "Не за ИИ",
+    "read-only": "Само за четене",
     copy: "Копиране",
     "copy-path": "Копиране на пътя до файла",
     rename: "Преименуване или преместване…",
@@ -61,6 +64,7 @@ export default {
     collapse: "Свиване на всички",
   },
   vault: {
+    "read-only": "Само за четене",
     find: "Търсене в това хранилище…",
     calendar: "Календар",
     board: "Табло",

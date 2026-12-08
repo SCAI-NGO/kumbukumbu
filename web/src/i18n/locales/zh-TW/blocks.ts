@@ -191,6 +191,8 @@ export default {
     onRightAxis: "{{names}} 使用右軸。",
     rotation: "旋轉",
     degrees: "{{n}} 度",
+    resetZoom: "重設縮放",
+    zoomHint: "在圖表上拖曳以放大，按兩下即可看到全部。",
     min: "最小值",
     max: "最大值",
     wrongBound: "請輸入數字，例如 0 或 2.5，或留空表示自動。",

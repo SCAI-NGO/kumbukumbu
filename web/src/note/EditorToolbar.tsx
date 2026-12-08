@@ -67,10 +67,10 @@ const keysAria = (k: Keys) => `${isMac() ? "Meta" : "Control"}+${k.alt ? "Alt+" 
 const pressed = (e: KeyboardEvent | ReactKeyboardEvent, k: Keys) =>
   (isMac() ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && e.altKey === !!k.alt && e.shiftKey === !!k.shift && isKey(e, k.key, k.code);
 
-type Change = (value: string, start: number, end: number) => Edit;
+export type Change = (value: string, start: number, end: number) => Edit;
 
 // Each named by its kind, `note.format.inline.<kind>`.
-const inlines: { kind: Inline; icon: LucideIcon; keys: Keys }[] = [
+export const inlines: { kind: Inline; icon: LucideIcon; keys: Keys }[] = [
   { kind: "bold", icon: Bold, keys: { code: "KeyB", key: "B" } },
   { kind: "italic", icon: Italic, keys: { code: "KeyI", key: "I" } },
   { kind: "strike", icon: Strikethrough, keys: { shift: true, code: "KeyX", key: "X" } },
@@ -81,7 +81,7 @@ const inlines: { kind: Inline; icon: LucideIcon; keys: Keys }[] = [
 const linkKeys: Keys = { code: "KeyK", key: "K" };
 
 // Each named by its kind, `note.format.block.<kind>`.
-const blocks: { kind: Block | "quote"; icon: LucideIcon; keys: Keys }[] = [
+export const blocks: { kind: Block | "quote"; icon: LucideIcon; keys: Keys }[] = [
   { kind: "bullet", icon: List, keys: { shift: true, code: "Digit8", key: "8" } },
   { kind: "numbered", icon: ListOrdered, keys: { shift: true, code: "Digit7", key: "7" } },
   { kind: "task", icon: ListTodo, keys: { shift: true, code: "Digit9", key: "9" } },
@@ -89,9 +89,9 @@ const blocks: { kind: Block | "quote"; icon: LucideIcon; keys: Keys }[] = [
 ];
 const calloutKeys: Keys = { shift: true, code: "KeyL", key: "L" };
 
-const headingIcons = [Pilcrow, Heading1, Heading2, Heading3, Heading4, Heading5, Heading6];
+export const headingIcons = [Pilcrow, Heading1, Heading2, Heading3, Heading4, Heading5, Heading6];
 // Called while the toolbar renders.
-const headingName = (level: number) => (level === 0 ? i18n.t("note.format.paragraph") : i18n.t("note.format.heading", { level }));
+export const headingName = (level: number) => (level === 0 ? i18n.t("note.format.paragraph") : i18n.t("note.format.heading", { level }));
 const headingKeys = (level: number): Keys => ({ code: `Digit${level}`, key: String(level) });
 
 
@@ -162,6 +162,34 @@ function BlockButton({ name, here, icon: Icon, onClick }: { name: string; here: 
   );
 }
 
+/**
+ * The formats at the caret, read again on every caret move, selection or change; and `change`, which applies a format
+ * as one step of the undo. Shared by the editor toolbar and the phone's bar.
+ */
+export function useCaretFormat(textarea: RefObject<SourceArea | null>) {
+  const [, refresh] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    const area = textarea.current;
+    if (!area) return;
+    const events = ["select", "keyup", "mouseup", "input", "focus"] as const;
+    events.forEach((e) => area.addEventListener(e, refresh));
+    document.addEventListener("selectionchange", refresh);
+    return () => {
+      events.forEach((e) => area.removeEventListener(e, refresh));
+      document.removeEventListener("selectionchange", refresh);
+    };
+  }, [textarea]);
+  const area = textarea.current;
+  const state = area ? formatState(area.value, area.selectionStart, area.selectionEnd) : null;
+  const change = (f: Change) => {
+    const a = textarea.current;
+    if (!a) return;
+    a.edit(f(a.value, a.selectionStart, a.selectionEnd));
+    refresh();
+  };
+  return { state, change, refresh };
+}
+
 /** The shortcut, at the end of a menu item. */
 const Kbd = ({ keys }: { keys: Keys }) => <kbd className="font-sans text-xs text-muted">{keysText(keys)}</kbd>;
 
@@ -203,19 +231,7 @@ export default function EditorToolbar({
   spelling?: Spelling;
 }) {
   const { t } = useTranslation();
-  // The state at the caret is read on every render: a caret move, a selection or a change renders again.
-  const [, refresh] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => {
-    const area = textarea.current;
-    if (!area) return;
-    const events = ["select", "keyup", "mouseup", "input", "focus"] as const;
-    events.forEach((e) => area.addEventListener(e, refresh));
-    document.addEventListener("selectionchange", refresh);
-    return () => {
-      events.forEach((e) => area.removeEventListener(e, refresh));
-      document.removeEventListener("selectionchange", refresh);
-    };
-  }, [textarea]);
+  const { state, change, refresh } = useCaretFormat(textarea);
 
   const row = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -235,14 +251,6 @@ export default function EditorToolbar({
   };
   const insertEmoji = (emoji: string) => change((_, s, e) => ({ start: s, end: e, text: emoji, selStart: s + emoji.length, selEnd: s + emoji.length }));
 
-  const area = textarea.current;
-  const state = area ? formatState(area.value, area.selectionStart, area.selectionEnd) : null;
-  const change = (f: Change) => {
-    const a = textarea.current;
-    if (!a) return;
-    a.edit(f(a.value, a.selectionStart, a.selectionEnd));
-    refresh();
-  };
   const history = (command: "undo" | "redo") => {
     const a = textarea.current;
     if (!a) return;

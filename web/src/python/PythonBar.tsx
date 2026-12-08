@@ -68,9 +68,9 @@ export type RunEnd = "done" | "failed" | "stopped" | "busy";
 
 /**
  * What a keyboard shortcut and Run all do through the bar: `run` starts a run as Run does, and is nothing while one
- * goes; it settles when the run has ended.
+ * goes; it settles when the run has ended. A changed parameter runs `code`, the block's with its new value.
  */
-export type BarControl = { run(): Promise<RunEnd> };
+export type BarControl = { run(code?: string): Promise<RunEnd> };
 
 const noSession = () => () => {};
 
@@ -137,7 +137,7 @@ export function PythonBar({
   code: string;
   notePath: string;
   frontmatter(): unknown;
-  onRun(): void;
+  onRun(code: string): void;
   onMessage(m: Exclude<RunMessage, { kind: "started" | "package" }>): void;
   onPhase?(phase: Phase): void;
   /** A sentence of the block (Keep output's answer) for the bar's live region, which is the block's only one. */
@@ -181,13 +181,13 @@ export function PythonBar({
     announce(t("python.bar.running"));
   };
 
-  const run = async (): Promise<RunEnd> => {
+  const run = async (ran = code): Promise<RunEnd> => {
     if (!session) return "busy";
     if (phase !== "idle") {
       session.stop();
       return "busy";
     }
-    onRun();
+    onRun(ran);
     setLine(null);
     setTook(null);
     // Waiting until the session says the run's turn has come, which it may say at once.
@@ -197,7 +197,7 @@ export function PythonBar({
     let unavailable: string | null = null;
     let ms: number | null = null;
     let packageLoading = false;
-    const ended = await session.run(code, frontmatter(), (m: RunMessage) => {
+    const ended = await session.run(ran, frontmatter(), (m: RunMessage) => {
       if ("kind" in m) {
         if (m.kind === "package") {
           packageLoading = true;
@@ -237,7 +237,7 @@ export function PythonBar({
     return unavailable !== null ? "failed" : ended;
   };
 
-  useImperativeHandle(control, () => ({ run: () => (phase === "idle" ? run() : Promise.resolve<RunEnd>("busy")) }));
+  useImperativeHandle(control, () => ({ run: (next?: string) => (phase === "idle" ? run(next) : Promise.resolve<RunEnd>("busy")) }));
 
   const restart = () => {
     session?.restart();

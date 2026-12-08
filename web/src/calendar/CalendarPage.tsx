@@ -22,6 +22,7 @@ import MonthList, { dayAnchor, weekAnchor } from "./MonthList";
 import NewEntryDialog from "./NewEntryDialog";
 import TagFilter, { useTagFilter, withTag } from "./TagFilter";
 import WeekList, { emptyWeek } from "./WeekList";
+import { useDayTasks } from "../tasks/DayTasks";
 
 const navClass =
   "flex size-12 flex-none items-center justify-center rounded-[10px] text-text-body focus-visible:outline-2 focus-visible:outline-accent";
@@ -127,6 +128,7 @@ function Calendar({ vault, view, month, tag, chooseTag, grid }: { vault: string;
   }, [hash, unread]);
 
   const closing = useClosing();
+  const tasks = useDayTasks(vault, tag);
   const moving = useMoved();
   const reopen = useEntryAction();
   const say = (text: string | null) => {
@@ -221,22 +223,22 @@ function Calendar({ vault, view, month, tag, chooseTag, grid }: { vault: string;
         </div>
       </nav>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3 lg:px-4">
-        {(problem ?? closing.problem) && <FormError>{problem ?? closing.problem}</FormError>}
+        {(problem ?? closing.problem ?? tasks.problem) && <FormError>{problem ?? closing.problem ?? tasks.problem}</FormError>}
         {grid && (
           <div className="mb-4">
             {month ? <MonthGrid month={month} weeks={view.weeks} today={view.today} onDay={jump} /> : <WeekGrid vault={vault} month={shownMonth} tag={tag} onDay={jump} />}
           </div>
         )}
         {month ? (
-          <MonthList vault={vault} weeks={view.weeks} actions={actions} tag={tag} />
+          <MonthList vault={vault} weeks={view.weeks} actions={actions} tag={tag} tasks={tasks} />
         ) : (
           <div className="flex flex-col gap-6">
             {view.weeks.map((w) => (
-              <WeekList key={w.monday} week={w} today={view.today} actions={actions} onAdd={view.canWrite ? setAdding : undefined} />
+              <WeekList key={w.monday} week={w} today={view.today} actions={actions} onAdd={view.canWrite ? setAdding : undefined} tasks={tasks} />
             ))}
           </div>
         )}
-        {!month && view.weeks.every(emptyWeek) && <p className="mt-4 max-w-prose text-text-body">{t(view.canWrite ? "calendar.page.emptyWeek" : "calendar.page.emptyWeekReadOnly")}</p>}
+        {!month && view.weeks.every((w) => emptyWeek(w, tasks)) && <p className="mt-4 max-w-prose text-text-body">{t(view.canWrite ? "calendar.page.emptyWeek" : "calendar.page.emptyWeekReadOnly")}</p>}
         {previous && next && (
           <nav aria-label={t(month ? "calendar.page.monthsAround" : "calendar.page.weeksAround")} className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <Link to={withTag(previous, tag)} className={pageClass}>

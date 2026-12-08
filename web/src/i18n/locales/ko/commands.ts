@@ -16,6 +16,7 @@ export default {
   note: {
     "hide-properties": "속성 숨기기",
     "show-properties": "속성 보기",
+    "open-in-tab": "새 탭에서 열기",
     "open-beside": "옆에 열기",
     graph: "그래프 열기…",
     find: "노트에서 찾기",
@@ -46,6 +47,8 @@ export default {
     publish: "게시…",
   },
   file: {
+    "not-for-ai": "AI 사용 안 함",
+    "read-only": "읽기 전용",
     copy: "복사",
     "copy-path": "파일 경로 복사",
     rename: "이름 바꾸기 또는 이동…",
@@ -61,6 +64,7 @@ export default {
     collapse: "모두 접기",
   },
   vault: {
+    "read-only": "읽기 전용",
     find: "이 보관함에서 찾기…",
     calendar: "캘린더",
     board: "보드",

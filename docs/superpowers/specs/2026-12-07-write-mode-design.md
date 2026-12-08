@@ -83,6 +83,12 @@ among the person's languages only. Recorded in ADR 0119.
   enabled in the browser's settings; Firefox checks against the dictionary that matches `lang` where it has one;
   Safari follows the system. So the per-paragraph language is right for Firefox and harmless elsewhere, and the
   exclusions help everywhere.
+- **On Android.** CodeMirror takes typing through EditContext in Chrome for Android, and an EditContext element is no
+  editable text to the browser: it marks no misspelling at all (found on a phone, 2026-12-08). While spell checking is
+  on, the editor is a view that leaves EditContext out (`CheckedView`, CodeMirror's static `EDIT_CONTEXT` switch);
+  switching it makes the view again from the state before, text, caret, undo, focus and scroll kept. Only while it is
+  on: EditContext is what CodeMirror relies on for Android's keyboards otherwise. What Chrome for Android marks then
+  is up to the system's spell checker (Gboard's, where it is on in the system settings).
 
 ## Manual verification
 

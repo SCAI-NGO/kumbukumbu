@@ -38,11 +38,40 @@ public sealed record VaultAccess(UnlockedVault Vault, string Name, AccessLevel L
     /// rather than send it to a right no share can be given.</summary>
     public bool ViaShare { get; init; }
 
+    /// <summary>Who marked the vault read-only, as its refusal says it (<see cref="Refusals.Protected"/>, ADR 0147); null
+    /// while it isn't.</summary>
+    public string? ProtectedBy { get; init; }
+
+    /// <summary>The caller may write the vault's notes: her level allows it, and nothing makes the vault read-only for her.</summary>
+    public bool Writable => Level >= AccessLevel.Write && ReadOnlyCode is null;
+
+    /// <summary>The vault's read-only marks as they read for this caller (ADR 0147).</summary>
+    public ReadOnlySeen ReadOnlySeen => (Vault.Protection ?? Protection.None).SeenBy(IsOwner && Membership is null ? null : Membership?.Id);
+
+    /// <summary>
+    /// This access with the vault's read-only marks applied (ADR 0147): a vault marked for the caller, by its owner or by
+    /// herself, refuses every write with <see cref="Refusals.Protected"/>, as one whose owner is deactivated does; her
+    /// level stays, so its owner still manages it. A reason already there comes first.
+    /// </summary>
+    public VaultAccess Protected(bool person)
+    {
+        if (ReadOnlyCode is not null || !ReadOnlySeen.Any) return this;
+        return this with { ReadOnlyCode = Refusals.Protected, ProtectedBy = By(ReadOnlySeen, person, Membership is not null && !IsOwner) };
+    }
+
+    /// <summary>
+    /// Who set the mark that binds the caller, as a refusal says it: to a person "by you" or "by its owner"; to an agent
+    /// "by its owner", or "by the user" for the mark of the member it acts for.
+    /// </summary>
+    public static string By(ReadOnlySeen seen, bool person, bool member) =>
+        !seen.Mine && seen.Owner ? "by its owner" : person ? "by you" : member ? "by the user" : "by its owner";
+
     /// <summary>The refusal's sentence for <see cref="ReadOnlyCode"/>, the vault named as the caller sees it.</summary>
-    public static string ReadOnlySentence(string code, string vault) => code switch
+    public static string ReadOnlySentence(string code, string vault, string? by = null) => code switch
     {
         Refusals.OwnerInactive => $"vault {vault} is read-only while its owner's account is deactivated",
         Refusals.Closing => $"vault {vault} is read-only: its owner deleted their account, and it is closing",
+        Refusals.Protected => $"vault {vault} is read-only ({by ?? "by its owner"})",
         _ => $"vault {vault} is read-only",
     };
 

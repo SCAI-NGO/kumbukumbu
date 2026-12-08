@@ -413,6 +413,8 @@ describe("F10: after the end, nothing on screen names the discreet note", () => 
     expect(t.puts()).toBe(sent + 1);
   });
 
+  // Types until the end, a keystroke every few (fake) seconds: some 4 s of real time on a quiet machine, so a loaded
+  // runner needs more than the default 5 s.
   it("online all along (step 2.9): typing until the end, the note closes, Home is shown, everything is saved once", async () => {
     const t = await diary();
     const watch = watchScreen();
@@ -428,7 +430,7 @@ describe("F10: after the end, nothing on screen names the discreet note", () => 
     expect(t.note().content).toBe("Liebes Tagebuch." + typed);
     expect(new Set(t.saves).size).toBe(t.saves.length);
     namesNothing(watch());
-  });
+  }, 15_000);
 
   it("a note that isn't there in a shown discreet vault: the 404 names no path", async () => {
     const t = await diary({ write: false });

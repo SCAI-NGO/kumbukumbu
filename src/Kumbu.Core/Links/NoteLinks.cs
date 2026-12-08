@@ -22,13 +22,29 @@ public static class NoteLinks
     /// resolved against the notes and attachments of its vault as they are now.</summary>
     public static async Task<IReadOnlyList<ResolvedLink>> OfAsync(INoteReader notes, VaultPath path, string content, CancellationToken ct)
     {
-        var graph = await notes.GraphAsync(VaultPath.Root.Child(path.Segments[0]), ct);
+        var vault = VaultPath.Root.Child(path.Segments[0]);
+        var graph = await notes.GraphAsync(vault, ct);
+        var hidden = await notes.HiddenAsync(vault, ct);
         // The current content's links are the graph's; another version's are read from it, and resolve the same way.
-        if (graph.Extracts.ContainsKey(path) && await notes.ReadAsync(path, ct) == content) return graph.LinksOf(path);
+        if (graph.Extracts.ContainsKey(path) && await notes.ReadAsync(path, ct) == content) return Hide(graph.LinksOf(path), hidden);
 
         var resolver = new LinkResolver(
             graph.Vault, graph.Extracts.Keys, graph.Attachments, graph.Extracts.ToDictionary(e => e.Key, e => e.Value.Aliases));
-        return [.. NoteLink.Parse(content).Select(link => new ResolvedLink(link, resolver.Resolve(path, link)))];
+        return Hide([.. NoteLink.Parse(content).Select(link => new ResolvedLink(link, resolver.Resolve(path, link)))], hidden);
+    }
+
+    /// <summary>The links with those to a file hidden from the reader (ADR 0148) as <see cref="LinkKind.Hidden"/>, and
+    /// hidden candidates of an ambiguous one left out: nothing names a hidden file.</summary>
+    private static IReadOnlyList<ResolvedLink> Hide(IReadOnlyList<ResolvedLink> links, IReadOnlySet<VaultPath> hidden)
+    {
+        if (hidden.Count == 0) return links;
+        return [.. links.Select(l => l.Resolution switch
+        {
+            { Target: { } t } when hidden.Contains(t) => l with { Resolution = new LinkResolution(LinkKind.Hidden, null, []) },
+            { Candidates.Count: > 0 } r when r.Candidates.Any(hidden.Contains) =>
+                l with { Resolution = r with { Candidates = [.. r.Candidates.Where(c => !hidden.Contains(c))] } },
+            _ => l,
+        })];
     }
 
     /// <summary>The lines in the vault that link to <paramref name="path"/>, by source path and line; then the lines
@@ -38,6 +54,7 @@ public static class NoteLinks
         var vault = VaultPath.Root.Child(path.Segments[0]);
         var graph = await notes.GraphAsync(vault, ct);
         if (graph.IndexOf(path) is not { } node || graph.InEdges(node).Count == 0) return [];
+        if ((await notes.HiddenAsync(vault, ct)).Contains(path)) return [];
         var contents = (await notes.ReadNotesUnderAsync(vault, ct)).ToDictionary(n => n.Path, n => n.Content);
         return To(graph, contents.GetValueOrDefault, path);
     }
