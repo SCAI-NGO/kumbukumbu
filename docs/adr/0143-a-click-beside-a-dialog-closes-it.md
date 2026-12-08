@@ -19,7 +19,7 @@ Once something was typed into the dialog itself (a search or filter field aside)
 
 - One rule in one place: every dialog, present and future, behaves the same, and seven hand-made backdrop handlers go.
 - Escape's action is already each dialog's safe way out (Keep, Stay, nothing while a move is pending), so a click beside it inherits that safety without a review of eighty dialogs.
-- Keeping a typed draft open beats asking: a question needs a second dialog, its words in eleven languages and a second click to dismiss, for what is almost always a stray click. Keeping it costs nothing, and the deliberate ways out stay one press away. Lost against it: storing drafts per dialog (much more code for a rare case).
+- Keeping a typed draft open beats asking: a question needs a second dialog, its words in twelve languages and a second click to dismiss, for what is almost always a stray click. Keeping it costs nothing, and the deliberate ways out stay one press away. Lost against it: storing drafts per dialog (much more code for a rare case).
 - A search field's text is not work: the palette, the folder picker and the emoji search close on a click as people expect.
 - Typed text counts for the dialog it was typed in, not one opened over it, and a sent form counts as saved: otherwise a settings window would stop closing for good after one key change.
 

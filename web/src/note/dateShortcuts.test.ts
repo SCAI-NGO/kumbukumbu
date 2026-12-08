@@ -50,6 +50,8 @@ describe("dateOptions", () => {
     expect(dates("금", "ko")).toEqual(["금요일=2026-12-11"]);
     expect(dates("明天", "zh-TW")).toEqual(["明天=2026-12-08"]);
     expect(dates("星期五", "zh-TW")).toEqual(["星期五=2026-12-11"]);
+    expect(dates("kesho", "sw")).toEqual(["kesho=2026-12-08"]);
+    expect(dates("ijumaa", "sw")).toEqual(["ijumaa=2026-12-11"]);
   });
 
   it("offers nothing for an empty or unknown word, and no other language's words", () => {
