@@ -13,7 +13,7 @@ export const InPlace = createContext(false);
 
 /**
  * A sheet from the bottom (centred on wide screens) with a title, a close button and, inside a step of it, a way
- * back. Escape and a tap beside it close it, as the outline's.
+ * back. Escape and a tap beside it close it, as the outline's; Escape inside a step goes back.
  */
 export function Sheet(props: { title: string; onClose(): void; onBack?(): void; backLabel?: string; children: ReactNode }) {
   return useContext(InPlace) ? <SheetInPlace {...props} /> : <SheetDialog {...props} />;
@@ -47,9 +47,9 @@ function SheetInPlace({ title, onBack, backLabel, children }: { title: string; o
 function SheetDialog({ title, onClose, onBack, backLabel, children }: { title: string; onClose(): void; onBack?(): void; backLabel?: string; children: ReactNode }) {
   const { t } = useTranslation();
   const id = useId();
-  const dialog = useDialog<HTMLDivElement>(onBack ?? onClose);
+  const dialog = useDialog<HTMLDivElement>(onBack ?? onClose, undefined, { onOutside: onClose });
   return (
-    <div className="absolute inset-0 z-30 flex items-end justify-center bg-black/55 sm:items-center" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="absolute inset-0 z-30 flex items-end justify-center bg-black/55 sm:items-center">
       <div
         ref={dialog}
         role="dialog"

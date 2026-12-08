@@ -75,7 +75,7 @@ export default function EmojiPicker({ title, anchor, onPick, onRemove, onClose }
 
   return (
     <div className="fixed inset-0 z-[55]">
-      <div aria-hidden className={`absolute inset-0 ${wide ? "" : "bg-black/35"}`} onClick={onClose} />
+      <div aria-hidden className={`absolute inset-0 ${wide ? "" : "bg-black/35"}`} />
       <div
         ref={dialog}
         role="dialog"

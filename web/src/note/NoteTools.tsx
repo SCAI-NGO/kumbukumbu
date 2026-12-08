@@ -49,7 +49,7 @@ export function OutlineSheet({ headings, onJump, onClose }: { headings: Heading[
   const id = useId();
   const dialog = useDialog<HTMLDivElement>(onClose);
   return (
-    <div className="absolute inset-0 z-30 flex items-end justify-center bg-black/55 sm:items-center" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="absolute inset-0 z-30 flex items-end justify-center bg-black/55 sm:items-center">
       <div
         ref={dialog}
         role="dialog"

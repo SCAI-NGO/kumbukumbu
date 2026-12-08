@@ -24,14 +24,15 @@ const frame: Record<"robust" | "light", { window: string; bar: string; backdrop:
 const sheet = "absolute inset-x-0 bottom-0 top-[calc(max(32px,6dvh)+env(safe-area-inset-top))] rounded-t-[16px] border-b-0 pb-[env(safe-area-inset-bottom)] motion-safe:animate-[k-slide-up_200ms_ease-out]";
 
 /**
- * A window over the notes: its title and ✕, Esc through `useDialog`, and a click on the dimmed notes closing a light
- * one only (where nothing typed can be lost). `heading` names the entry shown, for the phone's title; `actions` sit
+ * A window over the notes: its title and ✕, and Esc and a click on the dimmed notes through `useDialog`; one whose
+ * `onClose` asks before a change is thrown away says so with `asks`. `heading` names the entry shown, for the phone's title; `actions` sit
  * left of ✕. `kind` is the size, and the look unless `robust` says otherwise (a block editor: light's size, robust's
  * look). A routed window closes by going back; one that isn't (a block editor over the textarea) passes `onClose`.
  */
 export default function WindowFrame({
   kind,
   robust = kind !== "light",
+  asks = false,
   onClose,
   title,
   heading,
@@ -41,6 +42,7 @@ export default function WindowFrame({
 }: {
   kind: WindowKind;
   robust?: boolean;
+  asks?: boolean;
   onClose?: () => void;
   title: string;
   heading?: string;
@@ -52,7 +54,7 @@ export default function WindowFrame({
   const back = useCloseWindow();
   const close = onClose ?? back;
   // Closed with nothing that opened it left (a deep link, a menu gone), the focus goes to the shell's top bar, not the page.
-  const dialog = useDialog<HTMLDivElement>(close, () => document.querySelector<HTMLElement>("[data-window-return]"));
+  const dialog = useDialog<HTMLDivElement>(close, () => document.querySelector<HTMLElement>("[data-window-return]"), { asks });
   const titleId = useId();
   const desktop = useDesktop();
   const navOpen = useWindows((s) => s.navOpen);
@@ -61,7 +63,7 @@ export default function WindowFrame({
 
   return (
     <div className="fixed inset-0 z-[55] flex items-center justify-center">
-      <div aria-hidden className={`absolute inset-0 ${look.backdrop}`} onClick={light ? close : undefined} />
+      <div aria-hidden className={`absolute inset-0 ${look.backdrop}`} />
       <div
         ref={dialog}
         role="dialog"

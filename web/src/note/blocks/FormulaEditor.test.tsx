@@ -182,11 +182,26 @@ describe("the formula editor of an inline formula", () => {
     expect(area.value).toBe("Area $\\pi r^2\n+1$ here");
   });
 
-  it.each(["Escape", "a click beside it"])("%s cancels without asking, the note as it was", async (how) => {
+  it("a click beside it cancels, the note as it was", async () => {
+    const { area } = await open(sentence, inSentence);
+    await userEvent.click(document.querySelector("[data-popover-backdrop]")!);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(area.value).toBe(sentence);
+  });
+
+  it("once typed into, a click beside it keeps it open (ADR 0143)", async () => {
+    const { dialog } = await open(sentence, inSentence);
+    await userEvent.click(within(dialog).getByRole("button", { name: "LaTeX" }));
+    await userEvent.type(latexOf(dialog), "+1");
+    await userEvent.click(document.querySelector("[data-popover-backdrop]")!);
+    expect(dialog).toBeInTheDocument();
+    expect(dialog).toHaveAttribute("data-nudge");
+  });
+
+  it("Escape cancels without asking, the note as it was", async () => {
     const { area, field } = await open(sentence, inSentence);
     field.type("x");
-    if (how === "Escape") await userEvent.keyboard("{Escape}");
-    else await userEvent.click(document.querySelector("[data-popover-backdrop]")!);
+    await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(area.value).toBe(sentence);
