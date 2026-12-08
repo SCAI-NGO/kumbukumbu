@@ -2,9 +2,13 @@
 import type { SourceArea } from "./sourceArea";
 import type { Edit } from "./textEdit";
 
-/** A dictated passage in place of the selection, with a space before it where it would otherwise run into a word. */
+/**
+ * A dictated passage in place of the selection, with a space before it where it would otherwise run into a word; none
+ * where it starts with punctuation that closes what came before, as ElevenLabs sometimes commits a sentence's full stop
+ * on its own.
+ */
 export function dictatedEdit(value: string, start: number, end: number, text: string): Edit {
-  const spaced = start === 0 || /\s/.test(value[start - 1]) ? text : ` ${text}`;
+  const spaced = start === 0 || /\s/.test(value[start - 1]) || /^[.,;:!?…)\]}”’]/.test(text) ? text : ` ${text}`;
   const caret = start + spaced.length;
   return { start, end, text: spaced, selStart: caret, selEnd: caret };
 }

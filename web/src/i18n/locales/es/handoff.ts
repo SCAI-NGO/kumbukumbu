@@ -18,5 +18,5 @@ export default {
   doneBy: "{{who}} la marcó como hecha el {{day}}.",
   doneByYou: "La marcaste como hecha el {{day}}.",
   done: "Marcada como hecha el {{day}}.",
-  voiceSuggestion: "Limpia esta transcripción dictada: puntuación, párrafos y títulos; conserva mis palabras.",
+  voiceSuggestion: "Limpia esta transcripción dictada: puntuación, gramática, párrafos y títulos; conserva mis palabras. Donde algo no tenga sentido, pregúntame en lugar de adivinar.",
 };
