@@ -16,6 +16,7 @@ export default {
   note: {
     "hide-properties": "Ficha sifa",
     "show-properties": "Onyesha sifa",
+    "open-in-tab": "Fungua kwenye kichupo kipya",
     "open-beside": "Fungua kando",
     graph: "Fungua grafu…",
     find: "Tafuta ndani ya dokezo",
@@ -46,6 +47,8 @@ export default {
     publish: "Chapisha…",
   },
   file: {
+    "not-for-ai": "Si kwa AI",
+    "read-only": "Kusoma tu",
     copy: "Nakili",
     "copy-path": "Nakili njia ya faili",
     rename: "Badilisha jina au hamisha…",
@@ -61,6 +64,7 @@ export default {
     collapse: "Kunja zote",
   },
   vault: {
+    "read-only": "Kusoma tu",
     find: "Tafuta katika ghala hili…",
     calendar: "Kalenda",
     board: "Ubao",

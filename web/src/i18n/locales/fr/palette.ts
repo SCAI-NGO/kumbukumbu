@@ -94,6 +94,7 @@ export default {
     server: "Serveur",
     about: "À propos",
     whatsOn: "Au programme",
+    tasks: "Tâches",
     published: "Publiées",
     callouts: "Encadrés",
     accessHistory: "Historique des accès",

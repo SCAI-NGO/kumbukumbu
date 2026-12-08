@@ -51,7 +51,7 @@ internal sealed class SkillUpdates(
             var results = new List<(VaultAccess Access, List<(SkillOrigin Origin, SkillUpdateState? State)> Found)>();
             foreach (var access in await store.UnlockedVaultsAsync(ct))
             {
-                if (await store.VaultInfoAsync(access.Name, ct) is not { Level: >= AccessLevel.Write }) continue;
+                if (await store.VaultInfoAsync(access.Name, ct) is not { Level: >= AccessLevel.Write, ReadOnly: false }) continue;
                 var record = (await publishing.ReadAsync(null, access.Vault, ct)).Record;
                 if (record.Origins.Count == 0) continue;
 

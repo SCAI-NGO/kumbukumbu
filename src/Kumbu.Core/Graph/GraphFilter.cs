@@ -19,6 +19,9 @@ public sealed record GraphFilter(IReadOnlyList<VaultPath> Paths, IReadOnlyList<s
     /// <summary>Tags whose notes the filter drops, nested ones included: a note carrying any of them isn't kept.</summary>
     public IReadOnlyList<string> WithoutTags { get; init; } = [];
 
+    /// <summary>Notes and attachments hidden from the reader by a Not for AI mark (ADR 0148): never kept.</summary>
+    public IReadOnlySet<VaultPath> Hidden { get; init; } = new HashSet<VaultPath>();
+
     public static GraphFilter All { get; } = new([], []);
 }
 

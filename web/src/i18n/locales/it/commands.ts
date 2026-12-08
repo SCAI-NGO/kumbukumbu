@@ -16,6 +16,7 @@ export default {
   note: {
     "hide-properties": "Nascondi proprietà",
     "show-properties": "Mostra proprietà",
+    "open-in-tab": "Apri in una nuova scheda",
     "open-beside": "Apri di fianco",
     graph: "Apri il grafo…",
     find: "Trova nella nota",
@@ -46,6 +47,8 @@ export default {
     publish: "Pubblica…",
   },
   file: {
+    "not-for-ai": "Non per l’IA",
+    "read-only": "Sola lettura",
     copy: "Copia",
     "copy-path": "Copia il percorso del file",
     rename: "Rinomina o sposta…",
@@ -61,6 +64,7 @@ export default {
     collapse: "Comprimi tutto",
   },
   vault: {
+    "read-only": "Sola lettura",
     find: "Trova in questo vault…",
     calendar: "Calendario",
     board: "Bacheca",

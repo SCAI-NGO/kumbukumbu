@@ -41,6 +41,11 @@ export default {
     outputOnly: "sortie seule",
     handoffTask: "Le bloc Python {{number}} échoue. Corrigez son code pour qu’il s’exécute ; je le relancerai.\n\nLa trace se termine ainsi :\n```\n{{tail}}\n```",
   },
+  params: {
+    label: "Paramètres",
+    notSaved: "Non enregistré",
+    notSavedHint: "Vous pouvez seulement lire cette note : la valeur s'exécute dans votre navigateur et n'est pas écrite.",
+  },
   kept: {
     info: "Infos",
     madeWith: "Produit avec {{list}}",
@@ -50,6 +55,7 @@ export default {
     readTables: "les tableaux de cette note",
     readText: "le texte de cette note",
     staleCode: "Périmé : le code a changé depuis cette exécution",
+    staleParam: "Périmé : {{name}} a changé plus haut",
     staleChanged: "Périmé : {{name}} a changé depuis cette exécution",
     staleGone: "Périmé : {{name}} n’existe plus",
     staleMore_one: "Périmé : {{name}} et {{count}} autre source ont changé depuis cette exécution",

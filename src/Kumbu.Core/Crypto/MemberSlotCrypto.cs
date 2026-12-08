@@ -10,11 +10,29 @@ namespace Kumbu.Core.Crypto;
 /// as input to <c>HKDF-SHA256(info "kumbu/v1/member-slot" ‖ alg, salt = ephemeral public ‖ recipient public)</c>, and
 /// the vault key sealed under the result with the caller's AAD ‖ alg. Layout: <c>alg (1) | ephemeral public (65) |
 /// sealed</c>. Public keys are uncompressed SEC1 points and are checked to lie on the curve wherever they are used.
+/// <para>Algorithm 2 (ADR 0149) adds ML-KEM-768 beside P-256: both shared secrets go into one HKDF with the whole
+/// transcript as salt, so a slot is as strong as the stronger of the two. Layout: <c>alg (1) | ephemeral public (65) |
+/// ML-KEM ciphertext (1088) | sealed</c>. A hybrid public key is the P-256 point followed by the ML-KEM-768
+/// encapsulation key.</para>
 /// </summary>
 public static class MemberSlotCrypto
 {
-    /// <summary>The algorithm byte of P-256; room for a hybrid with a post-quantum KEM later.</summary>
+    /// <summary>The algorithm byte of P-256 alone: still opened, written only for a holder whose hybrid key isn't known yet.</summary>
     public const byte P256 = 1;
+
+    /// <summary>The algorithm byte of P-256 with ML-KEM-768 (ADR 0149).</summary>
+    public const byte Hybrid = 2;
+
+    /// <summary>An ML-KEM-768 encapsulation key (FIPS 203).</summary>
+    public const int KemPublicKeySize = 1184;
+
+    /// <summary>A hybrid public key: the P-256 point, then the ML-KEM-768 encapsulation key.</summary>
+    public const int HybridPublicKeySize = PublicKeySize + KemPublicKeySize;
+
+    /// <summary>The private seed of an ML-KEM key pair, <c>d ‖ z</c> (FIPS 203): what is kept of one that is sealed away.</summary>
+    public const int KemSeedSize = 64;
+
+    private const int KemCiphertextSize = 1088;
 
     /// <summary>An uncompressed SEC1 point of P-256: <c>04 | x (32) | y (32)</c>.</summary>
     public const int PublicKeySize = 65;
@@ -115,6 +133,119 @@ public static class MemberSlotCrypto
         {
             CryptographicOperations.ZeroMemory(kek);
         }
+    }
+
+    /// <summary>A new ML-KEM-768 key pair.</summary>
+    public static MLKem NewKemKeyPair() => MLKem.GenerateKey(MLKemAlgorithm.MLKem768);
+
+    /// <summary>The ML-KEM-768 key pair of a 64-byte seed from <see cref="KemSeedOf"/>, or one derived: every seed is valid.</summary>
+    public static MLKem KemFromSeed(ReadOnlySpan<byte> seed)
+    {
+        if (seed.Length != KemSeedSize) throw new CryptographicException("Not an ML-KEM-768 seed.");
+        return MLKem.ImportPrivateSeed(MLKemAlgorithm.MLKem768, seed);
+    }
+
+    /// <summary>The private seed of an ML-KEM key pair, 64 bytes.</summary>
+    public static byte[] KemSeedOf(MLKem key) => key.ExportPrivateSeed();
+
+    /// <summary>The hybrid public key of a P-256 and an ML-KEM-768 key pair: <see cref="HybridPublicKeySize"/> bytes.</summary>
+    public static byte[] HybridPublicOf(ECDiffieHellman ec, MLKem kem) => [.. PublicOf(ec), .. kem.ExportEncapsulationKey()];
+
+    /// <summary><see cref="CryptographicException"/> unless <paramref name="publicKey"/> is a hybrid public key: its P-256 point
+    /// on the curve and its encapsulation key one that ML-KEM-768 imports (FIPS 203's modulus check).</summary>
+    public static void RequireHybrid(ReadOnlySpan<byte> publicKey)
+    {
+        if (publicKey.Length != HybridPublicKeySize) throw new CryptographicException("Not a hybrid public key.");
+        RequireOnCurve(publicKey[..PublicKeySize]);
+        using var _ = ImportKemPublic(publicKey[PublicKeySize..]);
+    }
+
+    /// <summary>Wraps <paramref name="vaultKey"/> to a member's hybrid public key (algorithm 2), bound to <paramref name="aad"/>.</summary>
+    public static byte[] WrapHybrid(ReadOnlySpan<byte> recipientHybridPublic, byte[] vaultKey, string aad) => WrapHybridFor(Info, recipientHybridPublic, vaultKey, aad);
+
+    /// <summary><see cref="WrapHybrid"/> for a slot of another kind, under its own <paramref name="info"/>.</summary>
+    public static byte[] WrapHybridFor(string info, ReadOnlySpan<byte> recipientHybridPublic, byte[] vaultKey, string aad)
+    {
+        if (recipientHybridPublic.Length != HybridPublicKeySize) throw new CryptographicException("Not a hybrid public key.");
+        var recipientEcPublic = recipientHybridPublic[..PublicKeySize];
+        var recipientKemPublic = recipientHybridPublic[PublicKeySize..];
+        using var recipient = ImportPublic(recipientEcPublic);
+        using var recipientKem = ImportKemPublic(recipientKemPublic);
+        using var ephemeral = NewKeyPair();
+        var ephemeralPublic = PublicOf(ephemeral);
+        byte[]? kemSecret = null, ecSecret = null, kek = null;
+        try
+        {
+            recipientKem.Encapsulate(out var ciphertext, out kemSecret);
+            ecSecret = ephemeral.DeriveRawSecretAgreement(recipient.PublicKey);
+            kek = HybridKek(kemSecret, ecSecret, ephemeralPublic, recipientEcPublic, ciphertext, recipientKemPublic, info);
+            return [Hybrid, .. ephemeralPublic, .. ciphertext, .. VaultCrypto.Seal(kek, vaultKey, aad + (char)Hybrid)];
+        }
+        finally
+        {
+            Zero(kemSecret, ecSecret, kek);
+        }
+    }
+
+    /// <summary>The vault key a member slot of either algorithm holds; <see cref="CryptographicException"/> as <see cref="UnwrapFor(string, ECDiffieHellman, byte[], string)"/>,
+    /// and for a hybrid slot when <paramref name="kem"/> is missing.</summary>
+    public static byte[] Unwrap(ECDiffieHellman ec, MLKem? kem, byte[] slot, string aad) => UnwrapFor(Info, ec, kem, slot, aad);
+
+    /// <summary>The key a slot of either algorithm from <see cref="WrapFor"/> or <see cref="WrapHybridFor"/> with the same <paramref name="info"/>
+    /// holds: the first byte says which.</summary>
+    public static byte[] UnwrapFor(string info, ECDiffieHellman ec, MLKem? kem, byte[] slot, string aad)
+    {
+        if (slot.Length == 0 || slot[0] != Hybrid) return UnwrapFor(info, ec, slot, aad);
+        if (kem is null) throw new CryptographicException("A hybrid slot needs the ML-KEM private key.");
+        if (slot.Length < 1 + PublicKeySize + KemCiphertextSize) throw new CryptographicException("Not a member slot of a known algorithm.");
+        var ephemeralPublic = slot.AsSpan(1, PublicKeySize);
+        var ciphertext = slot.AsSpan(1 + PublicKeySize, KemCiphertextSize);
+        using var ephemeral = ImportPublic(ephemeralPublic);
+        // The recipient's public keys first: nothing that can throw comes between a secret and the finally that zeroes it.
+        var recipientEcPublic = PublicOf(ec);
+        var recipientKemPublic = kem.ExportEncapsulationKey();
+        byte[]? kemSecret = null, ecSecret = null, kek = null;
+        try
+        {
+            kemSecret = new byte[MLKemAlgorithm.MLKem768.SharedSecretSizeInBytes];
+            kem.Decapsulate(ciphertext, kemSecret);
+            ecSecret = ec.DeriveRawSecretAgreement(ephemeral.PublicKey);
+            kek = HybridKek(kemSecret, ecSecret, ephemeralPublic, recipientEcPublic, ciphertext, recipientKemPublic, info);
+            return VaultCrypto.Open(kek, slot.AsSpan(1 + PublicKeySize + KemCiphertextSize), aad + (char)Hybrid);
+        }
+        finally
+        {
+            Zero(kemSecret, ecSecret, kek);
+        }
+    }
+
+    /// <summary>HKDF over <c>ss_kem ‖ ss_ec</c>, salted with the whole transcript (in the spirit of X-Wing and TLS's hybrid):
+    /// the ephemeral key, the recipient's P-256 key, the KEM ciphertext and the recipient's encapsulation key. Both secrets
+    /// are zeroed by the caller.</summary>
+    private static byte[] HybridKek(byte[] kemSecret, byte[] ecSecret, ReadOnlySpan<byte> ephemeralPublic, ReadOnlySpan<byte> recipientEcPublic,
+        ReadOnlySpan<byte> ciphertext, ReadOnlySpan<byte> recipientKemPublic, string info)
+    {
+        byte[] ikm = [.. kemSecret, .. ecSecret];
+        try
+        {
+            return VaultCrypto.Derive(ikm, info + (char)Hybrid, [.. ephemeralPublic, .. recipientEcPublic, .. ciphertext, .. recipientKemPublic]);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(ikm);
+        }
+    }
+
+    private static void Zero(params byte[]?[] secrets)
+    {
+        foreach (var secret in secrets) CryptographicOperations.ZeroMemory(secret);
+    }
+
+    /// <summary>An ML-KEM-768 encapsulation key as a key object; OpenSSL refuses one with a coefficient not below q on import.</summary>
+    private static MLKem ImportKemPublic(ReadOnlySpan<byte> kemPublic)
+    {
+        if (kemPublic.Length != KemPublicKeySize) throw new CryptographicException("Not an ML-KEM-768 encapsulation key.");
+        return MLKem.ImportEncapsulationKey(MLKemAlgorithm.MLKem768, kemPublic);
     }
 
     /// <summary>A public key as a key object, after <see cref="RequireOnCurve"/> (OpenSSL checks it on import as well).</summary>

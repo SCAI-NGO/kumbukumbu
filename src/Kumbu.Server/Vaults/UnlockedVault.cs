@@ -88,6 +88,10 @@ public sealed class UnlockedVault
     /// <summary>What the vault is marked as (<see cref="VaultKinds"/>), null for an ordinary vault.</summary>
     public string? Kind { get; init; }
 
+    /// <summary>Its read-only marks (ADR 0147), from its meta; null for none. Set under <see cref="Gate"/>, after the meta is
+    /// written.</summary>
+    public Protection? Protection { get; set; }
+
     /// <summary>
     /// When each path last changed by a commit through this object (or, for a request still holding an older one, by
     /// that commit: <see cref="EncryptedNoteStore"/> records it here too). Set under <see cref="Gate"/>, after the
@@ -908,7 +912,8 @@ internal sealed record HistoryPayload(
 
 /// <remarks>Changeset is missing in notes written before step 6b; such a state joins no changeset. Restored is
 /// missing unless set (<see cref="StoredNote.Restored"/>), so a note that wasn't restored is sealed as before; so is Copied
-/// (<see cref="StoredNote.Copied"/>).</remarks>
+/// (<see cref="StoredNote.Copied"/>), and so are the read-only marks, ro and roBy (ADR 0147), and the Not for AI marks,
+/// nfai and nfaiBy (ADR 0148; <see cref="Kumbu.Core.Notes.Protection"/>).</remarks>
 internal sealed record NotePayload(
     string Path, string Content, string LastWriter, DateTime LastWriteAt, List<HistoryPayload> History, string? SeedContent,
     ChangesetPayload? Changeset = null,
@@ -919,14 +924,19 @@ internal sealed record NotePayload(
     [property: JsonPropertyName("created"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? CreatedAt = null,
     [property: JsonPropertyName("createdLeast"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? CreatedAtLeast = null,
     [property: JsonPropertyName("by"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AuthorshipPayload? By = null,
-    [property: JsonPropertyName("copied"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Copied = null)
+    [property: JsonPropertyName("copied"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Copied = null,
+    [property: JsonPropertyName("ro"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ReadOnly = null,
+    [property: JsonPropertyName("roBy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? ReadOnlyBy = null,
+    [property: JsonPropertyName("nfai"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NotForAi = null,
+    [property: JsonPropertyName("nfaiBy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? NotForAiBy = null)
 {
     public StoredNote ToNote(long revision) => new(
         Payload.Path(Path), Content, revision, LastWriter, DateTime.SpecifyKind(LastWriteAt, DateTimeKind.Utc),
         [.. History.Select(h => new HistoryEntry(
             h.Content, h.WrittenBy, DateTime.SpecifyKind(h.WrittenAt, DateTimeKind.Utc), h.Changeset?.ToChangeset(), WriterRefPayload.Read(h.V, h.Ref), h.Message))],
         SeedContent, Changeset?.ToChangeset(), WriterRefPayload.Read(V, Ref), Restored == true, Message,
-        CreatedAt is { } created ? DateTime.SpecifyKind(created, DateTimeKind.Utc) : null, CreatedAtLeast == true, By?.ToAuthorship(), Copied == true);
+        CreatedAt is { } created ? DateTime.SpecifyKind(created, DateTimeKind.Utc) : null, CreatedAtLeast == true, By?.ToAuthorship(), Copied == true,
+        Payload.Protection(ReadOnly, ReadOnlyBy, NotForAi, NotForAiBy));
 }
 
 /// <summary>
@@ -985,15 +995,18 @@ internal sealed record MovePayload(
 /// otherwise. EmbeddingsKey: the owner's own TensorX key, while Embeddings is <c>tensorx-byok</c>; it stays when the admin
 /// switches BYOK off, so that switching it on again restores the vault. EmbeddingsKeyId: the id the owner's key had when
 /// the copy was made; the copy counts only while it is her key's id now. Semantic: the properties searched by meaning
-/// (ADR 0054), once the owner changed the list; missing for <see cref="Kumbu.Core.Search.PropertyTexts.Defaults"/>. Name, in
-/// every stored path, never changes after creation.</remarks>
+/// (ADR 0054), once the owner changed the list; missing for <see cref="Kumbu.Core.Search.PropertyTexts.Defaults"/>.
+/// ReadOnly and ReadOnlyBy: the read-only marks (ADR 0147), the owner's and the members' own by membership id; missing for
+/// none. Name, in every stored path, never changes after creation.</remarks>
 internal sealed record VaultMeta(
     string Name,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Embeddings = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DisplayName = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EmbeddingsKey = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EmbeddingsKeyId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? Semantic = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? Semantic = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ReadOnly = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? ReadOnlyBy = null)
 {
     [JsonIgnore]
     public string Shown => DisplayName ?? Name;
@@ -1109,19 +1122,24 @@ internal sealed record AttachmentPayload(
     string Path, AttachmentStatePayload Current, string LastWriter, DateTime LastWriteAt, List<AttachmentVersionPayload> History, ChangesetPayload? Changeset,
     [property: JsonPropertyName("v"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? V = null,
     [property: JsonPropertyName("ref"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WriterRefPayload? Ref = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Restored = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Restored = null,
+    [property: JsonPropertyName("ro"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ReadOnly = null,
+    [property: JsonPropertyName("roBy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? ReadOnlyBy = null,
+    [property: JsonPropertyName("nfai"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NotForAi = null,
+    [property: JsonPropertyName("nfaiBy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? NotForAiBy = null)
 {
     public static AttachmentPayload From(StoredAttachment a) => new(
         a.Path.Value, AttachmentStatePayload.From(a.Current), a.LastWriter, a.LastWriteAt,
         [.. a.History.Select(h => new AttachmentVersionPayload(
             AttachmentStatePayload.From(h.State), h.WrittenBy, h.WrittenAt, ChangesetPayload.From(h.Changeset), WriterRefPayload.VersionOf(h.Ref), WriterRefPayload.From(h.Ref)))],
-        ChangesetPayload.From(a.Changeset), WriterRefPayload.VersionOf(a.Ref), WriterRefPayload.From(a.Ref), a.Restored ? true : null);
+        ChangesetPayload.From(a.Changeset), WriterRefPayload.VersionOf(a.Ref), WriterRefPayload.From(a.Ref), a.Restored ? true : null,
+        Payload.ReadOnly(a.Protection), Payload.ReadOnlyBy(a.Protection), Payload.NotForAi(a.Protection), Payload.NotForAiBy(a.Protection));
 
     public StoredAttachment ToAttachment(long revision) => new(
         Payload.Path(Path), Current.ToState(), revision, LastWriter, DateTime.SpecifyKind(LastWriteAt, DateTimeKind.Utc),
         [.. History.Select(h => new AttachmentVersion(
             h.State.ToState(), h.WrittenBy, DateTime.SpecifyKind(h.WrittenAt, DateTimeKind.Utc), h.Changeset?.ToChangeset(), WriterRefPayload.Read(h.V, h.Ref)))],
-        Changeset?.ToChangeset(), WriterRefPayload.Read(V, Ref), Restored == true);
+        Changeset?.ToChangeset(), WriterRefPayload.Read(V, Ref), Restored == true, Payload.Protection(ReadOnly, ReadOnlyBy, NotForAi, NotForAiBy));
 }
 
 internal sealed record AttachmentTrashPayload(
@@ -1153,7 +1171,24 @@ internal static class Payload
         [.. n.History.Select(h => new HistoryPayload(
             h.Content, h.WrittenBy, h.WrittenAt, ChangesetPayload.From(h.Changeset), WriterRefPayload.VersionOf(h.Ref), WriterRefPayload.From(h.Ref), h.Message))],
         n.SeedContent, ChangesetPayload.From(n.Changeset), WriterRefPayload.VersionOf(n.Ref), WriterRefPayload.From(n.Ref), n.Restored ? true : null, n.Message,
-        n.CreatedAt, n.CreatedAtLeast ? true : null, AuthorshipPayload.From(n.Authorship), n.Copied ? true : null);
+        n.CreatedAt, n.CreatedAtLeast ? true : null, AuthorshipPayload.From(n.Authorship), n.Copied ? true : null,
+        ReadOnly(n.Protection), ReadOnlyBy(n.Protection), NotForAi(n.Protection), NotForAiBy(n.Protection));
+
+    /// <summary>The owner's read-only mark as sealed: missing for none.</summary>
+    public static bool? ReadOnly(Protection? p) => p is { ReadOnly: true } ? true : null;
+
+    /// <summary>The members' own read-only marks as sealed: missing for none.</summary>
+    public static List<string>? ReadOnlyBy(Protection? p) => p?.ReadOnlyBy is { Count: > 0 } by ? [.. by] : null;
+
+    /// <summary>The owner's Not for AI mark on a file as sealed (ADR 0148): missing for none.</summary>
+    public static bool? NotForAi(Protection? p) => p is { NotForAi: true } ? true : null;
+
+    /// <summary>The members' own Not for AI marks as sealed: missing for none.</summary>
+    public static List<string>? NotForAiBy(Protection? p) => p?.NotForAiBy is { Count: > 0 } by ? [.. by] : null;
+
+    /// <summary>The marks a sealed document holds, null for none.</summary>
+    public static Protection? Protection(bool? readOnly, List<string>? readOnlyBy, bool? notForAi = null, List<string>? notForAiBy = null) =>
+        new Protection(readOnly == true, readOnlyBy is { Count: > 0 } ? readOnlyBy : null, notForAi == true, notForAiBy is { Count: > 0 } ? notForAiBy : null) is { IsEmpty: false } p ? p : null;
 
     public static VaultPath Path(string value) =>
         VaultPath.TryParse(value, out var path) ? path : throw new InvalidDataException($"Invalid path in a sealed document: {value}");

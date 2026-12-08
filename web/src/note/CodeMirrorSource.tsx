@@ -83,6 +83,15 @@ const typewriter = [
   EditorView.editorAttributes.of({ class: "cm-typewriter" }),
 ];
 
+/**
+ * The editor while spell checking is on (ADR 0119): its content stays the browser's own editable text. CodeMirror
+ * takes typing through EditContext on Chrome for Android, where the browser checks no spelling at all; its static
+ * `EDIT_CONTEXT` switch, read as a view is made, turns that off for the views of this class.
+ */
+class CheckedView extends EditorView {
+  static EDIT_CONTEXT = false;
+}
+
 /** Alt+↑ and Alt+↓: the lines, or the list item with its children, moved as one step of the undo (`moveLines`). */
 function moveBy(by: -1 | 1) {
   return (view: EditorView) => {
@@ -105,7 +114,8 @@ class CodeMirrorArea implements SourceArea {
   private readonly events = new EventTarget();
   private text: { doc: Text; value: string } | null = null;
 
-  constructor(readonly view: EditorView) {}
+  // Another view as spell checking switches; the same area, which the code around has subscribed to.
+  constructor(public view: EditorView) {}
 
   get value() {
     const { doc } = this.view.state;
@@ -240,8 +250,13 @@ export default function CodeMirrorSource({
   const latestAttributes = useRef(attributes);
   latestAttributes.current = attributes;
 
+  // Spell checking switched on or off makes the view again (`CheckedView`), from the state of the one before: its text,
+  // caret and undo, and its focus and scroll.
+  const checked = !!spelling;
+  const kept = useRef<{ source: CodeMirrorArea; state: EditorState; focused: boolean; top: number } | null>(null);
+
   useLayoutEffect(() => {
-    let source: CodeMirrorArea | null = null;
+    // Through `made`, never this run's view: the state, and so these handlers, may live on in the view made next.
     const base = [
       history(),
       markdownLanguage,
@@ -252,7 +267,7 @@ export default function CodeMirrorSource({
         EditorView.domEventHandlers({
           keydown: (e) => (handlers.current.keyDown(e), e.defaultPrevented),
           paste: (e) => (handlers.current.paste(e), e.defaultPrevented),
-          focus: () => void source?.notify("focus"),
+          focus: () => void made.current?.notify("focus"),
           blur: () => void handlers.current.blur(),
         }),
       ),
@@ -268,6 +283,7 @@ export default function CodeMirrorSource({
       EditorView.contentAttributes.of({ id: "markdown-source", "aria-label": label, spellcheck: "false", autocorrect: "on", autocapitalize: "sentences" }),
       marks,
       EditorView.updateListener.of((update) => {
+        const source = made.current;
         if (!source) return;
         if (update.docChanged) {
           // Bounded: a host that never echoes its text keeps no backlog.
@@ -293,23 +309,32 @@ export default function CodeMirrorSource({
     // text it replaced would bring back what the user chose to leave.
     restart.current = (text, at) => {
       view.setState(EditorState.create({ doc: text, selection: EditorSelection.cursor(Math.min(at, text.length)), extensions: extensions() }));
-      source?.notify("input");
+      made.current?.notify("input");
     };
-    const view = new EditorView({ parent: host.current!, state: EditorState.create({ doc: value, extensions: extensions() }) });
-    source = new CodeMirrorArea(view);
+    const before = kept.current;
+    kept.current = null;
+    const View = checked ? CheckedView : EditorView;
+    const view = new View({ parent: host.current!, state: before?.state ?? EditorState.create({ doc: value, extensions: extensions() }) });
+    const source = before?.source ?? new CodeMirrorArea(view);
+    source.view = view;
     made.current = source;
     area.current = source;
+    if (before) {
+      view.scrollDOM.scrollTop = before.top;
+      if (before.focused) view.focus();
+    }
     const scroll = () => handlers.current.scroll();
     view.scrollDOM.addEventListener("scroll", scroll);
     return () => {
       view.scrollDOM.removeEventListener("scroll", scroll);
+      kept.current = { source, state: view.state, focused: view.hasFocus, top: view.scrollDOM.scrollTop };
       if (area.current === source) area.current = null;
       made.current = null;
       view.destroy();
     };
-    // Made once; `value` and `attributes` are followed below.
+    // Made once, and again as spell checking switches; `value` and `attributes` are followed below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [checked]);
 
   // Only a value that changed from outside: one this editor reported comes back as it is, and may lag its latest text.
   useEffect(() => {

@@ -16,6 +16,7 @@ export default {
   note: {
     "hide-properties": "Masquer les propriétés",
     "show-properties": "Afficher les propriétés",
+    "open-in-tab": "Ouvrir dans un nouvel onglet",
     "open-beside": "Ouvrir à côté",
     graph: "Ouvrir le graphe…",
     find: "Rechercher dans la note",
@@ -46,6 +47,8 @@ export default {
     publish: "Publier…",
   },
   file: {
+    "not-for-ai": "Pas pour l’IA",
+    "read-only": "Lecture seule",
     copy: "Copier",
     "copy-path": "Copier le chemin du fichier",
     rename: "Renommer ou déplacer…",
@@ -61,6 +64,7 @@ export default {
     collapse: "Tout replier",
   },
   vault: {
+    "read-only": "Lecture seule",
     find: "Rechercher dans ce coffre…",
     calendar: "Calendrier",
     board: "Tableau",

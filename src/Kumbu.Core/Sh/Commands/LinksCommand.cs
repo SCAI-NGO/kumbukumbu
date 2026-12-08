@@ -198,6 +198,8 @@ public sealed class LinksCommand(INoteReader notes) : ICommand
         LinkKind.Self => "this note",
         LinkKind.Ambiguous => "ambiguous: " + string.Join(", ", r.Candidates.Select(c => c.Value).Order(TextOrder.Default)),
         LinkKind.Attachment => "attachment (not a note)",
+        // A file hidden from the reader by a Not for AI mark (ADR 0148): there, but never named.
+        LinkKind.Hidden => "[hidden]",
         _ => "not found",
     };
 }
