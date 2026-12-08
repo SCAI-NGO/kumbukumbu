@@ -28,17 +28,17 @@ function part(node: MdNode, from: number, to = node.value!.length): MdNode {
 }
 
 /**
- * For each text child of `node`, the places of the `=` and `%` the source escapes (`\==`, `\%%`). Markdown took the
+ * For each text child of `node`, the places of the `chars` the source escapes (`\==`, `\%%`, `\[`). Markdown took the
  * backslashes out of the text, so each text is walked along the node's source; a text an earlier plugin split off
  * has no position of its own and is found after the one before it.
  */
-function escapes(node: MdNode, source: string): Map<MdNode, Set<number>> {
+export function escapes(node: MdNode, source: string, chars = "=%"): Map<MdNode, Set<number>> {
   const found = new Map<MdNode, Set<number>>();
   const base = node.position?.start.offset;
   const stop = node.position?.end?.offset;
   if (base === undefined || stop === undefined) return found;
   const raw = source.slice(base, stop);
-  if (!/\\[=%]/.test(raw)) return found;
+  if (![...chars].some((c) => raw.includes(`\\${c}`))) return found;
   let j = 0;
   for (const child of node.children!) {
     const start = child.position?.start.offset;
@@ -55,7 +55,7 @@ function escapes(node: MdNode, source: string): Map<MdNode, Set<number>> {
       if (k < 0) break;
       let slashes = 0;
       while (k - slashes > 0 && raw[k - slashes - 1] === "\\") slashes++;
-      if (slashes % 2 === 1 && (c === "=" || c === "%")) escaped.add(i);
+      if (slashes % 2 === 1 && chars.includes(c)) escaped.add(i);
       j = k + 1;
     }
     found.set(child, escaped);

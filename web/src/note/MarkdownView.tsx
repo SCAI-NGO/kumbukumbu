@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Adapted from chatsundere (apps/user-client/src/components/chat/markdown/MarkdownContent.tsx)
-import { Check, ChevronRight, Copy, CornerDownRight, Download, Info, Lightbulb, MessageCircle, OctagonAlert, Pencil, Quote, TriangleAlert, type LucideIcon } from "lucide-react";
+import { BookOpen, Check, ChevronRight, Copy, CornerDownRight, Download, ExternalLink, FileText, Info, Lightbulb, MessageCircle, OctagonAlert, Pencil, Quote, TriangleAlert, type LucideIcon } from "lucide-react";
 import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentPropsWithoutRef, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
+import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps } from "react-markdown";
 import { Link, type LinkProps } from "react-router-dom";
 import { useHoverPreview } from "./HoverPreview";
 import remarkGfm from "remark-gfm";
-import { useAttachmentBlob, useAttachmentUrl, useLinks, useNote } from "../api/notes";
+import { useAttachmentBlob, useAttachmentUrl, useCitationNotes, useLinks, useNote } from "../api/notes";
 import SvgDrawing from "../reader/SvgDrawing";
 import { fileKindOf, fileUrl, inVault, isAttachment, namesKnownFormat, titleOf, vaultOf, viewUrl, type LightboxState, type NoteAt } from "../api/paths";
 import { BlockFailed, RenderBoundary } from "../components/AppError";
@@ -44,6 +44,12 @@ import { remarkCallouts, type CalloutKind } from "./callouts";
 import { remarkFind } from "./findInNote";
 import { maskComments, remarkMaskedComments } from "./comments";
 import { remarkHighlights } from "./highlights";
+import { isZoteroUrl, remarkCitations, zoteroUrl } from "./citations";
+import type { MenuItem } from "../components/Menu";
+import { PointMenu, type MenuPoint } from "../components/PointMenu";
+import { showToast } from "../components/Toast";
+import { useOffline } from "../offline/mode";
+import { useOpenNote } from "../shell/openInPane";
 import { section } from "./outline";
 import { HeadingActions, headingRoom, quietActions, useCopyResult, useReadActions } from "./ReadActions";
 import { languageOfFence, type CodeLanguage } from "./fenceLanguage";
@@ -566,6 +572,53 @@ function InlineTag({ tag }: { tag: string }) {
   return <TagChip tag={tag} still={!!checkpointLink || !!tagsStill} />;
 }
 
+/** react-markdown's own check, which drops schemes it doesn't know, and `zotero:` kept by name (ADR 0133). */
+const keepZotero = (url: string) => (isZoteroUrl(url) ? url : defaultUrlTransform(url));
+
+/**
+ * A key of a Pandoc citation (ADR 0133) as a chip: its menu lists the notes of the vault that stand for the work (asked
+ * for when it opens), then Open in Zotero and Copy citation key.
+ */
+function CitationChip({ citeKey }: { citeKey: string }) {
+  const { t } = useTranslation();
+  const { path } = useContext(NoteContext);
+  const [at, setAt] = useState<MenuPoint | null>(null);
+  const offline = useOffline();
+  const notes = useCitationNotes(path ? vaultOf(path) : null, citeKey, at !== null && !offline);
+  const openNote = useOpenNote();
+  const label = t("note.view.citation.chip", { key: citeKey });
+  const found: MenuItem[] = (notes.data ?? []).map((p) => ({ label: titleOf(p), icon: FileText, group: "notes", onSelect: () => openNote(p) }));
+  const items: MenuItem[] = [
+    ...(found.length ? found : notes.data || offline || !path ? [{ label: t("note.view.citation.noNote"), icon: FileText, group: "notes", disabled: true, needsConnection: true, onSelect: () => {} }] : []),
+    { label: t("note.view.citation.openInZotero"), icon: ExternalLink, group: "zotero", onSelect: () => window.location.assign(zoteroUrl(citeKey)) },
+    {
+      label: t("note.view.citation.copyKey"),
+      icon: Copy,
+      group: "zotero",
+      onSelect: () => void navigator.clipboard.writeText(`@${citeKey}`).then(() => showToast(t("note.view.citation.copied", { key: citeKey }))),
+    },
+  ];
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={at !== null}
+        onClick={(e) => {
+          const box = e.currentTarget.getBoundingClientRect();
+          setAt(at ? null : { left: box.left, top: box.top, bottom: box.bottom });
+        }}
+        className="inline-flex max-w-full items-center gap-1 rounded-full bg-surface-2 px-2 align-baseline font-mono text-[0.85em] text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <BookOpen size={12} aria-hidden className="shrink-0" />
+        {`@${citeKey}`}
+      </button>
+      {at && <PointMenu label={label} items={items} at={at} onClose={() => setAt(null)} />}
+    </>
+  );
+}
+
 /**
  * Each view's footnote ids start with its own prefix (an embedded note's `fn-1` is not the note's), and a jump looks
  * for its target inside the view's own root.
@@ -602,7 +655,8 @@ function Anchor({ href, footnote, children, ...props }: ComponentPropsWithoutRef
       href={href}
       {...props}
       aria-describedby={describedBy}
-      {...(isExternalUrl(href) ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+      // Zotero opens itself; a new tab would stay blank.
+      {...(isExternalUrl(href) && !isZoteroUrl(href) ? { target: "_blank", rel: "noopener noreferrer" } : {})}
       {...(href?.startsWith("#") ? { onClick: jump } : {})}
       className={footnote ? "px-0.5 text-accent-text no-underline" : "text-accent-text underline decoration-accent/45 underline-offset-[3px]"}
     >
@@ -1031,6 +1085,8 @@ const components: Components = {
     const index = node?.properties.dataWikiLink;
     const tag = node?.properties.dataTag;
     if (typeof tag === "string") return <InlineTag tag={tag} />;
+    const citeKey = node?.properties.dataCitationKey;
+    if (typeof citeKey === "string") return <CitationChip citeKey={citeKey} />;
     if (node?.properties.dataTemplater !== undefined) return <TemplaterChip>{children}</TemplaterChip>;
     return typeof index === "number" ? (
       <WikiLink index={index} embed={node?.properties.dataEmbed} chart={node?.properties.dataChart}>
@@ -1097,6 +1153,8 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
         remarkTemplater,
         remarkTags,
         [remarkWikiLinks, { links: links ?? [] }],
+        // After the wiki links and tags, whose text it leaves alone (`[[@smith2024]]` is a link to a note).
+        remarkCitations,
         remarkChartEmbeds,
         remarkHideBlockIds,
         remarkHighlights,
@@ -1144,7 +1202,7 @@ function MarkdownViewBase({ source: given, mask: givenMask, links, tasksDisabled
       <NoteContext.Provider value={context}>
         <FootnoteContext.Provider value={footnotes}>
           <div ref={root} data-note-view className="text-(length:--reader-size) leading-[1.6] break-words text-text-body">
-            <ReactMarkdown remarkPlugins={remarkPlugins as never} rehypePlugins={rehypePlugins as never} remarkRehypeOptions={rehypeOptions} components={components}>
+            <ReactMarkdown remarkPlugins={remarkPlugins as never} rehypePlugins={rehypePlugins as never} remarkRehypeOptions={rehypeOptions} components={components} urlTransform={keepZotero}>
               {math ? prepared.source : source}
             </ReactMarkdown>
           </div>

@@ -93,6 +93,23 @@ public sealed class KumbuAppFactory : WebApplicationFactory<Program>, IAsyncLife
             // No test reaches the real GitHub: one that needs it brings a Skills.FakeGitHub through WithWebHostBuilder.
             services.AddHttpClient(Kumbu.Server.Skills.GitHubServices.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new NoGitHub());
             Search.NoDownload.Register(services);
+            // Every host here shares one database, and the backstops run on the real clock: the hub's check or a
+            // sweep could land in a window a test waits through, or tell one host's hub of another's membership.
+            // Tests run them themselves (SyncHub.CheckAsync, MembershipSweeper.SweepAsync).
+            services.RemoveAll<Kumbu.Server.Sync.SyncHub>();
+            services.AddSingleton(sp =>
+            {
+                var hub = ActivatorUtilities.CreateInstance<Kumbu.Server.Sync.SyncHub>(sp);
+                hub.RunsChecks = false;
+                return hub;
+            });
+            services.RemoveAll<Kumbu.Server.Sharing.MembershipSweeper>();
+            services.AddSingleton(sp =>
+            {
+                var sweeper = ActivatorUtilities.CreateInstance<Kumbu.Server.Sharing.MembershipSweeper>(sp);
+                sweeper.RunsOnItsOwn = false;
+                return sweeper;
+            });
         });
     }
 

@@ -415,6 +415,13 @@ export default {
     candidates_other: "{{count}} 則筆記",
     image: "[圖片]",
     imageAlt: "[圖片：{{alt}}]",
+    citation: {
+      chip: "引用 @{{key}}",
+      openInZotero: "在 Zotero 中開啟",
+      copyKey: "複製引用鍵",
+      noNote: "沒有使用這個引用鍵的筆記",
+      copied: "已複製 @{{key}}",
+    },
     footnotes: "註腳",
     footnoteBack: "回到參照 {{n}}",
     queryChanged: "你開啟後筆記有變更；請取消，再重新開啟「編輯查詢」。",

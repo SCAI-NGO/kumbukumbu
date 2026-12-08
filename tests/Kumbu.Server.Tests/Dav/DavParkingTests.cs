@@ -103,8 +103,9 @@ public sealed class DavParkingTests(KumbuAppFactory app) : IAsyncDisposable
     {
         var dav = await DavClient.NewAsync(Api);
         await dav.Owner.CreateAsync("plan.md", "# Plan");
-        // The share's first request, and whatever it records, before the counting starts.
+        // The share's first request, and whatever it records, before the counting starts; her note's embedding too.
         using (var first = await dav.PropfindAsync("/dav/Work/", depth: "1")) Assert.Equal(HttpStatusCode.MultiStatus, first.StatusCode);
+        await app.IndexedAsync();
         var before = await CountsAsync(dav);
         // Her note, its vault and the share are found, so the filter does look where a parked file would land.
         Assert.True(before["notes"] > 0 && before["vaults"] > 0 && before["dav_shares"] > 0);

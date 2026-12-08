@@ -583,6 +583,47 @@ public sealed class NoteApiTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task Citations_lists_the_notes_that_carry_a_citation_key()
+    {
+        var user = await UserAsync("Work");
+        await user.CreateAsync("Literature/Smith 2024.md", "---\ncitekey: smith2024\n---\n# Smith\n");
+        await user.CreateAsync("@smith2024.md", "# Smith again\n");
+        await user.CreateAsync("Draft.md", "As shown [@smith2024].\n");
+
+        using var response = await user.GetAsync("/api/citations/Work?key=smith2024");
+        using var none = await user.GetAsync("/api/citations/Work?key=doe2020");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(["/Work/@smith2024.md", "/Work/Literature/Smith 2024.md"], [.. (await JsonAsync(response)).AsArray().Select(p => p!.GetValue<string>())]);
+        Assert.Empty((await JsonAsync(none)).AsArray());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("?key=")]
+    [InlineData("?key=smith%202024")]
+    [InlineData("?key=%40smith2024")]
+    public async Task Citations_refuses_what_is_no_citation_key(string query)
+    {
+        var user = await UserAsync("Work");
+
+        using var response = await user.GetAsync("/api/citations/Work" + query);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Citations_of_another_users_vault_is_404()
+    {
+        var user = await UserAsync("Work");
+        await user.CreateAsync("@smith2024.md", "# Smith\n");
+
+        using var otherUsers = await (await UserAsync("Fremd")).GetAsync("/api/citations/Work?key=smith2024");
+
+        Assert.Equal(HttpStatusCode.NotFound, otherUsers.StatusCode);
+    }
+
+    [Fact]
     public async Task Search_ranks_by_meaning_and_words_or_finds_exact_text_per_section()
     {
         var user = await UserAsync();
@@ -795,7 +836,7 @@ public sealed class NoteApiTests(KumbuAppFactory app)
                      ("get", "/api/vaults"), ("post", "/api/vaults"), ("get", "/api/vaults/{vault}/tree"),
                      ("get", "/api/notes/{vault}/{path}"), ("put", "/api/notes/{vault}/{path}"), ("delete", "/api/notes/{vault}/{path}"),
                      ("post", "/api/move"), ("get", "/api/links/{vault}/{path}"), ("get", "/api/backlinks/{vault}/{path}"),
-                     ("get", "/api/mentions/{vault}/{path}"), ("get", "/api/graph"), ("get", "/api/graph/local"), ("get", "/api/graph/node"), ("get", "/api/graph/paths"),
+                     ("get", "/api/mentions/{vault}/{path}"), ("get", "/api/citations/{vault}"), ("get", "/api/graph"), ("get", "/api/graph/local"), ("get", "/api/graph/node"), ("get", "/api/graph/paths"),
                      ("get", "/api/history/{vault}/{path}"), ("get", "/api/search"), ("get", "/api/changes"),
                      ("post", "/api/upload/{vault}/{folder}"), ("put", "/api/vaults/{vault}/embeddings"), ("get", "/api/embeddings"),
                      ("get", "/api/files/{vault}/{path}"), ("put", "/api/files/{vault}/{path}"), ("delete", "/api/files/{vault}/{path}"),

@@ -415,6 +415,13 @@ export default {
     candidates_other: "노트 {{count}}개",
     image: "[이미지]",
     imageAlt: "[이미지: {{alt}}]",
+    citation: {
+      chip: "인용 @{{key}}",
+      openInZotero: "Zotero에서 열기",
+      copyKey: "인용 키 복사",
+      noNote: "이 인용 키를 가진 노트가 없어요",
+      copied: "@{{key}} 복사했어요",
+    },
     footnotes: "각주",
     footnoteBack: "참조 {{n}}(으)로 돌아가기",
     queryChanged: "이 화면을 연 뒤 노트가 바뀌었어요. 취소하고 쿼리 편집을 다시 여세요.",

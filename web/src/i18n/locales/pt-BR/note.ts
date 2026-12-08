@@ -425,6 +425,13 @@ export default {
     candidates_other: "{{count}} notas",
     image: "[imagem]",
     imageAlt: "[imagem: {{alt}}]",
+    citation: {
+      chip: "Citação @{{key}}",
+      openInZotero: "Abrir no Zotero",
+      copyKey: "Copiar chave de citação",
+      noNote: "Nenhuma nota com esta chave de citação",
+      copied: "@{{key}} copiada",
+    },
     footnotes: "Notas de rodapé",
     footnoteBack: "Voltar à referência {{n}}",
     queryChanged: "A nota mudou depois que você abriu isto; cancele e abra Editar consulta de novo.",
