@@ -926,6 +926,8 @@ pnpm -C web build     # type check and build into web/dist
 pnpm -C web gen:api   # regenerate src/api/schema.d.ts from a running server
 ```
 
+The end-to-end suite (`web/e2e`, Playwright) runs against a stack of its own, built from this checkout under the Compose project `kumbu-e2e` and taken down afterwards: `pnpm -C web e2e`, with Playwright's arguments after it (`--grep`, `--project`, `--shard`). Behind a proxy that re-signs TLS add `E2E_PROXY_CA=<CA bundle>`; `E2E_STACK=dotnet` runs the server from `dotnet publish` instead of the image, without the PDF sidecar. Search by meaning is off on that stack, so the `@search` and `@tensorx` tests need `pnpm -C web e2e:0.7.0` (the embedding model) and a TensorX key. CI runs everything else in four shards on every pull request. The setup refuses to start within half an hour of midnight in Vienna, where the tests compute "today".
+
 The web app is part of a pnpm workspace at the repository's root (`pnpm-workspace.yaml`, one `pnpm-lock.yaml`) with the Eidolon core in `packages/eidolon-core`: the client-side data layer (sync, and for offline mode the sealed store, the local index and the tools), kept free of React, the web app and the DOM so that it can be taken out as a library later. See [its README](packages/eidolon-core/README.md).
 
 ```sh
