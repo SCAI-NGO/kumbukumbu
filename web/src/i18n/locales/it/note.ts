@@ -212,6 +212,12 @@ export default {
     notes: "Note da collegare",
     headings: "Titoli da collegare",
     blocks: "Blocchi da collegare",
+    dates: "Date da collegare",
+  },
+  dateShortcuts: {
+    today: "Oggi, {{date}}",
+    tomorrow: "Domani, {{date}}",
+    yesterday: "Ieri, {{date}}",
   },
   markdownToolbar: {
     wikiLink: "Wikilink",

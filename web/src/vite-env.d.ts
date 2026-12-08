@@ -19,6 +19,8 @@ declare const __PYODIDE__: string;
  * the lazy package (scipy) a wheel belongs to, handed to the Worker only when a block imports it.
  */
 declare const __PYODIDE_FILES__: { name: string; sha256: string; package?: string }[];
+/** Python, Pyodide and the browser's packages by name and version, from Pyodide's lock (ADR 0105). */
+declare const __PYODIDE_STACK__: [string, string][];
 
 /** The example vault as a ZIP, `/examples/campy-data-science.zip` (vite.config.ts), for Settings → Account → Data. */
 declare const __EXAMPLE_VAULT__: string;

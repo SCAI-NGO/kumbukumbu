@@ -217,6 +217,12 @@ export default {
     notes: "Нотатки для посилання",
     headings: "Заголовки для посилання",
     blocks: "Блоки для посилання",
+    dates: "Дати для посилання",
+  },
+  dateShortcuts: {
+    today: "Сьогодні, {{date}}",
+    tomorrow: "Завтра, {{date}}",
+    yesterday: "Вчора, {{date}}",
   },
   markdownToolbar: {
     wikiLink: "Вікі-посилання",

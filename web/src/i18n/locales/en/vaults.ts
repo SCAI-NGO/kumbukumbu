@@ -110,4 +110,7 @@ export default {
     deleteText:
       "It goes for good, with every note in it, their history, the trash and the checkpoints. API keys and WebDAV shares keep their other vaults; one that had only this one is revoked.",
   },
+  home: {
+    onlyMaintainers: "Only those who may maintain the vault choose its home note: it opens the vault for every member.",
+  },
 } as const;

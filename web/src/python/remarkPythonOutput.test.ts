@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { describe, expect, it } from "vitest";
+import { codeHash } from "./provenance";
 import { remarkChartComments } from "../note/blocks/chartBlock";
 import { remarkPythonOutput } from "./remarkPythonOutput";
 
@@ -42,6 +43,13 @@ describe("remarkPythonOutput", () => {
   it("finds the block in a quote and a list item", () => {
     expect(html("> ```python\n> 1\n> ```\n>\n> ```output\n> 1\n> ```\n>\n> <!-- end of output -->\n")).toContain("data-python-output");
     expect(html("- ```python\n  1\n  ```\n\n  ```output\n  1\n  ```\n\n  <!-- end of output -->\n")).toContain("data-python-output");
+  });
+
+  it("hands the view a new marker as it is, and the hash of the block's code now (ADR 0105)", () => {
+    const marker = "<!-- end of output, ran 2026-12-07T21:04:11Z, code 3f9a1c2e7b4d5a60, read /W/a.csv@v1 -->";
+    const out = html(`> \`\`\`python\n> x = 1\n> \`\`\`\n>\n> \`\`\`output\n> 1\n> \`\`\`\n>\n> ${marker}\n`);
+    expect(out).toContain(`data-marker="${marker.replace(/>/g, "&gt;").replace(/</g, "&lt;")}"`);
+    expect(out).toContain(`data-code-now="${codeHash("x = 1")}"`);
   });
 });
 

@@ -207,6 +207,12 @@ export default {
     notes: "リンクするノート",
     headings: "リンクする見出し",
     blocks: "リンクするブロック",
+    dates: "リンクする日付",
+  },
+  dateShortcuts: {
+    today: "今日、{{date}}",
+    tomorrow: "明日、{{date}}",
+    yesterday: "昨日、{{date}}",
   },
   markdownToolbar: {
     wikiLink: "Wiki リンク",

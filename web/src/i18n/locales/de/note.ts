@@ -210,6 +210,12 @@ export default {
     notes: "Notizen zum Verlinken",
     headings: "Überschriften zum Verlinken",
     blocks: "Blöcke zum Verlinken",
+    dates: "Daten zum Verlinken",
+  },
+  dateShortcuts: {
+    today: "Heute, {{date}}",
+    tomorrow: "Morgen, {{date}}",
+    yesterday: "Gestern, {{date}}",
   },
   markdownToolbar: {
     wikiLink: "Wiki-Link",

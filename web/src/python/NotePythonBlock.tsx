@@ -11,7 +11,7 @@ import { afterEntryWrite, editorSettled, UNSAVED } from "../calendar/api";
 import { CHANGED_ELSEWHERE } from "../note/PropertyHint";
 import { useNoteQuery } from "../queries/noteQuery";
 import { putFile } from "../upload/putFile";
-import { insertBelow, keepOutput } from "./keepOutput";
+import { insertBelow, keepOutput, type RunAbout } from "./keepOutput";
 import { serialiseTable, type Table } from "../note/blocks/tableModel";
 import PythonBlock from "./PythonBlock";
 import type { OutputItem } from "./PythonOutput";
@@ -24,7 +24,7 @@ export default function NotePythonBlock(props: Omit<ComponentProps<typeof Python
   const save = useSaveNote(path);
 
   /** What to tell the person once the keep has come to its end. */
-  async function keep(items: OutputItem[], ran: Date | undefined): Promise<string> {
+  async function keep(items: OutputItem[], ran: Date | undefined, about: RunAbout): Promise<string> {
     try {
       if (!(await editorSettled(path))) return UNSAVED;
       // The text as it is now; the block's end is in the text shown, so a note that has moved on since is not written on.
@@ -35,6 +35,7 @@ export default function NotePythonBlock(props: Omit<ComponentProps<typeof Python
         block: number,
         end: nq.bodyStart + end,
         ran,
+        about,
         note: latest,
         putFile: (vault, file, bytes, version) => putFile(vault, file, bytes, version),
         save: (content, version) => save.mutateAsync({ content, version }),
