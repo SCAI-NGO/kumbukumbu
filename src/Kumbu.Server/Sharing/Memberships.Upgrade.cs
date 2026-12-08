@@ -62,7 +62,7 @@ public sealed partial class Memberships
         var ecPublic = MemberSlotCrypto.PublicOf(keys.Ec);
         var hybridPublic = keys.PublicKey;
         using var session = await catalog.StartSessionAsync(ct);
-        return await session.WithTransactionAsync(
+        return await session.RunTransactionAsync(
             async (s, token) =>
             {
                 var m = Builders<MembershipDocument>.Filter;
