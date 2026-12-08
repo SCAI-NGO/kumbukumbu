@@ -419,6 +419,13 @@ export default {
     candidates_other: "{{count}} Notizen",
     image: "[Bild]",
     imageAlt: "[Bild: {{alt}}]",
+    citation: {
+      chip: "Zitat @{{key}}",
+      openInZotero: "In Zotero öffnen",
+      copyKey: "Zitierschlüssel kopieren",
+      noNote: "Keine Notiz mit diesem Zitierschlüssel",
+      copied: "@{{key}} kopiert",
+    },
     footnotes: "Fußnoten",
     footnoteBack: "Zurück zur Referenz {{n}}",
     queryChanged: "Die Notiz hat sich geändert, seit du das geöffnet hast; brich ab und öffne „Abfrage bearbeiten“ noch einmal.",

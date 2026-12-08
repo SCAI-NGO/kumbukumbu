@@ -415,6 +415,13 @@ export default {
     candidates_other: "{{count}} 件のノート",
     image: "[画像]",
     imageAlt: "[画像：{{alt}}]",
+    citation: {
+      chip: "引用 @{{key}}",
+      openInZotero: "Zotero で開く",
+      copyKey: "引用キーをコピー",
+      noNote: "この引用キーのノートはありません",
+      copied: "@{{key}} をコピーしました",
+    },
     footnotes: "脚注",
     footnoteBack: "参照 {{n}} に戻る",
     queryChanged: "開いた後にノートが変更されました。キャンセルして、もう一度「クエリを編集」を開いてください。",
