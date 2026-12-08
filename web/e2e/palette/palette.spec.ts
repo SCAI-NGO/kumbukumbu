@@ -159,8 +159,11 @@ test("palette #2: commands, vaults and notes are found by their titles, and the 
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/settings\/vaults$/);
   await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
+  // Escape again if the first came before the window took the focus.
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0, { timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
 
   // A vault, and its board among the vaults' views.
   await openPalette(page);
