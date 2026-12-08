@@ -25,6 +25,7 @@ import { closable, movable, StateWord } from "./EntryItem";
 import LaterMenu, { useMoved, type Moved } from "./LaterMenu";
 import { useDays } from "./preferences";
 import TaskCheckbox from "./TaskCheckbox";
+import WatchedSection from "../watch/WatchedSection";
 
 /**
  * `/me/whats-on`, a tab of the Me window: what is on over every vault the session shows (spec §7.6), as an agenda
@@ -138,6 +139,7 @@ function WhatsOn({ view }: { view: WhatsOnView }) {
           </span>
         }
       />
+      <WatchedSection />
       {view.couldntRead > 0 && unread && (
         <p className="text-sm">
           <Link to={`${calendarUrl(unread)}#couldnt-read`} replace className="inline-flex min-h-12 items-center font-medium text-accent-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-accent">
