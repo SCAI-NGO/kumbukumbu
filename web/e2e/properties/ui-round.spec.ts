@@ -178,6 +178,10 @@ async function onTheLaptop(page: Page, api: Api) {
     // The calendar is in the editor area; back in the notes, the Calendar folder is a folder, and opens and nothing else.
     await page.goBack();
     await expect(sidebar).toBeVisible();
+    // The app's own folders fold under their row (ADR 0145): unfolded first, where this device keeps them folded.
+    const special = sidebar.getByRole("button", { name: /^Special folders/ });
+    if ((await special.getAttribute("aria-expanded")) === "false") await special.click();
+    await expect(special).toHaveAttribute("aria-expanded", "true");
     const folderRow = sidebar.getByRole("button", { name: /^Calendar \d+ items?$/ });
     await expect(folderRow).toHaveAttribute("aria-expanded", "false");
     await folderRow.click();
