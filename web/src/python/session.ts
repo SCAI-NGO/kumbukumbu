@@ -7,6 +7,7 @@ import { createBridge, responseOfFile } from "./bridge";
 import type { Frame } from "./columns";
 import { visible } from "./keepOutput";
 import { type Call, CUT, type FromWorker, type Inspect } from "./protocol";
+import type { Source } from "./provenance";
 
 export const MEMORY = "Python stopped: it ran out of memory.";
 export const MISMATCH = "Python's files don't match this build.";
@@ -34,9 +35,10 @@ type Result = "done" | "stopped" | "failed";
 
 /**
  * What a run hears: the Worker's messages, and the page's own `started` when its turn comes, Python loading first or
- * not (a run waits while another of the note's runs, or loads). The Worker can't send `started`: `fits` drops it.
+ * not (a run waits while another of the note's runs, or loads), and `sources`, what its calls read, right before `done`
+ * (kept output and runs spec §2). The Worker can send neither: `fits` drops them.
  */
-export type RunMessage = FromWorker | { kind: "started"; loading: boolean } | { kind: "package"; name: string };
+export type RunMessage = FromWorker | { kind: "started"; loading: boolean } | { kind: "package"; name: string } | { kind: "sources"; sources: Source[] };
 
 /** The packages loaded only when a block imports them, as the build lists their wheels (scripts/pyodide.mjs). */
 export const LAZY = new Set(__PYODIDE_FILES__.flatMap((f) => (f.package ? [f.package] : [])));
@@ -75,6 +77,8 @@ type Job = {
   cells: number;
   /** Settles once the run's figures so far are drawn and handed on; what comes after them waits for it. */
   pending: Promise<void> | null;
+  /** What the run's calls read, by the bridge's word, each once, first read first. */
+  sources: Map<string, Source>;
 };
 
 export interface PythonSession {
@@ -367,7 +371,11 @@ export function pythonSession(
       if (rest.call === "package") return void hand(w, job, rest.id, rest.args);
       // Answered to the Worker that asked, even after a Stop: a newer Worker counts its ids from the start.
       if (typeof rest.call === "string") {
-        void deps.bridge.answer({ id: rest.id, call: rest.call, args: rest.args }).then((a) => w.postMessage(a, "ok" in a && a.ok instanceof ArrayBuffer ? [a.ok] : []));
+        const read = (s: Source) => {
+          const key = JSON.stringify(s.kind === "this" ? [s.kind, s.ref] : [s.kind, s.path]);
+          if (!job.sources.has(key)) job.sources.set(key, s);
+        };
+        void deps.bridge.answer({ id: rest.id, call: rest.call, args: rest.args }, read).then((a) => w.postMessage(a, "ok" in a && a.ok instanceof ArrayBuffer ? [a.ok] : []));
       }
       return;
     }
@@ -379,6 +387,7 @@ export function pythonSession(
       case "done":
         job.over = true;
         return after(job, () => {
+          if (job.sources.size > 0) job.on({ kind: "sources", sources: [...job.sources.values()] });
           job.on(m);
           finish(job.failed ? "failed" : "done");
         });
@@ -441,7 +450,7 @@ export function pythonSession(
     run(code, frontmatter, on) {
       if (disposed) return Promise.resolve("stopped");
       return new Promise<Result>((end) => {
-        queue.push({ id: crypto.randomUUID(), sent: false, over: false, code, frontmatter, on, end, failed: false, text: 0, cut: false, figures: 0, tables: 0, tableText: 0, cells: 0, pending: null });
+        queue.push({ id: crypto.randomUUID(), sent: false, over: false, code, frontmatter, on, end, failed: false, text: 0, cut: false, figures: 0, tables: 0, tableText: 0, cells: 0, pending: null, sources: new Map() });
         next();
       });
     },

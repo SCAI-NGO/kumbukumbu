@@ -37,6 +37,7 @@ import {
   Pencil,
   Presentation,
   Printer,
+  RefreshCw,
   Search,
   Share2,
   SmilePlus,
@@ -92,6 +93,8 @@ export const commands = {
   "note.blame": { icon: Users, group: "open" },
   // Every python block of the note in Read mode, in order (Python read mode spec §4).
   "note.run-python": { icon: FastForward, group: "open" },
+  // The blocks whose kept output is out of date (kept output and runs spec §3).
+  "note.run-python-stale": { icon: RefreshCw, group: "open" },
   // Opens or closes the note's Python variables panel (Python session tools spec §4).
   "note.python-variables": { icon: Variable, group: "open" },
   "note.present": { icon: Presentation, group: "open", key: { shortcut: "present", in: "note" } },

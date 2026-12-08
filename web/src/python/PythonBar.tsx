@@ -9,7 +9,6 @@ import { useTranslation } from "react-i18next";
 import { sessionQuery } from "../api/publications";
 import { formatLocale } from "../i18n/i18n";
 import { useRunner } from "../queries/fakeRunner";
-import type { FromWorker } from "./protocol";
 import { MEMORY, sessionFor, type PythonSession, type RunMessage } from "./session";
 
 /**
@@ -139,7 +138,7 @@ export function PythonBar({
   notePath: string;
   frontmatter(): unknown;
   onRun(): void;
-  onMessage(m: FromWorker): void;
+  onMessage(m: Exclude<RunMessage, { kind: "started" | "package" }>): void;
   onPhase?(phase: Phase): void;
   /** A sentence of the block (Keep output's answer) for the bar's live region, which is the block's only one. */
   said?: string;

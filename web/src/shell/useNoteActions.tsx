@@ -24,7 +24,7 @@ import { staleNotes } from "../palette/rows";
 import { previewSide, useEditor } from "../state/editor";
 import { printNote } from "../print/printing";
 import { handoffable, openHandoff } from "../handoff/store";
-import { runAll, useRunAll } from "../python/runAll";
+import { runAll, runOutOfDate, useRunAll } from "../python/runAll";
 import { toggleVariables } from "../python/VariablesPanel";
 import { useMarking } from "./ConfirmMark";
 import { copyItems, noteNames } from "./copyItems";
@@ -190,6 +190,7 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
             ]
           : []),
         ...(path && python.blocks > 0 ? [entry("note.run-python", () => void runAll(path), { disabled: python.going })] : []),
+        ...(path && python.stale > 0 ? [entry("note.run-python-stale", () => void runOutOfDate(path), { disabled: python.going })] : []),
         // The note's Python variables under its bar, as the bar's button opens them (Python session tools spec §4).
         ...(path && python.blocks > 0 ? [entry("note.python-variables", () => toggleVariables(path))] : []),
         ...(mayPresent ? [entry("note.present", () => present.current(false), { in: "note" })] : []),

@@ -118,6 +118,8 @@ Records are public. A security decision says what we do and why, never which con
 | [0101](0101-a-published-copy-may-follow-its-notes.md) | A published copy may follow its notes | Accepted |
 | [0102](0102-a-written-note-settles-before-it-is-embedded.md) | A written note settles before it is embedded | Accepted |
 | [0103](0103-a-copy-into-another-vault-stands-on-its-own.md) | A copy or move into another vault stands on its own there | Accepted |
+| [0105](0105-a-kept-output-names-its-code-its-sources-and-what-made-it.md) | A kept output names its code, its sources and what made it | Accepted |
+| [0106](0106-python-output-shows-only-the-output-where-a-note-is-read.md) | ```python output shows only the output where a note is read | Accepted |
 | [0108](0108-lazy-pyodide-packages-load-on-import.md) | scipy loads when a block imports it, from the one Pyodide folder | Accepted |
 | [0109](0109-the-page-inspects-the-idle-python-session.md) | The page inspects the note's Python while it is idle | Accepted |
 | [0110](0110-a-column-header-names-its-unit-in-square-brackets.md) | A column header names its unit in square brackets | Accepted |

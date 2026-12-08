@@ -19,6 +19,7 @@ export default {
     history: "ノートの履歴…",
     blame: "誰が何を書いたか",
     "run-python": "すべての Python ブロックを実行",
+    "run-python-stale": "古くなった Python ブロックを実行",
     "python-variables": "Python の変数",
     present: "プレゼンテーションを開始…",
     print: "印刷または PDF として保存…",

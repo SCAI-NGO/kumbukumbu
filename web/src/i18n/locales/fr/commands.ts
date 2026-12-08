@@ -19,6 +19,7 @@ export default {
     history: "Historique de la note…",
     blame: "Qui a écrit quoi",
     "run-python": "Exécuter tous les blocs Python",
+    "run-python-stale": "Exécuter les blocs Python périmés",
     "python-variables": "Variables Python",
     present: "Lancer la présentation…",
     print: "Imprimer ou enregistrer en PDF…",
