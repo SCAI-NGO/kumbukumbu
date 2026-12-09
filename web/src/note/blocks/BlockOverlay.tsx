@@ -100,7 +100,7 @@ function BlockOverlay({
 
   return (
     <WindowFrame kind={kind === "table" ? "navigated" : "light"} robust asks title={t(`blocks.overlay.titles.${kind}`)} onClose={cancel}>
-      <div onKeyDown={onKeyDown} className="flex h-full min-h-0 flex-col">
+      <div onKeyDown={onKeyDown} className="group/overlay flex h-full min-h-0 flex-col">
         {/* An editor's chunk that didn't load (one an update replaced) says so here, Cancel still there. */}
         <LoadBoundary
           fallback={
@@ -121,7 +121,8 @@ function BlockOverlay({
             {t(`blocks.overlay.changed.${kind}`)}
           </p>
         )}
-        <div className="flex flex-none justify-end gap-3 border-t border-line px-4 py-3">
+        {/* Hidden while an editor's own dialog (From a source…, an import) covers it: one Cancel, the dialog's. */}
+        <div className="flex flex-none justify-end gap-3 border-t border-line px-4 py-3 group-has-[[data-inner-dialog]]/overlay:hidden">
           <button type="button" onClick={cancel} className={secondaryButtonClass}>
             {t("common.cancel")}
           </button>

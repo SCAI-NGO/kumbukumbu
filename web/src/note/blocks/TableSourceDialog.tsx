@@ -153,7 +153,7 @@ export default function TableSourceDialog({
 
   const field = "h-9 w-full rounded-[8px] border border-line bg-bg px-3 text-[max(1rem,16px)] text-text placeholder:text-dim focus:border-accent focus:outline-none";
   return (
-    <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby={titleId} className="absolute inset-0 z-30 flex flex-col bg-surface">
+    <div ref={dialog} role="dialog" aria-modal="true" data-inner-dialog="" aria-labelledby={titleId} className="absolute inset-0 z-30 flex flex-col bg-surface">
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-4 py-3">
         <h3 id={titleId} className="font-bold text-text">
           {t("blocks.sourcePicker.title")}

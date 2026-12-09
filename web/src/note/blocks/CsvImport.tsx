@@ -47,7 +47,7 @@ export default function CsvImport({ vault, folder, onImport, onClose }: { vault?
   };
 
   return (
-    <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby={titleId} onKeyDown={onKeyDown} className="absolute inset-0 z-30 flex flex-col bg-surface">
+    <div ref={dialog} role="dialog" aria-modal="true" data-inner-dialog="" aria-labelledby={titleId} onKeyDown={onKeyDown} className="absolute inset-0 z-30 flex flex-col bg-surface">
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-4 py-3">
         <div className="flex items-center gap-3">
           <h3 id={titleId} className="flex-1 font-bold text-text">
