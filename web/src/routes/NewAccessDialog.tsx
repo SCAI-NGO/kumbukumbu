@@ -172,6 +172,7 @@ export default function NewAccessDialog({
           chosen={chosen}
           onChange={setChosen}
           pinned={vault}
+          agent={kind !== "share"}
           {...(kind !== "share" ? { publish, onPublishChange: setPublish } : {})}
         />
 

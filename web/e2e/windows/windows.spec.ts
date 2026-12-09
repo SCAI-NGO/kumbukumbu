@@ -131,33 +131,27 @@ test("windows #2: moving inside a window replaces its address, so Back closes it
   await expect(page.locator("article").getByRole("heading", { name: "Beacon", level: 1 })).toBeVisible();
 });
 
-test("windows #3: a click beside Recent changes closes it, beside Settings, Me or the console it does nothing @windows", async ({ page, aliceApi, folder }) => {
+test("windows #3: a click beside a window closes it, Settings, Me and the console too (ADR 0143) @windows", async ({ page, aliceApi, folder }) => {
   const path = `/Work/${folder}/Harbour.md`;
   await aliceApi.putNote(path, "# Harbour\n");
   await openNote(page, path);
 
-  for (const [link, title, closes] of [
-    ["Settings", "Settings", false],
-    [/^Me/, "Me", false],
-    ["Console", "Console", false],
+  for (const [link, title] of [
+    ["Settings", "Settings"],
+    [/^Me/, "Me"],
+    ["Console", "Console"],
   ] as const) {
     await (await account(page)).getByRole("link", { name: link }).click();
     await expect(win(page, title)).toBeVisible();
     const box = (await win(page, title).boundingBox())!;
     expect(box.x, `${title} leaves room beside it`).toBeGreaterThan(20);
+    // Fixed in size: Settings and Me are 960 × 720, the console 1100 × 760, capped at the viewport less 32 px a side.
+    const size = title === "Console" ? { width: 1100, height: 736 } : { width: 960, height: 720 };
+    expect({ width: Math.round(box.width), height: Math.round(box.height) }).toEqual(size);
     // On the dimmed notes, left of the window.
     await page.mouse.click(10, 400);
-    if (closes) {
-      await expect(win(page, title), `a click beside ${title} closes it`).toHaveCount(0);
-      await expect(page).toHaveURL(at(path));
-    } else {
-      await expect(win(page, title), `a click beside ${title} keeps it`).toBeVisible();
-      // Fixed in size: Settings and Me are 960 × 720, the console 1100 × 760, capped at the viewport less 32 px a side.
-      const size = title === "Console" ? { width: 1100, height: 736 } : { width: 960, height: 720 };
-      expect({ width: Math.round(box.width), height: Math.round(box.height) }).toEqual(size);
-      await page.keyboard.press("Escape");
-      await expect(win(page, title)).toHaveCount(0);
-    }
+    await expect(win(page, title), `a click beside ${title} closes it`).toHaveCount(0);
+    await expect(page).toHaveURL(at(path));
   }
 
   await (await account(page)).getByRole("link", { name: "Recent changes", exact: true }).click();

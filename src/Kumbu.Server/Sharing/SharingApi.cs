@@ -12,7 +12,7 @@ namespace Kumbu.Server.Sharing;
 /// <summary>An invitation to a vault: the owner's <c>password</c>; <c>label</c>, her name for the person (1 to 64
 /// characters); <c>role</c> <c>read</c>, <c>write</c> or <c>maintain</c>; <c>expiresInDays</c> 1 to 30 (default 7);
 /// with <c>confirm</c> the owner confirms whoever redeems it.</summary>
-public sealed record CreateVaultInvitationRequest(string Password, string Label, string Role, int? ExpiresInDays = null, bool Confirm = false);
+public sealed record CreateVaultInvitationRequest(string Label, string Role, string? Password = null, int? ExpiresInDays = null, bool Confirm = false, string? Code = null);
 
 /// <summary><c>link</c> holds the secret in its fragment and is shown this once; the server keeps neither.</summary>
 public sealed record CreatedVaultInvitationView(string Id, string Link, string Role, bool Confirm, DateTime ExpiresAt);
@@ -45,7 +45,7 @@ public sealed record MembershipView(
 
 /// <summary>A member's new role: <c>read</c>, <c>write</c> or <c>maintain</c>; raising it to <c>maintain</c> needs the
 /// owner's <c>password</c>.</summary>
-public sealed record ChangeRoleRequest(string Role, string? Password = null);
+public sealed record ChangeRoleRequest(string Role, string? Password = null, string? Code = null);
 
 /// <summary><c>provider</c>: the embedding provider the member OKs, as the vault's <c>embeddings</c> named it.</summary>
 public sealed record ProviderSeenRequest(string Provider);
@@ -96,9 +96,10 @@ public static class SharingApi
         if (days < 1 || days > Memberships.MaxInviteExpiry.TotalDays) throw ApiErrors.BadRequest($"An invitation is valid for 1 to {Memberships.MaxInviteExpiry.TotalDays} days.");
         // The same budget as the other password checks behind a session.
         if (limits.PasswordCheck(caller.User!.Username) is { } retryAfter) throw ApiErrors.TooManyPasswordChecks(retryAfter);
-        if (string.IsNullOrEmpty(body.Password) || !await users.CheckPasswordAsync(caller.User!.Id, caller.UserKey!, body.Password, ct))
+        var proof = new StepUp(body.Password, body.Code);
+        if (proof.IsEmpty || !await users.CheckStepUpAsync(caller.User!.Id, caller.UserKey!, proof, ct))
         {
-            throw new WrongPasswordException("The password is wrong.");
+            throw new WrongPasswordException(proof.Wrong());
         }
 
         await AccountApi.PasswordGivenAsync(http, sessions, ct);
@@ -201,11 +202,12 @@ public static class SharingApi
     {
         var role = MemberRoles.Parse(body.Role) ?? throw ApiErrors.BadRequest($"A role is 'read', 'write' or 'maintain', not '{body.Role}'.");
         var passwordGiven = false;
-        if (role == MemberRole.Maintain && !string.IsNullOrEmpty(body.Password))
+        var proof = new StepUp(body.Password, body.Code);
+        if (role == MemberRole.Maintain && !proof.IsEmpty)
         {
             // The same budget as the other password checks behind a session.
             if (limits.PasswordCheck(caller.User!.Username) is { } retryAfter) throw ApiErrors.TooManyPasswordChecks(retryAfter);
-            if (!await users.CheckPasswordAsync(caller.User!.Id, caller.UserKey!, body.Password, ct)) throw new WrongPasswordException("The password is wrong.");
+            if (!await users.CheckStepUpAsync(caller.User!.Id, caller.UserKey!, proof, ct)) throw new WrongPasswordException(proof.Wrong());
             await AccountApi.PasswordGivenAsync(http, sessions, ct);
             passwordGiven = true;
         }

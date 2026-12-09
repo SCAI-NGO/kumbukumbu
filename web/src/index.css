@@ -611,6 +611,20 @@ html {
 .k-sheet {
   animation: k-in-up 0.2s ease-out;
 }
+/* A dialog with something typed into it, clicked beside (ADR 0143): a short shake, it stays open. */
+[data-nudge] {
+  animation: k-nudge 0.3s ease-in-out;
+}
+@keyframes k-nudge {
+  20%,
+  60% {
+    translate: -6px 0;
+  }
+  40%,
+  80% {
+    translate: 6px 0;
+  }
+}
 @keyframes k-in-left {
   from {
     transform: translateX(-28px);
@@ -680,6 +694,11 @@ html {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* No shake: an outline for as long as the attribute stays. */
+  [data-nudge] {
+    animation: none;
+    outline: 2px solid var(--accent);
+  }
   /* A colour, not a movement: lit for as long as the class stays, without the fade. */
   .k-bell {
     animation: none;

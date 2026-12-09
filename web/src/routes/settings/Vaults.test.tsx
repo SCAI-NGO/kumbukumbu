@@ -299,6 +299,46 @@ describe("the vault page (UX package spec §11.4)", () => {
     expect(within(agents).getByRole("link", { name: "Give an agent access…" })).toHaveAttribute("href", "/settings/access/apps");
   });
 
+  it("Agents: the owner marks her vault Not for AI for everyone who shares it (ADR 0144)", async () => {
+    const bodies: unknown[] = [];
+    api({
+      "PUT /api/vaults/Work/not-for-ai": async (r) => {
+        bodies.push(await r.json());
+        return json(200, { ...listed[0], notForAi: true });
+      },
+    });
+    renderApp("/settings/vaults/Work/agents");
+    const mark = await screen.findByRole("switch", { name: "Not for AI" });
+    expect(mark).not.toBeChecked();
+    expect(mark).toHaveAccessibleDescription(/Asks agents to leave Work alone/);
+    await userEvent.click(mark);
+    await waitFor(() => expect(bodies).toEqual([{ notForAi: true }]));
+  });
+
+  it("Agents: the owner's mark on a vault shared with her is shown, not hers to clear", async () => {
+    api({ "GET /api/vaults": () => json(200, [listed[0], listed[1], { ...listed[2], notForAi: true }]) });
+    renderApp("/settings/vaults/Garden/agents");
+    const mark = await screen.findByRole("switch", { name: "Not for AI" });
+    expect(mark).toBeChecked();
+    expect(mark).toBeDisabled();
+    expect(mark).toHaveAccessibleDescription("Alice (alice) marked Garden Not for AI, for everyone who shares it.");
+  });
+
+  it("Agents: a member marks a vault shared with her Not for AI for herself alone", async () => {
+    const bodies: unknown[] = [];
+    api({
+      "PUT /api/vaults/Garden/not-for-ai": async (r) => {
+        bodies.push(await r.json());
+        return json(200, { ...listed[2], notForAiMine: true });
+      },
+    });
+    renderApp("/settings/vaults/Garden/agents");
+    const mark = await screen.findByRole("switch", { name: "Not for AI, for me" });
+    expect(mark).toHaveAccessibleDescription(/Only you see this mark/);
+    await userEvent.click(mark);
+    await waitFor(() => expect(bodies).toEqual([{ notForAi: true }]));
+  });
+
   it("Properties: the vault's own, without a vault to choose", async () => {
     api();
     renderApp("/settings/vaults/Work/properties");

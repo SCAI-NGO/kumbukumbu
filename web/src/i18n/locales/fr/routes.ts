@@ -87,6 +87,7 @@ export default {
     mixed:
       "D’autres personnes peuvent écrire dans <em>{{vault}}</em>. Un agent qui lit leur texte et atteint aussi vos coffres privés pourrait être amené à en copier le contenu. Envisagez une clé distincte pour les coffres partagés.",
     maintainSentence: "Peut changer la structure du coffre : les colonnes du tableau, les points de sauvegarde.",
+    notForAi: "Le coffre {{vault}} est marqué « Pas pour l’IA ». Cet accès permet tout de même à un agent de le lire.",
   },
   expiry: { label: "Expire après", days30: "30 jours", days90: "90 jours", year: "1 an", never: "Jamais" },
   matrix: {
@@ -101,6 +102,7 @@ export default {
     hint: "Écriture suffit à la plupart des agents. Gestion change aussi la structure du coffre : les colonnes du tableau, les points de sauvegarde.",
   },
   accessList: {
+    notForAi: "Coffre marqué « Pas pour l’IA »",
     mixed: "Coffres partagés et privés mélangés",
     sort: "Trier les {{things}}",
     newest: "Les plus récents d’abord",

@@ -3,9 +3,9 @@ import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { errorText } from "../api/error-text";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
-import { PasswordField } from "../components/PasswordField";
 import { useDialog } from "../hooks/useDialog";
 import { useSetPin } from "./api";
+import { StepUpField, useStepUp } from "../twoFactor/stepUp";
 
 const pinPattern = /^[0-9]{4,6}$/;
 
@@ -45,18 +45,18 @@ function PinField({ label, value, onChange, hint, invalid }: { label: string; va
 
 /**
  * Sets the PIN, or changes it: the same dialog and the same answer for everyone, whether a PIN was set before or not
- * (spec §3.1), and always with the current password.
+ * (spec §3.1), and always with the current password or a code (ADR 0136).
  */
 export default function SetPinDialog({ onDone, onClose }: { onDone(): void; onClose(): void }) {
   const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLFormElement>(onClose);
-  const [password, setPassword] = useState("");
+  const stepUp = useStepUp();
   const [pin, setPin] = useState("");
   const [again, setAgain] = useState("");
   const [mismatch, setMismatch] = useState(false);
-  const setPinMutation = useSetPin(password, pin);
-  const complete = !!password && pinPattern.test(pin) && again.length > 0;
+  const setPinMutation = useSetPin(stepUp.body, pin);
+  const complete = stepUp.filled && pinPattern.test(pin) && again.length > 0;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -64,7 +64,7 @@ export default function SetPinDialog({ onDone, onClose }: { onDone(): void; onCl
     if (pin !== again) return setMismatch(true);
     setPinMutation.mutate(undefined, {
       onSuccess: () => {
-        setPassword("");
+        stepUp.setValue("");
         setPin("");
         setAgain("");
         onDone();
@@ -85,14 +85,15 @@ export default function SetPinDialog({ onDone, onClose }: { onDone(): void; onCl
         <h2 id={`${id}-title`} className="text-lg font-bold text-text">
           {t("discreet.setPin.title")}
         </h2>
-        <PasswordField
-          label={t("discreet.setPin.currentPassword")}
-          value={password}
-          onChange={(v) => {
-            setPassword(v);
-            setPinMutation.reset();
+        <StepUpField
+          stepUp={{
+            ...stepUp,
+            setValue: (v) => {
+              stepUp.setValue(v);
+              setPinMutation.reset();
+            },
           }}
-          autoComplete="current-password"
+          passwordLabel={t("discreet.setPin.currentPassword")}
         />
         <PinField
           label={t("discreet.setPin.newPin")}

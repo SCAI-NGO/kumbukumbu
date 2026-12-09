@@ -87,6 +87,7 @@ export default {
     mixed:
       "Altri possono scrivere in <em>{{vault}}</em>. Un agente che legge i loro testi e raggiunge anche i tuoi vault privati potrebbe essere convinto a copiare da questi. Valuta una chiave separata per i vault condivisi.",
     maintainSentence: "Può cambiare la struttura del vault: le colonne della bacheca, i punti di ripristino.",
+    notForAi: "Il vault {{vault}} è contrassegnato «Non per l’IA». Con questo accesso un agente può leggerlo comunque.",
   },
   expiry: { label: "Scade dopo", days30: "30 giorni", days90: "90 giorni", year: "1 anno", never: "Mai" },
   matrix: {
@@ -101,6 +102,7 @@ export default {
     hint: "Per la maggior parte degli agenti basta la scrittura. La gestione cambia anche la struttura del vault: le colonne della bacheca, i punti di ripristino.",
   },
   accessList: {
+    notForAi: "Vault contrassegnato «Non per l’IA»",
     mixed: "Vault condivisi e privati insieme",
     sort: "Ordina {{things}}",
     newest: "Prima i più recenti",

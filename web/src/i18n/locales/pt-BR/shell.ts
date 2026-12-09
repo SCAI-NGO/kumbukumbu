@@ -412,6 +412,7 @@ export default {
     keys: "Cada dispositivo recebe sua própria chave, chamada “{{vault}} – Obsidian {{device}}”. Você pode revogá-la em Chaves de API. Criptografar este cofre de novo desconecta os dispositivos Obsidian dele; conecte-os outra vez depois.",
   },
   embeddings: {
+    notForAi: "O cofre {{vault}} está marcado como “Não para IA”: {{provider}} lê as notas dele para encontrá-las pelo significado.",
     builtIn: "Integrado",
     sharedWith_one: "{{vault}} é compartilhado com {{n}} pessoa.",
     sharedWith_many: "{{vault}} é compartilhado com {{n}} pessoas.",
