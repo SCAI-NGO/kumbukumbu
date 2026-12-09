@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { describe, expect, it } from "vitest";
-import { addDays, dayHeading, dayLabel, formatWeekTitle, monthName, shortWeekTitle, weekend, weekId, weekOf } from "./dates";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { i18n, loadLanguage } from "../i18n/i18n";
+import { addDays, dayAndMonth, dayHeading, dayLabel, formatWeekTitle, monthName, monthTitle, shortWeekTitle, weekend, weekId, weekOf } from "./dates";
 
 describe("calendar dates", () => {
   it("titles a week within one month", () => {
@@ -50,5 +51,46 @@ describe("calendar dates", () => {
     expect(weekOf("2025-12-29")).toEqual({ year: 2026, week: 1 });
     expect(weekOf("2027-01-03")).toEqual({ year: 2026, week: 53 });
     expect(weekId(weekOf("2026-01-05"))).toBe("2026-W02");
+  });
+
+  describe("in another language", () => {
+    beforeAll(() => Promise.all((["uk", "de", "bg", "ja"] as const).map(loadLanguage)));
+    afterEach(() => i18n.changeLanguage("en"));
+
+    it("puts a month beside a day in the case the language wants there, and leaves a month alone as it is", async () => {
+      await i18n.changeLanguage("uk");
+      expect(formatWeekTitle({ week: 50, monday: "2026-12-07" })).toBe("Тиждень 50 · 7–13 грудня 2026");
+      expect(dayHeading("2026-12-07")).toMatch(/^понеділок, 7 грудня$/);
+      expect(dayAndMonth("2026-12-16", true)).toContain("16 грудня");
+      expect(monthTitle("2026-12-01")).toContain("грудень 2026");
+      expect(monthName("2026-12")).toBe("грудень");
+    });
+
+    it("changes nothing where the month reads the same beside a day", async () => {
+      await i18n.changeLanguage("de");
+      const german = [formatWeekTitle({ week: 50, monday: "2026-12-07" }), dayHeading("2026-12-07"), dayAndMonth("2026-12-16", true), monthTitle("2026-12-01")];
+      await i18n.changeLanguage("bg");
+      const bulgarian = [formatWeekTitle({ week: 50, monday: "2026-12-07" }), dayHeading("2026-12-07")];
+      await i18n.changeLanguage("ja");
+      const japanese = [formatWeekTitle({ week: 50, monday: "2026-12-07" }), dayHeading("2026-12-07")];
+      expect({ german, bulgarian, japanese }).toMatchInlineSnapshot(`
+        {
+          "bulgarian": [
+            "Седмица 50 · 7–13 декември 2026 г.",
+            "понеделник, 7 декември",
+          ],
+          "german": [
+            "KW 50 · 7.–13. Dezember 2026",
+            "Montag, 7. Dezember",
+            "16. Dezember",
+            "Dezember 2026",
+          ],
+          "japanese": [
+            "第50週 · 2026年12月7日～13日",
+            "12月7日 月曜日",
+          ],
+        }
+      `);
+    });
   });
 });

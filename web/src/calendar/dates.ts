@@ -17,14 +17,25 @@ const dayOf = (date: Date) =>
 
 // The names of months and weekdays in the interface's language, from Intl; the words around them from the language's keys.
 const formats = new Map<string, Intl.DateTimeFormat>();
-function nameOf(date: Date, options: Intl.DateTimeFormatOptions): string {
+function formatOf(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
   const key = `${formatLocale()} ${JSON.stringify(options)}`;
   let format = formats.get(key);
   if (!format) formats.set(key, (format = new Intl.DateTimeFormat(formatLocale(), { ...options, timeZone: "UTC" })));
-  return format.format(date);
+  return format;
 }
+const nameOf = (date: Date, options: Intl.DateTimeFormatOptions) => formatOf(options).format(date);
 
 const monthWord = (month: number, width: "long" | "short" = "long") => nameOf(new Date(Date.UTC(2000, month - 1, 1)), { month: width });
+
+/**
+ * A month as it reads beside a day, which some languages put in another case: Ukrainian "7 грудня", where the month
+ * alone is "грудень". Taken from a date with its day; where that part is no word (Japanese "12" of "12月7日"), the
+ * month alone. Short names stay as they are: they read the same beside a day in the app's languages.
+ */
+function monthBesideDay(month: number): string {
+  const part = formatOf({ day: "numeric", month: "long" }).formatToParts(new Date(Date.UTC(2000, month - 1, 1))).find((p) => p.type === "month")!.value;
+  return /\p{L}/u.test(part) ? part : monthWord(month);
+}
 const weekdayWord = (day: string, width: "long" | "short" = "long") => nameOf(utc(partsOf(day)), { weekday: width });
 
 /** A weekday's name, 1 for Monday to 7 for Sunday (ISO): "Monday", "Mon". */
@@ -65,10 +76,10 @@ export function formatWeekTitle(week: { week: number; monday: string }): string 
   const last = partsOf(addDays(week.monday, 6));
   const range =
     first.year !== last.year
-      ? i18n.t("calendar.dates.rangeAcrossYears", { firstDay: first.day, firstMonth: monthWord(first.month), firstYear: first.year, lastDay: last.day, lastMonth: monthWord(last.month), lastYear: last.year })
+      ? i18n.t("calendar.dates.rangeAcrossYears", { firstDay: first.day, firstMonth: monthBesideDay(first.month), firstYear: first.year, lastDay: last.day, lastMonth: monthBesideDay(last.month), lastYear: last.year })
       : first.month !== last.month
-        ? i18n.t("calendar.dates.rangeAcrossMonths", { firstDay: first.day, firstMonth: monthWord(first.month), lastDay: last.day, lastMonth: monthWord(last.month), year: last.year })
-        : i18n.t("calendar.dates.range", { first: first.day, last: last.day, month: monthWord(last.month), year: last.year });
+        ? i18n.t("calendar.dates.rangeAcrossMonths", { firstDay: first.day, firstMonth: monthBesideDay(first.month), lastDay: last.day, lastMonth: monthBesideDay(last.month), year: last.year })
+        : i18n.t("calendar.dates.range", { first: first.day, last: last.day, month: monthBesideDay(last.month), year: last.year });
   return i18n.t("calendar.dates.weekTitle", { week: week.week, range });
 }
 
@@ -98,7 +109,7 @@ export const monthName = (month: string) => monthWord(Number(month.slice(5, 7)))
 /** "Thursday, 12 November". */
 export function dayHeading(day: string): string {
   const { month, day: date } = partsOf(day);
-  return i18n.t("calendar.dates.dayHeading", { weekday: weekdayWord(day), day: date, month: monthWord(month) });
+  return i18n.t("calendar.dates.dayHeading", { weekday: weekdayWord(day), day: date, month: monthBesideDay(month) });
 }
 
 /** "Thu"; the weekday as the short day has it. */
@@ -124,5 +135,5 @@ export function dayLabel(day: string, entries: readonly { state: string }[]): st
 /** "16 Dec"; with `long`, "16 December". */
 export function dayAndMonth(day: string, long = false): string {
   const { month, day: date } = partsOf(day);
-  return i18n.t("calendar.dates.dayAndMonth", { day: date, month: monthWord(month, long ? "long" : "short") });
+  return i18n.t("calendar.dates.dayAndMonth", { day: date, month: long ? monthBesideDay(month) : monthWord(month, "short") });
 }
