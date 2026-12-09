@@ -97,6 +97,7 @@ export default {
     vault: "보관함",
     noVault: "아직 보관함이 없어요",
     otherPane: "다른 창에서 열기",
+    specialFolders: "특수 폴더",
     emptyWrite: "아직 노트가 없어요. 위의 + 새 노트로 첫 노트를 만들어 보세요.",
     empty: "아직 노트가 없어요.",
     damaged_one: "노트 {{n}}개를 열 수 없어서 표시하지 않았어요.",

@@ -100,6 +100,7 @@ export default {
     vault: "Bóveda",
     noVault: "Aún no hay ninguna bóveda",
     otherPane: "Abrir en el otro panel",
+    specialFolders: "Carpetas especiales",
     emptyWrite: "Aún no hay notas. Crea la primera con + Nueva nota, arriba.",
     empty: "Aún no hay notas.",
     damaged_one: "{{n}} nota no se abre, así que no se muestra.",

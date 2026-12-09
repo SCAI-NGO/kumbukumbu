@@ -101,7 +101,7 @@ afterEach(() => {
 describe("finding in the tree", () => {
   it("shows only what matches, and the folders on the way, opened", async () => {
     await openDrawer();
-    expect(shown()).toEqual(["Prompts", "Garden", "Pump", "inbox", "later"]);
+    expect(shown()).toEqual(["Special folders", "Garden", "Pump", "inbox", "later"]);
     await find("pump cert");
     expect(shown()).toEqual(["Pump", "Certificate"]);
     expect(within(drawer()).getByRole("button", { name: /^Pump/ })).toHaveAttribute("aria-expanded", "true");
@@ -114,7 +114,7 @@ describe("finding in the tree", () => {
     await userEvent.keyboard("{Escape}");
     // The search closes, the drawer stays.
     expect(within(drawer()).queryByRole("searchbox", { name: "Find by name" })).not.toBeInTheDocument();
-    expect(shown()).toEqual(["Prompts", "Garden", "Pump", "inbox", "later"]);
+    expect(shown()).toEqual(["Special folders", "Garden", "Pump", "inbox", "later"]);
     expect(within(drawer()).getByRole("button", { name: "Find in this vault" })).toHaveFocus();
     // Opened again, it starts empty.
     expect(await find("")).toHaveValue("");
@@ -124,7 +124,7 @@ describe("finding in the tree", () => {
     await openDrawer();
     await find("garden");
     await userEvent.click(within(drawer()).getByRole("button", { name: "Close the search" }));
-    expect(shown()).toEqual(["Prompts", "Garden", "Pump", "inbox", "later"]);
+    expect(shown()).toEqual(["Special folders", "Garden", "Pump", "inbox", "later"]);
   });
 
   it("Nothing called that here.", async () => {
@@ -414,8 +414,8 @@ describe("the toolbar where the row is narrow", () => {
     await userEvent.click(screen.getByRole("menuitem", { name: /^Sort…/ }));
     expect(screen.getByRole("menuitemradio", { name: "Name, A to Z" })).toHaveAttribute("aria-checked", "true");
     await userEvent.click(screen.getByRole("menuitemradio", { name: "Modified, newest first" }));
-    // The board's folder, one the app uses, stays first in any order.
-    expect(shown()).toEqual(["Board", "Prompts", "Garden", "Pump", "later", "inbox"]);
+    // The board's folder and Prompts, ones the app uses, stay first in any order, folded under their row.
+    expect(shown()).toEqual(["Special folders", "Garden", "Pump", "later", "inbox"]);
     await userEvent.click(within(toolbar()).getByRole("button", { name: "Actions for Notes" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Find in this vault…" }));
     expect(within(drawer()).getByRole("searchbox", { name: "Find by name" })).toHaveFocus();
@@ -493,11 +493,11 @@ describe("the tree's order", () => {
     await userEvent.keyboard("{Escape}");
     await choose("Modified, newest first");
     expect(sort()).toHaveAccessibleName("Sort: Modified, newest first");
-    expect(shown()).toEqual(["Prompts", "Garden", "Pump", "later", "inbox"]);
+    expect(shown()).toEqual(["Special folders", "Garden", "Pump", "later", "inbox"]);
     await userEvent.click(within(drawer()).getByRole("button", { name: /^Pump/ }));
-    expect(shown()).toEqual(["Prompts", "Garden", "Pump", "Certificate", "manual.pdf", "later", "inbox"]);
+    expect(shown()).toEqual(["Special folders", "Garden", "Pump", "Certificate", "manual.pdf", "later", "inbox"]);
     await choose("Name, Z to A");
-    expect(shown()).toEqual(["Prompts", "Pump", "manual.pdf", "Certificate", "Garden", "later", "inbox"]);
+    expect(shown()).toEqual(["Special folders", "Pump", "manual.pdf", "Certificate", "Garden", "later", "inbox"]);
   });
 
   it("the choice is remembered on the device, for this vault", async () => {
@@ -507,7 +507,7 @@ describe("the tree's order", () => {
     await userEvent.click(screen.getByRole("button", { name: "Close file tree" }));
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
     await waitFor(() => expect(sort()).toHaveAccessibleName("Sort: Modified, newest first"));
-    expect(shown()).toEqual(["Prompts", "Garden", "Pump", "later", "inbox"]);
+    expect(shown()).toEqual(["Special folders", "Garden", "Pump", "later", "inbox"]);
   });
 
   it("the order holds for what a search finds", async () => {
@@ -540,9 +540,9 @@ describe("the tree's structure tools", () => {
     act(() => useEditor.getState().toggleFolder("/Notes/Garden"));
     expect(shown()).toContain("beds");
     await userEvent.click(within(toolbar()).getByRole("button", { name: "Collapse all" }));
-    expect(shown()).toEqual(["Prompts", "Garden", "Pump", "inbox", "later"]);
+    expect(shown()).toEqual(["Special folders", "Garden", "Pump", "inbox", "later"]);
     await userEvent.click(within(toolbar()).getByRole("button", { name: "Show current note" }));
-    expect(shown()).toEqual(["Prompts", "Garden", "Pump", "Certificate", "manual.pdf", "inbox", "later"]);
+    expect(shown()).toEqual(["Special folders", "Garden", "Pump", "Certificate", "manual.pdf", "inbox", "later"]);
     await waitFor(() => expect(within(drawer()).getByRole("button", { name: /^Certificate/ })).toHaveFocus());
     expect(within(drawer()).getByRole("button", { name: /^Certificate/ })).toHaveAttribute("aria-current", "page");
   });

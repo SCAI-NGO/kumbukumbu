@@ -97,6 +97,7 @@ export default {
     vault: "Ghala",
     noVault: "Bado hakuna ghala",
     otherPane: "Fungua katika kidirisha kingine",
+    specialFolders: "Folda maalum",
     emptyWrite: "Bado hakuna madokezo. Unda la kwanza kwa + Dokezo jipya hapo juu.",
     empty: "Bado hakuna madokezo.",
     damaged_one: "Dokezo {{n}} halifunguki, kwa hiyo halionyeshwi.",

@@ -240,10 +240,10 @@ describe("the shell", () => {
     signedInApi();
     renderApp("/notes/Work/inbox.md");
     await openDrawer();
-    await waitFor(() => expect(rows()).toEqual(["Prompts0 items", "projects3 items", "zeta1 item", "inbox", "readme"]));
+    await waitFor(() => expect(rows()).toEqual(["Special folders(1)", "projects3 items", "zeta1 item", "inbox", "readme"]));
 
     await userEvent.click(within(drawer()).getByRole("button", { name: /^projects/ }));
-    expect(rows()).toEqual(["Prompts0 items", "projects3 items", "deep1 item", "roadmap", "Untitled", "zeta1 item", "inbox", "readme"]);
+    expect(rows()).toEqual(["Special folders(1)", "projects3 items", "deep1 item", "roadmap", "Untitled", "zeta1 item", "inbox", "readme"]);
   });
 
   it("expands the folder chain of the open note and marks it", async () => {
@@ -477,7 +477,7 @@ describe("the shell", () => {
     const popout = screen.getByRole("dialog", { name: "Vaults" });
     expect(within(popout).getByRole("button", { name: "Work" })).toHaveAttribute("aria-current", "true");
     await userEvent.click(within(popout).getByRole("button", { name: "Home" }));
-    await waitFor(() => expect(within(drawer()).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Prompts0 items", "garden"]));
+    await waitFor(() => expect(within(drawer()).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Special folders(1)", "garden"]));
     expect(within(drawer()).getByRole("button", { name: "Switch vault: Home" })).toHaveFocus();
   });
 
@@ -609,7 +609,7 @@ describe("the shell", () => {
     renderApp("/");
     await openFromOverview("Work");
     expect(useEditor.getState().activeVault).toBe("Work");
-    await waitFor(() => expect(rows()).toEqual(["Prompts0 items", "projects3 items", "zeta1 item", "inbox", "readme"]));
+    await waitFor(() => expect(rows()).toEqual(["Special folders(1)", "projects3 items", "zeta1 item", "inbox", "readme"]));
   });
 
   it("shows a vault being re-encrypted as such, and its tree as busy for a moment", async () => {

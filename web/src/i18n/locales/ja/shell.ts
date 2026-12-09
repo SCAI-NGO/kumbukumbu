@@ -97,6 +97,7 @@ export default {
     vault: "保管庫",
     noVault: "保管庫がまだありません",
     otherPane: "もう一方のペインで開く",
+    specialFolders: "特別なフォルダー",
     emptyWrite: "ノートはまだありません。上の「+ 新規ノート」で最初のノートを作成してください。",
     empty: "ノートはまだありません。",
     damaged_one: "{{n}}件のノートを開けないため、表示していません。",

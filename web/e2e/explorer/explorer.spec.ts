@@ -157,11 +157,11 @@ test("flags #13: Last changed puts the latest folder first, folders above files,
 
   try {
     // The test folder holds the latest change anywhere in Work, so it is first among Work's folders on Last changed.
-    // Calendar and Board, the vault's own folders, stay on top whatever the order.
+    // Calendar and Board, the vault's own folders, stay on top whatever the order, under their Special folders row.
     await sort(page, tree, "name", "changed");
     await sort(page, tree, "changed");
     const firstFolder = async (panel: Locator) =>
-      (await panel.locator("[data-tree-row][aria-expanded]").allTextContents()).map((t) => t.trim()).find((t) => !/^(Calendar|Board)\s*\d+\s+items?$/.test(t)) ?? "";
+      (await panel.locator("[data-tree-row][aria-expanded]").allTextContents()).map((t) => t.trim()).find((t) => !/^(Calendar|Board|Templates)\s*\d+\s+items?$|^Special folders/.test(t)) ?? "";
     await expect.poll(() => firstFolder(tree)).toMatch(new RegExp(`^${folder}`));
 
     // Inside it: Diary (written last) before Pump, both folders above the file Index.

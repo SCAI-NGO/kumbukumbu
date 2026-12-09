@@ -94,6 +94,7 @@ export default {
     vault: "Vault",
     noVault: "No vault yet",
     otherPane: "Open in the other pane",
+    specialFolders: "Special folders",
     emptyWrite: "No notes yet. Make the first with + New note above.",
     empty: "No notes yet.",
     damaged_one: "{{n}} note doesn't open, so it isn't shown.",

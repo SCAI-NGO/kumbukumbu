@@ -100,6 +100,7 @@ export default {
     vault: "Vault",
     noVault: "Ancora nessun vault",
     otherPane: "Apri nell’altro riquadro",
+    specialFolders: "Cartelle speciali",
     emptyWrite: "Ancora nessuna nota. Crea la prima con + Nuova nota qui sopra.",
     empty: "Ancora nessuna nota.",
     damaged_one: "{{n}} nota non si apre, quindi non viene mostrata.",

@@ -157,6 +157,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0142](0142-word-export-reads-the-printed-note-in-the-browser.md) | Word export reads the printed note in the browser | Accepted |
 | [0143](0143-a-click-beside-a-dialog-closes-it.md) | A click beside a dialog closes it, unless something typed would be lost | Accepted |
 | [0144](0144-a-vault-can-be-marked-not-for-ai.md) | A vault can be marked Not for AI, as advice that warns | Accepted |
+| [0145](0145-the-apps-own-folders-fold-under-one-row.md) | The app's own folders fold under one row at the top of the tree | Accepted |
 | [0146](0146-the-phones-write-bar-opens-its-tools-in-groups.md) | The phone's Write mode bar opens its tools in groups | Accepted |
 | [0147](0147-read-only-is-a-sealed-flag-enforced-in-the-store.md) | Read-only is a sealed mark, enforced once in the store | Accepted |
 | [0148](0148-not-for-ai-on-files-hides-them-from-agents-in-the-store.md) | Not for AI on a file hides it from agents, in the store | Accepted |

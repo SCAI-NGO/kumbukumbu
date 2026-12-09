@@ -97,6 +97,7 @@ export default {
     vault: "筆記庫",
     noVault: "還沒有筆記庫",
     otherPane: "在另一個窗格開啟",
+    specialFolders: "特殊資料夾",
     emptyWrite: "還沒有筆記。用上方的「+ 新增筆記」寫下第一則吧。",
     empty: "還沒有筆記。",
     damaged_one: "有 {{n}} 則筆記無法開啟，因此沒有顯示。",
