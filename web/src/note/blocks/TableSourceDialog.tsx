@@ -166,7 +166,7 @@ export default function TableSourceDialog({
             </button>
           </p>
         )}
-        <section aria-labelledby={`${titleId}-list`} className="flex min-h-0 flex-col gap-2">
+        <section aria-labelledby={`${titleId}-list`} className="flex flex-none flex-col gap-2">
           <h4 id={`${titleId}-list`} className="text-sm font-semibold text-text">
             {t("blocks.sourcePicker.sources", { vault })}
           </h4>
@@ -207,7 +207,7 @@ export default function TableSourceDialog({
             </>
           )}
         </section>
-        <form onSubmit={(e) => void create(e)} aria-labelledby={`${titleId}-new`} className="flex flex-col gap-2 border-t border-line pt-3">
+        <form onSubmit={(e) => void create(e)} aria-labelledby={`${titleId}-new`} className="flex flex-none flex-col gap-2 border-t border-line pt-3">
           <h4 id={`${titleId}-new`} className="text-sm font-semibold text-text">
             {t("blocks.sourcePicker.newTitle")}
           </h4>
