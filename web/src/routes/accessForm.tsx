@@ -4,9 +4,9 @@ import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
-import { ownerLabel, type VaultView } from "../api/notes";
+import { isNotForAi, ownerLabel, type VaultView } from "../api/notes";
 import { FormError, labelClass } from "../components/form";
-import { CappedRight, isCapped, MixedWarning, mixedVault } from "./rights";
+import { CappedRight, isCapped, MixedWarning, mixedVault, NotForAiWarning } from "./rights";
 
 /** A right on a vault, Read · Write · Maintain (UX package spec §0.10); "none" leaves the vault out. */
 export type Right = "none" | "read" | "write" | "maintain";
@@ -45,7 +45,8 @@ const columns = "grid grid-cols-[minmax(0,1fr)_repeat(4,3.25rem)] items-center";
  * with her names its owner, any level may be chosen for it, and one above her own is shown as what it acts as; one
  * choice that covers a vault others write into and a private one is warned about. May publish is offered beside a right
  * on a vault of her own while the server publishes (never on the vault Skills), and goes with the right when "None" is
- * chosen; without `onPublishChange` (a WebDAV share, which never publishes) it isn't offered at all.
+ * chosen; without `onPublishChange` (a WebDAV share, which never publishes) it isn't offered at all. For an `agent` (an
+ * app or a key, not a drive), a vault marked Not for AI with a right warns on its row (ADR 0144).
  */
 export function VaultMatrix({
   vaults,
@@ -54,6 +55,7 @@ export function VaultMatrix({
   publish = [],
   onPublishChange,
   pinned,
+  agent = true,
   children,
 }: {
   vaults: UseQueryResult<VaultView[]>;
@@ -62,6 +64,7 @@ export function VaultMatrix({
   publish?: string[];
   onPublishChange?(publish: string[]): void;
   pinned?: string;
+  agent?: boolean;
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -142,6 +145,7 @@ export function VaultMatrix({
                 )}
               </>
             )}
+            {agent && right !== "none" && isNotForAi(vault) && <NotForAiWarning vaults={[vault.name]} />}
             {right !== "none" && isCapped(right, vault) && (
               <p className="text-sm text-muted">
                 <CappedRight right={right} vault={vault} />

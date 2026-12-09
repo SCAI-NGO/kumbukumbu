@@ -27,6 +27,7 @@ import { Confirm } from "./DeviceCopies";
 import { mayHaveGoneThrough, useReencrypt } from "./reencrypt";
 import { Row, rowButtonClass, RowDialog } from "./Row";
 import { Done } from "./Section";
+import { useStepUp } from "../../twoFactor/stepUp";
 
 /** When the password was set and the recovery key made: dates, never either. */
 const useCredentials = () => useQuery({ queryKey: ["credentials"], queryFn: () => call(api.GET("/api/account/credentials")) });
@@ -387,20 +388,20 @@ export function DownloadsRow() {
   const preferences = usePreferences();
   const [asking, setAsking] = useState(false);
   // Read through the closure, not passed as the mutation's variables, which the mutation cache would keep.
-  const [password, setPassword] = useState("");
+  const stepUp = useStepUp();
   const set = useMutation({
     mutationFn: (ask: boolean) =>
-      call(api.PUT("/api/account/preferences", { body: ask ? { askPasswordForDownloads: true } : { askPasswordForDownloads: false, password } })),
+      call(api.PUT("/api/account/preferences", { body: ask ? { askPasswordForDownloads: true } : { askPasswordForDownloads: false, ...stepUp.body } })),
     onSuccess: (view) => {
       queryClient.setQueryData(["preferences"], view);
-      setPassword("");
+      stepUp.setValue("");
       setAsking(false);
     },
   });
   const on = preferences.data?.askPasswordForDownloads ?? true;
   const close = () => {
     set.reset();
-    setPassword("");
+    stepUp.setValue("");
     setAsking(false);
   };
 
@@ -430,8 +431,7 @@ export function DownloadsRow() {
           action={t("settings.downloads.turnOff")}
           pending={set.isPending}
           error={set.isError ? errorText(set.error) : null}
-          password={password}
-          onPasswordChange={setPassword}
+          stepUp={stepUp}
           onConfirm={() => set.mutate(false)}
           onClose={close}
         />

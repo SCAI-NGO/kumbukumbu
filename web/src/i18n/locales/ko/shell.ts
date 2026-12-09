@@ -393,6 +393,7 @@ export default {
     keys: "기기마다 ‘{{vault}} – Obsidian {{device}}’라는 이름의 키가 따로 만들어져요. API 키에서 폐기할 수 있어요. 이 보관함을 다시 암호화하면 Obsidian 기기의 연결이 끊기니, 그다음에 다시 연결해 주세요.",
   },
   embeddings: {
+    notForAi: "{{vault}} 보관함은 'AI 사용 안 함'으로 표시되어 있어요. {{provider}}이(가) 의미로 찾기 위해 노트를 읽어요.",
     builtIn: "내장",
     sharedWith_one: "{{vault}}은(는) {{n}}명과 공유되어 있어요.",
     sharedWith_other: "{{vault}}은(는) {{n}}명과 공유되어 있어요.",

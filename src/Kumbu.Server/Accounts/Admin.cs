@@ -11,7 +11,7 @@ namespace Kumbu.Server.Accounts;
 /// <c>Quota</c>: their storage override as stored (<see cref="UserDocument.Quota"/>).</summary>
 public sealed record UserSummary(
     string Id, string Username, string Display, string Role, bool Active, DateTime CreatedAt, DateTime? LastActiveAt, int Vaults, long BytesStored, int SharedVaults,
-    long? Quota = null);
+    long? Quota = null, bool TwoFactor = false);
 
 /// <summary>
 /// The admin's tools (accounts design, "Admin"): the user list, deactivating and reactivating, and roles. Every
@@ -35,7 +35,7 @@ public sealed class Admin(
     {
         await AdminRules.RequireAdminAsync(Users, actor, ct);
         var users = await Users.Find(FilterDefinition<UserDocument>.Empty).SortBy(u => u.CreatedAt)
-            .Project(u => new { u.Id, u.Username, u.Display, u.Role, u.Active, u.CreatedAt, u.LastSignInAt, u.Quota }).ToListAsync(ct);
+            .Project(u => new { u.Id, u.Username, u.Display, u.Role, u.Active, u.CreatedAt, u.LastSignInAt, u.Quota, TwoFactor = u.TwoFactor != null }).ToListAsync(ct);
 
         var slotFilter = Builders<SlotDocument>.Filter;
         var owned = await catalog.Slots.Find(slotFilter.Eq(s => s.Kind, SlotDocument.User) & slotFilter.Exists(s => s.Owner)).ToListAsync(ct);
@@ -53,7 +53,7 @@ public sealed class Admin(
             var vaults = vaultsByOwner.GetValueOrDefault(u.Id) ?? [];
             return new UserSummary(
                 u.Id, u.Username, u.Display, u.Role, u.Active, u.CreatedAt, u.LastSignInAt, vaults.Count, vaults.Sum(v => bytesByVault.GetValueOrDefault(v)),
-                vaults.Count(withMembers.Contains), u.Quota);
+                vaults.Count(withMembers.Contains), u.Quota, u.TwoFactor);
         })];
     }
 

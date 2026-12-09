@@ -153,8 +153,21 @@ const isBoardFolder = (folder: TreeFolder) => folder.path.split("/").length === 
  * The items of a folder's menu (the vault's root too, which can't be moved nor trashed; the toolbar's menu adds the
  * vault's own entries to them), in the blocks of UX package spec §2: create, copy, organise, publish, Move to trash.
  */
+/** The folder of the AI actions' prompts (1.1.0), reserved in 1.0.0 as one of the app's own: `/Work/Prompts`. */
+export const promptsFolder = (vault: string) => `/${vault}/Prompts`;
+
+/** A folder the tree shows before it is there, Prompts: something to put notes into, not yet to move, copy or trash. */
+type Reserved = TreeFolder & { reserved?: true };
+
+/** The vault's tree with Prompts at its top level, empty and reserved, where nobody made it yet. */
+const withPrompts = (root: TreeFolder, vault: string): TreeFolder =>
+  root.folders.some((f) => f.path === promptsFolder(vault))
+    ? root
+    : { ...root, folders: [...root.folders, { name: "Prompts", path: promptsFolder(vault), folders: [], notes: [], reserved: true } as Reserved] };
+
 function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFolder, onMove, onTrash, onPhoto, onManuscript, copy, level, publishing, keepOffline, onCopyItem, paste }: FolderActions): MenuItem[] {
-  const inner = folder.path.split("/").length > 2;
+  const reserved = (folder as Reserved).reserved === true;
+  const inner = !reserved && folder.path.split("/").length > 2;
   const writes = atLeast(level, "write");
   const moves = inner && mayChange(level, folder.path);
   // Offline, the copy makes notes only (offline mode design §3): folders, files and moves need a connection.
@@ -168,7 +181,7 @@ function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFo
           entry("folder.upload", () => useEditor.getState().openUpload(folder.path), { needsConnection: true }),
           // Only where the browser opens a camera: on a desktop it would open the file chooser, as Upload here… does.
           ...(isPhone() ? [entry("folder.photo", () => onPhoto(folder.path), { needsConnection: true })] : []),
-          ...(paste ? [pasteItem(paste, folder.path)] : []),
+          ...(paste && !reserved ? [pasteItem(paste, folder.path)] : []),
         ]
       : []),
     // Reading only: every member may compile what they can read.
@@ -179,7 +192,7 @@ function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFo
     ...(moves ? [entry("file.rename", () => onMove({ kind: "folder", path: folder.path }), { needsConnection: true })] : []),
     // The vault itself is no folder to mark.
     ...(inner ? entriesOf(publishing, folder.path, false) : []),
-    ...keepOffline(inVault(folder.path)),
+    ...(reserved ? [] : keepOffline(inVault(folder.path))),
     ...(moves ? [folderTrashItem(folder, onTrash)] : []),
   ];
 }
@@ -205,7 +218,7 @@ function FolderMenu({ folder, ...actions }: FolderActions & { folder: TreeFolder
 /**
  * A folder's entry; the selected one (just made, or found by its name) is marked, and the first time it is shown
  * after that, scrolled to and focused: once only, not again each time it is shown anew (its parent opened again).
- * A `special` one (a folder the app itself uses: the vault's Calendar, Board, Templates) has its icon and name in the
+ * A `special` one (a folder the app itself uses: the vault's Calendar, Board, Templates, Prompts) has its icon and name in the
  * accent's text colour, without the background that marks the selected one.
  */
 function FolderButton({
@@ -719,15 +732,22 @@ export default function TreeDrawer(props: {
   const found = useMemo(() => (tree.data && finding ? filterTree(tree.data.root, search.words, search.flag) : null), [tree.data, finding, search?.words, search?.flag]);
   const hasBoard = !!(activeVault && tree.data && findFolder(tree.data.root, `/${activeVault}/Board`)?.notes.some((n) => n.name === "Board.md"));
   // The folders the app itself uses, at the vault's top: they stand out a little from the person's own, and stay at the
-  // top of the tree in every order, in the order of the views above it (Calendar, Board), then Templates.
+  // top of the tree in every order, in the order of the views above it (Calendar, Board), then Templates and Prompts,
+  // the prompts of the AI actions (1.1.0), shown to writers from the start, before anyone makes it.
   const specialFolders = useMemo(
-    () => (activeVault ? [`/${activeVault}/Calendar`, ...(hasBoard ? [`/${activeVault}/Board`] : []), templatesFolder(activeVault)] : []),
+    () => (activeVault ? [`/${activeVault}/Calendar`, ...(hasBoard ? [`/${activeVault}/Board`] : []), templatesFolder(activeVault), promptsFolder(activeVault)] : []),
     [activeVault, hasBoard],
   );
   const special = new Set(specialFolders);
   const shownRoot = useMemo(
-    () => tree.data && orderTree(found?.root ?? tree.data.root, order, specialFolders),
-    [tree.data, found, order, specialFolders],
+    () =>
+      tree.data &&
+      orderTree(
+        found?.root ?? (activeVault && atLeast(level, "write") && active?.kind !== "skills" ? withPrompts(tree.data.root, activeVault) : tree.data.root),
+        order,
+        specialFolders,
+      ),
+    [tree.data, found, order, specialFolders, activeVault, level, active?.kind],
   );
   // Folded under one row of their own, as this device last left them (ADR 0145); while finding, what is found in them
   // shows as it is. A note opened, revealed or a folder marked inside them unfolds them for now, as it opens the

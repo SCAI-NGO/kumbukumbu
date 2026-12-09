@@ -57,6 +57,8 @@ public sealed class KumbuOptions
 
     public LegalOptions Legal { get; set; } = new();
 
+    public TwoFactorOptions TwoFactor { get; set; } = new();
+
     public DeletionsOptions Deletions { get; set; } = new();
 
     public MetricsOptions Metrics { get; set; } = new();
@@ -336,6 +338,13 @@ public sealed class PrivacyOptions
 }
 
 /// <summary>The imprint and the privacy statement (ADR 0092).</summary>
+public sealed class TwoFactorOptions
+{
+    /// <summary><c>KUMBU_REQUIRE_TWO_FACTOR</c>: on, a session of someone without a second factor can do nothing but set one
+    /// up (ADR 0135). Off by default.</summary>
+    public bool Required { get; set; }
+}
+
 public sealed class LegalOptions
 {
     /// <summary><c>KUMBU_LEGAL</c>: on, the sign-in page and the app show them. Off by default: a private instance needs neither,

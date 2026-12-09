@@ -20,7 +20,8 @@ namespace Kumbu.Server.Publishing;
 /// <c>auto</c>: the copy follows its notes from the start (ADR 0101). <c>expiresAt</c>: the link stops working then;
 /// <c>readerPassword</c> (8 to 256 characters): readers give it before the copy opens (ADR 0128).</summary>
 public sealed record PublishRequest(
-    string? Password = null, int Depth = 0, string[]? Without = null, string[]? Expected = null, bool Auto = false, DateTime? ExpiresAt = null, string? ReaderPassword = null);
+    string? Password = null, int Depth = 0, string[]? Without = null, string[]? Expected = null, bool Auto = false, DateTime? ExpiresAt = null, string? ReaderPassword = null,
+    string? Code = null);
 
 /// <summary>When the link stops working; null: never (ADR 0128).</summary>
 public sealed record ExpiryRequest(DateTime? ExpiresAt);
@@ -157,11 +158,12 @@ public static class PublicationApi
         if (!Owned(access)) throw new PublishRefusedException($"only the owner of {access.Name} can publish its notes", ShellErrorKind.Refused, Refusals.NotOwner);
         if (body.Depth > 0 && body.Expected is null) throw Unseen();
         CheckReaderPassword(body.ReaderPassword);
-        if (body.Password is null) Security.RequirePasswordWindow(caller);
+        var proof = new StepUp(body.Password, body.Code);
+        if (body.Password is null && !proof.UsesCode) Security.RequirePasswordWindow(caller);
         else
         {
             if (limits.PasswordCheck(caller.User!.Username) is { } retryAfter) throw ApiErrors.TooManyPasswordChecks(retryAfter);
-            if (!await users.CheckPasswordAsync(caller.User!.Id, caller.UserKey!, body.Password, ct)) throw new WrongPasswordException("The password is wrong.");
+            if (!await users.CheckStepUpAsync(caller.User!.Id, caller.UserKey!, proof, ct)) throw new WrongPasswordException(proof.Wrong());
             await AccountApi.PasswordGivenAsync(http, sessions, ct);
         }
 

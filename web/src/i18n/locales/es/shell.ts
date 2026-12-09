@@ -413,6 +413,7 @@ export default {
     keys: "Cada dispositivo recibe su propia clave, llamada «{{vault}} – Obsidian {{device}}». Puedes revocarla en Claves de API. Volver a cifrar esta bóveda desconecta sus dispositivos de Obsidian; vuelve a conectarlos después.",
   },
   embeddings: {
+    notForAi: "La bóveda {{vault}} está marcada como «No para IA»: {{provider}} lee sus notas para encontrarlas por su significado.",
     builtIn: "Integrado",
     sharedWith_one: "{{vault}} se comparte con {{n}} persona.",
     sharedWith_many: "{{vault}} se comparte con {{n}} personas.",

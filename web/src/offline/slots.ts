@@ -7,6 +7,7 @@ import type { MirrorSlotsPort, SlotAnswer } from "eidolon-core/store/ports";
 import { mark } from "../api/use";
 import { i18n } from "../i18n/i18n";
 import { useSession } from "../state/session";
+import type { Proof } from "../twoFactor/stepUp";
 
 const BASE = "/api/account/mirror-slots";
 
@@ -60,9 +61,9 @@ export async function renameDeviceCopy(id: string, label: string): Promise<void>
 }
 
 /** Removes a device's copy: it goes when that device next comes online, with what it hadn't uploaded. */
-export async function removeDeviceCopy(id: string, password?: string): Promise<void> {
+export async function removeDeviceCopy(id: string, proof?: Proof): Promise<void> {
   const path = `/${encodeURIComponent(id)}`;
-  const response = password === undefined ? await send("DELETE", path) : await post(`${path}/remove`, { password });
+  const response = proof === undefined ? await send("DELETE", path) : await post(`${path}/remove`, proof);
   if (response.status === 404 || response.ok) return;
   await answer(response);
 }

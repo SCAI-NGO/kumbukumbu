@@ -67,6 +67,24 @@ public sealed class RestClient
         return new RestClient(api, username, session, user, userKey, vault);
     }
 
+    /// <summary>A session of <paramref name="username"/> (a new user without one), with no vault made through the API: for a
+    /// server that refuses everything else until a second factor is set up.</summary>
+    public static async Task<RestClient> NewSessionAsync(WebApplicationFactory<Program> api, string? username = null)
+    {
+        var users = api.Services.GetRequiredService<UserCatalog>();
+        if (username is null)
+        {
+            username = "u" + Guid.NewGuid().ToString("N")[..12];
+            await users.CreateAsync(username, Password, Roles.User, Ct);
+        }
+
+        var (user, userKey, _) = (await users.TrySignInAsync(username, Password, Ct))!.Value;
+        using var signIn = await SendAsync(api, HttpMethod.Post, "/api/session", new { username, password = Password }, session: null, bearer: null);
+        Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
+        var cookie = signIn.Headers.GetValues("Set-Cookie").First(v => v.StartsWith(CallerMiddleware.SessionCookie + "=", StringComparison.Ordinal));
+        return new RestClient(api, username, cookie[(CallerMiddleware.SessionCookie.Length + 1)..].Split(';')[0], user, userKey, "");
+    }
+
     /// <summary>A new user signed in whose skills vault is marked under another name, <paramref name="vault"/>, beside a
     /// vault named Skills that isn't marked: the server names the marked one Skills, but the mark, not the name, decides
     /// what a skill's folder is.</summary>

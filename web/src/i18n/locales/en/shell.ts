@@ -390,6 +390,7 @@ export default {
     keys: "Each device gets its own key, named \"{{vault}} – Obsidian {{device}}\". You can revoke it under API keys. Re-encrypting this vault disconnects its Obsidian devices; connect them again afterwards.",
   },
   embeddings: {
+    notForAi: "{{vault}} is marked Not for AI: {{provider}} reads its notes to find them by meaning.",
     builtIn: "Built-in",
     sharedWith_one: "{{vault}} is shared with {{n}} person.",
     sharedWith_other: "{{vault}} is shared with {{n}} people.",

@@ -18,6 +18,13 @@ public sealed class PasswordWindowMetadata
     public static readonly PasswordWindowMetadata Instance = new();
 }
 
+/// <summary>Marks an endpoint a session may call while it must still set up a second factor (<c>KUMBU_REQUIRE_TWO_FACTOR</c>,
+/// ADR 0135): its own session, the password window and the second factor's setup.</summary>
+public sealed class TwoFactorSetupMetadata
+{
+    public static readonly TwoFactorSetupMetadata Instance = new();
+}
+
 /// <summary>Marks an anonymous endpoint that carries its own secret and no ambient credential (pairing's redeem):
 /// the Origin check, which guards cookies against forged requests, doesn't apply to it.</summary>
 public sealed class OriginExemptMetadata
@@ -198,6 +205,9 @@ public static class Security
     /// (<see cref="RequirePasswordWindow"/>): a remembered session reads and writes for 30 days, but makes no new way in
     /// and takes nothing out in bulk without the password lately given. After the Origin check, so a forged request
     /// stays a 403 and can't learn whether the window is open.</item>
+    /// <item>while the server requires a second factor (<c>KUMBU_REQUIRE_TWO_FACTOR</c>), a session of someone without one gets
+    /// a 403 of type <see cref="ApiErrors.TwoFactorSetupRequired"/> from every endpoint not marked
+    /// <see cref="TwoFactorSetupMetadata"/>: until it is set up, the session does nothing else (ADR 0135).</item>
     /// </list>
     /// </summary>
     public static IApplicationBuilder UseCallerRules(this IApplicationBuilder app, string? publicUrl)
@@ -226,6 +236,19 @@ public static class Security
                     await RefuseAsync(context, "This request didn't come from Kumbu's own pages.");
                     return;
                 }
+            }
+
+            if (caller is { Kind: CallerKind.Session, User.TwoFactor: false }
+                && context.GetEndpoint()?.Metadata is { } gated
+                && gated.GetMetadata<TwoFactorSetupMetadata>() is null
+                // The anonymous ones (the version, the legal pages, signing in again) answer whoever asks.
+                && gated.GetMetadata<Microsoft.AspNetCore.Authorization.IAllowAnonymous>() is null
+                && context.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<KumbuOptions>>().Value.TwoFactor.Required)
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await context.Response.WriteAsJsonAsync(
+                    new ApiError("This server requires two-factor sign-in: set it up first.", ApiErrors.TwoFactorSetupRequired));
+                return;
             }
 
             if (context.GetEndpoint()?.Metadata.GetMetadata<PasswordWindowMetadata>() is not null && !WindowOpen(caller))

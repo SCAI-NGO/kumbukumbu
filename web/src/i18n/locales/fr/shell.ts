@@ -413,6 +413,7 @@ export default {
     keys: "Chaque appareil reçoit sa propre clé, nommée « {{vault}} – Obsidian {{device}} ». Vous pouvez la révoquer sous Clés API. Rechiffrer ce coffre déconnecte ses appareils Obsidian ; connectez-les à nouveau ensuite.",
   },
   embeddings: {
+    notForAi: "Le coffre {{vault}} est marqué « Pas pour l’IA » : {{provider}} lit ses notes pour les retrouver par leur sens.",
     builtIn: "Intégré",
     sharedWith_one: "{{vault}} est partagé avec {{n}} personne.",
     sharedWith_many: "{{vault}} est partagé avec {{n}} personnes.",

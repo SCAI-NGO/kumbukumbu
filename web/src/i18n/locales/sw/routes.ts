@@ -86,6 +86,7 @@ export default {
     mixed:
       "Wengine wanaweza kuandika ndani ya <em>{{vault}}</em>. Wakala anayesoma maandishi yao na pia kufikia maghala yako ya faragha anaweza kushawishiwa kunakili kutoka kwayo. Fikiria kutumia ufunguo tofauti kwa maghala yanayoshirikiwa.",
     maintainSentence: "Anaweza kubadilisha muundo wa ghala: safu wima za ubao, vituo vya ukaguzi.",
+    notForAi: "Ghala {{vault}} limewekwa alama “Si kwa AI”. Ufikiaji huu unamruhusu wakala kulisoma hata hivyo.",
   },
   expiry: { label: "Muda wake unaisha baada ya", days30: "Siku 30", days90: "Siku 90", year: "Mwaka 1", never: "Kamwe" },
   matrix: {
@@ -100,6 +101,7 @@ export default {
     hint: "Kuandika kunatosha kwa mawakala wengi. Kutunza pia hubadilisha muundo wa ghala: safu wima za ubao, vituo vya ukaguzi.",
   },
   accessList: {
+    notForAi: "Ghala lenye alama “Si kwa AI”",
     mixed: "Maghala yanayoshirikiwa na ya faragha yamechanganywa",
     sort: "Panga {{things}}",
     newest: "Mpya kwanza",

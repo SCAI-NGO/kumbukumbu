@@ -21,6 +21,7 @@ import { downloadFile, downloadZip, maxZipFiles, preferencesQuery, zipFrameError
 import MoveFilesDialog from "./MoveFilesDialog";
 import { FileThumb, ScrollRoot, useNear } from "./Thumbnail";
 import { useLongPress, useSelection } from "./useSelection";
+import { useStepUp } from "../twoFactor/stepUp";
 
 const UploadSheet = lazy(() => import("../upload/UploadSheet"));
 
@@ -469,7 +470,7 @@ type ZipReason = "setting" | "window";
 /** Several files as one ZIP after the password (unless the user turned that off in Settings). */
 function ZipDialog({ vault, paths, reason, onClose }: { vault: string; paths: string[]; reason: ZipReason; onClose(): void }) {
   const { t } = useTranslation();
-  const [password, setPassword] = useState("");
+  const stepUp = useStepUp();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
@@ -481,13 +482,12 @@ function ZipDialog({ vault, paths, reason, onClose }: { vault: string; paths: st
       action={t("attachments.download")}
       pending={pending}
       error={error}
-      password={password}
-      onPasswordChange={setPassword}
+      stepUp={stepUp}
       onConfirm={async () => {
         setPending(true);
         setError(null);
         try {
-          await downloadZip(zipFrame, vault, paths, password);
+          await downloadZip(zipFrame, vault, paths, stepUp.body);
           onClose();
         } catch (e) {
           setError(errorText(e));

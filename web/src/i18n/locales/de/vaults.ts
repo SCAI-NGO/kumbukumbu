@@ -83,6 +83,13 @@ export default {
     webdavShare: "WebDAV-Freigabe",
     agents: "Agenten",
     noAgents: "Noch öffnet kein Schlüssel, keine App und keine WebDAV-Freigabe {{vault}}.",
+    notForAi: {
+      label: "Nicht für KI",
+      mine: "Nicht für KI, für mich",
+      ownHint: "Bittet Agenten, {{vault}} in Ruhe zu lassen: Sie sehen die Markierung, und du wirst gewarnt, wo immer du einem Zugang gibst. Sie gilt für alle, die den Vault teilen, und sperrt niemanden aus.",
+      mineHint: "Warnt dich, wo immer du einem deiner Agenten Zugang zu {{vault}} gibst. Nur du siehst diese Markierung.",
+      byOwner: "{{owner}} hat {{vault}} für alle, die ihn teilen, als „Nicht für KI“ markiert.",
+    },
     giveAccess: "Einem Agenten Zugang geben…",
     searchOff: "Die Suche nach Bedeutung ist auf diesem Server aus: {{vault}} wird über Wörter gefunden.",
     model: "Modell",

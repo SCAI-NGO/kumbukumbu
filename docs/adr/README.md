@@ -148,11 +148,14 @@ Records are public. A security decision says what we do and why, never which con
 | [0133](0133-pandoc-citation-keys-become-chips-in-read-mode.md) | Pandoc citation keys become chips in Read mode | Accepted |
 | [0137](0137-tasks-are-read-from-the-notes-on-demand.md) | Tasks are read from the notes on demand, and a tick writes only the checkbox | Accepted |
 | [0134](0134-the-interface-speaks-swahili-too.md) | The interface speaks Swahili too, twelve languages in all | Accepted |
+| [0135](0135-a-second-factor-is-a-totp-code-sealed-under-the-user-key.md) | A second factor is a TOTP code, its secret sealed under the user key | Accepted |
+| [0136](0136-sensitive-actions-take-the-code-instead-of-the-password.md) | Sensitive actions take the code instead of the password | Accepted |
 | [0138](0138-tabs-are-places-that-follow-the-windows-history.md) | Tabs are places of the editor area that follow the window's history | Accepted |
 | [0140](0140-a-chart-zooms-to-a-window-on-this-device.md) | A chart zooms to a window, kept on this device | Accepted |
 | [0141](0141-colab-form-parameters-are-controls-in-the-block-bar.md) | Colab's form parameters are controls in a python block's bar | Accepted |
 | [0142](0142-word-export-reads-the-printed-note-in-the-browser.md) | Word export reads the printed note in the browser | Accepted |
 | [0143](0143-a-click-beside-a-dialog-closes-it.md) | A click beside a dialog closes it, unless something typed would be lost | Accepted |
+| [0144](0144-a-vault-can-be-marked-not-for-ai.md) | A vault can be marked Not for AI, as advice that warns | Accepted |
 | [0145](0145-the-apps-own-folders-fold-under-one-row.md) | The app's own folders fold under one row at the top of the tree | Accepted |
 | [0146](0146-the-phones-write-bar-opens-its-tools-in-groups.md) | The phone's Write mode bar opens its tools in groups | Accepted |
 | [0147](0147-read-only-is-a-sealed-flag-enforced-in-the-store.md) | Read-only is a sealed mark, enforced once in the store | Accepted |

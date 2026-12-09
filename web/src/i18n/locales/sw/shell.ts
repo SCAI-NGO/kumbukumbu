@@ -393,6 +393,7 @@ export default {
     keys: "Kila kifaa kinapata ufunguo wake, unaoitwa “{{vault}} – Obsidian {{device}}”. Unaweza kuubatilisha chini ya Funguo za API. Kusimba ghala hili fiche upya kunatenganisha vifaa vyake vya Obsidian; viunganishe tena baadaye.",
   },
   embeddings: {
+    notForAi: "Ghala {{vault}} limewekwa alama “Si kwa AI”: {{provider}} husoma madokezo yake ili kuyapata kwa maana.",
     builtIn: "Iliyojengwa ndani",
     sharedWith_one: "{{vault}} limeshirikiwa na mtu {{n}}.",
     sharedWith_other: "{{vault}} limeshirikiwa na watu {{n}}.",

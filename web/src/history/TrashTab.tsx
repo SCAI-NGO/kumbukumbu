@@ -17,6 +17,7 @@ import ListView from "../components/list/ListView";
 import { sizeText } from "../components/Sheet";
 import { ago } from "../note/AgentBanner";
 import { useOpenNote } from "../shell/openInPane";
+import { useStepUp } from "../twoFactor/stepUp";
 
 const smallButton =
   "min-h-11 flex-none rounded-[10px] border border-line px-3 text-sm font-medium text-accent-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent";
@@ -133,8 +134,8 @@ function PurgeDialog({ vault, entry, count, onClose }: { vault: string; entry: T
   const passwordWindow = usePasswordWindowOpen();
   const asks = passwordWindow.known && !passwordWindow.open;
   // Read through the closure when the request is made, so the mutation cache never holds it.
-  const [password, setPassword] = useState("");
-  const purge = usePurgeTrash(vault, () => (asks ? password : ""));
+  const stepUp = useStepUp();
+  const purge = usePurgeTrash(vault, () => (asks ? stepUp.body : null));
   return (
     <ConfirmTyped
       title={entry ? t("history.trash.deleteQuestion", { name: nameOf(entry.path) }) : t("history.trash.emptyQuestion", { vault })}
@@ -144,7 +145,7 @@ function PurgeDialog({ vault, entry, count, onClose }: { vault: string; entry: T
       error={purge.isError ? errorText(purge.error) : null}
       onConfirm={() => purge.mutate(entry ? [entry] : undefined, { onSuccess: onClose })}
       onClose={onClose}
-      {...(asks ? { password, onPasswordChange: setPassword } : {})}
+      {...(asks ? { stepUp } : {})}
     />
   );
 }

@@ -560,9 +560,9 @@ describe("the vault's views above the tree", () => {
     viewsApi();
     root.folders.push(folder("/Work/Templates", [], [note("/Work/Templates/Meeting.md")]));
     await openDrawer();
-    const group = specialRow(3);
+    const group = specialRow(4);
     expect(group).toHaveAttribute("aria-expanded", "false");
-    for (const name of ["Calendar", "Board", "Templates"]) expect(within(drawer()).queryByRole("button", { name: new RegExp(`^${name}\\d`) })).not.toBeInTheDocument();
+    for (const name of ["Calendar", "Board", "Templates", "Prompts"]) expect(within(drawer()).queryByRole("button", { name: new RegExp(`^${name}\\d`) })).not.toBeInTheDocument();
     // Above the person's own folders, which stay where they were.
     expect(group.compareDocumentPosition(folderRow("A")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await userEvent.click(group);
@@ -580,11 +580,11 @@ describe("the vault's views above the tree", () => {
   it("counts only the app's folders the vault has, and shows no row where it has none", async () => {
     viewsApi(false);
     await openDrawer();
-    // A Board folder without the board is the person's own.
-    expect(specialRow(1)).toBeInTheDocument();
+    // Calendar and the Prompts a writer is shown from the start; a Board folder without the board is the person's own.
+    expect(specialRow(2)).toBeInTheDocument();
     expect(folderRow("Board")).toBeInTheDocument();
     cleanup();
-    api();
+    api({ "GET /api/vaults": () => json(200, [{ name: "Work", notes: 2, embeddings: "internal", canWrite: false, level: "read", owner: '"Alice"', shared: true }]) });
     await openDrawer();
     expect(within(drawer()).queryByRole("button", { name: /^Special folders/ })).not.toBeInTheDocument();
   });
@@ -592,11 +592,11 @@ describe("the vault's views above the tree", () => {
   it("remembers on this device that they were unfolded", async () => {
     viewsApi();
     await openDrawer();
-    await userEvent.click(specialRow(2));
+    await userEvent.click(specialRow(3));
     cleanup();
     viewsApi();
     await openDrawer();
-    expect(specialRow(2)).toHaveAttribute("aria-expanded", "true");
+    expect(specialRow(3)).toHaveAttribute("aria-expanded", "true");
     expect(folderRow("Calendar")).toBeInTheDocument();
   });
 
@@ -615,13 +615,39 @@ describe("the vault's views above the tree", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
     await within(drawer()).findByText("Drafts");
     // Open with the note in one of them, as the folders on its way are, while the device keeps them folded.
-    expect(specialRow(2)).toHaveAttribute("aria-expanded", "true");
+    expect(specialRow(3)).toHaveAttribute("aria-expanded", "true");
     expect(localStorage.getItem("kumbu.query.tree:/Work/#special")).toBeNull();
-    await userEvent.click(specialRow(2));
-    expect(specialRow(2)).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(specialRow(3));
+    expect(specialRow(3)).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(within(drawer()).getByRole("button", { name: "Show current note" }));
-    expect(specialRow(2)).toHaveAttribute("aria-expanded", "true");
+    expect(specialRow(3)).toHaveAttribute("aria-expanded", "true");
     expect(await within(drawer()).findByRole("button", { name: "2026-11-15" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("Prompts, the folder of the AI actions' prompts, is one of them, after Templates (1.1.0, reserved now)", async () => {
+    viewsApi();
+    unfoldSpecial();
+    root.folders.push(folder("/Work/Templates", [], [note("/Work/Templates/Meeting.md")]), folder("/Work/Prompts", [], [note("/Work/Prompts/Translate.md")]));
+    await openDrawer();
+    expect(folderRow("Prompts")).toHaveClass("text-accent-text");
+    const before = (a: HTMLElement, b: HTMLElement) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(before(folderRow("Templates"), folderRow("Prompts"))).toBe(true);
+    for (const name of ["A", "Drafts"]) expect(before(folderRow("Prompts"), folderRow(name))).toBe(true);
+  });
+
+  it("Prompts is in the tree from the start, before anyone makes it: a new note there makes it", async () => {
+    viewsApi();
+    unfoldSpecial();
+    await openDrawer();
+    expect(folderRow("Prompts")).toHaveClass("text-accent-text");
+    // Not there yet: nothing to move, copy, compile or trash, only something to put in it.
+    expect(await menuOf("Prompts")).toEqual(["New note here", "New note from template…", "New folder…", "Upload here…"]);
+  });
+
+  it("a reader sees no Prompts that isn't there", async () => {
+    viewsApi(true, "read");
+    await openDrawer();
+    expect(within(drawer()).queryByRole("button", { name: /^Prompts\d/ })).not.toBeInTheDocument();
   });
 
   it("a Board folder without a board is an ordinary one", async () => {

@@ -393,6 +393,7 @@ export default {
     keys: "Jedes Gerät bekommt einen eigenen Schlüssel namens „{{vault}} – Obsidian {{device}}“. Du kannst ihn unter API-Schlüssel widerrufen. Wird dieser Vault neu verschlüsselt, trennt das seine Obsidian-Geräte; verbinde sie danach erneut.",
   },
   embeddings: {
+    notForAi: "Der Vault {{vault}} ist als „Nicht für KI“ markiert: {{provider}} liest seine Notizen, um sie nach Bedeutung zu finden.",
     builtIn: "Eingebaut",
     sharedWith_one: "{{vault}} ist mit {{n}} Person geteilt.",
     sharedWith_other: "{{vault}} ist mit {{n}} Personen geteilt.",

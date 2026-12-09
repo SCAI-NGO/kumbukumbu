@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { api, call, HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
 import { usePasswordPrompt } from "../state/passwordPrompt";
+import { useStepUp } from "../twoFactor/stepUp";
 import ConfirmTyped from "./ConfirmTyped";
 
 /** The one dialog for a remembered session's closed password window; the guarded request waits behind it. */
@@ -16,7 +17,7 @@ export default function PasswordPrompt() {
 function Prompt() {
   const { t } = useTranslation();
   const settle = usePasswordPrompt((s) => s.settle);
-  const [password, setPassword] = useState("");
+  const stepUp = useStepUp();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
@@ -27,13 +28,12 @@ function Prompt() {
       action={t("components.passwordPrompt.confirm")}
       pending={pending}
       error={error}
-      password={password}
-      onPasswordChange={setPassword}
+      stepUp={stepUp}
       onConfirm={async () => {
         setPending(true);
         setError(null);
         try {
-          await call(api.POST("/api/session/confirm", { body: { password } }));
+          await call(api.POST("/api/session/confirm", { body: stepUp.body }));
           settle(true);
         } catch (e) {
           // A wrong password is a 400: a 401 is the session itself gone, and the app is on its way to sign-in.

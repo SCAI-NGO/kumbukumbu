@@ -34,4 +34,16 @@ describe("EmbeddingsDialog", () => {
     expect(note.textContent).toContain("It is sent encrypted on the way, but Ollama reads it in order to answer.");
     expect(note.textContent).not.toContain("unencrypted");
   });
+
+  it("marks an external provider with a warning for a vault marked Not for AI, and says so when it is chosen", async () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <EmbeddingsDialog vault="Work" current="internal" providers={[internal, ollama(true)]} notForAi onClose={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    const sign = "Work is marked Not for AI: Ollama reads its notes to find them by meaning.";
+    expect(screen.getByTitle(sign)).toHaveClass("text-warning");
+    await userEvent.click(screen.getByRole("radio", { name: /Ollama/ }));
+    expect(screen.getByRole("note")).toHaveTextContent(sign);
+  });
 });

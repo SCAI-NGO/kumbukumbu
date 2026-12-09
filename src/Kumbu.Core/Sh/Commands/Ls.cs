@@ -21,6 +21,8 @@ public sealed class Ls(INoteReader notes) : ICommand
           with you shows its owner and what you may do in it: garten/ (shared by "Alice", read).
           A vault, note or attachment marked read-only says so, (read-only) with -l for a file: leave
           it as it is, its mark is the person's.
+          A vault its owner marked Not for AI says so: diary/ (not for AI). Leave it alone unless
+          the user asks for it.
           A note's path lists just that path. An attachment is listed with its kind, an image's
           pixel size and its file size: shot.png  image 1440×3120 412 KB, data.csv  text 2 KB,
           report.docx  file 2.1 MB.
@@ -83,11 +85,14 @@ public sealed class Ls(INoteReader notes) : ICommand
             var lines = new List<string>();
             foreach (var vault in (await notes.ListVaultsAsync(ct)).Order(TextOrder.Default))
             {
-                // The caller's effective level, so an agent knows before it tries to write; and a read-only mark (ADR 0147).
+                // The caller's effective level, so an agent knows before it tries to write; a read-only mark (ADR 0147);
+                // and the owner's mark Not for AI (ADR 0144), so a well-behaved agent leaves the vault alone unless the
+                // user asks.
                 var info = await notes.VaultInfoAsync(vault, ct);
                 var marks = new List<string>();
                 if (info is { Owner: { } owner }) marks.Add($"shared by {owner}, {LevelText(info.Level)}");
                 if (info is { ReadOnly: true }) marks.Add("read-only");
+                if (info is { NotForAi: true }) marks.Add("not for AI");
                 lines.Add(marks.Count == 0 ? vault + "/" : $"{vault}/ ({string.Join("; ", marks)})");
             }
 
