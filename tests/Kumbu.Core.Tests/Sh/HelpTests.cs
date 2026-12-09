@@ -184,7 +184,7 @@ public class HelpTests
         // The stub is gone: a shell without the pixels has no pdf to explain.
         Assert.Equal(ShellResult.Error("help: no such command: pdf — try 'help'"), await Run("help pdf"));
 
-        Assert.Contains("Topics: tour, checkpoints, attachments, archive (help <topic>)", (await Run("help")).Output);
+        Assert.Contains("Topics: tour, checkpoints, attachments, archive, code (help <topic>)", (await Run("help")).Output);
         Assert.Contains("help attachments", Manual.ToolDescription);
     }
 
@@ -227,7 +227,7 @@ public class HelpTests
     [Fact]
     public async Task Help_lists_the_archive_topic()
     {
-        Assert.Contains("Topics: tour, checkpoints, attachments, archive (help <topic>)", (await Run("help")).Output);
+        Assert.Contains("Topics: tour, checkpoints, attachments, archive, code (help <topic>)", (await Run("help")).Output);
         Assert.Contains("'help archive' the command and the vault's archive", (await Run("help help")).Output);
         Assert.Contains("\n  archive <path>                  move a note, attachment or folder (/Work/old/) into the vault's archive; links follow (help archive)\n", Manual.ToolDescription);
     }

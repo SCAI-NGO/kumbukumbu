@@ -53,7 +53,7 @@ public static class Manual
           skills ls|find|cat|copy|check   the user's skills: find one for the task, read and follow it (help skills)
           uname [-a|-r]                   the system: Kumbukumbu, and the server's version
           tour                            how Kumbu² fits together: read it when new to this Kumbu² or asked what it can do
-          help [command]                  options and examples of a command
+          help [command]                  options and examples of a command; help --code: how to program in Kumbu² (tables, queries, Python, filters)
 
         Attachments: vaults also hold every file type: images (an SVG among them, which you can draw: help attachments), PDFs and any other file; ls lists them, cat describes one and prints a text file (UTF-8, a CSV or a script), csv, html and xml read one as a table, by CSS selector or by XPath, img shows an image, pdf reads a PDF page by page, pdfimages stores a PDF's pictures as images to place in notes, rg searches text files and finds text in PDFs, not in scans, and semsearch PDFs by meaning only (help attachments). To put a file from your own machine into a vault, use the upload tool.
         Which search: rg for exact words or a regex in note text (a note's title is often only its file name: rg --files | rg -i name); semsearch for a question or topic in your own words, or in another language.
