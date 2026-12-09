@@ -62,6 +62,7 @@ import FlagIcon from "../flags/FlagIcon";
 import VaultSwitcher from "./VaultSwitcher";
 import { forgetLastNote } from "./lastNote";
 import { useKeepOffline } from "../offline/keepOffline";
+import { useWatchItem } from "../watch/WatchItem";
 import ResizeHandle from "./ResizeHandle";
 import { useVaultMenu, type VaultSheet } from "./vaultMenu";
 import { templatesFolder } from "../note/templates";
@@ -139,6 +140,8 @@ type FolderActions = {
   publishing: Publishing | null;
   /** Keep offline for a folder (its path in the vault, "" the vault): only with a copy on this device. */
   keepOffline(folder: string): MenuItem[];
+  /** "Watch for changes" for the folder at this path (ADR 0139). */
+  watch(path: string, kind: "folder"): MenuItem[];
   /** Copy: the folder into the tree's clipboard (ADR 0103). */
   onCopyItem(item: CopiedItem): void;
   /** Paste: what the tree's clipboard holds, copied into `folder`; null while it holds nothing. */
@@ -164,7 +167,7 @@ const withPrompts = (root: TreeFolder, vault: string): TreeFolder =>
     ? root
     : { ...root, folders: [...root.folders, { name: "Prompts", path: promptsFolder(vault), folders: [], notes: [], reserved: true } as Reserved] };
 
-function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFolder, onMove, onTrash, onPhoto, onManuscript, copy, level, publishing, keepOffline, onCopyItem, paste }: FolderActions): MenuItem[] {
+function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFolder, onMove, onTrash, onPhoto, onManuscript, copy, level, publishing, keepOffline, onCopyItem, paste, watch }: FolderActions): MenuItem[] {
   const reserved = (folder as Reserved).reserved === true;
   const inner = !reserved && folder.path.split("/").length > 2;
   const writes = atLeast(level, "write");
@@ -188,6 +191,7 @@ function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFo
     ...(inner ? [entry("file.copy", () => onCopyItem({ kind: "folder", path: folder.path }))] : []),
     // The vault's own path is its name: the vault menu has it otherwise.
     ...(inner ? [entry("file.copy-path", () => copy(filePathText(folder.path)))] : []),
+    ...(inner ? watch(folder.path, "folder") : []),
     ...(moves ? [entry("file.rename", () => onMove({ kind: "folder", path: folder.path }), { needsConnection: true })] : []),
     // The vault itself is no folder to mark.
     ...(inner ? entriesOf(publishing, folder.path, false) : []),
@@ -690,6 +694,7 @@ export default function TreeDrawer(props: {
   const [resizing, setResizing] = useState(false);
   const active = vaults.data?.find((v) => v.name === activeVault);
   const keepOffline = useKeepOffline(active?.id);
+  const watch = useWatchItem();
   // Offline after a reload, before the list is in, what the copy knows of the vault (`useLevel`), as the note's menu.
   const level = useLevel(activeVault);
   const trashFolder = useTrashFolder();
@@ -824,6 +829,7 @@ export default function TreeDrawer(props: {
     keepOffline,
     onCopyItem: copyItem,
     paste,
+    watch,
   };
   // The views open in the editor area, as a note does: the drawer closes over them on a phone.
   const openView = (to: string) => {

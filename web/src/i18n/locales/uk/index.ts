@@ -57,7 +57,8 @@ import upload from "./upload";
 import vaults from "./vaults";
 import voice from "./voice";
 import tabs from "./tabs";
+import watch from "./watch";
 import windows from "./windows";
 import twoFactor from "./twoFactor";
 
-export default { common, app, appearance, activity, api, attachments, blame, blocks, board, calendar, capture, callouts, commands, components, console, data, discreet, editor, emoji, fetches, find, flags, graph, handoff, history, jupyter, legal, manuscript, hooks, me, note, offline, palette, present, print, published, python, queries, reader, recent, routes, settings, admin, search, shell, shortcuts, skillpage, skills, state, tags, tasks, theme, update, upload, vaults, voice, tabs, windows, twoFactor } satisfies Messages;
+export default { common, app, appearance, activity, api, attachments, blame, blocks, board, calendar, capture, callouts, commands, components, console, data, discreet, editor, emoji, fetches, find, flags, graph, handoff, history, jupyter, legal, manuscript, hooks, me, note, offline, palette, present, print, published, python, queries, reader, recent, routes, settings, admin, search, shell, shortcuts, skillpage, skills, state, tags, tasks, theme, update, upload, vaults, voice, tabs, watch, windows, twoFactor } satisfies Messages;

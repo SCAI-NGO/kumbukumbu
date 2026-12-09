@@ -317,6 +317,7 @@ public sealed class Deletion(
                     // (named sources and curl design §7); those of her vaults went with them.
                     await Curl.FetchLog.RedactInAsync(db, s, userId, token);
                     await Kumbu.Server.Notes.HistoryCursors.DeleteOfUserInAsync(db, s, userId, token);
+                    await Watches.DeleteOfUserInAsync(db, s, userId, token);
                 },
                 ct,
                 // Before the vaults' slots go: the members' notices copy their aliases from them.

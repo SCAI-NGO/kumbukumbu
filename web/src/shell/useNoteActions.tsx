@@ -7,6 +7,8 @@ import { blameUrl, inVault, publishableAsNote, titleOf, vaultOf } from "../api/p
 import { useOpenNote } from "./openInPane";
 import { usePublication, usePublications, usePublishEnabled } from "../api/publications";
 import { useFavourites } from "../api/favourites";
+import { useSeenOnOpen } from "../watch/api";
+import { useWatchItem } from "../watch/WatchItem";
 import { entry } from "../commands/registry";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
 import { topDialog } from "../hooks/useDialog";
@@ -78,6 +80,9 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
   const noteTree = useTree(path ? vaultOf(path) : null);
   const noteNamesInVault = useMemo(() => noteTree.data && noteNames(noteTree.data.root), [noteTree.data]);
   const favourites = useFavourites();
+  const watchItem = useWatchItem();
+  // The note shown is seen: its watch, or a watched folder above it, stops counting its changes (ADR 0139).
+  useSeenOnOpen(path);
   const copied = useCopied("mx-3 mb-2");
   const noteText = useNoteText(path);
   const renaming = useEditor((s) => !!path && s.renaming.includes(path));
@@ -265,6 +270,7 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
               ),
             ]
           : []),
+        ...watchItem(path, "note"),
         ...homeItem,
         ...readOnlyItem,
         ...notForAiItem,
