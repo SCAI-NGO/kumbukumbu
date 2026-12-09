@@ -41,7 +41,7 @@ public class ManualTests
     {
         var text = Flat(Manual.WriteDescription);
         Assert.DoesNotContain("The path must end in .md", text);
-        Assert.Contains("The path names a note (ending in .md), an SVG (.svg), a data file (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml) or a text file in a skill's folder (a script, say), in an existing vault (sh: ls); missing directories are fine. It fails if the path exists. Any other file goes in with the upload tool.", text);
+        Assert.Contains("The path names a note (ending in .md), an SVG (.svg), a data file (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml, .py) or a text file in a skill's folder (a script, say), in an existing vault (sh: ls); missing directories are fine. It fails if the path exists. Any other file goes in with the upload tool.", text);
     }
 
     [Fact]

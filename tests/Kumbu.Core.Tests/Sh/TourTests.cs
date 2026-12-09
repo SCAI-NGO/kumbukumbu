@@ -86,7 +86,7 @@ public class TourTests
     {
         var help = (await Run("help")).Output;
         Assert.StartsWith("New here? 'tour' shows how Kumbu² fits together.\n", help);
-        Assert.EndsWith("Topics: tour, checkpoints, attachments, archive (help <topic>)", help.TrimEnd());
+        Assert.EndsWith("Topics: tour, checkpoints, attachments, archive, code (help <topic>)", help.TrimEnd());
     }
 
     [Fact]

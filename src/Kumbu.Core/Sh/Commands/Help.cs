@@ -17,7 +17,8 @@ public sealed class Help(IReadOnlyDictionary<string, ICommand> commands) : IComm
           List the commands, or show the options and examples of one. 'cmd --help' does the same.
           'help checkpoints' explains reading, comparing and restoring named checkpoints;
           'help attachments' what Kumbu² keeps besides notes (every file type) and what works on them;
-          'help archive' the command and the vault's archive: what is hidden where, and what is not.
+          'help archive' the command and the vault's archive: what is hidden where, and what is not;
+          'help code' (or 'help --code') how to program in Kumbu²: tables, queries, Python, import filters.
         """;
 
     /// <summary>Where the summaries start in the list: a usage that doesn't fit before it stands on a line of its own, so
@@ -30,6 +31,7 @@ public sealed class Help(IReadOnlyDictionary<string, ICommand> commands) : IComm
     /// <summary>Topics that are not commands: explained once here, so each reader's help only points to them.</summary>
     private static readonly Dictionary<string, string> Topics = new(StringComparer.Ordinal)
     {
+        ["code"] = CodeGuide.Text,
         ["checkpoints"] = $"""
             checkpoints
               A checkpoint is a named state of a note, a folder or a whole vault ('mkcp'), kept until
@@ -55,7 +57,7 @@ public sealed class Help(IReadOnlyDictionary<string, ICommand> commands) : IComm
               that format. A file and a folder never share a name. A file larger than {AttachmentFormat.MaxBytes / (1024 * 1024)} MB is kept and
               downloaded, but not read: pdf, img, pdfimages and rg say so, and an SVG can't be that large.
               People upload them (the web app, Obsidian, the upload tool, which takes an SVG too). The write
-              tool takes notes, SVGs, data files (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml, as
+              tool takes notes, SVGs, data files (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml, .py, as
               UTF-8 text) and a skill's text files, and everything else is uploaded; the edit tool changes
               notes and appends lines to a data file, the replace tool changes notes only.
               An SVG, a data file and a skill's text file are written whole, as a note is (no version creates
@@ -151,6 +153,8 @@ public sealed class Help(IReadOnlyDictionary<string, ICommand> commands) : IComm
 
     public Task<ShellResult> RunAsync(IReadOnlyList<string> args, string? input, CancellationToken ct)
     {
+        // 'help --code' is the line the list hands out: the code topic under the option an agent tries first.
+        if (args is ["--code"]) return Task.FromResult(ShellResult.Ok(CodeGuide.Text));
         if (CommandArgs.CheckOptions(Name, args) is { } optionError) return Task.FromResult(optionError);
         if (args.Count > 1) return Task.FromResult(ShellResult.Error("help: too many arguments"));
 
@@ -188,7 +192,8 @@ public sealed class Help(IReadOnlyDictionary<string, ICommand> commands) : IComm
             What you write there, the owner and the other members can read. The board's columns,
             Board/Board.md and checkpoints need maintain; a key never acts above your role in the vault.
 
-            Topics: tour, checkpoints, attachments, archive (help <topic>)
+            To find out how to program in Kumbu² (tables, queries, Python, import filters): help --code
+            Topics: tour, checkpoints, attachments, archive, code (help <topic>)
             """));
     }
 }

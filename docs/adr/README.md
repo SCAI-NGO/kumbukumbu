@@ -75,7 +75,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0058](0058-a-table-computes-columns-in-bases-language-and-writes-their-values-into-its-cells.md) | A table computes columns in Bases' language, and writes their values into its cells | Accepted |
 | [0059](0059-python-runs-in-a-worker-that-connects-nowhere.md) | Python in a note runs in the browser, in a Worker that connects nowhere | Accepted |
 | [0060](0060-the-server-fetches-only-from-sites-a-person-allowed.md) | The server fetches only from sites a person allowed, with that person's own keys | Superseded in part by [0071](0071-a-persons-fetch-sites-open-only-with-her-own-credentials.md) |
-| [0061](0061-write-keeps-data-files-as-text.md) | `write` keeps data files as text, besides notes | Accepted |
+| [0061](0061-write-keeps-data-files-as-text.md) | `write` keeps data files as text, besides notes | Superseded in part by [0152](0152-write-keeps-python-scripts-anywhere.md) |
 | [0062](0062-edit-appends-lines-to-a-data-file.md) | `edit` appends lines to a data file | Accepted |
 | [0063](0063-a-query-view-keeps-its-chart-in-a-chart-key.md) | A query view keeps its chart in a `chart` key of the view | Accepted |
 | [0064](0064-a-chart-reads-dates-as-people-write-them.md) | A chart reads dates as people write them | Accepted |
@@ -163,5 +163,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0148](0148-not-for-ai-on-files-hides-them-from-agents-in-the-store.md) | Not for AI on a file hides it from agents, in the store | Accepted |
 | [0149](0149-member-and-fetch-slots-wrap-with-p-256-and-ml-kem-768.md) | Member and fetch slots wrap with P-256 and ML-KEM-768 together | Accepted |
 | [0150](0150-languages-are-picked-beside-their-flags.md) | Languages are picked beside their flags, served by Kumbu² itself | Accepted |
+| [0151](0151-agents-learn-to-program-kumbu-from-help-code.md) | Agents learn to program Kumbu² from `help --code` | Accepted |
+| [0152](0152-write-keeps-python-scripts-anywhere.md) | `write` keeps Python scripts anywhere in a vault | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

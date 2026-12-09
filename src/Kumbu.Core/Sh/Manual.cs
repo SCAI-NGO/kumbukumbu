@@ -53,7 +53,7 @@ public static class Manual
           skills ls|find|cat|copy|check   the user's skills: find one for the task, read and follow it (help skills)
           uname [-a|-r]                   the system: Kumbukumbu, and the server's version
           tour                            how Kumbu² fits together: read it when new to this Kumbu² or asked what it can do
-          help [command]                  options and examples of a command
+          help [command]                  options and examples of a command; help --code: how to program in Kumbu² (tables, queries, Python, filters)
 
         Attachments: vaults also hold every file type: images (an SVG among them, which you can draw: help attachments), PDFs and any other file; ls lists them, cat describes one and prints a text file (UTF-8, a CSV or a script), csv, html and xml read one as a table, by CSS selector or by XPath, img shows an image, pdf reads a PDF page by page, pdfimages stores a PDF's pictures as images to place in notes, rg searches text files and finds text in PDFs, not in scans, and semsearch PDFs by meaning only (help attachments). To put a file from your own machine into a vault, use the upload tool.
         Which search: rg for exact words or a regex in note text (a note's title is often only its file name: rg --files | rg -i name); semsearch for a question or topic in your own words, or in another language.
@@ -79,7 +79,7 @@ public static class Manual
         Create a note, or replace a note's whole content, in Kumbu² (a Markdown second brain; read it with the sh tool).
 
         To create: leave out version. The path names a note (ending in .md), an SVG (.svg), a data file (.csv,
-        .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml) or a text file in a skill's folder (a script, say), in an
+        .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml, .py) or a text file in a skill's folder (a script, say), in an
         existing vault (sh: ls); missing directories are fine. It fails if the path exists. Any other file goes in
         with the upload tool.
         To replace: pass the version token you got from 'cat' (or from an earlier write or edit). If the note
@@ -105,7 +105,7 @@ public static class Manual
         Replace: old_text must occur exactly once in the note, matching exactly (whitespace and line breaks
         included); it becomes new_text. Include enough surrounding text to make it unique.
         Append: leave out old_text; new_text is added at the end, on a new line.
-        A data file (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml) takes appends only: rows added to a
+        A data file (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml, .py) takes appends only: rows added to a
         CSV, say, each ending in a line break; write replaces it whole.
         replace_all: every occurrence of old_text becomes new_text (in the section, if the path has one).
         edits: instead of old_text and new_text, a list of {old_text, new_text} applied in order on the same version,

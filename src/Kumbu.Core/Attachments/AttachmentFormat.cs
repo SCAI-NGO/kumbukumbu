@@ -64,8 +64,9 @@ public sealed record AttachmentFormat(string Extension, string MediaType, Attach
     ];
 
     /// <summary>The extensions of data files <c>write</c> keeps anywhere, as text (case-insensitive; ADR 0061): what an agent
-    /// without a shell hands the data pipeline (<c>csv</c>, tables, Python). Scripts and pages stay in a skill's folder.</summary>
-    public static IReadOnlyList<string> DataExtensions { get; } = [".csv", ".tsv", ".json", ".jsonl", ".txt", ".yaml", ".yml", ".toml", ".xml"];
+    /// without a shell hands the data pipeline (<c>csv</c>, tables, Python), and Python scripts, which import filters and
+    /// <c>kumbu.use</c> run (ADR 0152). Other scripts and pages stay in a skill's folder.</summary>
+    public static IReadOnlyList<string> DataExtensions { get; } = [".csv", ".tsv", ".json", ".jsonl", ".txt", ".yaml", ".yml", ".toml", ".xml", ".py"];
 
     /// <summary>Whether <paramref name="name"/> ends in one of <see cref="DataExtensions"/>.</summary>
     public static bool IsDataName(string name) => DataExtensions.Any(e => name.EndsWith(e, StringComparison.OrdinalIgnoreCase));

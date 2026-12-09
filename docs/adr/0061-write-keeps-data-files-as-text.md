@@ -1,7 +1,7 @@
 # 0061. `write` keeps data files as text, besides notes
 
 - **Date:** 2026-11-30
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by [0152](0152-write-keeps-python-scripts-anywhere.md) for `.py` files
 - **Decided by:** Chris (maintainer)
 - **Spec:** none; this record and pull request are the design
 

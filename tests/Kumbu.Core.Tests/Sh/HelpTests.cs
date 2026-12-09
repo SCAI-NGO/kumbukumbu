@@ -184,7 +184,7 @@ public class HelpTests
         // The stub is gone: a shell without the pixels has no pdf to explain.
         Assert.Equal(ShellResult.Error("help: no such command: pdf — try 'help'"), await Run("help pdf"));
 
-        Assert.Contains("Topics: tour, checkpoints, attachments, archive (help <topic>)", (await Run("help")).Output);
+        Assert.Contains("Topics: tour, checkpoints, attachments, archive, code (help <topic>)", (await Run("help")).Output);
         Assert.Contains("help attachments", Manual.ToolDescription);
     }
 
@@ -227,7 +227,7 @@ public class HelpTests
     [Fact]
     public async Task Help_lists_the_archive_topic()
     {
-        Assert.Contains("Topics: tour, checkpoints, attachments, archive (help <topic>)", (await Run("help")).Output);
+        Assert.Contains("Topics: tour, checkpoints, attachments, archive, code (help <topic>)", (await Run("help")).Output);
         Assert.Contains("'help archive' the command and the vault's archive", (await Run("help help")).Output);
         Assert.Contains("\n  archive <path>                  move a note, attachment or folder (/Work/old/) into the vault's archive; links follow (help archive)\n", Manual.ToolDescription);
     }
@@ -264,7 +264,7 @@ public class HelpTests
     {
         var text = System.Text.RegularExpressions.Regex.Replace(Manual.WriteDescription, @"\s+", " ");
         Assert.Contains("kept with this version in the note's history; a file's history (an SVG's, a data file's, a skill file's) keeps none", text);
-        Assert.Contains("a data file (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml)", text);
+        Assert.Contains("a data file (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml, .py)", text);
     }
 
     [Fact]
@@ -311,7 +311,7 @@ public class HelpTests
     {
         var text = System.Text.RegularExpressions.Regex.Replace((await Run("help attachments")).Output, @"\s+", " ");
         Assert.Contains("People upload them (the web app, Obsidian, the upload tool, which takes an SVG too).", text);
-        Assert.Contains("The write tool takes notes, SVGs, data files (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml, as UTF-8 text) and a skill's text files, and everything else is uploaded; the edit tool changes notes and appends lines to a data file, the replace tool changes notes only.", text);
+        Assert.Contains("The write tool takes notes, SVGs, data files (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml, .py, as UTF-8 text) and a skill's text files, and everything else is uploaded; the edit tool changes notes and appends lines to a data file, the replace tool changes notes only.", text);
         Assert.Contains("An SVG, a data file and a skill's text file are written whole, as a note is (no version creates one, the version replaces it);", text);
         Assert.DoesNotContain("since they only write text", text);
     }
