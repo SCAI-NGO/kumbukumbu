@@ -2,8 +2,9 @@
 import { Monitor, Moon, Sun, type LucideIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { inputClass, secondaryButtonClass } from "../../components/form";
-import { applyLanguage, browserLanguage, languages, useStoredLanguage, type LanguageChoice } from "../../i18n/i18n";
+import { secondaryButtonClass } from "../../components/form";
+import { flags } from "../../i18n/flags";
+import { applyLanguage, browserLanguage, languages, useStoredLanguage } from "../../i18n/i18n";
 import { applyTheme, useStoredTheme, type Mode } from "../../theme/apply";
 import { schemes, type Scheme } from "../../theme/schemes";
 import { applyTextSize, defaultTextSize, readerSizes, useStoredTextSize, writeSizes, zooms } from "../../theme/textSize";
@@ -24,7 +25,10 @@ export default function Appearance() {
   );
 }
 
-/** Kept in this browser, as the theme: the language of the browser is the default (design §2). */
+/**
+ * Kept in this browser, as the theme: the language of the browser is the default (design §2). Each language beside
+ * its flag, so a language to try is found at a glance (ADR 0150).
+ */
 function LanguageSection() {
   const { t } = useTranslation();
   const id = useId();
@@ -33,17 +37,25 @@ function LanguageSection() {
   return (
     <Section title={t("appearance.language.title")}>
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={id} className="text-text">
+        <span id={`${id}-label`} className="text-text">
           {t("appearance.language.label")}
-        </label>
-        <select id={id} value={choice} onChange={(e) => void applyLanguage(e.target.value as LanguageChoice)} className={inputClass}>
-          <option value="system">{t("appearance.language.browser", { language: following })}</option>
+        </span>
+        <div role="radiogroup" aria-labelledby={`${id}-label`} className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <label className={`${choiceClass} col-span-2 min-h-11 items-center gap-2.5 sm:col-span-3`}>
+            <input type="radio" name={id} checked={choice === "system"} onChange={() => void applyLanguage("system")} className="sr-only" />
+            <Monitor aria-hidden className="size-4 shrink-0 text-muted" />
+            {t("appearance.language.browser", { language: following })}
+          </label>
           {languages.map((l) => (
-            <option key={l.code} value={l.code} lang={l.code}>
-              {l.name}
-            </option>
+            <label key={l.code} className={`${choiceClass} min-h-11 min-w-0 items-center gap-2.5`}>
+              <input type="radio" name={id} checked={choice === l.code} onChange={() => void applyLanguage(l.code)} className="sr-only" />
+              <img src={flags[l.code]} alt="" width={20} height={15} className="h-[15px] w-5 shrink-0 rounded-[2px] object-cover ring-1 ring-line" />
+              <span lang={l.code} className="min-w-0 leading-tight break-keep">
+                {l.name}
+              </span>
+            </label>
           ))}
-        </select>
+        </div>
       </div>
       <p className="text-sm text-muted">{t("appearance.language.notes")}</p>
     </Section>

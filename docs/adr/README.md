@@ -162,5 +162,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0147](0147-read-only-is-a-sealed-flag-enforced-in-the-store.md) | Read-only is a sealed mark, enforced once in the store | Accepted |
 | [0148](0148-not-for-ai-on-files-hides-them-from-agents-in-the-store.md) | Not for AI on a file hides it from agents, in the store | Accepted |
 | [0149](0149-member-and-fetch-slots-wrap-with-p-256-and-ml-kem-768.md) | Member and fetch slots wrap with P-256 and ML-KEM-768 together | Accepted |
+| [0150](0150-languages-are-picked-beside-their-flags.md) | Languages are picked beside their flags, served by Kumbu² itself | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.
