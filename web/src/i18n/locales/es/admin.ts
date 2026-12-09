@@ -90,6 +90,10 @@ export default {
     deletionsOk: "Se guarda fuera de la base de datos, así que se detecta una restauración de copia de seguridad que recupere a un usuario eliminado.",
     deletionsMissing:
       "El servidor no guarda ninguna lista de usuarios eliminados fuera de la base de datos, así que una restauración de copia de seguridad que recupere a uno pasará desapercibida. Configura <code>Kumbu:Deletions:Path</code>.",
+    postQuantum: "Envoltura poscuántica de claves",
+    postQuantumOk: "Cada clave de una bóveda compartida y de una app que descarga de la web está envuelta con P-256 y ML-KEM-768 juntos.",
+    postQuantumPending:
+      "{{pending}} de {{total}} claves de bóvedas compartidas y de apps siguen envueltas solo con P-256. Cada una pasa sola a ML-KEM-768 cuando su miembro vuelve a iniciar sesión o su app vuelve a descargar o renueva su conexión.",
     config: "Configuración de .env",
     quota: "Límite de almacenamiento predeterminado",
     noLimit: "Sin límite",
@@ -98,6 +102,7 @@ export default {
     ok: "OK",
     attention: "Requiere atención",
     howToFix: "Cómo solucionarlo",
+    learnMore: "Más información",
     setIn: "se configura en .env (<code>{{variable}}</code>)",
   },
   users: {

@@ -5,7 +5,7 @@ import { useSession } from "../../state/session";
 import { fakeApi, json, renderApp } from "../../test/app";
 
 const admin = { id: "u1", username: "ada", display: "Ada", role: "admin" };
-const healthy = { deletionsListed: true, defaultQuota: 2 * 1024 ** 3, privacyContact: "privacy@example.org" };
+const healthy = { deletionsListed: true, defaultQuota: 2 * 1024 ** 3, privacyContact: "privacy@example.org", keySlotsP256: 0, keySlotsHybrid: 4 };
 
 function api(server: object = healthy) {
   return fakeApi({
@@ -32,6 +32,23 @@ describe("Admin › Server", () => {
     expect(check.getByText("Kept outside the database, so a backup restore that brings a deleted user back is noticed.")).toBeInTheDocument();
     expect(check.getByRole("img", { name: "OK" })).toBeInTheDocument();
     expect(check.queryByRole("link", { name: "How to fix" })).not.toBeInTheDocument();
+  });
+
+  it("ticks post-quantum key wrapping once no key is P-256 alone", async () => {
+    api();
+    renderApp("/settings/admin/server");
+    const check = within(await row("Post-quantum key wrapping"));
+    expect(check.getByRole("img", { name: "OK" })).toBeInTheDocument();
+    expect(check.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("counts the keys still wrapped with P-256 alone, and links to how they move", async () => {
+    api({ ...healthy, keySlotsP256: 3, keySlotsHybrid: "9" });
+    renderApp("/settings/admin/server");
+    const check = within(await row("Post-quantum key wrapping"));
+    expect(check.getByRole("img", { name: "Needs attention" })).toBeInTheDocument();
+    expect(check.getByText(/^3 of 12 keys of shared vaults and apps are still wrapped with P-256 alone\./)).toBeInTheDocument();
+    expect(check.getByRole("link", { name: "Learn more" })).toHaveAttribute("href", "https://github.com/SCAI-NGO/kumbukumbu#post-quantum-key-wrapping");
   });
 
   it("warns of a check that fails and says how to fix it", async () => {

@@ -86,6 +86,10 @@ export default {
     deletionsOk: "Außerhalb der Datenbank geführt, daher fällt auf, wenn eine Wiederherstellung aus dem Backup einen gelöschten Benutzer zurückbringt.",
     deletionsMissing:
       "Der Server führt keine Liste gelöschter Benutzer außerhalb der Datenbank, daher fällt nicht auf, wenn eine Wiederherstellung aus dem Backup einen zurückbringt. Setze <code>Kumbu:Deletions:Path</code>.",
+    postQuantum: "Post-Quanten-Verpackung der Schlüssel",
+    postQuantumOk: "Jeder Schlüssel eines geteilten Vaults und einer App, die aus dem Web abruft, ist mit P-256 und ML-KEM-768 zusammen verpackt.",
+    postQuantumPending:
+      "{{pending}} von {{total}} Schlüsseln geteilter Vaults und von Apps sind noch nur mit P-256 verpackt. Jeder wechselt von selbst zu ML-KEM-768, sobald sich sein Mitglied das nächste Mal anmeldet oder seine App das nächste Mal abruft oder ihre Verbindung erneuert.",
     config: "Konfiguration aus .env",
     quota: "Standard-Speicherlimit",
     noLimit: "Kein Limit",
@@ -94,6 +98,7 @@ export default {
     ok: "OK",
     attention: "Braucht Aufmerksamkeit",
     howToFix: "So behebst du es",
+    learnMore: "Mehr erfahren",
     setIn: "gesetzt in .env (<code>{{variable}}</code>)",
   },
   users: {

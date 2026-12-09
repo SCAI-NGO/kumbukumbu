@@ -83,6 +83,10 @@ export default {
     deletionsOk: "Kept outside the database, so a backup restore that brings a deleted user back is noticed.",
     deletionsMissing:
       "The server keeps no list of deleted users outside the database, so a backup restore that brings one back won't be noticed. Set <code>Kumbu:Deletions:Path</code>.",
+    postQuantum: "Post-quantum key wrapping",
+    postQuantumOk: "Every key of a shared vault and of an app that fetches from the web is wrapped with P-256 and ML-KEM-768 together.",
+    postQuantumPending:
+      "{{pending}} of {{total}} keys of shared vaults and apps are still wrapped with P-256 alone. Each moves to ML-KEM-768 on its own when its member next signs in, or its app next fetches or renews its connection.",
     config: "Configuration from .env",
     quota: "Default storage limit",
     noLimit: "No limit",
@@ -91,6 +95,7 @@ export default {
     ok: "OK",
     attention: "Needs attention",
     howToFix: "How to fix",
+    learnMore: "Learn more",
     setIn: "set in .env (<code>{{variable}}</code>)",
   },
   users: {

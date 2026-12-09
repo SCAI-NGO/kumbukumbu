@@ -259,11 +259,11 @@ public sealed class SharedRekeyTests(KumbuAppFactory app)
 
         Assert.Equal("# Aufgaben\n", (await bob.ReadAsync("tasks.md"))["content"]!.GetValue<string>());
     }
-    private async Task<System.Security.Cryptography.ECDiffieHellman> PrivateOfAsync(string userId, byte[] userKey) =>
+    private async Task<Kumbu.Core.Crypto.SlotKeyPair> PrivateOfAsync(string userId, byte[] userKey) =>
         MemberKeys.OpenPrivate(await app.Database.GetCollection<UserDocument>("users").Find(u => u.Id == userId).SingleAsync(Ct), userKey);
 
     /// <summary>The vault key the member slot of <paramref name="membershipId"/> opens to with the private key; null if it doesn't.</summary>
-    private async Task<byte[]?> MemberSlotKeyAsync(string membershipId, System.Security.Cryptography.ECDiffieHellman privateKey)
+    private async Task<byte[]?> MemberSlotKeyAsync(string membershipId, Kumbu.Core.Crypto.SlotKeyPair privateKey)
     {
         var slot = await Slots.Find(s => s.Kind == SlotDocument.Member && s.Membership == membershipId).SingleOrDefaultAsync(Ct);
         try

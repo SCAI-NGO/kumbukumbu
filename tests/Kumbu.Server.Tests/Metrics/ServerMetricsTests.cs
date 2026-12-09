@@ -147,6 +147,28 @@ public sealed class ServerMetricsTests(KumbuAppFactory app)
              Scrape.Value(after, Status("pending")) - Scrape.Value(before, Status("pending")), Scrape.Value(after, Status("revoked")) - Scrape.Value(before, Status("revoked")),
              Scrape.Value(after, Status("left")) - Scrape.Value(before, Status("left"))));
     }
+
+    [Fact]
+    public async Task Gauges_count_member_slots_by_algorithm()
+    {
+        string Slots(string alg) => $"kumbu_key_slots{{kind=\"member\",alg=\"{alg}\"}}";
+        var alice = await Api.RestClient.NewAsync(app.PublicApi, vault: "Gartenarbeit");
+        var bob = await Api.RestClient.NewAsync(app.PublicApi, vault: "Work");
+        var before = await Scrape.TextAsync(app);
+
+        var membership = await Kumbu.Server.Tests.Sharing.Share.ShareWithAsync(alice, bob, "garten");
+        var shared = await Scrape.TextAsync(app);
+        // A slot of the size of a P-256 one (written before ADR 0149) counts as P-256.
+        var slots = app.Database.GetCollection<Kumbu.Server.Vaults.SlotDocument>("slots");
+        await slots.UpdateOneAsync(
+            MongoDB.Driver.Builders<Kumbu.Server.Vaults.SlotDocument>.Filter.Where(d => d.Kind == Kumbu.Server.Vaults.SlotDocument.Member && d.Membership == membership),
+            MongoDB.Driver.Builders<Kumbu.Server.Vaults.SlotDocument>.Update.Set(d => d.Wrapped, [1, .. System.Security.Cryptography.RandomNumberGenerator.GetBytes(125)]),
+            cancellationToken: Ct);
+        var downgraded = await Scrape.TextAsync(app);
+
+        Assert.Equal((1.0, 0.0), (Scrape.Value(shared, Slots("hybrid")) - Scrape.Value(before, Slots("hybrid")), Scrape.Value(shared, Slots("p256")) - Scrape.Value(before, Slots("p256"))));
+        Assert.Equal((0.0, 1.0), (Scrape.Value(downgraded, Slots("hybrid")) - Scrape.Value(before, Slots("hybrid")), Scrape.Value(downgraded, Slots("p256")) - Scrape.Value(before, Slots("p256"))));
+    }
 }
 
 /// <summary>A server whose MongoDB is never reachable; it starts, since nothing at start needs the database.</summary>

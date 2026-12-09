@@ -12,7 +12,7 @@ function api(byok = false, who: { role: string } = user, curl = false) {
     "GET /api/admin/users": () => json(200, []),
     "GET /api/admin/deletions": () => json(200, { configured: true, restored: [] }),
     "GET /api/admin/invitations": () => json(200, []),
-    "GET /api/admin/server": () => json(200, { deletionsListed: true, defaultQuota: null, privacyContact: null }),
+    "GET /api/admin/server": () => json(200, { deletionsListed: true, defaultQuota: null, privacyContact: null, keySlotsP256: 0, keySlotsHybrid: 0 }),
     "GET /api/account/embeddings-key": () => json(200, { offered: byok, keySaved: false, last4: null, refusedAt: null }),
     "GET /api/session": () => json(200, { user: who, previousSignInAt: null, curlEnabled: curl }),
     "GET /api/vaults": () => json(200, [{ name: "Work", notes: 3 }]),

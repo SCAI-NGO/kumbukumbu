@@ -14,7 +14,8 @@ namespace Kumbu.Server.Curl;
 /// <summary>
 /// A person's fetch key (fetch keys at rest design §2, §3): 32 random bytes that seal her sites (<see cref="FetchSites"/>),
 /// stored only wrapped, under a key derived from her user key and in a slot on each API key and connection of hers that may
-/// fetch, wrapped to that app's P-256 public key with the member slots' DHKEM. An API key's key pair is derived from the key;
+/// fetch, wrapped to that app's public key as a member slot is: P-256 and ML-KEM-768 together (ADR 0149), P-256 alone only
+/// for an app whose hybrid key isn't recorded yet, until its next fetch or token refresh. An API key's key pair is derived from the key;
 /// a connection's private key is carried in its token records (<see cref="OAuthTokens"/>). So her sessions open it with the
 /// user key and each app with its own credential, and nothing the server keeps on its own opens it.
 /// </summary>
@@ -23,6 +24,7 @@ public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, IOptions<Kumb
     private const string Label = "kumbu/v1/fetch-key";
     private const string SlotInfo = "kumbu/v1/fetch-slot";
     private const string ApiKeyLabel = "kumbu/v1/api-key-fetch";
+    private const string ApiKeyKemLabel = "kumbu/v1/api-key-fetch-kem";
     private const string TokenLabel = "kumbu/v1/oauth-fetch";
     private const string KeyKind = "key";
     private const string ConnectionKind = "connection";
@@ -73,7 +75,8 @@ public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, IOptions<Kumb
     /// The fetch key as this request's caller opens it: a session with the user key; an API key or a connection through
     /// its slot, with its key pair; null for every other caller, for an app without a slot, and for a slot that doesn't
     /// open. An API key from before 1.0.0 leaves its public key here, at its first fetch, for the next settling to wrap
-    /// its slot to (design §2 #7).
+    /// its slot to (design §2 #7); one whose slot is P-256 alone moves it to hybrid here, holding the fetch key it just
+    /// opened (ADR 0149), only where neither changed meanwhile.
     /// </summary>
     public async Task<byte[]?> ForCallerAsync(RequestCaller caller, CancellationToken ct)
     {
@@ -86,23 +89,29 @@ public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, IOptions<Kumb
                 var doc = await Keys.Find(k => k.Id == key.KeyId && k.User == user.Id && k.RevokedAt == null).Project(k => new { k.FetchPublicKey, k.FetchSlot }).FirstOrDefaultAsync(ct);
                 if (doc is null) return null;
                 using var pair = ApiKeyPair(key.KeyId, key.Secret);
-                if (doc.FetchPublicKey is null)
+                var opened = OpenSlot(pair, doc.FetchSlot, user.Id, KeyKind, key.KeyId);
+                var publicKey = pair.PublicKey;
+                var moveSlot = opened is not null && MemberSlotCrypto.AlgorithmOf(doc.FetchSlot) == MemberSlotCrypto.P256;
+                if (moveSlot || doc.FetchPublicKey is null || !doc.FetchPublicKey.AsSpan().SequenceEqual(publicKey))
                 {
+                    var f = Builders<ApiKeyDocument>.Filter;
+                    var update = Builders<ApiKeyDocument>.Update.Set(k => k.FetchPublicKey, publicKey);
+                    if (moveSlot) update = update.Set(k => k.FetchSlot, Wrap(publicKey, opened!, user.Id, KeyKind, key.KeyId));
                     await Keys.UpdateOneAsync(
-                        k => k.Id == key.KeyId && k.FetchPublicKey == null,
-                        Builders<ApiKeyDocument>.Update.Set(k => k.FetchPublicKey, MemberSlotCrypto.PublicOf(pair)),
+                        f.Eq(k => k.Id, key.KeyId) & f.Eq(k => k.FetchPublicKey, doc.FetchPublicKey) & f.Eq(k => k.FetchSlot, doc.FetchSlot),
+                        update,
                         cancellationToken: ct);
                 }
 
-                return OpenSlot(pair, doc.FetchSlot, user.Id, KeyKind, key.KeyId);
+                return opened;
             }
 
             case ConnectionCredential connection:
             {
                 var sealedPrivate = await Tokens.Find(t => t.Id == connection.TokenId).Project(t => t.FetchPrivate).FirstOrDefaultAsync(ct);
-                if (OpenPrivate(connection.TokenId, connection.Secret, sealedPrivate) is not { } scalar) return null;
+                if (OpenPrivate(connection.TokenId, connection.Secret, sealedPrivate) is not { } fetchPrivate) return null;
                 var slot = await ConnectionDocs.Find(c => c.Id == connection.ConnectionId && c.User == user.Id && c.RevokedAt == null).Project(c => c.FetchSlot).FirstOrDefaultAsync(ct);
-                using var pair = MemberSlotCrypto.FromPrivate(scalar);
+                using var pair = PairOf(fetchPrivate);
                 return OpenSlot(pair, slot, user.Id, ConnectionKind, connection.ConnectionId);
             }
 
@@ -157,37 +166,89 @@ public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, IOptions<Kumb
         }
     }
 
-    /// <summary>The key pair of an API key, derived from it: HKDF with its id as salt, read as a P-256 scalar, derived again
-    /// with a counter in the label in the rare case (below 2⁻³²) that it isn't one.</summary>
-    internal static ECDiffieHellman ApiKeyPair(string keyId, string apiKey)
+    /// <summary>The key pairs of an API key, derived from it with its id as salt: HKDF read as a P-256 scalar, derived again
+    /// with a counter in the label in the rare case (below 2⁻³²) that it isn't one; and 64 bytes of HKDF under their own
+    /// label as the ML-KEM-768 seed, which every value is.</summary>
+    internal static SlotKeyPair ApiKeyPair(string keyId, string apiKey)
     {
         var salt = Encoding.UTF8.GetBytes(keyId);
-        for (var i = 0; ; i++)
+        var seed = new byte[MemberSlotCrypto.KemSeedSize];
+        HKDF.DeriveKey(HashAlgorithmName.SHA256, Encoding.UTF8.GetBytes(apiKey), seed, salt, Encoding.UTF8.GetBytes(ApiKeyKemLabel));
+        try
         {
-            var scalar = VaultCrypto.Derive(apiKey, i == 0 ? ApiKeyLabel : $"{ApiKeyLabel}/{i}", salt);
-            if (MemberSlotCrypto.IsScalar(scalar)) return MemberSlotCrypto.FromPrivate(scalar);
+            for (var i = 0; ; i++)
+            {
+                var scalar = VaultCrypto.Derive(apiKey, i == 0 ? ApiKeyLabel : $"{ApiKeyLabel}/{i}", salt);
+                try
+                {
+                    if (MemberSlotCrypto.IsScalar(scalar)) return new SlotKeyPair(MemberSlotCrypto.FromPrivate(scalar), MemberSlotCrypto.KemFromSeed(seed));
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(scalar);
+                }
+            }
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(seed);
         }
     }
 
-    /// <summary>The public key of an API key's key pair, for its record at creation.</summary>
+    /// <summary>The public key of an API key's key pairs, hybrid, for its record at creation.</summary>
     internal static byte[] ApiKeyPublic(string keyId, string apiKey)
     {
         using var pair = ApiKeyPair(keyId, apiKey);
-        return MemberSlotCrypto.PublicOf(pair);
+        return pair.PublicKey;
+    }
+
+    /// <summary>A new private key for a connection's token family: the P-256 scalar and the ML-KEM-768 seed, 96 bytes.</summary>
+    internal static byte[] NewPrivate()
+    {
+        using var ec = MemberSlotCrypto.NewKeyPair();
+        using var kem = MemberSlotCrypto.NewKemKeyPair();
+        var scalar = MemberSlotCrypto.PrivateOf(ec);
+        var seed = MemberSlotCrypto.KemSeedOf(kem);
+        try
+        {
+            return [.. scalar, .. seed];
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(scalar);
+            CryptographicOperations.ZeroMemory(seed);
+        }
+    }
+
+    /// <summary>A private key with an ML-KEM seed: as it is, or a scalar from before 1.0.0 with a new seed added (ADR 0149).</summary>
+    internal static byte[] WithKem(byte[] fetchPrivate)
+    {
+        if (fetchPrivate.Length != ScalarSize) return fetchPrivate;
+        using var kem = MemberSlotCrypto.NewKemKeyPair();
+        var seed = MemberSlotCrypto.KemSeedOf(kem);
+        try
+        {
+            return [.. fetchPrivate, .. seed];
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(seed);
+        }
     }
 
     /// <summary>A connection's private key sealed under one of its tokens, for that token's record.</summary>
-    internal static byte[] SealPrivate(string tokenId, string token, byte[] scalar) =>
-        VaultCrypto.Seal(VaultCrypto.Derive(token, TokenLabel, Encoding.UTF8.GetBytes(tokenId)), scalar, TokenContext(tokenId));
+    internal static byte[] SealPrivate(string tokenId, string token, byte[] fetchPrivate) =>
+        VaultCrypto.Seal(VaultCrypto.Derive(token, TokenLabel, Encoding.UTF8.GetBytes(tokenId)), fetchPrivate, TokenContext(tokenId));
 
-    /// <summary>The private key a token's record carries; null for none (a token from before 1.0.0) or one that doesn't open.</summary>
+    /// <summary>The private key a token's record carries: a P-256 scalar and an ML-KEM seed, or the scalar alone for a token from
+    /// before ADR 0149; null for none (a token from before 1.0.0) or one that doesn't open.</summary>
     internal static byte[]? OpenPrivate(string tokenId, string token, byte[]? sealedPrivate)
     {
         if (sealedPrivate is null) return null;
         try
         {
-            var scalar = VaultCrypto.Open(VaultCrypto.Derive(token, TokenLabel, Encoding.UTF8.GetBytes(tokenId)), sealedPrivate, TokenContext(tokenId));
-            return MemberSlotCrypto.IsScalar(scalar) ? scalar : null;
+            var fetchPrivate = VaultCrypto.Open(VaultCrypto.Derive(token, TokenLabel, Encoding.UTF8.GetBytes(tokenId)), sealedPrivate, TokenContext(tokenId));
+            return fetchPrivate.Length is ScalarSize or ScalarSize + MemberSlotCrypto.KemSeedSize && MemberSlotCrypto.IsScalar(fetchPrivate.AsSpan(0, ScalarSize)) ? fetchPrivate : null;
         }
         catch (CryptographicException)
         {
@@ -195,12 +256,37 @@ public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, IOptions<Kumb
         }
     }
 
-    /// <summary>The public key of a private scalar.</summary>
-    internal static byte[] PublicOf(byte[] scalar)
+    /// <summary>The key pairs of a private key from <see cref="OpenPrivate"/>: without an ML-KEM half for a scalar alone.</summary>
+    internal static SlotKeyPair PairOf(byte[] fetchPrivate) =>
+        new(MemberSlotCrypto.FromPrivate(fetchPrivate.AsSpan(0, ScalarSize)), fetchPrivate.Length > ScalarSize ? MemberSlotCrypto.KemFromSeed(fetchPrivate.AsSpan(ScalarSize)) : null);
+
+    /// <summary>The public key of a private key: hybrid with an ML-KEM seed, P-256 alone without.</summary>
+    internal static byte[] PublicOf(byte[] fetchPrivate)
     {
-        using var pair = MemberSlotCrypto.FromPrivate(scalar);
-        return MemberSlotCrypto.PublicOf(pair);
+        using var pair = PairOf(fetchPrivate);
+        return pair.PublicKey;
     }
+
+    /// <summary>
+    /// A connection's slot moved to its new public key at a token refresh that adds an ML-KEM seed (ADR 0149): the slot,
+    /// P-256 alone, opened with the old private key the refresh holds, wrapped to the hybrid key of the new one. Null when
+    /// it doesn't open (the slot then goes, as before).
+    /// </summary>
+    internal static byte[]? Rewrap(byte[] oldPrivate, byte[] newPrivate, byte[] slot, string userId, string connectionId)
+    {
+        using var old = PairOf(oldPrivate);
+        if (OpenSlot(old, slot, userId, ConnectionKind, connectionId) is not { } fetchKey) return null;
+        try
+        {
+            return Wrap(PublicOf(newPrivate), fetchKey, userId, ConnectionKind, connectionId);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(fetchKey);
+        }
+    }
+
+    private const int ScalarSize = 32;
 
     /// <summary>The fetch key in <paramref name="sealedKey"/>; null for none, and null with <paramref name="failure"/> naming
     /// the exception's type when it doesn't open.</summary>
@@ -221,10 +307,14 @@ public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, IOptions<Kumb
 
     internal static byte[] Seal(string userId, byte[] userKey, byte[] fetchKey) => VaultCrypto.Seal(SealKey(userId, userKey), fetchKey, Context(userId));
 
+    /// <summary>A slot of the fetch key wrapped to an app's public key: hybrid for a hybrid key; P-256 alone only for an app whose
+    /// recorded key is from before ADR 0149 (an API key not used since, a connection not refreshed since), until it comes by.</summary>
     internal static byte[] Wrap(byte[] publicKey, byte[] fetchKey, string userId, string kind, string id) =>
-        MemberSlotCrypto.WrapFor(SlotInfo, publicKey, fetchKey, SlotContext(userId, kind, id));
+        publicKey.Length == MemberSlotCrypto.HybridPublicKeySize
+            ? MemberSlotCrypto.WrapHybridFor(SlotInfo, publicKey, fetchKey, SlotContext(userId, kind, id))
+            : MemberSlotCrypto.WrapP256PendingFor(SlotInfo, publicKey, fetchKey, SlotContext(userId, kind, id));
 
-    private static byte[]? OpenSlot(ECDiffieHellman pair, byte[]? slot, string userId, string kind, string id)
+    private static byte[]? OpenSlot(SlotKeyPair pair, byte[]? slot, string userId, string kind, string id)
     {
         if (slot is null) return null;
         try

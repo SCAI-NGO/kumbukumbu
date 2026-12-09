@@ -355,6 +355,46 @@ public sealed class InvitationApiTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task A_member_from_before_hybrid_slots_keeps_her_shared_vault_and_it_moves_at_her_next_sign_in()
+    {
+        var alice = await RestClient.NewAsync(Api, vault: "Gartenarbeit");
+        await alice.CreateAsync("plan.md", "# Beete\n");
+        var bob = await RestClient.NewAsync(Api, vault: "Work");
+        var invite = await InviteDirectAsync(alice);
+        using (var accepted = await AcceptAsync(bob, invite.Secret, "Garten")) Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+        var vaultId = await alice.VaultIdAsync();
+        var vaultKey = await alice.VaultKeyAsync();
+
+        // Put it back as 0.9 left it: Bob without an ML-KEM key, his pin naming his P-256 key, his slot wrapped with P-256 alone.
+        var users = app.Database.GetCollection<UserDocument>("users");
+        await users.UpdateOneAsync(u => u.Id == bob.User.Id, Builders<UserDocument>.Update.Unset(u => u.KemPublicKey).Unset(u => u.KemPrivateKey), cancellationToken: Ct);
+        var ecPublic = (await users.Find(u => u.Id == bob.User.Id).SingleAsync(Ct)).PublicKey!;
+        await Docs.UpdateOneAsync(
+            m => m.Id == invite.MembershipId,
+            Builders<MembershipDocument>.Update.Set(m => m.Pin, Memberships.SealPin(vaultKey, vaultId, invite.MembershipId, bob.User.Id, ecPublic)),
+            cancellationToken: Ct);
+        var slots = app.Database.GetCollection<SlotDocument>("slots");
+        await slots.UpdateOneAsync(
+            s => s.Kind == SlotDocument.Member && s.Membership == invite.MembershipId,
+            Builders<SlotDocument>.Update.Set(s => s.Wrapped, MemberSlotCrypto.WrapP256Pending(ecPublic, vaultKey, VaultCatalog.MemberSlotContext(vaultId, invite.MembershipId))),
+            cancellationToken: Ct);
+        var catalog = Api.Services.GetRequiredService<VaultCatalog>();
+        Assert.Contains(await catalog.OpenForUserAsync(bob.User.Id, bob.UserKey, Ct), a => a.Name == "Garten");
+
+        var again = await bob.SignInAgainAsync();
+
+        using (var note = await again.GetAsync("/api/notes/Garten/plan.md")) Assert.Equal(HttpStatusCode.OK, note.StatusCode);
+        using (var note = await alice.GetAsync("/api/notes/Gartenarbeit/plan.md")) Assert.Equal(HttpStatusCode.OK, note.StatusCode);
+        var user = await users.Find(u => u.Id == bob.User.Id).SingleAsync(Ct);
+        Assert.NotNull(user.KemPublicKey);
+        Assert.Equal(ecPublic, user.PublicKey);
+        var slot = await slots.Find(s => s.Kind == SlotDocument.Member && s.Membership == invite.MembershipId).SingleAsync(Ct);
+        Assert.Equal(MemberSlotCrypto.Hybrid, slot.Wrapped[0]);
+        byte[] hybridPublic = [.. user.PublicKey!, .. user.KemPublicKey!];
+        Assert.Equal(hybridPublic, Memberships.PinnedKey(await Share.MembershipAsync(app.Database, invite.MembershipId), vaultKey));
+    }
+
+    [Fact]
     public async Task Accepting_makes_Bob_a_member_under_his_alias()
     {
         var alice = await RestClient.NewAsync(Api, vault: "Gartenarbeit");
@@ -382,7 +422,8 @@ public sealed class InvitationApiTests(KumbuAppFactory app)
         Assert.Equal(Api.Services.GetRequiredService<VaultCatalog>().DefaultEmbeddingProvider, doc.ProviderSeen);
         // The pin names the key his private key is the key of.
         var user = await app.Database.GetCollection<UserDocument>("users").Find(u => u.Id == bob.User.Id).SingleAsync(Ct);
-        Assert.Equal(user.PublicKey, Memberships.PinnedKey(doc, await alice.VaultKeyAsync()));
+        byte[] hybridPublic = [.. user.PublicKey!, .. user.KemPublicKey!];
+        Assert.Equal(hybridPublic, Memberships.PinnedKey(doc, await alice.VaultKeyAsync()));
         Assert.Equal(1, user.MembershipsAccepted);
         Assert.Equal(changed + 1, (await vaults.Find(v => v.Id == vaultId).SingleAsync(Ct)).MembershipsChanged);
         var slots = app.Database.GetCollection<SlotDocument>("slots");

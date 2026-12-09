@@ -86,6 +86,10 @@ export default {
     deletionsOk: "Inahifadhiwa nje ya hifadhidata, kwa hiyo urejeshaji wa nakala rudufu unaorudisha mtumiaji aliyefutwa utagunduliwa.",
     deletionsMissing:
       "Seva haihifadhi orodha ya watumiaji waliofutwa nje ya hifadhidata, kwa hiyo urejeshaji wa nakala rudufu unaomrudisha mmoja wao hautagunduliwa. Weka <code>Kumbu:Deletions:Path</code>.",
+    postQuantum: "Ufungaji wa funguo usioathiriwa na kompyuta za kwanta",
+    postQuantumOk: "Kila ufunguo wa ghala lililoshirikiwa na wa programu inayopakua kutoka mtandaoni umefungwa kwa P-256 na ML-KEM-768 pamoja.",
+    postQuantumPending:
+      "Funguo {{pending}} kati ya {{total}} za maghala yaliyoshirikiwa na za programu bado zimefungwa kwa P-256 pekee. Kila mmoja unahamia ML-KEM-768 wenyewe mwanachama wake anapoingia tena, au programu yake inapopakua tena au kufanya upya muunganisho wake.",
     config: "Usanidi kutoka .env",
     quota: "Kikomo cha nafasi cha chaguo-msingi",
     noLimit: "Hakuna kikomo",
@@ -94,6 +98,7 @@ export default {
     ok: "Sawa",
     attention: "Inahitaji kushughulikiwa",
     howToFix: "Jinsi ya kurekebisha",
+    learnMore: "Pata maelezo zaidi",
     setIn: "weka kwenye .env (<code>{{variable}}</code>)",
   },
   users: {

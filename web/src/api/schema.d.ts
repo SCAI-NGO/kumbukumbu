@@ -17013,6 +17013,10 @@ export interface components {
             /** Format: int64 */
             defaultQuota: null | number | string;
             privacyContact: null | string;
+            /** Format: int64 */
+            keySlotsP256: number | string;
+            /** Format: int64 */
+            keySlotsHybrid: number | string;
         };
         AdminUserView: {
             id: string;

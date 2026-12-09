@@ -54,7 +54,7 @@ public sealed class PinTests(MongoFixture fixture)
         return new(user.Id, (await Users().TrySignInAsync(name, Password, Ct))!.Value.UserKey);
     }
 
-    private async Task<ECDiffieHellman> PrivateOfAsync(Person p) =>
+    private async Task<SlotKeyPair> PrivateOfAsync(Person p) =>
         MemberKeys.OpenPrivate(await _db.GetCollection<UserDocument>("users").Find(u => u.Id == p.Id).SingleAsync(Ct), p.Key);
 
     private async Task<byte[]> PublicOfAsync(Person p)
@@ -89,7 +89,7 @@ public sealed class PinTests(MongoFixture fixture)
     private Task<string> GrantAsync(Person owner, string vaultId, Person member, string alias) =>
         Memberships().GrantAsync(owner.Id, owner.Key, vaultId, member.Id, member.Key, alias, "Bob", MemberRole.Write, Ct);
 
-    private static void AssertOpensWith(ECDiffieHellman key, SlotDocument slot, byte[] expected) =>
+    private static void AssertOpensWith(SlotKeyPair key, SlotDocument slot, byte[] expected) =>
         Assert.Equal(expected, MemberSlotCrypto.Unwrap(key, slot.Wrapped, $"slot:{slot.Vault}:member:{slot.Membership}"));
 
     private bool LoggedDamaged(string membershipId) =>
@@ -202,23 +202,26 @@ public sealed class PinTests(MongoFixture fixture)
 
         // Sealed properly for Carol's membership, but naming another membership, or another vault, inside.
         var carols2 = await RegrantAsync(alice, gardenId, carol, carols);
-        await SetPinAsync(carols2, ForgedPin(gardenKey, gardenId, carols2, new(bobsGarden, gardenId, carol.Id, MemberSlotCrypto.P256, carolsPublic)));
+        await SetPinAsync(carols2, ForgedPin(gardenKey, gardenId, carols2, new(bobsGarden, gardenId, carol.Id, MemberSlotCrypto.Hybrid, carolsPublic)));
         Assert.Null(await RewrapAsync(carols2, gardenKey, VaultCrypto.NewKey()));
         Assert.Empty(await MemberSlotsAsync(carols2));
 
         var carols3 = await RegrantAsync(alice, gardenId, carol, carols2);
-        await SetPinAsync(carols3, ForgedPin(gardenKey, gardenId, carols3, new(carols3, workId, carol.Id, MemberSlotCrypto.P256, carolsPublic)));
+        await SetPinAsync(carols3, ForgedPin(gardenKey, gardenId, carols3, new(carols3, workId, carol.Id, MemberSlotCrypto.Hybrid, carolsPublic)));
         Assert.Null(await RewrapAsync(carols3, gardenKey, VaultCrypto.NewKey()));
         Assert.Empty(await MemberSlotsAsync(carols3));
 
-        // An unknown algorithm, or a key off the curve.
+        // An unknown algorithm, a key that isn't of the algorithm named, or a P-256 half off the curve.
         var carols4 = await RegrantAsync(alice, gardenId, carol, carols3);
-        await SetPinAsync(carols4, ForgedPin(gardenKey, gardenId, carols4, new(carols4, gardenId, carol.Id, 2, carolsPublic)));
+        await SetPinAsync(carols4, ForgedPin(gardenKey, gardenId, carols4, new(carols4, gardenId, carol.Id, 3, carolsPublic)));
         Assert.Null(await RewrapAsync(carols4, gardenKey, VaultCrypto.NewKey()));
-        var carols5 = await RegrantAsync(alice, gardenId, carol, carols4);
+        var carols4b = await RegrantAsync(alice, gardenId, carol, carols4);
+        await SetPinAsync(carols4b, ForgedPin(gardenKey, gardenId, carols4b, new(carols4b, gardenId, carol.Id, MemberSlotCrypto.P256, carolsPublic)));
+        Assert.Null(await RewrapAsync(carols4b, gardenKey, VaultCrypto.NewKey()));
+        var carols5 = await RegrantAsync(alice, gardenId, carol, carols4b);
         var offCurve = (byte[])carolsPublic.Clone();
-        offCurve[^1] ^= 1;
-        await SetPinAsync(carols5, ForgedPin(gardenKey, gardenId, carols5, new(carols5, gardenId, carol.Id, MemberSlotCrypto.P256, offCurve)));
+        offCurve[64] ^= 1;
+        await SetPinAsync(carols5, ForgedPin(gardenKey, gardenId, carols5, new(carols5, gardenId, carol.Id, MemberSlotCrypto.Hybrid, offCurve)));
         Assert.Null(await RewrapAsync(carols5, gardenKey, VaultCrypto.NewKey()));
 
         // Bob's own pin, where it belongs, still works.
@@ -239,7 +242,7 @@ public sealed class PinTests(MongoFixture fixture)
         var bobsPublic = await PublicOfAsync(bob);
 
         // Carol's membership, its pin sealed properly for it, but naming Bob as the member, with Bob's key.
-        await SetPinAsync(carols, ForgedPin(vaultKey, vaultId, carols, new(carols, vaultId, bob.Id, MemberSlotCrypto.P256, bobsPublic)));
+        await SetPinAsync(carols, ForgedPin(vaultKey, vaultId, carols, new(carols, vaultId, bob.Id, MemberSlotCrypto.Hybrid, bobsPublic)));
         Assert.Null(Kumbu.Server.Sharing.Memberships.PinnedKey(await MembershipAsync(carols), vaultKey));
         Assert.Null(await RewrapAsync(carols, vaultKey, VaultCrypto.NewKey()));
         Assert.Empty(await MemberSlotsAsync(carols));
@@ -355,9 +358,9 @@ public sealed class PinTests(MongoFixture fixture)
         await Slots.DeleteManyAsync(s => s.Membership == carols, Ct);
         // Pins sealed properly under the vault key, but naming Bob's membership, or Bob as the member with his key.
         var daves = await GrantAsync(alice, vaultId, dave, "Garten");
-        await SetPinAsync(daves, ForgedPin(vaultKey, vaultId, daves, new(bobs, vaultId, dave.Id, MemberSlotCrypto.P256, await PublicOfAsync(dave))));
+        await SetPinAsync(daves, ForgedPin(vaultKey, vaultId, daves, new(bobs, vaultId, dave.Id, MemberSlotCrypto.Hybrid, await PublicOfAsync(dave))));
         var erins = await GrantAsync(alice, vaultId, erin, "Garten");
-        await SetPinAsync(erins, ForgedPin(vaultKey, vaultId, erins, new(erins, vaultId, bob.Id, MemberSlotCrypto.P256, bobsPublic)));
+        await SetPinAsync(erins, ForgedPin(vaultKey, vaultId, erins, new(erins, vaultId, bob.Id, MemberSlotCrypto.Hybrid, bobsPublic)));
 
         var newKey = await RekeyAsync(alice, vaultId);
 
@@ -439,11 +442,169 @@ public sealed class PinTests(MongoFixture fixture)
             cancellationToken: Ct);
     }
 
+    /// <summary>
+    /// Puts a membership back as it was before ADR 0149: the member without an ML-KEM key, her pin naming her P-256 key
+    /// alone and her slot wrapped to it. With <paramref name="keepKem"/>, her ML-KEM key stays: she has signed in since,
+    /// and her slot is still waiting for its move.
+    /// </summary>
+    private async Task MakeP256Async(Person member, string vaultId, string membershipId, byte[] vaultKey, bool keepKem = false)
+    {
+        using var keys = await PrivateOfAsync(member);
+        var ecPublic = MemberSlotCrypto.PublicOf(keys.Ec);
+        if (!keepKem)
+        {
+            await _db.GetCollection<UserDocument>("users").UpdateOneAsync(
+                u => u.Id == member.Id, Builders<UserDocument>.Update.Unset(u => u.KemPublicKey).Unset(u => u.KemPrivateKey), cancellationToken: Ct);
+        }
+
+        await SetPinAsync(membershipId, Kumbu.Server.Sharing.Memberships.SealPin(vaultKey, vaultId, membershipId, member.Id, ecPublic));
+        await Slots.UpdateOneAsync(
+            s => s.Kind == SlotDocument.Member && s.Membership == membershipId,
+            Builders<SlotDocument>.Update.Set(s => s.Wrapped, MemberSlotCrypto.WrapP256Pending(ecPublic, vaultKey, VaultCatalog.MemberSlotContext(vaultId, membershipId))),
+            cancellationToken: Ct);
+    }
+
+    private async Task<byte> PinAlgAsync(string membershipId, byte[] vaultKey) =>
+        Kumbu.Server.Sharing.Memberships.PinnedKey(await MembershipAsync(membershipId), vaultKey)!.Length == MemberSlotCrypto.HybridPublicKeySize ? MemberSlotCrypto.Hybrid : MemberSlotCrypto.P256;
+
+    [Fact]
+    public async Task A_grant_wraps_hybrid_and_pins_the_hybrid_key_also_for_an_account_from_before()
+    {
+        var (alice, vaultId, vaultKey) = await AlicesVaultAsync();
+        var bob = await PersonAsync("bob");
+        await _db.GetCollection<UserDocument>("users").UpdateOneAsync(
+            u => u.Id == bob.Id, Builders<UserDocument>.Update.Unset(u => u.KemPublicKey).Unset(u => u.KemPrivateKey), cancellationToken: Ct);
+
+        var membershipId = await GrantAsync(alice, vaultId, bob, "Garten");
+
+        using var bobs = await PrivateOfAsync(bob);
+        Assert.NotNull(bobs.Kem);
+        var slot = Assert.Single(await MemberSlotsAsync(membershipId));
+        Assert.Equal(MemberSlotCrypto.Hybrid, slot.Wrapped[0]);
+        AssertOpensWith(bobs, slot, vaultKey);
+        Assert.Equal(bobs.PublicKey, Kumbu.Server.Sharing.Memberships.PinnedKey(await MembershipAsync(membershipId), vaultKey));
+    }
+
+    [Fact]
+    public async Task A_member_slot_from_before_moves_to_hybrid_at_her_visit()
+    {
+        var (alice, vaultId, vaultKey) = await AlicesVaultAsync();
+        var bob = await PersonAsync("bob");
+        var membershipId = await GrantAsync(alice, vaultId, bob, "Garten");
+        await MakeP256Async(bob, vaultId, membershipId, vaultKey);
+        var revision = (await MembershipAsync(membershipId)).Revision;
+        Assert.Equal(MemberSlotCrypto.P256, Assert.Single(await MemberSlotsAsync(membershipId)).Wrapped[0]);
+        Assert.Equal(MemberSlotCrypto.P256, await PinAlgAsync(membershipId, vaultKey));
+
+        Assert.Equal(1, await Memberships().UpgradeSlotsAsync(bob.Id, bob.Key, Ct));
+
+        using var bobs = await PrivateOfAsync(bob);
+        Assert.NotNull(bobs.Kem);
+        var slot = Assert.Single(await MemberSlotsAsync(membershipId));
+        Assert.Equal(MemberSlotCrypto.Hybrid, slot.Wrapped[0]);
+        AssertOpensWith(bobs, slot, vaultKey);
+        Assert.Equal(bobs.PublicKey, Kumbu.Server.Sharing.Memberships.PinnedKey(await MembershipAsync(membershipId), vaultKey));
+        Assert.Equal(revision + 1, (await MembershipAsync(membershipId)).Revision);
+        // She still reaches the vault, and so does its owner.
+        Assert.Contains(await Catalog().OpenForUserAsync(bob.Id, bob.Key, Ct), a => a.Name == "Garten");
+        Assert.Equal(vaultKey, await VaultKeyAsync(alice, vaultId));
+        // Nothing left to move.
+        Assert.Equal(0, await Memberships().UpgradeSlotsAsync(bob.Id, bob.Key, Ct));
+    }
+
+    [Fact]
+    public async Task A_rewrap_while_she_is_pending_writes_p256_and_her_next_visit_moves_it()
+    {
+        var (alice, vaultId, vaultKey) = await AlicesVaultAsync();
+        var bob = await PersonAsync("bob");
+        var membershipId = await GrantAsync(alice, vaultId, bob, "Garten");
+        await MakeP256Async(bob, vaultId, membershipId, vaultKey, keepKem: true);
+        var before = Assert.Single(await MemberSlotsAsync(membershipId)).Wrapped;
+
+        // The pin names her P-256 key alone: the one place that still writes a P-256 slot.
+        await RewrapAsync(membershipId, vaultKey, null);
+        var rewrapped = Assert.Single(await MemberSlotsAsync(membershipId));
+        Assert.Equal(MemberSlotCrypto.P256, rewrapped.Wrapped[0]);
+        Assert.NotEqual(before, rewrapped.Wrapped);
+
+        Assert.Equal(1, await Memberships().UpgradeSlotsAsync(bob.Id, bob.Key, Ct));
+        Assert.Equal(MemberSlotCrypto.Hybrid, Assert.Single(await MemberSlotsAsync(membershipId)).Wrapped[0]);
+
+        // Once the pin is hybrid, a rewrap is hybrid too.
+        await RewrapAsync(membershipId, vaultKey, null);
+        Assert.Equal(MemberSlotCrypto.Hybrid, Assert.Single(await MemberSlotsAsync(membershipId)).Wrapped[0]);
+    }
+
+    [Fact]
+    public async Task A_concurrent_rewrap_during_her_move_wins_and_loses_nothing()
+    {
+        var (alice, vaultId, vaultKey) = await AlicesVaultAsync();
+        var bob = await PersonAsync("bob");
+        var membershipId = await GrantAsync(alice, vaultId, bob, "Garten");
+        await MakeP256Async(bob, vaultId, membershipId, vaultKey, keepKem: true);
+        var memberships = Memberships();
+        var fired = false;
+        memberships.BeforeUpgradeWrite = async () =>
+        {
+            if (fired) return;
+            fired = true;
+            // A re-key's finish or her rotation, outside the move's transaction.
+            await RewrapAsync(membershipId, vaultKey, null);
+        };
+
+        Assert.Equal(0, await memberships.UpgradeSlotsAsync(bob.Id, bob.Key, Ct));
+
+        using var bobs = await PrivateOfAsync(bob);
+        var slot = Assert.Single(await MemberSlotsAsync(membershipId));
+        Assert.Equal(MemberSlotCrypto.P256, slot.Wrapped[0]);
+        AssertOpensWith(bobs, slot, vaultKey);
+        Assert.Equal(MemberSlotCrypto.P256, await PinAlgAsync(membershipId, vaultKey));
+        Assert.Equal(1, await Memberships().UpgradeSlotsAsync(bob.Id, bob.Key, Ct));
+        AssertOpensWith(bobs, Assert.Single(await MemberSlotsAsync(membershipId)), vaultKey);
+    }
+
+    [Fact]
+    public async Task A_pin_naming_another_key_is_not_moved()
+    {
+        var (alice, vaultId, vaultKey) = await AlicesVaultAsync();
+        var bob = await PersonAsync("bob");
+        var membershipId = await GrantAsync(alice, vaultId, bob, "Garten");
+        await MakeP256Async(bob, vaultId, membershipId, vaultKey, keepKem: true);
+        using var attacker = MemberSlotCrypto.NewKeyPair();
+        await SetPinAsync(membershipId, ForgedPin(vaultKey, vaultId, membershipId, new MembershipPin(membershipId, vaultId, bob.Id, MemberSlotCrypto.P256, MemberSlotCrypto.PublicOf(attacker))));
+
+        Assert.Equal(0, await Memberships().UpgradeSlotsAsync(bob.Id, bob.Key, Ct));
+        Assert.Equal(MemberSlotCrypto.P256, Assert.Single(await MemberSlotsAsync(membershipId)).Wrapped[0]);
+        Assert.Equal(MemberSlotCrypto.PublicOf(attacker), Kumbu.Server.Sharing.Memberships.PinnedKey(await MembershipAsync(membershipId), vaultKey));
+    }
+
+    [Fact]
+    public async Task A_pending_members_rotation_moves_her_slot_and_pin_to_her_new_hybrid_key()
+    {
+        var (alice, vaultId, vaultKey) = await AlicesVaultAsync();
+        var bob = await PersonAsync("bob");
+        var membershipId = await GrantAsync(alice, vaultId, bob, "Garten");
+        await MakeP256Async(bob, vaultId, membershipId, vaultKey, keepKem: true);
+
+        var rotation = new UserKeyRotation(
+            _db, new Argon2Kdf(new Argon2Parameters(MemoryKiB: 1024, Iterations: 1, Parallelism: 1)), _time, LoggerFactory.Create(b => b.AddProvider(_log)).CreateLogger<UserKeyRotation>());
+        var (user, _, _) = (await Users().TrySignInAsync("bob", Password, Ct))!.Value;
+        var newUserKey = (await rotation.RotateAsync(user, bob.Key, Password, null, Ct))!.NewUserKey;
+
+        using var newPrivate = await PrivateOfAsync(bob with { Key = newUserKey });
+        var slot = Assert.Single(await MemberSlotsAsync(membershipId));
+        Assert.Equal(MemberSlotCrypto.Hybrid, slot.Wrapped[0]);
+        AssertOpensWith(newPrivate, slot, vaultKey);
+        Assert.Equal(newPrivate.PublicKey, Kumbu.Server.Sharing.Memberships.PinnedKey(await MembershipAsync(membershipId), vaultKey));
+        Assert.False(LoggedDamaged(membershipId));
+    }
+
     [Fact]
     public void Nothing_but_WrapToPinAsync_wraps_a_member_slot()
     {
         var root = RepoRoot();
         var wraps = new List<string>();
+        var pending = new List<string>();
         var memberSlots = new List<string>();
         foreach (var file in Directory.EnumerateFiles(Path.Combine(root, "src", "Kumbu.Server"), "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
@@ -453,14 +614,19 @@ public sealed class PinTests(MongoFixture fixture)
             for (var i = 0; i < lines.Length; i++)
             {
                 if (lines[i].TrimStart().StartsWith("///", StringComparison.Ordinal) || lines[i].TrimStart().StartsWith("//", StringComparison.Ordinal)) continue;
-                if (lines[i].Contains("MemberSlotCrypto.Wrap(", StringComparison.Ordinal)) wraps.Add(EnclosingMethod(lines, i));
+                if (lines[i].Contains("MemberSlotCrypto.WrapHybrid(", StringComparison.Ordinal)) wraps.Add(EnclosingMethod(lines, i));
+                if (lines[i].Contains("MemberSlotCrypto.WrapP256Pending", StringComparison.Ordinal)) pending.Add(EnclosingMethod(lines, i));
                 if (Regex.IsMatch(lines[i], @"\.MemberSlot\(")) memberSlots.Add(EnclosingMethod(lines, i));
             }
         }
 
         // The grant's slot (VaultCatalog.MemberSlot, which only a grant and an acceptance call, each with the key derived
-        // from the member's private key) and the pinned rewrap: nothing else.
-        Assert.Equal(["MemberSlot", "WrapToPinAsync"], wraps.Order(StringComparer.Ordinal));
+        // from the member's private key), the pinned rewrap (WrapTo, for WrapToPinAsync) and the member's own move to
+        // hybrid at her visit: nothing else.
+        Assert.Equal(["MemberSlot", "UpgradeSlotAsync", "WrapTo"], wraps.Order(StringComparer.Ordinal));
+        // P-256 alone (ADR 0149): only to a pin from before the member's first visit after 1.0.0, and only to an app's
+        // key recorded before then (FetchKeys.Wrap). Agents like to reuse an old helper; this is where it shows.
+        Assert.Equal(["Wrap", "WrapTo"], pending.Order(StringComparer.Ordinal));
         Assert.Equal(["AcceptAsync", "GrantAsync"], memberSlots.Order(StringComparer.Ordinal));
     }
 

@@ -180,9 +180,10 @@ public sealed record DeletionsView(bool Configured, IReadOnlyList<RestoredUserVi
 /// <summary>Admin › Server (UX package spec §11.10): its health and what <c>.env</c> configures for the admin's other
 /// tabs. <c>deletionsListed</c>: <c>Kumbu:Deletions:Path</c> is set, so a restore that brings a deleted user back is
 /// noticed. <c>defaultQuota</c>: <c>Kumbu:Quota:Default</c> in bytes, null for no limit. <c>privacyContact</c>:
-/// <c>Kumbu:Privacy:Contact</c>, which signs the reply to a privacy request, or null. Nothing secret: no key, token or
-/// password is among them.</summary>
-public sealed record AdminServerView(bool DeletionsListed, long? DefaultQuota, string? PrivacyContact);
+/// <c>Kumbu:Privacy:Contact</c>, which signs the reply to a privacy request, or null. <c>keySlotsP256</c> and
+/// <c>keySlotsHybrid</c>: the member slots and apps' fetch slots wrapped with P-256 alone, and with P-256 and ML-KEM-768
+/// (ADR 0149); the first falls to zero as their holders come by. Nothing secret: no key, token or password is among them.</summary>
+public sealed record AdminServerView(bool DeletionsListed, long? DefaultQuota, string? PrivacyContact, long KeySlotsP256, long KeySlotsHybrid);
 
 /// <summary>Deleting again every user a restore brought back: the admin's own current password, or <c>code</c>.</summary>
 public sealed record RepeatDeletionsRequest(string? Password = null, string? Code = null);
@@ -282,7 +283,7 @@ public static class AccountApi
 
     private static async Task<Ok<SessionView>> SignInAsync(
         SignInRequest body, HttpContext http, UserCatalog users, Sessions sessions, Rekeying rekeying, AccountLimits limits, Pairings pairings,
-        StorageQuota quota, Skills.SkillsVaults skills, DiscreetVaults discreet, VaultCatalog catalog, Curl.FetchKeys fetchKeys, IOptions<KumbuOptions> options,
+        StorageQuota quota, Skills.SkillsVaults skills, DiscreetVaults discreet, VaultCatalog catalog, Curl.FetchKeys fetchKeys, Sharing.Memberships memberships, IOptions<KumbuOptions> options,
         ILoggerFactory logs, CancellationToken ct)
     {
         if (limits.SignIn(http, body.Username) is { } retryAfter) throw ApiErrors.TooMany(retryAfter);
@@ -325,6 +326,8 @@ public static class AccountApi
         await skills.EnsureAsync(user, userKey, readAt, CancellationToken.None);
         // Her fetch keys likewise (fetch keys at rest design §2 #5): the preview's sites move, her apps get their slots.
         await fetchKeys.SettleAsync(user.Id, userKey, CancellationToken.None);
+        // And her member slots, P-256 alone from before her ML-KEM key, move to the hybrid algorithm (ADR 0149).
+        await memberships.UpgradeSlotsAsync(user.Id, userKey, CancellationToken.None);
         SkillsNoticeView? notice = null;
         if (await skills.NoticeAsync(user, userKey, ct) is { } rename)
         {
@@ -403,10 +406,12 @@ public static class AccountApi
 
     /// <summary>The session's user; a kept session, which may not sign in for weeks, gets the vault Skills here.</summary>
     private static async Task<Ok<SessionView>> Session(
-        RequestCaller caller, StorageQuota quota, Skills.SkillsVaults skills, Curl.FetchKeys fetchKeys, IOptions<KumbuOptions> options, CancellationToken ct)
+        RequestCaller caller, StorageQuota quota, Skills.SkillsVaults skills, Curl.FetchKeys fetchKeys, Sharing.Memberships memberships, IOptions<KumbuOptions> options,
+        CancellationToken ct)
     {
         await skills.EnsureAsync(caller.User!, caller.UserKey!, caller.CredentialReadAt!.Value, CancellationToken.None);
         await fetchKeys.SettleAsync(caller.User!.Id, caller.UserKey!, CancellationToken.None);
+        await memberships.UpgradeSlotsAsync(caller.User!.Id, caller.UserKey!, CancellationToken.None);
         return TypedResults.Ok(new SessionView(
             UserView.From(caller.User!), caller.User!.PreviousSignInAt, caller.PasswordWindowOpen, options.Value.Publish.Enabled, options.Value.Python.Enabled,
             await quota.LimitedAsync(caller.User.Id, ct), options.Value.Vaults.MaxFileBytes, DiscreetView.Of(caller.Discreet),
@@ -753,11 +758,15 @@ public static class AccountApi
             restored.Configured, (await restored.ListAsync(caller.User!, ct)).Select(u => new RestoredUserView(u.Id, u.Username, u.Display)).ToArray()));
 
     private static async Task<Ok<AdminServerView>> ServerAsync(
-        RequestCaller caller, Admin admin, RestoredDeletions restored, StorageQuota quota, IOptions<KumbuOptions> options, CancellationToken ct)
+        RequestCaller caller, Admin admin, RestoredDeletions restored, StorageQuota quota, Sharing.Memberships memberships, IOptions<KumbuOptions> options, CancellationToken ct)
     {
         await admin.RequireAdminAsync(caller.User!, ct);
         var contact = options.Value.Privacy.Contact;
-        return TypedResults.Ok(new AdminServerView(restored.Configured, quota.Default, string.IsNullOrWhiteSpace(contact) ? null : contact.Trim()));
+        var slots = (await memberships.CountsAsync(ct)).Slots;
+        return TypedResults.Ok(new AdminServerView(
+            restored.Configured, quota.Default, string.IsNullOrWhiteSpace(contact) ? null : contact.Trim(),
+            slots.Where(s => s.Key.Alg == Kumbu.Core.Crypto.MemberSlotCrypto.P256).Sum(s => s.Value),
+            slots.Where(s => s.Key.Alg == Kumbu.Core.Crypto.MemberSlotCrypto.Hybrid).Sum(s => s.Value)));
     }
 
     /// <summary>After a restore: every user it brought back is deleted again, one receipt each.</summary>

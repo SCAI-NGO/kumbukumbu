@@ -93,15 +93,17 @@ public static class MemberSlotCrypto
         }
     }
 
-    /// <summary>Wraps <paramref name="vaultKey"/> to <paramref name="recipientPublic"/>, bound to <paramref name="aad"/>.</summary>
-    public static byte[] Wrap(ReadOnlySpan<byte> recipientPublic, byte[] vaultKey, string aad) => WrapFor(Info, recipientPublic, vaultKey, aad);
+    /// <summary>Wraps <paramref name="vaultKey"/> to a P-256 public key alone (algorithm 1), bound to <paramref name="aad"/>: only
+    /// for a member whose hybrid key isn't known yet (ADR 0149), the one case a slot may still be written so. Everything
+    /// else wraps with <see cref="WrapHybrid"/>.</summary>
+    public static byte[] WrapP256Pending(ReadOnlySpan<byte> recipientPublic, byte[] vaultKey, string aad) => WrapP256PendingFor(Info, recipientPublic, vaultKey, aad);
 
     /// <summary>The vault key a member slot from <see cref="Wrap"/> holds (<see cref="UnwrapFor"/>).</summary>
     public static byte[] Unwrap(ECDiffieHellman recipientPrivate, byte[] slot, string aad) => UnwrapFor(Info, recipientPrivate, slot, aad);
 
     /// <summary>The same wrapping for a slot of another kind than a member slot (a person's fetch key to an app's key pair),
-    /// under its own <paramref name="info"/>, so that one kind of slot never opens as another.</summary>
-    public static byte[] WrapFor(string info, ReadOnlySpan<byte> recipientPublic, byte[] vaultKey, string aad)
+    /// under its own <paramref name="info"/>, so that one kind of slot never opens as another; as pending as <see cref="WrapP256Pending"/>.</summary>
+    public static byte[] WrapP256PendingFor(string info, ReadOnlySpan<byte> recipientPublic, byte[] vaultKey, string aad)
     {
         using var recipient = ImportPublic(recipientPublic);
         using var ephemeral = NewKeyPair();
@@ -117,7 +119,7 @@ public static class MemberSlotCrypto
         }
     }
 
-    /// <summary>The key a slot from <see cref="WrapFor"/> with the same <paramref name="info"/> holds; <see cref="CryptographicException"/>
+    /// <summary>The key a slot from <see cref="WrapP256PendingFor"/> with the same <paramref name="info"/> holds; <see cref="CryptographicException"/>
     /// for another info, another private key, another AAD, an unknown algorithm, an ephemeral key off the curve or any changed bit.</summary>
     public static byte[] UnwrapFor(string info, ECDiffieHellman recipientPrivate, byte[] slot, string aad)
     {
@@ -191,7 +193,7 @@ public static class MemberSlotCrypto
     /// and for a hybrid slot when <paramref name="kem"/> is missing.</summary>
     public static byte[] Unwrap(ECDiffieHellman ec, MLKem? kem, byte[] slot, string aad) => UnwrapFor(Info, ec, kem, slot, aad);
 
-    /// <summary>The key a slot of either algorithm from <see cref="WrapFor"/> or <see cref="WrapHybridFor"/> with the same <paramref name="info"/>
+    /// <summary>The key a slot of either algorithm from <see cref="WrapP256PendingFor"/> or <see cref="WrapHybridFor"/> with the same <paramref name="info"/>
     /// holds: the first byte says which.</summary>
     public static byte[] UnwrapFor(string info, ECDiffieHellman ec, MLKem? kem, byte[] slot, string aad)
     {
@@ -218,6 +220,15 @@ public static class MemberSlotCrypto
             Zero(kemSecret, ecSecret, kek);
         }
     }
+
+    /// <summary>The vault key a member slot of either algorithm holds, opened with <paramref name="keys"/>.</summary>
+    public static byte[] Unwrap(SlotKeyPair keys, byte[] slot, string aad) => UnwrapFor(Info, keys.Ec, keys.Kem, slot, aad);
+
+    /// <summary>The key a slot of either algorithm and of the kind <paramref name="info"/> holds, opened with <paramref name="keys"/>.</summary>
+    public static byte[] UnwrapFor(string info, SlotKeyPair keys, byte[] slot, string aad) => UnwrapFor(info, keys.Ec, keys.Kem, slot, aad);
+
+    /// <summary>The algorithm a slot was written with: its first byte, 0 for an empty one.</summary>
+    public static byte AlgorithmOf(ReadOnlySpan<byte> slot) => slot.IsEmpty ? (byte)0 : slot[0];
 
     /// <summary>HKDF over <c>ss_kem ‖ ss_ec</c>, salted with the whole transcript (in the spirit of X-Wing and TLS's hybrid):
     /// the ephemeral key, the recipient's P-256 key, the KEM ciphertext and the recipient's encapsulation key. Both secrets
@@ -281,4 +292,27 @@ public static class MemberSlotCrypto
     private static string Aad(string aad) => aad + (char)P256;
 
     private static BigInteger Mod(BigInteger value, BigInteger m) => ((value % m) + m) % m;
+}
+
+/// <summary>
+/// The private keys a slot opens with: the P-256 key pair and, once its holder has one, the ML-KEM-768 key pair beside it
+/// (ADR 0149). <see cref="PublicKey"/> is the key to wrap to: the hybrid one where there is an ML-KEM key, the P-256 one
+/// alone otherwise. Disposes both.
+/// </summary>
+public sealed class SlotKeyPair(ECDiffieHellman ec, MLKem? kem) : IDisposable
+{
+    public ECDiffieHellman Ec { get; } = ec;
+
+    public MLKem? Kem { get; } = kem;
+
+    /// <summary>The algorithm a slot wrapped to <see cref="PublicKey"/> is written with.</summary>
+    public byte Alg => Kem is null ? MemberSlotCrypto.P256 : MemberSlotCrypto.Hybrid;
+
+    public byte[] PublicKey => Kem is null ? MemberSlotCrypto.PublicOf(Ec) : MemberSlotCrypto.HybridPublicOf(Ec, Kem);
+
+    public void Dispose()
+    {
+        Ec.Dispose();
+        Kem?.Dispose();
+    }
 }
