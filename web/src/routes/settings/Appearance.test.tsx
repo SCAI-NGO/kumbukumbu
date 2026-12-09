@@ -152,21 +152,30 @@ describe("Settings: Appearance › Language", () => {
     await i18n.changeLanguage("en");
   });
 
-  it("follows the browser by default and names its language", async () => {
+  it("follows the browser by default and names its language, each language beside its flag", async () => {
     api();
     renderApp("/settings/appearance");
-    const select = await screen.findByRole("combobox", { name: "Language of Kumbu²" });
-    expect(select).toHaveValue("system");
-    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["Browser’s language (English)", "English", "Deutsch", "Français", "Español", "Italiano", "Українська", "Български", "日本語", "Português (Brasil)", "한국어", "中文（台灣）", "Kiswahili"]);
+    const group = await screen.findByRole("radiogroup", { name: "Language of Kumbu²" });
+    const radios = within(group).getAllByRole("radio");
+    expect(within(group).getByRole("radio", { name: "Browser’s language (English)" })).toBeChecked();
+    expect(radios.map((r) => r.closest("label")!.textContent)).toEqual(["Browser’s language (English)", "English", "Deutsch", "Français", "Español", "Italiano", "Українська", "Български", "日本語", "Português (Brasil)", "한국어", "中文（台灣）", "Kiswahili"]);
+    // A flag for every language, served by Kumbu² itself (or inlined), the local ones for Portuguese and Chinese; none for the browser’s choice.
+    const shown = radios.map((r) => r.closest("label")!.querySelector("img")?.getAttribute("src") ?? null);
+    expect(shown[0]).toBeNull();
+    expect(shown.slice(1).every((src) => src !== null && !/^https?:/.test(src))).toBe(true);
+    expect(new Set(shown.slice(1)).size).toBe(12);
+    expect(shown[9]).toMatch(/flag-icons-br|br\.svg/);
+    expect(shown[11]).toMatch(/flag-icons-tw|tw\.svg/);
   });
 
   it("speaks German at once when chosen, and keeps the choice", async () => {
     api();
     renderApp("/settings/appearance");
-    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Language of Kumbu²" }), "de");
+    await userEvent.click(within(await screen.findByRole("radiogroup", { name: "Language of Kumbu²" })).getByRole("radio", { name: "Deutsch" }));
     expect(await screen.findByRole("region", { name: "Design" })).toHaveTextContent("Gilt sofort. Nur auf diesem Gerät gespeichert.");
     expect(localStorage.getItem("kumbu.language")).toBe("de");
     expect(document.documentElement.lang).toBe("de");
+    expect(screen.getByRole("radio", { name: "Deutsch" })).toBeChecked();
   });
 });
 
