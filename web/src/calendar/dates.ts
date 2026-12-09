@@ -97,10 +97,11 @@ export function shortWeekTitle(week: { week: number; monday: string }): string {
 /** True for Saturday and Sunday. */
 export const weekend = (day: string) => weekdayOf(day) % 6 === 0;
 
-/** "November 2026". */
+/** "November 2026"; a title, so it starts with a capital where the language writes its months small ("Грудень 2026"). */
 export function monthTitle(day: string): string {
   const { year, month } = partsOf(day);
-  return i18n.t("calendar.dates.monthTitle", { month: monthWord(month), year });
+  const title = i18n.t("calendar.dates.monthTitle", { month: monthWord(month), year });
+  return title.charAt(0).toLocaleUpperCase(formatLocale()) + title.slice(1);
 }
 
 /** "November", for `2026-11`. */
