@@ -62,8 +62,15 @@ describe("calendar dates", () => {
       expect(formatWeekTitle({ week: 50, monday: "2026-12-07" })).toBe("Тиждень 50 · 7–13 грудня 2026");
       expect(dayHeading("2026-12-07")).toMatch(/^понеділок, 7 грудня$/);
       expect(dayAndMonth("2026-12-16", true)).toContain("16 грудня");
-      expect(monthTitle("2026-12-01")).toContain("грудень 2026");
+      expect(monthTitle("2026-12-01")).toBe("Грудень 2026");
       expect(monthName("2026-12")).toBe("грудень");
+    });
+
+    it("starts a month's title with a capital where the language writes its months small", async () => {
+      await i18n.changeLanguage("bg");
+      expect(monthTitle("2026-12-01")).toBe("Декември 2026 г.");
+      await i18n.changeLanguage("ja");
+      expect(monthTitle("2026-12-01")).toBe("2026年12月");
     });
 
     it("changes nothing where the month reads the same beside a day", async () => {
