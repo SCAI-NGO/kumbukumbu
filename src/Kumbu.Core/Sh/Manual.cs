@@ -79,7 +79,7 @@ public static class Manual
         Create a note, or replace a note's whole content, in Kumbu² (a Markdown second brain; read it with the sh tool).
 
         To create: leave out version. The path names a note (ending in .md), an SVG (.svg), a data file (.csv,
-        .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml) or a text file in a skill's folder (a script, say), in an
+        .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml, .py) or a text file in a skill's folder (a script, say), in an
         existing vault (sh: ls); missing directories are fine. It fails if the path exists. Any other file goes in
         with the upload tool.
         To replace: pass the version token you got from 'cat' (or from an earlier write or edit). If the note
@@ -105,7 +105,7 @@ public static class Manual
         Replace: old_text must occur exactly once in the note, matching exactly (whitespace and line breaks
         included); it becomes new_text. Include enough surrounding text to make it unique.
         Append: leave out old_text; new_text is added at the end, on a new line.
-        A data file (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml) takes appends only: rows added to a
+        A data file (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml, .py) takes appends only: rows added to a
         CSV, say, each ending in a line break; write replaces it whole.
         replace_all: every occurrence of old_text becomes new_text (in the section, if the path has one).
         edits: instead of old_text and new_text, a list of {old_text, new_text} applied in order on the same version,

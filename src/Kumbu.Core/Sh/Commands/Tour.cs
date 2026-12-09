@@ -68,7 +68,7 @@ public sealed class Tour : ICommand
         Bases, with `prev` for the row before) and `summaries` (Sum, Average…). Cells hold raw
         values: 1234.5, 0.25 for 25 %, ISO dates; a formula's results are written into its cells,
         so you read them without computing, and write them too when you add rows. Results of your
-        own go into a data file (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml):
+        own go into a data file (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml, .py):
         `write` creates or replaces one whole, `edit` appends lines. `csv` reads one as a table;
         `query` lists notes by their properties. `curl` fetches from the sites the person allowed
         into a data file, the body never passing through you; a named source keeps such a fetch,

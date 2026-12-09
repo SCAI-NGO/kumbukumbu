@@ -125,7 +125,8 @@ public static class CodeGuide
         and reads `params` (typed as a query's). `filter ls`, `filter inspect`, `filter run <f> <file>
         --arg k=v [-o <path>]`, and `curl <source> --filter <f>` on the way in. Without -o, filter run
         prints its result: the one way you run Python yourself, on a file of the vault.
-        The write tool takes a .py file only in a skill's folder; anywhere else it goes in with upload.
+        The write tool writes .py files anywhere in a vault, as it writes data files: filters, and
+        helper modules for kumbu.use.
         → help filter, help curl
 
         5. More that is code

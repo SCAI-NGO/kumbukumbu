@@ -74,10 +74,13 @@ public sealed class TextAttachmentTests
     }
 
     [Fact]
-    public async Task Write_outside_a_skill_folder_answers_as_before()
+    public async Task Write_outside_a_skill_folder_keeps_a_python_script_as_a_data_file()
     {
-        var (_, writer, _, _) = Make();
-        Assert.Equal("write: /Work/run.py: note names end in .md; write keeps notes, SVGs, data files (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml) and a skill's text files, and other files are uploaded (the upload tool)", (await writer.WriteAsync("/Work/run.py", "x", null, Ct)).Output);
+        // ADR 0152: filters and kumbu.use read .py files anywhere, so write takes them anywhere.
+        var (store, writer, _, _) = Make();
+        Assert.Equal("created /Work/run.py", (await writer.WriteAsync("/Work/run.py", "x", null, Ct)).Output);
+        Assert.Equal(AttachmentFormat.TextMediaType, (await store.GetAttachmentAsync(P("/Work/run.py"), Ct))!.Current.MediaType);
+        Assert.Equal("write: /Work/run.sh: note names end in .md; write keeps notes, SVGs, data files (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml, .py) and a skill's text files, and other files are uploaded (the upload tool)", (await writer.WriteAsync("/Work/run.sh", "x", null, Ct)).Output);
     }
 
     [Fact]
@@ -110,25 +113,25 @@ public sealed class TextAttachmentTests
     }
 
     [Fact]
-    public async Task Write_refuses_a_text_name_in_an_unmarked_vault_named_Skills_as_anywhere()
+    public async Task Write_treats_a_text_name_in_an_unmarked_vault_named_Skills_as_anywhere()
     {
         var (store, writer, _, _) = Make(skillsVault: null);
-        var work = await writer.WriteAsync("/Work/x/run.py", "print(1)\n", null, Ct);
-        var skills = await writer.WriteAsync("/Skills/x/run.py", "print(1)\n", null, Ct);
-        Assert.Equal("write: /Work/x/run.py: note names end in .md; write keeps notes, SVGs, data files (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml) and a skill's text files, and other files are uploaded (the upload tool)", work.Output);
-        Assert.Equal("write: /Skills/x/run.py: note names end in .md; write keeps notes, SVGs, data files (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml) and a skill's text files, and other files are uploaded (the upload tool)", skills.Output);
-        Assert.Null(await store.GetAttachmentAsync(P("/Skills/x/run.py"), Ct));
+        var work = await writer.WriteAsync("/Work/x/run.sh", "echo 1\n", null, Ct);
+        var skills = await writer.WriteAsync("/Skills/x/run.sh", "echo 1\n", null, Ct);
+        Assert.Equal("write: /Work/x/run.sh: note names end in .md; write keeps notes, SVGs, data files (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml, .py) and a skill's text files, and other files are uploaded (the upload tool)", work.Output);
+        Assert.Equal("write: /Skills/x/run.sh: note names end in .md; write keeps notes, SVGs, data files (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml, .py) and a skill's text files, and other files are uploaded (the upload tool)", skills.Output);
+        Assert.Null(await store.GetAttachmentAsync(P("/Skills/x/run.sh"), Ct));
     }
 
     [Theory]
-    [InlineData("/Tools/run.py")]
+    [InlineData("/Tools/run.sh")]
     [InlineData("/Tools/x/tool.bin")]
     public async Task Write_keeps_refusing_what_upload_refuses_in_a_marked_vault(string path)
     {
         var (store, writer, _, _) = Make(skillsVault: "Tools");
         var written = await writer.WriteAsync(path, "print(1)\n", null, Ct);
         Assert.True(written.IsError, written.Output);
-        Assert.Equal($"write: {path}: note names end in .md; write keeps notes, SVGs, data files (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml) and a skill's text files, and other files are uploaded (the upload tool)", written.Output);
+        Assert.Equal($"write: {path}: note names end in .md; write keeps notes, SVGs, data files (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml, .py) and a skill's text files, and other files are uploaded (the upload tool)", written.Output);
         Assert.Null(await store.GetAttachmentAsync(P(path), Ct));
         Assert.Null(await store.GetAsync(P(path), Ct));
     }

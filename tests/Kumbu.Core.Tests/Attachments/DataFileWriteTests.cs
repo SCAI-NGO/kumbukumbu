@@ -19,7 +19,7 @@ public sealed class DataFileWriteTests
     private const string Results = "k,recall,bytes\n4,0.91,96\n8,0.97,192\n";
 
     private const string Refusal =
-        "note names end in .md; write keeps notes, SVGs, data files (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml) and a skill's text files, and other files are uploaded (the upload tool)";
+        "note names end in .md; write keeps notes, SVGs, data files (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml, .py) and a skill's text files, and other files are uploaded (the upload tool)";
 
     private static (InMemoryNoteStore Store, NoteWriter Writer, Shell Shell, Replacer Replacer) Make(Func<string, bool>? canWrite = null)
     {
@@ -65,6 +65,7 @@ public sealed class DataFileWriteTests
     [InlineData("/Work/a.yml")]
     [InlineData("/Work/a.toml")]
     [InlineData("/Work/a.xml")]
+    [InlineData("/Work/filters/above.py")]
     public async Task Write_takes_every_data_extension(string path)
     {
         var (store, writer, _, _) = Make();
@@ -74,7 +75,7 @@ public sealed class DataFileWriteTests
     }
 
     [Theory]
-    [InlineData("/Work/run.py")]
+    [InlineData("/Work/run.sh")]
     [InlineData("/Work/page.html")]
     [InlineData("/Work/tool.bin")]
     [InlineData("/Work/plan")]

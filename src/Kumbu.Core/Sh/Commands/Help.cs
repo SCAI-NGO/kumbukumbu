@@ -57,7 +57,7 @@ public sealed class Help(IReadOnlyDictionary<string, ICommand> commands) : IComm
               that format. A file and a folder never share a name. A file larger than {AttachmentFormat.MaxBytes / (1024 * 1024)} MB is kept and
               downloaded, but not read: pdf, img, pdfimages and rg say so, and an SVG can't be that large.
               People upload them (the web app, Obsidian, the upload tool, which takes an SVG too). The write
-              tool takes notes, SVGs, data files (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml, as
+              tool takes notes, SVGs, data files (.csv, .tsv, .json, .jsonl, .txt, .yaml, .yml, .toml, .xml, .py, as
               UTF-8 text) and a skill's text files, and everything else is uploaded; the edit tool changes
               notes and appends lines to a data file, the replace tool changes notes only.
               An SVG, a data file and a skill's text file are written whole, as a note is (no version creates

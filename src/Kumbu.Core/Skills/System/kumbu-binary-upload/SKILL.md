@@ -4,7 +4,7 @@ description: Put a file you have or made (a generated image, a screenshot, a PDF
 ---
 # Upload a file into the vault
 
-Notes are text and go in with the write tool, and so may an SVG and a data file you wrote (`.csv`, `.tsv`, `.json`, `.jsonl`, `.txt`, `.yaml`, `.yml`, `.toml`, `.xml`, UTF-8 text up to 15 MB; `edit` without `old_text` appends rows to one); an image, a PDF or any other file can't. The `upload` tool hands out a one-time URL, and you send the file there from a shell.
+Notes are text and go in with the write tool, and so may an SVG and a data file you wrote (`.csv`, `.tsv`, `.json`, `.jsonl`, `.txt`, `.yaml`, `.yml`, `.toml`, `.xml`, `.py`, UTF-8 text up to 15 MB; `edit` without `old_text` appends rows to one); an image, a PDF or any other file can't. The `upload` tool hands out a one-time URL, and you send the file there from a shell.
 
 1. Decide the path inside the vault, with the file's own extension: `/Work/images/diagram.png`, `/Work/data/sales.xlsx`. Kumbu² keeps any file, up to the server's bound per file (1 GiB unless its admin set another; `upload`'s answer names it). A name ending in .png, .jpg, .jpeg, .gif, .webp, .svg or .pdf must hold that format, which Kumbu² checks from the bytes; any other file is kept as it is, and offered as a download. A file larger than 15 MB is kept, but not read (`pdf`, `img` and their kin say so); an SVG can have at most 15 MB. The vault must exist and you need write access.
 2. To replace a file that exists, `cat` it for its `version` token and pass it to `upload`. Without `version`, the `upload` tool itself refuses a path that exists: pick a free path or ask the user. A 409 from the PUT means the file changed meanwhile; `cat` it again and ask for a new URL.
