@@ -57,10 +57,11 @@ function Toast({ message, actions }: Shown) {
     }
   };
 
+  // Above windows (z-[55]), whose backdrop would take a click on Undo, and below menus, the palette and dialogs on top (z-[60]).
   return (
     <div
       role="status"
-      className="fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md flex-col gap-1 rounded-[12px] border border-line bg-surface-2 py-1 pr-1.5 pl-3.5 text-sm text-text shadow-lg"
+      className="fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-[58] mx-auto flex max-w-md flex-col gap-1 rounded-[12px] border border-line bg-surface-2 py-1 pr-1.5 pl-3.5 text-sm text-text shadow-lg"
     >
       <div className="flex flex-wrap items-center">
         <span className="min-w-0">{message}</span>

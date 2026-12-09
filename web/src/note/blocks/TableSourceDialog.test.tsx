@@ -88,6 +88,17 @@ describe("a table from a source in the table editor", () => {
     expect(screen.getByRole("button", { name: "Update from source" })).toBeInTheDocument();
   });
 
+  it("keeps the list of sources and the new-source form at their height, so the dialog scrolls rather than squeezing the list away", async () => {
+    api({}, { filtersOn: true });
+    open("", { fromSource: true });
+    const dialog = await screen.findByRole("dialog", { name: "From a source" });
+    const list = await within(dialog).findByRole("list", { name: "Named sources in Work" });
+    // jsdom lays nothing out: in the scrolling column, neither part may shrink below what it holds.
+    expect(list.closest("section")).toHaveClass("flex-none");
+    expect(list.closest("section")).not.toHaveClass("min-h-0");
+    expect(within(dialog).getByRole("form", { name: "New source from a URL" })).toHaveClass("flex-none");
+  });
+
   it("makes a source from a URL in /Sources/ and fetches it", async () => {
     api();
     const last = open("", { fromSource: true });

@@ -19,6 +19,12 @@ describe("Toasts", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
+  it("is drawn above a window (z-[55]), so its choices take the click, and below menus and the palette (z-[60])", () => {
+    render(<Toasts />);
+    act(() => showToast("Done: Milk", [{ label: "Undo", run: () => {} }]));
+    expect(screen.getByRole("status")).toHaveClass("fixed", "z-[58]");
+  });
+
   it("runs a choice and goes", async () => {
     const undo = vi.fn();
     render(<Toasts />);
