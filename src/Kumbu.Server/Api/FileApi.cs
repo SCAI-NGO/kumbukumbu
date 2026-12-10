@@ -69,9 +69,9 @@ public static class FileApi
                 {
                     Required = true,
                     Description = "The file's bytes, up to the server's bound per file (Kumbu:Vaults:MaxFileBytes, 1 GiB by default); the Content-Type is ignored.",
-                    Content = new Dictionary<string, OpenApiMediaType>
+                    Content = new Dictionary<string, IOpenApiMediaType>
                     {
-                        ["application/octet-stream"] = new() { Schema = new OpenApiSchema { Type = JsonSchemaType.String, Format = "binary" } },
+                        ["application/octet-stream"] = new OpenApiMediaType { Schema = new OpenApiSchema { Type = JsonSchemaType.String, Format = "binary" } },
                     },
                 };
                 return Task.CompletedTask;

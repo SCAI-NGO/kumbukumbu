@@ -1,6 +1,6 @@
 # Kumbu² — notes for Claude
 
-Kumbu² is a Markdown second brain served over MCP: a C# (.NET 10) server in `src/`, a React/Vite web app in `web/`, MongoDB for storage. `README.md` describes the product and its configuration; `docs/concept.md` and `docs/security-architecture.md` the design.
+Kumbu² is a Markdown second brain served over MCP: a C# (.NET 11) server in `src/`, a React/Vite web app in `web/`, MongoDB for storage. `README.md` describes the product and its configuration; `docs/concept.md` and `docs/security-architecture.md` the design.
 
 ## Working with the maintainer
 
