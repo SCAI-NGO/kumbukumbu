@@ -101,7 +101,7 @@ describe("which requests the worker answers", () => {
     expect(at("/capture", "navigate")).toBe("page");
   });
 
-  it("takes a share only from the system's share sheet or a page of its own, never a form another site posts (ADR 0159)", () => {
+  it("takes a share only from the system's share sheet or a page of its own, never a form another site posts (ADR 0162)", () => {
     expect(at("/capture", "navigate", "POST", origin, "")).toBe("capture");
     expect(at("/capture", "navigate", "POST", origin, `${origin}/notes/Work/plan.md`)).toBe("capture");
     for (const referrer of ["https://elsewhere.example/", "https://kumbu.example.evil.example/", "http://kumbu.example/", "about:client"])

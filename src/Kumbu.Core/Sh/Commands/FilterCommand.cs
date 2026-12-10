@@ -14,7 +14,7 @@ namespace Kumbu.Core.Sh.Commands;
 /// on a file of the vault. The run is the server's, behind <see cref="IFilterRunner"/>; this command finds the filter and the
 /// input, checks the target and writes the output with upload semantics, or prints it.
 /// </summary>
-public sealed class FilterCommand(INoteStore notes, AttachmentWriter? files, IFilterRunner? runner, WriterMarks? marks = null) : ICommand
+public sealed class FilterCommand(INoteStore notes, TimeProvider time, AttachmentWriter? files, IFilterRunner? runner, WriterMarks? marks = null) : ICommand
 {
     private static readonly Option[] RunSpec = [new('o', "output", TakesValue: true), new(null, "arg", TakesValue: true)];
 
@@ -146,6 +146,7 @@ public sealed class FilterCommand(INoteStore notes, AttachmentWriter? files, IFi
 
     private async Task<ShellResult> RunFilterAsync(List<string> args, bool piped, CancellationToken ct)
     {
+        var deadline = FilterDeadline.From(time);
         if (!Options.TryParse(Name, args, RunSpec, out var options, out var optionError)) return optionError;
         if (options.Operands.Count != 2)
         {
@@ -176,7 +177,7 @@ public sealed class FilterCommand(INoteStore notes, AttachmentWriter? files, IFi
             target = checkedTarget;
         }
 
-        var (output, failure) = await FilterRun.RunAsync(Name, runner, filter, arguments, bytes, quote: target is null, ct);
+        var (output, failure) = await FilterRun.RunAsync(Name, runner, filter, arguments, bytes, quote: target is null, deadline, ct);
         if (failure is not null) return failure;
 
         var result = target is null

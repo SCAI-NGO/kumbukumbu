@@ -34,7 +34,7 @@ const remember = (vault: string) => {
 type State = { kind: "loading" } | { kind: "waiting"; shares: Shared[] } | { kind: "saving"; shares: Shared[] } | { kind: "saved"; vault: string; path: string } | { kind: "failed"; shares: Shared[]; error: unknown };
 
 /**
- * `/capture` (ADR 0124, 0159): what another app shared to Kumbu² through the share target, kept by the worker until
+ * `/capture` (ADR 0124, 0162): what another app shared to Kumbu² through the share target, kept by the worker until
  * here. It shows what came and saves only when she presses Save, into the vault she picks of those she may write (the
  * one chosen last preselected): text and links as a line in the vault's Inbox.md, files into Inbox/. Saving on a tap
  * alone keeps a form another site posts here from writing into her vault.

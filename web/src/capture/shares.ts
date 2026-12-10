@@ -5,7 +5,7 @@
 /** The cache the shares wait in, `CAPTURE_CACHE` of sw/capture.ts. */
 export const CAPTURE_CACHE = "kumbu-capture";
 
-/** How much may wait, `MAX_SHARES` and `MAX_SHARE_BYTES` of sw/capture.ts (ADR 0159). */
+/** How much may wait, `MAX_SHARES` and `MAX_SHARE_BYTES` of sw/capture.ts (ADR 0162). */
 export const MAX_SHARES = 20;
 export const MAX_SHARE_BYTES = 100 * 1024 * 1024;
 

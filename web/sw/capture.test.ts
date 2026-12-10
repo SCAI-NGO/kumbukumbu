@@ -60,7 +60,7 @@ describe("what another app shares, kept until the app saves it", () => {
     expect(await sharesIn(cache, origin)).toEqual([{ id: "c", at: "2026-12-08T08:00:00.000Z", title: "", text: "hi", url: "", files: [{ name: "Shared file", type: "application/octet-stream", size: 1 }] }]);
   });
 
-  it(`keeps at most ${MAX_SHARES} shares: a further one is dropped, and kept again once one goes (ADR 0159)`, async () => {
+  it(`keeps at most ${MAX_SHARES} shares: a further one is dropped, and kept again once one goes (ADR 0162)`, async () => {
     const cache = fakeCache();
     for (let i = 0; i < MAX_SHARES; i++) expect(await keepShare(form({ text: `${i}` }), cache, `s${i}`, new Date("2026-12-08T08:00:00Z"), origin)).toBe(true);
     expect(await keepShare(form({ text: "one more" }), cache, "more", new Date("2026-12-08T09:00:00Z"), origin)).toBe(false);
@@ -70,7 +70,7 @@ describe("what another app shares, kept until the app saves it", () => {
     expect(await keepShare(form({ text: "one more" }), cache, "more", new Date("2026-12-08T09:00:00Z"), origin)).toBe(true);
   });
 
-  it("keeps at most 100 MB of files in all: a share that would go past it is dropped whole (ADR 0159)", async () => {
+  it("keeps at most 100 MB of files in all: a share that would go past it is dropped whole (ADR 0162)", async () => {
     expect(MAX_SHARE_BYTES).toBe(100 * 1024 * 1024);
     const cache = fakeCache();
     const big = (name: string, mb: number) => new File([new Uint8Array(mb * 1024 * 1024)], name, { type: "application/octet-stream" });

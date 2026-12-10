@@ -63,7 +63,7 @@ self.addEventListener("fetch", (event) => {
 });
 
 /**
- * A share from another app (ADR 0124, 0159): kept, then the app's /capture page, which shows it and saves it into a
+ * A share from another app (ADR 0124, 0162): kept, then the app's /capture page, which shows it and saves it into a
  * vault on a tap. One past the caps is dropped, and the page says so (`?full`). A form that can't be read leaves
  * nothing, and the page says that nothing came.
  */

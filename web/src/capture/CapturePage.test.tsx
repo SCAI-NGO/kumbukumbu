@@ -97,7 +97,7 @@ describe("/capture, what another app shared", () => {
     expect(localStorage.getItem("kumbu.capture.vault")).toBe('"Work"');
   });
 
-  it("saves nothing until Save is pressed, even into the vault chosen before, which it preselects (ADR 0159)", async () => {
+  it("saves nothing until Save is pressed, even into the vault chosen before, which it preselects (ADR 0162)", async () => {
     localStorage.setItem("kumbu.capture.vault", '"Work"');
     const { map } = stubCaches({ "/capture/b": share("b", { text: "Call the plumber" }) });
     const { writes } = api(null, [{ name: "Home", notes: 1, embeddings: "internal", level: "owner", canWrite: true }, ...vaults]);
@@ -115,7 +115,7 @@ describe("/capture, what another app shared", () => {
     expect(writes).toEqual([{ path: "/Work/Inbox.md", body: { content: "# Inbox\n\n- 2026-12-08 09:14 Call the plumber\n" } }]);
   });
 
-  it("says so when a share wasn't kept because too much was waiting (ADR 0159)", async () => {
+  it("says so when a share wasn't kept because too much was waiting (ADR 0162)", async () => {
     stubCaches({ "/capture/b": share("b", { text: "Call the plumber" }) });
     api(null);
     renderApp("/capture?full");

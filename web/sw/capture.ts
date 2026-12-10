@@ -14,7 +14,7 @@ export const CAPTURE_PATH = "/capture";
 export type Shared = { id: string; at: string; title: string; text: string; url: string; files: { name: string; type: string; size: number }[] };
 
 /**
- * How much may wait (ADR 0159): enough for a day's sharing, little enough that a burst of shares can't fill the device.
+ * How much may wait (ADR 0162): enough for a day's sharing, little enough that a burst of shares can't fill the device.
  * A share past either is dropped whole, and the page says so.
  */
 export const MAX_SHARES = 20;
