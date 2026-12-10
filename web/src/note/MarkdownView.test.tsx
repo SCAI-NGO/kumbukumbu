@@ -515,6 +515,19 @@ describe("MarkdownView: attachments", () => {
     expect(drawing.closest("a")).toHaveAttribute("href", "/view/Work/loop.svg");
   });
 
+  it("shows an SVG whose <use> elements fan out past what a browser can draw as a calm placeholder, never as an image", async () => {
+    onTestFinished(() => localStorage.clear());
+    // Ten levels, each using the one below ten times: ten billion elements, which an <img> would try to draw.
+    const levels = Array.from({ length: 10 }, (_, i) => `<g id="l${i + 1}">${`<use href="#l${i}"/>`.repeat(10)}</g>`).join("");
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg"><defs><g id="l0"><rect width="1" height="1"/></g>${levels}</defs><use href="#l10"/></svg>`;
+    fakeApi({ "GET /api/files/Work/fan.svg": () => new Response(svg, { status: 200, headers: { "Content-Type": "image/svg+xml" } }) });
+    showRouted("![[fan.svg]]", [link(1, "![[fan.svg]]", "attachment", "/Work/fan.svg")]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Show the image fan.svg here" }));
+    expect(await screen.findByText("This drawing is too complex to show here.")).toBeInTheDocument();
+    expect(document.querySelector("img, svg use")).toBeNull();
+  });
+
   it("offers no inline image for an embedded PDF or file", () => {
     showRouted("![[report.pdf]] ![[data.xlsx]]", [link(1, "![[report.pdf]]", "attachment", "/Work/report.pdf"), link(1, "![[data.xlsx]]", "attachment", "/Work/data.xlsx")]);
     expect(screen.queryByRole("button", { name: /^Show the/ })).toBeNull();

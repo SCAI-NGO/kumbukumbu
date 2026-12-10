@@ -12,6 +12,15 @@ const XLINK = "http://www.w3.org/1999/xlink";
  */
 export const MAX_ELEMENTS = 10_000;
 
+/**
+ * More than this, `<use>` elements counted as above, and the file isn't shown as an image either: the browser expands
+ * them there as well, and a small file of nested uses would keep the tab busy for good.
+ */
+export const MAX_IMAGE_ELEMENTS = 100_000;
+
+/** What `inlineSvg` answers for a file too complex to draw at all. */
+export const TOO_COMPLEX = "too-complex";
+
 /** The most a filter primitive's size may ask for (L10-13): beyond these the cost per pixel grows, the picture hardly. */
 const FILTER_CAPS: Record<string, number> = { stdDeviation: 100, radius: 100, order: 9, numOctaves: 10 };
 
@@ -66,14 +75,16 @@ let drawings = 0;
 
 /**
  * The SVG file `source` as a new `<svg>` of the page's document, or null when it isn't one (not well-formed, its root
- * not `svg`) or has more than `MAX_ELEMENTS` elements: the caller shows it as an image then. `name` (the file's) names
- * it where it has no `<title>`.
+ * not `svg`) or has more than `MAX_ELEMENTS` elements: the caller shows it as an image then. `TOO_COMPLEX` when it has
+ * more than `MAX_IMAGE_ELEMENTS`: the caller shows it neither way. `name` (the file's) names it where it has no `<title>`.
  */
-export function inlineSvg(source: string, name: string): SVGSVGElement | null {
+export function inlineSvg(source: string, name: string): SVGSVGElement | typeof TOO_COMPLEX | null {
   const parsed = new DOMParser().parseFromString(source, "image/svg+xml");
   const root = parsed.documentElement;
   if (parsed.getElementsByTagName("parsererror").length > 0 || !isSvg(root, "svg")) return null;
-  if (expandedSize(root) > MAX_ELEMENTS) return null;
+  const size = expandedSize(root);
+  if (size > MAX_IMAGE_ELEMENTS) return TOO_COMPLEX;
+  if (size > MAX_ELEMENTS) return null;
 
   const prefix = `svg${++drawings}-`;
   const ids = new Set([...parsed.querySelectorAll("[id]")].map((e) => e.getAttribute("id")!));
@@ -132,7 +143,7 @@ export function inlineSvg(source: string, name: string): SVGSVGElement | null {
 
 /**
  * How many elements `root` draws with every `<use>` expanded, as the browser builds them: a small file of nested uses
- * can draw millions. Counts no further than past `MAX_ELEMENTS`; a use of its own ancestor, which draws nothing, adds none.
+ * can draw millions. Counts no further than past `MAX_IMAGE_ELEMENTS`; a use of its own ancestor, which draws nothing, adds none.
  */
 function expandedSize(root: Element): number {
   const byId = new Map<string, Element>();
@@ -145,13 +156,13 @@ function expandedSize(root: Element): number {
     if (open.has(el)) return 0;
     open.add(el);
     let n = 1;
-    for (const child of el.children) if ((n += size(child)) > MAX_ELEMENTS) break;
+    for (const child of el.children) if ((n += size(child)) > MAX_IMAGE_ELEMENTS) break;
     const href = el.localName === "use" ? (el.getAttribute("href") ?? el.getAttributeNS(XLINK, "href")) : null;
     const target = href?.startsWith("#") ? byId.get(href.slice(1)) : undefined;
-    if (target && n <= MAX_ELEMENTS) n += size(target);
+    if (target && n <= MAX_IMAGE_ELEMENTS) n += size(target);
     open.delete(el);
-    sizes.set(el, Math.min(n, MAX_ELEMENTS + 1));
-    return Math.min(n, MAX_ELEMENTS + 1);
+    sizes.set(el, Math.min(n, MAX_IMAGE_ELEMENTS + 1));
+    return Math.min(n, MAX_IMAGE_ELEMENTS + 1);
   };
   return size(root);
 }

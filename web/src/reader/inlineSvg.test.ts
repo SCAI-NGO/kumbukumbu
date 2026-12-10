@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { inlineSvg, MAX_ELEMENTS } from "./inlineSvg";
+import { inlineSvg, MAX_ELEMENTS, TOO_COMPLEX } from "./inlineSvg";
 
 const NS = 'xmlns="http://www.w3.org/2000/svg"';
 const XLINK = 'xmlns:xlink="http://www.w3.org/1999/xlink"';
 
 const draw = (body: string, root = `<svg ${NS} ${XLINK} width="100" height="50">`) => {
   const svg = inlineSvg(`${root}${body}</svg>`, "diagram.svg");
-  if (!svg) throw new Error("not drawn");
+  if (!svg || svg === TOO_COMPLEX) throw new Error("not drawn");
   return svg;
 };
 
@@ -172,10 +172,16 @@ describe("inlineSvg", () => {
     `<svg ${NS} ${XLINK}><defs><g id="l0"><rect width="1" height="1"/></g>${Array.from({ length: levels }, (_, i) => `<g id="l${i + 1}"><use href="#l${i}"/><use xlink:href="#l${i}" x="1"/></g>`).join("")}</defs><use href="#l${levels}"/></svg>`;
 
   it("refuses a drawing whose <use> elements expand past the limit, though the file itself is small (L10-13)", () => {
-    expect(inlineSvg(doubling(14), "fan.svg")).toBeNull();
+    expect(inlineSvg(doubling(12), "fan.svg")).toBeNull();
     expect(inlineSvg(doubling(8), "fan.svg")).not.toBeNull();
     // A <use> of its own ancestor draws nothing in a browser; it is counted once and the drawing stays.
     expect(inlineSvg(`<svg ${NS}><g id="a"><rect/><use href="#a"/></g></svg>`, "loop.svg")).not.toBeNull();
+  });
+
+  it("refuses even as an image a drawing whose <use> elements expand past what a browser draws in time", () => {
+    expect(inlineSvg(doubling(20), "fan.svg")).toBe(TOO_COMPLEX);
+    // A plot too large to lay out with the note, but no trouble as an image, still shows as one.
+    expect(inlineSvg(`<svg ${NS}>${"<rect/>".repeat(MAX_ELEMENTS * 2)}</svg>`, "plot.svg")).toBeNull();
   });
 
   it("caps blur, morphology, convolution and turbulence sizes (L10-13)", () => {
