@@ -160,8 +160,11 @@ export function tooComplexAsImage(source: string): boolean {
  */
 function nestsDrawing(parsed: Document) {
   if (parsed.getElementsByTagNameNS("*", "foreignObject").length > 0) return true;
-  if (NOT_RASTER.test(new XMLSerializer().serializeToString(parsed))) return true;
+  const values = [...parsed.getElementsByTagName("*")].flatMap((e) => [...e.attributes].map((a) => a.value));
   const css = [...parsed.querySelectorAll("[style]")].map((e) => e.getAttribute("style")!).concat([...parsed.getElementsByTagNameNS("*", "style")].map((e) => e.textContent ?? ""));
+  // Each value as decoded, without any whitespace or control character: a URL's tabs and line breaks are dropped
+  // wherever they stand, and dropping the rest too can only find more.
+  if ([...values, ...css].some((text) => NOT_RASTER.test(text.replace(/[\u0000-\u0020]/g, "")))) return true;
   return css.some((text) => text.includes("\\"));
 }
 
@@ -203,8 +206,8 @@ function expandedSize(root: Element): number {
   return size(root);
 }
 
-/** A data URL that isn't a raster picture, written with whatever spaces and case. */
-const NOT_RASTER = /data\s*:(?!\s*image\s*\/\s*(png|jpe?g|gif|webp|avif)\s*[;,])/i;
+/** A data URL that isn't a raster picture, in any case; tested on a value with its whitespace and controls removed. */
+const NOT_RASTER = /data:(?!image\/(png|jpe?g|gif|webp|avif)[;,])/i;
 
 /** A reference as the browser reads it: ASCII whitespace and C0 controls around it dropped, tabs and line breaks in it too. */
 const browserHref = (href: string) => href.replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, "").replace(/[\t\n\r]/g, "");
