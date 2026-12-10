@@ -332,6 +332,10 @@ public sealed class AccountLimits : IDisposable
     public const int SignInsPerAddress = 20;
     public const int JoinsPerAddress = 5;
     public const int RecoveriesPerAddress = 5;
+
+    /// <summary>Recoveries a minute for one username, from any number of addresses: the second factor's throttle is the
+    /// account's real bound, this keeps a burst from many addresses off it in the first place (S10-01).</summary>
+    public const int RecoveriesPerUsername = 5;
     public const int RedeemsPerAddress = 10;
 
     /// <summary>
@@ -459,6 +463,7 @@ public sealed class AccountLimits : IDisposable
     private readonly PartitionedRateLimiter<string> _pinCheckByUser;
     private readonly PartitionedRateLimiter<string> _joinByAddress = Limiter(JoinsPerAddress);
     private readonly PartitionedRateLimiter<string> _recoveryByAddress = Limiter(RecoveriesPerAddress);
+    private readonly PartitionedRateLimiter<string> _recoveryByUsername = Limiter(RecoveriesPerUsername);
     private readonly PartitionedRateLimiter<string> _redeemByAddress = Limiter(RedeemsPerAddress);
     private readonly PartitionedRateLimiter<string> _redeemFailuresByNetwork;
     private readonly PartitionedRateLimiter<string> _redeemFailures;
@@ -531,7 +536,9 @@ public sealed class AccountLimits : IDisposable
 
     public TimeSpan? Join(HttpContext context) => Take(_joinByAddress, Address(context));
 
-    public TimeSpan? Recovery(HttpContext context) => Take(_recoveryByAddress, Address(context));
+    /// <summary>The address is asked first, as for sign-in, so a client over its own limit uses up nothing of the username's.</summary>
+    public TimeSpan? Recovery(HttpContext context, string username) =>
+        Take(_recoveryByAddress, Address(context)) ?? Take(_recoveryByUsername, UsernameKey(username));
 
     /// <summary>Redeeming a pairing code: 10 attempts a minute per address.</summary>
     public TimeSpan? Redeem(HttpContext context) => Take(_redeemByAddress, Address(context));
@@ -668,6 +675,7 @@ public sealed class AccountLimits : IDisposable
         _pinCheckByUser.Dispose();
         _joinByAddress.Dispose();
         _recoveryByAddress.Dispose();
+        _recoveryByUsername.Dispose();
         _redeemByAddress.Dispose();
         _redeemFailuresByNetwork.Dispose();
         _redeemFailures.Dispose();

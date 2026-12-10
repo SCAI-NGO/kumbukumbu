@@ -176,6 +176,45 @@ public sealed class TwoFactorTests(MongoFixture fixture)
     }
 
     [Fact]
+    public async Task A_parallel_burst_of_wrong_codes_checks_at_most_five()
+    {
+        // S10-01: the throttle is taken before a code is checked, so requests in flight together can't pass it.
+        var twoFactor = await WithUserAsync();
+        var secret = TwoFactor.NewSecret();
+        await twoFactor.EnableAsync("u1", UserKey, secret, CodeNow(secret), Ct);
+
+        var attempts = await Task.WhenAll(Enumerable.Range(0, 20).Select(async _ =>
+        {
+            try
+            {
+                return await twoFactor.CheckAsync("u1", UserKey, "000000", recoveryCode: true, Ct) ? "accepted" : "checked";
+            }
+            catch (TwoFactorThrottledException)
+            {
+                return "held";
+            }
+        }));
+
+        Assert.Equal(TwoFactor.MaxFailures, attempts.Count(a => a == "checked"));
+        Assert.Equal(20 - TwoFactor.MaxFailures, attempts.Count(a => a == "held"));
+        await Assert.ThrowsAsync<TwoFactorThrottledException>(() => twoFactor.CheckAsync("u1", UserKey, CodeNow(secret), recoveryCode: false, Ct));
+    }
+
+    [Fact]
+    public async Task A_failure_older_than_the_window_leaves_room_for_a_new_check()
+    {
+        var twoFactor = await WithUserAsync();
+        var secret = TwoFactor.NewSecret();
+        await twoFactor.EnableAsync("u1", UserKey, secret, CodeNow(secret), Ct);
+
+        for (var i = 0; i < TwoFactor.MaxFailures; i++) Assert.False(await twoFactor.CheckAsync("u1", UserKey, "000000", recoveryCode: false, Ct));
+        _time.Advance(TwoFactor.FailureWindow);
+        NextStep();
+
+        Assert.True(await twoFactor.CheckAsync("u1", UserKey, CodeNow(secret), recoveryCode: false, Ct));
+    }
+
+    [Fact]
     public async Task Turned_off_by_an_admin_it_leaves_a_notice_read_once()
     {
         var twoFactor = await WithUserAsync();
