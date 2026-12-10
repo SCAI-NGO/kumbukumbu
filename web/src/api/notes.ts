@@ -9,6 +9,7 @@ import { addToFirstColumn } from "./board";
 import { isNotFound, isVaultBusy } from "./error-text";
 import { folderOf, inVault, isAttachment, untitledName, vaultOf, type FileAt, type FileKind } from "./paths";
 import { textOrder } from "./textOrder";
+import { TOO_COMPLEX, tooComplexAsImage } from "../reader/inlineSvg";
 import { copyName, copyText } from "../note/duplicate";
 import { folderTemplateOf, newNoteText } from "../note/newFromTemplate";
 import { callerZone } from "../calendar/preferences";
@@ -715,7 +716,8 @@ async function fromCopy(offline: NonNullable<ReturnType<typeof offlineSource>>, 
 
 /**
  * An attachment's bytes (`path` within `vault`, at `version` if given, or as `checkpoint` held it) as an object URL
- * for an `img` or pdf.js. Undefined while they load, null if they can't be read; the URL is revoked when the
+ * for an `img` or pdf.js. Undefined while they load, null if they can't be read, `TOO_COMPLEX` for an SVG an `img`
+ * would never finish drawing (`tooComplexAsImage`), which the caller shows a notice for instead; the URL is revoked when the
  * component unmounts or asks for another file. With `turn`, the fetch waits for one and ends it once the bytes are in
  * (the thumbnails' limit on fetches at once).
  */
@@ -739,10 +741,16 @@ export function useAttachmentUrl(
         endTurn = end;
         return fetchFile(vault, path, { version, checkpoint }, "blob", controller.signal);
       })
-      .then(({ data, response }) => {
+      .then(async ({ data, response }) => {
         if (controller.signal.aborted) return;
         if (!response.ok || !data) return setMade({ key, url: null });
-        url = URL.createObjectURL(data as Blob);
+        const blob = data as Blob;
+        // An SVG an <img> would expand for good is never handed to one (L10-13).
+        if ((/\.svg$/i.test(path) || blob.type.startsWith("image/svg+xml")) && tooComplexAsImage(await blob.text())) {
+          return !controller.signal.aborted && setMade({ key, url: TOO_COMPLEX });
+        }
+        if (controller.signal.aborted) return;
+        url = URL.createObjectURL(blob);
         setMade({ key, url });
       })
       // The network failed: no URL. Aborted: another file, or none, is wanted now.

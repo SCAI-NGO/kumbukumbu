@@ -23,6 +23,7 @@ import CsvFile from "./CsvFile";
 import { isCsvPath } from "./csvPreview";
 import { isTextPreviewPath, languageOf, MAX_TEXT_PREVIEW_BYTES } from "./textPreview";
 import { notOnDevice, OPENS_ONLINE } from "../offline/source";
+import { TOO_COMPLEX } from "../reader/inlineSvg";
 import { useOpenedOnline } from "../offline/useOpenedOnline";
 import { useWindows } from "../windows/store";
 import { isNotebookPath } from "../jupyter/openNotebook";
@@ -470,6 +471,8 @@ function ImageStage({
         </p>
       ) : url === undefined ? (
         <p className="absolute inset-x-6 top-1/2 -translate-y-1/2 text-center text-[#a09d96]">{t("attachments.loading")}</p>
+      ) : url === TOO_COMPLEX ? (
+        <p className="absolute inset-x-6 top-1/2 -translate-y-1/2 text-center text-[#d9d6cf]">{t("note.inlineImage.tooComplex")}</p>
       ) : (
         <img
           src={url}

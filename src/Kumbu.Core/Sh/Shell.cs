@@ -234,7 +234,9 @@ public sealed class Shell
             return ShellResult.Error($"{name}: {outside.Value} is not in checkpoint '{checkpoint}' (it covers {view.Checkpoint.Scope})");
         }
 
-        foreach (var path in paths.Where(p => view.Checkpoint.Covers(p)))
+        // A file the checkpoint withholds from the caller (ADR 0153) is answered as absent by the command, as it is
+        // now: neither "created since" nor an invitation to rm it.
+        foreach (var path in paths.Where(p => view.Checkpoint.Covers(p) && !view.Checkpoint.Withheld.Contains(p)))
         {
             if (await view.ReadAsync(path, ct) is null && (await view.ListNotesUnderAsync(path, ct)).Count == 0 && await _checkpoints.ExistsNowAsync(path, ct))
             {

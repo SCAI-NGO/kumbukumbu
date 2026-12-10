@@ -169,6 +169,26 @@ describe("SVG thumbnails", () => {
   });
 });
 
+/** Ten levels, each using the one below ten times: ten billion elements, which an <img> would try to draw. */
+const svgBomb = `<svg xmlns="http://www.w3.org/2000/svg"><defs><g id="l0"><rect width="1" height="1"/></g>${Array.from({ length: 10 }, (_, i) => `<g id="l${i + 1}">${`<use href="#l${i}"/>`.repeat(10)}</g>`).join("")}</defs><use href="#l10"/></svg>`;
+
+describe("SVG thumbnails too complex to draw", () => {
+  it("show the image icon, never an <img> the browser would hang on", async () => {
+    let fetched = false;
+    fakeApi({ "GET /api/files/W/fan.svg": () => ((fetched = true), new Response(svgBomb, { headers: { "Content-Type": "image/svg+xml" } })) });
+    const { container, findByRole } = render(
+      <span className="relative">
+        <Thumbnail vault="W" path="/W/fan.svg" alt="fan.svg" />
+      </span>,
+    );
+    // Its fetch is done, and the icon stays.
+    await waitFor(() => expect(fetched).toBe(true));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(await findByRole("img", { name: "fan.svg" })).toBeInTheDocument();
+    expect(container.querySelector("img")).toBeNull();
+  });
+});
+
 describe("Thumbnails of files larger than 15 MB", () => {
   it("fetch nothing and show the kind's icon, a PDF's and an image's", async () => {
     const fetch = fakeApi({ "GET /api/files/W/big.pdf": pdf, "GET /api/files/W/big.png": () => new Response(new Uint8Array([0x89])) });
