@@ -72,12 +72,23 @@ describe("resolveCompile", () => {
         { kind: "chapter", title: "01 Opening", path: "/W/Book/01 Opening.md", depth: 0 },
       ],
       missing: ["Nope", "[[../Other]]"],
+      left: 0,
     });
     expect(resolveCompile(["Sources"], twice).chapters[0].path).toBe("/W/Book/Sources.md");
   });
 
   it("never names an attachment or a folder as a chapter", () => {
-    expect(resolveCompile(["cover.png", "Appendix"], book)).toEqual({ chapters: [], missing: ["cover.png", "Appendix"] });
+    expect(resolveCompile(["cover.png", "Appendix"], book)).toEqual({ chapters: [], missing: ["cover.png", "Appendix"], left: 0 });
+  });
+
+  it("takes at most 200 chapters and 200 names it doesn't find, counting the items it left (L10-18)", () => {
+    const many = resolveCompile(Array(1000).fill("[[02 End]]"), book);
+    expect(many.chapters).toHaveLength(200);
+    expect(many.missing).toHaveLength(0);
+    expect(many.left).toBe(800);
+    const unknown = resolveCompile(Array(1000).fill("Nope"), book);
+    expect(unknown.missing).toHaveLength(200);
+    expect(unknown.left).toBe(800);
   });
 });
 

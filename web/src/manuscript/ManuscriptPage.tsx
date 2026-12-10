@@ -92,6 +92,7 @@ export default function ManuscriptPage() {
           {compiled && (
             <>
               <p className="text-sm text-muted">{compiled.listed ? t("manuscript.orderListed") : t("manuscript.orderTree")}</p>
+              {compiled.left > 0 && <p className="text-text">{t("manuscript.listTooLong", { most: MOST_NOTES })}</p>}
               {compiled.missing.length > 0 && (
                 <p role="status" className="rounded-[10px] border border-line bg-surface-2 px-3 py-2 text-sm text-text">
                   {t("manuscript.missing", { names: compiled.missing.join(", ") })}
@@ -125,9 +126,9 @@ export default function ManuscriptPage() {
 /** The manuscript's title and entries: by the folder's compile note if it has one, else in the tree's order. */
 function compile(folder: TreeFolder, contents: ReadonlyMap<string, string>) {
   const note = compileNoteOf(folder, contents);
-  if (!note) return { title: folder.name, entries: treeEntries(folder), missing: [] as string[], listed: false };
-  const { chapters, missing } = resolveCompile(note.list, folder);
-  return { title: note.title ?? folder.name, entries: chapters as Entry[], missing, listed: true };
+  if (!note) return { title: folder.name, entries: treeEntries(folder), missing: [] as string[], left: 0, listed: false };
+  const { chapters, missing, left } = resolveCompile(note.list, folder);
+  return { title: note.title ?? folder.name, entries: chapters as Entry[], missing, left, listed: true };
 }
 
 /** One note of the manuscript: its name as its heading unless it opens with a title of its own, its headings shifted. */

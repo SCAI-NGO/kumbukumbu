@@ -96,6 +96,18 @@ describe("Manuscript", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Not found in this folder: Nope");
   });
 
+  it("compiles at most 200 chapters of a long compile list, and says the rest is left out (L10-18)", async () => {
+    api({
+      "/Work/Book/01 Opening.md": `---\ncompile: [${Array(1000).fill('"02 End"').join(", ")}]\n---\nNot a chapter.`,
+      "/Work/Book/02 End.md": "Text two.",
+      "/Work/Book/Appendix/Sources.md": "A list.",
+    });
+    renderApp("/manuscript/Work/Book");
+    const root = await manuscript();
+    expect(root.querySelectorAll("[data-chapter]")).toHaveLength(200);
+    expect(screen.getByText("A manuscript compiles at most 200 notes: the rest of the compile: list is left out.")).toBeInTheDocument();
+  });
+
   it("prints the manuscript, titled, from its bar", async () => {
     api({ "/Work/Book/01 Opening.md": "One.", "/Work/Book/02 End.md": "Two.", "/Work/Book/Appendix/Sources.md": "Three." });
     renderApp("/manuscript/Work/Book");
