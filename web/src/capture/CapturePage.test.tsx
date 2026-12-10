@@ -113,3 +113,33 @@ describe("/capture, what another app shared", () => {
     expect(await screen.findByText(/Nothing is waiting to be saved/)).toBeInTheDocument();
   });
 });
+
+describe("shares and the capture vault at the end of a session (L10-12)", () => {
+  const stubDelete = () => {
+    const deleted: string[] = [];
+    vi.stubGlobal("caches", { delete: async (name: string) => (deleted.push(name), true) });
+    return deleted;
+  };
+
+  it.each([
+    ["a sign-out", () => useSession.getState().signOut()],
+    ["a session that ended", () => useSession.getState().end()],
+    ["another user's sign-in", () => useSession.getState().signedIn({ user: { ...user, id: "u2", username: "bob" }, previousSignInAt: null })],
+  ])("go with %s", async (_, next) => {
+    useSession.getState().signedIn({ user, previousSignInAt: null });
+    localStorage.setItem("kumbu.capture.vault", '"Work"');
+    const deleted = stubDelete();
+    next();
+    await vi.waitFor(() => expect(deleted).toEqual([CAPTURE_CACHE]));
+    expect(localStorage.getItem("kumbu.capture.vault")).toBeNull();
+  });
+
+  it("stay when the same user's offline sign-in meets the session online", () => {
+    useSession.getState().signedIn({ user: { ...user, id: "" }, previousSignInAt: null });
+    localStorage.setItem("kumbu.capture.vault", '"Work"');
+    const deleted = stubDelete();
+    useSession.getState().signedIn({ user, previousSignInAt: null });
+    expect(deleted).toEqual([]);
+    expect(localStorage.getItem("kumbu.capture.vault")).toBe('"Work"');
+  });
+});

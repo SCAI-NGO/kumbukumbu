@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { vaultOf } from "../api/paths";
+import { forgetCaptures } from "../capture/shares";
 import { useDiscreet } from "../discreet/state";
 import { useSession } from "./session";
 
@@ -49,4 +50,6 @@ useDiscreet.subscribe((s, before) => {
 });
 useSession.subscribe((s, before) => {
   if (before.user !== null && s.user?.id !== before.user.id) forgetChoices();
+  // By name: an offline sign-in knows no id, and the same user's session view, once online, keeps what waits.
+  if (before.user !== null && s.user?.username.toLowerCase() !== before.user.username.toLowerCase()) forgetCaptures();
 });

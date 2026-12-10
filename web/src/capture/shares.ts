@@ -5,6 +5,22 @@
 /** The cache the shares wait in, `CAPTURE_CACHE` of sw/capture.ts. */
 export const CAPTURE_CACHE = "kumbu-capture";
 
+/** The vault shared items go to, chosen once on this device by the user signed in. */
+export const CAPTURE_VAULT = "kumbu.capture.vault";
+
+/**
+ * Forgets what waits and the vault chosen (L10-12): at a session's end, so that the next person at the device is
+ * neither shown the shares nor has them saved into a vault of the same name. Storage may be blocked: then there is none.
+ */
+export function forgetCaptures(): void {
+  try {
+    localStorage.removeItem(CAPTURE_VAULT);
+  } catch {
+    // Nothing is stored.
+  }
+  if (typeof caches !== "undefined") void caches.delete(CAPTURE_CACHE).catch(() => {});
+}
+
 /** A share as it waits: its fields as the sending app gave them, and its files (`fileOf` reads each by its index). */
 export type Shared = { id: string; at: string; title: string; text: string; url: string; files: { name: string; type: string }[] };
 
