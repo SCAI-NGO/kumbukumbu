@@ -6,8 +6,9 @@ on:
     tags: ["v*.*.*"]
   # On a pull request the images are only built, to see that they still build: not for a change only to the site,
   # the docs, the Obsidian vault or the top-level Markdown files (ci.yml ignores the same).
+  # Into every line of the branch model (ADR 0163): development, fixes, maintenance and master.
   pull_request:
-    branches: [master]
+    branches: [master, "development/**", "fixes/**", "maintenance/**"]
     paths-ignore:
       - site/**
       - docs/**
@@ -98,6 +99,23 @@ jobs:
           } >> $GITHUB_OUTPUT
           echo "Resolved version: $VERSION (sha=$SHORT_SHA built_at=$BUILT_AT)"
 
+      # The moving tags follow the version, not the order in which tags were pushed (ADR 0163): :latest and :X only to
+      # the highest stable version there is, :prerelease only to the highest version of all, so a v1.0.1 after
+      # v1.1.0 keeps :1.0.1 and :1.0 but doesn't roll production or staging back. In `sort -V`, `~` sorts before
+      # anything, which puts a pre-release (1.1.0~pre.3) below its release (1.1.0).
+      - name: Decide the moving tags
+        id: moving
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          ALL=$(git ls-remote --tags --refs origin | sed 's|.*refs/tags/||' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+(-pre\.[0-9]+)?$' || true)
+          NEWEST=$(printf '%s\n' $ALL "$TAG" | sed 's/-/~/' | sort -V | tail -1 | sed 's/~/-/')
+          NEWEST_STABLE=$(printf '%s\n' $ALL "$TAG" | grep -v -- - | sort -V | tail -1 || true)
+          echo "prerelease=$([ "$TAG" = "$NEWEST" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "latest=$([ "$TAG" = "$NEWEST_STABLE" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "Tag $TAG; highest version $NEWEST, highest stable ${NEWEST_STABLE:-none}"
+
       - name: Extract Docker metadata
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -109,17 +127,18 @@ jobs:
           # tagged image to keep the build green, but leaves the live server alone.
           # A pre-release tag (v0.2.5-pre.1: anything with a '-') gets its own
           # tag only, so a server can be pinned to it while :latest stays put.
-          # `prerelease` moves on every version tag, a release's too, so a staging
-          # server following it always runs the newest tagged build.
+          # `prerelease` moves on a release's tag too, so a staging server
+          # following it never falls behind :latest. Both move only to the highest
+          # version (step "Decide the moving tags"), and :X with :latest.
           tags: |
             type=ref,event=branch
             type=ref,event=pr
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}}
+            type=semver,pattern={{major}},enable=${{ steps.moving.outputs.latest == 'true' }}
             type=sha
-            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
-            type=raw,value=prerelease,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+            type=raw,value=latest,enable=${{ steps.moving.outputs.latest == 'true' }}
+            type=raw,value=prerelease,enable=${{ steps.moving.outputs.prerelease == 'true' }}
 
       - name: Build and push Docker image
         id: build-and-push
